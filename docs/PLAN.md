@@ -1,0 +1,1160 @@
+# DotKernel: plan for an operating system with a microkernel architecture, in C# (.NET 11 NativeAOT)
+
+DotKernel is a complete operating system, not just a kernel. It has a boot path, a small capability-based microkernel, system subsystems (processes, devices, storage, filesystems, input, display, time), loadable drivers, API subsystems that define what applications program against, a GUI, and applications. The **microkernel is the architecture, not the product**: it is the one privileged component, and everything else is built on top of it as ordinary user-mode processes.
+
+Targets: **x86_64 (AMD and Intel), arm64 (AArch64) and riscv64**, all through a hardware abstraction layer (HAL).
+
+**Layers of the OS, top to bottom:**
+
+| Layer | What it is | Built in |
+|-------|------------|----------|
+| Applications | Shell, Terminal, File Manager, Text Editor, Settings | M14 |
+| API subsystems | The programming model apps see: Native now; POSIX and .NET CoreCLR later | M8 (Native), M16 (others) |
+| GUI | Display subsystem (compositor) + C# widget toolkit + desktop shell | M14 |
+| System subsystems | Init, Name, Process, Device, ACPI, Storage, FileSystem, Network, Input, Display, Time, Power, Config, Log, Package, Console | M8–M14 |
+| Drivers | Loadable from disk: bus, storage, filesystem, input, display, misc | M9–M14 |
+| User runtime | Minimal corlib, GC, IPC SDK, driver SDK | M8 |
+| Microkernel | Memory, threads, scheduling, IPC, capabilities, IRQ routing | M1–M7 |
+| HAL | x86_64, arm64, riscv64 implementations | M1–M7 |
+| Boot | Limine on UEFI | M0 |
+
+**Core principles.** These outrank features and performance. When a design choice conflicts with one of them, the principle wins.
+
+| # | Principle | In practice |
+|---|-----------|-------------|
+| P1 | **Security first** | Least privilege through capabilities, no ambient authority, a verified boot chain, W^X, ASLR, signed drivers, IOMMU-confined DMA. See §2, "Security model". |
+| P2 | **Memory safety** | Apps, drivers and subsystems are safe C#; the build rejects `unsafe` there. `unsafe` exists only in a small, audited trusted core (kernel, HAL, user runtime/GC, SDK wrappers). Hardware isolation contains anything that slips through. See §2, "Memory safety". |
+| P3 | **Fault isolation** | A crash of any single app, driver or subsystem never brings the system down. It is contained to its process, cleaned up, reported to its supervisor and, where it makes sense, restarted. Only a kernel bug can stop the system. See §2, "Fault isolation and recovery". |
+| P4 | **One owner per physical page** | No physical page is ever mapped into two processes at the same time. Data moves between processes by kernel copy or by transferring page ownership; nothing is shared. Pages are zeroed before they're reused. See §2, "Physical memory ownership". |
+
+## 1. Goals and non-goals
+
+**Goals**
+- A complete **operating system** written in C# and compiled ahead of time with the .NET 11 NativeAOT compiler (ILC): kernel, system services, drivers, GUI and apps.
+- **Secure, memory-safe and crash-resilient by design**, following the core principles P1–P4 above.
+- **Many applications at once, on every core:** a fair, preemptive scheduler that shares CPU time fairly between applications (not just threads) and uses all cores and hardware threads, aware of SMT, hybrid (performance/efficiency) cores and NUMA (§2, "Process and thread scheduling").
+- **Networking:** wired Ethernet, IPv4 and IPv6, TCP/UDP, DHCP, DNS, sockets for apps with per-app network permissions, and a TLS 1.3 client library (§12).
+- **Power management:** orderly shutdown and reboot, the power button, tickless and deep CPU idle, CPU frequency scaling and device runtime power saving, within what's possible without ACPI AML (§13).
+- **Hot-plug wherever the hardware supports it**: USB, PCIe native hot-plug (including NVMe bays), SATA/eSATA ports, NVMe namespaces and virtio devices are added and removed at runtime, with orderly and surprise removal; CPUs can go online/offline, and memory hot-add follows later (§8.2).
+- A **microkernel architecture**: a small capability-based kernel does only what must be privileged (address spaces, threads and scheduling, IPC, capabilities, interrupt routing, handing out hardware resources). Every other part of the OS is a user-mode process.
+- **Three architectures from one code base:** x86_64, arm64 and riscv64. Everything architecture-specific lives behind a **HAL** inside the kernel; the kernel core, all subsystems, all drivers and all apps are architecture-neutral C# compiled once per architecture.
+- **Every OS service is a subsystem or a driver**, running in its own isolated user-mode domain. **Drivers are loaded from disk at runtime, once for the whole system**, shared by all clients over IPC, and can be unloaded, reloaded and restarted after a crash without taking the system down.
+- **Application APIs are subsystems too.** Apps never call the kernel directly; they run under an **API subsystem** (the native DotKernel API first). POSIX and .NET CoreCLR compatibility can then be added later as further API subsystems without changing the kernel or the system services (§2, "Application API layers").
+- **Keyboard and mouse over both PS/2 (x86) and USB** (xHCI + HID, on every architecture), merged into one input event stream.
+- A **GUI layer**: a user-mode compositor/window server, a C# widget toolkit, and a mouse cursor, running on the UEFI framebuffer.
+- **FAT32 with full read and write**: create, delete, rename, truncate and extend files and directories, long file names (VFAT LFN), timestamps, and a crash-tolerant write-back cache.
+- **UEFI is a hard requirement on every architecture.** No legacy BIOS, no CSM (Compatibility Support Module), no MBR boot code. A machine without UEFI firmware, or with only legacy boot enabled, is not supported (§2, "Firmware requirements").
+- Boots on QEMU for all three architectures first, then on real UEFI machines: AMD and Intel PCs, at least one arm64 machine and at least one riscv64 board.
+- The parts that have no hardware dependency can be tested on a normal .NET host.
+
+**Non-goals (for now)**
+- GPU acceleration. The GUI is software-rendered into the linear framebuffer; virtio-gpu is optional later.
+- Wi-Fi, Bluetooth and audio in the first versions (stretch goals).
+- Running the stock .NET BCL or GC in the kernel.
+- Legacy BIOS boot, CSM, or booting from MBR partition tables. These are permanently out of scope, not deferred.
+- 32-bit architectures (x86, arm32, rv32) and big-endian systems.
+- Drivers or programs in languages other than C#. Everything DotKernel ships is built with the DotKernel SDK (future API subsystems may host foreign binaries).
+- Multiple user accounts and login: DotKernel is single-user (§14.1).
+- Implementing the POSIX or CoreCLR API subsystems now. Only the native API subsystem is built; the architecture and kernel primitives are designed so the others can be added later (M16).
+
+## 2. Key architecture decisions
+
+| # | Decision | Choice | Why |
+|---|----------|--------|-----|
+| D1 | Boot path | **UEFI only**: Limine as a UEFI application (BIOS support not built or installed), same boot protocol on all three architectures | UEFI is a requirement; CSM and legacy BIOS are not supported. Limine boots ELF kernels on x86_64, arm64 and riscv64 and hands over the memory map, a higher-half direct map, the framebuffer, ACPI RSDP or device tree, the initrd as a module, and started secondary CPUs. One boot protocol means one boot path in the kernel. |
+| D2 | Object format and ABI | **ELF everywhere**: ILC targets `linux-x64`, `linux-arm64`, `linux-riscv64` and we link with `ld.lld` and our own linker scripts | `linux-riscv64` is the only ILC target that exists for RISC-V, so ELF is the common denominator. It also gives DWARF debug info, so GDB works against QEMU on every architecture. |
+| D3 | Runtime | **Our own minimal system module** (`DotKernel.Corlib`), with no BCL | NativeAOT can compile against a custom system module (`IlcSystemModule` / `--systemmodule`). We supply `System.Object`, `String`, `Span<T>` and the runtime helpers ILC calls (`RhpNewFast`, `RhpAssignRef`, `memset`/`memcpy`, …). |
+| D4 | Kernel memory | **No GC in the kernel.** Typed slab/pool allocators with explicit lifetimes, tied to capability ref-counts. | A kernel GC adds pause times and huge complexity. Kernel objects have clear owners (capabilities), so explicit lifetimes are a natural fit. |
+| D5 | Isolation | **Hardware**: user mode (ring 3 / EL0 / U-mode) with a page table per process | The standard model for a microkernel-based OS; it doesn't depend on C# safety guarantees, which NativeAOT `unsafe` code can bypass. Singularity-style software isolation was considered and rejected (§21). |
+| D6 | IPC | **seL4/Zircon-inspired**: synchronous endpoints (Call/ReplyRecv), async notifications; bulk data by **page-ownership transfer**, never shared memory | Synchronous IPC keeps the kernel small and fast. Notifications cover IRQs and doorbells. Transfer keeps zero-copy without violating P4. |
+| D7 | Drivers | **User-mode driver domains, loaded from disk at runtime, one instance per driver for the whole system, reached by everyone over IPC**, given capabilities for MMIO, I/O ports (x86 only), IRQs and DMA memory | The point of a microkernel architecture: a driver is a shared system service, never duplicated per application, and isolated so its crash can't take down the kernel. Drivers are architecture-neutral C# against a driver SDK, shipped as one ELF per architecture. |
+| D8 | HAL | **Compile-time HAL**: C# interfaces with `static abstract` members define the contract; each architecture provides static implementations; the build selects one per kernel image | Zero-cost (calls are static and inlinable, no virtual dispatch), and the C# compiler checks that every architecture implements the whole contract. See §3. |
+| D9 | Assembly | A small set of **`.S` files per architecture**, assembled by `clang` (one LLVM toolchain for all three) | C# can't emit privileged instructions (`lgdt`/`iretq`, `msr`/`eret`, `csrw`/`sret`, …). Keep the assembly tiny: trap entry, context switch, syscall entry, and register/CSR accessors. |
+| D10 | Memory layout | **Higher-half kernel at `0xFFFF_FFFF_8000_0000` on all three**; Limine's direct map of physical RAM; user space in the lower half | Fits x86_64 4-level paging, arm64 TTBR1 (48-bit VA) and RISC-V Sv39/Sv48, so the core uses one layout. |
+| D11 | Platform discovery | **ACPI or device tree**, both supported. The kernel parses only what it needs (interrupt controller, timer, CPUs); **user-mode Platform drivers** (`AcpiPlatform`, `DtPlatform`) report everything else | x86 PCs use ACPI; arm64 servers use ACPI; arm64 boards and riscv64 use device trees. |
+| D12 | CPU vendors (x86) | Only architectural features common to AMD and Intel, behind an `ICpuVendor` interface in the x64 HAL | See §17.1. |
+| D13 | Input | Both buses feed a user-mode **Input subsystem**, which emits one event stream | PS/2 and USB HID are separate drivers. The GUI and console never talk to a bus driver. |
+| D14 | GUI | A **user-mode compositor** (the Display subsystem) with **swap-chain window surfaces passed by ownership transfer**, plus a C# toolkit library | The kernel knows nothing about graphics. An app and the compositor never have the same buffer mapped at once (P4). |
+| D15 | Storage | Block devices (virtio-blk, NVMe, AHCI, USB mass storage) → partitions (GPT/MBR) → **Fat32 filesystem driver** behind the FileSystem subsystem (VFS) | FAT32 is also the format of the EFI System Partition, so the OS can read and write its own boot volume. |
+| D16 | Physical memory | **One owner per page** (P4): `MemoryObject` capabilities are move-only, a memory object is mapped in at most one address space, and pages are zeroed before changing owner or being freed | Removes a whole class of attacks (shared-memory races, time-of-check/time-of-use, data leaks between processes). |
+| D17 | Unsafe code | **Trusted core only** (P2): kernel, HAL, user runtime/GC and the SDK's audited wrappers. Apps, drivers and subsystems compile against a safe-only corlib surface with `unsafe` disabled | Most memory-safety bugs come from unsafe code; confining it to a small audited core keeps the rest of the OS memory-safe by construction. |
+| D19 | Hot-plug | **Hot-plug is the normal device path**: an event-driven device tree, device capability trees with cascading revocation in the kernel, and every driver required to handle add, orderly removal and surprise removal | Devices present at boot use the same path as devices plugged in later, so hot-plug is tested on every boot. See §8.2. |
+| D18 | Resource limits | **Quotas on everything a process can consume**: memory (including the kernel objects it causes to be allocated), threads, capabilities, IPC queue slots, CPU share | One misbehaving process can't exhaust the system (P3). |
+
+### OS structure: kernel, subsystems, drivers
+
+**Rule: if it can run in user mode, it does.** The OS is the whole picture below; the microkernel is only the bottom box. Everything outside the kernel is either a **subsystem** (a user-mode server that owns a policy area and exposes an IPC interface) or a **driver** (a shared system service that owns a kind of device or a format, plugs into a subsystem, is **loaded from disk at runtime once for the whole system**, and is reached over IPC; see §8.0).
+
+**Terminology.** *Domain* (or *process*, at kernel level) means an isolated protection domain: its own address space, threads and capabilities, scheduled by the kernel. Apps, subsystems and drivers each run in one. A **driver domain** hosts exactly one driver, which serves all of its devices and all of its clients.
+
+```
+┌──────────────────────────────── user mode ─────────────────────────────────┐
+│ Apps:        Shell · Terminal · FileManager · TextEditor · Settings          │
+│ API subsystems: Native (DotKernel API) · [later: POSIX · .NET CoreCLR]      │
+│ Subsystems:  Init · Name · Process · Device(+Driver loading) · Storage ·     │
+│              FileSystem(VFS) · Network · Input · Display(compositor) ·       │
+│              Time · Power · ACPI (AML) · Config · Log · Package · Console    │
+│ Drivers:     bus:      DtPlatform · PCI · xHCI · UsbHub (ACPI devices come   │
+│                        from the ACPI subsystem)                              │
+│              acpi:     AcpiButton · AcpiBattery · AcpiAc · AcpiThermal       │
+│  (loadable)  storage:  VirtioBlk · Nvme · Ahci · UsbStorage                  │
+│              fs:       Fat32 · RamFs                                         │
+│              input:    Ps2 (x86) · UsbHid                                    │
+│              display:  BootFramebuffer · (VirtioGpu)                          │
+│              network:  VirtioNet · E1000e · Igc · R8169/R8125 · UsbNet       │
+│              misc:     Uart16550 · Pl011 · CmosRtc · Pl031Rtc · GoldfishRtc  │
+├──────────────────────────────── kernel mode ───────────────────────────────┤
+│ Kernel core (portable C#): memory · address spaces · threads · fair SMP     │
+│   scheduler ·                                                                │
+│   IPC · capabilities · IRQ→notification routing · syscalls · panic log       │
+├──────────────────────────────────────────────────────────────────────────────┤
+│ HAL:  x64 (APIC, IDT, x86 paging) │ arm64 (GIC, vectors, VMSAv8) │           │
+│       riscv64 (PLIC/AIA, SBI, Sv39/Sv48)                                     │
+└─────────────────────────────────────────────────────────────────────────────┘
+```
+
+**What stays in the kernel (and nothing else):** physical and virtual memory, address spaces, threads and the scheduler, IPC and notifications, capabilities, IRQ/MSI routing to notifications, the timer that drives preemption, the minimal ACPI/device-tree parsing needed to find the interrupt controllers, timers and CPUs, the syscall entry, and the early serial panic log. The kernel parses no filesystems, enumerates no buses, and contains no device drivers.
+
+**Subsystems** (each one is a separate process; each is replaceable and restartable where its state allows):
+
+| Subsystem | Owns | Its drivers |
+|-----------|------|-------------|
+| Init | Boot sequence, starting subsystems in order, supervision of subsystems | — |
+| Name | Service registry: name → endpoint capability | — |
+| Process | Spawning processes from ELF files, arguments, exit codes, waiting | — |
+| Device | The device tree, driver matching, **loading/unloading drivers from disk**, restarting crashed drivers | Bus drivers (DtPlatform, PCI, xHCI, UsbHub) and the ACPI subsystem report child devices to it |
+| ACPI | AML interpreter, ACPI namespace, device enumeration (`_HID`, `_CRS`), `_PRT` routing, SCI/GPE events, Embedded Controller, sleep states (§15). Runs on ACPI machines only | AcpiButton, AcpiBattery, AcpiAc, AcpiThermal |
+| Storage | Block devices, partitions (GPT/MBR), block cache | VirtioBlk, Nvme, Ahci, UsbStorage |
+| FileSystem | VFS: mount table, paths, file handles; picks a filesystem driver per volume | Fat32, RamFs |
+| Input | Merged keyboard/pointer event stream, keymaps | Ps2, UsbHid |
+| Display | Compositor, windows, cursor, input focus | BootFramebuffer, (VirtioGpu) |
+| Network | TCP/IP stack, interfaces, routing, DNS, sockets, network permissions and firewall (§12) | VirtioNet, E1000e, Igc, R8169/R8125, UsbNet |
+| Time | Wall-clock time, time zones, SNTP | CmosRtc, Pl031Rtc, GoldfishRtc |
+| Power | Shutdown/reboot coordination, power profiles, CPU frequency and idle policy, device runtime power management (§13) | — (uses every driver's `Suspend`/`Resume`) |
+| Config | Typed, schema-checked configuration store; each component reads and writes only its own section (§14) | — |
+| Log | Structured logs from every component, kernel log, crash reports, tamper-evident security audit log (§14) | — |
+| Package | Installs, updates and removes signed apps, drivers and system components atomically, with rollback (§14) | — |
+| Console | Text console and shell before the GUI starts | Uart16550, Pl011 |
+| **API subsystems** | The programming model apps see: Native now; POSIX and .NET CoreCLR later (see below) | — |
+
+### Security model (P1)
+
+- **Capabilities are the only authority.** A process can do exactly what the capabilities it holds allow, nothing more. There is no ambient authority: no global filesystem root, no "open any device", no superuser bypass in the kernel.
+- **Least privilege by manifest.** Every app, driver and subsystem ships a manifest declaring the capabilities and services it needs. Its API subsystem (for apps) or the Device subsystem (for drivers) grants only what's declared and allowed by system policy, and nothing is inherited implicitly from the parent.
+- **Scoped filesystem access.** Apps receive directory capabilities, not paths: by default only their own data directory, plus anything the user explicitly grants (for example through a file dialog run by a trusted system process). FAT32 has no permissions on disk, so the FileSystem subsystem enforces scoping.
+- **Verified boot chain.** UEFI Secure Boot → signed Limine → hash-checked kernel and initrd → **signed drivers only**: the Device subsystem refuses any driver whose ELF and manifest aren't signed by a trusted key (the DotKernel build key, plus keys the user explicitly enrols). Signing is mandatory from M11, not optional.
+- **DMA confinement.** Each DMA-capable driver gets an IOMMU domain that covers only its own `DmaRegion`s (VT-d, AMD-Vi, SMMUv3, RISC-V IOMMU). On machines without an IOMMU, DMA-capable drivers are limited to the signed set and the system logs a warning at boot.
+- **Exploit mitigations everywhere:** W^X for every mapping (kernel and user; JIT-style permission changes need an explicit capability right), ASLR for every process and KASLR for the kernel, guard pages, stack canaries, and per-architecture protections (x64: NX, SMEP, SMAP, CET shadow stacks where available; arm64: PXN/UXN, PAN, PAC/BTI where available; riscv64: SUM cleared, NX). Speculative-execution mitigations are applied per CPU and logged.
+- **Strict kernel boundary.** Every syscall argument is validated; user memory is accessed only through checked copy-in/copy-out helpers (with SMAP/PAN enforcing it in hardware); the syscall layer is fuzzed in CI.
+- **Kernel entropy** from hardware sources (RDRAND/RDSEED, `RNDR`, Zkr) mixed with timing jitter, used for ASLR, canaries and a random-number service.
+- **Single-user (decided):** no user accounts or login. The security principal is the app or service identity (its signed manifest) plus the capabilities it holds; privileged actions need the owner's confirmation through the trusted prompt (§14.1). Accounts could be added later as a subsystem without changing the kernel.
+
+### Memory safety (P2)
+
+| Code | Rules | Enforcement |
+|------|-------|-------------|
+| **Apps, drivers, subsystems, GUI toolkit, apps' libraries** | **Safe C# only.** No `unsafe`, no pointers, no `Unsafe.*`/`MemoryMarshal`-style escape hatches. Hardware access goes through the SDK's safe wrappers (`RegisterBlock`, `DmaBuffer` exposing `Span<byte>`, `Irq`). | Built with `AllowUnsafeBlocks=false` against **`DotKernel.Corlib.Safe`**, a reference surface of the corlib that doesn't contain the unsafe APIs. An analyzer double-checks, and the build signs only images built this way, so the Device and API subsystems refuse anything else. |
+| **Trusted core**: kernel, HAL, user runtime and GC, SDK wrappers | `unsafe` allowed only in listed namespaces, each block small and wrapped behind a safe API. | C# 15's updated memory-safety rules (`LangVersion=preview`, feature `updated-memory-safety-rules`), so unsafe members push the obligation onto their callers and boundaries are explicit; an analyzer rejects `unsafe` outside the allow-list and generates an **unsafe inventory** that must be reviewed on every change. |
+
+- Safe C# under NativeAOT is memory safe apart from bugs in the runtime itself: array and span accesses are bounds-checked, there's no use-after-free (the GC owns lifetimes in user mode), and no uninitialized memory.
+- **Defence in depth:** language safety stops most bugs from happening; hardware isolation (D5) and one-owner pages (P4) contain the ones that slip through, including in the trusted core and in any malicious binary that bypassed the build.
+- The kernel stays as small as the microkernel design allows, because it is the one component where a memory-safety bug can't be contained.
+
+### Physical memory ownership (P4)
+
+- **Invariant:** every physical page belongs to exactly one owner: the kernel, one process, or a device (DMA, MMIO) through exactly one driver. The kernel refuses any mapping that would put a page in a second address space.
+- **Move-only memory capabilities:** a `MemoryObject` capability can't be duplicated. Sending it over IPC *moves* it: the kernel unmaps it from the sender (with TLB invalidation on every CPU) before the receiver can map it.
+- **How data moves between processes:**
+  - small messages: copied by the kernel through registers and each thread's private IPC buffer page;
+  - bulk data: **buffer transfer**: the producer fills pages it owns and transfers them; the consumer later transfers them back (or frees them). This keeps zero-copy without shared mappings;
+  - **buffer loans** for "fill this for me" requests: the client transfers empty pages to the server, the server fills and returns them.
+- **Zeroing:** pages are zeroed when freed and before they're handed to a new owner, unless ownership moves through a transfer, where the content is the point. No data leaks between processes through recycled memory.
+- **MMIO and framebuffers** belong to exactly one driver or subsystem at a time (for example, the BootFramebuffer driver transfers the framebuffer's `MmioRegion` to the Display subsystem).
+- **Consequences, accepted deliberately:**
+  - no shared-memory IPC or rings: buffer queues pass page ownership instead, with notifications as doorbells;
+  - `fork()` (for a future POSIX subsystem) can't use copy-on-write sharing; `MemClone` makes an eager copy, or a lazy *copy-on-touch*, where the original pages are held by the kernel and each process gets a private copy on first access, never a shared mapping;
+  - POSIX `MAP_SHARED` between processes and SysV shared memory can't be supported as real sharing; a future POSIX subsystem would emulate them with copying or report them as unsupported.
+
+### Fault isolation and recovery (P3)
+
+- **Every process is a fault domain.** A crash (fault, failed assertion, unhandled exception, quota exceeded) ends only that process. The kernel reclaims its memory, capabilities and threads, and notifies its supervisor.
+- **Nobody hangs on a dead process.** When a server dies, the kernel completes every pending call to it with `PeerDied`; transferred buffers in flight are returned to their senders or freed. Servers reply through one-shot reply capabilities, and receive queues are bounded per client, so a hostile client can't block or flood a server.
+- **Supervision tree:** Init supervises the system subsystems; the Device subsystem supervises drivers; API subsystems supervise apps. Each supervisor restarts with back-off and gives up (marking the component failed) after repeated crashes.
+- **Restartable subsystems.** Subsystems keep durable state outside their process or can rebuild it: Storage flushes and re-reads partitions, FileSystem re-mounts and clients re-open their handles, Display asks clients to re-present their windows, Input re-subscribes its sources. Client libraries reconnect through Name transparently where the API allows.
+- **Quotas (D18)** stop one process exhausting memory, threads, kernel objects or CPU time.
+- **Init** is the one user process whose loss can't be recovered in place; it's kept tiny, safe C#, and its failure triggers a controlled reboot after flushing storage, never a hang.
+- **The kernel stops only for its own bugs.** No user input (syscall arguments, IPC contents, faults) may crash it; this is fuzzed in CI.
+- **Proved continuously:** a chaos test in CI kills random apps, drivers and subsystems during workloads, and the system must keep running and recover (§18).
+
+### Process and thread scheduling
+
+Many applications run at once, and the scheduler spreads work over **every core and hardware thread** the machine has, fairly.
+
+- **All CPUs from early on.** Secondary CPUs are started in M5 (through Limine's MP support), so every later milestone runs and is tested multi-core.
+- **Fair scheduling, EEVDF-style** (the model behind Linux's current scheduler): each runnable thread has a weight; the scheduler always picks the eligible thread with the earliest virtual deadline, so CPU time is shared in proportion to weight while short-running interactive threads still get low latency. Time slices are dynamic, not fixed ticks.
+- **Fair between applications, not just threads.** Scheduling is hierarchical: CPU time is first divided fairly between domains (apps, subsystems, drivers), then between the threads inside each domain. An app that starts 100 threads gets the same share as an app with one thread, unless policy gives it a larger weight. This is also how the CPU quota (D18) is enforced.
+- **IPC-aware accounting.** On a synchronous IPC call the client's scheduling context is *lent* to the server for the duration of the call (seL4 MCS-style), so time a subsystem or driver spends serving a request is charged to the app that asked. Busy apps can't hide their CPU use inside shared services, and services can't starve.
+- **Per-CPU run queues with load balancing.** Each CPU has its own queue (no global lock); idle CPUs pull work from busy ones, and periodic balancing evens out load. Wake-ups prefer the CPU where the thread last ran (warm cache) unless that CPU is busy.
+- **Topology-aware.** The scheduler knows which hardware threads share a core (SMT/Hyper-Threading), which cores share a cache, and NUMA nodes, and spreads load across physical cores before stacking SMT siblings. **Hybrid CPUs** (Intel P-cores/E-cores, Arm big.LITTLE/DynamIQ) are supported: performance and efficiency classes from CPUID leaf `0x1A` / Intel Thread Director hints, or ACPI PPTT and DT `capacity-dmips-mhz` on arm64; demanding threads go to fast cores, background work to efficient ones.
+- **Scheduling classes:** *real-time* (fixed priority, bounded, for interrupt-handling threads in drivers, audio and the compositor's frame thread; needs a capability right and has a CPU budget so it can't monopolise a core), *normal* (the fair class, almost everything), and *idle* (runs only when nothing else wants the CPU).
+- **Interactive responsiveness:** the focused window's app and input-handling threads get a latency boost through the Display and Input subsystems (via a capability-guarded hint), not through guesswork in the kernel.
+- **Affinity and isolation:** threads can be pinned or restricted to CPU sets by policy; interrupts are spread across CPUs and steered towards the CPU running the driver thread that handles them.
+- **Tickless:** no periodic timer tick when a CPU is idle or running a single thread; one-shot timers are programmed for the next deadline, which also saves power (§13).
+- **Fault isolation (P3):** a spinning app can't stall the system; it only consumes its fair share, and its CPU quota caps it.
+
+### Firmware requirements: UEFI only
+
+| Requirement | Detail |
+|-------------|--------|
+| UEFI firmware, all architectures | x86_64: the PC's UEFI firmware (OVMF in QEMU). arm64: UEFI from the vendor, edk2, or community UEFI firmware (for example on a Raspberry Pi). riscv64: OpenSBI plus a UEFI layer (edk2, or U-Boot's UEFI implementation). |
+| **CSM disabled** | No legacy BIOS path at all. CSM should be off in firmware setup: with CSM on, some PCs load legacy video option ROMs and offer no GOP framebuffer, which the GUI depends on. |
+| GPT boot disk with an EFI System Partition | The boot disk is GPT with a FAT32 ESP. DotKernel images contain no MBR boot code and no BIOS boot stages, so they can't legacy-boot even by accident. (The Storage subsystem can still *read* MBR-partitioned data disks such as USB sticks.) |
+| GOP framebuffer | Before `ExitBootServices`, the UEFI Graphics Output Protocol sets the display mode and a linear framebuffer. GOP itself is a boot service and is gone afterwards, but the framebuffer it configured stays valid and is what the console and GUI use (§10). The chosen mode must provide a linear framebuffer (not `PixelBltOnly`). |
+| Firmware tables via UEFI | ACPI tables (x86_64, arm64 servers) and the device tree (arm64 boards, riscv64) are found through the UEFI configuration table, which Limine passes on. |
+| Kernel enforces it | The kernel asks Limine for the firmware type at boot and halts with a clear message on the console if it was not started through UEFI. |
+| Secure Boot | Not required at first; images boot with Secure Boot off. Signing Limine and enrolling a DotKernel key (with Limine verifying kernel and initrd hashes) is planned for M15. |
+| UEFI runtime services | Not used initially; the kernel does not call firmware after `ExitBootServices`. A later Firmware subsystem may use runtime services (variables, `ResetSystem`) through `SetVirtualAddressMap`. |
+
+**Boot: initrd first, then the disk.** Some drivers are needed to reach the disk at all, so a small **boot driver set** travels in the initrd (driver manifests marked `BootStart = true`; `tools/MkInitrd` collects them automatically):
+
+1. UEFI firmware starts Limine (`EFI/BOOT/BOOT<arch>.EFI` on the ESP). Limine loads `kernel.elf` and `initrd.tar` for the running architecture, calls `ExitBootServices` and jumps to the kernel. The kernel starts **Init** from the initrd. Init starts Name, Log, Process, Device, Storage and FileSystem from the initrd, plus the ACPI subsystem on ACPI machines.
+2. Device loads the boot-start drivers from the initrd: DtPlatform on device-tree machines (on ACPI machines the ACPI subsystem enumerates the platform devices), PCI, and the storage drivers (VirtioBlk, Nvme, Ahci; plus xHCI + UsbHub + UsbStorage when booting from USB). FileSystem brings up Fat32 from the initrd too.
+3. FileSystem mounts the **system volume** (by default the ESP, or a partition named in `boot.cfg`) at `/`.
+4. Device switches its driver source to `/System/Drivers` and loads everything else on demand. Init then starts Config, Package, Network, Input, Display, Time, Power and Console.
+5. From then on, hot-plug (for example a USB device arriving) also loads drivers from disk.
+
+**One disk boots all three architectures.** The ESP holds Limine for each (`BOOTX64.EFI`, `BOOTAA64.EFI`, `BOOTRISCV64.EFI`), one kernel and initrd per architecture, and one ELF per architecture inside each driver package (§8.1).
+
+### Application API layers (API subsystems)
+
+Modelled on Windows NT's environment subsystems: the kernel ABI is a **private, low-level interface**, and the API an application programs against is provided by an **API subsystem**. Each API subsystem has two halves:
+
+- a **client library** linked into the app (for the native API: `DotKernel.Api`, the C# library apps use for files, processes, windows, input, IPC);
+- a **subsystem server** that owns the semantics the kernel doesn't know about (for POSIX later: PIDs, process groups, signals, `fork`/`exec`, file-descriptor tables, `/dev`, ttys).
+
+```
+ Native app ──DotKernel.Api──▶ Native API subsystem ─┐
+ POSIX app  ──libc (later)───▶ POSIX subsystem ──────┼──▶ system subsystems (Process, FileSystem, Display, Input, Name, …)
+ .NET app   ──CoreCLR + PAL──▶ .NET subsystem ───────┘              │
+     (later)                     (builds on POSIX)                  ▼
+                                                        kernel ABI (private): IPC, memory, threads, capabilities
+```
+
+**How an app gets its API subsystem:** every executable carries an ELF note (`.note.dotkernel.subsystem` = `native` | `posix` | `dotnet`). The Process subsystem reads it and hands process creation to that API subsystem, which sets up the initial address space, its runtime library, the environment and the capabilities the app gets (normally only an endpoint to its API subsystem and a few service endpoints, never raw hardware capabilities).
+
+**Native API subsystem (built now, M8–M9):** deliberately thin. Most calls in `DotKernel.Api` are generated IPC proxies straight to the system subsystems; the server part handles app registration, environment, arguments, and app-level policy (which services an app may reach).
+
+**Later API subsystems, and what they need from the kernel:** the kernel ABI includes, from the start, the primitives these personalities need, so adding them later needs no kernel redesign:
+
+| Primitive | Needed for | Plan |
+|-----------|------------|------|
+| Address-based wait/wake (`FutexWait`/`FutexWake`) | pthreads, CoreCLR's synchronization, also the native runtime's locks | Implemented in M7 |
+| Thread suspend + read/write register state (`ThreadSuspend`, `ThreadGetState`, `ThreadSetState`) | CoreCLR GC thread suspension and hijacking, debuggers, POSIX signal delivery; also the native GC (M8) | Implemented in M7 |
+| **Exception ports**: hardware faults delivered as IPC messages to a handler that can fix up and resume the faulting thread | POSIX signals (SIGSEGV, SIGFPE, …), CoreCLR NullReferenceException/stack-overflow handling, debuggers | Implemented in M7 |
+| Memory protection changes including execute (`MemProtect` with W^X policy per process) | JIT-compiled code in CoreCLR | Implemented in M2/M7; W^X relaxation is a per-process capability right |
+| Clone of an address space or memory object (`MemClone`): eager copy, or lazy copy-on-touch (never a shared mapping, P4) | `fork()` | ABI reserved in M7, implemented with POSIX |
+| User-mode pagers: page faults on a memory object forwarded to a pager endpoint, which supplies pages by ownership transfer | `mmap` of files (private mappings), swap later | Memory objects designed with a pager hook in M7; implemented with POSIX |
+| *(deliberately absent)* shared mappings between processes | POSIX `MAP_SHARED`, SysV shm | Not supported (P4); emulated by copying or reported as unsupported |
+
+**POSIX subsystem (later, M16):** the server written in C#; the client side is a C library (for example a port of musl whose system-call layer sends IPC instead of Linux syscalls). This would be the first place DotKernel hosts non-C# binaries.
+
+**.NET CoreCLR subsystem (later, M16):** runs stock .NET apps (JIT or NativeAOT with the real BCL). CoreCLR's platform layer on Unix expects POSIX (mmap, pthreads, signals, dlopen), so this builds on the POSIX subsystem plus a DotKernel target for the runtime's PAL and `System.Native` shims, rather than reimplementing them. A Linux-syscall emulation subsystem is the alternative if running unmodified Linux builds of .NET turns out to be easier.
+
+## 3. HAL design
+
+### 3.1 Contract
+
+The HAL is a set of C# interfaces with `static abstract` members in `src/Kernel/Hal/Contracts`. Each architecture implements them with static classes; an architecture-specific file in each kernel build aliases the chosen implementation:
+
+```csharp
+// Hal/Contracts/IHalMmu.cs
+public interface IHalMmu
+{
+    static abstract PageTableRoot CreateAddressSpace();
+    static abstract void Map(PageTableRoot root, VirtAddr va, PhysAddr pa, PageFlags flags, PageSize size);
+    static abstract void Unmap(PageTableRoot root, VirtAddr va, PageSize size);
+    static abstract void Activate(PageTableRoot root, AddressSpaceId asid);
+    static abstract void InvalidateLocal(VirtAddr va, AddressSpaceId asid);
+    static abstract bool BroadcastInvalidate { get; }   // arm64: TLBI ...IS broadcasts; x64/riscv64 need IPIs (or SBI remote fence)
+}
+
+// Hal/X64/HalSelect.cs   (compiled only when KernelArch == x64)
+global using Hal = DotKernel.Hal.X64.X64Hal;          // X64Hal : IHal, where IHal aggregates every contract
+
+// Kernel core calls the HAL statically, with no virtual dispatch:
+Hal.Mmu.Map(space.Root, va, pa, PageFlags.Read | PageFlags.Write | PageFlags.User, PageSize.Size4K);
+```
+
+A compile-time check (`HalCheck.Verify<Hal>()` with a `where T : IHal` constraint) makes the build fail if an architecture is missing any member.
+
+| Contract | Responsibility |
+|----------|----------------|
+| `IHalCpu` | Feature detection, enable FP/SIMD, interrupts on/off, idle/halt, memory barriers, cache maintenance, CPU id, per-CPU pointer |
+| `IHalMmu` | Page-table format, portable `PageFlags` (R/W/X/User/Global + cache mode: WriteBack, WriteCombining, Uncached, Device), activation, ASIDs, TLB invalidation |
+| `IHalTrap` | Trap/exception/interrupt entry and the saved register frame, fault decoding (address, access type) into a portable `FaultInfo` |
+| `IHalContext` | Thread context creation, context switch, FP/SIMD state save/restore, user-mode entry |
+| `IHalSyscall` | Syscall entry and exit; mapping of the arch registers onto the portable syscall frame |
+| `IHalIrq` | Interrupt controller: enable/disable/ack/EOI, priorities, routing to a CPU, MSI address/data allocation |
+| `IHalTimer` | Monotonic clock source, per-CPU one-shot timer for preemption |
+| `IHalSmp` | CPU enumeration, starting secondary CPUs (via Limine MP), IPIs |
+| `IHalPlatform` | Early console, platform description from ACPI/DT (just enough for the above), power-off/reset |
+
+### 3.2 Per-architecture implementations
+
+| | x86_64 | arm64 | riscv64 |
+|-|--------|-------|---------|
+| Privilege levels | ring 0 / ring 3 | EL1 / EL0 | S-mode / U-mode (OpenSBI in M-mode) |
+| Traps | IDT, TSS + IST stacks | `VBAR_EL1` vector table | `stvec`, `scause`/`stval` |
+| Syscall instruction | `syscall` / `sysret` | `svc #0` / `eret` | `ecall` / `sret` |
+| Interrupt controller | LAPIC/x2APIC + IOAPIC | GICv2 or GICv3 | PLIC, or AIA (APLIC + IMSIC) |
+| MSI for PCI | LAPIC MSI | GICv3 ITS (or GICv2m) | IMSIC (AIA); without AIA, INTx routed through the DT `interrupt-map` to the PLIC |
+| Timer | LAPIC timer, TSC clock (HPET to calibrate) | Generic timer (`CNTV_*`) | `time` CSR; Sstc `stimecmp` or SBI `set_timer` |
+| IPIs | LAPIC ICR | GIC SGIs | IMSIC or SBI IPI |
+| Paging | 4-level (5-level optional), PCID | VMSAv8-64, 4 KiB granule, TTBR0/TTBR1, ASIDs | Sv48 (Sv39 fallback), ASIDs |
+| Write-combining for framebuffer | PAT | MAIR Normal-NC | Svpbmt `NC` if present, otherwise as the platform's PMAs allow |
+| TLB shootdown | IPI + `invlpg` | `TLBI ...IS` (hardware broadcast) | SBI remote `sfence.vma` or IPI |
+| FP/SIMD state | XSAVE (SSE/AVX) | FP/SIMD Q0–Q31 (SVE later) | F/D via `sstatus.FS` (V later) |
+| Per-CPU pointer (kernel) | GS base + `swapgs` | `TPIDR_EL1` | `tp`, swapped with `sscratch` on trap entry |
+| User TLS register | FS base | `TPIDR_EL0` | `tp` |
+| Platform description | ACPI | ACPI (servers, QEMU) or DT (boards) | DT (ACPI where firmware offers it) |
+| Firmware services | UEFI only until ExitBootServices | PSCI (CPU on/off, power-off) | SBI (timer, IPI, remote fence, reset, debug console) |
+| Early console | COM1 16550 (port I/O) | PL011 UART | NS16550A (MMIO) or SBI debug console |
+| .NET 11 instruction baseline | x86-64-v2 | ARMv8.0-A | RV64GC (community-supported, see §20) |
+
+### 3.3 What the architecture difference means outside the kernel
+
+- **Syscall ABI:** identical numbers, struct layouts and semantics on all three (all LP64, little-endian). Only the entry instruction and register mapping differ, hidden in the per-arch syscall stub of the user runtime (§7).
+- **Drivers:** written once. `Sdk.Drivers` offers `RegisterBlock` (MMIO everywhere, port I/O on x86 only), `Irq` (independent of the controller), and `DmaBuffer` with `SyncForDevice/SyncForCpu` (no-ops on cache-coherent platforms, cache maintenance on non-coherent arm64/riscv64 SoCs).
+- **Architecture-specific drivers** exist only where the hardware does: Ps2 and CmosRtc on x86; Pl011 and Pl031Rtc on arm64 boards and QEMU `virt`; GoldfishRtc on QEMU riscv64 `virt`. Everything PCI-based (virtio, NVMe, AHCI, xHCI) is shared.
+- **Memory ordering:** arm64 and riscv64 are weakly ordered. All code touching memory that other CPUs or devices access (buffer queues, the GC, MMIO, DMA descriptors) uses `Volatile`/`Interlocked` and the SDK's barriers, never x86-only assumptions.
+
+## 4. Toolchain and build pipeline
+
+**Required on Windows:** the .NET 11 SDK; LLVM (`clang`, `ld.lld`, `llvm-objcopy`); QEMU (`qemu-system-x86_64`, `qemu-system-aarch64`, `qemu-system-riscv64`); firmware (OVMF for x64, edk2 `aarch64` for arm64, OpenSBI + edk2 `riscv64` for RISC-V, most of which ship with QEMU); Limine binaries. Optional: `gdb-multiarch` (in WSL). For riscv64 only: an ILCompiler with RISC-V support built from `dotnet/runtime` sources (in WSL/Linux; see M0-RV).
+
+**Pipeline per image and architecture:**
+```
+C# sources ──csc──▶ Image.dll ─┐
+DotKernel.Corlib.dll ──────────┼─ ilc --targetos linux --targetarch {x64|arm64|riscv64}
+                               │      --systemmodule DotKernel.Corlib ──▶ Image.o (ELF)
+arch/*.S ──clang --target={x86_64|aarch64|riscv64}-unknown-elf -c──▶ stubs.o
+                               └─ ld.lld -nostdlib -static -T <arch>.ld   (user images: -pie) ──▶ kernel.elf / driver.elf / app.elf
+```
+
+**Project sketch (confirmed in M0):**
+```xml
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <KernelArch Condition="'$(KernelArch)' == ''">x64</KernelArch>       <!-- x64 | arm64 | riscv64 -->
+    <RuntimeIdentifier>linux-$(KernelArch)</RuntimeIdentifier>
+    <PublishAot>true</PublishAot>
+    <NativeLib>Static</NativeLib>                 <!-- emit an object; we link it ourselves -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <NoStdLib>true</NoStdLib>
+    <NoConfig>true</NoConfig>
+    <DisableImplicitFrameworkReferences>true</DisableImplicitFrameworkReferences>
+    <RuntimeMetadataVersion>v4.0.30319</RuntimeMetadataVersion>
+    <IlcSystemModule>DotKernel.Corlib</IlcSystemModule>
+    <!-- trusted-core projects only: C# 15 updated memory-safety rules (preview) -->
+    <LangVersion>preview</LangVersion>
+    <Features>$(Features);updated-memory-safety-rules</Features>
+    <!-- apps, drivers, subsystems instead set AllowUnsafeBlocks=false and reference DotKernel.Corlib.Safe -->
+    <!-- (see §2, "Memory safety"; set through Directory.Build.props per project kind) -->
+    <UseRuntimeAsync>false</UseRuntimeAsync>       <!-- no async in kernel images -->
+    <IlcGenerateStackTraceData>false</IlcGenerateStackTraceData>
+    <StripSymbols>false</StripSymbols>             <!-- keep DWARF for GDB -->
+    <ImplicitUsings>disable</ImplicitUsings>
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Remove="Hal/**" />
+    <Compile Include="Hal/Contracts/**;Hal/Common/**;Hal/$(KernelArch)/**" />
+  </ItemGroup>
+</Project>
+```
+**Fallback:** if the SDK's NativeAOT targets fight a custom system module or a Linux target from a Windows host, call `csc` and `ilc` directly from an MSBuild target or `build.ps1`, the way zerosharp does. The ILCompiler version is pinned either way. Microsoft's "no cross-OS compilation" rule is about linking against platform SDKs; we link ourselves, so only ILC's ability to emit Linux objects from a Windows host matters (verified in M0; otherwise the build runs in WSL).
+
+**Build scripts (`build/`):**
+- `build.ps1 -Arch x64|arm64|riscv64|all`: builds everything and assembles `out/esp/` (Limine for each architecture, `limine.conf`, `boot/<arch>/kernel.elf`, `boot/<arch>/initrd.tar`, `System/Drivers/...`, `System/Apps/...`) and a raw disk image.
+- `run.ps1 -Arch ...`: starts the right QEMU (§18 has the command lines).
+- `debug.ps1 -Arch ...`: the same with `-s -S -d int` and a matching `gdb-multiarch` script.
+
+> ⚠ **.NET 11 raised the x86 AOT baseline to x86-64-v2** (SSE3/SSSE3/SSE4.1/SSE4.2/POPCNT/CX16). QEMU's default `qemu64` CPU lacks some of these, so **always pass `-cpu max`** (or `host` under an accelerator). For arm64 the baseline stays ARMv8.0-A.
+
+## 5. Repository layout
+
+```
+dotkernel/
+  build/                     build.ps1, run.ps1, debug.ps1, firmware/Limine fetch scripts, limine.conf
+  src/
+    Corlib/                  DotKernel.Corlib: minimal System.* types and attributes (RuntimeExport, RuntimeImport, …)
+    Corlib.Safe/             reference assembly: the safe-only surface of the corlib that apps, drivers and subsystems compile against
+    Abi/                     Shared by kernel and user: syscall numbers, capability types, message layout, BootInfo
+    Kernel/
+      Core/                  portable kernel
+        Rt/                  runtime helpers ILC needs (allocation, write barriers, casting, memset/memcpy, throw→panic)
+        Mm/                  physical frame allocator, address spaces, kernel slabs
+        Sched/               threads, run queues, timers
+        Caps/                capability tables, kernel object types, rights, revocation
+        Ipc/                 endpoints, notifications, message transfer
+        Irq/                 IRQ → notification routing, MSI bookkeeping
+        Syscalls/            portable syscall dispatch
+        Elf/                 minimal ELF loader for Init
+        Debug/               panic, frame-pointer backtraces, symbol lookup
+      Hal/
+        Contracts/           IHal, IHalCpu, IHalMmu, IHalTrap, IHalContext, IHalSyscall, IHalIrq, IHalTimer, IHalSmp, IHalPlatform
+        Common/              Limine protocol structs, flattened device tree parser, minimal ACPI (MADT, GTDT, HPET, SPCR, MCFG lookup)
+        X64/                 *.S + C#: GDT/TSS/IDT, LAPIC/IOAPIC, x86 paging + PAT, XSAVE, syscall, COM1, ICpuVendor (Amd/Intel)
+        Arm64/               *.S + C#: exception vectors, GICv2/v3 (+ITS), generic timer, VMSAv8 paging + MAIR, PSCI, PL011
+        RiscV64/             *.S + C#: trap vector, PLIC/APLIC/IMSIC, SBI calls, Sv39/Sv48 paging, NS16550/SBI console
+      Linker/                x64.ld, arm64.ld, riscv64.ld
+    User/
+      Runtime/               user system module extras: syscall stubs (per arch), heap, GC, ELF TLS setup, entry point, BCL subset
+      Sdk/                   IPC client/server library + IPC source generator
+      Sdk.Drivers/           driver framework: IDriver lifecycle, RegisterBlock, Irq, DmaBuffer, manifest attributes
+      Interfaces/            IPC contracts between subsystems and drivers (IBusDriver, IBlockDevice, IFileSystemDriver, IInputSource, IDisplayDevice, IClock, …)
+      Api/                   DotKernel.Api: the native API client library apps link against
+      Subsystems/
+        Init/  Name/  Process/  Device/  Storage/  FileSystem/  Network/  Input/  Display/  Time/  Power/  Console/
+        Acpi/                AML interpreter, namespace, EC, ACPI device enumeration, events
+        Config/  Log/  Package/
+        ApiNative/           native API subsystem server
+        (ApiPosix/, ApiDotNet/ reserved for later API subsystems)
+      Drivers/               every driver builds to /System/Drivers/<Name>/{driver.manifest, <arch>/driver.elf}
+        Bus/        DtPlatform/  Pci/  Xhci/  UsbHub/
+        Acpi/       AcpiButton/  AcpiBattery/  AcpiAc/  AcpiThermal/
+        Storage/    VirtioBlk/  Nvme/  Ahci/  UsbStorage/ (bulk-only + SCSI)
+        Fs/         Fat32/ (full read/write, LFN)  RamFs/
+        Input/      Ps2/ (x86 i8042: keyboard + mouse)  UsbHid/ (boot protocol + report descriptors)
+        Display/    BootFramebuffer/  (VirtioGpu/)
+        Net/        VirtioNet/  E1000e/  Igc/  R8169/  UsbNet/ (CDC-ECM/NCM)
+        Misc/       Uart16550/  Pl011/  CmosRtc/  Pl031Rtc/  GoldfishRtc/
+      Gui/                   C# toolkit: drawing, fonts, widgets, layout, window client protocol
+      Apps/                  Shell, Terminal, FileManager, TextEditor, Settings
+  tools/
+    MkInitrd/                packs Init, the boot subsystems and every BootStart driver into initrd.tar, per arch
+    MkImage/                 builds the multi-architecture ESP / disk image
+    Analyzers/               Roslyn analyzers: no hidden allocations in the kernel; no [ThreadStatic] in the kernel; no x86-only APIs outside Hal/X64;
+                             no `unsafe` outside the trusted-core allow-list; generates the unsafe inventory
+    Sign/                    signs kernel, initrd, drivers and apps with the build key (only images built under the safe rules)
+  tests/
+    Host/                    xUnit on normal .NET: allocators, page-table builders (all three formats), ELF/FDT/ACPI parsers, cap tables, IPC codecs, GC, FAT32
+    Integration/             launches QEMU headless for each architecture and asserts on serial output + exit code
+```
+
+Code with no hardware dependency (allocators, parsers, page-table construction, capability logic, IPC codecs, FAT32) is written against the subset of APIs both corlibs provide. It is compiled **twice**: into the kernel or user images, and into `tests/Host` against the real BCL.
+
+## 6. Milestones
+
+The milestones build the OS bottom-up in four phases:
+
+| Phase | Milestones | Result |
+|-------|------------|--------|
+| **Foundation** | M0–M0-RV | Toolchain proven; C# boots on every architecture |
+| **Microkernel** | M1–M7 | A working kernel: memory, all CPUs with the fair scheduler, user mode, capabilities, IPC |
+| **Operating system** | M8–M14 | Runtime and GC, API subsystem, system subsystems, ACPI, drivers from disk, storage and FAT32, USB, networking, GUI and apps: a usable OS |
+| **Maturity** | M15–M16 | Power management, Secure Boot, further hardening, real hardware, later API subsystems |
+
+Security, memory safety and fault isolation (P1–P4) are not a phase: every milestone's exit criteria include them.
+
+**Architecture policy:** x86_64 leads. arm64 is active from M0 and riscv64 from M0-RV. Every kernel milestone (M1–M8) must pass its exit test on **all active architectures** before the next kernel milestone closes; an architecture may lag the leader by at most one milestone. This keeps the HAL honest from the start instead of retrofitting it.
+
+### M0: Toolchain spike (x64 + arm64)
+- [ ] A minimal `DotKernel.Corlib` (Object, ValueType, String, Array, primitive types, Span, the attributes ILC requires).
+- [ ] ILC emits `linux-x64` and `linux-arm64` ELF objects from a Windows host (or from WSL, if not).
+- [ ] A linker script per architecture; Limine boots `kernel.elf` on QEMU (q35+OVMF, `virt`+edk2) and C# prints "Hello from C#" on the serial port.
+- [ ] Record the exact list of runtime helpers and C symbols (`memset`, `memcpy`, …) ILC demands in .NET 11 for each architecture. The new shared interface-dispatch helper changes this list compared with older zerosharp/MOOS examples.
+- [ ] Inspect the generated x64 code to confirm RyuJIT does not use the SysV red zone (§20).
+- **Exit:** reproducible `build.ps1 -Arch x64` and `-Arch arm64` that print from C# under QEMU, with GDB source-level stepping working. The working flags go in `docs/toolchain.md`.
+
+### M0-RV: RISC-V toolchain gate
+- [ ] Build ILCompiler with the riscv64 JIT from `dotnet/runtime` (or use a community build), pinned to the same .NET 11 version.
+- [ ] Boot the hello-world kernel on `qemu-system-riscv64 -machine virt` (OpenSBI + edk2 + Limine) and print through the SBI debug console.
+- **Exit:** riscv64 joins the active set. **If the gate fails**, riscv64 is deferred: the HAL contract still keeps it in mind (no x86/arm-only assumptions in the core), and the gate is retried on the next .NET release.
+
+### M1: HAL contract and early bring-up
+- [ ] Define the HAL contracts (§3.1) and the compile-time completeness check.
+- [ ] Per architecture: entry from Limine onto our own stack, the UEFI firmware-type check (halt if not booted through UEFI), early console, CPU feature detection (on x64 also the vendor via `ICpuVendor` and the x86-64-v2 check), FP/SIMD enable (x64: CR0/CR4/XCR0; arm64: `CPACR_EL1`; riscv64: `sstatus.FS`), and protections (x64: NX/SMEP/SMAP/WP; arm64: PAN, WXN; riscv64: `sstatus.SUM` cleared by default).
+- [ ] Trap handling per architecture with a portable register dump and fault decoding.
+- [ ] Panic: frame-pointer backtrace, symbolized from the kernel's own ELF symbol table.
+- **Exit:** on every active architecture the kernel prints the memory map and CPU features, then a deliberate page fault produces a readable panic with symbol names.
+
+### M2: Memory management
+- [ ] Physical frame allocator (bitmap or buddy) from the Limine memory map, with bootloader-reclaimable regions reclaimed.
+- [ ] `IHalMmu` implementations: x86 4-level paging, arm64 VMSAv8 (TTBR0 user / TTBR1 kernel), riscv64 Sv48 with Sv39 fallback. Large pages for the direct map. Switch from Limine's page tables to our own.
+- [ ] Cache modes per architecture (PAT / MAIR / Svpbmt), so device memory is uncached and the framebuffer write-combining.
+- [ ] Kernel slab allocator for fixed-size kernel objects, plus a general kernel heap behind `RhpNewFast`/`RhpNewArray`; `Kernel.Free(obj)` for explicit release. The analyzer flags allocations outside approved sites.
+- [ ] Page ownership tracking: every physical page records its single owner; pages are zeroed on free; W^X enforced in `Map` for every mapping, kernel included.
+- **Exit:** a stress test allocates, maps and frees many frames and objects with no leaks on every active architecture; host tests cover the allocators and all three page-table formats.
+
+### M3: Kernel runtime completeness
+- [ ] Runtime helpers: allocation, `RhpAssignRef`/`RhpCheckedAssignRef` (no-op barriers), array covariance checks (`RhpStelemRef`), casting helpers, interface dispatch, stack probes, static base/class-constructor helpers, `memset`/`memcpy`/`memmove`, and `RhpThrowEx` → panic.
+- [ ] Prefer compile-time preinitialized statics. Avoid static constructors in early boot code. No `[ThreadStatic]` in the kernel (the analyzer enforces this; `tp`/FS/`TPIDR_EL0` belong to user mode).
+- **Exit:** kernel code can freely use classes, interfaces, generics over structs, `Span<T>` and `stackalloc` without link errors on every active architecture.
+
+### M4: Interrupts and time
+- [ ] x64: parse the MADT, mask the legacy 8259 PIC, LAPIC + IOAPIC, LAPIC timer calibrated against the HPET (PIT as a fallback), TSC clock.
+- [ ] arm64: GICv2/v3 from ACPI MADT/GTDT or the DT, generic timer.
+- [ ] riscv64: PLIC (or APLIC/IMSIC when present) from the DT, SBI or Sstc timer.
+- [ ] Trap stubs save the general registers **and the FP/SIMD state** where the C# compiler may use it (XMM on x64, Q registers on arm64, F registers on riscv64).
+- **Exit:** a periodic tick is logged on every active architecture, and a UART receive interrupt arrives through the platform's interrupt controller (temporary in-kernel test handler).
+
+### M5: Threads, all CPUs and the fair scheduler
+- [ ] Kernel thread objects with their own kernel stack and FP/SIMD save area. Context switch per architecture.
+- [ ] **Bring up every CPU** through Limine MP on every architecture: per-CPU data, IPIs, TLB shootdown (IPIs on x64, hardware broadcast on arm64, SBI remote fence or IPIs on riscv64).
+- [ ] CPU topology discovery: SMT siblings, cores, caches, NUMA nodes, and hybrid core classes (CPUID on x64; ACPI PPTT or DT `cpu-map`/`capacity-dmips-mhz` on arm64; DT on riscv64).
+- [ ] **Fair scheduler** (§2, "Process and thread scheduling"): EEVDF-style weighted fair queueing, hierarchical fairness between domains and then threads, per-CPU run queues with work stealing and periodic load balancing, topology- and hybrid-aware placement, real-time/normal/idle classes, affinity, tickless operation, sleep/timers.
+- [ ] Locking primitives (spinlocks with IRQ save/restore, ticket or MCS locks for fairness under contention) with correct acquire/release ordering for weakly ordered CPUs.
+- **Exit:** on every active architecture with 4 and 8 virtual CPUs (QEMU `-smp 4`, `-smp 8,sockets=1,cores=4,threads=2`): CPU-bound kernel threads keep every CPU busy; two groups with equal weight get equal CPU time within a few percent regardless of how many threads each has; a latency-sensitive thread still wakes within its target while all CPUs are loaded. A host-side scheduler model checks fairness and starvation-freedom.
+
+### M6: User mode and processes
+- [ ] Syscall entry and exit per architecture (x64 `syscall`/`sysret` with STAR/LSTAR/SFMASK and `swapgs`; arm64 `svc`/`eret`; riscv64 `ecall`/`sret`) into the portable dispatcher.
+- [ ] Address-space objects, user threads, user stacks, and the user TLS register (FS / `TPIDR_EL0` / `tp`) per thread.
+- [ ] ELF loader in the kernel for **Init only** (static PIE, including `PT_TLS`). Later processes are loaded by the Process subsystem in user mode.
+- [ ] Page-fault handling for user faults: kill the process and report it to its supervisor.
+- [ ] ASLR for user processes, checked copy-in/copy-out helpers for all user memory access (SMAP/PAN on), validation of every syscall argument, and a syscall fuzzer running in CI from here on.
+- **Exit:** `Init` runs in user mode on every active architecture, makes a `DebugPrint` syscall, and a deliberate crash in it doesn't take down the kernel.
+
+### M7: Capabilities and IPC (the heart of the kernel)
+- [ ] A per-process capability table of handles to kernel objects with rights: `Endpoint`, `Notification`, `MemoryObject`, `AddressSpace`, `Thread`, `Process`, `IrqHandler`, `IoPortRange` (x86 only), `MmioRegion`, `DmaRegion`.
+- [ ] Capability operations: duplicate with reduced rights, transfer over IPC, close, revoke. **Cascading revocation** of derived capabilities (the basis of device removal, §8.2): revoking a parent atomically revokes every capability derived from it in every domain.
+- [ ] IPC: `Call`, `Reply`, `ReplyRecv`, `Send`, `Recv` on endpoints. Messages carry up to N words in registers, plus an IPC buffer page for larger payloads and capability transfer.
+- [ ] Notifications: `Signal`/`Wait` on a bitmask word. IRQs are delivered as notifications.
+- [ ] **Move-only memory objects** (P4): `MemoryObject` capabilities can't be duplicated; sending one over IPC unmaps it from the sender (TLB invalidation on all CPUs) before the receiver can map it; a memory object maps into at most one address space. Buffer-queue helpers in the SDK build on this.
+- [ ] **Quotas** (D18) per process: memory including kernel objects, threads, capabilities, IPC queue slots; CPU share in the scheduler.
+- [ ] **Scheduling-context lending** on synchronous IPC: the client's scheduling context runs the server's handling of the call, so service time is charged to the caller.
+- [ ] **Death handling** (P3): when a process dies, pending calls to it complete with `PeerDied`, in-flight transferred buffers return to their senders or are freed, and its supervisor is notified.
+- [ ] Primitives for API subsystems (see §2, "Application API layers"): `FutexWait`/`FutexWake`; `ThreadSuspend`/`ThreadGetState`/`ThreadSetState`; **exception ports** (faults delivered as IPC to a handler that can resume the thread with modified state); `MemObject` designed with a pager hook and the `MemClone` (eager copy or copy-on-touch, never shared) syscall number reserved.
+- **Exit:** a ping-pong benchmark, a capability-transfer test and a revocation test pass on every active architecture; IPC round-trip times are recorded per architecture. A test process catches its own null-pointer fault through an exception port and resumes. Ownership tests: a second mapping of a memory object is refused, the sender loses access after a transfer, and a transferred page arrives intact while a freed one comes back zeroed. A quota test: a process allocating without limit is stopped and the rest of the system is unaffected.
+
+### M8: User runtime, garbage collector and SDK
+- [ ] User system module: per-architecture syscall stubs, entry-point glue, threads with ELF TLS, and a page-level heap that grows via `MemoryObject` mapping.
+- [ ] **User-mode GC**, so drivers, subsystems and the GUI toolkit can be written in ordinary C#:
+  - non-moving mark-sweep with size-class free lists (no compaction, so no pointer fix-ups);
+  - precise heap scanning using the GCDesc that ILC emits in every MethodTable; conservative scanning of thread stacks and saved registers (per-architecture register sets);
+  - stop-the-world **per process** only (pause that process's threads through a kernel `ThreadSuspend` call); other processes and drivers keep running;
+  - no-op write barriers (not generational at first); no finalizers at first, `IDisposable` for kernel handles instead;
+  - a later step can add generations or concurrent marking if pause times matter for the GUI.
+- [ ] A larger BCL subset in the user corlib: `List<T>`, `Dictionary<TKey,TValue>`, `StringBuilder`, string formatting, `Span`-based parsing, and simple delegates/lambdas.
+- [ ] **Memory-safety tooling** (P2): the `DotKernel.Corlib.Safe` reference surface; per-project-kind build settings (safe-only for apps, drivers and subsystems); the unsafe analyzer and inventory; the signing tool, which signs only safe-built images.
+- [ ] IPC source generator: an interface marked `[IpcInterface]` generates a client proxy and a server dispatcher (see §8).
+- [ ] **Developer experience, first cut** (§16): the `DotKernel.Sdk` MSBuild SDK, `dk-app`/`dk-library` templates, host implementations of the IPC layer for unit tests, and the `dk` tool (`dk image`, `dk run`).
+- [ ] Name subsystem: register and look up services by name, handing back endpoint capabilities.
+- [ ] **Native API subsystem** (`ApiNative`) and the first cut of the `DotKernel.Api` client library; the subsystem ELF note in every executable; the Process subsystem hands app creation to the API subsystem the note names.
+- **Exit:** `Init` starts `Name` and `ApiNative`; a sample app started through the Native API subsystem registers a service and calls it through the generated proxy. A GC stress test (millions of short-lived objects, linked structures, multiple threads) runs for 10 minutes with stable memory on every active architecture, and host tests cover the mark/sweep logic.
+
+### M9: Driver model, Device subsystem, input and a text console
+- [ ] **Driver package format** (§8.1): `driver.manifest` + one `driver.elf` per architecture, generated from attributes; ABI version check.
+- [ ] **Device subsystem**: the device tree, driver matching against manifests (including the architecture), loading each driver **once** into its domain through the Process subsystem and reusing the running instance for further matching devices, granting per-device capabilities, the `IDriver` lifecycle (`Start`/`AddDevice`/`RemoveDevice`/`Stop`/`Suspend`), per-client sessions on each published device endpoint, crash restart, and `drv list/load/unload/reload`. In this milestone it loads drivers from the initrd only.
+- [ ] **Bus drivers** as ordinary drivers: **AcpiPlatform** (read-only capabilities for the ACPI tables; reports PCI host bridges via MCFG and fixed devices such as COM1, i8042 and the CMOS RTC) and **DtPlatform** (reports DT nodes by `compatible` string: PL011, PL031, NS16550A, PCIe host controllers, virtio-mmio). **PCI** enumerates ECAM and reports PCI functions as child devices.
+- [ ] `Sdk.Drivers`: `RegisterBlock`, `Irq` (wait/ack), `DmaBuffer` (physical address, sync), PCI config helper.
+- [ ] Kernel side: MSI/MSI-X setup on behalf of drivers where the architecture supports it (preferred over INTx, §20), and a per-process I/O permission bitmap on x86 for port access.
+- [ ] Drivers: Uart16550 and Pl011; CmosRtc, Pl031Rtc and GoldfishRtc (feed the Time subsystem; needed for FAT timestamps); BootFramebuffer; **Ps2** on x86 (i8042 self-test, both ports, keyboard scan-code set 2 with translation off, mouse with IntelliMouse wheel detection, IRQ 1 and IRQ 12).
+- [ ] Subsystems: **Process** (ELF loading, spawn/wait, exit codes, arguments), **Input** (keymap US + UK to start, modifiers and repeat, pointer acceleration, event subscriptions), **Time**, **Console**.
+- [ ] **Event-driven device tree** (§8.2): `DeviceAdded`/`DeviceRemoved`/`DeviceSurpriseRemoved` from bus drivers at any time, children removed before parents, per-device capability trees revoked on removal, `RemoveDevice(dev, surprise)` on the driver instance. Devices found at boot go through the same path.
+- [ ] **Supervision tree** (P3): Init supervises subsystems, Device supervises drivers, the Native API subsystem supervises apps; restart with back-off; client libraries reconnect through Name.
+- [ ] **Manifests and least privilege** (P1): every process starts with only the capabilities its manifest declares and policy allows.
+- [ ] **Log** (in memory) and **Config** (defaults only until storage exists) subsystems (§14); the trusted prompt in text mode through Console.
+- [ ] **Driver developer tooling** (§16): `dk-driver` and `dk-subsystem` templates, host implementations of `RegisterBlock`/`Irq`/`DmaBuffer`, a first simulated device (virtio-blk) for host tests, and the **Debug subsystem** (GDB remote protocol over virtio-serial) behind developer mode.
+- **Exit:** on every architecture, a shell on the serial or framebuffer console lists the device tree with the driver bound to each node and shows the time. On x64 it also takes PS/2 keyboard input; after `kill` of the Ps2 driver, Device restarts it and the shell keeps working. With two virtio devices of the same kind attached, only one driver instance runs and serves both, and two clients use one device at the same time through separate sessions.
+
+### M10: ACPI subsystem (AML interpreter)
+- [ ] **AML interpreter in safe C#** (§15): table loading (DSDT, SSDTs), the full ACPI namespace, method execution with all AML opcodes needed by real firmware (ACPI 6.x), mutexes and events, `_OSI` handling, timeouts on runaway methods. The AcpiPlatform bus driver from M9 becomes the ACPI subsystem's device-enumeration side.
+- [ ] **Operation regions** through capabilities: SystemIO, SystemMemory (only ACPI-reserved, NVS and MMIO ranges, never RAM owned by a process, P4), PCI config space, EmbeddedController, SMBus/GPIO later.
+- [ ] **Embedded Controller** driver (ACPI EC) inside the subsystem, with its query events (`_Qxx`).
+- [ ] **Device enumeration from the namespace**: `_HID`/`_CID`/`_UID`, `_STA`, `_CRS` resources (I/O, memory, IRQs, GPIOs) reported to the Device subsystem as device nodes; `_PRT` interrupt routing for PCI INTx (MSI stays preferred); `_OSC` negotiation so the OS gets native control of PCIe hot-plug, ASPM and AER.
+- [ ] **Notifications and events:** SCI handling, GPEs, `Notify` delivery to the drivers of the affected devices; ACPI-based hot-plug (`_EJ0`, bus/device check notifications) and dock/undock feeding §8.2.
+- [ ] **Drivers on top:** AcpiButton (power, sleep, lid), AcpiBattery and AcpiAc (`_BIF`/`_BIX`/`_BST`, `_PSR`), AcpiThermal (thermal zones: `_TMP`, `_PSV`, `_CRT`, active cooling/fans), AcpiVideo backlight later.
+- [ ] `\_S5`, `\_S3` and other sleep-state objects evaluated for the Power subsystem (the orderly shutdown sequence itself arrives with storage in M11; a static `\_S5` table scan stays as a fallback when the ACPI subsystem isn't running).
+- [ ] On arm64 ACPI systems (servers, QEMU `virt` with ACPI) the same subsystem runs; on DT systems it isn't started.
+- **Exit:** on QEMU q35 (x64) and QEMU `virt` with ACPI (arm64) the full namespace loads, devices are enumerated from it, the power button and a QEMU ACPI PCI hot-plug event are handled, and the battery of QEMU's `acpi-battery` (or a real laptop) is reported. The ACPI conformance tests from the ACPICA test suite's AML samples run on the host against the interpreter. Killing the ACPI subsystem restarts it without taking the system down; malformed AML can't crash anything but the ACPI subsystem.
+
+### M11: Storage, FAT32 (full read/write) and loading drivers from disk
+- [ ] Block interface `IBlockDevice` and drivers: virtio-blk first (all architectures under QEMU), then NVMe and AHCI (real hardware).
+- [ ] **Storage subsystem**: GPT and MBR partition parsing, one block device per partition, and a write-back block cache with explicit `Flush`. Data moves between FileSystem, Storage and block drivers as transferred buffers (loans for reads), never shared mappings.
+- [ ] **Storage hot-plug** (§8.2): PCIe native hot-plug in the PCI bus driver (presence detect, link state, attention button, slot power, hot-plug MSI; BARs from firmware-reserved bridge windows); AHCI port hot-plug, with the Ahci driver reporting disks as child devices; NVMe namespace attach/detach events; automatic partition rescans and volume mount/unmount; the orderly "safe removal" flow and surprise-removal handling in Storage and FileSystem.
+- [ ] **IOMMU** (P1), before storage drivers do heavy DMA: drivers behind one `IIommu` interface (Intel VT-d and AMD-Vi, Arm SMMUv3, RISC-V IOMMU; QEMU offers `intel-iommu`, `amd-iommu`, `smmuv3` and `riscv-iommu-pci`). Each DMA-capable driver gets its own IOMMU domain covering only its `DmaRegion`s.
+- [ ] **Scoped filesystem access** (P1): apps get directory capabilities (their own data directory by default), never the whole volume.
+- [ ] **FileSystem subsystem (VFS)**: mount table, path resolution, file handles, a POSIX-like file API (`Open/Read/Write/Seek/Truncate/Stat/ReadDir/Mkdir/Rename/Unlink/Flush`), and matching filesystem drivers to volumes through `IFileSystemDriver`.
+- [ ] **Fat32 filesystem driver**, full design in §11. RamFs driver for the initrd.
+- [ ] Mount the system volume (the ESP by default) at `/`, and a data disk; create the standard layout (`/System`, `/Apps`, `/Data`, `/Home`, §14.1).
+- [ ] **Persistent Config and Log** (crash-safe A/B writes, log rotation, crash reports, hash-chained audit log) and the **Package subsystem** (`.dkpkg` install/update/uninstall with rollback, from local files and USB sticks); `dk deploy` into a running VM (§14, §16).
+- [ ] **Orderly shutdown and reboot** (§13), now that there's storage to protect: the Power subsystem (first version) coordinates apps → subsystems (FileSystem flushes, FAT clean bit set) → drivers quiesce → kernel powers off or resets through the HAL. The ACPI fixed-feature **power button** triggers an orderly shutdown on x64.
+- [ ] **Drivers from disk**: after `/` is mounted, Device switches to `/System/Drivers` and loads all remaining drivers from there (the ELF for the running architecture). `drv install <path>` copies a package in and rescans; `drv reload <name>` swaps in a new version at runtime. `MkInitrd` builds each architecture's boot driver set from `BootStart` manifests. **Signature checking is mandatory**: unsigned or wrongly signed drivers are refused.
+- **Exit:** on every architecture the initrd contains only Init, the boot subsystems and boot-start drivers, and the rest load from FAT32. Rebuilding a driver, copying it onto the disk and running `drv reload` takes effect without a reboot. The shell can `ls`, `cat`, `cp`, `mv`, `rm`, `mkdir` and append on a FAT32 disk. `fsck.fat -n` and Windows `chkdsk` report a clean volume after the random-operation stress test, and files written by Windows/Linux read back byte-identical (and the other way round). **Hot-plug:** a virtio-blk disk and an NVMe drive hot-added through QEMU (`device_add` on a `pcie-root-port`) are detected, partitioned volumes mount, and both orderly removal and surprise removal (`device_del`) leave the rest of the system running.
+
+### M12: USB (xHCI, HID keyboard/mouse, mass storage)
+- [ ] **xHCI driver** (PCI, so it's the same driver on all three architectures): BIOS/OS ownership handoff (USBLEGSUP) so x86 firmware stops its legacy PS/2 emulation; controller reset; DCBAA, command ring, event ring and transfer rings in `DmaBuffer`s; MSI-X (or INTx where needed); port reset and speed detection (USB 2 and USB 3 ports).
+- [ ] **USB bus layer** (inside the xHCI bus driver, plus the UsbHub driver): device enumeration (address, descriptors, configuration), external and root hubs, hot-plug and unplug, and control/bulk/interrupt transfers. Each USB interface is reported to the Device subsystem as a child device, which **loads the class driver from disk** by matching USB class/subclass/protocol or vendor/product IDs.
+- [ ] **UsbHid**: boot protocol for keyboards and mice first, then a full report-descriptor parser (wheel, extra buttons, gaming mice, combo receivers). Feeds the Input subsystem through the same interface as PS/2.
+- [ ] **UsbStorage**: bulk-only transport + SCSI (INQUIRY, READ CAPACITY, READ(10)/WRITE(10)). Presents an `IBlockDevice`, so FAT32 on USB sticks works for free.
+- [ ] (Later) EHCI only if a target machine needs it. Modern PCs, arm64 machines and riscv64 boards route USB through xHCI.
+- **Exit:** on all three architectures, with `-device qemu-xhci -device usb-kbd -device usb-mouse -device usb-storage`, the keyboard and mouse work, a FAT32 USB stick can be hot-plugged, mounted, written and removed, and unplugging and replugging the keyboard recovers on its own. UsbHid and UsbStorage are loaded from `/System/Drivers` only when a matching device first appears.
+
+### M13: Networking
+- [ ] **`INetDevice` driver interface** (§12): frame transmit/receive as batched buffer transfers (P4), MAC address, link-state events, optional checksum/segmentation offloads.
+- [ ] NIC drivers: **VirtioNet** (all architectures under QEMU), **E1000e** (QEMU `e1000e` and real Intel gigabit NICs), **Igc** (Intel I225/I226 2.5 GbE), **R8169/R8125** (Realtek, common on PCs), and **UsbNet** (USB CDC-ECM/NCM Ethernet adapters, hot-pluggable).
+- [ ] **Network subsystem**: Ethernet, ARP, IPv4, IPv6 (NDP, SLAAC), ICMP/ICMPv6, UDP, TCP (NewReno first, then CUBIC; SACK, window scaling, timestamps), loopback, DHCPv4 client (DHCPv6 later), routing table, multiple interfaces, interface hot-plug and link changes.
+- [ ] **DNS resolver** (stub resolver with cache) inside the Network subsystem; **SNTP** client in the Time subsystem.
+- [ ] **Sockets in the native API**: TCP/UDP socket objects in `DotKernel.Api`, async-friendly; each socket is a capability.
+- [ ] **Network permissions and firewall** (P1): apps declare network access in their manifest (outbound, listening ports, local network only); the Network subsystem enforces it per app identity, and inbound connections are denied by default.
+- [ ] **Package repositories over HTTPS**: a signed index plus signed packages; `pkg update` for apps, drivers and system components (§14.4).
+- [ ] **Crypto library** in the SDK (safe C#, constant-time where it matters): SHA-2, HMAC, HKDF, AES-GCM, ChaCha20-Poly1305, X25519, Ed25519 (Ed25519/SHA-512 verification is also what driver signing in M11 uses). **TLS 1.3** client library on top, for apps.
+- **Exit:** on all three architectures under QEMU: DHCP configures IPv4 and SLAAC configures IPv6; the shell resolves names, pings, and fetches a file over HTTP and HTTPS (TLS 1.3); a TCP throughput test over virtio-net is recorded; unplugging and re-plugging a USB Ethernet adapter, or killing a NIC driver or the Network subsystem, drops and then restores connectivity without affecting other apps; an app without network permission can't open a socket. Packet-parsing code is fuzzed in CI.
+
+### M14: GUI layer
+- [ ] **Display subsystem (compositor)**, design in §10: drives the framebuffer through the `IDisplayDevice` interface of the BootFramebuffer driver (mapped write-combining), double buffering, damage tracking, window stacking and focus, a software cursor, and input routing from the Input subsystem.
+- [ ] Window protocol over IPC: create/destroy/move/resize a window, a **swap chain** of 2–3 surface buffers per window passed by ownership transfer (`Present(buffer, damageRects)` gives a buffer to the compositor, which hands back a released one), and input events delivered to the focused window.
+- [ ] **Gui toolkit** (`src/User/Gui`): a 2D drawing library (fills, lines, rounded rectangles, alpha blending, image blits), fonts (PSF bitmap fonts first, then TrueType rasterization with greyscale anti-aliasing), widgets (Window, Button, Label, TextBox, List, Menu, ScrollView, FileDialog), simple layout (stack/grid), and theming.
+- [ ] Desktop shell: wallpaper, taskbar/launcher, window decorations (move, resize, minimize, close).
+- [ ] **Trusted prompt in the GUI** (drawn only by the Display subsystem, with a trusted indicator), the optional **screen lock**, and a package manager UI (§14).
+- [ ] Apps: Terminal (the shell inside a window), File Manager (over FAT32), Text Editor, Settings (keymap, mouse speed, resolution where firmware offers modes).
+- [ ] Performance: blits and blending with `Vector128`, which .NET accelerates with SSE on x64 and NEON on arm64 (riscv64 falls back to scalar code until .NET gains RVV support), plus a `Vector256` path on x64 with AVX2.
+- **Exit:** boot to the desktop on all three architectures under QEMU, and on one real AMD and one real Intel machine. Drag windows with a USB or PS/2 mouse, type in the editor, and save a file to the FAT32 disk that Windows can open. **Chaos test passes:** while the desktop is in use, killing any single app, driver or subsystem (except Init) leaves the system running and the killed component recovers.
+
+### M15: Power management, hardening and real hardware
+- [ ] Logical CPU hot-plug (§8.2): take CPUs offline and online at runtime (PSCI on arm64, SBI HSM on riscv64, INIT-SIPI/halt on x64), migrating threads and IRQ affinity.
+- [ ] **Power management** (§13): deeper CPU idle states (MWAIT C-states, PSCI `CPU_SUSPEND`, SBI HSM suspend), CPU frequency control (Intel HWP, AMD CPPC where available without AML, arm64/riscv64 later via SCMI/CPPC), device runtime power management (USB autosuspend, NVMe APST, SATA link power management, PCIe ASPM where firmware grants control), power policies (performance / balanced / power saver) in Settings.
+- [ ] NUMA-aware memory placement and scheduling on multi-socket machines.
+- [ ] IOMMU validated on real hardware for each architecture (the drivers arrived in M11).
+- [ ] Guard pages, stack canaries for kernel stacks, KASLR, CET/PAC/BTI where the CPU supports them, and an external review of the whole unsafe inventory.
+- [ ] UEFI Secure Boot: signed Limine, a DotKernel key for enrolment, and Limine verifying kernel and initrd hashes.
+- [ ] First real arm64 and riscv64 hardware bring-up (see §21 for the open choice of boards).
+- **Exit:** the integration suite passes on real AMD and Intel machines and on the arm64 and riscv64 boards. CPUs can be taken offline and brought back online at runtime under load. On a real laptop or desktop, idle power draw drops measurably with deep idle and frequency scaling enabled, and NVMe/USB devices enter low-power states when idle.
+
+### M16: Stretch goals
+- Real-board drivers: SDHCI/eMMC (with card-detect hot-plug), board-specific clocks and resets, DT overlays.
+- Memory hot-add/remove through virtio-mem; Thunderbolt/USB4 with user authorization of external PCIe devices (§8.2).
+- virtio-gpu (and later real GPU modesetting) for resolution changes and hardware cursors.
+- exFAT; audio (Intel HDA / virtio-sound); Wi-Fi (needs firmware blobs and a large 802.11 stack); DHCPv6; a TLS server library.
+- System suspend on arm64/riscv64 boards through PSCI `SYSTEM_SUSPEND` / SBI SUSP (no AML needed); hibernation (suspend to disk).
+- GC improvements: generations, concurrent marking, finalizers.
+- **Later API subsystems** (not committed, but the architecture is built for them): a **POSIX subsystem** (C# server + a musl-based C library; needs `MemClone` copy-on-write and user-mode pagers implemented), then a **.NET CoreCLR subsystem** on top of it (a DotKernel PAL target for the runtime) so stock .NET apps run.
+
+### 6.1 Effort, schedule and critical path
+
+**Assumptions:** one experienced developer, part-time at **10–15 hours a week (≈ 650 hours a year)**, the full scope above, all three architectures kept in step as the architecture policy requires. Estimates are hours of focused work including testing and debugging; they are rough, and the largest uncertainties are flagged. Recalibrate after M2 (see below).
+
+| Milestone | Effort (hours) | Part-time duration | Main uncertainty |
+|-----------|----------------|--------------------|------------------|
+| M0 Toolchain spike | 80–150 | 1.5–3 months | ILC with a custom system module on .NET 11 |
+| M0-RV RISC-V gate | 40–150 | 1–3 months | Community RISC-V NativeAOT maturity |
+| M1 HAL + bring-up | 100–160 | 2–3 months | |
+| M2 Memory management | 120–200 | 2–4 months | |
+| M3 Kernel runtime | 40–80 | 1–1.5 months | |
+| M4 Interrupts and time | 100–160 | 2–3 months | Three interrupt controllers |
+| M5 All CPUs + fair scheduler | 200–320 | 4–6 months | **High**: SMP concurrency bugs, scheduler tuning |
+| M6 User mode | 100–160 | 2–3 months | |
+| M7 Capabilities and IPC | 220–350 | 4–6.5 months | Revocation, ownership transfer |
+| M8 Runtime, GC, SDK, native API | 300–450 | 5.5–8.5 months | GC correctness |
+| M9 Driver model, input, console, Config/Log, debug | 250–400 | 4.5–7.5 months | |
+| M10 ACPI subsystem | 350–600 | 6.5–11 months | **High**: real-firmware AML quirks |
+| M11 Storage, FAT32, IOMMU, hot-plug, packages | 400–650 | 7.5–12 months | IOMMU on three architectures |
+| M12 USB | 300–450 | 5.5–8.5 months | xHCI quirks |
+| M13 Networking + TLS | 400–650 | 7.5–12 months | TCP correctness and performance |
+| M14 GUI, toolkit, apps | 450–750 | 8.5–14 months | **High**: toolkit scope creep |
+| M15 Power, hardening, real hardware | 300–500 | 5.5–9 months | **High**: real-hardware debugging |
+| **Total** | **≈ 3,750–6,200** | **≈ 6–9.5 years** | |
+
+**Staged releases** (cumulative, part-time):
+
+| Release | After | Cumulative effort | Roughly | What you have |
+|---------|-------|-------------------|---------|---------------|
+| R1 "Kernel" | M7 | 1,000–1,730 h | 1.5–2.7 years | A multi-core capability microkernel running isolated user processes with IPC, on every active architecture |
+| R2 "Text-mode OS" | M11 | 2,300–3,830 h | 3.5–6 years | Drivers from disk, ACPI, storage and FAT32, packages, shell; usable from a console |
+| R3 "Desktop OS" | M14 | 3,450–5,680 h | 5.3–8.7 years | USB, networking, GUI and apps |
+| R4 "1.0" | M15 | 3,750–6,200 h | 5.8–9.5 years | Power management, Secure Boot, real hardware on all three architectures |
+
+**Critical path** (each step needs the previous one): M0 toolchain → M2 memory → M3 runtime → M5 scheduler → M6 user mode → M7 IPC and capabilities → M8 runtime/GC/SDK → M9 driver model → M11 storage → M14 GUI. ACPI (M10), USB (M12) and networking (M13) branch off after M9: with more people they could run in parallel; for one person they are sequential, so their order is a priority choice, not a dependency.
+
+**Scope levers** (contingency only: the decision is to keep the full scope, §21; these are how to get a usable system sooner if needed, with the trade-off):
+
+| Lever | Saves (approx.) | Trade-off |
+|-------|-----------------|-----------|
+| Bring up arm64 and riscv64 after R2 instead of in step from M0 (keep them compiling and host-tested) | 15–25% of M0–M11 effort, ≈ 400–700 h before R2 | Higher risk that the HAL picks up x86 assumptions; porting work arrives later in one block |
+| Move ACPI (M10) after the GUI, as originally recommended | Brings R2 forward by ≈ 6–11 months | No AML-based device enumeration, `_PRT`, battery or lid until later; QEMU and desktops mostly work without it |
+| A smaller first GUI: bitmap fonts only, a minimal widget set, terminal and editor only | ≈ 150–300 h | Less polished desktop at R3 |
+| Networking without TLS at first | ≈ 150–250 h | No HTTPS until TLS is added |
+| QEMU-only device set first (virtio + USB), real-hardware drivers (AHCI, Intel/Realtek NICs, PS/2) later | ≈ 200–350 h before R3 | Real machines usable later |
+| Reuse permissively licensed C# code where it fits the safe-C# rules (for example crypto primitives, a TrueType rasterizer) | Varies | License review; code must be adapted to the corlib subset |
+
+A **minimum viable OS**, if you want the shortest path to something real: x64 only, QEMU only, M0–M9 + virtio-blk + FAT32 + drivers from disk + USB HID + a small GUI with a terminal and editor ≈ **2,000–3,000 hours, about 3–4.5 years part-time**. Every lever keeps the architecture intact, so dropped scope can return later without redesign.
+
+**Recalibration:** log actual hours per milestone. After M2, divide actual by estimated hours for M0–M2 and scale every remaining estimate by that ratio; repeat after M5 and M7, where the large uncertainties sit. First-time OS projects usually run over estimate.
+
+## 7. Syscall ABI sketch
+
+Numbers, arguments and results are the same on every architecture; only the registers differ:
+
+| | Instruction | Number | Arguments | Results |
+|-|-------------|--------|-----------|---------|
+| x86_64 | `syscall` | `rax` | `rdi, rsi, rdx, r10, r8, r9` | `rax` (status), `rdx` |
+| arm64 | `svc #0` | `x8` | `x0`–`x5` | `x0` (status), `x1` |
+| riscv64 | `ecall` | `a7` | `a0`–`a5` | `a0` (status), `a1` |
+
+The kernel ABI is private: only the user runtime, system subsystems, drivers and API subsystems use it. Apps use their API subsystem's library (§2). The user runtime calls a small per-architecture stub. Around 35 calls:
+
+| Group | Calls |
+|-------|-------|
+| Capabilities | `CapDuplicate`, `CapClose`, `CapRevoke`, `CapInfo` |
+| IPC | `Call`, `Reply`, `ReplyRecv`, `Send`, `Recv`, `NotifySignal`, `NotifyWait` |
+| Memory | `MemCreate`, `MemMap`, `MemUnmap`, `MemProtect` (W^X enforced). Memory objects move between processes only as move-only capabilities inside IPC messages (P4) |
+| Threads/processes | `ProcessCreate`, `ThreadCreate`, `ThreadStart`, `ThreadSuspend`, `ThreadResume`, `ThreadGetState`, `ThreadSetState`, `ThreadExit`, `Yield`, `Sleep` |
+| Synchronization | `FutexWait`, `FutexWake` |
+| Faults | `ExceptionPortBind`, `ExceptionReply` (resume with possibly modified state) |
+| Reserved for later API subsystems | `MemClone` (eager copy or copy-on-touch; never a shared mapping), `PagerBind` (user-mode pager for a memory object) |
+| Hardware (rights-checked) | `IrqBind`, `IrqAck`, `IoPortGrant` (x86 only), `MmioMap`, `DmaAlloc`, `DmaSync`, `MsiConfigure` |
+| Debug | `DebugPrint`, `DebugBreak` |
+
+The authoritative definitions live in `src/Abi`, shared by kernel and user images, so the numbers and struct layouts can't drift apart.
+
+## 8. Driver model
+
+### 8.0 Drivers are shared system services, loaded once
+
+- **A driver is loaded and run once for the whole system.** It runs in its own **driver domain**: an isolated, user-mode protection domain (its own address space and threads, scheduled by the kernel) that holds only the hardware capabilities it was granted. A driver is never a library linked into applications, and never duplicated per process or per application.
+- **One instance serves all of its devices.** If the machine has two NVMe controllers, the single Nvme driver instance drives both: the Device subsystem calls `AddDevice` on the running instance for each matching device. (A manifest can opt into `instances = per-device` for drivers where isolating devices from each other matters more than memory; the default is one instance.)
+- **Everyone reaches it over IPC.** The driver exposes its device interface (`IBlockDevice`, `IInputSource`, …) as an IPC endpoint for each device it drives. Many clients use the same instance at once; each client gets its own session (a handle with its own state and rights), and the driver multiplexes requests from all sessions onto the hardware.
+- **Normally the clients are subsystems, not apps.** Apps talk to Storage, FileSystem, Input or Display through their API subsystem; those subsystems are the clients of the drivers. So a disk is driven by one driver instance, shared through one Storage subsystem, by every app on the system.
+- **Separate domains per driver.** Two different drivers never share a domain, so one driver's crash or bug can't touch another's state (P3). When a driver crashes, only its devices go offline until the Device subsystem restarts it; clients see `PeerDied` on their sessions and reconnect.
+
+```
+ App A ─┐                                      ┌─ Nvme driver (one instance) ──▶ NVMe controller 0
+ App B ─┼─ API subsystem ─▶ FileSystem ─▶ Storage ─┤                              ──▶ NVMe controller 1
+ App C ─┘   (IPC)            (IPC)        (IPC)  └─ UsbStorage driver (one instance) ──▶ USB sticks…
+```
+
+```csharp
+[Driver("virtio-blk")]
+[MatchPci(Vendor = 0x1AF4, Device = 0x1042)]
+public sealed class VirtioBlkDriver : IDriver
+{
+    // Called once per matching device on the single running instance.
+    public Status AddDevice(DeviceContext dev)    // dev has Bar(n) → RegisterBlock, Irq, DmaAlloc, PciConfig
+    {
+        /* negotiate features, set up virtqueues in DmaBuffers, bind MSI-X → Irq */
+        dev.Publish<IBlockDevice>(new VirtioBlkDevice(dev));   // one IPC endpoint per device, many client sessions
+        return Status.Ok;
+    }
+
+    public Status RemoveDevice(DeviceContext dev) { /* quiesce, drain sessions, release */ return Status.Ok; }
+}
+
+sealed class VirtioBlkDevice : IBlockDevice      // serves every client session for this one device
+{
+    public Status Read(ulong lba, uint count, PageBuffer buf) { ... }
+    public Status Write(ulong lba, uint count, PageBuffer buf) { ... }
+    public Status GetGeometry(out BlockGeometry g) { ... }
+}
+
+[IpcInterface(Protocol = 0x0101)]
+public interface IBlockDevice
+{
+    [IpcMethod(1)] Status Read(ulong lba, uint count, PageBuffer buf);
+    [IpcMethod(2)] Status Write(ulong lba, uint count, PageBuffer buf);
+    [IpcMethod(3)] Status GetGeometry(out BlockGeometry g);
+}
+```
+
+- The **source generator** produces the driver manifest from the attributes, plus an IPC client proxy and server dispatcher for each `[IpcInterface]`. There is no reflection anywhere, which suits NativeAOT.
+- **Control path:** synchronous IPC. **Data path:** buffer queues that pass page ownership (`PageBuffer` is a move-only wrapper around a `MemoryObject` capability; a read is a buffer loan the driver fills and returns), with notifications as doorbells. Nothing is shared (P4).
+- A driver can touch hardware **only through capabilities** that the Device subsystem handed it: an `MmioRegion` for a BAR or DT `reg` range, an `IoPortRange` (x86), an `IrqHandler`, a `DmaRegion`.
+- **Supervision:** the Device subsystem watches each driver domain. On exit or crash it revokes the driver's capabilities, resets its devices where possible, and restarts the single instance, re-adding every device it had (with back-off, and disabling it after repeated crashes). Client sessions end with `PeerDied` and reconnect through the Name subsystem.
+- **Driver kinds:** *bus drivers* (`IBusDriver`) report child devices; *device drivers* implement a subsystem's device interface (`IBlockDevice`, `IInputSource`, `IDisplayDevice`, `IClock`, …); *filesystem drivers* (`IFileSystemDriver`) are matched against volumes by the FileSystem subsystem rather than against hardware.
+- C# 15 union types and closed hierarchies are a good fit for IPC message and status types.
+
+### 8.1 Loading drivers from disk
+
+**Package layout** (one folder per driver on the system volume):
+```
+/System/Drivers/VirtioBlk/
+    driver.manifest     generated at build time from the attributes (simple key/value text, no reflection needed)
+    x64/driver.elf      NativeAOT static-PIE ELF per architecture, built from the same C# sources
+    arm64/driver.elf
+    riscv64/driver.elf
+```
+```ini
+name        = virtio-blk
+version     = 1.2.0
+abi         = 1                       ; driver ABI version; Device refuses mismatches
+kind        = device                  ; bus | device | filesystem
+arch        = x64, arm64, riscv64     ; architectures this package contains
+interfaces  = IBlockDevice
+boot_start  = true                    ; copied into each architecture's initrd by MkInitrd
+match       = pci:1af4:1042           ; also pci-class:01:08:02, usb-class:03:01:01, usb:046d:c52b,
+                                      ;      acpi:PNP0303, dt:arm,pl011, dt:ns16550a, fs:fat32
+capabilities= mmio, irq, dma          ; the most this driver may ever be granted
+```
+
+**Loading sequence** when a device node appears (from a bus driver) or a volume appears (from Storage):
+1. Device (or FileSystem, for volumes) looks the match key up in its **driver index**, built by scanning the manifests in `/System/Drivers` (and in the initrd during early boot) and keeping only packages for the running architecture. The most specific match wins (vendor:device > class), and the newest version wins among equals.
+2. **If that driver is already running, it is reused**: skip to step 4. Otherwise Device asks the Process subsystem to create the driver's domain from `<arch>/driver.elf`, once. The domain starts with **no hardware capabilities**.
+3. The driver's `Start` runs once for the instance (global initialization).
+4. Device grants the running instance exactly the resources of the new device node (its MMIO ranges, IRQ/MSI vectors, I/O ports on x86, a DMA quota), limited to what the manifest declares, and calls `AddDevice`.
+5. The driver publishes the device's interface endpoint; Device registers it with the owning subsystem (Storage, Input, Display, Time …) and with Name, so any number of clients can open sessions to it.
+6. **Device removal** (hot-unplug): `RemoveDevice` on the instance; when an instance has no devices left, Device stops it after an idle timeout.
+7. **Unload/reload:** Device calls `RemoveDevice` for each device and `Stop` on the instance (it quiesces hardware and drains sessions), revokes its capabilities, then ends the domain. `reload` starts the new version once and re-adds the same devices; subsystems reconnect their client sessions transparently where the interface allows (for example Input simply sees a source disappear and reappear).
+
+**Rules**
+- Drivers are only loaded from `/System/Drivers` and the initrd, never from arbitrary paths. **Every driver must be signed** (Ed25519 over each ELF + manifest) by the DotKernel build key or a key the user explicitly enrolled; the build signs only images built under the safe-only rules (P2). Device refuses anything else.
+- The driver ABI (`src/Abi` + `src/User/Interfaces`) is versioned; minor versions only add methods, so old drivers keep loading.
+- **Each driver is loaded once** for the whole system and shared by all clients over IPC; never per application. **Each driver has its own domain**: hosting two different drivers in one domain would let one crash or corrupt the other (P3).
+
+### 8.2 Hot-plug
+
+**Principle:** any device whose bus and hardware support hot-plug can be added and removed while the system runs, without a reboot and without affecting unrelated devices. Hot-plug is the normal path, not a special case: devices present at boot are simply "added" early, through the same code.
+
+**Which devices can hot-plug, and how DotKernel detects it:**
+
+| Bus / device | Detection | Handled by | Milestone |
+|--------------|-----------|------------|-----------|
+| USB (keyboards, mice, storage, hubs) | xHCI port status change events, hub status-change endpoint | xHCI and UsbHub bus drivers | M12 |
+| PCIe native hot-plug (slots, U.2 NVMe bays, QEMU `pcie-root-port`) | PCIe Slot Capabilities: presence detect, data-link-layer state change, attention button, power control, hot-plug interrupt (MSI) | PCI bus driver (native hot-plug controller) | M11 |
+| SATA / eSATA disks | AHCI port interrupts (PhyRdy / port connect change), SError | Ahci driver, acting as a bus driver for its ports | M11 |
+| NVMe namespaces | Asynchronous Event "namespace attribute changed" | Nvme driver, acting as a bus driver for its namespaces | M11 |
+| virtio devices (QEMU) | PCIe hot-plug of virtio-pci devices | PCI bus driver | M11 |
+| Network interfaces (USB Ethernet, PCIe NICs) | USB or PCIe hot-plug; link up/down events | Bus drivers + Network subsystem | M13 |
+| Partitions and volumes | Appear or disappear with their block device; partition table rescans | Storage → FileSystem | M11 |
+| CPUs (logical online/offline) | Administrative request; PSCI `CPU_ON`/`CPU_OFF` (arm64), SBI HSM (riscv64), INIT-SIPI / halt (x64) | Kernel (scheduler, IRQ routing) | M15 |
+| Memory hot-add/remove | virtio-mem (QEMU, no AML needed) | Kernel (frame allocator) + a VirtioMem driver | M16 |
+| Thunderbolt / USB4 PCIe tunnels | USB4 router events, then PCIe hot-plug | USB4 driver + PCI bus driver, with user authorization (below) | M16 |
+| ACPI-described hot-plug (`_EJ0`, bus/device check notifications, docks; ACPI CPU/memory hot-plug later) | SCI and `Notify` events, interpreted by the ACPI subsystem | ACPI subsystem → Device subsystem | M10 |
+
+**Kernel responsibilities**
+- **Device capability trees with cascading revocation.** Every hardware capability (MMIO region, IRQ/MSI vector, I/O ports, DMA region) granted for a device is derived from that device node's root capability. Removing the device revokes the root, which atomically revokes every derived capability in every domain: mappings are torn down, IRQs are unbound, pending waits complete with `DeviceRemoved`.
+- **Safe DMA teardown.** On removal, the IOMMU domain entries for the device are revoked only after the device can no longer issue DMA (bus mastering disabled, or link down), and the DMA pages are zeroed before reuse (P4).
+- **Interrupt resources** (MSI/MSI-X vectors, GIC/IMSIC/PLIC entries) are allocated and freed dynamically.
+- **CPU online/offline** (M15): migrate threads and IRQ affinity off a CPU before it goes offline, and add it back to the scheduler when it comes online.
+- **Memory hot-add/remove** (M16): the frame allocator accepts new ranges at runtime; removing memory migrates the pages in that range. Because the kernel owns every mapping and each page has one owner (P4), it can copy a page and remap its single owner transparently.
+
+**Device subsystem responsibilities**
+- An **event-driven device tree**: bus drivers report `DeviceAdded`, `DeviceRemoved` and `DeviceSurpriseRemoved` at any time. Children are removed before their parent (a USB hub's devices before the hub; a PCIe switch's devices before the switch).
+- On add: match a driver, load it **only if it isn't already running** (§8.0), grant capabilities, call `AddDevice`.
+- On removal: call `RemoveDevice(dev, surprise)` on the driver instance, revoke the device's capabilities, and unpublish its endpoint; client sessions fail with `DeviceRemoved`. An instance with no devices left is stopped after an idle timeout.
+- **Orderly ("safe") removal** on request from the user or an app with the right capability: FileSystem flushes and unmounts → Storage releases the block device → the driver quiesces the device (`RemoveDevice`, not surprise) → the bus driver powers the slot or port down (PCIe slot power control, USB port disable) → the user is told the device can be removed.
+
+**Driver requirements** (enforced by the SDK and by review)
+- Every driver must handle `AddDevice`/`RemoveDevice` for any number of devices at any time, including **surprise removal**: outstanding requests are failed, not leaked, and no thread waits forever.
+- After surprise removal, MMIO reads from a PCIe device return all-ones; `RegisterBlock` offers `IsGone` checks and the SDK treats a revoked MMIO capability as `DeviceRemoved` instead of a crash.
+- Bus drivers re-scan on change events, and allocate resources for new devices: PCI BARs come from bridge windows that firmware reserved for hot-plug; rebalancing bridge windows is a later improvement.
+
+**Subsystem behaviour**
+- **Storage/FileSystem:** volumes appear and mount automatically according to policy; on surprise removal of a volume with unflushed data, writes in flight fail, the loss is reported to the user, and the FAT clean bit stays cleared so the next mount checks the volume.
+- **Input:** sources come and go; keys held on a removed keyboard are released so no key stays "stuck".
+- **Display:** the boot framebuffer can't be hot-plugged; monitor and GPU hot-plug arrive with native GPU drivers (stretch).
+
+**Security of hot-plugged devices (P1)**
+- A new device is **untrusted until a signed driver binds to it**; it gets no DMA until its IOMMU domain is set up.
+- **External PCIe (Thunderbolt/USB4)** requires explicit user authorization before the device is enumerated and given DMA, and is refused entirely on machines without an IOMMU.
+- USB devices are matched by class with policy: for example, a new keyboard works immediately, while automatic mounting of new storage follows the user's setting.
+
+## 9. Input stack
+
+```
+ i8042 (x86) ──IRQ1/12──▶ Ps2 driver ──┐
+                                       ├─ IInputSource ─▶ Input subsystem ─▶ subscribers (Display subsystem, Console)
+ xHCI ─▶ UsbHub ─▶ UsbHid ─────────────┘                  (keymaps, repeat, pointer accel)
+```
+- **Both buses at once.** Any number of keyboards and mice can be attached; the Input subsystem merges them. arm64 and riscv64 machines have no i8042, so USB is their only keyboard/mouse path (plus virtio-input later).
+- **PS/2 details:** controller self-test and port test, disable translation, set scan-code set 2, enable mouse data reporting, detect the IntelliMouse wheel (sample-rate sequence 200/100/80) and 5 buttons (200/200/80). Laptops often expose the internal keyboard and touchpad as i8042, so PS/2 still matters on x86.
+- **USB and firmware emulation:** until the xHCI driver takes ownership, x86 firmware may emulate a PS/2 keyboard from a USB keyboard through SMM. The xHCI handoff stops that. The PS/2 driver must handle the controller disappearing or ports going silent once that happens.
+- **HID:** start with the boot protocol (fixed 8-byte keyboard and 3/4-byte mouse reports), then parse report descriptors for full devices. Map HID usages and PS/2 scan codes to one internal `KeyCode` enum, so keymaps are written once.
+- **Events:** `KeyDown/KeyUp(KeyCode, modifiers, char?)`, `PointerMove(dx, dy)` or absolute (`usb-tablet` in QEMU gives absolute coordinates, which make VM testing much easier), `Button(n, down)`, `Wheel(dx, dy)`.
+
+## 10. GUI architecture
+
+```
+ App (Gui toolkit) ──draws into──▶ its own back buffer (BGRA32, owned by the app)
+        │  Present(buffer, damage): buffer ownership moves to the compositor   ▲
+        ▼                                                                      │ released buffer moves back
+ Display subsystem ──composites damaged regions──▶ back buffer ──copy──▶ framebuffer (write-combining, owned by Display)
+        ▲
+ Input subsystem ──events──┘  (hit-testing, focus, cursor, drag/resize of decorations)
+```
+- **Framebuffer: GOP is gone after `ExitBootServices`, the framebuffer isn't.** GOP is a UEFI boot service, so its functions (`QueryMode`, `SetMode`, `Blt`) are unavailable once Limine exits boot services. The **linear framebuffer GOP configured stays valid**: same physical address, mode and pixel format, still scanned out by the display hardware, as long as nothing reprograms it. Limine records it (base, size, stride, pixel format) before exiting and passes it on, on every architecture. Consequences: the resolution is fixed at whatever was chosen before `ExitBootServices` (`limine.conf`); no mode changes, no hardware cursor, no vsync; a GOP mode with no linear framebuffer (`PixelBltOnly`, rare) can't be used, and Limine reports that as no framebuffer. Device-tree platforms may describe the same thing as a `simple-framebuffer` node.
+- **BootFramebuffer driver:** handles both sources (the Limine-provided UEFI framebuffer and DT `simple-framebuffer`). It never calls firmware. It validates the region and **transfers** the framebuffer's `MmioRegion` capability to the Display subsystem (P4: one owner), keeping only metadata and control (blanking, future mode handling) through `IDisplayDevice`. Map it **write-combining** (PAT / MAIR Normal-NC / Svpbmt): an uncached framebuffer is 10–50× slower to write. QEMU arm64/riscv64 need `-device ramfb` or `-device bochs-display`/`virtio-gpu-pci` for the firmware to offer GOP. A VirtioGpu or native GPU driver (stretch) implements the same interface and adds mode setting.
+- **Compositing:** keep a back buffer in normal RAM, composite only the damaged rectangles (window order, alpha only where needed), then copy the damaged regions to the framebuffer. Draw the cursor last, with a saved-under region.
+- **Surfaces (swap chain, P4):** each window has 2–3 surface buffers. The app draws into one it owns, then `Present` transfers it, with damage rectangles, to the compositor; the app loses access at that moment. The compositor composites from it and transfers it back once a newer frame replaces it. Zero-copy, and an app and the compositor never have the same pages mapped at once, so a misbehaving app can't race the compositor or read another window.
+- **Toolkit:** retained widget tree, invalidate-on-change, layout pass, paint pass into the window surface. Written in ordinary C# on the user runtime and its GC (M8). Keep the hot paint and blit paths allocation-free so GC pauses stay short.
+- **Resolution:** GOP modes can only be changed before `ExitBootServices`, so Limine picks the mode (`limine.conf`). Runtime mode switching needs virtio-gpu or a native GPU driver (stretch).
+
+## 11. FAT32 design (full read/write)
+
+**Layers:** `IBlockDevice` → partition → block cache (Storage) → Fat32 driver → FileSystem subsystem (VFS).
+
+**Read side**
+- Parse and validate the BPB/EBPB (bytes per sector 512–4096, sectors per cluster, reserved sectors, number of FATs, FAT size, root cluster, FSInfo sector). Refuse FAT12/FAT16, or add them later.
+- Follow cluster chains through a cached FAT. Directory iteration handles 8.3 entries, **LFN entries** (UTF-16, checksum-verified against the short name), deleted and volume-label entries, and the `.`/`..` entries.
+- Case-insensitive lookup, using the NT case bits (lower-case base/extension flags) when there is no LFN.
+- All on-disk structures are little-endian, which matches all three target architectures; still read them through explicit little-endian helpers (`BinaryPrimitives`), never by casting unaligned pointers (unaligned access can fault on some riscv64 cores).
+
+**Write side**
+- **Cluster allocation:** next-fit using the FSInfo hint, keeping chains contiguous where possible; free-cluster count maintained in FSInfo (treated as a hint and recomputed at mount if the volume was not cleanly unmounted).
+- **Mirror** every FAT write to all FAT copies (normally two).
+- **Create:** generate a unique 8.3 alias (`NAME~1.EXT` algorithm), write the LFN entries plus the short entry in one contiguous run of directory slots, extending the directory by a cluster if needed and zero-filling it.
+- **Delete:** mark the entries `0xE5` and free the cluster chain. **Rename/move:** write the new entries first, then remove the old ones; for directories, also fix up `..`.
+- **Truncate/extend:** shrink or grow chains, zero-fill newly allocated space that a read could expose, and update the size in the directory entry.
+- **Timestamps:** creation (with 10 ms resolution), modification, and access date, taken from the Time subsystem.
+- **Clean-shutdown bit:** clear the "clean" bit in FAT[1] at mount and set it again on unmount/flush, so other OSes run a check after a crash.
+
+**Crash tolerance (FAT has no journal, so ordering matters):**
+1. Allocate: write the FAT entries first (marking clusters used, then linking them).
+2. Write file data.
+3. Update the directory entry (size, first cluster, timestamps) last.
+4. On delete, clear the directory entry before freeing clusters.
+
+The worst case after a crash is then lost (orphaned) clusters, which `fsck` reclaims, rather than cross-linked files. The write-back cache follows these write barriers, and flushes on `Flush`, unmount, shutdown, and after a configurable interval (default 5 s).
+
+**Testing:** host-side unit tests run against image files made with `mkfs.fat` (via WSL) and by Windows. A random-operation stress test (create/write/rename/delete/truncate with a model filesystem to compare against) is followed by `fsck.fat -n`. Round-trip tests exchange files with Windows and Linux.
+
+## 12. Networking
+
+```
+ App ──sockets (DotKernel.Api)──▶ API subsystem ──▶ Network subsystem ──INetDevice──▶ NIC driver (one instance) ──▶ NIC
+                                                    (TCP/IP, DNS, firewall)           VirtioNet · E1000e · Igc ·
+                                                                                       R8169/R8125 · UsbNet
+```
+- **The TCP/IP stack is a user-mode subsystem in safe C#.** It parses untrusted data from the network, so keeping it out of the kernel and memory-safe matters more here than almost anywhere (P1, P2). A crash restarts the Network subsystem: open sockets fail with `PeerDied`, apps reconnect, and the rest of the system is unaffected (P3).
+- **Protocols:** Ethernet, ARP, IPv4, IPv6 with NDP and SLAAC, ICMP/ICMPv6, UDP, TCP (NewReno, then CUBIC; SACK, window scaling, timestamps, keep-alive), loopback, DHCPv4 (DHCPv6 later), a routing table with multiple interfaces, and a caching stub DNS resolver. SNTP time sync lives in the Time subsystem.
+- **Driver interface `INetDevice`:** transmit and receive queues of frames passed as **batched buffer transfers**: many frames per transfer to keep IPC and TLB costs low, never shared rings (P4). Link-up/down and MAC/MTU are reported as events; checksum offload and TCP segmentation offload are optional capabilities a driver can advertise.
+- **Data path performance:** the main costs are IPC round trips and page-ownership transfers per batch. Mitigations: large batches, buffer recycling between the driver and the Network subsystem, interrupt coalescing in drivers, and large receive buffers. Throughput is measured from the first working version (M13 exit) and tracked in CI.
+- **Sockets:** TCP and UDP socket objects in `DotKernel.Api`, each one a capability held by the app. Bulk socket data moves as buffer transfers for large reads and writes and as kernel copies for small ones.
+- **Permissions (P1):** an app's manifest declares the network access it needs (outbound connections, listening on specific ports, local network only). The Network subsystem enforces this per app identity; inbound connections are denied unless an app is allowed to listen. Raw sockets need a separate capability.
+- **Hot-plug (§8.2):** NICs can appear and disappear (USB Ethernet adapters, PCIe hot-plug); interfaces are configured automatically when they appear and their routes removed when they go.
+- **Crypto and TLS:** an SDK crypto library (SHA-2, HMAC, HKDF, AES-GCM, ChaCha20-Poly1305, X25519, Ed25519) in safe C#, constant-time where secrets are involved, plus a TLS 1.3 client library for apps. The same Ed25519/SHA-512 code verifies driver signatures.
+- **Out of scope for now:** Wi-Fi (firmware blobs and a large 802.11 stack), VPNs, a TLS server library, network filesystems.
+
+## 13. Power management
+
+Power management is split between the kernel HAL (mechanisms) and a user-mode **Power subsystem** (policy). How far it can go on x86 is limited by the decision not to interpret ACPI AML (§21): many PC power features live in AML.
+
+| Feature | x86_64 | arm64 | riscv64 | Milestone |
+|---------|--------|-------|---------|-----------|
+| **Orderly shutdown** | The ACPI `\_S5` method through the ACPI subsystem (M10), writing `SLP_TYP` to the FADT PM1 control registers; a static `\_S5` table scan is the fallback if the ACPI subsystem isn't running; if S5 fails, all CPUs are halted safely and the console asks the user to power off | PSCI `SYSTEM_OFF` | SBI SRST (shutdown) | M11 |
+| **Reboot** | FADT reset register (no AML); fallback: keyboard controller pulse, then triple fault | PSCI `SYSTEM_RESET` | SBI SRST (reboot) | M11 |
+| **Power button** | ACPI fixed-feature power button (PM1 event registers + SCI interrupt, no AML) → orderly shutdown | Board/DT GPIO key or PSCI-managed | DT GPIO key | M11 |
+| **CPU idle** | `HLT`, then `MWAIT` C-state hints from CPUID leaf 5 (Intel and AMD) | `WFI`, PSCI `CPU_SUSPEND` with DT idle states | `WFI`, SBI HSM suspend | M5 (basic), M15 (deep) |
+| **Tickless idle** | One-shot LAPIC/TSC-deadline timer | Generic timer | Sstc / SBI timer | M5 |
+| **CPU frequency** | Intel HWP (MSRs, no AML); AMD CPPC through MSRs where the CPU supports it; otherwise firmware default | SCMI or DT OPP tables (later) | SBI/CPPC (later) | M15 |
+| **Device runtime PM** | USB selective suspend, NVMe APST, SATA link power management (ALPM), PCIe ASPM where firmware grants OS control | same, PCIe/USB/NVMe | same | M15 |
+| **CPU online/offline** | See §8.2 | PSCI `CPU_ON/OFF` | SBI HSM | M15 |
+| **Suspend to RAM / resume** | ACPI S3 through the ACPI subsystem (`_PTS`, `\_S3`, `_WAK`) plus kernel support: save CPU state, set the FACS firmware waking vector to a real-mode trampoline that restores paging and resumes; s2idle where firmware prefers it | PSCI `SYSTEM_SUSPEND` on DT boards | SBI system suspend | M15 |
+| **Battery, AC, lid, ACPI thermal zones, fans** | AcpiBattery, AcpiAc, AcpiButton and AcpiThermal drivers on the ACPI subsystem | DT drivers per board | DT drivers per board | M10 (drivers), M15 (policy) |
+| **Thermal protection** | Hardware/firmware throttling always active; CPU temperature readout via MSRs for display | DT thermal sensors (later) | DT (later) | M15 |
+
+- **Power subsystem (policy):** coordinates shutdown and reboot (apps → subsystems → drivers → kernel), chooses the power profile (performance / balanced / power saver), sets CPU frequency and idle policy through capability-guarded kernel calls, and drives device runtime power management by telling drivers when their devices have been idle (`Suspend`/`Resume` in the `IDriver` lifecycle).
+- **Shutdown sequence:** Power asks the API subsystems to close apps (with a timeout) → subsystems persist state (FileSystem flushes every volume and sets the FAT clean bit) → Device stops drivers in reverse dependency order (devices quiesced, DMA stopped) → the kernel stops the other CPUs and powers off through `IHalPlatform`. A hung component is killed after its timeout; shutdown never hangs (P3).
+- **Drivers:** every driver implements `Suspend`/`Resume` for runtime power management; drivers that can't simply stay powered. This is also the basis of system suspend later.
+- **Scheduler cooperation:** tickless idle, packing light work onto fewer cores in power-saver mode, and preferring efficiency cores on hybrid CPUs for background work (§2, "Process and thread scheduling").
+- **ACPI subsystem (§15):** laptop-class power management on x86 (sleep, battery, lid, thermals) comes from the user-mode ACPI subsystem built in M10. It runs with capabilities only for the I/O ports, MMIO and PCI config space the ACPI tables declare, so firmware bugs and malformed AML are contained like any other component's.
+
+## 14. System management: owner, configuration, logging, packages
+
+### 14.1 Single-user model
+- DotKernel is **single-user**: one implicit owner, no user accounts or login. Security rests on **app identity** (each signed package has one) and **capabilities** (P1); the owner is whoever operates the machine.
+- An optional **screen lock** (PIN or password, stored as an Argon2id hash) protects an unattended session; it is not an account system.
+- **Trusted prompt for privileged actions.** Installing unsigned-by-DotKernel packages or drivers, enrolling a developer or vendor key, granting an app an extra capability (for example network listening or a directory outside its own), changing system policy, and enabling developer mode all require the owner's confirmation through a prompt that **only the Display subsystem (or Console in text mode) can draw**. Apps can't draw over it or fake it; it carries a trusted indicator.
+- **File layout on the system volume:** `/System` (kernel, drivers, system components; read-only to apps), `/Apps/<app-id>` (installed apps), `/Data/<app-id>` (each app's private data; its only default filesystem capability), `/Home` (the owner's documents; apps reach it only through file-dialog grants), `/System/Logs`, `/System/Config`.
+
+### 14.2 Config subsystem
+- A typed key/value store. Each package ships a **schema** and defaults in its manifest; the owner's overrides are stored separately, so updates can change defaults without losing settings.
+- **Scoped access:** a component holds a capability for its own section only; the Settings app gets broader rights by policy, and changes to system policy go through the trusted prompt.
+- **Crash-safe writes on FAT32:** each section is stored as two copies (A/B) with a sequence number and checksum; a write goes to the older copy and is flushed, and readers take the newest valid copy. A power cut mid-write leaves the previous version intact.
+- **Change notifications** to subscribed components, so settings take effect without restarts.
+
+### 14.3 Log subsystem
+- **Structured events** (time, component identity, level, message, fields) from every app, driver and subsystem, plus the kernel log ring. Kept in memory first (so logging works before storage exists, M9), then persisted to `/System/Logs` with rotation and a size cap (M11).
+- **Each component writes only its own stream**; reading other components' logs needs a capability (Settings, the `dk logs` developer tool).
+- **Crash reports:** when a component crashes, its supervisor has Log capture a report: fault details, registers, a backtrace symbolized with the package's DWARF symbols, and the component's recent log lines.
+- **Security audit log:** capability grants, trusted-prompt questions and answers, driver loads and refusals, signature failures, package installs and removals, key enrolments. Append-only and **hash-chained**, so tampering is detectable.
+
+### 14.4 Package subsystem
+- **One package format** (`.dkpkg`) for apps, drivers, subsystems and system updates: a manifest, one ELF per architecture, resources, DWARF symbols (optional, separate), and an Ed25519 signature over everything.
+- **Atomic install/update:** verify signature, ABI version and architecture → unpack into a new version directory → switch the "current" pointer (an A/B pointer file, crash-safe like Config) → keep the previous version for **rollback**. A driver update hands over to the Device subsystem's `reload` (§8.1).
+- **Uninstall** removes the app and, after asking, its `/Data/<app-id>` directory.
+- **Sources:** local files and USB sticks from M11; signed HTTPS repositories (a signed index plus signed packages) after networking in M13.
+- **System updates** (kernel, initrd, boot subsystems) install into a second slot on the ESP with its own Limine entry; the previous system stays selectable in the Limine menu. Automatic rollback after a failed boot is a later improvement.
+- **Trust:** packages signed by the DotKernel key install directly; other publishers' keys must be enrolled by the owner through the trusted prompt.
+
+## 15. ACPI subsystem (AML interpreter)
+
+**Role.** On ACPI machines (x86 PCs, arm64 servers, QEMU with ACPI), most platform knowledge lives in AML bytecode in the DSDT/SSDTs: device lists and resources, interrupt routing, power buttons and lids, batteries, thermal zones, sleep states, hot-plug. The ACPI subsystem interprets it in **user mode, in safe C#**, and turns it into device nodes, events and services for the rest of the OS. The kernel still parses only the static tables it needs to boot (MADT, HPET, SPCR, and on arm64 GTDT).
+
+**Interpreter**
+- Loads the DSDT and SSDTs (including dynamically loaded tables via `Load`/`LoadTable`), builds the namespace, runs `_INI` methods in the required order, and executes methods with the full ACPI 6.x object model: integers, strings, buffers, packages, fields and buffer fields, mutexes with sync levels, events, references, implicit conversions.
+- **Operation-region handlers** per address space: SystemIO, SystemMemory, PCI config, EmbeddedController, and later SMBus/GPIO/GenericSerialBus. `_REG` is called as handlers become available.
+- **Robustness:** method execution has timeouts and recursion limits; malformed AML is rejected without crashing the subsystem; `_OSI` answers mirror what firmware expects from mainstream OSes, so firmware takes its well-tested paths.
+
+**Security and containment (P1–P4)**
+- The ACPI subsystem gets read-only capabilities for the ACPI tables, I/O-port capabilities for the ranges the FADT and opregions declare, and MMIO capabilities for declared non-RAM ranges. **SystemMemory opregions are limited to ACPI-reserved, ACPI NVS and MMIO ranges, never RAM owned by a process** (P4); attempts outside are logged and refused.
+- It's a restartable subsystem: a crash re-runs initialization and re-enumerates devices without taking down the system (P3).
+
+**What it provides**
+- **Device enumeration:** namespace devices with `_HID`/`_CID`/`_UID`, `_STA` and `_CRS` resources become device nodes in the Device subsystem (it replaces the static-table AcpiPlatform bus driver from M9).
+- **Interrupt routing:** `_PRT` for PCI INTx (MSI/MSI-X remains preferred), `_PRS`/`_SRS` link devices.
+- **Native control negotiation:** `_OSC` so DotKernel owns PCIe hot-plug, ASPM, PME and AER.
+- **Events:** the SCI interrupt, fixed events (power/sleep button), GPEs (`_Lxx`/`_Exx`), Embedded Controller queries (`_Qxx`), and `Notify` delivery to the drivers of the affected devices.
+- **Hot-plug:** ACPI bus/device-check and eject (`_EJ0`) notifications, docks, feeding the device tree (§8.2).
+- **Power:** sleep-state objects and methods (`\_S3`, `\_S5`, `_PTS`, `_WAK`) for the Power subsystem; device power states (`_PSx`, `_PRx`).
+- **Drivers on top:** AcpiButton (power, sleep, lid), AcpiBattery and AcpiAc, AcpiThermal (thermal zones and fans), later AcpiVideo (backlight).
+
+**Testing:** on the host, against AML compiled from ACPICA's test sources and DSDT/SSDT dumps from QEMU and real laptops and desktops (collected with `acpidump`); an AML fuzzer; in QEMU, power button, battery (`acpi-battery` where available), and ACPI PCI hot-plug.
+
+## 16. Developer experience
+
+- **`DotKernel.Sdk`, an MSBuild SDK** (`<Project Sdk="DotKernel.Sdk">`) that hides ILC, linker scripts, per-architecture builds, manifests and signing. The project kind is one property (`<DotKernelKind>App | GuiApp | Driver | Subsystem | Library</DotKernelKind>`), which also selects the safe-only corlib surface (P2). `dotnet build -p:DkArch=all` builds every architecture.
+- **Project templates** (`dotnet new dk-app`, `dk-gui-app`, `dk-driver`, `dk-subsystem`, `dk-library`), each with a host-side test project.
+- **`dk` command-line tool** (a .NET global tool; grows out of `build.ps1`/`run.ps1`):
+  - `dk image` builds a bootable multi-architecture disk image;
+  - `dk run --arch arm64 --smp 8 --devices nvme,usb-kbd,e1000e` boots it in QEMU with the chosen devices;
+  - `dk deploy` pushes a package into a running VM (over virtio-serial, later the network) through the Package subsystem's developer mode;
+  - `dk logs`, `dk debug`, `dk symbolize` (crash reports), `dk sign` and `dk keys`, `dk test` (integration tests in QEMU).
+- **Debugging**
+  - Kernel: QEMU's gdbstub with `gdb-multiarch`, LLDB or VS Code, stepping through the C# source thanks to ILC's DWARF output.
+  - Apps, drivers and subsystems: a **Debug subsystem** built on exception ports and the thread-state syscalls (M7) speaks the GDB remote protocol over virtio-serial or TCP, so a debugger can attach to one component while the rest of the system keeps running. Breakpoints are written into the debuggee's code through a capability-gated kernel call that preserves W^X and one-owner pages (the code page is modified by the kernel, never shared).
+  - Debugging needs **developer mode**, which the owner enables through the trusted prompt; it's off by default (P1).
+- **Host-side testing of drivers and subsystems:** the SDK interfaces (`RegisterBlock`, `Irq`, `DmaBuffer`, IPC proxies, `PageBuffer`) have host implementations, so drivers and subsystems run inside ordinary .NET unit tests against **simulated devices** (for example a virtio-blk or xHCI model). Fast feedback without booting QEMU; QEMU integration tests cover the rest.
+- **Editor support:** VS Code workspace with build tasks and launch configurations for kernel and user debugging; Visual Studio works for editing and building; the analyzers report unsafe-code, allocation and API rules as you type.
+- **Profiling and tracing:** a sampling profiler (timer-interrupt sampling of a chosen process, symbolized), IPC call tracing with timings, scheduler traces; CPU performance counters later.
+- **Documentation:** a docs site generated from XML doc comments (DocFX), plus guides (architecture, writing an app, writing a driver, defining IPC interfaces, porting the HAL) and a `samples/` folder that CI builds.
+
+## 17. Platform support per architecture
+
+### 17.1 x86_64: AMD and Intel
+
+Almost everything the kernel uses is architectural and identical on both vendors. These are the differences to handle:
+
+| Area | AMD | Intel | Approach |
+|------|-----|-------|----------|
+| Feature detection | CPUID `0x8000_00xx` leaves (topology in `0x8000_001E`) | CPUID leaves `0xB`/`0x1F` for topology | Generic CPUID layer + `ICpuVendor` for topology. |
+| `SYSRET` | Safe with a non-canonical RCX | **#GP in ring 0** if RCX is non-canonical (CVE-2012-0217) | Check that the user RIP is canonical before `sysret`; otherwise return via `iretq`. Do it on both vendors. |
+| IOMMU | AMD-Vi (ACPI `IVRS` table) | VT-d (ACPI `DMAR` table) | Two drivers behind `IIommu` (M11). |
+| x2APIC | Supported on Zen and later | Supported widely | Use x2APIC when CPUID reports it, otherwise xAPIC MMIO. |
+| Timers | Invariant TSC on modern parts; HPET sometimes absent | Invariant TSC; HPET usually present | Calibrate against HPET, fall back to the ACPI PM timer, then PIT. |
+| Errata / speculation | Spectre-style mitigations (IBPB, retpoline-equivalents) | Same plus Meltdown on older parts (would need KPTI) | Read `IA32_ARCH_CAPABILITIES`; KPTI only if Meltdown-vulnerable. Low priority, but logged at boot. |
+| Microcode | — | — | Rely on firmware-loaded microcode. |
+
+**Test matrix:** QEMU TCG with `-cpu EPYC-v4` and `-cpu Skylake-Client-v4` (or newer models) in CI, so both vendor paths run on every change. Real hardware: at least one AMD (Zen 2+) and one Intel (8th gen+) machine, booted from a FAT32 USB stick.
+
+### 17.2 arm64
+
+- **Baseline:** ARMv8.0-A (the .NET 11 minimum). Use LSE atomics, PAN and other v8.1+ features only when ID registers report them.
+- **Two platform styles:** ACPI + SBSA-style servers and QEMU `virt` with edk2 (GICv3, PCIe ECAM, PL011, generic timer), and DT-described boards (for example a Raspberry Pi with UEFI firmware, which has a GIC-400/GICv2 and board-specific peripherals). Start with QEMU `virt` in ACPI mode, then DT mode, so both platform drivers get exercised.
+- **Firmware:** PSCI for CPU start (Limine uses it), power-off and reset.
+- **Caches and DMA:** QEMU `virt` and servers are coherent; boards may not be, so drivers must use `DmaBuffer.SyncForDevice/SyncForCpu`.
+- **Out of scope:** Apple Silicon (no UEFI, custom interrupt controller), arm32.
+
+### 17.3 riscv64
+
+- **Baseline:** RV64GC with Sv39 at minimum (Sv48 preferred), matching the RVA22-style profile modern boards and QEMU implement. Use Sstc, Svpbmt, Zicbom (cache management) and AIA only when the device tree reports them.
+- **Firmware:** OpenSBI in M-mode; the kernel runs in S-mode and calls SBI for timers (unless Sstc), IPIs, remote fences, reset and the debug console. UEFI comes from edk2 (QEMU) or U-Boot's UEFI layer (boards).
+- **Interrupts:** PLIC on most current hardware; AIA (APLIC + IMSIC) where present, which is also what enables MSI. Without AIA, PCI devices use INTx through the PLIC, and the routing comes from the device tree's `interrupt-map`, so no AML is needed.
+- **.NET status:** RISC-V is **not an officially supported NativeAOT target**; it relies on community work in `dotnet/runtime`. Hence the M0-RV gate.
+- **Real hardware:** a UEFI-capable board (open choice, §21).
+
+## 18. Testing and debugging
+
+- **Host unit tests** (`tests/Host`, xUnit on normal .NET 11) cover the dual-compiled pure logic: allocators, all three page-table builders, ELF/FDT/ACPI parsers, capability table and revocation, IPC codecs, the GC, FAT32, and the scheduler model.
+- **Integration tests** (`tests/Integration`): a harness boots QEMU headless per architecture with a test-mode initrd. Tests report over serial, and the guest exits with a status code: `isa-debug-exit` on x64, semihosting `SYS_EXIT` (`-semihosting`) on arm64, the `virt` machine's test device (sifive_test) on riscv64. CI runs on every change for x64 (AMD and Intel CPU models), arm64 and riscv64.
+- **QEMU command lines** (`run.ps1`):
+  - x64: `qemu-system-x86_64 -machine q35 -cpu max -m 1G -drive if=pflash,format=raw,readonly=on,file=OVMF_CODE.fd -drive format=raw,file=out/disk.img -serial stdio -no-reboot -device isa-debug-exit,iobase=0xf4,iosize=0x04`
+  - arm64: `qemu-system-aarch64 -machine virt,gic-version=3 -cpu max -m 1G -drive if=pflash,format=raw,readonly=on,file=edk2-aarch64-code.fd -drive format=raw,file=out/disk.img -device ramfb -serial stdio -semihosting`
+  - riscv64: `qemu-system-riscv64 -machine virt -cpu rv64 -m 1G -bios default -drive if=pflash,format=raw,readonly=on,file=RISCV_VIRT_CODE.fd -drive format=raw,file=out/disk.img -device ramfb -serial stdio`
+- **Device coverage in QEMU** (all architectures unless noted): `-device qemu-xhci -device usb-kbd -device usb-mouse -device usb-tablet -device usb-storage,drive=stick`, `-device virtio-blk-pci`, `-device nvme`, `-device ahci` + `ide-hd`; the i8042 is present on q35 only. Input can be scripted through the QEMU monitor (`sendkey`, `mouse_move`, `mouse_button`) or QMP `input-send-event`.
+- **GUI tests:** screenshots via the QEMU monitor `screendump`, compared against reference images with a tolerance.
+- **Panics:** register dump, then a frame-pointer backtrace symbolized from the kernel ELF's symbol table (DWARF CFI unwinding later if frame pointers prove unreliable).
+- **Security and robustness tests** (CI, all architectures):
+  - **chaos test:** kill random apps, drivers and subsystems during workloads (file copy, GUI use, USB hot-plug); the system must keep running and the killed components recover (P3);
+  - **scheduler tests:** fairness between groups with different thread counts, starvation-freedom, wake-up latency under full load, load balancing across 4–16 virtual CPUs with SMT and hybrid topologies (QEMU `-smp` with sockets/cores/threads), and IPC time charged to the caller;
+  - **network tests:** DHCP/SLAAC, DNS, TCP/UDP correctness against a host-side peer, throughput tracked over time, packet-parser fuzzing, NIC and Network-subsystem kill/restart;
+  - **power tests:** orderly shutdown and reboot from the power button (QMP `system_powerdown`) on every architecture, with volumes left clean;
+  - **hot-plug tests:** scripted through QMP: `device_add`/`device_del` of USB devices, virtio-blk, NVMe and virtio-net on `pcie-root-port`s (with `hotplug=on`), AHCI disk attach/detach, CPU offline/online, and virtio-mem resizing later; repeated hot-plug storms during I/O must leak no memory, capabilities or IRQ vectors, and surprise removal mid-transfer must fail requests cleanly (P3);
+  - **syscall and IPC fuzzing** of the kernel and of each subsystem's IPC interface with random and malformed messages; any kernel crash or subsystem hang is a failure;
+  - **ownership tests:** attempts to map a page twice, use a buffer after transferring it, or read recycled memory must all fail or return zeroes (P4);
+  - **quota tests:** runaway allocation, thread creation and IPC flooding are stopped without affecting other processes;
+  - **build checks:** the unsafe inventory matches the reviewed baseline, and every shipped image is signed.
+- **Low-level debugging:** QEMU `-d int -no-reboot`, the QEMU gdbstub (`-s -S`) with `gdb-multiarch` and full DWARF source debugging of the C# code, and the QEMU monitor for `info tlb`, `info registers` and `info mem`.
+
+## 19. Prior art worth reading
+
+- **zerosharp** and **bflat** (Michal Strehovský): NativeAOT with no runtime, a custom system module, bare-metal targets. Closest to M0.
+- **MOOS**: a C# OS on NativeAOT for x64. Useful reference for runtime helpers, interrupts and a basic GC.
+- **Cosmos**: a C# OS using its own IL2CPU compiler rather than NativeAOT. Different approach, but useful for drivers.
+- **seL4**: IPC and capability design, and a microkernel that supports x86_64, arm64 and riscv64 from one code base; a good model for the HAL split.
+- **Fuchsia Zircon**: handles, rights, user-mode driver hosting, also multi-architecture (x86_64, arm64, riscv64).
+- **Limine**: the boot protocol specification.
+- **Singularity / Midori** (Microsoft Research): managed-code OS design.
+
+## 20. Risks and gotchas
+
+| Risk | Mitigation |
+|------|------------|
+| **RISC-V NativeAOT is community-supported only**; ILC for riscv64 must be built from source and may have codegen gaps. | M0-RV gate; pin the commit; keep riscv64 in CI once it passes; defer the architecture (not the HAL design) if it fails. |
+| ILC properties and helper contracts for a custom system module are not officially documented and change between versions (for example, .NET 11's new interface-dispatch helper). | M0 spike; pin the ILCompiler version; keep a checked-in list of required helpers per architecture; follow zerosharp/bflat/MOOS. |
+| Targeting `linux-*` makes ILC assume Linux conventions: ELF TLS for thread statics, calls to C symbols like `memset`. | Ban `[ThreadStatic]` in the kernel; implement the C symbols in `Rt`; the user runtime implements ELF TLS properly (`PT_TLS`) so thread statics work in user code. |
+| x86_64 SysV ABI has a 128-byte red zone; an interrupt in kernel mode could overwrite it. | RyuJIT is not known to use the red zone; M0 verifies this in the generated code. Fallback: route every x64 interrupt through IST stacks. arm64 and riscv64 have no red zone. |
+| arm64 and riscv64 are weakly ordered; code that happens to work on x86 can break there. | `Volatile`/`Interlocked` and HAL barriers wherever memory is touched by other CPUs or devices; MMIO accessors include barriers; CI runs the IPC, GC and driver stress tests on all three architectures. |
+| x86-64-v2 baseline: the compiler emits SSE4.x/POPCNT. | `-cpu max` in QEMU; the kernel checks CPUID and refuses to boot with a clear message on older CPUs. |
+| C# code uses FP/SIMD registers everywhere, including in trap and syscall paths. | Enable FP/SIMD before any C# runs; save full FP/SIMD state on every trap entry and context switch, on every architecture. |
+| Hidden allocations (boxing, closures, params arrays, string interpolation, LINQ) in a kernel with no GC. | Roslyn analyzer in `tools/Analyzers` that fails the build; code review; allocation counters in debug builds. |
+| No exception unwinding in the kernel. | Treat `throw` as a panic; return `Status` codes in the kernel and over the ABI. |
+| .NET 11 rejects non-blittable `UnmanagedCallersOnly` signatures (`bool`, `char`) when runtime marshalling is on. | Use `[assembly: DisableRuntimeMarshalling]` and blittable types only at native boundaries. |
+| Runtime Async is on by default in .NET 11 libraries. | Set `UseRuntimeAsync=false` and don't use `async` in kernel images. User-mode async can come later. |
+| DMA from user-mode drivers can bypass memory protection without an IOMMU. | IOMMU support arrives in M11, before storage DMA; on machines without an IOMMU, only signed drivers may do DMA and a warning is logged. |
+| Non-coherent DMA on some arm64/riscv64 boards. | `DmaBuffer.SyncForDevice/SyncForCpu` is mandatory in the SDK API even though it's a no-op on PCs and QEMU; a debug mode on QEMU checks that drivers call it. |
+| Legacy PCI INTx routing on x86 needs the ACPI `_PRT` method. | The ACPI subsystem (M10) evaluates `_PRT`; MSI/MSI-X stays preferred for every PCI driver. On riscv64 without AIA, INTx routing comes from the device tree. |
+| Device-tree and firmware variety on arm64/riscv64 boards. | Start with QEMU `virt`; one real board per architecture; quirks live in the DtPlatform driver and individual drivers, never in the kernel. |
+| Surprise removal in the middle of DMA or I/O (a USB stick pulled mid-write, a PCIe device yanked). | Revoke capabilities and stop bus mastering before tearing down IOMMU mappings; SDK request tracking fails every outstanding request; FAT clean bit left cleared so the volume is checked on next mount; hot-plug storm tests in CI. |
+| PCIe hot-add can run out of BAR address space if firmware reserved too little in bridge windows. | Use firmware-reserved hot-plug windows first; report "insufficient resources" for that slot instead of failing globally; bridge-window rebalancing later. |
+| ACPI firmware is often buggy, and AML is firmware code running with access to hardware. | The interpreter is safe C# in a user-mode subsystem; operation regions are limited by capability to declared, non-RAM ranges (P4); runaway methods time out; `_OSI` answers match what firmware expects from mainstream OSes; the ACPI subsystem restarts on crash. |
+| A fair, topology-aware SMP scheduler is complex, and concurrency bugs appear early once every CPU runs from M5. | Host-side scheduler model and property tests; lock-ordering assertions in debug builds; stress tests with many CPUs on every architecture; start with a simpler weighted-fair core and add hybrid/NUMA refinements after it's stable. |
+| The TCP/IP stack is large and parses hostile input. | Safe C# in a user-mode subsystem; fuzzing of every parser; interoperability tests against a host-side reference stack; restartable without affecting other apps. |
+| The AML interpreter is one of the largest single components, and real firmware exercises obscure corners of the spec. | Build it early (M10) so it matures with the rest of the OS; test on the host against the ACPICA AML test corpus and DSDT dumps from real machines; implement opcodes in order of real-world use. |
+| External PCIe (Thunderbolt/USB4) enables DMA attacks. | User authorization before enumeration, IOMMU required, refused entirely without one (§8.2). |
+| **Schedule:** the full scope is roughly 6–9.5 years for one person part-time (§6.1); long projects stall or sprawl. | Staged releases (R1–R4) that each end in something usable; scope levers ready if progress is slower than planned; recalibrate estimates after M2, M5 and M7; resist adding scope before R2. |
+| Limine is an external dependency (written in C). | Pin a version; the boot protocol is stable and versioned; the kernel only depends on the protocol, so a C# UEFI loader could replace it later. |
+| Three architectures triple the build, test and debugging effort. | One portable core; HAL kept small; CI runs all three on every change so breakage is caught immediately rather than at the end. |
+| Some x86 laptops hide the i8042 or the touchpad behind ACPI (or I2C-HID). | Probe the i8042 defensively; I2C-HID touchpads are out of scope; USB mice always work. |
+| xHCI is the largest single driver (rings, contexts, hubs, hot-plug, controller quirks). | Develop against QEMU's `qemu-xhci` first, then real controllers; HID boot protocol first so input works early. |
+| FAT32 has no journal, so a crash or power loss mid-write can corrupt it. | Strict write ordering (§11), clean-shutdown bit, flush on shutdown, a simple `fsck` tool, and a randomized stress test checked by `fsck.fat`. |
+| Software-rendered GUI performance, especially on riscv64 without SIMD acceleration. | Write-combining framebuffer, damage-only compositing, SIMD blits where available, and no per-pixel virtual calls in the toolkit. |
+| A homegrown user-mode GC (M8) has subtle bugs (missed roots, premature frees). | Host-side tests against fake heaps; a debug mode that poisons freed memory and verifies the heap after every collection; long-running stress tests in CI on all architectures. |
+| Page-ownership transfer costs more than shared memory: every transfer unmaps pages from the sender and needs a TLB invalidation (cross-CPU on x64 and riscv64). | Transfer whole buffers rather than single pages; reuse buffers in swap chains and queues so mappings are recycled; batch invalidations; use large pages for big buffers; measure early (M7 benchmark) and tune. |
+| One-owner pages make some POSIX features impossible (`MAP_SHARED` between processes, SysV shm, copy-on-write `fork`). | Accepted deliberately (P4). A future POSIX subsystem emulates with copying, uses copy-on-touch `MemClone` for `fork`, and reports true sharing as unsupported. CoreCLR's W^X double-mapping stays inside one process, so it isn't affected. |
+| C# 15's updated memory-safety rules are a preview feature and may change. | Use them only in the trusted core as an audit aid; the hard guarantee for everything else comes from `AllowUnsafeBlocks=false` and the safe-only corlib surface, which don't depend on the preview. |
+| A bug in the trusted core (kernel, runtime, GC, SDK wrappers) breaks memory safety for everything above it. | Keep the trusted core small; unsafe inventory reviewed on every change; fuzzing; host tests; hardware isolation still contains a compromised user-mode process. |
+| Kernel primitives turn out insufficient for POSIX or CoreCLR when those API subsystems are attempted. | Their needs are listed up front (§2) and the key ones (futex, thread state, exception ports) are built and tested in M7; MemClone and pagers are reserved in the ABI and the memory-object design (both compatible with P4); study how Zircon and Mach host POSIX and .NET before freezing the ABI. |
+| GC pauses cause visible stutter in the GUI. | Per-process collection only; allocation-free paint paths; add generations or concurrent marking (M16) if measurements show it's needed. |
+
+## 21. Decisions
+
+**Decided (2026-12-15)**
+
+| Topic | Decision | Notes |
+|-------|----------|-------|
+| Architectures | **x86_64, arm64 and riscv64, through a compile-time HAL** | x86_64 leads; riscv64 depends on the M0-RV toolchain gate. |
+| Firmware | **UEFI required; no CSM, no legacy BIOS** | Permanently out of scope. GPT boot disks with an ESP only; the kernel halts if not started through UEFI. |
+| Boot and binaries | **Limine (UEFI build only) + ELF on all architectures** | Replaces the earlier x64-only C# UEFI loader + PE plan, because ILC can only produce ELF for riscv64. |
+| Isolation | **Hardware user/kernel split + per-process page tables** | Software isolation in ring 0 (Singularity-style) rejected: NativeAOT doesn't enforce memory safety, so one buggy `unsafe` driver could corrupt everything. |
+| User-mode GC | **Built early, as part of M8** | Drivers, subsystems and the GUI toolkit use ordinary C#. The kernel stays GC-free (D4). |
+| Languages | **C# only** for everything DotKernel ships | One SDK, one runtime, source-generated IPC. Future API subsystems may host foreign (C, CoreCLR) binaries. |
+| Application APIs | **API subsystems, NT-style; only the Native API subsystem is built now** | The kernel ABI is private. POSIX and .NET CoreCLR compatibility can be added later as API subsystems; the kernel primitives they need (futex, thread state, exception ports, MemClone and pager hooks) are part of the design from M7. |
+
+| Core principles | **Security, memory safety, fault isolation and one owner per physical page are core principles (P1–P4)** | They outrank features and performance, and appear in every milestone's exit criteria. |
+| Physical memory | **One owner per page, system-wide** | No page is mapped into two processes at once; data moves by kernel copy or ownership transfer; pages are zeroed before reuse. Applies to drivers and subsystems too, not only apps. |
+| Unsafe code | **Trusted core only** | Kernel, HAL, user runtime/GC and SDK wrappers. Apps, drivers and subsystems must be safe C#; the build and signing enforce it. |
+| Users | **Single-user** | One implicit owner; app identity + capabilities + a trusted prompt for privileged actions; optional screen lock. No accounts or login (§14.1). |
+| System management | **Config, Log and Package subsystems** | Crash-safe A/B configuration, structured and audit logging with crash reports, signed atomic packages with rollback (§14). |
+| Developer experience | **`DotKernel.Sdk` + templates + `dk` CLI + Debug subsystem + host-side driver testing** | Building, running, deploying and debugging apps and drivers should be one command each (§16). |
+| Scope | **Full scope kept** (all three architectures in step, ACPI early, networking, GUI, power management) | Accepting roughly 6–9.5 years part-time (§6.1). The scope levers in §6.1 stay documented as contingency if recalibration after M2, M5 or M7 shows slower progress. |
+| Framebuffer | **BootFramebuffer driver (formerly GopFramebuffer)** | GOP isn't available after `ExitBootServices`; the driver uses the framebuffer GOP left configured (or a DT `simple-framebuffer`) and never calls firmware. |
+
+| Scheduling | **Fair, EEVDF-style, hierarchical (fair between apps, then threads), using every core and hardware thread from M5** | Topology- and hybrid-aware placement, IPC time charged to the caller, real-time class behind a capability. |
+| Networking | **Core milestone (M13)**: user-mode Network subsystem with IPv4/IPv6, TCP/UDP, DNS, DHCP; NIC drivers for virtio, Intel and Realtek; per-app network permissions; TLS 1.3 client library | Wi-Fi out of scope for now. |
+| Power management | **Kernel mechanisms + user-mode Power subsystem for policy**; shutdown, reboot and power button in M11; battery, lid and thermal drivers with the ACPI subsystem in M10; deep idle, frequency scaling, device runtime PM and suspend/resume in M15 | |
+| ACPI | **User-mode ACPI subsystem with an AML interpreter in safe C#, built early (M10)** | Reverses the earlier "no AML" non-goal. Unlocks `_PRT` routing, ACPI hot-plug, `_OSC` native PCIe control, battery, lid, thermals, and suspend/resume in M15. |
+| Driver placement | **User-mode driver domains, not in the kernel; each driver loaded once and shared over IPC** | One instance per driver serves all its devices and all clients (normally the subsystems); drivers are never duplicated per application. In-kernel drivers (hybrid kernel) were considered and rejected: a driver crash would bring down the system (P3). |
+
+**Still open**
+1. **Reference hardware:** which AMD and Intel PCs (their storage controller and PS/2-vs-USB input decide driver priority), which arm64 machine (a UEFI Raspberry Pi, an Ampere/SBSA system, or another board), and which UEFI-capable riscv64 board.
