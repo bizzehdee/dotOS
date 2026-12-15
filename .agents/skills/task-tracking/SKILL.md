@@ -1,83 +1,133 @@
 ---
 name: task-tracking
-description: Delivery phases, task and bug specs and summaries, and bugs - a root task.md listing the phases of development, one task document per phase in tasks/, a spec in specs/ written before any work on a task or bug and a summary in summaries/ when it ends, and every reported bug in tasks/bugs.md - and where user feedback goes, feature requests into a phase and bugs into the bug list. USE FOR planning, adding, reordering, or dropping a delivery phase. USE FOR starting, finishing, or adding a task, or writing a task or bug spec or summary. USE FOR recording a bug the user reports or a feature request the user feeds back. USE FOR deciding whether a phase is done. DO NOT USE FOR describing what the project is for or which features it has - see project-planning. DO NOT USE FOR diagnosing a bug - see elimination-debugging. DO NOT USE FOR a session-only to-do list that nothing reads afterwards.
+description: Delivery phases, tasks, task and bug specs and summaries, and bugs, all tracked as GitHub issues and milestones on the bizzehdee/dotOS repository - phases are milestones, tasks are issues labelled task, bugs are issues labelled bug, a spec is a comment posted on the issue before any work and a summary is a comment posted when the work ends - and where user feedback goes, feature requests into a phase and bugs into the bug list. USE FOR planning, adding, reordering, or dropping a delivery phase. USE FOR starting, finishing, or adding a task, or writing a task or bug spec or summary. USE FOR recording a bug the user reports or a feature request the user feeds back. USE FOR deciding whether a phase is done. DO NOT USE FOR describing what the project is for or which features it has - see project-planning. DO NOT USE FOR diagnosing a bug - see elimination-debugging. DO NOT USE FOR a session-only to-do list that nothing reads afterwards.
 ---
 
-<!-- GENERATED FILE. Do not edit.
-     Source: standards/*.md in the agent-framework repository.
-     Standards version: ff46f3c4 | stacks: dotnet -->
+<!-- Generated from the agent-framework repository (standards version ff46f3c4,
+     stacks: dotnet), then LOCALLY MODIFIED for this repository: task tracking uses
+     GitHub issues and milestones on bizzehdee/dotOS instead of task.md, tasks/,
+     specs/, summaries/ and tasks/bugs.md. Regenerating the framework overwrites
+     this file; re-apply the change, or make it upstream. -->
 
 # Task tracking
 
+All delivery tracking lives on GitHub, in the repository **`bizzehdee/dotOS`**.
+There are no task, spec, summary, or bug files in the repository.
+
+| Thing | Lives in |
+|---|---|
+| Delivery phase | A **milestone** |
+| Task | An **issue** labelled `task`, in its phase's milestone |
+| Bug | An **issue** labelled `bug` |
+| Spec | A **comment** on the issue, posted before any work, headed `## Spec` |
+| Summary | A **comment** on the issue, posted when the work ends, headed `## Summary` |
+
+Use the GitHub CLI and always name the repository: `gh ... --repo bizzehdee/dotOS`.
+
+## Public by default
+
+`bizzehdee/dotOS` is a **public** repository: every issue, comment, and milestone is
+visible to anyone and is indexed.
+
+- Never put a secret, credential, token, personal datum, private host name, or
+  internal path into an issue, comment, or milestone, including in pasted logs,
+  stack traces, or reproduction data ([[secure-engineering]]). Redact first.
+- Creating, editing, or closing an issue or milestone publishes it. Do it only as
+  this standard directs, for work the user asked for.
+
+## Labels
+
+| Label | Meaning |
+|---|---|
+| `task` | A planned unit of delivery work. |
+| `bug` | Behaviour that contradicts the plan or the user's stated expectation of delivered work. |
+| `in progress` | Work on the issue has started and hasn't ended. |
+| `wontfix` | A bug the user decided not to fix. |
+| `question` | An open question that blocks a phase or task decision. |
+
+`bug`, `wontfix` and `question` are GitHub defaults. If `task` or `in progress` is
+missing, create it before first use:
+`gh label create task --repo bizzehdee/dotOS --description "Planned unit of delivery work"`.
+
 ## Delivery phases
 
-`task.md`, at the repository root, lists the phases of development in delivery
-order. It is the single source of truth for which phases exist and their status.
-Each phase's tasks live in its own document, `tasks/task_phase_<n>.md`. The plan's
-Documents index links to `task.md` ([[project-planning]]).
+Each phase is a milestone. The repository's milestone list, in delivery order, is
+the single source of truth for which phases exist and their status. The plan's
+Documents index links to the milestones page
+(`https://github.com/bizzehdee/dotOS/milestones`) instead of a `task.md`
+([[project-planning]]).
 
-```markdown
-# Tasks
+- **Title:** `<phase id>: <name>`. Phase ids follow the project plan; for DotKernel
+  they are the plan's milestone ids (`M0`, `M0-RV`, `M1`, …, see `docs/PLAN.md` §6).
+  Never rename a phase id or reuse one: links to it would break. A phase added
+  later takes the next unused id.
+- **Description**, in this order:
 
-## Phases
+  ```markdown
+  Status: planned
+  Order: 3
 
-| Phase | Goal | Status | Document |
-|---|---|---|---|
-| 1 | Sign-up, sign-in, and account settings. | done | [Phase 1](tasks/task_phase_1.md) |
-| 2 | Scheduled report export. | in progress | [Phase 2](tasks/task_phase_2.md) |
+  ## Goal
+  One paragraph. Link the plan section that defines the phase; do not restate it.
 
-Bugs: [tasks/bugs.md](tasks/bugs.md)
-```
+  ## Done when
+  - Measurable conditions that end the phase.
 
-- `task.md` holds the phase table, a link to `tasks/bugs.md`, then **Revision
-  history**. Goal is one sentence. Status is `planned`, `in progress`, `done`, or
-  `dropped`.
-- Number phases from 1. Never renumber a phase or reuse its number: links to it
-  would break. A phase added later takes the next unused number, and its row goes
-  where it falls in delivery order.
+  ## Open questions
+  - Every undecided item in the phase, who must decide it, and its `question` issue if one exists. Or "None."
+  ```
+
+  `Status` is `planned`, `in progress`, `done`, or `dropped`. `Order` is the
+  phase's position in delivery order (GitHub sorts milestones by due date or title,
+  not by plan order).
+- A `done` or `dropped` milestone is closed; a `planned` or `in progress` one is
+  open. Keep a dropped milestone and its issues; never delete one.
 - Derive phases and tasks only from a plan that has passed its review for
   ambiguity, contradiction, and missing context ([[project-planning]]). Never
-  write `task.md`, or add a task from a plan change, before that review passes.
+  create a phase, or a task from a plan change, before that review passes.
 - Phases and their goals are the user's decision. Propose them; do not add,
   reorder, or drop one on your own initiative.
-- Keep a dropped phase, its row, and its document.
+- `gh` has no milestone subcommand; use the API:
 
-## Phase documents
+  ```sh
+  gh api repos/bizzehdee/dotOS/milestones -f title="M5: Threads, all CPUs and the fair scheduler" -F description=@milestone.md
+  gh api "repos/bizzehdee/dotOS/milestones?state=all&per_page=100"
+  gh api -X PATCH repos/bizzehdee/dotOS/milestones/<number> -f state=closed -F description=@milestone.md
+  ```
 
-A phase document holds, in this order:
+  Write descriptions and issue bodies to a scratch file and pass the file, never
+  inline text in a shell command (quoting, and it keeps the text reviewable).
 
-| Section | Holds |
-|---|---|
-| `# Phase <n>: <name>` | The heading. |
-| Goal | One paragraph. Link the features it delivers in `docs/features.md`; do not restate them. |
-| Tasks | One checkbox per task, numbered, each small enough to finish and commit alone ([[git-and-commits]]). |
-| Done when | Measurable conditions that end the phase. |
-| Open questions | Every undecided item in the phase, and who must decide it. |
-| Revision history | The table defined in [[project-planning]]. |
+## Tasks
 
-- Number tasks `T1` upwards across every phase, so a number names one task in the
-  whole project. Never renumber or reuse a number. A task with no number gets the
-  next unused one before its spec is written.
-- Write a task as `- [ ] T<n>: <what it delivers>`, and link its spec and summary
-  once each exists:
-  `- [x] T5: Schedule exports from the admin screen. [Spec](../specs/spec-TASK-5.md) [Summary](../summaries/summary-TASK-5.md)`.
-- Add a task to its phase document before starting it. Show the user the tasks
-  you drafted for a phase before working through them.
-- Tick a task only when it is done and its tests pass ([[testing-standards]]).
-- Set a phase `in progress` when its first task starts, and `done` only when
-  every task is ticked or removed and every Done when condition holds.
-- Ticking a task and changing a phase's status are progress, not revisions; they
-  need no revision row. Adding, changing, or removing a phase, a task, or a Done
-  when condition does.
+A task is an issue labelled `task`, in its phase's milestone.
+
+- **The issue number is the task number.** Refer to a task as `#<n>`. GitHub never
+  reuses issue numbers, so a number names one task in the whole project.
+- **Title:** what the task delivers, as an outcome:
+  `Schedule exports from the admin screen`.
+- **Body:** one paragraph on what it delivers, a link to the plan section and
+  features it serves, and its own Done when list. Each task is small enough to
+  finish and commit alone ([[git-and-commits]]).
+- Create the issue before starting the task. Show the user the tasks you drafted
+  for a phase before creating them or working through them.
+- Add `in progress` when work starts; remove it when the work ends.
+- **Close a task as completed** only when it is done and its tests pass
+  ([[testing-standards]]). Close a dropped task as **not planned**
+  (`gh issue close <n> --repo bizzehdee/dotOS --reason "not planned"`) with a
+  comment giving the reason. Never delete a task issue.
+- Set the phase `in progress` when its first task starts, and `done` (and close
+  the milestone) only when every task in it is closed and every Done when
+  condition holds.
+- Changing a phase's goal, Done when conditions, or task set is the user's
+  decision; GitHub keeps the edit history, so no revision table is kept for
+  phases or tasks.
 
 ## Specs
 
-Before producing any work on a task or a bug, write its spec in `specs/`:
-
-| Work | Spec |
-|---|---|
-| Task `T<n>` | `specs/spec-TASK-<n>.md` |
-| Bug `B<n>` | `specs/spec-BUG-<n>.md` |
+Before producing any work on a task or a bug, post its spec as a comment on the
+issue, headed `## Spec`
+(`gh issue comment <n> --repo bizzehdee/dotOS --body-file spec.md`).
 
 Reading code and investigating come first; for a bug, so does its diagnosis,
 including a temporary change made to test a named candidate
@@ -85,22 +135,26 @@ including a temporary change made to test a named candidate
 for the work comes before its spec.
 
 Specs and summaries are documentation. They record the work; neither is an
-approval step, and neither is a condition for ticking a task or fixing a bug.
+approval step, and neither is a condition for closing a task or fixing a bug.
 
 - You always write them for your own work. They are your duty, not a gate on
   anyone else's.
 - A missing spec or summary never blocks work. When a human worked on a task or
-  bug without one, carry on: write the spec before your own work on it, and the
+  bug without one, carry on: post the spec before your own work on it, and the
   summary when it ends. Never require a human to write one.
 - When the user tells you not to write a spec or a summary, do not write it, and
   carry on without it.
+- **When GitHub can't be reached** (no network, `gh` not authenticated), tell the
+  user, carry on with the work, and post the spec, summary, or issue as soon as
+  GitHub is reachable again. Don't create tracking files in the repository as a
+  substitute.
 
-A spec holds, in this order:
+A spec comment holds, in this order:
 
 | Section | Holds |
 |---|---|
-| Heading | `# T<n>: <what it delivers>` or `# B<n>: <bug title>`, matching its entry. |
-| Source | A task: a link to its phase document, and the features it serves in `docs/features.md`. A bug: a link to its entry in `tasks/bugs.md`, its confirmed root cause, and the evidence that confirmed it. |
+| `## Spec` | The heading, so specs are easy to find on the issue. |
+| Source | A task: its milestone, and the plan sections and features it serves. A bug: its confirmed root cause and the evidence that confirmed it. |
 | Scope | Two lists: in scope, and explicitly out of scope. |
 | Units of work | Numbered. Each names what changes, the files or modules it touches, the tests that prove it, and its own Done when. Each is small enough to commit alone ([[git-and-commits]]). For a bug, the first unit is the regression test that fails for the reported reason ([[testing-standards]]). |
 | Done when | Measurable conditions that end the work. |
@@ -112,35 +166,29 @@ A spec holds, in this order:
   ([[project-planning]]).
 - A spec covers its task or bug and nothing more. Work beyond it becomes a new
   task, proposed to the user, or a new bug.
-- Never edit a spec once its first unit of work has begun. Where the work differs
-  from it, record the deviation in the summary.
-- Commit the spec no later than the first unit of work.
-- Keep every spec, including a dropped task's or a `won't fix` bug's. Never delete
-  one.
+- **Never edit a spec comment** once its first unit of work has begun (GitHub shows
+  edits, and an edited spec no longer records what was planned). Where the work
+  differs from it, record the deviation in the summary.
+- Never delete a spec comment, including on a dropped task or a `wontfix` bug.
 
 ## Summaries
 
-When work on a task or a bug ends, write its summary in `summaries/`:
+When work on a task or a bug ends, post its summary as a comment on the issue,
+headed `## Summary`, then close the issue.
 
-| Work | Summary |
-|---|---|
-| Task `T<n>` | `summaries/summary-TASK-<n>.md` |
-| Bug `B<n>` | `summaries/summary-BUG-<n>.md` |
+Work ends when a task is completed or a bug fixed, or when a task is dropped or a
+bug set to `wontfix` after work began. Work that never began gets no summary.
 
-Work ends when the task is ticked or the bug set to `fixed`, or when the task is
-dropped or the bug set to `won't fix` after work began. Work that never began gets
-no summary.
-
-A summary holds, in this order:
+A summary comment holds, in this order:
 
 | Section | Holds |
 |---|---|
-| Heading | The spec's heading. |
-| Spec | A link to the spec. |
-| Work carried out | One entry per unit of work in the spec, by its number: what was done, the files changed, and the tests added. |
+| `## Summary` | The heading. |
+| Spec | A link to the spec comment. |
+| Work carried out | One entry per unit of work in the spec, by its number: what was done, the files changed, the tests added, and the commits (by hash). |
 | Deviations from the spec | Every deviation, or `None.`, or `No spec.` when the work had none. |
 | Verification | The tests and checks run, and their observed results ([[testing-standards]]). |
-| Follow-up | Every task or bug raised by the work, by its `T<n>` or `B<n>`, or `None.` |
+| Follow-up | Every task or bug raised by the work, by its `#<n>`, or `None.` |
 
 - A deviation is any difference between the spec and the work done: a unit,
   scope item, or Done when condition added, dropped, or done differently. Name
@@ -148,9 +196,16 @@ A summary holds, in this order:
 - Never leave a deviation out, and never describe one as if the spec had said it.
   `None.` is a claim that the work matched the spec exactly.
 - Report results as observed. An unverified result is labelled unverified.
-- Commit the summary with the last unit of work.
-- Write a summary once. Never rewrite it afterwards: a later change to the work is
-  a new task or bug, with its own spec and summary.
+- Post a summary once. Never edit it afterwards: a later change to the work is a
+  new task or bug, with its own spec and summary.
+
+## Linking commits
+
+- Reference the issue in every commit for it: `Refs #<n>` in the commit body
+  ([[git-and-commits]]).
+- The commit or pull request that completes the work may use `Fixes #<n>`, which
+  closes the issue when it reaches `main`. Use it only when the tests pass and the
+  summary is posted, because closing is the claim that the work is done.
 
 ## Feature requests and bugs
 
@@ -159,56 +214,51 @@ that contradicts the plan or the user's stated expectation of delivered work. A
 feature request asks for behaviour the plan does not describe. When the user's
 description fits both, ask which it is.
 
-- A feature request becomes a task at the end of the current phase's Tasks, or of
-  the phase the user names. The current phase is the first phase in `task.md` that
-  is neither `done` nor `dropped`. When every phase is `done` or `dropped`,
-  propose a new phase. Agree the feature entry first ([[project-planning]]).
-- Every bug goes in `tasks/bugs.md`, never in a phase document. A defect in a task
-  not yet ticked is part of that task, not a bug.
+- A feature request becomes a `task` issue in the current phase's milestone, or
+  the milestone the user names. The current phase is the first milestone in
+  delivery order whose status is neither `done` nor `dropped`. When every phase
+  is `done` or `dropped`, propose a new phase. Agree the feature entry in the plan
+  first ([[project-planning]]).
+- Every bug is an issue labelled `bug`, never a `task`. A defect in a task not yet
+  closed is part of that task: comment on the task instead of opening a bug.
 - Record a bug before starting to fix it. Diagnose it by elimination
-  ([[elimination-debugging]]), write its spec (see Specs), then fix it with a
+  ([[elimination-debugging]]), post its spec (see Specs), then fix it with a
   regression test ([[testing-standards]]).
 
-## The bug list
+## Bugs
 
-`tasks/bugs.md` holds one entry per bug, newest first:
+A bug is an issue labelled `bug`. Its number is the bug number; refer to it as
+`#<n>`. GitHub records the reported date and every status change.
 
 ```markdown
-# Bugs
-
-### B2: Export fails for a report with no rows
-- Reported: 2026-03-05
-- Status: open
-- Observed: The export returns a 500 error.
-- Expected: An export containing only the header row.
-- Reproduce: Schedule an export of a report filtered to no rows.
-- Spec: [spec-BUG-2](../specs/spec-BUG-2.md)
-- Summary: [summary-BUG-2](../summaries/summary-BUG-2.md)
+**Observed:** The export returns a 500 error.
+**Expected:** An export containing only the header row.
+**Reproduce:** Schedule an export of a report filtered to no rows.
 ```
 
-- Number every bug `B1` upwards. Never renumber or reuse a number.
-- Add the `Spec:` line once the bug's spec exists, and the `Summary:` line once
-  its summary does.
-- `Reported` is an absolute ISO date, `YYYY-MM-DD`.
-- Status is `open`, `in progress`, `fixed`, or `won't fix`. Set `fixed` only when
-  the regression test fails without the fix and passes with it. `won't fix` is the
-  user's decision; give the reason on a `Reason:` line.
-- Keep every entry, fixed or not. Deleting one loses the record that it happened.
-- `tasks/bugs.md` has no revision history: each entry carries its own date, and
-  status changes are progress.
-- Never put a secret, credential, or personal datum in a bug entry, including in
-  pasted logs or reproduction data ([[secure-engineering]]).
+- **Title:** the misbehaviour, specific enough to find later:
+  `Export fails for a report with no rows`.
+- **Body:** Observed, Expected, and Reproduce, as above. Add the milestone of the
+  phase that will fix it once that's decided.
+- **Status:** open → `in progress` label while being fixed → closed as completed
+  when fixed, or closed as not planned with the `wontfix` label when the user
+  decides not to fix it, with a comment giving the reason. Close as fixed only
+  when the regression test fails without the fix and passes with it. `wontfix` is
+  the user's decision.
+- Never delete a bug issue, fixed or not. Deleting one loses the record that it
+  happened.
 
 ## Checklist
 
 - [ ] Every phase and task derives from a plan that passed its review.
-- [ ] `task.md` lists every phase with a status that matches reality, each linked to its `tasks/task_phase_<n>.md`.
-- [ ] Every task worked on is in its phase document, numbered `T<n>`.
-- [ ] Every started task had its `specs/spec-TASK-<n>.md`, and every bug fix its `specs/spec-BUG-<n>.md`, before any other work on it.
+- [ ] Every phase is a milestone titled `<phase id>: <name>`, with `Status` and `Order` lines that match reality, and closed if `done` or `dropped`.
+- [ ] Every task worked on is an issue labelled `task`, in its phase's milestone.
+- [ ] Every started task and every bug fix had its `## Spec` comment before any other work on it.
 - [ ] Every spec is fully scoped, holds no open question, and was not edited after work began.
-- [ ] Every ended task or bug has its summary, naming every deviation from the spec or stating `None.`
-- [ ] Every ticked task is done and its tests pass.
-- [ ] Every feature request is a task in the current phase or the phase the user named.
-- [ ] Every bug the user reported is in `tasks/bugs.md`, numbered `B<n>`, and no bug is in a phase document.
-- [ ] Every `fixed` bug has a regression test that fails without the fix.
-- [ ] `task.md` and each phase document this commit alters has one revision row for it ([[project-planning]]).
+- [ ] Every ended task or bug has its `## Summary` comment, naming every deviation from the spec or stating `None.`
+- [ ] Every task closed as completed is done and its tests pass.
+- [ ] Every feature request is a `task` issue in the current phase or the phase the user named.
+- [ ] Every bug the user reported is an issue labelled `bug`, and no bug is a `task` issue.
+- [ ] Every bug closed as fixed has a regression test that fails without the fix.
+- [ ] Every commit for an issue references it (`Refs #<n>` or `Fixes #<n>`).
+- [ ] Nothing posted to GitHub contains a secret, credential, or personal datum.

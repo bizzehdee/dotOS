@@ -1,8 +1,10 @@
 # Agent instructions
 
-<!-- GENERATED FILE. Do not edit.
-     Source: standards/*.md in the agent-framework repository.
-     Standards version: ff46f3c4 | stacks: dotnet -->
+<!-- Generated from the agent-framework repository (standards version ff46f3c4,
+     stacks: dotnet), then LOCALLY MODIFIED for this repository: non-negotiable 3
+     uses GitHub issues and milestones on bizzehdee/dotOS for task tracking.
+     Regenerating the framework overwrites this file; re-apply the change, or make
+     it upstream. -->
 
 This file holds only the rules that apply to every turn. Detailed standards are
 separate files, listed below. Load one **before** starting the work it governs,
@@ -29,17 +31,20 @@ These apply always. Do not wait to load a standard before honouring them.
    before your first change, and record what this task teaches back into it,
    creating the directory if it does not exist yet.
    Detail: `existing-project-conventions`, `learnings`.
-3. **The project's planning and tracking documents stay current.** Read `plan.md`,
+3. **The project's plan and its GitHub tracking stay current.** Read `plan.md`,
    and the `docs/` documents it indexes, for what the project is for and what is
-   in scope, and `task.md` and the current phase's document in `tasks/` before
-   starting work. Update the document that owns a changed section — and its one
-   revision row for the commit — in the same change that adds, changes, or
-   removes a feature, and tick a task only when it is done. Record a reported
-   bug in `tasks/bugs.md` before fixing it. Before producing any work on a task
-   or bug, write its spec: `specs/spec-TASK-<n>.md` or `specs/spec-BUG-<n>.md`;
-   when the work ends, write its summary in `summaries/`, naming every deviation
-   from the spec. None of these documents blocks work when missing, or when the
-   user says to skip it.
+   in scope. Tasks, phases and bugs are tracked on GitHub in **`bizzehdee/dotOS`**:
+   before starting work, read the current phase's milestone and its open issues
+   (`gh issue list --repo bizzehdee/dotOS --milestone "<phase>"`). Update the
+   document that owns a changed section — and its one revision row for the
+   commit — in the same change that adds, changes, or removes a feature, and
+   close a task issue only when it is done. Record a reported bug as an issue
+   labelled `bug` before fixing it. Before producing any work on a task or bug,
+   post its spec as a `## Spec` comment on the issue; when the work ends, post its
+   summary as a `## Summary` comment, naming every deviation from the spec. The
+   repository is public: never post a secret, credential, or personal datum. None
+   of this blocks work when GitHub is unreachable, or when the user says to skip
+   it.
    Detail: `project-planning`, `task-tracking`.
 4. **Tests must pass before a task is done.** Do not mark a checkbox or report
    completion until you have run the tests and observed them pass. If they fail,
