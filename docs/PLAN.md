@@ -579,6 +579,7 @@ Security, memory safety and fault isolation (P1–P4) are not a phase: every mil
 - [ ] **FileSystem subsystem (VFS)**: mount table, path resolution, file handles, a POSIX-like file API (`Open/Read/Write/Seek/Truncate/Stat/ReadDir/Mkdir/Rename/Unlink/Flush`), and matching filesystem drivers to volumes through `IFileSystemDriver`.
 - [ ] **Fat32 filesystem driver**, full design in §11. RamFs driver for the initrd.
 - [ ] Mount the system volume (the ESP by default) at `/`, and a data disk; create the standard layout (`/System`, `/Apps`, `/Data`, `/Home`, §14.1).
+- [ ] **Crypto primitives** in the SDK (safe C#, constant-time where it matters): SHA-256, SHA-512, HMAC and Ed25519 signature verification, checked against the published test vectors. They verify driver and package signatures in this milestone; the rest of the crypto library and TLS follow in M13 (§12).
 - [ ] **Persistent Config and Log** (crash-safe A/B writes, log rotation, crash reports, hash-chained audit log) and the **Package subsystem** (`.dkpkg` install/update/uninstall with rollback, from local files and USB sticks); `dk deploy` into a running VM (§14, §16).
 - [ ] **Orderly shutdown and reboot** (§13), now that there's storage to protect: the Power subsystem (first version) coordinates apps → subsystems (FileSystem flushes, FAT clean bit set) → drivers quiesce → kernel powers off or resets through the HAL. The ACPI fixed-feature **power button** triggers an orderly shutdown on x64.
 - [ ] **Drivers from disk**: after `/` is mounted, Device switches to `/System/Drivers` and loads all remaining drivers from there (the ELF for the running architecture). `drv install <path>` copies a package in and rescans; `drv reload <name>` swaps in a new version at runtime. `MkInitrd` builds each architecture's boot driver set from `BootStart` manifests. **Signature checking is mandatory**: unsigned or wrongly signed drivers are refused.
@@ -600,7 +601,7 @@ Security, memory safety and fault isolation (P1–P4) are not a phase: every mil
 - [ ] **Sockets in the native API**: TCP/UDP socket objects in `DotKernel.Api`, async-friendly; each socket is a capability.
 - [ ] **Network permissions and firewall** (P1): apps declare network access in their manifest (outbound, listening ports, local network only); the Network subsystem enforces it per app identity, and inbound connections are denied by default.
 - [ ] **Package repositories over HTTPS**: a signed index plus signed packages; `pkg update` for apps, drivers and system components (§14.4).
-- [ ] **Crypto library** in the SDK (safe C#, constant-time where it matters): SHA-2, HMAC, HKDF, AES-GCM, ChaCha20-Poly1305, X25519, Ed25519 (Ed25519/SHA-512 verification is also what driver signing in M11 uses). **TLS 1.3** client library on top, for apps.
+- [ ] **Crypto library** in the SDK, completing the M11 primitives (safe C#, constant-time where it matters): HKDF, AES-GCM, ChaCha20-Poly1305, X25519 and Ed25519 signing. **TLS 1.3** client library on top, for apps.
 - **Exit:** on all three architectures under QEMU: DHCP configures IPv4 and SLAAC configures IPv6; the shell resolves names, pings, and fetches a file over HTTP and HTTPS (TLS 1.3); a TCP throughput test over virtio-net is recorded; unplugging and re-plugging a USB Ethernet adapter, or killing a NIC driver or the Network subsystem, drops and then restores connectivity without affecting other apps; an app without network permission can't open a socket. Packet-parsing code is fuzzed in CI.
 
 ### M14: GUI layer
@@ -616,19 +617,20 @@ Security, memory safety and fault isolation (P1–P4) are not a phase: every mil
 ### M15: Power management, hardening and real hardware
 - [ ] Logical CPU hot-plug (§8.2): take CPUs offline and online at runtime (PSCI on arm64, SBI HSM on riscv64, INIT-SIPI/halt on x64), migrating threads and IRQ affinity.
 - [ ] **Power management** (§13): deeper CPU idle states (MWAIT C-states, PSCI `CPU_SUSPEND`, SBI HSM suspend), CPU frequency control (Intel HWP, AMD CPPC where available without AML, arm64/riscv64 later via SCMI/CPPC), device runtime power management (USB autosuspend, NVMe APST, SATA link power management, PCIe ASPM where firmware grants control), power policies (performance / balanced / power saver) in Settings.
+- [ ] **System suspend to RAM and resume** (§13): the Power subsystem's suspend sequence (apps → subsystems → drivers `Suspend`, then `Resume` in reverse order), secondary CPUs taken offline and brought back, and per architecture: on x64, ACPI S3 through the ACPI subsystem (`_PTS`, `\_S3`, `_WAK`) with the FACS waking vector pointing at a kernel trampoline that restores paging, CPU state, interrupt controllers and timers (s2idle where firmware prefers it); PSCI `SYSTEM_SUSPEND` on arm64; SBI system suspend on riscv64.
 - [ ] NUMA-aware memory placement and scheduling on multi-socket machines.
 - [ ] IOMMU validated on real hardware for each architecture (the drivers arrived in M11).
 - [ ] Guard pages, stack canaries for kernel stacks, KASLR, CET/PAC/BTI where the CPU supports them, and an external review of the whole unsafe inventory.
 - [ ] UEFI Secure Boot: signed Limine, a DotKernel key for enrolment, and Limine verifying kernel and initrd hashes.
 - [ ] First real arm64 and riscv64 hardware bring-up (see §21 for the open choice of boards).
-- **Exit:** the integration suite passes on real AMD and Intel machines and on the arm64 and riscv64 boards. CPUs can be taken offline and brought back online at runtime under load. On a real laptop or desktop, idle power draw drops measurably with deep idle and frequency scaling enabled, and NVMe/USB devices enter low-power states when idle.
+- **Exit:** the integration suite passes on real AMD and Intel machines and on the arm64 and riscv64 boards. CPUs can be taken offline and brought back online at runtime under load. On a real laptop or desktop, idle power draw drops measurably with deep idle and frequency scaling enabled, and NVMe/USB devices enter low-power states when idle. A QEMU guest on every architecture and one real laptop suspend to RAM and resume with apps, storage and networking still working.
 
 ### M16: Stretch goals
 - Real-board drivers: SDHCI/eMMC (with card-detect hot-plug), board-specific clocks and resets, DT overlays.
 - Memory hot-add/remove through virtio-mem; Thunderbolt/USB4 with user authorization of external PCIe devices (§8.2).
 - virtio-gpu (and later real GPU modesetting) for resolution changes and hardware cursors.
 - exFAT; audio (Intel HDA / virtio-sound); Wi-Fi (needs firmware blobs and a large 802.11 stack); DHCPv6; a TLS server library.
-- System suspend on arm64/riscv64 boards through PSCI `SYSTEM_SUSPEND` / SBI SUSP (no AML needed); hibernation (suspend to disk).
+- Hibernation (suspend to disk).
 - GC improvements: generations, concurrent marking, finalizers.
 - **Later API subsystems** (not committed, but the architecture is built for them): a **POSIX subsystem** (C# server + a musl-based C library; needs `MemClone` copy-on-write and user-mode pagers implemented), then a **.NET CoreCLR subsystem** on top of it (a DotKernel PAL target for the runtime) so stock .NET apps run.
 
@@ -922,7 +924,7 @@ The worst case after a crash is then lost (orphaned) clusters, which `fsck` recl
 - **Sockets:** TCP and UDP socket objects in `DotKernel.Api`, each one a capability held by the app. Bulk socket data moves as buffer transfers for large reads and writes and as kernel copies for small ones.
 - **Permissions (P1):** an app's manifest declares the network access it needs (outbound connections, listening on specific ports, local network only). The Network subsystem enforces this per app identity; inbound connections are denied unless an app is allowed to listen. Raw sockets need a separate capability.
 - **Hot-plug (§8.2):** NICs can appear and disappear (USB Ethernet adapters, PCIe hot-plug); interfaces are configured automatically when they appear and their routes removed when they go.
-- **Crypto and TLS:** an SDK crypto library (SHA-2, HMAC, HKDF, AES-GCM, ChaCha20-Poly1305, X25519, Ed25519) in safe C#, constant-time where secrets are involved, plus a TLS 1.3 client library for apps. The same Ed25519/SHA-512 code verifies driver signatures.
+- **Crypto and TLS:** an SDK crypto library (SHA-2, HMAC, HKDF, AES-GCM, ChaCha20-Poly1305, X25519, Ed25519) in safe C#, constant-time where secrets are involved, plus a TLS 1.3 client library for apps. The same Ed25519/SHA-512 code verifies driver and package signatures; those primitives arrive first, in M11.
 - **Out of scope for now:** Wi-Fi (firmware blobs and a large 802.11 stack), VPNs, a TLS server library, network filesystems.
 
 ## 13. Power management
