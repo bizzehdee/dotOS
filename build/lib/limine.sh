@@ -2,17 +2,6 @@
 
 . "$dk_repo_root/build/limine.env"
 
-# Prints the SHA-256 of a file, with whichever tool the host has.
-dk_sha256() {
-    if command -v sha256sum >/dev/null 2>&1; then
-        sha256sum "$1" | cut -d' ' -f1
-    elif command -v shasum >/dev/null 2>&1; then
-        shasum -a 256 "$1" | cut -d' ' -f1
-    else
-        dk_die "no SHA-256 tool found (sha256sum or shasum)"
-    fi
-}
-
 # Downloads the pinned asset into .cache/limine/<version>/ if needed, verifies it, extracts the
 # UEFI loaders and the licence, and prints the directory that holds them.
 dk_limine_fetch() {

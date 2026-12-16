@@ -19,10 +19,11 @@ dk_ilc_path() {
     dk_die "ilc not found in $tools_dir"
 }
 
-# dk_ilc_compile <ilc> <arch> <input.dll> <corlib.dll> <output.o>
+# dk_ilc_compile <ilc> <arch> <input.dll> <corlib.dll> <output.o> [<jit library>]
 # The exact flags are recorded in a response file next to the object, and documented in docs/toolchain.md.
+# A JIT library is given only where ILC's package lacks one for <arch> (build/lib/clrjit.sh).
 dk_ilc_compile() {
-    local ilc="$1" arch="$2" input="$3" corlib="$4" output="$5"
+    local ilc="$1" arch="$2" input="$3" corlib="$4" output="$5" jit="${6:-}"
     local rsp="${output%.o}.ilc.rsp"
     mkdir -p "$(dirname "$output")"
     {
@@ -38,6 +39,9 @@ dk_ilc_compile() {
         printf -- '--stacktracedata:none\n'
         printf -- '--reflectiondata:none\n'
         printf -- '-o:%s\n' "$output"
+        if [ -n "$jit" ]; then
+            printf -- '--jitpath:%s\n' "$jit"
+        fi
     } > "$rsp"
     "$ilc" "@$rsp" || dk_die "ilc failed for $input ($arch)"
 }

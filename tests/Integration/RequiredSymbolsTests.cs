@@ -13,6 +13,7 @@ public sealed class RequiredSymbolsTests
     [Theory]
     [InlineData("x64")]
     [InlineData("arm64")]
+    [InlineData("riscv64")]
     public void TheProbeLeavesExactlyTheCheckedInSymbolsUndefined(string arch)
     {
         var expected = File.ReadAllLines(RepositoryLayout.NativeSymbolList(arch))

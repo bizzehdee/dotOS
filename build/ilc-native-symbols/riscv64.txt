@@ -1,0 +1,13 @@
+RhpAssignRefRiscV64
+RhpDispatchResolve
+RhpFallbackFailFast
+RhpInterfaceDispatch
+RhpNewArrayFast
+RhpNewFast
+RhpNewPtrArrayFast
+RhpReversePInvoke
+RhpReversePInvokeReturn
+RhpThrowEx
+__security_cookie
+fmod
+fmodf

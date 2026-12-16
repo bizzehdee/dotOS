@@ -19,6 +19,18 @@ Archived external sources the project relies on. Each entry says what the source
 - Delegates: the NativeAOT `System.Delegate` declares `_helperObject`, `_target`, `_methodPtr` and `_extraFunctionPointerOrData`, in that order. ILC reads `_target` and `_methodPtr` by name in `DelegateMethodILEmitter` (the `Invoke` body), and the other two in `DelegateThunks`. `DelegateCreationInfo` names the constructor helpers ILC calls on `System.Delegate`: `InitializeOpenStaticThunk`, `InitializeClosedStaticThunk`, `InitializeClosedInstance`, `InitializeClosedInstanceSlow`, `InitializeClosedInstanceWithGVMResolution` and `InitializeClosedInstanceToInterface`. Their signatures are in `Delegate.cs`.
 - `TypeSystemThrowingILEmitter` replaces the body of a method ILC cannot compile with a call to `Internal.Runtime.CompilerHelpers.ThrowHelpers` `ThrowTypeLoadException` (or `ThrowTypeLoadExceptionWithArgument`, `ThrowMissingFieldException`, `ThrowMissingMethodException`, `ThrowFileNotFoundException`, `ThrowInvalidProgramException[WithArgument]`, `ThrowBadImageFormatException`, `ThrowMarshalDirectiveException`). Each takes an `ExceptionStringID` first, then the strings that describe the failure. The runtime's signatures are in `ThrowHelpers.cs`, and ILC checks only the parameter count. With these present, ILC 11 still fails the build with `error IL1005` naming the type that failed to load; without them, the error names only the missing helper.
 
+## dotnet/runtime 11.0.1: the JIT build rules
+
+- **What:** two build files from `dotnet/runtime`, MIT licence (`LICENSE.TXT` from the same tag kept beside them).
+- **Version:** tag `v11.0.1`, commit `ee358105ac01d75539f3b08a5afd8230664af4ff`, which matches the pinned ILCompiler 11.0.1. Retrieved 2026-12-16.
+- **Archived:** `research/sources/dotnet-runtime-v11.0.1/` (`jit-CMakeLists.txt`, `runtime.proj`, `LICENSE.TXT`)
+- **Origin:** `https://github.com/dotnet/runtime/blob/v11.0.1/src/coreclr/jit/CMakeLists.txt` and `https://github.com/dotnet/runtime/blob/v11.0.1/src/coreclr/runtime.proj`.
+
+**Extract, for building the riscv64 JIT (`build/lib/clrjit.sh`, `docs/toolchain.md` "riscv64 JIT"):**
+- On an x64 or arm64 host, `jit/CMakeLists.txt` builds the cross-JITs `clrjit_universal_arm64_<host>`, `clrjit_unix_x64_<host>`, `clrjit_win_x64_<host>` and others. `clrjit_unix_loongarch64_<host>` and `clrjit_unix_riscv64_<host>` are built only when `CLR_CMAKE_BUILD_COMMUNITY_ALTJITS` is 1. Microsoft's ILCompiler package ships the former set, not the community ones.
+- `runtime.proj` maps the `clr.alljitscommunity` subset to `build-runtime.sh -component alljits -cmakeargs "-DCLR_CMAKE_BUILD_COMMUNITY_ALTJITS=1"`.
+- Each cross-JIT is installed into the `alljits` component; with `CLR_CROSS_COMPONENTS_BUILD` the host JIT is not copied into `sharedFramework`, which is all that flag changes in the JIT's own build rules.
+
 ## ILCompiler (NativeAOT) 7.0.0 source
 
 - **What:** one ILCompiler source file from `dotnet/runtime`, MIT licence (the notice is kept in the file).

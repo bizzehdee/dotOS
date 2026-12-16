@@ -5,14 +5,16 @@ set -euo pipefail
 
 dk_repo_root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 . "$dk_repo_root/build/lib/messages.sh"
+. "$dk_repo_root/build/lib/hash.sh"
 . "$dk_repo_root/build/lib/arch.sh"
 . "$dk_repo_root/build/lib/ilc.sh"
+. "$dk_repo_root/build/lib/clrjit.sh"
 . "$dk_repo_root/build/lib/link.sh"
 . "$dk_repo_root/build/lib/limine.sh"
 . "$dk_repo_root/build/lib/image.sh"
 
 usage() {
-    printf 'usage: %s --arch x64|arm64|all\n' "$(basename "$0")"
+    printf 'usage: %s --arch x64|arm64|riscv64|all\n' "$(basename "$0")"
 }
 
 arch_option=""
@@ -47,7 +49,23 @@ dotnet build "$dk_repo_root/tests/RuntimeHelperProbe/RuntimeHelperProbe.csproj" 
     -c "$configuration" \
     || dk_die "C# build failed for the runtime helper probe"
 
+# The architectures whose kernel this run builds; the disk images hold exactly these.
+kernel_arches=""
 for arch in $arches; do
+    # Empty unless ILC's package lacks a JIT for the architecture (riscv64).
+    jit=$(dk_clrjit_path "$arch")
+
+    # The probe records which runtime helpers ILC demands (docs/toolchain.md, "Runtime helpers").
+    # It is compiled with the kernel's flags and never linked.
+    dk_info "[$arch] compiling the runtime helper probe"
+    dk_ilc_compile "$ilc" "$arch" "$probe_dll" "$corlib_dll" "$out_dir/$arch/probe/probe.o" "$jit"
+
+    if ! dk_arch_has_kernel "$arch"; then
+        dk_info "[$arch] no kernel yet for this architecture; built the probe only"
+        continue
+    fi
+    kernel_arches="$kernel_arches $arch"
+
     dk_info "[$arch] compiling C# to IL"
     dotnet build "$dk_repo_root/src/Kernel/DotKernel.Kernel.csproj" --nologo --verbosity quiet \
         -c "$configuration" -p:KernelArch="$arch" \
@@ -55,12 +73,7 @@ for arch in $arches; do
 
     dk_info "[$arch] compiling IL to an ELF object"
     kernel_dll="$dk_repo_root/src/Kernel/bin/$arch/$configuration/net11.0/DotKernel.Kernel.dll"
-    dk_ilc_compile "$ilc" "$arch" "$kernel_dll" "$corlib_dll" "$out_dir/$arch/obj/kernel.o"
-
-    # The probe records which runtime helpers ILC demands (docs/toolchain.md, "Runtime helpers").
-    # It is compiled with the kernel's flags and never linked.
-    dk_info "[$arch] compiling the runtime helper probe"
-    dk_ilc_compile "$ilc" "$arch" "$probe_dll" "$corlib_dll" "$out_dir/$arch/probe/probe.o"
+    dk_ilc_compile "$ilc" "$arch" "$kernel_dll" "$corlib_dll" "$out_dir/$arch/obj/kernel.o" "$jit"
 
     dk_info "[$arch] assembling"
     # One object path per line; read into an array so paths with spaces survive.
@@ -71,12 +84,18 @@ for arch in $arches; do
     dk_link_kernel "$arch" "$out_dir/$arch/kernel.elf" "$out_dir/$arch/obj/kernel.o" "${asm_objects[@]}"
 done
 
+if [ -z "$kernel_arches" ]; then
+    dk_info "no kernel built; disk images left as they were"
+    dk_info "done"
+    exit 0
+fi
+
 dk_info "fetching Limine"
 limine_dir=$(dk_limine_fetch)
 
 dk_info "building the ESP and disk images"
-# shellcheck disable=SC2086 # $arches holds fixed architecture names, split on purpose.
-dk_build_esp "$out_dir/esp" "$limine_dir" $arches
+# shellcheck disable=SC2086 # $kernel_arches holds fixed architecture names, split on purpose.
+dk_build_esp "$out_dir/esp" "$limine_dir" $kernel_arches
 dk_build_disk "$out_dir/esp" "" "$out_dir/disk.img"
 dk_build_disk "$out_dir/esp" "dk.test-exit" "$out_dir/disk-test.img"
 for scenario in $dk_test_scenarios; do

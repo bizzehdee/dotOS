@@ -8,16 +8,17 @@ How DotKernel images are built: the tools and versions pinned, and the exact fla
 |---|---|---|---|
 | .NET SDK | 11.0.101 (`rollForward: latestPatch`) | `global.json` | Provides `dotnet build` and the C# compiler. 11.0.101 is the 11.0.1 security release (2026-12-08); the pin refuses the older, affected 11.0.100. |
 | ILCompiler (`ilc`) | 11.0.1 exactly | `build/ilcompiler/IlCompiler.Restore.csproj` (`IlcVersion`) | The version SDK 11.0.101 bundles for net11.0 (`KnownILCompilerPack` in the SDK's `Microsoft.NETCoreSdk.BundledVersions.props`). The package is `runtime.<host RID>.Microsoft.DotNet.ILCompiler`; the host RID comes from the SDK (`NETCoreSdkPortableRuntimeIdentifier`), and one host package targets every architecture. |
+| riscv64 JIT (`libclrjit_unix_riscv64_<host>.so`) | `dotnet/runtime` tag `v11.0.1`, commit `ee358105ac01…` | `build/clrjit.env` | Built from source by `build.sh`, because ILCompiler's package has no riscv64 JIT. The tag must equal `IlcVersion`; see [riscv64 JIT](#riscv64-jit). |
 | xUnit v3 | 4.0.4 | `tests/Directory.Packages.props`, `tests/Integration/packages.lock.json` | Test-only. Runs on Microsoft Testing Platform, selected in `global.json`. |
 
 ## Commands
 
 | Command | Does |
 |---|---|
-| `build/build.sh --arch x64\|arm64\|all` | Compiles the C# to IL, then the IL to `out/<arch>/obj/kernel.o`, assembles the entry stubs and links `out/<arch>/kernel.elf`. Also compiles the runtime helper probe to `out/<arch>/probe/probe.o` (see [Runtime helpers](#runtime-helpers)). Then fetches Limine, builds `out/disk.img`, `out/disk-test.img` and one `out/disk-test-<scenario>.img` per [test scenario](#traps) from every kernel built, so an image boots only the architectures of the last build, and compiles `build/tools/FindFirmware.cs` for `run.sh`. |
+| `build/build.sh --arch x64\|arm64\|riscv64\|all` | `all` means x64 and arm64; riscv64 joins it once it boots (plan M0-RV). For riscv64 the build only compiles the runtime helper probe for now, with the [riscv64 JIT](#riscv64-jit), and leaves the disk images alone. For x64 and arm64 it compiles the C# to IL, then the IL to `out/<arch>/obj/kernel.o`, assembles the entry stubs and links `out/<arch>/kernel.elf`. Also compiles the runtime helper probe to `out/<arch>/probe/probe.o` (see [Runtime helpers](#runtime-helpers)). Then fetches Limine, builds `out/disk.img`, `out/disk-test.img` and one `out/disk-test-<scenario>.img` per [test scenario](#traps) from every kernel built, so an image boots only the architectures of the last build, and compiles `build/tools/FindFirmware.cs` for `run.sh`. |
 | `build/run.sh --arch x64\|arm64 [--test \| --scenario NAME] [--gdb-port N] [-- <QEMU arguments>]` | Boots `out/disk.img` (or `out/disk-test.img` with `--test`, `out/disk-test-NAME.img` with `--scenario NAME`) under QEMU with the serial port on the terminal, and exits with QEMU's status. See [Running under QEMU](#running-under-qemu). |
 | `build/debug.sh --arch x64\|arm64 [--test] [--gdb-port N]` | Starts `run.sh` paused with the gdbstub on `127.0.0.1:N` (default 1234), then attaches GDB with the kernel's symbols. See [Source-level debugging](#source-level-debugging). |
-| `build/test.sh` | `build.sh --arch all`, then `dotnet test` on `tests/Host` and on `tests/Integration`. Extra arguments go to both `dotnet test` runs. |
+| `build/test.sh` | `build.sh --arch all` and `build.sh --arch riscv64`, then `dotnet test` on `tests/Host` and on `tests/Integration`. Extra arguments go to both `dotnet test` runs. |
 
 ## C# to IL
 
@@ -35,12 +36,13 @@ C# 15's `updated-memory-safety-rules` feature is not set: SDKs 11.0.100 and 11.0
 |---|---|
 | `--systemmodule:DotKernel.Corlib`, `-r:<DotKernel.Corlib.dll>` | Our corlib replaces `System.Private.CoreLib` (plan D3). |
 | `--targetos:linux` | The only OS target whose object format, ELF, exists for all three architectures (plan D2). We link the objects ourselves, so no Linux library is involved. |
-| `--targetarch:x64` / `arm64` | One object per architecture, from the same IL. One host `ilc` emits both. |
-| `--instruction-set:x86-64-v2,-optimistic` / `armv8-a,-optimistic` | The .NET 11 baselines (plan §4, §17). `-optimistic` turns off code that checks CPU features at run time through a variable the .NET runtime fills in at startup, which the kernel has no reason to provide. |
+| `--targetarch:x64` / `arm64` / `riscv64` | One object per architecture, from the same IL. One host `ilc` emits all three. |
+| `--instruction-set:x86-64-v2,-optimistic` / `armv8-a,-optimistic` / `base,-optimistic` | The .NET 11 baselines (plan §4, §17). ILC's riscv64 `base` is RV64GC: the objects carry RVC and the double-float ABI (`e_flags` 0x5, checked by `ElfObjectTests`); Zba, Zbb, Zbs and Zicond are left out. `-optimistic` turns off code that checks CPU features at run time through a variable the .NET runtime fills in at startup, which the kernel has no reason to provide. |
 | `-O` | Optimised code. It also turns on the IL scanner and compile-time static preinitialisation, which the kernel relies on (plan M3). |
 | `-g` | DWARF debug information, for source-level GDB (plan §16). |
 | `--nativelib` | Library mode: no `main`, no runtime startup code. `[UnmanagedCallersOnly(EntryPoint = …)]` methods become global symbols; the kernel's is `kmain`. |
 | `--stacktracedata:none`, `--reflectiondata:none` | No stack-trace or reflection metadata; the kernel uses neither. |
+| `--jitpath:<.cache/clrjit/…/libclrjit_unix_riscv64_<host>.so>` | riscv64 only: the JIT ILC's package lacks, built from source ([riscv64 JIT](#riscv64-jit)). x64 and arm64 use the package's own JITs. |
 
 ## Host tools
 
@@ -56,6 +58,7 @@ C# 15's `updated-memory-safety-rules` feature is not set: SDKs 11.0.100 and 11.0
 | `qemu-system-x86_64`, `qemu-system-aarch64` | `run.sh` | 10.2.1 |
 | `gdb-multiarch`, or `gdb` for the host's own architecture | `debug.sh` and `GdbSourceSteppingTests` | 17.1 |
 | `llvm-objdump` | `RedZoneTests` | 21.1.8 |
+| `git`, `cmake`, `make`, `python3` | Building the [riscv64 JIT](#riscv64-jit), once per pin. Linux hosts only (WSL on Windows); x64 and arm64 builds do not need them | git 2.53, CMake 4.2.3, GNU Make 4.4, Python 3.14 |
 
 ## Assembly and linking
 
@@ -213,27 +216,28 @@ ILC demands two kinds of helper from the code it compiles:
 - **Native symbols.** ILC leaves these undefined in the object, and the link must resolve them. The kernel provides them in `Kernel/Core/Rt` (plan §5); the M3 runtime helpers task (#17) implements them.
 - **Managed helpers.** ILC finds these by namespace, type and name in the system module, `DotKernel.Corlib`. If one is missing, ILC stops with `Expected type|method|field '…' not found`.
 
-`tests/RuntimeHelperProbe` records both. It has one `[UnmanagedCallersOnly]` export per language feature, is compiled with the kernel's ILC flags, and is never linked. Its factories are `NoInlining`, and its interface has five unrelated implementers, so that ILC cannot devirtualise the calls being probed. `build/ilc-native-symbols/x64.txt` and `arm64.txt` list each probe object's undefined symbols. `RequiredSymbolsTests` fails, naming each extra or missing symbol, when an ILC change alters either list.
+`tests/RuntimeHelperProbe` records both. It has one `[UnmanagedCallersOnly]` export per language feature, is compiled with the kernel's ILC flags, and is never linked. Its factories are `NoInlining`, and its interface has five unrelated implementers, so that ILC cannot devirtualise the calls being probed. `build/ilc-native-symbols/x64.txt`, `arm64.txt` and `riscv64.txt` list each probe object's undefined symbols. `RequiredSymbolsTests` fails, naming each extra or missing symbol, when an ILC change alters either list.
 
 ### Native symbols
 
-| Symbol | x64 | arm64 | Demanded by |
-|---|---|---|---|
-| `RhpReversePInvoke`, `RhpReversePInvokeReturn` | yes | yes | Every `[UnmanagedCallersOnly]` method, on entry and exit, and the module initialiser ILC generates. The minimal kernel needs only these two. |
-| `RhpNewFast` | yes | yes | Allocating an object: `new` of a class, boxing, creating a delegate, creating an exception. |
-| `RhpNewArrayFast` | yes | yes | Allocating an array of non-reference elements. |
-| `RhpNewPtrArrayFast` | yes | yes | Allocating an array of references. |
-| `RhpAssignRef` | yes | | GC write barrier: storing a reference into the heap or into a static (a generic static of reference type, a delegate's fields). |
-| `RhpAssignRefArm64` | | yes | The same write barrier, under its arm64 name and calling convention. |
-| `RhpInterfaceDispatch` | yes | yes | An interface call that ILC could not devirtualise. See [Interface dispatch](#interface-dispatch). |
-| `RhpDispatchResolve` | yes | yes | A call to a generic virtual method. |
-| `RhpThrowEx` | yes | yes | `throw`. |
-| `RhpFallbackFailFast` | yes | yes | `FailFast.Now()` in our corlib (`[RuntimeImport]`), and the fail-fast after a stack-buffer cookie mismatch (`stackalloc`). |
-| `__security_cookie` | yes | yes | `stackalloc`: the stack-buffer overrun cookie. The kernel must define it, and should set it to a random value early in boot. |
-| `__tls_get_addr` | yes | | `[ThreadStatic]`, through the general-dynamic TLS model. arm64 uses TLS descriptor relocations against `tls_InlinedThreadStatics` instead, with no named import. The kernel bans `[ThreadStatic]` (plan M3); this matters to the user runtime. |
-| `fmod`, `fmodf` | yes | yes | `%` on `double` and on `float`. |
+| Symbol | x64 | arm64 | riscv64 | Demanded by |
+|---|---|---|---|---|
+| `RhpReversePInvoke`, `RhpReversePInvokeReturn` | yes | yes | yes | Every `[UnmanagedCallersOnly]` method, on entry and exit, and the module initialiser ILC generates. The minimal kernel needs only these two. |
+| `RhpNewFast` | yes | yes | yes | Allocating an object: `new` of a class, boxing, creating a delegate, creating an exception. |
+| `RhpNewArrayFast` | yes | yes | yes | Allocating an array of non-reference elements. |
+| `RhpNewPtrArrayFast` | yes | yes | yes | Allocating an array of references. |
+| `RhpAssignRef` | yes | | | GC write barrier: storing a reference into the heap or into a static (a generic static of reference type, a delegate's fields). |
+| `RhpAssignRefArm64` | | yes | | The same write barrier, under its arm64 name and calling convention. |
+| `RhpAssignRefRiscV64` | | | yes | The same write barrier, under its riscv64 name. |
+| `RhpInterfaceDispatch` | yes | yes | yes | An interface call that ILC could not devirtualise. See [Interface dispatch](#interface-dispatch). |
+| `RhpDispatchResolve` | yes | yes | yes | A call to a generic virtual method. |
+| `RhpThrowEx` | yes | yes | yes | `throw`. |
+| `RhpFallbackFailFast` | yes | yes | yes | `FailFast.Now()` in our corlib (`[RuntimeImport]`), and the fail-fast after a stack-buffer cookie mismatch (`stackalloc`). |
+| `__security_cookie` | yes | yes | yes | `stackalloc`: the stack-buffer overrun cookie. The kernel must define it, and should set it to a random value early in boot. |
+| `__tls_get_addr` | yes | | | `[ThreadStatic]`, through the general-dynamic TLS model. arm64 uses TLS descriptor relocations against `tls_InlinedThreadStatics` instead, with no named import, and riscv64 uses no ELF TLS at all: every access calls the managed `ThreadStatics.GetThreadStaticBaseForType`. The kernel bans `[ThreadStatic]` (plan M3); this matters to the user runtime. |
+| `fmod`, `fmodf` | yes | yes | yes | `%` on `double` and on `float`. |
 
-These features need no native symbol on either architecture: virtual calls, casts, unboxing, large struct copy and zeroing, static constructors, generic statics of value type, 64-bit multiply, divide and remainder, float-to-integer conversions, checked arithmetic, and `string` allocation. Their code is inline, or it calls a managed helper.
+These features need no native symbol on any of the three architectures: virtual calls, casts, unboxing, large struct copy and zeroing, static constructors, generic statics of value type, 64-bit multiply, divide and remainder, float-to-integer conversions, checked arithmetic, and `string` allocation. Their code is inline, or it calls a managed helper.
 
 ### Managed helpers
 
@@ -278,6 +282,25 @@ MOOS exports no interface-dispatch symbol at all, so its kernel cannot use inter
 2. Run `build/build.sh --arch all`. For each `Expected type|method|field '…' not found` error, add a fail-fast stub to `DotKernel.Corlib` under the namespace and type named. Check the new member's signature against the `dotnet/runtime` source at the new tag, and archive that source under `research/`.
 3. Run `build/test.sh`. If `RequiredSymbolsTests` fails, its message names each symbol ILC now demands and each it no longer demands. Edit `build/ilc-native-symbols/<arch>.txt` to match. Keep the file sorted in byte order, one symbol per line.
 4. Update the tables in this section, and the M3 helpers task, for each symbol added or removed.
+
+## riscv64 JIT
+
+ILC compiles IL through a JIT library chosen by target. ILCompiler's package (`runtime.<host RID>.Microsoft.DotNet.ILCompiler`) ships JITs for x64, arm64, arm, x86 and wasm targets, but not for riscv64, which .NET supports only as a community target (plan §17.3). `ilc` accepts `--targetarch:riscv64` and fails without the JIT. `build/lib/clrjit.sh` builds it from `dotnet/runtime` at the tag of the pinned ILCompiler, so that ILC and the JIT speak the same JIT interface version.
+
+**How it is built** (`dk_clrjit_path`, the first time `build.sh --arch riscv64` runs):
+1. A shallow, blob-filtered, sparse clone of the tag in `build/clrjit.env`, checking out only `eng`, `src/coreclr` and `src/native` (about 200 MB). The build refuses to continue unless the clone is the commit pinned beside the tag, so a moved tag cannot change what is built.
+2. `src/coreclr/build-runtime.sh -<host> -release -ninja false -component alljits` with three CMake arguments:
+   - `-DCLR_CMAKE_BUILD_COMMUNITY_ALTJITS=1` adds the community cross-JITs, riscv64 among them. It is what the runtime's own `clr.alljitscommunity` subset passes (`research/sources/dotnet-runtime-v11.0.1/`).
+   - `-DCLR_CROSS_COMPONENTS_BUILD=1` leaves out the single-file host, which would otherwise need Kerberos headers. In the JIT's build rules it only stops the host JIT being copied into `sharedFramework`.
+   - `-DFEATURE_EVENTSOURCE_XPLAT=0` leaves out the runtime's LTTng tracing, which would otherwise need LTTng headers. The JIT does not use it.
+   `-ninja false` builds with make, so Ninja is not needed. With 32 cores the build took 43 s (57 s with the clone).
+3. The riscv64 JIT is copied to `.cache/clrjit/<commit>/libclrjit_unix_riscv64_<host>.so`, its SHA-256 is recorded beside it, and the source and build trees are deleted; `build.log` stays. Every later build checks the file against the recorded hash and refuses a mismatch. Delete the directory to rebuild.
+
+`build.sh` stops with an explanation if the host is not Linux (`build-runtime.sh` and the `.so` name are Linux's), if the host CPU is not x64 or arm64, or if the tag in `build/clrjit.env` does not match `IlcVersion`.
+
+**Evidence that the source build matches Microsoft's:** the x64 cross-JIT from the same build (`libclrjit_unix_x64_x64.so`) compiled the kernel to the same 15,450 bytes of `__managedcode` as the JIT in ILCompiler's package, at 11.0.0 and again at 11.0.1 (2026-12-16). The three CMake arguments therefore change nothing in code generation for that target.
+
+**After an ILCompiler version bump:** set `DK_CLRJIT_TAG` to the new version and `DK_CLRJIT_COMMIT` to the commit that tag names (`gh api repos/dotnet/runtime/git/ref/tags/<tag>`), then run `build/test.sh`; the riscv64 JIT rebuilds into a new cache directory.
 
 ## Red zone
 
@@ -330,3 +353,4 @@ None.
 | 2026-12-16 | Traps | Trap tables and stubs on x64 and arm64, the dispatcher's output, and the test scenarios. |
 | 2026-12-16 | Panics | Panic output, symbol lookup, x64 CFI unwinding and the arm64 frame-record walk, the host tests, and the red-zone check's zero-init loop. |
 | 2026-12-16 | Versions and pins | SDK 11.0.101 and ILCompiler 11.0.1, the 11.0.1 security release; the refresh procedure found no helper or symbol changes. |
+| 2026-12-16 | riscv64 JIT | The riscv64 cross-JIT built from pinned `dotnet/runtime` source, `--arch riscv64` for the runtime helper probe, the riscv64 ILC flags, host tools and native symbols. |

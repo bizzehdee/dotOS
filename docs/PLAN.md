@@ -332,7 +332,7 @@ A compile-time check, `HalCheck.Verify<TCpu, TTrap, …>()` with one type parame
 
 **The build host is not fixed.** The plan assumes no particular operating system or CPU for the machine that builds, runs and debugs DotKernel. Any host that provides the tools below can do it; nothing in the build may depend on one host's paths, package manager or shell beyond what is listed here.
 
-**Required on the build host:** the .NET 11 SDK; a bash shell, because the build scripts are bash (on a host without one, such as Windows, that means Git Bash or WSL); LLVM (`clang`, `ld.lld`, `llvm-objcopy`, `llvm-objdump`); QEMU (`qemu-system-x86_64`, `qemu-system-aarch64`, `qemu-system-riscv64`) with its UEFI firmware (OVMF for x64, edk2 `aarch64` for arm64, OpenSBI + edk2 `riscv64` for RISC-V), found through QEMU's firmware descriptors; `mtools` and `sgdisk` to build the disk image without elevated rights; Limine binaries, fetched by the build. Optional: `gdb-multiarch` (or a GDB built for the target architecture). For riscv64 only: an ILCompiler with RISC-V support (see M0-RV).
+**Required on the build host:** the .NET 11 SDK; a bash shell, because the build scripts are bash (on a host without one, such as Windows, that means Git Bash or WSL); LLVM (`clang`, `ld.lld`, `llvm-objcopy`, `llvm-objdump`); QEMU (`qemu-system-x86_64`, `qemu-system-aarch64`, `qemu-system-riscv64`) with its UEFI firmware (OVMF for x64, edk2 `aarch64` for arm64, OpenSBI + edk2 `riscv64` for RISC-V), found through QEMU's firmware descriptors; `mtools` and `sgdisk` to build the disk image without elevated rights; Limine binaries, fetched by the build. Optional: `gdb-multiarch` (or a GDB built for the target architecture). For riscv64 only: the riscv64 cross-JIT, which ILCompiler's package lacks; `build.sh` builds it once from pinned `dotnet/runtime` source, which needs `git`, `cmake`, `make` and `python3` and a Linux host (WSL on Windows) ([toolchain](toolchain.md#riscv64-jit)).
 
 **Pipeline per image and architecture:**
 ```
@@ -444,7 +444,7 @@ Security, memory safety and fault isolation (P1–P4) are not a phase: every mil
 - **Exit:** reproducible `build.sh --arch x64` and `--arch arm64` that print from C# under QEMU, with GDB source-level stepping working. The working flags go in `docs/toolchain.md`.
 
 ### M0-RV: RISC-V toolchain gate
-- [ ] Build ILCompiler with the riscv64 JIT from `dotnet/runtime` (or use a community build), pinned to the same .NET 11 version.
+- [x] Build ILCompiler with the riscv64 JIT from `dotnet/runtime` (or use a community build), pinned to the same .NET 11 version. Done: built from source at the ILCompiler tag (`build/clrjit.env`, `build/lib/clrjit.sh`; decided 2026-12-16 over a community binary), and the runtime helper probe compiles for riscv64; see [toolchain.md, riscv64 JIT](toolchain.md#riscv64-jit).
 - [ ] Boot the hello-world kernel on `qemu-system-riscv64 -machine virt` (OpenSBI + edk2 + Limine) and print through the SBI debug console.
 - **Exit:** riscv64 joins the active set. **If the gate fails**, riscv64 is deferred: the HAL contract still keeps it in mind (no x86/arm-only assumptions in the core), and the gate is retried on the next .NET release.
 

@@ -21,3 +21,4 @@
 - [ilc-fail-fast-frames-are-tail-calls.md](ilc-fail-fast-frames-are-tail-calls.md): the throw helper is inlined and `RhpFallbackFailFast` tail-jumps to the panic, so neither appears in a backtrace; read before expecting a frame in a backtrace test.
 - [ryujit-zero-init-loop-indexes-the-frame.md](ryujit-zero-init-loop-indexes-the-frame.md): RyuJIT zeroes large x64 frames with an indexed loop that the red-zone check bounds; read when `RedZoneTests` reports an indexed operand.
 - [kernel-corlib-primitives-have-no-members.md](kernel-corlib-primitives-have-no-members.md): `int.MaxValue` and other primitive members do not exist in the kernel; read before writing code shared with `tests/Host`.
+- [ilc-package-lacks-riscv64-jit.md](ilc-package-lacks-riscv64-jit.md): ILCompiler ships no riscv64 JIT, and the three flags that let `dotnet/runtime` build one on a stock host; read before changing `build/lib/clrjit.sh` or bumping ILCompiler.
