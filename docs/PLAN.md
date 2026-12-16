@@ -456,10 +456,10 @@ Security, memory safety and fault isolation (P1–P4) are not a phase: every mil
 - **Exit:** on every active architecture the kernel prints the memory map and CPU features, then a deliberate page fault produces a readable panic with symbol names.
 
 ### M2: Memory management
-- [ ] Physical frame allocator (bitmap or buddy) from the Limine memory map, with bootloader-reclaimable regions reclaimed.
+- [ ] Physical frame allocator from the Limine memory map: a bitmap with one bit per 4 KiB frame and a next-free hint, contiguous and aligned runs found by scanning; bootloader-reclaimable regions reclaimed.
 - [ ] `IHalMmu` implementations: x86 4-level paging, arm64 VMSAv8 (TTBR0 user / TTBR1 kernel), riscv64 Sv48 with Sv39 fallback. Large pages for the direct map. Switch from Limine's page tables to our own.
 - [ ] Cache modes per architecture (PAT / MAIR / Svpbmt), so device memory is uncached and the framebuffer write-combining.
-- [ ] Kernel slab allocator for fixed-size kernel objects, plus a general kernel heap behind `RhpNewFast`/`RhpNewArray`; `Kernel.Free(obj)` for explicit release. The analyzer flags allocations outside approved sites.
+- [ ] Kernel slab allocator for fixed-size kernel objects, plus a general kernel heap behind `RhpNewFast`/`RhpNewArray`; `Kernel.Free(obj)` for explicit release. Each class gets its own slab cache, keyed by its `MethodTable`, so freed memory is reused only for the same type; arrays use size-class caches. Objects over 2 KiB get their own pages in a kernel virtual range, each followed by an unmapped guard page. `new` never returns null: running out of memory panics, and `Kernel.TryAllocate` serves the few callers that can fail gracefully. The analyzer (`tools/Analyzers`) makes every allocating expression in the kernel a build error unless its method or type carries `[KernelAllocates]`.
 - [ ] Page ownership tracking: every physical page records its single owner; pages are zeroed on free; W^X enforced in `Map` for every mapping, kernel included.
 - **Exit:** a stress test allocates, maps and frees many frames and objects with no leaks on every active architecture; host tests cover the allocators and all three page-table formats.
 
@@ -1141,6 +1141,12 @@ Almost everything the kernel uses is architectural and identical on both vendors
 | HAL contracts in M1 | **Only `IHalCpu`, `IHalTrap` and `IHalPlatform`** | Each later milestone adds the contracts it implements, so no signature is fixed before it is used (§3.1). |
 | x86 CPU vendor | **Detected in M1; `ICpuVendor` arrives with topology in M5** | Nothing vendor-specific happens before topology, and the kernel has no allocation or interface dispatch until M3 (§17.1). |
 | x64 backtraces | **DWARF CFI from `.eh_frame` in M1**; frame pointers on arm64 | RyuJIT omits `%rbp` frames in most x64 functions and ILC ignores `JitFramed` (§18). |
+| Sequencing | **M0-RV before M2** | M2 asks for riscv64 page tables; attempting the gate first lets riscv64 join M2's boot tests if it passes. If it fails, M2 writes the riscv64 formats as host-tested pure code only. |
+| Frame allocator | **Bitmap**, one bit per 4 KiB frame with a next-free hint | Smallest and easiest to prove leak-free; contiguous and aligned runs are found by scanning (32 KiB of bitmap per GiB). A buddy allocator can replace it behind the same API if measurements call for it (M2). |
+| Kernel slabs | **One slab cache per class, keyed by `MethodTable`**; size classes for arrays | A freed object's memory is reused only for the same type, which blunts type confusion after a use-after-free (P2, M2). |
+| Large kernel objects | **A kernel virtual range, own pages per object, an unmapped guard page after each** | An overrun faults instead of corrupting a neighbour (P1 guard pages). Slabs still come from the direct map (M2). |
+| Kernel out of memory | **`new` panics; never returns null.** `Kernel.TryAllocate` for callers that can fail | C# code does not expect null from `new`. From M7 every allocation a process causes is charged to its quota (D18) before it is made, so user input cannot reach the panic (P3). |
+| Kernel allocation sites | **`[KernelAllocates]` on the method or type**; any other allocating expression is a build error | Covers `new` of a class or array, boxing, lambdas and closures, delegates, string concatenation and interpolation, `params` arrays and collection expressions. Approvals stay visible in the code (`tools/Analyzers`, M2). |
 
 **Still open**
 1. **Reference hardware:** which AMD and Intel PCs (their storage controller and PS/2-vs-USB input decide driver priority), which arm64 machine (a UEFI Raspberry Pi, an Ampere/SBSA system, or another board), and which UEFI-capable riscv64 board.
