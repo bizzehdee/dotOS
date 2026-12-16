@@ -1,3 +1,4 @@
+using DotKernel.Hal.Contracts;
 using DotKernel.Hal.Limine;
 
 namespace DotKernel.Core.Mm

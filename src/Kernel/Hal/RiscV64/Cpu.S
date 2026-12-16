@@ -91,3 +91,23 @@ dk_halt_forever:
 1:  wfi
     j 1b
     .size dk_halt_forever, . - dk_halt_forever
+
+/* void dk_switch_page_tables(ulong satp): satp = the value given (mode, ASID 0, root's page number),
+   then sfence.vma with no arguments, which drops every TLB entry of this hart, global ones included.
+   The fence before the write orders the table stores ahead of the walker. */
+    .global dk_switch_page_tables
+    .type dk_switch_page_tables, @function
+dk_switch_page_tables:
+    sfence.vma
+    csrw satp, a0
+    sfence.vma
+    ret
+    .size dk_switch_page_tables, . - dk_switch_page_tables
+
+/* void dk_invalidate_page(ulong address): this hart's entries for one page, every address space. */
+    .global dk_invalidate_page
+    .type dk_invalidate_page, @function
+dk_invalidate_page:
+    sfence.vma a0, zero
+    ret
+    .size dk_invalidate_page, . - dk_invalidate_page

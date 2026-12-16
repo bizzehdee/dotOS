@@ -243,3 +243,41 @@ dk_capture_registers:
     .cfi_endproc
     .size dk_capture_registers, . - dk_capture_registers
 
+
+/* ulong dk_read_cr3(void): the current top-level page table, with its flag and PCID bits. */
+    .global dk_read_cr3
+    .type dk_read_cr3, @function
+dk_read_cr3:
+    .cfi_startproc
+    mov %cr3, %rax
+    ret
+    .cfi_endproc
+    .size dk_read_cr3, . - dk_read_cr3
+
+/* void dk_switch_page_tables(ulong root): CR3 = root, then, if CR4.PGE is set, clears and sets it
+   again, which drops global TLB entries too (Intel SDM Vol. 3A, "Invalidation of TLBs"). */
+    .global dk_switch_page_tables
+    .type dk_switch_page_tables, @function
+dk_switch_page_tables:
+    .cfi_startproc
+    mov %rdi, %cr3
+    mov %cr4, %rax
+    test $(1 << 7), %rax
+    jz 1f
+    mov %rax, %rcx
+    and $~(1 << 7), %rcx
+    mov %rcx, %cr4
+    mov %rax, %cr4
+1:  ret
+    .cfi_endproc
+    .size dk_switch_page_tables, . - dk_switch_page_tables
+
+/* void dk_invalidate_page(ulong address): invlpg, this CPU only. */
+    .global dk_invalidate_page
+    .type dk_invalidate_page, @function
+dk_invalidate_page:
+    .cfi_startproc
+    invlpg (%rdi)
+    ret
+    .cfi_endproc
+    .size dk_invalidate_page, . - dk_invalidate_page

@@ -1,0 +1,305 @@
+using DotKernel.Hal.Arm64;
+using DotKernel.Hal.Contracts;
+using DotKernel.Hal.Paging;
+using DotKernel.Hal.RiscV64;
+using DotKernel.Hal.X64;
+using DotKernel.Tests.Host.Infrastructure;
+using Xunit;
+
+namespace DotKernel.Tests.Host;
+
+/// <summary>
+/// The shared page-table walker over every format the kernel uses. Each case is written once and run per
+/// format; the kernel's own address space (0xFFFF_FFFF_8000_0000) is canonical in all of them.
+/// </summary>
+public sealed unsafe class PageTableEditorTests : IDisposable
+{
+    private const ulong Kernel = 0xFFFF_FFFF_8000_0000;
+    private const ulong Page = 4096;
+    private const ulong Large = 2 * 1024 * 1024;
+    private const ulong Huge = 1024 * 1024 * 1024;
+
+    private readonly FramePool _pool = new(128);
+
+    public PageTableEditorTests()
+    {
+        X64PageTableFormat.GigabytePages = true;
+    }
+
+    public static TheoryData<string> Formats => ["x64", "arm64", "sv39", "sv48"];
+
+    public void Dispose() => _pool.Dispose();
+
+    [Theory]
+    [MemberData(nameof(Formats))]
+    public void MapsTranslatesAndUnmapsEverySizeAndReturnsEveryTableFrame(string format) => Run(format, new MapTranslateUnmap(_pool));
+
+    [Theory]
+    [MemberData(nameof(Formats))]
+    public void RefusesMisalignedAndNonCanonicalAddresses(string format) => Run(format, new RefuseBadAddresses(_pool, format));
+
+    [Theory]
+    [MemberData(nameof(Formats))]
+    public void NeverReplacesAMappingOrSplitsALargeOne(string format) => Run(format, new RefuseOverlaps(_pool));
+
+    [Theory]
+    [MemberData(nameof(Formats))]
+    public void UnmapNeedsTheSizeThatWasMapped(string format) => Run(format, new UnmapSizes(_pool));
+
+    [Theory]
+    [MemberData(nameof(Formats))]
+    public void UnmapFreesOnlyTablesItLeavesEmpty(string format) => Run(format, new FreeEmptyTablesOnly(_pool));
+
+    [Theory]
+    [MemberData(nameof(Formats))]
+    public void RunningOutOfTableFramesLeavesNoHalfBuiltPath(string format) => Run(format, new OutOfTableMemory(_pool));
+
+    [Theory]
+    [MemberData(nameof(Formats))]
+    public void DecodesTheFlagsItEncodes(string format) => Run(format, new FlagsRoundTrip(_pool, format));
+
+    [Fact]
+    public void X64RefusesGigabytePagesWhenTheCpuLacksThem()
+    {
+        X64PageTableFormat.GigabytePages = false;
+        var memory = _pool.Memory;
+        Assert.True(PageTableEditor<X64PageTableFormat>.TryCreateRoot(memory, out var root));
+        Assert.Equal(MapResult.SizeUnsupported, Map<X64PageTableFormat>(root, 0xFFFF_FFFF_C000_0000, Huge, PageFlags.Read, PageSize.Size1G));
+    }
+
+    [Theory]
+    [InlineData((uint)(PageFlags.Read | PageFlags.Execute), X64PageTableFormat.Present | X64PageTableFormat.Accessed)]
+    [InlineData((uint)(PageFlags.Read | PageFlags.Write), X64PageTableFormat.Present | X64PageTableFormat.Accessed | X64PageTableFormat.Writable | X64PageTableFormat.Dirty | X64PageTableFormat.NoExecute)]
+    [InlineData((uint)(PageFlags.Read | PageFlags.User | PageFlags.Global), X64PageTableFormat.Present | X64PageTableFormat.Accessed | X64PageTableFormat.UserAccessible | X64PageTableFormat.GlobalPage | X64PageTableFormat.NoExecute)]
+    public void X64LeafBits(uint flagBits, ulong expected)
+    {
+        var flags = (PageFlags)flagBits;
+        Assert.Equal(0x1234_5000 | expected, X64PageTableFormat.EncodeLeaf(0x1234_5000, flags, 0));
+        Assert.Equal(0x4000_0000 | expected | X64PageTableFormat.LargePage, X64PageTableFormat.EncodeLeaf(0x4000_0000, flags, 1));
+    }
+
+    [Fact]
+    public void X64LargeLeafAddressIgnoresThePatBit()
+    {
+        var entry = X64PageTableFormat.EncodeLeaf(0x4000_0000, PageFlags.Read, 1) | (1UL << 12);
+        Assert.Equal(0x4000_0000UL, X64PageTableFormat.Address(entry, 1));
+    }
+
+    [Theory]
+    // Kernel code: read-only, executable by EL1 only.
+    [InlineData((uint)(PageFlags.Read | PageFlags.Execute), Arm64PageTableFormat.ApReadOnly | Arm64PageTableFormat.UnprivilegedExecuteNever | Arm64PageTableFormat.NotGlobal)]
+    // Kernel data: writable, never executable.
+    [InlineData((uint)(PageFlags.Read | PageFlags.Write), Arm64PageTableFormat.PrivilegedExecuteNever | Arm64PageTableFormat.UnprivilegedExecuteNever | Arm64PageTableFormat.NotGlobal)]
+    // User code: EL0 may execute, EL1 never.
+    [InlineData((uint)(PageFlags.Read | PageFlags.Execute | PageFlags.User | PageFlags.Global), Arm64PageTableFormat.ApReadOnly | Arm64PageTableFormat.ApUser | Arm64PageTableFormat.PrivilegedExecuteNever)]
+    public void Arm64LeafBits(uint flagBits, ulong expected)
+    {
+        var flags = (PageFlags)flagBits;
+        const ulong always = Arm64PageTableFormat.Valid | Arm64PageTableFormat.InnerShareable | Arm64PageTableFormat.AccessFlag;
+        Assert.Equal(0x1234_5000 | always | Arm64PageTableFormat.TableOrPage | expected, Arm64PageTableFormat.EncodeLeaf(0x1234_5000, flags, 0));
+        Assert.Equal(0x4000_0000 | always | expected, Arm64PageTableFormat.EncodeLeaf(0x4000_0000, flags, 1));
+    }
+
+    [Theory]
+    [InlineData((uint)(PageFlags.Read | PageFlags.Execute), SvEntry.Readable | SvEntry.Executable)]
+    [InlineData((uint)(PageFlags.Read | PageFlags.Write), SvEntry.Readable | SvEntry.Writable | SvEntry.Dirty)]
+    [InlineData((uint)(PageFlags.Write), SvEntry.Readable | SvEntry.Writable | SvEntry.Dirty)]
+    [InlineData((uint)(PageFlags.Execute | PageFlags.User | PageFlags.Global), SvEntry.Executable | SvEntry.UserAccessible | SvEntry.GlobalMapping)]
+    public void RiscVLeafBits(uint flagBits, ulong expected)
+    {
+        var flags = (PageFlags)flagBits;
+        const ulong ppn = 0x12345UL << 10;
+        Assert.Equal(ppn | SvEntry.Valid | SvEntry.Accessed | expected, Sv48PageTableFormat.EncodeLeaf(0x1234_5000, flags, 0));
+    }
+
+    private static MapResult Map<TFormat>(PhysAddr root, ulong virtualAddress, ulong physical, PageFlags flags, PageSize size)
+        where TFormat : IPageTableFormat =>
+        PageTableEditor<TFormat>.Map(CurrentMemory, root, new VirtAddr(virtualAddress), new PhysAddr(physical), flags, size);
+
+    private static PageTableMemory CurrentMemory { get; set; }
+
+    private static void Run<TCase>(string format, TCase testCase)
+        where TCase : IFormatCase
+    {
+        CurrentMemory = testCase.Pool.Memory;
+        switch (format)
+        {
+            case "x64": testCase.Run<X64PageTableFormat>(); break;
+            case "arm64": testCase.Run<Arm64PageTableFormat>(); break;
+            case "sv39": testCase.Run<Sv39PageTableFormat>(); break;
+            case "sv48": testCase.Run<Sv48PageTableFormat>(); break;
+            default: throw new ArgumentException(format, nameof(format));
+        }
+    }
+
+    private interface IFormatCase
+    {
+        FramePool Pool { get; }
+
+        void Run<TFormat>()
+            where TFormat : IPageTableFormat;
+    }
+
+    private readonly struct MapTranslateUnmap(FramePool pool) : IFormatCase
+    {
+        public FramePool Pool => pool;
+
+        public void Run<TFormat>()
+            where TFormat : IPageTableFormat
+        {
+            var memory = pool.Memory;
+            Assert.True(PageTableEditor<TFormat>.TryCreateRoot(memory, out var root));
+            (PageSize Size, ulong Virtual, ulong Physical)[] cases =
+            [
+                (PageSize.Size4K, Kernel + 0x5000, 0x8_0000),
+                (PageSize.Size2M, Kernel + 0x4000_0000, 0x4020_0000),
+                (PageSize.Size1G, 0xFFFF_FFFF_0000_0000, 0x1_0000_0000),
+            ];
+            foreach (var (size, virtualAddress, physical) in cases)
+            {
+                Assert.Equal(MapResult.Mapped, Map<TFormat>(root, virtualAddress, physical, PageFlags.Read | PageFlags.Write, size));
+                Assert.True(PageTableEditor<TFormat>.Translate(memory, root, new VirtAddr(virtualAddress + 0x123), out var found, out var flags, out var foundSize));
+                Assert.Equal(physical + 0x123, found.Value);
+                Assert.Equal(size, foundSize);
+                Assert.Equal(PageFlags.Read | PageFlags.Write, flags & (PageFlags.Read | PageFlags.Write | PageFlags.Execute));
+            }
+
+            foreach (var (size, virtualAddress, _) in cases)
+            {
+                Assert.Equal(UnmapResult.Unmapped, PageTableEditor<TFormat>.Unmap(memory, root, new VirtAddr(virtualAddress), size));
+                Assert.False(PageTableEditor<TFormat>.Translate(memory, root, new VirtAddr(virtualAddress), out _, out _, out _));
+            }
+
+            Assert.Equal(1, pool.InUse);   // only the root
+        }
+    }
+
+    private readonly struct RefuseBadAddresses(FramePool pool, string format) : IFormatCase
+    {
+        public FramePool Pool => pool;
+
+        public void Run<TFormat>()
+            where TFormat : IPageTableFormat
+        {
+            Assert.True(PageTableEditor<TFormat>.TryCreateRoot(pool.Memory, out var root));
+            Assert.Equal(MapResult.Misaligned, Map<TFormat>(root, Kernel + 0x800, 0x8_0000, PageFlags.Read, PageSize.Size4K));
+            Assert.Equal(MapResult.Misaligned, Map<TFormat>(root, Kernel, 0x8_0800, PageFlags.Read, PageSize.Size4K));
+            Assert.Equal(MapResult.Misaligned, Map<TFormat>(root, Kernel + Page, 0x20_0000, PageFlags.Read, PageSize.Size2M));
+            Assert.Equal(MapResult.Misaligned, Map<TFormat>(root, 0xFFFF_FFFF_0000_0000, Large, PageFlags.Read, PageSize.Size1G));
+
+            var nonCanonical = format switch
+            {
+                "x64" or "sv48" => 0x0000_8000_0000_0000UL,
+                "arm64" => 0x0000_0000_1000_0000UL,
+                _ => 0xFFFF_0000_8000_0000UL,
+            };
+            Assert.Equal(MapResult.NotCanonical, Map<TFormat>(root, nonCanonical, 0x8_0000, PageFlags.Read, PageSize.Size4K));
+            Assert.Equal(1, pool.InUse);
+        }
+    }
+
+    private readonly struct RefuseOverlaps(FramePool pool) : IFormatCase
+    {
+        public FramePool Pool => pool;
+
+        public void Run<TFormat>()
+            where TFormat : IPageTableFormat
+        {
+            Assert.True(PageTableEditor<TFormat>.TryCreateRoot(pool.Memory, out var root));
+            Assert.Equal(MapResult.Mapped, Map<TFormat>(root, Kernel, 0x8_0000, PageFlags.Read, PageSize.Size4K));
+            Assert.Equal(MapResult.AlreadyMapped, Map<TFormat>(root, Kernel, 0x9_0000, PageFlags.Read, PageSize.Size4K));
+
+            // A table under the 2 MiB slot, and a 2 MiB leaf over a 4 KiB slot.
+            Assert.Equal(MapResult.AlreadyMapped, Map<TFormat>(root, Kernel, 0x20_0000, PageFlags.Read, PageSize.Size2M));
+            Assert.Equal(MapResult.Mapped, Map<TFormat>(root, Kernel + Large, 0x40_0000, PageFlags.Read, PageSize.Size2M));
+            Assert.Equal(MapResult.AlreadyMapped, Map<TFormat>(root, Kernel + Large + Page, 0x9_0000, PageFlags.Read, PageSize.Size4K));
+        }
+    }
+
+    private readonly struct UnmapSizes(FramePool pool) : IFormatCase
+    {
+        public FramePool Pool => pool;
+
+        public void Run<TFormat>()
+            where TFormat : IPageTableFormat
+        {
+            var memory = pool.Memory;
+            Assert.True(PageTableEditor<TFormat>.TryCreateRoot(memory, out var root));
+            Assert.Equal(MapResult.Mapped, Map<TFormat>(root, Kernel, 0x8_0000, PageFlags.Read, PageSize.Size4K));
+            Assert.Equal(MapResult.Mapped, Map<TFormat>(root, Kernel + Large, 0x40_0000, PageFlags.Read, PageSize.Size2M));
+
+            Assert.Equal(UnmapResult.SizeMismatch, PageTableEditor<TFormat>.Unmap(memory, root, new VirtAddr(Kernel), PageSize.Size2M));
+            Assert.Equal(UnmapResult.SizeMismatch, PageTableEditor<TFormat>.Unmap(memory, root, new VirtAddr(Kernel + Large + Page), PageSize.Size4K));
+            Assert.Equal(UnmapResult.NotMapped, PageTableEditor<TFormat>.Unmap(memory, root, new VirtAddr(Kernel + Page), PageSize.Size4K));
+            Assert.Equal(UnmapResult.NotMapped, PageTableEditor<TFormat>.Unmap(memory, root, new VirtAddr(0xFFFF_FFFF_0000_0000), PageSize.Size1G));
+        }
+    }
+
+    private readonly struct FreeEmptyTablesOnly(FramePool pool) : IFormatCase
+    {
+        public FramePool Pool => pool;
+
+        public void Run<TFormat>()
+            where TFormat : IPageTableFormat
+        {
+            var memory = pool.Memory;
+            Assert.True(PageTableEditor<TFormat>.TryCreateRoot(memory, out var root));
+            Assert.Equal(MapResult.Mapped, Map<TFormat>(root, Kernel, 0x8_0000, PageFlags.Read, PageSize.Size4K));
+            var afterFirst = pool.InUse;
+            Assert.Equal(MapResult.Mapped, Map<TFormat>(root, Kernel + Page, 0x9_0000, PageFlags.Read, PageSize.Size4K));
+            Assert.Equal(afterFirst, pool.InUse);  // same table
+
+            Assert.Equal(UnmapResult.Unmapped, PageTableEditor<TFormat>.Unmap(memory, root, new VirtAddr(Kernel), PageSize.Size4K));
+            Assert.Equal(afterFirst, pool.InUse);  // still holds the second page
+            Assert.True(PageTableEditor<TFormat>.Translate(memory, root, new VirtAddr(Kernel + Page), out _, out _, out _));
+
+            Assert.Equal(UnmapResult.Unmapped, PageTableEditor<TFormat>.Unmap(memory, root, new VirtAddr(Kernel + Page), PageSize.Size4K));
+            Assert.Equal(1, pool.InUse);
+            for (var i = 0; i < 512; i++)
+                Assert.Equal(0UL, pool.Table(root.Value)[i]);
+        }
+    }
+
+    private readonly struct OutOfTableMemory(FramePool pool) : IFormatCase
+    {
+        public FramePool Pool => pool;
+
+        public void Run<TFormat>()
+            where TFormat : IPageTableFormat
+        {
+            var memory = pool.Memory;
+            Assert.True(PageTableEditor<TFormat>.TryCreateRoot(memory, out var root));
+
+            // Enough for all but the last table on the path.
+            pool.AllocationsLeft = TFormat.Levels - 2;
+            Assert.Equal(MapResult.OutOfTableMemory, Map<TFormat>(root, Kernel, 0x8_0000, PageFlags.Read, PageSize.Size4K));
+            Assert.Equal(1, pool.InUse);
+            for (var i = 0; i < 512; i++)
+                Assert.Equal(0UL, pool.Table(root.Value)[i]);
+
+            pool.AllocationsLeft = null;
+            Assert.Equal(MapResult.Mapped, Map<TFormat>(root, Kernel, 0x8_0000, PageFlags.Read, PageSize.Size4K));
+        }
+    }
+
+    private readonly struct FlagsRoundTrip(FramePool pool, string format) : IFormatCase
+    {
+        public FramePool Pool => pool;
+
+        public void Run<TFormat>()
+            where TFormat : IPageTableFormat
+        {
+            var readImplied = format is "x64" or "arm64";
+            for (var bits = 0u; bits < 32; bits++)
+            {
+                var flags = (PageFlags)bits;
+                if ((flags & (PageFlags.Read | PageFlags.Write | PageFlags.Execute)) == 0)
+                    continue;
+                var expected = flags;
+                if (readImplied || (flags & PageFlags.Write) != 0)
+                    expected |= PageFlags.Read;
+                Assert.Equal(expected, TFormat.DecodeFlags(TFormat.EncodeLeaf(0x8_0000, flags, 0)));
+            }
+        }
+    }
+}

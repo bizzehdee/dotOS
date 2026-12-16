@@ -13,4 +13,8 @@ dk_image_layout:
     .quad dk_text_end
     .quad dk_eh_frame_start
     .quad dk_eh_frame_end
+    .quad dk_rodata_start
+    .quad dk_rodata_end
+    .quad dk_data_start
+    .quad dk_data_end
     .size dk_image_layout, . - dk_image_layout

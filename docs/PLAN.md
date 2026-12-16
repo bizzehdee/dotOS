@@ -267,25 +267,29 @@ Modelled on Windows NT's environment subsystems: the kernel ABI is a **private, 
 The HAL is a set of C# interfaces with `static abstract` members in `src/Kernel/Hal/Contracts`, one per contract. Each architecture implements each contract with one sealed class that is never instantiated (a C# `static class` cannot implement an interface). An architecture-specific file in each kernel build maps one global alias per contract to that architecture's class (decided 2026-12-16):
 
 ```csharp
-// Hal/Contracts/IHalMmu.cs
-public interface IHalMmu
+// Hal/Contracts/IHalMmu.cs, as built in M2 (roots are physical addresses; ASIDs arrive with M6,
+// cross-CPU invalidation with M5)
+internal unsafe interface IHalMmu
 {
-    static abstract PageTableRoot CreateAddressSpace();
-    static abstract void Map(PageTableRoot root, VirtAddr va, PhysAddr pa, PageFlags flags, PageSize size);
-    static abstract void Unmap(PageTableRoot root, VirtAddr va, PageSize size);
-    static abstract void Activate(PageTableRoot root, AddressSpaceId asid);
-    static abstract void InvalidateLocal(VirtAddr va, AddressSpaceId asid);
-    static abstract bool BroadcastInvalidate { get; }   // arm64: TLBI ...IS broadcasts; x64/riscv64 need IPIs (or SBI remote fence)
+    static abstract bool Initialise(PageTableMemory memory);   // frames for tables, through the direct map
+    static abstract PhysAddr CurrentRoot { get; }
+    static abstract bool TryCreateRoot(out PhysAddr root);
+    static abstract MapResult Map(PhysAddr root, VirtAddr va, PhysAddr pa, PageFlags flags, PageSize size);
+    static abstract UnmapResult Unmap(PhysAddr root, VirtAddr va, PageSize size);
+    static abstract bool Translate(PhysAddr root, VirtAddr va, out PhysAddr pa, out PageFlags flags, out PageSize size);
+    static abstract void Activate(PhysAddr root);
+    static abstract void InvalidateLocal(VirtAddr va);
+    // ...plus FormatName and SupportsPageSize
 }
 
 // Hal/X64/HalSelect.cs   (compiled only when KernelArch == x64)
 global using HalMmu = DotKernel.Hal.X64.X64Mmu;       // sealed class X64Mmu : IHalMmu
 
 // Kernel core calls the HAL statically, with no virtual dispatch:
-HalMmu.Map(space.Root, va, pa, PageFlags.Read | PageFlags.Write | PageFlags.User, PageSize.Size4K);
+HalMmu.Map(KernelAddressSpace.Root, va, pa, PageFlags.Read | PageFlags.Write, PageSize.Size4K);
 ```
 
-A compile-time check, `HalCheck.Verify<TCpu, TTrap, …>()` with one type parameter per contract, each constrained to its interface (`where TCpu : IHalCpu`) and called with the aliases, makes the build fail if an architecture lacks an alias or a member. **Contracts are added when first used:** M1 defines `IHalCpu`, `IHalTrap` and `IHalPlatform`; each later milestone adds the contracts it implements (`IHalMmu` in M2, `IHalIrq` and `IHalTimer` in M4, `IHalContext` and `IHalSmp` in M5, `IHalSyscall` in M6) and extends the check, so no signature is fixed before code needs it. The table lists the full set.
+A compile-time check, `HalCheck.Verify<TCpu, TTrap, …>()` with one type parameter per contract, each constrained to its interface (`where TCpu : IHalCpu`) and called with the aliases, makes the build fail if an architecture lacks an alias or a member. **Contracts are added when first used:** M1 defines `IHalCpu`, `IHalTrap` and `IHalPlatform`, and M2 `IHalMmu`; each later milestone adds the contracts it implements (`IHalMmu` in M2, `IHalIrq` and `IHalTimer` in M4, `IHalContext` and `IHalSmp` in M5, `IHalSyscall` in M6) and extends the check, so no signature is fixed before code needs it. The table lists the full set.
 
 | Contract | Responsibility |
 |----------|----------------|
@@ -457,7 +461,7 @@ Security, memory safety and fault isolation (P1–P4) are not a phase: every mil
 
 ### M2: Memory management
 - [x] Physical frame allocator from the Limine memory map: a bitmap with one bit per 4 KiB frame and a next-free hint, contiguous and aligned runs found by scanning; bootloader-reclaimable regions reclaimed. Done (#12): `Core/Mm/FrameAllocator.cs` and `PhysicalMemory.cs`, host-tested, with a frame-stress scenario on every architecture ([toolchain](toolchain.md#physical-memory)). The reclaim operation is built; boot calls it once the kernel runs on its own page tables (#13).
-- [ ] `IHalMmu` implementations: x86 4-level paging, arm64 VMSAv8 (TTBR0 user / TTBR1 kernel), riscv64 Sv48 with Sv39 fallback. Large pages for the direct map. Switch from Limine's page tables to our own.
+- [x] `IHalMmu` implementations: x86 4-level paging, arm64 VMSAv8 (TTBR0 user / TTBR1 kernel), riscv64 Sv48 with Sv39 fallback. Large pages for the direct map. Switch from Limine's page tables to our own. Done (#13): one shared walker (`Hal/Common/Paging/`) with an entry format per architecture, host-tested; the kernel's own tables map the image with W^X and a no-execute direct map in 2 MiB and 1 GiB pages where they fit; bootloader memory is reclaimed after the switch; `map-stress` on every architecture ([toolchain](toolchain.md#page-tables)).
 - [ ] Cache modes per architecture (PAT / MAIR / Svpbmt), so device memory is uncached and the framebuffer write-combining.
 - [ ] Kernel slab allocator for fixed-size kernel objects, plus a general kernel heap behind `RhpNewFast`/`RhpNewArray`; `Kernel.Free(obj)` for explicit release. Each class gets its own slab cache, keyed by its `MethodTable`, so freed memory is reused only for the same type; arrays use size-class caches. Objects over 2 KiB get their own pages in a kernel virtual range, each followed by an unmapped guard page. `new` never returns null: running out of memory panics, and `Kernel.TryAllocate` serves the few callers that can fail gracefully. The analyzer (`tools/Analyzers`) makes every allocating expression in the kernel a build error unless its method or type carries `[KernelAllocates]`.
 - [ ] Page ownership tracking: every physical page records its single owner; pages are zeroed on free; W^X enforced in `Map` for every mapping, kernel included.

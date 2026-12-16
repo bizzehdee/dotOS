@@ -233,6 +233,22 @@ frames: 249664 free of 249664 (975 MiB), 42 MiB reclaimable later
 
 **Host tests.** `FrameBitmapTests` and `FrameAllocatorTests` compile `Core/Mm/` with the Limine memory-map structs and run it over synthetic maps, with a buffer standing in for physical memory.
 
+## Page tables
+
+From early boot the kernel runs on its own page tables, not Limine's (`Core/Mm/KernelAddressSpace.cs`, plan M2):
+
+```
+page tables: x86-64 4-level, kernel image 45 pages, direct map 1023 MiB in 0 1 GiB + 510 2 MiB + 800 4 KiB pages
+frames: 260495 free of 260503 (1017 MiB), 0 bytes reclaimable later
+```
+
+- **One walker, three formats.** `Hal/Common/Paging/PageTableEditor.cs` maps, unmaps and translates through the direct map for any `IPageTableFormat`: x64 4-level (`Hal/X64/X64PageTableFormat.cs`), arm64 VMSAv8-64 with a 4 KiB granule and 4 levels for TTBR1 (`Hal/Arm64/Arm64PageTableFormat.cs`), and riscv64 Sv39 and Sv48 (`Hal/RiscV64/SvPageTableFormat.cs`). Every format has 512 entries per table and 9 index bits per level, so only the entry encoding differs. A mapping never replaces another and a large page in the way is refused, not split. `Unmap` frees each table it leaves empty, and a `Map` that runs out of table frames frees what it built. `PageTableEditorTests` runs every case on all four formats and checks each format's bits.
+- **`IHalMmu`** (`Hal/X64/X64Mmu.cs`, `Hal/Arm64/Arm64Mmu.cs`, `Hal/RiscV64/RiscV64Mmu.cs`) wraps the walker with the root register and the TLB. It keeps the paging mode Limine chose, and refuses one it does not handle: arm64 checks for a 4 KiB granule and T1SZ = 16, and riscv64 takes Sv48 or Sv39 from `satp`. Table frames come from the frame allocator through two managed function pointers (`PageTableMemory`), so the HAL does not depend on the core. 1 GiB pages on x64 need CPUID `0x80000001` EDX bit 26.
+- **The kernel's tables** map the image per section, read+execute, read-only and read+write, each page at the frame Limine loaded it into (found by translating through Limine's tables). They also map the direct map at Limine's offset: usable, bootloader-reclaimable, executable-and-modules (the kernel's own file, which the panic reads), ACPI-reclaimable, ACPI-NVS and reserved-mapped memory, rounded out to pages and merged, read+write and **never executable**. Limine's own direct map is read-write-execute (`.learnings/limine-direct-map-is-executable.md`). The framebuffer is left out until it gets its own cache mode (M2 #14). The largest pages the alignment allows are used: under QEMU the reserved holes and the framebuffer leave no whole aligned GiB of RAM, so the direct map is mostly 2 MiB pages (`.learnings/qemu-memory-maps-leave-no-gigabyte-pages.md`). arm64's TTBR0 keeps the entry stub's UART mapping.
+- **The switch** (`Activate`) drops every TLB entry of the CPU, global ones included: x64 reloads CR3 and toggles `CR4.PGE`; arm64 writes TTBR1 and runs `tlbi vmalle1` (`alle2` at EL2); riscv64 writes `satp` between two `sfence.vma`.
+- **Then Limine's memory is reclaimed.** Nothing reads it any more: the command line is copied into the kernel when boot starts (`Core/CommandLine.cs`, up to 1024 bytes, with a warning if cut), and everything else Limine reported was read earlier. The second `frames:` line counts it: 25–42 MiB more under QEMU.
+- **Stress test.** `dk.test-scenario=map-stress` (`Core/Boot/MapStress.cs`) maps 4096 fresh frames as 4 KiB pages and one 2 MiB page at `0xFFFF_FFFF_0000_0000` (a scratch range valid in every format). It checks each mapping by writing through it and reading through the direct map, unmaps everything with `InvalidateLocal`, frees the frames, and checks that the free count is back where it started, page tables included. `MapStressTests` runs it on every architecture.
+
 ## Runtime helpers
 
 ILC demands two kinds of helper from the code it compiles:
@@ -380,3 +396,4 @@ None.
 | 2026-12-16 | riscv64 JIT | The riscv64 cross-JIT built from pinned `dotnet/runtime` source, `--arch riscv64` for the runtime helper probe, the riscv64 ILC flags, host tools and native symbols. |
 | 2026-12-16 | riscv64 | riscv64 boots: entry, SBI console, semihosting exit, device-tree CPU detection, traps decoded with a page-table walk, frame-record backtraces, the QEMU command line with `acpi=off`, GDB, and every boot, trap and panic test. |
 | 2026-12-16 | Physical memory | The frame allocator: bitmap placement, frame 0, the memory map checks, reclaim timing, misuse and the frame-stress scenario. |
+| 2026-12-16 | Page tables | The shared page-table walker and its three formats, IHalMmu, the kernel's own tables with a no-execute direct map, the switch, the reclaim of Limine's memory, the command-line copy, and map-stress. |

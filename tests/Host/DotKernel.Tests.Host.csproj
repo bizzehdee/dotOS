@@ -16,9 +16,13 @@
   <ItemGroup Label="Dual-compiled kernel code">
     <Compile Include="../../src/Kernel/Core/Debug/ElfSymbol.cs;../../src/Kernel/Core/Debug/ElfSymbolTable.cs" Link="Kernel/Core/Debug/%(Filename)%(Extension)" />
     <Compile Include="../../src/Kernel/Hal/Common/Dwarf/*.cs" Link="Kernel/Hal/Common/Dwarf/%(Filename)%(Extension)" />
-    <Compile Include="../../src/Kernel/Core/Mm/PhysAddr.cs;../../src/Kernel/Core/Mm/FrameBitmap.cs;../../src/Kernel/Core/Mm/FrameFreeResult.cs;../../src/Kernel/Core/Mm/FrameAllocator.cs;../../src/Kernel/Core/Mm/FrameAllocatorFailure.cs" Link="Kernel/Core/Mm/%(Filename)%(Extension)" />
+    <Compile Include="../../src/Kernel/Core/Mm/FrameBitmap.cs;../../src/Kernel/Core/Mm/FrameFreeResult.cs;../../src/Kernel/Core/Mm/FrameAllocator.cs;../../src/Kernel/Core/Mm/FrameAllocatorFailure.cs" Link="Kernel/Core/Mm/%(Filename)%(Extension)" />
+    <Compile Include="../../src/Kernel/Hal/Contracts/PhysAddr.cs;../../src/Kernel/Hal/Contracts/VirtAddr.cs;../../src/Kernel/Hal/Contracts/PageFlags.cs;../../src/Kernel/Hal/Contracts/PageSize.cs;../../src/Kernel/Hal/Contracts/MapResult.cs;../../src/Kernel/Hal/Contracts/UnmapResult.cs;../../src/Kernel/Hal/Contracts/PageTableMemory.cs" Link="Kernel/Hal/Contracts/%(Filename)%(Extension)" />
+    <Compile Include="../../src/Kernel/Hal/Common/Paging/*.cs" Link="Kernel/Hal/Common/Paging/%(Filename)%(Extension)" />
+    <Compile Include="../../src/Kernel/Hal/X64/X64PageTableFormat.cs" Link="Kernel/Hal/X64/%(Filename)%(Extension)" />
+    <Compile Include="../../src/Kernel/Hal/Arm64/Arm64PageTableFormat.cs" Link="Kernel/Hal/Arm64/%(Filename)%(Extension)" />
     <Compile Include="../../src/Kernel/Hal/Common/Limine/MemoryMapRequest.cs;../../src/Kernel/Hal/Common/Limine/MemoryMapEntryType.cs" Link="Kernel/Hal/Common/Limine/%(Filename)%(Extension)" />
     <Compile Include="../../src/Kernel/Hal/Common/DeviceTree/*.cs" Link="Kernel/Hal/Common/DeviceTree/%(Filename)%(Extension)" />
-    <Compile Include="../../src/Kernel/Hal/RiscV64/RiscVExtension.cs;../../src/Kernel/Hal/RiscV64/RiscVIsa.cs;../../src/Kernel/Hal/RiscV64/SvPageTable.cs" Link="Kernel/Hal/RiscV64/%(Filename)%(Extension)" />
+    <Compile Include="../../src/Kernel/Hal/RiscV64/RiscVExtension.cs;../../src/Kernel/Hal/RiscV64/RiscVIsa.cs;../../src/Kernel/Hal/RiscV64/SvPageTable.cs;../../src/Kernel/Hal/RiscV64/SvPageTableFormat.cs" Link="Kernel/Hal/RiscV64/%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>

@@ -16,5 +16,12 @@ namespace DotKernel.Hal
         // The loaded .eh_frame section, which the x64 unwinder reads.
         public nuint EhFrameStart;
         public nuint EhFrameEnd;
+
+        // The read-only data segment (.rodata to .eh_frame) and the writable one (.data and .bss), each
+        // starting on a page, for mapping the image with the right permissions (M2 #13).
+        public nuint ReadOnlyStart;
+        public nuint ReadOnlyEnd;
+        public nuint WritableStart;
+        public nuint WritableEnd;
     }
 }

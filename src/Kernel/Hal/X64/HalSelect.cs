@@ -1,4 +1,5 @@
 // The x64 implementation of each HAL contract (plan §3.1). Compiled only into the x64 kernel.
 global using HalCpu = DotKernel.Hal.X64.X64Cpu;
+global using HalMmu = DotKernel.Hal.X64.X64Mmu;
 global using HalPlatform = DotKernel.Hal.X64.X64Platform;
 global using HalTrap = DotKernel.Hal.X64.X64Trap;

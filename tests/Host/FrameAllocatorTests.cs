@@ -1,4 +1,5 @@
 using DotKernel.Core.Mm;
+using DotKernel.Hal.Contracts;
 using DotKernel.Hal.Limine;
 using DotKernel.Tests.Host.Infrastructure;
 using Xunit;

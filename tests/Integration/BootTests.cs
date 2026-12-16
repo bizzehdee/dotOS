@@ -34,6 +34,8 @@ public sealed class BootTests
             "memory map: [1-9][0-9]* entries",
             "  0x[0-9a-f]{16}-0x[0-9a-f]{16} [0-9]+ (bytes|KiB|MiB|GiB) usable",
             "usable memory: [1-9][0-9]* (KiB|MiB|GiB)",
+            "page tables: .+, kernel image [1-9][0-9]* pages, direct map [0-9]+ (MiB|GiB) in [0-9]+ 1 GiB \\+ [0-9]+ 2 MiB \\+ [0-9]+ 4 KiB pages",
+            "frames: [1-9][0-9]* free of [1-9][0-9]* \\([0-9]+ (KiB|MiB|GiB)\\), 0 bytes reclaimable later",
             "frames: [1-9][0-9]* free of [1-9][0-9]* \\([0-9]+ (KiB|MiB|GiB)\\), [0-9]+ (bytes|KiB|MiB|GiB) reclaimable later",
             .. features.Select(feature => "  " + feature),
         ];

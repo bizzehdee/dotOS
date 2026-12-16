@@ -27,3 +27,5 @@
 - [ryujit-riscv64-frame-record.md](ryujit-riscv64-frame-record.md): RyuJIT's riscv64 `s0` points at `{ s0, ra }`, arm64's shape, 8-byte aligned; read before changing the riscv64 backtrace.
 - [qemu-riscv64-virt-under-edk2.md](qemu-riscv64-virt-under-edk2.md): semihosting from S-mode, the hidden device tree under ACPI, and edk2's unfinished last line; read before changing how riscv64 runs under QEMU.
 - [limine-frame-zero-can-be-usable.md](limine-frame-zero-can-be-usable.md): Limine can list physical address 0 as usable, so the frame allocator reserves frame 0; read before changing how frames are handed out.
+- [limine-direct-map-is-executable.md](limine-direct-map-is-executable.md): Limine's direct map is read-write-execute; the kernel replaces it with a no-execute one early; read before changing when the kernel switches page tables.
+- [qemu-memory-maps-leave-no-gigabyte-pages.md](qemu-memory-maps-leave-no-gigabyte-pages.md): with 1 GiB of RAM no QEMU machine leaves an aligned GiB for one page; read before treating that as a bug.

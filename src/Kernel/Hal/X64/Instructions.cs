@@ -78,5 +78,17 @@ namespace DotKernel.Hal.X64
         [MethodImpl(MethodImplOptions.InternalCall)]
         [RuntimeImport("dk_capture_registers")]
         public static extern void CaptureRegisters(ulong* values);
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        [RuntimeImport("dk_read_cr3")]
+        public static extern ulong ReadCr3();
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        [RuntimeImport("dk_switch_page_tables")]
+        public static extern void SwitchPageTables(ulong root);
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        [RuntimeImport("dk_invalidate_page")]
+        public static extern void InvalidatePage(ulong address);
     }
 }

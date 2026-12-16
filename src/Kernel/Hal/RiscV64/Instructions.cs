@@ -45,5 +45,13 @@ namespace DotKernel.Hal.RiscV64
         [MethodImpl(MethodImplOptions.InternalCall)]
         [RuntimeImport("dk_semihosting_exit")]
         public static extern void SemihostingExit(uint status);
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        [RuntimeImport("dk_switch_page_tables")]
+        public static extern void SwitchPageTables(ulong satp);
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        [RuntimeImport("dk_invalidate_page")]
+        public static extern void InvalidatePage(ulong address);
     }
 }

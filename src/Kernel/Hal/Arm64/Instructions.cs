@@ -73,5 +73,21 @@ namespace DotKernel.Hal.Arm64
         [MethodImpl(MethodImplOptions.InternalCall)]
         [RuntimeImport("dk_read_frame_pointer")]
         public static extern ulong ReadFramePointer();
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        [RuntimeImport("dk_read_ttbr1")]
+        public static extern ulong ReadTtbr1();
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        [RuntimeImport("dk_read_tcr")]
+        public static extern ulong ReadTcr();
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        [RuntimeImport("dk_switch_page_tables")]
+        public static extern void SwitchPageTables(ulong root);
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        [RuntimeImport("dk_invalidate_page")]
+        public static extern void InvalidatePage(ulong address);
     }
 }

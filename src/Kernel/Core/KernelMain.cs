@@ -15,7 +15,7 @@ namespace DotKernel.Core
         [UnmanagedCallersOnly(EntryPoint = "kmain")]
         private static void Run(Requests* requests, ImageLayout* layout)
         {
-            HalCheck.Verify<HalCpu, HalTrap, HalPlatform>();
+            HalCheck.Verify<HalCpu, HalTrap, HalPlatform, HalMmu>();
             HalPlatform.ConsoleInitialise();
 
             // Firmware can leave the console mid-line (riscv64's edk2 ends on its boot-options prompt),
@@ -28,7 +28,8 @@ namespace DotKernel.Core
                 HalCpu.Halt();
             }
 
-            TestMode.Enabled = CommandLine.HasToken(requests->ExecutableCmdline.Response, TestMode.Token);
+            CommandLine.Capture(requests->ExecutableCmdline.Response);
+            TestMode.Enabled = CommandLine.HasToken(TestMode.Token);
             HalTrap.Initialise(layout, requests);
             KernelSymbols.Load(requests->ExecutableFile.Response);
             StackCheck.Require(layout);
@@ -47,12 +48,20 @@ namespace DotKernel.Core
             HalCpu.EnableFeatures();
 
             KernelLog.WriteLine("Hello from C#");
+            CommandLine.WriteWarning();
 
             CpuReport.Write();
             MemoryMapReport.Write(requests->MemoryMap.Response);
             PhysicalMemory.Initialise(requests);
             PhysicalMemory.WriteReport();
-            TestScenario.RunIfRequested(requests->ExecutableCmdline.Response, layout);
+
+            // Onto the kernel's own page tables; then nothing reads Limine's memory any more, and it
+            // becomes free frames.
+            KernelAddressSpace.SwitchFromBootLoader(requests, layout);
+            PhysicalMemory.ReclaimBootloaderMemory();
+            KernelAddressSpace.WriteReport();
+            PhysicalMemory.WriteReport();
+            TestScenario.RunIfRequested(layout);
             KernelStop.Succeed();
         }
     }

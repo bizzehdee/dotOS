@@ -24,6 +24,7 @@ SECTIONS
     } :text
 
     . = ALIGN(4096);
+    dk_rodata_start = .;
     .rodata : {
         *(.rodata .rodata.*)
         *(.dotnet_eh_table)
@@ -34,8 +35,10 @@ SECTIONS
         KEEP(*(.eh_frame))
         dk_eh_frame_end = .;
     } :rodata
+    dk_rodata_end = .;
 
     . = ALIGN(4096);
+    dk_data_start = .;
     .data : {
         /* Limine's request delimiters must enclose the requests, in this order. */
         KEEP(*(.limine_requests_start))
@@ -48,6 +51,7 @@ SECTIONS
         *(.bss .bss.*)
         *(COMMON)
     } :data
+    dk_data_end = .;
 
     /* DWARF, kept for source-level debugging (plan section 16); not loaded. */
     .debug_info 0 : { *(.debug_info) }

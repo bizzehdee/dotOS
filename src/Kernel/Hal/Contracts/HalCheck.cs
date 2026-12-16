@@ -7,10 +7,11 @@ namespace DotKernel.Hal.Contracts
     /// </summary>
     internal static class HalCheck
     {
-        public static void Verify<TCpu, TTrap, TPlatform>()
+        public static void Verify<TCpu, TTrap, TPlatform, TMmu>()
             where TCpu : IHalCpu
             where TTrap : IHalTrap
             where TPlatform : IHalPlatform
+            where TMmu : IHalMmu
         {
         }
     }

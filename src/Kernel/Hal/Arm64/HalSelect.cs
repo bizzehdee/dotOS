@@ -1,4 +1,5 @@
 // The arm64 implementation of each HAL contract (plan §3.1). Compiled only into the arm64 kernel.
 global using HalCpu = DotKernel.Hal.Arm64.Arm64Cpu;
+global using HalMmu = DotKernel.Hal.Arm64.Arm64Mmu;
 global using HalPlatform = DotKernel.Hal.Arm64.Arm64Platform;
 global using HalTrap = DotKernel.Hal.Arm64.Arm64Trap;

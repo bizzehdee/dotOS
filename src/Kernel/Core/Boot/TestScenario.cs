@@ -1,7 +1,6 @@
 using System.Runtime.InteropServices;
 using DotKernel.Core.Debug;
 using DotKernel.Hal;
-using DotKernel.Hal.Limine;
 
 namespace DotKernel.Core.Boot
 {
@@ -13,21 +12,21 @@ namespace DotKernel.Core.Boot
         // In the lower half, which Limine leaves unmapped (on arm64 only the PL011 page is mapped there).
         private const ulong UnmappedAddress = 0x8;
 
-        public static void RunIfRequested(ExecutableCmdlineResponse* commandLine, ImageLayout* layout)
+        public static void RunIfRequested(ImageLayout* layout)
         {
-            if (CommandLine.HasToken(commandLine, "dk.test-scenario=page-fault"))
+            if (CommandLine.HasToken("dk.test-scenario=page-fault"))
             {
                 KernelLog.WriteLine("test scenario: page-fault");
                 var value = *(ulong*)UnmappedAddress;
                 KernelLog.WriteHex(value, 16);
             }
-            else if (CommandLine.HasToken(commandLine, "dk.test-scenario=write-code"))
+            else if (CommandLine.HasToken("dk.test-scenario=write-code"))
             {
                 KernelLog.WriteLine("test scenario: write-code");
                 delegate* unmanaged<void> code = &CodeTarget;
                 *(byte*)code = 0;
             }
-            else if (CommandLine.HasToken(commandLine, "dk.test-scenario=execute-data"))
+            else if (CommandLine.HasToken("dk.test-scenario=execute-data"))
             {
                 KernelLog.WriteLine("test scenario: execute-data");
                 // A managed function pointer: an unmanaged one would need ILC's GC-transition helpers.
@@ -35,17 +34,22 @@ namespace DotKernel.Core.Boot
                 var data = (delegate*<void>)layout->BootStackBase;
                 data();
             }
-            else if (CommandLine.HasToken(commandLine, "dk.test-scenario=invalid-instruction"))
+            else if (CommandLine.HasToken("dk.test-scenario=invalid-instruction"))
             {
                 KernelLog.WriteLine("test scenario: invalid-instruction");
                 HalCpu.RaiseInvalidInstruction();
             }
-            else if (CommandLine.HasToken(commandLine, "dk.test-scenario=frame-stress"))
+            else if (CommandLine.HasToken("dk.test-scenario=frame-stress"))
             {
                 KernelLog.WriteLine("test scenario: frame-stress");
                 FrameStress.Run();
             }
-            else if (CommandLine.HasToken(commandLine, "dk.test-scenario=fail-fast"))
+            else if (CommandLine.HasToken("dk.test-scenario=map-stress"))
+            {
+                KernelLog.WriteLine("test scenario: map-stress");
+                MapStress.Run();
+            }
+            else if (CommandLine.HasToken("dk.test-scenario=fail-fast"))
             {
                 KernelLog.WriteLine("test scenario: fail-fast");
                 var text = "x";

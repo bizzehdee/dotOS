@@ -118,3 +118,55 @@ dk_read_frame_pointer:
     mov x0, x29
     ret
     .size dk_read_frame_pointer, . - dk_read_frame_pointer
+
+/* ulong dk_read_ttbr1(void), ulong dk_read_tcr(void): the kernel half's root and its controls. */
+    .global dk_read_ttbr1
+    .type dk_read_ttbr1, @function
+dk_read_ttbr1:
+    mrs x0, ttbr1_el1
+    ret
+    .size dk_read_ttbr1, . - dk_read_ttbr1
+
+    .global dk_read_tcr
+    .type dk_read_tcr, @function
+dk_read_tcr:
+    mrs x0, tcr_el1
+    ret
+    .size dk_read_tcr, . - dk_read_tcr
+
+/* void dk_switch_page_tables(ulong root): TTBR1 = root (ASID 0), then drops every TLB entry of this
+   translation regime, at EL1 or at EL2 with VHE. The table writes are made visible to the walker first. */
+    .global dk_switch_page_tables
+    .type dk_switch_page_tables, @function
+dk_switch_page_tables:
+    dsb ishst
+    msr ttbr1_el1, x0
+    isb
+    mrs x9, CurrentEL
+    cmp x9, #(2 << 2)
+    b.eq 1f
+    tlbi vmalle1
+    b 2f
+1:  tlbi alle2
+2:  dsb nsh
+    isb
+    ret
+    .size dk_switch_page_tables, . - dk_switch_page_tables
+
+/* void dk_invalidate_page(ulong address): this CPU's entries for one page, any ASID. */
+    .global dk_invalidate_page
+    .type dk_invalidate_page, @function
+dk_invalidate_page:
+    dsb ishst
+    lsr x0, x0, #12
+    and x0, x0, #0xfffffffffff          /* VA[55:12] in bits 43:0 */
+    mrs x9, CurrentEL
+    cmp x9, #(2 << 2)
+    b.eq 1f
+    tlbi vaae1, x0
+    b 2f
+1:  tlbi vae2, x0
+2:  dsb nsh
+    isb
+    ret
+    .size dk_invalidate_page, . - dk_invalidate_page
