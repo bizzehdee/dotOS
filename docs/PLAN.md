@@ -463,7 +463,7 @@ Security, memory safety and fault isolation (P1–P4) are not a phase: every mil
 **Architecture policy:** x86_64 leads. arm64 is active from M0 and riscv64 from M0-RV. Every kernel milestone (M1–M8) must pass its exit test on **all active architectures** before the next kernel milestone closes; an architecture may lag the leader by at most one milestone. This keeps the HAL honest from the start instead of retrofitting it.
 
 ### M0: Toolchain spike (x64 + arm64)
-- [ ] A minimal `DotKernel.Corlib` (Object, ValueType, String, Array, primitive types, Span, the attributes ILC requires).
+- [x] A minimal `DotKernel.Corlib` (Object, ValueType, String, Array, primitive types, Span, the attributes ILC requires).
 - [ ] ILC emits `linux-x64` and `linux-arm64` ELF objects on the build host.
 - [ ] A linker script per architecture; Limine boots `kernel.elf` on QEMU (q35+OVMF, `virt`+edk2) and C# prints "Hello from C#" on the serial port.
 - [ ] Record the exact list of runtime helpers and C symbols (`memset`, `memcpy`, …) ILC demands in .NET 11 for each architecture. The new shared interface-dispatch helper changes this list compared with older zerosharp/MOOS examples.

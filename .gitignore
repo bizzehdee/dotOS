@@ -1,2 +1,8 @@
 # Claude Code per-machine settings (local permissions); not shared
 .claude/settings.local.json
+
+# Build output and caches
+bin/
+obj/
+/out/
+/.cache/

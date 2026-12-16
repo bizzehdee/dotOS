@@ -1,0 +1,65 @@
+using System.Runtime.CompilerServices;
+using Internal.Runtime.CompilerHelpers;
+
+namespace System
+{
+    public readonly ref struct ReadOnlySpan<T>
+    {
+        private readonly ref T _reference;
+        private readonly int _length;
+
+        public unsafe ReadOnlySpan(void* pointer, int length)
+        {
+            if (length < 0)
+                ThrowHelpers.ThrowArgumentOutOfRangeException();
+            _reference = ref Unsafe.AsRef<T>(pointer);
+            _length = length;
+        }
+
+        public ReadOnlySpan(T[] array)
+        {
+            if (array == null)
+            {
+                this = default;
+                return;
+            }
+
+            _reference = ref Unsafe.As<byte, T>(ref array.GetRawData());
+            _length = array.Length;
+        }
+
+        internal ReadOnlySpan(ref T reference, int length)
+        {
+            _reference = ref reference;
+            _length = length;
+        }
+
+        public int Length => _length;
+
+        public bool IsEmpty => _length == 0;
+
+        public ref readonly T this[int index]
+        {
+            get
+            {
+                if ((uint)index >= (uint)_length)
+                    ThrowHelpers.ThrowIndexOutOfRangeException();
+                return ref Unsafe.Add(ref _reference, (nint)(uint)index);
+            }
+        }
+
+        public ReadOnlySpan<T> Slice(int start)
+        {
+            if ((uint)start > (uint)_length)
+                ThrowHelpers.ThrowArgumentOutOfRangeException();
+            return new ReadOnlySpan<T>(ref Unsafe.Add(ref _reference, (nint)(uint)start), _length - start);
+        }
+
+        public ReadOnlySpan<T> Slice(int start, int length)
+        {
+            if ((ulong)(uint)start + (ulong)(uint)length > (ulong)(uint)_length)
+                ThrowHelpers.ThrowArgumentOutOfRangeException();
+            return new ReadOnlySpan<T>(ref Unsafe.Add(ref _reference, (nint)(uint)start), length);
+        }
+    }
+}

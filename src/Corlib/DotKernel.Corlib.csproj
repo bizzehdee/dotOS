@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>DotKernel.Corlib</AssemblyName>
+    <RootNamespace>System</RootNamespace>
+  </PropertyGroup>
+</Project>

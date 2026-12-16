@@ -1,0 +1,11 @@
+namespace System.Runtime.CompilerServices
+{
+    // The C# compiler enables language features that need runtime support only when the system module
+    // declares the matching constant here.
+    public static class RuntimeFeature
+    {
+        public const string ByRefFields = nameof(ByRefFields);
+        public const string NumericIntPtr = nameof(NumericIntPtr);
+        public const string UnmanagedSignatureCallingConvention = nameof(UnmanagedSignatureCallingConvention);
+    }
+}
