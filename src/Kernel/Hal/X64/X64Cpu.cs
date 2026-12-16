@@ -17,7 +17,10 @@ namespace DotKernel.Hal.X64
         private const ulong Xcr0Avx = 1UL << 2;
 
         // The features in the order the boot report lists them.
-        private const int ReportedFeatureCount = 14;
+        private const int ReportedFeatureCount = 16;
+
+        private const int RdseedRetries = 100;
+        private const int RdrandRetries = 10;
 
         private static CpuVendor s_vendor;
         private static uint s_signature;
@@ -95,6 +98,45 @@ namespace DotKernel.Hal.X64
             return new CpuFeature(FeatureName(feature), state);
         }
 
+        // RDSEED gives conditioned entropy straight from the source; RDRAND a DRBG output reseeded from it.
+        // Either can report a transient failure (CF clear), so each is retried a bounded number of times,
+        // as Intel's guidance suggests (DRNG Software Implementation Guide, 5.2 and 5.3).
+        public static bool TryReadHardwareRandom(out ulong value, out string source)
+        {
+            ulong result = 0;
+            if (Has(X64Feature.Rdseed))
+            {
+                for (var i = 0; i < RdseedRetries; i++)
+                {
+                    if (Instructions.ReadRdseed(&result) != 0)
+                    {
+                        value = result;
+                        source = "RDSEED";
+                        return true;
+                    }
+                }
+            }
+
+            if (Has(X64Feature.Rdrand))
+            {
+                for (var i = 0; i < RdrandRetries; i++)
+                {
+                    if (Instructions.ReadRdrand(&result) != 0)
+                    {
+                        value = result;
+                        source = "RDRAND";
+                        return true;
+                    }
+                }
+            }
+
+            value = 0;
+            source = null;
+            return false;
+        }
+
+        public static ulong ReadCycleCounter() => Instructions.ReadTimeStampCounter();
+
         public static void RaiseInvalidInstruction() => Instructions.InvalidInstruction();
 
         public static void Halt() => Instructions.HaltForever();
@@ -124,6 +166,8 @@ namespace DotKernel.Hal.X64
             X64Feature.WriteProtect => "WP",
             X64Feature.Smep => "SMEP",
             X64Feature.Smap => "SMAP",
+            X64Feature.Rdrand => "RDRAND",
+            X64Feature.Rdseed => "RDSEED",
             _ => "?",
         };
     }

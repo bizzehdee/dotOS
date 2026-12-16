@@ -281,3 +281,45 @@ dk_invalidate_page:
     ret
     .cfi_endproc
     .size dk_invalidate_page, . - dk_invalidate_page
+
+/* int dk_rdseed(ulong* value), int dk_rdrand(ulong* value): 1 and the value when the CPU delivered one
+   (CF set), 0 otherwise. */
+    .global dk_rdseed
+    .type dk_rdseed, @function
+dk_rdseed:
+    .cfi_startproc
+    rdseed %rax
+    jnc 1f
+    mov %rax, (%rdi)
+    mov $1, %eax
+    ret
+1:  xor %eax, %eax
+    ret
+    .cfi_endproc
+    .size dk_rdseed, . - dk_rdseed
+
+    .global dk_rdrand
+    .type dk_rdrand, @function
+dk_rdrand:
+    .cfi_startproc
+    rdrand %rax
+    jnc 1f
+    mov %rax, (%rdi)
+    mov $1, %eax
+    ret
+1:  xor %eax, %eax
+    ret
+    .cfi_endproc
+    .size dk_rdrand, . - dk_rdrand
+
+/* ulong dk_rdtsc(void): the time-stamp counter. */
+    .global dk_rdtsc
+    .type dk_rdtsc, @function
+dk_rdtsc:
+    .cfi_startproc
+    rdtsc
+    shl $32, %rdx
+    or %rdx, %rax
+    ret
+    .cfi_endproc
+    .size dk_rdtsc, . - dk_rdtsc

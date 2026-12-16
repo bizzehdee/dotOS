@@ -12,6 +12,6 @@ on the GC heap, so RyuJIT stores them directly and no `RhpAssignRef` is demanded
 read at run time printed `CPU: probe-vendor` under QEMU. `s = cond ? "a" : "b";` at run time
 linked with no undefined symbol.
 
-**Apply:** this does not extend to objects created at run time; the kernel cannot allocate until
-M3, and a store of a heap reference does need `RhpAssignRef`. Do not justify value-type-only state
-by "references need a runtime" without checking the case at hand.
+**Apply:** this does not extend to objects created at run time: a store of a heap reference goes
+through `RhpAssignRef`, and a reference static that ILC cannot preinitialise needs its GC static base
+made at start-up (`gc-static-bases-need-start-up-code.md`). Both work since M3 (#17).

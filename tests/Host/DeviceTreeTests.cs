@@ -24,6 +24,27 @@ public sealed unsafe class DeviceTreeTests
     }
 
     [Fact]
+    public void FindsATopLevelNodeByItsExactName()
+    {
+        var blob = new DeviceTreeBuilder()
+            .BeginNode("")
+            .BeginNode("memory@80000000").EndNode()
+            .BeginNode("soc").BeginNode("chosen").Cell("nested", 1).EndNode().EndNode()
+            .BeginNode("chosen").Property("rng-seed", [1, 2, 3, 4]).EndNode()
+            .EndNode()
+            .Build();
+
+        using var buffer = Load(blob);
+        Assert.True(FlattenedDeviceTree.TryOpen(buffer.Pointer, (ulong)blob.Length, out var tree));
+        Assert.True(tree.TryFindTopLevelNode("chosen", out var chosen));
+        Assert.True(tree.TryGetProperty(chosen, "rng-seed", out var value, out var length));
+        Assert.Equal(4u, length);
+        Assert.Equal(3, value[2]);
+        Assert.False(tree.TryFindTopLevelNode("memory", out _));
+        Assert.False(tree.TryFindTopLevelNode("cpus", out _));
+    }
+
+    [Fact]
     public void AHartWithoutACpuNodeIsNotFound()
     {
         var blob = DeviceTreeBuilder.WithCpus((0, QemuExtensions)).Build();

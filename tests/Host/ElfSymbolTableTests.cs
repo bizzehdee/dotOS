@@ -56,6 +56,23 @@ public sealed unsafe class ElfSymbolTableTests
     }
 
     [Fact]
+    public void FindsADataSymbolOnlyThroughTheDataLookup()
+    {
+        var builder = new ElfImageBuilder()
+            .Function("code", 0x3000, 0x100)
+            .Symbol("_ZTV5Shape", ElfImageBuilder.TypeObject, 0x3000, 0x30);
+
+        using var image = Load(builder);
+        Assert.True(ElfSymbolTable.TryOpen(image.Pointer, (ulong)image.Size, out var table));
+
+        Assert.True(table.TryFindData(0x3010, out var symbol));
+        Assert.Equal("_ZTV5Shape", Encoding.ASCII.GetString(symbol.Name, symbol.NameLength));
+        Assert.Equal(0x3000UL, symbol.Value);
+        Assert.False(table.TryFindData(0x3030, out _));
+        Assert.Equal("code", Find(table, 0x3010));
+    }
+
+    [Fact]
     public void ANameOutsideTheStringTableIsSkipped()
     {
         var builder = new ElfImageBuilder()

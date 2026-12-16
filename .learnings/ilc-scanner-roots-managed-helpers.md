@@ -15,5 +15,5 @@ them as roots "not tracked by scanner".
 
 **Apply:** `DotKernel.Corlib` must keep all twelve. The `SpanHelpers` ones must be real
 implementations, because the JIT calls them for struct copies and zeroing. The casting ones
-fail fast until M3. After an ILCompiler upgrade, check `ILScanner.Scan()` for changes to
+forward to the kernel's `Core/Rt/CastHelpers.cs` (M3 #17). After an ILCompiler upgrade, check `ILScanner.Scan()` for changes to
 this list.

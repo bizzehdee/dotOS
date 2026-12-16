@@ -47,6 +47,12 @@ namespace DotKernel.Core.Debug
             return s_available && s_table.TryFind(address, out symbol);
         }
 
+        public static bool TryFindData(ulong address, out ElfSymbol symbol)
+        {
+            symbol = default;
+            return s_available && s_table.TryFindData(address, out symbol);
+        }
+
         private static void Open()
         {
             s_available = s_image != null && ElfSymbolTable.TryOpen(s_image, s_size, out s_table);

@@ -12,6 +12,9 @@ namespace DotKernel.Hal.RiscV64
 
         // Device trees are a few KiB; this only bounds what a corrupt header could make the reader touch.
         private const ulong MaxDeviceTreeSize = 1024 * 1024;
+        private const int SeedPolls = 1000;
+        private const ulong SeedEs16 = 2;
+        private const ulong SeedDead = 3;
 
         private static ulong s_vendorId;
         private static ulong s_architectureId;
@@ -83,6 +86,39 @@ namespace DotKernel.Hal.RiscV64
             11 => new CpuFeature("SUM off", s_supervisorUserAccessOff ? FeatureState.Enabled : FeatureState.Absent),
             _ => new CpuFeature("?", FeatureState.Absent),
         };
+
+        // The Zkr seed CSR gives 16 bits of entropy per read when its status (OPST, bits 31:30) is ES16;
+        // BIST and WAIT mean try again, DEAD that the source has failed (RISC-V scalar cryptography 1.0.1,
+        // section 4.1). Four ES16 reads make 64 bits, within a bounded number of polls.
+        public static bool TryReadHardwareRandom(out ulong value, out string source)
+        {
+            value = 0;
+            source = null;
+            if ((s_present & RiscVExtension.Zkr) == 0)
+                return false;
+
+            ulong result = 0;
+            var collected = 0;
+            for (var poll = 0; poll < SeedPolls && collected < 4; poll++)
+            {
+                var seed = Instructions.ReadSeed();
+                var status = (seed >> 30) & 3;
+                if (status == SeedDead)
+                    return false;
+                if (status != SeedEs16)
+                    continue;
+                result = (result << 16) | (seed & 0xFFFF);
+                collected++;
+            }
+
+            if (collected < 4)
+                return false;
+            value = result;
+            source = "Zkr seed";
+            return true;
+        }
+
+        public static ulong ReadCycleCounter() => Instructions.ReadTime();
 
         public static void RaiseInvalidInstruction() => Instructions.InvalidInstruction();
 

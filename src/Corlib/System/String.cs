@@ -1,3 +1,4 @@
+using System.Runtime;
 using System.Runtime.CompilerServices;
 using Internal.Runtime.CompilerHelpers;
 
@@ -12,11 +13,16 @@ namespace System
 #pragma warning restore CS0649
 
         // ILC compiles `new string(...)` to a call to the static Ctor with the same parameters; the
-        // instance constructor itself is never called. Ctor fails fast until M3 provides allocation.
+        // instance constructor itself is never called. The kernel allocates it (Kernel/Core/Rt/Strings.cs).
         [MethodImpl(MethodImplOptions.InternalCall)]
         public extern String(char c, int count);
 
-        private static string Ctor(char c, int count) => FailFast.NotImplemented<string>();
+        // ILC calls Ctor as an ordinary method, so it needs a body: an extern here is left undefined.
+        private static string Ctor(char c, int count) => NewString(c, count);
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        [RuntimeImport("DkNewString")]
+        private static extern string NewString(char c, int count);
 
         public int Length => _stringLength;
 

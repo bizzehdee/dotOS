@@ -3,7 +3,7 @@ using System.Runtime.InteropServices;
 namespace DotKernel.Hal.Dwarf
 {
     // Scratch space for one CFA program and one unwind step, supplied by the caller: the kernel keeps
-    // it in static storage, since a stack buffer would need the stack-cookie helper it lacks until M3.
+    // it in static storage, since the panic may be reporting a corrupt or exhausted stack.
     [StructLayout(LayoutKind.Sequential)]
     internal unsafe struct UnwindWorkspace
     {

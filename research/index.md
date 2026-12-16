@@ -102,3 +102,36 @@ Archived external sources the project relies on. Each entry says what the source
 - On UEFI, Limine looks for `limine.conf` in the directory it was loaded from first, so `/EFI/BOOT/limine.conf` sits beside `BOOTX64.EFI` and `BOOTAA64.EFI`.
 - The built-in macro `${ARCH}` expands to `x86-64`, `aarch64` or `riscv64` (also `ia-32` and `loongarch64`). One entry with `path: boot():/boot/${ARCH}/kernel.elf` serves every architecture.
 - `timeout: 0` boots the default entry at once. `protocol: limine`, `path:` and `cmdline:` are per-entry options.
+
+## dotnet/runtime 11.0.1: the runtime helpers
+
+- **What:** NativeAOT runtime and ILC source files from `dotnet/runtime`, MIT licence (the notice is kept in each file; `LICENSE.TXT` beside them).
+- **Version:** tag `v11.0.1`, commit `ee358105ac01d75539f3b08a5afd8230664af4ff`, the pinned ILCompiler. Retrieved 2026-12-16.
+- **Archived:** `research/sources/dotnet-runtime-v11.0.1/`. The three `DispatchResolve.<arch>.S` and `WriteBarriers.<arch>.S` files are renamed with their architecture.
+- **Origin:** `https://github.com/dotnet/runtime/tree/v11.0.1/src/coreclr`:
+  - `nativeaot/Runtime.Base/src/System/Runtime/`: `TypeCast.cs`, `DispatchResolve.cs`, `CachedInterfaceDispatch.cs`, `RuntimeExports.cs`;
+  - `nativeaot/Common/src/Internal/Runtime/`: `MethodTable.cs`, `CompilerHelpers/StartupCodeHelpers.cs`, `TypeLoader/ExternalReferencesTable.cs`;
+  - `nativeaot/System.Private.CoreLib/src/`: `Internal/Runtime/Dispatch.cs`, `System/Runtime/CompilerServices/ClassConstructorRunner.cs`;
+  - `nativeaot/Runtime/`: `TypeManager.cpp`, `TypeManager.h`, `<arch>/DispatchResolve.S`;
+  - `runtime/<arch>/WriteBarriers.S`;
+  - `tools/Common/Internal/Runtime/`: `MethodTable.Constants.cs`, `ModuleHeaders.cs`, `MetadataBlob.cs`, `RuntimeConstants.cs`, `EETypeBuilderHelpers.cs`;
+  - `tools/Common/Internal/NativeFormat/`: `NativeFormatReader.cs`, `NativeFormatReader.Primitives.cs`, `NativeFormatWriter.cs`;
+  - `tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/`: `DispatchCellNode.cs`, `InterfaceDispatchCellInfoSectionNode.cs`.
+
+**Extract, for the kernel's runtime helpers (`Core/Rt`, `Hal/<Arch>/RuntimeStubs.S`; `docs/toolchain.md` "Runtime helpers"):**
+- **MethodTable:** a 24-byte header `{ uint flags, uint base size, related type, ushort vtable slots, ushort interfaces, uint hash }`, the vtable, the interface map (absolute pointers), then optional fields as 32-bit relative pointers in a fixed order: type manager, writable data, dispatch map (if `HasDispatchMap`, 0x40000), finalizer, sealed vtable (if 0x400000), generic definition and composition (if `IsGeneric`, 0x2000000). The element type is bits 26–30, the kind bits 16–17 (parameterized = 0x20000), generic variance 0x800000. The extra flags in the low 16 bits (when there is no component size) hold the value-type padding (bits 5–7) and log2 of the `Nullable` value offset (bits 8–10).
+- **Dispatch map:** four `ushort` counts (standard, default, standard static, default static), then 6-byte entries `{ interface index, interface slot, implementation slot }`. `FindInterfaceMethodImplementationTarget` searches the type and its bases, standard entries first, then default ones; a slot below the vtable size is read from the object's own vtable, a higher one from the matching type's sealed vtable; `0xFFFE` is a diamond and `0xFFFF` a reabstraction.
+- **Interface dispatch in .NET 11:** a 16-byte cell `{ cached MethodTable, cached target }` per call site (section 210), with `this` in the first argument register and the cell in `r11`/`x11`/`t5`. On a miss, `Dispatch.ResolveDispatch` takes the cell's index into the NativeFormat array of section 209 (an entry only every 100 cells, the lookup walking back) for an index into the native references blob (section 300 + 31, relative pointers) and the slot. `RhpDispatchResolve` takes the cell in the second argument register and returns the target; it serves generic virtual method cells (section 215).
+- **Module header:** `ReadyToRunHeader` `{ 'RTR', major 26, minor, flags, ushort section count, byte entry size 16, byte entry type }`, then rows `{ int32 id, int32 length, pointer start }`.
+- **Casting** (`AreTypesAssignableInternalUncached`), **boxing** (`RhBox`, `RhUnbox2`, `RhUnboxNullable`, `UnboxAnyTypeCompare`) and **GC static bases** (`InitializeStatics`: cells whose relative pointer has bit 0 set get an object, with bit 1 also the preinitialised contents copied in) as `docs/toolchain.md` describes.
+- **Write barriers:** registers and names per architecture, as in `.learnings/write-barrier-names-and-registers-differ-per-architecture.md`.
+- **`EETypeBuilderHelpers.ComputeFlagsEx`** reads `Nullable<T>`'s field `value` by name.
+
+## SipHash reference vectors
+
+- **What:** `vectors.h` from the SipHash reference implementation by Aumasson and Bernstein, offered under CC0 1.0, MIT or Apache-2.0 with LLVM exception; archived under CC0 (`LICENSE_CC0` beside it).
+- **Version:** commit `32d067603b93b47828700880649198e0bfbbcffa`. Retrieved 2026-12-16.
+- **Archived:** `research/sources/siphash-32d0676/`
+- **Origin:** `https://github.com/veorq/SipHash/blob/32d067603b93b47828700880649198e0bfbbcffa/vectors.h`
+
+**Extract:** `vectors_sip64` holds the 64 SipHash-2-4 outputs for key `00 01 … 0f` and messages `00 01 … (n − 1)`, n = 0 to 63, as bytes; `tests/Host/SipHash24Tests.cs` holds them as little-endian 64-bit values. The first, for the empty message, is `0x726FDB47DD0E0E31`.

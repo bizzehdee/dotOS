@@ -25,7 +25,9 @@ namespace System
             }
 
             // A T[] variable may hold an array of a type derived from T, and storing a T through the span
-            // would then break type safety. Without runtime type checks (M3) such spans are refused outright.
+            // would then break type safety. .NET compares the array's type with T[]; this corlib has no way
+            // to name T[]'s MethodTable, so such spans are refused outright (use the array's own indexer,
+            // which checks each store).
             if (RuntimeHelpers.IsReferenceOrContainsReferences<T>())
                 ThrowHelpers.ThrowArrayTypeMismatchException();
 
@@ -40,6 +42,8 @@ namespace System
         }
 
         public int Length => _length;
+
+        internal ref T Reference => ref _reference;
 
         public bool IsEmpty => _length == 0;
 
@@ -65,6 +69,34 @@ namespace System
             if ((ulong)(uint)start + (ulong)(uint)length > (ulong)(uint)_length)
                 ThrowHelpers.ThrowArgumentOutOfRangeException();
             return new Span<T>(ref Unsafe.Add(ref _reference, (nint)(uint)start), length);
+        }
+
+        // Element by element, so a T holding references is stored through the write barrier, and in the
+        // direction that keeps an overlapping source intact.
+        public void CopyTo(Span<T> destination)
+        {
+            if (!TryCopyTo(destination))
+                ThrowHelpers.ThrowArgumentException();
+        }
+
+        public bool TryCopyTo(Span<T> destination)
+        {
+            if ((uint)_length > (uint)destination._length)
+                return false;
+            SpanCopy.Copy(ref _reference, ref destination._reference, _length);
+            return true;
+        }
+
+        public void Fill(T value)
+        {
+            for (var i = 0; i < _length; i++)
+                Unsafe.Add(ref _reference, (nint)(uint)i) = value;
+        }
+
+        public void Clear()
+        {
+            for (var i = 0; i < _length; i++)
+                Unsafe.Add(ref _reference, (nint)(uint)i) = default;
         }
 
         public static implicit operator ReadOnlySpan<T>(Span<T> span) => new ReadOnlySpan<T>(ref span._reference, span._length);

@@ -293,7 +293,7 @@ A compile-time check, `HalCheck.Verify<TCpu, TTrap, …>()` with one type parame
 
 | Contract | Responsibility |
 |----------|----------------|
-| `IHalCpu` | Feature detection, enable FP/SIMD, interrupts on/off, idle/halt, memory barriers, cache maintenance, CPU id, per-CPU pointer |
+| `IHalCpu` | Feature detection, enable FP/SIMD, interrupts on/off, idle/halt, memory barriers, cache maintenance, CPU id, per-CPU pointer, the hardware random number generator and a free-running counter (for boot entropy, M3) |
 | `IHalMmu` | Page-table format, portable `PageFlags` (R/W/X/User/Global + cache mode: WriteBack, WriteCombining, Uncached, Device), activation, ASIDs, TLB invalidation |
 | `IHalTrap` | Trap/exception/interrupt entry and the saved register frame, fault decoding (address, access type) into a portable `FaultInfo` |
 | `IHalContext` | Thread context creation, context switch, FP/SIMD state save/restore, user-mode entry |
@@ -468,7 +468,7 @@ Security, memory safety and fault isolation (P1–P4) are not a phase: every mil
 - **Exit:** a stress test allocates, maps and frees many frames and objects with no leaks on every active architecture; host tests cover the allocators and all three page-table formats.
 
 ### M3: Kernel runtime completeness
-- [ ] Runtime helpers: allocation, `RhpAssignRef`/`RhpCheckedAssignRef` (no-op barriers), array covariance checks (`RhpStelemRef`), casting helpers, interface dispatch, stack probes, static base/class-constructor helpers, `memset`/`memcpy`/`memmove`, and `RhpThrowEx` → panic. The exact list per architecture is in [toolchain.md, Runtime helpers](toolchain.md#runtime-helpers). `__security_cookie` is set at boot from the best entropy source available, and generic virtual methods are not supported (§21, 2026-12-16).
+- [x] Runtime helpers: allocation, `RhpAssignRef`/`RhpCheckedAssignRef` (no-op barriers), array covariance checks (`RhpStelemRef`), casting helpers, interface dispatch, stack probes, static base/class-constructor helpers, `memset`/`memcpy`/`memmove`, and `RhpThrowEx` → panic. The exact list per architecture is in [toolchain.md, Runtime helpers](toolchain.md#runtime-helpers). `__security_cookie` is set at boot from the best entropy source available, and generic virtual methods are not supported (§21, 2026-12-16). Done (#17): `Core/Rt` (casts, boxing, interface dispatch, GC static bases at start-up, strings, `throw` as a panic), `Hal/<Arch>/RuntimeStubs.S` (barriers, the dispatch stub), the class-constructor runner and delegates in the corlib, and `Core/Boot/StackCookie.cs`; stack probes and `memset`/`memcpy`/`memmove` need no helper, because RyuJIT probes inline and calls the corlib's `SpanHelpers` ([toolchain](toolchain.md#runtime-helpers)).
 - [ ] Prefer compile-time preinitialized statics. Avoid static constructors in early boot code. No `[ThreadStatic]` in the kernel (the analyzer enforces this; `tp`/FS/`TPIDR_EL0` belong to user mode). No static constructor runs at run time in the kernel, and the analyzer also rejects generic virtual methods, variant type parameters and `catch` clauses (§21, 2026-12-16).
 - **Exit:** kernel code can freely use classes, interfaces, generics over structs, `Span<T>` and `stackalloc` without link errors on every active architecture.
 

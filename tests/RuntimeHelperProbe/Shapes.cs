@@ -122,6 +122,39 @@ namespace DotKernel.RuntimeHelperProbe
         public int Apply(int value) => value * _factor;
     }
 
+    internal sealed class Holder
+    {
+        public Shape Shape;
+    }
+
+    internal struct ShapePair
+    {
+        public Shape First;
+        public Shape Second;
+        public int Tag;
+    }
+
+    internal sealed class PairHolder
+    {
+        public ShapePair Pair;
+    }
+
+    internal struct Point
+    {
+        public int X;
+        public int Y;
+    }
+
+    internal sealed class ValueBox<T> where T : struct
+    {
+        private readonly T _value;
+
+        public ValueBox(T value) => _value = value;
+
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        public T Get() => _value;
+    }
+
     internal sealed class ProbeException : System.Exception
     {
     }

@@ -8,9 +8,9 @@ namespace DotKernel.Core.Boot
     // The kernel heap's test scenarios (M2 #15). heap-stress allocates objects of several classes, arrays
     // in every size class and large arrays, checks every one, frees them all in a mixed order and checks
     // that nothing leaked. heap-overrun writes to a large object's guard page, which must fault.
-    // heap-double-free frees an object twice, which must panic. Objects here hold value types only:
-    // storing references needs the write barriers that arrive with M3. They are kept by address in nint
-    // arrays for the same reason.
+    // heap-double-free frees an object twice, which must panic. Written before the write barriers (M3),
+    // the objects hold value types only and are kept by address in nint arrays, so these scenarios test the
+    // heap without the runtime helpers.
     internal static unsafe class HeapScenarios
     {
         private const int ObjectCount = 10_000;

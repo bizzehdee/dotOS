@@ -35,6 +35,20 @@ namespace DotKernel.Hal.Contracts
         static abstract CpuFeature GetFeature(int index);
 
         /// <summary>
+        /// Reads 64 bits from the CPU's hardware random number generator (RDSEED or RDRAND on x64,
+        /// <c>RNDR</c> on arm64, the Zkr <c>seed</c> CSR on riscv64). False when the CPU has none, or it
+        /// delivered nothing within a bounded number of retries. <paramref name="source"/> names the
+        /// instruction used, for the boot report. Called after <see cref="Detect"/>.
+        /// </summary>
+        static abstract bool TryReadHardwareRandom(out ulong value, out string source);
+
+        /// <summary>
+        /// A free-running counter that advances at least once per microsecond (the TSC, <c>CNTVCT_EL0</c>,
+        /// the <c>time</c> CSR), for timing jitter when no better entropy exists.
+        /// </summary>
+        static abstract ulong ReadCycleCounter();
+
+        /// <summary>
         /// Executes an instruction the architecture defines as permanently undefined (x64 <c>ud2</c>,
         /// arm64 <c>udf #0</c>), so the CPU takes an invalid-instruction trap at once.
         /// </summary>

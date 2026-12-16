@@ -111,6 +111,40 @@ namespace DotKernel.Hal.DeviceTree
             return false;
         }
 
+        // Finds a child of the root node by its exact name, such as "chosen".
+        public bool TryFindTopLevelNode(string name, out DeviceTreeNode node)
+        {
+            node = default;
+            uint offset = 0;
+            var depth = 0;
+            while (TryReadToken(ref offset, out var token))
+            {
+                switch (token.Kind)
+                {
+                    case TokenBeginNode:
+                        depth++;
+                        if (depth > MaxDepth)
+                            return false;
+                        if (depth == 2 && NameEquals(token.Name, token.NameLength, name))
+                        {
+                            node = new DeviceTreeNode(offset);
+                            return true;
+                        }
+
+                        break;
+                    case TokenEndNode:
+                        if (depth == 0)
+                            return false;
+                        depth--;
+                        break;
+                    case TokenEnd:
+                        return false;
+                }
+            }
+
+            return false;
+        }
+
         // Reads a property of a node. A node's properties come before its subnodes, so the search
         // stops at the first subnode or at the node's end.
         public bool TryGetProperty(DeviceTreeNode node, string name, out byte* value, out uint length)

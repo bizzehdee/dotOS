@@ -17,4 +17,8 @@ dk_image_layout:
     .quad dk_rodata_end
     .quad dk_data_start
     .quad dk_data_end
+    .quad dk_read_only_after_boot_start
+    .quad dk_read_only_after_boot_end
+    .quad __ReadyToRunHeader
+    .quad __security_cookie
     .size dk_image_layout, . - dk_image_layout

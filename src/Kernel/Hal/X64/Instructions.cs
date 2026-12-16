@@ -90,5 +90,17 @@ namespace DotKernel.Hal.X64
         [MethodImpl(MethodImplOptions.InternalCall)]
         [RuntimeImport("dk_invalidate_page")]
         public static extern void InvalidatePage(ulong address);
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        [RuntimeImport("dk_rdseed")]
+        public static extern int ReadRdseed(ulong* value);
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        [RuntimeImport("dk_rdrand")]
+        public static extern int ReadRdrand(ulong* value);
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        [RuntimeImport("dk_rdtsc")]
+        public static extern ulong ReadTimeStampCounter();
     }
 }

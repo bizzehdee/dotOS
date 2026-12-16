@@ -2,6 +2,7 @@ using System.Runtime.InteropServices;
 using DotKernel.Core.Boot;
 using DotKernel.Core.Debug;
 using DotKernel.Core.Mm;
+using DotKernel.Core.Rt;
 using DotKernel.Hal;
 using DotKernel.Hal.Contracts;
 using DotKernel.Hal.Limine;
@@ -17,6 +18,9 @@ namespace DotKernel.Core
         {
             HalCheck.Verify<HalCpu, HalTrap, HalPlatform, HalMmu>();
             HalPlatform.ConsoleInitialise();
+
+            // Before any code that reads a GC static base or makes an interface call.
+            RuntimeStartup.Initialise(layout);
 
             // Firmware can leave the console mid-line (riscv64's edk2 ends on its boot-options prompt),
             // so the kernel's first line starts on a fresh one.
@@ -51,6 +55,10 @@ namespace DotKernel.Core
             CommandLine.WriteWarning();
 
             CpuReport.Write();
+
+            // Before any function with a stackalloc buffer runs, and before the page tables that map the
+            // cookie read-only.
+            StackCookie.Initialise(requests, layout);
             MemoryMapReport.Write(requests->MemoryMap.Response);
             PhysicalMemory.Initialise(requests);
             PhysicalMemory.WriteReport();

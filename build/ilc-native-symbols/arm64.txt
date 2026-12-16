@@ -1,4 +1,8 @@
+DkNewString
+DkStelemRef
+DkUnbox
 RhpAssignRefArm64
+RhpCheckedAssignRefArm64
 RhpDispatchResolve
 RhpFallbackFailFast
 RhpInterfaceDispatch

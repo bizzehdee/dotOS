@@ -39,6 +39,14 @@ SECTIONS
 
     . = ALIGN(4096);
     dk_data_start = .;
+    /* Written once early in boot, before the switch to the kernel's own page tables, which map this
+       page read-only: the stack cookie (docs/toolchain.md, "Stack cookie"). */
+    .dk_read_only_after_boot : {
+        dk_read_only_after_boot_start = .;
+        KEEP(*(.dk_read_only_after_boot))
+        . = ALIGN(4096);
+        dk_read_only_after_boot_end = .;
+    } :data
     .data : {
         /* Limine's request delimiters must enclose the requests, in this order. */
         KEEP(*(.limine_requests_start))

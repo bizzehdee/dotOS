@@ -4,8 +4,9 @@ namespace System
 {
     public static class Math
     {
-        // ILC calls these by name for checked floating-point to integer conversions. They fail fast until
-        // the runtime helpers task (M3) implements the range checks.
+        // ILC calls these by name for checked floating-point to integer conversions. They fail fast: the
+        // kernel uses no floating point (its FP state is not saved on traps until M4), and the user runtime
+        // (M8) brings the range checks.
         internal static int ConvertToInt32Checked(double value) => FailFast.NotImplemented<int>();
         internal static uint ConvertToUInt32Checked(double value) => FailFast.NotImplemented<uint>();
         internal static long ConvertToInt64Checked(double value) => FailFast.NotImplemented<long>();

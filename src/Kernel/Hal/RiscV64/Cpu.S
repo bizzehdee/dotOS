@@ -111,3 +111,20 @@ dk_invalidate_page:
     sfence.vma a0, zero
     ret
     .size dk_invalidate_page, . - dk_invalidate_page
+
+/* ulong dk_read_seed(void): one read of the Zkr seed CSR (0x015), which must be accessed with a write
+   (csrrw); a plain read is an illegal instruction. */
+    .global dk_read_seed
+    .type dk_read_seed, @function
+dk_read_seed:
+    csrrw a0, 0x015, zero
+    ret
+    .size dk_read_seed, . - dk_read_seed
+
+/* ulong dk_read_time(void): the time CSR (Zicntr), which firmware lets S-mode read. */
+    .global dk_read_time
+    .type dk_read_time, @function
+dk_read_time:
+    rdtime a0
+    ret
+    .size dk_read_time, . - dk_read_time

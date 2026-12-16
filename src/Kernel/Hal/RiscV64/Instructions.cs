@@ -53,5 +53,13 @@ namespace DotKernel.Hal.RiscV64
         [MethodImpl(MethodImplOptions.InternalCall)]
         [RuntimeImport("dk_invalidate_page")]
         public static extern void InvalidatePage(ulong address);
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        [RuntimeImport("dk_read_seed")]
+        public static extern ulong ReadSeed();
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        [RuntimeImport("dk_read_time")]
+        public static extern ulong ReadTime();
     }
 }

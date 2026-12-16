@@ -5,6 +5,9 @@ namespace System.Runtime.CompilerServices
     public static class RuntimeFeature
     {
         public const string ByRefFields = nameof(ByRefFields);
+        // Interface methods with bodies; the kernel's dispatch resolves them from the dispatch map's default
+        // entries (Kernel/Core/Rt/InterfaceResolution.cs).
+        public const string DefaultImplementationsOfInterfaces = nameof(DefaultImplementationsOfInterfaces);
         public const string NumericIntPtr = nameof(NumericIntPtr);
         public const string UnmanagedSignatureCallingConvention = nameof(UnmanagedSignatureCallingConvention);
         // Lets interfaces declare static abstract members, which the HAL contracts are made of.

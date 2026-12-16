@@ -30,6 +30,34 @@ namespace DotKernel.Core.Debug
             KernelStop.Fail(reason);
         }
 
+        // A panic about values of one or two types (a failed cast, an exception), each named by its
+        // MethodTable's symbol when the symbol table has one, and by address otherwise.
+        public static void WithTypes(string reason, string firstLabel, ulong firstType, string secondLabel = null, ulong secondType = 0)
+        {
+            Begin(reason);
+            WriteType(firstLabel, firstType);
+            if (secondLabel != null)
+                WriteType(secondLabel, secondType);
+            fixed (FrameAddresses* frames = &s_frames)
+                WriteBacktrace(frames->Values, HalTrap.BacktraceFromHere(frames->Values, MaxFrames), firstIsExact: false);
+            KernelStop.Fail(reason);
+        }
+
+        private static void WriteType(string label, ulong type)
+        {
+            KernelLog.Write("  ");
+            KernelLog.Write(label);
+            KernelLog.Write(": ");
+            if (type != 0 && KernelSymbols.TryFindData(type, out var symbol) && symbol.Value == type)
+            {
+                KernelLog.WriteAscii(symbol.Name, symbol.NameLength);
+                KernelLog.Write(" ");
+            }
+
+            KernelLog.WriteHex(type, 16);
+            KernelLog.WriteLine();
+        }
+
         // A panic raised while one is being reported (a fault in the unwinder, say) stops at once.
         private static void Begin(string reason)
         {

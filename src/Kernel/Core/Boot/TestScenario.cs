@@ -79,6 +79,36 @@ namespace DotKernel.Core.Boot
                 KernelLog.WriteLine("test scenario: free-reserved");
                 OwnershipScenarios.FreeReserved(layout);
             }
+            else if (CommandLine.HasToken("dk.test-scenario=runtime"))
+            {
+                KernelLog.WriteLine("test scenario: runtime");
+                RuntimeScenarios.Run();
+            }
+            else if (CommandLine.HasToken("dk.test-scenario=bad-cast"))
+            {
+                KernelLog.WriteLine("test scenario: bad-cast");
+                RuntimeScenarios.BadCast();
+            }
+            else if (CommandLine.HasToken("dk.test-scenario=array-store"))
+            {
+                KernelLog.WriteLine("test scenario: array-store");
+                RuntimeScenarios.ArrayStore();
+            }
+            else if (CommandLine.HasToken("dk.test-scenario=throw"))
+            {
+                KernelLog.WriteLine("test scenario: throw");
+                RuntimeScenarios.Throw();
+            }
+            else if (CommandLine.HasToken("dk.test-scenario=stack-overrun"))
+            {
+                KernelLog.WriteLine("test scenario: stack-overrun");
+                RuntimeScenarios.StackOverrun();
+            }
+            else if (CommandLine.HasToken("dk.test-scenario=write-cookie"))
+            {
+                KernelLog.WriteLine("test scenario: write-cookie");
+                *(ulong*)layout->SecurityCookie = 0;
+            }
             else if (CommandLine.HasToken("dk.test-scenario=fail-fast"))
             {
                 KernelLog.WriteLine("test scenario: fail-fast");

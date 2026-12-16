@@ -14,7 +14,7 @@ namespace DotKernel.Core.Rt
         private const ulong ArrayLengthOffset = 8;     // after the MethodTable pointer
 
         [RuntimeExport("RhpNewFast")]
-        private static object NewObject(MethodTable* type)
+        internal static object NewObject(MethodTable* type)
         {
             EnsureHeap();
             if (!MethodTable.TryGetAllocationSize(type, 0, out var bytes))
@@ -24,7 +24,7 @@ namespace DotKernel.Core.Rt
         }
 
         [RuntimeExport("RhpNewArrayFast")]
-        private static object NewArray(MethodTable* type, nint length) => NewAnyArray(type, length);
+        internal static object NewArray(MethodTable* type, nint length) => NewAnyArray(type, length);
 
         [RuntimeExport("RhpNewPtrArrayFast")]
         private static object NewPointerArray(MethodTable* type, nint length) => NewAnyArray(type, length);

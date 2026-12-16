@@ -187,3 +187,26 @@ dk_write_mair:
     isb
     ret
     .size dk_write_mair, . - dk_write_mair
+
+/* int dk_read_rndr(ulong* value): one read of RNDR (S3_3_C2_C4_0, FEAT_RNG), spelled by encoding so the
+   file needs no .arch above ARMv8.0. 1 and the value on success, 0 when it set Z (no value yet). */
+    .global dk_read_rndr
+    .type dk_read_rndr, @function
+dk_read_rndr:
+    mrs x1, s3_3_c2_c4_0
+    b.eq 1f
+    str x1, [x0]
+    mov w0, #1
+    ret
+1:  mov w0, #0
+    ret
+    .size dk_read_rndr, . - dk_read_rndr
+
+/* ulong dk_read_cntvct(void): the virtual counter, after an isb so it is not read early. */
+    .global dk_read_cntvct
+    .type dk_read_cntvct, @function
+dk_read_cntvct:
+    isb
+    mrs x0, cntvct_el0
+    ret
+    .size dk_read_cntvct, . - dk_read_cntvct

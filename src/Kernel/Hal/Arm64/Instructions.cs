@@ -97,5 +97,13 @@ namespace DotKernel.Hal.Arm64
         [MethodImpl(MethodImplOptions.InternalCall)]
         [RuntimeImport("dk_write_mair")]
         public static extern void WriteMair(ulong value);
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        [RuntimeImport("dk_read_rndr")]
+        public static extern int ReadRndr(ulong* value);
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        [RuntimeImport("dk_read_cntvct")]
+        public static extern ulong ReadVirtualCounter();
     }
 }

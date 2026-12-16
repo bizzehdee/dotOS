@@ -7,6 +7,7 @@ namespace DotKernel.Hal.Arm64
     {
         private const ulong SctlrWxn = 1UL << 19;
         private const int ReportedFeatureCount = 12;
+        private const int RndrRetries = 10;
 
         private static ulong s_midr;
         private static Arm64Feature s_present;
@@ -54,6 +55,31 @@ namespace DotKernel.Hal.Arm64
                 : FeatureState.Absent;
             return new CpuFeature(FeatureName(feature), state);
         }
+
+        // RNDR (FEAT_RNG, ARMv8.5) sets Z when it could not deliver a value in reasonable time; that is
+        // transient, so it is retried a bounded number of times.
+        public static bool TryReadHardwareRandom(out ulong value, out string source)
+        {
+            ulong result = 0;
+            if ((s_present & Arm64Feature.RandomNumber) != 0)
+            {
+                for (var i = 0; i < RndrRetries; i++)
+                {
+                    if (Instructions.ReadRndr(&result) != 0)
+                    {
+                        value = result;
+                        source = "RNDR";
+                        return true;
+                    }
+                }
+            }
+
+            value = 0;
+            source = null;
+            return false;
+        }
+
+        public static ulong ReadCycleCounter() => Instructions.ReadVirtualCounter();
 
         public static void RaiseInvalidInstruction() => Instructions.InvalidInstruction();
 

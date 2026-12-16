@@ -167,6 +167,63 @@ namespace DotKernel.RuntimeHelperProbe
             return transform(value);
         }
 
+        [UnmanagedCallersOnly(EntryPoint = "probe_reference_field_store")]
+        private static int ReferenceFieldStore(int kind)
+        {
+            var holder = new Holder();
+            holder.Shape = MakeShape(kind);
+            return holder.Shape.Area();
+        }
+
+        [UnmanagedCallersOnly(EntryPoint = "probe_reference_byref_store")]
+        private static int ReferenceByRefStore(int kind)
+        {
+            var holder = new Holder();
+            Assign(ref holder.Shape, MakeShape(kind));
+            return holder.Shape.Area();
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static void Assign(ref Shape location, Shape value) => location = value;
+
+        [UnmanagedCallersOnly(EntryPoint = "probe_struct_with_references_copy")]
+        private static int StructWithReferencesCopy(int kind)
+        {
+            var holder = new PairHolder();
+            var pair = new ShapePair { First = MakeShape(kind), Second = MakeShape(kind + 1), Tag = kind };
+            holder.Pair = pair;
+            return holder.Pair.First.Area() + holder.Pair.Tag;
+        }
+
+        [UnmanagedCallersOnly(EntryPoint = "probe_span_of_struct")]
+        private static int SpanOfStruct(int length)
+        {
+            Span<Point> points = stackalloc Point[8];
+            for (int i = 0; i < points.Length; i++)
+                points[i] = new Point { X = i, Y = length };
+            Span<Point> tail = points.Slice(2, 4);
+            return tail[1].X + tail[3].Y + tail.Length;
+        }
+
+        [UnmanagedCallersOnly(EntryPoint = "probe_generic_over_struct")]
+        private static int GenericOverStruct(int value)
+        {
+            var box = new ValueBox<Point>(new Point { X = value, Y = 2 });
+            return box.Get().X + Pick<Point>(box.Get(), default).Y;
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static T Pick<T>(T first, T second) where T : struct => Seed == 0 ? first : second;
+
+        [UnmanagedCallersOnly(EntryPoint = "probe_nullable_box")]
+        private static int NullableBox(int value)
+        {
+            int? maybe = value < 0 ? null : value;
+            object boxed = maybe;
+            int? back = (int?)boxed;
+            return back ?? -1;
+        }
+
         private static int Double(int value) => value * 2;
     }
 }

@@ -23,5 +23,16 @@ namespace DotKernel.Hal
         public nuint ReadOnlyEnd;
         public nuint WritableStart;
         public nuint WritableEnd;
+
+        // The page at the start of the writable segment that holds values set once early in boot (the
+        // stack cookie); the kernel's own page tables map it read-only.
+        public nuint ReadOnlyAfterBootStart;
+        public nuint ReadOnlyAfterBootEnd;
+
+        // ILC's module header, which lists the sections the runtime helpers read (Core/Rt/ReadyToRunHeader.cs).
+        public nuint ReadyToRunHeader;
+
+        // __security_cookie (Hal/Common/StackCookie.S), in the read-only-after-boot page.
+        public nuint SecurityCookie;
     }
 }

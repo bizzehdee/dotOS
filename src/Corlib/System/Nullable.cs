@@ -2,17 +2,19 @@ namespace System
 {
     public struct Nullable<T> where T : struct
     {
-        private readonly bool _hasValue;
-        private readonly T _value;
+        // The runtime's field names: ILC reads `value` by name to record where the value sits in a boxed
+        // Nullable (EETypeBuilderHelpers.ComputeFlagsEx), and fails with a null reference if it is missing.
+        private readonly bool hasValue;
+        private readonly T value;
 
         public Nullable(T value)
         {
-            _hasValue = true;
-            _value = value;
+            hasValue = true;
+            this.value = value;
         }
 
-        public bool HasValue => _hasValue;
+        public bool HasValue => hasValue;
 
-        public T GetValueOrDefault() => _value;
+        public T GetValueOrDefault() => value;
     }
 }

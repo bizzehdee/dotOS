@@ -48,7 +48,10 @@ namespace DotKernel.Core.Mm
 
             MapImage(root, bootRoot, layout->TextStart, layout->TextEnd, PageFlags.Read | PageFlags.Execute);
             MapImage(root, bootRoot, layout->ReadOnlyStart, layout->ReadOnlyEnd, PageFlags.Read);
-            MapImage(root, bootRoot, layout->WritableStart, layout->WritableEnd, PageFlags.Read | PageFlags.Write);
+            // The writable segment starts with the page of values set once before this switch (the stack
+            // cookie), which the kernel's tables map read-only (common.ld).
+            MapImage(root, bootRoot, layout->ReadOnlyAfterBootStart, layout->ReadOnlyAfterBootEnd, PageFlags.Read);
+            MapImage(root, bootRoot, layout->ReadOnlyAfterBootEnd, layout->WritableEnd, PageFlags.Read | PageFlags.Write);
             MapDirectMap(root, requests->MemoryMap.Response);
             MapFramebuffers(root, requests->MemoryMap.Response);
 

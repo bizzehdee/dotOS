@@ -48,6 +48,20 @@ namespace System
             }
         }
 
+        public void CopyTo(Span<T> destination)
+        {
+            if (!TryCopyTo(destination))
+                ThrowHelpers.ThrowArgumentException();
+        }
+
+        public bool TryCopyTo(Span<T> destination)
+        {
+            if ((uint)_length > (uint)destination.Length)
+                return false;
+            SpanCopy.Copy(ref _reference, ref destination.Reference, _length);
+            return true;
+        }
+
         public ReadOnlySpan<T> Slice(int start)
         {
             if ((uint)start > (uint)_length)

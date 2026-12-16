@@ -1,6 +1,6 @@
 namespace DotKernel.Core.Debug
 {
-    // Looks up function symbols in an ELF64 little-endian image held in memory: the kernel's own file,
+    // Looks up function and data symbols in an ELF64 little-endian image held in memory: the kernel's own file,
     // as Limine loaded it. Every offset is checked against the image before it is read, without
     // overflow, and every loop is bounded by counts the checks have accepted, so a corrupt image yields
     // no symbol instead of a fault. Pure: compiled into the kernel and into tests/Host.
@@ -13,6 +13,7 @@ namespace DotKernel.Core.Debug
         private const byte DataLittleEndian = 1;
         private const uint SectionSymbolTable = 2;
         private const uint SectionStringTable = 3;
+        private const byte SymbolTypeObject = 1;
         private const byte SymbolTypeFunction = 2;
 
         // The longest name an int length can describe (the kernel's corlib has no int.MaxValue).
@@ -83,14 +84,19 @@ namespace DotKernel.Core.Debug
         }
 
         // The first function symbol, in table order, whose [value, value + size) holds `address`.
-        public bool TryFind(ulong address, out ElfSymbol symbol)
+        public bool TryFind(ulong address, out ElfSymbol symbol) => TryFind(address, SymbolTypeFunction, out symbol);
+
+        // The same for data symbols, such as the MethodTables ILC names _ZTV<length><type>.
+        public bool TryFindData(ulong address, out ElfSymbol symbol) => TryFind(address, SymbolTypeObject, out symbol);
+
+        private bool TryFind(ulong address, byte type, out ElfSymbol symbol)
         {
             symbol = default;
             // Entry 0 is the reserved null symbol.
             for (ulong i = 1; i < _symbolCount; i++)
             {
                 var entry = _image + _symbols + i * SymbolSize;
-                if ((entry[4] & 0xF) != SymbolTypeFunction)
+                if ((entry[4] & 0xF) != type)
                     continue;
                 var value = ReadU64(entry + 8);
                 var size = ReadU64(entry + 16);

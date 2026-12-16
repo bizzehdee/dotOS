@@ -47,12 +47,14 @@ namespace DotKernel.Hal.X64
             features |= Bit(r.Ecx, 23, X64Feature.Popcnt);
             features |= Bit(r.Ecx, 26, X64Feature.Xsave);
             features |= Bit(r.Ecx, 28, X64Feature.Avx);
+            features |= Bit(r.Ecx, 30, X64Feature.Rdrand);
 
             if (maxLeaf >= LeafStructuredFeatures)
             {
                 Instructions.Cpuid(LeafStructuredFeatures, 0, &r);
                 features |= Bit(r.Ebx, 5, X64Feature.Avx2);
                 features |= Bit(r.Ebx, 7, X64Feature.Smep);
+                features |= Bit(r.Ebx, 18, X64Feature.Rdseed);
                 features |= Bit(r.Ebx, 20, X64Feature.Smap);
             }
 

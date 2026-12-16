@@ -213,7 +213,7 @@ boot stopped: unhandled trap
 - **riscv64 walks frame records** from s0 (`RiscV64Trap.Backtrace`) the same way, with `ra` for a pc outside `.text`. RyuJIT's riscv64 record has arm64's shape, `[s0]` the caller's s0 and `[s0 + 8]` the return address, only 8-byte aligned, not the usual RISC-V layout with `ra` below s0 (`.learnings/ryujit-riscv64-frame-record.md`). `dk_invalid_instruction` builds one.
 - **Every stack read is checked:** 8-byte aligned (16 for an arm64 record, 8 for a riscv64 one), inside the boot stack, and each frame above the last, so a corrupt stack ends the walk instead of faulting. The walk stops at 32 frames. Only the boot stack is known until M5 brings threads.
 - **Frames that are not on the stack do not appear.** ILC turns a call in tail position into a jump: `RhpFallbackFailFast` jumps to `Panic.Now`, and the throw helpers are inlined into the code that checks, so a fail-fast backtrace reads `Panic__Now`, then the failing check (`String__get_Item`), then its callers.
-- **No allocation, no stack buffers:** the unwinder's scratch space is in static storage, since a stack buffer would need the stack-cookie helper the kernel lacks until M3. A panic during a panic stops at once with `boot stopped: panic while panicking: <reason>`.
+- **No allocation, no stack buffers:** the unwinder's scratch space is in static storage, since the panic may be reporting a corrupt or exhausted stack, and a stack buffer would put a cookie check in the unwinder's own frames. A panic during a panic stops at once with `boot stopped: panic while panicking: <reason>`.
 
 **Host tests.** The ELF and DWARF code has no hardware dependency, so `tests/Host` compiles the same files against the real BCL (plan §5) and tests them with synthetic input: malformed ELF headers and tables, LEB128 and pointer encodings, `.eh_frame` records (`zR`, `zLR`, 64-bit lengths, terminators, bad CIE pointers), CFA programs (advances, remember/restore, expressions rejected) and a synthetic three-frame stack. Pure code uses only what both corlibs provide; the kernel's has no `MaxValue` constants, for one.
 
@@ -320,75 +320,133 @@ Struct `new`, `stackalloc`, constant strings and function pointers (`&Method`) a
 
 ILC demands two kinds of helper from the code it compiles:
 
-- **Native symbols.** ILC leaves these undefined in the object, and the link must resolve them. The kernel provides them in `Kernel/Core/Rt` (plan §5); the M3 runtime helpers task (#17) implements them.
-- **Managed helpers.** ILC finds these by namespace, type and name in the system module, `DotKernel.Corlib`. If one is missing, ILC stops with `Expected type|method|field '…' not found`.
+- **Native symbols.** ILC leaves these undefined in the object, and the link must resolve them. The kernel defines them: the ones with their own register contracts in `Hal/<Arch>/RuntimeStubs.S` and `Hal/Common/StackCookie.S`, the rest as C# `[RuntimeExport]` methods in `Kernel/Core/Rt` (plan §5, M3 #17).
+- **Managed helpers.** ILC finds these by namespace, type and name in the system module, `DotKernel.Corlib`. If one is missing, ILC stops with `Expected type|method|field '…' not found`. Those that need the kernel (allocation, `MethodTable` walks) forward to it through `[RuntimeImport]`, so their logic lives in `Core/Rt`, where the pure parts are host-tested.
 
-`tests/RuntimeHelperProbe` records both. It has one `[UnmanagedCallersOnly]` export per language feature, is compiled with the kernel's ILC flags, and is never linked. Its factories are `NoInlining`, and its interface has five unrelated implementers, so that ILC cannot devirtualise the calls being probed. `build/ilc-native-symbols/x64.txt`, `arm64.txt` and `riscv64.txt` list each probe object's undefined symbols. `RequiredSymbolsTests` fails, naming each extra or missing symbol, when an ILC change alters either list.
+`tests/RuntimeHelperProbe` records both. It has one `[UnmanagedCallersOnly]` export per language feature, is compiled with the kernel's ILC flags, and is never linked. Its factories are `NoInlining`, and its interface has five unrelated implementers, so that ILC cannot devirtualise the calls being probed. `build/ilc-native-symbols/x64.txt`, `arm64.txt` and `riscv64.txt` list each probe object's undefined symbols, which include the corlib's own `Dk*` imports that the probe reaches. `RequiredSymbolsTests` fails, naming each extra or missing symbol, when an ILC change alters either list.
+
+**Where `throw` would go, the kernel panics** (plan §20): a failed cast, a mismatched array store, an unbox of the wrong type and `throw` itself each stop boot, naming the types involved by their `_ZTV…` symbols (`Panic.WithTypes`).
 
 ### Native symbols
 
-| Symbol | x64 | arm64 | riscv64 | Demanded by |
-|---|---|---|---|---|
-| `RhpReversePInvoke`, `RhpReversePInvokeReturn` | yes | yes | yes | Every `[UnmanagedCallersOnly]` method, on entry and exit, and the module initialiser ILC generates. The minimal kernel needs only these two. |
-| `RhpNewFast` | yes | yes | yes | Allocating an object: `new` of a class, boxing, creating a delegate, creating an exception. The kernel provides it and the two array helpers below ([Kernel heap](#kernel-heap)). |
-| `RhpNewArrayFast` | yes | yes | yes | Allocating an array of non-reference elements. |
-| `RhpNewPtrArrayFast` | yes | yes | yes | Allocating an array of references. |
-| `RhpAssignRef` | yes | | | GC write barrier: storing a reference into the heap or into a static (a generic static of reference type, a delegate's fields). |
-| `RhpAssignRefArm64` | | yes | | The same write barrier, under its arm64 name and calling convention. |
-| `RhpAssignRefRiscV64` | | | yes | The same write barrier, under its riscv64 name. |
-| `RhpInterfaceDispatch` | yes | yes | yes | An interface call that ILC could not devirtualise. See [Interface dispatch](#interface-dispatch). |
-| `RhpDispatchResolve` | yes | yes | yes | A call to a generic virtual method. |
-| `RhpThrowEx` | yes | yes | yes | `throw`. |
-| `RhpFallbackFailFast` | yes | yes | yes | `FailFast.Now()` in our corlib (`[RuntimeImport]`), and the fail-fast after a stack-buffer cookie mismatch (`stackalloc`). |
-| `__security_cookie` | yes | yes | yes | `stackalloc`: the stack-buffer overrun cookie. The kernel must define it, and should set it to a random value early in boot. |
-| `__tls_get_addr` | yes | | | `[ThreadStatic]`, through the general-dynamic TLS model. arm64 uses TLS descriptor relocations against `tls_InlinedThreadStatics` instead, with no named import, and riscv64 uses no ELF TLS at all: every access calls the managed `ThreadStatics.GetThreadStaticBaseForType`. The kernel bans `[ThreadStatic]` (plan M3); this matters to the user runtime. |
-| `fmod`, `fmodf` | yes | yes | yes | `%` on `double` and on `float`. |
+| Symbol | x64 | arm64 | riscv64 | Demanded by | Kernel definition |
+|---|---|---|---|---|---|
+| `RhpReversePInvoke`, `RhpReversePInvokeReturn` | yes | yes | yes | Every `[UnmanagedCallersOnly]` method, on entry and exit, and the module initialiser ILC generates. | `Core/Rt/ReversePInvoke.cs`: nothing to do, the kernel has one mode. |
+| `RhpNewFast`, `RhpNewArrayFast`, `RhpNewPtrArrayFast` | yes | yes | yes | Allocating an object (`new`, boxing, a delegate, an exception) or an array. | `Core/Rt/Allocation.cs` ([Kernel heap](#kernel-heap)). |
+| `RhpAssignRef` | yes | | | GC write barrier: a reference stored into a heap object or a static. | `RuntimeStubs.S`: the store, `rdi` = location, `rsi` = reference. |
+| `RhpCheckedAssignRef` | yes | | yes | The same for a store through a `ref`, which may not point into the heap. | x64 as above; riscv64 `fence rw,rw` then `sd t4, 0(t3)`. |
+| `RhpAssignRefArm64`, `RhpCheckedAssignRefArm64` | | yes | | Both barriers, under their arm64 names: location in `x14` (preserved), reference in `x15`; only `x12` and `x17` may be trashed. | `stlr x15, [x14]`. |
+| `RhpAssignRefRiscV64` | | | yes | The unchecked barrier, under its riscv64 name: location in `t3` (preserved), reference in `t4`; only `t2` and `t6` may be trashed. | `fence rw,rw` then `sd`. |
+| `RhpInterfaceDispatch` | yes | yes | yes | An interface call that ILC could not devirtualise. See [Interface dispatch](#interface-dispatch). | `RuntimeStubs.S`, calling `DkResolveInterfaceDispatch` (`Core/Rt/InterfaceDispatch.cs`). |
+| `RhpDispatchResolve` | yes | yes | yes | A call to a generic virtual method. | `Core/Rt/InterfaceDispatch.cs`: resolves interface cells and panics on a generic virtual method cell; such methods are not supported (plan §21). |
+| `RhpThrowEx` | yes | yes | yes | `throw`. | `Core/Rt/Exceptions.cs`: panic `unhandled exception`, naming the type. |
+| `RhpFallbackFailFast` | yes | yes | yes | `FailFast.Now()` in our corlib (`[RuntimeImport]`), and the fail-fast after a stack-buffer cookie mismatch. | `Core/Rt/FailFast.cs`: panic `fail-fast`. |
+| `__security_cookie` | yes | yes | yes | A `stackalloc` buffer whose length is not a small constant: RyuJIT stores the cookie above the frame's locals and checks it on return. Fixed-size buffers and small constant `stackalloc`s get no check. | `Hal/Common/StackCookie.S`; see [Stack cookie](#stack-cookie). |
+| `DkIsInstanceOf`, `DkCheckCast`, `DkStelemRef`, `DkLdelemaRef`, `DkBox`, `DkUnbox`, `DkUnboxNullable`, `DkUnboxTypeTest`, `DkNewString` | yes | yes | yes | The corlib's casting, boxing and `String.Ctor` helpers, which import them. The probe lists the ones its features reach. | `Core/Rt/CastHelpers.cs` and `Core/Rt/Strings.cs`. |
+| `__tls_get_addr` | yes | | | `[ThreadStatic]`, through the general-dynamic TLS model. arm64 uses TLS descriptor relocations against `tls_InlinedThreadStatics` instead, with no named import, and riscv64 uses no ELF TLS at all: every access calls the managed `ThreadStatics.GetThreadStaticBaseForType`. | None: the kernel bans `[ThreadStatic]` (plan M3), and `common.ld` discards `.tdata`. This matters to the user runtime. |
+| `fmod`, `fmodf` | yes | yes | yes | `%` on `double` and on `float`. | None: the link fails if kernel code uses `%` on floating point. The kernel uses no floating point, and the FP state is not saved on traps until M4. |
 
-These features need no native symbol on any of the three architectures: virtual calls, casts, unboxing, large struct copy and zeroing, static constructors, generic statics of value type, 64-bit multiply, divide and remainder, float-to-integer conversions, checked arithmetic, and `string` allocation. Their code is inline, or it calls a managed helper.
+These features need no native symbol on any of the three architectures: virtual calls, casts to a sealed class, large struct copy and zeroing, generic statics of value type, 64-bit multiply, divide and remainder, float-to-integer conversions and checked arithmetic. Their code is inline, or it calls a managed helper. RyuJIT also probes large frames inline, so the kernel needs no stack-probe helper; a guard page below each kernel stack comes with kernel threads (M5). Nor does ILC demand C's `memset`, `memcpy` or `memmove`: the JIT calls the managed `SpanHelpers`.
 
 ### Managed helpers
 
 Always rooted: ILC's IL scanner requires these in every image, whether or not the code uses them (`.learnings/ilc-scanner-roots-managed-helpers.md`).
 
-| Type | Methods |
-|---|---|
-| `System.Buffer` | `BulkMoveWithWriteBarrier` |
-| `System.SpanHelpers` | `Memmove`, `Fill(ref byte, byte, nuint)`, `ClearWithoutReferences` |
-| `System.Runtime.TypeCast` | `CheckCastAny`, `CheckCastInterface`, `CheckCastClass`, `CheckCastClassSpecial`, `IsInstanceOfAny`, `IsInstanceOfInterface`, `IsInstanceOfClass`, `IsInstanceOfException` |
-
-Required by a feature: ILC stops if the probe uses the feature and the member is missing. All are fail-fast stubs until M3.
-
-| Feature | Type | Members |
+| Type | Methods | Implementation |
 |---|---|---|
-| Arrays | `System.Array<T>` | The type: the base of every `T[]`. |
-| Covariant array store | `System.Runtime.TypeCast` | `StelemRef` (probe). `LdelemaRef`, for `ref` to an element of a reference array, is mapped in `JitHelper.cs` and stubbed too. |
-| Boxing and unboxing | `System.Runtime.RuntimeExports` | `RhUnbox2` (probe; ILC boxes inline with `RhpNewFast`). `RhBox`, `RhUnboxNullable` and `RhUnboxTypeTest` are mapped in `JitHelper.cs` and stubbed too. |
-| Casts, delegates | `System.Type`, `System.RuntimeType` | The types. |
-| Delegates | `System.Delegate` | The runtime's fields, with its names and order: `_helperObject`, `_target`, `_methodPtr`, `_extraFunctionPointerOrData`. ILC's generated constructors and `Invoke` stubs read them by name. `InitializeOpenStaticThunk` (static method) and `InitializeClosedInstance` (instance method) come from the probe. `InitializeClosedStaticThunk` and `InitializeClosedInstanceSlow` are stubbed too. Delegates to generic virtual or interface methods need `InitializeClosedInstanceWithGVMResolution` and `InitializeClosedInstanceToInterface`, which are not stubbed yet (`DelegateCreationInfo.cs`). |
-| Checked float-to-integer conversion | `System.Math` | `ConvertToInt32Checked`, `ConvertToUInt32Checked`, `ConvertToInt64Checked`, `ConvertToUInt64Checked` |
-| Checked arithmetic | `Internal.Runtime.CompilerHelpers.ThrowHelpers` | `ThrowOverflowException` |
-| 64-bit divide (arm64 only: x64 relies on the CPU's divide fault) | `Internal.Runtime.CompilerHelpers.ThrowHelpers` | `ThrowDivideByZeroException` |
-| A static constructor ILC cannot run at compile time | `System.Runtime.CompilerServices.ClassConstructorRunner` | `CheckStaticClassConstructionReturnGCStaticBase`, `…NonGCStaticBase`, `…ThreadStaticBase` |
-| `[ThreadStatic]` | `Internal.Runtime.ThreadStatics` | `GetThreadStaticBaseForType`, `GetInlinedThreadStaticBaseSlow` |
-| `new string(…)` | `System.String` | A static `Ctor` with the same parameters as the constructor. ILC calls it in place of the constructor. |
+| `System.Buffer` | `BulkMoveWithWriteBarrier` | A plain move: the kernel has no GC (plan D4). |
+| `System.SpanHelpers` | `Memmove`, `Fill(ref byte, byte, nuint)`, `ClearWithoutReferences` | Byte loops in the corlib. |
+| `System.Runtime.TypeCast` | `CheckCastAny`, `CheckCastInterface`, `CheckCastClass`, `CheckCastClassSpecial`, `IsInstanceOfAny`, `IsInstanceOfInterface`, `IsInstanceOfClass`, `IsInstanceOfException` | `DkCheckCast` and `DkIsInstanceOf`, over `Core/Rt/Casting.cs`. |
+
+Required by a feature: ILC stops if the code uses the feature and the member is missing.
+
+| Feature | Type | Members | Implementation |
+|---|---|---|---|
+| Arrays | `System.Array<T>` | The type: the base of every `T[]`. | |
+| Covariant array store | `System.Runtime.TypeCast` | `StelemRef`; `LdelemaRef`, for `ref` to an element of a reference array. | `DkStelemRef` checks the bounds and the element type, then stores through the checked barrier; `DkLdelemaRef` requires the exact element type. |
+| Boxing and unboxing | `System.Runtime.RuntimeExports` | `RhBox`, `RhUnbox2`, `RhUnboxNullable`, `RhUnboxTypeTest` | An enum unboxes to and from its underlying type; a `Nullable<T>` boxes to its value or null. |
+| `Nullable<T>` | `System.Nullable<T>` | The runtime's field names, `hasValue` and `value`: ILC reads `value` by name (`.learnings/ilc-needs-runtime-nullable-field-names.md`). | |
+| Casts, delegates | `System.Type`, `System.RuntimeType` | The types. | |
+| Delegates | `System.Delegate` | The runtime's fields, with its names and order: `_helperObject`, `_target`, `_methodPtr`, `_extraFunctionPointerOrData`. ILC's generated constructors and `Invoke` stubs read them by name. `InitializeClosedInstance`, `InitializeClosedInstanceSlow`, `InitializeOpenStaticThunk` and `InitializeClosedStaticThunk`. | They set the fields as `Delegate.cs` does; a null target or a fat function pointer fails fast. Delegates to generic virtual or interface methods would need `InitializeClosedInstanceWithGVMResolution` and `InitializeClosedInstanceToInterface`, which do not exist. |
+| Checked float-to-integer conversion | `System.Math` | `ConvertToInt32Checked`, `ConvertToUInt32Checked`, `ConvertToInt64Checked`, `ConvertToUInt64Checked` | Fail fast: the kernel uses no floating point; the user runtime (M8) brings the range checks. |
+| Checked arithmetic | `Internal.Runtime.CompilerHelpers.ThrowHelpers` | `ThrowOverflowException` | Fails fast. |
+| 64-bit divide (arm64 only: x64 relies on the CPU's divide fault) | `Internal.Runtime.CompilerHelpers.ThrowHelpers` | `ThrowDivideByZeroException` | Fails fast. |
+| A static constructor ILC cannot run at compile time | `System.Runtime.CompilerServices.ClassConstructorRunner` | `CheckStaticClassConstructionReturnGCStaticBase`, `…NonGCStaticBase`, `…ThreadStaticBase` | Runs the constructor once, clearing its context first so recursive access proceeds as in .NET, without a lock. The kernel runs no static constructor at run time (plan §21); the thread-static form fails fast. |
+| `[ThreadStatic]` | `Internal.Runtime.ThreadStatics` | `GetThreadStaticBaseForType`, `GetInlinedThreadStaticBaseSlow` | Fail fast: banned in the kernel. |
+| `new string(c, count)` | `System.String` | A static `Ctor` with the same parameters as the constructor, which ILC calls in place of the constructor. It must have a body: ILC calls it as an ordinary method, so an `extern` `Ctor` is left undefined. | `Ctor` calls `DkNewString`, which allocates through the array helper with `string`'s `MethodTable`. |
+| Default interface methods | `System.Runtime.CompilerServices.RuntimeFeature` | `DefaultImplementationsOfInterfaces` | The C# compiler requires the constant; dispatch reads the default entries. |
 
 When ILC cannot compile a method because a type, member or assembly is missing, it gives the method a body that calls one of nine `ThrowHelpers` methods: `ThrowTypeLoadException`, `ThrowTypeLoadExceptionWithArgument`, `ThrowMissingMethodException`, `ThrowMissingFieldException`, `ThrowFileNotFoundException`, `ThrowInvalidProgramException`, `ThrowInvalidProgramExceptionWithArgument`, `ThrowBadImageFormatException` and `ThrowMarshalDirectiveException`. It then still fails the build, with `error IL1005` naming the missing type. Our corlib defines all nine. Without them the build also fails, but the error names only the missing helper and hides the cause (`.learnings/ilc-throw-helpers-name-load-failures.md`).
+
+### Run-time start-up
+
+NativeAOT's runtime prepares each module before managed code runs (`StartupCodeHelpers.InitializeModules`). The kernel does the part it needs in `Core/Rt/RuntimeStartup.cs`, first thing in `kmain`, from ILC's module header `__ReadyToRunHeader` (its address is in `ImageLayout`):
+
+- **The header** (`Core/Rt/ReadyToRunHeader.cs`): signature `RTR`, version 26, then 16-byte rows `{ int32 section, int32 length, pointer start }`. Another major version or row size stops boot, because its rows might mean something else.
+- **GC static bases** (section 201, `Core/Rt/GcStaticRegion.cs`): an array of relative pointers to 8-byte cells. A cell with bit 0 set holds the `MethodTable` of a type's statics object, still to be made; with bit 1 also, a relative pointer to its initial contents. The kernel makes each object, copies the contents in, and stores its address over the cell, which code then reads as the type's GC static base. A class needs one when it has a reference-type static that ILC could not preinitialise, such as the C# compiler's cache of a method-group delegate. The objects come from a 16 KiB arena in the image, not the heap, so no code ever sees an unprocessed cell; they are never freed.
+- **Interface dispatch tables** (sections 209, 210, 215 and 331); see below.
+- **Refused:** eager class constructors (205), dehydrated data (207) and module initialisers (213). ILC emits none for the kernel; if a later version does, boot stops instead of skipping work the image needs.
 
 ### Interface dispatch
 
 .NET 11 changed how interface calls reach the runtime.
 
 - **ILC 7** (MOOS pins `7.0.0-alpha.1.22074.1`): each call site calls indirectly through its dispatch cell. ILC fills each cell with a pointer to `RhpInitialDynamicInterfaceDispatch`, and the runtime rewrites the cell after the first call (`research/sources/dotnet-runtime-v7.0.0/InterfaceDispatchCellNode.cs`).
-- **ILC 11**: each call site loads the address of its cell into register 11 (`r11` on x64, `x11` on arm64, observed in the probe objects) and calls `RhpInterfaceDispatch` directly. The cells are zero-filled `.bss`. The stub must find the target method from the cell and the object's `MethodTable`, and may cache the result in the cell (`CorInfoImpl.RyuJit.cs`, archived under `research/sources/dotnet-runtime-v11.0.0/`).
+- **ILC 11**: each call site passes `this` in the first argument register and the address of its 16-byte cell `{ MethodTable, target }` in `r11`, `x11` or `t5`, and calls `RhpInterfaceDispatch` directly. The cells are zero-filled `.bss` in section 210.
+
+**How the kernel resolves a call** (`Hal/<Arch>/RuntimeStubs.S`, `Core/Rt/InterfaceDispatch.cs`, `InterfaceResolution.cs`, `NativeFormat.cs`; the runtime's `DispatchResolve.S`, `CachedInterfaceDispatch.cs`, `Dispatch.cs` and `DispatchResolve.cs` in `dotnet/runtime` v11.0.1):
+
+1. **Hit.** The stub loads the object's `MethodTable` (a null `this` faults here) and the cell's cached type with acquire ordering. If they match, it jumps to the cached target.
+2. **Miss.** The stub saves the integer and FP argument registers (x64 `rdi`–`r9` and `xmm0`–`xmm7`; arm64 `x0`–`x8` and `q0`–`q7` under a frame record; riscv64 `a0`–`a7` and `fa0`–`fa7` under a frame record in RyuJIT's layout) and calls `DkResolveInterfaceDispatch(this, cell)`.
+3. **Cell to interface.** The cell's index in section 210 indexes a NativeFormat array in section 209, whose entry holds the interface type, as an index into the native references table (section 331, 32-bit relative pointers), and the interface slot. ILC stores an entry only for the first cell of each target method and every 100th after it, and the lookup walks back to the nearest.
+4. **Interface to code.** The object's dispatch map, then each base type's: first the standard entries, then the default-interface ones. A matched implementation slot below the vtable size is read from the object's own vtable, so an override in a subclass wins; a higher one from the sealed vtable of the type that matched.
+5. **Cache.** `dk_dispatch_cell_publish` fills an empty cell once, writing the target and then the type with release ordering, so a reader on another CPU (M5) that sees the type also sees its target. A cell that already caches another type is resolved each time; a global cache can be added if measurements show the need.
+6. **Failures panic:** a generic virtual method cell, an interface method that only generic variance could match, a diamond or reabstracted method, or no implementation at all.
 
 MOOS exports no interface-dispatch symbol at all, so its kernel cannot use interface calls that ILC does not devirtualise; it is no model for this helper. MOOS does show the pattern for the simpler helpers: each one is a C# `[RuntimeExport]` method (`research/sources/moos-6dc9964/`). zerosharp is not archived or used as a source, because its repository has no licence.
+
+### Casts
+
+`Core/Rt/Casting.cs` follows the runtime's `AreTypesAssignableInternalUncached` (`TypeCast.cs`), without the cast cache and without generic variance:
+
+- a class is assignable to itself, its base classes and `object`;
+- to an interface its interface map lists (a value type only when boxed);
+- an interface only to `object`;
+- an array to an array of the same shape whose element type it is assignable to, where primitive element types of the same size and signedness family match (`int[]` is `uint[]`, `bool[]` is not `byte[]`);
+- and to `System.Array` or `object`.
+
+Where only generic variance could decide, the helpers panic with `cast needs generic variance` rather than answer wrongly; the analyzer rejects variant type parameters in kernel code (plan §21).
+
+### Stack cookie
+
+`__security_cookie` (`Hal/Common/StackCookie.S`) sits alone in the page at the start of the writable segment, `.dk_read_only_after_boot` in `common.ld`. `Core/Boot/StackCookie.cs` sets it right after CPU detection, before any function with a guarded buffer runs (one already on the stack would fail its check on return) and before the switch to the kernel's page tables, which map that page read-only.
+
+The value is SipHash-2-4 (`Core/Boot/SipHash24.cs`, checked against the reference vectors) over, in order:
+
+1. two reads of the CPU's hardware random number generator, when it has one (`IHalCpu.TryReadHardwareRandom`): RDSEED, else RDRAND, each retried a bounded number of times on x64; `RNDR` on arm64; four 16-bit `ES16` reads of the Zkr `seed` CSR on riscv64;
+2. the device tree's `/chosen/rng-seed`, up to 512 bytes, which is then wiped from the tree;
+3. 64 reads of a free-running counter (`IHalCpu.ReadCycleCounter`: the TSC, `CNTVCT_EL0`, the `time` CSR).
+
+Boot reports the sources, never the value: `stack cookie: RDSEED, counter jitter` on x64 under QEMU, `stack cookie: device tree seed, counter jitter` on riscv64, and on arm64 (cortex-a72 has no `RNDR`, and the device tree is hidden under ACPI) `stack cookie: counter jitter` followed by `warning: stack cookie from counter jitter only: no hardware random source or device tree seed` (plan §21). With `-cpu rv64,zkr=true` riscv64 reports `Zkr seed, device tree seed, counter jitter`: OpenSBI lets S-mode read `seed`.
+
+### Test scenarios
+
+`Core/Boot/RuntimeScenarios.cs`, run on every architecture by `RuntimeTests`:
+
+- **`runtime`** checks each feature: classes holding references, virtual calls, interface calls through cells that see five types and through one that sees one, default interface methods, casts, covariant arrays, boxing (enums and `Nullable` included), generics over structs, `Span<T>` and `stackalloc` (with `CopyTo` over overlapping spans, `Fill` and `Clear`), `new string`, delegates (static, instance and a capturing lambda), a static constructor run on first access, and copies of structs holding references. It prints `runtime: <n> checks passed` and ends boot with success.
+- **`bad-cast`**, **`array-store`** and **`throw`** must panic, naming the types.
+- **`stack-overrun`** writes 128 bytes past a `stackalloc` buffer; the cookie check must panic `fail-fast` before the smashed return address is used.
+- **`write-cookie`** writes to the cookie after boot, which must fault with `permission denied`.
+
+Host tests: `MethodTableTests`, `CastingTests`, `InterfaceResolutionTests` (types laid out by `TypeArena` in unmanaged memory), `NativeFormatTests` (blobs from `NativeFormatWriter`, which follows the reader's rules rather than ILC's writer byte for byte; the `runtime` scenario covers ILC's own output), `ReadyToRunHeaderTests`, `GcStaticRegionTests`, `SipHash24Tests`, and the data-symbol and `/chosen` lookups in `ElfSymbolTableTests` and `DeviceTreeTests`.
 
 ### Refreshing the lists after an ILC version bump
 
 1. Change `IlcVersion` in `build/ilcompiler/IlCompiler.Restore.csproj`, and the SDK pin in `global.json` if it changes too.
 2. Run `build/build.sh --arch all`. For each `Expected type|method|field '…' not found` error, add a fail-fast stub to `DotKernel.Corlib` under the namespace and type named. Check the new member's signature against the `dotnet/runtime` source at the new tag, and archive that source under `research/`.
 3. Run `build/test.sh`. If `RequiredSymbolsTests` fails, its message names each symbol ILC now demands and each it no longer demands. Edit `build/ilc-native-symbols/<arch>.txt` to match. Keep the file sorted in byte order, one symbol per line.
-4. Update the tables in this section, and the M3 helpers task, for each symbol added or removed.
+4. Update the tables in this section for each symbol added or removed, and give each new one a kernel definition.
+5. If the ReadyToRun header's major version changed, boot stops at `RuntimeStartup`: compare `ModuleHeaders.cs` and the section ids the kernel reads at the new tag before raising `ReadyToRunHeader.MajorVersion`.
 
 ## riscv64 JIT
 
@@ -468,3 +526,4 @@ None.
 | 2026-12-16 | Kernel heap | The allocation helpers, per-type and size-class slabs, guarded large objects, Kernel.Free, and the heap scenarios. |
 | 2026-12-16 | Allocation sites | The DK0001 analyzer in tools/Analyzers, its Roslyn pin, its tests, and test.sh running them. |
 | 2026-12-16 | Page ownership | Frame owners, the free-frames-are-zero invariant, W^X refused in Map, and the ownership scenarios. |
+| 2026-12-16 | Runtime helpers | The helpers implemented (M3 #17): write barriers, casts, boxing, interface dispatch, GC static bases at start-up, the class-constructor runner, strings, delegates, `throw` as a panic, the stack cookie and its entropy, and the runtime scenarios. |
