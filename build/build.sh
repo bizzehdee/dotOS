@@ -1,11 +1,15 @@
 #!/usr/bin/env bash
-# Builds DotKernel for one or every architecture. Output goes to out/ at the repository root.
+# Builds DotKernel for one or every architecture: each kernel.elf, then the disk images, which hold a
+# kernel for each architecture built by this run. Output goes to out/ at the repository root.
 set -euo pipefail
 
 dk_repo_root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 . "$dk_repo_root/build/lib/messages.sh"
 . "$dk_repo_root/build/lib/arch.sh"
 . "$dk_repo_root/build/lib/ilc.sh"
+. "$dk_repo_root/build/lib/link.sh"
+. "$dk_repo_root/build/lib/limine.sh"
+. "$dk_repo_root/build/lib/image.sh"
 
 usage() {
     printf 'usage: %s --arch x64|arm64|all\n' "$(basename "$0")"
@@ -26,6 +30,15 @@ out_dir="$dk_repo_root/out"
 corlib_dll="$dk_repo_root/src/Corlib/bin/$configuration/net11.0/DotKernel.Corlib.dll"
 probe_dll="$dk_repo_root/tests/RuntimeHelperProbe/bin/$configuration/net11.0/RuntimeHelperProbe.dll"
 
+arches=$(dk_arch_list "$arch_option")
+
+# Every tool beyond the SDK, checked before the long steps start.
+dk_require_tool clang "LLVM"
+dk_require_tool ld.lld "LLVM's lld"
+dk_require_tool sgdisk "gdisk"
+dk_require_tool mformat "mtools"
+dk_require_tool mcopy "mtools"
+
 ilc=$(dk_ilc_path)
 dk_info "ILCompiler: $ilc"
 
@@ -34,7 +47,7 @@ dotnet build "$dk_repo_root/tests/RuntimeHelperProbe/RuntimeHelperProbe.csproj" 
     -c "$configuration" \
     || dk_die "C# build failed for the runtime helper probe"
 
-for arch in $(dk_arch_list "$arch_option"); do
+for arch in $arches; do
     dk_info "[$arch] compiling C# to IL"
     dotnet build "$dk_repo_root/src/Kernel/DotKernel.Kernel.csproj" --nologo --verbosity quiet \
         -c "$configuration" -p:KernelArch="$arch" \
@@ -48,6 +61,29 @@ for arch in $(dk_arch_list "$arch_option"); do
     # It is compiled with the kernel's flags and never linked.
     dk_info "[$arch] compiling the runtime helper probe"
     dk_ilc_compile "$ilc" "$arch" "$probe_dll" "$corlib_dll" "$out_dir/$arch/probe/probe.o"
+
+    dk_info "[$arch] assembling"
+    # One object path per line; read into an array so paths with spaces survive.
+    asm_list=$(dk_assemble "$arch" "$out_dir/$arch/obj/asm")
+    mapfile -t asm_objects <<< "$asm_list"
+
+    dk_info "[$arch] linking kernel.elf"
+    dk_link_kernel "$arch" "$out_dir/$arch/kernel.elf" "$out_dir/$arch/obj/kernel.o" "${asm_objects[@]}"
 done
+
+dk_info "fetching Limine"
+limine_dir=$(dk_limine_fetch)
+
+dk_info "building the ESP and disk images"
+# shellcheck disable=SC2086 # $arches holds fixed architecture names, split on purpose.
+dk_build_esp "$out_dir/esp" "$limine_dir" $arches
+dk_build_disk "$out_dir/esp" "" "$out_dir/disk.img"
+dk_build_disk "$out_dir/esp" "dk.test-exit" "$out_dir/disk-test.img"
+
+# run.sh runs this tool with --no-build. Compiling it here, once, keeps concurrent runs (the boot
+# tests start several) from compiling it together and colliding in the SDK's shared build cache.
+dk_info "building build/tools/FindFirmware.cs"
+dotnet build "$dk_repo_root/build/tools/FindFirmware.cs" -nologo -v q >&2 \
+    || dk_die "building build/tools/FindFirmware.cs failed"
 
 dk_info "done"

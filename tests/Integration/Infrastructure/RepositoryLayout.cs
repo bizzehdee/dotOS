@@ -11,6 +11,15 @@ public static class RepositoryLayout
 
     public static string KernelObject(string arch) => RequireBuilt(Path.Combine(OutDirectory, arch, "obj", "kernel.o"));
 
+    public static string KernelImage(string arch) => RequireBuilt(Path.Combine(OutDirectory, arch, "kernel.elf"));
+
+    /// <summary>The disk image whose kernel command line makes the kernel end QEMU after booting.</summary>
+    public static string TestDiskImage => RequireBuilt(Path.Combine(OutDirectory, "disk-test.img"));
+
+    public static string RunScript => Path.Combine(RepositoryRoot, "build", "run.sh");
+
+    public static string KernelSource(string relativePath) => Path.Combine(RepositoryRoot, "src", "Kernel", relativePath);
+
     public static string ProbeObject(string arch) => RequireBuilt(Path.Combine(OutDirectory, arch, "probe", "probe.o"));
 
     /// <summary>The checked-in list of native symbols ILC demands for <paramref name="arch"/>.</summary>

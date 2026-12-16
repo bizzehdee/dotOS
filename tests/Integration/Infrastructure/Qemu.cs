@@ -1,0 +1,21 @@
+namespace DotKernel.Tests.Integration.Infrastructure;
+
+/// <summary>Boots the built test image through build/run.sh, which finds the firmware and sets QEMU up.</summary>
+public static class Qemu
+{
+    /// <summary>The status QEMU exits with when the kernel ends it after a successful test boot (both architectures).</summary>
+    public const int SuccessExitCode = 33;
+
+    public static readonly TimeSpan BootTimeout = TimeSpan.FromSeconds(120);
+
+    /// <summary>Boots out/disk-test.img for <paramref name="arch"/>; with a port, QEMU waits for GDB on 127.0.0.1:port.</summary>
+    public static ExternalProcess StartTestImage(string arch, int? gdbPort = null)
+    {
+        _ = RepositoryLayout.TestDiskImage;
+        List<string> arguments = [RepositoryLayout.RunScript, "--arch", arch, "--test"];
+        if (gdbPort is { } port)
+            arguments.AddRange(["--gdb-port", port.ToString()]);
+        // Through bash, so the script runs on any host that has one (plan section 4).
+        return ExternalProcess.Start("bash", arguments, RepositoryLayout.RepositoryRoot);
+    }
+}

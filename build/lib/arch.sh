@@ -26,3 +26,36 @@ dk_ilc_instruction_set() {
         arm64) printf 'armv8-a' ;;
     esac
 }
+
+# The LLVM target triple clang assembles for.
+dk_clang_target() {
+    case "$1" in
+        x64) printf 'x86_64-unknown-elf' ;;
+        arm64) printf 'aarch64-unknown-elf' ;;
+    esac
+}
+
+# The HAL directory under src/Kernel/Hal.
+dk_hal_dir() {
+    case "$1" in
+        x64) printf 'X64' ;;
+        arm64) printf 'Arm64' ;;
+    esac
+}
+
+# Limine's name for the architecture: the value of ${ARCH} in limine.conf, used for the
+# kernel's directory on the ESP.
+dk_limine_arch() {
+    case "$1" in
+        x64) printf 'x86-64' ;;
+        arm64) printf 'aarch64' ;;
+    esac
+}
+
+# The UEFI loader's file name in /EFI/BOOT, as the firmware expects for the architecture.
+dk_efi_loader() {
+    case "$1" in
+        x64) printf 'BOOTX64.EFI' ;;
+        arm64) printf 'BOOTAA64.EFI' ;;
+    esac
+}

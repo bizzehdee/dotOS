@@ -1,0 +1,26 @@
+# What Limine base revision 6 leaves the arm64 kernel to do
+
+Established: 2026-12-16
+
+On aarch64, Limine (base revision 6, no paging-mode request) enters the kernel with the MMU on,
+a 4 KiB granule and 4-level paging (`TCR_EL1.T0SZ = 16`), at EL1 or at EL2 with VHE. Two things
+a "hello" kernel needs are not set up:
+
+- **FP/SIMD is off** (`CPACR_EL1 = 0`). ILC copies structs through SIMD registers (the probe's
+  large-struct copy compiles to `ldp`/`stp` on `q16`/`q17`), and floating point needs them too, so
+  such code traps unless the entry stub sets `CPACR_EL1.FPEN` first. The minimal kernel itself has
+  no SIMD instruction yet (2026-12-16).
+- **No MMIO is mapped.** From base revision 3 the higher-half direct map covers only memory-map
+  entries, not device memory, so the PL011 at physical `0x0900_0000` is unreachable. TTBR0 is the
+  kernel's from revision 1. The entry stub maps the UART's page through TTBR0 at its physical
+  address, with Device-nGnRnE (`MAIR_EL1` Attr2, which Limine leaves unused).
+
+At EL2 with VHE the `*_EL1` register names reach the EL2 registers, but `AT` and `TLBI` need their
+EL2 forms (`at s1e2r`, `tlbi alle2`).
+
+**Evidence:** `research/sources/limine-protocol-877c2d4/PROTOCOL.md` ("aarch64" entry machine
+state; base revisions 1 and 3). Confirmed by booting `out/disk-test.img` on QEMU `virt` with
+cortex-a72 on 2026-12-16: "Hello from C#" over the PL011, then exit status 33.
+
+**Apply:** read before changing `src/Kernel/Hal/Arm64/Entry.S`, before raising the base revision,
+and before adding a paging-mode request, which changes T0SZ.

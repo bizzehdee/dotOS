@@ -1,0 +1,13 @@
+using System.Runtime.InteropServices;
+
+namespace DotKernel.Hal.Limine
+{
+    // The requests block in Hal/Common/LimineRequests.S, field for field. Limine writes its answers into
+    // it before jumping to _start, and the entry stub passes its address to kmain.
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct Requests
+    {
+        public BaseRevisionTag BaseRevision;
+        public ExecutableCmdlineRequest ExecutableCmdline;
+    }
+}

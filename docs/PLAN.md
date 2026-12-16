@@ -438,7 +438,7 @@ Security, memory safety and fault isolation (P1–P4) are not a phase: every mil
 ### M0: Toolchain spike (x64 + arm64)
 - [x] A minimal `DotKernel.Corlib` (Object, ValueType, String, Array, primitive types, Span, the attributes ILC requires).
 - [x] ILC emits `linux-x64` and `linux-arm64` ELF objects on the build host.
-- [ ] A linker script per architecture; Limine boots `kernel.elf` on QEMU (q35+OVMF, `virt`+edk2) and C# prints "Hello from C#" on the serial port.
+- [x] A linker script per architecture; Limine boots `kernel.elf` on QEMU (q35+OVMF, `virt`+edk2) and C# prints "Hello from C#" on the serial port. Flags, image layout and QEMU command lines are in [toolchain.md](toolchain.md#assembly-and-linking); checked by `BootTests` and `GdbSourceSteppingTests`.
 - [x] Record the exact list of runtime helpers and C symbols (`memset`, `memcpy`, …) ILC demands in .NET 11 for each architecture. The new shared interface-dispatch helper changes this list compared with older zerosharp/MOOS examples. Recorded in [toolchain.md, Runtime helpers](toolchain.md#runtime-helpers) and checked by `RequiredSymbolsTests` against `build/ilc-native-symbols/`.
 - [ ] Inspect the generated x64 code to confirm RyuJIT does not use the SysV red zone (§20).
 - **Exit:** reproducible `build.sh --arch x64` and `--arch arm64` that print from C# under QEMU, with GDB source-level stepping working. The working flags go in `docs/toolchain.md`.
@@ -1035,8 +1035,8 @@ Almost everything the kernel uses is architectural and identical on both vendors
 - **Host unit tests** (`tests/Host`, xUnit on normal .NET 11) cover the dual-compiled pure logic: allocators, all three page-table builders, ELF/FDT/ACPI parsers, capability table and revocation, IPC codecs, the GC, FAT32, and the scheduler model.
 - **Integration tests** (`tests/Integration`): a harness boots QEMU headless per architecture with a test-mode initrd. Tests report over serial, and the guest exits with a status code: `isa-debug-exit` on x64, semihosting `SYS_EXIT` (`-semihosting`) on arm64, the `virt` machine's test device (sifive_test) on riscv64. CI runs on every change for x64 (AMD and Intel CPU models), arm64 and riscv64.
 - **QEMU command lines** (`run.sh`):
-  - x64: `qemu-system-x86_64 -machine q35 -cpu max -m 1G -drive if=pflash,format=raw,readonly=on,file=OVMF_CODE.fd -drive format=raw,file=out/disk.img -serial stdio -no-reboot -device isa-debug-exit,iobase=0xf4,iosize=0x04`
-  - arm64: `qemu-system-aarch64 -machine virt,gic-version=3 -cpu max -m 1G -drive if=pflash,format=raw,readonly=on,file=edk2-aarch64-code.fd -drive format=raw,file=out/disk.img -device ramfb -serial stdio -semihosting`
+  - x64: `qemu-system-x86_64 -machine q35 -cpu max -m 1G -drive if=pflash,format=raw,readonly=on,file=OVMF_CODE.fd -drive if=pflash,format=raw,file=<per-run copy of OVMF_VARS.fd> -drive format=raw,file=out/disk.img,snapshot=on -serial stdio -display none -no-reboot -device isa-debug-exit,iobase=0xf4,iosize=0x04`
+  - arm64: `qemu-system-aarch64 -machine virt,gic-version=3 -cpu cortex-a72 -m 1G -drive if=pflash,format=raw,readonly=on,file=edk2-aarch64-code.fd -drive if=pflash,format=raw,file=<per-run copy of the vars store> -drive format=raw,file=out/disk.img,snapshot=on -device ramfb -serial stdio -display none -no-reboot -semihosting` (cortex-a72 matches ILC's ARMv8.0-A baseline; Ubuntu's edk2 build faults under `-cpu max`, see [toolchain.md](toolchain.md#running-under-qemu))
   - riscv64: `qemu-system-riscv64 -machine virt -cpu rv64 -m 1G -bios default -drive if=pflash,format=raw,readonly=on,file=RISCV_VIRT_CODE.fd -drive format=raw,file=out/disk.img -device ramfb -serial stdio`
 - **Device coverage in QEMU** (all architectures unless noted): `-device qemu-xhci -device usb-kbd -device usb-mouse -device usb-tablet -device usb-storage,drive=stick`, `-device virtio-blk-pci`, `-device nvme`, `-device ahci` + `ide-hd`; the i8042 is present on q35 only. Input can be scripted through the QEMU monitor (`sendkey`, `mouse_move`, `mouse_button`) or QMP `input-send-event`.
 - **GUI tests:** screenshots via the QEMU monitor `screendump`, compared against reference images with a tolerance.
@@ -1051,7 +1051,7 @@ Almost everything the kernel uses is architectural and identical on both vendors
   - **ownership tests:** attempts to map a page twice, use a buffer after transferring it, or read recycled memory must all fail or return zeroes (P4);
   - **quota tests:** runaway allocation, thread creation and IPC flooding are stopped without affecting other processes;
   - **build checks:** the unsafe inventory matches the reviewed baseline, and every shipped image is signed.
-- **Low-level debugging:** QEMU `-d int -no-reboot`, the QEMU gdbstub (`-s -S`) with `gdb-multiarch` and full DWARF source debugging of the C# code, and the QEMU monitor for `info tlb`, `info registers` and `info mem`.
+- **Low-level debugging:** QEMU `-d int -no-reboot`, the QEMU gdbstub bound to loopback (`-S -gdb tcp:127.0.0.1:<port>`, not `-s`, which listens on every interface) with `gdb-multiarch` and full DWARF source debugging of the C# code, and the QEMU monitor for `info tlb`, `info registers` and `info mem`.
 
 ## 19. Prior art worth reading
 

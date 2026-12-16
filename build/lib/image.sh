@@ -1,0 +1,52 @@
+# Building the EFI System Partition tree and the bootable GPT disk images, without elevated rights.
+
+# The ESP partition: starts at 1 MiB (sector 2048) and is 62 MiB long, inside a 64 MiB disk that
+# leaves room for GPT's backup header at the end.
+dk_disk_size_mib=64
+dk_esp_first_sector=2048
+dk_esp_sectors=126976
+dk_esp_offset_bytes=$((dk_esp_first_sector * 512))
+
+# dk_build_esp <esp dir> <limine loader dir> <arch>...: the files every image's ESP holds.
+dk_build_esp() {
+    local esp="$1" loaders="$2"
+    shift 2
+    rm -rf "$esp"
+    mkdir -p "$esp/EFI/BOOT"
+    local arch
+    for arch in "$@"; do
+        cp "$loaders/$(dk_efi_loader "$arch")" "$esp/EFI/BOOT/"
+        mkdir -p "$esp/boot/$(dk_limine_arch "$arch")"
+        cp "$dk_repo_root/out/$arch/kernel.elf" "$esp/boot/$(dk_limine_arch "$arch")/kernel.elf"
+    done
+    cp "$loaders/LICENSE" "$esp/EFI/BOOT/LIMINE-LICENSE"
+}
+
+# dk_build_disk <esp dir> <kernel command line> <output image>: a GPT disk with one FAT32 ESP holding
+# the ESP tree and a limine.conf with the given command line.
+dk_build_disk() {
+    local esp="$1" cmdline="$2" image="$3"
+    local scratch="$image.part"
+    rm -f "$scratch"
+    dd if=/dev/zero of="$scratch" bs=1048576 count=0 seek="$dk_disk_size_mib" 2>/dev/null \
+        || dk_die "creating $scratch failed"
+    sgdisk --clear \
+        --new=1:"$dk_esp_first_sector":+"$dk_esp_sectors" --typecode=1:ef00 \
+        --change-name=1:"EFI system partition" "$scratch" >/dev/null \
+        || dk_die "partitioning $scratch failed"
+
+    # mtools addresses the partition as <image>@@<byte offset>, and -T bounds the file system to it.
+    local partition="$scratch@@$dk_esp_offset_bytes"
+    export MTOOLS_SKIP_CHECK=1
+    mformat -i "$partition" -F -T "$dk_esp_sectors" -v DOTKERNEL :: \
+        || dk_die "formatting the ESP in $scratch failed"
+    mcopy -i "$partition" -s -Q "$esp"/* :: \
+        || dk_die "copying the ESP tree into $scratch failed"
+
+    local config="$scratch.limine.conf"
+    sed "s|@CMDLINE@|$cmdline|" "$dk_repo_root/build/limine.conf.in" > "$config"
+    mcopy -i "$partition" -Q "$config" ::/EFI/BOOT/limine.conf \
+        || dk_die "copying limine.conf into $scratch failed"
+    rm -f "$config"
+    mv "$scratch" "$image"
+}

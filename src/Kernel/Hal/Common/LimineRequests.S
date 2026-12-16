@@ -1,0 +1,26 @@
+/*
+ * The Limine boot protocol requests (limine-protocol, base revision 6), assembled for every
+ * architecture. Limine only reads requests between the start and end markers, and writes its answers
+ * into them before jumping to _start, so they live in writable sections. The linker scripts keep the
+ * three sections together and in this order. Hal/Common/Limine/Requests.cs mirrors the layout.
+ */
+
+    .section .limine_requests_start, "aw"
+    .balign 8
+    .quad 0xf6b8f4b39de7d1ae, 0xfab91a6940fcb9cf, 0x785c6ed015d3e316, 0x181e920a7852b9d9
+
+    .section .limine_requests, "aw"
+    .balign 8
+    .global dk_limine_requests
+dk_limine_requests:
+    /* Base revision tag, requesting revision 6. */
+    .quad 0xf9562b2d5c95a6c8, 0x6a7b384944536bdc, 6
+    /* Executable Command Line request: id[4], revision, response. */
+    .quad 0xc7b1dd30df4c8b88, 0x0a82e883a194f07b, 0x4b161536e598651e, 0xb390ad4a2f1f303a
+    .quad 0
+    .quad 0
+    .size dk_limine_requests, . - dk_limine_requests
+
+    .section .limine_requests_end, "aw"
+    .balign 8
+    .quad 0xadc0e0531bb10d03, 0x9572709f31764c62

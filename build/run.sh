@@ -1,0 +1,103 @@
+#!/usr/bin/env bash
+# Boots a built disk image under QEMU with UEFI firmware; the serial console is this terminal.
+# QEMU's exit status is passed through: 33 means the kernel ended QEMU after a successful test boot.
+#
+# usage: run.sh --arch x64|arm64 [--test] [--gdb-port N] [-- extra QEMU arguments]
+#   --test        boot out/disk-test.img, whose command line makes the kernel end QEMU
+#   --gdb-port N  start QEMU's gdbstub on 127.0.0.1:N and wait for a debugger before running
+#
+# Firmware comes from QEMU's firmware descriptors (build/tools/FindFirmware.cs). DK_FIRMWARE_CODE and
+# DK_FIRMWARE_VARS override them (both together), with DK_FIRMWARE_FORMAT (default raw).
+set -euo pipefail
+
+dk_repo_root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+. "$dk_repo_root/build/lib/messages.sh"
+. "$dk_repo_root/build/lib/arch.sh"
+
+usage() {
+    printf 'usage: %s --arch x64|arm64 [--test] [--gdb-port N] [-- extra QEMU arguments]\n' "$(basename "$0")"
+}
+
+arch=""
+image_name="disk.img"
+gdb_port=""
+extra=()
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --arch) [ $# -ge 2 ] || dk_die "--arch needs a value"; arch="$2"; shift 2 ;;
+        --test) image_name="disk-test.img"; shift ;;
+        --gdb-port) [ $# -ge 2 ] || dk_die "--gdb-port needs a value"; gdb_port="$2"; shift 2 ;;
+        --) shift; extra=("$@"); break ;;
+        -h|--help) usage; exit 0 ;;
+        *) usage >&2; dk_die "unknown option '$1'" ;;
+    esac
+done
+case "$arch" in
+    x64) qemu=qemu-system-x86_64 ;;
+    arm64) qemu=qemu-system-aarch64 ;;
+    *) usage >&2; dk_die "--arch must be x64 or arm64" ;;
+esac
+case "$gdb_port" in
+    ''|*[!0-9]*) [ -z "$gdb_port" ] || dk_die "--gdb-port must be a number" ;;
+esac
+
+out_dir="$dk_repo_root/out"
+image="$out_dir/$image_name"
+[ -f "$image" ] || dk_die "$image is missing; run build/build.sh --arch $arch first"
+dk_require_tool "$qemu" "QEMU"
+
+if [ -n "${DK_FIRMWARE_CODE:-}" ] || [ -n "${DK_FIRMWARE_VARS:-}" ]; then
+    [ -n "${DK_FIRMWARE_CODE:-}" ] && [ -n "${DK_FIRMWARE_VARS:-}" ] \
+        || dk_die "set DK_FIRMWARE_CODE and DK_FIRMWARE_VARS together"
+    firmware_code="$DK_FIRMWARE_CODE"
+    firmware_vars_template="$DK_FIRMWARE_VARS"
+    firmware_format="${DK_FIRMWARE_FORMAT:-raw}"
+else
+    # build.sh compiles the tool; --no-build keeps concurrent runs from compiling it together.
+    firmware=$(dotnet run --no-build --file "$dk_repo_root/build/tools/FindFirmware.cs" -- "$qemu" "$arch") \
+        || dk_die "finding UEFI firmware failed; run build/build.sh first, or set DK_FIRMWARE_CODE and DK_FIRMWARE_VARS"
+    mapfile -t firmware_lines <<< "$firmware"
+    firmware_code="${firmware_lines[0]}"
+    firmware_vars_template="${firmware_lines[1]}"
+    firmware_format="${firmware_lines[2]}"
+fi
+
+# Each run gets its own copy of the variable store, so runs never share or keep UEFI variables.
+mkdir -p "$out_dir/$arch"
+firmware_vars=$(mktemp "$out_dir/$arch/efivars.XXXXXX")
+trap 'rm -f "$firmware_vars"' EXIT
+cp "$firmware_vars_template" "$firmware_vars"
+
+args=(
+    -m 1G
+    -drive "if=pflash,format=$firmware_format,readonly=on,file=$firmware_code"
+    -drive "if=pflash,format=$firmware_format,file=$firmware_vars"
+    # snapshot=on: writes go to a temporary overlay, so concurrent runs can share the image.
+    -drive "format=raw,file=$image,snapshot=on"
+    -serial stdio
+    -display none
+    -no-reboot
+)
+# x64 needs -cpu max for ILC's x86-64-v2 baseline. arm64 uses cortex-a72, an ARMv8.0-A core matching
+# ILC's armv8-a baseline; Ubuntu's AAVMF 2025.11 faults during its own startup under QEMU 10.2's -cpu max.
+case "$arch" in
+    x64) args+=(-machine q35 -cpu max -device isa-debug-exit,iobase=0xf4,iosize=0x04) ;;
+    arm64) args+=(-machine virt,gic-version=3 -cpu cortex-a72 -device ramfb -semihosting) ;;
+esac
+if [ -n "$gdb_port" ]; then
+    # Loopback only: QEMU's -s shorthand would listen on every interface.
+    args+=(-S -gdb "tcp:127.0.0.1:$gdb_port")
+fi
+
+# QEMU runs as a child whose PID is known, so a signal that stops this script stops QEMU too.
+# <&0 keeps this terminal as QEMU's input; a background job would otherwise get /dev/null.
+"$qemu" "${args[@]}" "${extra[@]}" <&0 &
+qemu_pid=$!
+trap 'kill "$qemu_pid" 2>/dev/null || true' INT TERM HUP
+while :; do
+    status=0
+    wait "$qemu_pid" || status=$?
+    # A trapped signal interrupts wait early; keep waiting until QEMU itself has gone.
+    kill -0 "$qemu_pid" 2>/dev/null || break
+done
+exit "$status"

@@ -40,3 +40,29 @@ Archived external sources the project relies on. Each entry says what the source
 - MOOS implements its native helpers in C# as `[RuntimeExport]` methods in one class: `RhpNewFast`, `RhpNewArray`, `RhpAssignRef`, `RhpByRefAssignRef`, `RhpCheckedAssignRef`, `RhpStelemRef`, `RhpReversePInvoke`/`Return` (and their `2`-suffixed variants), `RhpPInvoke`/`Return`, `RhpFallbackFailFast`, `memset`, `memcpy`, and Windows-only names such as `__imp_GetCurrentThreadId`. DotKernel can follow the same pattern for helpers that need no special calling convention.
 - MOOS exports no interface-dispatch symbol at all, neither `RhpInitialDynamicInterfaceDispatch` nor `RhpInterfaceDispatch`. Its kernel therefore cannot depend on interface calls that ILC does not devirtualise, so it is no guide for that helper.
 - Not archived: `MichalStrehovsky/zerosharp`. The repository carries no licence, so its code cannot be redistributed here.
+
+## Limine boot protocol specification
+
+- **What:** `PROTOCOL.md` from the `limine-protocol` repository, 0BSD licence (`LICENSE` kept beside it).
+- **Version:** commit `877c2d4c50e170575f8b8e7fbf7b8fa89b1dc157` (2026-11-14), the protocol Limine 12.11.3 implements. Retrieved 2026-12-16.
+- **Archived:** `research/sources/limine-protocol-877c2d4/`
+- **Origin:** `https://github.com/limine-bootloader/limine-protocol/blob/877c2d4c50e170575f8b8e7fbf7b8fa89b1dc157/PROTOCOL.md`
+
+**Extract, for the entry stubs and `Hal/Common/Limine` (`docs/toolchain.md`, "Limine"):**
+- Requests sit in the kernel image between a start marker (four quads) and an end marker (two quads). The base revision tag is three quads, `{0xf9562b2d5c95a6c8, 0x6a7b384944536bdc, <revision>}`. Limine sets the third quad to 0 when it supports the requested revision, and writes the revision it loaded with into the second.
+- The executable command line request has id `{0xc7b1dd30df4c8b88, 0x0a82e883a194f07b, 0x4b161536e598651e, 0xb390ad4a2f1f303a}`; its response holds a revision and a pointer to a NUL-terminated string.
+- From base revision 1, TTBR0 (aarch64) and the lower half are the kernel's. From base revision 3, the higher-half direct map covers only memory-map entries, so no MMIO is mapped.
+- aarch64 entry: MMU on, 4 KiB granule, 4-level paging unless a paging-mode request says otherwise, EL1 or EL2 with VHE, interrupts masked, `CPACR_EL1 = 0`. `MAIR_EL1` Attr0 is write-back memory and Attr1 the framebuffer type; the other attributes are unused.
+- Entry stack on every architecture: the top of a stack in bootloader-reclaimable memory, at least 64 KiB unless the Stack Size request asks for more. On x86-64 an invalid return address of 0 is pushed first.
+
+## Limine 12.11.3 configuration reference
+
+- **What:** `CONFIG.md` from the Limine repository, BSD-2-Clause licence (`COPYING` kept beside it).
+- **Version:** tag `v12.11.3`, matching the pinned binary release. Retrieved 2026-12-16.
+- **Archived:** `research/sources/limine-v12.11.3/`
+- **Origin:** `https://github.com/limine-bootloader/limine/blob/v12.11.3/CONFIG.md`
+
+**Extract, for `build/limine.conf.in` and `build/lib/image.sh`:**
+- On UEFI, Limine looks for `limine.conf` in the directory it was loaded from first, so `/EFI/BOOT/limine.conf` sits beside `BOOTX64.EFI` and `BOOTAA64.EFI`.
+- The built-in macro `${ARCH}` expands to `x86-64`, `aarch64` or `riscv64` (also `ia-32` and `loongarch64`). One entry with `path: boot():/boot/${ARCH}/kernel.elf` serves every architecture.
+- `timeout: 0` boots the default entry at once. `protocol: limine`, `path:` and `cmdline:` are per-entry options.

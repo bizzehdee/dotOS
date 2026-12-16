@@ -1,0 +1,8 @@
+# Limine configuration for DotKernel disk images. build/build.sh writes it to /EFI/BOOT/limine.conf,
+# replacing @CMDLINE@. One entry serves every architecture: Limine expands ${ARCH} to x86-64 or aarch64.
+timeout: 0
+
+/DotKernel
+    protocol: limine
+    path: boot():/boot/${ARCH}/kernel.elf
+    cmdline: @CMDLINE@

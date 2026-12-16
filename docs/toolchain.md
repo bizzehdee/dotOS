@@ -14,7 +14,9 @@ How DotKernel images are built: the tools and versions pinned, and the exact fla
 
 | Command | Does |
 |---|---|
-| `build/build.sh --arch x64\|arm64\|all` | Compiles the C# to IL, then the IL to `out/<arch>/obj/kernel.o`. Also compiles the runtime helper probe to `out/<arch>/probe/probe.o` (see [Runtime helpers](#runtime-helpers)). |
+| `build/build.sh --arch x64\|arm64\|all` | Compiles the C# to IL, then the IL to `out/<arch>/obj/kernel.o`, assembles the entry stubs and links `out/<arch>/kernel.elf`. Also compiles the runtime helper probe to `out/<arch>/probe/probe.o` (see [Runtime helpers](#runtime-helpers)). Then fetches Limine, builds `out/disk.img` and `out/disk-test.img` from every kernel built, and compiles `build/tools/FindFirmware.cs` for `run.sh`. |
+| `build/run.sh --arch x64\|arm64 [--test] [--gdb-port N] [-- <QEMU arguments>]` | Boots `out/disk.img` (or `out/disk-test.img` with `--test`) under QEMU with the serial port on the terminal, and exits with QEMU's status. See [Running under QEMU](#running-under-qemu). |
+| `build/debug.sh --arch x64\|arm64 [--test] [--gdb-port N]` | Starts `run.sh` paused with the gdbstub on `127.0.0.1:N` (default 1234), then attaches GDB with the kernel's symbols. See [Source-level debugging](#source-level-debugging). |
 | `build/test.sh` | `build.sh --arch all`, then `dotnet test` on `tests/Integration`. Extra arguments go to `dotnet test`. |
 
 ## C# to IL
@@ -39,6 +41,120 @@ C# 15's `updated-memory-safety-rules` feature is not set: SDK 11.0.100 accepts t
 | `-g` | DWARF debug information, for source-level GDB (plan §16). |
 | `--nativelib` | Library mode: no `main`, no runtime startup code. `[UnmanagedCallersOnly(EntryPoint = …)]` methods become global symbols; the kernel's is `kmain`. |
 | `--stacktracedata:none`, `--reflectiondata:none` | No stack-trace or reflection metadata; the kernel uses neither. |
+
+## Host tools
+
+`build.sh` checks for each tool on `PATH` before it starts and names the package that provides a missing one. No path is hard-coded.
+
+| Tool | Used for | Confirmed with |
+|---|---|---|
+| `clang` | Assembling `src/Kernel/Hal/**/*.S` | 21.1.8 |
+| `ld.lld` | Linking `kernel.elf` | 21.1.8 |
+| `sgdisk` | Partitioning the disk image | 1.0.10 |
+| `mformat`, `mcopy` (mtools) | Formatting the ESP and copying files into it, without mounting anything | 4.0.49 |
+| `curl`, `sha256sum` or `shasum` | Fetching and checking Limine | |
+| `qemu-system-x86_64`, `qemu-system-aarch64` | `run.sh` | 10.2.1 |
+| `gdb-multiarch`, or `gdb` for the host's own architecture | `debug.sh` and `GdbSourceSteppingTests` | 17.1 |
+
+## Assembly and linking
+
+`build/lib/link.sh` assembles `Hal/Common/*.S` and `Hal/<Arch>/*.S` with `clang --target=x86_64-unknown-elf|aarch64-unknown-elf -c -g -nostdinc -Werror`, then links them with `kernel.o`:
+
+```
+ld.lld -nostdlib -static -z max-page-size=4096 -z noexecstack --orphan-handling=error --fatal-warnings -L src/Kernel/Linker -T <arch>.ld
+```
+
+| Flag | Why |
+|---|---|
+| `-nostdlib -static` | No C library and no dynamic linker; every symbol comes from the kernel's own objects. An undefined symbol fails the link. |
+| `-z max-page-size=4096` | Segments aligned to 4 KiB pages instead of lld's 64 KiB default on arm64, so the layout is the same on both architectures. |
+| `--orphan-handling=error` | Any input section the script does not place fails the link, so a new section from a newer ILC cannot land somewhere by accident (`.learnings/lld-orphan-handling-names-linker-tables.md`). |
+| `--fatal-warnings` | Warnings fail the build, as they do for C#. |
+
+`src/Kernel/Linker/common.ld` is shared; `x64.ld` and `arm64.ld` add only the output format and `ENTRY(_start)`. The kernel is linked at `0xffffffff80000000`, the top 2 GiB (plan D10). Text, read-only data and writable data are three `PT_LOAD` segments, R+X, R and R+W, each on a fresh page, so no page is both writable and executable (plan P1). ILC's sections map as follows:
+
+| ILC section | Placed in |
+|---|---|
+| `__managedcode`, `.text` | `.text` (R+X) |
+| `.rodata`, `.dotnet_eh_table`, `.eh_frame` | read-only segment |
+| `.limine_requests_start`, `.limine_requests`, `.limine_requests_end` | start of `.data`, in that order, kept even though nothing refers to them |
+| `.data`, `__modules` | `.data` (R+W) |
+| `.bss` | `.bss` (R+W) |
+| `.debug_*`, `.comment` | not loaded; kept for GDB |
+| `.tdata`, `.tbss`, `.note.GNU-stack` | discarded. ILC always emits a small `.tdata` for its thread-static storage. The kernel bans `[ThreadStatic]` (plan M3), so code that refers to it fails the link instead of using a TLS segment the kernel never sets up. |
+
+### Entry stubs
+
+Each architecture has a small assembly entry point, `_start`, that does only what must happen before C# runs, then calls `kmain(Requests*)`:
+
+- **x64** (`Hal/X64/Entry.S`): enables SSE (`CR0.EM` clear, `CR0.MP`, `CR4.OSFXSR` and `CR4.OSXMMEXCPT` set), aligns the stack to 16 bytes and clears `rbp` so backtraces end there.
+- **arm64** (`Hal/Arm64/Entry.S`): enables FP/SIMD in `CPACR_EL1`, checks that Limine used 4-level paging, and maps the PL011 UART's page through TTBR0 as Device-nGnRnE, since Limine maps no MMIO (`.learnings/limine-arm64-entry-state.md`). It works at EL1, and at EL2 with VHE.
+
+The serial console is COM1 (`0x3F8`, 115200 8N1) on x64 and the PL011 at `0x0900_0000` (QEMU `virt`) on arm64. Both are polled. They are early, fixed-address consoles for M0; the HAL will find the real devices from ACPI or the device tree later.
+
+## Limine
+
+| | |
+|---|---|
+| Version | 12.11.3, pinned in `build/limine.env` |
+| Asset | `limine-binary.tar.xz` from the GitHub release |
+| SHA-256 | `db529e27919dfac716e59992fedc7930271debc86eb584461ebea59c6ad07b7b` |
+| Protocol | base revision 6 |
+
+`build/lib/limine.sh` downloads the archive over HTTPS only (`--proto '=https' --tlsv1.2`) into `.cache/limine/<version>/`, and checks its SHA-256 against the pin on every build, not only after a download, so a cache that changed on disk is also caught. A mismatch stops the build. It then extracts `BOOTX64.EFI`, `BOOTAA64.EFI` and `LICENSE` again into a fresh directory, so an edited extracted file cannot survive either.
+
+When the pin was set (2026-12-16) the hash was checked two more ways: it matches the SHA-256 digest GitHub records for the release asset, and the release's detached GPG signature verifies against the Limine maintainer's key (fingerprint `05D2 9860 D0A0 668A AEFB 9D69 1F3C 021B ECA2 3821`, published at `github.com/mintsuki.gpg`). **To change the version:** download the new archive and its `.sig` into an empty directory, check the signature with that key in a throwaway `GNUPGHOME`, compare the hash with GitHub's asset digest, then update `build/limine.env` and this table.
+
+The kernel's requests are in `Hal/Common/LimineRequests.S` and read through the structs in `Hal/Common/Limine/`. M0 uses only the base revision tag and the executable command line request. If Limine does not support revision 6, the kernel prints a message and halts. The protocol and configuration references are archived under `research/sources/` (see `research/index.md`).
+
+## Disk image
+
+`build/lib/image.sh` builds a 64 MiB raw disk with a GPT and one EFI system partition (sectors 2048 to 129023, FAT32, label `DOTKERNEL`), without mounting anything or needing root:
+
+```
+/EFI/BOOT/BOOTX64.EFI       Limine, x64
+/EFI/BOOT/BOOTAA64.EFI      Limine, arm64
+/EFI/BOOT/LIMINE-LICENSE
+/EFI/BOOT/limine.conf       from build/limine.conf.in
+/boot/x86-64/kernel.elf
+/boot/aarch64/kernel.elf
+```
+
+One image boots on both architectures: each firmware loads its own `BOOT*.EFI`, and the single `limine.conf` entry picks the kernel through Limine's `${ARCH}` macro. `out/disk.img` has an empty kernel command line. `out/disk-test.img` passes `dk.test-exit`, which makes the kernel end QEMU with the success status after the greeting, for the integration tests.
+
+## Running under QEMU
+
+`build/run.sh` builds this command line (shown for `--test`):
+
+| | x64 | arm64 |
+|---|---|---|
+| Machine | `-machine q35 -cpu max` | `-machine virt,gic-version=3 -cpu cortex-a72` |
+| Common | `-m 1G -serial stdio -display none -no-reboot` | the same |
+| Firmware | `-drive if=pflash,format=raw,readonly=on,file=<code>` and `-drive if=pflash,format=raw,file=<per-run copy of vars>` | the same |
+| Disk | `-drive format=raw,file=out/disk-test.img,snapshot=on` | the same |
+| Test exit | `-device isa-debug-exit,iobase=0xf4,iosize=0x04` | `-semihosting` |
+| Display | none | `-device ramfb` |
+
+- **CPU.** x64 needs `-cpu max` (or a model with x86-64-v2) for ILC's baseline (plan §4). arm64 uses `cortex-a72`, an ARMv8.0-A core matching ILC's `armv8-a` baseline. Ubuntu's AAVMF 2025.11 faults during its own startup under QEMU 10.2's `-cpu max` (`.learnings/aavmf-faults-under-cpu-max.md`).
+- **Firmware.** `run.sh` takes the firmware from `DK_FIRMWARE_CODE` and `DK_FIRMWARE_VARS` (and optionally `DK_FIRMWARE_FORMAT`) when both are set. Otherwise `build/tools/FindFirmware.cs` (compiled by `build.sh`, run with `--no-build` so that concurrent runs never compile it together: `.learnings/file-based-app-concurrent-first-build.md`) reads QEMU's firmware descriptors (the `-L help` data directories, `/etc/qemu/firmware` and `$XDG_CONFIG_HOME/qemu/firmware`) and picks a UEFI build without Secure Boot, enrolled keys or SMM for the architecture and machine type. Each run gets its own copy of the variable store under `out/<arch>/`, deleted when `run.sh` exits; a run killed with `SIGKILL` leaves its copy behind, which is safe to delete.
+- **Disk.** `snapshot=on` sends writes to a temporary overlay, so the image is never changed and concurrent runs can share it.
+- **Exit status.** The test image ends QEMU with status 33 on both architectures: x64 writes `0x10` to port `0xF4` (`isa-debug-exit` gives `(0x10 << 1) | 1`), and arm64 makes the semihosting `SYS_EXIT` call with `{ADP_Stopped_ApplicationExit, 33}`. `run.sh` passes QEMU's status through. Without `dk.test-exit` the kernel halts and QEMU keeps running.
+- **Signals.** QEMU runs as a child of `run.sh`; `INT`, `TERM` and `HUP` are forwarded to it.
+
+## Source-level debugging
+
+`build/debug.sh --arch <arch>` starts QEMU paused (`-S`) with the gdbstub on `127.0.0.1` only. QEMU's `-s` shorthand would listen on every network interface and give anyone who can reach the port full control of the guest. It logs interrupts to `out/<arch>/qemu.log` (`-d int`), and attaches `gdb-multiarch` (or `gdb` when the host matches the target) to `out/<arch>/kernel.elf`. ILC's `-g` DWARF gives C# file and line information:
+
+```
+(gdb) break KernelMain.cs:24
+(gdb) continue
+Breakpoint 1, Run (requests=0xffffffff80002020 <dk_limine_requests>) at …/src/Kernel/Core/KernelMain.cs:24
+24	            EarlyConsole.WriteLine("Hello from C#");
+(gdb) next
+26	            if (CommandLine.HasToken(requests->ExecutableCmdline.Response, TestExitToken))
+```
+
+`GdbSourceSteppingTests` checks this on both architectures: a breakpoint on the greeting line is hit, and `next` stops on a later line of the same file.
 
 ## Runtime helpers
 
@@ -127,3 +243,4 @@ None.
 |---|---|---|
 | 2026-12-16 | Created | Pinned versions, the C#-to-IL settings, the ILC flags and why `PublishAot` is not used. |
 | 2026-12-16 | Runtime helpers | The native symbols and managed helpers ILC 11 demands per architecture, the interface-dispatch change since ILC 7, and how to refresh the checked-in lists. |
+| 2026-12-16 | Boot | Host tools, assembly and link flags, the linker script layout, entry stubs, the Limine pin and how it was verified, the disk image, the QEMU command lines (arm64 on cortex-a72) and source-level debugging. |
