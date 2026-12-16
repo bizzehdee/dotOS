@@ -15,11 +15,23 @@ namespace DotKernel.Core.Mm
         private const ulong PageSize2M = 2UL * 1024 * 1024;
         private const ulong PageSize1G = 1024UL * 1024 * 1024;
 
+        // Where MapDevice puts device registers: 256 MiB below the top of the address space, above the
+        // kernel image, and canonical in every page-table format.
+        private const ulong DeviceWindowBase = 0xFFFF_FFFF_E000_0000;
+        private const ulong DeviceWindowSize = 256UL * 1024 * 1024;
+
         private static ulong s_imagePages;
         private static ulong s_pages1G;
         private static ulong s_pages2M;
         private static ulong s_pages4K;
         private static ulong s_directMapBytes;
+        private static ulong s_framebufferBytes;
+        private static ulong s_framebufferPagesSkipped;
+        private static ulong s_deviceNext = DeviceWindowBase;
+
+        // The first framebuffer's physical address, or 0 if the memory map has none. Kept because the
+        // memory map itself is in reclaimed memory once the switch is done.
+        public static PhysAddr FirstFramebuffer { get; private set; }
 
         // The root of the kernel's tables, active once SwitchFromBootLoader returns.
         public static PhysAddr Root { get; private set; }
@@ -38,6 +50,7 @@ namespace DotKernel.Core.Mm
             MapImage(root, bootRoot, layout->ReadOnlyStart, layout->ReadOnlyEnd, PageFlags.Read);
             MapImage(root, bootRoot, layout->WritableStart, layout->WritableEnd, PageFlags.Read | PageFlags.Write);
             MapDirectMap(root, requests->MemoryMap.Response);
+            MapFramebuffers(root, requests->MemoryMap.Response);
 
             HalMmu.Activate(root);
             Root = root;
@@ -58,7 +71,39 @@ namespace DotKernel.Core.Mm
             KernelLog.WriteDecimal(s_pages2M);
             KernelLog.Write(" 2 MiB + ");
             KernelLog.WriteDecimal(s_pages4K);
-            KernelLog.WriteLine(" 4 KiB pages");
+            KernelLog.Write(" 4 KiB pages, framebuffer ");
+            KernelLog.WriteSize(s_framebufferBytes);
+            KernelLog.WriteLine(" write-combining");
+            if (s_framebufferPagesSkipped != 0)
+            {
+                KernelLog.Write("page tables: ");
+                KernelLog.WriteDecimal(s_framebufferPagesSkipped);
+                KernelLog.WriteLine(" framebuffer pages were already mapped as other memory and keep that mapping");
+            }
+        }
+
+        // Maps device registers at physical [physical, physical + bytes) into the device window, uncached
+        // and never executable (PageFlags.CacheDevice), and returns where the first byte is. Panics when
+        // the window is full: device mappings are few and made at start-up.
+        public static VirtAddr MapDevice(PhysAddr physical, ulong bytes)
+        {
+            var first = physical.Value & ~(PageSize4K - 1);
+            var end = (physical.Value + bytes + PageSize4K - 1) & ~(PageSize4K - 1);
+            var pages = (end - first) / PageSize4K;
+            if (bytes == 0 || pages > (DeviceWindowBase + DeviceWindowSize - s_deviceNext) / PageSize4K)
+                Panic.Now("device window full");
+
+            var start = s_deviceNext;
+            for (ulong i = 0; i < pages; i++)
+            {
+                var result = HalMmu.Map(Root, new VirtAddr(start + i * PageSize4K), new PhysAddr(first + i * PageSize4K),
+                    PageFlags.Read | PageFlags.Write | PageFlags.CacheDevice, PageSize.Size4K);
+                if (result != MapResult.Mapped)
+                    Panic.Now("could not map device memory");
+            }
+
+            s_deviceNext += pages * PageSize4K;
+            return new VirtAddr(start + (physical.Value - first));
         }
 
         // Maps [start, end) of the image, each page to the frame Limine loaded it into.
@@ -75,8 +120,8 @@ namespace DotKernel.Core.Mm
             }
         }
 
-        // The regions Limine's direct map covers, minus the framebuffer (mapped with its own cache mode in
-        // M2 #14): rounded out to pages, merged where they touch or overlap (Limine sorts the entries by
+        // The regions Limine's direct map covers, minus the framebuffer (MapFramebuffers maps it with its
+        // own cache mode): rounded out to pages, merged where they touch or overlap (Limine sorts the entries by
         // base; non-usable ones may overlap), and mapped with the largest pages their alignment allows.
         private static void MapDirectMap(PhysAddr root, MemoryMapResponse* map)
         {
@@ -103,6 +148,37 @@ namespace DotKernel.Core.Mm
             }
 
             MapDirectRange(root, rangeStart, rangeEnd);
+        }
+
+        // Framebuffers at their direct-map addresses, where Limine's pointers to them already point, so
+        // the boot loader's framebuffer address stays usable. Write-combining: writes are gathered, not
+        // cached. Limine trims every other entry off a framebuffer's pages; a page mapped already anyway
+        // keeps its mapping and is counted.
+        private static void MapFramebuffers(PhysAddr root, MemoryMapResponse* map)
+        {
+            var offset = PhysicalMemory.DirectMapOffset;
+            var flags = PageFlags.Read | PageFlags.Write | PageFlags.CacheWriteCombining;
+            for (ulong i = 0; i < map->EntryCount; i++)
+            {
+                var entry = map->Entries[i];
+                if (entry == null || entry->Length == 0 || entry->Type != MemoryMapEntryType.Framebuffer)
+                    continue;
+
+                var start = entry->Base & ~(PageSize4K - 1);
+                var end = (entry->Base + entry->Length + PageSize4K - 1) & ~(PageSize4K - 1);
+                if (FirstFramebuffer.Value == 0)
+                    FirstFramebuffer = new PhysAddr(start);
+                for (var page = start; page < end; page += PageSize4K)
+                {
+                    var result = HalMmu.Map(root, new VirtAddr(offset + page), new PhysAddr(page), flags, PageSize.Size4K);
+                    if (result == MapResult.Mapped)
+                        s_framebufferBytes += PageSize4K;
+                    else if (result == MapResult.AlreadyMapped)
+                        s_framebufferPagesSkipped++;
+                    else
+                        Stop("could not map a framebuffer");
+                }
+            }
         }
 
         private static void MapDirectRange(PhysAddr root, ulong start, ulong end)

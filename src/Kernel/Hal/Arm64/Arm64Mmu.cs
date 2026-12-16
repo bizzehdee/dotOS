@@ -16,6 +16,10 @@ namespace DotKernel.Hal.Arm64
         private const ulong T1SzFourLevels = 16;
         private const ulong TtbrAddressMask = 0x0000_FFFF_FFFF_F000;
 
+        // MAIR_EL1, attribute n in byte n (Arm ARM D24.2.94): 0 Normal write-back read/write-allocate,
+        // 1 Normal non-cacheable, 2 Device-nGnRnE (the entry stub's PL011 mapping uses it), the rest 0.
+        private const ulong MairLayout = 0x0000_0000_0000_44FF;
+
         private static PageTableMemory s_memory;
 
         private Arm64Mmu()
@@ -27,11 +31,16 @@ namespace DotKernel.Hal.Arm64
         public static PhysAddr CurrentRoot => new(Instructions.ReadTtbr1() & TtbrAddressMask);
 
         // The format assumes what Limine sets by default: a 4 KiB granule and 48-bit kernel addresses.
+        // Programs MAIR, which takes effect for mappings in use only after the TLB flush in Activate;
+        // attribute 1, which changes from Limine's framebuffer type, is in no mapping the kernel keeps.
         public static bool Initialise(PageTableMemory memory)
         {
             s_memory = memory;
             var tcr = Instructions.ReadTcr();
-            return ((tcr >> T1SzShift) & T1SzMask) == T1SzFourLevels && ((tcr >> Tg1Shift) & Tg1Mask) == Tg1FourKiB;
+            if (((tcr >> T1SzShift) & T1SzMask) != T1SzFourLevels || ((tcr >> Tg1Shift) & Tg1Mask) != Tg1FourKiB)
+                return false;
+            Instructions.WriteMair(MairLayout);
+            return Instructions.ReadMair() == MairLayout;
         }
 
         public static bool SupportsPageSize(PageSize size) => true;

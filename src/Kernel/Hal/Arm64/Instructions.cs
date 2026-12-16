@@ -89,5 +89,13 @@ namespace DotKernel.Hal.Arm64
         [MethodImpl(MethodImplOptions.InternalCall)]
         [RuntimeImport("dk_invalidate_page")]
         public static extern void InvalidatePage(ulong address);
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        [RuntimeImport("dk_read_mair")]
+        public static extern ulong ReadMair();
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        [RuntimeImport("dk_write_mair")]
+        public static extern void WriteMair(ulong value);
     }
 }

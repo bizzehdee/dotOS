@@ -131,7 +131,7 @@ namespace DotKernel.Hal.Paging
                         return false;
                     var offsetMask = (1UL << (PageShift + IndexBits * current)) - 1;
                     physical = new PhysAddr(TFormat.Address(entry, current) + (virtualAddress.Value & offsetMask));
-                    flags = TFormat.DecodeFlags(entry);
+                    flags = TFormat.DecodeFlags(entry, current);
                     size = current == 0 ? PageSize.Size4K : current == 1 ? PageSize.Size2M : PageSize.Size1G;
                     return true;
                 }

@@ -64,6 +64,9 @@ namespace DotKernel.Hal.RiscV64
 
         public static int FeatureCount => ReportedFeatureCount;
 
+        // Whether the device tree reported every extension in `extensions`, for other parts of the HAL.
+        public static bool Has(RiscVExtension extensions) => (s_present & extensions) == extensions;
+
         public static CpuFeature GetFeature(int index) => index switch
         {
             0 => new CpuFeature("FP", s_floatingPointEnabled ? FeatureState.Enabled : Presence(RiscVExtension.F | RiscVExtension.D)),

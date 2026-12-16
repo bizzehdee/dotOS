@@ -4,6 +4,7 @@ using DotKernel.Hal.Paging;
 namespace DotKernel.Hal.RiscV64
 {
     // Sv48, or Sv39 on a hart without it: whichever Limine enabled, read from satp at Initialise.
+    // Cache modes need Svpbmt, which the device tree reports (RiscV64Cpu.Detect runs first).
     internal sealed unsafe class RiscV64Mmu : IHalMmu
     {
         private const int ModeShift = 60;
@@ -24,6 +25,7 @@ namespace DotKernel.Hal.RiscV64
         {
             s_memory = memory;
             s_mode = Instructions.SatpRead() >> ModeShift;
+            SvEntry.PageBasedMemoryTypes = RiscV64Cpu.Has(RiscVExtension.Svpbmt);
             return s_mode == SvPageTable.ModeSv48 || s_mode == SvPageTable.ModeSv39;
         }
 

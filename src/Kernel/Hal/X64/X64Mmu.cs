@@ -5,6 +5,15 @@ namespace DotKernel.Hal.X64
 {
     internal sealed unsafe class X64Mmu : IHalMmu
     {
+        private const uint LeafFeatures = 0x1;
+        private const int PatBit = 16;                  // CPUID 1 EDX
+        private const uint MsrPat = 0x277;
+
+        // IA32_PAT, entry n in byte n: WB, WT, UC-, UC, WP, WC, UC-, UC. Entries 0-5 are what Limine
+        // programs, so no mapping in use changes type; the page-table format relies on 0 (WB), 3 (UC)
+        // and 5 (WC). Memory type encodings: Intel SDM Vol. 3A, "Page Attribute Table".
+        private const ulong PatLayout = 0x0007_0105_0007_0406;
+
         private const uint LeafExtendedMax = 0x8000_0000;
         private const uint LeafExtendedFeatures = 0x8000_0001;
         private const int Page1GbBit = 26;              // CPUID 0x80000001 EDX
@@ -21,10 +30,21 @@ namespace DotKernel.Hal.X64
         public static PhysAddr CurrentRoot => new(Instructions.ReadCr3() & Cr3AddressMask);
 
         // Limine enables 4-level paging unless asked for 5-level, which the kernel does not ask for.
+        // Programs the PAT, and checks it took, before any mapping that relies on it exists.
         public static bool Initialise(PageTableMemory memory)
         {
             s_memory = memory;
             CpuidResult r;
+            Instructions.Cpuid(LeafFeatures, 0, &r);
+            var pat = (r.Edx & (1u << PatBit)) != 0;
+            X64PageTableFormat.PageAttributeTable = pat;
+            if (pat)
+            {
+                Instructions.WriteMsr(MsrPat, PatLayout);
+                if (Instructions.ReadMsr(MsrPat) != PatLayout)
+                    return false;
+            }
+
             Instructions.Cpuid(LeafExtendedMax, 0, &r);
             var gigabytePages = false;
             if (r.Eax >= LeafExtendedFeatures)

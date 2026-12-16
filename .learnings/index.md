@@ -29,3 +29,4 @@
 - [limine-frame-zero-can-be-usable.md](limine-frame-zero-can-be-usable.md): Limine can list physical address 0 as usable, so the frame allocator reserves frame 0; read before changing how frames are handed out.
 - [limine-direct-map-is-executable.md](limine-direct-map-is-executable.md): Limine's direct map is read-write-execute; the kernel replaces it with a no-execute one early; read before changing when the kernel switches page tables.
 - [qemu-memory-maps-leave-no-gigabyte-pages.md](qemu-memory-maps-leave-no-gigabyte-pages.md): with 1 GiB of RAM no QEMU machine leaves an aligned GiB for one page; read before treating that as a bug.
+- [x64-pat-bit-moves-with-page-size.md](x64-pat-bit-moves-with-page-size.md): the x64 PAT bit is bit 7 in a 4 KiB leaf but bit 12 in a large one, where bit 7 is PS; read before decoding x64 page-table entries.

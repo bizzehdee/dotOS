@@ -29,6 +29,8 @@ namespace DotKernel.Hal.Paging
 
         static abstract ulong EncodeLeaf(ulong physical, PageFlags flags, int level);
 
-        static abstract PageFlags DecodeFlags(ulong entry);
+        // A leaf's flags. The level matters on x64, where bit 7 is a 4 KiB leaf's PAT bit and a large
+        // leaf's page-size bit.
+        static abstract PageFlags DecodeFlags(ulong entry, int level);
     }
 }

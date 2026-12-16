@@ -170,3 +170,20 @@ dk_invalidate_page:
     isb
     ret
     .size dk_invalidate_page, . - dk_invalidate_page
+
+/* ulong dk_read_mair(void), void dk_write_mair(ulong value): the memory attribute indirection
+   register (MAIR_EL1, or MAIR_EL2 at EL2 with VHE). */
+    .global dk_read_mair
+    .type dk_read_mair, @function
+dk_read_mair:
+    mrs x0, mair_el1
+    ret
+    .size dk_read_mair, . - dk_read_mair
+
+    .global dk_write_mair
+    .type dk_write_mair, @function
+dk_write_mair:
+    msr mair_el1, x0
+    isb
+    ret
+    .size dk_write_mair, . - dk_write_mair

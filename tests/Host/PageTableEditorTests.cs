@@ -24,11 +24,17 @@ public sealed unsafe class PageTableEditorTests : IDisposable
     public PageTableEditorTests()
     {
         X64PageTableFormat.GigabytePages = true;
+        X64PageTableFormat.PageAttributeTable = true;
+        SvEntry.PageBasedMemoryTypes = true;
     }
 
     public static TheoryData<string> Formats => ["x64", "arm64", "sv39", "sv48"];
 
-    public void Dispose() => _pool.Dispose();
+    public void Dispose()
+    {
+        SvEntry.PageBasedMemoryTypes = false;
+        _pool.Dispose();
+    }
 
     [Theory]
     [MemberData(nameof(Formats))]
@@ -110,6 +116,58 @@ public sealed unsafe class PageTableEditorTests : IDisposable
         var flags = (PageFlags)flagBits;
         const ulong ppn = 0x12345UL << 10;
         Assert.Equal(ppn | SvEntry.Valid | SvEntry.Accessed | expected, Sv48PageTableFormat.EncodeLeaf(0x1234_5000, flags, 0));
+    }
+
+    [Theory]
+    [InlineData((uint)PageFlags.CacheWriteBack, 0UL, 0UL)]
+    [InlineData((uint)PageFlags.CacheWriteCombining, X64PageTableFormat.PatSmall | X64PageTableFormat.WriteThrough, X64PageTableFormat.PatLarge | X64PageTableFormat.WriteThrough)]
+    [InlineData((uint)PageFlags.CacheUncached, X64PageTableFormat.CacheDisable | X64PageTableFormat.WriteThrough, X64PageTableFormat.CacheDisable | X64PageTableFormat.WriteThrough)]
+    [InlineData((uint)PageFlags.CacheDevice, X64PageTableFormat.CacheDisable | X64PageTableFormat.WriteThrough, X64PageTableFormat.CacheDisable | X64PageTableFormat.WriteThrough)]
+    public void X64CacheModesUseThePatIndexForTheLevel(uint mode, ulong smallBits, ulong largeBits)
+    {
+        const ulong cacheBits = X64PageTableFormat.PatSmall | X64PageTableFormat.PatLarge | X64PageTableFormat.CacheDisable | X64PageTableFormat.WriteThrough;
+        var flags = PageFlags.Read | (PageFlags)mode;
+        Assert.Equal(smallBits, X64PageTableFormat.EncodeLeaf(0x20_0000, flags, 0) & cacheBits);
+        Assert.Equal(largeBits | X64PageTableFormat.LargePage, X64PageTableFormat.EncodeLeaf(0x20_0000, flags, 1) & (cacheBits | X64PageTableFormat.LargePage));
+    }
+
+    [Fact]
+    public void X64WriteCombiningFallsBackToUncachedWithoutPat()
+    {
+        X64PageTableFormat.PageAttributeTable = false;
+        var entry = X64PageTableFormat.EncodeLeaf(0x20_0000, PageFlags.Read | PageFlags.CacheWriteCombining, 0);
+        Assert.Equal(PageFlags.CacheDevice, X64PageTableFormat.DecodeFlags(entry, 0) & PageFlags.CacheModeMask);
+    }
+
+    [Theory]
+    [InlineData((uint)PageFlags.CacheWriteBack, 0UL)]
+    [InlineData((uint)PageFlags.CacheWriteCombining, 1UL)]
+    [InlineData((uint)PageFlags.CacheUncached, 1UL)]
+    [InlineData((uint)PageFlags.CacheDevice, 2UL)]
+    public void Arm64CacheModesSelectTheMairAttribute(uint mode, ulong attribute)
+    {
+        var entry = Arm64PageTableFormat.EncodeLeaf(0x20_0000, PageFlags.Read | PageFlags.Execute | (PageFlags)mode, 0);
+        Assert.Equal(attribute, (entry & Arm64PageTableFormat.AttrIndexMask) >> 2);
+        if (attribute == 2)
+            Assert.Equal(Arm64PageTableFormat.PrivilegedExecuteNever | Arm64PageTableFormat.UnprivilegedExecuteNever,
+                entry & (Arm64PageTableFormat.PrivilegedExecuteNever | Arm64PageTableFormat.UnprivilegedExecuteNever));
+    }
+
+    [Theory]
+    [InlineData((uint)PageFlags.CacheWriteBack, 0UL)]
+    [InlineData((uint)PageFlags.CacheWriteCombining, SvEntry.PbmtNonCacheable)]
+    [InlineData((uint)PageFlags.CacheUncached, SvEntry.PbmtNonCacheable)]
+    [InlineData((uint)PageFlags.CacheDevice, SvEntry.PbmtIo)]
+    public void RiscVCacheModesUsePbmtOnlyWithSvpbmt(uint mode, ulong pbmt)
+    {
+        var flags = PageFlags.Read | PageFlags.Execute | (PageFlags)mode;
+        var entry = Sv48PageTableFormat.EncodeLeaf(0x20_0000, flags, 0);
+        Assert.Equal(pbmt, entry & SvEntry.PbmtMask);
+        Assert.Equal(pbmt != SvEntry.PbmtIo, (entry & SvEntry.Executable) != 0);
+
+        SvEntry.PageBasedMemoryTypes = false;
+        Assert.Equal(0UL, Sv48PageTableFormat.EncodeLeaf(0x20_0000, flags, 0) & SvEntry.PbmtMask);
+        Assert.Equal(0x20_0000UL, SvEntry.Address(entry));
     }
 
     private static MapResult Map<TFormat>(PhysAddr root, ulong virtualAddress, ulong physical, PageFlags flags, PageSize size)
@@ -290,16 +348,35 @@ public sealed unsafe class PageTableEditorTests : IDisposable
             where TFormat : IPageTableFormat
         {
             var readImplied = format is "x64" or "arm64";
-            for (var bits = 0u; bits < 32; bits++)
+            PageFlags[] modes = [PageFlags.CacheWriteBack, PageFlags.CacheWriteCombining, PageFlags.CacheUncached, PageFlags.CacheDevice];
+            foreach (var mode in modes)
             {
-                var flags = (PageFlags)bits;
-                if ((flags & (PageFlags.Read | PageFlags.Write | PageFlags.Execute)) == 0)
-                    continue;
-                var expected = flags;
-                if (readImplied || (flags & PageFlags.Write) != 0)
-                    expected |= PageFlags.Read;
-                Assert.Equal(expected, TFormat.DecodeFlags(TFormat.EncodeLeaf(0x8_0000, flags, 0)));
+                for (var bits = 0u; bits < 32; bits++)
+                {
+                    var flags = (PageFlags)bits | mode;
+                    if ((flags & (PageFlags.Read | PageFlags.Write | PageFlags.Execute)) == 0)
+                        continue;
+                    var expected = (PageFlags)bits;
+                    if (readImplied || (flags & PageFlags.Write) != 0)
+                        expected |= PageFlags.Read;
+                    var expectedMode = ExpectedMode(format, mode);
+                    if (expectedMode == PageFlags.CacheDevice && format != "x64")
+                        expected &= ~PageFlags.Execute;   // device memory is never executable
+                    expected |= expectedMode;
+
+                    for (var level = 0; level <= 1; level++)
+                        Assert.Equal(expected, TFormat.DecodeFlags(TFormat.EncodeLeaf(0x20_0000, flags, level), level));
+                }
             }
         }
+
+        // What each format can tell apart: x64 decodes UC as Device; arm64 and riscv64 share one
+        // non-cacheable type for write-combining and uncached; riscv64 without Svpbmt has only PMA.
+        private static PageFlags ExpectedMode(string format, PageFlags mode) => (format, mode) switch
+        {
+            ("x64", PageFlags.CacheUncached) => PageFlags.CacheDevice,
+            ("arm64" or "sv39" or "sv48", PageFlags.CacheUncached) => PageFlags.CacheWriteCombining,
+            _ => mode,
+        };
     }
 }

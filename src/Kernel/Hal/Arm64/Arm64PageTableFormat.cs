@@ -6,12 +6,18 @@ namespace DotKernel.Hal.Arm64
     // VMSAv8-64 stage 1 descriptors with a 4 KiB granule and 4 levels, for the kernel's TTBR1 half
     // (Arm ARM D8.3, "Translation table descriptor formats", and D8.4, "Memory access control"). The
     // walker's level 0 is the architecture's level 3. Blocks are allowed at levels 1 and 2 (1 GiB,
-    // 2 MiB). Memory uses MAIR attribute 0, Normal write-back (Limine's; cache modes arrive with M2 #14),
-    // inner shareable. Pure: compiled into the kernel and into tests/Host.
+    // 2 MiB). A leaf's cache mode is its AttrIndx into the MAIR Arm64Mmu programs: 0 Normal write-back,
+    // 1 Normal non-cacheable (write-combining and uncached alike), 2 Device-nGnRnE. Device memory is
+    // never executable. Pure: compiled into the kernel and into tests/Host.
     internal readonly struct Arm64PageTableFormat : IPageTableFormat
     {
         public const ulong Valid = 1UL << 0;
         public const ulong TableOrPage = 1UL << 1;
+        public const ulong AttrIndexShift = 2;          // AttrIndx[2:0], bits 4:2
+        public const ulong AttrIndexMask = 7UL << 2;
+        public const ulong AttrNormalWriteBack = 0;
+        public const ulong AttrNormalNonCacheable = 1;
+        public const ulong AttrDevice = 2;
         public const ulong ApUser = 1UL << 6;           // AP[1]: EL0 access
         public const ulong ApReadOnly = 1UL << 7;       // AP[2]
         public const ulong InnerShareable = 3UL << 8;   // SH[1:0] = 0b11
@@ -54,8 +60,18 @@ namespace DotKernel.Hal.Arm64
             if ((flags & PageFlags.Global) == 0)
                 entry |= NotGlobal;
 
-            // The kernel never executes user memory; user code never executes kernel memory.
-            var execute = (flags & PageFlags.Execute) != 0;
+            var mode = flags & PageFlags.CacheModeMask;
+            var attribute = mode switch
+            {
+                PageFlags.CacheWriteCombining or PageFlags.CacheUncached => AttrNormalNonCacheable,
+                PageFlags.CacheDevice => AttrDevice,
+                _ => AttrNormalWriteBack,
+            };
+            entry |= attribute << (int)AttrIndexShift;
+
+            // The kernel never executes user memory; user code never executes kernel memory; nothing
+            // executes device memory.
+            var execute = (flags & PageFlags.Execute) != 0 && mode != PageFlags.CacheDevice;
             if (user || !execute)
                 entry |= PrivilegedExecuteNever;
             if (!user || !execute)
@@ -63,7 +79,7 @@ namespace DotKernel.Hal.Arm64
             return entry;
         }
 
-        public static PageFlags DecodeFlags(ulong entry)
+        public static PageFlags DecodeFlags(ulong entry, int level)
         {
             var flags = PageFlags.Read;
             if ((entry & ApReadOnly) == 0)
@@ -75,7 +91,14 @@ namespace DotKernel.Hal.Arm64
                 flags |= PageFlags.Execute;
             if ((entry & NotGlobal) == 0)
                 flags |= PageFlags.Global;
-            return flags;
+            var attribute = (entry & AttrIndexMask) >> (int)AttrIndexShift;
+            return flags | attribute switch
+            {
+                AttrNormalWriteBack => PageFlags.CacheWriteBack,
+                AttrNormalNonCacheable => PageFlags.CacheWriteCombining,
+                AttrDevice => PageFlags.CacheDevice,
+                _ => PageFlags.CacheUncached,
+            };
         }
     }
 }

@@ -49,6 +49,11 @@ namespace DotKernel.Core.Boot
                 KernelLog.WriteLine("test scenario: map-stress");
                 MapStress.Run();
             }
+            else if (CommandLine.HasToken("dk.test-scenario=cache-modes"))
+            {
+                KernelLog.WriteLine("test scenario: cache-modes");
+                CacheModes.Run();
+            }
             else if (CommandLine.HasToken("dk.test-scenario=fail-fast"))
             {
                 KernelLog.WriteLine("test scenario: fail-fast");

@@ -6,7 +6,9 @@ namespace DotKernel.Hal.RiscV64
     // RISC-V Sv39 and Sv48 page-table entries (privileged spec, "Supervisor-Level ISA", virtual memory
     // sections). Both formats share every entry; they differ in levels and in the canonical address
     // range. A and D are set by the kernel, so no fault arises where the hardware does not set them
-    // (Svade). Memory keeps the platform's attributes (PBMT 0); cache modes arrive with M2 #14.
+    // (Svade). With Svpbmt a leaf's cache mode is its PBMT field: PMA for write-back, NC for
+    // write-combining and uncached, IO for device memory, which is never executable. Without Svpbmt
+    // the field is reserved and stays 0, and the platform's attributes (PMAs) decide.
     // Pure: compiled into the kernel and into tests/Host.
     internal static class SvEntry
     {
@@ -18,12 +20,20 @@ namespace DotKernel.Hal.RiscV64
         public const ulong GlobalMapping = 1UL << 5;
         public const ulong Accessed = 1UL << 6;
         public const ulong Dirty = 1UL << 7;
+        public const int PbmtShift = 61;
+        public const ulong PbmtMask = 3UL << PbmtShift;
+        public const ulong PbmtNonCacheable = 1UL << PbmtShift;
+        public const ulong PbmtIo = 2UL << PbmtShift;
+
+        // Whether the hart has Svpbmt; RiscV64Mmu sets it at boot from the device tree.
+        public static bool PageBasedMemoryTypes { get; set; }
 
         private const int PpnShift = 10;
         private const ulong PpnMask = (1UL << 44) - 1;
 
         public static bool IsLeaf(ulong entry, int level) => level == 0 || (entry & (Readable | Executable)) != 0;
 
+        // PPN bits 53:10; PBMT and the other high bits are not part of the address.
         public static ulong Address(ulong entry) => ((entry >> PpnShift) & PpnMask) << 12;
 
         public static ulong EncodeTable(ulong table) => ((table >> 12) << PpnShift) | Valid;
@@ -36,8 +46,19 @@ namespace DotKernel.Hal.RiscV64
                 entry |= Readable;                  // W without R is reserved
             if (write)
                 entry |= Writable | Dirty;
-            if ((flags & PageFlags.Execute) != 0)
+            var mode = flags & PageFlags.CacheModeMask;
+            if ((flags & PageFlags.Execute) != 0 && mode != PageFlags.CacheDevice)
                 entry |= Executable;
+            if (PageBasedMemoryTypes)
+            {
+                entry |= mode switch
+                {
+                    PageFlags.CacheWriteCombining or PageFlags.CacheUncached => PbmtNonCacheable,
+                    PageFlags.CacheDevice => PbmtIo,
+                    _ => 0,
+                };
+            }
+
             if ((flags & PageFlags.User) != 0)
                 entry |= UserAccessible;
             if ((flags & PageFlags.Global) != 0)
@@ -58,7 +79,13 @@ namespace DotKernel.Hal.RiscV64
                 flags |= PageFlags.User;
             if ((entry & GlobalMapping) != 0)
                 flags |= PageFlags.Global;
-            return flags;
+            return flags | (entry & PbmtMask) switch
+            {
+                PbmtNonCacheable => PageFlags.CacheWriteCombining,
+                PbmtIo => PageFlags.CacheDevice,
+                0 => PageFlags.CacheWriteBack,
+                _ => PageFlags.CacheUncached,
+            };
         }
 
         // Bits 63 down to addressBits - 1 all equal.
@@ -87,7 +114,7 @@ namespace DotKernel.Hal.RiscV64
 
         public static ulong EncodeLeaf(ulong physical, PageFlags flags, int level) => SvEntry.EncodeLeaf(physical, flags);
 
-        public static PageFlags DecodeFlags(ulong entry) => SvEntry.DecodeFlags(entry);
+        public static PageFlags DecodeFlags(ulong entry, int level) => SvEntry.DecodeFlags(entry);
     }
 
     internal readonly struct Sv48PageTableFormat : IPageTableFormat
@@ -108,6 +135,6 @@ namespace DotKernel.Hal.RiscV64
 
         public static ulong EncodeLeaf(ulong physical, PageFlags flags, int level) => SvEntry.EncodeLeaf(physical, flags);
 
-        public static PageFlags DecodeFlags(ulong entry) => SvEntry.DecodeFlags(entry);
+        public static PageFlags DecodeFlags(ulong entry, int level) => SvEntry.DecodeFlags(entry);
     }
 }
