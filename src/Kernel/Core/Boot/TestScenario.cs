@@ -54,6 +54,21 @@ namespace DotKernel.Core.Boot
                 KernelLog.WriteLine("test scenario: cache-modes");
                 CacheModes.Run();
             }
+            else if (CommandLine.HasToken("dk.test-scenario=heap-stress"))
+            {
+                KernelLog.WriteLine("test scenario: heap-stress");
+                HeapScenarios.Stress();
+            }
+            else if (CommandLine.HasToken("dk.test-scenario=heap-overrun"))
+            {
+                KernelLog.WriteLine("test scenario: heap-overrun");
+                HeapScenarios.Overrun();
+            }
+            else if (CommandLine.HasToken("dk.test-scenario=heap-double-free"))
+            {
+                KernelLog.WriteLine("test scenario: heap-double-free");
+                HeapScenarios.DoubleFree();
+            }
             else if (CommandLine.HasToken("dk.test-scenario=fail-fast"))
             {
                 KernelLog.WriteLine("test scenario: fail-fast");

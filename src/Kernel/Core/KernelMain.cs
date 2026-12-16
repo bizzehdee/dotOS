@@ -61,6 +61,8 @@ namespace DotKernel.Core
             PhysicalMemory.ReclaimBootloaderMemory();
             KernelAddressSpace.WriteReport();
             PhysicalMemory.WriteReport();
+            KernelHeap.Initialise();
+            KernelHeap.WriteReport();
             TestScenario.RunIfRequested(layout);
             KernelStop.Succeed();
         }

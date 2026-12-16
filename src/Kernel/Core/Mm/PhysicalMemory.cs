@@ -16,6 +16,9 @@ namespace DotKernel.Core.Mm
 
         public static ulong FreeFrames => s_allocator.FreeFrames;
 
+        // Frames the allocator covers, from 0 to the highest usable one: the direct map's RAM extent.
+        public static ulong FrameCount => s_allocator.FrameCount;
+
         public static void Initialise(Requests* requests)
         {
             var hhdm = requests->Hhdm.Response;

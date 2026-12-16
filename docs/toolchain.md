@@ -267,6 +267,31 @@ frames: 260495 free of 260503 (1017 MiB), 0 bytes reclaimable later
 - **Device registers** go into a window at `0xFFFF_FFFF_E000_0000` (256 MiB): `KernelAddressSpace.MapDevice(PhysAddr, bytes)` maps whole pages as Device, read+write, never executable, and panics when the window is full. Nothing unmaps them yet; the first caller beyond the tests comes with drivers (M9).
 - **Test:** `dk.test-scenario=cache-modes` (`Core/Boot/CacheModes.cs`) prints the decoded mode of the framebuffer's first page and of a device mapping. It reads a register with a known value through the device mapping: the HPET capabilities (vendor `0x8086`) on x64, the PL011's PeriphID0 (`0x11`) on arm64, and the NS16550A's line status (`0x60` when idle) on riscv64, at QEMU's fixed addresses (`Hal/<Arch>/QemuTestRegister.cs`, test-only). `CacheModeTests` runs it on all three architectures and on riscv64 with Svpbmt.
 
+## Kernel heap
+
+Every `new` in the kernel goes to `Core/Mm/KernelHeap.cs`, through the allocation helpers ILC calls (`Core/Rt/Allocation.cs`: `RhpNewFast`, `RhpNewArrayFast`, `RhpNewPtrArrayFast`). There is no GC (plan D4): `Kernel.Free(obj)` gives an object back.
+
+```
+heap: ready, large-object window 4 GiB
+```
+
+- **Object layout** (`Core/Rt/MethodTable.cs`, from `dotnet/runtime` v11.0.1, archived): an object reference points at its `MethodTable` pointer, and the 8-byte object header sits just before it. The `MethodTable`'s base size (offset 4) counts that header, so a block of `BaseSize` bytes holds the object at block + 8. An array also needs length × component size (the low 16 bits of the flags word, when bit 31 is set), rounded up to 8, and stores its 32-bit length after the `MethodTable` pointer. The helpers set both; the rest of the block is zero.
+- **Slabs, up to 2 KiB** (plan §21): each class has its own cache, keyed by its `MethodTable` address, so a freed object's memory is only reused for the same type. Arrays share size-class caches of 16, 32, … 2048 bytes. A slab is one 4 KiB frame from the frame allocator, reached through the direct map. It holds an 80-byte header (magic, cache key, slot size, free list, partial-list links, a used bitmap), then its slots (`Core/Mm/SlabPage.cs`). A slab that fills leaves its cache's partial list, and one that empties goes straight back to the frame allocator. Caches live in an open-addressing table that doubles when half full (`Core/Mm/SlabDirectory.cs`); slabs name their cache by key, so entries may move. The 2048-byte class fits one slot per page, because the header takes the rest.
+- **Large objects, over 2 KiB**, get pages of their own in a 4 GiB window at `0xFFFF_FFFE_0000_0000`, each object followed by an unmapped guard page. A write past the end faults instead of corrupting a neighbour. The window's pages are tracked by a `FrameBitmap`; each mapped page is a separate, zeroed frame. A 16-byte header (magic, page count) starts the first page.
+- **Zeroing:** a slot is zeroed when it is given back and pages are zeroed when taken, so an allocation is always zero. Freed large-object frames are zeroed before they go back.
+- **Misuse panics:**
+  - an allocation before `KernelHeap.Initialise`;
+  - a negative or oversized array length;
+  - running out of memory (`new` never returns null, plan §21);
+  - freeing an object twice, an address inside an object, or anything the heap does not hold.
+
+  A slab that emptied is gone, so freeing an object a second time after its slab emptied reports `never allocated, or freed already`.
+- **Not yet:** storing a reference into a heap object or an `object[]` needs the write barriers and `StelemRef`, and `new string` needs `String.Ctor`. These arrive in M3. Until then, kernel objects hold value types, and the tests keep objects by address. A failable allocation path arrives with its first caller, quota checks in M7: `new` cannot return null soundly, because RyuJIT treats its result as never null (`.learnings/ryujit-new-is-never-null.md`).
+- **Tests.** `MethodTableTests`, `SlabPageTests` and `SlabDirectoryTests` (host) cover the sizes, the slots, double frees and the directory's growth. `HeapTests` boots three scenarios on every architecture:
+  - `heap-stress` allocates about 10,000 objects of three classes, arrays in every size class and 64 large arrays, checks them all, frees them in a mixed order, and checks that no slab or large page and no frame is left;
+  - `heap-overrun` writes to a large array's guard page, which faults (`write of 0x…, not mapped`);
+  - `heap-double-free` frees an object twice (`panic: object freed twice`).
+
 ## Runtime helpers
 
 ILC demands two kinds of helper from the code it compiles:
@@ -281,7 +306,7 @@ ILC demands two kinds of helper from the code it compiles:
 | Symbol | x64 | arm64 | riscv64 | Demanded by |
 |---|---|---|---|---|
 | `RhpReversePInvoke`, `RhpReversePInvokeReturn` | yes | yes | yes | Every `[UnmanagedCallersOnly]` method, on entry and exit, and the module initialiser ILC generates. The minimal kernel needs only these two. |
-| `RhpNewFast` | yes | yes | yes | Allocating an object: `new` of a class, boxing, creating a delegate, creating an exception. |
+| `RhpNewFast` | yes | yes | yes | Allocating an object: `new` of a class, boxing, creating a delegate, creating an exception. The kernel provides it and the two array helpers below ([Kernel heap](#kernel-heap)). |
 | `RhpNewArrayFast` | yes | yes | yes | Allocating an array of non-reference elements. |
 | `RhpNewPtrArrayFast` | yes | yes | yes | Allocating an array of references. |
 | `RhpAssignRef` | yes | | | GC write barrier: storing a reference into the heap or into a static (a generic static of reference type, a delegate's fields). |
@@ -416,3 +441,4 @@ None.
 | 2026-12-16 | Physical memory | The frame allocator: bitmap placement, frame 0, the memory map checks, reclaim timing, misuse and the frame-stress scenario. |
 | 2026-12-16 | Page tables | The shared page-table walker and its three formats, IHalMmu, the kernel's own tables with a no-execute direct map, the switch, the reclaim of Limine's memory, the command-line copy, and map-stress. |
 | 2026-12-16 | Cache modes | PAT, MAIR and Svpbmt encodings, the framebuffer write-combining in the direct map, the device window, and the cache-modes scenario. |
+| 2026-12-16 | Kernel heap | The allocation helpers, per-type and size-class slabs, guarded large objects, Kernel.Free, and the heap scenarios. |

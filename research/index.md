@@ -23,7 +23,7 @@ Archived external sources the project relies on. Each entry says what the source
 
 - **What:** two build files from `dotnet/runtime`, MIT licence (`LICENSE.TXT` from the same tag kept beside them).
 - **Version:** tag `v11.0.1`, commit `ee358105ac01d75539f3b08a5afd8230664af4ff`, which matches the pinned ILCompiler 11.0.1. Retrieved 2026-12-16.
-- **Archived:** `research/sources/dotnet-runtime-v11.0.1/` (`jit-CMakeLists.txt`, `runtime.proj`, `LICENSE.TXT`)
+- **Archived:** `research/sources/dotnet-runtime-v11.0.1/` (`jit-CMakeLists.txt`, `runtime.proj`, `LICENSE.TXT`, and for the kernel heap `MethodTable.h`, `portable.cpp`, `ObjectLayout.h` from `src/coreclr/nativeaot/Runtime/`)
 - **Origin:** `https://github.com/dotnet/runtime/blob/v11.0.1/src/coreclr/jit/CMakeLists.txt` and `https://github.com/dotnet/runtime/blob/v11.0.1/src/coreclr/runtime.proj`.
 
 **Extract, for building the riscv64 JIT (`build/lib/clrjit.sh`, `docs/toolchain.md` "riscv64 JIT"):**
@@ -49,6 +49,11 @@ Archived external sources the project relies on. Each entry says what the source
 - `scause`: top bit = interrupt. Exceptions: 0 instruction misaligned, 1 instruction access fault, 2 illegal instruction, 3 breakpoint, 4 load misaligned, 5 load access fault, 6 store/AMO misaligned, 7 store/AMO access fault, 8 and 9 environment call from U- and S-mode, 12 instruction page fault, 13 load page fault, 15 store/AMO page fault, 18 software check, 19 hardware error. Interrupts: 1 supervisor software, 5 supervisor timer, 9 supervisor external, 13 counter overflow.
 - `satp`.MODE (bits 63–60): 8 = Sv39, 9 = Sv48, 10 = Sv57; PPN in bits 43–0. A PTE has V, R, W, X, U, G, A, D in bits 0–7 and the PPN from bit 10; R or X set makes a leaf; W without R is reserved; a superpage's PPN must be aligned to its size. The page-fault causes do not say whether the page was missing or the access forbidden.
 - Semihosting: `slli x0, x0, 0x1f; ebreak; srai x0, x0, 7`, all 32-bit, with the operation in `a0` and its argument in `a1`; the sequence and its data must be mapped.
+
+**Extract, for the kernel heap (`Core/Rt/MethodTable.cs`, `Core/Rt/Allocation.cs`):**
+- `MethodTable` (`inc/MethodTable.h`) begins `uint32 m_uFlags` (its low 16 bits are the component size when bit 31, `HasComponentSizeFlag`, is set) and `uint32 m_uBaseSize`.
+- `ObjectLayout.h`: an object reference points at the `MethodTable` pointer; the `ObjHeader` is at reference − 8 (`SYNC_BLOCK_SKEW`). `String::BaseSize` is `sizeof(ObjHeader) + offsetof(m_FirstChar) + ComponentSize`, so base sizes include the header.
+- `portable.cpp`: `RhpNewFast(MethodTable*)` takes `BaseSize` bytes and sets the `MethodTable`; `RhpNewArrayFast(MethodTable*, intptr_t numElements)` takes `BaseSize + n × ComponentSize` rounded up to `sizeof(uintptr_t)` and sets the length (a `uint32` after the `MethodTable` pointer). A negative count is an error.
 
 ## ILCompiler (NativeAOT) 7.0.0 source
 

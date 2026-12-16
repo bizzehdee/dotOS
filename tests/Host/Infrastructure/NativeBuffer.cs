@@ -8,10 +8,10 @@ namespace DotKernel.Tests.Host.Infrastructure;
 /// </summary>
 public sealed unsafe class NativeBuffer : IDisposable
 {
-    public NativeBuffer(int size)
+    public NativeBuffer(int size, int alignment = 16)
     {
         Size = size;
-        Pointer = (byte*)NativeMemory.AlignedAlloc((nuint)Math.Max(size, 1), 16);
+        Pointer = (byte*)NativeMemory.AlignedAlloc((nuint)Math.Max(size, 1), (nuint)alignment);
         new Span<byte>(Pointer, size).Clear();
     }
 
