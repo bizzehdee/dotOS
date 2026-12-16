@@ -31,6 +31,25 @@ Archived external sources the project relies on. Each entry says what the source
 - `runtime.proj` maps the `clr.alljitscommunity` subset to `build-runtime.sh -component alljits -cmakeargs "-DCLR_CMAKE_BUILD_COMMUNITY_ALTJITS=1"`.
 - Each cross-JIT is installed into the `alljits` component; with `CLR_CROSS_COMPONENTS_BUILD` the host JIT is not copied into `sharedFramework`, which is all that flag changes in the JIT's own build rules.
 
+## RISC-V specifications: SBI, supervisor ISA, semihosting
+
+- **What:** excerpts of three RISC-V International specifications, each with its repository's `LICENSE`:
+  - SBI v3.0: `ext-base.adoc`, `ext-debug-console.adoc`, `binary-encoding.adoc` (CC-BY-4.0);
+  - the privileged architecture's supervisor chapter, `supervisor.adoc` (CC-BY-4.0);
+  - the semihosting binary interface, `binary-interface.adoc` (CC-BY-SA-4.0).
+- **Version:** `riscv-non-isa/riscv-sbi-doc` tag `v3.0` (commit `c33ad9f4`); `riscv/riscv-isa-manual` release `riscv-isa-release-25d24b1-2026-12-15` (commit `25d24b1f`); `riscv-non-isa/riscv-semihosting` tag `1.0` (commit `fea5e3d3`). Retrieved 2026-12-16.
+- **Archived:** `research/sources/riscv-sbi-v3.0/`, `research/sources/riscv-privileged-25d24b1/`, `research/sources/riscv-semihosting-1.0/`
+- **Origin:** `https://github.com/riscv-non-isa/riscv-sbi-doc/tree/v3.0/src`, `https://github.com/riscv/riscv-isa-manual/blob/riscv-isa-release-25d24b1-2026-12-15/modules/priv/pages/supervisor.adoc`, `https://github.com/riscv-non-isa/riscv-semihosting/blob/1.0/src/binary-interface.adoc`.
+
+**Extract, for the riscv64 HAL (`src/Kernel/Hal/RiscV64/`):**
+- An SBI call puts the extension ID in `a7`, the function ID in `a6` and arguments in `a0`–`a5`, then `ecall`; it returns `sbiret { error in a0, value in a1 }`, and the callee preserves every other register.
+- Base extension, EID `0x10`: FID 3 `sbi_probe_extension(eid)` returns 0 if absent; FIDs 4, 5 and 6 return `mvendorid`, `marchid` and `mimpid`, for which 0 is always legal.
+- Debug Console extension, EID `0x4442434E` ("DBCN"): FID 2 `sbi_debug_console_write_byte(byte)` writes one byte, with no address to translate. It replaces the legacy console putchar, EID `0x01`.
+- `sstatus` (SXLEN 64): SIE bit 1, SPIE 5, SPP 8, VS bits 9–10, FS bits 13–14, SUM bit 18, MXR bit 19. With SUM = 0, an S-mode access to a page U-mode can access faults.
+- `scause`: top bit = interrupt. Exceptions: 0 instruction misaligned, 1 instruction access fault, 2 illegal instruction, 3 breakpoint, 4 load misaligned, 5 load access fault, 6 store/AMO misaligned, 7 store/AMO access fault, 8 and 9 environment call from U- and S-mode, 12 instruction page fault, 13 load page fault, 15 store/AMO page fault, 18 software check, 19 hardware error. Interrupts: 1 supervisor software, 5 supervisor timer, 9 supervisor external, 13 counter overflow.
+- `satp`.MODE (bits 63–60): 8 = Sv39, 9 = Sv48, 10 = Sv57; PPN in bits 43–0. A PTE has V, R, W, X, U, G, A, D in bits 0–7 and the PPN from bit 10; R or X set makes a leaf; W without R is reserved; a superpage's PPN must be aligned to its size. The page-fault causes do not say whether the page was missing or the access forbidden.
+- Semihosting: `slli x0, x0, 0x1f; ebreak; srai x0, x0, 7`, all 32-bit, with the operation in `a0` and its argument in `a1`; the sequence and its data must be mapped.
+
 ## ILCompiler (NativeAOT) 7.0.0 source
 
 - **What:** one ILCompiler source file from `dotnet/runtime`, MIT licence (the notice is kept in the file).

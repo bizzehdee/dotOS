@@ -32,6 +32,18 @@ dk_limine_requests:
     .quad 0xc7b1dd30df4c8b88, 0x0a82e883a194f07b, 0xad97e90e83f1ed67, 0x31eb5d1c5ff23b69
     .quad 0
     .quad 0
+    /* HHDM request: id[4], revision, response. The offset of the higher-half direct map. */
+    .quad 0xc7b1dd30df4c8b88, 0x0a82e883a194f07b, 0x48dcf1cb8ad2b852, 0x63984e959a98244b
+    .quad 0
+    .quad 0
+    /* Device Tree Blob request: id[4], revision, response. riscv64 reads the CPU's ISA from it. */
+    .quad 0xc7b1dd30df4c8b88, 0x0a82e883a194f07b, 0xb40ddb48fb54bac7, 0x545081493f81ffb7
+    .quad 0
+    .quad 0
+    /* RISC-V BSP Hart ID request: id[4], revision, response. Only riscv64 gets an answer. */
+    .quad 0xc7b1dd30df4c8b88, 0x0a82e883a194f07b, 0x1369359f025525f9, 0x2ff2a56178391bb6
+    .quad 0
+    .quad 0
     .size dk_limine_requests, . - dk_limine_requests
 
     .section .limine_requests_end, "aw"

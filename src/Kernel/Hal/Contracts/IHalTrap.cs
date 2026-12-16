@@ -1,3 +1,5 @@
+using DotKernel.Hal.Limine;
+
 namespace DotKernel.Hal.Contracts
 {
     /// <summary>
@@ -9,8 +11,10 @@ namespace DotKernel.Hal.Contracts
         /// <summary>
         /// Installs the architecture's trap tables so that every exception reaches the kernel, and keeps
         /// what backtraces need from <paramref name="layout"/>: the stack, code and unwind-table bounds.
+        /// riscv64 also keeps the direct-map offset from <paramref name="requests"/>, to read the page
+        /// tables when it decodes a page fault.
         /// </summary>
-        static abstract void Initialise(ImageLayout* layout);
+        static abstract void Initialise(ImageLayout* layout, Requests* requests);
 
         /// <summary>Decodes the trap that saved <paramref name="frame"/>.</summary>
         static abstract TrapInfo Decode(TrapFrame* frame);

@@ -1,13 +1,17 @@
+using DotKernel.Hal.Limine;
+
 namespace DotKernel.Hal.Contracts
 {
     /// <summary>The processor: what the kernel needs from the CPU it runs on (plan §3.1).</summary>
-    internal interface IHalCpu
+    internal unsafe interface IHalCpu
     {
         /// <summary>
         /// Reads the CPU's identification registers. Called once, early, before any other member here
         /// except <see cref="Halt"/>; it must use no instruction above the architecture's baseline.
+        /// <paramref name="requests"/> carries what the boot loader knows: riscv64 reads its ISA from
+        /// the device tree, because S-mode cannot read misa.
         /// </summary>
-        static abstract void Detect();
+        static abstract void Detect(Requests* requests);
 
         /// <summary>The vendor and identification value read by <see cref="Detect"/>.</summary>
         static abstract CpuIdentity Identity { get; }

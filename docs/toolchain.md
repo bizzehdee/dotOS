@@ -15,10 +15,10 @@ How DotKernel images are built: the tools and versions pinned, and the exact fla
 
 | Command | Does |
 |---|---|
-| `build/build.sh --arch x64\|arm64\|riscv64\|all` | `all` means x64 and arm64; riscv64 joins it once it boots (plan M0-RV). For riscv64 the build only compiles the runtime helper probe for now, with the [riscv64 JIT](#riscv64-jit), and leaves the disk images alone. For x64 and arm64 it compiles the C# to IL, then the IL to `out/<arch>/obj/kernel.o`, assembles the entry stubs and links `out/<arch>/kernel.elf`. Also compiles the runtime helper probe to `out/<arch>/probe/probe.o` (see [Runtime helpers](#runtime-helpers)). Then fetches Limine, builds `out/disk.img`, `out/disk-test.img` and one `out/disk-test-<scenario>.img` per [test scenario](#traps) from every kernel built, so an image boots only the architectures of the last build, and compiles `build/tools/FindFirmware.cs` for `run.sh`. |
-| `build/run.sh --arch x64\|arm64 [--test \| --scenario NAME] [--gdb-port N] [-- <QEMU arguments>]` | Boots `out/disk.img` (or `out/disk-test.img` with `--test`, `out/disk-test-NAME.img` with `--scenario NAME`) under QEMU with the serial port on the terminal, and exits with QEMU's status. See [Running under QEMU](#running-under-qemu). |
-| `build/debug.sh --arch x64\|arm64 [--test] [--gdb-port N]` | Starts `run.sh` paused with the gdbstub on `127.0.0.1:N` (default 1234), then attaches GDB with the kernel's symbols. See [Source-level debugging](#source-level-debugging). |
-| `build/test.sh` | `build.sh --arch all` and `build.sh --arch riscv64`, then `dotnet test` on `tests/Host` and on `tests/Integration`. Extra arguments go to both `dotnet test` runs. |
+| `build/build.sh --arch x64\|arm64\|riscv64\|all` | `all` means every active architecture: x64, arm64 and riscv64 (riscv64 with the [riscv64 JIT](#riscv64-jit)). For each it compiles the C# to IL, then the IL to `out/<arch>/obj/kernel.o`, assembles the entry stubs and links `out/<arch>/kernel.elf`. Also compiles the runtime helper probe to `out/<arch>/probe/probe.o` (see [Runtime helpers](#runtime-helpers)). Then fetches Limine, builds `out/disk.img`, `out/disk-test.img` and one `out/disk-test-<scenario>.img` per [test scenario](#traps) from every kernel built, so an image boots only the architectures of the last build, and compiles `build/tools/FindFirmware.cs` for `run.sh`. |
+| `build/run.sh --arch x64\|arm64\|riscv64 [--test \| --scenario NAME] [--gdb-port N] [-- <QEMU arguments>]` | Boots `out/disk.img` (or `out/disk-test.img` with `--test`, `out/disk-test-NAME.img` with `--scenario NAME`) under QEMU with the serial port on the terminal, and exits with QEMU's status. See [Running under QEMU](#running-under-qemu). |
+| `build/debug.sh --arch x64\|arm64\|riscv64 [--test] [--gdb-port N]` | Starts `run.sh` paused with the gdbstub on `127.0.0.1:N` (default 1234), then attaches GDB with the kernel's symbols. See [Source-level debugging](#source-level-debugging). |
+| `build/test.sh` | `build.sh --arch all`, then `dotnet test` on `tests/Host` and on `tests/Integration`. Extra arguments go to both `dotnet test` runs. |
 
 ## C# to IL
 
@@ -55,14 +55,14 @@ C# 15's `updated-memory-safety-rules` feature is not set: SDKs 11.0.100 and 11.0
 | `sgdisk` | Partitioning the disk image | 1.0.10 |
 | `mformat`, `mcopy` (mtools) | Formatting the ESP and copying files into it, without mounting anything | 4.0.49 |
 | `curl`, `sha256sum` or `shasum` | Fetching and checking Limine | |
-| `qemu-system-x86_64`, `qemu-system-aarch64` | `run.sh` | 10.2.1 |
+| `qemu-system-x86_64`, `qemu-system-aarch64`, `qemu-system-riscv64` | `run.sh` (riscv64 also needs OpenSBI, which QEMU loads with `-bios default`, and edk2's `RISCV_VIRT_CODE.fd`) | QEMU 10.2.1, OpenSBI 1.8.1, edk2 2025.11 |
 | `gdb-multiarch`, or `gdb` for the host's own architecture | `debug.sh` and `GdbSourceSteppingTests` | 17.1 |
 | `llvm-objdump` | `RedZoneTests` | 21.1.8 |
 | `git`, `cmake`, `make`, `python3` | Building the [riscv64 JIT](#riscv64-jit), once per pin. Linux hosts only (WSL on Windows); x64 and arm64 builds do not need them | git 2.53, CMake 4.2.3, GNU Make 4.4, Python 3.14 |
 
 ## Assembly and linking
 
-`build/lib/link.sh` assembles `Hal/Common/*.S` and `Hal/<Arch>/*.S` with `clang --target=x86_64-unknown-elf|aarch64-unknown-elf -c -g -nostdinc -Werror`, then links them with `kernel.o`:
+`build/lib/link.sh` assembles `Hal/Common/*.S` and `Hal/<Arch>/*.S` with `clang --target=x86_64-unknown-elf|aarch64-unknown-elf|riscv64-unknown-elf -c -g -nostdinc -Werror`, then links them with `kernel.o`. riscv64 adds `-march=rv64gc -mabi=lp64d`: the assembly must use the same ISA and the double-float ABI as ILC's objects (`e_flags` 0x5), because lld refuses to link objects with different float ABIs.
 
 ```
 ld.lld -nostdlib -static -z max-page-size=4096 -z noexecstack --orphan-handling=error --fatal-warnings -L src/Kernel/Linker -T <arch>.ld
@@ -71,11 +71,11 @@ ld.lld -nostdlib -static -z max-page-size=4096 -z noexecstack --orphan-handling=
 | Flag | Why |
 |---|---|
 | `-nostdlib -static` | No C library and no dynamic linker; every symbol comes from the kernel's own objects. An undefined symbol fails the link. |
-| `-z max-page-size=4096` | Segments aligned to 4 KiB pages instead of lld's 64 KiB default on arm64, so the layout is the same on both architectures. |
+| `-z max-page-size=4096` | Segments aligned to 4 KiB pages instead of lld's 64 KiB default on arm64, so the layout is the same on every architecture. |
 | `--orphan-handling=error` | Any input section the script does not place fails the link, so a new section from a newer ILC cannot land somewhere by accident (`.learnings/lld-orphan-handling-names-linker-tables.md`). |
 | `--fatal-warnings` | Warnings fail the build, as they do for C#. |
 
-`src/Kernel/Linker/common.ld` is shared; `x64.ld` and `arm64.ld` add only the output format and `ENTRY(_start)`. The kernel is linked at `0xffffffff80000000`, the top 2 GiB (plan D10). Text, read-only data and writable data are three `PT_LOAD` segments, R+X, R and R+W, each on a fresh page, so no page is both writable and executable (plan P1). ILC's sections map as follows:
+`src/Kernel/Linker/common.ld` is shared; `x64.ld`, `arm64.ld` and `riscv64.ld` add the output format and `ENTRY(_start)`, and `riscv64.ld` also places lld's `.riscv.attributes`, unloaded (`.learnings/lld-orphan-handling-names-linker-tables.md`). The kernel is linked at `0xffffffff80000000`, the top 2 GiB (plan D10). Text, read-only data and writable data are three `PT_LOAD` segments, R+X, R and R+W, each on a fresh page, so no page is both writable and executable (plan P1). ILC's sections map as follows:
 
 | ILC section | Placed in |
 |---|---|
@@ -89,16 +89,19 @@ ld.lld -nostdlib -static -z max-page-size=4096 -z noexecstack --orphan-handling=
 
 ### Entry stubs
 
-Each architecture has a small assembly entry point, `_start`, that does only what must happen before C# runs, then calls `kmain(Requests*, ImageLayout*)`. Both stubs first move onto the kernel's own 64 KiB boot stack (`Hal/Common/BootStack.S`), because Limine's stack is bootloader-reclaimable memory. `ImageLayout` (`Hal/Common/ImageLayout.S`) carries addresses only the linker knows, such as the boot stack's bounds:
+Each architecture has a small assembly entry point, `_start`, that does only what must happen before C# runs, then calls `kmain(Requests*, ImageLayout*)`. Every stub moves onto the kernel's own 64 KiB boot stack (`Hal/Common/BootStack.S`), because Limine's stack is bootloader-reclaimable memory. `ImageLayout` (`Hal/Common/ImageLayout.S`) carries addresses only the linker knows, such as the boot stack's bounds:
 
 - **x64** (`Hal/X64/Entry.S`): enables SSE (`CR0.EM` clear, `CR0.MP`, `CR4.OSFXSR` and `CR4.OSXMMEXCPT` set), switches stacks and clears `rbp` so backtraces end there.
 - **arm64** (`Hal/Arm64/Entry.S`): enables FP/SIMD in `CPACR_EL1`, checks that Limine used 4-level paging, and maps the PL011 UART's page through TTBR0 as Device-nGnRnE, since Limine maps no MMIO (`.learnings/limine-arm64-entry-state.md`). It works at EL1, and at EL2 with VHE.
+- **riscv64** (`Hal/RiscV64/Entry.S`): sets `sstatus.FS` to Initial, since Limine enters with floating point off, switches stacks and clears `s0` and `ra` so backtraces end there. It maps nothing (`.learnings/limine-riscv64-entry-state.md`).
 
-The serial console is COM1 (`0x3F8`, 115200 8N1, `Hal/X64/Com1Console.cs`) on x64 and the PL011 at `0x0900_0000` (QEMU `virt`, `Hal/Arm64/Pl011Console.cs`) on arm64, reached through the `IHalPlatform` contract (plan §3.1). Both are polled. They are early, fixed-address consoles for M0; the HAL will find the real devices from ACPI or the device tree later.
+The serial console is COM1 (`0x3F8`, 115200 8N1, `Hal/X64/Com1Console.cs`) on x64 and the PL011 at `0x0900_0000` (QEMU `virt`, `Hal/Arm64/Pl011Console.cs`) on arm64, reached through the `IHalPlatform` contract (plan §3.1). Both are polled. They are early, fixed-address consoles for M0; the HAL will find the real devices from ACPI or the device tree later. riscv64 writes through the SBI debug console (`sbi_debug_console_write_byte`, `Hal/RiscV64/Sbi.cs`), which needs no MMIO mapping, and falls back to the legacy SBI putchar on firmware without it. Firmware can leave the console mid-line (riscv64's edk2 ends on a prompt with no newline), so the kernel prints an empty line first.
+
+**CPU detection on riscv64.** S-mode cannot read `misa`. `RiscV64Cpu.Detect` takes the vendor and architecture IDs from SBI and the ISA from the boot hart's node in the device tree Limine reports (`riscv,isa-extensions`, or the older `riscv,isa` string), through `Hal/Common/DeviceTree/` and `Hal/RiscV64/RiscVIsa.cs`, both host-tested. Without a device tree the ISA is unknown and boot stops: `boot stopped: CPU lacks RV64GC`. The protection it turns on is `sstatus.SUM` clear, reported as `SUM off`.
 
 ### Traps
 
-Every exception reaches `dk_trap_dispatch` (`Core/Traps/TrapDispatcher.cs`) with a pointer to the registers the stub saved. The dispatcher has the HAL decode the trap into portable terms (`IHalTrap.Decode`, `TrapInfo`), prints it and the registers, and stops with `boot stopped: unhandled trap`. Every M1 trap is fatal; resumable traps arrive with M4. A trap taken while one is being reported stops at once with `boot stopped: trap while handling a trap`.
+Every exception reaches `dk_trap_dispatch` (`Core/Traps/TrapDispatcher.cs`) with a pointer to the registers the stub saved. The dispatcher has the HAL decode the trap into portable terms (`IHalTrap.Decode`, `TrapInfo`) and [panics](#panics), which prints it, the registers and a backtrace, and stops with `boot stopped: unhandled trap`. Every M1 trap is fatal; resumable traps arrive with M4. A trap taken while one is being reported stops at once with `boot stopped: trap while handling a trap`.
 
 ```
 trap: memory fault
@@ -113,8 +116,9 @@ boot stopped: unhandled trap
 
 - **x64** (`Hal/X64/TrapTables.S`, `TrapEntry.S`, `X64Trap.cs`): the kernel's own GDT (null, code `0x08`, data `0x10`, TSS `0x18`), a TSS with IST1 for #DF, IST2 for NMI and IST3 for #MC (16 KiB each), and interrupt gates for vectors 0–31. Limine's GDT is in reclaimable memory and its IDT is undefined. Each stub pushes a 0 where the CPU pushes no error code, then the vector; the common path saves the general registers and CR2. A #PF is decoded from CR2 and the error code.
 - **arm64** (`Hal/Arm64/TrapVectors.S`, `Arm64Trap.cs`): a 16-entry `VBAR_EL1` table whose entries save x0–x30, sp, `ELR`, `SPSR`, `ESR` and `FAR`. Aborts are decoded from `ESR`'s EC, WnR and fault status, with `FAR` unless FnV is set. Because exceptions always use `SP_ELx`, the entry stub selects it before loading the boot stack (`.learnings/limine-arm64-entry-state.md`).
+- **riscv64** (`Hal/RiscV64/TrapEntry.S`, `RiscV64Trap.cs`): one `stvec` entry in direct mode, 4-byte aligned (`.learnings/riscv64-stvec-needs-4-byte-alignment.md`), saving x1–x31, `sepc`, `sstatus`, `scause` and `stval` on the current stack. Misaligned, access and page faults are memory faults, with the access from the cause and the address from `stval`. RISC-V reports a missing page and a forbidden access with the same cause, so for page faults `Hal/RiscV64/SvPageTable.cs` (host-tested) walks the live Sv39/Sv48/Sv57 tables through the direct map: a valid leaf means permission denied, none means not mapped. Registers are listed by ABI name (`ra`, `sp`, … `t6`).
 
-**Test scenarios.** With `dk.test-scenario=<name>` on the command line the kernel faults on purpose after the boot report (`Core/Boot/TestScenario.cs`). The names are listed once, in `build/lib/image.sh`: `page-fault` reads address `0x8`, `write-code` writes to a kernel function, `execute-data` calls into the boot stack, and `invalid-instruction` runs `ud2` or `udf #0`. A scenario that returns stops with `test scenario did not trap`. `TrapTests` boots each one on both architectures and expects the decoded trap and exit status 35.
+**Test scenarios.** With `dk.test-scenario=<name>` on the command line the kernel faults on purpose after the boot report (`Core/Boot/TestScenario.cs`). The names are listed once, in `build/lib/image.sh`: `page-fault` reads address `0x8`, `write-code` writes to a kernel function, `execute-data` calls into the boot stack, `invalid-instruction` runs `ud2`, `udf #0` or `unimp`, and `fail-fast` indexes a string past its end. A scenario that returns stops with `test scenario did not panic`. `TrapTests` boots the first four on every architecture and expects the decoded trap, a backtrace and exit status 35; `PanicTests` boots `fail-fast`.
 
 ## Limine
 
@@ -125,11 +129,11 @@ boot stopped: unhandled trap
 | SHA-256 | `db529e27919dfac716e59992fedc7930271debc86eb584461ebea59c6ad07b7b` |
 | Protocol | base revision 6 |
 
-`build/lib/limine.sh` downloads the archive over HTTPS only (`--proto '=https' --tlsv1.2`) into `.cache/limine/<version>/`, and checks its SHA-256 against the pin on every build, not only after a download, so a cache that changed on disk is also caught. A mismatch stops the build. It then extracts `BOOTX64.EFI`, `BOOTAA64.EFI` and `LICENSE` again into a fresh directory, so an edited extracted file cannot survive either.
+`build/lib/limine.sh` downloads the archive over HTTPS only (`--proto '=https' --tlsv1.2`) into `.cache/limine/<version>/`, and checks its SHA-256 against the pin on every build, not only after a download, so a cache that changed on disk is also caught. A mismatch stops the build. It then extracts `LICENSE` and the loader of every active architecture (`BOOTX64.EFI`, `BOOTAA64.EFI`, `BOOTRISCV64.EFI`, from `build/lib/arch.sh`) again into a fresh directory, so an edited extracted file cannot survive either.
 
 When the pin was set (2026-12-16) the hash was checked two more ways: it matches the SHA-256 digest GitHub records for the release asset, and the release's detached GPG signature verifies against the Limine maintainer's key (fingerprint `05D2 9860 D0A0 668A AEFB 9D69 1F3C 021B ECA2 3821`, published at `github.com/mintsuki.gpg`). **To change the version:** download the new archive and its `.sig` into an empty directory, check the signature with that key in a throwaway `GNUPGHOME`, compare the hash with GitHub's asset digest, then update `build/limine.env` and this table.
 
-The kernel's requests are in `Hal/Common/LimineRequests.S` and read through the structs in `Hal/Common/Limine/`. They are the base revision tag and the executable command line, firmware type and memory map requests. If Limine does not support revision 6, the kernel prints a message and halts. The protocol and configuration references are archived under `research/sources/` (see `research/index.md`).
+The kernel's requests are in `Hal/Common/LimineRequests.S` and read through the structs in `Hal/Common/Limine/`. They are the base revision tag and the executable command line, firmware type, memory map, executable file, HHDM, device tree blob and RISC-V boot hart ID requests. Limine answers the last two only where they apply. If Limine does not support revision 6, the kernel prints a message and halts. The protocol and configuration references are archived under `research/sources/` (see `research/index.md`).
 
 ## Disk image
 
@@ -138,32 +142,34 @@ The kernel's requests are in `Hal/Common/LimineRequests.S` and read through the 
 ```
 /EFI/BOOT/BOOTX64.EFI       Limine, x64
 /EFI/BOOT/BOOTAA64.EFI      Limine, arm64
+/EFI/BOOT/BOOTRISCV64.EFI   Limine, riscv64
 /EFI/BOOT/LIMINE-LICENSE
 /EFI/BOOT/limine.conf       from build/limine.conf.in
 /boot/x86-64/kernel.elf
 /boot/aarch64/kernel.elf
+/boot/riscv64/kernel.elf
 ```
 
-One image boots on both architectures: each firmware loads its own `BOOT*.EFI`, and the single `limine.conf` entry picks the kernel through Limine's `${ARCH}` macro. `out/disk.img` has an empty kernel command line. `out/disk-test.img` passes `dk.test-exit`, which makes the kernel end QEMU with the success status after the boot report, for the integration tests. Each `out/disk-test-<scenario>.img` adds `dk.test-scenario=<scenario>` (see [Traps](#traps)).
+One image boots on every architecture: each firmware loads its own `BOOT*.EFI`, and the single `limine.conf` entry picks the kernel through Limine's `${ARCH}` macro. `out/disk.img` has an empty kernel command line. `out/disk-test.img` passes `dk.test-exit`, which makes the kernel end QEMU with the success status after the boot report, for the integration tests. Each `out/disk-test-<scenario>.img` adds `dk.test-scenario=<scenario>` (see [Traps](#traps)).
 
 ## Running under QEMU
 
 `build/run.sh` builds this command line (shown for `--test`):
 
-| | x64 | arm64 |
-|---|---|---|
-| Machine | `-machine q35 -cpu max` | `-machine virt,gic-version=3 -cpu cortex-a72` |
-| Common | `-m 1G -serial stdio -display none -no-reboot` | the same |
-| Firmware | `-drive if=pflash,format=raw,readonly=on,file=<code>` and `-drive if=pflash,format=raw,file=<per-run copy of vars>` | the same |
-| Disk | `-drive format=raw,file=out/disk-test.img,snapshot=on` | the same |
-| Test exit | `-device isa-debug-exit,iobase=0xf4,iosize=0x04` | `-semihosting` |
-| Display | none | `-device ramfb` |
+| | x64 | arm64 | riscv64 |
+|---|---|---|---|
+| Machine | `-machine q35 -cpu max` | `-machine virt,gic-version=3 -cpu cortex-a72` | `-machine virt,acpi=off -cpu rv64 -bios default` |
+| Common | `-m 1G -serial stdio -display none -no-reboot` | the same | the same |
+| Firmware | `-drive if=pflash,format=raw,readonly=on,file=<code>` and `-drive if=pflash,format=raw,file=<per-run copy of vars>` | the same | the same, after OpenSBI |
+| Disk | `-drive format=raw,file=out/disk-test.img,snapshot=on` | the same | the same |
+| Test exit | `-device isa-debug-exit,iobase=0xf4,iosize=0x04` | `-semihosting` | `-semihosting` |
+| Display | none | `-device ramfb` | `-device ramfb` |
 
-- **CPU.** x64 needs `-cpu max` (or a model with x86-64-v2) for ILC's baseline (plan §4). arm64 uses `cortex-a72`, an ARMv8.0-A core matching ILC's `armv8-a` baseline. Ubuntu's AAVMF 2025.11 faults during its own startup under QEMU 10.2's `-cpu max` (`.learnings/aavmf-faults-under-cpu-max.md`).
+- **CPU.** x64 needs `-cpu max` (or a model with x86-64-v2) for ILC's baseline (plan §4). arm64 uses `cortex-a72`, an ARMv8.0-A core matching ILC's `armv8-a` baseline. Ubuntu's AAVMF 2025.11 faults during its own startup under QEMU 10.2's `-cpu max` (`.learnings/aavmf-faults-under-cpu-max.md`). riscv64 uses `rv64`, QEMU's RV64GC core with common extensions, with OpenSBI in M-mode (`-bios default`) and edk2 above it. `acpi=off` because, with ACPI tables, Ubuntu's edk2 2025.11 gives the boot loader no device tree, which the riscv64 kernel needs (`.learnings/qemu-riscv64-virt-under-edk2.md`).
 - **Firmware.** `run.sh` takes the firmware from `DK_FIRMWARE_CODE` and `DK_FIRMWARE_VARS` (and optionally `DK_FIRMWARE_FORMAT`) when both are set. Otherwise `build/tools/FindFirmware.cs` (compiled by `build.sh`, run with `--no-build` so that concurrent runs never compile it together: `.learnings/file-based-app-concurrent-first-build.md`) reads QEMU's firmware descriptors (the `-L help` data directories, `/etc/qemu/firmware` and `$XDG_CONFIG_HOME/qemu/firmware`) and picks a UEFI build without Secure Boot, enrolled keys or SMM for the architecture and machine type. Each run gets its own copy of the variable store under `out/<arch>/`, deleted when `run.sh` exits; a run killed with `SIGKILL` leaves its copy behind, which is safe to delete.
 - **Disk.** `snapshot=on` sends writes to a temporary overlay, so the image is never changed and concurrent runs can share it.
-- **Exit status.** The test image ends QEMU with status 33 when boot succeeds and 35 when the kernel stops it (`boot stopped: …`), on both architectures: x64 writes `0x10` or `0x11` to port `0xF4` (`isa-debug-exit` gives `(value << 1) | 1`), and arm64 makes the semihosting `SYS_EXIT` call with `{ADP_Stopped_ApplicationExit, 33 or 35}`. `run.sh` passes QEMU's status through. Without `dk.test-exit` the kernel halts and QEMU keeps running.
-- **Other CPU models.** Arguments after `--` go to QEMU after `run.sh`'s own, and QEMU keeps the last `-cpu`, so `run.sh --arch x64 --test -- -cpu EPYC-v4` boots on that model. `CpuModelTests` does this for `EPYC-v4` (AMD), `Skylake-Client-v4` (Intel), `cortex-a76` (arm64 with PAN) and `qemu64`, which lacks x86-64-v2 and must be refused.
+- **Exit status.** The test image ends QEMU with status 33 when boot succeeds and 35 when the kernel stops it (`boot stopped: …`), on every architecture: x64 writes `0x10` or `0x11` to port `0xF4` (`isa-debug-exit` gives `(value << 1) | 1`), and arm64 and riscv64 make the semihosting `SYS_EXIT` call with `{ADP_Stopped_ApplicationExit, 33 or 35}` (`hlt #0xf000`; on riscv64 the uncompressed `slli`/`ebreak`/`srai` sequence, which QEMU honours in S-mode). `run.sh` passes QEMU's status through. Without `dk.test-exit` the kernel halts and QEMU keeps running.
+- **Other CPU models.** Arguments after `--` go to QEMU after `run.sh`'s own, and QEMU keeps the last `-cpu`, so `run.sh --arch x64 --test -- -cpu EPYC-v4` boots on that model. `CpuModelTests` does this for `EPYC-v4` (AMD), `Skylake-Client-v4` (Intel), `cortex-a76` (arm64 with PAN), `rv64,v=true` and `rv64,zicond=true` (riscv64 extensions read from the device tree) and `qemu64`, which lacks x86-64-v2 and must be refused. No riscv64 model is refused: a CPU without C or D could not run Limine or the kernel's first instructions, so the baseline check never runs on one.
 - **Signals.** QEMU runs as a child of `run.sh`; `INT`, `TERM` and `HUP` are forwarded to it.
 
 ## Source-level debugging
@@ -171,15 +177,15 @@ One image boots on both architectures: each firmware loads its own `BOOT*.EFI`, 
 `build/debug.sh --arch <arch>` starts QEMU paused (`-S`) with the gdbstub on `127.0.0.1` only. QEMU's `-s` shorthand would listen on every network interface and give anyone who can reach the port full control of the guest. It logs interrupts to `out/<arch>/qemu.log` (`-d int`), and attaches `gdb-multiarch` (or `gdb` when the host matches the target) to `out/<arch>/kernel.elf`. ILC's `-g` DWARF gives C# file and line information:
 
 ```
-(gdb) break KernelMain.cs:42
+(gdb) break KernelMain.cs:48
 (gdb) continue
-Breakpoint 1, Run (requests=0xffffffff80003020 <dk_limine_requests>, layout=<optimised out>) at …/src/Kernel/Core/KernelMain.cs:42
-42	            KernelLog.WriteLine("Hello from C#");
+Breakpoint 1, Run (requests=0xffffffff80006020 <dk_limine_requests>, layout=0xffffffff80004260 <dk_image_layout>) at …/src/Kernel/Core/KernelMain.cs:48
+48	            KernelLog.WriteLine("Hello from C#");
 (gdb) next
-44	            CpuReport.Write();
+50	            CpuReport.Write();
 ```
 
-`GdbSourceSteppingTests` checks this on both architectures: a breakpoint on the greeting line is hit, and `next` stops on a later line of the same file.
+`GdbSourceSteppingTests` checks this on every architecture: a breakpoint on the greeting line is hit, and `next` stops on a later line of the same file.
 
 ## Panics
 
@@ -203,7 +209,8 @@ boot stopped: unhandled trap
 - **Symbols.** Limine's Executable File request gives the kernel its own ELF file. `Core/Debug/ElfSymbolTable.cs` finds the first sized `FUNC` symbol that holds an address; ILC's mangled names come before their export aliases (`kmain`), so frames carry the namespace, type and method. Return addresses are looked up through the byte before them. If the table cannot be read, boot prints `kernel symbols: unavailable` and frames show `?`.
 - **x64 unwinds with DWARF CFI** from the loaded `.eh_frame` (`Hal/Common/Dwarf/`, `X64Trap.Backtrace`), because RyuJIT gives most functions no frame pointer. The assembly routines in `Hal/X64/Cpu.S` carry `.cfi_*` directives, and `_start` marks its return address undefined, which ends the walk. A trap whose pc has no FDE (a jump to data or through a bad pointer) is taken as just called, with its return address at `[rsp]`.
 - **arm64 walks frame records** from x29 (`Arm64Trap.Backtrace`). A trap whose pc is outside `.text` takes x30 as the next frame. Assembly routines that can trap (MMIO, `udf`) build a frame record. A frameless leaf function builds none, so its caller is missing from the backtrace; x30 is in the register dump.
-- **Every stack read is checked:** 8-byte aligned (16 for an arm64 record), inside the boot stack, and each frame above the last, so a corrupt stack ends the walk instead of faulting. The walk stops at 32 frames. Only the boot stack is known until M5 brings threads.
+- **riscv64 walks frame records** from s0 (`RiscV64Trap.Backtrace`) the same way, with `ra` for a pc outside `.text`. RyuJIT's riscv64 record has arm64's shape, `[s0]` the caller's s0 and `[s0 + 8]` the return address, only 8-byte aligned, not the usual RISC-V layout with `ra` below s0 (`.learnings/ryujit-riscv64-frame-record.md`). `dk_invalid_instruction` builds one.
+- **Every stack read is checked:** 8-byte aligned (16 for an arm64 record, 8 for a riscv64 one), inside the boot stack, and each frame above the last, so a corrupt stack ends the walk instead of faulting. The walk stops at 32 frames. Only the boot stack is known until M5 brings threads.
 - **Frames that are not on the stack do not appear.** ILC turns a call in tail position into a jump: `RhpFallbackFailFast` jumps to `Panic.Now`, and the throw helpers are inlined into the code that checks, so a fail-fast backtrace reads `Panic__Now`, then the failing check (`String__get_Item`), then its callers.
 - **No allocation, no stack buffers:** the unwinder's scratch space is in static storage, since a stack buffer would need the stack-cookie helper the kernel lacks until M3. A panic during a panic stops at once with `boot stopped: panic while panicking: <reason>`.
 
@@ -354,3 +361,4 @@ None.
 | 2026-12-16 | Panics | Panic output, symbol lookup, x64 CFI unwinding and the arm64 frame-record walk, the host tests, and the red-zone check's zero-init loop. |
 | 2026-12-16 | Versions and pins | SDK 11.0.101 and ILCompiler 11.0.1, the 11.0.1 security release; the refresh procedure found no helper or symbol changes. |
 | 2026-12-16 | riscv64 JIT | The riscv64 cross-JIT built from pinned `dotnet/runtime` source, `--arch riscv64` for the runtime helper probe, the riscv64 ILC flags, host tools and native symbols. |
+| 2026-12-16 | riscv64 | riscv64 boots: entry, SBI console, semihosting exit, device-tree CPU detection, traps decoded with a page-table walk, frame-record backtraces, the QEMU command line with `acpi=off`, GDB, and every boot, trap and panic test. |

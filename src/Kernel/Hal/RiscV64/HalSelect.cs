@@ -1,0 +1,4 @@
+// The riscv64 implementation of each HAL contract (plan §3.1). Compiled only into the riscv64 kernel.
+global using HalCpu = DotKernel.Hal.RiscV64.RiscV64Cpu;
+global using HalPlatform = DotKernel.Hal.RiscV64.RiscV64Platform;
+global using HalTrap = DotKernel.Hal.RiscV64.RiscV64Trap;

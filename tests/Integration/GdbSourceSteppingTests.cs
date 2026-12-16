@@ -16,6 +16,7 @@ public sealed partial class GdbSourceSteppingTests
     [Theory]
     [InlineData("x64")]
     [InlineData("arm64")]
+    [InlineData("riscv64")]
     public async Task GdbStopsOnTheGreetingLineAndStepsToALaterLine(string arch)
     {
         var cancellationToken = TestContext.Current.CancellationToken;

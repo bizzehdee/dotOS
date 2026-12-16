@@ -17,7 +17,7 @@ public sealed class TrapTests
         get
         {
             var data = new TheoryData<string, string, string, string?>();
-            foreach (var arch in new[] { "x64", "arm64" })
+            foreach (var arch in new[] { "x64", "arm64", "riscv64" })
             {
                 data.Add(arch, "page-fault", "memory fault", "read of 0x0000000000000008, not mapped");
                 data.Add(arch, "write-code", "memory fault", $"write of {Hex64}, permission denied");
@@ -45,7 +45,7 @@ public sealed class TrapTests
         [
             "panic: unhandled trap",
             $"trap: {kind}",
-            "  cause: .+ \\((vector|ESR) 0x[0-9a-f]+\\)",
+            "  cause: .+ \\((vector|ESR|scause) 0x[0-9a-f]+\\)",
             $"  pc: {Hex64}",
             "registers:",
             $".*  {programCounter} {Hex64}.*",

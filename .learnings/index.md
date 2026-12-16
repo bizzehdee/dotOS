@@ -9,7 +9,7 @@
 - [ilc-devirtualises-probe-calls.md](ilc-devirtualises-probe-calls.md): ILC turns small interface and virtual call sets into type tests; read before writing code meant to exercise a dispatch helper.
 - [limine-arm64-entry-state.md](limine-arm64-entry-state.md): what Limine base revision 6 leaves the arm64 entry stub to do (FP/SIMD, mapping the UART, selecting SP_EL1); read before changing `Hal/Arm64/Entry.S` or the Limine requests.
 - [aavmf-faults-under-cpu-max.md](aavmf-faults-under-cpu-max.md): why arm64 QEMU runs use `-cpu cortex-a72`; read before changing the arm64 CPU model or when arm64 hangs after the firmware banner.
-- [lld-orphan-handling-names-linker-tables.md](lld-orphan-handling-names-linker-tables.md): the linker script must name `.symtab`, `.strtab` and `.shstrtab`; read before editing `src/Kernel/Linker/`.
+- [lld-orphan-handling-names-linker-tables.md](lld-orphan-handling-names-linker-tables.md): the linker scripts must name `.symtab`, `.strtab`, `.shstrtab` and, on riscv64, `.riscv.attributes`; read before editing `src/Kernel/Linker/`.
 - [file-based-app-concurrent-first-build.md](file-based-app-concurrent-first-build.md): concurrent first runs of `dotnet run --file` collide; read before adding a file-based tool that scripts or tests may run in parallel.
 - [objdump-labels-aliased-functions-differently.md](objdump-labels-aliased-functions-differently.md): the two disassemblers label exported functions differently; read before writing a test that parses disassembly.
 - [static-abstract-needs-runtime-feature.md](static-abstract-needs-runtime-feature.md): the corlib must declare `RuntimeFeature.VirtualStaticsInInterfaces` for the HAL contracts to compile; read before removing corlib constants or adding a C# feature that needs runtime support.
@@ -22,3 +22,7 @@
 - [ryujit-zero-init-loop-indexes-the-frame.md](ryujit-zero-init-loop-indexes-the-frame.md): RyuJIT zeroes large x64 frames with an indexed loop that the red-zone check bounds; read when `RedZoneTests` reports an indexed operand.
 - [kernel-corlib-primitives-have-no-members.md](kernel-corlib-primitives-have-no-members.md): `int.MaxValue` and other primitive members do not exist in the kernel; read before writing code shared with `tests/Host`.
 - [ilc-package-lacks-riscv64-jit.md](ilc-package-lacks-riscv64-jit.md): ILCompiler ships no riscv64 JIT, and the three flags that let `dotnet/runtime` build one on a stock host; read before changing `build/lib/clrjit.sh` or bumping ILCompiler.
+- [limine-riscv64-entry-state.md](limine-riscv64-entry-state.md): FP off, no trap vector, segment permissions kept, and the ISA only from a device tree QEMU withholds under ACPI; read before changing `Hal/RiscV64/Entry.S` or the riscv64 QEMU command line.
+- [riscv64-stvec-needs-4-byte-alignment.md](riscv64-stvec-needs-4-byte-alignment.md): with RVC a label can be 2-byte aligned, which `stvec` reads as mode bits; read before writing a trap entry.
+- [ryujit-riscv64-frame-record.md](ryujit-riscv64-frame-record.md): RyuJIT's riscv64 `s0` points at `{ s0, ra }`, arm64's shape, 8-byte aligned; read before changing the riscv64 backtrace.
+- [qemu-riscv64-virt-under-edk2.md](qemu-riscv64-virt-under-edk2.md): semihosting from S-mode, the hidden device tree under ACPI, and edk2's unfinished last line; read before changing how riscv64 runs under QEMU.

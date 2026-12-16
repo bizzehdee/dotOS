@@ -1,5 +1,6 @@
 using System.Runtime.CompilerServices;
 using DotKernel.Hal.Contracts;
+using DotKernel.Hal.Limine;
 
 namespace DotKernel.Hal.Arm64
 {
@@ -40,7 +41,7 @@ namespace DotKernel.Hal.Arm64
         {
         }
 
-        public static void Initialise(ImageLayout* layout)
+        public static void Initialise(ImageLayout* layout, Requests* requests)
         {
             s_stackLow = layout->BootStackBase;
             s_stackHigh = layout->BootStackTop;

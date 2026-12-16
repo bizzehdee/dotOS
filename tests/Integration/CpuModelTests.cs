@@ -5,7 +5,8 @@ namespace DotKernel.Tests.Integration;
 
 /// <summary>
 /// The kernel's CPU detection on CPU models other than run.sh's defaults: both x86 vendors (plan §17.1),
-/// an arm64 core with PAN, and an x64 CPU below the x86-64-v2 baseline, which the kernel must refuse.
+/// an arm64 core with PAN, riscv64 extensions that QEMU's rv64 lacks by default (the kernel reads them
+/// from the device tree), and an x64 CPU below the x86-64-v2 baseline, which the kernel must refuse.
 /// </summary>
 public sealed class CpuModelTests
 {
@@ -13,6 +14,8 @@ public sealed class CpuModelTests
     [InlineData("x64", "EPYC-v4", "CPU: AMD, CPUID signature 0x[0-9a-f]{8}", Qemu.SuccessExitCode)]
     [InlineData("x64", "Skylake-Client-v4", "CPU: Intel, CPUID signature 0x[0-9a-f]{8}", Qemu.SuccessExitCode)]
     [InlineData("arm64", "cortex-a76", "  PAN: enabled", Qemu.SuccessExitCode)]
+    [InlineData("riscv64", "rv64,v=true", "  V: present", Qemu.SuccessExitCode)]
+    [InlineData("riscv64", "rv64,zicond=true", "  Zicond: present", Qemu.SuccessExitCode)]
     [InlineData("x64", "qemu64", "boot stopped: CPU lacks x86-64-v2", Qemu.FailureExitCode)]
     public async Task TheKernelReportsTheCpuModel(string arch, string cpuModel, string expectedLine, int expectedExitCode)
     {

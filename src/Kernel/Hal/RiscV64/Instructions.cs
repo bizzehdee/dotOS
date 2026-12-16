@@ -1,0 +1,49 @@
+using System.Runtime;
+using System.Runtime.CompilerServices;
+
+namespace DotKernel.Hal.RiscV64
+{
+    // The riscv64 instructions C# cannot express, implemented in Hal/RiscV64/Cpu.S and Semihosting.S.
+    internal static unsafe class Instructions
+    {
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        [RuntimeImport("dk_sstatus_set")]
+        public static extern void SstatusSet(ulong bits);
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        [RuntimeImport("dk_sstatus_clear")]
+        public static extern void SstatusClear(ulong bits);
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        [RuntimeImport("dk_sstatus_read")]
+        public static extern ulong SstatusRead();
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        [RuntimeImport("dk_satp_read")]
+        public static extern ulong SatpRead();
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        [RuntimeImport("dk_set_trap_vector")]
+        public static extern void SetTrapVector();
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        [RuntimeImport("dk_sbi_call")]
+        public static extern long SbiCall(ulong extension, ulong function, ulong argument0, ulong argument1, ulong* value);
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        [RuntimeImport("dk_invalid_instruction")]
+        public static extern void InvalidInstruction();
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        [RuntimeImport("dk_read_frame_pointer")]
+        public static extern ulong ReadFramePointer();
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        [RuntimeImport("dk_halt_forever")]
+        public static extern void HaltForever();
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        [RuntimeImport("dk_semihosting_exit")]
+        public static extern void SemihostingExit(uint status);
+    }
+}

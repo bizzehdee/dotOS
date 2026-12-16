@@ -3,7 +3,7 @@
 # out/<arch>/qemu.log, then GDB with the kernel's symbols, connected. The serial console stays on
 # this terminal. Quitting GDB stops QEMU.
 #
-# usage: debug.sh --arch x64|arm64 [--test] [--gdb-port N]   (default port 1234)
+# usage: debug.sh --arch x64|arm64|riscv64 [--test] [--gdb-port N]   (default port 1234)
 set -euo pipefail
 
 dk_repo_root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
@@ -17,14 +17,15 @@ while [ $# -gt 0 ]; do
         --arch) [ $# -ge 2 ] || dk_die "--arch needs a value"; arch="$2"; shift 2 ;;
         --test) run_options+=(--test); shift ;;
         --gdb-port) [ $# -ge 2 ] || dk_die "--gdb-port needs a value"; gdb_port="$2"; shift 2 ;;
-        -h|--help) printf 'usage: %s --arch x64|arm64 [--test] [--gdb-port N]\n' "$(basename "$0")"; exit 0 ;;
+        -h|--help) printf 'usage: %s --arch x64|arm64|riscv64 [--test] [--gdb-port N]\n' "$(basename "$0")"; exit 0 ;;
         *) dk_die "unknown option '$1'" ;;
     esac
 done
 case "$arch" in
     x64) host_arch=x86_64 ;;
     arm64) host_arch=aarch64 ;;
-    *) dk_die "--arch must be x64 or arm64" ;;
+    riscv64) host_arch=riscv64 ;;
+    *) dk_die "--arch must be x64, arm64 or riscv64" ;;
 esac
 
 kernel="$dk_repo_root/out/$arch/kernel.elf"

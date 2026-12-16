@@ -9,6 +9,7 @@ public sealed class ElfObjectTests
     [Theory]
     [InlineData("x64", ElfHeader.MachineX86_64)]
     [InlineData("arm64", ElfHeader.MachineAArch64)]
+    [InlineData("riscv64", ElfHeader.MachineRiscV)]
     public void IlcEmitsA64BitLittleEndianRelocatableObjectForTheArchitecture(string arch, ushort expectedMachine)
     {
         var header = ElfHeader.Read(RepositoryLayout.KernelObject(arch));

@@ -28,11 +28,16 @@ dk_limine_fetch() {
 
     # Extracted afresh from the verified archive on every build, so the loaders used are always the
     # ones the hash covers, never files left in the cache.
+    # One loader per active architecture (build/lib/arch.sh), so a new architecture cannot be missed.
     local loader_dir="$cache_dir/extracted"
+    local -a members=(limine-binary/LICENSE)
+    local arch
+    for arch in $dk_supported_arches; do
+        members+=("limine-binary/$(dk_efi_loader "$arch")")
+    done
     rm -rf "$loader_dir"
     mkdir -p "$loader_dir"
-    tar -xJf "$archive" -C "$loader_dir" --strip-components=1 \
-        limine-binary/BOOTX64.EFI limine-binary/BOOTAA64.EFI limine-binary/LICENSE \
+    tar -xJf "$archive" -C "$loader_dir" --strip-components=1 "${members[@]}" \
         || dk_die "extracting the UEFI loaders from $archive failed"
     printf '%s\n' "$loader_dir"
 }

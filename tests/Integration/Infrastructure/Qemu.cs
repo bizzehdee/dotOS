@@ -3,10 +3,10 @@ namespace DotKernel.Tests.Integration.Infrastructure;
 /// <summary>Boots the built test image through build/run.sh, which finds the firmware and sets QEMU up.</summary>
 public static class Qemu
 {
-    /// <summary>The status QEMU exits with when the kernel ends it after a successful test boot (both architectures).</summary>
+    /// <summary>The status QEMU exits with when the kernel ends it after a successful test boot (every architecture).</summary>
     public const int SuccessExitCode = 33;
 
-    /// <summary>The status QEMU exits with when the kernel stops a test boot on a failure (both architectures).</summary>
+    /// <summary>The status QEMU exits with when the kernel stops a test boot on a failure (every architecture).</summary>
     public const int FailureExitCode = 35;
 
     public static readonly TimeSpan BootTimeout = TimeSpan.FromSeconds(120);

@@ -4,14 +4,16 @@
 dk_assemble() {
     local arch="$1" object_dir="$2"
     local target hal_root source relative object
+    local -a arch_flags
     target=$(dk_clang_target "$arch")
+    mapfile -t arch_flags < <(dk_clang_arch_flags "$arch")
     hal_root="$dk_repo_root/src/Kernel/Hal"
     mkdir -p "$object_dir"
     for source in "$hal_root"/Common/*.S "$hal_root/$(dk_hal_dir "$arch")"/*.S; do
         [ -e "$source" ] || continue
         relative="${source#"$hal_root/"}"
         object="$object_dir/$(printf '%s' "${relative%.S}" | tr '/' '_').o"
-        clang --target="$target" -c -g -nostdinc -Werror -o "$object" "$source" >&2 \
+        clang --target="$target" "${arch_flags[@]}" -c -g -nostdinc -Werror -o "$object" "$source" >&2 \
             || dk_die "assembling $relative failed"
         printf '%s\n' "$object"
     done

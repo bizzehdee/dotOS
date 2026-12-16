@@ -1,8 +1,9 @@
 using DotKernel.Hal.Contracts;
+using DotKernel.Hal.Limine;
 
 namespace DotKernel.Hal.X64
 {
-    internal sealed class X64Cpu : IHalCpu
+    internal sealed unsafe class X64Cpu : IHalCpu
     {
         private const ulong Cr0WriteProtect = 1UL << 16;
         private const ulong Cr4OsXsave = 1UL << 18;
@@ -27,7 +28,7 @@ namespace DotKernel.Hal.X64
         {
         }
 
-        public static void Detect()
+        public static void Detect(Requests* requests)
         {
             s_vendor = CpuidFeatures.ReadVendor(out var maxLeaf);
             s_signature = CpuidFeatures.ReadSignature();

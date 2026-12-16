@@ -12,6 +12,7 @@ public sealed class PanicTests
     [Theory]
     [InlineData("x64")]
     [InlineData("arm64")]
+    [InlineData("riscv64")]
     public async Task FailFastPanicsWithASymbolizedBacktrace(string arch)
     {
         _ = RepositoryLayout.KernelImage(arch);

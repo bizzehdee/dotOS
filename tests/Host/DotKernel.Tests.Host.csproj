@@ -16,5 +16,7 @@
   <ItemGroup Label="Dual-compiled kernel code">
     <Compile Include="../../src/Kernel/Core/Debug/ElfSymbol.cs;../../src/Kernel/Core/Debug/ElfSymbolTable.cs" Link="Kernel/Core/Debug/%(Filename)%(Extension)" />
     <Compile Include="../../src/Kernel/Hal/Common/Dwarf/*.cs" Link="Kernel/Hal/Common/Dwarf/%(Filename)%(Extension)" />
+    <Compile Include="../../src/Kernel/Hal/Common/DeviceTree/*.cs" Link="Kernel/Hal/Common/DeviceTree/%(Filename)%(Extension)" />
+    <Compile Include="../../src/Kernel/Hal/RiscV64/RiscVExtension.cs;../../src/Kernel/Hal/RiscV64/RiscVIsa.cs;../../src/Kernel/Hal/RiscV64/SvPageTable.cs" Link="Kernel/Hal/RiscV64/%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>

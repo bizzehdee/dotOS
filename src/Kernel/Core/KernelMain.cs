@@ -17,6 +17,10 @@ namespace DotKernel.Core
             HalCheck.Verify<HalCpu, HalTrap, HalPlatform>();
             HalPlatform.ConsoleInitialise();
 
+            // Firmware can leave the console mid-line (riscv64's edk2 ends on its boot-options prompt),
+            // so the kernel's first line starts on a fresh one.
+            KernelLog.WriteLine();
+
             if (!requests->BaseRevision.IsSupported)
             {
                 KernelLog.WriteLine("Limine did not accept base revision 6; halting.");
@@ -24,13 +28,13 @@ namespace DotKernel.Core
             }
 
             TestMode.Enabled = CommandLine.HasToken(requests->ExecutableCmdline.Response, TestMode.Token);
-            HalTrap.Initialise(layout);
+            HalTrap.Initialise(layout, requests);
             KernelSymbols.Load(requests->ExecutableFile.Response);
             StackCheck.Require(layout);
             FirmwareCheck.Require(requests->FirmwareType.Response);
 
             // Before anything that could use an instruction above the baseline.
-            HalCpu.Detect();
+            HalCpu.Detect(requests);
             if (!HalCpu.MeetsBaseline)
             {
                 CpuReport.Write();

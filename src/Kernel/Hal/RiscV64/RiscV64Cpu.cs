@@ -1,0 +1,101 @@
+using DotKernel.Hal.Contracts;
+using DotKernel.Hal.DeviceTree;
+using DotKernel.Hal.Limine;
+
+namespace DotKernel.Hal.RiscV64
+{
+    internal sealed unsafe class RiscV64Cpu : IHalCpu
+    {
+        private const ulong SstatusSum = 1UL << 18;
+        private const ulong SstatusFsMask = 3UL << 13;
+        private const int ReportedFeatureCount = 12;
+
+        // Device trees are a few KiB; this only bounds what a corrupt header could make the reader touch.
+        private const ulong MaxDeviceTreeSize = 1024 * 1024;
+
+        private static ulong s_vendorId;
+        private static ulong s_architectureId;
+        private static bool s_isaKnown;
+        private static RiscVExtension s_present;
+        private static bool s_floatingPointEnabled;
+        private static bool s_supervisorUserAccessOff;
+
+        private RiscV64Cpu()
+        {
+        }
+
+        // S-mode cannot read misa or the machine ID registers: the IDs come from SBI, and the ISA from
+        // the boot hart's node in the device tree.
+        public static void Detect(Requests* requests)
+        {
+            s_vendorId = Sbi.MachineVendorId();
+            s_architectureId = Sbi.MachineArchitectureId();
+
+            var dtb = requests->Dtb.Response;
+            var hart = requests->RiscVBspHartId.Response;
+            var hartId = hart != null ? hart->HartId : 0;
+            if (dtb == null || !FlattenedDeviceTree.TryOpen(dtb->Blob, MaxDeviceTreeSize, out var tree)
+                || !tree.TryFindCpuNode(hartId, out var node))
+                return;
+
+            if (tree.TryGetProperty(node, "riscv,isa-extensions", out var list, out var listLength))
+                s_isaKnown = RiscVIsa.TryParseExtensionList(list, listLength, out s_present);
+            else if (tree.TryGetProperty(node, "riscv,isa", out var isa, out var isaLength))
+                s_isaKnown = RiscVIsa.TryParseIsaString(isa, isaLength, out s_present);
+        }
+
+        public static CpuIdentity Identity => new(VendorName(s_vendorId), "marchid", s_architectureId);
+
+        public static string BaselineName => "RV64GC";
+
+        // Without a device tree the ISA is unknown, and the kernel does not assume it.
+        public static bool MeetsBaseline => s_isaKnown && (s_present & RiscVExtension.Baseline) == RiscVExtension.Baseline;
+
+        public static void EnableFeatures()
+        {
+            // Hal/RiscV64/Entry.S set sstatus.FS before any C# ran.
+            s_floatingPointEnabled = (s_present & (RiscVExtension.F | RiscVExtension.D)) == (RiscVExtension.F | RiscVExtension.D)
+                && (Instructions.SstatusRead() & SstatusFsMask) != 0;
+
+            // SUM clear: an S-mode access to a user page faults (plan M1), like PAN on arm64 and SMAP on x64.
+            Instructions.SstatusClear(SstatusSum);
+            s_supervisorUserAccessOff = (Instructions.SstatusRead() & SstatusSum) == 0;
+        }
+
+        public static int FeatureCount => ReportedFeatureCount;
+
+        public static CpuFeature GetFeature(int index) => index switch
+        {
+            0 => new CpuFeature("FP", s_floatingPointEnabled ? FeatureState.Enabled : Presence(RiscVExtension.F | RiscVExtension.D)),
+            1 => new CpuFeature("C", Presence(RiscVExtension.C)),
+            2 => new CpuFeature("V", Presence(RiscVExtension.V)),
+            3 => new CpuFeature("Zba", Presence(RiscVExtension.Zba)),
+            4 => new CpuFeature("Zbb", Presence(RiscVExtension.Zbb)),
+            5 => new CpuFeature("Zbs", Presence(RiscVExtension.Zbs)),
+            6 => new CpuFeature("Zicond", Presence(RiscVExtension.Zicond)),
+            7 => new CpuFeature("Zicbom", Presence(RiscVExtension.Zicbom)),
+            8 => new CpuFeature("Zkr", Presence(RiscVExtension.Zkr)),
+            9 => new CpuFeature("Sstc", Presence(RiscVExtension.Sstc)),
+            10 => new CpuFeature("Svpbmt", Presence(RiscVExtension.Svpbmt)),
+            11 => new CpuFeature("SUM off", s_supervisorUserAccessOff ? FeatureState.Enabled : FeatureState.Absent),
+            _ => new CpuFeature("?", FeatureState.Absent),
+        };
+
+        public static void RaiseInvalidInstruction() => Instructions.InvalidInstruction();
+
+        public static void Halt() => Instructions.HaltForever();
+
+        private static FeatureState Presence(RiscVExtension extensions) =>
+            (s_present & extensions) == extensions ? FeatureState.Present : FeatureState.Absent;
+
+        // mvendorid holds a JEDEC manufacturer ID; 0 means the implementation does not give one (QEMU).
+        private static string VendorName(ulong vendorId) => vendorId switch
+        {
+            0 => "unspecified vendor",
+            0x489 => "SiFive",
+            0x5B7 => "T-Head",
+            0x31E => "Andes",
+            _ => "unknown vendor",
+        };
+    }
+}

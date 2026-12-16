@@ -1,0 +1,205 @@
+using System.Runtime.CompilerServices;
+using DotKernel.Hal.Contracts;
+using DotKernel.Hal.Limine;
+
+namespace DotKernel.Hal.RiscV64
+{
+    internal sealed unsafe class RiscV64Trap : IHalTrap
+    {
+        // scause (privileged spec, "Supervisor Cause Register"): the top bit marks an interrupt.
+        private const ulong CauseInterrupt = 1UL << 63;
+        private const ulong CauseCodeMask = ~CauseInterrupt;
+
+        private const ulong InstructionMisaligned = 0;
+        private const ulong InstructionAccessFault = 1;
+        private const ulong IllegalInstruction = 2;
+        private const ulong Breakpoint = 3;
+        private const ulong LoadMisaligned = 4;
+        private const ulong LoadAccessFault = 5;
+        private const ulong StoreMisaligned = 6;
+        private const ulong StoreAccessFault = 7;
+        private const ulong EnvironmentCallUser = 8;
+        private const ulong EnvironmentCallSupervisor = 9;
+        private const ulong InstructionPageFault = 12;
+        private const ulong LoadPageFault = 13;
+        private const ulong StorePageFault = 15;
+        private const ulong SoftwareCheck = 18;
+        private const ulong HardwareError = 19;
+
+        private const int GeneralRegisterCount = 31;     // x1-x31
+        private const int ReportedRegisterCount = 35;
+        private const int ReturnAddress = 1;             // x1, ra
+        private const int FramePointer = 8;              // x8, s0
+
+        // RyuJIT's riscv64 frame record: s0 points at { caller's s0, return address }, 8-byte aligned.
+        private const ulong FrameRecordSize = 16;
+        private const ulong FrameRecordAlignment = 8;
+
+        // What decoding and backtraces need, kept by Initialise.
+        private static ulong s_stackLow;
+        private static ulong s_stackHigh;
+        private static ulong s_textStart;
+        private static ulong s_textEnd;
+        private static ulong s_directMapOffset;
+        private static bool s_hasDirectMap;
+
+        private RiscV64Trap()
+        {
+        }
+
+        public static void Initialise(ImageLayout* layout, Requests* requests)
+        {
+            s_stackLow = layout->BootStackBase;
+            s_stackHigh = layout->BootStackTop;
+            s_textStart = layout->TextStart;
+            s_textEnd = layout->TextEnd;
+            var hhdm = requests->Hhdm.Response;
+            s_hasDirectMap = hhdm != null;
+            s_directMapOffset = s_hasDirectMap ? hhdm->Offset : 0;
+            Instructions.SetTrapVector();
+        }
+
+        public static TrapInfo Decode(TrapFrame* trapFrame)
+        {
+            var frame = (RiscV64TrapFrame*)trapFrame;
+            var cause = frame->Scause;
+            var code = cause & CauseCodeMask;
+            if ((cause & CauseInterrupt) != 0)
+                return new TrapInfo(TrapKind.Other, InterruptName(code), "scause", cause, frame->Sepc);
+
+            var isExecute = code is InstructionMisaligned or InstructionAccessFault or InstructionPageFault;
+            var isRead = code is LoadMisaligned or LoadAccessFault or LoadPageFault;
+            var isWrite = code is StoreMisaligned or StoreAccessFault or StorePageFault;
+            if (isExecute || isRead || isWrite)
+            {
+                var access = isExecute ? MemoryAccess.Execute : isRead ? MemoryAccess.Read : MemoryAccess.Write;
+                var reason = code is InstructionPageFault or LoadPageFault or StorePageFault
+                    ? PageFaultReason(frame->Stval)
+                    : FaultReason.Other;
+                return new TrapInfo(ExceptionName(code), "scause", cause, frame->Sepc, access, reason, true, frame->Stval);
+            }
+
+            var kind = code == IllegalInstruction ? TrapKind.InvalidInstruction : TrapKind.Other;
+            return new TrapInfo(kind, ExceptionName(code), "scause", cause, frame->Sepc);
+        }
+
+        public static int RegisterCount => ReportedRegisterCount;
+
+        // ABI names for x1-x31, then the CSRs the entry saved.
+        public static string RegisterName(int index) => index switch
+        {
+            0 => "ra", 1 => "sp", 2 => "gp", 3 => "tp", 4 => "t0", 5 => "t1", 6 => "t2", 7 => "s0",
+            8 => "s1", 9 => "a0", 10 => "a1", 11 => "a2", 12 => "a3", 13 => "a4", 14 => "a5", 15 => "a6",
+            16 => "a7", 17 => "s2", 18 => "s3", 19 => "s4", 20 => "s5", 21 => "s6", 22 => "s7", 23 => "s8",
+            24 => "s9", 25 => "s10", 26 => "s11", 27 => "t3", 28 => "t4", 29 => "t5", 30 => "t6",
+            31 => "pc",
+            32 => "sstatus",
+            33 => "scause",
+            34 => "stval",
+            _ => "?",
+        };
+
+        public static ulong RegisterValue(TrapFrame* trapFrame, int index)
+        {
+            var frame = (RiscV64TrapFrame*)trapFrame;
+            if (index >= 0 && index < GeneralRegisterCount)
+                return frame->X[index + 1];
+            return index switch
+            {
+                31 => frame->Sepc,
+                32 => frame->Sstatus,
+                33 => frame->Scause,
+                34 => frame->Stval,
+                _ => 0,
+            };
+        }
+
+        public static int Backtrace(TrapFrame* trapFrame, ulong* programCounters, int capacity)
+        {
+            var frame = (RiscV64TrapFrame*)trapFrame;
+            if (capacity <= 0)
+                return 0;
+            var count = 0;
+            programCounters[count++] = frame->Sepc;
+
+            // A trap outside the kernel's code (a call through a bad pointer, a jump to data) was
+            // reached by a call that built no frame record yet: its return address is still in ra.
+            var returnAddress = frame->X[ReturnAddress];
+            if ((frame->Sepc < s_textStart || frame->Sepc >= s_textEnd) && returnAddress != 0 && count < capacity)
+                programCounters[count++] = returnAddress;
+
+            return WalkFrameRecords(frame->X[FramePointer], programCounters, count, capacity);
+        }
+
+        // Not inlined, so s0 is this method's own frame record and the first return address is the
+        // one into the caller.
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        public static int BacktraceFromHere(ulong* programCounters, int capacity) =>
+            WalkFrameRecords(Instructions.ReadFramePointer(), programCounters, 0, capacity);
+
+        // Follows the s0 chain. Each record must be 8-byte aligned, inside the boot stack, and above the
+        // one before it, so a corrupt chain ends the walk instead of faulting or looping. A leaf function
+        // builds no record, so its caller is not listed; ra is in the register dump.
+        private static int WalkFrameRecords(ulong framePointer, ulong* programCounters, int count, int capacity)
+        {
+            ulong previous = 0;
+            while (count < capacity)
+            {
+                if (framePointer == 0 || (framePointer & (FrameRecordAlignment - 1)) != 0)
+                    break;
+                if (framePointer < s_stackLow || framePointer > s_stackHigh - FrameRecordSize || framePointer <= previous)
+                    break;
+
+                var record = (ulong*)framePointer;
+                var returnAddress = record[1];
+                if (returnAddress == 0)
+                    break;
+                programCounters[count++] = returnAddress;
+                previous = framePointer;
+                framePointer = record[0];
+            }
+
+            return count;
+        }
+
+        // RISC-V reports a page fault the same way whether the page is missing or the access is not
+        // allowed; the page tables tell them apart.
+        private static FaultReason PageFaultReason(ulong address)
+        {
+            if (!s_hasDirectMap)
+                return FaultReason.Other;
+            return SvPageTable.TryFindLeaf(Instructions.SatpRead(), address, s_directMapOffset, out _)
+                ? FaultReason.Permission
+                : FaultReason.NotMapped;
+        }
+
+        private static string ExceptionName(ulong code) => code switch
+        {
+            InstructionMisaligned => "instruction address misaligned",
+            InstructionAccessFault => "instruction access fault",
+            IllegalInstruction => "illegal instruction",
+            Breakpoint => "breakpoint",
+            LoadMisaligned => "load address misaligned",
+            LoadAccessFault => "load access fault",
+            StoreMisaligned => "store/AMO address misaligned",
+            StoreAccessFault => "store/AMO access fault",
+            EnvironmentCallUser => "environment call from U-mode",
+            EnvironmentCallSupervisor => "environment call from S-mode",
+            InstructionPageFault => "instruction page fault",
+            LoadPageFault => "load page fault",
+            StorePageFault => "store/AMO page fault",
+            SoftwareCheck => "software check",
+            HardwareError => "hardware error",
+            _ => "reserved or custom exception",
+        };
+
+        private static string InterruptName(ulong code) => code switch
+        {
+            1 => "supervisor software interrupt",
+            5 => "supervisor timer interrupt",
+            9 => "supervisor external interrupt",
+            13 => "counter-overflow interrupt",
+            _ => "reserved or platform interrupt",
+        };
+    }
+}

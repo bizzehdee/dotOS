@@ -6,11 +6,12 @@ namespace DotKernel.Tests.Integration;
 public sealed class BootTests
 {
     // The CPU features each architecture's default QEMU CPU (run.sh) must report: -cpu max on x64,
-    // cortex-a72 on arm64, which predates PAN.
+    // cortex-a72 on arm64, which predates PAN, and rv64 on riscv64, whose ISA the device tree gives.
     public static TheoryData<string, string[]> ExpectedFeatures => new()
     {
         { "x64", ["SSE4.2: (enabled|present)", "XSAVE: enabled", "NX: enabled", "WP: enabled", "SMEP: enabled", "SMAP: enabled"] },
         { "arm64", ["FP: enabled", "AdvSIMD: enabled", "WXN: enabled", "PAN: absent"] },
+        { "riscv64", ["FP: enabled", "C: present", "Zba: present", "V: absent", "SUM off: enabled"] },
     };
 
     [Theory]

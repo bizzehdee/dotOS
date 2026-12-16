@@ -2,7 +2,7 @@
 # Boots a built disk image under QEMU with UEFI firmware; the serial console is this terminal.
 # QEMU's exit status is passed through: 33 means the kernel ended QEMU after a successful test boot.
 #
-# usage: run.sh --arch x64|arm64 [--test | --scenario NAME] [--gdb-port N] [-- extra QEMU arguments]
+# usage: run.sh --arch x64|arm64|riscv64 [--test | --scenario NAME] [--gdb-port N] [-- extra QEMU arguments]
 #   --test          boot out/disk-test.img, whose command line makes the kernel end QEMU
 #   --scenario NAME boot out/disk-test-NAME.img, which also makes the kernel run test scenario NAME
 #                   (build/lib/image.sh lists them)
@@ -17,7 +17,7 @@ dk_repo_root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 . "$dk_repo_root/build/lib/arch.sh"
 
 usage() {
-    printf 'usage: %s --arch x64|arm64 [--test | --scenario NAME] [--gdb-port N] [-- extra QEMU arguments]\n' "$(basename "$0")"
+    printf 'usage: %s --arch x64|arm64|riscv64 [--test | --scenario NAME] [--gdb-port N] [-- extra QEMU arguments]\n' "$(basename "$0")"
 }
 
 arch=""
@@ -46,7 +46,8 @@ done
 case "$arch" in
     x64) qemu=qemu-system-x86_64 ;;
     arm64) qemu=qemu-system-aarch64 ;;
-    *) usage >&2; dk_die "--arch must be x64 or arm64" ;;
+    riscv64) qemu=qemu-system-riscv64 ;;
+    *) usage >&2; dk_die "--arch must be x64, arm64 or riscv64" ;;
 esac
 case "$gdb_port" in
     ''|*[!0-9]*) [ -z "$gdb_port" ] || dk_die "--gdb-port must be a number" ;;
@@ -91,9 +92,13 @@ args=(
 )
 # x64 needs -cpu max for ILC's x86-64-v2 baseline. arm64 uses cortex-a72, an ARMv8.0-A core matching
 # ILC's armv8-a baseline; Ubuntu's AAVMF 2025.11 faults during its own startup under QEMU 10.2's -cpu max.
+# riscv64 runs OpenSBI (-bios default) under edk2 on rv64, QEMU's RV64GC core with common extensions,
+# and acpi=off: with ACPI tables, Ubuntu's edk2 2025.11 gives the boot loader no device tree, which the
+# riscv64 kernel reads its CPU's ISA from. arm64 and riscv64 end QEMU through semihosting.
 case "$arch" in
     x64) args+=(-machine q35 -cpu max -device isa-debug-exit,iobase=0xf4,iosize=0x04) ;;
     arm64) args+=(-machine virt,gic-version=3 -cpu cortex-a72 -device ramfb -semihosting) ;;
+    riscv64) args+=(-machine virt,acpi=off -cpu rv64 -bios default -device ramfb -semihosting) ;;
 esac
 if [ -n "$gdb_port" ]; then
     # Loopback only: QEMU's -s shorthand would listen on every interface.

@@ -12,5 +12,8 @@ namespace DotKernel.Hal.Limine
         public FirmwareTypeRequest FirmwareType;
         public MemoryMapRequest MemoryMap;
         public ExecutableFileRequest ExecutableFile;
+        public HhdmRequest Hhdm;
+        public DtbRequest Dtb;
+        public RiscVBspHartIdRequest RiscVBspHartId;
     }
 }

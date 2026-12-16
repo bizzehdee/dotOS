@@ -13,6 +13,7 @@ if (args.Length != 2)
 {
     "x64" => ("x86_64", "pc-q35-"),
     "arm64" => ("aarch64", "virt-"),
+    "riscv64" => ("riscv64", "virt-"),
     _ => null,
 };
 if (target is not var (architecture, machinePrefix))

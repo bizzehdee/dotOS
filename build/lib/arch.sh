@@ -1,8 +1,7 @@
 # The architectures DotKernel builds for, and the per-architecture names each tool expects.
 
-# The active architectures, which "all" selects. riscv64 is buildable but joins this set only once it
-# boots (plan M0-RV).
-dk_supported_arches="x64 arm64"
+# The active architectures, which "all" selects (plan section 6, "Architecture policy").
+dk_supported_arches="x64 arm64 riscv64"
 
 # Prints the architectures selected by an --arch value ("all" or one architecture).
 dk_arch_list() {
@@ -13,11 +12,11 @@ dk_arch_list() {
     esac
 }
 
-# Succeeds when the kernel builds for the architecture. For riscv64 only the runtime helper probe
-# builds until the riscv64 HAL exists (M0-RV #7).
+# Succeeds when the kernel builds for the architecture. An architecture ILC targets can be added here
+# before its HAL exists; until then only the runtime helper probe builds for it.
 dk_arch_has_kernel() {
     case "$1" in
-        x64|arm64) return 0 ;;
+        x64|arm64|riscv64) return 0 ;;
         *) return 1 ;;
     esac
 }
@@ -46,6 +45,14 @@ dk_clang_target() {
         x64) printf 'x86_64-unknown-elf' ;;
         arm64) printf 'aarch64-unknown-elf' ;;
         riscv64) printf 'riscv64-unknown-elf' ;;
+    esac
+}
+
+# Extra flags clang assembles with. riscv64 objects must match ILC's: RV64GC with the double-float
+# ABI (e_flags 0x5), or ld.lld refuses to link objects with different float ABIs.
+dk_clang_arch_flags() {
+    case "$1" in
+        riscv64) printf '%s\n' -march=rv64gc -mabi=lp64d ;;
     esac
 }
 

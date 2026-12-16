@@ -1,8 +1,9 @@
 using DotKernel.Hal.Contracts;
+using DotKernel.Hal.Limine;
 
 namespace DotKernel.Hal.Arm64
 {
-    internal sealed class Arm64Cpu : IHalCpu
+    internal sealed unsafe class Arm64Cpu : IHalCpu
     {
         private const ulong SctlrWxn = 1UL << 19;
         private const int ReportedFeatureCount = 12;
@@ -15,7 +16,7 @@ namespace DotKernel.Hal.Arm64
         {
         }
 
-        public static void Detect()
+        public static void Detect(Requests* requests)
         {
             s_midr = Instructions.ReadMidr();
             s_present = IdRegisters.ReadFeatures();
