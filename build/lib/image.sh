@@ -7,9 +7,9 @@ dk_esp_first_sector=2048
 dk_esp_sectors=126976
 dk_esp_offset_bytes=$((dk_esp_first_sector * 512))
 
-# The deliberate faults the kernel runs when its command line holds dk.test-scenario=<name>
+# The deliberate faults and stress runs the kernel runs when its command line holds dk.test-scenario=<name>
 # (src/Kernel/Core/Boot/TestScenario.cs). build.sh makes out/disk-test-<name>.img for each.
-dk_test_scenarios="page-fault write-code execute-data invalid-instruction fail-fast"
+dk_test_scenarios="page-fault write-code execute-data invalid-instruction fail-fast frame-stress"
 
 # dk_build_esp <esp dir> <limine loader dir> <arch>...: the files every image's ESP holds.
 dk_build_esp() {

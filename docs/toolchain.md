@@ -216,6 +216,23 @@ boot stopped: unhandled trap
 
 **Host tests.** The ELF and DWARF code has no hardware dependency, so `tests/Host` compiles the same files against the real BCL (plan §5) and tests them with synthetic input: malformed ELF headers and tables, LEB128 and pointer encodings, `.eh_frame` records (`zR`, `zLR`, 64-bit lengths, terminators, bad CIE pointers), CFA programs (advances, remember/restore, expressions rejected) and a synthetic three-frame stack. Pure code uses only what both corlibs provide; the kernel's has no `MaxValue` constants, for one.
 
+## Physical memory
+
+`Core/Mm/FrameAllocator.cs` hands out 4 KiB physical frames from Limine's memory map (plan M2; a bitmap, decided in plan §21). `Core/Mm/PhysicalMemory.cs` holds the kernel's one instance, set up right after the memory map report, and prints:
+
+```
+frames: 249664 free of 249664 (975 MiB), 42 MiB reclaimable later
+```
+
+- **The bitmap** has one bit per frame from frame 0 to the highest usable or bootloader-reclaimable frame (1 = in use; 32 KiB per GiB). It sits at the start of the first usable entry large enough for it, reached through the direct map, and its own frames are marked used. A next-free hint makes single allocations cheap; contiguous, aligned runs (`AllocateContiguous`) are found by scanning (`Core/Mm/FrameBitmap.cs`).
+- **Frame 0 is never handed out**, so a zero `PhysAddr` can mean "none". x64's memory map under OVMF does list it as usable (`.learnings/limine-frame-zero-can-be-usable.md`).
+- **The memory map is checked, not trusted.** A usable or reclaimable entry that is not page-aligned, wraps, or overlaps any other entry is skipped, and the boot log counts it. Limine promises none of that happens.
+- **Bootloader-reclaimable memory** holds Limine's page tables, its responses and the device tree, so it stays in use until `ReclaimBootloaderMemory`, which runs once the kernel is on its own page tables (M2 #13). Up to 64 such ranges are recorded; any beyond stay in use and are counted.
+- **Misuse panics:** running out (`Allocate`), freeing a frame twice, or freeing frame 0 or an address that is not a frame. The `Try` variants return false instead. Until frames have owners (M2 #16), freeing a frame that was never RAM cannot be told from freeing a used one.
+- **Stress test:** `dk.test-scenario=frame-stress` (`Core/Boot/FrameStress.cs`) takes every free frame, chaining them through their own first quadword, checks that one more allocation fails, frees them all, takes and frees an aligned 2 MiB run, and checks the free count after each step. `FrameStressTests` runs it on every architecture: about 250,000 frames, in 2 s on x64 and 6–7 s on arm64 and riscv64 under QEMU.
+
+**Host tests.** `FrameBitmapTests` and `FrameAllocatorTests` compile `Core/Mm/` with the Limine memory-map structs and run it over synthetic maps, with a buffer standing in for physical memory.
+
 ## Runtime helpers
 
 ILC demands two kinds of helper from the code it compiles:
@@ -362,3 +379,4 @@ None.
 | 2026-12-16 | Versions and pins | SDK 11.0.101 and ILCompiler 11.0.1, the 11.0.1 security release; the refresh procedure found no helper or symbol changes. |
 | 2026-12-16 | riscv64 JIT | The riscv64 cross-JIT built from pinned `dotnet/runtime` source, `--arch riscv64` for the runtime helper probe, the riscv64 ILC flags, host tools and native symbols. |
 | 2026-12-16 | riscv64 | riscv64 boots: entry, SBI console, semihosting exit, device-tree CPU detection, traps decoded with a page-table walk, frame-record backtraces, the QEMU command line with `acpi=off`, GDB, and every boot, trap and panic test. |
+| 2026-12-16 | Physical memory | The frame allocator: bitmap placement, frame 0, the memory map checks, reclaim timing, misuse and the frame-stress scenario. |

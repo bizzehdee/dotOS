@@ -1,6 +1,7 @@
 using System.Runtime.InteropServices;
 using DotKernel.Core.Boot;
 using DotKernel.Core.Debug;
+using DotKernel.Core.Mm;
 using DotKernel.Hal;
 using DotKernel.Hal.Contracts;
 using DotKernel.Hal.Limine;
@@ -49,6 +50,8 @@ namespace DotKernel.Core
 
             CpuReport.Write();
             MemoryMapReport.Write(requests->MemoryMap.Response);
+            PhysicalMemory.Initialise(requests);
+            PhysicalMemory.WriteReport();
             TestScenario.RunIfRequested(requests->ExecutableCmdline.Response, layout);
             KernelStop.Succeed();
         }

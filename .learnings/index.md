@@ -26,3 +26,4 @@
 - [riscv64-stvec-needs-4-byte-alignment.md](riscv64-stvec-needs-4-byte-alignment.md): with RVC a label can be 2-byte aligned, which `stvec` reads as mode bits; read before writing a trap entry.
 - [ryujit-riscv64-frame-record.md](ryujit-riscv64-frame-record.md): RyuJIT's riscv64 `s0` points at `{ s0, ra }`, arm64's shape, 8-byte aligned; read before changing the riscv64 backtrace.
 - [qemu-riscv64-virt-under-edk2.md](qemu-riscv64-virt-under-edk2.md): semihosting from S-mode, the hidden device tree under ACPI, and edk2's unfinished last line; read before changing how riscv64 runs under QEMU.
+- [limine-frame-zero-can-be-usable.md](limine-frame-zero-can-be-usable.md): Limine can list physical address 0 as usable, so the frame allocator reserves frame 0; read before changing how frames are handed out.

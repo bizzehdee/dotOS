@@ -34,6 +34,7 @@ public sealed class BootTests
             "memory map: [1-9][0-9]* entries",
             "  0x[0-9a-f]{16}-0x[0-9a-f]{16} [0-9]+ (bytes|KiB|MiB|GiB) usable",
             "usable memory: [1-9][0-9]* (KiB|MiB|GiB)",
+            "frames: [1-9][0-9]* free of [1-9][0-9]* \\([0-9]+ (KiB|MiB|GiB)\\), [0-9]+ (bytes|KiB|MiB|GiB) reclaimable later",
             .. features.Select(feature => "  " + feature),
         ];
         foreach (var pattern in expected)

@@ -5,8 +5,9 @@ using DotKernel.Hal.Limine;
 
 namespace DotKernel.Core.Boot
 {
-    // Deliberate faults the integration tests ask for with `dk.test-scenario=<name>` on the command line
-    // (build/build.sh makes one disk image per scenario). Each one must panic; one that returns is a failure.
+    // What the integration tests ask for with `dk.test-scenario=<name>` on the command line (build/build.sh
+    // makes one disk image per scenario): deliberate faults, each of which must panic, so one that returns
+    // is a failure; and stress runs, which end boot themselves with success or failure.
     internal static unsafe class TestScenario
     {
         // In the lower half, which Limine leaves unmapped (on arm64 only the PL011 page is mapped there).
@@ -38,6 +39,11 @@ namespace DotKernel.Core.Boot
             {
                 KernelLog.WriteLine("test scenario: invalid-instruction");
                 HalCpu.RaiseInvalidInstruction();
+            }
+            else if (CommandLine.HasToken(commandLine, "dk.test-scenario=frame-stress"))
+            {
+                KernelLog.WriteLine("test scenario: frame-stress");
+                FrameStress.Run();
             }
             else if (CommandLine.HasToken(commandLine, "dk.test-scenario=fail-fast"))
             {
