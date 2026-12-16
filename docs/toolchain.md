@@ -6,8 +6,8 @@ How DotKernel images are built: the tools and versions pinned, and the exact fla
 
 | Tool | Version | Pinned in | Notes |
 |---|---|---|---|
-| .NET SDK | 11.0.100 (`rollForward: latestPatch`) | `global.json` | Provides `dotnet build` and the C# compiler. |
-| ILCompiler (`ilc`) | 11.0.0 exactly | `build/ilcompiler/IlCompiler.Restore.csproj` (`IlcVersion`) | The version SDK 11.0.100 bundles for net11.0. The package is `runtime.<host RID>.Microsoft.DotNet.ILCompiler`; the host RID comes from the SDK (`NETCoreSdkPortableRuntimeIdentifier`), and one host package targets every architecture. |
+| .NET SDK | 11.0.101 (`rollForward: latestPatch`) | `global.json` | Provides `dotnet build` and the C# compiler. 11.0.101 is the 11.0.1 security release (2026-12-08); the pin refuses the older, affected 11.0.100. |
+| ILCompiler (`ilc`) | 11.0.1 exactly | `build/ilcompiler/IlCompiler.Restore.csproj` (`IlcVersion`) | The version SDK 11.0.101 bundles for net11.0 (`KnownILCompilerPack` in the SDK's `Microsoft.NETCoreSdk.BundledVersions.props`). The package is `runtime.<host RID>.Microsoft.DotNet.ILCompiler`; the host RID comes from the SDK (`NETCoreSdkPortableRuntimeIdentifier`), and one host package targets every architecture. |
 | xUnit v3 | 4.0.4 | `tests/Directory.Packages.props`, `tests/Integration/packages.lock.json` | Test-only. Runs on Microsoft Testing Platform, selected in `global.json`. |
 
 ## Commands
@@ -25,7 +25,7 @@ Every project compiled into an image imports `src/Directory.Build.props`: no BCL
 
 `src/Kernel/DotKernel.Kernel.csproj` takes `-p:KernelArch=x64|arm64`. It compiles `Core/**`, `Hal/Common/**` and `Hal/X64/**` or `Hal/Arm64/**`, and writes to `bin/<arch>/` and `obj/<arch>/`, so builds for different architectures never share output. Any other value stops the build.
 
-C# 15's `updated-memory-safety-rules` feature is not set: SDK 11.0.100 accepts the flag but does not enforce it (`.learnings/updated-memory-safety-rules-not-enforced.md`).
+C# 15's `updated-memory-safety-rules` feature is not set: SDKs 11.0.100 and 11.0.101 accept the flag but do not enforce it (`.learnings/updated-memory-safety-rules-not-enforced.md`).
 
 ## IL to ELF: ILC flags
 
@@ -283,7 +283,7 @@ MOOS exports no interface-dispatch symbol at all, so its kernel cannot use inter
 
 The System V x86-64 ABI lets a function use the 128 bytes below `%rsp` without moving `%rsp`: the red zone. An interrupt taken in kernel mode pushes its frame at `%rsp` and would overwrite that memory (plan §20). arm64 has no red zone.
 
-**Result:** ILC 11.0.0's x64 code never addresses memory below `%rsp`. All 63 functions in `out/x64/obj/kernel.o` and `out/x64/probe/probe.o` were inspected on 2026-12-16 (1,745 instructions), and no interrupt-stack fallback is needed. The runtime helper probe exercises far more of the code generator than the kernel does, including `stackalloc`.
+**Result:** ILC 11.0.0's x64 code never addresses memory below `%rsp`, and `RedZoneTests` confirmed the same for ILC 11.0.1 on 2026-12-16. All 63 functions in `out/x64/obj/kernel.o` and `out/x64/probe/probe.o` were inspected on 2026-12-16 (1,745 instructions), and no interrupt-stack fallback is needed. The runtime helper probe exercises far more of the code generator than the kernel does, including `stackalloc`.
 
 RyuJIT allocates the whole frame in the prologue, then addresses locals at non-negative offsets from `%rsp`, or at offsets from `%rbp` that stay inside the frame. The prologue shapes seen:
 
@@ -329,3 +329,4 @@ None.
 | 2026-12-16 | Early bring-up | The boot stack and image layout passed to `kmain`, exit status 35 for a stopped boot, and running on other CPU models. |
 | 2026-12-16 | Traps | Trap tables and stubs on x64 and arm64, the dispatcher's output, and the test scenarios. |
 | 2026-12-16 | Panics | Panic output, symbol lookup, x64 CFI unwinding and the arm64 frame-record walk, the host tests, and the red-zone check's zero-init loop. |
+| 2026-12-16 | Versions and pins | SDK 11.0.101 and ILCompiler 11.0.1, the 11.0.1 security release; the refresh procedure found no helper or symbol changes. |

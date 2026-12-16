@@ -5,7 +5,7 @@
   -->
   <PropertyGroup>
     <TargetFramework>net11.0</TargetFramework>
-    <IlcVersion>11.0.0</IlcVersion>
+    <IlcVersion>11.0.1</IlcVersion>
     <IlcHostPackage>runtime.$(NETCoreSdkPortableRuntimeIdentifier).Microsoft.DotNet.ILCompiler</IlcHostPackage>
     <IlcToolsDir>$([MSBuild]::EnsureTrailingSlash($(NuGetPackageRoot)))$(IlcHostPackage.ToLowerInvariant())/$(IlcVersion)/tools/</IlcToolsDir>
     <DisableImplicitFrameworkReferences>true</DisableImplicitFrameworkReferences>
