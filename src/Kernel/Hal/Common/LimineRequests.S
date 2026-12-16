@@ -19,6 +19,14 @@ dk_limine_requests:
     .quad 0xc7b1dd30df4c8b88, 0x0a82e883a194f07b, 0x4b161536e598651e, 0xb390ad4a2f1f303a
     .quad 0
     .quad 0
+    /* Firmware Type request: id[4], revision, response. */
+    .quad 0xc7b1dd30df4c8b88, 0x0a82e883a194f07b, 0x8c2f75d90bef28a8, 0x7045a4688eac00c3
+    .quad 0
+    .quad 0
+    /* Memory Map request: id[4], revision, response. */
+    .quad 0xc7b1dd30df4c8b88, 0x0a82e883a194f07b, 0x67cf3d9d378a806f, 0xe304acdfc50c3c62
+    .quad 0
+    .quad 0
     .size dk_limine_requests, . - dk_limine_requests
 
     .section .limine_requests_end, "aw"

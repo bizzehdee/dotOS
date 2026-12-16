@@ -1,5 +1,7 @@
 using System.Runtime.InteropServices;
+using DotKernel.Core.Boot;
 using DotKernel.Core.Debug;
+using DotKernel.Hal;
 using DotKernel.Hal.Contracts;
 using DotKernel.Hal.Limine;
 
@@ -7,12 +9,10 @@ namespace DotKernel.Core
 {
     internal static unsafe class KernelMain
     {
-        // On the kernel command line, ends the emulator after the greeting so automated tests finish.
-        private const string TestExitToken = "dk.test-exit";
-
-        // Called by the architecture's entry stub (Hal/<Arch>/Entry.S) with Limine's answered requests.
+        // Called by the architecture's entry stub (Hal/<Arch>/Entry.S), on the boot stack, with Limine's
+        // answered requests and the linker-provided image layout.
         [UnmanagedCallersOnly(EntryPoint = "kmain")]
-        private static void Run(Requests* requests)
+        private static void Run(Requests* requests, ImageLayout* layout)
         {
             HalCheck.Verify<HalCpu, HalPlatform>();
             HalPlatform.ConsoleInitialise();
@@ -23,12 +23,27 @@ namespace DotKernel.Core
                 HalCpu.Halt();
             }
 
+            TestMode.Enabled = CommandLine.HasToken(requests->ExecutableCmdline.Response, TestMode.Token);
+            StackCheck.Require(layout);
+            FirmwareCheck.Require(requests->FirmwareType.Response);
+
+            // Before anything that could use an instruction above the baseline.
+            HalCpu.Detect();
+            if (!HalCpu.MeetsBaseline)
+            {
+                CpuReport.Write();
+                KernelLog.Write("boot stopped: CPU lacks ");
+                KernelLog.WriteLine(HalCpu.BaselineName);
+                KernelStop.Stop(EmulatorExit.Failure);
+            }
+
+            HalCpu.EnableFeatures();
+
             KernelLog.WriteLine("Hello from C#");
 
-            if (CommandLine.HasToken(requests->ExecutableCmdline.Response, TestExitToken))
-                HalPlatform.ExitEmulator();
-
-            HalCpu.Halt();
+            CpuReport.Write();
+            MemoryMapReport.Write(requests->MemoryMap.Response);
+            KernelStop.Succeed();
         }
     }
 }

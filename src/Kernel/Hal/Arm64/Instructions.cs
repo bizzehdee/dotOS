@@ -21,5 +21,45 @@ namespace DotKernel.Hal.Arm64
         [MethodImpl(MethodImplOptions.InternalCall)]
         [RuntimeImport("dk_semihosting_exit")]
         public static extern void SemihostingExit(uint status);
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        [RuntimeImport("dk_read_midr")]
+        public static extern ulong ReadMidr();
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        [RuntimeImport("dk_read_id_aa64pfr0")]
+        public static extern ulong ReadIdAa64Pfr0();
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        [RuntimeImport("dk_read_id_aa64pfr1")]
+        public static extern ulong ReadIdAa64Pfr1();
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        [RuntimeImport("dk_read_id_aa64isar0")]
+        public static extern ulong ReadIdAa64Isar0();
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        [RuntimeImport("dk_read_id_aa64isar1")]
+        public static extern ulong ReadIdAa64Isar1();
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        [RuntimeImport("dk_read_id_aa64mmfr1")]
+        public static extern ulong ReadIdAa64Mmfr1();
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        [RuntimeImport("dk_read_sctlr")]
+        public static extern ulong ReadSctlr();
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        [RuntimeImport("dk_write_sctlr")]
+        public static extern void WriteSctlr(ulong value);
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        [RuntimeImport("dk_enable_pan")]
+        public static extern void EnablePan();
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        [RuntimeImport("dk_tlb_invalidate_all")]
+        public static extern void TlbInvalidateAll();
     }
 }

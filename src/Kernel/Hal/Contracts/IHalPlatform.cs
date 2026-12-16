@@ -10,9 +10,9 @@ namespace DotKernel.Hal.Contracts
         static abstract void ConsoleWrite(byte value);
 
         /// <summary>
-        /// Ends QEMU with exit status 33, the status the integration tests treat as success, then halts.
-        /// On hardware without QEMU's test device it only halts.
+        /// Ends QEMU with the exit status for <paramref name="status"/> (33 or 35), then halts. On hardware
+        /// without QEMU's test device it only halts.
         /// </summary>
-        static abstract void ExitEmulator();
+        static abstract void ExitEmulator(EmulatorExit status);
     }
 }

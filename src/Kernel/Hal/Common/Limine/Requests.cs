@@ -9,5 +9,7 @@ namespace DotKernel.Hal.Limine
     {
         public BaseRevisionTag BaseRevision;
         public ExecutableCmdlineRequest ExecutableCmdline;
+        public FirmwareTypeRequest FirmwareType;
+        public MemoryMapRequest MemoryMap;
     }
 }

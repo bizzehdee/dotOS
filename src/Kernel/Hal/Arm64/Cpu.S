@@ -25,3 +25,59 @@ dk_halt_forever:
 1:  wfi
     b 1b
     .size dk_halt_forever, . - dk_halt_forever
+
+/* ulong dk_read_<register>(void): the identification registers the kernel decodes. */
+    .macro READ_SYSREG name, register
+    .global dk_read_\name
+    .type dk_read_\name, @function
+dk_read_\name:
+    mrs x0, \register
+    ret
+    .size dk_read_\name, . - dk_read_\name
+    .endm
+
+    READ_SYSREG midr, midr_el1
+    READ_SYSREG id_aa64pfr0, id_aa64pfr0_el1
+    READ_SYSREG id_aa64pfr1, id_aa64pfr1_el1
+    READ_SYSREG id_aa64isar0, id_aa64isar0_el1
+    READ_SYSREG id_aa64isar1, id_aa64isar1_el1
+    READ_SYSREG id_aa64mmfr1, id_aa64mmfr1_el1
+    /* At EL2 with VHE, SCTLR_EL1 names SCTLR_EL2, which has the same WXN bit. */
+    READ_SYSREG sctlr, sctlr_el1
+
+/* void dk_write_sctlr(ulong value) */
+    .global dk_write_sctlr
+    .type dk_write_sctlr, @function
+dk_write_sctlr:
+    msr sctlr_el1, x0
+    isb
+    ret
+    .size dk_write_sctlr, . - dk_write_sctlr
+
+/* void dk_enable_pan(void): PSTATE.PAN = 1. ARMv8.1; call only when ID_AA64MMFR1_EL1.PAN says so. */
+    .arch armv8.1-a
+    .global dk_enable_pan
+    .type dk_enable_pan, @function
+dk_enable_pan:
+    msr pan, #1
+    ret
+    .size dk_enable_pan, . - dk_enable_pan
+    .arch armv8-a
+
+/* void dk_tlb_invalidate_all(void): drops every TLB entry of this translation regime, at EL1 or at
+   EL2 with VHE, and waits until the walker sees it. Needed after a change to SCTLR.WXN, which the TLB
+   may cache. */
+    .global dk_tlb_invalidate_all
+    .type dk_tlb_invalidate_all, @function
+dk_tlb_invalidate_all:
+    dsb ishst
+    mrs x9, CurrentEL
+    cmp x9, #(2 << 2)
+    b.eq 1f
+    tlbi vmalle1
+    b 2f
+1:  tlbi alle2
+2:  dsb ish
+    isb
+    ret
+    .size dk_tlb_invalidate_all, . - dk_tlb_invalidate_all

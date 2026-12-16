@@ -86,9 +86,9 @@ ld.lld -nostdlib -static -z max-page-size=4096 -z noexecstack --orphan-handling=
 
 ### Entry stubs
 
-Each architecture has a small assembly entry point, `_start`, that does only what must happen before C# runs, then calls `kmain(Requests*)`:
+Each architecture has a small assembly entry point, `_start`, that does only what must happen before C# runs, then calls `kmain(Requests*, ImageLayout*)`. Both stubs first move onto the kernel's own 64 KiB boot stack (`Hal/Common/BootStack.S`), because Limine's stack is bootloader-reclaimable memory. `ImageLayout` (`Hal/Common/ImageLayout.S`) carries addresses only the linker knows, such as the boot stack's bounds:
 
-- **x64** (`Hal/X64/Entry.S`): enables SSE (`CR0.EM` clear, `CR0.MP`, `CR4.OSFXSR` and `CR4.OSXMMEXCPT` set), aligns the stack to 16 bytes and clears `rbp` so backtraces end there.
+- **x64** (`Hal/X64/Entry.S`): enables SSE (`CR0.EM` clear, `CR0.MP`, `CR4.OSFXSR` and `CR4.OSXMMEXCPT` set), switches stacks and clears `rbp` so backtraces end there.
 - **arm64** (`Hal/Arm64/Entry.S`): enables FP/SIMD in `CPACR_EL1`, checks that Limine used 4-level paging, and maps the PL011 UART's page through TTBR0 as Device-nGnRnE, since Limine maps no MMIO (`.learnings/limine-arm64-entry-state.md`). It works at EL1, and at EL2 with VHE.
 
 The serial console is COM1 (`0x3F8`, 115200 8N1, `Hal/X64/Com1Console.cs`) on x64 and the PL011 at `0x0900_0000` (QEMU `virt`, `Hal/Arm64/Pl011Console.cs`) on arm64, reached through the `IHalPlatform` contract (plan §3.1). Both are polled. They are early, fixed-address consoles for M0; the HAL will find the real devices from ACPI or the device tree later.
@@ -139,7 +139,8 @@ One image boots on both architectures: each firmware loads its own `BOOT*.EFI`, 
 - **CPU.** x64 needs `-cpu max` (or a model with x86-64-v2) for ILC's baseline (plan §4). arm64 uses `cortex-a72`, an ARMv8.0-A core matching ILC's `armv8-a` baseline. Ubuntu's AAVMF 2025.11 faults during its own startup under QEMU 10.2's `-cpu max` (`.learnings/aavmf-faults-under-cpu-max.md`).
 - **Firmware.** `run.sh` takes the firmware from `DK_FIRMWARE_CODE` and `DK_FIRMWARE_VARS` (and optionally `DK_FIRMWARE_FORMAT`) when both are set. Otherwise `build/tools/FindFirmware.cs` (compiled by `build.sh`, run with `--no-build` so that concurrent runs never compile it together: `.learnings/file-based-app-concurrent-first-build.md`) reads QEMU's firmware descriptors (the `-L help` data directories, `/etc/qemu/firmware` and `$XDG_CONFIG_HOME/qemu/firmware`) and picks a UEFI build without Secure Boot, enrolled keys or SMM for the architecture and machine type. Each run gets its own copy of the variable store under `out/<arch>/`, deleted when `run.sh` exits; a run killed with `SIGKILL` leaves its copy behind, which is safe to delete.
 - **Disk.** `snapshot=on` sends writes to a temporary overlay, so the image is never changed and concurrent runs can share it.
-- **Exit status.** The test image ends QEMU with status 33 on both architectures: x64 writes `0x10` to port `0xF4` (`isa-debug-exit` gives `(0x10 << 1) | 1`), and arm64 makes the semihosting `SYS_EXIT` call with `{ADP_Stopped_ApplicationExit, 33}`. `run.sh` passes QEMU's status through. Without `dk.test-exit` the kernel halts and QEMU keeps running.
+- **Exit status.** The test image ends QEMU with status 33 when boot succeeds and 35 when the kernel stops it (`boot stopped: …`), on both architectures: x64 writes `0x10` or `0x11` to port `0xF4` (`isa-debug-exit` gives `(value << 1) | 1`), and arm64 makes the semihosting `SYS_EXIT` call with `{ADP_Stopped_ApplicationExit, 33 or 35}`. `run.sh` passes QEMU's status through. Without `dk.test-exit` the kernel halts and QEMU keeps running.
+- **Other CPU models.** Arguments after `--` go to QEMU after `run.sh`'s own, and QEMU keeps the last `-cpu`, so `run.sh --arch x64 --test -- -cpu EPYC-v4` boots on that model. `CpuModelTests` does this for `EPYC-v4` (AMD), `Skylake-Client-v4` (Intel), `cortex-a76` (arm64 with PAN) and `qemu64`, which lacks x86-64-v2 and must be refused.
 - **Signals.** QEMU runs as a child of `run.sh`; `INT`, `TERM` and `HUP` are forwarded to it.
 
 ## Source-level debugging
@@ -147,12 +148,12 @@ One image boots on both architectures: each firmware loads its own `BOOT*.EFI`, 
 `build/debug.sh --arch <arch>` starts QEMU paused (`-S`) with the gdbstub on `127.0.0.1` only. QEMU's `-s` shorthand would listen on every network interface and give anyone who can reach the port full control of the guest. It logs interrupts to `out/<arch>/qemu.log` (`-d int`), and attaches `gdb-multiarch` (or `gdb` when the host matches the target) to `out/<arch>/kernel.elf`. ILC's `-g` DWARF gives C# file and line information:
 
 ```
-(gdb) break KernelMain.cs:26
+(gdb) break KernelMain.cs:42
 (gdb) continue
-Breakpoint 1, Run (requests=0xffffffff80002020 <dk_limine_requests>) at …/src/Kernel/Core/KernelMain.cs:26
-26	            KernelLog.WriteLine("Hello from C#");
+Breakpoint 1, Run (requests=0xffffffff80003020 <dk_limine_requests>, layout=<optimised out>) at …/src/Kernel/Core/KernelMain.cs:42
+42	            KernelLog.WriteLine("Hello from C#");
 (gdb) next
-28	            if (CommandLine.HasToken(requests->ExecutableCmdline.Response, TestExitToken))
+44	            CpuReport.Write();
 ```
 
 `GdbSourceSteppingTests` checks this on both architectures: a breakpoint on the greeting line is hit, and `next` stops on a later line of the same file.
@@ -277,3 +278,4 @@ None.
 | 2026-12-16 | Runtime helpers | The native symbols and managed helpers ILC 11 demands per architecture, the interface-dispatch change since ILC 7, and how to refresh the checked-in lists. |
 | 2026-12-16 | Boot | Host tools, assembly and link flags, the linker script layout, entry stubs, the Limine pin and how it was verified, the disk image, the QEMU command lines (arm64 on cortex-a72) and source-level debugging. |
 | 2026-12-16 | Red zone | ILC 11.0.0's x64 code does not use the red zone: the frame shapes seen and the test that guards the result. |
+| 2026-12-16 | Early bring-up | The boot stack and image layout passed to `kmain`, exit status 35 for a stopped boot, and running on other CPU models. |

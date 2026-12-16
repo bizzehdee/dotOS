@@ -1,0 +1,12 @@
+/*
+ * Addresses only the linker knows, gathered in one block that each entry stub passes to kmain as its
+ * second argument. Hal/Common/ImageLayout.cs mirrors the layout field for field.
+ */
+
+    .section .rodata
+    .balign 8
+    .global dk_image_layout
+dk_image_layout:
+    .quad dk_boot_stack_base
+    .quad dk_boot_stack_top
+    .size dk_image_layout, . - dk_image_layout

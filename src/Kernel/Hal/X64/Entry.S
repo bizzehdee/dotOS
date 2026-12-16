@@ -1,6 +1,7 @@
 /*
  * x64 kernel entry. Limine (base revision 6) jumps here in long mode on its own stack, with interrupts
- * off and SSE disabled. .NET code uses SSE, so it is enabled before any C# runs.
+ * off and SSE disabled. .NET code uses SSE, so it is enabled before any C# runs, and the stub moves
+ * onto the kernel's own stack. kmain(requests, image layout) does the rest.
  */
 
     .text
@@ -17,10 +18,12 @@ _start:
     or $((1 << 9) | (1 << 10)), %rax
     mov %rax, %cr4
 
-    /* System V: the stack is 16-byte aligned at the call; rbp = 0 ends a debugger's backtrace. */
-    and $-16, %rsp
+    /* Move onto the kernel's own stack (Hal/Common/BootStack.S): Limine's is reclaimable memory.
+       Its top is 16-byte aligned, as System V requires at a call; rbp = 0 ends every backtrace. */
+    lea dk_boot_stack_top(%rip), %rsp
     xor %ebp, %ebp
     lea dk_limine_requests(%rip), %rdi
+    lea dk_image_layout(%rip), %rsi
     call kmain
 
     /* kmain does not return; if it does, stop here. */

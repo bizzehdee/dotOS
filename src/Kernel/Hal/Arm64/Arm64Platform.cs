@@ -4,8 +4,9 @@ namespace DotKernel.Hal.Arm64
 {
     internal sealed class Arm64Platform : IHalPlatform
     {
-        // The status the tests treat as success, the same as x64's isa-debug-exit gives.
+        // The statuses the tests read, the same as x64's isa-debug-exit gives.
         private const uint EmulatorExitSuccess = 33;
+        private const uint EmulatorExitFailure = 35;
 
         private Arm64Platform()
         {
@@ -19,9 +20,9 @@ namespace DotKernel.Hal.Arm64
         public static void ConsoleWrite(byte value) => Pl011Console.Write(value);
 
         // Ends QEMU through semihosting (QEMU must run with -semihosting).
-        public static void ExitEmulator()
+        public static void ExitEmulator(EmulatorExit status)
         {
-            Instructions.SemihostingExit(EmulatorExitSuccess);
+            Instructions.SemihostingExit(status == EmulatorExit.Success ? EmulatorExitSuccess : EmulatorExitFailure);
             Arm64Cpu.Halt();
         }
     }

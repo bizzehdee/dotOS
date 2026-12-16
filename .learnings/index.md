@@ -13,3 +13,7 @@
 - [file-based-app-concurrent-first-build.md](file-based-app-concurrent-first-build.md): concurrent first runs of `dotnet run --file` collide; read before adding a file-based tool that scripts or tests may run in parallel.
 - [objdump-labels-aliased-functions-differently.md](objdump-labels-aliased-functions-differently.md): the two disassemblers label exported functions differently; read before writing a test that parses disassembly.
 - [static-abstract-needs-runtime-feature.md](static-abstract-needs-runtime-feature.md): the corlib must declare `RuntimeFeature.VirtualStaticsInInterfaces` for the HAL contracts to compile; read before removing corlib constants or adding a C# feature that needs runtime support.
+- [ilc-preinitialises-literal-reference-statics.md](ilc-preinitialises-literal-reference-statics.md): reference statics holding string literals work without a runtime or write barrier; read before deciding what kernel state may hold references.
+- [arm64-pan-needs-armv8-1-assembly.md](arm64-pan-needs-armv8-1-assembly.md): `msr pan` needs `.arch armv8.1-a`; read before adding an instruction above ARMv8.0 to the arm64 HAL.
+- [qemu-last-cpu-option-wins.md](qemu-last-cpu-option-wins.md): a later `-cpu` replaces `run.sh`'s, and qemu64 still boots; read before testing on other CPU models.
+- [limine-x64-entry-state.md](limine-x64-entry-state.md): which CR0/CR4/EFER bits Limine sets on x64 and what the kernel must turn on itself; read before changing `Hal/X64/Entry.S` or `X64Cpu`.

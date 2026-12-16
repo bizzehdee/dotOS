@@ -5,7 +5,8 @@
  *   1. enables FP/SIMD, which .NET code uses;
  *   2. maps the PL011 UART's 4 KiB page (QEMU virt, physical 0x0900_0000) at the same address through
  *      TTBR0, which Limine leaves to the kernel. Limine's higher-half direct map has no MMIO from
- *      base revision 3 on.
+ *      base revision 3 on;
+ *   3. moves onto the kernel's own stack and calls kmain(requests, image layout).
  * At EL2 with VHE, the *_EL1 register names below access the EL2 registers, so only AT and TLBI
  * need an EL2 form.
  */
@@ -98,9 +99,15 @@ _start:
 2:  dsb ish
     isb
 
-    /* AAPCS64: x0 = the requests block. The stack is Limine's, 16-byte aligned. */
+    /* 3. Move onto the kernel's own stack (Hal/Common/BootStack.S): Limine's is reclaimable memory.
+       AAPCS64: x0 = the requests block, x1 = the image layout; x29 = x30 = 0 ends every backtrace. */
+    adrp x9, dk_boot_stack_top
+    add x9, x9, :lo12:dk_boot_stack_top
+    mov sp, x9
     adrp x0, dk_limine_requests
     add x0, x0, :lo12:dk_limine_requests
+    adrp x1, dk_image_layout
+    add x1, x1, :lo12:dk_image_layout
     mov x29, xzr
     mov x30, xzr
     bl kmain

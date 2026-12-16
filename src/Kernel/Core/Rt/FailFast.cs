@@ -10,8 +10,7 @@ namespace DotKernel.Core.Rt
         [RuntimeExport("RhpFallbackFailFast")]
         private static void Fail()
         {
-            KernelLog.WriteLine("fail-fast");
-            HalCpu.Halt();
+            KernelStop.Fail("fail-fast");
         }
     }
 }
