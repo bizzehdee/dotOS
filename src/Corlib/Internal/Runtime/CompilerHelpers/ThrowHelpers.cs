@@ -13,5 +13,19 @@ namespace Internal.Runtime.CompilerHelpers
         public static void ThrowPlatformNotSupportedException() => FailFast.Now();
         public static void ThrowNotImplementedException() => FailFast.Now();
         public static void ThrowArrayTypeMismatchException() => FailFast.Now();
+
+        // ILC calls these from the body it gives a method it cannot compile (a missing type, member or
+        // assembly). Their presence lets ILC report the real cause (error IL1005, which still fails the
+        // build) instead of only naming the missing helper. ILC checks the parameter count; `id` is its
+        // ExceptionStringID, an int-backed enum. Signatures follow the NativeAOT runtime's ThrowHelpers.
+        public static void ThrowBadImageFormatException(int id) => FailFast.Now();
+        public static void ThrowTypeLoadException(int id, string className, string typeName) => FailFast.Now();
+        public static void ThrowTypeLoadExceptionWithArgument(int id, string className, string typeName, string messageArg) => FailFast.Now();
+        public static void ThrowMissingMethodException(int id, string methodName) => FailFast.Now();
+        public static void ThrowMissingFieldException(int id, string fieldName) => FailFast.Now();
+        public static void ThrowFileNotFoundException(int id, string fileName) => FailFast.Now();
+        public static void ThrowInvalidProgramException(int id) => FailFast.Now();
+        public static void ThrowInvalidProgramExceptionWithArgument(int id, string methodName) => FailFast.Now();
+        public static void ThrowMarshalDirectiveException(int id) => FailFast.Now();
     }
 }

@@ -415,6 +415,7 @@ dotkernel/
   tests/
     Host/                    xUnit on normal .NET: allocators, page-table builders (all three formats), ELF/FDT/ACPI parsers, cap tables, IPC codecs, GC, FAT32
     Integration/             launches QEMU headless for each architecture and asserts on serial output + exit code
+    RuntimeHelperProbe/      compiled by ILC, never linked: records the runtime helpers ILC demands per architecture
 ```
 
 Code with no hardware dependency (allocators, parsers, page-table construction, capability logic, IPC codecs, FAT32) is written against the subset of APIs both corlibs provide. It is compiled **twice**: into the kernel or user images, and into `tests/Host` against the real BCL.
@@ -438,7 +439,7 @@ Security, memory safety and fault isolation (P1–P4) are not a phase: every mil
 - [x] A minimal `DotKernel.Corlib` (Object, ValueType, String, Array, primitive types, Span, the attributes ILC requires).
 - [x] ILC emits `linux-x64` and `linux-arm64` ELF objects on the build host.
 - [ ] A linker script per architecture; Limine boots `kernel.elf` on QEMU (q35+OVMF, `virt`+edk2) and C# prints "Hello from C#" on the serial port.
-- [ ] Record the exact list of runtime helpers and C symbols (`memset`, `memcpy`, …) ILC demands in .NET 11 for each architecture. The new shared interface-dispatch helper changes this list compared with older zerosharp/MOOS examples.
+- [x] Record the exact list of runtime helpers and C symbols (`memset`, `memcpy`, …) ILC demands in .NET 11 for each architecture. The new shared interface-dispatch helper changes this list compared with older zerosharp/MOOS examples. Recorded in [toolchain.md, Runtime helpers](toolchain.md#runtime-helpers) and checked by `RequiredSymbolsTests` against `build/ilc-native-symbols/`.
 - [ ] Inspect the generated x64 code to confirm RyuJIT does not use the SysV red zone (§20).
 - **Exit:** reproducible `build.sh --arch x64` and `--arch arm64` that print from C# under QEMU, with GDB source-level stepping working. The working flags go in `docs/toolchain.md`.
 
@@ -463,7 +464,7 @@ Security, memory safety and fault isolation (P1–P4) are not a phase: every mil
 - **Exit:** a stress test allocates, maps and frees many frames and objects with no leaks on every active architecture; host tests cover the allocators and all three page-table formats.
 
 ### M3: Kernel runtime completeness
-- [ ] Runtime helpers: allocation, `RhpAssignRef`/`RhpCheckedAssignRef` (no-op barriers), array covariance checks (`RhpStelemRef`), casting helpers, interface dispatch, stack probes, static base/class-constructor helpers, `memset`/`memcpy`/`memmove`, and `RhpThrowEx` → panic.
+- [ ] Runtime helpers: allocation, `RhpAssignRef`/`RhpCheckedAssignRef` (no-op barriers), array covariance checks (`RhpStelemRef`), casting helpers, interface dispatch, stack probes, static base/class-constructor helpers, `memset`/`memcpy`/`memmove`, and `RhpThrowEx` → panic. The exact list per architecture is in [toolchain.md, Runtime helpers](toolchain.md#runtime-helpers).
 - [ ] Prefer compile-time preinitialized statics. Avoid static constructors in early boot code. No `[ThreadStatic]` in the kernel (the analyzer enforces this; `tp`/FS/`TPIDR_EL0` belong to user mode).
 - **Exit:** kernel code can freely use classes, interfaces, generics over structs, `Span<T>` and `stackalloc` without link errors on every active architecture.
 
@@ -1067,7 +1068,7 @@ Almost everything the kernel uses is architectural and identical on both vendors
 | Risk | Mitigation |
 |------|------------|
 | **RISC-V NativeAOT is community-supported only**; ILC for riscv64 must be built from source and may have codegen gaps. | M0-RV gate; pin the commit; keep riscv64 in CI once it passes; defer the architecture (not the HAL design) if it fails. |
-| ILC properties and helper contracts for a custom system module are not officially documented and change between versions (for example, .NET 11's new interface-dispatch helper). | M0 spike; pin the ILCompiler version; keep a checked-in list of required helpers per architecture; follow zerosharp/bflat/MOOS. |
+| ILC properties and helper contracts for a custom system module are not officially documented and change between versions (for example, .NET 11's new interface-dispatch helper). | M0 spike; pin the ILCompiler version; keep a checked-in list of required helpers per architecture (`build/ilc-native-symbols/`, checked by `RequiredSymbolsTests`; see [toolchain.md](toolchain.md#runtime-helpers)); follow zerosharp/bflat/MOOS. |
 | Targeting `linux-*` makes ILC assume Linux conventions: ELF TLS for thread statics, calls to C symbols like `memset`. | Ban `[ThreadStatic]` in the kernel; implement the C symbols in `Rt`; the user runtime implements ELF TLS properly (`PT_TLS`) so thread statics work in user code. |
 | x86_64 SysV ABI has a 128-byte red zone; an interrupt in kernel mode could overwrite it. | RyuJIT is not known to use the red zone; M0 verifies this in the generated code. Fallback: route every x64 interrupt through IST stacks. arm64 and riscv64 have no red zone. |
 | arm64 and riscv64 are weakly ordered; code that happens to work on x86 can break there. | `Volatile`/`Interlocked` and HAL barriers wherever memory is touched by other CPUs or devices; MMIO accessors include barriers; CI runs the IPC, GC and driver stress tests on all three architectures. |

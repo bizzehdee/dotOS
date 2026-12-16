@@ -5,3 +5,5 @@
 - [ilc-scanner-roots-managed-helpers.md](ilc-scanner-roots-managed-helpers.md): the twelve managed helpers every DotKernel system module must define for ILC; read before changing `DotKernel.Corlib` or upgrading ILCompiler.
 - [updated-memory-safety-rules-not-enforced.md](updated-memory-safety-rules-not-enforced.md): the C# 15 `updated-memory-safety-rules` flag is silently ignored by SDK 11.0.100; read before relying on it or upgrading the SDK.
 - [publishaot-cannot-use-custom-corlib.md](publishaot-cannot-use-custom-corlib.md): why the build calls ilc directly instead of using PublishAot; read before changing how ILC is invoked.
+- [ilc-throw-helpers-name-load-failures.md](ilc-throw-helpers-name-load-failures.md): why `DotKernel.Corlib` keeps `ThrowTypeLoadException` and its siblings; read before removing a throw helper or changing ILC warning options.
+- [ilc-devirtualises-probe-calls.md](ilc-devirtualises-probe-calls.md): ILC turns small interface and virtual call sets into type tests; read before writing code meant to exercise a dispatch helper.

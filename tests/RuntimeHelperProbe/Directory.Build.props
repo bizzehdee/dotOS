@@ -1,0 +1,4 @@
+<Project>
+  <!-- The probe is compiled like kernel code: against DotKernel.Corlib, with no BCL. -->
+  <Import Project="$(MSBuildThisFileDirectory)../../src/Directory.Build.props" />
+</Project>

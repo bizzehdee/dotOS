@@ -1,0 +1,14 @@
+RhpAssignRef
+RhpDispatchResolve
+RhpFallbackFailFast
+RhpInterfaceDispatch
+RhpNewArrayFast
+RhpNewFast
+RhpNewPtrArrayFast
+RhpReversePInvoke
+RhpReversePInvokeReturn
+RhpThrowEx
+__security_cookie
+__tls_get_addr
+fmod
+fmodf

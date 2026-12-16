@@ -11,6 +11,11 @@ public static class RepositoryLayout
 
     public static string KernelObject(string arch) => RequireBuilt(Path.Combine(OutDirectory, arch, "obj", "kernel.o"));
 
+    public static string ProbeObject(string arch) => RequireBuilt(Path.Combine(OutDirectory, arch, "probe", "probe.o"));
+
+    /// <summary>The checked-in list of native symbols ILC demands for <paramref name="arch"/>.</summary>
+    public static string NativeSymbolList(string arch) => Path.Combine(RepositoryRoot, "build", "ilc-native-symbols", arch + ".txt");
+
     public static string RequireBuilt(string path)
     {
         if (!File.Exists(path))

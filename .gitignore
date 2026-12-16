@@ -6,3 +6,5 @@ bin/
 obj/
 /out/
 /.cache/
+# Created by Microsoft Testing Platform runs
+TestResults/

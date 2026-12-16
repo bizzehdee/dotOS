@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Never linked or run. build.sh compiles it with ILC for each architecture so that the native symbols and
+    managed helpers ILC demands for each language feature can be recorded and checked (docs/toolchain.md).
+  -->
+  <PropertyGroup>
+    <AssemblyName>RuntimeHelperProbe</AssemblyName>
+    <RootNamespace>DotKernel.RuntimeHelperProbe</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Corlib/DotKernel.Corlib.csproj" />
+  </ItemGroup>
+</Project>

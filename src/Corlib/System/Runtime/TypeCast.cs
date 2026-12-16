@@ -2,8 +2,8 @@ using Internal.Runtime.CompilerHelpers;
 
 namespace System.Runtime
 {
-    // ILC's IL scanner roots these casting helpers in every image, used or not. They fail fast until
-    // the runtime helpers task (M3) implements them over MethodTables.
+    // Casting helpers ILC calls by name. The IL scanner roots the cast and instance checks in every image,
+    // used or not. All of them fail fast until the runtime helpers task (M3) implements them over MethodTables.
     internal static unsafe class TypeCast
     {
         internal static object IsInstanceOfAny(void* targetType, object obj) => FailFast.NotImplemented<object>();
@@ -14,5 +14,14 @@ namespace System.Runtime
         internal static object CheckCastInterface(void* targetType, object obj) => FailFast.NotImplemented<object>();
         internal static object CheckCastClass(void* targetType, object obj) => FailFast.NotImplemented<object>();
         internal static object CheckCastClassSpecial(void* targetType, object obj) => FailFast.NotImplemented<object>();
+
+        // Stores into and element addresses of arrays of references, which must check array covariance.
+        internal static void StelemRef(object[] array, nint index, object obj) => FailFast.Now();
+
+        internal static ref object LdelemaRef(object[] array, nint index, void* elementType)
+        {
+            FailFast.Now();
+            return ref System.Runtime.CompilerServices.Unsafe.NullRef<object>();
+        }
     }
 }
