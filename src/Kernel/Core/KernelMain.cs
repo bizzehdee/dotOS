@@ -55,9 +55,11 @@ namespace DotKernel.Core
             PhysicalMemory.Initialise(requests);
             PhysicalMemory.WriteReport();
 
-            // Onto the kernel's own page tables; then nothing reads Limine's memory any more, and it
-            // becomes free frames.
+            // Onto the kernel's own page tables. The symbol table is copied out of Limine's memory (the
+            // command line was at the start); then nothing reads that memory any more, and it becomes
+            // free frames.
             KernelAddressSpace.SwitchFromBootLoader(requests, layout);
+            KernelSymbols.KeepAcrossReclaim();
             PhysicalMemory.ReclaimBootloaderMemory();
             KernelAddressSpace.WriteReport();
             PhysicalMemory.WriteReport();
