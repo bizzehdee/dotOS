@@ -473,10 +473,10 @@ Security, memory safety and fault isolation (P1–P4) are not a phase: every mil
 - **Exit:** kernel code can freely use classes, interfaces, generics over structs, `Span<T>` and `stackalloc` without link errors on every active architecture.
 
 ### M4: Interrupts and time
-- [ ] x64: parse the MADT, mask the legacy 8259 PIC, LAPIC + IOAPIC, LAPIC timer calibrated against the HPET (PIT as a fallback), TSC clock.
-- [ ] arm64: GICv2/v3 from ACPI MADT/GTDT or the DT, generic timer.
-- [ ] riscv64: PLIC (or APLIC/IMSIC when present) from the DT, SBI or Sstc timer.
-- [ ] Trap stubs save the general registers **and the FP/SIMD state** where the C# compiler may use it (XMM on x64, Q registers on arm64, F registers on riscv64).
+- [ ] x64: parse the MADT, mask the legacy 8259 PIC, LAPIC (x2APIC when CPUID reports it, otherwise xAPIC) + IOAPIC, LAPIC timer calibrated against the HPET, then the ACPI PM timer, then the PIT (§17.1). The clock is the TSC when CPUID reports it invariant, otherwise the HPET main counter; with neither, the TSC with a boot warning (decided 2026-12-16). Tested on q35 with and without the HPET (`hpet=off`); q35 always has a PM timer, so the PIT path is host-tested only.
+- [ ] arm64: GICv2/v3 from ACPI MADT/GTDT or the DT, generic timer. Both platform descriptions are built now and both are tested: QEMU `virt` with ACPI and with `acpi=off`, and GICv2 under `gic-version=2` (decided 2026-12-16).
+- [ ] riscv64: PLIC, or AIA (APLIC + IMSIC) when the DT reports it, from the DT; Sstc timer when the DT reports it, otherwise the SBI timer. AIA is built now and tested under `virt,aia=aplic-imsic` (decided 2026-12-16).
+- [ ] Trap stubs save the general registers **and the FP/SIMD state** where the C# compiler may use it (XMM on x64, Q registers on arm64, F registers on riscv64), and restore both when a trap returns to the code it interrupted: interrupts are the first traps that return.
 - **Exit:** a periodic tick is logged on every active architecture, and a UART receive interrupt arrives through the platform's interrupt controller (temporary in-kernel test handler).
 
 ### M5: Threads, all CPUs and the fair scheduler
@@ -1012,7 +1012,7 @@ Almost everything the kernel uses is architectural and identical on both vendors
 | `SYSRET` | Safe with a non-canonical RCX | **#GP in ring 0** if RCX is non-canonical (CVE-2012-0217) | Check that the user RIP is canonical before `sysret`; otherwise return via `iretq`. Do it on both vendors. |
 | IOMMU | AMD-Vi (ACPI `IVRS` table) | VT-d (ACPI `DMAR` table) | Two drivers behind `IIommu` (M11). |
 | x2APIC | Supported on Zen and later | Supported widely | Use x2APIC when CPUID reports it, otherwise xAPIC MMIO. |
-| Timers | Invariant TSC on modern parts; HPET sometimes absent | Invariant TSC; HPET usually present | Calibrate against HPET, fall back to the ACPI PM timer, then PIT. |
+| Timers | Invariant TSC on modern parts; HPET sometimes absent | Invariant TSC; HPET usually present | Calibrate against HPET, fall back to the ACPI PM timer, then PIT. The clock is the invariant TSC, otherwise the HPET main counter, otherwise the TSC with a warning (M4). |
 | Errata / speculation | Spectre-style mitigations (IBPB, retpoline-equivalents) | Same plus Meltdown on older parts (would need KPTI) | Read `IA32_ARCH_CAPABILITIES`; KPTI only if Meltdown-vulnerable. Low priority, but logged at boot. |
 | Microcode | — | — | Rely on firmware-loaded microcode. |
 
@@ -1156,6 +1156,10 @@ Almost everything the kernel uses is architectural and identical on both vendors
 | Stack cookie | **`__security_cookie` from the best source at boot, with a warning when it is weak**: a hardware RNG when the CPU has one (RDSEED or RDRAND, `RNDR`, Zkr `seed`), the device tree's `/chosen/rng-seed` when present, mixed with counter jitter | The canary must be unknown to an attacker (P1, stack canaries). The test machines for arm64 (cortex-a72) and riscv64 (rv64) have no hardware RNG, so they boot with the warning rather than refusing to boot (M3). |
 | Kernel language subset | **Generic virtual methods, variant type parameters and `catch` clauses are build errors in kernel code** (analyzer) | Generic virtual methods would need ILC's GVM tables and most of NativeAOT's type loader; without variance, casts are exact; `throw` panics, so a `catch` would never run (M3). |
 | Kernel static constructors | **None at run time**: every kernel static is preinitialised by ILC, and a test fails, naming the type, if the kernel calls the class-constructor runner | A static constructor run lazily could race on another CPU, run in interrupt context or allocate before the heap exists (M3). The runner is still implemented for later user-mode code. |
+| x64 timer calibration | **HPET, then the ACPI PM timer, then the PIT** | The M4 task now matches §17.1. QEMU q35 always has a PM timer, so only the first two get boot tests (`hpet=off` for the second); the PIT path is host-tested (M4). |
+| x64 clock | **The TSC when CPUID reports it invariant; otherwise the HPET main counter; with neither, the TSC with a boot warning** | A TSC that is not invariant can change rate with the CPU's frequency. QEMU's TCG may not report an invariant TSC, so the tests may run the HPET path (M4). |
+| arm64 platform description | **ACPI and the device tree both built in M4, and both tested** | §17.2 orders ACPI first, then DT; the DT parser already exists for riscv64. QEMU `virt` runs with ACPI and with `acpi=off` (M4). |
+| riscv64 interrupt controllers | **PLIC and AIA (APLIC + IMSIC) both built in M4** | Without AIA the kernel would not boot on AIA-only machines, and the IMSIC is what PCI MSI needs (§3.2). Tested under `virt,aia=aplic-imsic` (M4). |
 
 **Still open**
 1. **Reference hardware:** which AMD and Intel PCs (their storage controller and PS/2-vs-USB input decide driver priority), which arm64 machine (a UEFI Raspberry Pi, an Ampere/SBSA system, or another board), and which UEFI-capable riscv64 board.
