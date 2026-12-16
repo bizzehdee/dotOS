@@ -5,8 +5,11 @@ using DotKernel.Hal.Limine;
 namespace DotKernel.Core.Mm
 {
     // The kernel's one frame allocator, and what the kernel does when it is misused: running out of
-    // frames panics (plan §21, "Kernel out of memory"), and so does freeing a frame twice or one it does
-    // not manage. The Try variants are for the few callers that can fail gracefully.
+    // frames panics (plan §21, "Kernel out of memory"), and so does freeing a frame twice, one that is not
+    // managed RAM, or one the caller does not own. The Try variants are for the few callers that can fail
+    // gracefully. Every free frame is zero (plan P4): free memory is zeroed at start-up and at reclaim,
+    // and each frame when it is freed, so a frame handed out is always zero and no data outlives its
+    // owner. Every frame the kernel takes for itself is owned by FrameOwner.Kernel.
     internal static unsafe class PhysicalMemory
     {
         private static FrameAllocator s_allocator;
@@ -28,6 +31,14 @@ namespace DotKernel.Core.Mm
             DirectMapOffset = hhdm->Offset;
             if (!FrameAllocator.TryInitialise(requests->MemoryMap.Response, DirectMapOffset, out s_allocator, out var failure))
                 Stop(FailureName(failure));
+
+            // Firmware and the boot loader leave whatever they left in usable memory.
+            for (ulong frame = 0; frame < s_allocator.FrameCount; frame++)
+            {
+                var address = PhysAddr.FromFrame(frame);
+                if (s_allocator.IsFree(address))
+                    Zero(address, 1);
+            }
         }
 
         // "frames: <free> free of <managed> (<size>), <size> reclaimable later"
@@ -57,41 +68,74 @@ namespace DotKernel.Core.Mm
             }
         }
 
+        // A zeroed frame for the kernel.
         public static PhysAddr Allocate()
         {
-            if (!s_allocator.TryAllocate(out var address))
+            if (!s_allocator.TryAllocate(FrameOwner.Kernel, out var address))
                 Panic.Now("out of physical memory");
             return address;
         }
 
-        public static bool TryAllocate(out PhysAddr address) => s_allocator.TryAllocate(out address);
+        public static bool TryAllocate(out PhysAddr address) => s_allocator.TryAllocate(FrameOwner.Kernel, out address);
 
+        // Zeroed frames in a row, for the kernel.
         public static PhysAddr AllocateContiguous(ulong count, ulong alignmentFrames)
         {
-            if (!s_allocator.TryAllocateContiguous(count, alignmentFrames, out var address))
+            if (!s_allocator.TryAllocateContiguous(count, alignmentFrames, FrameOwner.Kernel, out var address))
                 Panic.Now("out of contiguous physical memory");
             return address;
         }
 
         public static bool TryAllocateContiguous(ulong count, ulong alignmentFrames, out PhysAddr address) =>
-            s_allocator.TryAllocateContiguous(count, alignmentFrames, out address);
+            s_allocator.TryAllocateContiguous(count, alignmentFrames, FrameOwner.Kernel, out address);
 
+        public static FrameOwner OwnerOf(PhysAddr address) => s_allocator.OwnerOf(address);
+
+        // Gives back a frame the kernel owns, zeroed first. The owner is checked before the frame is
+        // touched, so a refused free never wipes memory that is not the kernel's.
         public static void Free(PhysAddr address)
         {
-            switch (s_allocator.Free(address))
+            switch (s_allocator.CheckFree(address, FrameOwner.Kernel))
             {
+                case FrameFreeResult.Freed:
+                    Zero(address, 1);
+                    s_allocator.Free(address, FrameOwner.Kernel);
+                    break;
                 case FrameFreeResult.AlreadyFree:
                     Panic.Now("frame freed twice");
                     break;
-                case FrameFreeResult.OutOfRange:
-                    Panic.Now("freed a frame the allocator does not manage");
+                case FrameFreeResult.NotManaged:
+                    Panic.Now("freed a frame that is not RAM the allocator manages");
+                    break;
+                case FrameFreeResult.NotOwner:
+                    Panic.Now("freed a frame the kernel does not own");
+                    break;
+                default:
+                    Panic.Now("freed an address that is not a frame the allocator covers");
                     break;
             }
         }
 
         // The memory Limine used: its page tables, responses and the device tree. Called once nothing
-        // reads them any more (M2 #13, after the switch to the kernel's own page tables).
-        public static void ReclaimBootloaderMemory() => s_allocator.ReclaimBootloaderMemory();
+        // reads them any more (M2 #13, after the switch to the kernel's own page tables). Zeroed first,
+        // like every free frame.
+        public static void ReclaimBootloaderMemory()
+        {
+            for (var i = 0; i < s_allocator.ReclaimableRanges; i++)
+            {
+                s_allocator.GetReclaimableRange(i, out var first, out var frames);
+                Zero(first, frames);
+            }
+
+            s_allocator.ReclaimBootloaderMemory();
+        }
+
+        private static void Zero(PhysAddr first, ulong frames)
+        {
+            var words = Map(first);
+            for (ulong i = 0; i < frames * PhysAddr.FrameSize / sizeof(ulong); i++)
+                words[i] = 0;
+        }
 
         // A frame's contents, through the direct map.
         public static ulong* Map(PhysAddr address) => (ulong*)(DirectMapOffset + address.Value);

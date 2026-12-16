@@ -69,6 +69,16 @@ namespace DotKernel.Core.Boot
                 KernelLog.WriteLine("test scenario: heap-double-free");
                 HeapScenarios.DoubleFree();
             }
+            else if (CommandLine.HasToken("dk.test-scenario=ownership"))
+            {
+                KernelLog.WriteLine("test scenario: ownership");
+                OwnershipScenarios.Ownership(layout);
+            }
+            else if (CommandLine.HasToken("dk.test-scenario=free-reserved"))
+            {
+                KernelLog.WriteLine("test scenario: free-reserved");
+                OwnershipScenarios.FreeReserved(layout);
+            }
             else if (CommandLine.HasToken("dk.test-scenario=fail-fast"))
             {
                 KernelLog.WriteLine("test scenario: fail-fast");

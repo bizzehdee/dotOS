@@ -45,17 +45,19 @@ public sealed unsafe class FrameAllocatorTests
     [Fact]
     public void FrameZeroIsNeverHandedOut()
     {
-        // The bitmap needs two pages here, so it does not fit in the one-page entry at frame 0.
-        using var physical = new NativeBuffer(16 * (int)Page);
+        // 2048 frames need a 256-byte bitmap and an 8 KiB owner table: more than the one-page entry at
+        // frame 0 holds, so they go in the second entry, inside the buffer. The third entry has no memory
+        // behind it here, which is fine: allocation never touches a frame's contents.
+        using var physical = new NativeBuffer(64 * (int)Page);
         using var map = new MemoryMapBuilder()
             .Add(0, Page, Usable)
-            .Add(2 * Page, 14 * Page, Usable)
-            .Add(0x1000_0000, 0x0800_0000, Usable);
+            .Add(2 * Page, 60 * Page, Usable)
+            .Add(0x40_0000, 0x40_0000, Usable);
 
         Assert.True(FrameAllocator.TryInitialise(map.Build(), physical.Address, out var allocator, out _));
 
         Assert.Equal(2 * Page, allocator.BitmapAddress.Value);
-        Assert.True(allocator.BitmapBytes > Page);
+        Assert.True(allocator.BitmapBytes + allocator.OwnerTableBytes > Page);
         Assert.DoesNotContain(0UL, TakeAll(ref allocator));
     }
 
@@ -132,17 +134,17 @@ public sealed unsafe class FrameAllocatorTests
     }
 
     [Fact]
-    public void FreeRefusesFrameZeroAndAMisalignedAddress()
+    public void FreeRefusesFrameZeroAMisalignedAddressAndASecondFree()
     {
         using var physical = new NativeBuffer(16 * (int)Page);
         using var map = new MemoryMapBuilder().Add(0, 16 * Page, Usable);
         Assert.True(FrameAllocator.TryInitialise(map.Build(), physical.Address, out var allocator, out _));
-        Assert.True(allocator.TryAllocate(out var frame));
+        Assert.True(allocator.TryAllocate(FrameOwner.Kernel, out var frame));
 
-        Assert.Equal(FrameFreeResult.OutOfRange, allocator.Free(new PhysAddr(0)));
-        Assert.Equal(FrameFreeResult.OutOfRange, allocator.Free(new PhysAddr(frame.Value + 8)));
-        Assert.Equal(FrameFreeResult.Freed, allocator.Free(frame));
-        Assert.Equal(FrameFreeResult.AlreadyFree, allocator.Free(frame));
+        Assert.Equal(FrameFreeResult.NotManaged, allocator.Free(new PhysAddr(0), FrameOwner.Kernel));
+        Assert.Equal(FrameFreeResult.OutOfRange, allocator.Free(new PhysAddr(frame.Value + 8), FrameOwner.Kernel));
+        Assert.Equal(FrameFreeResult.Freed, allocator.Free(frame, FrameOwner.Kernel));
+        Assert.Equal(FrameFreeResult.AlreadyFree, allocator.Free(frame, FrameOwner.Kernel));
     }
 
     [Fact]
@@ -165,10 +167,101 @@ public sealed unsafe class FrameAllocatorTests
         Assert.Equal(3, (int)failure);   // NoRoomForBitmap
     }
 
+    [Fact]
+    public void EveryFrameStartsWithTheRightOwner()
+    {
+        using var physical = new NativeBuffer(64 * (int)Page);
+        using var map = new MemoryMapBuilder()
+            .Add(0, 8 * Page, Usable)
+            .Add(8 * Page, 8 * Page, Reserved)
+            .Add(16 * Page, 4 * Page, Reclaimable)
+            .Add(32 * Page, 32 * Page, Usable);
+
+        Assert.True(FrameAllocator.TryInitialise(map.Build(), physical.Address, out var allocator, out _));
+
+        Assert.Equal(FrameOwnerKind.Reserved, Owner(ref allocator, 0));          // frame 0
+        var bitmapFrame = allocator.BitmapAddress.FrameNumber;
+        Assert.True(bitmapFrame > 0);
+        Assert.Equal(FrameOwnerKind.Kernel, Owner(ref allocator, bitmapFrame));  // the bitmap and owner table
+        Assert.Equal(FrameOwnerKind.Free, Owner(ref allocator, 5));
+        Assert.Equal(FrameOwnerKind.Reserved, Owner(ref allocator, 9));          // reserved entry
+        Assert.Equal(FrameOwnerKind.Reserved, Owner(ref allocator, 17));         // reclaimable, not yet reclaimed
+        Assert.Equal(FrameOwnerKind.Reserved, Owner(ref allocator, 25));         // a hole in the map
+        Assert.Equal(FrameOwnerKind.Free, Owner(ref allocator, 40));
+
+        allocator.ReclaimBootloaderMemory();
+        Assert.Equal(FrameOwnerKind.Free, Owner(ref allocator, 17));
+    }
+
+    [Fact]
+    public void OnlyTheOwnerMayFreeAFrameAndARefusalChangesNothing()
+    {
+        using var physical = new NativeBuffer(16 * (int)Page);
+        using var map = new MemoryMapBuilder().Add(Page, 3 * Page, Reserved).Add(4 * Page, 12 * Page, Usable);
+        Assert.True(FrameAllocator.TryInitialise(map.Build(), physical.Address, out var allocator, out _));
+        var process = FrameOwner.Process(7);
+
+        Assert.True(allocator.TryAllocate(process, out var frame));
+        Assert.True(allocator.OwnerOf(frame).Is(process));
+        var free = allocator.FreeFrames;
+
+        Assert.Equal(FrameFreeResult.NotOwner, allocator.Free(frame, FrameOwner.Kernel));
+        Assert.Equal(FrameFreeResult.NotOwner, allocator.Free(frame, FrameOwner.Process(8)));
+        Assert.Equal(FrameFreeResult.NotManaged, allocator.Free(new PhysAddr(2 * Page), FrameOwner.Kernel));
+        Assert.True(allocator.OwnerOf(frame).Is(process));
+        Assert.Equal(free, allocator.FreeFrames);
+
+        Assert.Equal(FrameFreeResult.Freed, allocator.Free(frame, process));
+        Assert.Equal(FrameOwnerKind.Free, allocator.OwnerOf(frame).Kind);
+    }
+
+    [Fact]
+    public void TheBitmapAndTheOwnerTableAgreeThroughMixedOperations()
+    {
+        using var physical = new NativeBuffer(256 * (int)Page);
+        using var map = new MemoryMapBuilder().Add(Page, 255 * Page, Usable);
+        Assert.True(FrameAllocator.TryInitialise(map.Build(), physical.Address, out var allocator, out _));
+        var random = new Random(16);
+        var held = new List<PhysAddr>();
+        for (var step = 0; step < 2000; step++)
+        {
+            if (random.Next(2) == 0 && allocator.TryAllocate(FrameOwner.Kernel, out var frame))
+                held.Add(frame);
+            else if (random.Next(2) == 0 && allocator.TryAllocateContiguous(4, 4, FrameOwner.Kernel, out var run))
+                held.AddRange(Enumerable.Range(0, 4).Select(i => PhysAddr.FromFrame(run.FrameNumber + (ulong)i)));
+            else if (held.Count > 0)
+            {
+                var index = random.Next(held.Count);
+                Assert.Equal(FrameFreeResult.Freed, allocator.Free(held[index], FrameOwner.Kernel));
+                held.RemoveAt(index);
+            }
+        }
+
+        for (var frame = 0UL; frame < allocator.FrameCount; frame++)
+        {
+            var address = PhysAddr.FromFrame(frame);
+            Assert.Equal(allocator.IsFree(address), allocator.OwnerOf(address).Kind == FrameOwnerKind.Free);
+        }
+    }
+
+    [Fact]
+    public void TheOwnerTableFollowsTheBitmap()
+    {
+        using var physical = new NativeBuffer(64 * (int)Page);
+        using var map = new MemoryMapBuilder().Add(0, 64 * Page, Usable);
+        Assert.True(FrameAllocator.TryInitialise(map.Build(), physical.Address, out var allocator, out _));
+
+        Assert.Equal(64UL * sizeof(uint), allocator.OwnerTableBytes);
+        Assert.Equal(FrameOwnerKind.Kernel, Owner(ref allocator, allocator.BitmapAddress.FrameNumber));
+    }
+
+    private static FrameOwnerKind Owner(ref FrameAllocator allocator, ulong frame) =>
+        allocator.OwnerOf(PhysAddr.FromFrame(frame)).Kind;
+
     private static List<ulong> TakeAll(ref FrameAllocator allocator)
     {
         var frames = new List<ulong>();
-        while (allocator.TryAllocate(out var frame))
+        while (allocator.TryAllocate(FrameOwner.Kernel, out var frame))
             frames.Add(frame.FrameNumber);
         Assert.Equal(frames.Count, frames.Distinct().Count());
         return frames;

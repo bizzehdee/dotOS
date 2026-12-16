@@ -3,7 +3,7 @@ using DotKernel.Hal.Contracts;
 namespace DotKernel.Hal.Paging
 {
     // Maps, unmaps and translates in page tables of any format (IPageTableFormat), through the direct
-    // map. The walk is the same on every architecture; only entries differ, so the walk is written once.
+    // map. No mapping is ever both writable and executable (W^X, plan P1): Map refuses one, whoever asks. The walk is the same on every architecture; only entries differ, so the walk is written once.
     // Missing tables are created on the way down; a mapping never replaces another, and a large leaf
     // in the way is refused rather than split. Unmap frees every table it leaves empty, so mapping and
     // unmapping returns every frame. Pure: compiled into the kernel and into tests/Host.
@@ -24,6 +24,8 @@ namespace DotKernel.Hal.Paging
 
         public static MapResult Map(in PageTableMemory memory, PhysAddr root, VirtAddr virtualAddress, PhysAddr physical, PageFlags flags, PageSize size)
         {
+            if ((flags & (PageFlags.Write | PageFlags.Execute)) == (PageFlags.Write | PageFlags.Execute))
+                return MapResult.WriteAndExecute;
             var level = LeafLevel(size);
             if (level >= TFormat.Levels || !TFormat.CanHoldLeaf(level))
                 return MapResult.SizeUnsupported;

@@ -6,5 +6,11 @@ namespace DotKernel.Core.Mm
         Freed,
         AlreadyFree,
         OutOfRange,
+
+        // A Reserved frame: not RAM the allocator manages.
+        NotManaged,
+
+        // Owned by someone other than the caller named.
+        NotOwner,
     }
 }

@@ -7,8 +7,8 @@ namespace DotKernel.Core.Mm
     // Blocks up to 2 KiB come from slab caches: one cache per class, keyed by its MethodTable, so freed
     // memory is only reused for the same type, and one per size class for arrays. Bigger blocks get pages
     // of their own in a virtual window, each followed by an unmapped guard page, so an overrun faults
-    // instead of corrupting a neighbour. Nothing is collected: Kernel.Free gives an object back. Slots and
-    // pages are zero when handed out. One CPU runs until M5, which adds a lock.
+    // instead of corrupting a neighbour. Nothing is collected: Kernel.Free gives an object back. Slots are
+    // zeroed when given back and frames come zeroed from PhysicalMemory, so every allocation is zero. One CPU runs until M5, which adds a lock.
     internal static unsafe class KernelHeap
     {
         public const ulong LargeThreshold = 2048;
@@ -45,7 +45,6 @@ namespace DotKernel.Core.Mm
         {
             s_directoryFrames = 1;
             s_directoryTable = PhysicalMemory.AllocateContiguous(1, 1);
-            ZeroFrames(s_directoryTable, 1);
             s_directory = new SlabDirectory((SlabDirectory.Entry*)PhysicalMemory.Map(s_directoryTable), PageBytes / SlabDirectory.EntryBytes);
 
             var bitmapFrames = (FrameBitmap.WordsFor(WindowPages) * 8 + PageBytes - 1) / PageBytes;
@@ -147,7 +146,6 @@ namespace DotKernel.Core.Mm
             if (page == 0)
             {
                 var frame = PhysicalMemory.Allocate();
-                ZeroFrames(frame, 1);
                 page = PhysicalMemory.DirectMapOffset + frame.Value;
                 SlabPage.Initialise(page, key, cache->SlotSize);
                 Link(cache, page);
@@ -173,7 +171,6 @@ namespace DotKernel.Core.Mm
             for (ulong i = 0; i < pages; i++)
             {
                 var frame = PhysicalMemory.Allocate();
-                ZeroFrames(frame, 1);
                 var result = HalMmu.Map(KernelAddressSpace.Root, new VirtAddr(start + i * PageBytes), frame,
                     PageFlags.Read | PageFlags.Write, PageSize.Size4K);
                 if (result != MapResult.Mapped)
@@ -202,7 +199,6 @@ namespace DotKernel.Core.Mm
                 HalMmu.Translate(KernelAddressSpace.Root, address, out var frame, out _, out _);
                 HalMmu.Unmap(KernelAddressSpace.Root, address, PageSize.Size4K);
                 HalMmu.InvalidateLocal(address);
-                ZeroFrames(frame, 1);
                 PhysicalMemory.Free(frame);
             }
 
@@ -215,7 +211,6 @@ namespace DotKernel.Core.Mm
         {
             var frames = s_directoryFrames * 2;
             var table = PhysicalMemory.AllocateContiguous(frames, 1);
-            ZeroFrames(table, frames);
             s_directory.MoveTo((SlabDirectory.Entry*)PhysicalMemory.Map(table), frames * PageBytes / SlabDirectory.EntryBytes);
             for (ulong i = 0; i < s_directoryFrames; i++)
                 PhysicalMemory.Free(PhysAddr.FromFrame(s_directoryTable.FrameNumber + i));
@@ -247,12 +242,6 @@ namespace DotKernel.Core.Mm
             header->Previous = 0;
         }
 
-        private static void ZeroFrames(PhysAddr first, ulong frames)
-        {
-            var words = PhysicalMemory.Map(first);
-            for (ulong i = 0; i < frames * PageBytes / 8; i++)
-                words[i] = 0;
-        }
 
         private static ulong RoundUp16(ulong bytes) => (bytes + 15) & ~15UL;
     }

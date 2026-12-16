@@ -8,7 +8,10 @@ namespace DotKernel.Core.Mm
     // large enough to hold it, reached through the higher-half direct map. Usable frames start free;
     // bootloader-reclaimable ones stay in use until ReclaimBootloaderMemory, because they hold the page
     // tables and boot data the kernel still reads. Frame 0 is never handed out, so a zero PhysAddr can
-    // mean "none". The memory map comes from firmware through the boot loader, so it is checked rather
+    // mean "none". Beside the bitmap, an owner table records each frame's one owner (plan P4): Reserved
+    // for what is not managed RAM, Free, or who holds it; a free must name the owner, so a frame that was
+    // never RAM, or that someone else holds, is refused. The bitmap and the table always agree: a frame's
+    // bit is clear exactly when its owner is Free. The memory map comes from firmware through the boot loader, so it is checked rather
     // than trusted: a usable or reclaimable entry that is not page-aligned, that wraps, or that overlaps
     // any other entry is skipped and counted. Pure: compiled into the kernel and into tests/Host.
     internal unsafe struct FrameAllocator
@@ -16,6 +19,7 @@ namespace DotKernel.Core.Mm
         public const int MaxReclaimableRanges = 64;
 
         private FrameBitmap _bitmap;
+        private uint* _owners;
         private fixed ulong _reclaimFirst[MaxReclaimableRanges];
         private fixed ulong _reclaimCount[MaxReclaimableRanges];
         private int _reclaimRanges;
@@ -40,6 +44,10 @@ namespace DotKernel.Core.Mm
         public PhysAddr BitmapAddress { get; private set; }
 
         public ulong BitmapBytes { get; private set; }
+
+        public ulong OwnerTableBytes { get; private set; }
+
+        public int ReclaimableRanges => _reclaimRanges;
 
         public static bool TryInitialise(MemoryMapResponse* map, ulong directMapOffset, out FrameAllocator allocator, out FrameAllocatorFailure failure)
         {
@@ -78,9 +86,10 @@ namespace DotKernel.Core.Mm
                 return false;
             }
 
-            // Pass 2: the first usable entry that can hold the bitmap.
+            // Pass 2: the first usable entry that can hold the bitmap and, right after it, the owner table.
             var bitmapBytes = FrameBitmap.WordsFor(frameCount) * sizeof(ulong);
-            var bitmapFrames = (bitmapBytes + PhysAddr.FrameSize - 1) / PhysAddr.FrameSize;
+            var ownerBytes = frameCount * sizeof(uint);
+            var bitmapFrames = (bitmapBytes + ownerBytes + PhysAddr.FrameSize - 1) / PhysAddr.FrameSize;
             ulong bitmapBase = 0;
             var placed = false;
             for (ulong i = 0; i < map->EntryCount && !placed; i++)
@@ -88,9 +97,13 @@ namespace DotKernel.Core.Mm
                 var entry = map->Entries[i];
                 if (entry == null || entry->Type != MemoryMapEntryType.Usable || !IsAcceptable(map, i))
                     continue;
-                if (entry->Length / PhysAddr.FrameSize >= bitmapFrames)
+
+                // Never at frame 0, which stays reserved whatever the map says.
+                var start = entry->Base == 0 ? PhysAddr.FrameSize : entry->Base;
+                var length = entry->Length - (start - entry->Base);
+                if (length / PhysAddr.FrameSize >= bitmapFrames)
                 {
-                    bitmapBase = entry->Base;
+                    bitmapBase = start;
                     placed = true;
                 }
             }
@@ -102,8 +115,12 @@ namespace DotKernel.Core.Mm
             }
 
             allocator._bitmap = new FrameBitmap((ulong*)(directMapOffset + bitmapBase), frameCount);
+            allocator._owners = (uint*)(directMapOffset + bitmapBase + bitmapBytes);
+            for (ulong frame = 0; frame < frameCount; frame++)
+                allocator._owners[frame] = FrameOwner.Reserved.Value;
             allocator.BitmapAddress = new PhysAddr(bitmapBase);
             allocator.BitmapBytes = bitmapBytes;
+            allocator.OwnerTableBytes = ownerBytes;
             allocator.EntriesSkipped = skipped;
 
             // Pass 3: free the usable entries, then take back the bitmap's frames and frame 0, and
@@ -119,6 +136,7 @@ namespace DotKernel.Core.Mm
                 if (entry->Type == MemoryMapEntryType.Usable)
                 {
                     allocator._bitmap.MarkFree(first, count);
+                    allocator.SetOwner(first, count, FrameOwner.Free);
                 }
                 else if (allocator._reclaimRanges < MaxReclaimableRanges)
                 {
@@ -134,34 +152,67 @@ namespace DotKernel.Core.Mm
             }
 
             allocator._bitmap.MarkUsed(bitmapBase >> PhysAddr.FrameShift, bitmapFrames);
+            allocator.SetOwner(bitmapBase >> PhysAddr.FrameShift, bitmapFrames, FrameOwner.Kernel);
             allocator._bitmap.MarkUsed(0, 1);
+            allocator.SetOwner(0, 1, FrameOwner.Reserved);
             allocator.ManagedFrames = allocator._bitmap.FreeCount;
             return true;
         }
 
-        public bool TryAllocate(out PhysAddr address)
+        public bool TryAllocate(FrameOwner owner, out PhysAddr address)
         {
             var found = _bitmap.TryAllocate(out var frame);
             address = found ? PhysAddr.FromFrame(frame) : default;
+            if (found)
+                _owners[frame] = owner.Value;
             return found;
         }
 
         // count frames in a row, the first a multiple of alignmentFrames (a power of two).
-        public bool TryAllocateContiguous(ulong count, ulong alignmentFrames, out PhysAddr address)
+        public bool TryAllocateContiguous(ulong count, ulong alignmentFrames, FrameOwner owner, out PhysAddr address)
         {
             var found = _bitmap.TryAllocateContiguous(count, alignmentFrames, out var frame);
             address = found ? PhysAddr.FromFrame(frame) : default;
+            if (found)
+                SetOwner(frame, count, owner);
             return found;
         }
 
-        public FrameFreeResult Free(PhysAddr address)
+        // What freeing `address` on behalf of `owner` would do, without doing it.
+        public FrameFreeResult CheckFree(PhysAddr address, FrameOwner owner)
         {
-            if (address.Value % PhysAddr.FrameSize != 0 || address.FrameNumber == 0)
+            if (address.Value % PhysAddr.FrameSize != 0 || address.FrameNumber >= _bitmap.FrameCount)
                 return FrameFreeResult.OutOfRange;
-            return _bitmap.Free(address.FrameNumber);
+            var current = FrameOwner.FromValue(_owners[address.FrameNumber]);
+            if (current.Kind == FrameOwnerKind.Reserved)
+                return FrameFreeResult.NotManaged;
+            if (current.Kind == FrameOwnerKind.Free)
+                return FrameFreeResult.AlreadyFree;
+            return current.Is(owner) ? FrameFreeResult.Freed : FrameFreeResult.NotOwner;
+        }
+
+        // Frees `address` if `owner` holds it; otherwise changes nothing and says why.
+        public FrameFreeResult Free(PhysAddr address, FrameOwner owner)
+        {
+            var result = CheckFree(address, owner);
+            if (result != FrameFreeResult.Freed)
+                return result;
+            _bitmap.Free(address.FrameNumber);
+            _owners[address.FrameNumber] = FrameOwner.Free.Value;
+            return FrameFreeResult.Freed;
         }
 
         public bool IsFree(PhysAddr address) => _bitmap.IsFree(address.FrameNumber);
+
+        public FrameOwner OwnerOf(PhysAddr address) =>
+            address.FrameNumber < _bitmap.FrameCount ? FrameOwner.FromValue(_owners[address.FrameNumber]) : FrameOwner.Reserved;
+
+        // The index-th range ReclaimBootloaderMemory will free, for zeroing it first.
+        public void GetReclaimableRange(int index, out PhysAddr first, out ulong frames)
+        {
+            first = PhysAddr.FromFrame(_reclaimFirst[index]);
+            frames = _reclaimCount[index];
+        }
 
         // Frees the recorded bootloader-reclaimable ranges. Only once the kernel no longer uses
         // anything Limine left there: its page tables, its responses and the device tree.
@@ -173,16 +224,24 @@ namespace DotKernel.Core.Mm
             for (var i = 0; i < _reclaimRanges; i++)
             {
                 _bitmap.MarkFree(_reclaimFirst[i], _reclaimCount[i]);
+                SetOwner(_reclaimFirst[i], _reclaimCount[i], FrameOwner.Free);
                 ManagedFrames += _reclaimCount[i];
             }
 
             if (_bitmap.IsFree(0))
             {
                 _bitmap.MarkUsed(0, 1);
+                SetOwner(0, 1, FrameOwner.Reserved);
                 ManagedFrames--;
             }
 
             ReclaimablePendingFrames = 0;
+        }
+
+        private void SetOwner(ulong first, ulong count, FrameOwner owner)
+        {
+            for (var frame = first; frame < first + count && frame < _bitmap.FrameCount; frame++)
+                _owners[frame] = owner.Value;
         }
 
         private static bool IsManagedType(MemoryMapEntryType type) =>

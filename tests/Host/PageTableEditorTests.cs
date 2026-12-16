@@ -64,6 +64,10 @@ public sealed unsafe class PageTableEditorTests : IDisposable
     [MemberData(nameof(Formats))]
     public void DecodesTheFlagsItEncodes(string format) => Run(format, new FlagsRoundTrip(_pool, format));
 
+    [Theory]
+    [MemberData(nameof(Formats))]
+    public void RefusesEveryWritableExecutableMapping(string format) => Run(format, new RefuseWriteExecute(_pool));
+
     [Fact]
     public void X64RefusesGigabytePagesWhenTheCpuLacksThem()
     {
@@ -337,6 +341,27 @@ public sealed unsafe class PageTableEditorTests : IDisposable
 
             pool.AllocationsLeft = null;
             Assert.Equal(MapResult.Mapped, Map<TFormat>(root, Kernel, 0x8_0000, PageFlags.Read, PageSize.Size4K));
+        }
+    }
+
+    private readonly struct RefuseWriteExecute(FramePool pool) : IFormatCase
+    {
+        public FramePool Pool => pool;
+
+        public void Run<TFormat>()
+            where TFormat : IPageTableFormat
+        {
+            var memory = pool.Memory;
+            Assert.True(PageTableEditor<TFormat>.TryCreateRoot(memory, out var root));
+            foreach (var size in new[] { PageSize.Size4K, PageSize.Size2M, PageSize.Size1G })
+            {
+                var flags = PageFlags.Read | PageFlags.Write | PageFlags.Execute;
+                Assert.Equal(MapResult.WriteAndExecute, Map<TFormat>(root, 0xFFFF_FFFF_0000_0000, 0x4000_0000, flags, size));
+                Assert.Equal(MapResult.WriteAndExecute, Map<TFormat>(root, 0xFFFF_FFFF_0000_0000, 0x4000_0000, flags | PageFlags.User | PageFlags.CacheDevice, size));
+            }
+
+            Assert.Equal(1, pool.InUse);   // nothing was built
+            Assert.Equal(MapResult.Mapped, Map<TFormat>(root, 0xFFFF_FFFF_0000_0000, 0x4000_0000, PageFlags.Read | PageFlags.Execute, PageSize.Size4K));
         }
     }
 

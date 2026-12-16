@@ -234,16 +234,8 @@ namespace DotKernel.Core.Mm
             _ => false,
         };
 
-        // Page-table frames, zeroed through the direct map; 0 when none is left.
-        private static ulong AllocateTableFrame()
-        {
-            if (!PhysicalMemory.TryAllocate(out var frame))
-                return 0;
-            var words = PhysicalMemory.Map(frame);
-            for (var i = 0; i < 512; i++)
-                words[i] = 0;
-            return frame.Value;
-        }
+        // Page-table frames, which PhysicalMemory hands out zeroed; 0 when none is left.
+        private static ulong AllocateTableFrame() => PhysicalMemory.TryAllocate(out var frame) ? frame.Value : 0;
 
         private static void FreeTableFrame(ulong physical) => PhysicalMemory.Free(new PhysAddr(physical));
 

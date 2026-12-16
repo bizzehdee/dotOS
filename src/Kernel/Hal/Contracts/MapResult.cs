@@ -9,5 +9,8 @@ namespace DotKernel.Hal.Contracts
         SizeUnsupported,
         OutOfTableMemory,
         NotCanonical,
+
+        // Writable and executable at once: refused for every mapping, the kernel's included (plan P1, W^X).
+        WriteAndExecute,
     }
 }
