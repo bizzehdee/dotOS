@@ -29,7 +29,7 @@ public sealed class RedZoneTests
     }
 
     [Fact]
-    public async Task TheCheckReportsCodeThatUsesTheRedZone()
+    public async Task TheCheckReportsCodeThatUsesTheRedZoneAndAcceptsTheZeroInitLoop()
     {
         var cancellationToken = TestContext.Current.CancellationToken;
         var directory = Directory.CreateTempSubdirectory("dotkernel-redzone-");
@@ -55,6 +55,48 @@ public sealed class RedZoneTests
                 unknown_stack_change:       # a %rsp update the check does not know
                     andq $-16, %rsp
                     retq
+                    .globl zero_init_loop
+                zero_init_loop:             # RyuJIT's prologue zeroing loop: every store stays in the frame
+                    pushq %rbp
+                    subq $0x80, %rsp
+                    leaq 0x80(%rsp), %rbp
+                    xorps %xmm8, %xmm8
+                    movabsq $-0x60, %rax
+                1:  movaps %xmm8, -0x20(%rbp,%rax)
+                    movaps %xmm8, -0x10(%rbp,%rax)
+                    movaps %xmm8, (%rax,%rbp)
+                    addq $0x30, %rax
+                    jne 1b
+                    addq $0x80, %rsp
+                    popq %rbp
+                    retq
+                    .globl zero_init_below_frame
+                zero_init_below_frame:      # the same loop, counting from too far down
+                    pushq %rbp
+                    subq $0x80, %rsp
+                    leaq 0x80(%rsp), %rbp
+                    xorps %xmm8, %xmm8
+                    movabsq $-0x90, %rax
+                1:  movaps %xmm8, -0x20(%rbp,%rax)
+                    addq $0x30, %rax
+                    jne 1b
+                    addq $0x80, %rsp
+                    popq %rbp
+                    retq
+                    .globl unbounded_index
+                unbounded_index:            # an index with no known range
+                    pushq %rbp
+                    movq %rsp, %rbp
+                    movq %rdi, -8(%rbp,%rcx)
+                    popq %rbp
+                    retq
+                    .globl stack_as_index
+                stack_as_index:             # the frame pointer as the index register (%rsp cannot be one)
+                    pushq %rbp
+                    movq %rsp, %rbp
+                    movq %rdi, -8(%rax,%rbp)
+                    popq %rbp
+                    retq
                 """, cancellationToken);
             var assemble = await ExternalProcess.RunAsync("clang",
                 ["--target=x86_64-unknown-elf", "-c", "-o", objectFile, source], directory.FullName, ToolTimeout, cancellationToken);
@@ -63,7 +105,7 @@ public sealed class RedZoneTests
             var report = RedZoneChecker.Check(await DisassembleAsync(objectFile, cancellationToken));
 
             Assert.Equal(
-                ["below_frame", "below_rsp", "unknown_stack_change"],
+                ["below_frame", "below_rsp", "stack_as_index", "unbounded_index", "unknown_stack_change", "zero_init_below_frame"],
                 report.Findings.Select(finding => finding.Function).Distinct().Order(StringComparer.Ordinal));
         }
         finally

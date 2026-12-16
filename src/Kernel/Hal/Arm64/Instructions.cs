@@ -69,5 +69,9 @@ namespace DotKernel.Hal.Arm64
         [MethodImpl(MethodImplOptions.InternalCall)]
         [RuntimeImport("dk_invalid_instruction")]
         public static extern void InvalidInstruction();
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        [RuntimeImport("dk_read_frame_pointer")]
+        public static extern ulong ReadFramePointer();
     }
 }

@@ -17,8 +17,10 @@ SECTIONS
     . = 0xffffffff80000000;
 
     .text : {
+        dk_text_start = .;
         *(.text .text.*)
         *(__managedcode)
+        dk_text_end = .;
     } :text
 
     . = ALIGN(4096);
@@ -26,8 +28,11 @@ SECTIONS
         *(.rodata .rodata.*)
         *(.dotnet_eh_table)
     } :rodata
+    /* Loaded: the x64 panic unwinds with it (docs/toolchain.md, "Panics"). */
     .eh_frame : {
+        dk_eh_frame_start = .;
         KEEP(*(.eh_frame))
+        dk_eh_frame_end = .;
     } :rodata
 
     . = ALIGN(4096);

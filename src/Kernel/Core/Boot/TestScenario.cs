@@ -6,7 +6,7 @@ using DotKernel.Hal.Limine;
 namespace DotKernel.Core.Boot
 {
     // Deliberate faults the integration tests ask for with `dk.test-scenario=<name>` on the command line
-    // (build/build.sh makes one disk image per scenario). Each one must trap; one that returns is a failure.
+    // (build/build.sh makes one disk image per scenario). Each one must panic; one that returns is a failure.
     internal static unsafe class TestScenario
     {
         // In the lower half, which Limine leaves unmapped (on arm64 only the PL011 page is mapped there).
@@ -39,12 +39,18 @@ namespace DotKernel.Core.Boot
                 KernelLog.WriteLine("test scenario: invalid-instruction");
                 HalCpu.RaiseInvalidInstruction();
             }
+            else if (CommandLine.HasToken(commandLine, "dk.test-scenario=fail-fast"))
+            {
+                KernelLog.WriteLine("test scenario: fail-fast");
+                var text = "x";
+                KernelLog.WriteHex(text[text.Length], 2);
+            }
             else
             {
                 return;
             }
 
-            KernelStop.Fail("test scenario did not trap");
+            KernelStop.Fail("test scenario did not panic");
         }
 
         // Only its address is used: the write-code scenario writes to its first byte.

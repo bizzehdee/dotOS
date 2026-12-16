@@ -8,6 +8,8 @@
     .global _start
     .type _start, @function
 _start:
+    .cfi_startproc
+    .cfi_undefined %rip             /* the outermost frame: a backtrace ends here */
     /* CR0: clear EM (bit 2) so SSE instructions do not fault; set MP (bit 1). */
     mov %cr0, %rax
     and $~(1 << 2), %rax
@@ -30,4 +32,5 @@ _start:
 1:  cli
     hlt
     jmp 1b
+    .cfi_endproc
     .size _start, . - _start

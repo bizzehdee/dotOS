@@ -5,12 +5,12 @@ namespace DotKernel.Core.Rt
 {
     internal static class FailFast
     {
-        // DotKernel.Corlib's FailFast.Now() and ILC's own fail-fast paths call this. Until M1 brings
-        // panic, it reports on the early console and halts.
+        // DotKernel.Corlib's FailFast.Now() and ILC's own fail-fast paths call this: a bounds check that
+        // failed, a null dereference ILC caught, anything the corlib cannot do yet.
         [RuntimeExport("RhpFallbackFailFast")]
         private static void Fail()
         {
-            KernelStop.Fail("fail-fast");
+            Panic.Now("fail-fast");
         }
     }
 }

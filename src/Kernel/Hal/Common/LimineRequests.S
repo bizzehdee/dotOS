@@ -27,6 +27,11 @@ dk_limine_requests:
     .quad 0xc7b1dd30df4c8b88, 0x0a82e883a194f07b, 0x67cf3d9d378a806f, 0xe304acdfc50c3c62
     .quad 0
     .quad 0
+    /* Executable File request: id[4], revision, response. The panic reads the kernel's own
+       symbol table from the file it reports. */
+    .quad 0xc7b1dd30df4c8b88, 0x0a82e883a194f07b, 0xad97e90e83f1ed67, 0x31eb5d1c5ff23b69
+    .quad 0
+    .quad 0
     .size dk_limine_requests, . - dk_limine_requests
 
     .section .limine_requests_end, "aw"

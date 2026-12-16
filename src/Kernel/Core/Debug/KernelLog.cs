@@ -22,6 +22,13 @@ namespace DotKernel.Core.Debug
                 HalPlatform.ConsoleWrite(text[i] < 0x80 ? (byte)text[i] : (byte)'?');
         }
 
+        // Text held as bytes, such as a symbol name; anything outside printable ASCII becomes '?'.
+        public static unsafe void WriteAscii(byte* text, int length)
+        {
+            for (var i = 0; i < length; i++)
+                HalPlatform.ConsoleWrite(text[i] >= 0x20 && text[i] < 0x7F ? text[i] : (byte)'?');
+        }
+
         // "0x" and at least `digits` lowercase hex digits, zero-padded; more when the value needs them.
         public static void WriteHex(ulong value, int digits)
         {

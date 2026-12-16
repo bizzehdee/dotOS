@@ -1,4 +1,7 @@
-/* x64 instructions the C# HAL calls through [RuntimeImport]. System V calling convention. */
+/* x64 instructions the C# HAL calls through [RuntimeImport]. System V calling convention.
+   Every routine carries CFI, so the panic's unwinder (docs/toolchain.md, "Panics") can step out of
+   one that traps; .cfi_startproc's default rule (CFA = rsp + 8, return address at CFA - 8) covers
+   the ones that never move rsp. */
 
     .text
 
@@ -6,36 +9,45 @@
     .global dk_outb
     .type dk_outb, @function
 dk_outb:
+    .cfi_startproc
     mov %edi, %edx
     mov %esi, %eax
     outb %al, %dx
     ret
+    .cfi_endproc
     .size dk_outb, . - dk_outb
 
 /* byte dk_inb(ushort port) */
     .global dk_inb
     .type dk_inb, @function
 dk_inb:
+    .cfi_startproc
     mov %edi, %edx
     xor %eax, %eax
     inb %dx, %al
     ret
+    .cfi_endproc
     .size dk_inb, . - dk_inb
 
 /* void dk_halt_forever(void): interrupts off, then halt; never returns. */
     .global dk_halt_forever
     .type dk_halt_forever, @function
 dk_halt_forever:
+    .cfi_startproc
 1:  cli
     hlt
     jmp 1b
+    .cfi_endproc
     .size dk_halt_forever, . - dk_halt_forever
 
 /* void dk_cpuid(uint leaf, uint subleaf, CpuidResult* result): stores eax, ebx, ecx, edx in that order. */
     .global dk_cpuid
     .type dk_cpuid, @function
 dk_cpuid:
+    .cfi_startproc
     push %rbx                       /* cpuid writes rbx, which System V makes callee-saved */
+    .cfi_adjust_cfa_offset 8
+    .cfi_rel_offset %rbx, 0
     mov %rdx, %r8
     mov %edi, %eax
     mov %esi, %ecx
@@ -45,85 +57,104 @@ dk_cpuid:
     mov %ecx, 8(%r8)
     mov %edx, 12(%r8)
     pop %rbx
+    .cfi_adjust_cfa_offset -8
+    .cfi_restore %rbx
     ret
+    .cfi_endproc
     .size dk_cpuid, . - dk_cpuid
 
 /* ulong dk_read_cr0(void) */
     .global dk_read_cr0
     .type dk_read_cr0, @function
 dk_read_cr0:
+    .cfi_startproc
     mov %cr0, %rax
     ret
+    .cfi_endproc
     .size dk_read_cr0, . - dk_read_cr0
 
 /* void dk_write_cr0(ulong value) */
     .global dk_write_cr0
     .type dk_write_cr0, @function
 dk_write_cr0:
+    .cfi_startproc
     mov %rdi, %cr0
     ret
+    .cfi_endproc
     .size dk_write_cr0, . - dk_write_cr0
 
 /* ulong dk_read_cr4(void) */
     .global dk_read_cr4
     .type dk_read_cr4, @function
 dk_read_cr4:
+    .cfi_startproc
     mov %cr4, %rax
     ret
+    .cfi_endproc
     .size dk_read_cr4, . - dk_read_cr4
 
 /* void dk_write_cr4(ulong value) */
     .global dk_write_cr4
     .type dk_write_cr4, @function
 dk_write_cr4:
+    .cfi_startproc
     mov %rdi, %cr4
     ret
+    .cfi_endproc
     .size dk_write_cr4, . - dk_write_cr4
 
 /* ulong dk_xgetbv(uint index): needs CR4.OSXSAVE. */
     .global dk_xgetbv
     .type dk_xgetbv, @function
 dk_xgetbv:
+    .cfi_startproc
     mov %edi, %ecx
     xgetbv
     shl $32, %rdx
     or %rdx, %rax
     ret
+    .cfi_endproc
     .size dk_xgetbv, . - dk_xgetbv
 
 /* void dk_xsetbv(uint index, ulong value): needs CR4.OSXSAVE. */
     .global dk_xsetbv
     .type dk_xsetbv, @function
 dk_xsetbv:
+    .cfi_startproc
     mov %edi, %ecx
     mov %rsi, %rax
     mov %rsi, %rdx
     shr $32, %rdx
     xsetbv
     ret
+    .cfi_endproc
     .size dk_xsetbv, . - dk_xsetbv
 
 /* ulong dk_rdmsr(uint msr) */
     .global dk_rdmsr
     .type dk_rdmsr, @function
 dk_rdmsr:
+    .cfi_startproc
     mov %edi, %ecx
     rdmsr
     shl $32, %rdx
     or %rdx, %rax
     ret
+    .cfi_endproc
     .size dk_rdmsr, . - dk_rdmsr
 
 /* void dk_wrmsr(uint msr, ulong value) */
     .global dk_wrmsr
     .type dk_wrmsr, @function
 dk_wrmsr:
+    .cfi_startproc
     mov %edi, %ecx
     mov %rsi, %rax
     mov %rsi, %rdx
     shr $32, %rdx
     wrmsr
     ret
+    .cfi_endproc
     .size dk_wrmsr, . - dk_wrmsr
 
 /* void dk_load_gdt(void* base, ushort limit, ushort codeSelector, ushort dataSelector): loads the GDT,
@@ -131,47 +162,84 @@ dk_wrmsr:
     .global dk_load_gdt
     .type dk_load_gdt, @function
 dk_load_gdt:
+    .cfi_startproc
     sub $16, %rsp
+    .cfi_adjust_cfa_offset 16
     mov %si, (%rsp)
     mov %rdi, 2(%rsp)
     lgdt (%rsp)
     add $16, %rsp
+    .cfi_adjust_cfa_offset -16
     movzwl %dx, %edx
     push %rdx
+    .cfi_adjust_cfa_offset 8
     lea 1f(%rip), %rax
     push %rax
+    .cfi_adjust_cfa_offset 8
     lretq
-1:  mov %cx, %ds
+1:  .cfi_adjust_cfa_offset -16
+    mov %cx, %ds
     mov %cx, %es
     mov %cx, %fs
     mov %cx, %gs
     mov %cx, %ss
     ret
+    .cfi_endproc
     .size dk_load_gdt, . - dk_load_gdt
 
 /* void dk_load_idt(void* base, ushort limit) */
     .global dk_load_idt
     .type dk_load_idt, @function
 dk_load_idt:
+    .cfi_startproc
     sub $16, %rsp
+    .cfi_adjust_cfa_offset 16
     mov %si, (%rsp)
     mov %rdi, 2(%rsp)
     lidt (%rsp)
     add $16, %rsp
+    .cfi_adjust_cfa_offset -16
     ret
+    .cfi_endproc
     .size dk_load_idt, . - dk_load_idt
 
 /* void dk_load_task_register(ushort selector) */
     .global dk_load_task_register
     .type dk_load_task_register, @function
 dk_load_task_register:
+    .cfi_startproc
     ltr %di
     ret
+    .cfi_endproc
     .size dk_load_task_register, . - dk_load_task_register
 
 /* void dk_invalid_instruction(void): ud2, which raises #UD. */
     .global dk_invalid_instruction
     .type dk_invalid_instruction, @function
 dk_invalid_instruction:
+    .cfi_startproc
     ud2
+    .cfi_endproc
     .size dk_invalid_instruction, . - dk_invalid_instruction
+
+/* void dk_capture_registers(ulong* values): the caller's registers as they will be once this returns,
+   stored at their DWARF numbers (rbx 3, rbp 6, rsp 7, r12-r15 12-15, return address 16), so the
+   caller can unwind its own stack while its frame is still live. */
+    .global dk_capture_registers
+    .type dk_capture_registers, @function
+dk_capture_registers:
+    .cfi_startproc
+    mov %rbx, 3*8(%rdi)
+    mov %rbp, 6*8(%rdi)
+    lea 8(%rsp), %rax
+    mov %rax, 7*8(%rdi)
+    mov %r12, 12*8(%rdi)
+    mov %r13, 13*8(%rdi)
+    mov %r14, 14*8(%rdi)
+    mov %r15, 15*8(%rdi)
+    mov (%rsp), %rax
+    mov %rax, 16*8(%rdi)
+    ret
+    .cfi_endproc
+    .size dk_capture_registers, . - dk_capture_registers
+

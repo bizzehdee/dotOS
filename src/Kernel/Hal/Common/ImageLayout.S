@@ -9,4 +9,8 @@
 dk_image_layout:
     .quad dk_boot_stack_base
     .quad dk_boot_stack_top
+    .quad dk_text_start
+    .quad dk_text_end
+    .quad dk_eh_frame_start
+    .quad dk_eh_frame_end
     .size dk_image_layout, . - dk_image_layout

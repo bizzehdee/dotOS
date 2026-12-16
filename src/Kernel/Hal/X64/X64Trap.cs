@@ -1,4 +1,6 @@
+using System.Runtime.CompilerServices;
 using DotKernel.Hal.Contracts;
+using DotKernel.Hal.Dwarf;
 
 namespace DotKernel.Hal.X64
 {
@@ -33,12 +35,30 @@ namespace DotKernel.Hal.X64
 
         private const int ReportedRegisterCount = 22;
 
+        // DWARF register numbers (System V AMD64 psABI, "DWARF Register Number Mapping").
+        private const ulong DwarfRsp = 7;
+        private const ulong DwarfReturnAddress = 16;
+
+        // What backtraces need, kept by Initialise. Value types only, in static storage: the unwinder's
+        // scratch space would need the stack-cookie helper on the stack.
+        private static ulong s_stackLow;
+        private static ulong s_stackHigh;
+        private static byte* s_ehFrameStart;
+        private static byte* s_ehFrameEnd;
+        private static UnwindRegisters s_registers;
+        private static UnwindWorkspace s_workspace;
+
         private X64Trap()
         {
         }
 
-        public static void Initialise()
+        public static void Initialise(ImageLayout* layout)
         {
+            s_stackLow = layout->BootStackBase;
+            s_stackHigh = layout->BootStackTop;
+            s_ehFrameStart = (byte*)layout->EhFrameStart;
+            s_ehFrameEnd = (byte*)layout->EhFrameEnd;
+
             var tables = Instructions.TrapTables();
 
             var tss = tables->Tss;
@@ -155,6 +175,94 @@ namespace DotKernel.Hal.X64
                 21 => frame->Cr2,
                 _ => 0,
             };
+        }
+
+        public static int Backtrace(TrapFrame* trapFrame, ulong* programCounters, int capacity)
+        {
+            var frame = (X64TrapFrame*)trapFrame;
+            fixed (UnwindRegisters* registers = &s_registers)
+            {
+                *registers = default;
+                var values = registers->Values;
+                values[0] = frame->Rax;
+                values[1] = frame->Rdx;
+                values[2] = frame->Rcx;
+                values[3] = frame->Rbx;
+                values[4] = frame->Rsi;
+                values[5] = frame->Rdi;
+                values[6] = frame->Rbp;
+                values[7] = frame->Rsp;
+                values[8] = frame->R8;
+                values[9] = frame->R9;
+                values[10] = frame->R10;
+                values[11] = frame->R11;
+                values[12] = frame->R12;
+                values[13] = frame->R13;
+                values[14] = frame->R14;
+                values[15] = frame->R15;
+                values[16] = frame->Rip;
+                return Walk(registers, programCounters, capacity, firstIsTrap: true);
+            }
+        }
+
+        // Not inlined, so the walk starts from this method's own frame and its first step reaches the caller.
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        public static int BacktraceFromHere(ulong* programCounters, int capacity)
+        {
+            fixed (UnwindRegisters* registers = &s_registers)
+            {
+                *registers = default;
+                Instructions.CaptureRegisters(registers->Values);
+                if (Step(registers, isReturnAddress: true) != UnwindResult.Stepped)
+                    return 0;
+                return Walk(registers, programCounters, capacity, firstIsTrap: false);
+            }
+        }
+
+        private static int Walk(UnwindRegisters* registers, ulong* programCounters, int capacity, bool firstIsTrap)
+        {
+            var count = 0;
+            var isReturnAddress = !firstIsTrap;
+            while (count < capacity)
+            {
+                var pc = registers->Values[DwarfReturnAddress];
+                if (pc == 0)
+                    break;
+                programCounters[count++] = pc;
+
+                var result = Step(registers, isReturnAddress);
+                if (result == UnwindResult.NoFrameInformation && !isReturnAddress)
+                {
+                    // A trap at an address no FDE covers (a call through a bad pointer, a jump to data):
+                    // take it as just called, with its return address on top of the stack.
+                    var rsp = registers->Values[DwarfRsp];
+                    if (!CfiUnwinder.TryReadStack(rsp, s_stackLow, s_stackHigh, out var returnAddress))
+                        break;
+                    registers->Values[DwarfReturnAddress] = returnAddress;
+                    registers->Values[DwarfRsp] = rsp + sizeof(ulong);
+                }
+                else if (result != UnwindResult.Stepped)
+                {
+                    break;
+                }
+
+                isReturnAddress = true;
+            }
+
+            return count;
+        }
+
+        // A return address points after its call, which may be the last instruction of a function, so
+        // its FDE is found through the byte before it.
+        private static UnwindResult Step(UnwindRegisters* registers, bool isReturnAddress)
+        {
+            var pc = registers->Values[DwarfReturnAddress];
+            var ehFrame = new EhFrame(s_ehFrameStart, s_ehFrameEnd);
+            fixed (UnwindWorkspace* workspace = &s_workspace)
+            {
+                return CfiUnwinder.Step(
+                    ehFrame, registers, isReturnAddress ? pc - 1 : pc, DwarfRsp, s_stackLow, s_stackHigh, workspace);
+            }
         }
 
         private static byte InterruptStackFor(int vector) => vector switch

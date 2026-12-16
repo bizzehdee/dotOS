@@ -17,7 +17,7 @@ How DotKernel images are built: the tools and versions pinned, and the exact fla
 | `build/build.sh --arch x64\|arm64\|all` | Compiles the C# to IL, then the IL to `out/<arch>/obj/kernel.o`, assembles the entry stubs and links `out/<arch>/kernel.elf`. Also compiles the runtime helper probe to `out/<arch>/probe/probe.o` (see [Runtime helpers](#runtime-helpers)). Then fetches Limine, builds `out/disk.img`, `out/disk-test.img` and one `out/disk-test-<scenario>.img` per [test scenario](#traps) from every kernel built, so an image boots only the architectures of the last build, and compiles `build/tools/FindFirmware.cs` for `run.sh`. |
 | `build/run.sh --arch x64\|arm64 [--test \| --scenario NAME] [--gdb-port N] [-- <QEMU arguments>]` | Boots `out/disk.img` (or `out/disk-test.img` with `--test`, `out/disk-test-NAME.img` with `--scenario NAME`) under QEMU with the serial port on the terminal, and exits with QEMU's status. See [Running under QEMU](#running-under-qemu). |
 | `build/debug.sh --arch x64\|arm64 [--test] [--gdb-port N]` | Starts `run.sh` paused with the gdbstub on `127.0.0.1:N` (default 1234), then attaches GDB with the kernel's symbols. See [Source-level debugging](#source-level-debugging). |
-| `build/test.sh` | `build.sh --arch all`, then `dotnet test` on `tests/Integration`. Extra arguments go to `dotnet test`. |
+| `build/test.sh` | `build.sh --arch all`, then `dotnet test` on `tests/Host` and on `tests/Integration`. Extra arguments go to both `dotnet test` runs. |
 
 ## C# to IL
 
@@ -178,6 +178,34 @@ Breakpoint 1, Run (requests=0xffffffff80003020 <dk_limine_requests>, layout=<opt
 
 `GdbSourceSteppingTests` checks this on both architectures: a breakpoint on the greeting line is hit, and `next` stops on a later line of the same file.
 
+## Panics
+
+A panic (`Core/Debug/Panic.cs`) prints the reason, for a trap the decoded trap and the registers (see [Traps](#traps)), then a backtrace named from the kernel's own symbols, and stops with `boot stopped: <reason>` (exit status 35 in test mode). The trap dispatcher panics with `unhandled trap`; `RhpFallbackFailFast`, which every failed bounds check and corlib fail-fast reaches, panics with `fail-fast`.
+
+```
+panic: unhandled trap
+trap: memory fault
+  cause: #PF page fault (vector 0x0e)
+  access: read of 0x0000000000000008, not mapped
+  pc: 0xffffffff80003e13
+registers:
+  …
+backtrace:
+  #0 0xffffffff80003e13 DotKernel_Kernel_DotKernel_Core_Boot_TestScenario__RunIfRequested+0x173
+  #1 0xffffffff800028aa DotKernel_Kernel_DotKernel_Core_KernelMain__Run+0x12a
+  #2 0xffffffff80000122 _start+0x36
+boot stopped: unhandled trap
+```
+
+- **Symbols.** Limine's Executable File request gives the kernel its own ELF file. `Core/Debug/ElfSymbolTable.cs` finds the first sized `FUNC` symbol that holds an address; ILC's mangled names come before their export aliases (`kmain`), so frames carry the namespace, type and method. Return addresses are looked up through the byte before them. If the table cannot be read, boot prints `kernel symbols: unavailable` and frames show `?`.
+- **x64 unwinds with DWARF CFI** from the loaded `.eh_frame` (`Hal/Common/Dwarf/`, `X64Trap.Backtrace`), because RyuJIT gives most functions no frame pointer. The assembly routines in `Hal/X64/Cpu.S` carry `.cfi_*` directives, and `_start` marks its return address undefined, which ends the walk. A trap whose pc has no FDE (a jump to data or through a bad pointer) is taken as just called, with its return address at `[rsp]`.
+- **arm64 walks frame records** from x29 (`Arm64Trap.Backtrace`). A trap whose pc is outside `.text` takes x30 as the next frame. Assembly routines that can trap (MMIO, `udf`) build a frame record. A frameless leaf function builds none, so its caller is missing from the backtrace; x30 is in the register dump.
+- **Every stack read is checked:** 8-byte aligned (16 for an arm64 record), inside the boot stack, and each frame above the last, so a corrupt stack ends the walk instead of faulting. The walk stops at 32 frames. Only the boot stack is known until M5 brings threads.
+- **Frames that are not on the stack do not appear.** ILC turns a call in tail position into a jump: `RhpFallbackFailFast` jumps to `Panic.Now`, and the throw helpers are inlined into the code that checks, so a fail-fast backtrace reads `Panic__Now`, then the failing check (`String__get_Item`), then its callers.
+- **No allocation, no stack buffers:** the unwinder's scratch space is in static storage, since a stack buffer would need the stack-cookie helper the kernel lacks until M3. A panic during a panic stops at once with `boot stopped: panic while panicking: <reason>`.
+
+**Host tests.** The ELF and DWARF code has no hardware dependency, so `tests/Host` compiles the same files against the real BCL (plan §5) and tests them with synthetic input: malformed ELF headers and tables, LEB128 and pointer encodings, `.eh_frame` records (`zR`, `zLR`, 64-bit lengths, terminators, bad CIE pointers), CFA programs (advances, remember/restore, expressions rejected) and a synthetic three-frame stack. Pure code uses only what both corlibs provide; the kernel's has no `MaxValue` constants, for one.
+
 ## Runtime helpers
 
 ILC demands two kinds of helper from the code it compiles:
@@ -277,10 +305,10 @@ The epilogues are `add $N,%rsp` (or `lea M(%rbp),%rsp` after a dynamic allocatio
 - a memory operand at a negative offset from `%rsp`;
 - a `%rbp`-relative operand below the lowest point the prologue allocated;
 - a `%rbp`-relative operand when `%rbp` is not a known frame pointer;
-- an indexed `%rsp` or `%rbp` operand, whose offset it cannot bound;
+- an indexed `%rsp` or `%rbp` operand, with the stack register as base or as index, whose offset it cannot bound. The one indexed shape it bounds is RyuJIT's prologue loop that zeroes a large frame's locals: `mov $-N,%reg`, then stores at `d(%rbp,%reg)` or `(%reg,%rbp)`, `add $K,%reg`, and `jne` back to the first store, before any branch in the function. The counter rises from `-N` to exactly 0, so each store reaches no lower than `%rbp + d - N`, which is checked like any `%rbp` offset. `EhFrame.TryFind` was the first kernel function with such a loop (2026-12-16);
 - any change to `%rsp` it does not recognise. The recognised changes are `push`, `pop`, `add`/`sub $imm`, `sub %reg`, `lea d(%rbp)`, and `mov %reg,%rsp` after a page probe. Anything else fails the test instead of passing silently.
 
-It also checks that a named function (`kmain`, `probe_stackalloc`) was read, so the test cannot pass on empty output. A second test assembles three small functions with `clang` that use the red zone in different ways, and checks that each is reported. After an ILC upgrade, a failure names the function and the instruction.
+It also checks that a named function (`kmain`, `probe_stackalloc`) was read, so the test cannot pass on empty output. A second test assembles small functions with `clang` that use the red zone in different ways (including a zeroing loop that counts from too far down, an unbounded index, and `%rbp` as the index register), checks that each is reported, and that a correct zeroing loop is not. After an ILC upgrade, a failure names the function and the instruction.
 
 ## Why `PublishAot` is not used
 
@@ -300,3 +328,4 @@ None.
 | 2026-12-16 | Red zone | ILC 11.0.0's x64 code does not use the red zone: the frame shapes seen and the test that guards the result. |
 | 2026-12-16 | Early bring-up | The boot stack and image layout passed to `kmain`, exit status 35 for a stopped boot, and running on other CPU models. |
 | 2026-12-16 | Traps | Trap tables and stubs on x64 and arm64, the dispatcher's output, and the test scenarios. |
+| 2026-12-16 | Panics | Panic output, symbol lookup, x64 CFI unwinding and the arm64 frame-record walk, the host tests, and the red-zone check's zero-init loop. |

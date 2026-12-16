@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Host unit tests (plan §5, §18): the kernel's pure code, compiled a second time against the real BCL. -->
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>DotKernel.Tests.Host</RootNamespace>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" />
+  </ItemGroup>
+  <ItemGroup Label="Dual-compiled kernel code">
+    <Compile Include="../../src/Kernel/Core/Debug/ElfSymbol.cs;../../src/Kernel/Core/Debug/ElfSymbolTable.cs" Link="Kernel/Core/Debug/%(Filename)%(Extension)" />
+    <Compile Include="../../src/Kernel/Hal/Common/Dwarf/*.cs" Link="Kernel/Hal/Common/Dwarf/%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

@@ -11,5 +11,6 @@ namespace DotKernel.Hal.Limine
         public ExecutableCmdlineRequest ExecutableCmdline;
         public FirmwareTypeRequest FirmwareType;
         public MemoryMapRequest MemoryMap;
+        public ExecutableFileRequest ExecutableFile;
     }
 }

@@ -6,8 +6,11 @@ namespace DotKernel.Hal.Contracts
     /// </summary>
     internal unsafe interface IHalTrap
     {
-        /// <summary>Installs the architecture's trap tables so that every exception reaches the kernel.</summary>
-        static abstract void Initialise();
+        /// <summary>
+        /// Installs the architecture's trap tables so that every exception reaches the kernel, and keeps
+        /// what backtraces need from <paramref name="layout"/>: the stack, code and unwind-table bounds.
+        /// </summary>
+        static abstract void Initialise(ImageLayout* layout);
 
         /// <summary>Decodes the trap that saved <paramref name="frame"/>.</summary>
         static abstract TrapInfo Decode(TrapFrame* frame);
@@ -20,5 +23,18 @@ namespace DotKernel.Hal.Contracts
 
         /// <summary>The value register <paramref name="index"/> held when the trap was taken.</summary>
         static abstract ulong RegisterValue(TrapFrame* frame, int index);
+
+        /// <summary>
+        /// Walks the stack that was interrupted by the trap that saved <paramref name="frame"/>, writing at
+        /// most <paramref name="capacity"/> code addresses: first the trapping pc, then return addresses.
+        /// Returns how many it wrote. Every stack read is checked, so a corrupt stack ends the walk early.
+        /// </summary>
+        static abstract int Backtrace(TrapFrame* frame, ulong* programCounters, int capacity);
+
+        /// <summary>
+        /// Walks the caller's own stack, as <see cref="Backtrace"/> does: every address written is a return
+        /// address, starting with the one into the caller.
+        /// </summary>
+        static abstract int BacktraceFromHere(ulong* programCounters, int capacity);
     }
 }

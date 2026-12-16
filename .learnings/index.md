@@ -18,3 +18,6 @@
 - [qemu-last-cpu-option-wins.md](qemu-last-cpu-option-wins.md): a later `-cpu` replaces `run.sh`'s, and qemu64 still boots; read before testing on other CPU models.
 - [limine-x64-entry-state.md](limine-x64-entry-state.md): which CR0/CR4/EFER bits Limine sets on x64 and what the kernel must turn on itself; read before changing `Hal/X64/Entry.S` or `X64Cpu`.
 - [ilc-function-pointer-calls-need-helpers.md](ilc-function-pointer-calls-need-helpers.md): which C# function pointer calls make ILC demand GC-transition or GC-poll helpers; read before calling through a code address in the kernel.
+- [ilc-fail-fast-frames-are-tail-calls.md](ilc-fail-fast-frames-are-tail-calls.md): the throw helper is inlined and `RhpFallbackFailFast` tail-jumps to the panic, so neither appears in a backtrace; read before expecting a frame in a backtrace test.
+- [ryujit-zero-init-loop-indexes-the-frame.md](ryujit-zero-init-loop-indexes-the-frame.md): RyuJIT zeroes large x64 frames with an indexed loop that the red-zone check bounds; read when `RedZoneTests` reports an indexed operand.
+- [kernel-corlib-primitives-have-no-members.md](kernel-corlib-primitives-have-no-members.md): `int.MaxValue` and other primitive members do not exist in the kernel; read before writing code shared with `tests/Host`.

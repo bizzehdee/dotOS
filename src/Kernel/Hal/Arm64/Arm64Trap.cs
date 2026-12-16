@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using DotKernel.Hal.Contracts;
 
 namespace DotKernel.Hal.Arm64
@@ -23,12 +24,30 @@ namespace DotKernel.Hal.Arm64
 
         private const int GeneralRegisterCount = 31;
         private const int ReportedRegisterCount = 36;
+        private const int FramePointer = 29;
+        private const int LinkRegister = 30;
+
+        // An AAPCS64 frame record: the caller's x29, then the return address. 16-byte aligned.
+        private const ulong FrameRecordSize = 16;
+
+        // What backtraces need, kept by Initialise.
+        private static ulong s_stackLow;
+        private static ulong s_stackHigh;
+        private static ulong s_textStart;
+        private static ulong s_textEnd;
 
         private Arm64Trap()
         {
         }
 
-        public static void Initialise() => Instructions.SetVectorBase();
+        public static void Initialise(ImageLayout* layout)
+        {
+            s_stackLow = layout->BootStackBase;
+            s_stackHigh = layout->BootStackTop;
+            s_textStart = layout->TextStart;
+            s_textEnd = layout->TextEnd;
+            Instructions.SetVectorBase();
+        }
 
         public static TrapInfo Decode(TrapFrame* trapFrame)
         {
@@ -90,6 +109,54 @@ namespace DotKernel.Hal.Arm64
                 35 => frame->Far,
                 _ => 0,
             };
+        }
+
+        public static int Backtrace(TrapFrame* trapFrame, ulong* programCounters, int capacity)
+        {
+            var frame = (Arm64TrapFrame*)trapFrame;
+            if (capacity <= 0)
+                return 0;
+            var count = 0;
+            programCounters[count++] = frame->Elr;
+
+            // A trap outside the kernel's code (a call through a bad pointer, a branch to data) was
+            // reached by a call that built no frame record yet: its return address is still in x30.
+            var lr = frame->X[LinkRegister];
+            if ((frame->Elr < s_textStart || frame->Elr >= s_textEnd) && lr != 0 && count < capacity)
+                programCounters[count++] = lr;
+
+            return WalkFrameRecords(frame->X[FramePointer], programCounters, count, capacity);
+        }
+
+        // Not inlined, so x29 is this method's own frame record and the first return address is the
+        // one into the caller.
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        public static int BacktraceFromHere(ulong* programCounters, int capacity) =>
+            WalkFrameRecords(Instructions.ReadFramePointer(), programCounters, 0, capacity);
+
+        // Follows the x29 chain. Each record must be 16-byte aligned, inside the boot stack, and above
+        // the one before it, so a corrupt chain ends the walk instead of faulting or looping. A frameless
+        // leaf function builds no record, so its caller is not listed.
+        private static int WalkFrameRecords(ulong framePointer, ulong* programCounters, int count, int capacity)
+        {
+            ulong previous = 0;
+            while (count < capacity)
+            {
+                if (framePointer == 0 || (framePointer & (FrameRecordSize - 1)) != 0)
+                    break;
+                if (framePointer < s_stackLow || framePointer > s_stackHigh - FrameRecordSize || framePointer <= previous)
+                    break;
+
+                var record = (ulong*)framePointer;
+                var returnAddress = record[1];
+                if (returnAddress == 0)
+                    break;
+                programCounters[count++] = returnAddress;
+                previous = framePointer;
+                framePointer = record[0];
+            }
+
+            return count;
         }
 
         // The vector table's entries go synchronous, IRQ, FIQ, SError within each group of four.

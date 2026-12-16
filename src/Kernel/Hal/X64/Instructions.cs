@@ -73,5 +73,10 @@ namespace DotKernel.Hal.X64
         [MethodImpl(MethodImplOptions.InternalCall)]
         [RuntimeImport("dk_x64_trap_tables")]
         public static extern X64TrapTables* TrapTables();
+
+        // Stores the caller's callee-saved registers, rsp and return address at their DWARF numbers.
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        [RuntimeImport("dk_capture_registers")]
+        public static extern void CaptureRegisters(ulong* values);
     }
 }

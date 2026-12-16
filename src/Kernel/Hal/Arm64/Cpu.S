@@ -1,4 +1,6 @@
-/* arm64 instructions the C# HAL calls through [RuntimeImport]. AAPCS64 calling convention. */
+/* arm64 instructions the C# HAL calls through [RuntimeImport]. AAPCS64 calling convention.
+   Routines that can trap (MMIO, udf) build a frame record first, so the panic's frame-record walk
+   (docs/toolchain.md, "Panics") names their caller; the others are leaves that never fault. */
 
     .text
 
@@ -6,7 +8,10 @@
     .global dk_mmio_read32
     .type dk_mmio_read32, @function
 dk_mmio_read32:
+    stp x29, x30, [sp, #-16]!
+    mov x29, sp
     ldr w0, [x0]
+    ldp x29, x30, [sp], #16
     ret
     .size dk_mmio_read32, . - dk_mmio_read32
 
@@ -14,7 +19,10 @@ dk_mmio_read32:
     .global dk_mmio_write32
     .type dk_mmio_write32, @function
 dk_mmio_write32:
+    stp x29, x30, [sp, #-16]!
+    mov x29, sp
     str w1, [x0]
+    ldp x29, x30, [sp], #16
     ret
     .size dk_mmio_write32, . - dk_mmio_write32
 
@@ -98,5 +106,15 @@ dk_set_vector_base:
     .global dk_invalid_instruction
     .type dk_invalid_instruction, @function
 dk_invalid_instruction:
+    stp x29, x30, [sp, #-16]!
+    mov x29, sp
     udf #0
     .size dk_invalid_instruction, . - dk_invalid_instruction
+
+/* ulong dk_read_frame_pointer(void): x29, the caller's frame record. */
+    .global dk_read_frame_pointer
+    .type dk_read_frame_pointer, @function
+dk_read_frame_pointer:
+    mov x0, x29
+    ret
+    .size dk_read_frame_pointer, . - dk_read_frame_pointer
