@@ -330,7 +330,9 @@ A compile-time check (`HalCheck.Verify<Hal>()` with a `where T : IHal` constrain
 
 ## 4. Toolchain and build pipeline
 
-**Required on Windows:** the .NET 11 SDK; LLVM (`clang`, `ld.lld`, `llvm-objcopy`); QEMU (`qemu-system-x86_64`, `qemu-system-aarch64`, `qemu-system-riscv64`); firmware (OVMF for x64, edk2 `aarch64` for arm64, OpenSBI + edk2 `riscv64` for RISC-V, most of which ship with QEMU); Limine binaries. Optional: `gdb-multiarch` (in WSL). For riscv64 only: an ILCompiler with RISC-V support built from `dotnet/runtime` sources (in WSL/Linux; see M0-RV).
+**The build host is not fixed.** The plan assumes no particular operating system or CPU for the machine that builds, runs and debugs DotKernel. Any host that provides the tools below can do it; nothing in the build may depend on one host's paths, package manager or shell beyond what is listed here.
+
+**Required on the build host:** the .NET 11 SDK; a bash shell, because the build scripts are bash (on a host without one, such as Windows, that means Git Bash or WSL); LLVM (`clang`, `ld.lld`, `llvm-objcopy`, `llvm-objdump`); QEMU (`qemu-system-x86_64`, `qemu-system-aarch64`, `qemu-system-riscv64`) with its UEFI firmware (OVMF for x64, edk2 `aarch64` for arm64, OpenSBI + edk2 `riscv64` for RISC-V), found through QEMU's firmware descriptors; `mtools` and `sgdisk` to build the disk image without elevated rights; Limine binaries, fetched by the build. Optional: `gdb-multiarch` (or a GDB built for the target architecture). For riscv64 only: an ILCompiler with RISC-V support (see M0-RV).
 
 **Pipeline per image and architecture:**
 ```
@@ -373,12 +375,12 @@ arch/*.S ──clang --target={x86_64|aarch64|riscv64}-unknown-elf -c──▶ s
   </ItemGroup>
 </Project>
 ```
-**Fallback:** if the SDK's NativeAOT targets fight a custom system module or a Linux target from a Windows host, call `csc` and `ilc` directly from an MSBuild target or `build.ps1`, the way zerosharp does. The ILCompiler version is pinned either way. Microsoft's "no cross-OS compilation" rule is about linking against platform SDKs; we link ourselves, so only ILC's ability to emit Linux objects from a Windows host matters (verified in M0; otherwise the build runs in WSL).
+**Fallback:** if the SDK's NativeAOT targets fight a custom system module or a cross-OS target, call `csc` and `ilc` directly from an MSBuild target or `build.sh`, the way zerosharp does. The ILCompiler version is pinned either way. Microsoft's "no cross-OS compilation" rule is about linking against platform SDKs; we link ourselves, so only ILC's ability to emit Linux ELF objects on the build host matters.
 
-**Build scripts (`build/`):**
-- `build.ps1 -Arch x64|arm64|riscv64|all`: builds everything and assembles `out/esp/` (Limine for each architecture, `limine.conf`, `boot/<arch>/kernel.elf`, `boot/<arch>/initrd.tar`, `System/Drivers/...`, `System/Apps/...`) and a raw disk image.
-- `run.ps1 -Arch ...`: starts the right QEMU (§18 has the command lines).
-- `debug.ps1 -Arch ...`: the same with `-s -S -d int` and a matching `gdb-multiarch` script.
+**Build scripts (`build/`, bash):**
+- `build.sh --arch x64|arm64|riscv64|all`: builds everything and assembles `out/esp/` (Limine for each architecture, `limine.conf`, `boot/<arch>/kernel.elf`, `boot/<arch>/initrd.tar`, `System/Drivers/...`, `System/Apps/...`) and a raw disk image.
+- `run.sh --arch ...`: starts the right QEMU (§18 has the command lines).
+- `debug.sh --arch ...`: the same with `-s -S -d int` and a matching GDB script.
 
 > ⚠ **.NET 11 raised the x86 AOT baseline to x86-64-v2** (SSE3/SSSE3/SSE4.1/SSE4.2/POPCNT/CX16). QEMU's default `qemu64` CPU lacks some of these, so **always pass `-cpu max`** (or `host` under an accelerator). For arm64 the baseline stays ARMv8.0-A.
 
@@ -386,7 +388,7 @@ arch/*.S ──clang --target={x86_64|aarch64|riscv64}-unknown-elf -c──▶ s
 
 ```
 dotkernel/
-  build/                     build.ps1, run.ps1, debug.ps1, firmware/Limine fetch scripts, limine.conf
+  build/                     build.sh, run.sh, debug.sh, firmware/Limine fetch scripts, limine.conf
   src/
     Corlib/                  DotKernel.Corlib: minimal System.* types and attributes (RuntimeExport, RuntimeImport, …)
     Corlib.Safe/             reference assembly: the safe-only surface of the corlib that apps, drivers and subsystems compile against
@@ -462,11 +464,11 @@ Security, memory safety and fault isolation (P1–P4) are not a phase: every mil
 
 ### M0: Toolchain spike (x64 + arm64)
 - [ ] A minimal `DotKernel.Corlib` (Object, ValueType, String, Array, primitive types, Span, the attributes ILC requires).
-- [ ] ILC emits `linux-x64` and `linux-arm64` ELF objects from a Windows host (or from WSL, if not).
+- [ ] ILC emits `linux-x64` and `linux-arm64` ELF objects on the build host.
 - [ ] A linker script per architecture; Limine boots `kernel.elf` on QEMU (q35+OVMF, `virt`+edk2) and C# prints "Hello from C#" on the serial port.
 - [ ] Record the exact list of runtime helpers and C symbols (`memset`, `memcpy`, …) ILC demands in .NET 11 for each architecture. The new shared interface-dispatch helper changes this list compared with older zerosharp/MOOS examples.
 - [ ] Inspect the generated x64 code to confirm RyuJIT does not use the SysV red zone (§20).
-- **Exit:** reproducible `build.ps1 -Arch x64` and `-Arch arm64` that print from C# under QEMU, with GDB source-level stepping working. The working flags go in `docs/toolchain.md`.
+- **Exit:** reproducible `build.sh --arch x64` and `--arch arm64` that print from C# under QEMU, with GDB source-level stepping working. The working flags go in `docs/toolchain.md`.
 
 ### M0-RV: RISC-V toolchain gate
 - [ ] Build ILCompiler with the riscv64 JIT from `dotnet/runtime` (or use a community build), pinned to the same .NET 11 version.
@@ -908,7 +910,7 @@ capabilities= mmio, irq, dma          ; the most this driver may ever be granted
 
 The worst case after a crash is then lost (orphaned) clusters, which `fsck` reclaims, rather than cross-linked files. The write-back cache follows these write barriers, and flushes on `Flush`, unmount, shutdown, and after a configurable interval (default 5 s).
 
-**Testing:** host-side unit tests run against image files made with `mkfs.fat` (via WSL) and by Windows. A random-operation stress test (create/write/rename/delete/truncate with a model filesystem to compare against) is followed by `fsck.fat -n`. Round-trip tests exchange files with Windows and Linux.
+**Testing:** host-side unit tests run against image files made with `mkfs.fat` and by Windows. A random-operation stress test (create/write/rename/delete/truncate with a model filesystem to compare against) is followed by `fsck.fat -n`. Round-trip tests exchange files with Windows and Linux.
 
 ## 12. Networking
 
@@ -1007,7 +1009,7 @@ Power management is split between the kernel HAL (mechanisms) and a user-mode **
 
 - **`DotKernel.Sdk`, an MSBuild SDK** (`<Project Sdk="DotKernel.Sdk">`) that hides ILC, linker scripts, per-architecture builds, manifests and signing. The project kind is one property (`<DotKernelKind>App | GuiApp | Driver | Subsystem | Library</DotKernelKind>`), which also selects the safe-only corlib surface (P2). `dotnet build -p:DkArch=all` builds every architecture.
 - **Project templates** (`dotnet new dk-app`, `dk-gui-app`, `dk-driver`, `dk-subsystem`, `dk-library`), each with a host-side test project.
-- **`dk` command-line tool** (a .NET global tool; grows out of `build.ps1`/`run.ps1`):
+- **`dk` command-line tool** (a .NET global tool; grows out of `build.sh`/`run.sh`):
   - `dk image` builds a bootable multi-architecture disk image;
   - `dk run --arch arm64 --smp 8 --devices nvme,usb-kbd,e1000e` boots it in QEMU with the chosen devices;
   - `dk deploy` pushes a package into a running VM (over virtio-serial, later the network) through the Package subsystem's developer mode;
@@ -1059,7 +1061,7 @@ Almost everything the kernel uses is architectural and identical on both vendors
 
 - **Host unit tests** (`tests/Host`, xUnit on normal .NET 11) cover the dual-compiled pure logic: allocators, all three page-table builders, ELF/FDT/ACPI parsers, capability table and revocation, IPC codecs, the GC, FAT32, and the scheduler model.
 - **Integration tests** (`tests/Integration`): a harness boots QEMU headless per architecture with a test-mode initrd. Tests report over serial, and the guest exits with a status code: `isa-debug-exit` on x64, semihosting `SYS_EXIT` (`-semihosting`) on arm64, the `virt` machine's test device (sifive_test) on riscv64. CI runs on every change for x64 (AMD and Intel CPU models), arm64 and riscv64.
-- **QEMU command lines** (`run.ps1`):
+- **QEMU command lines** (`run.sh`):
   - x64: `qemu-system-x86_64 -machine q35 -cpu max -m 1G -drive if=pflash,format=raw,readonly=on,file=OVMF_CODE.fd -drive format=raw,file=out/disk.img -serial stdio -no-reboot -device isa-debug-exit,iobase=0xf4,iosize=0x04`
   - arm64: `qemu-system-aarch64 -machine virt,gic-version=3 -cpu max -m 1G -drive if=pflash,format=raw,readonly=on,file=edk2-aarch64-code.fd -drive format=raw,file=out/disk.img -device ramfb -serial stdio -semihosting`
   - riscv64: `qemu-system-riscv64 -machine virt -cpu rv64 -m 1G -bios default -drive if=pflash,format=raw,readonly=on,file=RISCV_VIRT_CODE.fd -drive format=raw,file=out/disk.img -device ramfb -serial stdio`
