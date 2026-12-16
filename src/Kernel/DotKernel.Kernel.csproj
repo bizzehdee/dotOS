@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>DotKernel.Kernel</AssemblyName>
+    <RootNamespace>DotKernel</RootNamespace>
+    <!-- One kernel per architecture: x64 | arm64. Each gets its own output so builds never mix. -->
+    <KernelArch Condition="'$(KernelArch)' == ''">x64</KernelArch>
+    <KernelHalDir Condition="'$(KernelArch)' == 'x64'">X64</KernelHalDir>
+    <KernelHalDir Condition="'$(KernelArch)' == 'arm64'">Arm64</KernelHalDir>
+    <OutputPath>bin/$(KernelArch)/$(Configuration)/</OutputPath>
+    <IntermediateOutputPath>obj/$(KernelArch)/$(Configuration)/</IntermediateOutputPath>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Remove="Hal/**" />
+    <Compile Include="Hal/Common/**/*.cs;Hal/$(KernelHalDir)/**/*.cs" />
+    <ProjectReference Include="../Corlib/DotKernel.Corlib.csproj" />
+  </ItemGroup>
+  <Target Name="CheckKernelArch" BeforeTargets="CoreCompile">
+    <Error Condition="'$(KernelHalDir)' == ''" Text="Unsupported KernelArch '$(KernelArch)'. Use x64 or arm64." />
+  </Target>
+</Project>

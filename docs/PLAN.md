@@ -343,39 +343,11 @@ arch/*.S ──clang --target={x86_64|aarch64|riscv64}-unknown-elf -c──▶ s
                                └─ ld.lld -nostdlib -static -T <arch>.ld   (user images: -pie) ──▶ kernel.elf / driver.elf / app.elf
 ```
 
-**Project sketch (confirmed in M0):**
-```xml
-<Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup>
-    <TargetFramework>net11.0</TargetFramework>
-    <KernelArch Condition="'$(KernelArch)' == ''">x64</KernelArch>       <!-- x64 | arm64 | riscv64 -->
-    <RuntimeIdentifier>linux-$(KernelArch)</RuntimeIdentifier>
-    <PublishAot>true</PublishAot>
-    <NativeLib>Static</NativeLib>                 <!-- emit an object; we link it ourselves -->
-    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-    <NoStdLib>true</NoStdLib>
-    <NoConfig>true</NoConfig>
-    <DisableImplicitFrameworkReferences>true</DisableImplicitFrameworkReferences>
-    <RuntimeMetadataVersion>v4.0.30319</RuntimeMetadataVersion>
-    <IlcSystemModule>DotKernel.Corlib</IlcSystemModule>
-    <!-- trusted-core projects only: C# 15 updated memory-safety rules (preview) -->
-    <LangVersion>preview</LangVersion>
-    <Features>$(Features);updated-memory-safety-rules</Features>
-    <!-- apps, drivers, subsystems instead set AllowUnsafeBlocks=false and reference DotKernel.Corlib.Safe -->
-    <!-- (see §2, "Memory safety"; set through Directory.Build.props per project kind) -->
-    <UseRuntimeAsync>false</UseRuntimeAsync>       <!-- no async in kernel images -->
-    <IlcGenerateStackTraceData>false</IlcGenerateStackTraceData>
-    <StripSymbols>false</StripSymbols>             <!-- keep DWARF for GDB -->
-    <ImplicitUsings>disable</ImplicitUsings>
-    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
-  </PropertyGroup>
-  <ItemGroup>
-    <Compile Remove="Hal/**" />
-    <Compile Include="Hal/Contracts/**;Hal/Common/**;Hal/$(KernelArch)/**" />
-  </ItemGroup>
-</Project>
-```
-**Fallback:** if the SDK's NativeAOT targets fight a custom system module or a cross-OS target, call `csc` and `ilc` directly from an MSBuild target or `build.sh`, the way zerosharp does. The ILCompiler version is pinned either way. Microsoft's "no cross-OS compilation" rule is about linking against platform SDKs; we link ourselves, so only ILC's ability to emit Linux ELF objects on the build host matters.
+**Confirmed in M0** (details and flags: [toolchain](toolchain.md)):
+- C# compiles to IL with plain `dotnet build`. Every project that goes into an image imports `src/Directory.Build.props`: `NoStdLib`, `NoConfig`, `DisableImplicitFrameworkReferences`, `RuntimeMetadataVersion=v4.0.30319`, `AllowUnsafeBlocks`, `LangVersion=preview`, `UseRuntimeAsync=false`, warnings as errors. The kernel project takes `KernelArch` (`x64` | `arm64`) and compiles `Core/**`, `Hal/Common/**` and that architecture's `Hal/<Arch>/**` only.
+- `build/build.sh` calls `ilc` directly with `--systemmodule:DotKernel.Corlib --targetos:linux --targetarch:<arch> --nativelib -O -g` and an explicit instruction-set baseline. The SDK's `PublishAot` targets cannot be used: they require the implicit framework references that a custom system module has to disable.
+- ILCompiler is pinned to the exact version the SDK bundles (11.0.0 for SDK 11.0.100, pinned in `global.json`) through `build/ilcompiler/IlCompiler.Restore.csproj`, for whatever host RID the build runs on.
+- C# 15's `updated-memory-safety-rules` feature is accepted but not enforced by SDK 11.0.100, so it is not set yet; it becomes an audit aid once the compiler enforces it (§2, "Memory safety").
 
 **Build scripts (`build/`, bash):**
 - `build.sh --arch x64|arm64|riscv64|all`: builds everything and assembles `out/esp/` (Limine for each architecture, `limine.conf`, `boot/<arch>/kernel.elf`, `boot/<arch>/initrd.tar`, `System/Drivers/...`, `System/Apps/...`) and a raw disk image.
@@ -464,7 +436,7 @@ Security, memory safety and fault isolation (P1–P4) are not a phase: every mil
 
 ### M0: Toolchain spike (x64 + arm64)
 - [x] A minimal `DotKernel.Corlib` (Object, ValueType, String, Array, primitive types, Span, the attributes ILC requires).
-- [ ] ILC emits `linux-x64` and `linux-arm64` ELF objects on the build host.
+- [x] ILC emits `linux-x64` and `linux-arm64` ELF objects on the build host.
 - [ ] A linker script per architecture; Limine boots `kernel.elf` on QEMU (q35+OVMF, `virt`+edk2) and C# prints "Hello from C#" on the serial port.
 - [ ] Record the exact list of runtime helpers and C symbols (`memset`, `memcpy`, …) ILC demands in .NET 11 for each architecture. The new shared interface-dispatch helper changes this list compared with older zerosharp/MOOS examples.
 - [ ] Inspect the generated x64 code to confirm RyuJIT does not use the SysV red zone (§20).

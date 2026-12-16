@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Downloads the pinned ILCompiler (ilc) for the build host. Nothing is compiled from this project:
+    build/lib/ilc.sh restores it and reads IlcToolsDir to find the ilc executable.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <IlcVersion>11.0.0</IlcVersion>
+    <IlcHostPackage>runtime.$(NETCoreSdkPortableRuntimeIdentifier).Microsoft.DotNet.ILCompiler</IlcHostPackage>
+    <IlcToolsDir>$([MSBuild]::EnsureTrailingSlash($(NuGetPackageRoot)))$(IlcHostPackage.ToLowerInvariant())/$(IlcVersion)/tools/</IlcToolsDir>
+    <DisableImplicitFrameworkReferences>true</DisableImplicitFrameworkReferences>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageDownload Include="$(IlcHostPackage)" Version="[$(IlcVersion)]" />
+  </ItemGroup>
+</Project>

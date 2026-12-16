@@ -1,0 +1,35 @@
+namespace DotKernel.Tests.Integration.Infrastructure;
+
+/// <summary>Locates the repository and the build output the tests inspect.</summary>
+public static class RepositoryLayout
+{
+    private static readonly Lazy<string> Root = new(FindRoot);
+
+    public static string RepositoryRoot => Root.Value;
+
+    public static string OutDirectory => Path.Combine(RepositoryRoot, "out");
+
+    public static string KernelObject(string arch) => RequireBuilt(Path.Combine(OutDirectory, arch, "obj", "kernel.o"));
+
+    public static string RequireBuilt(string path)
+    {
+        if (!File.Exists(path))
+        {
+            throw new FileNotFoundException(
+                $"Build output '{path}' is missing. Run build/build.sh --arch all (or build/test.sh) before the tests.", path);
+        }
+
+        return path;
+    }
+
+    private static string FindRoot()
+    {
+        for (var directory = new DirectoryInfo(AppContext.BaseDirectory); directory != null; directory = directory.Parent)
+        {
+            if (File.Exists(Path.Combine(directory.FullName, "global.json")) && Directory.Exists(Path.Combine(directory.FullName, "src", "Kernel")))
+                return directory.FullName;
+        }
+
+        throw new DirectoryNotFoundException($"No repository root (global.json beside src/Kernel) above '{AppContext.BaseDirectory}'.");
+    }
+}
