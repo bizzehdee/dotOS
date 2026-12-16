@@ -264,7 +264,7 @@ Modelled on Windows NT's environment subsystems: the kernel ABI is a **private, 
 
 ### 3.1 Contract
 
-The HAL is a set of C# interfaces with `static abstract` members in `src/Kernel/Hal/Contracts`. Each architecture implements them with static classes; an architecture-specific file in each kernel build aliases the chosen implementation:
+The HAL is a set of C# interfaces with `static abstract` members in `src/Kernel/Hal/Contracts`, one per contract. Each architecture implements each contract with one sealed class that is never instantiated (a C# `static class` cannot implement an interface). An architecture-specific file in each kernel build maps one global alias per contract to that architecture's class (decided 2026-12-16):
 
 ```csharp
 // Hal/Contracts/IHalMmu.cs
@@ -279,13 +279,13 @@ public interface IHalMmu
 }
 
 // Hal/X64/HalSelect.cs   (compiled only when KernelArch == x64)
-global using Hal = DotKernel.Hal.X64.X64Hal;          // X64Hal : IHal, where IHal aggregates every contract
+global using HalMmu = DotKernel.Hal.X64.X64Mmu;       // sealed class X64Mmu : IHalMmu
 
 // Kernel core calls the HAL statically, with no virtual dispatch:
-Hal.Mmu.Map(space.Root, va, pa, PageFlags.Read | PageFlags.Write | PageFlags.User, PageSize.Size4K);
+HalMmu.Map(space.Root, va, pa, PageFlags.Read | PageFlags.Write | PageFlags.User, PageSize.Size4K);
 ```
 
-A compile-time check (`HalCheck.Verify<Hal>()` with a `where T : IHal` constraint) makes the build fail if an architecture is missing any member.
+A compile-time check, `HalCheck.Verify<TCpu, TTrap, …>()` with one type parameter per contract, each constrained to its interface (`where TCpu : IHalCpu`) and called with the aliases, makes the build fail if an architecture lacks an alias or a member. **Contracts are added when first used:** M1 defines `IHalCpu`, `IHalTrap` and `IHalPlatform`; each later milestone adds the contracts it implements (`IHalMmu` in M2, `IHalIrq` and `IHalTimer` in M4, `IHalContext` and `IHalSmp` in M5, `IHalSyscall` in M6) and extends the check, so no signature is fixed before code needs it. The table lists the full set.
 
 | Contract | Responsibility |
 |----------|----------------|
@@ -375,7 +375,7 @@ dotkernel/
         Irq/                 IRQ → notification routing, MSI bookkeeping
         Syscalls/            portable syscall dispatch
         Elf/                 minimal ELF loader for Init
-        Debug/               panic, frame-pointer backtraces, symbol lookup
+        Debug/               panic, backtraces (frame pointers; DWARF CFI on x64), symbol lookup
       Hal/
         Contracts/           IHal, IHalCpu, IHalMmu, IHalTrap, IHalContext, IHalSyscall, IHalIrq, IHalTimer, IHalSmp, IHalPlatform
         Common/              Limine protocol structs, flattened device tree parser, minimal ACPI (MADT, GTDT, HPET, SPCR, MCFG lookup)
@@ -450,9 +450,9 @@ Security, memory safety and fault isolation (P1–P4) are not a phase: every mil
 
 ### M1: HAL contract and early bring-up
 - [ ] Define the HAL contracts (§3.1) and the compile-time completeness check.
-- [ ] Per architecture: entry from Limine onto our own stack, the UEFI firmware-type check (halt if not booted through UEFI), early console, CPU feature detection (on x64 also the vendor via `ICpuVendor` and the x86-64-v2 check), FP/SIMD enable (x64: CR0/CR4/XCR0; arm64: `CPACR_EL1`; riscv64: `sstatus.FS`), and protections (x64: NX/SMEP/SMAP/WP; arm64: PAN, WXN; riscv64: `sstatus.SUM` cleared by default).
+- [ ] Per architecture: entry from Limine onto our own stack, the UEFI firmware-type check (halt if not booted through UEFI), early console, CPU feature detection (on x64 also the vendor, AMD or Intel, and the x86-64-v2 check; `ICpuVendor` arrives with topology in M5), FP/SIMD enable (x64: CR0/CR4/XCR0; arm64: `CPACR_EL1`; riscv64: `sstatus.FS`), and protections (x64: NX/SMEP/SMAP/WP; arm64: PAN, WXN; riscv64: `sstatus.SUM` cleared by default).
 - [ ] Trap handling per architecture with a portable register dump and fault decoding.
-- [ ] Panic: frame-pointer backtrace, symbolized from the kernel's own ELF symbol table.
+- [ ] Panic: a backtrace symbolized from the kernel's own ELF symbol table. arm64 walks frame pointers; x64 unwinds with the kernel's `.eh_frame` (DWARF CFI), because RyuJIT gives most x64 functions no frame pointer.
 - **Exit:** on every active architecture the kernel prints the memory map and CPU features, then a deliberate page fault produces a readable panic with symbol names.
 
 ### M2: Memory management
@@ -478,7 +478,7 @@ Security, memory safety and fault isolation (P1–P4) are not a phase: every mil
 ### M5: Threads, all CPUs and the fair scheduler
 - [ ] Kernel thread objects with their own kernel stack and FP/SIMD save area. Context switch per architecture.
 - [ ] **Bring up every CPU** through Limine MP on every architecture: per-CPU data, IPIs, TLB shootdown (IPIs on x64, hardware broadcast on arm64, SBI remote fence or IPIs on riscv64).
-- [ ] CPU topology discovery: SMT siblings, cores, caches, NUMA nodes, and hybrid core classes (CPUID on x64; ACPI PPTT or DT `cpu-map`/`capacity-dmips-mhz` on arm64; DT on riscv64).
+- [ ] CPU topology discovery: SMT siblings, cores, caches, NUMA nodes, and hybrid core classes (CPUID on x64, through `ICpuVendor`, which arrives here as the first vendor-specific behaviour; ACPI PPTT or DT `cpu-map`/`capacity-dmips-mhz` on arm64; DT on riscv64).
 - [ ] **Fair scheduler** (§2, "Process and thread scheduling"): EEVDF-style weighted fair queueing, hierarchical fairness between domains and then threads, per-CPU run queues with work stealing and periodic load balancing, topology- and hybrid-aware placement, real-time/normal/idle classes, affinity, tickless operation, sleep/timers.
 - [ ] Locking primitives (spinlocks with IRQ save/restore, ticket or MCS locks for fairness under contention) with correct acquire/release ordering for weakly ordered CPUs.
 - **Exit:** on every active architecture with 4 and 8 virtual CPUs (QEMU `-smp 4`, `-smp 8,sockets=1,cores=4,threads=2`): CPU-bound kernel threads keep every CPU busy; two groups with equal weight get equal CPU time within a few percent regardless of how many threads each has; a latency-sensitive thread still wakes within its target while all CPUs are loaded. A host-side scheduler model checks fairness and starvation-freedom.
@@ -1004,7 +1004,7 @@ Almost everything the kernel uses is architectural and identical on both vendors
 
 | Area | AMD | Intel | Approach |
 |------|-----|-------|----------|
-| Feature detection | CPUID `0x8000_00xx` leaves (topology in `0x8000_001E`) | CPUID leaves `0xB`/`0x1F` for topology | Generic CPUID layer + `ICpuVendor` for topology. |
+| Feature detection | CPUID `0x8000_00xx` leaves (topology in `0x8000_001E`) | CPUID leaves `0xB`/`0x1F` for topology | Generic CPUID layer + `ICpuVendor` for topology. M1 detects the vendor; `ICpuVendor` arrives with topology in M5. |
 | `SYSRET` | Safe with a non-canonical RCX | **#GP in ring 0** if RCX is non-canonical (CVE-2012-0217) | Check that the user RIP is canonical before `sysret`; otherwise return via `iretq`. Do it on both vendors. |
 | IOMMU | AMD-Vi (ACPI `IVRS` table) | VT-d (ACPI `DMAR` table) | Two drivers behind `IIommu` (M11). |
 | x2APIC | Supported on Zen and later | Supported widely | Use x2APIC when CPUID reports it, otherwise xAPIC MMIO. |
@@ -1040,7 +1040,7 @@ Almost everything the kernel uses is architectural and identical on both vendors
   - riscv64: `qemu-system-riscv64 -machine virt -cpu rv64 -m 1G -bios default -drive if=pflash,format=raw,readonly=on,file=RISCV_VIRT_CODE.fd -drive format=raw,file=out/disk.img -device ramfb -serial stdio`
 - **Device coverage in QEMU** (all architectures unless noted): `-device qemu-xhci -device usb-kbd -device usb-mouse -device usb-tablet -device usb-storage,drive=stick`, `-device virtio-blk-pci`, `-device nvme`, `-device ahci` + `ide-hd`; the i8042 is present on q35 only. Input can be scripted through the QEMU monitor (`sendkey`, `mouse_move`, `mouse_button`) or QMP `input-send-event`.
 - **GUI tests:** screenshots via the QEMU monitor `screendump`, compared against reference images with a tolerance.
-- **Panics:** register dump, then a frame-pointer backtrace symbolized from the kernel ELF's symbol table (DWARF CFI unwinding later if frame pointers prove unreliable).
+- **Panics:** register dump, then a backtrace symbolized from the kernel ELF's symbol table. arm64 (and riscv64) walk frame pointers. x64 unwinds with DWARF CFI from the kernel's `.eh_frame`: RyuJIT sets up `%rbp` in only about a quarter of x64 functions, and ILC 11.0.0 ignores `--codegenopt JitFramed=1`, so a frame-pointer walk would skip callers (decided 2026-12-16).
 - **Security and robustness tests** (CI, all architectures):
   - **chaos test:** kill random apps, drivers and subsystems during workloads (file copy, GUI use, USB hot-plug); the system must keep running and the killed components recover (P3);
   - **scheduler tests:** fairness between groups with different thread counts, starvation-freedom, wake-up latency under full load, load balancing across 4–16 virtual CPUs with SMT and hybrid topologies (QEMU `-smp` with sockets/cores/threads), and IPC time charged to the caller;
@@ -1132,6 +1132,15 @@ Almost everything the kernel uses is architectural and identical on both vendors
 | Power management | **Kernel mechanisms + user-mode Power subsystem for policy**; shutdown, reboot and power button in M11; battery, lid and thermal drivers with the ACPI subsystem in M10; deep idle, frequency scaling, device runtime PM and suspend/resume in M15 | |
 | ACPI | **User-mode ACPI subsystem with an AML interpreter in safe C#, built early (M10)** | Reverses the earlier "no AML" non-goal. Unlocks `_PRT` routing, ACPI hot-plug, `_OSC` native PCIe control, battery, lid, thermals, and suspend/resume in M15. |
 | Driver placement | **User-mode driver domains, not in the kernel; each driver loaded once and shared over IPC** | One instance per driver serves all its devices and all clients (normally the subsystems); drivers are never duplicated per application. In-kernel drivers (hybrid kernel) were considered and rejected: a driver crash would bring down the system (P3). |
+
+**Decided (2026-12-16)**
+
+| Topic | Decision | Notes |
+|-------|----------|-------|
+| HAL shape | **One sealed class per contract per architecture, selected by one global alias per contract** | C# static classes cannot implement interfaces, and a nested `Hal.Mmu` could not be checked. `HalCheck.Verify<…>()` constrains each alias to its contract (§3.1). |
+| HAL contracts in M1 | **Only `IHalCpu`, `IHalTrap` and `IHalPlatform`** | Each later milestone adds the contracts it implements, so no signature is fixed before it is used (§3.1). |
+| x86 CPU vendor | **Detected in M1; `ICpuVendor` arrives with topology in M5** | Nothing vendor-specific happens before topology, and the kernel has no allocation or interface dispatch until M3 (§17.1). |
+| x64 backtraces | **DWARF CFI from `.eh_frame` in M1**; frame pointers on arm64 | RyuJIT omits `%rbp` frames in most x64 functions and ILC ignores `JitFramed` (§18). |
 
 **Still open**
 1. **Reference hardware:** which AMD and Intel PCs (their storage controller and PS/2-vs-USB input decide driver priority), which arm64 machine (a UEFI Raspberry Pi, an Ampere/SBSA system, or another board), and which UEFI-capable riscv64 board.
