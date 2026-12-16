@@ -1,8 +1,8 @@
-namespace DotKernel.Hal
+namespace DotKernel.Hal.X64
 {
     // Polled 16550 UART on COM1 (I/O port 0x3F8 on QEMU's q35), 115200 baud, 8N1. Used until the real
     // console driver exists; it never waits on interrupts.
-    internal static class EarlyConsole
+    internal static class Com1Console
     {
         private const ushort Com1 = 0x3F8;
         private const ushort Data = Com1 + 0;            // with DLAB set: divisor low byte
@@ -22,35 +22,22 @@ namespace DotKernel.Hal
 
         public static void Initialise()
         {
-            Cpu.OutByte(InterruptEnable, 0);
-            Cpu.OutByte(LineControl, LineControlDivisorLatch);
-            Cpu.OutByte(Data, BaudDivisor);
-            Cpu.OutByte(InterruptEnable, 0);
-            Cpu.OutByte(LineControl, LineControl8N1);
-            Cpu.OutByte(FifoControl, FifoEnableAndClear);
-            Cpu.OutByte(ModemControl, ModemControlDtrRts);
+            Instructions.OutByte(InterruptEnable, 0);
+            Instructions.OutByte(LineControl, LineControlDivisorLatch);
+            Instructions.OutByte(Data, BaudDivisor);
+            Instructions.OutByte(InterruptEnable, 0);
+            Instructions.OutByte(LineControl, LineControl8N1);
+            Instructions.OutByte(FifoControl, FifoEnableAndClear);
+            Instructions.OutByte(ModemControl, ModemControlDtrRts);
         }
 
-        public static void WriteLine(string text)
+        public static void Write(byte value)
         {
-            Write(text);
-            WriteByte((byte)'\r');
-            WriteByte((byte)'\n');
-        }
-
-        public static void Write(string text)
-        {
-            for (var i = 0; i < text.Length; i++)
-                WriteByte(text[i] < 0x80 ? (byte)text[i] : (byte)'?');
-        }
-
-        private static void WriteByte(byte value)
-        {
-            while ((Cpu.InByte(LineStatus) & LineStatusTransmitterEmpty) == 0)
+            while ((Instructions.InByte(LineStatus) & LineStatusTransmitterEmpty) == 0)
             {
             }
 
-            Cpu.OutByte(Data, value);
+            Instructions.OutByte(Data, value);
         }
     }
 }

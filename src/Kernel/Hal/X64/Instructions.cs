@@ -1,10 +1,10 @@
 using System.Runtime;
 using System.Runtime.CompilerServices;
 
-namespace DotKernel.Hal
+namespace DotKernel.Hal.X64
 {
     // The x64 instructions C# cannot express, implemented in Hal/X64/Cpu.S.
-    internal static class Cpu
+    internal static class Instructions
     {
         [MethodImpl(MethodImplOptions.InternalCall)]
         [RuntimeImport("dk_outb")]

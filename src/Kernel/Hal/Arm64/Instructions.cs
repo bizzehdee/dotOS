@@ -1,10 +1,10 @@
 using System.Runtime;
 using System.Runtime.CompilerServices;
 
-namespace DotKernel.Hal
+namespace DotKernel.Hal.Arm64
 {
     // The arm64 instructions C# cannot express, implemented in Hal/Arm64/Cpu.S and Semihosting.S.
-    internal static class Cpu
+    internal static class Instructions
     {
         [MethodImpl(MethodImplOptions.InternalCall)]
         [RuntimeImport("dk_mmio_read32")]

@@ -12,3 +12,4 @@
 - [lld-orphan-handling-names-linker-tables.md](lld-orphan-handling-names-linker-tables.md): the linker script must name `.symtab`, `.strtab` and `.shstrtab`; read before editing `src/Kernel/Linker/`.
 - [file-based-app-concurrent-first-build.md](file-based-app-concurrent-first-build.md): concurrent first runs of `dotnet run --file` collide; read before adding a file-based tool that scripts or tests may run in parallel.
 - [objdump-labels-aliased-functions-differently.md](objdump-labels-aliased-functions-differently.md): the two disassemblers label exported functions differently; read before writing a test that parses disassembly.
+- [static-abstract-needs-runtime-feature.md](static-abstract-needs-runtime-feature.md): the corlib must declare `RuntimeFeature.VirtualStaticsInInterfaces` for the HAL contracts to compile; read before removing corlib constants or adding a C# feature that needs runtime support.

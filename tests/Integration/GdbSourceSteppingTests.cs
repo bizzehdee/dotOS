@@ -10,7 +10,7 @@ namespace DotKernel.Tests.Integration;
 public sealed partial class GdbSourceSteppingTests
 {
     private const string SourceFile = "KernelMain.cs";
-    private const string GreetingCall = "EarlyConsole.WriteLine(\"Hello from C#\");";
+    private const string GreetingCall = "KernelLog.WriteLine(\"Hello from C#\");";
     private static readonly TimeSpan ConnectRetryDelay = TimeSpan.FromMilliseconds(250);
 
     [Theory]

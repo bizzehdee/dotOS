@@ -1,0 +1,28 @@
+using DotKernel.Hal.Contracts;
+
+namespace DotKernel.Hal.Arm64
+{
+    internal sealed class Arm64Platform : IHalPlatform
+    {
+        // The status the tests treat as success, the same as x64's isa-debug-exit gives.
+        private const uint EmulatorExitSuccess = 33;
+
+        private Arm64Platform()
+        {
+        }
+
+        // The firmware has already set the PL011 up; there is nothing to do.
+        public static void ConsoleInitialise()
+        {
+        }
+
+        public static void ConsoleWrite(byte value) => Pl011Console.Write(value);
+
+        // Ends QEMU through semihosting (QEMU must run with -semihosting).
+        public static void ExitEmulator()
+        {
+            Instructions.SemihostingExit(EmulatorExitSuccess);
+            Arm64Cpu.Halt();
+        }
+    }
+}

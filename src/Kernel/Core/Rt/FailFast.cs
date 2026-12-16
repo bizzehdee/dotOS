@@ -1,5 +1,5 @@
 using System.Runtime;
-using DotKernel.Hal;
+using DotKernel.Core.Debug;
 
 namespace DotKernel.Core.Rt
 {
@@ -10,8 +10,8 @@ namespace DotKernel.Core.Rt
         [RuntimeExport("RhpFallbackFailFast")]
         private static void Fail()
         {
-            EarlyConsole.WriteLine("fail-fast");
-            Platform.Halt();
+            KernelLog.WriteLine("fail-fast");
+            HalCpu.Halt();
         }
     }
 }

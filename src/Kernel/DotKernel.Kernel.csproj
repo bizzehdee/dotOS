@@ -11,7 +11,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Remove="Hal/**" />
-    <Compile Include="Hal/Common/**/*.cs;Hal/$(KernelHalDir)/**/*.cs" />
+    <Compile Include="Hal/Contracts/**/*.cs;Hal/Common/**/*.cs;Hal/$(KernelHalDir)/**/*.cs" />
     <ProjectReference Include="../Corlib/DotKernel.Corlib.csproj" />
   </ItemGroup>
   <Target Name="CheckKernelArch" BeforeTargets="CoreCompile">

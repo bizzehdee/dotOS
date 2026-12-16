@@ -449,7 +449,7 @@ Security, memory safety and fault isolation (P1–P4) are not a phase: every mil
 - **Exit:** riscv64 joins the active set. **If the gate fails**, riscv64 is deferred: the HAL contract still keeps it in mind (no x86/arm-only assumptions in the core), and the gate is retried on the next .NET release.
 
 ### M1: HAL contract and early bring-up
-- [ ] Define the HAL contracts (§3.1) and the compile-time completeness check.
+- [x] Define the HAL contracts (§3.1) and the compile-time completeness check. `IHalCpu` and `IHalPlatform` in `src/Kernel/Hal/Contracts/`, with one class per architecture selected in `Hal/<Arch>/HalSelect.cs` and checked by `HalCheck.Verify`; later tasks add their members.
 - [ ] Per architecture: entry from Limine onto our own stack, the UEFI firmware-type check (halt if not booted through UEFI), early console, CPU feature detection (on x64 also the vendor, AMD or Intel, and the x86-64-v2 check; `ICpuVendor` arrives with topology in M5), FP/SIMD enable (x64: CR0/CR4/XCR0; arm64: `CPACR_EL1`; riscv64: `sstatus.FS`), and protections (x64: NX/SMEP/SMAP/WP; arm64: PAN, WXN; riscv64: `sstatus.SUM` cleared by default).
 - [ ] Trap handling per architecture with a portable register dump and fault decoding.
 - [ ] Panic: a backtrace symbolized from the kernel's own ELF symbol table. arm64 walks frame pointers; x64 unwinds with the kernel's `.eh_frame` (DWARF CFI), because RyuJIT gives most x64 functions no frame pointer.

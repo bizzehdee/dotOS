@@ -7,5 +7,7 @@ namespace System.Runtime.CompilerServices
         public const string ByRefFields = nameof(ByRefFields);
         public const string NumericIntPtr = nameof(NumericIntPtr);
         public const string UnmanagedSignatureCallingConvention = nameof(UnmanagedSignatureCallingConvention);
+        // Lets interfaces declare static abstract members, which the HAL contracts are made of.
+        public const string VirtualStaticsInInterfaces = nameof(VirtualStaticsInInterfaces);
     }
 }

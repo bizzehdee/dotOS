@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
-using DotKernel.Hal;
+using DotKernel.Core.Debug;
+using DotKernel.Hal.Contracts;
 using DotKernel.Hal.Limine;
 
 namespace DotKernel.Core
@@ -13,20 +14,21 @@ namespace DotKernel.Core
         [UnmanagedCallersOnly(EntryPoint = "kmain")]
         private static void Run(Requests* requests)
         {
-            EarlyConsole.Initialise();
+            HalCheck.Verify<HalCpu, HalPlatform>();
+            HalPlatform.ConsoleInitialise();
 
             if (!requests->BaseRevision.IsSupported)
             {
-                EarlyConsole.WriteLine("Limine did not accept base revision 6; halting.");
-                Platform.Halt();
+                KernelLog.WriteLine("Limine did not accept base revision 6; halting.");
+                HalCpu.Halt();
             }
 
-            EarlyConsole.WriteLine("Hello from C#");
+            KernelLog.WriteLine("Hello from C#");
 
             if (CommandLine.HasToken(requests->ExecutableCmdline.Response, TestExitToken))
-                Platform.ExitEmulator();
+                HalPlatform.ExitEmulator();
 
-            Platform.Halt();
+            HalCpu.Halt();
         }
     }
 }

@@ -91,7 +91,7 @@ Each architecture has a small assembly entry point, `_start`, that does only wha
 - **x64** (`Hal/X64/Entry.S`): enables SSE (`CR0.EM` clear, `CR0.MP`, `CR4.OSFXSR` and `CR4.OSXMMEXCPT` set), aligns the stack to 16 bytes and clears `rbp` so backtraces end there.
 - **arm64** (`Hal/Arm64/Entry.S`): enables FP/SIMD in `CPACR_EL1`, checks that Limine used 4-level paging, and maps the PL011 UART's page through TTBR0 as Device-nGnRnE, since Limine maps no MMIO (`.learnings/limine-arm64-entry-state.md`). It works at EL1, and at EL2 with VHE.
 
-The serial console is COM1 (`0x3F8`, 115200 8N1) on x64 and the PL011 at `0x0900_0000` (QEMU `virt`) on arm64. Both are polled. They are early, fixed-address consoles for M0; the HAL will find the real devices from ACPI or the device tree later.
+The serial console is COM1 (`0x3F8`, 115200 8N1, `Hal/X64/Com1Console.cs`) on x64 and the PL011 at `0x0900_0000` (QEMU `virt`, `Hal/Arm64/Pl011Console.cs`) on arm64, reached through the `IHalPlatform` contract (plan §3.1). Both are polled. They are early, fixed-address consoles for M0; the HAL will find the real devices from ACPI or the device tree later.
 
 ## Limine
 
@@ -147,12 +147,12 @@ One image boots on both architectures: each firmware loads its own `BOOT*.EFI`, 
 `build/debug.sh --arch <arch>` starts QEMU paused (`-S`) with the gdbstub on `127.0.0.1` only. QEMU's `-s` shorthand would listen on every network interface and give anyone who can reach the port full control of the guest. It logs interrupts to `out/<arch>/qemu.log` (`-d int`), and attaches `gdb-multiarch` (or `gdb` when the host matches the target) to `out/<arch>/kernel.elf`. ILC's `-g` DWARF gives C# file and line information:
 
 ```
-(gdb) break KernelMain.cs:24
+(gdb) break KernelMain.cs:26
 (gdb) continue
-Breakpoint 1, Run (requests=0xffffffff80002020 <dk_limine_requests>) at …/src/Kernel/Core/KernelMain.cs:24
-24	            EarlyConsole.WriteLine("Hello from C#");
+Breakpoint 1, Run (requests=0xffffffff80002020 <dk_limine_requests>) at …/src/Kernel/Core/KernelMain.cs:26
+26	            KernelLog.WriteLine("Hello from C#");
 (gdb) next
-26	            if (CommandLine.HasToken(requests->ExecutableCmdline.Response, TestExitToken))
+28	            if (CommandLine.HasToken(requests->ExecutableCmdline.Response, TestExitToken))
 ```
 
 `GdbSourceSteppingTests` checks this on both architectures: a breakpoint on the greeting line is hit, and `next` stops on a later line of the same file.
