@@ -8,9 +8,10 @@ namespace DotKernel.Core.Boot
     // The runtime helpers' test scenarios (M3 #17). `runtime` uses each language feature the helpers make
     // possible and checks every result: classes holding references, virtual and interface calls (including
     // call sites that see several types, and default interface methods), casts, covariant array stores,
-    // boxing, generics over structs, Span<T> and stackalloc, strings, delegates and a static constructor
-    // run at run time. The others must each panic: a failed cast, a mismatched array store, a `throw`, and
-    // a write past a stack buffer, which the stack cookie catches.
+    // boxing, generics over structs, Span<T> and stackalloc, strings and delegates. No static constructor
+    // runs at run time in the kernel (plan §21), so none is tested here. The others must each panic: a
+    // failed cast, a mismatched array store, a `throw`, and a write past a stack buffer, which the stack
+    // cookie catches.
     internal static unsafe class RuntimeScenarios
     {
         private const int OverrunBuffer = 16;
@@ -32,7 +33,6 @@ namespace DotKernel.Core.Boot
             Spans();
             Strings();
             Delegates();
-            StaticConstructor();
             StructsWithReferences();
 
             KernelLog.Write("runtime: ");
@@ -264,11 +264,6 @@ namespace DotKernel.Core.Boot
             Check(adder(6) == 10, "a lambda capturing a local");
         }
 
-        private static void StaticConstructor()
-        {
-            Check(LazyStatics.Value == LazyStatics.Expected, "a static constructor run on first access");
-        }
-
         [KernelAllocates]
         private static void StructsWithReferences()
         {
@@ -483,14 +478,5 @@ namespace DotKernel.Core.Boot
 
     internal sealed class ScenarioException : Exception
     {
-    }
-
-    // Its initialiser reads the heap's state, which ILC cannot know at compile time, so the static
-    // constructor runs at run time, on first access, through the class-constructor runner.
-    internal static class LazyStatics
-    {
-        public const int Expected = 1234;
-
-        public static readonly int Value = KernelHeap.Ready ? Expected : -1;
     }
 }

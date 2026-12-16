@@ -15,7 +15,12 @@ public static class ElfSymbolTable
     private const ushort SectionIndexUndefined = 0;
 
     /// <summary>The names the file leaves undefined for the linker to resolve.</summary>
-    public static IReadOnlySet<string> ReadUndefinedNames(string path)
+    public static IReadOnlySet<string> ReadUndefinedNames(string path) => ReadNames(path, defined: false);
+
+    /// <summary>The names the file defines.</summary>
+    public static IReadOnlySet<string> ReadDefinedNames(string path) => ReadNames(path, defined: true);
+
+    private static HashSet<string> ReadNames(string path, bool defined)
     {
         var header = ElfHeader.Read(path);
         if (header.Class != ElfHeader.Class64)
@@ -37,7 +42,7 @@ public static class ElfSymbolTable
 
             var stringTable = SectionContents(file, sectionHeaders, entrySize,
                 (int)BinaryPrimitives.ReadUInt32LittleEndian(section[40..]));
-            return UndefinedNames(SectionContents(file, sectionHeaders, entrySize, index), stringTable);
+            return Names(SectionContents(file, sectionHeaders, entrySize, index), stringTable, defined);
         }
 
         throw new InvalidDataException($"'{path}' has no symbol table.");
@@ -51,14 +56,14 @@ public static class ElfSymbolTable
         return file.Slice(offset, size);
     }
 
-    private static HashSet<string> UndefinedNames(ReadOnlySpan<byte> symbols, ReadOnlySpan<byte> strings)
+    private static HashSet<string> Names(ReadOnlySpan<byte> symbols, ReadOnlySpan<byte> strings, bool defined)
     {
         var names = new HashSet<string>(StringComparer.Ordinal);
         // Symbol 0 is the reserved null symbol.
         for (var offset = SymbolSize64; offset + SymbolSize64 <= symbols.Length; offset += SymbolSize64)
         {
             var symbol = symbols.Slice(offset, SymbolSize64);
-            if (BinaryPrimitives.ReadUInt16LittleEndian(symbol[6..]) != SectionIndexUndefined)
+            if ((BinaryPrimitives.ReadUInt16LittleEndian(symbol[6..]) != SectionIndexUndefined) != defined)
                 continue;
 
             var name = strings[(int)BinaryPrimitives.ReadUInt32LittleEndian(symbol)..];

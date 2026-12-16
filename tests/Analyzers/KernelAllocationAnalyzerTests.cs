@@ -1,8 +1,6 @@
 using System.Collections.Immutable;
 using DotKernel.Analyzers;
 using Microsoft.CodeAnalysis;
-using Microsoft.CodeAnalysis.CSharp;
-using Microsoft.CodeAnalysis.Diagnostics;
 using Xunit;
 
 namespace DotKernel.Tests.Analyzers;
@@ -143,20 +141,5 @@ public sealed class KernelAllocationAnalyzerTests
         }
         """;
 
-    private static ImmutableArray<Diagnostic> Analyze(string code)
-    {
-        var parse = new CSharpParseOptions(LanguageVersion.Preview);
-        var trees = new[] { CSharpSyntaxTree.ParseText(code, parse), CSharpSyntaxTree.ParseText(Attribute, parse) };
-        var references = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!)
-            .Split(Path.PathSeparator)
-            .Select(path => MetadataReference.CreateFromFile(path));
-        var compilation = CSharpCompilation.Create("Snippet", trees, references,
-            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, allowUnsafe: true));
-
-        var errors = compilation.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error).ToList();
-        Assert.True(errors.Count == 0, "the snippet does not compile:\n" + string.Join("\n", errors));
-
-        var analyzers = ImmutableArray.Create<DiagnosticAnalyzer>(new KernelAllocationAnalyzer());
-        return compilation.WithAnalyzers(analyzers).GetAnalyzerDiagnosticsAsync(TestContext.Current.CancellationToken).GetAwaiter().GetResult();
-    }
+    private static ImmutableArray<Diagnostic> Analyze(string code) => Snippets.Analyze(new KernelAllocationAnalyzer(), code, Attribute);
 }

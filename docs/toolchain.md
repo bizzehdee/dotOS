@@ -316,6 +316,27 @@ heap: ready, large-object window 4 GiB
 
 Struct `new`, `stackalloc`, constant strings and function pointers (`&Method`) are not allocations, and neither are attribute arguments: Roslyn shows them as object creations, but they are metadata (`.learnings/roslyn-attribute-arguments-are-object-creations.md`). The analyzer is built against Microsoft.CodeAnalysis.CSharp 5.12.0, the compiler SDK 11.0.101 ships (`tools/Directory.Packages.props`), because an analyzer must not need a newer compiler than the one that loads it. `tests/Analyzers` compiles snippets with it and checks each case, approved and not.
 
+### Kernel language subset (DK0002–DK0005)
+
+The same assembly's `KernelLanguageAnalyzer` rejects, as errors, the C# the kernel's runtime does not support (plan M3 and §21, "Kernel language subset"):
+
+| Rule | Reported | Why |
+|---|---|---|
+| **DK0002** | A field marked `[ThreadStatic]`. | The thread pointer (FS, `TPIDR_EL0`, `tp`) belongs to user mode, and `common.ld` discards TLS sections. Keep per-thread state in the thread object (M5). |
+| **DK0003** | A generic virtual method: a generic method that is `virtual`, `abstract` or `override`, or an instance generic method declared in an interface. Static generic interface members are resolved at compile time and are allowed. | Dispatching one needs ILC's generic virtual method tables and most of NativeAOT's type loader; `RhpDispatchResolve` panics on such a cell. |
+| **DK0004** | An `in` or `out` type parameter on an interface or delegate. | The kernel's casts and interface dispatch are exact; where only variance could decide they panic. |
+| **DK0005** | A `catch` clause. `try`/`finally` and `using` are allowed. | `throw` is a panic, so a catch would never run (plan §20). |
+
+The analyzer runs on the kernel project only: the corlib and the runtime helper probe are not checked (the probe keeps its `[ThreadStatic]` use to record what ILC demands). `tests/Analyzers` checks each rule and the supported neighbours of each.
+
+### Statics
+
+No static constructor runs at run time in the kernel (plan §21): one run lazily on first access could race on another CPU, run in interrupt context, or allocate before the heap exists. Every kernel static must therefore be one ILC preinitialises at compile time: a constant, a literal, a `default`, or an initialiser ILC's interpreter can evaluate from other preinitialised values (it does not run code that reads run-time state, such as hardware or another type's statics it could not preinitialise). Set run-time state in an explicit `Initialise` method called from `kmain` in a known order instead.
+
+ILC leaves a `<Type>___cctor` function in the image for each type whose static constructor it could not run at compile time. `StaticConstructorTests` reads each architecture's `kernel.elf` symbol table and fails, naming the types, if there is any. The class-constructor runner stays implemented (see [Managed helpers](#managed-helpers)) for the user runtime; while the `runtime` scenario still had one such type (`LazyStatics`) during #17, it ran correctly on all three architectures.
+
+Reference-type statics that ILC cannot preinitialise but that need no constructor, such as the C# compiler's cache of a method-group delegate, are different: they need a GC static base, which [run-time start-up](#run-time-start-up) makes before any other kernel code runs.
+
 ## Runtime helpers
 
 ILC demands two kinds of helper from the code it compiles:
@@ -371,7 +392,7 @@ Required by a feature: ILC stops if the code uses the feature and the member is 
 | Checked float-to-integer conversion | `System.Math` | `ConvertToInt32Checked`, `ConvertToUInt32Checked`, `ConvertToInt64Checked`, `ConvertToUInt64Checked` | Fail fast: the kernel uses no floating point; the user runtime (M8) brings the range checks. |
 | Checked arithmetic | `Internal.Runtime.CompilerHelpers.ThrowHelpers` | `ThrowOverflowException` | Fails fast. |
 | 64-bit divide (arm64 only: x64 relies on the CPU's divide fault) | `Internal.Runtime.CompilerHelpers.ThrowHelpers` | `ThrowDivideByZeroException` | Fails fast. |
-| A static constructor ILC cannot run at compile time | `System.Runtime.CompilerServices.ClassConstructorRunner` | `CheckStaticClassConstructionReturnGCStaticBase`, `…NonGCStaticBase`, `…ThreadStaticBase` | Runs the constructor once, clearing its context first so recursive access proceeds as in .NET, without a lock. The kernel runs no static constructor at run time (plan §21); the thread-static form fails fast. |
+| A static constructor ILC cannot run at compile time | `System.Runtime.CompilerServices.ClassConstructorRunner` | `CheckStaticClassConstructionReturnGCStaticBase`, `…NonGCStaticBase`, `…ThreadStaticBase` | Runs the constructor once, clearing its context first so recursive access proceeds as in .NET, without a lock. The kernel runs no static constructor at run time (see [Statics](#statics)); the thread-static form fails fast. |
 | `[ThreadStatic]` | `Internal.Runtime.ThreadStatics` | `GetThreadStaticBaseForType`, `GetInlinedThreadStaticBaseSlow` | Fail fast: banned in the kernel. |
 | `new string(c, count)` | `System.String` | A static `Ctor` with the same parameters as the constructor, which ILC calls in place of the constructor. It must have a body: ILC calls it as an ordinary method, so an `extern` `Ctor` is left undefined. | `Ctor` calls `DkNewString`, which allocates through the array helper with `string`'s `MethodTable`. |
 | Default interface methods | `System.Runtime.CompilerServices.RuntimeFeature` | `DefaultImplementationsOfInterfaces` | The C# compiler requires the constant; dispatch reads the default entries. |
@@ -433,7 +454,7 @@ Boot reports the sources, never the value: `stack cookie: RDSEED, counter jitter
 
 `Core/Boot/RuntimeScenarios.cs`, run on every architecture by `RuntimeTests`:
 
-- **`runtime`** checks each feature: classes holding references, virtual calls, interface calls through cells that see five types and through one that sees one, default interface methods, casts, covariant arrays, boxing (enums and `Nullable` included), generics over structs, `Span<T>` and `stackalloc` (with `CopyTo` over overlapping spans, `Fill` and `Clear`), `new string`, delegates (static, instance and a capturing lambda), a static constructor run on first access, and copies of structs holding references. It prints `runtime: <n> checks passed` and ends boot with success.
+- **`runtime`** checks each feature: classes holding references, virtual calls, interface calls through cells that see five types and through one that sees one, default interface methods, casts, covariant arrays, boxing (enums and `Nullable` included), generics over structs, `Span<T>` and `stackalloc` (with `CopyTo` over overlapping spans, `Fill` and `Clear`), `new string`, delegates (static, instance and a capturing lambda), and copies of structs holding references. It prints `runtime: <n> checks passed` and ends boot with success.
 - **`bad-cast`**, **`array-store`** and **`throw`** must panic, naming the types.
 - **`stack-overrun`** writes 128 bytes past a `stackalloc` buffer; the cookie check must panic `fail-fast` before the smashed return address is used.
 - **`write-cookie`** writes to the cookie after boot, which must fault with `permission denied`.
@@ -528,3 +549,4 @@ None.
 | 2026-12-16 | Page ownership | Frame owners, the free-frames-are-zero invariant, W^X refused in Map, and the ownership scenarios. |
 | 2026-12-16 | Runtime helpers | The helpers implemented (M3 #17): write barriers, casts, boxing, interface dispatch, GC static bases at start-up, the class-constructor runner, strings, delegates, `throw` as a panic, the stack cookie and its entropy, and the runtime scenarios. |
 | 2026-12-16 | Page tables | The kernel image is read-only through the direct map (#112), and the write-code-alias scenario. |
+| 2026-12-16 | Kernel language subset | DK0002–DK0005 in tools/Analyzers, the statics rule and StaticConstructorTests (M3 #18). |
