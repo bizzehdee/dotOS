@@ -9,7 +9,7 @@ dk_esp_offset_bytes=$((dk_esp_first_sector * 512))
 
 # The deliberate faults and stress runs the kernel runs when its command line holds dk.test-scenario=<name>
 # (src/Kernel/Core/Boot/TestScenario.cs). build.sh makes out/disk-test-<name>.img for each.
-dk_test_scenarios="page-fault write-code execute-data invalid-instruction fail-fast frame-stress map-stress cache-modes heap-stress heap-overrun heap-double-free ownership free-reserved runtime bad-cast array-store throw stack-overrun write-cookie"
+dk_test_scenarios="page-fault write-code execute-data invalid-instruction fail-fast frame-stress map-stress cache-modes heap-stress heap-overrun heap-double-free ownership free-reserved runtime bad-cast array-store throw stack-overrun write-cookie write-code-alias"
 
 # dk_build_esp <esp dir> <limine loader dir> <arch>...: the files every image's ESP holds.
 dk_build_esp() {

@@ -125,8 +125,17 @@ namespace DotKernel.Core.Mm
 
         // The regions Limine's direct map covers, minus the framebuffer (MapFramebuffers maps it with its
         // own cache mode): rounded out to pages, merged where they touch or overlap (Limine sorts the entries by
-        // base; non-usable ones may overlap), and mapped with the largest pages their alignment allows.
+        // base; non-usable ones may overlap), and mapped with the largest pages their alignment allows. Every
+        // page is no-execute. The kernel image (ExecutableAndModules) is mapped read-only, in a pass of its
+        // own: a writable alias of its pages would let code be changed and then run through the image mapping,
+        // defeating W^X (#112).
         private static void MapDirectMap(PhysAddr root, MemoryMapResponse* map)
+        {
+            MapDirectPass(root, map, image: false, PageFlags.Read | PageFlags.Write);
+            MapDirectPass(root, map, image: true, PageFlags.Read);
+        }
+
+        private static void MapDirectPass(PhysAddr root, MemoryMapResponse* map, bool image, PageFlags flags)
         {
             ulong rangeStart = 0;
             ulong rangeEnd = 0;
@@ -134,6 +143,8 @@ namespace DotKernel.Core.Mm
             {
                 var entry = map->Entries[i];
                 if (entry == null || entry->Length == 0 || !InDirectMap(entry->Type))
+                    continue;
+                if ((entry->Type == MemoryMapEntryType.ExecutableAndModules) != image)
                     continue;
 
                 var start = entry->Base & ~(PageSize4K - 1);
@@ -145,12 +156,12 @@ namespace DotKernel.Core.Mm
                     continue;
                 }
 
-                MapDirectRange(root, rangeStart, rangeEnd);
+                MapDirectRange(root, rangeStart, rangeEnd, flags);
                 rangeStart = start;
                 rangeEnd = end;
             }
 
-            MapDirectRange(root, rangeStart, rangeEnd);
+            MapDirectRange(root, rangeStart, rangeEnd, flags);
         }
 
         // Framebuffers at their direct-map addresses, where Limine's pointers to them already point, so
@@ -184,7 +195,7 @@ namespace DotKernel.Core.Mm
             }
         }
 
-        private static void MapDirectRange(PhysAddr root, ulong start, ulong end)
+        private static void MapDirectRange(PhysAddr root, ulong start, ulong end, PageFlags flags)
         {
             var offset = PhysicalMemory.DirectMapOffset;
             var physical = start;
@@ -213,7 +224,10 @@ namespace DotKernel.Core.Mm
                     s_pages4K++;
                 }
 
-                var result = HalMmu.Map(root, new VirtAddr(virtualAddress), new PhysAddr(physical), PageFlags.Read | PageFlags.Write, size);
+                var result = HalMmu.Map(root, new VirtAddr(virtualAddress), new PhysAddr(physical), flags, size);
+                // A writable range that shares a page with the image would leave that page writable.
+                if (result == MapResult.AlreadyMapped && (flags & PageFlags.Write) == 0)
+                    Stop("a kernel image page shares a page with other memory");
                 if (result != MapResult.Mapped)
                     Stop("could not map the direct map");
                 s_directMapBytes += bytes;

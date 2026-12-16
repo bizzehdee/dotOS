@@ -1,5 +1,7 @@
 using System.Runtime.InteropServices;
 using DotKernel.Core.Debug;
+using DotKernel.Hal.Contracts;
+using DotKernel.Core.Mm;
 using DotKernel.Hal;
 
 namespace DotKernel.Core.Boot
@@ -25,6 +27,21 @@ namespace DotKernel.Core.Boot
                 KernelLog.WriteLine("test scenario: write-code");
                 delegate* unmanaged<void> code = &CodeTarget;
                 *(byte*)code = 0;
+            }
+            else if (CommandLine.HasToken("dk.test-scenario=write-code-alias"))
+            {
+                // The kernel's code through its direct-map alias (#112): readable, never writable.
+                KernelLog.WriteLine("test scenario: write-code-alias");
+                delegate* unmanaged<void> code = &CodeTarget;
+                if (!HalMmu.Translate(KernelAddressSpace.Root, new VirtAddr((ulong)code), out var physical, out _, out _))
+                    KernelStop.Fail("the kernel's code is not mapped");
+                var alias = (byte*)(PhysicalMemory.DirectMapOffset + physical.Value);
+                KernelLog.Write("code alias: ");
+                KernelLog.WriteHex((ulong)alias, 16);
+                KernelLog.Write(" reads ");
+                KernelLog.WriteHex(*alias, 2);
+                KernelLog.WriteLine();
+                *alias = 0;
             }
             else if (CommandLine.HasToken("dk.test-scenario=execute-data"))
             {

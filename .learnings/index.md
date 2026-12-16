@@ -39,3 +39,4 @@
 - [ryujit-stack-cookie-only-guards-variable-stackalloc.md](ryujit-stack-cookie-only-guards-variable-stackalloc.md): fixed buffers and constant stackallocs get no cookie check; read before relying on the stack cookie.
 - [write-barrier-names-and-registers-differ-per-architecture.md](write-barrier-names-and-registers-differ-per-architecture.md): the barriers' names and register contracts per architecture; read before changing `RuntimeStubs.S`.
 - [qemu-entropy-sources-per-test-machine.md](qemu-entropy-sources-per-test-machine.md): which machines give RDSEED, RNDR, Zkr or a device-tree seed; read before changing the stack cookie or the QEMU CPU models.
+- [direct-map-aliases-the-kernel-image.md](direct-map-aliases-the-kernel-image.md): the direct map gives the kernel image's frames a second mapping, which must be read-only; read before mapping physical memory anywhere.
