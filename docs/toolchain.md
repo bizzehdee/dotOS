@@ -55,6 +55,7 @@ C# 15's `updated-memory-safety-rules` feature is not set: SDK 11.0.100 accepts t
 | `curl`, `sha256sum` or `shasum` | Fetching and checking Limine | |
 | `qemu-system-x86_64`, `qemu-system-aarch64` | `run.sh` | 10.2.1 |
 | `gdb-multiarch`, or `gdb` for the host's own architecture | `debug.sh` and `GdbSourceSteppingTests` | 17.1 |
+| `llvm-objdump` | `RedZoneTests` | 21.1.8 |
 
 ## Assembly and linking
 
@@ -229,6 +230,37 @@ MOOS exports no interface-dispatch symbol at all, so its kernel cannot use inter
 3. Run `build/test.sh`. If `RequiredSymbolsTests` fails, its message names each symbol ILC now demands and each it no longer demands. Edit `build/ilc-native-symbols/<arch>.txt` to match. Keep the file sorted in byte order, one symbol per line.
 4. Update the tables in this section, and the M3 helpers task, for each symbol added or removed.
 
+## Red zone
+
+The System V x86-64 ABI lets a function use the 128 bytes below `%rsp` without moving `%rsp`: the red zone. An interrupt taken in kernel mode pushes its frame at `%rsp` and would overwrite that memory (plan §20). arm64 has no red zone.
+
+**Result:** ILC 11.0.0's x64 code never addresses memory below `%rsp`. All 63 functions in `out/x64/obj/kernel.o` and `out/x64/probe/probe.o` were inspected on 2026-12-16 (1,745 instructions), and no interrupt-stack fallback is needed. The runtime helper probe exercises far more of the code generator than the kernel does, including `stackalloc`.
+
+RyuJIT allocates the whole frame in the prologue, then addresses locals at non-negative offsets from `%rsp`, or at offsets from `%rbp` that stay inside the frame. The prologue shapes seen:
+
+| Prologue | Functions | Example |
+|---|---|---|
+| none (leaf) | 19 | `RhpReversePInvoke` |
+| `push %rax` (aligns the stack for a call) | 6 | `RhpFallbackFailFast` |
+| `sub $N,%rsp` | 3 | `__managed__Startup` |
+| `push <callee-saved>…` [`sub $N,%rsp` or `push %rax`] | 14 | `probe_large_struct`: `push %r15; push %r14; push %rbx; sub $N,%rsp` |
+| `push %rbp; push <callee-saved>…; sub $N,%rsp` or `push %rax`; `lea M(%rsp),%rbp` | 17 | `kmain`: `push %rbp; push %rbx; sub $N,%rsp; lea M(%rsp),%rbp` |
+| `push %rbp; mov %rsp,%rbp` | 4 | `EarlyConsole.Initialise` |
+
+The epilogues are `add $N,%rsp` (or `lea M(%rbp),%rsp` after a dynamic allocation), then `pop` of each saved register, then `ret`.
+
+`stackalloc` with a size known only at run time (`probe_stackalloc`) zeroes small buffers with a `push $0` loop. For larger ones it probes each page on the way down and then moves `%rsp` in one step: `test %esp,(%rsp); sub $0x1000,%rsp; cmp %rdi,%rsp; jae …; mov %rdi,%rsp`. Both only lower `%rsp`, and the buffer is then addressed from `%rsp` upwards.
+
+**Guard:** `RedZoneTests` disassembles both objects with `llvm-objdump` and follows `%rsp` and `%rbp` through each function (`tests/Integration/X64/RedZoneChecker.cs`). It fails on any of these:
+
+- a memory operand at a negative offset from `%rsp`;
+- a `%rbp`-relative operand below the lowest point the prologue allocated;
+- a `%rbp`-relative operand when `%rbp` is not a known frame pointer;
+- an indexed `%rsp` or `%rbp` operand, whose offset it cannot bound;
+- any change to `%rsp` it does not recognise. The recognised changes are `push`, `pop`, `add`/`sub $imm`, `sub %reg`, `lea d(%rbp)`, and `mov %reg,%rsp` after a page probe. Anything else fails the test instead of passing silently.
+
+It also checks that a named function (`kmain`, `probe_stackalloc`) was read, so the test cannot pass on empty output. A second test assembles three small functions with `clang` that use the red zone in different ways, and checks that each is reported. After an ILC upgrade, a failure names the function and the instruction.
+
 ## Why `PublishAot` is not used
 
 Plan §4 first sketched the kernel as an SDK project with `PublishAot=true` and `IlcSystemModule`. That fails. Once `DisableImplicitFrameworkReferences=true` (needed so that nothing references the real BCL), the SDK no longer resolves the ILCompiler pack, and `ImportRuntimeIlcPackageTarget` stops with `The ResolvedILCompilerPack ItemGroup is required`. Calling `ilc` directly is the plan's documented fallback. It also makes every flag explicit (`.learnings/publishaot-cannot-use-custom-corlib.md`).
@@ -244,3 +276,4 @@ None.
 | 2026-12-16 | Created | Pinned versions, the C#-to-IL settings, the ILC flags and why `PublishAot` is not used. |
 | 2026-12-16 | Runtime helpers | The native symbols and managed helpers ILC 11 demands per architecture, the interface-dispatch change since ILC 7, and how to refresh the checked-in lists. |
 | 2026-12-16 | Boot | Host tools, assembly and link flags, the linker script layout, entry stubs, the Limine pin and how it was verified, the disk image, the QEMU command lines (arm64 on cortex-a72) and source-level debugging. |
+| 2026-12-16 | Red zone | ILC 11.0.0's x64 code does not use the red zone: the frame shapes seen and the test that guards the result. |

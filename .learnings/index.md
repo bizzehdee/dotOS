@@ -11,3 +11,4 @@
 - [aavmf-faults-under-cpu-max.md](aavmf-faults-under-cpu-max.md): why arm64 QEMU runs use `-cpu cortex-a72`; read before changing the arm64 CPU model or when arm64 hangs after the firmware banner.
 - [lld-orphan-handling-names-linker-tables.md](lld-orphan-handling-names-linker-tables.md): the linker script must name `.symtab`, `.strtab` and `.shstrtab`; read before editing `src/Kernel/Linker/`.
 - [file-based-app-concurrent-first-build.md](file-based-app-concurrent-first-build.md): concurrent first runs of `dotnet run --file` collide; read before adding a file-based tool that scripts or tests may run in parallel.
+- [objdump-labels-aliased-functions-differently.md](objdump-labels-aliased-functions-differently.md): the two disassemblers label exported functions differently; read before writing a test that parses disassembly.
