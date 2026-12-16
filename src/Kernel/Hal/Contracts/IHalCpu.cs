@@ -30,6 +30,12 @@ namespace DotKernel.Hal.Contracts
         /// <summary>The feature at <paramref name="index"/> (0 to <see cref="FeatureCount"/> − 1), in a fixed order.</summary>
         static abstract CpuFeature GetFeature(int index);
 
+        /// <summary>
+        /// Executes an instruction the architecture defines as permanently undefined (x64 <c>ud2</c>,
+        /// arm64 <c>udf #0</c>), so the CPU takes an invalid-instruction trap at once.
+        /// </summary>
+        static abstract void RaiseInvalidInstruction();
+
         /// <summary>Stops this CPU for good, with interrupts masked. Never returns.</summary>
         static abstract void Halt();
     }

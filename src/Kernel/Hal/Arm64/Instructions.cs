@@ -61,5 +61,13 @@ namespace DotKernel.Hal.Arm64
         [MethodImpl(MethodImplOptions.InternalCall)]
         [RuntimeImport("dk_tlb_invalidate_all")]
         public static extern void TlbInvalidateAll();
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        [RuntimeImport("dk_set_vector_base")]
+        public static extern void SetVectorBase();
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        [RuntimeImport("dk_invalid_instruction")]
+        public static extern void InvalidInstruction();
     }
 }

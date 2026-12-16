@@ -54,6 +54,8 @@ namespace DotKernel.Hal.Arm64
             return new CpuFeature(FeatureName(feature), state);
         }
 
+        public static void RaiseInvalidInstruction() => Instructions.InvalidInstruction();
+
         public static void Halt() => Instructions.HaltForever();
 
         private static string ImplementerName(uint implementer) => implementer switch

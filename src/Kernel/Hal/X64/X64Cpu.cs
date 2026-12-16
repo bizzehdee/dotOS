@@ -94,6 +94,8 @@ namespace DotKernel.Hal.X64
             return new CpuFeature(FeatureName(feature), state);
         }
 
+        public static void RaiseInvalidInstruction() => Instructions.InvalidInstruction();
+
         public static void Halt() => Instructions.HaltForever();
 
         private static bool Has(X64Feature feature) => (s_present & feature) != 0;

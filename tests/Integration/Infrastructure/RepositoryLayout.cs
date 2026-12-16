@@ -16,6 +16,10 @@ public static class RepositoryLayout
     /// <summary>The disk image whose kernel command line makes the kernel end QEMU after booting.</summary>
     public static string TestDiskImage => RequireBuilt(Path.Combine(OutDirectory, "disk-test.img"));
 
+    /// <summary>The disk image build.sh makes for a test scenario (build/lib/image.sh lists them).</summary>
+    public static string ScenarioDiskImage(string scenario) =>
+        RequireBuilt(Path.Combine(OutDirectory, $"disk-test-{scenario}.img"));
+
     public static string RunScript => Path.Combine(RepositoryRoot, "build", "run.sh");
 
     public static string KernelSource(string relativePath) => Path.Combine(RepositoryRoot, "src", "Kernel", relativePath);

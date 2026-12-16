@@ -81,3 +81,22 @@ dk_tlb_invalidate_all:
     isb
     ret
     .size dk_tlb_invalidate_all, . - dk_tlb_invalidate_all
+
+/* void dk_set_vector_base(void): points VBAR_EL1 at dk_arm64_vectors (Hal/Arm64/TrapVectors.S). */
+    .global dk_set_vector_base
+    .type dk_set_vector_base, @function
+dk_set_vector_base:
+    adrp x9, dk_arm64_vectors
+    add x9, x9, :lo12:dk_arm64_vectors
+    msr vbar_el1, x9
+    isb
+    ret
+    .size dk_set_vector_base, . - dk_set_vector_base
+
+/* void dk_invalid_instruction(void): udf #0, permanently undefined, which raises an
+   unknown-reason synchronous exception (ESR EC 0x00). */
+    .global dk_invalid_instruction
+    .type dk_invalid_instruction, @function
+dk_invalid_instruction:
+    udf #0
+    .size dk_invalid_instruction, . - dk_invalid_instruction

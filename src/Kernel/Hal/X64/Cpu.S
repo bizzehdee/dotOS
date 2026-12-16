@@ -125,3 +125,53 @@ dk_wrmsr:
     wrmsr
     ret
     .size dk_wrmsr, . - dk_wrmsr
+
+/* void dk_load_gdt(void* base, ushort limit, ushort codeSelector, ushort dataSelector): loads the GDT,
+   then CS through a far return and the data segment registers, which keep stale descriptors otherwise. */
+    .global dk_load_gdt
+    .type dk_load_gdt, @function
+dk_load_gdt:
+    sub $16, %rsp
+    mov %si, (%rsp)
+    mov %rdi, 2(%rsp)
+    lgdt (%rsp)
+    add $16, %rsp
+    movzwl %dx, %edx
+    push %rdx
+    lea 1f(%rip), %rax
+    push %rax
+    lretq
+1:  mov %cx, %ds
+    mov %cx, %es
+    mov %cx, %fs
+    mov %cx, %gs
+    mov %cx, %ss
+    ret
+    .size dk_load_gdt, . - dk_load_gdt
+
+/* void dk_load_idt(void* base, ushort limit) */
+    .global dk_load_idt
+    .type dk_load_idt, @function
+dk_load_idt:
+    sub $16, %rsp
+    mov %si, (%rsp)
+    mov %rdi, 2(%rsp)
+    lidt (%rsp)
+    add $16, %rsp
+    ret
+    .size dk_load_idt, . - dk_load_idt
+
+/* void dk_load_task_register(ushort selector) */
+    .global dk_load_task_register
+    .type dk_load_task_register, @function
+dk_load_task_register:
+    ltr %di
+    ret
+    .size dk_load_task_register, . - dk_load_task_register
+
+/* void dk_invalid_instruction(void): ud2, which raises #UD. */
+    .global dk_invalid_instruction
+    .type dk_invalid_instruction, @function
+dk_invalid_instruction:
+    ud2
+    .size dk_invalid_instruction, . - dk_invalid_instruction

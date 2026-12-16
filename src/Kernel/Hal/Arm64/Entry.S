@@ -6,7 +6,7 @@
  *   2. maps the PL011 UART's 4 KiB page (QEMU virt, physical 0x0900_0000) at the same address through
  *      TTBR0, which Limine leaves to the kernel. Limine's higher-half direct map has no MMIO from
  *      base revision 3 on;
- *   3. moves onto the kernel's own stack and calls kmain(requests, image layout).
+ *   3. selects SP_ELx, moves onto the kernel's own stack and calls kmain(requests, image layout).
  * At EL2 with VHE, the *_EL1 register names below access the EL2 registers, so only AT and TLBI
  * need an EL2 form.
  */
@@ -100,7 +100,10 @@ _start:
     isb
 
     /* 3. Move onto the kernel's own stack (Hal/Common/BootStack.S): Limine's is reclaimable memory.
+       Limine enters with PSTATE.SP = 0, running on SP_EL0, but an exception taken to this EL always
+       switches to SP_ELx; selecting SP_ELx first makes the boot stack the one traps use too.
        AAPCS64: x0 = the requests block, x1 = the image layout; x29 = x30 = 0 ends every backtrace. */
+    msr spsel, #1
     adrp x9, dk_boot_stack_top
     add x9, x9, :lo12:dk_boot_stack_top
     mov sp, x9

@@ -14,7 +14,7 @@ namespace DotKernel.Core
         [UnmanagedCallersOnly(EntryPoint = "kmain")]
         private static void Run(Requests* requests, ImageLayout* layout)
         {
-            HalCheck.Verify<HalCpu, HalPlatform>();
+            HalCheck.Verify<HalCpu, HalTrap, HalPlatform>();
             HalPlatform.ConsoleInitialise();
 
             if (!requests->BaseRevision.IsSupported)
@@ -24,6 +24,7 @@ namespace DotKernel.Core
             }
 
             TestMode.Enabled = CommandLine.HasToken(requests->ExecutableCmdline.Response, TestMode.Token);
+            HalTrap.Initialise();
             StackCheck.Require(layout);
             FirmwareCheck.Require(requests->FirmwareType.Response);
 
@@ -43,6 +44,7 @@ namespace DotKernel.Core
 
             CpuReport.Write();
             MemoryMapReport.Write(requests->MemoryMap.Response);
+            TestScenario.RunIfRequested(requests->ExecutableCmdline.Response, layout);
             KernelStop.Succeed();
         }
     }

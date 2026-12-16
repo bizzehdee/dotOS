@@ -1,0 +1,56 @@
+using System.Runtime.InteropServices;
+using DotKernel.Core.Debug;
+using DotKernel.Hal;
+using DotKernel.Hal.Limine;
+
+namespace DotKernel.Core.Boot
+{
+    // Deliberate faults the integration tests ask for with `dk.test-scenario=<name>` on the command line
+    // (build/build.sh makes one disk image per scenario). Each one must trap; one that returns is a failure.
+    internal static unsafe class TestScenario
+    {
+        // In the lower half, which Limine leaves unmapped (on arm64 only the PL011 page is mapped there).
+        private const ulong UnmappedAddress = 0x8;
+
+        public static void RunIfRequested(ExecutableCmdlineResponse* commandLine, ImageLayout* layout)
+        {
+            if (CommandLine.HasToken(commandLine, "dk.test-scenario=page-fault"))
+            {
+                KernelLog.WriteLine("test scenario: page-fault");
+                var value = *(ulong*)UnmappedAddress;
+                KernelLog.WriteHex(value, 16);
+            }
+            else if (CommandLine.HasToken(commandLine, "dk.test-scenario=write-code"))
+            {
+                KernelLog.WriteLine("test scenario: write-code");
+                delegate* unmanaged<void> code = &CodeTarget;
+                *(byte*)code = 0;
+            }
+            else if (CommandLine.HasToken(commandLine, "dk.test-scenario=execute-data"))
+            {
+                KernelLog.WriteLine("test scenario: execute-data");
+                // A managed function pointer: an unmanaged one would need ILC's GC-transition helpers.
+                // The address is page-aligned, so NativeAOT's fat-pointer bit (1) is clear.
+                var data = (delegate*<void>)layout->BootStackBase;
+                data();
+            }
+            else if (CommandLine.HasToken(commandLine, "dk.test-scenario=invalid-instruction"))
+            {
+                KernelLog.WriteLine("test scenario: invalid-instruction");
+                HalCpu.RaiseInvalidInstruction();
+            }
+            else
+            {
+                return;
+            }
+
+            KernelStop.Fail("test scenario did not trap");
+        }
+
+        // Only its address is used: the write-code scenario writes to its first byte.
+        [UnmanagedCallersOnly]
+        private static void CodeTarget()
+        {
+        }
+    }
+}

@@ -79,6 +79,9 @@ dk_info "building the ESP and disk images"
 dk_build_esp "$out_dir/esp" "$limine_dir" $arches
 dk_build_disk "$out_dir/esp" "" "$out_dir/disk.img"
 dk_build_disk "$out_dir/esp" "dk.test-exit" "$out_dir/disk-test.img"
+for scenario in $dk_test_scenarios; do
+    dk_build_disk "$out_dir/esp" "dk.test-exit dk.test-scenario=$scenario" "$out_dir/disk-test-$scenario.img"
+done
 
 # run.sh runs this tool with --no-build. Compiling it here, once, keeps concurrent runs (the boot
 # tests start several) from compiling it together and colliding in the SDK's shared build cache.

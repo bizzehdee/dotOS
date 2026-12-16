@@ -12,13 +12,25 @@ public static class Qemu
     public static readonly TimeSpan BootTimeout = TimeSpan.FromSeconds(120);
 
     /// <summary>
-    /// Boots out/disk-test.img for <paramref name="arch"/>. With a port, QEMU waits for GDB on 127.0.0.1:port.
+    /// Boots out/disk-test.img for <paramref name="arch"/>, or out/disk-test-<paramref name="scenario"/>.img
+    /// when a scenario is given. With a port, QEMU waits for GDB on 127.0.0.1:port.
     /// <paramref name="qemuArguments"/> go to QEMU after run.sh's own; a later <c>-cpu</c> replaces run.sh's.
     /// </summary>
-    public static ExternalProcess StartTestImage(string arch, int? gdbPort = null, IEnumerable<string>? qemuArguments = null)
+    public static ExternalProcess StartTestImage(
+        string arch, int? gdbPort = null, IEnumerable<string>? qemuArguments = null, string? scenario = null)
     {
-        _ = RepositoryLayout.TestDiskImage;
-        List<string> arguments = [RepositoryLayout.RunScript, "--arch", arch, "--test"];
+        List<string> arguments = [RepositoryLayout.RunScript, "--arch", arch];
+        if (scenario is null)
+        {
+            _ = RepositoryLayout.TestDiskImage;
+            arguments.Add("--test");
+        }
+        else
+        {
+            _ = RepositoryLayout.ScenarioDiskImage(scenario);
+            arguments.AddRange(["--scenario", scenario]);
+        }
+
         if (gdbPort is { } port)
             arguments.AddRange(["--gdb-port", port.ToString()]);
         if (qemuArguments is not null)

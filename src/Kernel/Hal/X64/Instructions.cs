@@ -3,8 +3,8 @@ using System.Runtime.CompilerServices;
 
 namespace DotKernel.Hal.X64
 {
-    // The x64 instructions C# cannot express, implemented in Hal/X64/Cpu.S.
-    internal static class Instructions
+    // The x64 instructions C# cannot express, implemented in Hal/X64/Cpu.S and TrapTables.S.
+    internal static unsafe class Instructions
     {
         [MethodImpl(MethodImplOptions.InternalCall)]
         [RuntimeImport("dk_outb")]
@@ -20,7 +20,7 @@ namespace DotKernel.Hal.X64
 
         [MethodImpl(MethodImplOptions.InternalCall)]
         [RuntimeImport("dk_cpuid")]
-        public static extern unsafe void Cpuid(uint leaf, uint subleaf, CpuidResult* result);
+        public static extern void Cpuid(uint leaf, uint subleaf, CpuidResult* result);
 
         [MethodImpl(MethodImplOptions.InternalCall)]
         [RuntimeImport("dk_read_cr0")]
@@ -53,5 +53,25 @@ namespace DotKernel.Hal.X64
         [MethodImpl(MethodImplOptions.InternalCall)]
         [RuntimeImport("dk_wrmsr")]
         public static extern void WriteMsr(uint msr, ulong value);
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        [RuntimeImport("dk_load_gdt")]
+        public static extern void LoadGdt(void* table, ushort limit, ushort codeSelector, ushort dataSelector);
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        [RuntimeImport("dk_load_idt")]
+        public static extern void LoadIdt(void* table, ushort limit);
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        [RuntimeImport("dk_load_task_register")]
+        public static extern void LoadTaskRegister(ushort selector);
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        [RuntimeImport("dk_invalid_instruction")]
+        public static extern void InvalidInstruction();
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        [RuntimeImport("dk_x64_trap_tables")]
+        public static extern X64TrapTables* TrapTables();
     }
 }

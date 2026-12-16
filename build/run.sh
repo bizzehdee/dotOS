@@ -2,8 +2,10 @@
 # Boots a built disk image under QEMU with UEFI firmware; the serial console is this terminal.
 # QEMU's exit status is passed through: 33 means the kernel ended QEMU after a successful test boot.
 #
-# usage: run.sh --arch x64|arm64 [--test] [--gdb-port N] [-- extra QEMU arguments]
-#   --test        boot out/disk-test.img, whose command line makes the kernel end QEMU
+# usage: run.sh --arch x64|arm64 [--test | --scenario NAME] [--gdb-port N] [-- extra QEMU arguments]
+#   --test          boot out/disk-test.img, whose command line makes the kernel end QEMU
+#   --scenario NAME boot out/disk-test-NAME.img, which also makes the kernel run test scenario NAME
+#                   (build/lib/image.sh lists them)
 #   --gdb-port N  start QEMU's gdbstub on 127.0.0.1:N and wait for a debugger before running
 #
 # Firmware comes from QEMU's firmware descriptors (build/tools/FindFirmware.cs). DK_FIRMWARE_CODE and
@@ -15,7 +17,7 @@ dk_repo_root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 . "$dk_repo_root/build/lib/arch.sh"
 
 usage() {
-    printf 'usage: %s --arch x64|arm64 [--test] [--gdb-port N] [-- extra QEMU arguments]\n' "$(basename "$0")"
+    printf 'usage: %s --arch x64|arm64 [--test | --scenario NAME] [--gdb-port N] [-- extra QEMU arguments]\n' "$(basename "$0")"
 }
 
 arch=""
@@ -26,6 +28,15 @@ while [ $# -gt 0 ]; do
     case "$1" in
         --arch) [ $# -ge 2 ] || dk_die "--arch needs a value"; arch="$2"; shift 2 ;;
         --test) image_name="disk-test.img"; shift ;;
+        --scenario)
+            [ $# -ge 2 ] || dk_die "--scenario needs a name"
+            # The name becomes part of a path: letters, digits and hyphens only.
+            case "$2" in
+                ''|*[!a-z0-9-]*) dk_die "--scenario must be lowercase letters, digits and hyphens" ;;
+            esac
+            image_name="disk-test-$2.img"
+            shift 2
+            ;;
         --gdb-port) [ $# -ge 2 ] || dk_die "--gdb-port needs a value"; gdb_port="$2"; shift 2 ;;
         --) shift; extra=("$@"); break ;;
         -h|--help) usage; exit 0 ;;

@@ -7,7 +7,7 @@
 - [publishaot-cannot-use-custom-corlib.md](publishaot-cannot-use-custom-corlib.md): why the build calls ilc directly instead of using PublishAot; read before changing how ILC is invoked.
 - [ilc-throw-helpers-name-load-failures.md](ilc-throw-helpers-name-load-failures.md): why `DotKernel.Corlib` keeps `ThrowTypeLoadException` and its siblings; read before removing a throw helper or changing ILC warning options.
 - [ilc-devirtualises-probe-calls.md](ilc-devirtualises-probe-calls.md): ILC turns small interface and virtual call sets into type tests; read before writing code meant to exercise a dispatch helper.
-- [limine-arm64-entry-state.md](limine-arm64-entry-state.md): what Limine base revision 6 leaves the arm64 entry stub to do (FP/SIMD, mapping the UART); read before changing `Hal/Arm64/Entry.S` or the Limine requests.
+- [limine-arm64-entry-state.md](limine-arm64-entry-state.md): what Limine base revision 6 leaves the arm64 entry stub to do (FP/SIMD, mapping the UART, selecting SP_EL1); read before changing `Hal/Arm64/Entry.S` or the Limine requests.
 - [aavmf-faults-under-cpu-max.md](aavmf-faults-under-cpu-max.md): why arm64 QEMU runs use `-cpu cortex-a72`; read before changing the arm64 CPU model or when arm64 hangs after the firmware banner.
 - [lld-orphan-handling-names-linker-tables.md](lld-orphan-handling-names-linker-tables.md): the linker script must name `.symtab`, `.strtab` and `.shstrtab`; read before editing `src/Kernel/Linker/`.
 - [file-based-app-concurrent-first-build.md](file-based-app-concurrent-first-build.md): concurrent first runs of `dotnet run --file` collide; read before adding a file-based tool that scripts or tests may run in parallel.
@@ -17,3 +17,4 @@
 - [arm64-pan-needs-armv8-1-assembly.md](arm64-pan-needs-armv8-1-assembly.md): `msr pan` needs `.arch armv8.1-a`; read before adding an instruction above ARMv8.0 to the arm64 HAL.
 - [qemu-last-cpu-option-wins.md](qemu-last-cpu-option-wins.md): a later `-cpu` replaces `run.sh`'s, and qemu64 still boots; read before testing on other CPU models.
 - [limine-x64-entry-state.md](limine-x64-entry-state.md): which CR0/CR4/EFER bits Limine sets on x64 and what the kernel must turn on itself; read before changing `Hal/X64/Entry.S` or `X64Cpu`.
+- [ilc-function-pointer-calls-need-helpers.md](ilc-function-pointer-calls-need-helpers.md): which C# function pointer calls make ILC demand GC-transition or GC-poll helpers; read before calling through a code address in the kernel.

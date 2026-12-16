@@ -14,8 +14,8 @@ How DotKernel images are built: the tools and versions pinned, and the exact fla
 
 | Command | Does |
 |---|---|
-| `build/build.sh --arch x64\|arm64\|all` | Compiles the C# to IL, then the IL to `out/<arch>/obj/kernel.o`, assembles the entry stubs and links `out/<arch>/kernel.elf`. Also compiles the runtime helper probe to `out/<arch>/probe/probe.o` (see [Runtime helpers](#runtime-helpers)). Then fetches Limine, builds `out/disk.img` and `out/disk-test.img` from every kernel built, and compiles `build/tools/FindFirmware.cs` for `run.sh`. |
-| `build/run.sh --arch x64\|arm64 [--test] [--gdb-port N] [-- <QEMU arguments>]` | Boots `out/disk.img` (or `out/disk-test.img` with `--test`) under QEMU with the serial port on the terminal, and exits with QEMU's status. See [Running under QEMU](#running-under-qemu). |
+| `build/build.sh --arch x64\|arm64\|all` | Compiles the C# to IL, then the IL to `out/<arch>/obj/kernel.o`, assembles the entry stubs and links `out/<arch>/kernel.elf`. Also compiles the runtime helper probe to `out/<arch>/probe/probe.o` (see [Runtime helpers](#runtime-helpers)). Then fetches Limine, builds `out/disk.img`, `out/disk-test.img` and one `out/disk-test-<scenario>.img` per [test scenario](#traps) from every kernel built, so an image boots only the architectures of the last build, and compiles `build/tools/FindFirmware.cs` for `run.sh`. |
+| `build/run.sh --arch x64\|arm64 [--test \| --scenario NAME] [--gdb-port N] [-- <QEMU arguments>]` | Boots `out/disk.img` (or `out/disk-test.img` with `--test`, `out/disk-test-NAME.img` with `--scenario NAME`) under QEMU with the serial port on the terminal, and exits with QEMU's status. See [Running under QEMU](#running-under-qemu). |
 | `build/debug.sh --arch x64\|arm64 [--test] [--gdb-port N]` | Starts `run.sh` paused with the gdbstub on `127.0.0.1:N` (default 1234), then attaches GDB with the kernel's symbols. See [Source-level debugging](#source-level-debugging). |
 | `build/test.sh` | `build.sh --arch all`, then `dotnet test` on `tests/Integration`. Extra arguments go to `dotnet test`. |
 
@@ -93,6 +93,26 @@ Each architecture has a small assembly entry point, `_start`, that does only wha
 
 The serial console is COM1 (`0x3F8`, 115200 8N1, `Hal/X64/Com1Console.cs`) on x64 and the PL011 at `0x0900_0000` (QEMU `virt`, `Hal/Arm64/Pl011Console.cs`) on arm64, reached through the `IHalPlatform` contract (plan §3.1). Both are polled. They are early, fixed-address consoles for M0; the HAL will find the real devices from ACPI or the device tree later.
 
+### Traps
+
+Every exception reaches `dk_trap_dispatch` (`Core/Traps/TrapDispatcher.cs`) with a pointer to the registers the stub saved. The dispatcher has the HAL decode the trap into portable terms (`IHalTrap.Decode`, `TrapInfo`), prints it and the registers, and stops with `boot stopped: unhandled trap`. Every M1 trap is fatal; resumable traps arrive with M4. A trap taken while one is being reported stops at once with `boot stopped: trap while handling a trap`.
+
+```
+trap: memory fault
+  cause: #PF page fault (vector 0x0e)
+  access: write of 0xffffffff80001ce0, permission denied
+  pc: 0xffffffff80001c87
+registers:
+  rax 0x000000000000000a  rbx 0xffff80003fe24000  rcx 0xffffffff80001ad6
+  …
+boot stopped: unhandled trap
+```
+
+- **x64** (`Hal/X64/TrapTables.S`, `TrapEntry.S`, `X64Trap.cs`): the kernel's own GDT (null, code `0x08`, data `0x10`, TSS `0x18`), a TSS with IST1 for #DF, IST2 for NMI and IST3 for #MC (16 KiB each), and interrupt gates for vectors 0–31. Limine's GDT is in reclaimable memory and its IDT is undefined. Each stub pushes a 0 where the CPU pushes no error code, then the vector; the common path saves the general registers and CR2. A #PF is decoded from CR2 and the error code.
+- **arm64** (`Hal/Arm64/TrapVectors.S`, `Arm64Trap.cs`): a 16-entry `VBAR_EL1` table whose entries save x0–x30, sp, `ELR`, `SPSR`, `ESR` and `FAR`. Aborts are decoded from `ESR`'s EC, WnR and fault status, with `FAR` unless FnV is set. Because exceptions always use `SP_ELx`, the entry stub selects it before loading the boot stack (`.learnings/limine-arm64-entry-state.md`).
+
+**Test scenarios.** With `dk.test-scenario=<name>` on the command line the kernel faults on purpose after the boot report (`Core/Boot/TestScenario.cs`). The names are listed once, in `build/lib/image.sh`: `page-fault` reads address `0x8`, `write-code` writes to a kernel function, `execute-data` calls into the boot stack, and `invalid-instruction` runs `ud2` or `udf #0`. A scenario that returns stops with `test scenario did not trap`. `TrapTests` boots each one on both architectures and expects the decoded trap and exit status 35.
+
 ## Limine
 
 | | |
@@ -106,7 +126,7 @@ The serial console is COM1 (`0x3F8`, 115200 8N1, `Hal/X64/Com1Console.cs`) on x6
 
 When the pin was set (2026-12-16) the hash was checked two more ways: it matches the SHA-256 digest GitHub records for the release asset, and the release's detached GPG signature verifies against the Limine maintainer's key (fingerprint `05D2 9860 D0A0 668A AEFB 9D69 1F3C 021B ECA2 3821`, published at `github.com/mintsuki.gpg`). **To change the version:** download the new archive and its `.sig` into an empty directory, check the signature with that key in a throwaway `GNUPGHOME`, compare the hash with GitHub's asset digest, then update `build/limine.env` and this table.
 
-The kernel's requests are in `Hal/Common/LimineRequests.S` and read through the structs in `Hal/Common/Limine/`. M0 uses only the base revision tag and the executable command line request. If Limine does not support revision 6, the kernel prints a message and halts. The protocol and configuration references are archived under `research/sources/` (see `research/index.md`).
+The kernel's requests are in `Hal/Common/LimineRequests.S` and read through the structs in `Hal/Common/Limine/`. They are the base revision tag and the executable command line, firmware type and memory map requests. If Limine does not support revision 6, the kernel prints a message and halts. The protocol and configuration references are archived under `research/sources/` (see `research/index.md`).
 
 ## Disk image
 
@@ -121,7 +141,7 @@ The kernel's requests are in `Hal/Common/LimineRequests.S` and read through the 
 /boot/aarch64/kernel.elf
 ```
 
-One image boots on both architectures: each firmware loads its own `BOOT*.EFI`, and the single `limine.conf` entry picks the kernel through Limine's `${ARCH}` macro. `out/disk.img` has an empty kernel command line. `out/disk-test.img` passes `dk.test-exit`, which makes the kernel end QEMU with the success status after the greeting, for the integration tests.
+One image boots on both architectures: each firmware loads its own `BOOT*.EFI`, and the single `limine.conf` entry picks the kernel through Limine's `${ARCH}` macro. `out/disk.img` has an empty kernel command line. `out/disk-test.img` passes `dk.test-exit`, which makes the kernel end QEMU with the success status after the boot report, for the integration tests. Each `out/disk-test-<scenario>.img` adds `dk.test-scenario=<scenario>` (see [Traps](#traps)).
 
 ## Running under QEMU
 
@@ -279,3 +299,4 @@ None.
 | 2026-12-16 | Boot | Host tools, assembly and link flags, the linker script layout, entry stubs, the Limine pin and how it was verified, the disk image, the QEMU command lines (arm64 on cortex-a72) and source-level debugging. |
 | 2026-12-16 | Red zone | ILC 11.0.0's x64 code does not use the red zone: the frame shapes seen and the test that guards the result. |
 | 2026-12-16 | Early bring-up | The boot stack and image layout passed to `kmain`, exit status 35 for a stopped boot, and running on other CPU models. |
+| 2026-12-16 | Traps | Trap tables and stubs on x64 and arm64, the dispatcher's output, and the test scenarios. |
