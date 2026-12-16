@@ -9,6 +9,7 @@ How DotKernel images are built: the tools and versions pinned, and the exact fla
 | .NET SDK | 11.0.101 (`rollForward: latestPatch`) | `global.json` | Provides `dotnet build` and the C# compiler. 11.0.101 is the 11.0.1 security release (2026-12-08); the pin refuses the older, affected 11.0.100. |
 | ILCompiler (`ilc`) | 11.0.1 exactly | `build/ilcompiler/IlCompiler.Restore.csproj` (`IlcVersion`) | The version SDK 11.0.101 bundles for net11.0 (`KnownILCompilerPack` in the SDK's `Microsoft.NETCoreSdk.BundledVersions.props`). The package is `runtime.<host RID>.Microsoft.DotNet.ILCompiler`; the host RID comes from the SDK (`NETCoreSdkPortableRuntimeIdentifier`), and one host package targets every architecture. |
 | riscv64 JIT (`libclrjit_unix_riscv64_<host>.so`) | `dotnet/runtime` tag `v11.0.1`, commit `ee358105ac01…` | `build/clrjit.env` | Built from source by `build.sh`, because ILCompiler's package has no riscv64 JIT. The tag must equal `IlcVersion`; see [riscv64 JIT](#riscv64-jit). |
+| Microsoft.CodeAnalysis.CSharp | 5.12.0 | `tools/Directory.Packages.props`, `tests/Directory.Packages.props` | The kernel's analyzer and its tests ([Allocation sites](#allocation-sites-dk0001)); the version of SDK 11.0.101's compiler. Bump it with the SDK. |
 | xUnit v3 | 4.0.4 | `tests/Directory.Packages.props`, `tests/Integration/packages.lock.json` | Test-only. Runs on Microsoft Testing Platform, selected in `global.json`. |
 
 ## Commands
@@ -18,7 +19,7 @@ How DotKernel images are built: the tools and versions pinned, and the exact fla
 | `build/build.sh --arch x64\|arm64\|riscv64\|all` | `all` means every active architecture: x64, arm64 and riscv64 (riscv64 with the [riscv64 JIT](#riscv64-jit)). For each it compiles the C# to IL, then the IL to `out/<arch>/obj/kernel.o`, assembles the entry stubs and links `out/<arch>/kernel.elf`. Also compiles the runtime helper probe to `out/<arch>/probe/probe.o` (see [Runtime helpers](#runtime-helpers)). Then fetches Limine, builds `out/disk.img`, `out/disk-test.img` and one `out/disk-test-<scenario>.img` per [test scenario](#traps) from every kernel built, so an image boots only the architectures of the last build, and compiles `build/tools/FindFirmware.cs` for `run.sh`. |
 | `build/run.sh --arch x64\|arm64\|riscv64 [--test \| --scenario NAME] [--gdb-port N] [-- <QEMU arguments>]` | Boots `out/disk.img` (or `out/disk-test.img` with `--test`, `out/disk-test-NAME.img` with `--scenario NAME`) under QEMU with the serial port on the terminal, and exits with QEMU's status. See [Running under QEMU](#running-under-qemu). |
 | `build/debug.sh --arch x64\|arm64\|riscv64 [--test] [--gdb-port N]` | Starts `run.sh` paused with the gdbstub on `127.0.0.1:N` (default 1234), then attaches GDB with the kernel's symbols. See [Source-level debugging](#source-level-debugging). |
-| `build/test.sh` | `build.sh --arch all`, then `dotnet test` on `tests/Host` and on `tests/Integration`. Extra arguments go to both `dotnet test` runs. |
+| `build/test.sh` | `build.sh --arch all`, then `dotnet test` on `tests/Host`, `tests/Analyzers` and `tests/Integration`. Extra arguments go to every `dotnet test` run. |
 
 ## C# to IL
 
@@ -292,6 +293,19 @@ heap: ready, large-object window 4 GiB
   - `heap-overrun` writes to a large array's guard page, which faults (`write of 0x…, not mapped`);
   - `heap-double-free` frees an object twice (`panic: object freed twice`).
 
+### Allocation sites (DK0001)
+
+`tools/Analyzers` (plan §5) is a Roslyn analyzer the kernel project loads (`ProjectReference` with `OutputItemType="Analyzer"`), so its rules fail the kernel's own build. **DK0001** (error) reports any expression that allocates on the kernel heap outside a method, constructor, property or type marked `[KernelAllocates]` (`Core/KernelAllocatesAttribute.cs`, plan §21). It reports:
+- `new` of a class (`new T()` too, unless `T` is a struct);
+- an anonymous object;
+- an array, including an implicit `params` array;
+- boxing;
+- a delegate (lambdas and method groups);
+- non-constant string concatenation and interpolation;
+- a collection expression.
+
+Struct `new`, `stackalloc`, constant strings and function pointers (`&Method`) are not allocations, and neither are attribute arguments: Roslyn shows them as object creations, but they are metadata (`.learnings/roslyn-attribute-arguments-are-object-creations.md`). The analyzer is built against Microsoft.CodeAnalysis.CSharp 5.12.0, the compiler SDK 11.0.101 ships (`tools/Directory.Packages.props`), because an analyzer must not need a newer compiler than the one that loads it. `tests/Analyzers` compiles snippets with it and checks each case, approved and not.
+
 ## Runtime helpers
 
 ILC demands two kinds of helper from the code it compiles:
@@ -442,3 +456,4 @@ None.
 | 2026-12-16 | Page tables | The shared page-table walker and its three formats, IHalMmu, the kernel's own tables with a no-execute direct map, the switch, the reclaim of Limine's memory, the command-line copy, and map-stress. |
 | 2026-12-16 | Cache modes | PAT, MAIR and Svpbmt encodings, the framebuffer write-combining in the direct map, the device window, and the cache-modes scenario. |
 | 2026-12-16 | Kernel heap | The allocation helpers, per-type and size-class slabs, guarded large objects, Kernel.Free, and the heap scenarios. |
+| 2026-12-16 | Allocation sites | The DK0001 analyzer in tools/Analyzers, its Roslyn pin, its tests, and test.sh running them. |

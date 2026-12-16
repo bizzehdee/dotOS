@@ -1,0 +1,11 @@
+<Project>
+  <!-- Package versions for build tools, one place. Microsoft.CodeAnalysis.CSharp is the version the SDK's
+       compiler is (SDK 11.0.101: Roslyn 5.12.0): an analyzer must not need a newer compiler than the one
+       that loads it. Bump it with the SDK pin in global.json. -->
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageVersion Include="Microsoft.CodeAnalysis.CSharp" Version="5.12.0" />
+  </ItemGroup>
+</Project>

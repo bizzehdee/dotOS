@@ -14,6 +14,8 @@
     <Compile Remove="Hal/**" />
     <Compile Include="Hal/Contracts/**/*.cs;Hal/Common/**/*.cs;Hal/$(KernelHalDir)/**/*.cs" />
     <ProjectReference Include="../Corlib/DotKernel.Corlib.csproj" />
+    <!-- DK0001: allocations only inside [KernelAllocates] (plan §21). Loaded as an analyzer, not referenced. -->
+    <ProjectReference Include="../../tools/Analyzers/DotKernel.Analyzers.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
   </ItemGroup>
   <Target Name="CheckKernelArch" BeforeTargets="CoreCompile">
     <Error Condition="'$(KernelHalDir)' == ''" Text="Unsupported KernelArch '$(KernelArch)'. Use x64, arm64 or riscv64." />

@@ -31,3 +31,4 @@
 - [qemu-memory-maps-leave-no-gigabyte-pages.md](qemu-memory-maps-leave-no-gigabyte-pages.md): with 1 GiB of RAM no QEMU machine leaves an aligned GiB for one page; read before treating that as a bug.
 - [x64-pat-bit-moves-with-page-size.md](x64-pat-bit-moves-with-page-size.md): the x64 PAT bit is bit 7 in a 4 KiB leaf but bit 12 in a large one, where bit 7 is PS; read before decoding x64 page-table entries.
 - [ryujit-new-is-never-null.md](ryujit-new-is-never-null.md): RyuJIT may drop a null check on the result of `new`, so the allocation helpers panic instead of returning null; read before adding a failable allocation.
+- [roslyn-attribute-arguments-are-object-creations.md](roslyn-attribute-arguments-are-object-creations.md): Roslyn shows attributes as object creations; an allocation rule must skip them; read before writing an analyzer rule about run-time behaviour.
