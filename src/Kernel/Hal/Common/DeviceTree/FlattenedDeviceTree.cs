@@ -175,7 +175,11 @@ namespace DotKernel.Hal.DeviceTree
         /// with the <c>#address-cells</c> and <c>#size-cells</c> its <c>reg</c> uses: its parent's, or the
         /// defaults 2 and 1 (Devicetree Specification v0.4, 2.3.5).
         /// </summary>
-        public bool TryFindCompatible(string compatible, out DeviceTreeNode node, out uint addressCells, out uint sizeCells)
+        public bool TryFindCompatible(string compatible, out DeviceTreeNode node, out uint addressCells, out uint sizeCells) =>
+            TryFindCompatible(compatible, 0, out node, out addressCells, out sizeCells);
+
+        /// <summary>As the other overload, but the match after <paramref name="index"/> earlier ones.</summary>
+        public bool TryFindCompatible(string compatible, int index, out DeviceTreeNode node, out uint addressCells, out uint sizeCells)
         {
             node = default;
             addressCells = sizeCells = 0;
@@ -208,7 +212,7 @@ namespace DotKernel.Hal.DeviceTree
                             childSizeCells[depth] = ReadBigEndian32(token.Value);
                         }
                         else if (depth > 1 && NameEquals(token.Name, token.NameLength, "compatible")
-                            && ListContains(token.Value, token.ValueLength, compatible))
+                            && ListContains(token.Value, token.ValueLength, compatible) && index-- == 0)
                         {
                             node = new DeviceTreeNode(nodeOffset);
                             addressCells = childAddressCells[depth - 1];
@@ -221,6 +225,75 @@ namespace DotKernel.Hal.DeviceTree
                         if (depth == 0)
                             return false;
                         depth--;
+                        break;
+                    case TokenEnd:
+                        return false;
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>The node whose <c>phandle</c> property is <paramref name="phandle"/>.</summary>
+        public bool TryFindByPhandle(uint phandle, out DeviceTreeNode node)
+        {
+            node = default;
+            uint offset = 0;
+            var depth = 0;
+            var nodeOffset = 0u;
+            while (TryReadToken(ref offset, out var token))
+            {
+                switch (token.Kind)
+                {
+                    case TokenBeginNode:
+                        if (++depth > MaxDepth)
+                            return false;
+                        nodeOffset = offset;
+                        break;
+                    case TokenProperty:
+                        if (token.ValueLength == 4 && NameEquals(token.Name, token.NameLength, "phandle")
+                            && ReadBigEndian32(token.Value) == phandle)
+                        {
+                            node = new DeviceTreeNode(nodeOffset);
+                            return true;
+                        }
+
+                        break;
+                    case TokenEndNode:
+                        if (depth-- == 0)
+                            return false;
+                        break;
+                    case TokenEnd:
+                        return false;
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>A direct child of <paramref name="parent"/> named <paramref name="name"/> or <c>name@…</c>.</summary>
+        public bool TryFindChild(DeviceTreeNode parent, string name, out DeviceTreeNode child)
+        {
+            child = default;
+            var offset = parent.BodyOffset;
+            var depth = 0;
+            while (TryReadToken(ref offset, out var token))
+            {
+                switch (token.Kind)
+                {
+                    case TokenBeginNode:
+                        if (++depth > MaxDepth)
+                            return false;
+                        if (depth == 1 && NameMatchesUnit(token.Name, token.NameLength, name))
+                        {
+                            child = new DeviceTreeNode(offset);
+                            return true;
+                        }
+
+                        break;
+                    case TokenEndNode:
+                        if (depth-- == 0)
+                            return false;           // the parent's own end
                         break;
                     case TokenEnd:
                         return false;
@@ -399,6 +472,22 @@ namespace DotKernel.Hal.DeviceTree
             }
 
             return false;
+        }
+
+        // "name" or "name@unit".
+        private static bool NameMatchesUnit(byte* name, uint length, string expected)
+        {
+            var unit = length;
+            for (uint i = 0; i < length; i++)
+            {
+                if (name[i] == (byte)'@')
+                {
+                    unit = i;
+                    break;
+                }
+            }
+
+            return NameEquals(name, unit, expected);
         }
 
         private static bool IsCpuNodeName(byte* name, uint length)

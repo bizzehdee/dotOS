@@ -284,6 +284,92 @@ public sealed unsafe class DeviceTreeTests
         Assert.True(cut.TryFindCpuNode(0, out _));
     }
 
+    // A cut-down QEMU riscv virt tree under aia=aplic-imsic: hart 0's cpu-intc (phandle 2), the S-level
+    // APLIC (phandle 6, MSI mode through IMSIC phandle 4), the M-level APLIC, and the UART.
+    private static byte[] AiaTree() => new DeviceTreeBuilder()
+        .BeginNode("")
+        .Cell("#address-cells", 2).Cell("#size-cells", 2)
+        .BeginNode("cpus")
+        .Cell("#address-cells", 1).Cell("#size-cells", 0).Cell("timebase-frequency", 10_000_000)
+        .BeginNode("cpu@0")
+        .Cell("phandle", 1).Cell("reg", 0)
+        .BeginNode("interrupt-controller").Cell("#interrupt-cells", 1).Strings("compatible", "riscv,cpu-intc").Cell("phandle", 2).EndNode()
+        .EndNode()
+        .EndNode()
+        .BeginNode("soc")
+        .Cell("#address-cells", 2).Cell("#size-cells", 2)
+        .BeginNode("serial@10000000")
+        .Property("interrupts", Cells(10, 4)).Cell("interrupt-parent", 6)
+        .Property("reg", Cells(0, 0x1000_0000, 0, 0x100)).Strings("compatible", "ns16550a")
+        .EndNode()
+        .BeginNode("interrupt-controller@d000000")
+        .Cell("phandle", 6).Cell("riscv,num-sources", 0x60).Property("reg", Cells(0, 0x0D00_0000, 0, 0x8000))
+        .Cell("msi-parent", 4).Strings("compatible", "qemu,aplic", "riscv,aplic")
+        .EndNode()
+        .BeginNode("interrupt-controller@c000000")
+        .Cell("phandle", 5).Property("riscv,children", Cells(6)).Property("reg", Cells(0, 0x0C00_0000, 0, 0x8000))
+        .Cell("msi-parent", 3).Strings("compatible", "qemu,aplic", "riscv,aplic")
+        .EndNode()
+        .BeginNode("interrupt-controller@28000000")
+        .Cell("phandle", 4).Cell("riscv,num-ids", 0xFF).Property("reg", Cells(0, 0x2800_0000, 0, 0x1000))
+        .Property("interrupts-extended", Cells(2, 9)).Strings("compatible", "qemu,imsics", "riscv,imsics")
+        .EndNode()
+        .EndNode()
+        .EndNode()
+        .Build();
+
+    [Fact]
+    public void LaterMatchesOfACompatibleStringAreFoundByIndex()
+    {
+        var blob = AiaTree();
+        using var buffer = Load(blob);
+        Assert.True(FlattenedDeviceTree.TryOpen(buffer.Pointer, (ulong)blob.Length, out var tree));
+
+        Assert.True(tree.TryFindCompatible("riscv,aplic", 0, out var first, out var ac, out var sc));
+        Assert.True(tree.TryFindCompatible("riscv,aplic", 1, out var second, out _, out _));
+        Assert.False(tree.TryFindCompatible("riscv,aplic", 2, out _, out _, out _));
+        Assert.True(tree.TryReadReg(first, 0, ac, sc, out var firstBase, out _));
+        Assert.True(tree.TryReadReg(second, 0, ac, sc, out var secondBase, out _));
+        Assert.Equal((0x0D00_0000UL, 0x0C00_0000UL), (firstBase, secondBase));
+    }
+
+    [Fact]
+    public void ANodeIsFoundByItsPhandle()
+    {
+        var blob = AiaTree();
+        using var buffer = Load(blob);
+        Assert.True(FlattenedDeviceTree.TryOpen(buffer.Pointer, (ulong)blob.Length, out var tree));
+        Assert.True(tree.TryFindCompatible("riscv,aplic", out var aplic, out _, out _));
+        Assert.True(tree.TryReadCell(aplic, "msi-parent", 0, out var msiParent));
+
+        Assert.True(tree.TryFindByPhandle(msiParent, out var imsic));
+        Assert.True(tree.TryReadCell(imsic, "riscv,num-ids", 0, out var ids));
+        Assert.Equal(0xFFu, ids);
+        Assert.True(tree.TryFindByPhandle(2, out var intc));
+        Assert.True(tree.TryReadCell(intc, "#interrupt-cells", 0, out var cells));
+        Assert.Equal(1u, cells);
+        Assert.False(tree.TryFindByPhandle(99, out _));
+    }
+
+    [Fact]
+    public void ACpusInterruptControllerIsFoundAsItsChild()
+    {
+        var blob = AiaTree();
+        using var buffer = Load(blob);
+        Assert.True(FlattenedDeviceTree.TryOpen(buffer.Pointer, (ulong)blob.Length, out var tree));
+        Assert.True(tree.TryFindCpuNode(0, out var cpu));
+
+        Assert.True(tree.TryFindChild(cpu, "interrupt-controller", out var intc));
+        Assert.True(tree.TryReadCell(intc, "phandle", 0, out var phandle));
+        Assert.Equal(2u, phandle);
+        Assert.False(tree.TryFindChild(cpu, "cache", out _));
+        Assert.True(tree.TryFindTopLevelNode("soc", out var soc));
+        Assert.True(tree.TryFindChild(soc, "serial", out var serial));
+        Assert.True(tree.TryReadCell(serial, "interrupt-parent", 0, out var parent));
+        Assert.Equal(6u, parent);
+        Assert.False(tree.TryFindChild(soc, "interrupt-controller@d00", out _));     // names are compared without their unit
+    }
+
     private static byte[] Cells(params uint[] values)
     {
         var bytes = new byte[values.Length * 4];
