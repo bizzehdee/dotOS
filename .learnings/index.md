@@ -45,3 +45,4 @@
 - [qemu-tcg-has-no-invariant-tsc.md](qemu-tcg-has-no-invariant-tsc.md): TCG reports no invariant TSC, so the x64 tests run the HPET clock; `-machine q35,hpet=off` merges with run.sh's machine; read before testing the x64 clock.
 - [edk2-device-tree-is-padded.md](edk2-device-tree-is-padded.md): arm64 edk2 gives a device tree only with `acpi=off`, and claims 1 MiB + 4 KiB for an 8 KiB tree; read before changing how the device tree is kept or the arm64 machine options.
 - [gicv2-group-1-reads-as-spurious.md](gicv2-group-1-reads-as-spurious.md): without the Security Extensions, GICv2 IAR reads 1022 for Group 1 unless AckCtl is set, so SPIs stay in Group 0; read before changing GIC interrupt groups.
+- [qemu-riscv64-aia-device-tree.md](qemu-riscv64-aia-device-tree.md): how QEMU's PLIC, APLIC and IMSIC nodes look per `aia=` mode and how the S-mode context is found; read before changing riscv64 controller discovery.
