@@ -651,7 +651,7 @@ A trap from user mode that is not an interrupt panics with `unhandled trap from 
 
 ## Syscalls
 
-**ABI** (#28, plan §7, `src/Abi`). `SyscallNumber` and `Status` are compiled into the kernel (and later into user images) from the same files, so the two sides cannot drift. Numbers are grouped in tens, and every call plan §7 names has its number now; 0 is never a call. Number, arguments and results:
+**ABI** (#28, plan §7, `src/Abi`). `SyscallNumber` and `Status` are compiled into the kernel (and later into user images) from the same files, so the two sides cannot drift. Every call plan §7 names has its number now; 0 is never a call. **Numbers are permanent** (plan §21): an assigned number never changes and is never reused, a new call takes the next number after the highest ever assigned (67 next), and the gaps between the first groups stay unused. `SyscallNumberTests` (host) pins every assigned number and fails when one moves or a new one is not above the rest. Number, arguments and results:
 
 | | Instruction | Number | Arguments | Status, value | Also clobbered |
 |-|-|-|-|-|-|
@@ -766,3 +766,4 @@ None.
 | 2026-12-17 | Runtime helpers, Interrupts and time, Atomics and locks, riscv64 JIT | References to other projects' source code now point at pinned links instead of copies in `research/sources/`, which no longer holds source code. |
 | 2026-12-17 | User mode, Threads and context switch | User address spaces with ASIDs, global kernel mappings, user threads and user-mode entry and traps per architecture, the arm64 console move, affinity changes on running threads, and the user tests (M6 #29). |
 | 2026-12-17 | Syscalls, User mode | The syscall ABI in `src/Abi`, syscall entry and exit per architecture (`syscall`/`sysret` with `iretq` fallback, `svc`, `ecall`), the branch-free number clamp, the dispatcher with `DebugPrint`, `ThreadExit` and `Yield`, checked user-memory copies through the page tables, `Join` returning the exit code, and the syscall tests (M6 #28). |
+| 2026-12-17 | Syscalls | Syscall numbers are permanent: never changed or reused, new calls numbered after the highest; pinned by a host test. |

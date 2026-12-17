@@ -689,7 +689,7 @@ The kernel ABI is private: only the user runtime, system subsystems, drivers and
 | Hardware (rights-checked) | `IrqBind`, `IrqAck`, `IoPortGrant` (x86 only), `MmioMap`, `DmaAlloc`, `DmaSync`, `MsiConfigure` |
 | Debug | `DebugPrint`, `DebugBreak` |
 
-The authoritative definitions live in `src/Abi`, shared by kernel and user images, so the numbers and struct layouts can't drift apart.
+The authoritative definitions live in `src/Abi`, shared by kernel and user images, so the numbers and struct layouts can't drift apart. **Syscall numbers are permanent:** once assigned, a number never changes and is never reused, and a new call takes the next number after the highest ever assigned (decided 2026-12-17, §21).
 
 ## 8. Driver model
 
@@ -1180,6 +1180,7 @@ Almost everything the kernel uses is architectural and identical on both vendors
 | When Init dies before supervision exists | **Report, reclaim, keep running** | The kernel logs a fault report, frees the process and keeps its exit record for a supervisor (M7 IPC). The reboot-on-Init-death policy arrives with supervision (M9). |
 | Where the syscall fuzzer runs | **In `build/test.sh`** | The repository has no CI service yet. Fixed seeds run on every architecture in the suite; a longer opt-in run uses a random seed and prints it. Hosted CI is a separate decision. |
 | Speculative-execution mitigations | **The syscall boundary's now; KPTI and Spectre v2 controls in M15 (#113)** | M6 clamps the syscall number and table indexes (Spectre v1), clears kernel values from registers on return to user mode, and logs the mitigations the CPU lacks. QEMU's emulator is not affected, so tests check the mechanism, not the attack. |
+| Syscall numbers | **Permanent: once assigned, never changed or reused; a new call takes the next number after the highest ever assigned** | Keeps the ABI stable for programs built against older kernels. The numbers assigned in #28 (1–5, 10–13, 20–26, 30–35, 40–46, 50–51, 55–56, 60–66) are frozen as they are; their gaps stay unused, and the next new call is 67. A withdrawn call keeps its number and returns `InvalidSyscall`. A host test pins every assigned number. |
 
 **Still open**
 1. **Reference hardware:** which AMD and Intel PCs (their storage controller and PS/2-vs-USB input decide driver priority), which arm64 machine (a UEFI Raspberry Pi, an Ampere/SBSA system, or another board), and which UEFI-capable riscv64 board.

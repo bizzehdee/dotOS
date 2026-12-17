@@ -2,10 +2,16 @@ namespace DotKernel.Abi
 {
     /// <summary>
     /// The kernel's syscall numbers (plan §7), the same on every architecture. Shared by the kernel and user images,
-    /// which compile this file in, so the two cannot drift apart. Grouped in tens so each group can grow; numbers
-    /// that a later milestone implements are fixed now. 0 is never a call. The ABI is private to the user runtime,
-    /// subsystems, drivers and API subsystems (plan §2).
+    /// which compile this file in, so the two cannot drift apart. The ABI is private to the user runtime,
+    /// subsystems, drivers and API subsystems (plan §2). 0 is never a call.
     /// </summary>
+    /// <remarks>
+    /// <b>A number, once assigned, never changes and is never reused</b> (plan §21, decided 2026-12-17), so a program
+    /// built against an older kernel keeps calling the same thing. A new call takes the next number after the highest
+    /// ever assigned, and <see cref="Count"/> moves up with it; the gaps between the first groups (6–9, 14–19, 27–29,
+    /// 36–39, 47–49, 52–54, 57–59) stay unused for ever. A call that is withdrawn keeps its number, which then returns
+    /// <c>InvalidSyscall</c>. <c>SyscallNumberTests</c> (tests/Host) pins every assigned number.
+    /// </remarks>
     internal enum SyscallNumber : ulong
     {
         None = 0,
