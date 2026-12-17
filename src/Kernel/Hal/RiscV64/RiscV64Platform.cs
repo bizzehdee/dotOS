@@ -8,6 +8,11 @@ namespace DotKernel.Hal.RiscV64
         private const uint EmulatorExitSuccess = 33;
         private const uint EmulatorExitFailure = 35;
 
+        private const uint EdgeFlags = 0b0011;
+        private const uint FallingEdgeFlag = 0b0010;
+        private const uint LevelHighFlags = 0b0100;
+        private const uint LevelLowFlag = 0b1000;
+
         private static bool s_debugConsole;
 
         private RiscV64Platform()
@@ -26,18 +31,40 @@ namespace DotKernel.Hal.RiscV64
                 Sbi.LegacyConsolePutchar(value);
         }
 
-        // Until #21.
+        // The NS16550A whose interrupt-parent is the controller RiscV64Irq chose. Its specifier is the
+        // source, then, with two cells (APLIC), flags: 1 and 2 are edges, 8 is level low. With one cell
+        // (PLIC) it is level high, which is what the UART drives.
         public static bool TryStartSerialReceive(PlatformAccess* platform, out IrqLine line)
         {
             line = default;
+            if (!platform->HasDeviceTree)
+                return false;
+
+            var tree = platform->DeviceTree;
+            for (var i = 0; tree.TryFindCompatible("ns16550a", i, out var uart, out var addressCells, out var sizeCells); i++)
+            {
+                if (!tree.TryReadCell(uart, "interrupt-parent", 0, out var parent) || parent != RiscV64Irq.ControllerPhandle
+                    || !tree.TryReadCell(uart, "interrupts", 0, out var source)
+                    || !tree.TryReadReg(uart, 0, addressCells, sizeCells, out var address, out var size))
+                    continue;
+
+                uint flags = LevelHighFlags;
+                if (RiscV64Irq.SpecifierCells >= 2 && !tree.TryReadCell(uart, "interrupts", 1, out flags))
+                    continue;
+                var shift = tree.TryReadCell(uart, "reg-shift", 0, out var regShift) ? (int)regShift : 0;
+
+                line = new IrqLine(
+                    source,
+                    (flags & EdgeFlags) != 0 ? IrqTrigger.Edge : IrqTrigger.Level,
+                    (flags & (FallingEdgeFlag | LevelLowFlag)) != 0 ? IrqPolarity.ActiveLow : IrqPolarity.ActiveHigh);
+                Ns16550.EnableReceiveInterrupt(platform->MapDevice(new PhysAddr(address), size).Value, shift);
+                return true;
+            }
+
             return false;
         }
 
-        public static bool TryReadSerial(out byte value)
-        {
-            value = 0;
-            return false;
-        }
+        public static bool TryReadSerial(out byte value) => Ns16550.TryRead(out value);
 
         // Ends QEMU through semihosting (QEMU must run with -semihosting), as on arm64.
         public static void ExitEmulator(EmulatorExit status)

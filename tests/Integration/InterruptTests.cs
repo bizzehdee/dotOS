@@ -7,21 +7,26 @@ namespace DotKernel.Tests.Integration;
 /// M4's exit (src/Kernel/Core/Boot/InterruptScenarios.cs): a periodic tick from the one-shot timer, and
 /// a serial receive interrupt through the platform's interrupt controller, for bytes the test types.
 /// x64 runs the tick in x2APIC and xAPIC mode, and without an HPET, where the PM timer calibrates;
-/// arm64 on GICv3 and GICv2, each described by ACPI and by the device tree.
+/// arm64 on GICv3 and GICv2, each described by ACPI and by the device tree; riscv64 on the PLIC, the
+/// APLIC in direct and in MSI mode (with the IMSIC), and with the SBI timer instead of Sstc.
 /// </summary>
 public sealed class InterruptTests
 {
     private static readonly TimeSpan WaitingTimeout = TimeSpan.FromSeconds(90);
 
     [Theory]
-    [InlineData("x64", null, "HPET")]
-    [InlineData("x64", new[] { "-cpu", "max,-x2apic" }, "HPET")]
-    [InlineData("x64", new[] { "-machine", "q35,hpet=off" }, "PM timer")]
-    [InlineData("arm64", new[] { "-machine", "virt,gic-version=3" }, "GICv3, [0-9]+ inputs, described by ACPI")]
-    [InlineData("arm64", new[] { "-machine", "virt,gic-version=2" }, "GICv2, [0-9]+ inputs, described by ACPI")]
-    [InlineData("arm64", new[] { "-machine", "virt,gic-version=3,acpi=off" }, "GICv3, [0-9]+ inputs, described by the device tree")]
-    [InlineData("arm64", new[] { "-machine", "virt,gic-version=2,acpi=off" }, "GICv2, [0-9]+ inputs, described by the device tree")]
-    public async Task TheTimerTicksEveryTenMilliseconds(string arch, string[]? qemuArguments, string expected)
+    [InlineData("x64", null, "timer: .* calibrated against HPET")]
+    [InlineData("x64", new[] { "-cpu", "max,-x2apic" }, "interrupts: xAPIC \\+ IOAPIC, .*")]
+    [InlineData("x64", new[] { "-machine", "q35,hpet=off" }, "timer: .* calibrated against PM timer")]
+    [InlineData("arm64", new[] { "-machine", "virt,gic-version=3" }, "interrupts: GICv3, [0-9]+ inputs, described by ACPI")]
+    [InlineData("arm64", new[] { "-machine", "virt,gic-version=2" }, "interrupts: GICv2, [0-9]+ inputs, described by ACPI")]
+    [InlineData("arm64", new[] { "-machine", "virt,gic-version=3,acpi=off" }, "interrupts: GICv3, [0-9]+ inputs, described by the device tree")]
+    [InlineData("arm64", new[] { "-machine", "virt,gic-version=2,acpi=off" }, "interrupts: GICv2, [0-9]+ inputs, described by the device tree")]
+    [InlineData("riscv64", null, "interrupts: PLIC, [0-9]+ inputs, S-mode context")]
+    [InlineData("riscv64", new[] { "-cpu", "rv64,sstc=false" }, "timer: SBI .*")]
+    [InlineData("riscv64", new[] { "-machine", "virt,acpi=off,aia=aplic" }, "interrupts: APLIC, [0-9]+ inputs, direct delivery")]
+    [InlineData("riscv64", new[] { "-machine", "virt,acpi=off,aia=aplic-imsic" }, "interrupts: APLIC \\+ IMSIC, [0-9]+ inputs, MSI delivery")]
+    public async Task TheTimerTicksEveryTenMilliseconds(string arch, string[]? qemuArguments, string expectedLine)
     {
         _ = RepositoryLayout.KernelImage(arch);
         await using var qemu = Qemu.StartTestImage(arch, qemuArguments: qemuArguments, scenario: "tick");
@@ -31,8 +36,6 @@ public sealed class InterruptTests
 
         var machine = qemuArguments is null ? arch : $"{arch} with {string.Join(' ', qemuArguments)}";
         Assert.False(result.TimedOut, $"{machine} did not finish within {Qemu.BootTimeout}.\n{result.Transcript}");
-        // x64 names the calibration reference; arm64 the interrupt controller and its description.
-        var expectedLine = arch == "x64" ? $"timer: .* calibrated against {expected}" : $"interrupts: {expected}";
         Assert.True(SerialOutput.HasLine(lines, expectedLine), $"{machine}: no line matches '{expectedLine}'.\n{result.Transcript}");
         for (var tick = 1; tick <= 10; tick++)
             Assert.True(SerialOutput.HasLine(lines, $"tick {tick} at [0-9]+ ms"), $"{machine}: tick {tick} was not logged.\n{result.Transcript}");
@@ -44,6 +47,9 @@ public sealed class InterruptTests
     [InlineData("x64", null, "4")]
     [InlineData("arm64", new[] { "-machine", "virt,gic-version=3" }, "33")]
     [InlineData("arm64", new[] { "-machine", "virt,gic-version=2,acpi=off" }, "33")]
+    [InlineData("riscv64", null, "10")]
+    [InlineData("riscv64", new[] { "-machine", "virt,acpi=off,aia=aplic" }, "10")]
+    [InlineData("riscv64", new[] { "-machine", "virt,acpi=off,aia=aplic-imsic" }, "10")]
     public async Task ASerialReceiveInterruptArrivesForEachTypedByte(string arch, string[]? qemuArguments, string irq)
     {
         _ = RepositoryLayout.KernelImage(arch);

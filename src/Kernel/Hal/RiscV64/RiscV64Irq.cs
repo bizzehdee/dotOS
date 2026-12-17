@@ -19,6 +19,12 @@ namespace DotKernel.Hal.RiscV64
 
         private static Controller s_controller;
 
+        /// <summary>The chosen controller's phandle: devices it serves name it as their interrupt-parent.</summary>
+        public static uint ControllerPhandle { get; private set; }
+
+        /// <summary>How many cells a device's interrupts specifier has for the chosen controller.</summary>
+        public static uint SpecifierCells { get; private set; }
+
         private RiscV64Irq()
         {
         }
@@ -63,6 +69,7 @@ namespace DotKernel.Hal.RiscV64
                     || !tree.TryReadCell(aplic, "riscv,num-sources", 0, out var sources))
                     continue;
 
+                Remember(tree, aplic);
                 if (TryFindSupervisorEntry(tree, aplic, hartController, out var idc))
                 {
                     Aplic.Initialise(platform->MapDevice(new PhysAddr(address), size).Value, sources, msiDelivery: false, idc);
@@ -170,9 +177,17 @@ namespace DotKernel.Hal.RiscV64
                 || !TryFindSupervisorEntry(tree, plic, hartController, out var context))
                 return false;
 
+            Remember(tree, plic);
             Plic.Initialise(platform->MapDevice(new PhysAddr(address), size).Value, context, sources);
             s_controller = Controller.Plic;
             return true;
+        }
+
+        private static void Remember(FlattenedDeviceTree tree, DeviceTreeNode controller)
+        {
+            tree.TryReadCell(controller, "phandle", 0, out var phandle);
+            ControllerPhandle = phandle;
+            SpecifierCells = tree.TryReadCell(controller, "#interrupt-cells", 0, out var cells) ? cells : 1;
         }
 
         // The position of the pair <hartController 9> in a node's interrupts-extended.
