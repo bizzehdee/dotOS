@@ -490,9 +490,9 @@ Security, memory safety and fault isolation (P1–P4) are not a phase: every mil
 ### M6: User mode and processes
 - [ ] Syscall entry and exit per architecture (x64 `syscall`/`sysret` with STAR/LSTAR/SFMASK and `swapgs`; arm64 `svc`/`eret`; riscv64 `ecall`/`sret`) into the portable dispatcher.
 - [ ] Address-space objects, user threads, user stacks, and the user TLS register (FS / `TPIDR_EL0` / `tp`) per thread.
-- [ ] ELF loader in the kernel for **Init only** (static PIE, including `PT_TLS`). Later processes are loaded by the Process subsystem in user mode.
-- [ ] Page-fault handling for user faults: kill the process and report it to its supervisor.
-- [ ] ASLR for user processes, checked copy-in/copy-out helpers for all user memory access (SMAP/PAN on), validation of every syscall argument, and a syscall fuzzer running in CI from here on.
+- [ ] ELF loader in the kernel for **Init only** (static PIE, including `PT_TLS`), read from `initrd.tar`. Later processes are loaded by the Process subsystem in user mode. Init is C# compiled by ILC against a first cut of the user runtime (`src/User/Runtime`: entry glue, syscall stubs, ILC's runtime helpers, ELF TLS; no heap until M8, so an allocation ends the process).
+- [ ] Page-fault handling for user faults: kill the process and report it to its supervisor. Until IPC (M7) the kernel is the supervisor: it logs a fault report, reclaims the process and keeps its exit record; the kernel keeps running even when Init dies (the reboot policy arrives with supervision in M9).
+- [ ] ASLR for user processes, checked copy-in/copy-out helpers for all user memory access (SMAP/PAN on), validation of every syscall argument, and a syscall fuzzer running in `build/test.sh` from here on (fixed seeds; a longer opt-in run with a random seed). Spectre v1 clamping of the syscall number and table indexes, kernel values cleared from registers on the return to user mode, and a boot log of the speculative mitigations the CPU lacks; KPTI and Spectre v2 controls are #113 (M15).
 - **Exit:** `Init` runs in user mode on every active architecture, makes a `DebugPrint` syscall, and a deliberate crash in it doesn't take down the kernel.
 
 ### M7: Capabilities and IPC (the heart of the kernel)
@@ -600,6 +600,7 @@ Security, memory safety and fault isolation (P1–P4) are not a phase: every mil
 - [ ] NUMA-aware memory placement and scheduling on multi-socket machines.
 - [ ] IOMMU validated on real hardware for each architecture (the drivers arrived in M11).
 - [ ] Guard pages, stack canaries for kernel stacks, KASLR, CET/PAC/BTI where the CPU supports them, and an external review of the whole unsafe inventory.
+- [ ] Speculative-execution mitigations beyond the syscall boundary: KPTI on CPUs Meltdown affects (with PCID/ASIDs), and Spectre v2 controls per architecture, applied per CPU and logged.
 - [ ] UEFI Secure Boot: signed Limine, a DotKernel key for enrolment, and Limine verifying kernel and initrd hashes.
 - [ ] First real arm64 and riscv64 hardware bring-up (see §21 for the open choice of boards).
 - **Exit:** the integration suite passes on real AMD and Intel machines and on the arm64 and riscv64 boards. CPUs can be taken offline and brought back online at runtime under load. On a real laptop or desktop, idle power draw drops measurably with deep idle and frequency scaling enabled, and NVMe/USB devices enter low-power states when idle. A QEMU guest on every architecture and one real laptop suspend to RAM and resume with apps, storage and networking still working.
@@ -1170,6 +1171,15 @@ Almost everything the kernel uses is architectural and identical on both vendors
 | Kernel-thread FP/SIMD state | **On the thread's own stack** | Preemption already saves the full state in the trap frame (M4); a voluntary switch is a call, so it keeps only the callee-saved FP registers and control word. The per-thread save area arrives with user threads (M6). |
 | Real-time budget | **Per thread: a budget and a period, like a seL4 MCS scheduling context** | A thread that spends its budget waits for its next period. M7's scheduling-context lending moves this object between client and server, so it is built once (M5). |
 | Kernel stack overflow | **An unmapped guard below every kernel stack, and an overflow detected on every architecture** | On arm64 and riscv64 a fault into a guard would push its frame onto the same stack and keep stepping down into mapped memory; their trap entries check the frame address first, and x64's double fault already runs on its own stack. Stacks are 16 KiB in 32 KiB-aligned slots, so the check is one address bit (M5). |
+
+**Decided (2026-12-17, M6)**
+
+| Topic | Decision | Notes |
+|-------|----------|-------|
+| Init in M6 | **C# compiled by ILC, on a first cut of the user runtime** | The plan has Init in safe C#; building it now proves C# in user mode in M6 rather than M8. The runtime carries only entry glue, syscall stubs, ILC's helpers and ELF TLS; M8 adds the heap and GC to it. |
+| When Init dies before supervision exists | **Report, reclaim, keep running** | The kernel logs a fault report, frees the process and keeps its exit record for a supervisor (M7 IPC). The reboot-on-Init-death policy arrives with supervision (M9). |
+| Where the syscall fuzzer runs | **In `build/test.sh`** | The repository has no CI service yet. Fixed seeds run on every architecture in the suite; a longer opt-in run uses a random seed and prints it. Hosted CI is a separate decision. |
+| Speculative-execution mitigations | **The syscall boundary's now; KPTI and Spectre v2 controls in M15 (#113)** | M6 clamps the syscall number and table indexes (Spectre v1), clears kernel values from registers on return to user mode, and logs the mitigations the CPU lacks. QEMU's emulator is not affected, so tests check the mechanism, not the attack. |
 
 **Still open**
 1. **Reference hardware:** which AMD and Intel PCs (their storage controller and PS/2-vs-USB input decide driver priority), which arm64 machine (a UEFI Raspberry Pi, an Ampere/SBSA system, or another board), and which UEFI-capable riscv64 board.
