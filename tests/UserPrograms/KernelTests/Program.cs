@@ -39,6 +39,8 @@ namespace DotKernel.Tests.KernelTests
                 return ProcessTests.Threads();
             if (Arguments.Are("spawn"))
                 return ProcessTests.Spawn();
+            if (Arguments.Are("quota"))
+                return QuotaTests.Run();
             Debug.Print("kernel-tests: unknown test");
             return 2;
         }

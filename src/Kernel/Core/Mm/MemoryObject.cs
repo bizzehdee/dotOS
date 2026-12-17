@@ -19,6 +19,7 @@ namespace DotKernel.Core.Mm
 
         private readonly PhysAddr[] _frames;
         private SpinLock _lock;
+        private bool _moving;
         private AddressSpace _mappedIn;
         private ulong _mappedAt;
 
@@ -81,10 +82,18 @@ namespace DotKernel.Core.Mm
         {
             var state = SpinLock.Acquire(ref _lock);
             var stale = _mappedIn;
-            if (stale != null && !stale.IsDestroyed)
+            if ((stale != null && !stale.IsDestroyed) || _moving)
             {
                 SpinLock.Release(ref _lock, state);
                 return Status.InvalidArgument;
+            }
+
+            // Another process's space pays for it from now on, if it can (#38).
+            var payer = space.Owner != Owner ? space.Quota : null;
+            if (payer != null && !payer.TryCharge(ChargedBytes, 0))
+            {
+                SpinLock.Release(ref _lock, state);
+                return Status.QuotaExceeded;
             }
 
             // Its last space was destroyed under it, which removed its pages: forget it.
@@ -99,6 +108,8 @@ namespace DotKernel.Core.Mm
                     for (ulong i = 0; i < Pages; i++)
                         PhysicalMemory.Reassign(_frames[i], FrameOwner.Process(Owner), FrameOwner.Process(space.Owner));
                     Owner = space.Owner;
+                    if (payer != null)
+                        MoveCharge(payer);
                 }
 
                 space.AddReference();
@@ -106,9 +117,15 @@ namespace DotKernel.Core.Mm
                 _mappedAt = address;
             }
 
+            else
+            {
+                payer?.Refund(ChargedBytes, 0);
+            }
+
             SpinLock.Release(ref _lock, state);
             stale?.Release();
             return result == MapResult.Mapped ? Status.Ok
+                : result == MapResult.OutOfTableMemory ? Status.QuotaExceeded
                 : result == MapResult.WriteAndExecute ? Status.InvalidArgument
                 : Status.InvalidAddress;
         }
@@ -147,22 +164,41 @@ namespace DotKernel.Core.Mm
         }
 
         /// <summary>
-        /// Hands its frames to process <paramref name="owner"/> (a transfer, #37). Only while it is not mapped; false, changing
-        /// nothing, otherwise.
+        /// The first half of a transfer (#37, #38): only while it is not mapped, and only once <paramref name="to"/> (the
+        /// receiver's quota; null for none) has accepted its charge. Until <see cref="EndMove"/> it cannot be mapped.
         /// </summary>
-        public bool MoveTo(uint owner)
+        public bool TryBeginMove(Quota to)
         {
             var state = SpinLock.Acquire(ref _lock);
-            var movable = !IsMapped;
-            if (movable)
+            var ok = !IsMapped && !_moving && (to == null || to.TryCharge(ChargedBytes, 0));
+            if (ok)
+                _moving = true;
+            SpinLock.Release(ref _lock, state);
+            return ok;
+        }
+
+        /// <summary>
+        /// The second half: when its capability <paramref name="moved"/>, its frames and its charge pass to process
+        /// <paramref name="owner"/> and <paramref name="to"/>; otherwise the charge <paramref name="to"/> accepted is refunded.
+        /// </summary>
+        public void EndMove(bool moved, uint owner, Quota to)
+        {
+            var state = SpinLock.Acquire(ref _lock);
+            if (moved)
             {
                 for (ulong i = 0; i < Pages; i++)
                     PhysicalMemory.Reassign(_frames[i], FrameOwner.Process(Owner), FrameOwner.Process(owner));
                 Owner = owner;
+                if (to != null)
+                    MoveCharge(to);
+            }
+            else
+            {
+                to?.Refund(ChargedBytes, 0);
             }
 
+            _moving = false;
             SpinLock.Release(ref _lock, state);
-            return movable;
         }
 
         // The last reference, with no lock held (CapabilityTree releases after dropping its own).

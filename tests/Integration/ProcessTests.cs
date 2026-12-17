@@ -1,10 +1,12 @@
+using DotKernel.Tests.Integration.Infrastructure;
 using Xunit;
 
 namespace DotKernel.Tests.Integration;
 
 /// <summary>
 /// Process and thread creation from user mode (#115): a second thread in the caller's own process, and a child built from
-/// an empty process that runs code mapped into it and reports its exit through its supervisor notification.
+/// an empty process that runs code mapped into it and reports its exit through its supervisor notification. Quotas (#38):
+/// runaway allocation refused at the limit, a child's quota carved and returned, and the next process unaffected.
 /// </summary>
 public sealed class ProcessTests
 {
@@ -19,4 +21,27 @@ public sealed class ProcessTests
     [MemberData(nameof(Architectures))]
     public async Task AChildBuiltFromNothingRunsAndReportsItsExit(string arch) =>
         await CapabilityTests.RunAsync(arch, "user-spawn", "spawn: the child ran from an empty process and exited with 42");
+
+    /// <summary>
+    /// The kernel, not kernel-tests, prints the scenario's last line, so it has no "user kernel-tests: " prefix and cannot
+    /// go through <see cref="CapabilityTests.RunAsync"/>.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(Architectures))]
+    public async Task RunawayAllocationIsRefusedAndTheSystemCarriesOn(string arch)
+    {
+        _ = RepositoryLayout.KernelImage(arch);
+        await using var qemu = Qemu.StartTestImage(arch, qemuArguments: ["-smp", "4"], scenario: "user-quota");
+        var result = await qemu.WaitAsync(Qemu.BootTimeout, TestContext.Current.CancellationToken);
+        Assert.False(result.TimedOut, $"{arch} user-quota did not finish within {Qemu.BootTimeout}.\n{result.Transcript}");
+        var lines = SerialOutput.Lines(result.StandardOutput);
+        Assert.True(SerialOutput.HasLine(lines, "user kernel-tests: quota: runaway memory, threads and endpoints refused; a child's quota carved and returned"),
+            $"{arch}: the quota test did not report success.\n{result.Transcript}");
+        Assert.True(SerialOutput.HasLine(lines, "user kernel-tests: caps: initial handles named their objects with every right; bad handles refused"),
+            $"{arch}: the process after the quota test did not report success.\n{result.Transcript}");
+        Assert.True(SerialOutput.HasLine(lines, "user-quota: free frames equal after both rounds, and the next process ran"),
+            $"{arch}: user-quota did not report success.\n{result.Transcript}");
+        Assert.False(SerialOutput.HasLine(lines, "panic: .*"), $"{arch}: the kernel panicked.\n{result.Transcript}");
+        Assert.True(result.ExitCode == Qemu.SuccessExitCode, $"{arch}: expected exit {Qemu.SuccessExitCode}.\n{result.Transcript}");
+    }
 }

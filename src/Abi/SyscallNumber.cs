@@ -80,8 +80,9 @@ namespace DotKernel.Abi
         NotificationCreate = 69,
         CapGrant = 70,
         ProcessExitStatus = 71,
+        QuotaGet = 72,
 
         /// <summary>One past the highest number: the size of the kernel's table.</summary>
-        Count = 72,
+        Count = 73,
     }
 }

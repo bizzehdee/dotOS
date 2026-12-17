@@ -23,6 +23,7 @@ namespace DotKernel.Core.Mm
         // Guards the ASID pool, and the owner the leaf callback of Destroy frees for.
         private static SpinLock s_lock;
         private static FrameOwner s_destroying;
+        private static Quota s_destroyingQuota;
 
         // Guards this space's tables.
         private SpinLock _lock;
@@ -47,6 +48,18 @@ namespace DotKernel.Core.Mm
 
         // The memory objects mapped in it (#37, #115), linked through MemoryObject.SpaceNext, under _lock.
         private MemoryObject _objects;
+
+        /// <summary>
+        /// Its process's quota (#38), which pays for its own pages and its page tables; null for the kernel's test spaces.
+        /// It holds a reference until it is destroyed.
+        /// </summary>
+        public Quota Quota { get; private set; }
+
+        public void AttachQuota(Quota quota)
+        {
+            quota.AddReference();
+            Quota = quota;
+        }
 
         /// <summary>Its ASID, or <see cref="AsidPool.Shared"/> when it shares ASID 0 and is flushed on every switch into it.</summary>
         public int Asid { get; }
@@ -100,11 +113,20 @@ namespace DotKernel.Core.Mm
 
             var owner = FrameOwner.Process(Owner);
             var state = SpinLock.Acquire(ref _lock);
+            TableCharge.Begin(Quota);
             var result = IsDestroyed ? MapResult.NotCanonical : MapResult.Mapped;
             for (ulong i = 0; i < pages && result == MapResult.Mapped; i++)
             {
+                // Each page is charged before it is taken (#38) and refunded when Destroy frees it.
+                if (Quota != null && !Quota.TryCharge(PageBytes, 0))
+                {
+                    result = MapResult.OutOfTableMemory;
+                    break;
+                }
+
                 if (!PhysicalMemory.TryAllocateFor(owner, out var frame))
                 {
+                    Quota?.Refund(PageBytes, 0);
                     result = MapResult.OutOfTableMemory;
                     break;
                 }
@@ -112,11 +134,17 @@ namespace DotKernel.Core.Mm
                 // Never reached by any TLB when Map refuses it, so the frame can go straight back.
                 result = HalMmu.Map(Root, new VirtAddr(start.Value + i * PageBytes), frame, flags | PageFlags.User, PageSize.Size4K);
                 if (result == MapResult.Mapped)
+                {
                     MappedPages++;
+                }
                 else
+                {
                     PhysicalMemory.FreeOwned(frame, owner);
+                    Quota?.Refund(PageBytes, 0);
+                }
             }
 
+            TableCharge.End();
             SpinLock.Release(ref _lock, state);
             return result;
         }
@@ -134,6 +162,7 @@ namespace DotKernel.Core.Mm
                 return MapResult.SizeUnsupported;
 
             var state = SpinLock.Acquire(ref _lock);
+            TableCharge.Begin(Quota);
             var result = IsDestroyed ? MapResult.NotCanonical : MapResult.Mapped;
             ulong mapped = 0;
             for (; mapped < count && result == MapResult.Mapped; mapped++)
@@ -150,6 +179,7 @@ namespace DotKernel.Core.Mm
                 _objects = mapping;
             }
 
+            TableCharge.End();
             SpinLock.Release(ref _lock, state);
             return result;
         }
@@ -161,12 +191,14 @@ namespace DotKernel.Core.Mm
         public void UnmapFrames(VirtAddr start, ulong count, MemoryObject mapping)
         {
             var state = SpinLock.Acquire(ref _lock);
+            TableCharge.Begin(Quota);
             if (Unlink(mapping))
             {
                 for (ulong i = 0; i < count; i++)
                     HalMmu.Unmap(Root, new VirtAddr(start.Value + i * PageBytes), PageSize.Size4K);
             }
 
+            TableCharge.End();
             SpinLock.Release(ref _lock, state);
             TlbShootdown.InvalidateAsid(Asid);
         }
@@ -271,7 +303,12 @@ namespace DotKernel.Core.Mm
             Root = default;
             MappedPages = 0;
             if (root.Value != 0)
+            {
+                TableCharge.Begin(Quota);
                 DetachMemoryObjects(root);
+                TableCharge.End();
+            }
+
             SpinLock.Release(ref _lock, state);
             if (root.Value == 0)
                 Panic.Now("address space destroyed twice");
@@ -280,13 +317,22 @@ namespace DotKernel.Core.Mm
             TlbShootdown.InvalidateAsid(Asid);
             state = SpinLock.Acquire(ref s_lock);
             s_destroying = FrameOwner.Process(Owner);
+            s_destroyingQuota = Quota;
+            TableCharge.Begin(Quota);
             HalMmu.DestroyUserHalf(root, &FreeLeaf);
+            TableCharge.End();
             s_destroying = FrameOwner.Free;
+            s_destroyingQuota = null;
             var released = Asid == AsidPool.Shared || s_asids.Release(Asid);
             SpinLock.Release(ref s_lock, state);
             PhysicalMemory.Free(root);
             if (!released)
                 Panic.Now("an ASID was released twice");
+
+            // Every page and table it charged is refunded; the root is part of its process's charge.
+            var quota = Quota;
+            Quota = null;
+            quota?.Release();
         }
 
         // A user root's page walk for UserCopy, under the space's lock.
@@ -312,6 +358,7 @@ namespace DotKernel.Core.Mm
             if (bytes != PageBytes)
                 Panic.Now("a user address space held a large page");
             PhysicalMemory.FreeOwned(new PhysAddr(physical), s_destroying);
+            s_destroyingQuota?.Refund(PageBytes, 0);
         }
     }
 }

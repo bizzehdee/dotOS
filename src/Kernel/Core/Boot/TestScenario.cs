@@ -273,6 +273,11 @@ namespace DotKernel.Core.Boot
                 KernelLog.WriteLine("test scenario: user-thread-create");
                 KernelTestScenarios.Run("threads");
             }
+            else if (CommandLine.HasToken("dk.test-scenario=user-quota"))
+            {
+                KernelLog.WriteLine("test scenario: user-quota");
+                KernelTestScenarios.Quota();
+            }
             else if (CommandLine.HasToken("dk.test-scenario=user-spawn"))
             {
                 KernelLog.WriteLine("test scenario: user-spawn");

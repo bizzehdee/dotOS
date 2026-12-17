@@ -40,6 +40,19 @@ namespace DotKernel.Core.Threading
 
         public AddressSpace Space { get; }
 
+        /// <summary>Its quota (#38): what it and its address space may consume, carved from its creator's or a root.</summary>
+        public Quota Quota { get; private set; }
+
+        /// <summary>The scheduling group its threads run in, whose weight is its CPU quota (#38).</summary>
+        public Sched.SchedGroup Group => Quota?.Group;
+
+        /// <summary>Makes <paramref name="quota"/> (whose reference it takes over) its own and its address space's. Before anything is mapped.</summary>
+        public void AttachQuota(Quota quota)
+        {
+            Quota = quota;
+            Space.AttachQuota(quota);
+        }
+
         /// <summary>The first thread it adopted.</summary>
         public KernelThread MainThread { get; internal set; }
 
@@ -118,6 +131,7 @@ namespace DotKernel.Core.Threading
         {
             CloseAllCapabilities();
             Space.Destroy();
+            Quota?.Die();
             if (Exit.End == ProcessEnd.Running)
                 Exit = new ProcessExit(ProcessEnd.Exited, _mainExitCode, default);
 
@@ -167,6 +181,8 @@ namespace DotKernel.Core.Threading
             if (!Space.IsDestroyed)
                 Space.Destroy();
             _supervisor?.Release();
+            Quota?.Die();
+            Quota?.Release();
             Capabilities.Free();
             Space.Release();
             Kernel.Free(this);

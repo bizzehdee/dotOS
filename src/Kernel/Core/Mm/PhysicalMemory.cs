@@ -23,6 +23,9 @@ namespace DotKernel.Core.Mm
 
         public static ulong FreeFrames => s_allocator.FreeFrames;
 
+        /// <summary>Every frame the allocator manages, free or not.</summary>
+        public static ulong ManagedFrames => s_allocator.ManagedFrames;
+
         // Frames the allocator covers, from 0 to the highest usable one: the direct map's RAM extent.
         public static ulong FrameCount => s_allocator.FrameCount;
 

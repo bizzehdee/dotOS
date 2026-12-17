@@ -17,9 +17,20 @@ namespace DotKernel.Core.Mm
             handle = 0;
             if (pages == 0 || pages > MemoryObject.MaxPages)
                 return Status.InvalidArgument;
+            // Charged before anything is allocated (#38).
+            var quota = self.Process.Quota;
+            var charge = Charges.MemoryObject(pages);
+            if (quota != null && !quota.TryCharge(charge, 0))
+                return Status.QuotaExceeded;
             var created = MemoryObject.TryCreate(self.Process.Id, pages);
             if (created == null)
+            {
+                quota?.Refund(charge, 0);
                 return Status.QuotaExceeded;
+            }
+
+            if (quota != null)
+                created.AttachCharge(quota, charge, 0);
             var status = CapabilityTree.Grant(self.Process.Capabilities, created, MemoryRights, 0, out handle);
             created.Release();
             return status;

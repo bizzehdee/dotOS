@@ -16,6 +16,11 @@ namespace DotKernel.Core.Caps
         // Starts at 1: the creator's reference, which it gives up with Release.
         private int _references = 1;
 
+        // What it is charged to (#38): refunded once it is freed.
+        private Quota _chargedTo;
+        private ulong _chargedBytes;
+        private ulong _chargedThreads;
+
         public abstract ObjectType Type { get; }
 
         public int References => HalCpu.LoadAcquire(ref _references);
@@ -25,8 +30,37 @@ namespace DotKernel.Core.Caps
         /// <summary>Drops a reference; the last one calls <see cref="Unreferenced"/>.</summary>
         public void Release()
         {
-            if (Interlocked.Add(ref _references, -1) == 0)
-                Unreferenced();
+            if (Interlocked.Add(ref _references, -1) != 0)
+                return;
+            var quota = _chargedTo;
+            var bytes = _chargedBytes;
+            var threads = _chargedThreads;
+            Unreferenced();
+            quota?.Refund(bytes, threads);
+        }
+
+        /// <summary>
+        /// Takes on a charge <paramref name="quota"/> has already accepted (<see cref="Quota.TryCharge"/>), to be refunded
+        /// when the object is freed. At most one charge; <see cref="MoveCharge"/> changes whose it is.
+        /// </summary>
+        public void AttachCharge(Quota quota, ulong bytes, ulong threads)
+        {
+            _chargedTo = quota;
+            _chargedBytes = bytes;
+            _chargedThreads = threads;
+        }
+
+        public ulong ChargedBytes => _chargedBytes;
+
+        /// <summary>
+        /// Makes <paramref name="quota"/>, which has already accepted the same charge, pay instead of the present payer,
+        /// which is refunded. The caller keeps the two from racing (a memory object's lock).
+        /// </summary>
+        public void MoveCharge(Quota quota)
+        {
+            var previous = _chargedTo;
+            _chargedTo = quota;
+            previous?.Refund(_chargedBytes, _chargedThreads);
         }
 
         /// <summary>No capability, lookup or kernel structure refers to the object any more: free what it holds.</summary>

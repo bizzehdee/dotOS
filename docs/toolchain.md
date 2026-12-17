@@ -762,7 +762,7 @@ Every other register, FP/SIMD included, comes back as the caller left it: the en
 ## Processes and threads
 
 **Creation** (#115, `Core/Threading/ProcessCalls.cs`):
-- `ProcessCreate(handles, notification, bits)` (40) makes a process with an empty address space and no capabilities, and writes two handles to `handles`: the process (`Manage`, `Duplicate`, `Transfer`, `Revoke`) and its space (`Manage`). The destination is checked before anything is made. A non-zero `notification`, which needs `Signal`, has `bits` signalled on it when the process ends; that is its supervisor.
+- `ProcessCreate(handles, notification, bits, quota)` (40) makes a process with an empty address space and no capabilities, and writes two handles to `handles`: the process (`Manage`, `Duplicate`, `Transfer`, `Revoke`) and its space (`Manage`). The destination is checked before anything is made. A non-zero `notification`, which needs `Signal`, has `bits` signalled on it when the process ends; that is its supervisor.
 - `CapGrant(process, handle, rights)` (70) derives one of the caller's capabilities, which needs `Transfer`, into the process's table with at most `rights`. Memory objects are refused (`WrongType`); they go in by `MemMap`.
 - `MemMap`'s fourth argument names an address space with `Manage`, or 0 for the caller's own. Mapping a memory object into another process's space hands its frames to that process.
 - `ThreadCreate(process, entry, stack, argument, threadPointer)` (41) makes a stopped user thread in the process, 0 meaning the caller's own, and returns a thread capability (`Manage`, `Duplicate`, `Transfer`, `Revoke`). `entry` and `threadPointer` must lie below the user limit and `stack` at or below it (`InvalidAddress`), since the CPU would fault in the kernel entering user mode with anything else. A process that has ended is `PeerDied`.
@@ -782,6 +782,56 @@ Every other register, FP/SIMD included, comes back as the caller left it: the en
 - In `user-spawn`, the process makes an empty child and writes `ThreadExit(42)` for its own architecture (found from `e_machine` in its own ELF header) into a memory object. It is refused a second mapping of that object, then unmaps it and maps it into the child as code. It is also refused `ThreadCreate` and `CapGrant` through a capability without `Manage`. It then starts a thread in the child and waits on the supervisor notification; `ProcessExitStatus` then says 42, and `ThreadCreate` in the ended child is `PeerDied`.
 - `CapabilityTreeTests.NothingArrivesInATableAfterCloseAll` covers the sealing.
 - The syscall fuzzer calls `ProcessCreate`, `ThreadCreate`, `CapGrant` and `ProcessExitStatus`, but not `ThreadStart`: a started thread would run at a random address in the fuzzer's own process, and its fault would end the run.
+
+## Quotas
+
+**Model** (#38, D18, `Core/Caps/Quota.cs`). A process's quota has four parts:
+- memory in bytes and threads, each a limit and an amount used;
+- a capability limit, which its table's limit follows;
+- the weight of a scheduling group of its own, in which its threads run.
+
+`ProcessCreate`'s fourth argument points to a `ProcessQuota` (memory, threads, capabilities, weight; every part at least 1, else `InvalidArgument`):
+- The amounts are carved from the caller's quota. The caller's limits drop by exactly that, and its weight never below 1.
+- When there isn't enough, the call is `QuotaExceeded` and nothing changes.
+- When a process ends (`Process.Reclaim`, or `Unreferenced` for one that never ran), `Quota.Die` sends its unused memory and threads, its capability limit and its weight up to its nearest live ancestor.
+- Each later refund, for an object that outlived it, goes the same way. A quota is reference counted, one reference per charge, so it lives until its last charge is refunded. Its scheduling group is freed with it.
+- `QuotaGet(process, info)` (72; 0 for the caller, otherwise `Manage`) writes a `QuotaInfo`: each limit and use, and the weight.
+
+**Charges** (`Core/Caps/Charges.cs`; refunded when the object is freed, through `KernelObject.AttachCharge`):
+
+| What | Charged to | Bytes, threads |
+|---|---|---|
+| `MemCreate(pages)` | caller | pages × 4096 + pages × 8 + 256 |
+| `EndpointCreate`, `NotificationCreate` | caller | 256 |
+| `ThreadCreate` | the thread's process | 1,024 + 256 + kernel stack + guard page; 1 thread |
+| `ProcessCreate` | caller | 3 × 256 + 4096 (root table) + 1,024 |
+| An address space's own pages (`MapZeroed`: the ELF image and stack) | its process | 4096 each |
+| Page tables of a user address space | its process | 4096 each, exactly |
+
+Page tables are charged exactly through `Mm/TableCharge`: while an address space holds its lock it names its quota for the current CPU, and `KernelAddressSpace`'s table-frame callbacks charge or refund whatever is named. So `MemMap`, `MemUnmap`, `Destroy` and the ELF loader all pay for exactly the tables they make and free. A mapping that cannot pay for a table fails (`QuotaExceeded` from `MemMap`), with nothing left mapped.
+
+A memory object's charge moves with it. Mapping it into another process's space, or transferring it over IPC (`MemoryObject.TryBeginMove`/`EndMove`), first charges the receiving process. If the receiver cannot pay, `MemMap` is `QuotaExceeded` and a transfer leaves the object with the sender (its slot arrives as 0).
+
+Capability nodes are not charged: the table limit bounds them. IPC needs no queue-slot quota, because the kernel queues no messages; the thread quota bounds the senders a process can have waiting.
+
+**Root quotas** (`Threading/QuotaPolicy.cs`) go to the programs the kernel starts: Init, and the test scenarios' programs. Each gets:
+- free memory less a kernel reserve, which is 1/8 of managed memory and at least 16 MiB;
+- 1,024 threads;
+- its table's 4,096 capabilities;
+- weight 1024.
+
+The reserve covers the kernel's own structures and the heap overhead that fixed charges miss. `UserProgram.Run`/`Start` take a smaller root quota when a scenario passes one.
+
+**Tests:**
+- **`QuotaTests` (host):** carving, refusal by each part, charges at the limit, return on death, and refunds past dead ancestors.
+- **`ProcessTests.RunawayAllocationIsRefusedAndTheSystemCarriesOn`** boots `user-quota` on every architecture. `kernel-tests quota` runs twice under a root quota of 16 MiB, 16 threads and 256 capabilities, with free frames equal after each round, and then `kernel-tests caps` runs in a fresh process. The quota test checks:
+  - runaway 64-page memory objects stop within one object of the limit;
+  - runaway threads stop exactly at the thread limit, and runaway endpoints exactly at the capability limit;
+  - a mapping's page tables are charged and its unmap refunds them;
+  - a child's quota comes out of the parent's exactly, and the child's `QuotaGet` shows it;
+  - a 2 MiB object will not map into a 1 MiB child, and a third thread in a 2-thread child is refused;
+  - over-carving and empty or missing quotas are refused;
+  - after every step, closing everything brings every part back to where it started.
 
 ## riscv64 JIT
 
@@ -887,3 +937,4 @@ None.
 | 2026-12-17 | IPC | Notifications with badges, IRQ handlers bound to notifications with IrqBind and IrqAck, NotificationCreate, and the notify and interrupt tests (M7 #36). |
 | 2026-12-17 | Memory objects, Capabilities, IPC | Move-only memory objects with MemCreate, MemMap, MemUnmap and MemProtect, their transfer by move with frame reassignment, the tree releasing objects after its lock, and the memory test (M7 #37). |
 | 2026-12-17 | Processes and threads, Memory objects, Capabilities | ProcessCreate, ThreadCreate, ThreadStart, CapGrant and ProcessExitStatus; process lifetime through the process reaper; sealed tables; memory objects mapped into other spaces and detached when a space is destroyed (M7 #115). |
+| 2026-12-17 | Quotas, Processes and threads | Hierarchical per-process quotas for memory (with exact page-table charging), threads, capabilities and CPU weight; QuotaGet; ProcessCreate's quota argument (M7 #38). |

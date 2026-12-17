@@ -14,10 +14,19 @@ namespace DotKernel.Core.Boot
     internal static unsafe class UserProgram
     {
         [KernelAllocates]
-        public static bool Run(string name, byte* arguments, int argumentsLength, out ProcessExit exit, out ElfLoadError error)
+        public static bool Run(string name, byte* arguments, int argumentsLength, out ProcessExit exit, out ElfLoadError error) =>
+            Run(name, arguments, argumentsLength, 0, 0, 0, out exit, out error);
+
+        /// <summary>
+        /// As <see cref="Run(string, byte*, int, out ProcessExit, out ElfLoadError)"/>, with a root quota of
+        /// <paramref name="memory"/> bytes, <paramref name="threads"/> and <paramref name="capabilities"/> (#38; 0 for
+        /// QuotaPolicy's).
+        /// </summary>
+        [KernelAllocates]
+        public static bool Run(string name, byte* arguments, int argumentsLength, ulong memory, ulong threads, uint capabilities, out ProcessExit exit, out ElfLoadError error)
         {
             exit = default;
-            if (!Start(name, arguments, argumentsLength, null, Rights.None, 0, out var process, out var thread, out error))
+            if (!Start(name, arguments, argumentsLength, null, Rights.None, 0, memory, threads, capabilities, out var process, out var thread, out error))
                 return false;
             exit = Wait(process, thread);
             return true;
@@ -29,7 +38,13 @@ namespace DotKernel.Core.Boot
         /// </summary>
         [KernelAllocates]
         public static bool Start(string name, byte* arguments, int argumentsLength, Caps.KernelObject grant, Rights rights, ulong badge,
-            out Process process, out Threading.KernelThread thread, out ElfLoadError error)
+            out Process process, out Threading.KernelThread thread, out ElfLoadError error) =>
+            Start(name, arguments, argumentsLength, grant, rights, badge, 0, 0, 0, out process, out thread, out error);
+
+        /// <summary>As the other overload, with a root quota (#38; a 0 part takes QuotaPolicy's).</summary>
+        [KernelAllocates]
+        public static bool Start(string name, byte* arguments, int argumentsLength, Caps.KernelObject grant, Rights rights, ulong badge,
+            ulong memory, ulong threads, uint capabilities, out Process process, out Threading.KernelThread thread, out ElfLoadError error)
         {
             process = null;
             thread = null;
@@ -47,6 +62,11 @@ namespace DotKernel.Core.Boot
                 return false;
             }
 
+            // Its root quota, before anything is mapped: the image, stack and page tables are charged to it (#38).
+            if (capabilities != 0)
+                process.Capabilities.TrySetLimit(capabilities);
+            process.AttachQuota(QuotaPolicy.CreateRoot(process, memory != 0 ? memory : QuotaPolicy.RootMemoryBytes(), threads != 0 ? threads : QuotaPolicy.RootThreads));
+
             var bits = Aslr.AddressBits(HalMmu.UserLimit);
             var loadBase = Aslr.ImageBase(KernelRandom.Next(), bits);
             var stackTop = Aslr.StackTop(KernelRandom.Next(), bits);
@@ -57,7 +77,15 @@ namespace DotKernel.Core.Boot
                 return false;
             }
 
-            thread = Scheduler.CreateUser(name, process.Space, start.Entry, start.StackPointer, start.Argument, start.ThreadPointer);
+            if (!process.Quota.TryCharge(Caps.Charges.Thread, 1))
+            {
+                Discard(process);
+                error = ElfLoadError.OutOfMemory;
+                return false;
+            }
+
+            thread = Scheduler.CreateUser(name, process.Space, start.Entry, start.StackPointer, start.Argument, start.ThreadPointer, process.Group);
+            thread.AttachCharge(process.Quota, Caps.Charges.Thread, 1);
             process.Adopt(thread);
             if (!GrantInitialCapabilities(process, thread, start.Argument, grant, rights, badge))
             {

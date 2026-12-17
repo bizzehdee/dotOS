@@ -74,7 +74,7 @@ namespace DotKernel.Core.Syscalls
                     status = HasProcess(out var acker) ? NotificationCalls.Acknowledge(acker, HalSyscall.Argument(frame, 0)) : Status.InvalidHandle;
                     break;
                 case SyscallNumber.ProcessCreate:
-                    status = HasProcess(out var parent) ? ProcessCalls.CreateProcess(parent, HalSyscall.Argument(frame, 0), HalSyscall.Argument(frame, 1), HalSyscall.Argument(frame, 2)) : Status.InvalidHandle;
+                    status = HasProcess(out var parent) ? ProcessCalls.CreateProcess(parent, HalSyscall.Argument(frame, 0), HalSyscall.Argument(frame, 1), HalSyscall.Argument(frame, 2), HalSyscall.Argument(frame, 3)) : Status.InvalidHandle;
                     break;
                 case SyscallNumber.ThreadCreate:
                     status = HasProcess(out var spawner)
@@ -86,6 +86,9 @@ namespace DotKernel.Core.Syscalls
                     break;
                 case SyscallNumber.CapGrant:
                     status = HasProcess(out var granter) ? ProcessCalls.Grant(granter, HalSyscall.Argument(frame, 0), HalSyscall.Argument(frame, 1), HalSyscall.Argument(frame, 2), out value) : Status.InvalidHandle;
+                    break;
+                case SyscallNumber.QuotaGet:
+                    status = HasProcess(out var accountant) ? ProcessCalls.GetQuota(accountant, HalSyscall.Argument(frame, 0), HalSyscall.Argument(frame, 1)) : Status.InvalidHandle;
                     break;
                 case SyscallNumber.ProcessExitStatus:
                     status = HasProcess(out var watcher) ? ProcessCalls.ExitStatus(watcher, HalSyscall.Argument(frame, 0), out value) : Status.InvalidHandle;

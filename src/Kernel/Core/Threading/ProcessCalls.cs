@@ -17,13 +17,16 @@ namespace DotKernel.Core.Threading
         private const Rights SpaceRights = Rights.Manage;
         private const Rights ThreadRights = Rights.Manage | Rights.Duplicate | Rights.Transfer | Rights.Revoke;
         private const string ProcessName = "process";
+        private const ulong MaxWeight = 0xFFFF_FFFF;
 
         /// <summary>
-        /// ProcessCreate(handles, notification, bits): writes the process's and its address space's handles to
-        /// <paramref name="handles"/>; signals <paramref name="bits"/> on <paramref name="notification"/> (0 for none) when it ends.
+        /// ProcessCreate(handles, notification, bits, quota): writes the process's and its address space's handles to
+        /// <paramref name="handles"/>; signals <paramref name="bits"/> on <paramref name="notification"/> (0 for none) when it
+        /// ends. Its quota (#38) is the <see cref="ProcessQuota"/> at <paramref name="quotaAddress"/>, carved from the caller's,
+        /// which also pays for the process itself.
         /// </summary>
         [KernelAllocates]
-        public static Status CreateProcess(KernelThread self, ulong handles, ulong notification, ulong bits)
+        public static Status CreateProcess(KernelThread self, ulong handles, ulong notification, ulong bits, ulong quotaAddress)
         {
             // The destination first: nothing is created for a call that cannot return what it made.
             var created = stackalloc ulong[2];
@@ -32,6 +35,14 @@ namespace DotKernel.Core.Threading
             var status = self.Space.CopyOut((byte*)created, handles, 2 * sizeof(ulong));
             if (status != Status.Ok)
                 return status;
+
+            var request = default(ProcessQuota);
+            status = quotaAddress == 0 ? Status.InvalidArgument : self.Space.CopyIn(quotaAddress, (byte*)&request, ProcessQuota.Size);
+            if (status != Status.Ok)
+                return status;
+            if (request.MemoryBytes == 0 || request.Threads == 0 || request.Capabilities == 0 || request.CpuWeight == 0
+                || request.Capabilities > CapabilityTable.MaxSlots || request.CpuWeight > MaxWeight)
+                return Status.InvalidArgument;
 
             Notification supervisor = null;
             if (notification != 0)
@@ -44,12 +55,33 @@ namespace DotKernel.Core.Threading
                 supervisor = (Notification)target;
             }
 
-            var process = Process.TryCreate(ProcessName);
-            if (process == null)
+            var payer = self.Process.Quota;
+            if (payer == null || !payer.TryCharge(Charges.Process, 0))
             {
                 supervisor?.Release();
                 return Status.QuotaExceeded;
             }
+
+            var process = Process.TryCreate(ProcessName);
+            if (process == null)
+            {
+                payer.Refund(Charges.Process, 0);
+                supervisor?.Release();
+                return Status.QuotaExceeded;
+            }
+
+            process.AttachCharge(payer, Charges.Process, 0);
+            var group = Scheduler.CreateGroup(ProcessName, (uint)request.CpuWeight);
+            status = payer.TryCarve(request.MemoryBytes, request.Threads, (uint)request.Capabilities, (uint)request.CpuWeight, process.Capabilities, group, out var quota);
+            if (status != Status.Ok)
+            {
+                Kernel.Free(group);
+                supervisor?.Release();
+                process.Release();          // never started: torn down, and the caller refunded
+                return status;
+            }
+
+            process.AttachQuota(quota);
 
             if (supervisor != null)
             {
@@ -103,9 +135,19 @@ namespace DotKernel.Core.Threading
             }
 
             var result = Status.PeerDied;
-            if (!process.HasEnded && !process.Space.IsDestroyed)
+            var quota = process.Quota;
+            if (process.HasEnded || process.Space.IsDestroyed)
             {
-                var thread = Scheduler.CreateUser(process.Name, process.Space, entry, stack, argument, threadPointer);
+            }
+            else if (quota != null && !quota.TryCharge(Charges.Thread, 1))
+            {
+                result = Status.QuotaExceeded;      // the thread's own process pays (#38)
+            }
+            else
+            {
+                var thread = Scheduler.CreateUser(process.Name, process.Space, entry, stack, argument, threadPointer, process.Group);
+                if (quota != null)
+                    thread.AttachCharge(quota, Charges.Thread, 1);
                 process.Adopt(thread);
                 result = CapabilityTree.Grant(self.Process.Capabilities, thread, ThreadRights, 0, out handle);
                 thread.Release();       // the capability holds it now, or it is freed
@@ -143,6 +185,29 @@ namespace DotKernel.Core.Threading
             status = CapabilityTree.Derive(self.Process.Capabilities, handle, Rights.Transfer, (Rights)rights, 0, process.Capabilities, out granted);
             target.Release();
             return status;
+        }
+
+        /// <summary>QuotaGet(process, info): the process's <see cref="QuotaInfo"/> (0: the caller's own; another needs Manage).</summary>
+        public static Status GetQuota(KernelThread self, ulong processHandle, ulong info)
+        {
+            Process process;
+            KernelObject named = null;
+            if (processHandle == 0)
+            {
+                process = self.Process;
+            }
+            else
+            {
+                var found = self.Process.Capabilities.Lookup(processHandle, ObjectType.Process, Rights.Manage, out named, out _, out _);
+                if (found != Status.Ok)
+                    return found;
+                process = (Process)named;
+            }
+
+            var quota = process.Quota;
+            var described = quota == null ? default : quota.Describe();
+            named?.Release();
+            return self.Space.CopyOut((byte*)&described, info, QuotaInfo.Size);
         }
 
         /// <summary>ProcessExitStatus(process): its main (first) thread's exit code once it has ended, <see cref="Status.WouldBlock"/> until then.</summary>

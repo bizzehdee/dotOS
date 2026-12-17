@@ -12,7 +12,16 @@ namespace DotKernel.Core.Ipc
         [KernelAllocates]
         public static Status Create(KernelThread self, out ulong handle)
         {
+            var quota = self.Process.Quota;
+            if (quota != null && !quota.TryCharge(Charges.SmallObject, 0))
+            {
+                handle = 0;
+                return Status.QuotaExceeded;
+            }
+
             var notification = new Notification();
+            if (quota != null)
+                notification.AttachCharge(quota, Charges.SmallObject, 0);
             var status = CapabilityTree.Grant(self.Process.Capabilities, notification, NotificationRights, 0, out handle);
             notification.Release();
             return status;

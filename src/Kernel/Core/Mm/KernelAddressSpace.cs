@@ -3,6 +3,7 @@ using DotKernel.Core.Sync;
 using DotKernel.Hal;
 using DotKernel.Hal.Contracts;
 using DotKernel.Hal.Limine;
+using DotKernel.Core.Caps;
 
 namespace DotKernel.Core.Mm
 {
@@ -313,10 +314,24 @@ namespace DotKernel.Core.Mm
             _ => false,
         };
 
-        // Page-table frames, which PhysicalMemory hands out zeroed; 0 when none is left.
-        private static ulong AllocateTableFrame() => PhysicalMemory.TryAllocate(out var frame) ? frame.Value : 0;
+        // Page-table frames, which PhysicalMemory hands out zeroed; 0 when none is left, or when the user address space
+        // being edited has no quota left for one (#38, TableCharge).
+        private static ulong AllocateTableFrame()
+        {
+            var quota = TableCharge.Current;
+            if (quota != null && !quota.TryCharge(Charges.PageBytes, 0))
+                return 0;
+            if (PhysicalMemory.TryAllocate(out var frame))
+                return frame.Value;
+            quota?.Refund(Charges.PageBytes, 0);
+            return 0;
+        }
 
-        private static void FreeTableFrame(ulong physical) => PhysicalMemory.Free(new PhysAddr(physical));
+        private static void FreeTableFrame(ulong physical)
+        {
+            PhysicalMemory.Free(new PhysAddr(physical));
+            TableCharge.Current?.Refund(Charges.PageBytes, 0);
+        }
 
         private static void Stop(string reason)
         {

@@ -97,6 +97,7 @@ namespace DotKernel.Core
             Topology.Finalise();
             Topology.WriteReport();
             ProcessReaper.Start();     // a thread: placing one needs the topology (#115)
+            TableCharge.Initialise();
             PhysicalMemory.ReclaimBootloaderMemory();
             PhysicalMemory.WriteReport();
             TestScenario.RunIfRequested(layout);

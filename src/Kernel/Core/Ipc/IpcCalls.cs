@@ -26,7 +26,16 @@ namespace DotKernel.Core.Ipc
         [KernelAllocates]
         public static Status EndpointCreate(KernelThread self, out ulong handle)
         {
+            var quota = self.Process.Quota;
+            if (quota != null && !quota.TryCharge(Charges.SmallObject, 0))
+            {
+                handle = 0;
+                return Status.QuotaExceeded;
+            }
+
             var endpoint = new Endpoint();
+            if (quota != null)
+                endpoint.AttachCharge(quota, Charges.SmallObject, 0);
             var status = CapabilityTree.Grant(self.Process.Capabilities, endpoint, EndpointRights, 0, out handle);
             endpoint.Release();     // the creator's: the capability holds it now, or nothing does
             return status;
@@ -274,10 +283,16 @@ namespace DotKernel.Core.Ipc
             var table = from.Process.Capabilities;
             if (table.Lookup(handle, ObjectType.MemoryObject, Rights.Transfer, out var target, out _, out _) == Status.Ok)
             {
+                // The receiver pays for it from now on, or it stays (#38).
                 var memory = (MemoryObject)target;
                 ulong moved = 0;
-                if (!memory.IsMapped && CapabilityTree.Move(table, handle, Rights.Transfer, to.Process.Capabilities, out moved) == Status.Ok)
-                    memory.MoveTo(to.Process.Id);
+                var payer = to.Process.Quota;
+                if (memory.TryBeginMove(payer))
+                {
+                    var done = CapabilityTree.Move(table, handle, Rights.Transfer, to.Process.Capabilities, out moved) == Status.Ok;
+                    memory.EndMove(done, to.Process.Id, payer);
+                }
+
                 target.Release();
                 return moved;
             }

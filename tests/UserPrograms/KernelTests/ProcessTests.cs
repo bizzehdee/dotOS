@@ -56,9 +56,14 @@ namespace DotKernel.Tests.KernelTests
         public static int Spawn()
         {
             var handles = stackalloc ulong[2];
+            var quota = stackalloc ProcessQuota[1];
+            quota->MemoryBytes = 256 * 1024;
+            quota->Threads = 2;
+            quota->Capabilities = 16;
+            quota->CpuWeight = 64;
             var ok = Kernel.Check(Kernel.Call(SyscallNumber.NotificationCreate, out var ended) == Status.Ok, "spawn: NotificationCreate failed");
-            ok &= Kernel.Check(Kernel.Call(SyscallNumber.ProcessCreate, out _, 0xFFFF_FFFF_8000_0000, ended, 4) == Status.InvalidAddress, "spawn: a kernel handles pointer was accepted");
-            ok &= Kernel.Check(Kernel.Call(SyscallNumber.ProcessCreate, out _, (ulong)handles, ended, 4) == Status.Ok, "spawn: ProcessCreate failed");
+            ok &= Kernel.Check(Kernel.Call(SyscallNumber.ProcessCreate, out _, 0xFFFF_FFFF_8000_0000, ended, 4, (ulong)quota) == Status.InvalidAddress, "spawn: a kernel handles pointer was accepted");
+            ok &= Kernel.Check(Kernel.Call(SyscallNumber.ProcessCreate, out _, (ulong)handles, ended, 4, (ulong)quota) == Status.Ok, "spawn: ProcessCreate failed");
             var child = handles[0];
             var space = handles[1];
 
