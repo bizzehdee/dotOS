@@ -263,6 +263,11 @@ namespace DotKernel.Core.Boot
                 KernelLog.WriteLine("test scenario: user-irq");
                 IpcScenarios.Interrupts();
             }
+            else if (CommandLine.HasToken("dk.test-scenario=user-memory"))
+            {
+                KernelLog.WriteLine("test scenario: user-memory");
+                IpcScenarios.Memory();
+            }
             else if (CommandLine.HasToken("dk.test-scenario=user-caps"))
             {
                 KernelLog.WriteLine("test scenario: user-caps");

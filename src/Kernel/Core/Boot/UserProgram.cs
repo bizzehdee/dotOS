@@ -95,10 +95,12 @@ namespace DotKernel.Core.Boot
             return exit;
         }
 
+        // Its capabilities first: a memory object it holds unmaps itself while the space still exists (#37); then the space,
+        // whose own frames go with it.
         private static void Discard(Process process)
         {
-            process.Space.Destroy();
             process.CloseAllCapabilities();
+            process.Space.Destroy();
             process.Release();
         }
 

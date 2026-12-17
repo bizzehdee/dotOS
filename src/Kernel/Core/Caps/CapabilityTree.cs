@@ -9,12 +9,17 @@ namespace DotKernel.Core.Caps
     /// Closing a capability moves its children up to its parent, so revoking an ancestor still reaches them; revoking one
     /// removes all its descendants, from whatever tables hold them, before the lock is released, so none can be used
     /// afterwards (the basis of device removal, plan §8.2). One global lock guards the tree; it is taken before any
-    /// table's. The walks use the parent links, never recursion, so a long chain cannot exhaust a kernel stack. Pure:
-    /// compiled into the kernel and into tests/Host.
+    /// table's. The walks use the parent links, never recursion, so a long chain cannot exhaust a kernel stack. A removed
+    /// capability's object is released only after the lock is dropped (<see cref="ReleaseRemoved"/>): releasing a memory
+    /// object can wait for other CPUs to drop TLB entries (#37), which must never happen under a spinlock. Pure: compiled
+    /// into the kernel and into tests/Host.
     /// </summary>
     internal static class CapabilityTree
     {
         private static SpinLock s_lock;
+
+        // Capabilities removed under the lock, chained through NextSibling, released once it is dropped.
+        private static Capability s_removed;
 
         /// <summary>A new capability with no parent (an object's first): into <paramref name="table"/>, taking a reference on the object.</summary>
         [KernelAllocates]
@@ -95,6 +100,7 @@ namespace DotKernel.Core.Caps
             if (status == Status.Ok)
                 CloseLocked(capability);
             SpinLock.Release(ref s_lock, state);
+            ReleaseRemoved();
             return status;
         }
 
@@ -126,6 +132,7 @@ namespace DotKernel.Core.Caps
             }
 
             SpinLock.Release(ref s_lock, state);
+            ReleaseRemoved();
             return status;
         }
 
@@ -141,6 +148,7 @@ namespace DotKernel.Core.Caps
             }
 
             SpinLock.Release(ref s_lock, state);
+            ReleaseRemoved();
         }
 
         private static void CloseLocked(Capability capability)
@@ -161,12 +169,30 @@ namespace DotKernel.Core.Caps
             Destroy(capability);
         }
 
-        // Out of its table and the tree is the caller's business; this gives back the object's reference and the node.
+        // Out of the tree already: out of its table now, and onto the list released once the lock is dropped.
         private static void Destroy(Capability capability)
         {
             capability.Table?.Remove(capability);
-            capability.Object.Release();
-            Kernel.Free(capability);
+            capability.NextSibling = s_removed;
+            s_removed = capability;
+        }
+
+        /// <summary>Gives back the objects' references and frees the nodes of every capability removed so far. No lock held.</summary>
+        private static void ReleaseRemoved()
+        {
+            while (true)
+            {
+                var state = SpinLock.Acquire(ref s_lock);
+                var capability = s_removed;
+                if (capability != null)
+                    s_removed = capability.NextSibling;
+                SpinLock.Release(ref s_lock, state);
+                if (capability == null)
+                    return;
+                capability.NextSibling = null;
+                capability.Object.Release();
+                Kernel.Free(capability);
+            }
         }
 
         private static void Link(Capability parent, Capability child)

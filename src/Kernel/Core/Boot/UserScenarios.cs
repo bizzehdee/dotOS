@@ -140,8 +140,8 @@ namespace DotKernel.Core.Boot
                 KernelStop.Fail("user-faults failed");
             }
 
-            process.Space.Destroy();
             process.CloseAllCapabilities();
+            process.Space.Destroy();
             process.Release();
         }
 

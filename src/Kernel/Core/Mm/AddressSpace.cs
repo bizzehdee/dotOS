@@ -118,6 +118,46 @@ namespace DotKernel.Core.Mm
             return result;
         }
 
+        /// <summary>
+        /// Maps <paramref name="count"/> existing frames (a memory object's, #37) from <paramref name="start"/>, user-accessible,
+        /// with <paramref name="flags"/> (never Write and Execute, never Global). All or nothing: on any failure the pages
+        /// mapped so far are removed again; the space has not used them, so no TLB holds them.
+        /// </summary>
+        public MapResult MapFrames(VirtAddr start, PhysAddr* frames, ulong count, PageFlags flags)
+        {
+            if (!UserRange.ContainsPages(start.Value, count, HalMmu.UserLimit))
+                return MapResult.NotCanonical;
+            if ((flags & PageFlags.Global) != 0 || (flags & PageFlags.CacheModeMask) != PageFlags.CacheWriteBack)
+                return MapResult.SizeUnsupported;
+
+            var state = SpinLock.Acquire(ref _lock);
+            var result = IsDestroyed ? MapResult.NotCanonical : MapResult.Mapped;
+            ulong mapped = 0;
+            for (; mapped < count && result == MapResult.Mapped; mapped++)
+                result = HalMmu.Map(Root, new VirtAddr(start.Value + mapped * PageBytes), frames[mapped], flags | PageFlags.User, PageSize.Size4K);
+            if (result != MapResult.Mapped)
+            {
+                for (ulong i = 0; i + 1 < mapped; i++)
+                    HalMmu.Unmap(Root, new VirtAddr(start.Value + i * PageBytes), PageSize.Size4K);
+            }
+
+            SpinLock.Release(ref _lock, state);
+            return result;
+        }
+
+        /// <summary>
+        /// Removes <paramref name="count"/> pages from <paramref name="start"/> without freeing their frames (#37), then drops
+        /// this space's TLB entries on every CPU, so the frames are unreachable once it returns. No lock may be held.
+        /// </summary>
+        public void UnmapFrames(VirtAddr start, ulong count)
+        {
+            var state = SpinLock.Acquire(ref _lock);
+            for (ulong i = 0; i < count && !IsDestroyed; i++)
+                HalMmu.Unmap(Root, new VirtAddr(start.Value + i * PageBytes), PageSize.Size4K);
+            SpinLock.Release(ref _lock, state);
+            TlbShootdown.InvalidateAsid(Asid);
+        }
+
         /// <summary>Where user address <paramref name="address"/> leads, and with what flags.</summary>
         public bool Translate(VirtAddr address, out PhysAddr physical, out PageFlags flags)
         {

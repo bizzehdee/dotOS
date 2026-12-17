@@ -1,6 +1,7 @@
 using DotKernel.Abi;
 using DotKernel.Core.Caps;
 using DotKernel.Core.Ipc;
+using DotKernel.Core.Mm;
 using DotKernel.Core.Debug;
 using DotKernel.Core.Threading;
 using DotKernel.Hal.Contracts;
@@ -71,6 +72,18 @@ namespace DotKernel.Core.Syscalls
                     break;
                 case SyscallNumber.IrqAck:
                     status = HasProcess(out var acker) ? NotificationCalls.Acknowledge(acker, HalSyscall.Argument(frame, 0)) : Status.InvalidHandle;
+                    break;
+                case SyscallNumber.MemCreate:
+                    status = HasProcess(out var allocator) ? MemoryCalls.Create(allocator, HalSyscall.Argument(frame, 0), out value) : Status.InvalidHandle;
+                    break;
+                case SyscallNumber.MemMap:
+                    status = HasProcess(out var mapper) ? MemoryCalls.Map(mapper, HalSyscall.Argument(frame, 0), HalSyscall.Argument(frame, 1), HalSyscall.Argument(frame, 2)) : Status.InvalidHandle;
+                    break;
+                case SyscallNumber.MemUnmap:
+                    status = HasProcess(out var unmapper) ? MemoryCalls.Unmap(unmapper, HalSyscall.Argument(frame, 0)) : Status.InvalidHandle;
+                    break;
+                case SyscallNumber.MemProtect:
+                    status = HasProcess(out var protector) ? MemoryCalls.Protect(protector, HalSyscall.Argument(frame, 0), HalSyscall.Argument(frame, 1)) : Status.InvalidHandle;
                     break;
                 case SyscallNumber.CapInfo:
                     status = CapInfo(HalSyscall.Argument(frame, 0), out value);

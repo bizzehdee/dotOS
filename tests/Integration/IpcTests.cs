@@ -64,6 +64,11 @@ public sealed partial class IpcTests
         Assert.True(result.ExitCode == Qemu.SuccessExitCode, $"{arch}: expected exit {Qemu.SuccessExitCode}.\n{result.Transcript}");
     }
 
+    [Theory]
+    [MemberData(nameof(Architectures))]
+    public async Task MemoryObjectsMoveWithTheirContentsAndLeaveTheSender(string arch) =>
+        await CapabilityTests.RunAsync(arch, "user-memory", "memory: moved with its contents, gone from the sender, fresh pages zero");
+
     [GeneratedRegex(@"^ipc-pingpong: (?<ns>[0-9]+) ns per Call/ReplyRecv round trip over [0-9]+ round trips$")]
     private static partial Regex TimingLine();
 }

@@ -202,6 +202,18 @@ namespace DotKernel.Core.Mm
             return FrameFreeResult.Freed;
         }
 
+        /// <summary>
+        /// Hands a frame from <paramref name="from"/> to <paramref name="to"/> without freeing it (a memory object moved
+        /// between processes, #37); false, changing nothing, unless <paramref name="from"/> holds it now.
+        /// </summary>
+        public bool Reassign(PhysAddr address, FrameOwner from, FrameOwner to)
+        {
+            if (CheckFree(address, from) != FrameFreeResult.Freed || to.Kind is FrameOwnerKind.Free or FrameOwnerKind.Reserved)
+                return false;
+            _owners[address.FrameNumber] = to.Value;
+            return true;
+        }
+
         public bool IsFree(PhysAddr address) => _bitmap.IsFree(address.FrameNumber);
 
         public FrameOwner OwnerOf(PhysAddr address) =>

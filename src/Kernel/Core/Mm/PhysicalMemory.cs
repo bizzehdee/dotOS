@@ -121,6 +121,15 @@ namespace DotKernel.Core.Mm
             return found;
         }
 
+        /// <summary>Hands a frame from one owner to another, keeping its contents (#37); false unless <paramref name="from"/> holds it.</summary>
+        public static bool Reassign(PhysAddr address, FrameOwner from, FrameOwner to)
+        {
+            var state = SpinLock.Acquire(ref s_lock);
+            var done = s_allocator.Reassign(address, from, to);
+            SpinLock.Release(ref s_lock, state);
+            return done;
+        }
+
         // Gives back a frame the kernel owns, zeroed first. The owner is checked before the frame is
         // touched, so a refused free never wipes memory that is not the kernel's.
         public static void Free(PhysAddr address) => FreeOwned(address, FrameOwner.Kernel);

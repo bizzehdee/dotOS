@@ -31,6 +31,10 @@ namespace DotKernel.Tests.KernelTests
                 return NotificationTests.Signaller();
             if (Arguments.Are("irq"))
                 return NotificationTests.Irq();
+            if (Arguments.Are("mem-sender"))
+                return MemoryTests.Sender();
+            if (Arguments.Are("mem-receiver"))
+                return MemoryTests.Receiver();
             Debug.Print("kernel-tests: unknown test");
             return 2;
         }

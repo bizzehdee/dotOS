@@ -217,6 +217,10 @@ namespace DotKernel.Core.Ipc
                 var status = self.Process.Capabilities.Lookup(handles[i], ObjectType.None, Rights.Transfer, out var target, out _, out _);
                 if (status != Status.Ok)
                     return status;
+
+                // A memory object leaves the sender's address space now, on every CPU, with no lock held (#37).
+                if (target is MemoryObject memory)
+                    memory.Unmap();
                 target.Release();
             }
 
@@ -251,11 +255,7 @@ namespace DotKernel.Core.Ipc
                 if (from.Space.CopyIn(from.IpcBuffer + IpcBuffer.CapabilitiesOffset, (byte*)handles, (ulong)capabilities * 8) != Status.Ok)
                     capabilities = 0;
                 for (var i = 0; i < capabilities; i++)
-                {
-                    if (CapabilityTree.Derive(from.Process.Capabilities, handles[i], Rights.Transfer, Rights.All, 0, to.Process.Capabilities, out var moved) != Status.Ok)
-                        moved = 0;
-                    handles[i] = moved;
-                }
+                    handles[i] = Transfer(from, to, handles[i]);
 
                 if (to.Space.CopyOut((byte*)handles, to.IpcBuffer + IpcBuffer.CapabilitiesOffset, (ulong)capabilities * 8) != Status.Ok)
                     capabilities = 0;
@@ -263,6 +263,26 @@ namespace DotKernel.Core.Ipc
 
             to.Incoming = message;
             to.Incoming.Info = MessageInfo.Make(MessageInfo.Label(message.Info), words, capabilities);
+        }
+
+        // One capability into the receiver's table, or 0: derived as a child of the sender's, or moved when its object is
+        // move-only (a memory object, #37), whose frames then pass to the receiver's process. A memory object mapped again
+        // since the message was prepared stays with the sender: it cannot be unmapped under the endpoint's lock.
+        [KernelAllocates]
+        private static ulong Transfer(KernelThread from, KernelThread to, ulong handle)
+        {
+            var table = from.Process.Capabilities;
+            if (table.Lookup(handle, ObjectType.MemoryObject, Rights.Transfer, out var target, out _, out _) == Status.Ok)
+            {
+                var memory = (MemoryObject)target;
+                ulong moved = 0;
+                if (!memory.IsMapped && CapabilityTree.Move(table, handle, Rights.Transfer, to.Process.Capabilities, out moved) == Status.Ok)
+                    memory.MoveTo(to.Process.Id);
+                target.Release();
+                return moved;
+            }
+
+            return CapabilityTree.Derive(table, handle, Rights.Transfer, Rights.All, 0, to.Process.Capabilities, out var derived) == Status.Ok ? derived : 0;
         }
 
         private static void WaitWhileBlocked(KernelThread self)

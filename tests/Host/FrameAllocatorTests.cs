@@ -43,6 +43,23 @@ public sealed unsafe class FrameAllocatorTests
     }
 
     [Fact]
+    public void ReassignHandsAFrameToAnotherOwnerOnlyFromItsHolder()
+    {
+        using var physical = new NativeBuffer(64 * (int)Page);
+        using var map = new MemoryMapBuilder().Add(0, 64 * Page, Usable);
+        Assert.True(FrameAllocator.TryInitialise(map.Build(), physical.Address, out var allocator, out _));
+
+        Assert.True(allocator.TryAllocate(FrameOwner.Process(7), out var frame));
+        Assert.False(allocator.Reassign(frame, FrameOwner.Process(8), FrameOwner.Process(9)));    // not its holder
+        Assert.False(allocator.Reassign(frame, FrameOwner.Process(7), FrameOwner.Free));          // not a way to free
+        Assert.True(allocator.Reassign(frame, FrameOwner.Process(7), FrameOwner.Process(8)));
+        Assert.True(allocator.OwnerOf(frame).Is(FrameOwner.Process(8)));
+        Assert.Equal(FrameFreeResult.NotOwner, allocator.Free(frame, FrameOwner.Process(7)));
+        Assert.Equal(FrameFreeResult.Freed, allocator.Free(frame, FrameOwner.Process(8)));
+        Assert.False(allocator.Reassign(frame, FrameOwner.Process(8), FrameOwner.Process(7)));    // free now
+    }
+
+    [Fact]
     public void FrameZeroIsNeverHandedOut()
     {
         // 2048 frames need a 256-byte bitmap and an 8 KiB owner table: more than the one-page entry at

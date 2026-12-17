@@ -105,6 +105,32 @@ namespace DotKernel.Core.Boot
             KernelStop.Succeed();
         }
 
+        // user-memory (#37): a memory object moved from one process to the other over an endpoint. Run twice: the second
+        // round must end with as many free frames as the first.
+        public static void Memory()
+        {
+            HalCpu.EnableInterrupts();
+            ulong freeAfterFirst = 0;
+            for (var round = 0; round < 2; round++)
+            {
+                var endpoint = new Endpoint();
+                Start("mem-receiver", endpoint, Rights.Receive, 0, out var receiver, out var receiverThread);
+                Start("mem-sender", endpoint, Rights.Send, 0, out var sender, out var senderThread);
+                endpoint.Release();
+                var senderExit = UserProgram.Wait(sender, senderThread);
+                var receiverExit = UserProgram.Wait(receiver, receiverThread);
+                if (!Clean(senderExit) || !Clean(receiverExit))
+                    KernelStop.Fail("user-memory failed");
+                if (round == 0)
+                    freeAfterFirst = Mm.PhysicalMemory.FreeFrames;
+                else if (Mm.PhysicalMemory.FreeFrames != freeAfterFirst)
+                    KernelStop.Fail("user-memory: frames leaked");
+            }
+
+            KernelLog.WriteLine("user-memory: free frames equal after both rounds");
+            KernelStop.Succeed();
+        }
+
         private static void WaitForMessages(Endpoint endpoint, long count)
         {
             while (HalCpu.LoadAcquire(ref endpoint.Messages) < count)
