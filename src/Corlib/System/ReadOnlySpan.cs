@@ -34,6 +34,9 @@ namespace System
             _length = length;
         }
 
+        /// <summary>As in the BCL: an array converts to a span over all of it.</summary>
+        public static implicit operator ReadOnlySpan<T>(T[] array) => new(array);
+
         public int Length => _length;
 
         public bool IsEmpty => _length == 0;

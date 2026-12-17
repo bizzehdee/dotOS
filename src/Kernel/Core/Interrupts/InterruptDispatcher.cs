@@ -67,7 +67,7 @@ namespace DotKernel.Core.Interrupts
             switch (source.Kind)
             {
                 case InterruptKind.Timer:
-                    Tick.OnTimer();
+                    Scheduler.OnTimer();
                     HalIrq.Complete(source);
                     break;
 

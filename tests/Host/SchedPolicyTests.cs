@@ -1,0 +1,237 @@
+using DotKernel.Core.Sched;
+using DotKernel.Hal.Contracts;
+using Xunit;
+
+namespace DotKernel.Tests.Host;
+
+/// <summary>
+/// The scheduling policy's pieces (src/Kernel/Core/Sched, #26): EEVDF on one CPU, group shares, the
+/// real-time budget's refills, and placement. The whole policy on several CPUs is in SchedModelTests.
+/// </summary>
+public sealed class SchedPolicyTests
+{
+    private const long Millisecond = 1_000_000;
+
+    [Theory]
+    [InlineData(0, 0)]
+    [InlineData(0, 5)]
+    [InlineData(-5, 5)]
+    public void TwoThreadsOnOneCpuGetTimeInProportionToTheirWeights(int niceA, int niceB)
+    {
+        var group = new SchedGroup("g", 1024);
+        var a = new SchedEntity("a", group) { Weight = Weights.ForNice(niceA) };
+        var b = new SchedEntity("b", group) { Weight = Weights.ForNice(niceB) };
+        var queue = new RunQueue(0);
+        queue.Enqueue(a, 0);
+        queue.Enqueue(b, 0);
+
+        RunAlone(queue, 0, 3000 * Millisecond);
+
+        var expected = (double)a.Weight / b.Weight;
+        Assert.InRange((double)a.RunTime / b.RunTime, expected * 0.97, expected * 1.03);
+    }
+
+    [Fact]
+    public void AnEligibleThreadWithTheEarliestDeadlineRunsNext()
+    {
+        var group = new SchedGroup("g", 1024);
+        var queue = new FairQueue();
+        var a = Entity(group, slice: 3 * Millisecond);
+        var b = Entity(group, slice: 1 * Millisecond);
+        queue.Enqueue(a);
+        queue.Enqueue(b);
+
+        Assert.True(queue.Eligible(a) && queue.Eligible(b));
+        Assert.Same(b, queue.Pick(null));
+        queue.Charge(b, 2 * Millisecond);
+        Assert.False(queue.Eligible(b));
+        Assert.Same(a, queue.Pick(b));
+    }
+
+    [Fact]
+    public void LagIsKeptAcrossASleepAndClamped()
+    {
+        var group = new SchedGroup("g", 1024);
+        var queue = new FairQueue();
+        var busy = Entity(group);
+        var sleeper = Entity(group);
+        queue.Enqueue(busy);
+        queue.Enqueue(sleeper);
+        queue.Charge(sleeper, 4 * Millisecond);
+        queue.Dequeue(sleeper);
+        Assert.True(sleeper.VLag < 0, "a thread that ran ahead leaves with negative lag");
+
+        queue.Charge(busy, 50 * Millisecond);
+        queue.Enqueue(sleeper);
+        Assert.False(queue.Eligible(sleeper), "it comes back still owing the time it ran ahead");
+
+        var limit = FairQueue.Virtual(2 * FairQueue.BaseSliceNanoseconds, sleeper);
+        queue.Dequeue(sleeper);
+        Assert.InRange(sleeper.VLag, -limit, limit);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(4)]
+    [InlineData(32)]
+    public void AGroupsThreadsTogetherCarryTheGroupsWeight(int threads)
+    {
+        long total = 0;
+        for (var i = 0; i < threads; i++)
+            total += Weights.Effective(1024, 1024, threads * 1024L);
+        Assert.InRange(total, Weights.NiceZeroLoad - threads, Weights.NiceZeroLoad);
+    }
+
+    [Fact]
+    public void ABudgetNeverAllowsMoreThanItsBudgetInAnyPeriodLongWindow()
+    {
+        var budget = new RtBudget();
+        const long period = 10 * Millisecond, allowed = 2 * Millisecond;
+        budget.Configure(allowed, period, 0);
+        var random = new Random(26);
+        var runs = new List<(long Start, long Length)>();
+        long now = 0;
+        for (var step = 0; step < 2000; step++)
+        {
+            var available = budget.Available(now);
+            if (available == 0)
+            {
+                now = Math.Max(now, budget.NextRefill);
+                continue;
+            }
+
+            var length = Math.Min(available, (long)random.Next(1, 3_000_000));
+            runs.Add((now, length));
+            budget.Charge(length, now);
+            Assert.Equal(allowed, budget.Total);
+            now += length + random.Next(0, 4_000_000);
+            if (random.Next(4) == 0)
+                budget.Unblock(now);
+        }
+
+        foreach (var (start, _) in runs)
+        {
+            var used = runs.Where(r => r.Start >= start && r.Start < start + period)
+                .Sum(r => Math.Min(r.Length, start + period - r.Start));
+            Assert.True(used <= allowed, $"{used} ns used in the period from {start}");
+        }
+    }
+
+    [Fact]
+    public void ABudgetEqualToItsPeriodDoesNotLimit()
+    {
+        var budget = new RtBudget();
+        budget.Configure(5 * Millisecond, 5 * Millisecond, 0);
+        budget.Charge(50 * Millisecond, 0);
+        Assert.False(budget.IsLimited);
+        Assert.Equal(5 * Millisecond, budget.Available(1));
+    }
+
+    [Fact]
+    public void PlacementPrefersTheLastCpuWhenIdleThenAnIdleCoreThenAnIdleSibling()
+    {
+        // 4 cores × 2 threads; CPU 0 busy, so core 0's sibling (CPU 1) is idle but not a whole core.
+        var cpus = Cpus(8, threadsPerCore: 2);
+        cpus[0].Idle = false;
+        cpus[0].Count = 1;
+        var entity = new SchedEntity("t", new SchedGroup("g", 1024));
+
+        Assert.Equal(3, Placement.Choose(entity, 3, cpus));
+        Assert.Equal(2, Placement.Choose(entity, 0, cpus));
+        for (var i = 2; i < 8; i++)
+        {
+            cpus[i].Idle = false;
+            cpus[i].Count = 1;
+        }
+
+        Assert.Equal(1, Placement.Choose(entity, 0, cpus));
+    }
+
+    [Fact]
+    public void PlacementHonoursAffinityAndPrefersTheSameNode()
+    {
+        var cpus = Cpus(8, threadsPerCore: 1, cpusPerNode: 4);
+        for (var i = 0; i < 8; i++)
+        {
+            cpus[i].Idle = false;
+            cpus[i].Count = 2;
+            cpus[i].Load = Weights.NiceZeroLoad * 2;
+        }
+
+        cpus[2].Load = Weights.NiceZeroLoad;
+        cpus[6].Load = Weights.NiceZeroLoad / 2;
+        var entity = new SchedEntity("t", new SchedGroup("g", 1024));
+
+        Assert.Equal(2, Placement.Choose(entity, 1, cpus));
+        entity.Affinity = 1UL << 5;
+        Assert.Equal(5, Placement.Choose(entity, 1, cpus));
+    }
+
+    [Fact]
+    public void OnHybridMachinesFairThreadsPreferPerformanceAndIdleClassEfficiencyCores()
+    {
+        var cpus = Cpus(4, threadsPerCore: 1);
+        cpus[0].Class = cpus[1].Class = CoreClass.Efficiency;
+        cpus[2].Class = cpus[3].Class = CoreClass.Performance;
+        var fair = new SchedEntity("f", new SchedGroup("g", 1024));
+        var background = new SchedEntity("b", new SchedGroup("g", 1024)) { Class = SchedClass.Idle };
+
+        Assert.Equal(2, Placement.Choose(fair, -1, cpus));
+        Assert.Equal(0, Placement.Choose(background, -1, cpus));
+    }
+
+    [Fact]
+    public void AnIdleCpuStealsFromTheNearestBusyCpu()
+    {
+        var cpus = Cpus(8, threadsPerCore: 2, cpusPerNode: 4);
+        cpus[1].Count = 3;
+        cpus[1].Load = 3 * Weights.NiceZeroLoad;
+        cpus[6].Count = 5;
+        cpus[6].Load = 5 * Weights.NiceZeroLoad;
+
+        Assert.Equal(1, Placement.FindBusiest(0, cpus));
+        Assert.Equal(6, Placement.FindBusiest(7, cpus));
+    }
+
+    internal static void RunAlone(RunQueue queue, long from, long to)
+    {
+        var now = from;
+        queue.SetCurrent(queue.PickNext(now), now);
+        while (now < to)
+        {
+            var next = queue.NextEvent(now);
+            now = next == 0 || next > to ? to : next;
+            queue.Account(now);
+            queue.RefreshWeights();
+            queue.SetCurrent(queue.PickNext(now), now);
+        }
+    }
+
+    internal static CpuView[] Cpus(int count, int threadsPerCore, int cpusPerNode = 64)
+    {
+        var cpus = new CpuView[count];
+        for (var i = 0; i < count; i++)
+        {
+            cpus[i] = new CpuView
+            {
+                Online = true,
+                Idle = true,
+                Load = 0,
+                Count = 0,
+                Core = i / threadsPerCore,
+                LastLevelCache = i / cpusPerNode,
+                Node = i / cpusPerNode,
+                Class = CoreClass.Unknown,
+            };
+        }
+
+        return cpus;
+    }
+
+    private static SchedEntity Entity(SchedGroup group, long slice = FairQueue.BaseSliceNanoseconds)
+    {
+        var entity = new SchedEntity("e", group) { SliceNanoseconds = slice };
+        entity.EffectiveWeight = Weights.NiceZeroLoad;
+        return entity;
+    }
+}

@@ -6,7 +6,7 @@ using DotKernel.Hal.Contracts;
 namespace DotKernel.Core.Boot
 {
     // M4's exit scenarios. tick: the one-shot timer, re-armed from its own interrupt, gives ten 10 ms
-    // ticks, each logged with the clock's time. serial-receive: the console UART's receive interrupt
+    // ticks, each logged with the clock's time when it arrived. serial-receive: the console UART's receive interrupt
     // arrives through the interrupt controller; the test harness types "dk\n" once it sees the
     // waiting line. The UART handler is temporary, as the plan says, until drivers arrive (M9).
     internal static unsafe class InterruptScenarios
@@ -33,8 +33,9 @@ namespace DotKernel.Core.Boot
                 if (Tick.Count == seen)
                     continue;
 
+                // When the tick arrived, not when this loop noticed it: a busy host can delay the loop.
                 seen = Tick.Count;
-                var now = Clock.Nanoseconds;
+                var now = (ulong)Tick.LastArrival;
                 KernelLog.Write("tick ");
                 KernelLog.WriteDecimal(seen);
                 KernelLog.Write(" at ");

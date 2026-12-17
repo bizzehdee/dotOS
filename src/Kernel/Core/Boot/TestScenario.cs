@@ -183,6 +183,36 @@ namespace DotKernel.Core.Boot
                 Topology.WritePerCpu();
                 KernelStop.Succeed();
             }
+            else if (CommandLine.HasToken("dk.test-scenario=sched-busy"))
+            {
+                KernelLog.WriteLine("test scenario: sched-busy");
+                SchedScenarios.Busy();
+            }
+            else if (CommandLine.HasToken("dk.test-scenario=sched-groups"))
+            {
+                KernelLog.WriteLine("test scenario: sched-groups");
+                SchedScenarios.Groups();
+            }
+            else if (CommandLine.HasToken("dk.test-scenario=sched-latency"))
+            {
+                KernelLog.WriteLine("test scenario: sched-latency");
+                SchedScenarios.Latency();
+            }
+            else if (CommandLine.HasToken("dk.test-scenario=sched-rt"))
+            {
+                KernelLog.WriteLine("test scenario: sched-rt");
+                SchedScenarios.RealTime();
+            }
+            else if (CommandLine.HasToken("dk.test-scenario=sched-affinity"))
+            {
+                KernelLog.WriteLine("test scenario: sched-affinity");
+                SchedScenarios.Affinity();
+            }
+            else if (CommandLine.HasToken("dk.test-scenario=sched-tickless"))
+            {
+                KernelLog.WriteLine("test scenario: sched-tickless");
+                SchedScenarios.Tickless();
+            }
             else if (CommandLine.HasToken("dk.test-scenario=fail-fast"))
             {
                 KernelLog.WriteLine("test scenario: fail-fast");

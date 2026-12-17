@@ -1,0 +1,139 @@
+#nullable disable
+
+using System;
+using DotKernel.Hal.Contracts;
+
+namespace DotKernel.Core.Sched
+{
+    /// <summary>
+    /// Where a starting or waking thread runs, and where an idle CPU steals from (plan §2, "Topology-aware",
+    /// #26). Only CPUs that are online and in the thread's affinity count. A thread goes back to its last CPU
+    /// if that is idle (its cache is warm); otherwise to an idle CPU, preferring on hybrid machines the class
+    /// that suits it (performance for real-time and fair, efficiency for idle class), then a core whose SMT
+    /// siblings are all idle, then the last CPU's last-level cache, then its node; with no idle CPU, to the
+    /// least loaded in the same order.
+    /// </summary>
+    internal static class Placement
+    {
+        public static int Choose(SchedEntity entity, int lastCpu, ReadOnlySpan<CpuView> cpus)
+        {
+            if (lastCpu >= 0 && lastCpu < cpus.Length && Allowed(entity, lastCpu, cpus) && cpus[lastCpu].Idle)
+                return lastCpu;
+
+            var hybrid = IsHybrid(cpus);
+            var wanted = entity.Class == SchedClass.Idle ? CoreClass.Efficiency : CoreClass.Performance;
+            var best = -1;
+            long bestScore = 0;
+            for (var pass = 0; pass < 2 && best < 0; pass++)
+            {
+                var idleOnly = pass == 0;
+                for (var i = 0; i < cpus.Length; i++)
+                {
+                    if (!Allowed(entity, i, cpus) || (idleOnly && !cpus[i].Idle))
+                        continue;
+                    long score = 0;
+                    if (hybrid && cpus[i].Class != wanted)
+                        score += 1L << 60;
+                    if (idleOnly && !CoreIdle(i, cpus))
+                        score += 1L << 58;
+                    score += (long)Distance(lastCpu, i, cpus) << 56;
+                    if (!idleOnly)
+                        score += cpus[i].Load >> 8;
+                    if (best < 0 || score < bestScore)
+                    {
+                        best = i;
+                        bestScore = score;
+                    }
+                }
+            }
+
+            return best >= 0 ? best : lastCpu >= 0 ? lastCpu : 0;
+        }
+
+        /// <summary>
+        /// The CPU an idle <paramref name="self"/> should steal from: one with something queued besides what it
+        /// runs, nearest first (same last-level cache, then node), the most loaded at the same distance; -1 if none.
+        /// </summary>
+        public static int FindBusiest(int self, ReadOnlySpan<CpuView> cpus)
+        {
+            var best = -1;
+            var bestDistance = 0;
+            for (var i = 0; i < cpus.Length; i++)
+            {
+                if (i == self || !cpus[i].Online || cpus[i].Count < 2)
+                    continue;
+                var distance = Distance(self, i, cpus);
+                if (best < 0 || distance < bestDistance || (distance == bestDistance && cpus[i].Load > cpus[best].Load))
+                {
+                    best = i;
+                    bestDistance = distance;
+                }
+            }
+
+            return best;
+        }
+
+        /// <summary>
+        /// Periodic balancing (#26): the CPU whose load is furthest from <paramref name="self"/>'s, above or
+        /// below, among those a thread could move between (the heavier one has a thread to spare); -1 if none.
+        /// Equal loads are what make groups fair: a group's share of the machine is its weight over the load
+        /// each CPU carries, so every CPU must carry about the same.
+        /// </summary>
+        public static int FindImbalance(int self, ReadOnlySpan<CpuView> cpus)
+        {
+            var best = -1;
+            long bestGap = 0;
+            for (var i = 0; i < cpus.Length; i++)
+            {
+                if (i == self || !cpus[i].Online)
+                    continue;
+                var gap = cpus[i].Load - cpus[self].Load;
+                var heavierHasSpare = gap > 0 ? cpus[i].Count >= 2 : cpus[self].Count >= 2;
+                var magnitude = gap < 0 ? -gap : gap;
+                if (heavierHasSpare && magnitude > bestGap)
+                {
+                    best = i;
+                    bestGap = magnitude;
+                }
+            }
+
+            return best;
+        }
+
+        private static bool Allowed(SchedEntity entity, int cpu, ReadOnlySpan<CpuView> cpus) =>
+            cpus[cpu].Online && cpu < 64 && (entity.Affinity & (1UL << cpu)) != 0;
+
+        // Every SMT sibling of `cpu` idle: a whole core to itself.
+        private static bool CoreIdle(int cpu, ReadOnlySpan<CpuView> cpus)
+        {
+            for (var i = 0; i < cpus.Length; i++)
+            {
+                if (i != cpu && cpus[i].Online && cpus[i].Core == cpus[cpu].Core && !cpus[i].Idle)
+                    return false;
+            }
+
+            return true;
+        }
+
+        // 0 the same CPU or last-level cache, 1 the same node, 2 further; 0 with no previous CPU.
+        private static int Distance(int from, int to, ReadOnlySpan<CpuView> cpus)
+        {
+            if (from < 0 || from >= cpus.Length)
+                return 0;
+            if (cpus[from].LastLevelCache == cpus[to].LastLevelCache)
+                return 0;
+            return cpus[from].Node == cpus[to].Node ? 1 : 2;
+        }
+
+        private static bool IsHybrid(ReadOnlySpan<CpuView> cpus)
+        {
+            for (var i = 0; i < cpus.Length; i++)
+            {
+                if (cpus[i].Class != CoreClass.Unknown)
+                    return true;
+            }
+
+            return false;
+        }
+    }
+}

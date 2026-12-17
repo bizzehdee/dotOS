@@ -1,9 +1,12 @@
+using DotKernel.Core.Sched;
+
 namespace DotKernel.Core.Threading
 {
     /// <summary>
-    /// A kernel thread (#23): its own 16 KiB stack (Core/Mm/KernelStacks) and the stack pointer its last
-    /// switch saved. Its FP/SIMD state lives on that stack (plan §21, 2026-12-17). Created, started, joined
-    /// and freed through <see cref="Scheduler"/>, whose lock guards every field but the counters.
+    /// A kernel thread (#23): its own 16 KiB stack (Core/Mm/KernelStacks), the stack pointer its last switch
+    /// saved, and what the scheduler keeps for it (#26, <see cref="Entity"/>). Its FP/SIMD state lives on its
+    /// stack (plan §21, 2026-12-17). Created, started, joined and freed through <see cref="Scheduler"/>; its
+    /// fields change under the lock of the CPU it is on, or the join lock.
     /// </summary>
     internal sealed unsafe class KernelThread
     {
@@ -26,16 +29,26 @@ namespace DotKernel.Core.Threading
 
         public nint Argument { get; internal set; }
 
-        /// <summary>The next thread in the ready queue.</summary>
-        internal KernelThread Next { get; set; }
+        /// <summary>The scheduler's state for it; null for a CPU's idle thread, which runs when nothing else can.</summary>
+        public SchedEntity Entity { get; internal set; }
 
-        /// <summary>How many times the tick switched it out.</summary>
-        public ulong Preemptions { get; internal set; }
+        /// <summary>How many times another thread took its CPU before it gave it up.</summary>
+        public ulong Preemptions => Entity == null ? 0 : (ulong)Entity.Preemptions;
 
         /// <summary>One bit per CPU it has run on (#24).</summary>
         public ulong CpusRunOn { get; internal set; }
 
         /// <summary>A CPU's idle thread: never queued, run when nothing else is ready.</summary>
-        public bool IsIdle { get; internal set; }
+        public bool IsIdle => Entity == null;
+
+        // Sleeping: when it is due, and the next sleeper in its CPU's timer queue (earliest first).
+        internal long WakeAt;
+        internal KernelThread NextSleeper;
+
+        // Join and wake (under the join lock or the thread's CPU lock): who waits for it to end, whether its stack
+        // is freed, and a wake that came before it blocked.
+        internal KernelThread Joiner;
+        internal bool Reaped;
+        internal bool WakePending;
     }
 }

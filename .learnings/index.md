@@ -53,3 +53,5 @@
 - [arm64-esr-is-stale-for-interrupts.md](arm64-esr-is-stale-for-interrupts.md): ESR and FAR describe only synchronous exceptions; an IRQ sees stale values; read before changing `Arm64Trap.Decode`.
 - [limine-mp-parks-cpus-in-reclaimable-memory.md](limine-mp-parks-cpus-in-reclaimable-memory.md): parked CPUs and the MP response live in reclaimable memory, so the reclaim waits for AP start-up; read before reordering `kmain`.
 - [qemu-riscv64-numa-splits-interrupt-controllers.md](qemu-riscv64-numa-splits-interrupt-controllers.md): with `-numa`, each node has its own PLIC/APLIC and the boot hart may not be on node 0's; QEMU ignores `-smp` threads there; read before changing riscv64 controller discovery.
+- [kernel-corlib-wide-constant-spans.md](kernel-corlib-wide-constant-spans.md): `ReadOnlySpan<uint>` constants crash Roslyn without `CreateSpan`, and DK0001 refuses byte ones; use a switch; read before writing a constant table in kernel code.
+- [equal-groups-need-equal-cpu-loads.md](equal-groups-need-equal-cpu-loads.md): group fairness needs equal per-CPU loads, gap-based balancing and fresh weights on tickless CPUs; read before changing balancing or group weights.

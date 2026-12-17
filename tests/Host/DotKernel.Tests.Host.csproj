@@ -21,6 +21,7 @@
     <Compile Include="../../src/Kernel/Core/Boot/SipHash24.cs" Link="Kernel/Core/Boot/%(Filename)%(Extension)" />
     <Compile Include="../../src/Kernel/Core/Sync/*.cs" Link="Kernel/Core/Sync/%(Filename)%(Extension)" />
     <Compile Include="../../src/Kernel/Core/Mm/KernelStackLayout.cs" Link="Kernel/Core/Mm/%(Filename)%(Extension)" />
+    <Compile Include="../../src/Kernel/Core/Sched/*.cs;../../src/Kernel/Core/KernelAllocatesAttribute.cs" Link="Kernel/Core/Sched/%(Filename)%(Extension)" />
     <Compile Include="../../src/Kernel/Hal/Contracts/InterruptState.cs;../../src/Kernel/Hal/Contracts/CpuPlace.cs;../../src/Kernel/Hal/Contracts/CoreClass.cs;../../src/Kernel/Hal/Contracts/PhysAddr.cs;../../src/Kernel/Hal/Contracts/VirtAddr.cs;../../src/Kernel/Hal/Contracts/PageFlags.cs;../../src/Kernel/Hal/Contracts/PageSize.cs;../../src/Kernel/Hal/Contracts/MapResult.cs;../../src/Kernel/Hal/Contracts/UnmapResult.cs;../../src/Kernel/Hal/Contracts/PageTableMemory.cs" Link="Kernel/Hal/Contracts/%(Filename)%(Extension)" />
     <Compile Include="../../src/Kernel/Hal/Common/Paging/*.cs" Link="Kernel/Hal/Common/Paging/%(Filename)%(Extension)" />
     <Compile Include="../../src/Kernel/Hal/X64/X64PageTableFormat.cs;../../src/Kernel/Hal/X64/TimerCalibration.cs;../../src/Kernel/Hal/X64/CpuidResult.cs;../../src/Kernel/Hal/X64/Topology/*.cs" Link="Kernel/Hal/X64/%(Filename)%(Extension)" />
