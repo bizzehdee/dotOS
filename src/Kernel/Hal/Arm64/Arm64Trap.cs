@@ -18,6 +18,8 @@ namespace DotKernel.Hal.Arm64
         private const ulong ClassInstructionAbortSame = 0x21;
         private const ulong ClassDataAbortLower = 0x24;
         private const ulong ClassDataAbortSame = 0x25;
+        private const ulong ClassBrk = 0x3C;
+        private const ulong InstructionBytes = 4;
 
         // DFSC/IFSC with the level bits (1:0) cleared.
         private const ulong StatusTranslationFault = 0b0001_00;
@@ -73,11 +75,15 @@ namespace DotKernel.Hal.Arm64
             }
 
             // Only synchronous exceptions carry a meaningful ESR; IRQ, FIQ and SError keep their name.
-            var kind = exceptionClass == ClassUnknown && IsSynchronous(frame->Vector)
-                ? TrapKind.InvalidInstruction
+            var kind = !IsSynchronous(frame->Vector) ? TrapKind.Other
+                : exceptionClass == ClassUnknown ? TrapKind.InvalidInstruction
+                : exceptionClass == ClassBrk ? TrapKind.Breakpoint
                 : TrapKind.Other;
             return new TrapInfo(kind, name, "ESR", esr, frame->Elr);
         }
+
+        // ELR holds the brk itself.
+        public static void ResumePastBreakpoint(TrapFrame* frame) => ((Arm64TrapFrame*)frame)->Elr += InstructionBytes;
 
         public static int RegisterCount => ReportedRegisterCount;
 

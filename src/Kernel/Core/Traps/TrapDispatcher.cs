@@ -4,10 +4,17 @@ using DotKernel.Hal.Contracts;
 
 namespace DotKernel.Core.Traps
 {
-    // Where every architecture's trap stubs land. In M1 every trap is fatal: it becomes a panic.
+    // Where every architecture's trap stubs land. A trap that returns from here goes back to the code it
+    // interrupted, with every register, FP/SIMD included, as the trap found it; any other trap panics.
     internal static unsafe class TrapDispatcher
     {
         private static bool s_handling;
+
+        /// <summary>
+        /// Set only by the trap test scenario (<c>Core/Boot/TrapScenarios.cs</c>). While it is set, a
+        /// breakpoint calls it and then carries on after the breakpoint instead of panicking.
+        /// </summary>
+        public static delegate*<void> BreakpointHook { get; set; }
 
         [UnmanagedCallersOnly(EntryPoint = "dk_trap_dispatch")]
         private static void Dispatch(TrapFrame* frame)
@@ -22,6 +29,15 @@ namespace DotKernel.Core.Traps
 
             s_handling = true;
             var trap = HalTrap.Decode(frame);
+            var hook = BreakpointHook;
+            if (trap.Kind == TrapKind.Breakpoint && hook != null)
+            {
+                hook();
+                HalTrap.ResumePastBreakpoint(frame);
+                s_handling = false;
+                return;
+            }
+
             Panic.FromTrap(frame, trap);
         }
     }

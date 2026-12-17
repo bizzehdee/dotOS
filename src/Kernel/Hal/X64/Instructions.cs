@@ -18,6 +18,11 @@ namespace DotKernel.Hal.X64
         [RuntimeImport("dk_halt_forever")]
         public static extern void HaltForever();
 
+        // Hal/X64/TrapEntry.S: trap entries save FP/SIMD state with XSAVE in an area of this size.
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        [RuntimeImport("dk_x64_use_xsave")]
+        public static extern void UseXsaveForTraps(ulong areaBytes);
+
         [MethodImpl(MethodImplOptions.InternalCall)]
         [RuntimeImport("dk_cpuid")]
         public static extern void Cpuid(uint leaf, uint subleaf, CpuidResult* result);

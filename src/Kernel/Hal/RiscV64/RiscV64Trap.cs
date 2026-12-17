@@ -79,8 +79,23 @@ namespace DotKernel.Hal.RiscV64
                 return new TrapInfo(ExceptionName(code), "scause", cause, frame->Sepc, access, reason, true, frame->Stval);
             }
 
-            var kind = code == IllegalInstruction ? TrapKind.InvalidInstruction : TrapKind.Other;
+            var kind = code switch
+            {
+                IllegalInstruction => TrapKind.InvalidInstruction,
+                Breakpoint => TrapKind.Breakpoint,
+                _ => TrapKind.Other,
+            };
             return new TrapInfo(kind, ExceptionName(code), "scause", cause, frame->Sepc);
+        }
+
+        // sepc holds the ebreak itself, which is c.ebreak (2 bytes) when the compressed extension made it
+        // so. An instruction is 4 bytes exactly when its two lowest bits are both set (unprivileged spec,
+        // "Base Instruction-Length Encoding").
+        public static void ResumePastBreakpoint(TrapFrame* trapFrame)
+        {
+            var frame = (RiscV64TrapFrame*)trapFrame;
+            var low = *(ushort*)frame->Sepc;
+            frame->Sepc += (low & 0b11) == 0b11 ? 4UL : 2UL;
         }
 
         public static int RegisterCount => ReportedRegisterCount;

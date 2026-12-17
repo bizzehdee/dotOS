@@ -1,8 +1,8 @@
 /*
  * x64 exception entry for vectors 0-31. Each stub makes the stack look the same: a 0 where the CPU
  * pushes no error code, then the vector. The common path saves the general registers and CR2 to
- * complete an X64TrapFrame and calls dk_trap_dispatch(frame). Every M1 trap is fatal, so nothing
- * returns; resumable traps arrive with M4.
+ * complete an X64TrapFrame, saves the FP/SIMD state below it, and calls dk_trap_dispatch(frame). If
+ * that returns, it restores everything and returns to the interrupted code with iretq.
  */
 
     .text
@@ -72,14 +72,74 @@ dk_x64_trap_common:
     push %r15
     mov %cr2, %rax
     push %rax
-    mov %rsp, %rdi                  /* X64TrapFrame* */
+    mov %rsp, %rbx                  /* X64TrapFrame*, kept in rbx (callee-saved) across the call */
     cld                             /* the System V ABI requires DF clear at a call */
+
+    /* C# code uses XMM registers and MXCSR anywhere, so the trap's own C# must not lose them. */
+    mov dk_x64_xsave_bytes(%rip), %rcx
+    test %rcx, %rcx
+    jnz 1f
+    sub $512, %rsp
     and $-16, %rsp
+    fxsave64 (%rsp)
+    jmp 2f
+1:  sub %rcx, %rsp
+    and $-64, %rsp
+    /* XRSTOR faults on a header whose reserved bytes are not zero, and stack memory is not. */
+    xor %eax, %eax
+    .irp offset, 512,520,528,536,544,552,560,568
+    mov %rax, \offset(%rsp)
+    .endr
+    mov $-1, %eax                   /* every component XCR0 enables */
+    mov $-1, %edx
+    xsave64 (%rsp)
+2:  mov %rbx, %rdi
     call dk_trap_dispatch
-1:  cli
-    hlt
-    jmp 1b
+
+    mov dk_x64_xsave_bytes(%rip), %rcx
+    test %rcx, %rcx
+    jnz 3f
+    fxrstor64 (%rsp)
+    jmp 4f
+3:  mov $-1, %eax
+    mov $-1, %edx
+    xrstor64 (%rsp)
+4:  lea 8(%rbx), %rsp               /* past CR2 */
+    pop %r15
+    pop %r14
+    pop %r13
+    pop %r12
+    pop %r11
+    pop %r10
+    pop %r9
+    pop %r8
+    pop %rbp
+    pop %rdi
+    pop %rsi
+    pop %rdx
+    pop %rcx
+    pop %rbx
+    pop %rax
+    add $16, %rsp                   /* the vector and the error code */
+    iretq
     .size dk_x64_trap_common, . - dk_x64_trap_common
+
+/* void dk_x64_use_xsave(ulong areaBytes): from now on, save FP/SIMD state with XSAVE in an area of
+   areaBytes (CPUID leaf 0xD for the current XCR0). Called once, after XCR0 is written. */
+    .global dk_x64_use_xsave
+    .type dk_x64_use_xsave, @function
+dk_x64_use_xsave:
+    .cfi_startproc
+    mov %rdi, dk_x64_xsave_bytes(%rip)
+    ret
+    .cfi_endproc
+    .size dk_x64_use_xsave, . - dk_x64_use_xsave
+
+    .data
+    .balign 8
+    /* 0 until XSAVE is on: FXSAVE needs only CR4.OSFXSR, which the entry stub sets before any trap. */
+dk_x64_xsave_bytes:
+    .quad 0
 
     .section .rodata
     .balign 8

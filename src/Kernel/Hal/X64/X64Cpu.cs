@@ -15,6 +15,7 @@ namespace DotKernel.Hal.X64
         private const ulong Xcr0X87 = 1UL << 0;
         private const ulong Xcr0Sse = 1UL << 1;
         private const ulong Xcr0Avx = 1UL << 2;
+        private const uint CpuidLeafXsave = 0xD;
 
         // The features in the order the boot report lists them.
         private const int ReportedFeatureCount = 16;
@@ -53,6 +54,9 @@ namespace DotKernel.Hal.X64
                 if (Has(X64Feature.Avx))
                     xcr0 |= Xcr0Avx;
                 Instructions.WriteExtendedControlRegister(Xcr0, xcr0);
+                CpuidResult sizes;
+                Instructions.Cpuid(CpuidLeafXsave, 0, &sizes);
+                Instructions.UseXsaveForTraps(sizes.Ebx);   // EBX: the area size for the current XCR0
                 s_enabled |= X64Feature.Xsave;
                 if ((xcr0 & Xcr0Avx) != 0)
                     s_enabled |= X64Feature.Avx;

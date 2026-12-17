@@ -19,6 +19,12 @@ namespace DotKernel.Hal.Contracts
         /// <summary>Decodes the trap that saved <paramref name="frame"/>.</summary>
         static abstract TrapInfo Decode(TrapFrame* frame);
 
+        /// <summary>
+        /// Moves the saved program counter of a <see cref="TrapKind.Breakpoint"/> trap past the breakpoint
+        /// instruction, so that returning from the trap carries on after it.
+        /// </summary>
+        static abstract void ResumePastBreakpoint(TrapFrame* frame);
+
         /// <summary>How many registers <see cref="RegisterName"/> and <see cref="RegisterValue"/> report.</summary>
         static abstract int RegisterCount { get; }
 

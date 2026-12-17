@@ -126,6 +126,11 @@ namespace DotKernel.Core.Boot
                 KernelLog.WriteLine("test scenario: write-cookie");
                 *(ulong*)layout->SecurityCookie = 0;
             }
+            else if (CommandLine.HasToken("dk.test-scenario=fp-trap"))
+            {
+                KernelLog.WriteLine("test scenario: fp-trap");
+                TrapScenarios.FpTrap();
+            }
             else if (CommandLine.HasToken("dk.test-scenario=fail-fast"))
             {
                 KernelLog.WriteLine("test scenario: fail-fast");

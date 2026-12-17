@@ -25,6 +25,7 @@ namespace DotKernel.Hal.X64
         private const byte InterruptGate = 0x8E;
 
         private const int VectorNmi = 2;
+        private const int VectorBreakpoint = 3;
         private const int VectorInvalidOpcode = 6;
         private const int VectorDoubleFault = 8;
         private const int VectorPageFault = 14;
@@ -114,8 +115,18 @@ namespace DotKernel.Hal.X64
                 return new TrapInfo(name, "vector", frame->Vector, frame->Rip, access, reason, true, frame->Cr2);
             }
 
-            var kind = vector == VectorInvalidOpcode ? TrapKind.InvalidInstruction : TrapKind.Other;
+            var kind = vector switch
+            {
+                VectorInvalidOpcode => TrapKind.InvalidInstruction,
+                VectorBreakpoint => TrapKind.Breakpoint,
+                _ => TrapKind.Other,
+            };
             return new TrapInfo(kind, name, "vector", frame->Vector, frame->Rip);
+        }
+
+        // #BP is a trap, not a fault: the saved rip already follows the int3.
+        public static void ResumePastBreakpoint(TrapFrame* frame)
+        {
         }
 
         public static int RegisterCount => ReportedRegisterCount;
