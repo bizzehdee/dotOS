@@ -1191,6 +1191,7 @@ Almost everything the kernel uses is architectural and identical on both vendors
 | Quota model | **Hierarchical: carved from the creator's quotas, returned when the process dies** | The total can never exceed what the kernel gave Init, so no process tree can exhaust the system or starve another (P3). Like seL4's untyped memory and Fuchsia's jobs. |
 | Process and thread creation | **`ProcessCreate`, `ThreadCreate`, `ThreadStart` in M7** | Tests build their own processes and threads from user mode, and the exception-port test needs a second thread in a process. M8's Process subsystem builds on them. |
 | IRQ capabilities | **`IrqHandler` with `IrqBind`/`IrqAck` in M7, tested with the serial port's receive interrupt** | M9's drivers then use exactly this; nothing about it is test-only. |
+| Assembly | **Only where C# cannot do the job, each use justified in its file; no architecture's assembly may grow past its budget** | `AssemblyBudgetTests` counts instruction lines per architecture (855 x64, 999 arm64, 1,046 riscv64 on 2026-12-17) and fails above the budget; a change that removes assembly lowers it. A reduction pass, rewriting the user-mode test programs in C# and macro-generating repetitive wrappers, is #114, after M7. |
 
 **Still open**
 1. **Reference hardware:** which AMD and Intel PCs (their storage controller and PS/2-vs-USB input decide driver priority), which arm64 machine (a UEFI Raspberry Pi, an Ampere/SBSA system, or another board), and which UEFI-capable riscv64 board.

@@ -63,6 +63,8 @@ C# 15's `updated-memory-safety-rules` feature is not set: SDKs 11.0.100 and 11.0
 
 ## Assembly and linking
 
+**Assembly is only for what C# cannot do** (plan §21, decided 2026-12-17): privileged instructions, trap entry and exit, the context switch, entry stubs, and helpers with ILC's own register contracts. Each architecture has a budget of instruction lines (comments, labels and directives not counted) that `AssemblyBudgetTests` enforces; lower it in the change that removes assembly. #114 is the reduction pass.
+
 `build/lib/link.sh` assembles `Hal/Common/*.S` and `Hal/<Arch>/*.S` with `clang --target=x86_64-unknown-elf|aarch64-unknown-elf|riscv64-unknown-elf -c -g -nostdinc -Werror`, then links them with `kernel.o`. riscv64 adds `-march=rv64gc -mabi=lp64d`: the assembly must use the same ISA and the double-float ABI as ILC's objects (`e_flags` 0x5), because lld refuses to link objects with different float ABIs.
 
 ```
@@ -812,3 +814,4 @@ None.
 | 2026-12-17 | User runtime, initrd and Init, Runtime helpers | The first user runtime and Init in C#, the static-PIE link and the initrd, the Limine module, the strict tar and ELF readers, the loader with RELRO and TLS, `KernelRandom`, `Process`, `RuntimeFailure` for the shared runtime helpers, and the Init tests (M6 #30). |
 | 2026-12-17 | User faults, User mode, User runtime, initrd and Init | A fault in user mode kills only its process, with a report, an exit record for its supervisor and reclaim; Init's end is reported and the kernel carries on; x64's #BP gate is DPL 3; the init-crash and user-faults tests (M6 #31). |
 | 2026-12-17 | ASLR, syscall fuzzing and speculation, User runtime, initrd and Init | ASLR for every program the kernel starts, `UserProgram`, the syscall fuzzer program and its fixed-seed and opt-in random scenarios, `dk_syscall6`, the speculation report per architecture, and the hardening tests (M6 #32). |
+| 2026-12-17 | Assembly and linking | Assembly only where C# cannot do the job, with a per-architecture budget held by `AssemblyBudgetTests`. |
