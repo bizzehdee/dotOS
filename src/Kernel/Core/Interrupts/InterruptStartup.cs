@@ -17,7 +17,9 @@ namespace DotKernel.Core.Interrupts
         public static void Initialise()
         {
             var hasAcpi = FirmwareTables.TryOpenAcpi(out var acpi, out _);
-            s_platform = new PlatformAccess(hasAcpi, acpi, PhysicalMemory.DirectMapOffset, &KernelAddressSpace.MapDevice);
+            var hasDeviceTree = FirmwareTables.TryOpenDeviceTree(out var deviceTree);
+            s_platform = new PlatformAccess(
+                hasAcpi, acpi, hasDeviceTree, deviceTree, PhysicalMemory.DirectMapOffset, &KernelAddressSpace.MapDevice);
             fixed (PlatformAccess* platform = &s_platform)
                 Start(platform);
         }

@@ -168,6 +168,136 @@ public sealed unsafe class DeviceTreeTests
         Assert.Equal(found, tree.TryFindCpuNode(0, out _));
     }
 
+    // A cut-down QEMU arm virt tree: root cells 2/2, a GICv3, a PL011, and a bus whose children use 1/1.
+    private static byte[] PlatformTree() => new DeviceTreeBuilder()
+        .BeginNode("")
+        .Cell("#address-cells", 2).Cell("#size-cells", 2)
+        .Strings("compatible", "linux,dummy-virt")
+        .BeginNode("intc@8000000")
+        .Strings("compatible", "arm,gic-v3")
+        .Property("reg", Cells(0, 0x0800_0000, 0, 0x10000, 0, 0x080A_0000, 0, 0xF6_0000))
+        .EndNode()
+        .BeginNode("pl011@9000000")
+        .Strings("compatible", "arm,pl011", "arm,primecell")
+        .Property("reg", Cells(0, 0x0900_0000, 0, 0x1000))
+        .Property("interrupts", Cells(0, 1, 4))
+        .EndNode()
+        .BeginNode("bus")
+        .Cell("#address-cells", 1).Cell("#size-cells", 1)
+        .BeginNode("uart@100")
+        .Strings("compatible", "ns16550a")
+        .Property("reg", Cells(0x100, 0x20))
+        .EndNode()
+        .EndNode()
+        .BeginNode("other")
+        .Cell("#address-cells", 2).Cell("#size-cells", 1)
+        .BeginNode("dev@1")
+        .Strings("compatible", "test,two-one")
+        .Property("reg", Cells(1, 0x2000, 0x30))
+        .EndNode()
+        .EndNode()
+        .EndNode()
+        .Build();
+
+    [Fact]
+    public void ANodeIsFoundByAnyStringInItsCompatibleList()
+    {
+        var blob = PlatformTree();
+        using var buffer = Load(blob);
+        Assert.True(FlattenedDeviceTree.TryOpen(buffer.Pointer, (ulong)blob.Length, out var tree));
+
+        Assert.True(tree.TryFindCompatible("arm,primecell", out var uart, out var addressCells, out var sizeCells));
+        Assert.Equal((2u, 2u), (addressCells, sizeCells));
+        Assert.True(tree.TryReadReg(uart, 0, addressCells, sizeCells, out var address, out var size));
+        Assert.Equal((0x0900_0000UL, 0x1000UL), (address, size));
+        Assert.False(tree.TryFindCompatible("arm,pl0", out _, out _, out _));
+        Assert.False(tree.TryFindCompatible("linux,dummy-virt", out _, out _, out _));    // the root is not a device
+    }
+
+    [Fact]
+    public void RegEntriesAreReadByIndexWithTheParentsCells()
+    {
+        var blob = PlatformTree();
+        using var buffer = Load(blob);
+        Assert.True(FlattenedDeviceTree.TryOpen(buffer.Pointer, (ulong)blob.Length, out var tree));
+
+        Assert.True(tree.TryFindCompatible("arm,gic-v3", out var gic, out var ac, out var sc));
+        Assert.True(tree.TryReadReg(gic, 1, ac, sc, out var redistributors, out var length));
+        Assert.Equal((0x080A_0000UL, 0xF6_0000UL), (redistributors, length));
+        Assert.False(tree.TryReadReg(gic, 2, ac, sc, out _, out _));
+
+        Assert.True(tree.TryFindCompatible("ns16550a", out var uart, out ac, out sc));
+        Assert.Equal((1u, 1u), (ac, sc));
+        Assert.True(tree.TryReadReg(uart, 0, ac, sc, out var address, out var size));
+        Assert.Equal((0x100UL, 0x20UL), (address, size));
+
+        Assert.True(tree.TryFindCompatible("test,two-one", out var device, out ac, out sc));
+        Assert.Equal((2u, 1u), (ac, sc));
+        Assert.True(tree.TryReadReg(device, 0, ac, sc, out address, out size));
+        Assert.Equal((0x1_0000_2000UL, 0x30UL), (address, size));
+    }
+
+    [Fact]
+    public void CellsOfAPropertyAreReadByIndex()
+    {
+        var blob = PlatformTree();
+        using var buffer = Load(blob);
+        Assert.True(FlattenedDeviceTree.TryOpen(buffer.Pointer, (ulong)blob.Length, out var tree));
+        Assert.True(tree.TryFindCompatible("arm,pl011", out var uart, out _, out _));
+
+        Assert.True(tree.TryReadCell(uart, "interrupts", 1, out var number));
+        Assert.Equal(1u, number);
+        Assert.False(tree.TryReadCell(uart, "interrupts", 3, out _));
+        Assert.False(tree.TryReadCell(uart, "missing", 0, out _));
+    }
+
+    [Fact]
+    public void ARegShorterThanItsCellsSayIsNotRead()
+    {
+        var blob = new DeviceTreeBuilder()
+            .BeginNode("")
+            .BeginNode("dev").Strings("compatible", "test,short").Property("reg", Cells(0, 0x1000)).EndNode()
+            .EndNode()
+            .Build();
+        using var buffer = Load(blob);
+        Assert.True(FlattenedDeviceTree.TryOpen(buffer.Pointer, (ulong)blob.Length, out var tree));
+        Assert.True(tree.TryFindCompatible("test,short", out var node, out var ac, out var sc));
+
+        Assert.Equal((2u, 1u), (ac, sc));    // the specification's defaults
+        Assert.False(tree.TryReadReg(node, 0, ac, sc, out _, out _));
+    }
+
+    [Fact]
+    public void TheUsedSizeEndsAtTheLastBlockWhateverTotalSizeClaims()
+    {
+        var builder = DeviceTreeBuilder.WithCpus((0, QemuExtensions));
+        var exact = builder.Build();
+        builder.TotalSizeAdjustment = 4096;
+        var padded = builder.Build();
+        Array.Resize(ref padded, padded.Length + 4096);
+        using var buffer = Load(padded);
+        Assert.True(FlattenedDeviceTree.TryOpen(buffer.Pointer, (ulong)padded.Length, out var tree));
+
+        Assert.Equal((uint)exact.Length, tree.UsedSize);
+        FlattenedDeviceTree.SetTotalSize(buffer.Pointer, tree.UsedSize);
+        Assert.True(FlattenedDeviceTree.TryOpen(buffer.Pointer, tree.UsedSize, out var cut));
+        Assert.True(cut.TryFindCpuNode(0, out _));
+    }
+
+    private static byte[] Cells(params uint[] values)
+    {
+        var bytes = new byte[values.Length * 4];
+        for (var i = 0; i < values.Length; i++)
+        {
+            bytes[4 * i] = (byte)(values[i] >> 24);
+            bytes[4 * i + 1] = (byte)(values[i] >> 16);
+            bytes[4 * i + 2] = (byte)(values[i] >> 8);
+            bytes[4 * i + 3] = (byte)values[i];
+        }
+
+        return bytes;
+    }
+
     private static NativeBuffer Load(byte[] blob)
     {
         var buffer = new NativeBuffer(blob.Length);

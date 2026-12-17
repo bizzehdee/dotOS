@@ -4,8 +4,9 @@ namespace DotKernel.Hal.DeviceTree
     // one the firmware describes the machine with, which Limine reports. The blob comes from outside the
     // kernel, so every offset and length is checked against the blob before it is read, without
     // overflow; every walk is bounded by the structure block's size and by MaxDepth. A malformed blob
-    // yields "not found" instead of a fault. Only what CPU detection needs is here; platform discovery
-    // comes with M9. Pure: compiled into the kernel and into tests/Host.
+    // yields "not found" instead of a fault. What CPU detection and M4's interrupt controllers, timers and
+    // UARTs need is here; full platform discovery comes with M9. Pure: compiled into the kernel and into
+    // tests/Host.
     internal readonly unsafe struct FlattenedDeviceTree
     {
         public const uint Magic = 0xD00DFEED;
@@ -63,6 +64,30 @@ namespace DotKernel.Hal.DeviceTree
 
             tree = new FlattenedDeviceTree(blob, structOffset, structSize, stringsOffset, stringsSize);
             return true;
+        }
+
+        /// <summary>
+        /// The bytes from the start of the blob to the end of its structure or strings block, whichever
+        /// ends later: what a copy needs, without the free space a blob may carry. The memory reservation
+        /// map normally sits before both; the kernel never reads it.
+        /// </summary>
+        public uint UsedSize
+        {
+            get
+            {
+                var structureEnd = _structOffset + _structSize;
+                var stringsEnd = _stringsOffset + _stringsSize;
+                return structureEnd > stringsEnd ? structureEnd : stringsEnd;
+            }
+        }
+
+        /// <summary>Rewrites the totalsize field of a blob (a copy cut to <see cref="UsedSize"/>).</summary>
+        public static void SetTotalSize(byte* blob, uint size)
+        {
+            blob[4] = (byte)(size >> 24);
+            blob[5] = (byte)(size >> 16);
+            blob[6] = (byte)(size >> 8);
+            blob[7] = (byte)size;
         }
 
         // Finds the CPU node for a hart: a child of /cpus named "cpu" or "cpu@…" whose first reg
@@ -143,6 +168,97 @@ namespace DotKernel.Hal.DeviceTree
             }
 
             return false;
+        }
+
+        /// <summary>
+        /// Finds the first node, in tree order, whose <c>compatible</c> list holds <paramref name="compatible"/>,
+        /// with the <c>#address-cells</c> and <c>#size-cells</c> its <c>reg</c> uses: its parent's, or the
+        /// defaults 2 and 1 (Devicetree Specification v0.4, 2.3.5).
+        /// </summary>
+        public bool TryFindCompatible(string compatible, out DeviceTreeNode node, out uint addressCells, out uint sizeCells)
+        {
+            node = default;
+            addressCells = sizeCells = 0;
+            var childAddressCells = stackalloc uint[MaxDepth + 1];
+            var childSizeCells = stackalloc uint[MaxDepth + 1];
+            uint offset = 0;
+            var depth = 0;
+            var nodeOffset = 0u;
+            while (TryReadToken(ref offset, out var token))
+            {
+                switch (token.Kind)
+                {
+                    case TokenBeginNode:
+                        depth++;
+                        if (depth > MaxDepth)
+                            return false;
+                        childAddressCells[depth] = 2;
+                        childSizeCells[depth] = 1;
+                        nodeOffset = offset;
+                        break;
+                    case TokenProperty:
+                        if (depth == 0)
+                            return false;
+                        if (NameEquals(token.Name, token.NameLength, "#address-cells") && token.ValueLength == 4)
+                        {
+                            childAddressCells[depth] = ReadBigEndian32(token.Value);
+                        }
+                        else if (NameEquals(token.Name, token.NameLength, "#size-cells") && token.ValueLength == 4)
+                        {
+                            childSizeCells[depth] = ReadBigEndian32(token.Value);
+                        }
+                        else if (depth > 1 && NameEquals(token.Name, token.NameLength, "compatible")
+                            && ListContains(token.Value, token.ValueLength, compatible))
+                        {
+                            node = new DeviceTreeNode(nodeOffset);
+                            addressCells = childAddressCells[depth - 1];
+                            sizeCells = childSizeCells[depth - 1];
+                            return true;
+                        }
+
+                        break;
+                    case TokenEndNode:
+                        if (depth == 0)
+                            return false;
+                        depth--;
+                        break;
+                    case TokenEnd:
+                        return false;
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        /// Reads entry <paramref name="index"/> of a node's <c>reg</c>, each entry being
+        /// <paramref name="addressCells"/> cells of address then <paramref name="sizeCells"/> of size (at
+        /// most two each). False when the property is missing or too short.
+        /// </summary>
+        public bool TryReadReg(DeviceTreeNode node, int index, uint addressCells, uint sizeCells, out ulong address, out ulong size)
+        {
+            address = size = 0;
+            if (index < 0 || addressCells is 0 or > 2 || sizeCells > 2 || !TryGetProperty(node, "reg", out var reg, out var length))
+                return false;
+
+            var entryBytes = (addressCells + sizeCells) * 4;
+            if (!Fits((ulong)index * entryBytes, entryBytes, length))
+                return false;
+
+            var entry = reg + (uint)index * entryBytes;
+            address = ReadCells(entry, addressCells);
+            size = ReadCells(entry + addressCells * 4, sizeCells);
+            return true;
+        }
+
+        /// <summary>Reads cell <paramref name="index"/> (32 bits) of property <paramref name="name"/>.</summary>
+        public bool TryReadCell(DeviceTreeNode node, string name, int index, out uint value)
+        {
+            value = 0;
+            if (index < 0 || !TryGetProperty(node, name, out var cells, out var length) || !Fits((ulong)index * 4, 4, length))
+                return false;
+            value = ReadBigEndian32(cells + index * 4);
+            return true;
         }
 
         // Reads a property of a node. A node's properties come before its subnodes, so the search
@@ -256,6 +372,30 @@ namespace DotKernel.Hal.DeviceTree
             {
                 address = ((ulong)ReadBigEndian32(reg) << 32) | ReadBigEndian32(reg + 4);
                 return true;
+            }
+
+            return false;
+        }
+
+        private static ulong ReadCells(byte* cells, uint count) => count switch
+        {
+            0 => 0,
+            1 => ReadBigEndian32(cells),
+            _ => ((ulong)ReadBigEndian32(cells) << 32) | ReadBigEndian32(cells + 4),
+        };
+
+        // Whether a string-list property (NUL-terminated strings back to back) holds expected exactly.
+        private static bool ListContains(byte* list, uint length, string expected)
+        {
+            uint start = 0;
+            while (start < length)
+            {
+                var end = start;
+                while (end < length && list[end] != 0)
+                    end++;
+                if (NameEquals(list + start, end - start, expected))
+                    return true;
+                start = end + 1;
             }
 
             return false;
