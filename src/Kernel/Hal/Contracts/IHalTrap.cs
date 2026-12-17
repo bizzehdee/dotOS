@@ -17,6 +17,15 @@ namespace DotKernel.Hal.Contracts
         /// </summary>
         static abstract void Initialise(ImageLayout* layout, Requests* requests, delegate*<ulong, StackRange> stackContaining);
 
+        /// <summary>How many stacks of its own each CPU's trap set-up needs (x64: IST1-3; others none).</summary>
+        static abstract int TrapStacksPerCpu { get; }
+
+        /// <summary>
+        /// Installs the shared trap tables on another CPU as it starts (#24). <paramref name="trapStackTops"/>
+        /// holds <see cref="TrapStacksPerCpu"/> stack tops the kernel allocated for this CPU.
+        /// </summary>
+        static abstract void InitialiseCpu(CpuLocal* local, ulong* trapStackTops);
+
         /// <summary>Decodes the trap that saved <paramref name="frame"/>.</summary>
         static abstract TrapInfo Decode(TrapFrame* frame);
 

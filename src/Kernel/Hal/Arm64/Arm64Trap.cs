@@ -52,6 +52,11 @@ namespace DotKernel.Hal.Arm64
             Instructions.SetVectorBase();
         }
 
+        public static int TrapStacksPerCpu => 0;
+
+        // Another CPU (#24): the vector table every CPU shares.
+        public static void InitialiseCpu(CpuLocal* local, ulong* trapStackTops) => Instructions.SetVectorBase();
+
         public static TrapInfo Decode(TrapFrame* trapFrame)
         {
             var frame = (Arm64TrapFrame*)trapFrame;
@@ -59,8 +64,11 @@ namespace DotKernel.Hal.Arm64
             var exceptionClass = (esr >> ExceptionClassShift) & ExceptionClassMask;
             var name = ClassName(exceptionClass, frame->Vector);
 
-            var isInstructionAbort = exceptionClass is ClassInstructionAbortLower or ClassInstructionAbortSame;
-            var isDataAbort = exceptionClass is ClassDataAbortLower or ClassDataAbortSame;
+            // ESR and FAR are written only by synchronous exceptions: for an IRQ they still describe whatever
+            // exception came before (on a CPU Limine started, one from before the kernel ran).
+            var synchronous = IsSynchronous(frame->Vector);
+            var isInstructionAbort = synchronous && exceptionClass is ClassInstructionAbortLower or ClassInstructionAbortSame;
+            var isDataAbort = synchronous && exceptionClass is ClassDataAbortLower or ClassDataAbortSame;
             if (isInstructionAbort || isDataAbort)
             {
                 var access = isInstructionAbort ? MemoryAccess.Execute
@@ -76,7 +84,7 @@ namespace DotKernel.Hal.Arm64
 
             // Only synchronous exceptions carry a meaningful ESR; IRQ, FIQ and SError keep their name.
             var kind = IsIrq(frame->Vector) ? TrapKind.Interrupt
-                : !IsSynchronous(frame->Vector) ? TrapKind.Other
+                : !synchronous ? TrapKind.Other
                 : exceptionClass == ClassUnknown ? TrapKind.InvalidInstruction
                 : exceptionClass == ClassBrk ? TrapKind.Breakpoint
                 : TrapKind.Other;

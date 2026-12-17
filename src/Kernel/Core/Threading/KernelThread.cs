@@ -10,6 +10,9 @@ namespace DotKernel.Core.Threading
         // Written by HalContext.Switch through a pointer: a field, not a property.
         internal ulong SavedStackPointer;
 
+        // The thread's log text up to its line end; CpuLocal.LogLine points here while it runs (#24).
+        internal Debug.LogLine Line;
+
         public KernelThread(string name) => Name = name;
 
         public string Name { get; }
@@ -28,5 +31,11 @@ namespace DotKernel.Core.Threading
 
         /// <summary>How many times the tick switched it out.</summary>
         public ulong Preemptions { get; internal set; }
+
+        /// <summary>One bit per CPU it has run on (#24).</summary>
+        public ulong CpusRunOn { get; internal set; }
+
+        /// <summary>A CPU's idle thread: never queued, run when nothing else is ready.</summary>
+        public bool IsIdle { get; internal set; }
     }
 }

@@ -1,6 +1,6 @@
 namespace DotKernel.Hal.Arm64
 {
-    // GICv3's per-CPU parts (GIC architecture specification IHI 0069): the boot CPU's redistributor,
+    // GICv3's per-CPU parts (GIC architecture specification IHI 0069): each CPU's redistributor,
     // which holds its SGIs and PPIs, and the CPU interface, reached through ICC_* system registers.
     internal static class GicV3
     {
@@ -21,7 +21,8 @@ namespace DotKernel.Hal.Arm64
         private const uint WakerChildrenAsleep = 1u << 2;
         private const ulong PriorityMaskAll = 0xFF;
 
-        private static ulong s_redistributor;
+        // The SGI every CPU enables and receives as the IPI (#24).
+        public const uint IpiSgi = 1;
 
         /// <summary>
         /// Walks the redistributor frames in [<paramref name="region"/>, + <paramref name="length"/>) for
@@ -44,10 +45,13 @@ namespace DotKernel.Hal.Arm64
             return 0;
         }
 
-        /// <summary>Wakes the redistributor, masks its SGIs and PPIs in Group 1, and turns the CPU interface on.</summary>
-        public static void InitialiseCpu(ulong redistributor)
+        /// <summary>
+        /// Wakes this CPU's redistributor, masks its SGIs and PPIs in Group 1 apart from the IPI SGI, and turns
+        /// the CPU interface on. The frame is kept in the CPU's <c>CpuLocal</c>.
+        /// </summary>
+        public static unsafe void InitialiseCpu(ulong redistributor)
         {
-            s_redistributor = redistributor;
+            Instructions.ReadCpuLocal()->Hal[0] = redistributor;
             Write(RegisterWaker, Read(RegisterWaker) & ~WakerProcessorSleep);
             while ((Read(RegisterWaker) & WakerChildrenAsleep) != 0)
             {
@@ -57,6 +61,8 @@ namespace DotKernel.Hal.Arm64
             Write(RegisterGroup0, 0xFFFF_FFFF);
             for (ulong intid = 0; intid < 32; intid += 4)
                 Write(RegisterPriority0 + intid, 0x0101_0101u * GicDistributor.DefaultPriority);
+
+            Write(RegisterSetEnable0, 1u << (int)IpiSgi);    // SGIs are edge-triggered
 
             Instructions.GicEnableSystemRegisters();
             Instructions.GicWritePriorityMask(PriorityMaskAll);
@@ -76,13 +82,32 @@ namespace DotKernel.Hal.Arm64
 
         public static uint Acknowledge() => (uint)(Instructions.GicReadAcknowledge1() & 0xFF_FFFF);
 
+        /// <summary>
+        /// Sends the IPI SGI to the CPU whose MPIDR affinity is <paramref name="mpidr"/> through ICC_SGI1R_EL1:
+        /// Aff3 (55:48), Aff2 (39:32), INTID (27:24), Aff1 (23:16), RS = Aff0 / 16 (47:44), and the target list
+        /// bit Aff0 % 16. Earlier stores are made visible first (Hal/Arm64/Cpu.S).
+        /// </summary>
+        public static void SendIpi(ulong mpidr)
+        {
+            var aff0 = mpidr & 0xFF;
+            var value = (((mpidr >> 32) & 0xFF) << 48)
+                | (((mpidr >> 16) & 0xFF) << 32)
+                | ((ulong)IpiSgi << 24)
+                | (((mpidr >> 8) & 0xFF) << 16)
+                | ((aff0 / 16) << 44)
+                | (1UL << (int)(aff0 % 16));
+            Instructions.GicSendGroup1Sgi(value);
+        }
+
         public static void EndOfInterrupt(uint intid) => Instructions.GicWriteEndOfInterrupt1(intid);
 
         private static ulong Read64(ulong address) =>
             Instructions.MmioRead32((nuint)address) | ((ulong)Instructions.MmioRead32((nuint)(address + 4)) << 32);
 
-        private static uint Read(ulong register) => Instructions.MmioRead32((nuint)(s_redistributor + register));
+        private static unsafe ulong Redistributor => Instructions.ReadCpuLocal()->Hal[0];
 
-        private static void Write(ulong register, uint value) => Instructions.MmioWrite32((nuint)(s_redistributor + register), value);
+        private static uint Read(ulong register) => Instructions.MmioRead32((nuint)(Redistributor + register));
+
+        private static void Write(ulong register, uint value) => Instructions.MmioWrite32((nuint)(Redistributor + register), value);
     }
 }

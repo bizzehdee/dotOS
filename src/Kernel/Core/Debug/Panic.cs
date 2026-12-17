@@ -1,3 +1,5 @@
+using System.Threading;
+using DotKernel.Core.Smp;
 using DotKernel.Hal.Contracts;
 
 namespace DotKernel.Core.Debug
@@ -9,7 +11,7 @@ namespace DotKernel.Core.Debug
         private const int MaxFrames = 32;
         private const int RegistersPerLine = 3;
 
-        private static bool s_panicking;
+        private static int s_panickingCpu;      // the panicking CPU's index + 1, or 0
         private static FrameAddresses s_frames;
 
         public static void FromTrap(TrapFrame* frame, in TrapInfo trap, string reason = "unhandled trap")
@@ -83,9 +85,14 @@ namespace DotKernel.Core.Debug
         }
 
         // A panic raised while one is being reported (a fault in the unwinder, say) stops at once.
+        // With several CPUs (#24) the first panic wins: the others are stopped with the Stop IPI, and a CPU
+        // that panics after the first halts without printing over its report.
         private static void Begin(string reason)
         {
-            if (s_panicking)
+            HalCpu.DisableInterrupts();
+            var self = Cpus.Ready ? Cpus.CurrentIndex : 0;
+            var first = Interlocked.CompareExchange(ref s_panickingCpu, self + 1, 0);
+            if (first == self + 1)
             {
                 KernelLog.WriteLine();
                 KernelLog.Write("boot stopped: panic while panicking: ");
@@ -93,9 +100,19 @@ namespace DotKernel.Core.Debug
                 KernelStop.Stop(EmulatorExit.Failure);
             }
 
-            s_panicking = true;
+            if (first != 0)
+                HalCpu.Halt();
+
+            KernelLog.StopBuffering();
+            Cpus.StopOthers();
             KernelLog.Write("panic: ");
             KernelLog.WriteLine(reason);
+            if (Cpus.Ready && Cpus.Count > 1)
+            {
+                KernelLog.Write("  on CPU ");
+                KernelLog.WriteDecimal((ulong)self);
+                KernelLog.WriteLine();
+            }
         }
 
         private static void WriteTrap(in TrapInfo trap)

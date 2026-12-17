@@ -17,6 +17,7 @@ namespace DotKernel.Hal.Arm64
         private const ulong RegisterPriority = 0x400;
         private const ulong RegisterTargets = 0x800;
         private const ulong RegisterConfiguration = 0xC00;
+        private const ulong RegisterSoftwareInterrupt = 0xF00;
         private const ulong RegisterRoute = 0x6000;
         private const ulong RegisterPeripheralId2 = 0xFFE8;
         private const uint ControlEnableGroup0 = 1u << 0;
@@ -98,6 +99,16 @@ namespace DotKernel.Hal.Arm64
         {
             Write(RegisterClearEnable + 4 * (intid / 32), 1u << (int)(intid % 32));
             WaitForWrites();
+        }
+
+        /// <summary>
+        /// GICv2: sends SGI <paramref name="intid"/> to the CPU interfaces in <paramref name="targets"/> through
+        /// GICD_SGIR (TargetListFilter 0, CPUTargetList in 23:16). Earlier stores are made visible first.
+        /// </summary>
+        public static void SendSgi(byte targets, uint intid)
+        {
+            Instructions.DataSynchronizationBarrier();
+            Write(RegisterSoftwareInterrupt, ((uint)targets << 16) | intid);
         }
 
         /// <summary>GICv2: this CPU's own bit in ITARGETSR (the read-only bytes for INTIDs 0-31 are banked).</summary>

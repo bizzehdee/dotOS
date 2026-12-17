@@ -1,5 +1,6 @@
 using System.Runtime;
 using System.Runtime.CompilerServices;
+using DotKernel.Hal.Contracts;
 
 namespace DotKernel.Hal.X64
 {
@@ -115,6 +116,18 @@ namespace DotKernel.Hal.X64
         [MethodImpl(MethodImplOptions.InternalCall)]
         [RuntimeImport("dk_interrupts_disable")]
         public static extern void DisableInterrupts();
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        [RuntimeImport("dk_ap_entry_address")]
+        public static extern ulong ApEntryAddress();
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        [RuntimeImport("dk_set_cpu_local")]
+        public static extern void SetCpuLocal(CpuLocal* local);
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        [RuntimeImport("dk_cpu_local")]
+        public static extern CpuLocal* ReadCpuLocal();
 
         [MethodImpl(MethodImplOptions.InternalCall)]
         [RuntimeImport("dk_context_switch")]

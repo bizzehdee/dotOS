@@ -268,3 +268,44 @@ dk_mmio_write8:
     sb a1, 0(a0)
     ret
     .size dk_mmio_write8, . - dk_mmio_write8
+
+/* ulong dk_ap_entry_address(void): where Limine sends the other harts (Entry.S). */
+    .global dk_ap_entry_address
+    .type dk_ap_entry_address, @function
+dk_ap_entry_address:
+    lla a0, dk_ap_entry
+    ret
+    .size dk_ap_entry_address, . - dk_ap_entry_address
+
+/* void dk_set_cpu_local(CpuLocal*), CpuLocal* dk_cpu_local(void): tp, which compiled code never changes
+   (psABI: "unallocatable") and the trap return leaves alone. */
+    .global dk_set_cpu_local
+    .type dk_set_cpu_local, @function
+dk_set_cpu_local:
+    mv tp, a0
+    ret
+    .size dk_set_cpu_local, . - dk_set_cpu_local
+
+    .global dk_cpu_local
+    .type dk_cpu_local, @function
+dk_cpu_local:
+    mv a0, tp
+    ret
+    .size dk_cpu_local, . - dk_cpu_local
+
+/* void dk_sip_clear(ulong bits): clears writable pending bits in sip (SSIP, bit 1). */
+    .global dk_sip_clear
+    .type dk_sip_clear, @function
+dk_sip_clear:
+    csrc sip, a0
+    ret
+    .size dk_sip_clear, . - dk_sip_clear
+
+/* void dk_fence_io(void): orders every earlier memory and I/O access before every later one, so a store
+   another hart will read is visible before the device write (or SBI call) that tells it to look. */
+    .global dk_fence_io
+    .type dk_fence_io, @function
+dk_fence_io:
+    fence iorw, iorw
+    ret
+    .size dk_fence_io, . - dk_fence_io

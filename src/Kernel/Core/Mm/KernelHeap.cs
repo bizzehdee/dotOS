@@ -25,6 +25,7 @@ namespace DotKernel.Core.Mm
         // A large object's first page: magic, page count (guard not included), block size.
         private const ulong LargeMagic = 0x4C41_5247_444B_0001;    // "LARGDK", version 1
         private const ulong LargeHeaderBytes = 16;
+        private const int UnmapBatch = 32;
 
         // Array size classes: powers of two from 16 to LargeThreshold.
         private const ulong SmallestClass = 16;
@@ -98,6 +99,12 @@ namespace DotKernel.Core.Mm
         // Gives back the block that starts at `block` (the object's address minus its header).
         public static void Free(ulong block)
         {
+            if (block >= WindowBase && block < WindowBase + WindowSize)
+            {
+                FreeLarge(block);
+                return;
+            }
+
             var state = SpinLock.Acquire(ref s_lock);
             FreeLocked(block);
             SpinLock.Release(ref s_lock, state);
@@ -105,12 +112,6 @@ namespace DotKernel.Core.Mm
 
         private static void FreeLocked(ulong block)
         {
-            if (block >= WindowBase && block < WindowBase + WindowSize)
-            {
-                FreeLarge(block);
-                return;
-            }
-
             var directMap = PhysicalMemory.DirectMapOffset;
             var page = block & ~(PageBytes - 1);
             // An emptied slab's page goes back to the frame allocator, so an object freed after its slab
@@ -209,23 +210,35 @@ namespace DotKernel.Core.Mm
             return start + LargeHeaderBytes;
         }
 
+        // Claimed under the lock, unmapped with no lock held (the TLB shootdown waits for other CPUs, #24), and
+        // its addresses given back only after that, so nothing maps them again while a CPU still caches them.
         private static void FreeLarge(ulong block)
         {
             var start = block - LargeHeaderBytes;
             var index = (start - WindowBase) / PageBytes;
+            var state = SpinLock.Acquire(ref s_lock);
             if ((start & (PageBytes - 1)) != 0 || s_window.IsFree(index) || *(ulong*)start != LargeMagic)
                 Panic.Now("freed an object the heap did not allocate");
 
             var pages = *(ulong*)(start + 8);
             *(ulong*)start = 0;
-            for (ulong i = 0; i < pages; i++)
+            LargePages -= pages;
+            SpinLock.Release(ref s_lock, state);
+
+            var frames = stackalloc PhysAddr[UnmapBatch];
+            for (ulong done = 0; done < pages;)
             {
-                PhysicalMemory.Free(KernelAddressSpace.Unmap(new VirtAddr(start + i * PageBytes)));
+                var batch = pages - done < UnmapBatch ? pages - done : UnmapBatch;
+                KernelAddressSpace.Unmap(new VirtAddr(start + done * PageBytes), batch, frames);
+                for (ulong i = 0; i < batch; i++)
+                    PhysicalMemory.Free(frames[i]);
+                done += batch;
             }
 
+            state = SpinLock.Acquire(ref s_lock);
             for (ulong i = 0; i <= pages; i++)
                 s_window.Free(index + i);
-            LargePages -= pages;
+            SpinLock.Release(ref s_lock, state);
         }
 
         private static void GrowDirectory()

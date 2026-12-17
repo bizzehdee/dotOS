@@ -4,6 +4,7 @@ using DotKernel.Core.Debug;
 using DotKernel.Core.Interrupts;
 using DotKernel.Core.Mm;
 using DotKernel.Core.Rt;
+using DotKernel.Core.Smp;
 using DotKernel.Core.Threading;
 using DotKernel.Hal;
 using DotKernel.Hal.Contracts;
@@ -18,7 +19,7 @@ namespace DotKernel.Core
         [UnmanagedCallersOnly(EntryPoint = "kmain")]
         private static void Run(Requests* requests, ImageLayout* layout)
         {
-            HalCheck.Verify<HalCpu, HalTrap, HalPlatform, HalMmu, HalIrq, HalTimer, HalContext>();
+            HalCheck.Verify<HalCpu, HalTrap, HalPlatform, HalMmu, HalIrq, HalTimer, HalContext, HalSmp>();
             HalPlatform.ConsoleInitialise();
 
             // Before any code that reads a GC static base or makes an interface call.
@@ -69,18 +70,25 @@ namespace DotKernel.Core
             FirmwareTables.WriteReport();
 
             // Onto the kernel's own page tables. The symbol table is copied out of Limine's memory (the
-            // command line was at the start); then nothing reads that memory any more, and it becomes
-            // free frames.
+            // command line was at the start).
             KernelAddressSpace.SwitchFromBootLoader(requests, layout);
             KernelSymbols.KeepAcrossReclaim();
-            PhysicalMemory.ReclaimBootloaderMemory();
             KernelAddressSpace.WriteReport();
-            PhysicalMemory.WriteReport();
             KernelHeap.Initialise();
             KernelHeap.WriteReport();
             KernelStacks.Initialise();
+            Cpus.Initialise(requests, layout);
             Scheduler.Initialise();
             InterruptStartup.Initialise();
+
+            // The other CPUs are parked in Limine's memory, and its MP response is there too, so it is
+            // reclaimed only once every CPU runs on the kernel's own tables and stack (#24). They need the
+            // interrupt controller and the calibrated timer.
+            Cpus.WriteReport();
+            if (InterruptStartup.Available)
+                Cpus.StartOthers();
+            PhysicalMemory.ReclaimBootloaderMemory();
+            PhysicalMemory.WriteReport();
             TestScenario.RunIfRequested(layout);
             KernelStop.Succeed();
         }

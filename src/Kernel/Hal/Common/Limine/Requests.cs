@@ -16,5 +16,6 @@ namespace DotKernel.Hal.Limine
         public DtbRequest Dtb;
         public RiscVBspHartIdRequest RiscVBspHartId;
         public RsdpRequest Rsdp;
+        public MpRequest Mp;
     }
 }

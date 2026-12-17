@@ -2,7 +2,7 @@ namespace DotKernel.Hal.Contracts
 {
     /// <summary>
     /// The interrupt controller (plan §3.1): finds it from the platform description, routes device
-    /// interrupts to this CPU, and says which interrupt arrived. Only the boot CPU until M5.
+    /// interrupts to the boot CPU, and says which interrupt arrived, on every CPU.
     /// </summary>
     internal unsafe interface IHalIrq
     {
@@ -20,6 +20,12 @@ namespace DotKernel.Hal.Contracts
 
         /// <summary>Anything else the boot report should say ("legacy PIC masked"), or "".</summary>
         static abstract string Notes { get; }
+
+        /// <summary>
+        /// Sets up another CPU's part of the controller as it starts (#24): what it needs to take its timer and
+        /// IPIs. Device interrupts stay routed to the boot CPU.
+        /// </summary>
+        static abstract void InitialiseCpu();
 
         /// <summary>Routes <paramref name="line"/> to this CPU and unmasks it. False if the number is out of range.</summary>
         static abstract bool TryEnable(IrqLine line);

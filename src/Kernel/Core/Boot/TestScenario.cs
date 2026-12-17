@@ -166,6 +166,16 @@ namespace DotKernel.Core.Boot
                 KernelLog.WriteLine("test scenario: stack-overflow");
                 ThreadScenarios.StackOverflow();
             }
+            else if (CommandLine.HasToken("dk.test-scenario=smp-panic"))
+            {
+                KernelLog.WriteLine("test scenario: smp-panic");
+                SmpScenarios.PanicElsewhere();
+            }
+            else if (CommandLine.HasToken("dk.test-scenario=smp"))
+            {
+                KernelLog.WriteLine("test scenario: smp");
+                SmpScenarios.Run();
+            }
             else if (CommandLine.HasToken("dk.test-scenario=fail-fast"))
             {
                 KernelLog.WriteLine("test scenario: fail-fast");

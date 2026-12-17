@@ -104,6 +104,15 @@ namespace DotKernel.Hal.X64
             return true;
         }
 
+        // Another CPU (#24): the same divider, the timer masked until armed. Every LAPIC timer runs at the
+        // bus or crystal clock, so the boot CPU's calibration holds.
+        public static void InitialiseCpu()
+        {
+            LocalApic.Write(LocalApic.RegisterDivideConfiguration, DivideBy16);
+            LocalApic.Write(LocalApic.RegisterInitialCount, 0);
+            LocalApic.Write(LocalApic.RegisterLvtTimer, LocalApic.LvtMasked | X64Vectors.LocalTimer);
+        }
+
         public static void ArmOneShot(ulong nanoseconds)
         {
             var counts = TimeConversion.ToCounts(nanoseconds, s_lapicFrequency);

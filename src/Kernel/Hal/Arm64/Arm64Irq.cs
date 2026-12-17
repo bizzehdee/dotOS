@@ -18,6 +18,11 @@ namespace DotKernel.Hal.Arm64
         private static ulong s_affinity;
         private static byte s_targets;
         private static uint s_timerIntid;
+        private static bool s_timerEdge;
+        private static ulong s_redistributorRegion;
+        private static ulong s_redistributorBytes;
+        private static ulong s_cpuInterface;
+        private static CpuTargets s_cpuTargets;      // GICv2: each CPU's interface bit, by CPU index
 
         private Arm64Irq()
         {
@@ -53,31 +58,78 @@ namespace DotKernel.Hal.Arm64
             {
                 if (redistributorBytes > MaxRedistributorBytes)
                     redistributorBytes = MaxRedistributorBytes;
-                var region = platform->MapDevice(new PhysAddr(redistributors), redistributorBytes).Value;
-                var packed = (uint)((s_affinity >> 8) & 0xFF00_0000) | (uint)(s_affinity & 0xFF_FFFF);
-                var own = GicV3.FindRedistributor(region, redistributorBytes, packed);
-                if (own == 0)
-                    return false;
-
+                s_redistributorRegion = platform->MapDevice(new PhysAddr(redistributors), redistributorBytes).Value;
+                s_redistributorBytes = redistributorBytes;
                 GicDistributor.Initialise(distributorMmio, affinityRouting: true);
-                GicV3.InitialiseCpu(own);
+                if (!TryInitialiseRedistributor(mpidr))
+                    return false;
             }
             else
             {
                 GicDistributor.Initialise(distributorMmio, affinityRouting: false);
-                GicV2.InitialiseCpu(platform->MapDevice(new PhysAddr(cpuInterface), GicV2.MmioBytes).Value);
+                s_cpuInterface = platform->MapDevice(new PhysAddr(cpuInterface), GicV2.MmioBytes).Value;
+                InitialiseGicV2Cpu();
                 s_targets = GicDistributor.OwnTargetMask();
             }
 
             return true;
         }
 
+        public static string IpiName => s_version == 3 ? "GICv3 SGI" : "GICv2 SGI";
+
+        // Another CPU (#24): its own redistributor and CPU interface (GICv3), or its banked CPU interface
+        // and its own target bit (GICv2). Device interrupts stay routed to the boot CPU.
+        public static void InitialiseCpu()
+        {
+            if (s_version == 3)
+            {
+                if (!TryInitialiseRedistributor(Instructions.ReadMpidr()))
+                    Instructions.ReadCpuLocal()->Hal[0] = 0;
+            }
+            else
+            {
+                InitialiseGicV2Cpu();
+            }
+        }
+
+        public static void SendIpi(int index, ulong mpidr)
+        {
+            if (s_version == 3)
+                GicV3.SendIpi(mpidr);
+            else
+                GicDistributor.SendSgi(s_cpuTargets.Mask[index], GicV2.IpiSgi);
+        }
+
+        private static bool TryInitialiseRedistributor(ulong mpidr)
+        {
+            var affinity = mpidr & 0xFF_00FF_FFFF;
+            var packed = (uint)((affinity >> 8) & 0xFF00_0000) | (uint)(affinity & 0xFF_FFFF);
+            var own = GicV3.FindRedistributor(s_redistributorRegion, s_redistributorBytes, packed);
+            if (own == 0)
+                return false;
+            GicV3.InitialiseCpu(own);
+            return true;
+        }
+
+        // The CPU interface is banked, and so is the distributor's view of SGIs and PPIs; the target bit is
+        // this CPU's, which GICD_SGIR names it by.
+        private static void InitialiseGicV2Cpu()
+        {
+            GicV2.InitialiseCpu(s_cpuInterface);
+            GicDistributor.EnablePpiBanked(GicV2.IpiSgi, edge: true);
+            s_cpuTargets.Mask[(int)Instructions.ReadCpuLocal()->Index] = GicDistributor.OwnTargetMask();
+        }
+
         /// <summary>Enables the generic timer's PPI; <see cref="Acknowledge"/> then reports it as the timer.</summary>
         public static void EnableTimer(uint intid, bool edge)
         {
             s_timerIntid = intid;
+            s_timerEdge = edge;
             EnablePpi(intid, edge);
         }
+
+        /// <summary>Enables the timer's PPI on another CPU, where PPIs are its own (#24).</summary>
+        public static void EnableTimerOnThisCpu() => EnablePpi(s_timerIntid, s_timerEdge);
 
         public static bool TryEnable(IrqLine line)
         {
@@ -106,9 +158,14 @@ namespace DotKernel.Hal.Arm64
 
         public static InterruptSource Acknowledge(TrapFrame* frame)
         {
-            var intid = s_version == 3 ? GicV3.Acknowledge() : GicV2.Acknowledge();
+            var acknowledged = s_version == 3 ? GicV3.Acknowledge() : GicV2.Acknowledge();
+            var intid = s_version == 3 ? acknowledged : acknowledged & 0x3FF;
             if (intid >= SpuriousFirst && intid < SpuriousFirst + 4)
                 return new InterruptSource(InterruptKind.Spurious, intid);
+
+            // A GICv2 SGI's end of interrupt echoes the whole IAR, sender included.
+            if (intid == GicV3.IpiSgi)
+                return new InterruptSource(InterruptKind.Ipi, acknowledged);
 
             if (intid == s_timerIntid)
             {
@@ -202,6 +259,12 @@ namespace DotKernel.Hal.Arm64
             }
 
             return false;
+        }
+    
+
+        private struct CpuTargets
+        {
+            public fixed byte Mask[IHalSmp.MaxCpus];
         }
     }
 }

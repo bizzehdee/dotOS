@@ -49,14 +49,17 @@ dk_arm64_vectors:
     .size dk_arm64_vectors, . - dk_arm64_vectors
 
 /* The frame would have landed in a guard: x0 holds its address, sp that plus the interrupted x0. Nothing
-   was saved, so the report runs on the emergency stack (one for now; per CPU with SMP, #24) and never
-   returns. TPIDR_EL0, the user thread pointer, is unused until M6 and holds the address meanwhile. */
+   was saved, so the report runs on this CPU's emergency stack and never returns. TPIDR_EL0, the user thread pointer, is unused until M6 and holds the address meanwhile. */
     .type dk_arm64_stack_overflow, @function
 dk_arm64_stack_overflow:
     msr tpidr_el0, x0
-    adrp x0, dk_emergency_stack_top
+    mrs x0, tpidr_el1               /* this CPU's CpuLocal: its emergency stack is at offset 16 */
+    cbz x0, 1f
+    ldr x0, [x0, #16]
+    cbnz x0, 2f
+1:  adrp x0, dk_emergency_stack_top /* before per-CPU data exists: the boot CPU's, in .bss */
     add x0, x0, :lo12:dk_emergency_stack_top
-    mov sp, x0
+2:  mov sp, x0
     mrs x0, tpidr_el0
     mrs x1, elr_el1
     mrs x2, far_el1

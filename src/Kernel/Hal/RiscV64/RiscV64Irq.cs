@@ -11,13 +11,26 @@ namespace DotKernel.Hal.RiscV64
     internal sealed unsafe class RiscV64Irq : IHalIrq
     {
         private const ulong CauseInterrupt = 1UL << 63;
+        private const ulong CauseSupervisorSoftware = 1;
         private const ulong CauseSupervisorTimer = 5;
         private const ulong CauseSupervisorExternal = 9;
         private const uint SupervisorExternal = 9;
+        private const ulong SieSoftware = 1UL << 1;
         private const ulong SieExternal = 1UL << 9;
+        private const ulong ImsicPageBytes = 4096;
         private const int MaxContexts = 4096;
 
         private static Controller s_controller;
+        private static PlatformAccess* s_platform;
+
+        // IPIs (#24): an IMSIC identity written into the target hart's S-level file under AIA-MSI, otherwise
+        // the SBI IPI extension, which arrives as a supervisor software interrupt.
+        private static uint s_ipiIdentity;
+        private static uint s_imsicPhandle;
+        private static ulong s_imsicFiles;           // the S-level files' region, mapped
+        private static ulong s_imsicFileStride;
+        private static ulong s_imsicFileCount;
+        private static IpiFiles s_ipiFiles;
 
         /// <summary>The chosen controller's phandle: devices it serves name it as their interrupt-parent.</summary>
         public static uint ControllerPhandle { get; private set; }
@@ -57,6 +70,7 @@ namespace DotKernel.Hal.RiscV64
             if (!platform->HasDeviceTree)
                 return false;
 
+            s_platform = platform;
             var tree = platform->DeviceTree;
             if (!tree.TryFindCpuNode(RiscV64Cpu.BootHartId, out var cpu)
                 || !tree.TryFindChild(cpu, "interrupt-controller", out var intc)
@@ -84,6 +98,7 @@ namespace DotKernel.Hal.RiscV64
                     Imsic.Initialise();
                     Aplic.Initialise(platform->MapDevice(new PhysAddr(address), size).Value, sources, msiDelivery: true, file);
                     s_controller = Controller.AplicMsi;
+                    PrepareImsicIpis(platform, tree, imsic, imsicPhandle, sources, ac, sc);
                     break;
                 }
 
@@ -95,6 +110,84 @@ namespace DotKernel.Hal.RiscV64
                 return false;
 
             Instructions.SetInterruptEnable(SieExternal);
+            InitialiseIpis(RiscV64Cpu.BootHartId);
+            return true;
+        }
+
+        public static string IpiName => s_ipiIdentity != 0 ? "IMSIC" : "SBI IPI";
+
+        // Another hart (#24): device interrupts stay with the boot hart, so only its IPIs are set up here;
+        // under AIA-MSI that means its own S-level IMSIC file.
+        public static void InitialiseCpu()
+        {
+            if (s_ipiIdentity != 0)
+            {
+                Imsic.Initialise();
+                Instructions.SetInterruptEnable(SieExternal);
+            }
+
+            InitialiseIpis(Instructions.ReadCpuLocal()->HardwareId);
+        }
+
+        // The IMSIC is a device: the fence orders the sender's stores (the IPI's reason) before the write that
+        // signals it, as the AIA's IPI chapter advises; SBI's ecall is no fence either.
+        public static void SendIpi(int index, ulong hartId)
+        {
+            Instructions.FenceIo();
+            if (s_ipiIdentity != 0 && s_ipiFiles.Address[index] != 0)
+                Instructions.MmioWrite32((nuint)s_ipiFiles.Address[index], s_ipiIdentity);
+            else
+                Sbi.SendIpi(hartId);
+        }
+
+        private static void InitialiseIpis(ulong hartId)
+        {
+            if (s_ipiIdentity != 0)
+            {
+                Imsic.Enable(s_ipiIdentity);
+                var index = (int)Instructions.ReadCpuLocal()->Index;
+                if (TryFindHartFile(hartId, out var file))
+                    s_ipiFiles.Address[index] = s_imsicFiles + file * s_imsicFileStride;
+            }
+
+            Instructions.SetInterruptEnable(SieSoftware);
+        }
+
+        // Under AIA-MSI the IPI is identity sources + 1, above every device's (which is its source number),
+        // within riscv,num-ids. Each hart's S-level file is at the IMSIC's base plus its position in
+        // interrupts-extended times 2^(12 + riscv,guest-index-bits); with several groups or regions the SBI
+        // IPI is used instead.
+        // The IMSIC is the APLIC's sibling under the same bus, so the APLIC's address and size cells apply.
+        private static void PrepareImsicIpis(
+            PlatformAccess* platform, FlattenedDeviceTree tree, DeviceTreeNode imsic, uint phandle, uint sources, uint addressCells, uint sizeCells)
+        {
+            if (!tree.TryReadCell(imsic, "riscv,num-ids", 0, out var identities) || sources + 1 > identities
+                || tree.TryReadCell(imsic, "riscv,group-index-bits", 0, out var groupBits) && groupBits != 0
+                || !tree.TryReadReg(imsic, 0, addressCells, sizeCells, out var address, out var size)
+                || tree.TryReadReg(imsic, 1, addressCells, sizeCells, out _, out _))
+                return;
+
+            var guestBits = tree.TryReadCell(imsic, "riscv,guest-index-bits", 0, out var bits) ? bits : 0;
+            s_imsicFileStride = ImsicPageBytes << (int)guestBits;
+            s_imsicFileCount = size / s_imsicFileStride;
+            s_imsicFiles = platform->MapDevice(new PhysAddr(address), size).Value;
+            s_imsicPhandle = phandle;
+            s_ipiIdentity = sources + 1;
+        }
+
+        private static bool TryFindHartFile(ulong hartId, out ulong file)
+        {
+            file = 0;
+            var tree = s_platform->DeviceTree;
+            if (!tree.TryFindCpuNode(hartId, out var cpu)
+                || !tree.TryFindChild(cpu, "interrupt-controller", out var intc)
+                || !tree.TryReadCell(intc, "phandle", 0, out var hartController)
+                || !tree.TryFindByPhandle(s_imsicPhandle, out var imsic)
+                || !TryFindSupervisorEntry(tree, imsic, hartController, out var entry)
+                || entry >= s_imsicFileCount)
+                return false;
+
+            file = entry;
             return true;
         }
 
@@ -144,6 +237,13 @@ namespace DotKernel.Hal.RiscV64
                 return new InterruptSource(InterruptKind.Timer, 0);
             }
 
+            if (cause == (CauseInterrupt | CauseSupervisorSoftware))
+            {
+                // SSIP is writable: the receiver clears it before reading the IPI's reason.
+                Instructions.ClearInterruptPending(SieSoftware);
+                return new InterruptSource(InterruptKind.Ipi, 0);
+            }
+
             if (cause != (CauseInterrupt | CauseSupervisorExternal))
                 return new InterruptSource(InterruptKind.Spurious, (uint)cause);
 
@@ -153,6 +253,8 @@ namespace DotKernel.Hal.RiscV64
                 Controller.AplicDirect => Aplic.ClaimDirect(),
                 _ => Imsic.Claim(),                     // the identity is the source number
             };
+            if (s_ipiIdentity != 0 && source == s_ipiIdentity && s_controller == Controller.AplicMsi)
+                return new InterruptSource(InterruptKind.Ipi, source);
             return source == 0
                 ? new InterruptSource(InterruptKind.Spurious, 0)
                 : new InterruptSource(InterruptKind.Device, source);
@@ -203,6 +305,12 @@ namespace DotKernel.Hal.RiscV64
             }
 
             return false;
+        }
+    
+
+        private struct IpiFiles
+        {
+            public fixed ulong Address[IHalSmp.MaxCpus];
         }
     }
 }

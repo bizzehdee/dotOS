@@ -1,4 +1,6 @@
 using DotKernel.Core.Debug;
+using DotKernel.Core.Smp;
+using DotKernel.Core.Sync;
 using DotKernel.Core.Threading;
 using DotKernel.Core.Time;
 using DotKernel.Hal.Contracts;
@@ -14,6 +16,7 @@ namespace DotKernel.Core.Interrupts
 
         private static HandlerTable s_table;
         private static int s_count;
+        private static SpinLock s_lock;     // registration; the handlers themselves run on the boot CPU
 
         public static ulong SpuriousCount { get; private set; }
 
@@ -23,38 +26,53 @@ namespace DotKernel.Core.Interrupts
         /// </summary>
         public static bool TryRegister(IrqLine line, delegate*<uint, void> handler)
         {
-            if (s_count == MaxHandlers || IndexOf(line.Number) >= 0)
-                return false;
+            var state = SpinLock.Acquire(ref s_lock);
+            var registered = false;
+            if (s_count < MaxHandlers && IndexOf(line.Number) < 0)
+            {
+                s_table.Numbers[s_count] = line.Number;
+                s_table.Handlers[s_count] = (nint)handler;
+                s_count++;
+                registered = HalIrq.TryEnable(line);
+                if (!registered)
+                    s_count--;
+            }
 
-            s_table.Numbers[s_count] = line.Number;
-            s_table.Handlers[s_count] = (nint)handler;
-            s_count++;
-            if (HalIrq.TryEnable(line))
-                return true;
-
-            s_count--;
-            return false;
+            SpinLock.Release(ref s_lock, state);
+            return registered;
         }
 
         public static void Unregister(uint number)
         {
+            var state = SpinLock.Acquire(ref s_lock);
             var index = IndexOf(number);
-            if (index < 0)
-                return;
+            if (index >= 0)
+            {
+                HalIrq.Disable(number);
+                s_count--;
+                s_table.Numbers[index] = s_table.Numbers[s_count];
+                s_table.Handlers[index] = s_table.Handlers[s_count];
+            }
 
-            HalIrq.Disable(number);
-            s_count--;
-            s_table.Numbers[index] = s_table.Numbers[s_count];
-            s_table.Handlers[index] = s_table.Handlers[s_count];
+            SpinLock.Release(ref s_lock, state);
         }
 
         public static void Handle(TrapFrame* frame)
         {
+            var local = Cpus.Ready ? HalCpu.CpuLocal : null;
+            if (local != null)
+                local->InterruptDepth++;
+
             var source = HalIrq.Acknowledge(frame);
             switch (source.Kind)
             {
                 case InterruptKind.Timer:
                     Tick.OnTimer();
+                    HalIrq.Complete(source);
+                    break;
+
+                case InterruptKind.Ipi:
+                    Ipi.Handle();
                     HalIrq.Complete(source);
                     break;
 
@@ -81,7 +99,10 @@ namespace DotKernel.Core.Interrupts
                     break;
             }
 
-            // After the end-of-interrupt, so the controller can deliver the next one to whichever thread runs.
+            // After the end-of-interrupt, so the controller can deliver the next one to whichever thread runs;
+            // and out of interrupt context first, since the thread that resumes may not be in one.
+            if (local != null)
+                local->InterruptDepth--;
             Scheduler.PreemptIfRequested();
         }
 

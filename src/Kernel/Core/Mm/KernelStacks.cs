@@ -71,14 +71,19 @@ namespace DotKernel.Core.Mm
             return stackBase;
         }
 
-        /// <summary>Unmaps and frees a stack from <see cref="Allocate"/>. Never the stack the caller runs on.</summary>
+        /// <summary>
+        /// Unmaps and frees a stack from <see cref="Allocate"/>, once no CPU's TLB holds it. Never the stack the
+        /// caller runs on, and with no lock held (the shootdown waits for other CPUs).
+        /// </summary>
         public static void Free(ulong stackBase)
         {
             if (!KernelStackLayout.TrySlotOf(stackBase, out var slot) || s_slots.IsFree(slot))
                 Panic.Now("freed a kernel stack that was not allocated");
 
+            var frames = stackalloc PhysAddr[(int)PagesPerStack];
+            KernelAddressSpace.Unmap(new VirtAddr(stackBase), PagesPerStack, frames);
             for (ulong i = 0; i < PagesPerStack; i++)
-                PhysicalMemory.Free(KernelAddressSpace.Unmap(new VirtAddr(stackBase + i * PageBytes)));
+                PhysicalMemory.Free(frames[i]);
 
             var state = SpinLock.Acquire(ref s_lock);
             s_slots.Free(slot);

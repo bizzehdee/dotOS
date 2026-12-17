@@ -31,10 +31,11 @@
     .global _start
     .type _start, @function
 _start:
-    /* 1. FP/SIMD on for EL1 and EL0. */
+    /* 1. FP/SIMD on for EL1 and EL0; TPIDR_EL1, the per-CPU pointer (#24), 0 until the kernel sets it. */
     mrs x9, cpacr_el1
     orr x9, x9, #CPACR_FPEN_ALL
     msr cpacr_el1, x9
+    msr tpidr_el1, xzr
     isb
 
     /* Only the 4-level layout is handled; any other means Limine changed its default. */
@@ -141,3 +142,29 @@ dk_pl011_l0: .skip 4096
 dk_pl011_l1: .skip 4096
 dk_pl011_l2: .skip 4096
 dk_pl011_l3: .skip 4096
+
+/*
+ * Where Limine sends each other CPU once the kernel writes its goto_address (#24): x0 = its
+ * limine_mp_info, on a Limine stack in SP_EL0, with Limine's tables and FP/SIMD off, as _start began.
+ * FP/SIMD goes on, SP_ELx is selected keeping the same stack, then dk_ap_main(CpuLocal*) runs, which
+ * moves onto the kernel's tables and a stack of its own and never returns. extra_argument is at offset 32.
+ */
+    .text
+    .global dk_ap_entry
+    .type dk_ap_entry, @function
+dk_ap_entry:
+    mrs x9, cpacr_el1
+    orr x9, x9, #CPACR_FPEN_ALL
+    msr cpacr_el1, x9
+    msr tpidr_el1, xzr
+    isb
+    mov x9, sp
+    msr spsel, #1
+    mov sp, x9
+    ldr x0, [x0, #32]
+    mov x29, xzr
+    mov x30, xzr
+    bl dk_ap_main
+1:  wfi
+    b 1b
+    .size dk_ap_entry, . - dk_ap_entry

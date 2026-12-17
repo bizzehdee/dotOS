@@ -9,6 +9,7 @@ namespace DotKernel.Hal.RiscV64
         public const ulong ExtensionDebugConsole = 0x4442434E;     // "DBCN"
         public const ulong ExtensionLegacyConsolePutchar = 0x01;
         public const ulong ExtensionTimer = 0x54494D45;            // "TIME"
+        public const ulong ExtensionIpi = 0x735049;                // "sPI"
 
         private const ulong BaseProbeExtension = 3;
         private const ulong BaseMachineVendorId = 4;
@@ -31,6 +32,13 @@ namespace DotKernel.Hal.RiscV64
         // Arms the supervisor timer for an absolute time value; a time in the future also clears a
         // pending timer interrupt, and the maximum value stops it.
         public static void SetTimer(ulong time) => Call(ExtensionTimer, TimerSetTimer, time, out _);
+
+        /// <summary>sbi_send_ipi(hart_mask = 1, hart_mask_base = hart): a supervisor software interrupt on that hart.</summary>
+        public static void SendIpi(ulong hartId)
+        {
+            ulong result = 0;
+            Instructions.SbiCall(ExtensionIpi, 0, 1, hartId, &result);
+        }
 
         // The legacy extensions return a plain value in a0, not sbiret, so the result is ignored.
         public static void LegacyConsolePutchar(byte value) => Call(ExtensionLegacyConsolePutchar, 0, value, out _);

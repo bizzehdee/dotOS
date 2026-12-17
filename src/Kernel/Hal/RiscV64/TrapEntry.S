@@ -156,7 +156,8 @@ dk_riscv64_trap_entry:
     csrw sstatus, t0
     ld x1, 8(sp)
     ld x3, 24(sp)
-    ld x4, 32(sp)
+    /* x4 (tp) is not restored: it is the per-CPU pointer, and a thread preempted on one hart may resume
+       on another (#24). Kernel code never changes it. */
     ld x5, 40(sp)
     ld x6, 48(sp)
     ld x7, 56(sp)
@@ -188,12 +189,16 @@ dk_riscv64_trap_entry:
     sret
     .size dk_riscv64_trap_entry, . - dk_riscv64_trap_entry
 
-/* The frame would have landed in a guard. Nothing was saved, so the report runs on the emergency stack
-   (one for now; per CPU with SMP, #24) and never returns. */
+/* The frame would have landed in a guard. Nothing was saved, so the report runs on this hart's emergency
+   stack and never returns. */
     .type dk_riscv64_stack_overflow, @function
 dk_riscv64_stack_overflow:
     addi t0, sp, -FRAME_SIZE
-    lla sp, dk_emergency_stack_top
+    beqz tp, 1f                     /* tp: this hart's CpuLocal, its emergency stack at offset 16 */
+    ld t1, 16(tp)
+    bnez t1, 2f
+1:  lla t1, dk_emergency_stack_top  /* before per-CPU data exists: the boot hart's, in .bss */
+2:  mv sp, t1
     mv a0, t0
     csrr a1, sepc
     csrr a2, stval

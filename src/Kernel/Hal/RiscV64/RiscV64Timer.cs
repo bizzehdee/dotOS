@@ -61,6 +61,13 @@ namespace DotKernel.Hal.RiscV64
         // Pushes the compare out of reach, so a pending timer interrupt stops.
         public static void Silence() => SetCompare(Never);
 
+        // Another hart (#24): its own compare, out of reach, and its timer interrupt enabled.
+        public static void InitialiseCpu()
+        {
+            Silence();
+            Instructions.SetInterruptEnable(SieTimer);
+        }
+
         private static void SetCompare(ulong time)
         {
             if (s_sstc)

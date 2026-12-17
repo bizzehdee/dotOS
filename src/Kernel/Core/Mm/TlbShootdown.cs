@@ -1,0 +1,92 @@
+using System.Threading;
+using DotKernel.Core.Smp;
+using DotKernel.Core.Sync;
+using DotKernel.Hal.Contracts;
+
+namespace DotKernel.Core.Mm
+{
+    /// <summary>
+    /// Drops stale kernel TLB entries on every CPU after an unmap (#24). arm64 broadcasts in hardware. On x64
+    /// and riscv64 the requester sends each other CPU that uses the kernel's tables the shootdown IPI and waits
+    /// until each has invalidated. Nobody waits here while holding another lock (a CPU spinning on that lock
+    /// with interrupts masked could never answer), and a waiting CPU serves shootdowns sent to it, so two at
+    /// once cannot deadlock. One request is in flight at a time.
+    /// </summary>
+    internal static unsafe class TlbShootdown
+    {
+        private const ulong PageBytes = 4096;
+
+        private static SpinLock s_lock;
+        private static ulong s_start;
+        private static ulong s_pages;
+        private static int s_remaining;
+
+        public static ulong Requests { get; private set; }
+
+        /// <summary>
+        /// Invalidates <paramref name="pages"/> pages from <paramref name="start"/> on every CPU, this one
+        /// included, and returns once all have. Called with no lock held.
+        /// </summary>
+        public static void Invalidate(ulong start, ulong pages)
+        {
+            if (HalMmu.InvalidatesEverywhere)
+            {
+                for (ulong i = 0; i < pages; i++)
+                    HalMmu.InvalidateEverywhere(new VirtAddr(start + i * PageBytes));
+                return;
+            }
+
+            for (ulong i = 0; i < pages; i++)
+                HalMmu.InvalidateLocal(new VirtAddr(start + i * PageBytes));
+            if (!Cpus.Ready || Cpus.Count == 1)
+                return;
+
+            InterruptState state;
+            while (!SpinLock.TryAcquire(ref s_lock, out state))
+                ServeIfAsked();
+
+            var self = Cpus.CurrentIndex;
+            var targets = 0;
+            for (var i = 0; i < Cpus.Count; i++)
+            {
+                if (i != self && HalCpu.LoadAcquire(ref Cpus.Local(i)->TablesActive) != 0)
+                    targets++;
+            }
+
+            s_start = start;
+            s_pages = pages;
+            Volatile.Write(ref s_remaining, targets);
+            Requests++;
+            for (var i = 0; i < Cpus.Count; i++)
+            {
+                if (i != self && HalCpu.LoadAcquire(ref Cpus.Local(i)->TablesActive) != 0)
+                    Ipi.Send(i, IpiReason.TlbShootdown);
+            }
+
+            while (HalCpu.LoadAcquire(ref s_remaining) != 0)
+            {
+                ServeIfAsked();
+                HalCpu.SpinWaitHint();
+            }
+
+            SpinLock.Release(ref s_lock, state);
+        }
+
+        /// <summary>On a target, from the IPI or while it waits itself: invalidates the request's pages and says so.</summary>
+        public static void Serve()
+        {
+            var start = s_start;
+            var pages = s_pages;
+            for (ulong i = 0; i < pages; i++)
+                HalMmu.InvalidateLocal(new VirtAddr(start + i * PageBytes));
+            Interlocked.Add(ref s_remaining, -1);
+        }
+
+        // Interrupts are masked while waiting, so a shootdown sent to this CPU is taken here instead.
+        private static void ServeIfAsked()
+        {
+            if (Ipi.TakeOne(IpiReason.TlbShootdown))
+                Serve();
+        }
+    }
+}

@@ -21,8 +21,8 @@
     .text
 
 /*
- * void dk_test_trap_roundtrip(TrapTestState* state): loads GprIn into ra, gp, tp, t0-t2, s0, s1, a1-a7,
- * s2-s11 and t3-t6, in register-number order (a0 keeps state), FpIn into f0-f31 and TEST_FCSR into
+ * void dk_test_trap_roundtrip(TrapTestState* state): loads GprIn into ra, gp, t0-t2, s0, s1, a1-a7,
+ * s2-s11 and t3-t6, in register-number order (a0 keeps state), and records tp's own value as its GprIn, FpIn into f0-f31 and TEST_FCSR into
  * fcsr, executes ebreak, then stores the same registers into GprOut, FpOut and ControlOut. Callee-saved
  * registers, gp, tp and fcsr are restored.
  */
@@ -97,7 +97,9 @@ dk_test_trap_roundtrip:
     fld f31, STATE_FP_IN + 248(a0)
     ld x1, STATE_GPR_IN + 0(a0)
     ld x3, STATE_GPR_IN + 8(a0)
-    ld x4, STATE_GPR_IN + 16(a0)
+    /* tp is the per-CPU pointer (#24), which the trap path reads and leaves alone: its expected value is
+       what it holds now. */
+    sd x4, STATE_GPR_IN + 16(a0)
     ld x5, STATE_GPR_IN + 24(a0)
     ld x6, STATE_GPR_IN + 32(a0)
     ld x7, STATE_GPR_IN + 40(a0)

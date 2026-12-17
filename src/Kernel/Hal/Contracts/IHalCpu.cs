@@ -23,8 +23,9 @@ namespace DotKernel.Hal.Contracts
         static abstract bool MeetsBaseline { get; }
 
         /// <summary>
-        /// Turns on the FP/SIMD state and the protections this CPU supports (plan P1). Called once, after
-        /// the baseline check has passed.
+        /// Turns on the FP/SIMD state and the protections this CPU supports (plan P1). Called on the boot CPU
+        /// after the baseline check has passed, and on every other CPU as it starts (#24), before it switches
+        /// to the kernel's page tables (x64 needs EFER.NXE for them).
         /// </summary>
         static abstract void EnableFeatures();
 
@@ -88,6 +89,15 @@ namespace DotKernel.Hal.Contracts
         /// and the sleep is not lost: it ends the sleep.
         /// </summary>
         static abstract void WaitForInterrupt();
+
+        /// <summary>
+        /// Points this CPU's per-CPU register at <paramref name="local"/> (x64 GS base, arm64 <c>TPIDR_EL1</c>,
+        /// riscv64 <c>tp</c>). Once per CPU, before anything reads <see cref="CpuLocal"/>.
+        /// </summary>
+        static abstract void SetCpuLocal(CpuLocal* local);
+
+        /// <summary>This CPU's block. Stable only while the caller cannot move to another CPU (interrupts masked).</summary>
+        static abstract CpuLocal* CpuLocal { get; }
 
         /// <summary>Stops this CPU for good, with interrupts masked. Never returns.</summary>
         static abstract void Halt();

@@ -165,6 +165,10 @@ namespace DotKernel.Hal.X64
 
         public static void SpinWaitHint() => Instructions.SpinWaitHint();
 
+        public static void SetCpuLocal(CpuLocal* local) => Instructions.SetCpuLocal(local);
+
+        public static CpuLocal* CpuLocal => Instructions.ReadCpuLocal();
+
         public static void WaitForInterrupt() => Instructions.WaitForInterrupt();
 
         public static void Halt() => Instructions.HaltForever();

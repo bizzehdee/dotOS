@@ -359,3 +359,83 @@ dk_write_cntv_cval:
     msr cntv_cval_el0, x0
     ret
     .size dk_write_cntv_cval, . - dk_write_cntv_cval
+
+/* ulong dk_ap_entry_address(void): where Limine sends the other CPUs (Entry.S). */
+    .global dk_ap_entry_address
+    .type dk_ap_entry_address, @function
+dk_ap_entry_address:
+    adr x0, dk_ap_entry
+    ret
+    .size dk_ap_entry_address, . - dk_ap_entry_address
+
+/* void dk_set_cpu_local(CpuLocal*), CpuLocal* dk_cpu_local(void): TPIDR_EL1. */
+    .global dk_set_cpu_local
+    .type dk_set_cpu_local, @function
+dk_set_cpu_local:
+    msr tpidr_el1, x0
+    ret
+    .size dk_set_cpu_local, . - dk_set_cpu_local
+
+    .global dk_cpu_local
+    .type dk_cpu_local, @function
+dk_cpu_local:
+    mrs x0, tpidr_el1
+    ret
+    .size dk_cpu_local, . - dk_cpu_local
+
+/* void dk_invalidate_page_everywhere(ulong address): every CPU's entries for one page, any ASID, by
+   broadcast to the inner shareable domain (#24): the TLBI's IS form, then dsb ish, which waits until
+   every CPU has done it. */
+    .global dk_invalidate_page_everywhere
+    .type dk_invalidate_page_everywhere, @function
+dk_invalidate_page_everywhere:
+    dsb ishst
+    lsr x0, x0, #12
+    and x0, x0, #0xfffffffffff          /* VA[55:12] in bits 43:0 */
+    mrs x9, CurrentEL
+    cmp x9, #(2 << 2)
+    b.eq 1f
+    tlbi vaae1is, x0
+    b 2f
+1:  tlbi vae2is, x0
+2:  dsb ish
+    isb
+    ret
+    .size dk_invalidate_page_everywhere, . - dk_invalidate_page_everywhere
+
+/* ulong dk_read_ttbr0(void), void dk_write_ttbr0(ulong value): TTBR0_EL1, which holds the boot CPU's
+   UART mapping (Entry.S); each other CPU copies it before it writes to the console (#24). */
+    .global dk_read_ttbr0
+    .type dk_read_ttbr0, @function
+dk_read_ttbr0:
+    mrs x0, ttbr0_el1
+    ret
+    .size dk_read_ttbr0, . - dk_read_ttbr0
+
+    .global dk_write_ttbr0
+    .type dk_write_ttbr0, @function
+dk_write_ttbr0:
+    msr ttbr0_el1, x0
+    isb
+    ret
+    .size dk_write_ttbr0, . - dk_write_ttbr0
+
+/* void dk_gic_send_sgi1(ulong value): ICC_SGI1R_EL1 (S3_0_C12_C11_5). The dsb makes the sender's earlier
+   stores (the IPI's reason) visible before the SGI can arrive, as Linux does; the isb makes the write
+   take effect before returning. */
+    .global dk_gic_send_sgi1
+    .type dk_gic_send_sgi1, @function
+dk_gic_send_sgi1:
+    dsb ish
+    msr S3_0_C12_C11_5, x0
+    isb
+    ret
+    .size dk_gic_send_sgi1, . - dk_gic_send_sgi1
+
+/* void dk_dsb(void): dsb ish, before a memory-mapped write that another CPU acts on. */
+    .global dk_dsb
+    .type dk_dsb, @function
+dk_dsb:
+    dsb ish
+    ret
+    .size dk_dsb, . - dk_dsb

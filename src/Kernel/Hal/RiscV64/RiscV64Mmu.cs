@@ -52,5 +52,16 @@ namespace DotKernel.Hal.RiscV64
         public static void Activate(PhysAddr root) => Instructions.SwitchPageTables((s_mode << ModeShift) | (root.Value >> 12));
 
         public static void InvalidateLocal(VirtAddr virtualAddress) => Instructions.InvalidatePage(virtualAddress.Value);
+
+        // satp, written by Activate, is the only per-hart MMU register the kernel sets.
+        public static void InitialiseCpu()
+        {
+        }
+
+        // Without Svinval's broadcast, and since SBI RFENCE does not promise to wait for the other harts,
+        // the kernel sends each hart an IPI (#24).
+        public static bool InvalidatesEverywhere => false;
+
+        public static void InvalidateEverywhere(VirtAddr virtualAddress) => InvalidateLocal(virtualAddress);
     }
 }

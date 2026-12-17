@@ -21,6 +21,7 @@ namespace DotKernel.Hal.Arm64
         private const ulong MairLayout = 0x0000_0000_0000_44FF;
 
         private static PageTableMemory s_memory;
+        private static ulong s_ttbr0;
 
         private Arm64Mmu()
         {
@@ -40,6 +41,7 @@ namespace DotKernel.Hal.Arm64
             if (((tcr >> T1SzShift) & T1SzMask) != T1SzFourLevels || ((tcr >> Tg1Shift) & Tg1Mask) != Tg1FourKiB)
                 return false;
             Instructions.WriteMair(MairLayout);
+            s_ttbr0 = Instructions.ReadTtbr0();
             return Instructions.ReadMair() == MairLayout;
         }
 
@@ -59,5 +61,18 @@ namespace DotKernel.Hal.Arm64
         public static void Activate(PhysAddr root) => Instructions.SwitchPageTables(root.Value);
 
         public static void InvalidateLocal(VirtAddr virtualAddress) => Instructions.InvalidatePage(virtualAddress.Value);
+
+        // MAIR and TTBR0 (the UART mapping from Entry.S) are per-CPU registers (#24); TCR is Limine's on
+        // every CPU.
+        public static void InitialiseCpu()
+        {
+            Instructions.WriteMair(MairLayout);
+            Instructions.WriteTtbr0(s_ttbr0);
+        }
+
+        // TLBI ... IS reaches every CPU in the inner shareable domain.
+        public static bool InvalidatesEverywhere => true;
+
+        public static void InvalidateEverywhere(VirtAddr virtualAddress) => Instructions.InvalidatePageEverywhere(virtualAddress.Value);
     }
 }

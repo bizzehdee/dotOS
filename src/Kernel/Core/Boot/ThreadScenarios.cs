@@ -90,6 +90,7 @@ namespace DotKernel.Core.Boot
         private static void RunThreads(delegate*<nint, void> start)
         {
             var framesBefore = PhysicalMemory.FreeFrames;
+            var stacksBefore = KernelStacks.InUse;
             var threads = new KernelThread[ThreadCount];
             for (var i = 0; i < ThreadCount; i++)
                 threads[i] = Scheduler.Create("test", start, i);
@@ -99,7 +100,7 @@ namespace DotKernel.Core.Boot
                 Scheduler.Join(threads[i]);
             Kernel.Free(threads);
 
-            if (KernelStacks.InUse != 0)
+            if (KernelStacks.InUse != stacksBefore)
                 KernelStop.Fail("a joined thread's stack was not freed");
             if (PhysicalMemory.FreeFrames != framesBefore)
                 KernelStop.Fail("frames were not all given back after the threads were joined");

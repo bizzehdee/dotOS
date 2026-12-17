@@ -3,7 +3,7 @@ namespace DotKernel.Hal.Contracts
     /// <summary>
     /// The page tables (plan §3.1): one format per architecture, the kernel's root, switching to it and
     /// local TLB invalidation. Roots are physical addresses of top-level tables. ASIDs arrive with user
-    /// address spaces (M6) and cross-CPU invalidation with SMP (M5).
+    /// address spaces (M6).
     /// </summary>
     internal unsafe interface IHalMmu
     {
@@ -36,5 +36,20 @@ namespace DotKernel.Hal.Contracts
 
         /// <summary>Drops this CPU's TLB entries for one page.</summary>
         static abstract void InvalidateLocal(VirtAddr virtualAddress);
+
+        /// <summary>
+        /// Gives another CPU, as it starts (#24), the MMU set-up the boot CPU's <see cref="Initialise"/> made:
+        /// x64's PAT, arm64's MAIR and the TTBR0 that maps the UART. Before <see cref="Activate"/> on that CPU.
+        /// </summary>
+        static abstract void InitialiseCpu();
+
+        /// <summary>
+        /// Whether <see cref="InvalidateEverywhere"/> reaches every CPU by itself (arm64's broadcast TLBI). Where
+        /// it does not (x64, riscv64), the kernel asks each CPU to invalidate locally with an IPI.
+        /// </summary>
+        static abstract bool InvalidatesEverywhere { get; }
+
+        /// <summary>Drops every CPU's TLB entries for one page, waiting until all have. Only where <see cref="InvalidatesEverywhere"/>.</summary>
+        static abstract void InvalidateEverywhere(VirtAddr virtualAddress);
     }
 }

@@ -1,5 +1,6 @@
 using System.Runtime;
 using System.Runtime.CompilerServices;
+using DotKernel.Hal.Contracts;
 
 namespace DotKernel.Hal.Arm64
 {
@@ -113,6 +114,38 @@ namespace DotKernel.Hal.Arm64
         [MethodImpl(MethodImplOptions.InternalCall)]
         [RuntimeImport("dk_interrupts_disable")]
         public static extern void DisableInterrupts();
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        [RuntimeImport("dk_ap_entry_address")]
+        public static extern ulong ApEntryAddress();
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        [RuntimeImport("dk_set_cpu_local")]
+        public static extern void SetCpuLocal(CpuLocal* local);
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        [RuntimeImport("dk_cpu_local")]
+        public static extern CpuLocal* ReadCpuLocal();
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        [RuntimeImport("dk_invalidate_page_everywhere")]
+        public static extern void InvalidatePageEverywhere(ulong address);
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        [RuntimeImport("dk_read_ttbr0")]
+        public static extern ulong ReadTtbr0();
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        [RuntimeImport("dk_write_ttbr0")]
+        public static extern void WriteTtbr0(ulong value);
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        [RuntimeImport("dk_gic_send_sgi1")]
+        public static extern void GicSendGroup1Sgi(ulong value);
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        [RuntimeImport("dk_dsb")]
+        public static extern void DataSynchronizationBarrier();
 
         [MethodImpl(MethodImplOptions.InternalCall)]
         [RuntimeImport("dk_context_switch")]

@@ -15,6 +15,10 @@ namespace DotKernel.Hal.Arm64
         private const uint ControlEnableBothGroups = 0b11;
         private const uint PriorityMaskAll = 0xFF;
 
+        // The SGI every CPU receives as the IPI (#24); GICv2 SGIs stay in Group 0 like its SPIs.
+        public const uint IpiSgi = 1;
+
+        // Banked: every CPU reaches its own interface at the same address.
         private static ulong s_mmio;
 
         public static void InitialiseCpu(ulong mmio)
@@ -25,9 +29,13 @@ namespace DotKernel.Hal.Arm64
             Write(RegisterControl, ControlEnableBothGroups);
         }
 
-        public static uint Acknowledge() => Read(RegisterAcknowledge) & 0x3FF;
+        /// <summary>
+        /// The whole IAR value: the INTID in bits 9:0, and for an SGI the sender's CPU number in bits 12:10,
+        /// which the end of interrupt must echo.
+        /// </summary>
+        public static uint Acknowledge() => Read(RegisterAcknowledge) & 0x1FFF;
 
-        public static void EndOfInterrupt(uint intid) => Write(RegisterEndOfInterrupt, intid);
+        public static void EndOfInterrupt(uint acknowledged) => Write(RegisterEndOfInterrupt, acknowledged);
 
         private static uint Read(ulong register) => Instructions.MmioRead32((nuint)(s_mmio + register));
 

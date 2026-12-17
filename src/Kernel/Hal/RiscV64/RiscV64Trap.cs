@@ -59,6 +59,11 @@ namespace DotKernel.Hal.RiscV64
             Instructions.SetTrapVector();
         }
 
+        public static int TrapStacksPerCpu => 0;
+
+        // Another CPU (#24): the vector table every CPU shares.
+        public static void InitialiseCpu(CpuLocal* local, ulong* trapStackTops) => Instructions.SetTrapVector();
+
         public static TrapInfo Decode(TrapFrame* trapFrame)
         {
             var frame = (RiscV64TrapFrame*)trapFrame;

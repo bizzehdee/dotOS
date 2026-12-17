@@ -1,7 +1,9 @@
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using DotKernel.Core.Debug;
 using DotKernel.Core.Interrupts;
 using DotKernel.Core.Mm;
+using DotKernel.Core.Smp;
 using DotKernel.Hal.Contracts;
 
 namespace DotKernel.Core.Traps
@@ -10,7 +12,8 @@ namespace DotKernel.Core.Traps
     // interrupted, with every register, FP/SIMD included, as the trap found it; any other trap panics.
     internal static unsafe class TrapDispatcher
     {
-        private static bool s_handling;
+        // Before per-CPU data exists; after, each CPU's CpuLocal.HandlingTrap.
+        private static int s_handlingEarly;
 
         /// <summary>
         /// Set only by the trap test scenario (<c>Core/Boot/TrapScenarios.cs</c>). While it is set, a
@@ -22,19 +25,21 @@ namespace DotKernel.Core.Traps
         private static void Dispatch(TrapFrame* frame)
         {
             // A fault while decoding a fault would recurse until the stack is gone; stop at once.
-            if (s_handling)
+            var handling = Cpus.Ready ? &HalCpu.CpuLocal->HandlingTrap : (int*)Unsafe.AsPointer(ref s_handlingEarly);
+            if (*handling != 0)
             {
+                KernelLog.StopBuffering();
                 KernelLog.WriteLine();
                 KernelLog.WriteLine("boot stopped: trap while handling a trap");
                 KernelStop.Stop(EmulatorExit.Failure);
             }
 
-            s_handling = true;
+            *handling = 1;
             var trap = HalTrap.Decode(frame);
             if (trap.Kind == TrapKind.Interrupt)
             {
                 // A fault in a handler should panic with its own backtrace, not stop as a nested trap.
-                s_handling = false;
+                *handling = 0;
                 InterruptDispatcher.Handle(frame);
                 return;
             }
@@ -44,7 +49,7 @@ namespace DotKernel.Core.Traps
             {
                 hook();
                 HalTrap.ResumePastBreakpoint(frame);
-                s_handling = false;
+                *handling = 0;
                 return;
             }
 

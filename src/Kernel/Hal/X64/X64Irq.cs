@@ -19,6 +19,8 @@ namespace DotKernel.Hal.X64
         private static VectorTable s_vectors;          // vector -> GSI + 1, 0 when free
         private static uint s_inputs;
         private static bool s_legacyPics;
+        private static byte* s_madtTable;      // in the direct map, kept for each CPU's NMI entries
+        private static uint s_madtLength;
 
         private X64Irq()
         {
@@ -78,6 +80,8 @@ namespace DotKernel.Hal.X64
             CpuidResult features;
             Instructions.Cpuid(CpuidLeafFeatures, 0, &features);
             LocalApic.Initialise((features.Ecx & CpuidX2Apic) != 0, lapicAddress, platform->MapDevice);
+            s_madtTable = table;
+            s_madtLength = length;
             ApplyNmiEntries(madt);
             return true;
         }
@@ -127,6 +131,8 @@ namespace DotKernel.Hal.X64
             var vector = (int)((X64TrapFrame*)trapFrame)->Vector;
             if (vector == X64Vectors.LocalTimer)
                 return new InterruptSource(InterruptKind.Timer, 0);
+            if (vector == X64Vectors.Ipi)
+                return new InterruptSource(InterruptKind.Ipi, 0);
 
             if (vector >= X64Vectors.DeviceFirst && vector <= X64Vectors.DeviceLast && s_vectors.GsiPlusOne[vector] != 0)
                 return new InterruptSource(InterruptKind.Device, s_vectors.GsiPlusOne[vector] - 1);
@@ -143,22 +149,35 @@ namespace DotKernel.Hal.X64
 
         public static void Complete(InterruptSource source) => LocalApic.EndOfInterrupt();
 
-        // NMI entries name a processor by ACPI UID; the boot CPU's UID comes from its own LAPIC entry.
+        public static string IpiName => LocalApic.IsX2Apic ? "x2APIC ICR" : "xAPIC ICR";
+
+        // Another CPU (#24): its own APIC, in the boot CPU's mode, with the MADT's NMI entries for it.
+        public static void InitialiseCpu()
+        {
+            LocalApic.InitialiseCpu();
+            if (Madt.TryRead(s_madtTable, s_madtLength, out var madt))
+                ApplyNmiEntries(madt);
+        }
+
+        public static void SendIpi(ulong apicId) => LocalApic.SendIpi((uint)apicId, X64Vectors.Ipi);
+
+        // NMI entries name a processor by ACPI UID; this CPU's UID comes from its own LAPIC entry.
         private static void ApplyNmiEntries(Madt madt)
         {
-            var bootUid = MadtEntry.AllProcessors;
+            var currentId = LocalApic.CurrentId();
+            var cpuUid = MadtEntry.AllProcessors;
             var entries = madt.Entries;
             while (entries.TryNext(out var entry))
             {
-                if (entry.TryReadLocalApic(out var apicId, out var uid, out _) && apicId == LocalApic.Id)
-                    bootUid = uid;
+                if (entry.TryReadLocalApic(out var apicId, out var uid, out _) && apicId == currentId)
+                    cpuUid = uid;
             }
 
             entries = madt.Entries;
             while (entries.TryNext(out var entry))
             {
                 if (entry.TryReadLocalNmi(out var uid, out var flags, out var lint) && lint <= 1
-                    && (uid == MadtEntry.AllProcessors || uid == bootUid))
+                    && (uid == MadtEntry.AllProcessors || uid == cpuUid))
                     LocalApic.SetNmi(lint, flags.IsActiveLow(busDefault: false));
             }
         }

@@ -1,9 +1,25 @@
+using DotKernel.Core.Sync;
+
 namespace DotKernel.Core.Debug
 {
     // Text output on the early serial console, for boot messages and panics. Writes lines ending in
     // CR LF and replaces anything outside ASCII with '?', since the console is a plain serial port.
-    internal static class KernelLog
+    // Once per-CPU data exists (#24), a thread's text collects in its own line buffer and goes out a whole
+    // line at a time under the console lock; interrupt handlers and panics write straight through.
+    internal static unsafe class KernelLog
     {
+        private const int PanicLockAttempts = 1_000_000;
+
+        private static SpinLock s_console;
+        private static bool s_buffered;
+        private static bool s_unbuffered;
+
+        /// <summary>From the per-CPU set-up on: lines are buffered per thread.</summary>
+        public static void StartBuffering() => s_buffered = true;
+
+        /// <summary>For a panic: everything from here goes straight out, so the report survives whatever state the CPU is in.</summary>
+        public static void StopBuffering() => s_unbuffered = true;
+
         public static void WriteLine(string text)
         {
             Write(text);
@@ -12,35 +28,35 @@ namespace DotKernel.Core.Debug
 
         public static void WriteLine()
         {
-            HalPlatform.ConsoleWrite((byte)'\r');
-            HalPlatform.ConsoleWrite((byte)'\n');
+            Put((byte)'\r');
+            Put((byte)'\n');
         }
 
         public static void Write(string text)
         {
             for (var i = 0; i < text.Length; i++)
-                HalPlatform.ConsoleWrite(text[i] < 0x80 ? (byte)text[i] : (byte)'?');
+                Put(text[i] < 0x80 ? (byte)text[i] : (byte)'?');
         }
 
         // Text held as bytes, such as a symbol name; anything outside printable ASCII becomes '?'.
         public static unsafe void WriteAscii(byte* text, int length)
         {
             for (var i = 0; i < length; i++)
-                HalPlatform.ConsoleWrite(text[i] >= 0x20 && text[i] < 0x7F ? text[i] : (byte)'?');
+                Put(text[i] >= 0x20 && text[i] < 0x7F ? text[i] : (byte)'?');
         }
 
         // "0x" and at least `digits` lowercase hex digits, zero-padded; more when the value needs them.
         public static void WriteHex(ulong value, int digits)
         {
-            HalPlatform.ConsoleWrite((byte)'0');
-            HalPlatform.ConsoleWrite((byte)'x');
+            Put((byte)'0');
+            Put((byte)'x');
             var significant = 1;
             while (significant < 16 && (value >> (significant * 4)) != 0)
                 significant++;
             for (var i = significant > digits ? significant : digits; i > 0; i--)
             {
                 var nibble = (int)(value >> ((i - 1) * 4)) & 0xF;
-                HalPlatform.ConsoleWrite((byte)(nibble < 10 ? '0' + nibble : 'a' + nibble - 10));
+                Put((byte)(nibble < 10 ? '0' + nibble : 'a' + nibble - 10));
             }
         }
 
@@ -50,7 +66,7 @@ namespace DotKernel.Core.Debug
             while (value / divisor >= 10)
                 divisor *= 10;
             for (; divisor > 0; divisor /= 10)
-                HalPlatform.ConsoleWrite((byte)('0' + (int)(value / divisor % 10)));
+                Put((byte)('0' + (int)(value / divisor % 10)));
         }
 
         // A frequency in the largest of Hz, kHz, MHz or GHz that gives at least 1, with two decimals,
@@ -63,9 +79,9 @@ namespace DotKernel.Core.Debug
             if (unit > 1)
             {
                 var hundredths = hertz % unit * 100 / unit;
-                HalPlatform.ConsoleWrite((byte)'.');
-                HalPlatform.ConsoleWrite((byte)('0' + (int)(hundredths / 10)));
-                HalPlatform.ConsoleWrite((byte)('0' + (int)(hundredths % 10)));
+                Put((byte)'.');
+                Put((byte)('0' + (int)(hundredths / 10)));
+                Put((byte)('0' + (int)(hundredths % 10)));
             }
 
             Write(unit == Giga ? " GHz" : unit == Mega ? " MHz" : unit == Kilo ? " kHz" : " Hz");
@@ -89,6 +105,61 @@ namespace DotKernel.Core.Debug
         {
             WriteDecimal(amount);
             Write(unit);
+        }
+    
+
+        private static void Put(byte value)
+        {
+            if (!s_buffered)
+            {
+                HalPlatform.ConsoleWrite(value);
+                return;
+            }
+
+            var state = HalCpu.SaveAndDisableInterrupts();
+            var local = HalCpu.CpuLocal;
+            var line = (LogLine*)local->LogLine;
+            if (line == null || local->InterruptDepth != 0 || s_unbuffered)
+            {
+                WriteDirect(value);
+            }
+            else
+            {
+                line->Bytes[line->Length++] = value;
+                if (value == (byte)'\n' || line->Length == LogLine.Capacity)
+                    Flush(line);
+            }
+
+            HalCpu.RestoreInterrupts(state);
+        }
+
+        // Interrupts are masked.
+        private static void Flush(LogLine* line)
+        {
+            SpinLock.AcquireMasked(ref s_console);
+            for (var i = 0; i < line->Length; i++)
+                HalPlatform.ConsoleWrite(line->Bytes[i]);
+            SpinLock.ReleaseMasked(ref s_console);
+            line->Length = 0;
+        }
+
+        // A panic may come from a CPU that holds the console lock (a fault while writing), so it waits a
+        // bounded time and then writes anyway.
+        private static void WriteDirect(byte value)
+        {
+            for (var i = 0; i < PanicLockAttempts; i++)
+            {
+                if (SpinLock.TryAcquire(ref s_console, out var state))
+                {
+                    HalPlatform.ConsoleWrite(value);
+                    SpinLock.Release(ref s_console, state);
+                    return;
+                }
+
+                HalCpu.SpinWaitHint();
+            }
+
+            HalPlatform.ConsoleWrite(value);
         }
     }
 }

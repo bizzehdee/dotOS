@@ -51,6 +51,9 @@ namespace DotKernel.Hal.X64
         private static UnwindRegisters s_registers;
         private static UnwindWorkspace s_workspace;
 
+        // The other CPUs' GDTs and TSSs (#24); the boot CPU's are in TrapTables.S.
+        private static CpuTables s_cpuTables;
+
         private X64Trap()
         {
         }
@@ -62,23 +65,7 @@ namespace DotKernel.Hal.X64
             s_ehFrameEnd = (byte*)layout->EhFrameEnd;
 
             var tables = Instructions.TrapTables();
-
-            var tss = tables->Tss;
-            tss->Ist1 = tables->DoubleFaultStackTop;
-            tss->Ist2 = tables->NmiStackTop;
-            tss->Ist3 = tables->MachineCheckStackTop;
-            tss->IoMapBase = (ushort)sizeof(TaskStateSegment);   // no I/O permission bitmap
-
-            var gdt = tables->Gdt;
-            var tssBase = (ulong)tss;
-            gdt[0] = 0;
-            gdt[KernelCodeSelector / 8] = KernelCodeDescriptor;
-            gdt[KernelDataSelector / 8] = KernelDataDescriptor;
-            gdt[TssSelector / 8] = (uint)(sizeof(TaskStateSegment) - 1)
-                | ((tssBase & 0xFF_FFFF) << 16)
-                | (TssAccess << 40)
-                | (((tssBase >> 24) & 0xFF) << 56);
-            gdt[TssSelector / 8 + 1] = tssBase >> 32;
+            LoadGdtAndTss(tables->Gdt, tables->Tss, tables->DoubleFaultStackTop, tables->NmiStackTop, tables->MachineCheckStackTop);
 
             var idt = tables->Idt;
             for (var vector = 0; vector < IdtGates; vector++)
@@ -95,9 +82,47 @@ namespace DotKernel.Hal.X64
                 };
             }
 
+            Instructions.LoadIdt(idt, (ushort)(IdtGates * sizeof(IdtGate) - 1));
+        }
+
+        // Double fault, NMI and machine check each run on a stack of their own (IST1-3), one set per CPU.
+        public static int TrapStacksPerCpu => 3;
+
+        // Another CPU (#24): a GDT and TSS of its own, since loading a TSS marks its descriptor busy and the
+        // IST stacks must be this CPU's, and the IDT every CPU shares.
+        public static void InitialiseCpu(CpuLocal* local, ulong* trapStackTops)
+        {
+            var index = (int)local->Index;
+            fixed (CpuTables* tables = &s_cpuTables)
+            {
+                var gdt = &tables->Gdt[index * GdtEntries];
+                var tss = (TaskStateSegment*)&tables->Tss[index * sizeof(TaskStateSegment)];
+                LoadGdtAndTss(gdt, tss, trapStackTops[0], trapStackTops[1], trapStackTops[2]);
+            }
+
+            var idt = Instructions.TrapTables()->Idt;
+            Instructions.LoadIdt(idt, (ushort)(IdtGates * sizeof(IdtGate) - 1));
+        }
+
+        private static void LoadGdtAndTss(ulong* gdt, TaskStateSegment* tss, ulong doubleFaultStack, ulong nmiStack, ulong machineCheckStack)
+        {
+            tss->Ist1 = doubleFaultStack;
+            tss->Ist2 = nmiStack;
+            tss->Ist3 = machineCheckStack;
+            tss->IoMapBase = (ushort)sizeof(TaskStateSegment);   // no I/O permission bitmap
+
+            var tssBase = (ulong)tss;
+            gdt[0] = 0;
+            gdt[KernelCodeSelector / 8] = KernelCodeDescriptor;
+            gdt[KernelDataSelector / 8] = KernelDataDescriptor;
+            gdt[TssSelector / 8] = (uint)(sizeof(TaskStateSegment) - 1)
+                | ((tssBase & 0xFF_FFFF) << 16)
+                | (TssAccess << 40)
+                | (((tssBase >> 24) & 0xFF) << 56);
+            gdt[TssSelector / 8 + 1] = tssBase >> 32;
+
             Instructions.LoadGdt(gdt, GdtEntries * sizeof(ulong) - 1, KernelCodeSelector, KernelDataSelector);
             Instructions.LoadTaskRegister(TssSelector);
-            Instructions.LoadIdt(idt, (ushort)(IdtGates * sizeof(IdtGate) - 1));
         }
 
         public static TrapInfo Decode(TrapFrame* trapFrame)
@@ -331,5 +356,11 @@ namespace DotKernel.Hal.X64
             >= ExceptionVectors => "interrupt",
             _ => "reserved vector",
         };
+
+        private struct CpuTables
+        {
+            public fixed ulong Gdt[GdtEntries * IHalSmp.MaxCpus];
+            public fixed byte Tss[104 * IHalSmp.MaxCpus];
+        }
     }
 }

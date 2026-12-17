@@ -126,18 +126,25 @@ namespace DotKernel.Core.Mm
         }
 
         /// <summary>
-        /// Removes one 4 KiB page from the kernel's tables, drops it from this CPU's TLB, and returns the frame
-        /// it mapped (other CPUs' TLBs are invalidated with SMP, #24). Panics if the page is not mapped.
+        /// Removes <paramref name="pages"/> 4 KiB pages from <paramref name="start"/> in the kernel's tables,
+        /// writing the frame each mapped to <paramref name="frames"/>, and returns once no CPU's TLB holds them
+        /// (<see cref="TlbShootdown"/>), so the caller may then free the frames and reuse the addresses. Panics
+        /// if a page is not mapped. Called with no lock held: the shootdown waits for other CPUs.
         /// </summary>
-        public static PhysAddr Unmap(VirtAddr address)
+        public static void Unmap(VirtAddr start, ulong pages, PhysAddr* frames)
         {
             var state = SpinLock.Acquire(ref s_lock);
-            if (!HalMmu.Translate(Root, address, out var frame, out _, out _))
-                Panic.Now("unmapped a kernel page that is not mapped");
-            HalMmu.Unmap(Root, address, PageSize.Size4K);
-            HalMmu.InvalidateLocal(address);
+            for (ulong i = 0; i < pages; i++)
+            {
+                var address = new VirtAddr(start.Value + i * PageSize4K);
+                if (!HalMmu.Translate(Root, address, out var frame, out _, out _))
+                    Panic.Now("unmapped a kernel page that is not mapped");
+                HalMmu.Unmap(Root, address, PageSize.Size4K);
+                frames[i] = frame;
+            }
+
             SpinLock.Release(ref s_lock, state);
-            return frame;
+            TlbShootdown.Invalidate(start.Value, pages);
         }
 
         // .data and .bss, read-write, except the guards below the boot and emergency stacks, which stay

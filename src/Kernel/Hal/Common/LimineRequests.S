@@ -48,6 +48,17 @@ dk_limine_requests:
     .quad 0xc7b1dd30df4c8b88, 0x0a82e883a194f07b, 0xc5e77b6b397e7b43, 0x27637845accdcf3c
     .quad 0
     .quad 0
+    /* MP request: id[4], revision, response, flags. Limine starts the other CPUs and parks them until
+       the kernel writes their goto_address (#24). On x64, flag 0 asks for x2APIC when the CPU has it,
+       which is the mode X64Irq chooses too; other architectures define no flag. */
+    .quad 0xc7b1dd30df4c8b88, 0x0a82e883a194f07b, 0x95a67b819a1b857e, 0xa0b61b723b6a73e0
+    .quad 0
+    .quad 0
+#if defined(__x86_64__)
+    .quad 1
+#else
+    .quad 0
+#endif
     .size dk_limine_requests, . - dk_limine_requests
 
     .section .limine_requests_end, "aw"

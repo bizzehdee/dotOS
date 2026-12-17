@@ -73,5 +73,17 @@ namespace DotKernel.Hal.X64
         public static void Activate(PhysAddr root) => Instructions.SwitchPageTables(root.Value);
 
         public static void InvalidateLocal(VirtAddr virtualAddress) => Instructions.InvalidatePage(virtualAddress.Value);
+
+        // The PAT is a per-CPU MSR (#24).
+        public static void InitialiseCpu()
+        {
+            if (X64PageTableFormat.PageAttributeTable)
+                Instructions.WriteMsr(MsrPat, PatLayout);
+        }
+
+        // x64 has no broadcast invalidation: the kernel sends each CPU an IPI.
+        public static bool InvalidatesEverywhere => false;
+
+        public static void InvalidateEverywhere(VirtAddr virtualAddress) => InvalidateLocal(virtualAddress);
     }
 }

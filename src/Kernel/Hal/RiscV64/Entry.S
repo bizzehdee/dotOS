@@ -13,9 +13,10 @@
     .global _start
     .type _start, @function
 _start:
-    /* 1. Floating point on. */
+    /* 1. Floating point on; tp, the per-CPU pointer (#24), 0 until the kernel sets it. */
     li t0, SSTATUS_FS_INITIAL
     csrs sstatus, t0
+    li tp, 0
 
     /* 2. Move onto the kernel's own stack (Hal/Common/BootStack.S): Limine's is reclaimable memory.
        LP64D: a0 = the requests block, a1 = the image layout. s0 = ra = 0 ends every backtrace. */
@@ -29,3 +30,23 @@ _start:
 1:  wfi
     j 1b
     .size _start, . - _start
+
+/*
+ * Where Limine sends each other hart once the kernel writes its goto_address (#24): a0 = its
+ * limine_mp_info, on a Limine stack with Limine's tables and FP off, as _start began. FP goes on, then
+ * dk_ap_main(CpuLocal*) runs, which moves onto the kernel's tables and a stack of its own and never
+ * returns. extra_argument is at offset 32.
+ */
+    .global dk_ap_entry
+    .type dk_ap_entry, @function
+dk_ap_entry:
+    li t0, SSTATUS_FS_INITIAL
+    csrs sstatus, t0
+    li tp, 0
+    ld a0, 32(a0)
+    li s0, 0
+    li ra, 0
+    call dk_ap_main
+1:  wfi
+    j 1b
+    .size dk_ap_entry, . - dk_ap_entry

@@ -30,6 +30,9 @@ namespace DotKernel.Hal.Contracts
         /// <summary>A warning for the boot report about the clock or timer, or "".</summary>
         static abstract string Warning { get; }
 
+        /// <summary>Sets up another CPU's one-shot timer as it starts (#24), with the boot CPU's calibration.</summary>
+        static abstract void InitialiseCpu();
+
         /// <summary>Makes the timer interrupt this CPU once, <paramref name="nanoseconds"/> from now (at least one count).</summary>
         static abstract void ArmOneShot(ulong nanoseconds);
 

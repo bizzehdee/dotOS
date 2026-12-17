@@ -2,7 +2,7 @@ using DotKernel.Hal.Contracts;
 
 namespace DotKernel.Hal.X64
 {
-    // The boot CPU's local APIC (Intel SDM Vol. 3A, "Advanced Programmable Interrupt Controller"), in
+    // Each CPU's local APIC (Intel SDM Vol. 3A, "Advanced Programmable Interrupt Controller"), in
     // x2APIC mode through MSRs when the CPU has it, otherwise in xAPIC mode through its MMIO page.
     // Registers are named by their xAPIC offset; x2APIC MSR = 0x800 + offset / 16.
     internal static unsafe class LocalApic
@@ -12,6 +12,8 @@ namespace DotKernel.Hal.X64
         public const uint RegisterEndOfInterrupt = 0x0B0;
         public const uint RegisterSpuriousVector = 0x0F0;
         public const uint RegisterErrorStatus = 0x280;
+        public const uint RegisterInterruptCommandLow = 0x300;
+        public const uint RegisterInterruptCommandHigh = 0x310;
         public const uint RegisterLvtTimer = 0x320;
         public const uint RegisterLvtLint0 = 0x350;
         public const uint RegisterLvtLint1 = 0x360;
@@ -30,19 +32,36 @@ namespace DotKernel.Hal.X64
         private const uint LvtDeliveryNmi = 0b100u << 8;
         private const uint LvtActiveLow = 1u << 13;
         private const ulong MmioBytes = 0x1000;
+        private const uint MsrInterruptCommand = 0x830;           // x2APIC: the ICR as one 64-bit MSR
+        private const uint CommandLevelAssert = 1u << 14;          // fixed delivery, physical, edge
+        private const uint CommandDeliveryPending = 1u << 12;
 
         private static ulong s_mmio;
 
         public static bool IsX2Apic { get; private set; }
 
+        /// <summary>The boot CPU's APIC ID, where device interrupts are routed.</summary>
         public static uint Id { get; private set; }
 
         /// <summary>
-        /// Enables the APIC in x2APIC mode when <paramref name="x2Apic"/>, otherwise maps
-        /// <paramref name="physicalBase"/> and uses xAPIC mode; then masks every local input, sets the
-        /// error vector and turns the APIC on with the spurious vector.
+        /// On the boot CPU: in xAPIC mode (<paramref name="x2Apic"/> false) maps <paramref name="physicalBase"/>,
+        /// the same physical page on every CPU; then sets this CPU's APIC up (<see cref="InitialiseCpu"/>).
         /// </summary>
         public static void Initialise(bool x2Apic, ulong physicalBase, delegate*<PhysAddr, ulong, VirtAddr> mapDevice)
+        {
+            IsX2Apic = x2Apic;
+            if (!x2Apic)
+                s_mmio = mapDevice(new PhysAddr(physicalBase), MmioBytes).Value;
+            InitialiseCpu();
+            Id = CurrentId();
+        }
+
+        /// <summary>
+        /// This CPU's APIC, in the mode the boot CPU chose: enabled, every local input masked, the error
+        /// vector set, and on with the spurious vector. On the boot CPU from <see cref="Initialise"/>, on every
+        /// other as it starts (#24).
+        /// </summary>
+        public static void InitialiseCpu()
         {
             var apicBase = Instructions.ReadMsr(MsrApicBase);
             if ((apicBase & ApicBaseGlobalEnable) == 0)
@@ -52,14 +71,8 @@ namespace DotKernel.Hal.X64
             }
 
             // Disabled to x2APIC directly is an invalid transition, hence xAPIC first, above.
-            IsX2Apic = x2Apic;
-            if (x2Apic)
+            if (IsX2Apic && (apicBase & ApicBaseX2ApicEnable) == 0)
                 Instructions.WriteMsr(MsrApicBase, apicBase | ApicBaseX2ApicEnable);
-            else
-                s_mmio = mapDevice(new PhysAddr(physicalBase), MmioBytes).Value;
-
-            var id = Read(RegisterId);
-            Id = x2Apic ? id : id >> 24;
 
             Write(RegisterTaskPriority, 0);
             Write(RegisterLvtTimer, LvtMasked);
@@ -68,6 +81,35 @@ namespace DotKernel.Hal.X64
             Write(RegisterLvtError, X64Vectors.LocalError);
             ClearErrors();
             Write(RegisterSpuriousVector, SpuriousSoftwareEnable | X64Vectors.Spurious);
+        }
+
+        /// <summary>This CPU's APIC ID.</summary>
+        public static uint CurrentId()
+        {
+            var id = Read(RegisterId);
+            return IsX2Apic ? id : id >> 24;
+        }
+
+        /// <summary>
+        /// Sends <paramref name="vector"/> to the CPU whose APIC ID is <paramref name="apicId"/>: fixed delivery,
+        /// physical destination. The caller has made its earlier stores visible (a locked instruction). In
+        /// xAPIC mode the two halves of the ICR are written with interrupts masked and the send is waited for.
+        /// </summary>
+        public static void SendIpi(uint apicId, byte vector)
+        {
+            if (IsX2Apic)
+            {
+                Instructions.WriteMsr(MsrInterruptCommand, ((ulong)apicId << 32) | CommandLevelAssert | vector);
+                return;
+            }
+
+            var state = Instructions.SaveAndDisableInterrupts();
+            Write(RegisterInterruptCommandHigh, apicId << 24);
+            Write(RegisterInterruptCommandLow, CommandLevelAssert | vector);
+            while ((Read(RegisterInterruptCommandLow) & CommandDeliveryPending) != 0)
+                Instructions.SpinWaitHint();
+            if (state != 0)
+                Instructions.EnableInterrupts();
         }
 
         /// <summary>Delivers local input <paramref name="lint"/> (0 or 1) as NMI, edge-triggered as NMI must be.</summary>

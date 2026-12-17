@@ -158,7 +158,8 @@ dk_wrmsr:
     .size dk_wrmsr, . - dk_wrmsr
 
 /* void dk_load_gdt(void* base, ushort limit, ushort codeSelector, ushort dataSelector): loads the GDT,
-   then CS through a far return and the data segment registers, which keep stale descriptors otherwise. */
+   then CS through a far return and the data segment registers, which keep stale descriptors otherwise.
+   The GS base survives. */
     .global dk_load_gdt
     .type dk_load_gdt, @function
 dk_load_gdt:
@@ -178,11 +179,21 @@ dk_load_gdt:
     .cfi_adjust_cfa_offset 8
     lretq
 1:  .cfi_adjust_cfa_offset -16
-    mov %cx, %ds
-    mov %cx, %es
-    mov %cx, %fs
-    mov %cx, %gs
-    mov %cx, %ss
+    /* Loading a selector into GS sets the GS base from the descriptor (0), and the GS base is the per-CPU
+       pointer (#24), so it is kept across the load. */
+    mov %ecx, %r8d
+    mov $0xC0000101, %ecx            /* IA32_GS_BASE */
+    rdmsr
+    mov %eax, %r9d
+    mov %edx, %r10d
+    mov %r8w, %ds
+    mov %r8w, %es
+    mov %r8w, %fs
+    mov %r8w, %gs
+    mov %r8w, %ss
+    mov %r9d, %eax
+    mov %r10d, %edx
+    wrmsr
     ret
     .cfi_endproc
     .size dk_load_gdt, . - dk_load_gdt
@@ -438,3 +449,37 @@ dk_inl:
     ret
     .cfi_endproc
     .size dk_inl, . - dk_inl
+
+/* ulong dk_ap_entry_address(void): where Limine sends the other CPUs (Entry.S). */
+    .global dk_ap_entry_address
+    .type dk_ap_entry_address, @function
+dk_ap_entry_address:
+    .cfi_startproc
+    lea dk_ap_entry(%rip), %rax
+    ret
+    .cfi_endproc
+    .size dk_ap_entry_address, . - dk_ap_entry_address
+
+/* void dk_set_cpu_local(CpuLocal*): IA32_GS_BASE (MSR 0xC0000101). swapgs arrives with user mode (M6). */
+    .global dk_set_cpu_local
+    .type dk_set_cpu_local, @function
+dk_set_cpu_local:
+    .cfi_startproc
+    mov $0xC0000101, %ecx
+    mov %rdi, %rax
+    mov %rdi, %rdx
+    shr $32, %rdx
+    wrmsr
+    ret
+    .cfi_endproc
+    .size dk_set_cpu_local, . - dk_set_cpu_local
+
+/* CpuLocal* dk_cpu_local(void): the block's self pointer, at GS:0. */
+    .global dk_cpu_local
+    .type dk_cpu_local, @function
+dk_cpu_local:
+    .cfi_startproc
+    mov %gs:0, %rax
+    ret
+    .cfi_endproc
+    .size dk_cpu_local, . - dk_cpu_local

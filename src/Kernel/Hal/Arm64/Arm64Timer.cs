@@ -57,6 +57,13 @@ namespace DotKernel.Hal.Arm64
             return true;
         }
 
+        // Another CPU (#24): its own virtual timer, off, and its own copy of the timer's PPI enabled.
+        public static void InitialiseCpu()
+        {
+            Silence();
+            Arm64Irq.EnableTimerOnThisCpu();
+        }
+
         public static void ArmOneShot(ulong nanoseconds)
         {
             var counts = TimeConversion.ToCounts(nanoseconds, s_frequency);
