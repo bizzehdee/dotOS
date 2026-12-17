@@ -8,3 +8,6 @@ obj/
 /.cache/
 # Created by Microsoft Testing Platform runs
 TestResults/
+
+# Research sources whose licence does not permit redistribution (see research/index.md)
+research/local/
