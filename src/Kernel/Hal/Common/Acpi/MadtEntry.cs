@@ -12,12 +12,16 @@ namespace DotKernel.Hal.Acpi
         public const byte TypeLocalApicAddressOverride = 5;
         public const byte TypeLocalX2Apic = 9;
         public const byte TypeLocalX2ApicNmi = 0xA;
+        public const byte TypeGicCpuInterface = 0xB;
+        public const byte TypeGicDistributor = 0xC;
+        public const byte TypeGicRedistributor = 0xE;
 
         /// <summary>The processor UID that means "every processor" in a local APIC NMI entry.</summary>
         public const uint AllProcessors = 0xFFFF_FFFF;
 
         private const uint LocalApicEnabled = 1;
         private const uint LocalApicOnlineCapable = 2;
+        private const uint GiccOnlineCapable = 1u << 3;
 
         private readonly byte* _data;
 
@@ -106,6 +110,40 @@ namespace DotKernel.Hal.Acpi
             }
 
             return false;
+        }
+
+        /// <summary>
+        /// A GIC CPU interface (GICC, type 0xB): the GICv2 CPU interface's registers, this CPU's GICv3
+        /// redistributor (0 when GICR entries describe them) and its MPIDR. Usable when enabled or
+        /// online-capable.
+        /// </summary>
+        public bool TryReadGicc(out ulong cpuInterface, out ulong redistributor, out ulong mpidr, out bool usable)
+        {
+            var ok = Type == TypeGicCpuInterface && Length >= 76;
+            var flags = ok ? LittleEndian.ReadUInt32(_data + 12) : 0;
+            cpuInterface = ok ? LittleEndian.ReadUInt64(_data + 32) : 0;
+            redistributor = ok ? LittleEndian.ReadUInt64(_data + 60) : 0;
+            mpidr = ok ? LittleEndian.ReadUInt64(_data + 68) : 0;
+            usable = (flags & (LocalApicEnabled | GiccOnlineCapable)) != 0;
+            return ok;
+        }
+
+        /// <summary>The GIC distributor (GICD, type 0xC): its registers and the version (0: ask the hardware).</summary>
+        public bool TryReadGicd(out ulong distributor, out byte version)
+        {
+            var ok = Type == TypeGicDistributor && Length >= 21;
+            distributor = ok ? LittleEndian.ReadUInt64(_data + 8) : 0;
+            version = ok ? _data[20] : (byte)0;
+            return ok;
+        }
+
+        /// <summary>A GICv3 redistributor discovery range (GICR, type 0xE).</summary>
+        public bool TryReadGicr(out ulong rangeBase, out uint rangeLength)
+        {
+            var ok = Type == TypeGicRedistributor && Length >= 16;
+            rangeBase = ok ? LittleEndian.ReadUInt64(_data + 4) : 0;
+            rangeLength = ok ? LittleEndian.ReadUInt32(_data + 12) : 0;
+            return ok;
         }
 
         public bool TryReadLocalApicAddressOverride(out ulong address)

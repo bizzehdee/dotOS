@@ -307,6 +307,92 @@ public sealed unsafe class AcpiTableTests
         Assert.False(new MpsIntiFlags(0b0101).IsLevelTriggered(busDefault: true));
     }
 
+    [Fact]
+    public void TheGicEntriesOfAnArmMadtAreRead()
+    {
+        var body = new ByteWriter()
+            .U32(0).U32(0)
+            .U8(0xB).U8(80).U16(0).U32(0).U32(0).U32(1).U32(0).U32(23).U64(0)       // GICC: CPU 0, UID 0, enabled
+            .U64(0x0801_0000).U64(0).U64(0).U32(25).U64(0).U64(0x8000_0001)         // GICC base, GICV, GICH, VGIC, GICR, MPIDR
+            .U8(0).U8(0).U16(0)
+            .U8(0xC).U8(24).U16(0).U32(0).U64(0x0800_0000).U32(0).U8(3).Zeros(3)   // GICD, GICv3
+            .U8(0xE).U8(16).U8(0).U8(0).U64(0x080A_0000).U32(0xF6_0000)            // GICR range
+            .ToArray();
+        using var image = new AcpiImage();
+        var physical = image.Place(AcpiImage.Table("APIC", body));
+        Assert.True(Madt.TryRead(image.At(physical), (uint)(36 + body.Length), out var madt));
+
+        var entries = madt.Entries;
+        Assert.True(entries.TryNext(out var gicc));
+        Assert.True(gicc.TryReadGicc(out var cpuInterface, out var redistributor, out var mpidr, out var usable));
+        Assert.Equal((0x0801_0000UL, 0UL, 0x8000_0001UL, true), (cpuInterface, redistributor, mpidr, usable));
+        Assert.False(gicc.TryReadGicd(out _, out _));
+        Assert.True(entries.TryNext(out var gicd));
+        Assert.True(gicd.TryReadGicd(out var distributor, out var version));
+        Assert.Equal((0x0800_0000UL, (byte)3), (distributor, version));
+        Assert.True(entries.TryNext(out var gicr));
+        Assert.True(gicr.TryReadGicr(out var rangeBase, out var rangeLength));
+        Assert.Equal((0x080A_0000UL, 0xF6_0000u), (rangeBase, rangeLength));
+        Assert.False(entries.TryNext(out _));
+    }
+
+    [Fact]
+    public void TheGtdtGivesTheVirtualTimersInterrupts()
+    {
+        using var image = new AcpiImage();
+        var revision3 = image.Place(AcpiImage.Table("GTDT", GtdtBody(withEl2: true), revision: 3));
+        var revision2 = image.Place(AcpiImage.Table("GTDT", GtdtBody(withEl2: false), revision: 2));
+
+        Assert.True(Gtdt.TryReadVirtualTimer(image.At(revision3), 104, el2: false, out var gsiv, out var edge));
+        Assert.Equal((27u, false), (gsiv, edge));
+        Assert.True(Gtdt.TryReadVirtualTimer(image.At(revision3), 104, el2: true, out gsiv, out edge));
+        Assert.Equal((28u, true), (gsiv, edge));
+        Assert.True(Gtdt.TryReadVirtualTimer(image.At(revision2), 96, el2: false, out gsiv, out _));
+        Assert.Equal(27u, gsiv);
+        Assert.False(Gtdt.TryReadVirtualTimer(image.At(revision2), 96, el2: true, out _, out _));
+    }
+
+    [Fact]
+    public void TheSpcrGivesTheConsoleUartAndItsGicInterrupt()
+    {
+        using var image = new AcpiImage();
+        var gic = image.Place(AcpiImage.Table("SPCR", SpcrBody(interruptType: 1 << 3, gsi: 33), revision: 2));
+        var polled = image.Place(AcpiImage.Table("SPCR", SpcrBody(interruptType: 0, gsi: 0), revision: 2));
+
+        Assert.True(Spcr.TryRead(image.At(gic), 80, out var type, out var registers, out var gicInterrupt, out var gsi));
+        Assert.Equal(Spcr.InterfacePl011, type);
+        Assert.Equal((GenericAddress.SpaceSystemMemory, 0x0900_0000UL), (registers.Space, registers.Address));
+        Assert.Equal((true, 33u), (gicInterrupt, gsi));
+        Assert.True(Spcr.TryRead(image.At(polled), 80, out _, out _, out gicInterrupt, out _));
+        Assert.False(gicInterrupt);
+        Assert.False(Spcr.TryRead(image.At(gic), 57, out _, out _, out _, out _));
+    }
+
+    // GTDT body after the header: CntControlBase, reserved, then timer (GSIV, flags) pairs.
+    private static byte[] GtdtBody(bool withEl2)
+    {
+        var writer = new ByteWriter()
+            .U64(ulong.MaxValue).U32(0)
+            .U32(29).U32(0)            // secure EL1
+            .U32(30).U32(4)            // non-secure EL1 physical, always-on
+            .U32(27).U32(0)            // virtual EL1, level, active high
+            .U32(26).U32(0)            // EL2 physical
+            .U64(ulong.MaxValue).U32(0).U32(0);
+        if (withEl2)
+            writer.U32(28).U32(1);     // virtual EL2, edge
+        return writer.ToArray();
+    }
+
+    // SPCR body after the header: interface type, reserved, the GAS, interrupt type, PC IRQ, GSI, then
+    // baud rate and the rest (zeros).
+    private static byte[] SpcrBody(byte interruptType, uint gsi) =>
+        new ByteWriter()
+            .U8(Spcr.InterfacePl011).Zeros(3)
+            .U8(0).U8(32).U8(0).U8(3).U64(0x0900_0000)
+            .U8(interruptType).U8(0).U32(gsi)
+            .Zeros(22)
+            .ToArray();
+
     private static byte[] HpetBody(byte space, ulong address) =>
         new ByteWriter().U32(0x8086_A201).U8(space).U8(64).U8(0).U8(0).U64(address).U8(0).U16(0x80).U8(0).ToArray();
 
