@@ -6,7 +6,8 @@ namespace DotKernel.Tests.Integration;
 /// <summary>
 /// M4's exit (src/Kernel/Core/Boot/InterruptScenarios.cs): a periodic tick from the one-shot timer, and
 /// a serial receive interrupt through the platform's interrupt controller, for bytes the test types.
-/// x64 runs the tick in x2APIC and xAPIC mode, and without an HPET, where the PM timer calibrates.
+/// x64 runs the tick in x2APIC and xAPIC mode, and without an HPET, where the PM timer calibrates;
+/// arm64 on GICv3 and GICv2, each described by ACPI and by the device tree.
 /// </summary>
 public sealed class InterruptTests
 {
@@ -16,7 +17,11 @@ public sealed class InterruptTests
     [InlineData("x64", null, "HPET")]
     [InlineData("x64", new[] { "-cpu", "max,-x2apic" }, "HPET")]
     [InlineData("x64", new[] { "-machine", "q35,hpet=off" }, "PM timer")]
-    public async Task TheTimerTicksEveryTenMilliseconds(string arch, string[]? qemuArguments, string calibration)
+    [InlineData("arm64", new[] { "-machine", "virt,gic-version=3" }, "GICv3, [0-9]+ inputs, described by ACPI")]
+    [InlineData("arm64", new[] { "-machine", "virt,gic-version=2" }, "GICv2, [0-9]+ inputs, described by ACPI")]
+    [InlineData("arm64", new[] { "-machine", "virt,gic-version=3,acpi=off" }, "GICv3, [0-9]+ inputs, described by the device tree")]
+    [InlineData("arm64", new[] { "-machine", "virt,gic-version=2,acpi=off" }, "GICv2, [0-9]+ inputs, described by the device tree")]
+    public async Task TheTimerTicksEveryTenMilliseconds(string arch, string[]? qemuArguments, string expected)
     {
         _ = RepositoryLayout.KernelImage(arch);
         await using var qemu = Qemu.StartTestImage(arch, qemuArguments: qemuArguments, scenario: "tick");
@@ -26,8 +31,9 @@ public sealed class InterruptTests
 
         var machine = qemuArguments is null ? arch : $"{arch} with {string.Join(' ', qemuArguments)}";
         Assert.False(result.TimedOut, $"{machine} did not finish within {Qemu.BootTimeout}.\n{result.Transcript}");
-        Assert.True(SerialOutput.HasLine(lines, $"timer: .* calibrated against {calibration}"),
-            $"{machine}: the timer was not calibrated against {calibration}.\n{result.Transcript}");
+        // x64 names the calibration reference; arm64 the interrupt controller and its description.
+        var expectedLine = arch == "x64" ? $"timer: .* calibrated against {expected}" : $"interrupts: {expected}";
+        Assert.True(SerialOutput.HasLine(lines, expectedLine), $"{machine}: no line matches '{expectedLine}'.\n{result.Transcript}");
         for (var tick = 1; tick <= 10; tick++)
             Assert.True(SerialOutput.HasLine(lines, $"tick {tick} at [0-9]+ ms"), $"{machine}: tick {tick} was not logged.\n{result.Transcript}");
         Assert.True(SerialOutput.HasLine(lines, "tick: 10 ticks in [0-9]+ ms"), $"{machine}: no tick summary.\n{result.Transcript}");
@@ -35,12 +41,14 @@ public sealed class InterruptTests
     }
 
     [Theory]
-    [InlineData("x64", "4")]
-    public async Task ASerialReceiveInterruptArrivesForEachTypedByte(string arch, string irq)
+    [InlineData("x64", null, "4")]
+    [InlineData("arm64", new[] { "-machine", "virt,gic-version=3" }, "33")]
+    [InlineData("arm64", new[] { "-machine", "virt,gic-version=2,acpi=off" }, "33")]
+    public async Task ASerialReceiveInterruptArrivesForEachTypedByte(string arch, string[]? qemuArguments, string irq)
     {
         _ = RepositoryLayout.KernelImage(arch);
         var cancellation = TestContext.Current.CancellationToken;
-        await using var qemu = Qemu.StartTestImage(arch, scenario: "serial-receive", interactive: true);
+        await using var qemu = Qemu.StartTestImage(arch, qemuArguments: qemuArguments, scenario: "serial-receive", interactive: true);
 
         var waiting = await qemu.WaitForLineAsync("serial-receive: waiting", WaitingTimeout, cancellation);
         if (waiting)

@@ -1,8 +1,8 @@
 namespace DotKernel.Hal.Arm64
 {
     // The GIC distributor (GIC architecture specification, GICv2 IHI 0048B and GICv3 IHI 0069): shared
-    // peripheral interrupts (SPIs, INTID 32 and up). Every SPI is put in Group 1, given one priority and
-    // masked at start; enabling one sets its trigger and routes it to the boot CPU.
+    // peripheral interrupts (SPIs, INTID 32 and up). Every SPI is masked and given one priority at start,
+    // and on GICv3 put in Group 1; enabling one sets its trigger and routes it to the boot CPU.
     internal static class GicDistributor
     {
         public const ulong MmioBytes = 0x10000;
@@ -51,7 +51,13 @@ namespace DotKernel.Hal.Arm64
             for (var group = 1u; group < lines; group++)
             {
                 Write(RegisterClearEnable + 4 * group, 0xFFFF_FFFF);
-                Write(RegisterGroup + 4 * group, 0xFFFF_FFFF);
+
+                // GICv3 needs Group 1 for Non-secure IRQs. GICv2 keeps the reset Group 0: without the
+                // Security Extensions, as on QEMU, IAR reads 1022 for a Group 1 interrupt unless AckCtl is
+                // set, so it would never be acknowledged; with them, Non-secure code cannot change groups
+                // (.learnings/gicv2-group-1-reads-as-spurious.md).
+                if (affinityRouting)
+                    Write(RegisterGroup + 4 * group, 0xFFFF_FFFF);
             }
 
             for (var intid = FirstSpi; intid < InterruptLimit; intid += 4)

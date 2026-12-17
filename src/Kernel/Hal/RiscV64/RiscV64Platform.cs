@@ -26,7 +26,6 @@ namespace DotKernel.Hal.RiscV64
                 Sbi.LegacyConsolePutchar(value);
         }
 
-        // Ends QEMU through semihosting (QEMU must run with -semihosting), as on arm64.
         // Until #21.
         public static bool TryStartSerialReceive(PlatformAccess* platform, out IrqLine line)
         {
@@ -40,6 +39,7 @@ namespace DotKernel.Hal.RiscV64
             return false;
         }
 
+        // Ends QEMU through semihosting (QEMU must run with -semihosting), as on arm64.
         public static void ExitEmulator(EmulatorExit status)
         {
             Instructions.SemihostingExit(status == EmulatorExit.Success ? EmulatorExitSuccess : EmulatorExitFailure);

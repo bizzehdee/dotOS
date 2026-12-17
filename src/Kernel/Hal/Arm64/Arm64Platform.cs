@@ -1,3 +1,4 @@
+using DotKernel.Hal.Acpi;
 using DotKernel.Hal.Contracts;
 
 namespace DotKernel.Hal.Arm64
@@ -19,24 +20,53 @@ namespace DotKernel.Hal.Arm64
 
         public static void ConsoleWrite(byte value) => Pl011Console.Write(value);
 
-        // Ends QEMU through semihosting (QEMU must run with -semihosting).
-        // Until #20.
+        // The console's PL011 and its GIC interrupt, from the SPCR or the device tree's arm,pl011 node.
+        // Only the UART the console already writes to (Pl011Console) is used.
         public static bool TryStartSerialReceive(PlatformAccess* platform, out IrqLine line)
         {
             line = default;
-            return false;
+            if (!TryFindConsoleInterrupt(platform, out var intid, out var edge))
+                return false;
+
+            line = new IrqLine(intid, edge ? IrqTrigger.Edge : IrqTrigger.Level, IrqPolarity.ActiveHigh);
+            Pl011Console.EnableReceiveInterrupt();
+            return true;
         }
 
-        public static bool TryReadSerial(out byte value)
-        {
-            value = 0;
-            return false;
-        }
+        public static bool TryReadSerial(out byte value) => Pl011Console.TryRead(out value);
 
+        // Ends QEMU through semihosting (QEMU must run with -semihosting).
         public static void ExitEmulator(EmulatorExit status)
         {
             Instructions.SemihostingExit(status == EmulatorExit.Success ? EmulatorExitSuccess : EmulatorExitFailure);
             Arm64Cpu.Halt();
+        }
+
+        private static bool TryFindConsoleInterrupt(PlatformAccess* platform, out uint intid, out bool edge)
+        {
+            intid = 0;
+            edge = false;
+            if (platform->HasAcpi)
+            {
+                return platform->Acpi.TryFind(Spcr.Signature, out var table, out var length)
+                    && Spcr.TryRead(table, length, out var type, out var registers, out var gic, out intid)
+                    && type == Spcr.InterfacePl011 && gic && registers.Address == Pl011Console.Pl011Base;
+            }
+
+            // <type number flags>: type 0 is an SPI, numbered from INTID 32; flags 1 and 2 are edges.
+            var tree = platform->DeviceTree;
+            if (!platform->HasDeviceTree
+                || !tree.TryFindCompatible("arm,pl011", out var uart, out var addressCells, out var sizeCells)
+                || !tree.TryReadReg(uart, 0, addressCells, sizeCells, out var address, out _)
+                || address != Pl011Console.Pl011Base
+                || !tree.TryReadCell(uart, "interrupts", 0, out var specifierType) || specifierType != 0
+                || !tree.TryReadCell(uart, "interrupts", 1, out var number)
+                || !tree.TryReadCell(uart, "interrupts", 2, out var flags))
+                return false;
+
+            intid = number + 32;
+            edge = (flags & 0b0011) != 0;
+            return true;
         }
     }
 }
