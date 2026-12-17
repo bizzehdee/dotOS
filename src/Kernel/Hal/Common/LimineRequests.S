@@ -44,6 +44,10 @@ dk_limine_requests:
     .quad 0xc7b1dd30df4c8b88, 0x0a82e883a194f07b, 0x1369359f025525f9, 0x2ff2a56178391bb6
     .quad 0
     .quad 0
+    /* RSDP request: id[4], revision, response. Where the ACPI tables start (x64, arm64). */
+    .quad 0xc7b1dd30df4c8b88, 0x0a82e883a194f07b, 0xc5e77b6b397e7b43, 0x27637845accdcf3c
+    .quad 0
+    .quad 0
     .size dk_limine_requests, . - dk_limine_requests
 
     .section .limine_requests_end, "aw"

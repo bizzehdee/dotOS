@@ -1,0 +1,118 @@
+namespace DotKernel.Hal.Acpi
+{
+    // One MADT interrupt controller structure, and readers for the types the kernel uses (ACPI spec,
+    // "Interrupt Controller Structure Types"). Each reader returns false when the entry has another type
+    // or is shorter than its type's layout.
+    internal readonly unsafe struct MadtEntry
+    {
+        public const byte TypeLocalApic = 0;
+        public const byte TypeIoApic = 1;
+        public const byte TypeInterruptSourceOverride = 2;
+        public const byte TypeLocalApicNmi = 4;
+        public const byte TypeLocalApicAddressOverride = 5;
+        public const byte TypeLocalX2Apic = 9;
+        public const byte TypeLocalX2ApicNmi = 0xA;
+
+        /// <summary>The processor UID that means "every processor" in a local APIC NMI entry.</summary>
+        public const uint AllProcessors = 0xFFFF_FFFF;
+
+        private const uint LocalApicEnabled = 1;
+        private const uint LocalApicOnlineCapable = 2;
+
+        private readonly byte* _data;
+
+        public MadtEntry(byte type, byte length, byte* data)
+        {
+            Type = type;
+            Length = length;
+            _data = data;
+        }
+
+        public byte Type { get; }
+
+        public byte Length { get; }
+
+        /// <summary>A processor's local APIC (type 0) or local x2APIC (type 9); usable when enabled or online-capable.</summary>
+        public bool TryReadLocalApic(out uint apicId, out uint processorUid, out bool usable)
+        {
+            apicId = processorUid = 0;
+            usable = false;
+            uint flags;
+            if (Type == TypeLocalApic && Length >= 8)
+            {
+                processorUid = _data[2];
+                apicId = _data[3];
+                flags = LittleEndian.ReadUInt32(_data + 4);
+            }
+            else if (Type == TypeLocalX2Apic && Length >= 16)
+            {
+                apicId = LittleEndian.ReadUInt32(_data + 4);
+                flags = LittleEndian.ReadUInt32(_data + 8);
+                processorUid = LittleEndian.ReadUInt32(_data + 12);
+            }
+            else
+            {
+                return false;
+            }
+
+            usable = (flags & (LocalApicEnabled | LocalApicOnlineCapable)) != 0;
+            return true;
+        }
+
+        public bool TryReadIoApic(out byte id, out uint address, out uint gsiBase)
+        {
+            var ok = Type == TypeIoApic && Length >= 12;
+            id = ok ? _data[2] : (byte)0;
+            address = ok ? LittleEndian.ReadUInt32(_data + 4) : 0;
+            gsiBase = ok ? LittleEndian.ReadUInt32(_data + 8) : 0;
+            return ok;
+        }
+
+        /// <summary>An ISA IRQ (bus 0) delivered on another GSI, or with other polarity or trigger.</summary>
+        public bool TryReadInterruptSourceOverride(out byte bus, out byte source, out uint gsi, out MpsIntiFlags flags)
+        {
+            var ok = Type == TypeInterruptSourceOverride && Length >= 10;
+            bus = ok ? _data[2] : (byte)0;
+            source = ok ? _data[3] : (byte)0;
+            gsi = ok ? LittleEndian.ReadUInt32(_data + 4) : 0;
+            flags = new MpsIntiFlags(ok ? LittleEndian.ReadUInt16(_data + 8) : (ushort)0);
+            return ok;
+        }
+
+        /// <summary>
+        /// Which local interrupt pin (LINT0 or LINT1) carries NMI, from a local APIC NMI (type 4) or
+        /// local x2APIC NMI (type 0xA) entry. <paramref name="processorUid"/> is <see cref="AllProcessors"/>
+        /// for every processor (0xFF in a type 4 entry).
+        /// </summary>
+        public bool TryReadLocalNmi(out uint processorUid, out MpsIntiFlags flags, out byte lint)
+        {
+            processorUid = 0;
+            flags = default;
+            lint = 0;
+            if (Type == TypeLocalApicNmi && Length >= 6)
+            {
+                processorUid = _data[2] == 0xFF ? AllProcessors : _data[2];
+                flags = new MpsIntiFlags(LittleEndian.ReadUInt16(_data + 3));
+                lint = _data[5];
+                return true;
+            }
+
+            if (Type == TypeLocalX2ApicNmi && Length >= 12)
+            {
+                flags = new MpsIntiFlags(LittleEndian.ReadUInt16(_data + 2));
+                processorUid = LittleEndian.ReadUInt32(_data + 4);
+                lint = _data[8];
+                return true;
+            }
+
+            return false;
+        }
+
+        public bool TryReadLocalApicAddressOverride(out ulong address)
+        {
+            var ok = Type == TypeLocalApicAddressOverride && Length >= 12;
+            address = ok ? LittleEndian.ReadUInt64(_data + 4) : 0;
+            return ok;
+        }
+    }
+}

@@ -62,6 +62,8 @@ namespace DotKernel.Core
             MemoryMapReport.Write(requests->MemoryMap.Response);
             PhysicalMemory.Initialise(requests);
             PhysicalMemory.WriteReport();
+            FirmwareTables.Capture(requests);
+            FirmwareTables.WriteReport();
 
             // Onto the kernel's own page tables. The symbol table is copied out of Limine's memory (the
             // command line was at the start); then nothing reads that memory any more, and it becomes
