@@ -5,8 +5,8 @@ namespace DotKernel.Tests.Host;
 
 public sealed class SipHash24Tests
 {
-    // The reference implementation's SipHash-2-4 vectors (vectors.h, vectors_sip64, archived under
-    // research/sources/siphash-32d0676): key 00 01 .. 0f, message 00 01 .. (n - 1) for n = 0 to 63, each
+    // The reference implementation's SipHash-2-4 vectors (vectors.h, vectors_sip64, at
+    // https://github.com/veorq/SipHash/blob/32d067603b93b47828700880649198e0bfbbcffa/vectors.h): key 00 01 .. 0f, message 00 01 .. (n - 1) for n = 0 to 63, each
     // output read as a little-endian 64-bit value.
     private static readonly ulong[] Expected =
     [

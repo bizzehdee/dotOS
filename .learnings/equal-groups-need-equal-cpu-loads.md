@@ -20,7 +20,7 @@ with one" needs the "smp" formula.
 
 **Evidence:** `SchedModelTests.TwoEqualGroupsGetEqualCpuWhateverTheirThreadCounts` on 8 CPUs: 0.556 with the
 threshold, 0.528 with gap-based moves but stale weights, 0.500 with both fixes; the trace showed a CPU with
-one A thread reporting load 1024 instead of 128. Linux v7.3 `fair.c` (research/local/linux-v7.3-sched).
+one A thread reporting load 1024 instead of 128. Linux v7.3 `kernel/sched/fair.c` (`https://github.com/torvalds/linux/blob/v7.3/kernel/sched/fair.c`).
 
 **Apply:** read before changing load balancing, group weights, or when a fairness test drifts by a few
 percent.

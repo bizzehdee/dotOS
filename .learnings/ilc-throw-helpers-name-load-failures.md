@@ -15,8 +15,8 @@ real cause.
 compiled, and ILC 11.0.0 was run on the caller against two corlibs. Without the helpers it
 printed only the `Expected method` error; with them it printed the IL1005 error naming the
 type. Both exited 1 with no object. The substitution is `TypeSystemThrowingILEmitter.EmitIL`
-in `research/sources/dotnet-runtime-v11.0.0/TypeSystemThrowingILEmitter.cs`. The signatures
-follow `research/sources/dotnet-runtime-v11.0.0/ThrowHelpers.cs`, and ILC checks only the
+in `https://github.com/dotnet/runtime/blob/v11.0.0/src/coreclr/tools/Common/TypeSystem/IL/Stubs/TypeSystemThrowingILEmitter.cs`. The signatures
+follow `https://github.com/dotnet/runtime/blob/v11.0.0/src/coreclr/nativeaot/System.Private.CoreLib/src/Internal/Runtime/CompilerHelpers/ThrowHelpers.cs`, and ILC checks only the
 parameter count.
 
 **Apply:** keep all nine in `DotKernel.Corlib`. Do not pass ILC an option that turns IL1005

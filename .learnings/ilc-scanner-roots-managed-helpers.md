@@ -10,7 +10,7 @@ that never copies a struct or casts: `System.Buffer.BulkMoveWithWriteBarrier`,
 `System.Runtime.TypeCast`, and so on).
 
 **Evidence:** the failures above came from a scratch kernel on 2026-12-16. The cause is
-`ILScanner.Scan()` in `research/sources/dotnet-runtime-v11.0.0/ILScanner.cs`, which adds
+`ILScanner.Scan()` in `https://github.com/dotnet/runtime/blob/v11.0.0/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/ILScanner.cs`, which adds
 them as roots "not tracked by scanner".
 
 **Apply:** `DotKernel.Corlib` must keep all twelve. The `SpanHelpers` ones must be real

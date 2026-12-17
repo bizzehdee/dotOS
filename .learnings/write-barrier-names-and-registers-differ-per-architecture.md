@@ -13,8 +13,8 @@ ILC 11.0.1 demands these write barriers:
 The arm64 and riscv64 ones cannot be C#: callers keep live values in the other registers.
 
 **Evidence:** the probe's undefined symbols after it gained a store through a `ref` (2026-12-16);
-the contracts are in `runtime/<arch>/WriteBarriers.S` at dotnet/runtime v11.0.1, archived under
-`research/sources/dotnet-runtime-v11.0.1/`.
+the contracts are in `runtime/<arch>/WriteBarriers.S` at dotnet/runtime v11.0.1
+(`https://github.com/dotnet/runtime/tree/v11.0.1/src/coreclr/runtime`).
 
 **Apply:** keep the barriers in `Hal/<Arch>/RuntimeStubs.S`, and keep their release ordering (`stlr`,
 `fence rw,rw`) so that another CPU never sees a reference before the object's contents.

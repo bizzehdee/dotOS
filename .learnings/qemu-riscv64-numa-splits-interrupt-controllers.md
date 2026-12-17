@@ -14,6 +14,6 @@ node and one core per hart.
 
 **Evidence:** the `topology` scenario with `-smp 8` and two `-numa` nodes on 2026-12-17: before the change,
 `interrupts: not available` and only the boot hart described; after, 8 CPUs online and
-`topology: 1 package, 8 cores, 8 threads, 2 nodes`. QEMU's `hw/riscv/virt.c` (research/sources/qemu-v10.2.1).
+`topology: 1 package, 8 cores, 8 threads, 2 nodes`. QEMU's `hw/riscv/virt.c` (`https://github.com/qemu/qemu/blob/v10.2.1/hw/riscv/virt.c`).
 
 **Apply:** read before changing riscv64 controller discovery or testing riscv64 with `-numa`.

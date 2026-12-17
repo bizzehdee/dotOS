@@ -1,12 +1,12 @@
 # Research index
 
-Archived external sources the project relies on. Each entry says what the source is, which version, where the copy lives, where it came from, and what was taken from it.
+External sources the project relies on. Each entry says what the source is, which version, where it came from and what was taken from it. Specifications and documentation are archived under `research/sources/` (or `research/local/` when their licence forbids redistribution); other projects' source code is linked at a pinned tag or commit and never copied.
 
 ## ILCompiler (NativeAOT) 11.0.0 source
 
-- **What:** ILCompiler source files from `dotnet/runtime`, MIT licence (the notice is kept in each file).
+- **What:** ILCompiler source files from `dotnet/runtime`, MIT licence.
 - **Version:** tag `v11.0.0`, which matches the pinned ILCompiler package 11.0.0. Retrieved 2026-12-16.
-- **Archived:** `research/sources/dotnet-runtime-v11.0.0/`
+- **Linked, not archived:** other projects' source code is read at the pinned origin below, not copied into the repository (`.agents/skills/research-provenance/SKILL.md`, local rule).
 - **Origin:** `https://github.com/dotnet/runtime/tree/v11.0.0/src/coreclr/tools`. Files: `aot/ILCompiler.Compiler/Compiler/JitHelper.cs`, `aot/ILCompiler.Compiler/Compiler/ILScanner.cs`, `Common/TypeSystem/IL/Stubs/UnsafeIntrinsics.cs`, `Common/TypeSystem/IL/NativeAotILProvider.cs`, `Common/Compiler/MethodExtensions.cs`, `aot/ILCompiler.RyuJit/JitInterface/CorInfoImpl.RyuJit.cs`, `aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/NodeFactory.cs`, `Common/TypeSystem/IL/Stubs/TypeSystemThrowingILEmitter.cs`, `aot/ILCompiler.Compiler/Compiler/DelegateCreationInfo.cs`, `Common/TypeSystem/IL/Stubs/DelegateThunks.cs`, `Common/TypeSystem/IL/Stubs/DelegateMethodILEmitter.cs`; and from the runtime library, `src/coreclr/nativeaot/System.Private.CoreLib/src/System/Delegate.cs` and `src/coreclr/nativeaot/System.Private.CoreLib/src/Internal/Runtime/CompilerHelpers/ThrowHelpers.cs`.
 
 **Extract, for writing `DotKernel.Corlib` and the kernel runtime helpers:**
@@ -21,10 +21,10 @@ Archived external sources the project relies on. Each entry says what the source
 
 ## dotnet/runtime 11.0.1: the JIT build rules
 
-- **What:** two build files from `dotnet/runtime`, MIT licence (`LICENSE.TXT` from the same tag kept beside them).
+- **What:** two build files from `dotnet/runtime`, MIT licence.
 - **Version:** tag `v11.0.1`, commit `ee358105ac01d75539f3b08a5afd8230664af4ff`, which matches the pinned ILCompiler 11.0.1. Retrieved 2026-12-16.
-- **Archived:** `research/sources/dotnet-runtime-v11.0.1/` (`jit-CMakeLists.txt`, `runtime.proj`, `LICENSE.TXT`, and for the kernel heap `MethodTable.h`, `portable.cpp`, `ObjectLayout.h` from `src/coreclr/nativeaot/Runtime/`)
-- **Origin:** `https://github.com/dotnet/runtime/blob/v11.0.1/src/coreclr/jit/CMakeLists.txt` and `https://github.com/dotnet/runtime/blob/v11.0.1/src/coreclr/runtime.proj`.
+- **Linked, not archived:** other projects' source code is read at the pinned origin below, not copied into the repository (`.agents/skills/research-provenance/SKILL.md`, local rule).
+- **Origin:** `https://github.com/dotnet/runtime/blob/v11.0.1/src/coreclr/jit/CMakeLists.txt` and `https://github.com/dotnet/runtime/blob/v11.0.1/src/coreclr/runtime.proj`; for the kernel heap `https://github.com/dotnet/runtime/blob/v11.0.1/src/coreclr/nativeaot/Runtime/inc/MethodTable.h`, `…/Runtime/portable.cpp` and `…/Runtime/ObjectLayout.h`.
 
 **Extract, for building the riscv64 JIT (`build/lib/clrjit.sh`, `docs/toolchain.md` "riscv64 JIT"):**
 - On an x64 or arm64 host, `jit/CMakeLists.txt` builds the cross-JITs `clrjit_universal_arm64_<host>`, `clrjit_unix_x64_<host>`, `clrjit_win_x64_<host>` and others. `clrjit_unix_loongarch64_<host>` and `clrjit_unix_riscv64_<host>` are built only when `CLR_CMAKE_BUILD_COMMUNITY_ALTJITS` is 1. Microsoft's ILCompiler package ships the former set, not the community ones.
@@ -76,7 +76,7 @@ Archived external sources the project relies on. Each entry says what the source
 
 - **What:** one ILCompiler source file from `dotnet/runtime`, MIT licence (the notice is kept in the file).
 - **Version:** tag `v7.0.0`. Retrieved 2026-12-16.
-- **Archived:** `research/sources/dotnet-runtime-v7.0.0/InterfaceDispatchCellNode.cs`
+- **Linked, not archived:** other projects' source code is read at the pinned origin below, not copied into the repository (`.agents/skills/research-provenance/SKILL.md`, local rule).
 - **Origin:** `https://github.com/dotnet/runtime/blob/v7.0.0/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/InterfaceDispatchCellNode.cs`
 
 **Extract, for comparing interface dispatch with .NET 11 (`docs/toolchain.md`, "Runtime helpers"):**
@@ -84,9 +84,9 @@ Archived external sources the project relies on. Each entry says what the source
 
 ## MOOS kernel at commit 6dc9964
 
-- **What:** an x64 hobby kernel written in C# with NativeAOT, public domain (Unlicense; `LICENSE` archived with the files).
+- **What:** an x64 hobby kernel written in C# with NativeAOT, public domain (Unlicense).
 - **Version:** commit `6dc9964fb030b1c0b107c0a2da8b69bacb2716c2` of `nifanfa/MOOS`. It pins `Microsoft.DotNet.ILCompiler` `7.0.0-alpha.1.22074.1`. Retrieved 2026-12-16.
-- **Archived:** `research/sources/moos-6dc9964/` (`StartupCodeHelpers.cs`, `MOOS.csproj`, `LICENSE`)
+- **Linked, not archived:** other projects' source code is read at the pinned origin below, not copied into the repository (`.agents/skills/research-provenance/SKILL.md`, local rule).
 - **Origin:** `https://github.com/nifanfa/MOOS/tree/6dc9964fb030b1c0b107c0a2da8b69bacb2716c2` (`Corlib/Internal/Runtime/CompilerHelpers/StartupCodeHelpers.cs`, `MOOS/MOOS.csproj`).
 
 **Extract, for the runtime helpers task (M3, #17) and the comparison in `docs/toolchain.md`:**
@@ -129,9 +129,9 @@ Archived external sources the project relies on. Each entry says what the source
 
 ## dotnet/runtime 11.0.1: the runtime helpers
 
-- **What:** NativeAOT runtime and ILC source files from `dotnet/runtime`, MIT licence (the notice is kept in each file; `LICENSE.TXT` beside them).
+- **What:** NativeAOT runtime and ILC source files from `dotnet/runtime`, MIT licence.
 - **Version:** tag `v11.0.1`, commit `ee358105ac01d75539f3b08a5afd8230664af4ff`, the pinned ILCompiler. Retrieved 2026-12-16.
-- **Archived:** `research/sources/dotnet-runtime-v11.0.1/`. The three `DispatchResolve.<arch>.S` and `WriteBarriers.<arch>.S` files are renamed with their architecture.
+- **Linked, not archived:** other projects' source code is read at the pinned origin below, not copied into the repository (`.agents/skills/research-provenance/SKILL.md`, local rule).
 - **Origin:** `https://github.com/dotnet/runtime/tree/v11.0.1/src/coreclr`:
   - `nativeaot/Runtime.Base/src/System/Runtime/`: `TypeCast.cs`, `DispatchResolve.cs`, `CachedInterfaceDispatch.cs`, `RuntimeExports.cs`;
   - `nativeaot/Common/src/Internal/Runtime/`: `MethodTable.cs`, `CompilerHelpers/StartupCodeHelpers.cs`, `TypeLoader/ExternalReferencesTable.cs`;
@@ -153,18 +153,18 @@ Archived external sources the project relies on. Each entry says what the source
 
 ## SipHash reference vectors
 
-- **What:** `vectors.h` from the SipHash reference implementation by Aumasson and Bernstein, offered under CC0 1.0, MIT or Apache-2.0 with LLVM exception; archived under CC0 (`LICENSE_CC0` beside it).
+- **What:** `vectors.h` from the SipHash reference implementation by Aumasson and Bernstein, offered under CC0 1.0, MIT or Apache-2.0 with LLVM exception; used under CC0.
 - **Version:** commit `32d067603b93b47828700880649198e0bfbbcffa`. Retrieved 2026-12-16.
-- **Archived:** `research/sources/siphash-32d0676/`
+- **Linked, not archived:** other projects' source code is read at the pinned origin below, not copied into the repository (`.agents/skills/research-provenance/SKILL.md`, local rule).
 - **Origin:** `https://github.com/veorq/SipHash/blob/32d067603b93b47828700880649198e0bfbbcffa/vectors.h`
 
 **Extract:** `vectors_sip64` holds the 64 SipHash-2-4 outputs for key `00 01 … 0f` and messages `00 01 … (n − 1)`, n = 0 to 63, as bytes; `tests/Host/SipHash24Tests.cs` holds them as little-endian 64-bit values. The first, for the empty message, is `0x726FDB47DD0E0E31`.
 
 ## ACPI table layouts (ACPICA 20260930 headers)
 
-- **What:** the ACPI table definitions from ACPICA, the reference ACPI implementation: `actbl.h` (RSDP, RSDT/XSDT, table header, GAS, FADT), `actbl1.h` (GTDT, HPET, the common subtable header), `actbl2.h` (MADT and every subtable; PPTT), `actbl3.h` (SPCR; SLIT and SRAT) and `acconfig.h` (RSDP checksum lengths). Dual licence `BSD-3-Clause OR GPL-2.0-only` (SPDX line in each file; both licence texts kept beside them).
+- **What:** the ACPI table definitions from ACPICA, the reference ACPI implementation: `actbl.h` (RSDP, RSDT/XSDT, table header, GAS, FADT), `actbl1.h` (GTDT, HPET, the common subtable header), `actbl2.h` (MADT and every subtable; PPTT), `actbl3.h` (SPCR; SLIT and SRAT) and `acconfig.h` (RSDP checksum lengths). Dual licence `BSD-3-Clause OR GPL-2.0-only`.
 - **Version:** ACPICA release tag `20260930` (commit `e85aa3bebaae81ed1e6d163511ac7e1eafe732cf`). Its headers already carry ACPI 6.6 and 6.7 additions (RISC-V MADT types, GICv5). Retrieved 2026-12-17.
-- **Archived:** `research/sources/acpica-20260930/`
+- **Linked, not archived:** other projects' source code is read at the pinned origin below, not copied into the repository (`.agents/skills/research-provenance/SKILL.md`, local rule).
 - **Origin:** `https://github.com/acpica/acpica/tree/20260930/source/include`
 - **Not archived: the ACPI specification itself.** `https://uefi.org/specs/ACPI/6.6/` and the 6.6 PDF answer HTTP 403 to non-browser clients, and no other official mirror was found. ACPICA's packed (`#pragma pack(1)`) structures are used instead as the primary source for layouts. Facts the headers do not state are marked "unverified" below.
 
@@ -430,7 +430,7 @@ Archived external sources the project relies on. Each entry says what the source
 
 - **What:** Linux kernel DT binding schemas: `interrupt-controller/arm,gic.yaml`, `arm,gic-v3.yaml`, `sifive,plic-1.0.0.yaml`, `riscv,aplic.yaml`, `riscv,imsics.yaml`, `riscv,cpu-intc.yaml`, `timer/arm,arch_timer.yaml`, `riscv/cpus.yaml`, `riscv/extensions.yaml`, `serial/pl011.yaml`, `serial/arm,sbsa-uart.yaml`, and for M5 `arm/cpus.yaml` and `cpu/cpu-capacity.txt` (file names flattened with `_`), each with its SPDX line (`GPL-2.0`, `GPL-2.0-only OR BSD-2-Clause`, or `GPL-2.0 OR MIT`; the three licence texts are kept). `cpu-capacity.txt` has no SPDX line, so the kernel's default GPL-2.0 applies. Also chapter 2 ("Devicetree Basics") of the Devicetree Specification v0.4, Apache-2.0 (`LICENSE`, `NOTICE`, `license.rst` kept). The generic interrupt binding is no longer a Linux file (it moved to the dt-schema project), so the specification's chapter is the source for `interrupts`, `interrupt-parent`, `interrupts-extended` and `#interrupt-cells`. `cpu/cpu-topology.txt` and `numa.txt` are no longer in Linux v7.3 either: they moved to dt-schema as `cpu-map.yaml` and `numa-distance-map-v1.yaml` (see the dt-schema entry), although `cpu-capacity.txt` and QEMU's comments still cite the old names.
 - **Version:** Linux tag `v7.3` (commit `c03c1a14507dfaf8b856c2608f9ac216021fc222`); devicetree-specification tag `v0.4`. Retrieved 2026-12-17.
-- **Archived:** `research/sources/linux-v7.3-dt-bindings/`, `research/sources/devicetree-spec-v0.4/`. Modification: the committed YAML files have their `maintainers:` lists (names and e-mail addresses) removed; nothing else is changed. `serial/8250.yaml` carries a personal e-mail address in its copyright notice, which must not be edited, so it is kept whole in `research/local/linux-v7.3-dt-bindings/` (not committed: it contains personal data).
+- **Archived:** `research/sources/devicetree-spec-v0.4/` (the specification chapter) and `research/sources/linux-v7.3-dt-bindings/cpu_cpu-capacity.txt` (a prose binding), with their licences. The YAML schemas are binding code: **linked, not archived**, at the pinned origin below (their names above use `_` for `/`; `serial/8250.yaml` too).
 - **Origin:** `https://github.com/torvalds/linux/tree/v7.3/Documentation/devicetree/bindings`; `https://github.com/devicetree-org/devicetree-specification/blob/v0.4/source/chapter2-devicetree-basics.rst`.
 
 **Extract, for the DT path on arm64 and riscv64:**
@@ -451,9 +451,9 @@ Archived external sources the project relies on. Each entry says what the source
 
 ## QEMU v10.2.1 machine sources
 
-- **What:** QEMU source files that fix the test machines' facts, GPL-2.0 (`COPYING` kept): `hw/arm/virt.c`, `include/hw/arm/virt.h`, `include/hw/arm/bsa.h`, `hw/riscv/virt.c`, `include/hw/riscv/virt.h`, `include/hw/intc/riscv_aplic.h`, `include/hw/intc/riscv_imsic.h`, `hw/i386/pc.c`, `include/hw/i386/pc.h`, `include/hw/southbridge/ich9.h`, `hw/acpi/core.c`, `include/hw/acpi/acpi.h`, `hw/char/serial.c`; and for M5 topology `hw/core/machine-smp.c`, `hw/core/numa.c` (MIT), `include/hw/boards.h`, `hw/i386/x86.c` (MIT), `include/hw/i386/topology.h` (MIT), `target/i386/cpu.c` and `target/i386/cpu.h` (LGPL-2.1-or-later; `COPYING.LIB` kept), `hw/riscv/numa.c`, `hw/arm/boot.c`, `target/arm/cpu.c`, `target/arm/helper.c`, `include/hw/intc/arm_gic.h`, `include/hw/intc/arm_gicv3_common.h` (path `/` flattened to `_`). Each file's own licence notice is kept.
+- **What:** QEMU source files that fix the test machines' facts, GPL-2.0: `hw/arm/virt.c`, `include/hw/arm/virt.h`, `include/hw/arm/bsa.h`, `hw/riscv/virt.c`, `include/hw/riscv/virt.h`, `include/hw/intc/riscv_aplic.h`, `include/hw/intc/riscv_imsic.h`, `hw/i386/pc.c`, `include/hw/i386/pc.h`, `include/hw/southbridge/ich9.h`, `hw/acpi/core.c`, `include/hw/acpi/acpi.h`, `hw/char/serial.c`; and for M5 topology `hw/core/machine-smp.c`, `hw/core/numa.c` (MIT), `include/hw/boards.h`, `hw/i386/x86.c` (MIT), `include/hw/i386/topology.h` (MIT), `target/i386/cpu.c` and `target/i386/cpu.h` (LGPL-2.1-or-later; `COPYING.LIB` kept), `hw/riscv/numa.c`, `hw/arm/boot.c`, `target/arm/cpu.c`, `target/arm/helper.c`, `include/hw/intc/arm_gic.h`, `include/hw/intc/arm_gicv3_common.h` (path `/` flattened to `_`). Each file's own licence notice is kept.
 - **Version:** tag `v10.2.1` (commit `2d3df8abca265c9bcc9e438d691d561592060998`). Retrieved 2026-12-17.
-- **Archived:** `research/sources/qemu-v10.2.1/`. Eight further files carry personal e-mail addresses in their copyright notices, so they are kept whole in `research/local/qemu-v10.2.1/` (not committed: they contain personal data): `hw/i386/pc_q35.c`, `hw/i386/acpi-build.c`, `hw/acpi/aml-build.c`, `hw/arm/virt-acpi-build.c`, `include/hw/timer/hpet.h`, `include/hw/intc/riscv_aclint.h`, and for M5 `hw/core/machine.c` and `hw/riscv/virt-acpi-build.c`.
+- **Linked, not archived:** other projects' source code is read at the pinned origin below, not copied into the repository (`.agents/skills/research-provenance/SKILL.md`, local rule). Also read there: `hw/i386/pc_q35.c`, `hw/i386/acpi-build.c`, `hw/acpi/aml-build.c`, `hw/arm/virt-acpi-build.c`, `include/hw/timer/hpet.h`, `include/hw/intc/riscv_aclint.h`, `hw/core/machine.c` and `hw/riscv/virt-acpi-build.c`.
 - **Origin:** `https://github.com/qemu/qemu/tree/v10.2.1` (mirror of `https://gitlab.com/qemu-project/qemu`).
 
 **Extract, for the M4 tests on QEMU:**
@@ -483,7 +483,7 @@ Archived external sources the project relies on. Each entry says what the source
 
 - **What:** RyuJIT, ILC and CoreLib sources that decide how `System.Threading.Interlocked` and `System.Threading.Volatile` compile, plus the runtime's memory-model specification, from `dotnet/runtime`, MIT licence (`LICENSE.TXT` beside them). JIT: `namedintrinsiclist.h`, `importercalls.cpp` (whole file: `lookupNamedIntrinsic`, `impIntrinsic`), `importer.cpp` (the `volatile.` prefix), `lower.cpp`, `codegenxarch.cpp`, `codegenarm64.cpp`, `codegenarmarch.cpp`, `codegenriscv64.cpp`, `emitriscv64.cpp`, `instrsriscv64.h`, `instr.h`. ILC: `EcmaMethod.cs`, `CorInfoImpl.cs`. CoreLib: `Volatile.cs`, `Interlocked.cs` (the shared `src/libraries` file) and `Interlocked.NativeAot.cs` (renamed from `src/coreclr/nativeaot/System.Private.CoreLib/src/System/Threading/Interlocked.cs`), `RuntimeImports.cs`. Spec: `Memory-model.md`.
 - **Version:** tag `v11.0.1`, commit `ee358105ac01d75539f3b08a5afd8230664af4ff`, the pinned ILCompiler. Retrieved 2026-12-17.
-- **Archived:** `research/sources/dotnet-runtime-v11.0.1/`
+- **Archived:** `research/sources/dotnet-runtime-v11.0.1/Memory-model.md` (the specification, with `LICENSE.TXT`). The source files are **linked, not archived**, at the pinned origin below.
 - **Origin:** `https://github.com/dotnet/runtime/tree/v11.0.1`: `src/coreclr/jit/`, `src/coreclr/tools/Common/TypeSystem/Ecma/EcmaMethod.cs`, `src/coreclr/tools/Common/JitInterface/CorInfoImpl.cs`, `src/libraries/System.Private.CoreLib/src/System/Threading/{Volatile,Interlocked}.cs`, `src/coreclr/nativeaot/System.Private.CoreLib/src/System/{Threading/Interlocked.cs,Runtime/RuntimeImports.cs}`, `docs/design/specs/Memory-model.md`.
 
 **Extract, for M5 task #27 (spinlocks and atomics in `DotKernel.Corlib`), as built by `build/lib/ilc.sh` (`--instruction-set:x86-64-v2|armv8-a|base,-optimistic`, `-O`):**
@@ -533,9 +533,9 @@ Archived external sources the project relies on. Each entry says what the source
 
 ## Linux v7.3 RISC-V IMSIC driver (IPI identity)
 
-- **What:** `drivers/irqchip/irq-riscv-imsic-state.h` (`GPL-2.0-only`) and `drivers/irqchip/irq-riscv-imsic-early.c` (`GPL-2.0`) from the Linux kernel, SPDX lines kept; `LICENSE.GPL-2.0` beside them.
+- **What:** `drivers/irqchip/irq-riscv-imsic-state.h` (`GPL-2.0-only`) and `drivers/irqchip/irq-riscv-imsic-early.c` (`GPL-2.0`) from the Linux kernel.
 - **Version:** tag `v7.3` (commit `c03c1a14507dfaf8b856c2608f9ac216021fc222`), the same tag as the archived DT bindings. Retrieved 2026-12-17.
-- **Archived:** `research/sources/linux-v7.3-irqchip/`
+- **Linked, not archived:** other projects' source code is read at the pinned origin below, not copied into the repository (`.agents/skills/research-provenance/SKILL.md`, local rule).
 - **Origin:** `https://github.com/torvalds/linux/tree/v7.3/drivers/irqchip`
 
 **Extract, for M5 IPIs through the IMSIC (task #24):**
@@ -544,9 +544,9 @@ Archived external sources the project relies on. Each entry says what the source
 
 ## Linux v7.3 fair scheduler (EEVDF)
 
-- **What:** the Linux scheduler's EEVDF implementation and its supporting files: `kernel/sched/fair.c`, `kernel/sched/sched.h`, `kernel/sched/core.c` (for the nice-to-weight tables) and `kernel/sched/features.h`, each with its SPDX line (`GPL-2.0` or `GPL-2.0-only`); `COPYING` and `LICENSES/preferred/GPL-2.0` kept beside them (path `/` flattened to `_`).
+- **What:** the Linux scheduler's EEVDF implementation and its supporting files: `kernel/sched/fair.c`, `kernel/sched/sched.h`, `kernel/sched/core.c` (for the nice-to-weight tables) and `kernel/sched/features.h`, each `GPL-2.0` or `GPL-2.0-only`.
 - **Version:** tag `v7.3` (commit `c03c1a14507dfaf8b856c2608f9ac216021fc222`), the same tag as the archived DT bindings. Retrieved 2026-12-17.
-- **Archived:** `research/sources/linux-v7.3-sched/` (`kernel_sched_sched.h`, `kernel_sched_core.c`, `kernel_sched_features.h`). `fair.c` carries personal e-mail addresses in its copyright notices, which must not be edited, so it is kept whole in `research/local/linux-v7.3-sched/` (not committed: it contains personal data).
+- **Linked, not archived:** other projects' source code is read at the pinned origin below, not copied into the repository (`.agents/skills/research-provenance/SKILL.md`, local rule). Files: `kernel/sched/fair.c`, `sched.h`, `core.c` and `features.h`.
 - **Origin:** `https://github.com/torvalds/linux/tree/v7.3/kernel/sched`
 
 **Extract, for the fair class (task #26, scheduler):**
@@ -581,7 +581,7 @@ Archived external sources the project relies on. Each entry says what the source
 
 - **What:** the seL4 Reference Manual 17.0.0 (PDF), its LaTeX sources `manual/parts/threads.tex` and `objects.tex`, and the MCS kernel files `src/kernel/sporadic.c`, `include/kernel/sporadic.h`, `src/object/schedcontext.c`, `include/object/schedcontext.h`, `src/object/schedcontrol.c` and `include/object/structures.h`. All are `GPL-2.0-only` (the manual says "You may use this manual and its sources under the terms of the GPL license, version 2"); `LICENSES/GPL-2.0-only.txt` and the repository's `LICENSE.md` (CC-BY-SA-4.0, whose text is also kept) are beside them.
 - **Version:** release `17.0.0` (2026-10-30; tag object `ab504cd4`, commit `62e345c240a15671484530b4e6e069ce266c28d7`). Retrieved 2026-12-17.
-- **Archived:** `research/sources/sel4-17.0.0/`
+- **Archived:** `research/sources/sel4-17.0.0/` holds the manual (`seL4-manual-17.0.0.pdf`, `manual_parts_threads.tex`, `manual_parts_objects.tex`) and its licences. The kernel sources are **linked, not archived**, at the pinned origin below.
 - **Origin:** `https://github.com/seL4/seL4/releases/tag/17.0.0` (asset `seL4-manual-17.0.0.pdf`) and `https://github.com/seL4/seL4/tree/17.0.0`.
 
 **Extract, for the per-thread budget/period real-time class (task #26, scheduler):**
@@ -681,9 +681,9 @@ Archived external sources the project relies on. Each entry says what the source
 
 ## Devicetree schema (dt-schema) v2026.12: CPU map, CPUs and NUMA
 
-- **What:** the core DT schemas that replaced Linux's `cpu-topology.txt` and `numa.txt`: `cpu-map.yaml`, `cpus.yaml`, `cpu.yaml`, `numa-distance-map-v1.yaml` (`GPL-2.0 OR BSD-2-clause`) and `memory.yaml` (`BSD-2-Clause`), from the `devicetree-org/dt-schema` project; its `LICENSE.txt` (BSD-2-Clause) kept beside them.
+- **What:** the core DT schemas that replaced Linux's `cpu-topology.txt` and `numa.txt`: `cpu-map.yaml`, `cpus.yaml`, `cpu.yaml`, `numa-distance-map-v1.yaml` (`GPL-2.0 OR BSD-2-clause`) and `memory.yaml` (`BSD-2-Clause`), from the `devicetree-org/dt-schema` project.
 - **Version:** tag `v2026.12` (commit `6eb27129c85d2b2238c4162fd332e634e411e164`). Retrieved 2026-12-17.
-- **Archived:** `research/sources/dtschema-v2026.12/`. Modification: the `maintainers:` lists are removed (one is a personal name and address); nothing else is changed.
+- **Linked, not archived:** other projects' source code is read at the pinned origin below, not copied into the repository (`.agents/skills/research-provenance/SKILL.md`, local rule).
 - **Origin:** `https://github.com/devicetree-org/dt-schema/tree/v2026.12/dtschema/schemas`
 
 **Extract, for M5 CPU and NUMA topology from a device tree (task #25):**

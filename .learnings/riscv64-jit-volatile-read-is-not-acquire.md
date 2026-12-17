@@ -18,7 +18,7 @@ x64 (TSO) and arm64 (`ldar`) volatile reads are acquires.
 **Evidence:** a probe build on 2026-12-17: `Volatile.Read(ref *flag); return f + *data;` compiled to
 `fence rw, rw; lw a0, 0(s1); lw a1, 0(s2)` on riscv64. `LockCodeGenerationTests` failed with the
 riscv64 `LoadAcquire` reduced to `Volatile.Read`, and passes with `Interlocked.MemoryBarrier()` after it.
-The JIT sources are archived in `research/sources/dotnet-runtime-v11.0.1/` (`codegenriscv64.cpp`,
+The JIT sources are at `https://github.com/dotnet/runtime/blob/v11.0.1/src/coreclr/jit/` (`codegenriscv64.cpp`,
 `emitriscv64.cpp`).
 
 **Apply:** kernel code reads with `HalCpu.LoadAcquire`, never `Volatile.Read` or a `volatile` field
