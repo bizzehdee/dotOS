@@ -18,11 +18,12 @@ namespace DotKernel.Tests.SyscallFuzzer
 
         private static ulong s_state;
 
-        // Every defined call but ThreadExit, which would end the run.
+        // Every defined call but ThreadExit, which would end the run, and ThreadStart, which would run a thread it created
+        // at a random address in its own process, whose fault would end the run too (#115).
         private static readonly ulong[] s_calls =
         [
             1, 2, 4, 5, 10, 11, 12, 13, 20, 21, 22, 23, 24, 25, 26, 30, 31, 32, 33, 34, 35,
-            40, 41, 42, 43, 44, 45, 46, 50, 51, 55, 56, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69,
+            40, 41, 43, 44, 45, 46, 50, 51, 55, 56, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71,
         ];
 
         [UnmanagedCallersOnly(EntryPoint = "dk_app_main")]
@@ -54,7 +55,7 @@ namespace DotKernel.Tests.SyscallFuzzer
         private static ulong PickNumber()
         {
             var number = PickAnyNumber();
-            return number == (ulong)SyscallNumber.ThreadExit ? 0 : number;
+            return number is (ulong)SyscallNumber.ThreadExit or (ulong)SyscallNumber.ThreadStart ? 0 : number;
         }
 
         private static ulong PickAnyNumber()

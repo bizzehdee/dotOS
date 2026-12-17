@@ -22,7 +22,12 @@ namespace DotKernel.Core.Boot
             }
 
             if (exit.End != ProcessEnd.Exited || exit.Code != 0)
+            {
+                KernelLog.Write("kernel-tests: ended with code ");
+                KernelLog.WriteDecimal(exit.Code);
+                KernelLog.WriteLine(exit.End == ProcessEnd.Faulted ? ", killed by a fault" : "");
                 KernelStop.Fail("kernel-tests failed");
+            }
             KernelStop.Succeed();
         }
     }

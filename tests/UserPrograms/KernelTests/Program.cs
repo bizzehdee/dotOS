@@ -35,6 +35,10 @@ namespace DotKernel.Tests.KernelTests
                 return MemoryTests.Sender();
             if (Arguments.Are("mem-receiver"))
                 return MemoryTests.Receiver();
+            if (Arguments.Are("threads"))
+                return ProcessTests.Threads();
+            if (Arguments.Are("spawn"))
+                return ProcessTests.Spawn();
             Debug.Print("kernel-tests: unknown test");
             return 2;
         }

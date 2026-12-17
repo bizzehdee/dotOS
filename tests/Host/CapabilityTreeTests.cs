@@ -130,6 +130,20 @@ public sealed class CapabilityTreeTests
     }
 
     [Fact]
+    public void NothingArrivesInATableAfterCloseAll()
+    {
+        var table = new CapabilityTable(4, 100);
+        var other = new CapabilityTable(4, 100);
+        var target = new TestObject(ObjectType.Endpoint);
+        CapabilityTree.Grant(other, target, Rights.All, 0, out var root);
+        CapabilityTree.CloseAll(table);
+        Assert.Equal(Status.QuotaExceeded, CapabilityTree.Grant(table, target, Rights.All, 0, out _));
+        Assert.Equal(Status.QuotaExceeded, CapabilityTree.Derive(other, root, Rights.Duplicate, Rights.All, 0, table, out _));
+        Assert.Equal(0u, table.Count);
+        Assert.Equal(2, target.References);
+    }
+
+    [Fact]
     public void MoveKeepsThePlaceInTheTree()
     {
         var a = new CapabilityTable(4, 100);

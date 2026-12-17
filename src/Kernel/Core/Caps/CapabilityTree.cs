@@ -147,6 +147,8 @@ namespace DotKernel.Core.Caps
                     CloseLocked(capability);
             }
 
+            // Sealed (#115): a process's table is closed once it has ended, and nothing may arrive in it afterwards.
+            table.TrySetLimit(0);
             SpinLock.Release(ref s_lock, state);
             ReleaseRemoved();
         }

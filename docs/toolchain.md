@@ -759,6 +759,30 @@ Every other register, FP/SIMD included, comes back as the caller left it: the en
 
 **Tests.** `IpcTests.MemoryObjectsMoveWithTheirContentsAndLeaveTheSender` boots `user-memory` on every architecture, twice, requiring equal free frames after each round: the sender creates 4 pages, is refused `MemCreate(0)`, an oversized count, a duplicate, a misaligned map, a writable-and-executable map and a second map, fills it, makes it read-only and sends it; afterwards its handle is `InvalidHandle` and `DebugPrint` on its old address is `InvalidAddress`. The receiver maps it and finds the pattern, closes it, and maps four fresh 16-page objects that are all zero. `FrameAllocatorTests.ReassignHandsAFrameToAnotherOwnerOnlyFromItsHolder` covers reassignment.
 
+## Processes and threads
+
+**Creation** (#115, `Core/Threading/ProcessCalls.cs`):
+- `ProcessCreate(handles, notification, bits)` (40) makes a process with an empty address space and no capabilities, and writes two handles to `handles`: the process (`Manage`, `Duplicate`, `Transfer`, `Revoke`) and its space (`Manage`). The destination is checked before anything is made. A non-zero `notification`, which needs `Signal`, has `bits` signalled on it when the process ends; that is its supervisor.
+- `CapGrant(process, handle, rights)` (70) derives one of the caller's capabilities, which needs `Transfer`, into the process's table with at most `rights`. Memory objects are refused (`WrongType`); they go in by `MemMap`.
+- `MemMap`'s fourth argument names an address space with `Manage`, or 0 for the caller's own. Mapping a memory object into another process's space hands its frames to that process.
+- `ThreadCreate(process, entry, stack, argument, threadPointer)` (41) makes a stopped user thread in the process, 0 meaning the caller's own, and returns a thread capability (`Manage`, `Duplicate`, `Transfer`, `Revoke`). `entry` and `threadPointer` must lie below the user limit and `stack` at or below it (`InvalidAddress`), since the CPU would fault in the kernel entering user mode with anything else. A process that has ended is `PeerDied`.
+- `ThreadStart(thread)` (42) starts it once; a second start is `InvalidArgument`.
+- `ProcessExitStatus(process)` (71) gives the exit code of the process's main thread (the first it adopted) once the process has ended, whichever thread ends last, and `WouldBlock` before.
+
+**Lifetime.**
+- A process counts its started threads. A started thread holds a reference on itself until its stack is freed, and every thread holds one on its process (`Process.Adopt`).
+- When the last thread has gone, `FinishSwitch` hands the process to `ProcessReaper`, a kernel thread. The reaper closes the process's capabilities and seals its table (`CapabilityTree.CloseAll` sets the table's limit to 0, so nothing can arrive afterwards), destroys its address space, records how it ended, and signals its supervisor. No thread can start in the process after that.
+- A process thread's own reference also goes through the reaper, since releasing it can free the process. A kernel thread's goes in `FinishSwitch`.
+- A process that never started a thread is torn down when its last reference goes.
+- `UserProgram.Wait` waits for the reaper rather than joining one thread, and then for the reaper to go idle (`WaitIdle`), so the scenarios that count free frames stay exact.
+- An address space keeps a list of the memory objects mapped in it. `Destroy` removes their pages without freeing them: their frames are the objects' to free, even when the object's holder is another process. An object whose space was destroyed counts as unmapped and can be mapped again.
+
+**Tests.** `ProcessTests` boots `user-thread-create` and `user-spawn` on every architecture:
+- In `user-thread-create`, the process runs a second thread of its own (C#, on a stack from a memory object, 8 bytes below a 16-byte boundary on x64) that signals a notification. A kernel entry address and a second start are refused.
+- In `user-spawn`, the process makes an empty child and writes `ThreadExit(42)` for its own architecture (found from `e_machine` in its own ELF header) into a memory object. It is refused a second mapping of that object, then unmaps it and maps it into the child as code. It is also refused `ThreadCreate` and `CapGrant` through a capability without `Manage`. It then starts a thread in the child and waits on the supervisor notification; `ProcessExitStatus` then says 42, and `ThreadCreate` in the ended child is `PeerDied`.
+- `CapabilityTreeTests.NothingArrivesInATableAfterCloseAll` covers the sealing.
+- The syscall fuzzer calls `ProcessCreate`, `ThreadCreate`, `CapGrant` and `ProcessExitStatus`, but not `ThreadStart`: a started thread would run at a random address in the fuzzer's own process, and its fault would end the run.
+
 ## riscv64 JIT
 
 ILC compiles IL through a JIT library chosen by target. ILCompiler's package (`runtime.<host RID>.Microsoft.DotNet.ILCompiler`) ships JITs for x64, arm64, arm, x86 and wasm targets, but not for riscv64, which .NET supports only as a community target (plan §17.3). `ilc` accepts `--targetarch:riscv64` and fails without the JIT. `build/lib/clrjit.sh` builds it from `dotnet/runtime` at the tag of the pinned ILCompiler, so that ILC and the JIT speak the same JIT interface version.
@@ -862,3 +886,4 @@ None.
 | 2026-12-17 | IPC, Capabilities, Assembly and linking | Endpoints, Send/Call/Recv/Reply/ReplyRecv with register words, IPC buffers and capability transfer, EndpointCreate and IpcBufferSet, seven result registers, the IPC and ping-pong tests with round-trip times, and the assembly budget raised for the result stores (M7 #35). |
 | 2026-12-17 | IPC | Notifications with badges, IRQ handlers bound to notifications with IrqBind and IrqAck, NotificationCreate, and the notify and interrupt tests (M7 #36). |
 | 2026-12-17 | Memory objects, Capabilities, IPC | Move-only memory objects with MemCreate, MemMap, MemUnmap and MemProtect, their transfer by move with frame reassignment, the tree releasing objects after its lock, and the memory test (M7 #37). |
+| 2026-12-17 | Processes and threads, Memory objects, Capabilities | ProcessCreate, ThreadCreate, ThreadStart, CapGrant and ProcessExitStatus; process lifetime through the process reaper; sealed tables; memory objects mapped into other spaces and detached when a space is destroyed (M7 #115). |

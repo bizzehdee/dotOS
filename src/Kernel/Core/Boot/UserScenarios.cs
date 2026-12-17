@@ -121,10 +121,10 @@ namespace DotKernel.Core.Boot
                 KernelStop.Fail("user-faults: no process");
             MapTestImage(process.Space);
             var thread = Scheduler.CreateUser(name, process.Space, CodeAddress + offset, StackAddress + PageBytes, argument, 0);
-            thread.Process = process;
-            process.MainThread = thread;
+            process.Adopt(thread);
             Scheduler.Start(thread);
             var code = Scheduler.Join(thread);
+            process.WaitUntilEnded();
 
             var exit = process.Exit;
             var trap = exit.Trap;
@@ -140,9 +140,8 @@ namespace DotKernel.Core.Boot
                 KernelStop.Fail("user-faults failed");
             }
 
-            process.CloseAllCapabilities();
-            process.Space.Destroy();
             process.Release();
+            ProcessReaper.WaitIdle();
         }
 
         public static void Syscalls()

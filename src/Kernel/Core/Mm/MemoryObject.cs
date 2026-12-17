@@ -40,7 +40,19 @@ namespace DotKernel.Core.Mm
         /// <summary>The user-mode pager that would supply its pages (plan §2): reserved, always null for now.</summary>
         public Ipc.Endpoint Pager { get; }
 
-        public bool IsMapped => _mappedIn != null;
+        /// <summary>Mapped in a space that still exists; one that was destroyed under it counts as no mapping.</summary>
+        public bool IsMapped
+        {
+            get
+            {
+                var space = _mappedIn;
+                return space != null && !space.IsDestroyed;
+            }
+        }
+
+        // The space's list of the objects mapped in it, and where this one starts there: under that space's lock.
+        internal MemoryObject SpaceNext;
+        internal ulong SpaceAt;
 
         /// <summary><paramref name="pages"/> zeroed frames for process <paramref name="owner"/>, or null when they cannot all be had.</summary>
         [KernelAllocates]
@@ -61,27 +73,41 @@ namespace DotKernel.Core.Mm
             return created;
         }
 
-        /// <summary>Maps every page at <paramref name="address"/> in <paramref name="space"/>; refused when it is mapped already.</summary>
+        /// <summary>
+        /// Maps every page at <paramref name="address"/> in <paramref name="space"/>; refused when it is mapped already. In
+        /// another process's space (#115) its frames pass to that process, which then owns them alone (P4).
+        /// </summary>
         public Status Map(AddressSpace space, ulong address, PageFlags flags)
         {
             var state = SpinLock.Acquire(ref _lock);
-            if (_mappedIn != null || space.Owner != Owner)
+            var stale = _mappedIn;
+            if (stale != null && !stale.IsDestroyed)
             {
                 SpinLock.Release(ref _lock, state);
                 return Status.InvalidArgument;
             }
 
+            // Its last space was destroyed under it, which removed its pages: forget it.
+            _mappedIn = null;
             MapResult result;
             fixed (PhysAddr* frames = _frames)
-                result = space.MapFrames(new VirtAddr(address), frames, Pages, flags);
+                result = space.MapFrames(new VirtAddr(address), frames, Pages, flags, this);
             if (result == MapResult.Mapped)
             {
+                if (space.Owner != Owner)
+                {
+                    for (ulong i = 0; i < Pages; i++)
+                        PhysicalMemory.Reassign(_frames[i], FrameOwner.Process(Owner), FrameOwner.Process(space.Owner));
+                    Owner = space.Owner;
+                }
+
                 space.AddReference();
                 _mappedIn = space;
                 _mappedAt = address;
             }
 
             SpinLock.Release(ref _lock, state);
+            stale?.Release();
             return result == MapResult.Mapped ? Status.Ok
                 : result == MapResult.WriteAndExecute ? Status.InvalidArgument
                 : Status.InvalidAddress;
@@ -98,7 +124,7 @@ namespace DotKernel.Core.Mm
             SpinLock.Release(ref _lock, state);
             if (space == null)
                 return;
-            space.UnmapFrames(new VirtAddr(at), Pages);
+            space.UnmapFrames(new VirtAddr(at), Pages, this);
             space.Release();
         }
 
@@ -127,7 +153,7 @@ namespace DotKernel.Core.Mm
         public bool MoveTo(uint owner)
         {
             var state = SpinLock.Acquire(ref _lock);
-            var movable = _mappedIn == null;
+            var movable = !IsMapped;
             if (movable)
             {
                 for (ulong i = 0; i < Pages; i++)

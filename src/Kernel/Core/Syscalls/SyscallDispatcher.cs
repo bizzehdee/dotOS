@@ -73,11 +73,28 @@ namespace DotKernel.Core.Syscalls
                 case SyscallNumber.IrqAck:
                     status = HasProcess(out var acker) ? NotificationCalls.Acknowledge(acker, HalSyscall.Argument(frame, 0)) : Status.InvalidHandle;
                     break;
+                case SyscallNumber.ProcessCreate:
+                    status = HasProcess(out var parent) ? ProcessCalls.CreateProcess(parent, HalSyscall.Argument(frame, 0), HalSyscall.Argument(frame, 1), HalSyscall.Argument(frame, 2)) : Status.InvalidHandle;
+                    break;
+                case SyscallNumber.ThreadCreate:
+                    status = HasProcess(out var spawner)
+                        ? ProcessCalls.CreateThread(spawner, HalSyscall.Argument(frame, 0), HalSyscall.Argument(frame, 1), HalSyscall.Argument(frame, 2), HalSyscall.Argument(frame, 3), HalSyscall.Argument(frame, 4), out value)
+                        : Status.InvalidHandle;
+                    break;
+                case SyscallNumber.ThreadStart:
+                    status = HasProcess(out var starter) ? ProcessCalls.StartThread(starter, HalSyscall.Argument(frame, 0)) : Status.InvalidHandle;
+                    break;
+                case SyscallNumber.CapGrant:
+                    status = HasProcess(out var granter) ? ProcessCalls.Grant(granter, HalSyscall.Argument(frame, 0), HalSyscall.Argument(frame, 1), HalSyscall.Argument(frame, 2), out value) : Status.InvalidHandle;
+                    break;
+                case SyscallNumber.ProcessExitStatus:
+                    status = HasProcess(out var watcher) ? ProcessCalls.ExitStatus(watcher, HalSyscall.Argument(frame, 0), out value) : Status.InvalidHandle;
+                    break;
                 case SyscallNumber.MemCreate:
                     status = HasProcess(out var allocator) ? MemoryCalls.Create(allocator, HalSyscall.Argument(frame, 0), out value) : Status.InvalidHandle;
                     break;
                 case SyscallNumber.MemMap:
-                    status = HasProcess(out var mapper) ? MemoryCalls.Map(mapper, HalSyscall.Argument(frame, 0), HalSyscall.Argument(frame, 1), HalSyscall.Argument(frame, 2)) : Status.InvalidHandle;
+                    status = HasProcess(out var mapper) ? MemoryCalls.Map(mapper, HalSyscall.Argument(frame, 0), HalSyscall.Argument(frame, 1), HalSyscall.Argument(frame, 2), HalSyscall.Argument(frame, 3)) : Status.InvalidHandle;
                     break;
                 case SyscallNumber.MemUnmap:
                     status = HasProcess(out var unmapper) ? MemoryCalls.Unmap(unmapper, HalSyscall.Argument(frame, 0)) : Status.InvalidHandle;

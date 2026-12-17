@@ -78,8 +78,10 @@ namespace DotKernel.Abi
         EndpointCreate = 67,
         IpcBufferSet = 68,
         NotificationCreate = 69,
+        CapGrant = 70,
+        ProcessExitStatus = 71,
 
         /// <summary>One past the highest number: the size of the kernel's table.</summary>
-        Count = 70,
+        Count = 72,
     }
 }

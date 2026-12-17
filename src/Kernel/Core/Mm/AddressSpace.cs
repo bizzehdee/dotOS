@@ -45,6 +45,9 @@ namespace DotKernel.Core.Mm
 
         public PhysAddr Root { get; private set; }
 
+        // The memory objects mapped in it (#37, #115), linked through MemoryObject.SpaceNext, under _lock.
+        private MemoryObject _objects;
+
         /// <summary>Its ASID, or <see cref="AsidPool.Shared"/> when it shares ASID 0 and is flushed on every switch into it.</summary>
         public int Asid { get; }
 
@@ -123,7 +126,7 @@ namespace DotKernel.Core.Mm
         /// with <paramref name="flags"/> (never Write and Execute, never Global). All or nothing: on any failure the pages
         /// mapped so far are removed again; the space has not used them, so no TLB holds them.
         /// </summary>
-        public MapResult MapFrames(VirtAddr start, PhysAddr* frames, ulong count, PageFlags flags)
+        public MapResult MapFrames(VirtAddr start, PhysAddr* frames, ulong count, PageFlags flags, MemoryObject mapping)
         {
             if (!UserRange.ContainsPages(start.Value, count, HalMmu.UserLimit))
                 return MapResult.NotCanonical;
@@ -140,6 +143,12 @@ namespace DotKernel.Core.Mm
                 for (ulong i = 0; i + 1 < mapped; i++)
                     HalMmu.Unmap(Root, new VirtAddr(start.Value + i * PageBytes), PageSize.Size4K);
             }
+            else
+            {
+                mapping.SpaceNext = _objects;
+                mapping.SpaceAt = start.Value;
+                _objects = mapping;
+            }
 
             SpinLock.Release(ref _lock, state);
             return result;
@@ -149,13 +158,44 @@ namespace DotKernel.Core.Mm
         /// Removes <paramref name="count"/> pages from <paramref name="start"/> without freeing their frames (#37), then drops
         /// this space's TLB entries on every CPU, so the frames are unreachable once it returns. No lock may be held.
         /// </summary>
-        public void UnmapFrames(VirtAddr start, ulong count)
+        public void UnmapFrames(VirtAddr start, ulong count, MemoryObject mapping)
         {
             var state = SpinLock.Acquire(ref _lock);
-            for (ulong i = 0; i < count && !IsDestroyed; i++)
-                HalMmu.Unmap(Root, new VirtAddr(start.Value + i * PageBytes), PageSize.Size4K);
+            if (Unlink(mapping))
+            {
+                for (ulong i = 0; i < count; i++)
+                    HalMmu.Unmap(Root, new VirtAddr(start.Value + i * PageBytes), PageSize.Size4K);
+            }
+
             SpinLock.Release(ref _lock, state);
             TlbShootdown.InvalidateAsid(Asid);
+        }
+
+        // Under the lock: takes a memory object off this space's list; false when Destroy already took it off.
+        private bool Unlink(MemoryObject mapping)
+        {
+            ref var link = ref _objects;
+            while (link != null && link != mapping)
+                link = ref link.SpaceNext;
+            if (link == null)
+                return false;
+            link = mapping.SpaceNext;
+            mapping.SpaceNext = null;
+            return true;
+        }
+
+        // Under the lock, first in Destroy: removes every memory object's pages without freeing them. Their frames are the
+        // objects' to free, whoever holds them (#115: a parent maps a memory object into its child).
+        private void DetachMemoryObjects(PhysAddr root)
+        {
+            while (_objects != null)
+            {
+                var mapping = _objects;
+                for (ulong i = 0; i < mapping.Pages; i++)
+                    HalMmu.Unmap(root, new VirtAddr(mapping.SpaceAt + i * PageBytes), PageSize.Size4K);
+                _objects = mapping.SpaceNext;
+                mapping.SpaceNext = null;
+            }
         }
 
         /// <summary>Where user address <paramref name="address"/> leads, and with what flags.</summary>
@@ -230,6 +270,8 @@ namespace DotKernel.Core.Mm
             var root = Root;
             Root = default;
             MappedPages = 0;
+            if (root.Value != 0)
+                DetachMemoryObjects(root);
             SpinLock.Release(ref _lock, state);
             if (root.Value == 0)
                 Panic.Now("address space destroyed twice");

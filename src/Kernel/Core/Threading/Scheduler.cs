@@ -238,10 +238,24 @@ namespace DotKernel.Core.Threading
             thread.Entity.SliceNanoseconds = nanoseconds < FairQueue.MinimumSliceNanoseconds ? FairQueue.MinimumSliceNanoseconds
                 : nanoseconds > FairQueue.MaximumSliceNanoseconds ? FairQueue.MaximumSliceNanoseconds : nanoseconds;
 
-        public static void Start(KernelThread thread)
+        /// <summary>
+        /// Makes the thread runnable. It holds a reference on itself until its stack is freed (#115), and counts as one of its
+        /// process's live threads.
+        /// </summary>
+        public static void Start(KernelThread thread) => TryStart(thread);
+
+        /// <summary>As <see cref="Start"/>; false, starting nothing, when its process has ended or it was started before.</summary>
+        public static bool TryStart(KernelThread thread)
         {
+            if (Interlocked.Exchange(ref thread.StartedFlag, 1) != 0)
+                return false;
+            if (thread.Process != null && !thread.Process.TryThreadStarted())
+                return false;       // never startable now: its process has ended
+
+            thread.AddReference();
             thread.State = ThreadState.Ready;
             Place(thread);
+            return true;
         }
 
         /// <summary>Gives up the rest of this thread's slice to whoever is eligible.</summary>
@@ -741,11 +755,24 @@ namespace DotKernel.Core.Threading
                 return;
 
             KernelStacks.Free(exited.StackBase);
-            SpinLock.AcquireMasked(ref s_joinLock);
             exited.StackBase = 0;
+
+            // Its CPU has switched away from its address space by now, so its process may be reclaimed (#115). The reference
+            // a started thread holds on itself goes too: a kernel thread's now, before a joiner can see it reaped, since its
+            // creator joins it or keeps it; a process's thread's through the reaper, after, because its release can be its
+            // process's last and closing a process's capabilities must not happen here.
+            var process = exited.Process;
+            process?.ThreadEnded(exited);
+            var started = exited.StartedFlag != 0;
+            if (started && process == null)
+                exited.Release();
+
+            SpinLock.AcquireMasked(ref s_joinLock);
             exited.Reaped = true;
             var joiner = exited.Joiner;
             SpinLock.ReleaseMasked(ref s_joinLock);
+            if (started && process != null)
+                ProcessReaper.ReleaseLater(exited);
             if (joiner != null)
                 Wake(joiner);
         }

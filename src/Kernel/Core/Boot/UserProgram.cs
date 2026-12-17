@@ -58,8 +58,7 @@ namespace DotKernel.Core.Boot
             }
 
             thread = Scheduler.CreateUser(name, process.Space, start.Entry, start.StackPointer, start.Argument, start.ThreadPointer);
-            thread.Process = process;
-            process.MainThread = thread;
+            process.Adopt(thread);
             if (!GrantInitialCapabilities(process, thread, start.Argument, grant, rights, badge))
             {
                 thread.Release();
@@ -84,19 +83,22 @@ namespace DotKernel.Core.Boot
             return true;
         }
 
-        /// <summary>Waits for a program <see cref="Start"/> started, reclaims it, and returns how it ended.</summary>
+        /// <summary>
+        /// Waits until every thread of a program <see cref="Start"/> started has gone and the process reaper has reclaimed it
+        /// (#115), gives up the references Start returned, and returns how it ended.
+        /// </summary>
         public static ProcessExit Wait(Process process, Threading.KernelThread thread)
         {
-            var status = Scheduler.Join(thread);
-            if (process.Exit.End == ProcessEnd.Running)
-                process.Exit = new ProcessExit(ProcessEnd.Exited, status, default);
+            process.WaitUntilEnded();
             var exit = process.Exit;
-            Discard(process);
+            Scheduler.Join(thread);
+            process.Release();
+            ProcessReaper.WaitIdle();       // its threads' own references too, so its memory is all back
             return exit;
         }
 
-        // Its capabilities first: a memory object it holds unmaps itself while the space still exists (#37); then the space,
-        // whose own frames go with it.
+        // A process that never ran. Its capabilities first: one names its thread, which holds a reference on it, and a memory
+        // object it holds unmaps itself while the space still exists (#37); then the space, whose own frames go with it.
         private static void Discard(Process process)
         {
             process.CloseAllCapabilities();

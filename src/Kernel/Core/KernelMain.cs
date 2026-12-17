@@ -96,6 +96,7 @@ namespace DotKernel.Core
                 Cpus.StartOthers();
             Topology.Finalise();
             Topology.WriteReport();
+            ProcessReaper.Start();     // a thread: placing one needs the topology (#115)
             PhysicalMemory.ReclaimBootloaderMemory();
             PhysicalMemory.WriteReport();
             TestScenario.RunIfRequested(layout);

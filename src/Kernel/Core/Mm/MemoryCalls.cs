@@ -25,15 +25,30 @@ namespace DotKernel.Core.Mm
             return status;
         }
 
-        /// <summary>MemMap(handle, address, protection): protection is Rights bits Read, Write, Execute, within the capability's.</summary>
-        public static Status Map(KernelThread self, ulong handle, ulong address, ulong protection)
+        /// <summary>
+        /// MemMap(handle, address, protection, space): protection is Rights bits Read, Write, Execute, within the capability's;
+        /// space is an address space capability with Manage (#115), or 0 for the caller's own.
+        /// </summary>
+        public static Status Map(KernelThread self, ulong handle, ulong address, ulong protection, ulong spaceHandle)
         {
             if (!TryFlags(protection, out var flags))
                 return Status.InvalidArgument;
-            var status = self.Process.Capabilities.Lookup(handle, ObjectType.MemoryObject, (Rights)protection, out var target, out _, out _);
+            var table = self.Process.Capabilities;
+            var status = table.Lookup(handle, ObjectType.MemoryObject, (Rights)protection, out var target, out _, out _);
             if (status != Status.Ok)
                 return status;
-            status = ((MemoryObject)target).Map(self.Space, address, flags);
+
+            var space = self.Space;
+            KernelObject named = null;
+            if (spaceHandle != 0)
+            {
+                status = table.Lookup(spaceHandle, ObjectType.AddressSpace, Rights.Manage, out named, out _, out _);
+                space = (AddressSpace)named;
+            }
+
+            if (status == Status.Ok)
+                status = ((MemoryObject)target).Map(space, address, flags);
+            named?.Release();
             target.Release();
             return status;
         }

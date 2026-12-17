@@ -268,6 +268,16 @@ namespace DotKernel.Core.Boot
                 KernelLog.WriteLine("test scenario: user-memory");
                 IpcScenarios.Memory();
             }
+            else if (CommandLine.HasToken("dk.test-scenario=user-thread-create"))
+            {
+                KernelLog.WriteLine("test scenario: user-thread-create");
+                KernelTestScenarios.Run("threads");
+            }
+            else if (CommandLine.HasToken("dk.test-scenario=user-spawn"))
+            {
+                KernelLog.WriteLine("test scenario: user-spawn");
+                KernelTestScenarios.Run("spawn");
+            }
             else if (CommandLine.HasToken("dk.test-scenario=user-caps"))
             {
                 KernelLog.WriteLine("test scenario: user-caps");

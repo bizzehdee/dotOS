@@ -26,9 +26,13 @@ namespace DotKernel.Core.Threading
         // The last reference (Join's, then any capability's, #33) frees it; Join has made sure it is reaped by then.
         protected override void Unreferenced()
         {
+            if (StackBase != 0)
+                KernelStacks.Free(StackBase);      // created and never started
             if (Entity != null)
                 Kernel.Free(Entity);
+            var process = Process;
             Kernel.Free(this);
+            process?.Release();                    // the reference Process.Adopt took
         }
 
         public string Name { get; }
@@ -86,6 +90,12 @@ namespace DotKernel.Core.Threading
         internal Ipc.IpcMessage Incoming;
         internal Status IpcStatus;
         internal KernelThread ReplyTo;
+
+        // Set (to 1) by Scheduler.TryStart: a started thread holds a reference on itself until its stack is freed (#115).
+        internal int StartedFlag;
+
+        // The process reaper's queue link (#115).
+        internal KernelThread NextDead;
 
         /// <summary>What a user thread passed to <c>ThreadExit</c> (#28); 0 otherwise.</summary>
         public ulong ExitCode { get; internal set; }
