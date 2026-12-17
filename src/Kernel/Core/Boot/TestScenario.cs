@@ -253,6 +253,16 @@ namespace DotKernel.Core.Boot
                 KernelLog.WriteLine("test scenario: ipc-pingpong");
                 IpcScenarios.PingPong();
             }
+            else if (CommandLine.HasToken("dk.test-scenario=user-notify"))
+            {
+                KernelLog.WriteLine("test scenario: user-notify");
+                IpcScenarios.Notifications();
+            }
+            else if (CommandLine.HasToken("dk.test-scenario=user-irq"))
+            {
+                KernelLog.WriteLine("test scenario: user-irq");
+                IpcScenarios.Interrupts();
+            }
             else if (CommandLine.HasToken("dk.test-scenario=user-caps"))
             {
                 KernelLog.WriteLine("test scenario: user-caps");

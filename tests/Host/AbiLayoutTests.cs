@@ -39,7 +39,17 @@ public sealed class AbiLayoutTests
     [Theory]
     [InlineData(133UL)]                 // too many words
     [InlineData(5UL << 8)]              // too many capabilities
-    [InlineData(1UL << 11)]             // a reserved bit
+    [InlineData(1UL << 12)]             // a reserved bit
     [InlineData(1UL << 15)]
     public void MessageInfoRefusesWhatIsOutOfRange(ulong info) => Assert.False(MessageInfo.IsValid(info));
+
+    [Fact]
+    public void NonBlockingIsBitElevenAndValid()
+    {
+        var info = MessageInfo.Make(3, 1, 0) | MessageInfo.NonBlocking;
+        Assert.True(MessageInfo.IsValid(info));
+        Assert.True(MessageInfo.IsNonBlocking(info));
+        Assert.False(MessageInfo.IsNonBlocking(MessageInfo.Make(3, 1, 0)));
+        Assert.Equal(3UL, MessageInfo.Label(info));
+    }
 }

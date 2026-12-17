@@ -57,6 +57,21 @@ namespace DotKernel.Core.Syscalls
                 case SyscallNumber.ReplyRecv:
                     Ipc(frame, number);
                     return;
+                case SyscallNumber.NotificationCreate:
+                    status = HasProcess(out var maker) ? NotificationCalls.Create(maker, out value) : Status.InvalidHandle;
+                    break;
+                case SyscallNumber.NotifySignal:
+                    status = HasProcess(out var signaller) ? NotificationCalls.Signal(signaller, HalSyscall.Argument(frame, 0), HalSyscall.Argument(frame, 1)) : Status.InvalidHandle;
+                    break;
+                case SyscallNumber.NotifyWait:
+                    status = HasProcess(out var waiter) ? NotificationCalls.Wait(waiter, HalSyscall.Argument(frame, 0), HalSyscall.Argument(frame, 1), out value) : Status.InvalidHandle;
+                    break;
+                case SyscallNumber.IrqBind:
+                    status = HasProcess(out var binder) ? NotificationCalls.Bind(binder, HalSyscall.Argument(frame, 0), HalSyscall.Argument(frame, 1), HalSyscall.Argument(frame, 2)) : Status.InvalidHandle;
+                    break;
+                case SyscallNumber.IrqAck:
+                    status = HasProcess(out var acker) ? NotificationCalls.Acknowledge(acker, HalSyscall.Argument(frame, 0)) : Status.InvalidHandle;
+                    break;
                 case SyscallNumber.CapInfo:
                     status = CapInfo(HalSyscall.Argument(frame, 0), out value);
                     break;
@@ -142,10 +157,10 @@ namespace DotKernel.Core.Syscalls
                 case SyscallNumber.ReplyRecv:
                     status = self.ReplyTo == null ? Status.Ok : IpcCalls.Reply(self, message);
                     if (status == Status.Ok)
-                        status = IpcCalls.Receive(self, handle, out received);
+                        status = IpcCalls.Receive(self, handle, MessageInfo.IsNonBlocking(message.Info), out received);
                     break;
                 default:
-                    status = IpcCalls.Receive(self, handle, out received);
+                    status = IpcCalls.Receive(self, handle, MessageInfo.IsNonBlocking(message.Info), out received);
                     break;
             }
 

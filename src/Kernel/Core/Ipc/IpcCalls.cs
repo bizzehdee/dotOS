@@ -91,6 +91,10 @@ namespace DotKernel.Core.Ipc
 
                 Volatile.Write(ref receiver.IpcWaiting, (int)IpcWait.None);
             }
+            else if (MessageInfo.IsNonBlocking(message.Info))
+            {
+                self.IpcStatus = Status.WouldBlock;
+            }
             else
             {
                 self.Outgoing = outgoing;
@@ -110,9 +114,12 @@ namespace DotKernel.Core.Ipc
             return self.IpcStatus;
         }
 
-        /// <summary>Recv: the next message on the endpoint, waiting for one if none is queued.</summary>
+        /// <summary>
+        /// Recv: the next message on the endpoint, waiting for one if none is queued, unless <paramref name="nonBlocking"/>,
+        /// which returns <see cref="Status.WouldBlock"/> instead.
+        /// </summary>
         [KernelAllocates]
-        public static Status Receive(KernelThread self, ulong handle, out IpcMessage message)
+        public static Status Receive(KernelThread self, ulong handle, bool nonBlocking, out IpcMessage message)
         {
             message = default;
             var status = self.Process.Capabilities.Lookup(handle, ObjectType.Endpoint, Rights.Receive, out var target, out _, out _);
@@ -139,6 +146,10 @@ namespace DotKernel.Core.Ipc
                     Volatile.Write(ref sender.IpcWaiting, (int)IpcWait.None);
                     wake = true;
                 }
+            }
+            else if (nonBlocking)
+            {
+                self.IpcStatus = Status.WouldBlock;
             }
             else
             {

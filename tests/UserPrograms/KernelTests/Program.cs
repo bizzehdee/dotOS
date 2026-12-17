@@ -25,6 +25,12 @@ namespace DotKernel.Tests.KernelTests
                 return IpcTests.PingServer();
             if (Arguments.Are("pingpong-client"))
                 return IpcTests.PingClient();
+            if (Arguments.Are("notify-waiter"))
+                return NotificationTests.Waiter();
+            if (Arguments.Are("notify-signaller"))
+                return NotificationTests.Signaller();
+            if (Arguments.Are("irq"))
+                return NotificationTests.Irq();
             Debug.Print("kernel-tests: unknown test");
             return 2;
         }

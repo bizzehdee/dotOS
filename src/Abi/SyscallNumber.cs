@@ -77,8 +77,9 @@ namespace DotKernel.Abi
         // Assigned in M7 (#35), after the highest ever assigned.
         EndpointCreate = 67,
         IpcBufferSet = 68,
+        NotificationCreate = 69,
 
         /// <summary>One past the highest number: the size of the kernel's table.</summary>
-        Count = 69,
+        Count = 70,
     }
 }

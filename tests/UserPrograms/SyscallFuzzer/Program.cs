@@ -22,7 +22,7 @@ namespace DotKernel.Tests.SyscallFuzzer
         private static readonly ulong[] s_calls =
         [
             1, 2, 4, 5, 10, 11, 12, 13, 20, 21, 22, 23, 24, 25, 26, 30, 31, 32, 33, 34, 35,
-            40, 41, 42, 43, 44, 45, 46, 50, 51, 55, 56, 60, 61, 62, 63, 64, 65, 66,
+            40, 41, 42, 43, 44, 45, 46, 50, 51, 55, 56, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69,
         ];
 
         [UnmanagedCallersOnly(EntryPoint = "dk_app_main")]
@@ -41,6 +41,7 @@ namespace DotKernel.Tests.SyscallFuzzer
                 registers[0] = PickNumber();
                 for (var a = 1; a <= 6; a++)
                     registers[a] = PickArgument(scratch);
+                NeverWait(registers);
                 var status = (ulong)Syscalls.Raw(registers);
                 counts[status < StatusCount ? status : StatusCount]++;
             }
@@ -90,6 +91,25 @@ namespace DotKernel.Tests.SyscallFuzzer
                 14 => 0x8000_0000_0000_0000 | (r >> 8),
                 _ => 64 * 1024 + (r >> 8) % 4096,
             };
+        }
+
+        // A single-threaded fuzzer must not wait for a partner it will never have: on an endpoint or notification it made
+        // itself, a Recv or NotifyWait would block for ever. The calls that can wait are made non-blocking (#36): every
+        // other bit of their arguments stays random.
+        private static void NeverWait(ulong* registers)
+        {
+            switch ((SyscallNumber)registers[0])
+            {
+                case SyscallNumber.Send:
+                case SyscallNumber.Call:
+                case SyscallNumber.Recv:
+                case SyscallNumber.ReplyRecv:
+                    registers[2] |= MessageInfo.NonBlocking;
+                    break;
+                case SyscallNumber.NotifyWait:
+                    registers[2] = 1;
+                    break;
+            }
         }
 
         // xorshift64* (Vigna): fast and plenty for choosing cases.

@@ -1,0 +1,76 @@
+using DotKernel.Abi;
+using DotKernel.Core.Caps;
+using DotKernel.Core.Threading;
+
+namespace DotKernel.Core.Ipc
+{
+    /// <summary>The notification and IRQ calls (#36): NotificationCreate, NotifySignal, NotifyWait, IrqBind, IrqAck.</summary>
+    internal static class NotificationCalls
+    {
+        private const Rights NotificationRights = Rights.Signal | Rights.Wait | Rights.Duplicate | Rights.Transfer | Rights.Revoke;
+
+        [KernelAllocates]
+        public static Status Create(KernelThread self, out ulong handle)
+        {
+            var notification = new Notification();
+            var status = CapabilityTree.Grant(self.Process.Capabilities, notification, NotificationRights, 0, out handle);
+            notification.Release();
+            return status;
+        }
+
+        /// <summary>ORs <paramref name="bits"/> and the capability's badge into the word.</summary>
+        public static Status Signal(KernelThread self, ulong handle, ulong bits)
+        {
+            var status = self.Process.Capabilities.Lookup(handle, ObjectType.Notification, Rights.Signal, out var target, out _, out var badge);
+            if (status != Status.Ok)
+                return status;
+            ((Notification)target).Signal(bits | badge);
+            target.Release();
+            return Status.Ok;
+        }
+
+        /// <summary>NotifyWait(handle, flags): bit 0 of <paramref name="flags"/> returns <see cref="Status.WouldBlock"/> instead of waiting.</summary>
+        public static Status Wait(KernelThread self, ulong handle, ulong flags, out ulong word)
+        {
+            word = 0;
+            if ((flags & ~WaitNonBlocking) != 0)
+                return Status.InvalidArgument;
+            var status = self.Process.Capabilities.Lookup(handle, ObjectType.Notification, Rights.Wait, out var target, out _, out _);
+            if (status != Status.Ok)
+                return status;
+            var waited = ((Notification)target).TryWait(self, (flags & WaitNonBlocking) == 0, out word);
+            target.Release();
+            return waited ? Status.Ok : Status.WouldBlock;
+        }
+
+        private const ulong WaitNonBlocking = 1;
+
+        [KernelAllocates]
+        public static Status Bind(KernelThread self, ulong irq, ulong notification, ulong bits)
+        {
+            var table = self.Process.Capabilities;
+            var status = table.Lookup(irq, ObjectType.IrqHandler, Rights.Bind, out var handler, out _, out _);
+            if (status != Status.Ok)
+                return status;
+            status = table.Lookup(notification, ObjectType.Notification, Rights.Signal, out var target, out _, out _);
+            if (status == Status.Ok)
+            {
+                status = bits == 0 ? Status.InvalidArgument : ((IrqHandler)handler).Bind((Notification)target, bits);
+                target.Release();
+            }
+
+            handler.Release();
+            return status;
+        }
+
+        public static Status Acknowledge(KernelThread self, ulong irq)
+        {
+            var status = self.Process.Capabilities.Lookup(irq, ObjectType.IrqHandler, Rights.Bind, out var handler, out _, out _);
+            if (status != Status.Ok)
+                return status;
+            status = ((IrqHandler)handler).Acknowledge();
+            handler.Release();
+            return status;
+        }
+    }
+}

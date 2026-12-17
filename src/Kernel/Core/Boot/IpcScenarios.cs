@@ -14,6 +14,7 @@ namespace DotKernel.Core.Boot
     internal static unsafe class IpcScenarios
     {
         public const ulong ClientBadge = 0x1234;
+        public const ulong SignallerBadge = 0x100;
         private const long Millisecond = 1_000_000;
         // Messages delivered through the endpoint: one per Call. A Reply goes to its caller, not through the endpoint, so a
         // round trip counts once.
@@ -63,13 +64,54 @@ namespace DotKernel.Core.Boot
             KernelStop.Succeed();
         }
 
+        // user-notify (#36): a waiter and a badged signaller sharing a notification.
+        public static void Notifications()
+        {
+            HalCpu.EnableInterrupts();
+            var notification = new Notification();
+            Start("notify-waiter", notification, Rights.Wait, 0, out var waiter, out var waiterThread);
+            Start("notify-signaller", notification, Rights.Signal, SignallerBadge, out var signaller, out var signallerThread);
+            notification.Release();
+            var signallerExit = UserProgram.Wait(signaller, signallerThread);
+            var waiterExit = UserProgram.Wait(waiter, waiterThread);
+            if (!Clean(signallerExit) || !Clean(waiterExit))
+                KernelStop.Fail("user-notify failed");
+            KernelStop.Succeed();
+        }
+
+        // user-irq (#36): the serial port's receive interrupt, as an IrqHandler the process binds to a notification. The test
+        // types into the serial port once the process says it waits. The kernel drains the UART afterwards.
+        public static void Interrupts()
+        {
+            if (!DotKernel.Core.Interrupts.InterruptStartup.TryStartSerialReceive(out var line))
+                KernelStop.Fail("user-irq: no serial receive interrupt on this platform");
+            HalCpu.EnableInterrupts();
+            var handler = new IrqHandler(line);
+            Start("irq", handler, Rights.Bind, 0, out var process, out var thread);
+            var exit = UserProgram.Wait(process, thread);
+            var delivered = HalCpu.LoadAcquire(ref handler.Signals);
+            handler.Release();
+            while (HalPlatform.TryReadSerial(out _))
+            {
+            }
+
+            KernelLog.Write("user-irq: ");
+            KernelLog.WriteDecimal((ulong)delivered);
+            KernelLog.Write(" interrupts on line ");
+            KernelLog.WriteDecimal(line.Number);
+            KernelLog.WriteLine(" delivered as notifications");
+            if (!Clean(exit) || delivered == 0)
+                KernelStop.Fail("user-irq failed");
+            KernelStop.Succeed();
+        }
+
         private static void WaitForMessages(Endpoint endpoint, long count)
         {
             while (HalCpu.LoadAcquire(ref endpoint.Messages) < count)
                 Scheduler.Sleep(Millisecond);
         }
 
-        private static void Start(string role, Endpoint endpoint, Rights rights, ulong badge, out Process process, out KernelThread thread)
+        private static void Start(string role, Caps.KernelObject endpoint, Rights rights, ulong badge, out Process process, out KernelThread thread)
         {
             var arguments = stackalloc byte[role.Length];
             for (var i = 0; i < role.Length; i++)
