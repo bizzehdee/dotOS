@@ -32,5 +32,8 @@ namespace DotKernel.Hal.RiscV64
         public static void Disarm()
         {
         }
+
+        // Pushes the compare out of reach, so a pending timer interrupt stops.
+        public static void Silence() => Instructions.WriteTimerCompare(0xFFFF_FFFF_FFFF_FFFF);
     }
 }

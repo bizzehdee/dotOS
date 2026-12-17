@@ -73,5 +73,45 @@ namespace DotKernel.Hal.RiscV64
         [MethodImpl(MethodImplOptions.InternalCall)]
         [RuntimeImport("dk_wait_for_interrupt")]
         public static extern void WaitForInterrupt();
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        [RuntimeImport("dk_sie_set")]
+        public static extern void SetInterruptEnable(ulong bits);
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        [RuntimeImport("dk_write_stimecmp")]
+        public static extern void WriteTimerCompare(ulong value);
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        [RuntimeImport("dk_imsic_write")]
+        public static extern void ImsicWrite(ulong select, ulong value);
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        [RuntimeImport("dk_imsic_set_bits")]
+        public static extern void ImsicSetBits(ulong select, ulong bits);
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        [RuntimeImport("dk_imsic_clear_bits")]
+        public static extern void ImsicClearBits(ulong select, ulong bits);
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        [RuntimeImport("dk_imsic_claim")]
+        public static extern ulong ImsicClaim();
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        [RuntimeImport("dk_mmio_read32")]
+        public static extern uint MmioRead32(ulong address);
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        [RuntimeImport("dk_mmio_write32")]
+        public static extern void MmioWrite32(ulong address, uint value);
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        [RuntimeImport("dk_mmio_read8")]
+        public static extern byte MmioRead8(ulong address);
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        [RuntimeImport("dk_mmio_write8")]
+        public static extern void MmioWrite8(ulong address, byte value);
     }
 }

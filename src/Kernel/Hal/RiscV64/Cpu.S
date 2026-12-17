@@ -154,3 +154,88 @@ dk_wait_for_interrupt:
     csrci sstatus, SSTATUS_SIE
     ret
     .size dk_wait_for_interrupt, . - dk_wait_for_interrupt
+
+/* void dk_sie_set(ulong bits): enables supervisor interrupt sources (sie: SSIE 1, STIE 5, SEIE 9). */
+    .global dk_sie_set
+    .type dk_sie_set, @function
+dk_sie_set:
+    csrs sie, a0
+    ret
+    .size dk_sie_set, . - dk_sie_set
+
+/* void dk_write_stimecmp(ulong value): Sstc's stimecmp, CSR 0x14D. */
+    .global dk_write_stimecmp
+    .type dk_write_stimecmp, @function
+dk_write_stimecmp:
+    csrw 0x14D, a0
+    ret
+    .size dk_write_stimecmp, . - dk_write_stimecmp
+
+/*
+ * The supervisor IMSIC's registers (AIA 1.0, "Indirect access to interrupt-file registers"), by CSR
+ * number so the assembler needs no AIA support: siselect 0x150, sireg 0x151, stopei 0x15C.
+ * void dk_imsic_write(ulong select, ulong value), void dk_imsic_set_bits(ulong select, ulong bits),
+ * void dk_imsic_clear_bits(ulong select, ulong bits), ulong dk_imsic_claim(void).
+ */
+    .global dk_imsic_write
+    .type dk_imsic_write, @function
+dk_imsic_write:
+    csrw 0x150, a0
+    csrw 0x151, a1
+    ret
+    .size dk_imsic_write, . - dk_imsic_write
+
+    .global dk_imsic_set_bits
+    .type dk_imsic_set_bits, @function
+dk_imsic_set_bits:
+    csrw 0x150, a0
+    csrs 0x151, a1
+    ret
+    .size dk_imsic_set_bits, . - dk_imsic_set_bits
+
+    .global dk_imsic_clear_bits
+    .type dk_imsic_clear_bits, @function
+dk_imsic_clear_bits:
+    csrw 0x150, a0
+    csrc 0x151, a1
+    ret
+    .size dk_imsic_clear_bits, . - dk_imsic_clear_bits
+
+/* Reads stopei and claims the identity it shows, in one instruction; 0 when nothing is pending. */
+    .global dk_imsic_claim
+    .type dk_imsic_claim, @function
+dk_imsic_claim:
+    csrrw a0, 0x15C, zero
+    ret
+    .size dk_imsic_claim, . - dk_imsic_claim
+
+/* Device registers: one access of exactly the width asked for, which the JIT can neither merge nor
+   reorder. uint dk_mmio_read32(ulong), void dk_mmio_write32(ulong, uint), byte dk_mmio_read8(ulong),
+   void dk_mmio_write8(ulong, byte). */
+    .global dk_mmio_read32
+    .type dk_mmio_read32, @function
+dk_mmio_read32:
+    lwu a0, 0(a0)
+    ret
+    .size dk_mmio_read32, . - dk_mmio_read32
+
+    .global dk_mmio_write32
+    .type dk_mmio_write32, @function
+dk_mmio_write32:
+    sw a1, 0(a0)
+    ret
+    .size dk_mmio_write32, . - dk_mmio_write32
+
+    .global dk_mmio_read8
+    .type dk_mmio_read8, @function
+dk_mmio_read8:
+    lbu a0, 0(a0)
+    ret
+    .size dk_mmio_read8, . - dk_mmio_read8
+
+    .global dk_mmio_write8
+    .type dk_mmio_write8, @function
+dk_mmio_write8:
+    sb a1, 0(a0)
+    ret
+    .size dk_mmio_write8, . - dk_mmio_write8

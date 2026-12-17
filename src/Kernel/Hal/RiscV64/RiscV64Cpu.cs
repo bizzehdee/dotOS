@@ -37,6 +37,7 @@ namespace DotKernel.Hal.RiscV64
             var dtb = requests->Dtb.Response;
             var hart = requests->RiscVBspHartId.Response;
             var hartId = hart != null ? hart->HartId : 0;
+            BootHartId = hartId;
             if (dtb == null || !FlattenedDeviceTree.TryOpen(dtb->Blob, MaxDeviceTreeSize, out var tree)
                 || !tree.TryFindCpuNode(hartId, out var node))
                 return;
@@ -46,6 +47,9 @@ namespace DotKernel.Hal.RiscV64
             else if (tree.TryGetProperty(node, "riscv,isa", out var isa, out var isaLength))
                 s_isaKnown = RiscVIsa.TryParseIsaString(isa, isaLength, out s_present);
         }
+
+        /// <summary>The boot hart's ID, kept from Limine's answer: interrupt controllers name harts by it.</summary>
+        public static ulong BootHartId { get; private set; }
 
         public static CpuIdentity Identity => new(VendorName(s_vendorId), "marchid", s_architectureId);
 
