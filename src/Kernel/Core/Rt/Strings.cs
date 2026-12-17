@@ -1,6 +1,5 @@
 using System.Runtime;
 using System.Runtime.CompilerServices;
-using DotKernel.Core.Debug;
 
 namespace DotKernel.Core.Rt
 {
@@ -17,7 +16,7 @@ namespace DotKernel.Core.Rt
             if (count == 0)
                 return "";
             if (count < 0)
-                Panic.Now("negative string length");
+                RuntimeFailure.Now("negative string length");
 
             // Every string, a literal included, points at the one String MethodTable.
             var type = CastHelpers.TypeOf("");

@@ -142,6 +142,35 @@ namespace DotKernel.Core.Mm
         }
 
         /// <summary>
+        /// For the kernel's loader only (#30): copies into this space's pages whatever their permissions, so a read-only
+        /// or executable page can be filled before the space first runs. Every page must be mapped here; returns false,
+        /// having written the pages before, when one is not.
+        /// </summary>
+        public bool Fill(ulong user, byte* source, ulong length)
+        {
+            var state = SpinLock.Acquire(ref _lock);
+            var filled = !IsDestroyed && UserRange.ContainsBytes(user, length, HalMmu.UserLimit);
+            while (filled && length != 0)
+            {
+                var chunk = PageBytes - (user & (PageBytes - 1));
+                if (chunk > length)
+                    chunk = length;
+                filled = HalMmu.Translate(Root, new VirtAddr(user), out var frame, out var flags, out _) && (flags & PageFlags.User) != 0;
+                if (!filled)
+                    break;
+                var target = (byte*)PhysicalMemory.DirectMapOffset + frame.Value;
+                for (ulong i = 0; i < chunk; i++)
+                    target[i] = source[i];
+                user += chunk;
+                source += chunk;
+                length -= chunk;
+            }
+
+            SpinLock.Release(ref _lock, state);
+            return filled;
+        }
+
+        /// <summary>
         /// Frees every page, table and the root, then the ASID once no CPU caches an entry tagged with it. Only once
         /// no thread runs in it. Called with no lock held: the invalidation waits for other CPUs.
         /// </summary>

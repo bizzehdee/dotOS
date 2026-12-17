@@ -49,6 +49,12 @@ dotnet build "$dk_repo_root/tests/RuntimeHelperProbe/RuntimeHelperProbe.csproj" 
     -c "$configuration" \
     || dk_die "C# build failed for the runtime helper probe"
 
+dk_info "compiling Init to IL"
+dotnet build "$dk_repo_root/src/User/Subsystems/Init/DotKernel.Init.csproj" --nologo --verbosity quiet \
+    -c "$configuration" \
+    || dk_die "C# build failed for Init"
+init_dll="$dk_repo_root/src/User/Subsystems/Init/bin/$configuration/net11.0/Init.dll"
+
 # The architectures whose kernel this run builds; the disk images hold exactly these.
 kernel_arches=""
 for arch in $arches; do
@@ -82,6 +88,15 @@ for arch in $arches; do
 
     dk_info "[$arch] linking kernel.elf"
     dk_link_kernel "$arch" "$out_dir/$arch/kernel.elf" "$out_dir/$arch/obj/kernel.o" "${asm_objects[@]}"
+
+    # Init, the first user process (#30), and the initrd that carries it.
+    dk_info "[$arch] compiling Init to an ELF object"
+    dk_ilc_compile "$ilc" "$arch" "$init_dll" "$corlib_dll" "$out_dir/$arch/user/obj/init.o" "$jit"
+    user_list=$(dk_assemble_user "$arch" "$out_dir/$arch/user/obj/asm")
+    mapfile -t user_objects <<< "$user_list"
+    dk_info "[$arch] linking init"
+    dk_link_user "$arch" "$out_dir/$arch/user/init" "$out_dir/$arch/user/obj/init.o" "${user_objects[@]}"
+    dk_build_initrd "$out_dir/$arch/initrd.tar" "$out_dir/$arch/user/init"
 done
 
 if [ -z "$kernel_arches" ]; then

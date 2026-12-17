@@ -59,3 +59,4 @@
 - [qemu-tcg-has-no-pcid.md](qemu-tcg-has-no-pcid.md): no x64 PCID under TCG or on this host's CPU, so the PCID path is untested; KVM works; read before testing x64 address-space switching.
 - [balancing-does-not-guarantee-migration.md](balancing-does-not-guarantee-migration.md): settled loads never migrate; force migration with `SetAffinity`; read before writing a test that needs a thread to change CPU.
 - [ryujit-compare-select-differs-per-architecture.md](ryujit-compare-select-differs-per-architecture.md): a compare-and-select is `cmov`/`csel` on x64/arm64 but a branch on riscv64; write branch-free masks out; read before writing speculation-sensitive code.
+- [ilc-links-as-a-static-pie.md](ilc-links-as-a-static-pie.md): ILC output links as a static PIE with only RELATIVE relocations (riscv64 adds an attributes header); read before changing the user link or the Init loader.

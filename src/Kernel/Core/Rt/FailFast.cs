@@ -1,5 +1,4 @@
 using System.Runtime;
-using DotKernel.Core.Debug;
 
 namespace DotKernel.Core.Rt
 {
@@ -10,7 +9,7 @@ namespace DotKernel.Core.Rt
         [RuntimeExport("RhpFallbackFailFast")]
         private static void Fail()
         {
-            Panic.Now("fail-fast");
+            RuntimeFailure.Now("fail-fast");
         }
     }
 }

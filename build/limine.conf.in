@@ -6,3 +6,5 @@ timeout: 0
     protocol: limine
     path: boot():/boot/${ARCH}/kernel.elf
     cmdline: @CMDLINE@
+    module_path: boot():/boot/${ARCH}/initrd.tar
+    module_string: initrd

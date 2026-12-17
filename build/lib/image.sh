@@ -9,7 +9,7 @@ dk_esp_offset_bytes=$((dk_esp_first_sector * 512))
 
 # The deliberate faults and stress runs the kernel runs when its command line holds dk.test-scenario=<name>
 # (src/Kernel/Core/Boot/TestScenario.cs). build.sh makes out/disk-test-<name>.img for each.
-dk_test_scenarios="page-fault write-code execute-data invalid-instruction fail-fast frame-stress map-stress cache-modes heap-stress heap-overrun heap-double-free ownership free-reserved runtime bad-cast array-store throw stack-overrun write-cookie write-code-alias fp-trap tick serial-receive spinlock spinlock-unmasked threads preempt stack-overflow smp smp-panic topology sched-busy sched-groups sched-latency sched-rt sched-affinity sched-tickless user-threads user-kernel-isolation user-syscalls"
+dk_test_scenarios="page-fault write-code execute-data invalid-instruction fail-fast frame-stress map-stress cache-modes heap-stress heap-overrun heap-double-free ownership free-reserved runtime bad-cast array-store throw stack-overrun write-cookie write-code-alias fp-trap tick serial-receive spinlock spinlock-unmasked threads preempt stack-overflow smp smp-panic topology sched-busy sched-groups sched-latency sched-rt sched-affinity sched-tickless user-threads user-kernel-isolation user-syscalls init init-crash"
 
 # dk_build_esp <esp dir> <limine loader dir> <arch>...: the files every image's ESP holds.
 dk_build_esp() {
@@ -22,6 +22,7 @@ dk_build_esp() {
         cp "$loaders/$(dk_efi_loader "$arch")" "$esp/EFI/BOOT/"
         mkdir -p "$esp/boot/$(dk_limine_arch "$arch")"
         cp "$dk_repo_root/out/$arch/kernel.elf" "$esp/boot/$(dk_limine_arch "$arch")/kernel.elf"
+        cp "$dk_repo_root/out/$arch/initrd.tar" "$esp/boot/$(dk_limine_arch "$arch")/initrd.tar"
     done
     cp "$loaders/LICENSE" "$esp/EFI/BOOT/LIMINE-LICENSE"
 }
@@ -53,4 +54,23 @@ dk_build_disk() {
         || dk_die "copying limine.conf into $scratch failed"
     rm -f "$config"
     mv "$scratch" "$image"
+}
+
+# dk_build_initrd <output.tar> <file>...: the initrd Limine loads as a module (#30): a ustar archive of the files
+# given, by their base names, with fixed owners, modes and times so the same inputs give the same bytes.
+dk_build_initrd() {
+    local output="$1"
+    shift
+    local staging
+    staging=$(mktemp -d)
+    local file
+    for file in "$@"; do
+        cp "$file" "$staging/$(basename "$file")"
+    done
+    local -a names
+    mapfile -t names < <(cd "$staging" && printf '%s\n' * | LC_ALL=C sort)
+    tar --format=ustar --owner=0 --group=0 --numeric-owner --mtime=@0 --mode=0555 \
+        -C "$staging" -cf "$output" "${names[@]}" \
+        || { rm -rf "$staging"; dk_die "building $output failed"; }
+    rm -rf "$staging"
 }

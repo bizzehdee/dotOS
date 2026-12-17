@@ -1,4 +1,5 @@
 using DotKernel.Core.Debug;
+using DotKernel.Core.Security;
 using DotKernel.Hal;
 using DotKernel.Hal.DeviceTree;
 using DotKernel.Hal.Limine;
@@ -35,8 +36,17 @@ namespace DotKernel.Core.Boot
             for (var i = 0; i < JitterSamples; i++)
                 hash.AppendUInt64(HalCpu.ReadCycleCounter());
 
-            var cookie = hash.Finish();
+            // Three outputs from the one state, kept apart by a domain byte: the cookie, and KernelRandom's key (#30),
+            // drawn now because the device-tree seed is gone once it has been mixed in.
+            var forCookie = hash;
+            forCookie.AppendByte(0);
+            var cookie = forCookie.Finish();
             *(ulong*)layout->SecurityCookie = cookie == 0 ? 1 : cookie;
+            var forKey0 = hash;
+            forKey0.AppendByte(1);
+            var forKey1 = hash;
+            forKey1.AppendByte(2);
+            KernelRandom.Seed(forKey0.Finish(), forKey1.Finish());
 
             KernelLog.Write("stack cookie: ");
             if (hardwareSource != null)

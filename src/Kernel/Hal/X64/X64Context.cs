@@ -45,5 +45,7 @@ namespace DotKernel.Hal.X64
             local->KernelStackTop = top;
             X64Trap.SetUserEntryStack((int)local->Index, top);
         }
+
+        public static ElfRules ElfRules => new(62, 0, 0, 8, false, 16);
     }
 }

@@ -1,5 +1,4 @@
 using System.Runtime;
-using DotKernel.Core.Debug;
 
 namespace DotKernel.Core.Rt
 {
@@ -11,7 +10,7 @@ namespace DotKernel.Core.Rt
         private static void Throw(object exception)
         {
             var type = exception == null ? null : CastHelpers.TypeOf(exception);
-            Panic.WithTypes("unhandled exception", "type", (ulong)type);
+            RuntimeFailure.WithTypes("unhandled exception", "type", (ulong)type);
         }
     }
 }

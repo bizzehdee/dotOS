@@ -38,5 +38,7 @@ namespace DotKernel.Hal.Arm64
 
         // A trap from EL0 uses SP_EL1, which the trap exit leaves at the top of the kernel stack: nothing to set.
         public static void SetKernelStackTop(CpuLocal* local, ulong top) => local->KernelStackTop = top;
+
+        public static ElfRules ElfRules => new(183, 0, 0, 1027, true, 16);
     }
 }

@@ -1,6 +1,5 @@
 using System.Runtime;
 using System.Runtime.CompilerServices;
-using DotKernel.Core.Debug;
 
 namespace DotKernel.Core.Rt
 {
@@ -58,21 +57,21 @@ namespace DotKernel.Core.Rt
         private static nint Resolve(object obj, nint cell)
         {
             if (!s_ready)
-                Panic.Now("interface call before the runtime helpers are initialised");
+                RuntimeFailure.Now("interface call before the runtime helpers are initialised");
 
             var address = (byte*)cell;
             var type = CastHelpers.TypeOf(obj);
             if (Contains(s_gvmCells, s_gvmCellsLength, address))
-                Panic.WithTypes("generic virtual methods are not supported in the kernel", "type", (ulong)type);
+                RuntimeFailure.WithTypes("generic virtual methods are not supported in the kernel", "type", (ulong)type);
             if (!Contains(s_cells, s_cellsLength, address))
-                Panic.Now("interface call through an unknown dispatch cell");
+                RuntimeFailure.Now("interface call through an unknown dispatch cell");
 
             var index = (ulong)(address - s_cells) / CellSize;
             if (!s_cellInfo.TryGetInterfaceCellInfo((uint)index, out var interfaceIndex, out var slot) || slot > 0xFFFF)
-                Panic.Now("no dispatch information for an interface call");
+                RuntimeFailure.Now("no dispatch information for an interface call");
             var itf = (MethodTable*)ReadyToRunHeader.NativeReference(s_references, s_referencesLength, interfaceIndex);
             if (itf == null)
-                Panic.Now("no dispatch information for an interface call");
+                RuntimeFailure.Now("no dispatch information for an interface call");
 
             var result = InterfaceResolution.Resolve(type, itf, (ushort)slot, out var target);
             switch (result)
@@ -80,13 +79,13 @@ namespace DotKernel.Core.Rt
                 case InterfaceResolutionResult.Found:
                     return target;
                 case InterfaceResolutionResult.NeedsVariance:
-                    Panic.WithTypes("interface call needs generic variance", "type", (ulong)type, "interface", (ulong)itf);
+                    RuntimeFailure.WithTypes("interface call needs generic variance", "type", (ulong)type, "interface", (ulong)itf);
                     break;
                 case InterfaceResolutionResult.NoSingleImplementation:
-                    Panic.WithTypes("interface method has no single implementation", "type", (ulong)type, "interface", (ulong)itf);
+                    RuntimeFailure.WithTypes("interface method has no single implementation", "type", (ulong)type, "interface", (ulong)itf);
                     break;
                 default:
-                    Panic.WithTypes("no implementation for interface method", "type", (ulong)type, "interface", (ulong)itf);
+                    RuntimeFailure.WithTypes("no implementation for interface method", "type", (ulong)type, "interface", (ulong)itf);
                     break;
             }
 

@@ -13,6 +13,9 @@ public static class RepositoryLayout
 
     public static string KernelImage(string arch) => RequireBuilt(Path.Combine(OutDirectory, arch, "kernel.elf"));
 
+    /// <summary>Init as build.sh linked it for <paramref name="arch"/> (#30), before it went into the initrd.</summary>
+    public static string InitImage(string arch) => RequireBuilt(Path.Combine(OutDirectory, arch, "user", "init"));
+
     /// <summary>The disk image whose kernel command line makes the kernel end QEMU after booting.</summary>
     public static string TestDiskImage => RequireBuilt(Path.Combine(OutDirectory, "disk-test.img"));
 

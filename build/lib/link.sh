@@ -30,3 +30,36 @@ dk_link_kernel() {
         -o "$output" "$@" \
         || dk_die "linking $output failed"
 }
+
+# dk_assemble_user <arch> <object dir>: assembles the user runtime's src/User/Runtime/<Arch>/*.S and the kernel's
+# Hal/<Arch>/RuntimeStubs.S (the runtime helpers ILC calls, which hold nothing privileged), printing each object.
+dk_assemble_user() {
+    local arch="$1" object_dir="$2"
+    local target source object
+    local -a arch_flags sources
+    target=$(dk_clang_target "$arch")
+    mapfile -t arch_flags < <(dk_clang_arch_flags "$arch")
+    mkdir -p "$object_dir"
+    sources=("$dk_repo_root/src/User/Runtime/$(dk_hal_dir "$arch")"/*.S "$dk_repo_root/src/Kernel/Hal/$(dk_hal_dir "$arch")/RuntimeStubs.S")
+    for source in "${sources[@]}"; do
+        object="$object_dir/$(basename "${source%.S}").o"
+        clang --target="$target" "${arch_flags[@]}" -c -g -nostdinc -Werror -o "$object" "$source" >&2 \
+            || dk_die "assembling ${source#"$dk_repo_root/"} failed"
+        printf '%s\n' "$object"
+    done
+}
+
+# dk_link_user <arch> <output> <object>...: a user program as a static position-independent executable (#30):
+# no interpreter, no text relocations, relocation read-only data and every symbol bound at link time, so the only
+# relocations left are RELATIVE ones the kernel's loader applies. riscv64 links without relaxation, so no code
+# relies on gp, which nothing sets.
+dk_link_user() {
+    local arch="$1" output="$2"
+    shift 2
+    local -a extra=()
+    [ "$arch" = riscv64 ] && extra+=(--no-relax)
+    mkdir -p "$(dirname "$output")"
+    ld.lld -pie --no-dynamic-linker -z text -z relro -z now -z noexecstack -z max-page-size=4096 \
+        --fatal-warnings -e _start "${extra[@]}" -o "$output" "$@" \
+        || dk_die "linking $output failed"
+}

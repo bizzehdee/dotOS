@@ -50,5 +50,13 @@ namespace DotKernel.Hal.Contracts
         /// <c>KernelStackTop</c>, and on x64 the TSS's <c>rsp0</c> too.
         /// </summary>
         static abstract void SetKernelStackTop(CpuLocal* local, ulong top);
+
+        /// <summary>
+        /// What a user image must be on this architecture (#30): its ELF machine and flags, its RELATIVE relocation
+        /// type and its TLS variant (psABIs: x86-64 62 and R_X86_64_RELATIVE 8, variant II; AArch64 183 and
+        /// R_AARCH64_RELATIVE 1027, variant I with a 16-byte TCB; RISC-V 243 with the double-float ABI and
+        /// R_RISCV_RELATIVE 3, variant I with no TCB).
+        /// </summary>
+        static abstract ElfRules ElfRules { get; }
     }
 }

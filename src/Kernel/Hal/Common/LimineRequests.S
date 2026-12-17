@@ -59,6 +59,11 @@ dk_limine_requests:
 #else
     .quad 0
 #endif
+    /* Module request: id[4], revision, response (#30). limine.conf loads initrd.tar as a module; revision 0 asks
+       for no internal modules. */
+    .quad 0xc7b1dd30df4c8b88, 0x0a82e883a194f07b, 0x3e7e279702be32af, 0xca1c4f3bd1280cee
+    .quad 0
+    .quad 0
     .size dk_limine_requests, . - dk_limine_requests
 
     .section .limine_requests_end, "aw"

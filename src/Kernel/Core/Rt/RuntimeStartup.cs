@@ -1,5 +1,3 @@
-using DotKernel.Core.Debug;
-using DotKernel.Hal;
 
 namespace DotKernel.Core.Rt
 {
@@ -7,7 +5,8 @@ namespace DotKernel.Core.Rt
     // needs it (StartupCodeHelpers.InitializeModules in dotnet/runtime v11.0.1): GC static bases, and the
     // interface dispatch tables. It runs first thing in boot, so no kernel code ever sees a GC static base
     // that is still an unprocessed cell. The bases come from a fixed arena in the image rather than the
-    // heap, which does not exist yet; they are never freed.
+    // heap, which does not exist yet; they are never freed. The user runtime (#30) runs the same code first
+    // thing in a user image.
     internal static unsafe class RuntimeStartup
     {
         // ReadyToRunSectionType values for start-up work the kernel does not do (ModuleHeaders.cs).
@@ -22,22 +21,22 @@ namespace DotKernel.Core.Rt
         private static uint s_arenaUsed;
         private static int s_bases;
 
-        public static void Initialise(ImageLayout* layout)
+        /// <summary>Prepares the module whose ILC header (<c>__ReadyToRunHeader</c>) is at <paramref name="header"/>.</summary>
+        public static void Initialise(byte* header)
         {
-            var header = (byte*)layout->ReadyToRunHeader;
             if (!ReadyToRunHeader.IsSupported(header))
-                Panic.Now("ILC's module header is not a version the kernel reads");
+                RuntimeFailure.Now("ILC's module header is not a version this runtime reads");
 
             // ILC emits none of these for the kernel today; if a later version does, the image needs work at
             // start-up that the kernel would silently skip.
             if (HasSection(header, EagerClassConstructors) || HasSection(header, DehydratedData) || HasSection(header, ModuleInitializerList))
-                Panic.Now("the kernel image needs start-up work the runtime does not do");
+                RuntimeFailure.Now("the image needs start-up work the runtime does not do");
 
             if (ReadyToRunHeader.TryFindSection(header, GcStaticRegionSection, out var region, out var length))
             {
                 s_bases = GcStaticRegion.Initialise(region, length, &AllocateFromArena);
                 if (s_bases < 0)
-                    Panic.Now("GC static bases do not fit in their arena");
+                    RuntimeFailure.Now("GC static bases do not fit in their arena");
             }
 
             InterfaceDispatch.Initialise(header);

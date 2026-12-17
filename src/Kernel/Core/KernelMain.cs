@@ -23,7 +23,7 @@ namespace DotKernel.Core
             HalPlatform.ConsoleInitialise();
 
             // Before any code that reads a GC static base or makes an interface call.
-            RuntimeStartup.Initialise(layout);
+            RuntimeStartup.Initialise((byte*)layout->ReadyToRunHeader);
 
             // Firmware can leave the console mid-line (riscv64's edk2 ends on its boot-options prompt),
             // so the kernel's first line starts on a fresh one.
@@ -75,6 +75,8 @@ namespace DotKernel.Core
             KernelAddressSpace.SwitchFromBootLoader(requests, layout);
             HalPlatform.ConsoleUseKernelTables(&KernelAddressSpace.MapDevice);
             KernelSymbols.KeepAcrossReclaim();
+            Initrd.Capture(requests);
+            Initrd.WriteReport();
             KernelAddressSpace.WriteReport();
             KernelHeap.Initialise();
             KernelHeap.WriteReport();
@@ -96,6 +98,7 @@ namespace DotKernel.Core
             PhysicalMemory.ReclaimBootloaderMemory();
             PhysicalMemory.WriteReport();
             TestScenario.RunIfRequested(layout);
+            InitProcess.Run(CommandLine.HasToken("dk.test-scenario=init-crash") ? "crash" : "");
             KernelStop.Succeed();
         }
     }

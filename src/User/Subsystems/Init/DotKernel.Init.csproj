@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Init (plan §2, M6 #30): the first user process, loaded by the kernel from initrd.tar. Safe C#: no unsafe here; the
+    runtime it imports carries the trusted code. Built per architecture by build/build.sh.
+  -->
+  <PropertyGroup>
+    <AssemblyName>Init</AssemblyName>
+    <RootNamespace>DotKernel.Init</RootNamespace>
+  </PropertyGroup>
+  <Import Project="../../Runtime/DotKernel.User.Runtime.props" />
+  <ItemGroup>
+    <ProjectReference Include="../../../Corlib/DotKernel.Corlib.csproj" />
+  </ItemGroup>
+</Project>

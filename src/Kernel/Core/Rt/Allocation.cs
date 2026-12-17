@@ -1,6 +1,5 @@
 using System.Runtime;
 using System.Runtime.CompilerServices;
-using DotKernel.Core.Debug;
 using DotKernel.Core.Mm;
 
 namespace DotKernel.Core.Rt
@@ -18,7 +17,7 @@ namespace DotKernel.Core.Rt
         {
             EnsureHeap();
             if (!MethodTable.TryGetAllocationSize(type, 0, out var bytes))
-                Panic.Now("bad object size");
+                RuntimeFailure.Now("bad object size");
             var block = Block(KernelHeap.AllocateForType((ulong)type, bytes));
             return Finish(block, type);
         }
@@ -33,7 +32,7 @@ namespace DotKernel.Core.Rt
         {
             EnsureHeap();
             if (!MethodTable.TryGetAllocationSize(type, length, out var bytes))
-                Panic.Now("array length out of range");
+                RuntimeFailure.Now("array length out of range");
             var block = Block(KernelHeap.AllocateForArray(bytes));
             *(uint*)(block + MethodTable.ObjectHeaderSize + ArrayLengthOffset) = (uint)length;
             return Finish(block, type);
@@ -42,14 +41,14 @@ namespace DotKernel.Core.Rt
         private static ulong Block(ulong block)
         {
             if (block == 0)
-                Panic.Now("out of kernel memory");
+                RuntimeFailure.Now("out of kernel memory");
             return block;
         }
 
         private static void EnsureHeap()
         {
             if (!KernelHeap.Ready)
-                Panic.Now("allocation before the kernel heap exists");
+                RuntimeFailure.Now("allocation before the kernel heap exists");
         }
 
         private static object Finish(ulong block, MethodTable* type)
