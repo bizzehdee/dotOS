@@ -238,3 +238,95 @@ dk_wait_for_interrupt:
     msr daifset, #2
     ret
     .size dk_wait_for_interrupt, . - dk_wait_for_interrupt
+
+/* uint dk_read_current_el(void): the exception level the kernel runs at (1, or 2 under VHE). */
+    .global dk_read_current_el
+    .type dk_read_current_el, @function
+dk_read_current_el:
+    mrs x0, CurrentEL
+    ubfx x0, x0, #2, #2
+    ret
+    .size dk_read_current_el, . - dk_read_current_el
+
+/* ulong dk_read_mpidr(void) */
+    .global dk_read_mpidr
+    .type dk_read_mpidr, @function
+dk_read_mpidr:
+    mrs x0, mpidr_el1
+    ret
+    .size dk_read_mpidr, . - dk_read_mpidr
+
+/*
+ * The GICv3 CPU interface's system registers, by encoding (GIC architecture specification, ICC_*_EL1),
+ * so the assembler needs no GIC extension. void dk_gic_enable_system_registers(void) sets ICC_SRE_EL1.SRE;
+ * the others write or read one register.
+ */
+    .global dk_gic_enable_system_registers
+    .type dk_gic_enable_system_registers, @function
+dk_gic_enable_system_registers:
+    mrs x0, S3_0_C12_C12_5          /* ICC_SRE_EL1 */
+    orr x0, x0, #1
+    msr S3_0_C12_C12_5, x0
+    isb
+    ret
+    .size dk_gic_enable_system_registers, . - dk_gic_enable_system_registers
+
+    .global dk_gic_write_pmr
+    .type dk_gic_write_pmr, @function
+dk_gic_write_pmr:
+    msr S3_0_C4_C6_0, x0            /* ICC_PMR_EL1 */
+    ret
+    .size dk_gic_write_pmr, . - dk_gic_write_pmr
+
+    .global dk_gic_write_bpr1
+    .type dk_gic_write_bpr1, @function
+dk_gic_write_bpr1:
+    msr S3_0_C12_C12_3, x0          /* ICC_BPR1_EL1 */
+    ret
+    .size dk_gic_write_bpr1, . - dk_gic_write_bpr1
+
+    .global dk_gic_write_igrpen1
+    .type dk_gic_write_igrpen1, @function
+dk_gic_write_igrpen1:
+    msr S3_0_C12_C12_7, x0          /* ICC_IGRPEN1_EL1 */
+    isb
+    ret
+    .size dk_gic_write_igrpen1, . - dk_gic_write_igrpen1
+
+    .global dk_gic_read_iar1
+    .type dk_gic_read_iar1, @function
+dk_gic_read_iar1:
+    mrs x0, S3_0_C12_C12_0          /* ICC_IAR1_EL1 */
+    ret
+    .size dk_gic_read_iar1, . - dk_gic_read_iar1
+
+    .global dk_gic_write_eoir1
+    .type dk_gic_write_eoir1, @function
+dk_gic_write_eoir1:
+    msr S3_0_C12_C12_1, x0          /* ICC_EOIR1_EL1 */
+    ret
+    .size dk_gic_write_eoir1, . - dk_gic_write_eoir1
+
+/* The EL1 virtual timer (at EL2 under VHE these names reach the EL2 virtual timer).
+   ulong dk_read_cntfrq(void), void dk_write_cntv_ctl(ulong), void dk_write_cntv_cval(ulong) */
+    .global dk_read_cntfrq
+    .type dk_read_cntfrq, @function
+dk_read_cntfrq:
+    mrs x0, cntfrq_el0
+    ret
+    .size dk_read_cntfrq, . - dk_read_cntfrq
+
+    .global dk_write_cntv_ctl
+    .type dk_write_cntv_ctl, @function
+dk_write_cntv_ctl:
+    msr cntv_ctl_el0, x0
+    isb
+    ret
+    .size dk_write_cntv_ctl, . - dk_write_cntv_ctl
+
+    .global dk_write_cntv_cval
+    .type dk_write_cntv_cval, @function
+dk_write_cntv_cval:
+    msr cntv_cval_el0, x0
+    ret
+    .size dk_write_cntv_cval, . - dk_write_cntv_cval

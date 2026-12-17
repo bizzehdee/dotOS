@@ -117,5 +117,49 @@ namespace DotKernel.Hal.Arm64
         [MethodImpl(MethodImplOptions.InternalCall)]
         [RuntimeImport("dk_wait_for_interrupt")]
         public static extern void WaitForInterrupt();
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        [RuntimeImport("dk_read_current_el")]
+        public static extern uint ReadCurrentExceptionLevel();
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        [RuntimeImport("dk_read_mpidr")]
+        public static extern ulong ReadMpidr();
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        [RuntimeImport("dk_gic_enable_system_registers")]
+        public static extern void GicEnableSystemRegisters();
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        [RuntimeImport("dk_gic_write_pmr")]
+        public static extern void GicWritePriorityMask(ulong value);
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        [RuntimeImport("dk_gic_write_bpr1")]
+        public static extern void GicWriteBinaryPoint1(ulong value);
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        [RuntimeImport("dk_gic_write_igrpen1")]
+        public static extern void GicWriteGroup1Enable(ulong value);
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        [RuntimeImport("dk_gic_read_iar1")]
+        public static extern ulong GicReadAcknowledge1();
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        [RuntimeImport("dk_gic_write_eoir1")]
+        public static extern void GicWriteEndOfInterrupt1(ulong value);
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        [RuntimeImport("dk_read_cntfrq")]
+        public static extern ulong ReadCounterFrequency();
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        [RuntimeImport("dk_write_cntv_ctl")]
+        public static extern void WriteVirtualTimerControl(ulong value);
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        [RuntimeImport("dk_write_cntv_cval")]
+        public static extern void WriteVirtualTimerCompare(ulong value);
     }
 }

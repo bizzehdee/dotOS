@@ -32,5 +32,8 @@ namespace DotKernel.Hal.Arm64
         public static void Disarm()
         {
         }
+
+        // Disables the virtual timer, so its level-triggered interrupt stops.
+        public static void Silence() => Instructions.WriteVirtualTimerControl(0);
     }
 }
