@@ -7,3 +7,4 @@ global using HalIrq = DotKernel.Hal.X64.X64Irq;
 global using HalTimer = DotKernel.Hal.X64.X64Timer;
 global using HalContext = DotKernel.Hal.X64.X64Context;
 global using HalSmp = DotKernel.Hal.X64.X64Smp;
+global using HalSyscall = DotKernel.Hal.X64.X64Syscall;

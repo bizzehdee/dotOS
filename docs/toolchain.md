@@ -649,6 +649,30 @@ A trap from user mode that is not an interrupt panics with `unhandled trap from 
 
 **Tests.** `UserTests` (`Core/Boot/UserScenarios.cs`, user code in `Hal/<Arch>/UserTest.S`, every architecture with `-smp 4`): `user-threads` creates two address spaces with four user threads each, data at the same virtual addresses in both, beside bursty kernel threads, pins each user thread to another CPU for 200 ms, and requires every thread to keep counting, see its own TLS register, keep every register it set, be preempted and run on at least two CPUs, and each space to hold its own pages; then destroys both. It runs twice and requires the same free-frame count after each round and no ASID in use. `user-kernel-isolation` reads a kernel address from user mode, which must fault with `permission denied`. `UserAddressSpaceTests` (host) covers the user range, the ASID pool, the kernel-half fill and copy, the keep-kernel-tables rule, `DestroyUserHalf` and the user leaf encodings; the page-table tests that share a `FramePool` now run in one collection, not in parallel.
 
+## Syscalls
+
+**ABI** (#28, plan §7, `src/Abi`). `SyscallNumber` and `Status` are compiled into the kernel (and later into user images) from the same files, so the two sides cannot drift. Numbers are grouped in tens, and every call plan §7 names has its number now; 0 is never a call. Number, arguments and results:
+
+| | Instruction | Number | Arguments | Status, value | Also clobbered |
+|-|-|-|-|-|-|
+| x64 | `syscall` | `rax` | `rdi, rsi, rdx, r10, r8, r9` | `rax`, `rdx` | `rcx`, `r11` (the instruction's) |
+| arm64 | `svc #0` | `x8` | `x0`–`x5` | `x0`, `x1` | none |
+| riscv64 | `ecall` | `a7` | `a0`–`a5` | `a0`, `a1` | none |
+
+Every other register, FP/SIMD included, comes back as the caller left it: the entry saves the full trap frame, and the exit restores it with only the results changed, so no kernel value reaches user mode. Status values: 0 `Ok`, 1 `InvalidSyscall`, 2 `NotImplemented`, 3 `InvalidArgument`, 4 `InvalidAddress`.
+
+**Entry** (`IHalSyscall`). arm64 `svc` from EL0 (ESR class 0x15) and riscv64 `ecall` from U-mode (scause 8) arrive through the trap entry; riscv64 moves `sepc` past the `ecall`. On x64, `X64Syscall.InitialiseCpu` sets EFER.SCE, STAR (SYSCALL to `0x08`/`0x10`, SYSRET to `0x1B`/`0x23`), LSTAR and SFMASK (TF, IF, DF, NT, AC) on every CPU. `dk_x64_syscall_entry` runs `swapgs`, parks the user's `rsp` in `CpuLocal.UserStackScratch`, moves to `CpuLocal.KernelStackTop`, and pushes what an interrupt from ring 3 would (SS, RSP, RFLAGS from `r11`, CS, RIP from `rcx`, error 0, vector 0x100), then joins the common trap path, which knows vector 0x100 has swapped already. The exit uses `sysretq` for a syscall frame whose rip is canonical in the user half, and `iretq` otherwise, so a changed frame cannot make `sysret` fault in ring 0 on the user's stack. Every decoder reports `TrapKind.Syscall`, and `TrapDispatcher` runs `SyscallDispatcher.Dispatch` with interrupts enabled (a call may yield or block), then honours a pending exit request.
+
+**Dispatch** (`Core/Syscalls`). `SyscallTable.Clamp` turns any number at or above `SyscallNumber.Count` (2^63 and up included) into 0 with two arithmetic shifts and masks, so a mispredicted bounds check cannot carry an out-of-range number into the switch (Spectre v1). `SyscallCodeGenerationTests` reads the clamp from each kernel and fails on any conditional branch; written as a plain comparison, riscv64 compiles it to a branch (the test then fails) while x64 and arm64 use `cmov`/`csel`. Unknown numbers return `InvalidSyscall`, numbers plan §7 defines for later milestones `NotImplemented`. Implemented in M6:
+
+- `DebugPrint(text, length)`: up to 512 bytes (`InvalidArgument` beyond), logged as `user <thread name>: <text>` with bytes outside printable ASCII shown as `?`.
+- `ThreadExit(code)`: ends the thread; `Scheduler.Join` returns the code.
+- `Yield`.
+
+**User memory** (`Core/Mm/UserCopy.cs`, `AddressSpace.CopyIn`/`CopyOut`). A copy checks the range against the user half, then translates each page through the caller's own tables under the address-space lock, requires a user page with Read (in) or Write (out), and copies through the direct map. The kernel never dereferences a user address, so SMAP and PAN stay on all the time and a bad pointer is `InvalidAddress`, never a fault. A copy out that fails part way has written the pages before the bad one.
+
+**Tests.** `UserTests.SyscallsKeepTheCallersRegistersAndCheckEveryArgument` boots `user-syscalls` (`Hal/<Arch>/UserTest.S`, `user_syscalls`) on every architecture: the user thread fills every register the ABI keeps, calls `Yield` and checks them (0 changed), prints `user syscalls: hello from user mode`, gets `InvalidSyscall` for number 9 and for 2^63, `NotImplemented` for `Call`, `InvalidAddress` for a kernel, a null and an unmapped pointer and `InvalidArgument` for 1000 bytes, then exits with 42, which `Join` returns. On x64 its returns go through `sysretq`; the `iretq` fallback for a non-canonical rip has no test until frames can be changed (M7's `ThreadSetState`). `SyscallBoundaryTests` (host) covers the clamp against a comparison over random numbers and `UserCopy` over a fake page walk: page crossings, write permission, null, kernel, unmapped, wrapping and kernel-only pages.
+
 ## riscv64 JIT
 
 ILC compiles IL through a JIT library chosen by target. ILCompiler's package (`runtime.<host RID>.Microsoft.DotNet.ILCompiler`) ships JITs for x64, arm64, arm, x86 and wasm targets, but not for riscv64, which .NET supports only as a community target (plan §17.3). `ilc` accepts `--targetarch:riscv64` and fails without the JIT. `build/lib/clrjit.sh` builds it from `dotnet/runtime` at the tag of the pinned ILCompiler, so that ILC and the JIT speak the same JIT interface version.
@@ -741,3 +765,4 @@ None.
 | 2026-12-17 | Scheduler | The fair scheduler: EEVDF per CPU, group shares, real-time budgets, idle class, placement, stealing and balancing, affinity, sleep and block, the tickless timer, the policy model and the exit scenarios (M5 #26). |
 | 2026-12-17 | Runtime helpers, Interrupts and time, Atomics and locks, riscv64 JIT | References to other projects' source code now point at pinned links instead of copies in `research/sources/`, which no longer holds source code. |
 | 2026-12-17 | User mode, Threads and context switch | User address spaces with ASIDs, global kernel mappings, user threads and user-mode entry and traps per architecture, the arm64 console move, affinity changes on running threads, and the user tests (M6 #29). |
+| 2026-12-17 | Syscalls, User mode | The syscall ABI in `src/Abi`, syscall entry and exit per architecture (`syscall`/`sysret` with `iretq` fallback, `svc`, `ecall`), the branch-free number clamp, the dispatcher with `DebugPrint`, `ThreadExit` and `Yield`, checked user-memory copies through the page tables, `Join` returning the exit code, and the syscall tests (M6 #28). |

@@ -16,9 +16,11 @@
   <ItemGroup Label="Dual-compiled kernel code">
     <Compile Include="../../src/Kernel/Core/Debug/ElfSymbol.cs;../../src/Kernel/Core/Debug/ElfSymbolTable.cs" Link="Kernel/Core/Debug/%(Filename)%(Extension)" />
     <Compile Include="../../src/Kernel/Hal/Common/Dwarf/*.cs" Link="Kernel/Hal/Common/Dwarf/%(Filename)%(Extension)" />
-    <Compile Include="../../src/Kernel/Core/Mm/FrameBitmap.cs;../../src/Kernel/Core/Mm/FrameFreeResult.cs;../../src/Kernel/Core/Mm/FrameAllocator.cs;../../src/Kernel/Core/Mm/FrameAllocatorFailure.cs;../../src/Kernel/Core/Mm/SlabPage.cs;../../src/Kernel/Core/Mm/SlabGiveResult.cs;../../src/Kernel/Core/Mm/SlabDirectory.cs;../../src/Kernel/Core/Mm/FrameOwner.cs;../../src/Kernel/Core/Mm/FrameOwnerKind.cs;../../src/Kernel/Core/Mm/UserRange.cs;../../src/Kernel/Core/Mm/AsidPool.cs" Link="Kernel/Core/Mm/%(Filename)%(Extension)" />
+    <Compile Include="../../src/Kernel/Core/Mm/FrameBitmap.cs;../../src/Kernel/Core/Mm/FrameFreeResult.cs;../../src/Kernel/Core/Mm/FrameAllocator.cs;../../src/Kernel/Core/Mm/FrameAllocatorFailure.cs;../../src/Kernel/Core/Mm/SlabPage.cs;../../src/Kernel/Core/Mm/SlabGiveResult.cs;../../src/Kernel/Core/Mm/SlabDirectory.cs;../../src/Kernel/Core/Mm/FrameOwner.cs;../../src/Kernel/Core/Mm/FrameOwnerKind.cs;../../src/Kernel/Core/Mm/UserRange.cs;../../src/Kernel/Core/Mm/AsidPool.cs;../../src/Kernel/Core/Mm/UserCopy.cs" Link="Kernel/Core/Mm/%(Filename)%(Extension)" />
     <Compile Include="../../src/Kernel/Core/Rt/MethodTable.cs;../../src/Kernel/Core/Rt/Casting.cs;../../src/Kernel/Core/Rt/InterfaceResolution.cs;../../src/Kernel/Core/Rt/NativeFormat.cs;../../src/Kernel/Core/Rt/ReadyToRunHeader.cs;../../src/Kernel/Core/Rt/GcStaticRegion.cs" Link="Kernel/Core/Rt/%(Filename)%(Extension)" />
     <Compile Include="../../src/Kernel/Core/Boot/SipHash24.cs" Link="Kernel/Core/Boot/%(Filename)%(Extension)" />
+    <Compile Include="../../src/Kernel/Core/Syscalls/SyscallTable.cs" Link="Kernel/Core/Syscalls/%(Filename)%(Extension)" />
+    <Compile Include="../../src/Abi/*.cs" Link="Abi/%(Filename)%(Extension)" />
     <Compile Include="../../src/Kernel/Core/Sync/*.cs" Link="Kernel/Core/Sync/%(Filename)%(Extension)" />
     <Compile Include="../../src/Kernel/Core/Mm/KernelStackLayout.cs" Link="Kernel/Core/Mm/%(Filename)%(Extension)" />
     <Compile Include="../../src/Kernel/Core/Sched/*.cs;../../src/Kernel/Core/KernelAllocatesAttribute.cs" Link="Kernel/Core/Sched/%(Filename)%(Extension)" />

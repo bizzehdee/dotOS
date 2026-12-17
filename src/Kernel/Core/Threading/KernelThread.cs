@@ -59,6 +59,9 @@ namespace DotKernel.Core.Threading
         // Set (to 1) when the thread is to exit at its next return towards user mode (#29, #31).
         internal int ExitRequested;
 
+        /// <summary>What a user thread passed to <c>ThreadExit</c> (#28); 0 otherwise.</summary>
+        public ulong ExitCode { get; internal set; }
+
         // Sleeping: when it is due, and the next sleeper in its CPU's timer queue (earliest first).
         internal long WakeAt;
         internal KernelThread NextSleeper;

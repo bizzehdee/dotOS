@@ -113,6 +113,10 @@ namespace DotKernel.Hal.X64
         [MethodImpl(MethodImplOptions.InternalCall)]
         public static extern void UseSmapForTraps();
 
+        [RuntimeImport("dk_x64_syscall_entry_address")]
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        public static extern ulong SyscallEntryAddress();
+
         [RuntimeImport("dk_x64_enter_user")]
         [MethodImpl(MethodImplOptions.InternalCall)]
         public static extern void EnterUser(X64TrapFrame* frame, ulong destination);

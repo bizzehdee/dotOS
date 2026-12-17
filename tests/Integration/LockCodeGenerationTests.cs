@@ -1,4 +1,3 @@
-using System.Text.RegularExpressions;
 using DotKernel.Tests.Integration.Infrastructure;
 using Xunit;
 
@@ -10,11 +9,10 @@ namespace DotKernel.Tests.Integration;
 /// riscv64; these pin the mapping instead, and fail if a JIT update changes it. In particular .NET 11's
 /// riscv64 JIT fences before a volatile load and not after it, so HalCpu.LoadAcquire adds the fence after.
 /// </summary>
-public sealed partial class LockCodeGenerationTests
+public sealed class LockCodeGenerationTests
 {
     private const string WaitSymbol = "DotKernel_Kernel_DotKernel_Core_Sync_SpinLock__Wait";
     private const string UnlockSymbol = "DotKernel_Kernel_DotKernel_Core_Sync_SpinLock__Unlock";
-    private static readonly TimeSpan ToolTimeout = TimeSpan.FromSeconds(60);
 
     [Fact]
     public async Task X64TakesATicketWithLockXadd()
@@ -67,43 +65,5 @@ public sealed partial class LockCodeGenerationTests
     private static List<int> IndexesOf(List<string> instructions, Func<string, bool> match) =>
         instructions.Select((instruction, index) => (instruction, index)).Where(x => match(x.instruction)).Select(x => x.index).ToList();
 
-    // The function's instructions, one per entry, with addresses dropped and whitespace collapsed. The whole
-    // image is disassembled: on riscv64, --disassemble-symbols stops at the first local .Lpcrel_hi label.
-    private static async Task<List<string>> DisassembleAsync(string arch, string symbol)
-    {
-        var image = RepositoryLayout.KernelImage(arch);
-        var result = await ExternalProcess.RunAsync("llvm-objdump",
-            ["-d", "--no-show-raw-insn", "--x86-asm-syntax=att", image],
-            RepositoryLayout.RepositoryRoot, ToolTimeout, TestContext.Current.CancellationToken);
-        Assert.True(result.ExitCode == 0, result.Transcript);
-
-        var instructions = new List<string>();
-        var inside = false;
-        foreach (var line in result.StandardOutput.Split('\n'))
-        {
-            var label = LabelLine().Match(line);
-            if (label.Success)
-            {
-                var name = label.Groups["name"].Value;
-                if (!name.StartsWith(".L", StringComparison.Ordinal))
-                    inside = name == symbol;
-                continue;
-            }
-
-            var instruction = InstructionLine().Match(line);
-            if (inside && instruction.Success)
-                instructions.Add(string.Join(' ', instruction.Groups["text"].Value.Split([' ', '\t'], StringSplitOptions.RemoveEmptyEntries)));
-        }
-
-        Assert.True(instructions.Count != 0, $"{arch}: {symbol} is not in the kernel (inlined, or renamed by ILC).");
-        return instructions;
-    }
-
-    // "ffffffff800075c0 <DotKernel_...__Wait>:"
-    [GeneratedRegex(@"^[0-9a-f]+ <(?<name>[^>]+)>:$")]
-    private static partial Regex LabelLine();
-
-    // "ffffffff80006654:      \tlock": an address, a colon, then the instruction.
-    [GeneratedRegex(@"^\s*[0-9a-f]+:\s+(?<text>\S.*)$")]
-    private static partial Regex InstructionLine();
+    private static Task<List<string>> DisassembleAsync(string arch, string symbol) => KernelDisassembly.DisassembleAsync(arch, symbol);
 }

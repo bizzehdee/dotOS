@@ -152,6 +152,13 @@ namespace DotKernel.Core.Threading
             HalCpu.RestoreInterrupts(state);
         }
 
+        /// <summary>Ends the calling thread with <paramref name="code"/> (the <c>ThreadExit</c> syscall, #28). Never returns.</summary>
+        public static void ExitCurrent(ulong code)
+        {
+            Current.ExitCode = code;
+            Exit();
+        }
+
         /// <summary>
         /// Called by a trap from user mode as it is about to return there: ends the thread if <see cref="RequestExit"/>
         /// asked. Interrupts may be masked; never returns in that case.
@@ -323,8 +330,8 @@ namespace DotKernel.Core.Threading
             HalCpu.RestoreInterrupts(state);
         }
 
-        /// <summary>Waits until <paramref name="thread"/> has exited and its stack is freed, then frees it.</summary>
-        public static void Join(KernelThread thread)
+        /// <summary>Waits until <paramref name="thread"/> has exited and its stack is freed, then frees it and returns its exit code (#28; 0 for a kernel thread).</summary>
+        public static ulong Join(KernelThread thread)
         {
             while (true)
             {
@@ -340,8 +347,10 @@ namespace DotKernel.Core.Threading
                 Block();
             }
 
+            var code = thread.ExitCode;
             Kernel.Free(thread.Entity);
             Kernel.Free(thread);
+            return code;
         }
 
         /// <summary>From the timer interrupt, interrupts masked: wakes sleepers that are due, runs the tick, and asks for a switch when a slice or budget ran out.</summary>

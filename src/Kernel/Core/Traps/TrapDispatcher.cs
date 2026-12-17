@@ -4,6 +4,7 @@ using DotKernel.Core.Debug;
 using DotKernel.Core.Interrupts;
 using DotKernel.Core.Mm;
 using DotKernel.Core.Smp;
+using DotKernel.Core.Syscalls;
 using DotKernel.Core.Threading;
 using DotKernel.Hal.Contracts;
 
@@ -46,6 +47,17 @@ namespace DotKernel.Core.Traps
                 // On its way back to user mode a thread asked to exit ends here instead (#29).
                 if (HalTrap.FromUser(frame))
                     Scheduler.ExitIfRequested();
+                return;
+            }
+
+            if (trap.Kind == TrapKind.Syscall)
+            {
+                // A syscall may block or yield, and a fault in its handler should panic with its own backtrace.
+                *handling = 0;
+                HalCpu.EnableInterrupts();
+                SyscallDispatcher.Dispatch(frame);
+                HalCpu.DisableInterrupts();
+                Scheduler.ExitIfRequested();
                 return;
             }
 

@@ -1,3 +1,4 @@
+using DotKernel.Abi;
 using DotKernel.Core.Debug;
 using DotKernel.Core.Sync;
 using DotKernel.Hal.Contracts;
@@ -120,6 +121,26 @@ namespace DotKernel.Core.Mm
             return found;
         }
 
+        /// <summary>Copies <paramref name="length"/> bytes from user address <paramref name="user"/> (<see cref="UserCopy"/>).</summary>
+        public Status CopyIn(ulong user, byte* destination, ulong length)
+        {
+            var state = SpinLock.Acquire(ref _lock);
+            var pages = new Pages(Root);
+            var status = IsDestroyed ? Status.InvalidAddress : UserCopy.In(ref pages, user, destination, length, HalMmu.UserLimit);
+            SpinLock.Release(ref _lock, state);
+            return status;
+        }
+
+        /// <summary>Copies <paramref name="length"/> bytes to user address <paramref name="user"/> (<see cref="UserCopy"/>).</summary>
+        public Status CopyOut(byte* source, ulong user, ulong length)
+        {
+            var state = SpinLock.Acquire(ref _lock);
+            var pages = new Pages(Root);
+            var status = IsDestroyed ? Status.InvalidAddress : UserCopy.Out(ref pages, source, user, length, HalMmu.UserLimit);
+            SpinLock.Release(ref _lock, state);
+            return status;
+        }
+
         /// <summary>
         /// Frees every page, table and the root, then the ASID once no CPU caches an entry tagged with it. Only once
         /// no thread runs in it. Called with no lock held: the invalidation waits for other CPUs.
@@ -145,6 +166,23 @@ namespace DotKernel.Core.Mm
             PhysicalMemory.Free(root);
             if (!released)
                 Panic.Now("an ASID was released twice");
+        }
+
+        // A user root's page walk for UserCopy, under the space's lock.
+        private readonly struct Pages : IUserPages
+        {
+            private readonly PhysAddr _root;
+
+            public Pages(PhysAddr root) => _root = root;
+
+            public bool Translate(ulong address, out ulong physical, out PageFlags flags)
+            {
+                var found = HalMmu.Translate(_root, new VirtAddr(address), out var frame, out flags, out _);
+                physical = frame.Value;
+                return found;
+            }
+
+            public byte* Reach(ulong physical) => (byte*)PhysicalMemory.DirectMapOffset + physical;
         }
 
         // Every leaf of a user root is a 4 KiB frame its owner holds; anything else is a kernel bug.

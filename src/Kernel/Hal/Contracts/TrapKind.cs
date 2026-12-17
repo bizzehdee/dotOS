@@ -22,6 +22,9 @@ namespace DotKernel.Hal.Contracts
         /// </summary>
         DoubleFault,
 
+        /// <summary>A syscall from user mode (#28): x64 <c>syscall</c>, arm64 <c>svc</c>, riscv64 <c>ecall</c>.</summary>
+        Syscall,
+
         /// <summary>Any other exception.</summary>
         Other,
     }

@@ -17,6 +17,8 @@ namespace DotKernel.Core.Boot
     //   pages must hold its own counts. Then the threads exit and the spaces are destroyed. The whole round runs
     //   twice, and the second must end with exactly as many free frames as the first, and no ASID in use.
     // user-kernel-isolation: a user thread reads a kernel address, which must fault (a panic until #31).
+    // user-syscalls (#28): a user thread fills every register the syscall ABI keeps, yields through a syscall and
+    //   checks them; prints through DebugPrint; makes calls that must fail with each status; and exits with 42.
     internal static unsafe class UserScenarios
     {
         private const ulong PageBytes = 4096;
@@ -35,6 +37,11 @@ namespace DotKernel.Core.Boot
         private const int CountSlot = 0;
         private const int TlsSlot = 1;
         private const int ErrorSlot = 2;
+
+        // What the syscalls routine reads from its data page (Hal/<Arch>/UserTest.S).
+        private const int KernelAddressSlot = 0xF0 / 8;
+        private const int TextLengthSlot = 0xF8 / 8;
+        private const int TextOffset = 0x100;
 
         private static int s_stop;
 
@@ -82,6 +89,47 @@ namespace DotKernel.Core.Boot
             Scheduler.Start(thread);
             Scheduler.Join(thread);
             KernelStop.Fail("user-kernel-isolation: the user thread read the kernel address");
+        }
+
+        public static void Syscalls()
+        {
+            HalCpu.EnableInterrupts();
+            var space = CreateSpace(1);
+            var data = UserPage(space, DataAddress);
+            var text = "hello from user mode";
+            for (var i = 0; i < text.Length; i++)
+                data[TextOffset + i] = (byte)text[i];
+            ((ulong*)data)[TextLengthSlot] = (ulong)text.Length;
+            ((ulong*)data)[KernelAddressSlot] = (ulong)Layout();
+
+            var thread = Scheduler.CreateUser("syscalls", space, CodeAddress + Layout()->SyscallsOffset, StackAddress + PageBytes, DataAddress, 0);
+            Scheduler.Start(thread);
+            var exitCode = Scheduler.Join(thread);
+
+            var slots = (ulong*)data;
+            KernelLog.Write("user-syscalls: ");
+            KernelLog.WriteDecimal(slots[0]);
+            KernelLog.Write(" registers changed across a syscall, statuses");
+            for (var i = 1; i <= 8; i++)
+            {
+                KernelLog.Write(" ");
+                KernelLog.WriteDecimal(slots[i]);
+            }
+
+            KernelLog.Write(", exit code ");
+            KernelLog.WriteDecimal(exitCode);
+            KernelLog.WriteLine();
+            var expected = stackalloc ulong[] { 0, 1, 1, 2, 4, 4, 4, 3 };
+            for (var i = 0; i < 8; i++)
+            {
+                if (slots[i + 1] != expected[i])
+                    KernelStop.Fail("user-syscalls: a call returned the wrong status");
+            }
+
+            if (slots[0] != 0 || exitCode != 42)
+                KernelStop.Fail("user-syscalls: failed");
+            space.Destroy();
+            KernelStop.Succeed();
         }
 
         [KernelAllocates]
@@ -295,6 +343,7 @@ namespace DotKernel.Core.Boot
             public ulong End;
             public ulong LoopOffset;
             public ulong ReadOffset;
+            public ulong SyscallsOffset;
         }
     }
 }

@@ -9,6 +9,7 @@ namespace DotKernel.Hal.RiscV64
         // scause (privileged spec, "Supervisor Cause Register"): the top bit marks an interrupt.
         private const ulong CauseInterrupt = 1UL << 63;
         private const ulong CauseCodeMask = ~CauseInterrupt;
+        private const ulong EnvironmentCallFromUser = 8;
 
         private const ulong InstructionMisaligned = 0;
         private const ulong InstructionAccessFault = 1;
@@ -91,6 +92,7 @@ namespace DotKernel.Hal.RiscV64
             {
                 IllegalInstruction => TrapKind.InvalidInstruction,
                 Breakpoint => TrapKind.Breakpoint,
+                EnvironmentCallFromUser => TrapKind.Syscall,
                 _ => TrapKind.Other,
             };
             return new TrapInfo(kind, ExceptionName(code), "scause", cause, frame->Sepc);

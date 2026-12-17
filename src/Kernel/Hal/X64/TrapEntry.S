@@ -13,6 +13,11 @@
  */
 
     .equ FRAME_CS, 152              /* X64TrapFrame.Cs, from the frame's start (CR2) */
+    .equ SYSCALL_VECTOR, 0x100      /* X64TrapFrame.Vector for a syscall (#28): no IDT vector has it */
+    .equ USER_CODE, 0x23
+    .equ USER_DATA, 0x1B
+    .equ LOCAL_KERNEL_STACK_TOP, 24 /* CpuLocal.KernelStackTop */
+    .equ LOCAL_USER_STACK, 32       /* CpuLocal.UserStackScratch */
     .equ MSR_GS_BASE, 0xC0000101
 
     .text
@@ -90,6 +95,8 @@ dk_x64_trap_common:
 
     xor %r12d, %r12d
     mov 128(%rsp), %rax             /* the vector */
+    cmp $SYSCALL_VECTOR, %rax       /* the syscall stub swapped already */
+    je 10f
     cmp $2, %rax
     je 5f
     cmp $8, %rax
@@ -104,7 +111,7 @@ dk_x64_trap_common:
     test %edx, %edx
     js 6f
 7:  swapgs
-    mov $1, %r12d
+10: mov $1, %r12d
 6:
     /* User code can set RFLAGS.AC, which would let the kernel touch user pages despite SMAP; so can a trap
        inside a checked copy. The interrupted RFLAGS comes back with iretq. */
@@ -146,7 +153,38 @@ dk_x64_trap_restore:
     xrstor64 (%rsp)
 4:  test %r12, %r12
     jz 9f
+
+    /* Back to user mode. From a syscall whose return address is canonical in the user half, sysretq; it loads
+       rip from rcx and RFLAGS from r11, which the syscall ABI gives up, and the user's rsp is set just before
+       it. Otherwise iretq: sysretq with a non-canonical rcx would fault in ring 0 on the user's stack. */
+    cmpq $SYSCALL_VECTOR, 128(%rbx)
+    jne 11f
+    mov 144(%rbx), %rax             /* the saved rip */
+    shr $47, %rax
+    jnz 11f
+    lea 8(%rbx), %rsp
+    pop %r15
+    pop %r14
+    pop %r13
+    pop %r12
+    pop %r11
+    pop %r10
+    pop %r9
+    pop %r8
+    pop %rbp
+    pop %rdi
+    pop %rsi
+    pop %rdx
+    pop %rcx
+    pop %rbx
+    pop %rax
+    mov 16(%rsp), %rcx              /* rip */
+    mov 32(%rsp), %r11              /* RFLAGS */
+    mov 40(%rsp), %rsp              /* the user's rsp: no stack use from here; NMI and #MC have IST stacks */
     swapgs
+    sysretq
+
+11: swapgs
 9:  lea 8(%rbx), %rsp               /* past CR2 */
     pop %r15
     pop %r14
@@ -201,6 +239,36 @@ dk_x64_enter_user:
     mov $1, %r12d
     jmp dk_x64_trap_restore
     .size dk_x64_enter_user, . - dk_x64_enter_user
+
+/* The syscall instruction's entry (#28), from IA32_LSTAR. The CPU put the user's rip in rcx and RFLAGS in r11,
+   cleared what IA32_FMASK names (IF, TF, DF, AC, NT), and changed nothing else: rsp is still the user's and GS
+   the user's. This makes the stack look like an interrupt's from ring 3 (SS, RSP, RFLAGS, CS, RIP, an error code
+   of 0 and vector 0x100) on the thread's kernel stack and joins the common path, which saves the rest. */
+    .global dk_x64_syscall_entry
+    .type dk_x64_syscall_entry, @function
+dk_x64_syscall_entry:
+    swapgs
+    mov %rsp, %gs:LOCAL_USER_STACK
+    mov %gs:LOCAL_KERNEL_STACK_TOP, %rsp
+    pushq $USER_DATA
+    pushq %gs:LOCAL_USER_STACK
+    push %r11
+    pushq $USER_CODE
+    push %rcx
+    pushq $0
+    pushq $SYSCALL_VECTOR
+    jmp dk_x64_trap_common
+    .size dk_x64_syscall_entry, . - dk_x64_syscall_entry
+
+/* ulong dk_x64_syscall_entry_address(void) */
+    .global dk_x64_syscall_entry_address
+    .type dk_x64_syscall_entry_address, @function
+dk_x64_syscall_entry_address:
+    .cfi_startproc
+    lea dk_x64_syscall_entry(%rip), %rax
+    ret
+    .cfi_endproc
+    .size dk_x64_syscall_entry_address, . - dk_x64_syscall_entry_address
 
 /* void dk_x64_use_smap(void): from now on the trap entry clears RFLAGS.AC (CLAC is undefined without SMAP). */
     .global dk_x64_use_smap

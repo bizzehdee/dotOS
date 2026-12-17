@@ -7,3 +7,4 @@ global using HalIrq = DotKernel.Hal.RiscV64.RiscV64Irq;
 global using HalTimer = DotKernel.Hal.RiscV64.RiscV64Timer;
 global using HalContext = DotKernel.Hal.RiscV64.RiscV64Context;
 global using HalSmp = DotKernel.Hal.RiscV64.RiscV64Smp;
+global using HalSyscall = DotKernel.Hal.RiscV64.RiscV64Syscall;

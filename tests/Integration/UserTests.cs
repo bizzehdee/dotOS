@@ -6,7 +6,8 @@ namespace DotKernel.Tests.Integration;
 /// <summary>
 /// User address spaces and user threads (src/Kernel/Core/Boot/UserScenarios.cs, #29): two address spaces with four
 /// user threads each, preempted and moved between CPUs, keep their registers, their own TLS register and their own
-/// pages, and give back every frame and ASID once destroyed; and user mode cannot read kernel memory.
+/// pages, and give back every frame and ASID once destroyed; user mode cannot read kernel memory; and syscalls (#28)
+/// keep the caller's registers and check every argument.
 /// </summary>
 public sealed class UserTests
 {
@@ -38,6 +39,20 @@ public sealed class UserTests
         Assert.True(SerialOutput.HasLine(lines, "  access: read of 0xffffffff[0-9a-f]{8}, permission denied"),
             $"{arch}: the fault is not a refused read of the kernel address.\n{result.Transcript}");
         Assert.True(result.ExitCode == Qemu.FailureExitCode, $"{arch}: expected exit {Qemu.FailureExitCode}.\n{result.Transcript}");
+    }
+
+    [Theory]
+    [MemberData(nameof(Architectures))]
+    public async Task SyscallsKeepTheCallersRegistersAndCheckEveryArgument(string arch)
+    {
+        var (lines, result) = await BootAsync(arch, "user-syscalls");
+
+        Assert.True(SerialOutput.HasLine(lines, "user syscalls: hello from user mode"), $"{arch}: DebugPrint printed nothing.\n{result.Transcript}");
+        // DebugPrint Ok; an unknown and an out-of-range number InvalidSyscall; Call NotImplemented; a kernel, a null and an
+        // unmapped pointer InvalidAddress; too long InvalidArgument.
+        Assert.True(SerialOutput.HasLine(lines, "user-syscalls: 0 registers changed across a syscall, statuses 0 1 1 2 4 4 4 3, exit code 42"),
+            $"{arch}: a syscall changed a register or returned the wrong status.\n{result.Transcript}");
+        Assert.True(result.ExitCode == Qemu.SuccessExitCode, $"{arch}: expected exit {Qemu.SuccessExitCode}.\n{result.Transcript}");
     }
 
     private static async Task<(IReadOnlyList<string> Lines, ProcessResult Result)> BootAsync(string arch, string scenario)

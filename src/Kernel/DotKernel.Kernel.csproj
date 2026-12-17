@@ -13,6 +13,8 @@
   <ItemGroup>
     <Compile Remove="Hal/**" />
     <Compile Include="Hal/Contracts/**/*.cs;Hal/Common/**/*.cs;Hal/$(KernelHalDir)/**/*.cs" />
+    <!-- The ABI shared with user images (plan §7, src/Abi), compiled into each image rather than referenced. -->
+    <Compile Include="../Abi/**/*.cs" Link="Abi/%(RecursiveDir)%(Filename)%(Extension)" />
     <ProjectReference Include="../Corlib/DotKernel.Corlib.csproj" />
     <!-- DK0001: allocations only inside [KernelAllocates] (plan §21). Loaded as an analyzer, not referenced. -->
     <ProjectReference Include="../../tools/Analyzers/DotKernel.Analyzers.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />

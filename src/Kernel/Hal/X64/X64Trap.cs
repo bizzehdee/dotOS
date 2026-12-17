@@ -168,6 +168,9 @@ namespace DotKernel.Hal.X64
             if (vector == VectorDoubleFault)
                 return TrapInfo.DoubleFault(name, "vector", frame->Vector, frame->Rip, frame->Cr2);
 
+            if (frame->Vector == X64Syscall.Vector)
+                return new TrapInfo(TrapKind.Syscall, "syscall", "vector", frame->Vector, frame->Rip);
+
             var kind = vector switch
             {
                 VectorInvalidOpcode => TrapKind.InvalidInstruction,

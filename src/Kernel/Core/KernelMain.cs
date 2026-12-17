@@ -19,7 +19,7 @@ namespace DotKernel.Core
         [UnmanagedCallersOnly(EntryPoint = "kmain")]
         private static void Run(Requests* requests, ImageLayout* layout)
         {
-            HalCheck.Verify<HalCpu, HalTrap, HalPlatform, HalMmu, HalIrq, HalTimer, HalContext, HalSmp>();
+            HalCheck.Verify<HalCpu, HalTrap, HalPlatform, HalMmu, HalIrq, HalTimer, HalContext, HalSmp, HalSyscall>();
             HalPlatform.ConsoleInitialise();
 
             // Before any code that reads a GC static base or makes an interface call.
@@ -54,6 +54,7 @@ namespace DotKernel.Core
             }
 
             HalCpu.EnableFeatures();
+            HalSyscall.InitialiseCpu();
 
             KernelLog.WriteLine("Hello from C#");
             CommandLine.WriteWarning();

@@ -19,6 +19,7 @@ namespace DotKernel.Hal.Arm64
         private const ulong ClassDataAbortLower = 0x24;
         private const ulong ClassDataAbortSame = 0x25;
         private const ulong ClassBrk = 0x3C;
+        private const ulong ClassSvc64 = 0x15;
         private const ulong InstructionBytes = 4;
 
         // DFSC/IFSC with the level bits (1:0) cleared.
@@ -90,6 +91,7 @@ namespace DotKernel.Hal.Arm64
                 : !synchronous ? TrapKind.Other
                 : exceptionClass == ClassUnknown ? TrapKind.InvalidInstruction
                 : exceptionClass == ClassBrk ? TrapKind.Breakpoint
+                : exceptionClass == ClassSvc64 && FromUser(trapFrame) ? TrapKind.Syscall
                 : TrapKind.Other;
             return new TrapInfo(kind, name, "ESR", esr, frame->Elr);
         }

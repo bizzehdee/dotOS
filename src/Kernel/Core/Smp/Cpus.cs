@@ -164,6 +164,7 @@ namespace DotKernel.Core.Smp
             for (var i = 0; i < HalTrap.TrapStacksPerCpu && i < 4; i++)
                 trapStacks[i] = KernelStacks.Allocate() + KernelStacks.StackBytes;
             HalTrap.InitialiseCpu(local, trapStacks);
+            HalSyscall.InitialiseCpu();
             HalIrq.InitialiseCpu();
             HalTimer.InitialiseCpu();
             Topology.DescribeThisCpu();
