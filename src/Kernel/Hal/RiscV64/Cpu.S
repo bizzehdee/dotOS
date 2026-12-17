@@ -144,6 +144,35 @@ dk_interrupts_disable:
     ret
     .size dk_interrupts_disable, . - dk_interrupts_disable
 
+/* uint dk_interrupts_save_disable(void): 1 if sstatus.SIE was set, then clears it. */
+    .global dk_interrupts_save_disable
+    .type dk_interrupts_save_disable, @function
+dk_interrupts_save_disable:
+    csrrci a0, sstatus, SSTATUS_SIE
+    andi a0, a0, SSTATUS_SIE
+    snez a0, a0
+    ret
+    .size dk_interrupts_save_disable, . - dk_interrupts_save_disable
+
+/* uint dk_interrupts_enabled(void): 1 if sstatus.SIE is set. */
+    .global dk_interrupts_enabled
+    .type dk_interrupts_enabled, @function
+dk_interrupts_enabled:
+    csrr a0, sstatus
+    andi a0, a0, SSTATUS_SIE
+    snez a0, a0
+    ret
+    .size dk_interrupts_enabled, . - dk_interrupts_enabled
+
+/* void dk_spin_wait_hint(void): Zihintpause's pause. It is encoded as fence w,0, a hint that every
+   RV64 accepts, so it needs no feature check. */
+    .global dk_spin_wait_hint
+    .type dk_spin_wait_hint, @function
+dk_spin_wait_hint:
+    .word 0x0100000f
+    ret
+    .size dk_spin_wait_hint, . - dk_spin_wait_hint
+
 /* void dk_wait_for_interrupt(void): called with SIE clear. wfi wakes when an interrupt enabled in sie
    is pending, whatever SIE says, so none is lost; setting SIE then lets it be taken. */
     .global dk_wait_for_interrupt

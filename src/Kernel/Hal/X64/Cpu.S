@@ -343,6 +343,47 @@ dk_interrupts_disable:
     .cfi_endproc
     .size dk_interrupts_disable, . - dk_interrupts_disable
 
+/* uint dk_interrupts_save_disable(void): 1 if interrupts were enabled (RFLAGS.IF, bit 9), then cli. */
+    .global dk_interrupts_save_disable
+    .type dk_interrupts_save_disable, @function
+dk_interrupts_save_disable:
+    .cfi_startproc
+    pushfq
+    .cfi_adjust_cfa_offset 8
+    pop %rax
+    .cfi_adjust_cfa_offset -8
+    cli
+    shr $9, %eax
+    and $1, %eax
+    ret
+    .cfi_endproc
+    .size dk_interrupts_save_disable, . - dk_interrupts_save_disable
+
+/* uint dk_interrupts_enabled(void): 1 if RFLAGS.IF is set. */
+    .global dk_interrupts_enabled
+    .type dk_interrupts_enabled, @function
+dk_interrupts_enabled:
+    .cfi_startproc
+    pushfq
+    .cfi_adjust_cfa_offset 8
+    pop %rax
+    .cfi_adjust_cfa_offset -8
+    shr $9, %eax
+    and $1, %eax
+    ret
+    .cfi_endproc
+    .size dk_interrupts_enabled, . - dk_interrupts_enabled
+
+/* void dk_spin_wait_hint(void): pause, which tells the CPU this is a spin-wait loop. */
+    .global dk_spin_wait_hint
+    .type dk_spin_wait_hint, @function
+dk_spin_wait_hint:
+    .cfi_startproc
+    pause
+    ret
+    .cfi_endproc
+    .size dk_spin_wait_hint, . - dk_spin_wait_hint
+
 /* void dk_wait_for_interrupt(void): called with interrupts off. sti takes effect only after the next
    instruction, so no interrupt can slip in between it and hlt; hlt ends when one is taken. */
     .global dk_wait_for_interrupt

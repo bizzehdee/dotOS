@@ -141,6 +141,16 @@ namespace DotKernel.Core.Boot
                 KernelLog.WriteLine("test scenario: serial-receive");
                 InterruptScenarios.SerialReceive();
             }
+            else if (CommandLine.HasToken("dk.test-scenario=spinlock"))
+            {
+                KernelLog.WriteLine("test scenario: spinlock");
+                LockScenarios.Run();
+            }
+            else if (CommandLine.HasToken("dk.test-scenario=spinlock-unmasked"))
+            {
+                KernelLog.WriteLine("test scenario: spinlock-unmasked");
+                LockScenarios.Unmasked();
+            }
             else if (CommandLine.HasToken("dk.test-scenario=fail-fast"))
             {
                 KernelLog.WriteLine("test scenario: fail-fast");

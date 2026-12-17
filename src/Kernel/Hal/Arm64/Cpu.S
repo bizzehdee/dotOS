@@ -226,6 +226,35 @@ dk_interrupts_disable:
     ret
     .size dk_interrupts_disable, . - dk_interrupts_disable
 
+/* uint dk_interrupts_save_disable(void): 1 if IRQs were unmasked (DAIF.I, bit 7, clear), then masks them. */
+    .global dk_interrupts_save_disable
+    .type dk_interrupts_save_disable, @function
+dk_interrupts_save_disable:
+    mrs x0, daif
+    msr daifset, #2
+    ubfx x0, x0, #7, #1
+    eor x0, x0, #1
+    ret
+    .size dk_interrupts_save_disable, . - dk_interrupts_save_disable
+
+/* uint dk_interrupts_enabled(void): 1 if DAIF.I is clear. */
+    .global dk_interrupts_enabled
+    .type dk_interrupts_enabled, @function
+dk_interrupts_enabled:
+    mrs x0, daif
+    ubfx x0, x0, #7, #1
+    eor x0, x0, #1
+    ret
+    .size dk_interrupts_enabled, . - dk_interrupts_enabled
+
+/* void dk_spin_wait_hint(void): yield, the spin-wait hint (under QEMU it lets another vCPU run). */
+    .global dk_spin_wait_hint
+    .type dk_spin_wait_hint, @function
+dk_spin_wait_hint:
+    yield
+    ret
+    .size dk_spin_wait_hint, . - dk_spin_wait_hint
+
 /* void dk_wait_for_interrupt(void): called with IRQs masked. wfi wakes on a pending interrupt even
    while it is masked, so none is lost; unmasking then lets it be taken (the isb makes the unmask take
    effect before the mask comes back). */

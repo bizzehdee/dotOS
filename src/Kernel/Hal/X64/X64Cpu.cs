@@ -1,3 +1,4 @@
+using System.Threading;
 using DotKernel.Hal.Contracts;
 using DotKernel.Hal.Limine;
 
@@ -146,6 +147,23 @@ namespace DotKernel.Hal.X64
         public static void EnableInterrupts() => Instructions.EnableInterrupts();
 
         public static void DisableInterrupts() => Instructions.DisableInterrupts();
+
+        public static InterruptState SaveAndDisableInterrupts() => new(Instructions.SaveAndDisableInterrupts() != 0);
+
+        public static void RestoreInterrupts(InterruptState state)
+        {
+            if (state.WereEnabled)
+                Instructions.EnableInterrupts();
+        }
+
+        public static bool InterruptsEnabled => Instructions.InterruptsEnabled() != 0;
+
+        // Volatile.Read is a plain load under x86's ordering here.
+        public static int LoadAcquire(ref int location) => Volatile.Read(ref location);
+
+        public static long LoadAcquire(ref long location) => Volatile.Read(ref location);
+
+        public static void SpinWaitHint() => Instructions.SpinWaitHint();
 
         public static void WaitForInterrupt() => Instructions.WaitForInterrupt();
 

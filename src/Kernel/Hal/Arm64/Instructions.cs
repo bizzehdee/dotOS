@@ -115,6 +115,18 @@ namespace DotKernel.Hal.Arm64
         public static extern void DisableInterrupts();
 
         [MethodImpl(MethodImplOptions.InternalCall)]
+        [RuntimeImport("dk_interrupts_save_disable")]
+        public static extern uint SaveAndDisableInterrupts();
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        [RuntimeImport("dk_interrupts_enabled")]
+        public static extern uint InterruptsEnabled();
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        [RuntimeImport("dk_spin_wait_hint")]
+        public static extern void SpinWaitHint();
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
         [RuntimeImport("dk_wait_for_interrupt")]
         public static extern void WaitForInterrupt();
 

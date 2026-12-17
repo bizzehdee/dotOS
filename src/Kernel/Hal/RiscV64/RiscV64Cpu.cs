@@ -1,3 +1,4 @@
+using System.Threading;
 using DotKernel.Hal.Contracts;
 using DotKernel.Hal.DeviceTree;
 using DotKernel.Hal.Limine;
@@ -129,6 +130,35 @@ namespace DotKernel.Hal.RiscV64
         public static void EnableInterrupts() => Instructions.EnableInterrupts();
 
         public static void DisableInterrupts() => Instructions.DisableInterrupts();
+
+        public static InterruptState SaveAndDisableInterrupts() => new(Instructions.SaveAndDisableInterrupts() != 0);
+
+        public static void RestoreInterrupts(InterruptState state)
+        {
+            if (state.WereEnabled)
+                Instructions.EnableInterrupts();
+        }
+
+        public static bool InterruptsEnabled => Instructions.InterruptsEnabled() != 0;
+
+        // .NET 11's riscv64 JIT compiles Volatile.Read to `fence rw,rw; lw`: the fence orders earlier accesses
+        // before the load, but nothing keeps later ones after it. The barrier after the load does
+        // (.learnings/riscv64-jit-volatile-read-is-not-acquire.md).
+        public static int LoadAcquire(ref int location)
+        {
+            var value = Volatile.Read(ref location);
+            Interlocked.MemoryBarrier();
+            return value;
+        }
+
+        public static long LoadAcquire(ref long location)
+        {
+            var value = Volatile.Read(ref location);
+            Interlocked.MemoryBarrier();
+            return value;
+        }
+
+        public static void SpinWaitHint() => Instructions.SpinWaitHint();
 
         public static void WaitForInterrupt() => Instructions.WaitForInterrupt();
 

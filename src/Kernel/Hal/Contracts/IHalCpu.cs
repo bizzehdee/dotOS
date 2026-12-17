@@ -60,6 +60,28 @@ namespace DotKernel.Hal.Contracts
         /// <summary>Masks interrupts on this CPU.</summary>
         static abstract void DisableInterrupts();
 
+        /// <summary>Masks interrupts on this CPU and says whether they were enabled, for <see cref="RestoreInterrupts"/>.</summary>
+        static abstract InterruptState SaveAndDisableInterrupts();
+
+        /// <summary>Enables interrupts again if <paramref name="state"/> says they were enabled; otherwise leaves them masked.</summary>
+        static abstract void RestoreInterrupts(InterruptState state);
+
+        /// <summary>Whether this CPU takes interrupts now.</summary>
+        static abstract bool InterruptsEnabled { get; }
+
+        /// <summary>
+        /// Reads <paramref name="location"/> with acquire ordering: no later load or store of this CPU is
+        /// performed before it. <c>Volatile.Read</c> gives that on x64 and arm64 but not on riscv64, where
+        /// .NET 11's JIT fences before the load instead of after it (docs/toolchain.md, "Atomics and locks").
+        /// </summary>
+        static abstract int LoadAcquire(ref int location);
+
+        /// <inheritdoc cref="LoadAcquire(ref int)"/>
+        static abstract long LoadAcquire(ref long location);
+
+        /// <summary>Tells the CPU it is in a spin-wait loop (x64 <c>pause</c>, arm64 <c>yield</c>, riscv64 <c>pause</c>).</summary>
+        static abstract void SpinWaitHint();
+
         /// <summary>
         /// Called with interrupts masked: sleeps until an interrupt is pending, lets it be taken, and
         /// returns with interrupts masked again. An interrupt that arrives between the caller's last check
