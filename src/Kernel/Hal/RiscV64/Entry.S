@@ -17,6 +17,7 @@ _start:
     li t0, SSTATUS_FS_INITIAL
     csrs sstatus, t0
     li tp, 0
+    csrw sscratch, zero             /* in the kernel (#29): see TrapEntry.S */
 
     /* 2. Move onto the kernel's own stack (Hal/Common/BootStack.S): Limine's is reclaimable memory.
        LP64D: a0 = the requests block, a1 = the image layout. s0 = ra = 0 ends every backtrace. */
@@ -43,6 +44,7 @@ dk_ap_entry:
     li t0, SSTATUS_FS_INITIAL
     csrs sstatus, t0
     li tp, 0
+    csrw sscratch, zero             /* in the kernel (#29): see TrapEntry.S */
     ld a0, 32(a0)
     li s0, 0
     li ra, 0

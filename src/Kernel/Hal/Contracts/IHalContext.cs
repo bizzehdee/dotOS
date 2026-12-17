@@ -27,5 +27,28 @@ namespace DotKernel.Hal.Contracts
         /// <paramref name="next"/>. Returns when another switch resumes the caller. Called with interrupts masked.
         /// </summary>
         static abstract void Switch(ulong* saveStackPointer, ulong next);
+
+        /// <summary>
+        /// Enters user mode for the first time (#29), never returning: lays a user-mode trap frame at the top of
+        /// the kernel stack that ends at <paramref name="kernelStackTop"/>, with every register zero but the
+        /// pc, the stack pointer, the first argument register and (riscv64) <c>tp</c>, and leaves through the
+        /// trap return. Interrupts are on in user mode; FP controls are at their defaults.
+        /// </summary>
+        static abstract void EnterUser(ulong kernelStackTop, ulong programCounter, ulong stackPointer, ulong argument, ulong threadPointer);
+
+        /// <summary>
+        /// The running user thread's TLS register as it left it (x64 FS base, arm64 <c>TPIDR_EL0</c>); riscv64's
+        /// <c>tp</c> is in the thread's trap frame instead, so this returns <paramref name="saved"/> there.
+        /// </summary>
+        static abstract ulong SaveUserThreadPointer(ulong saved);
+
+        /// <summary>Loads the next user thread's TLS register (a no-op on riscv64, see <see cref="SaveUserThreadPointer"/>).</summary>
+        static abstract void RestoreUserThreadPointer(ulong value);
+
+        /// <summary>
+        /// Where traps from user mode put their frame on this CPU from now on: <paramref name="local"/>'s
+        /// <c>KernelStackTop</c>, and on x64 the TSS's <c>rsp0</c> too.
+        /// </summary>
+        static abstract void SetKernelStackTop(CpuLocal* local, ulong top);
     }
 }

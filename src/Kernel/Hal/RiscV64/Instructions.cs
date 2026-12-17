@@ -20,6 +20,22 @@ namespace DotKernel.Hal.RiscV64
         public static extern ulong SstatusRead();
 
         [MethodImpl(MethodImplOptions.InternalCall)]
+        [RuntimeImport("dk_satp_write")]
+        public static extern void SatpWrite(ulong value);
+
+        [RuntimeImport("dk_fence_all")]
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        public static extern void FenceAll();
+
+        [RuntimeImport("dk_fence_asid")]
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        public static extern void FenceAsid(ulong asid);
+
+        [RuntimeImport("dk_riscv64_enter_user")]
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        public static extern void EnterUser(RiscV64TrapFrame* frame, ulong destination);
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
         [RuntimeImport("dk_satp_read")]
         public static extern ulong SatpRead();
 

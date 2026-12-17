@@ -1,0 +1,51 @@
+using DotKernel.Tests.Integration.Infrastructure;
+using Xunit;
+
+namespace DotKernel.Tests.Integration;
+
+/// <summary>
+/// User address spaces and user threads (src/Kernel/Core/Boot/UserScenarios.cs, #29): two address spaces with four
+/// user threads each, preempted and moved between CPUs, keep their registers, their own TLS register and their own
+/// pages, and give back every frame and ASID once destroyed; and user mode cannot read kernel memory.
+/// </summary>
+public sealed class UserTests
+{
+    private static readonly string[] FourCpus = ["-smp", "4"];
+
+    public static TheoryData<string> Architectures => ["x64", "arm64", "riscv64"];
+
+    [Theory]
+    [MemberData(nameof(Architectures))]
+    public async Task UserThreadsKeepTheirStateAndAddressSpacesStayApart(string arch)
+    {
+        var (lines, result) = await BootAsync(arch, "user-threads");
+
+        Assert.True(SerialOutput.HasLine(lines,
+                "user-threads: 2 address spaces, 8 threads, lowest count [1-9][0-9]*, extra CPUs run on [0-9]+, TLS and registers kept, spaces isolated"),
+            $"{arch}: the user threads did not all keep their state.\n{result.Transcript}");
+        Assert.True(SerialOutput.HasLine(lines, "user-threads: free frames equal after both rounds, ASIDs available [0-9]+"),
+            $"{arch}: destroying the address spaces did not give everything back.\n{result.Transcript}");
+        Assert.True(result.ExitCode == Qemu.SuccessExitCode, $"{arch}: expected exit {Qemu.SuccessExitCode}.\n{result.Transcript}");
+    }
+
+    [Theory]
+    [MemberData(nameof(Architectures))]
+    public async Task UserModeCannotReadKernelMemory(string arch)
+    {
+        var (lines, result) = await BootAsync(arch, "user-kernel-isolation");
+
+        Assert.True(SerialOutput.HasLine(lines, "panic: unhandled trap from user mode"), $"{arch}: no user-mode fault.\n{result.Transcript}");
+        Assert.True(SerialOutput.HasLine(lines, "  access: read of 0xffffffff[0-9a-f]{8}, permission denied"),
+            $"{arch}: the fault is not a refused read of the kernel address.\n{result.Transcript}");
+        Assert.True(result.ExitCode == Qemu.FailureExitCode, $"{arch}: expected exit {Qemu.FailureExitCode}.\n{result.Transcript}");
+    }
+
+    private static async Task<(IReadOnlyList<string> Lines, ProcessResult Result)> BootAsync(string arch, string scenario)
+    {
+        _ = RepositoryLayout.KernelImage(arch);
+        await using var qemu = Qemu.StartTestImage(arch, qemuArguments: FourCpus, scenario: scenario);
+        var result = await qemu.WaitAsync(Qemu.BootTimeout, TestContext.Current.CancellationToken);
+        Assert.False(result.TimedOut, $"{arch} {scenario} did not finish within {Qemu.BootTimeout}.\n{result.Transcript}");
+        return (SerialOutput.Lines(result.StandardOutput), result);
+    }
+}

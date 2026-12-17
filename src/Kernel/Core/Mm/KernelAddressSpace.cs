@@ -60,9 +60,18 @@ namespace DotKernel.Core.Mm
             MapDirectMap(root, requests->MemoryMap.Response);
             MapFramebuffers(root, requests->MemoryMap.Response);
 
+            // User roots copy the kernel's top-level entries (x64, riscv64; #29), so every one exists from now on.
+            if (!HalMmu.PrepareKernelRoot(root))
+                Stop("no frames for the kernel's top-level tables");
+
             HalMmu.Activate(root);
             Root = root;
         }
+
+        // Every kernel mapping is global (#29): the same in every address space, so switching between user address
+        // spaces keeps it in the TLB.
+        private static MapResult MapGlobal(PhysAddr root, VirtAddr address, PhysAddr frame, PageFlags flags, PageSize size) =>
+            HalMmu.Map(root, address, frame, flags | PageFlags.Global, size);
 
         // "page tables: <format>, kernel image <n> pages, direct map <size> in <a> 1 GiB + <b> 2 MiB + <c> 4 KiB pages"
         public static void WriteReport()
@@ -106,7 +115,7 @@ namespace DotKernel.Core.Mm
             s_deviceNext += pages * PageSize4K;
             for (ulong i = 0; i < pages; i++)
             {
-                var result = HalMmu.Map(Root, new VirtAddr(start + i * PageSize4K), new PhysAddr(first + i * PageSize4K),
+                var result = MapGlobal(Root, new VirtAddr(start + i * PageSize4K), new PhysAddr(first + i * PageSize4K),
                     PageFlags.Read | PageFlags.Write | PageFlags.CacheDevice, PageSize.Size4K);
                 if (result != MapResult.Mapped)
                     Panic.Now("could not map device memory");
@@ -120,7 +129,7 @@ namespace DotKernel.Core.Mm
         public static MapResult Map(VirtAddr address, PhysAddr frame, PageFlags flags)
         {
             var state = SpinLock.Acquire(ref s_lock);
-            var result = HalMmu.Map(Root, address, frame, flags, PageSize.Size4K);
+            var result = MapGlobal(Root, address, frame, flags, PageSize.Size4K);
             SpinLock.Release(ref s_lock, state);
             return result;
         }
@@ -170,7 +179,7 @@ namespace DotKernel.Core.Mm
                 if (!HalMmu.Translate(bootRoot, new VirtAddr(page), out var physical, out _, out _))
                     Stop("a kernel page is not mapped by the boot loader");
                 var frame = new PhysAddr(physical.Value & ~(PageSize4K - 1));
-                if (HalMmu.Map(root, new VirtAddr(page), frame, flags, PageSize.Size4K) != MapResult.Mapped)
+                if (MapGlobal(root, new VirtAddr(page), frame, flags, PageSize.Size4K) != MapResult.Mapped)
                     Stop("could not map the kernel image");
                 s_imagePages++;
             }
@@ -237,7 +246,7 @@ namespace DotKernel.Core.Mm
                     FirstFramebuffer = new PhysAddr(start);
                 for (var page = start; page < end; page += PageSize4K)
                 {
-                    var result = HalMmu.Map(root, new VirtAddr(offset + page), new PhysAddr(page), flags, PageSize.Size4K);
+                    var result = MapGlobal(root, new VirtAddr(offset + page), new PhysAddr(page), flags, PageSize.Size4K);
                     if (result == MapResult.Mapped)
                         s_framebufferBytes += PageSize4K;
                     else if (result == MapResult.AlreadyMapped)
@@ -277,7 +286,7 @@ namespace DotKernel.Core.Mm
                     s_pages4K++;
                 }
 
-                var result = HalMmu.Map(root, new VirtAddr(virtualAddress), new PhysAddr(physical), flags, size);
+                var result = MapGlobal(root, new VirtAddr(virtualAddress), new PhysAddr(physical), flags, size);
                 // A writable range that shares a page with the image would leave that page writable.
                 if (result == MapResult.AlreadyMapped && (flags & PageFlags.Write) == 0)
                     Stop("a kernel image page shares a page with other memory");

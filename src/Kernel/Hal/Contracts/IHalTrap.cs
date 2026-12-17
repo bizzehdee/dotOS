@@ -26,6 +26,9 @@ namespace DotKernel.Hal.Contracts
         /// </summary>
         static abstract void InitialiseCpu(CpuLocal* local, ulong* trapStackTops);
 
+        /// <summary>Whether the trap that saved <paramref name="frame"/> interrupted user mode.</summary>
+        static abstract bool FromUser(TrapFrame* frame);
+
         /// <summary>Decodes the trap that saved <paramref name="frame"/>.</summary>
         static abstract TrapInfo Decode(TrapFrame* frame);
 

@@ -9,6 +9,14 @@ namespace DotKernel.Hal.Arm64
     internal sealed unsafe class Arm64Cpu : IHalCpu
     {
         private const ulong SctlrWxn = 1UL << 19;
+
+        // SCTLR_EL1.SPAN: when clear, every exception taken to EL1 sets PSTATE.PAN again (#29), so a trap from user
+        // mode, or one taken while a checked copy had PAN off, starts with user memory out of the kernel's reach.
+        private const ulong SctlrSetPrivilegedAccessNeverOff = 1UL << 23;
+
+        // SCTLR_EL1.UCI and UCT: cache maintenance and CTR_EL0 at EL0. DZE: DC ZVA at EL0. UMA: DAIF at EL0. These
+        // stay as Limine left them except UMA, which must be clear: user code must not mask interrupts.
+        private const ulong SctlrUserMask = 1UL << 9;
         private const int ReportedFeatureCount = 12;
         private const int RndrRetries = 10;
 
@@ -43,7 +51,7 @@ namespace DotKernel.Hal.Arm64
                 s_enabled |= Arm64Feature.PrivilegedAccessNever;
             }
 
-            Instructions.WriteSctlr(Instructions.ReadSctlr() | SctlrWxn);
+            Instructions.WriteSctlr((Instructions.ReadSctlr() | SctlrWxn) & ~(SctlrSetPrivilegedAccessNeverOff | SctlrUserMask));
             Instructions.TlbInvalidateAll();
             s_enabled |= Arm64Feature.WriteImpliesExecuteNever;
         }

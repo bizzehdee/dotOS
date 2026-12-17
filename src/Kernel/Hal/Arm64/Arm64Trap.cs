@@ -57,6 +57,9 @@ namespace DotKernel.Hal.Arm64
         // Another CPU (#24): the vector table every CPU shares.
         public static void InitialiseCpu(CpuLocal* local, ulong* trapStackTops) => Instructions.SetVectorBase();
 
+        // SPSR.M[3:2] is the exception level the trap came from: 0 is EL0.
+        public static bool FromUser(TrapFrame* frame) => (((Arm64TrapFrame*)frame)->Spsr & 0xC) == 0;
+
         public static TrapInfo Decode(TrapFrame* trapFrame)
         {
             var frame = (Arm64TrapFrame*)trapFrame;

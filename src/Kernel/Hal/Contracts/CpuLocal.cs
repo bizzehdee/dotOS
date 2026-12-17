@@ -19,6 +19,18 @@ namespace DotKernel.Hal.Contracts
         /// <summary>Offset 16: where the arm64 and riscv64 trap entries go when a kernel stack overflowed.</summary>
         public ulong EmergencyStackTop;
 
+        /// <summary>
+        /// Offset 24: the top of the running thread's kernel stack, where a trap or syscall from user mode
+        /// builds its frame (riscv64 trap entry, x64 syscall entry; #29). Set by the scheduler on every switch.
+        /// </summary>
+        public ulong KernelStackTop;
+
+        /// <summary>Offset 32: the user stack pointer, parked by a user-mode entry until its frame exists.</summary>
+        public ulong UserStackScratch;
+
+        /// <summary>Offset 40: a register parked by the riscv64 trap entry while it checks the stack.</summary>
+        public ulong TrapScratch;
+
         /// <summary>The LAPIC ID, the MPIDR affinity fields, or the hart ID.</summary>
         public ulong HardwareId;
 

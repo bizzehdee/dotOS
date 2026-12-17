@@ -6,6 +6,13 @@ namespace DotKernel.Hal.Contracts
         /// <summary>Prepares the early serial console. Called once, before any <see cref="ConsoleWrite"/>.</summary>
         static abstract void ConsoleInitialise();
 
+        /// <summary>
+        /// Once the kernel's own tables are active: moves the console onto a mapping they hold, through
+        /// <paramref name="mapDevice"/>, where it still used a boot-time mapping user address spaces take over (arm64's
+        /// TTBR0 identity mapping of the PL011, #29). A no-op elsewhere.
+        /// </summary>
+        static abstract void ConsoleUseKernelTables(delegate*<PhysAddr, ulong, VirtAddr> mapDevice);
+
         /// <summary>Sends one byte to the early serial console, waiting while the transmitter is full.</summary>
         static abstract void ConsoleWrite(byte value);
 

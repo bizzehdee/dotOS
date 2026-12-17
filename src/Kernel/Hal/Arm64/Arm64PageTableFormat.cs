@@ -31,9 +31,9 @@ namespace DotKernel.Hal.Arm64
 
         public static int Levels => 4;
 
-        // TTBR1 addresses with T1SZ = 16: the top 16 bits all set. The lower (TTBR0) half arrives with
-        // user address spaces in M6.
-        public static bool IsCanonical(ulong virtualAddress) => virtualAddress >> 48 == 0xFFFF;
+        // With T0SZ = T1SZ = 16: TTBR1 (kernel) addresses have the top 16 bits all set, TTBR0 (user, #29)
+        // addresses all clear. Which root a walk starts from decides the half; the indices are the same.
+        public static bool IsCanonical(ulong virtualAddress) => virtualAddress >> 48 == 0xFFFF || virtualAddress >> 48 == 0;
 
         public static bool IsValid(ulong entry) => (entry & Valid) != 0;
 

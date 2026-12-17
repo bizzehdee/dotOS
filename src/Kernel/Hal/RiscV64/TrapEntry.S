@@ -19,27 +19,54 @@
        (Core/Mm/KernelStackLayout.cs, Hal/Common/BootStack.S). */
     .equ STACK_SHIFT, 14
 
+    .equ LOCAL_KERNEL_STACK_TOP, 24 /* CpuLocal.KernelStackTop */
+    .equ LOCAL_USER_STACK, 32       /* CpuLocal.UserStackScratch */
+    .equ SSTATUS_SPP, (1 << 8)
+    .equ SSTATUS_SUM, (1 << 18)
+
     .text
     .balign 4
     .global dk_riscv64_trap_entry
     .type dk_riscv64_trap_entry, @function
 dk_riscv64_trap_entry:
-    /* Before storing anything, check that the frame lands inside a kernel stack, where address bit
-       STACK_SHIFT is 1, and not in the guard below one: an overflowing thread's next store would fault
-       there, and each fault would push another frame lower. t0 is parked in sscratch, which nothing else
-       uses until user mode (M6). */
-    csrw sscratch, t0
+    /* sscratch is 0 while the hart runs the kernel and its CpuLocal while it runs user code (#29), so the swap
+       leaves tp non-zero exactly when the trap came from user mode, with the user's tp in sscratch. */
+    csrrw tp, sscratch, tp
+    bnez tp, .Lfrom_user
+
+    /* From the kernel: tp back from sscratch, t0 parked there instead. Before storing anything, check that the
+       frame lands inside a kernel stack, where address bit STACK_SHIFT is 1, and not in the guard below one: an
+       overflowing thread's next store would fault there, and each fault would push another frame lower. Before
+       per-CPU data exists tp and sscratch are both 0, and this still holds. */
+    csrrw tp, sscratch, t0
     addi t0, sp, -FRAME_SIZE
     slli t0, t0, 63 - STACK_SHIFT
     bgez t0, dk_riscv64_stack_overflow
-    csrr t0, sscratch
+    csrrw t0, sscratch, zero        /* t0 back; sscratch 0: in the kernel */
     addi sp, sp, -FRAME_SIZE
-    /* X[0] holds x0's slot so that X[n] is register n. */
+    sd x4, 32(sp)
+    sd x5, 40(sp)
+    addi t0, sp, FRAME_SIZE         /* sp when the trap was taken */
+    sd t0, 16(sp)
+    j .Lsave_rest
+
+    /* From user mode: tp is this hart's CpuLocal, sscratch the user's tp. The frame goes at the top of the
+       thread's kernel stack. */
+.Lfrom_user:
+    sd sp, LOCAL_USER_STACK(tp)
+    ld sp, LOCAL_KERNEL_STACK_TOP(tp)
+    addi sp, sp, -FRAME_SIZE
+    sd x5, 40(sp)
+    csrrw t0, sscratch, zero        /* the user's tp; sscratch 0: in the kernel */
+    sd t0, 32(sp)
+    ld t0, LOCAL_USER_STACK(tp)
+    sd t0, 16(sp)
+
+.Lsave_rest:
+    /* X[0] holds x0's slot so that X[n] is register n. x2, x4 and x5 are in place. */
     sd zero, 0(sp)
     sd x1, 8(sp)
     sd x3, 24(sp)
-    sd x4, 32(sp)
-    sd x5, 40(sp)
     sd x6, 48(sp)
     sd x7, 56(sp)
     sd x8, 64(sp)
@@ -66,12 +93,13 @@ dk_riscv64_trap_entry:
     sd x29, 232(sp)
     sd x30, 240(sp)
     sd x31, 248(sp)
-    addi t0, sp, FRAME_SIZE         /* sp when the trap was taken */
-    sd t0, 16(sp)
     csrr t0, sepc
     sd t0, FRAME_SEPC(sp)
     csrr t0, sstatus
     sd t0, FRAME_SSTATUS(sp)
+    /* A trap inside a checked copy finds SUM set; the handler must not reach user memory. sret restores it. */
+    li t1, SSTATUS_SUM
+    csrc sstatus, t1
     csrr t0, scause
     sd t0, FRAME_SCAUSE(sp)
     csrr t0, stval
@@ -115,6 +143,9 @@ dk_riscv64_trap_entry:
     mv a0, sp                       /* RiscV64TrapFrame* */
     call dk_trap_dispatch
 
+    /* sp: the frame. */
+dk_riscv64_trap_exit:
+
     fld f0, FRAME_F + 0(sp)
     fld f1, FRAME_F + 8(sp)
     fld f2, FRAME_F + 16(sp)
@@ -154,10 +185,15 @@ dk_riscv64_trap_entry:
     csrw sepc, t0
     ld t0, FRAME_SSTATUS(sp)
     csrw sstatus, t0
-    ld x1, 8(sp)
-    ld x3, 24(sp)
-    /* x4 (tp) is not restored: it is the per-CPU pointer, and a thread preempted on one hart may resume
+    /* Back to user mode (SPP clear): sscratch holds this hart's CpuLocal again, and tp is the user's. Back to
+       the kernel, tp is not restored: it is the per-CPU pointer, and a thread preempted on one hart may resume
        on another (#24). Kernel code never changes it. */
+    andi t0, t0, SSTATUS_SPP
+    bnez t0, 1f
+    csrw sscratch, tp
+    ld x4, 32(sp)
+1:  ld x1, 8(sp)
+    ld x3, 24(sp)
     ld x5, 40(sp)
     ld x6, 48(sp)
     ld x7, 56(sp)
@@ -185,12 +221,12 @@ dk_riscv64_trap_entry:
     ld x29, 232(sp)
     ld x30, 240(sp)
     ld x31, 248(sp)
-    addi sp, sp, FRAME_SIZE
+    ld x2, 16(sp)                   /* the interrupted sp: frame + FRAME_SIZE in the kernel, the user's otherwise */
     sret
     .size dk_riscv64_trap_entry, . - dk_riscv64_trap_entry
 
-/* The frame would have landed in a guard. Nothing was saved, so the report runs on this hart's emergency
-   stack and never returns. */
+/* The frame would have landed in a guard. Nothing was saved (t0 is in sscratch), so the report runs on this
+   hart's emergency stack and never returns. */
     .type dk_riscv64_stack_overflow, @function
 dk_riscv64_stack_overflow:
     addi t0, sp, -FRAME_SIZE
@@ -214,3 +250,22 @@ dk_kernel_stack_shift:
     li a0, STACK_SHIFT
     ret
     .size dk_kernel_stack_shift, . - dk_kernel_stack_shift
+
+/* void dk_riscv64_enter_user(RiscV64TrapFrame* frame, ulong destination): enters user mode for the first time
+   (#29) through the trap exit. The frame, built by the caller in its own stack frame, is copied to `destination`,
+   at the top of the thread's kernel stack, from the highest word down (memmove's order for a destination above the
+   source, since the caller's frames may lie there), with no stack in use until it is done. Its sstatus has SPP
+   clear. Interrupts masked. */
+    .global dk_riscv64_enter_user
+    .type dk_riscv64_enter_user, @function
+dk_riscv64_enter_user:
+    li t0, FRAME_SIZE
+1:  addi t0, t0, -8
+    add t1, a0, t0
+    ld t2, 0(t1)
+    add t1, a1, t0
+    sd t2, 0(t1)
+    bnez t0, 1b
+    mv sp, a1
+    j dk_riscv64_trap_exit
+    .size dk_riscv64_enter_user, . - dk_riscv64_enter_user

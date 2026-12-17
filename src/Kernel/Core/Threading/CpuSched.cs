@@ -1,3 +1,4 @@
+using DotKernel.Core.Mm;
 using DotKernel.Core.Sched;
 using DotKernel.Core.Sync;
 using DotKernel.Hal.Contracts;
@@ -33,8 +34,14 @@ namespace DotKernel.Core.Threading
 
         public KernelThread Idle { get; set; }
 
+        /// <summary>The user address space this CPU translates through, or null for the kernel's alone (#29).</summary>
+        public AddressSpace ActiveSpace { get; set; }
+
         /// <summary>A thread that exited here, whose stack the next thread to run here frees.</summary>
         public KernelThread Exited { get; set; }
+
+        /// <summary>A thread switched out here that its affinity no longer allows here, which the next thread to run here places elsewhere.</summary>
+        public KernelThread Displaced { get; set; }
 
         /// <summary>Sleeping threads, earliest wake-up first (KernelThread.NextSleeper).</summary>
         public KernelThread Sleepers { get; set; }

@@ -1,3 +1,4 @@
+using DotKernel.Core.Mm;
 using DotKernel.Core.Sched;
 
 namespace DotKernel.Core.Threading
@@ -40,6 +41,23 @@ namespace DotKernel.Core.Threading
 
         /// <summary>A CPU's idle thread: never queued, run when nothing else is ready.</summary>
         public bool IsIdle => Entity == null;
+
+        /// <summary>
+        /// A user thread's address space (#29); null for a kernel thread. A user thread runs in user mode from its
+        /// first switch on, and enters the kernel only through traps, interrupts and syscalls.
+        /// </summary>
+        public AddressSpace Space { get; internal set; }
+
+        public bool IsUser => Space != null;
+
+        // A user thread's TLS register while it is switched out, and where it first enters user mode.
+        internal ulong UserThreadPointer;
+        internal ulong UserEntry;
+        internal ulong UserStack;
+        internal ulong UserArgument;
+
+        // Set (to 1) when the thread is to exit at its next return towards user mode (#29, #31).
+        internal int ExitRequested;
 
         // Sleeping: when it is due, and the next sleeper in its CPU's timer queue (earliest first).
         internal long WakeAt;

@@ -158,6 +158,11 @@ namespace DotKernel.Hal.Paging
                 var table = TFormat.Address(*parentSlot, tableLevel + 1);
                 if (!IsEmpty(memory.Table(table)))
                     return;
+
+                // A kernel table directly under the root stays: user roots copy the kernel's top-level entries
+                // (x64, riscv64; #29), so those must never change once user roots exist.
+                if (tableLevel + 1 == TFormat.Levels - 1 && IsKernelHalf(virtualAddress))
+                    return;
                 *parentSlot = 0;
                 memory.FreeFrame(table);
             }
@@ -180,6 +185,78 @@ namespace DotKernel.Hal.Paging
                 table = TFormat.Address(entry, level);
             }
         }
+
+        /// <summary>
+        /// Creates a table under every empty top-level entry of the kernel half (indices 256-511), so that the
+        /// entries user roots copy (<see cref="CopyKernelHalf"/>) never change. False when frames ran out.
+        /// </summary>
+        public static bool FillKernelHalf(in PageTableMemory memory, PhysAddr root)
+        {
+            var table = memory.Table(root.Value);
+            for (var i = EntriesPerTable / 2; i < EntriesPerTable; i++)
+            {
+                if (TFormat.IsValid(table[i]))
+                    continue;
+                var created = memory.AllocateZeroedFrame();
+                if (created == 0)
+                    return false;
+                table[i] = TFormat.EncodeTable(created);
+            }
+
+            return true;
+        }
+
+        /// <summary>Copies the kernel half of <paramref name="kernelRoot"/>'s top-level entries into <paramref name="userRoot"/>.</summary>
+        public static void CopyKernelHalf(in PageTableMemory memory, PhysAddr kernelRoot, PhysAddr userRoot)
+        {
+            var from = memory.Table(kernelRoot.Value);
+            var to = memory.Table(userRoot.Value);
+            for (var i = EntriesPerTable / 2; i < EntriesPerTable; i++)
+                to[i] = from[i];
+        }
+
+        /// <summary>
+        /// Takes apart the user half of a user root: the first <paramref name="userEntries"/> top-level entries.
+        /// Calls <paramref name="freeLeaf"/> with each leaf's physical address and size in bytes, frees every
+        /// table below the root and clears the entries. The root itself is the caller's to free.
+        /// </summary>
+        public static void DestroyUserHalf(in PageTableMemory memory, PhysAddr root, int userEntries, delegate*<ulong, ulong, void> freeLeaf)
+        {
+            var table = memory.Table(root.Value);
+            var top = TFormat.Levels - 1;
+            for (var i = 0; i < userEntries && i < EntriesPerTable; i++)
+            {
+                var entry = table[i];
+                if (!TFormat.IsValid(entry))
+                    continue;
+                table[i] = 0;
+                if (TFormat.IsLeaf(entry, top))
+                    freeLeaf(TFormat.Address(entry, top), 1UL << (PageShift + IndexBits * top));
+                else
+                    DestroyTable(memory, TFormat.Address(entry, top), top - 1, freeLeaf);
+            }
+        }
+
+        private static void DestroyTable(in PageTableMemory memory, ulong table, int level, delegate*<ulong, ulong, void> freeLeaf)
+        {
+            var entries = memory.Table(table);
+            for (var i = 0; i < EntriesPerTable; i++)
+            {
+                var entry = entries[i];
+                if (!TFormat.IsValid(entry))
+                    continue;
+                entries[i] = 0;
+                if (level == 0 || TFormat.IsLeaf(entry, level))
+                    freeLeaf(TFormat.Address(entry, level), 1UL << (PageShift + IndexBits * level));
+                else
+                    DestroyTable(memory, TFormat.Address(entry, level), level - 1, freeLeaf);
+            }
+
+            memory.FreeFrame(table);
+        }
+
+        // Kernel addresses are the upper half on every architecture: bit 63 set.
+        private static bool IsKernelHalf(ulong virtualAddress) => (virtualAddress >> 63) != 0;
 
         private static bool IsEmpty(ulong* table)
         {

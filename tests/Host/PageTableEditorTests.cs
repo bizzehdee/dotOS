@@ -12,6 +12,7 @@ namespace DotKernel.Tests.Host;
 /// The shared page-table walker over every format the kernel uses. Each case is written once and run per
 /// format; the kernel's own address space (0xFFFF_FFFF_8000_0000) is canonical in all of them.
 /// </summary>
+[Collection(FramePoolCollection.Name)]
 public sealed unsafe class PageTableEditorTests : IDisposable
 {
     private const ulong Kernel = 0xFFFF_FFFF_8000_0000;
@@ -232,7 +233,8 @@ public sealed unsafe class PageTableEditorTests : IDisposable
                 Assert.False(PageTableEditor<TFormat>.Translate(memory, root, new VirtAddr(virtualAddress), out _, out _, out _));
             }
 
-            Assert.Equal(1, pool.InUse);   // only the root
+            // Only the root and the kernel tables directly under it, empty: user roots copy those (#29).
+            AssertOnlyEmptyKernelTablesUnderRoot<TFormat>(pool, root);
         }
     }
 
@@ -252,7 +254,7 @@ public sealed unsafe class PageTableEditorTests : IDisposable
             var nonCanonical = format switch
             {
                 "x64" or "sv48" => 0x0000_8000_0000_0000UL,
-                "arm64" => 0x0000_0000_1000_0000UL,
+                "arm64" => 0x0001_0000_0000_0000UL,    // neither TTBR0's all-zero top nor TTBR1's all-one
                 _ => 0xFFFF_0000_8000_0000UL,
             };
             Assert.Equal(MapResult.NotCanonical, Map<TFormat>(root, nonCanonical, 0x8_0000, PageFlags.Read, PageSize.Size4K));
@@ -316,10 +318,32 @@ public sealed unsafe class PageTableEditorTests : IDisposable
             Assert.True(PageTableEditor<TFormat>.Translate(memory, root, new VirtAddr(Kernel + Page), out _, out _, out _));
 
             Assert.Equal(UnmapResult.Unmapped, PageTableEditor<TFormat>.Unmap(memory, root, new VirtAddr(Kernel + Page), PageSize.Size4K));
-            Assert.Equal(1, pool.InUse);
-            for (var i = 0; i < 512; i++)
-                Assert.Equal(0UL, pool.Table(root.Value)[i]);
+            Assert.Equal(2, pool.InUse);    // the root, and the kernel table under it, which stays (#29)
+            AssertOnlyEmptyKernelTablesUnderRoot<TFormat>(pool, root);
         }
+    }
+
+    // After every kernel mapping is gone: each valid root entry is in the kernel half and leads to an empty table,
+    // and those tables and the root are all the frames in use.
+    private static void AssertOnlyEmptyKernelTablesUnderRoot<TFormat>(FramePool pool, PhysAddr root)
+        where TFormat : IPageTableFormat
+    {
+        var top = TFormat.Levels - 1;
+        var tables = 0;
+        for (var i = 0; i < 512; i++)
+        {
+            var entry = pool.Table(root.Value)[i];
+            if (!TFormat.IsValid(entry))
+                continue;
+            Assert.True(i >= 256);
+            Assert.False(TFormat.IsLeaf(entry, top));
+            var child = pool.Table(TFormat.Address(entry, top));
+            for (var j = 0; j < 512; j++)
+                Assert.Equal(0UL, child[j]);
+            tables++;
+        }
+
+        Assert.Equal(1 + tables, pool.InUse);
     }
 
     private readonly struct OutOfTableMemory(FramePool pool) : IFormatCase

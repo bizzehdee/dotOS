@@ -1,0 +1,158 @@
+using DotKernel.Core.Debug;
+using DotKernel.Core.Sync;
+using DotKernel.Hal.Contracts;
+
+namespace DotKernel.Core.Mm
+{
+    /// <summary>
+    /// A user address space (#29): a root whose user half belongs to one owner, the kernel half shared with every
+    /// other root, and an ASID. Its frames belong to <see cref="FrameOwner.Process"/>(<see cref="Owner"/>) and to
+    /// no one else (P4); they are zeroed when allocated and again when freed. Mapped only through
+    /// <see cref="MapZeroed"/>, inside the user range, never writable and executable at once, never global.
+    /// Destroyed only when no CPU translates through it any more: the scheduler switches every CPU away from a
+    /// user address space as soon as it runs anything else.
+    /// </summary>
+    internal sealed unsafe class AddressSpace
+    {
+        private const ulong PageBytes = UserRange.PageBytes;
+
+        private static AsidPool s_asids;
+
+        // Guards the ASID pool, and the owner the leaf callback of Destroy frees for.
+        private static SpinLock s_lock;
+        private static FrameOwner s_destroying;
+
+        // Guards this space's tables.
+        private SpinLock _lock;
+
+        private AddressSpace(PhysAddr root, int asid, uint owner)
+        {
+            Root = root;
+            Asid = asid;
+            Owner = owner;
+        }
+
+        public PhysAddr Root { get; private set; }
+
+        /// <summary>Its ASID, or <see cref="AsidPool.Shared"/> when it shares ASID 0 and is flushed on every switch into it.</summary>
+        public int Asid { get; }
+
+        /// <summary>The process id its frames belong to.</summary>
+        public uint Owner { get; }
+
+        /// <summary>Pages mapped now.</summary>
+        public ulong MappedPages { get; private set; }
+
+        public bool IsDestroyed => Root.Value == 0;
+
+        /// <summary>The ASIDs in use now, for tests.</summary>
+        public static int AsidsInUse
+        {
+            get
+            {
+                var state = SpinLock.Acquire(ref s_lock);
+                var used = s_asids == null ? 0 : s_asids.InUse;
+                SpinLock.Release(ref s_lock, state);
+                return used;
+            }
+        }
+
+        /// <summary>An empty address space for process <paramref name="owner"/>, or null when no frame is left for its root.</summary>
+        [KernelAllocates]
+        public static AddressSpace TryCreate(uint owner)
+        {
+            if (!HalMmu.TryCreateUserRoot(KernelAddressSpace.Root, out var root))
+                return null;
+
+            var state = SpinLock.Acquire(ref s_lock);
+            s_asids ??= new AsidPool(HalMmu.AsidCount);
+            var asid = s_asids.Allocate();
+            SpinLock.Release(ref s_lock, state);
+            return new AddressSpace(root, asid, owner);
+        }
+
+        /// <summary>
+        /// Maps <paramref name="pages"/> fresh zeroed frames from <paramref name="start"/>, user-accessible, with
+        /// <paramref name="flags"/> (Read, Write or Execute; never Write and Execute together, never Global, write-back
+        /// only). On a failure the pages mapped before it stay mapped, still this owner's: the caller destroys the
+        /// space, which frees them in the safe order (their TLB entries first).
+        /// </summary>
+        public MapResult MapZeroed(VirtAddr start, ulong pages, PageFlags flags)
+        {
+            if (!UserRange.ContainsPages(start.Value, pages, HalMmu.UserLimit))
+                return MapResult.NotCanonical;
+            if ((flags & PageFlags.Global) != 0 || (flags & PageFlags.CacheModeMask) != PageFlags.CacheWriteBack)
+                return MapResult.SizeUnsupported;
+
+            var owner = FrameOwner.Process(Owner);
+            var state = SpinLock.Acquire(ref _lock);
+            var result = IsDestroyed ? MapResult.NotCanonical : MapResult.Mapped;
+            for (ulong i = 0; i < pages && result == MapResult.Mapped; i++)
+            {
+                if (!PhysicalMemory.TryAllocateFor(owner, out var frame))
+                {
+                    result = MapResult.OutOfTableMemory;
+                    break;
+                }
+
+                // Never reached by any TLB when Map refuses it, so the frame can go straight back.
+                result = HalMmu.Map(Root, new VirtAddr(start.Value + i * PageBytes), frame, flags | PageFlags.User, PageSize.Size4K);
+                if (result == MapResult.Mapped)
+                    MappedPages++;
+                else
+                    PhysicalMemory.FreeOwned(frame, owner);
+            }
+
+            SpinLock.Release(ref _lock, state);
+            return result;
+        }
+
+        /// <summary>Where user address <paramref name="address"/> leads, and with what flags.</summary>
+        public bool Translate(VirtAddr address, out PhysAddr physical, out PageFlags flags)
+        {
+            physical = default;
+            flags = PageFlags.None;
+            if (!UserRange.ContainsBytes(address.Value, 1, HalMmu.UserLimit))
+                return false;
+            var state = SpinLock.Acquire(ref _lock);
+            var found = !IsDestroyed && HalMmu.Translate(Root, address, out physical, out flags, out _);
+            SpinLock.Release(ref _lock, state);
+            return found;
+        }
+
+        /// <summary>
+        /// Frees every page, table and the root, then the ASID once no CPU caches an entry tagged with it. Only once
+        /// no thread runs in it. Called with no lock held: the invalidation waits for other CPUs.
+        /// </summary>
+        public void Destroy()
+        {
+            var state = SpinLock.Acquire(ref _lock);
+            var root = Root;
+            Root = default;
+            MappedPages = 0;
+            SpinLock.Release(ref _lock, state);
+            if (root.Value == 0)
+                Panic.Now("address space destroyed twice");
+
+            // First no CPU may hold a translation through it, then its frames and tables go back, then its ASID.
+            TlbShootdown.InvalidateAsid(Asid);
+            state = SpinLock.Acquire(ref s_lock);
+            s_destroying = FrameOwner.Process(Owner);
+            HalMmu.DestroyUserHalf(root, &FreeLeaf);
+            s_destroying = FrameOwner.Free;
+            var released = Asid == AsidPool.Shared || s_asids.Release(Asid);
+            SpinLock.Release(ref s_lock, state);
+            PhysicalMemory.Free(root);
+            if (!released)
+                Panic.Now("an ASID was released twice");
+        }
+
+        // Every leaf of a user root is a 4 KiB frame its owner holds; anything else is a kernel bug.
+        private static void FreeLeaf(ulong physical, ulong bytes)
+        {
+            if (bytes != PageBytes)
+                Panic.Now("a user address space held a large page");
+            PhysicalMemory.FreeOwned(new PhysAddr(physical), s_destroying);
+        }
+    }
+}

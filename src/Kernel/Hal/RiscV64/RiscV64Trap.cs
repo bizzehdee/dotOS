@@ -64,6 +64,9 @@ namespace DotKernel.Hal.RiscV64
         // Another CPU (#24): the vector table every CPU shares.
         public static void InitialiseCpu(CpuLocal* local, ulong* trapStackTops) => Instructions.SetTrapVector();
 
+        // sstatus.SPP: the privilege the trap came from, 0 for U-mode.
+        public static bool FromUser(TrapFrame* frame) => (((RiscV64TrapFrame*)frame)->Sstatus & (1UL << 8)) == 0;
+
         public static TrapInfo Decode(TrapFrame* trapFrame)
         {
             var frame = (RiscV64TrapFrame*)trapFrame;

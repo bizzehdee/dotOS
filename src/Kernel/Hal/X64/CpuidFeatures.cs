@@ -42,6 +42,8 @@ namespace DotKernel.Hal.X64
             features |= Bit(r.Ecx, 0, X64Feature.Sse3);
             features |= Bit(r.Ecx, 9, X64Feature.Ssse3);
             features |= Bit(r.Ecx, 13, X64Feature.Cmpxchg16b);
+            features |= Bit(r.Ecx, 17, X64Feature.Pcid);
+            features |= Bit(r.Edx, 13, X64Feature.GlobalPages);
             features |= Bit(r.Ecx, 19, X64Feature.Sse41);
             features |= Bit(r.Ecx, 20, X64Feature.Sse42);
             features |= Bit(r.Ecx, 23, X64Feature.Popcnt);
@@ -54,6 +56,7 @@ namespace DotKernel.Hal.X64
                 Instructions.Cpuid(LeafStructuredFeatures, 0, &r);
                 features |= Bit(r.Ebx, 5, X64Feature.Avx2);
                 features |= Bit(r.Ebx, 7, X64Feature.Smep);
+                features |= Bit(r.Ebx, 10, X64Feature.Invpcid);
                 features |= Bit(r.Ebx, 18, X64Feature.Rdseed);
                 features |= Bit(r.Ebx, 20, X64Feature.Smap);
             }

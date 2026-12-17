@@ -18,6 +18,11 @@ namespace DotKernel.Hal.X64
 
         public static void ConsoleWrite(byte value) => Com1Console.Write(value);
 
+        // The console needs no mapping (#29).
+        public static void ConsoleUseKernelTables(delegate*<PhysAddr, ulong, VirtAddr> mapDevice)
+        {
+        }
+
         // COM1 receive on ISA IRQ 4, wherever the MADT's overrides put it. Needs X64Irq initialised.
         public static bool TryStartSerialReceive(PlatformAccess* platform, out IrqLine line)
         {

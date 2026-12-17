@@ -415,6 +415,7 @@ dk_read_ttbr0:
     .global dk_write_ttbr0
     .type dk_write_ttbr0, @function
 dk_write_ttbr0:
+    dsb ishst                       /* the new root's table writes reach the walker first (#29) */
     msr ttbr0_el1, x0
     isb
     ret
@@ -439,3 +440,58 @@ dk_dsb:
     dsb ish
     ret
     .size dk_dsb, . - dk_dsb
+
+/* void dk_write_tcr(ulong value): TCR_EL1; the caller flushes the TLB before relying on a changed field. */
+    .global dk_write_tcr
+    .type dk_write_tcr, @function
+dk_write_tcr:
+    msr tcr_el1, x0
+    isb
+    ret
+    .size dk_write_tcr, . - dk_write_tcr
+
+/* ulong dk_read_id_aa64mmfr0(void): ID_AA64MMFR0_EL1, for the ASID width (#29). */
+    .global dk_read_id_aa64mmfr0
+    .type dk_read_id_aa64mmfr0, @function
+dk_read_id_aa64mmfr0:
+    mrs x0, id_aa64mmfr0_el1
+    ret
+    .size dk_read_id_aa64mmfr0, . - dk_read_id_aa64mmfr0
+
+/* void dk_tlbi_asid(ulong asidField), void dk_tlbi_asid_everywhere(ulong asidField): every non-global entry
+   tagged with the ASID in bits 63:48, on this CPU or on every CPU in the inner shareable domain (#29). At EL2
+   with VHE (HCR_EL2.{E2H,TGE} = {1,1}) the EL1 forms reach the EL2&0 regime user code runs in. */
+    .global dk_tlbi_asid
+    .type dk_tlbi_asid, @function
+dk_tlbi_asid:
+    dsb nshst
+    tlbi aside1, x0
+    dsb nsh
+    isb
+    ret
+    .size dk_tlbi_asid, . - dk_tlbi_asid
+
+    .global dk_tlbi_asid_everywhere
+    .type dk_tlbi_asid_everywhere, @function
+dk_tlbi_asid_everywhere:
+    dsb ishst
+    tlbi aside1is, x0
+    dsb ish
+    isb
+    ret
+    .size dk_tlbi_asid_everywhere, . - dk_tlbi_asid_everywhere
+
+/* ulong dk_read_tpidr_el0(void), void dk_write_tpidr_el0(ulong): the user TLS register (#29). */
+    .global dk_read_tpidr_el0
+    .type dk_read_tpidr_el0, @function
+dk_read_tpidr_el0:
+    mrs x0, tpidr_el0
+    ret
+    .size dk_read_tpidr_el0, . - dk_read_tpidr_el0
+
+    .global dk_write_tpidr_el0
+    .type dk_write_tpidr_el0, @function
+dk_write_tpidr_el0:
+    msr tpidr_el0, x0
+    ret
+    .size dk_write_tpidr_el0, . - dk_write_tpidr_el0

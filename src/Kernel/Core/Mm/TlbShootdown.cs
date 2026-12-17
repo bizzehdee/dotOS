@@ -6,7 +6,8 @@ using DotKernel.Hal.Contracts;
 namespace DotKernel.Core.Mm
 {
     /// <summary>
-    /// Drops stale kernel TLB entries on every CPU after an unmap (#24). arm64 broadcasts in hardware. On x64
+    /// Drops stale kernel TLB entries on every CPU after an unmap (#24), and every entry of one user ASID before
+    /// the ASID is reused (#29). arm64 broadcasts in hardware. On x64
     /// and riscv64 the requester sends each other CPU that uses the kernel's tables the shootdown IPI and waits
     /// until each has invalidated. Nobody waits here while holding another lock (a CPU spinning on that lock
     /// with interrupts masked could never answer), and a waiting CPU serves shootdowns sent to it, so two at
@@ -19,7 +20,10 @@ namespace DotKernel.Core.Mm
         private static SpinLock s_lock;
         private static ulong s_start;
         private static ulong s_pages;
+        private static int s_asid = NoAsid;
         private static int s_remaining;
+
+        private const int NoAsid = -1;
 
         public static ulong Requests { get; private set; }
 
@@ -38,6 +42,28 @@ namespace DotKernel.Core.Mm
 
             for (ulong i = 0; i < pages; i++)
                 HalMmu.InvalidateLocal(new VirtAddr(start + i * PageBytes));
+            Broadcast(start, pages, NoAsid);
+        }
+
+        /// <summary>
+        /// Drops every CPU's non-global TLB entries tagged <paramref name="asid"/>, this one included, and returns
+        /// once all have (#29). Called with no lock held.
+        /// </summary>
+        public static void InvalidateAsid(int asid)
+        {
+            if (HalMmu.InvalidatesEverywhere)
+            {
+                HalMmu.InvalidateAsidEverywhere(asid);
+                return;
+            }
+
+            HalMmu.InvalidateAsidLocal(asid);
+            Broadcast(0, 0, asid);
+        }
+
+        // Asks every other CPU that uses the kernel's tables to serve the request, and waits until all have.
+        private static void Broadcast(ulong start, ulong pages, int asid)
+        {
             if (!Cpus.Ready || Cpus.Count == 1)
                 return;
 
@@ -55,6 +81,7 @@ namespace DotKernel.Core.Mm
 
             s_start = start;
             s_pages = pages;
+            s_asid = asid;
             Volatile.Write(ref s_remaining, targets);
             Requests++;
             for (var i = 0; i < Cpus.Count; i++)
@@ -77,6 +104,9 @@ namespace DotKernel.Core.Mm
         {
             var start = s_start;
             var pages = s_pages;
+            var asid = s_asid;
+            if (asid != NoAsid)
+                HalMmu.InvalidateAsidLocal(asid);
             for (ulong i = 0; i < pages; i++)
                 HalMmu.InvalidateLocal(new VirtAddr(start + i * PageBytes));
             Interlocked.Add(ref s_remaining, -1);

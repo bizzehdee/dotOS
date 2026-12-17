@@ -8,7 +8,8 @@
  */
 
     .equ FRAME_SIZE, 832            /* Arm64TrapFrame: a multiple of 16, so sp stays aligned */
-    .equ FRAME_SP,   248
+    .equ FRAME_SP,   248            /* the interrupted sp: SP_EL1's for the kernel, SP_EL0 for user mode */
+    .equ FRAME_SPSR, 264
     .equ FRAME_ELR,  256
     .equ FRAME_ESR,  272
     .equ FRAME_VECTOR, 288
@@ -49,7 +50,9 @@ dk_arm64_vectors:
     .size dk_arm64_vectors, . - dk_arm64_vectors
 
 /* The frame would have landed in a guard: x0 holds its address, sp that plus the interrupted x0. Nothing
-   was saved, so the report runs on this CPU's emergency stack and never returns. TPIDR_EL0, the user thread pointer, is unused until M6 and holds the address meanwhile. */
+   was saved, so the report runs on this CPU's emergency stack and never returns. TPIDR_EL0 holds the address
+   meanwhile: it is the interrupted thread's user TLS register (#29), but only a kernel-mode trap can overflow,
+   and the report stops the machine. */
     .type dk_arm64_stack_overflow, @function
 dk_arm64_stack_overflow:
     msr tpidr_el0, x0
@@ -94,7 +97,10 @@ dk_arm64_trap_common:
     stp x26, x27, [sp, #208]
     stp x28, x29, [sp, #224]
     add x9, sp, #FRAME_SIZE         /* sp when the exception was taken */
-    stp x30, x9, [sp, #240]
+    cmp x0, #8                      /* from a lower EL (index 8-15): the user's sp is SP_EL0 (#29) */
+    b.lo 1f
+    mrs x9, sp_el0
+1:  stp x30, x9, [sp, #240]
     mrs x10, elr_el1
     mrs x11, spsr_el1
     stp x10, x11, [sp, #FRAME_ELR]
@@ -126,10 +132,16 @@ dk_arm64_trap_common:
     mov x0, sp                      /* Arm64TrapFrame* */
     bl dk_trap_dispatch
 
-    /* A trap taken while handling this one overwrote ELR and SPSR; the frame holds this trap's. */
+    /* sp: the frame. A trap taken while handling this one overwrote ELR and SPSR; the frame holds this trap's. */
+dk_arm64_trap_exit:
     ldp x10, x11, [sp, #FRAME_ELR]
     msr elr_el1, x10
     msr spsr_el1, x11
+    tst x11, #0xc                   /* SPSR.M[3:2] = 0: returning to EL0, whose sp is SP_EL0 */
+    b.ne 2f
+    ldr x12, [sp, #FRAME_SP]
+    msr sp_el0, x12
+2:
     add x16, sp, #FRAME_FPCR
     ldp x14, x15, [x16]
     msr fpcr, x14
@@ -169,3 +181,20 @@ dk_arm64_trap_common:
     add sp, sp, #FRAME_SIZE
     eret
     .size dk_arm64_trap_common, . - dk_arm64_trap_common
+
+/* void dk_arm64_enter_user(Arm64TrapFrame* frame, ulong destination): enters user mode for the first time (#29)
+   through the trap exit. The frame, built by the caller in its own stack frame, is copied to `destination`, at the
+   top of the thread's kernel stack, from the highest word down (memmove's order for a destination above the
+   source, since the caller's frames may lie there), with no stack in use until it is done. SP_EL1 is then the
+   stack's top while the thread runs in user mode, where its traps build their frames. Interrupts masked. */
+    .global dk_arm64_enter_user
+    .type dk_arm64_enter_user, @function
+dk_arm64_enter_user:
+    mov x9, #FRAME_SIZE
+1:  sub x9, x9, #8
+    ldr x10, [x0, x9]
+    str x10, [x1, x9]
+    cbnz x9, 1b
+    mov sp, x1
+    b dk_arm64_trap_exit
+    .size dk_arm64_enter_user, . - dk_arm64_enter_user

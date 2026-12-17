@@ -460,7 +460,8 @@ dk_ap_entry_address:
     .cfi_endproc
     .size dk_ap_entry_address, . - dk_ap_entry_address
 
-/* void dk_set_cpu_local(CpuLocal*): IA32_GS_BASE (MSR 0xC0000101). swapgs arrives with user mode (M6). */
+/* void dk_set_cpu_local(CpuLocal*): IA32_GS_BASE (MSR 0xC0000101). IA32_KERNEL_GS_BASE (0xC0000102), which
+   swapgs exchanges it with on the way to user mode (#29), is set to 0: the user's GS base. */
     .global dk_set_cpu_local
     .type dk_set_cpu_local, @function
 dk_set_cpu_local:
@@ -469,6 +470,10 @@ dk_set_cpu_local:
     mov %rdi, %rax
     mov %rdi, %rdx
     shr $32, %rdx
+    wrmsr
+    mov $0xC0000102, %ecx
+    xor %eax, %eax
+    xor %edx, %edx
     wrmsr
     ret
     .cfi_endproc
@@ -483,3 +488,59 @@ dk_cpu_local:
     ret
     .cfi_endproc
     .size dk_cpu_local, . - dk_cpu_local
+
+/* void dk_write_cr3(ulong value): CR3 as given; with CR4.PCIDE, bits 11:0 are the PCID and bit 63 keeps
+   that PCID's TLB entries (#29). Global entries are kept either way. */
+    .global dk_write_cr3
+    .type dk_write_cr3, @function
+dk_write_cr3:
+    .cfi_startproc
+    mov %rdi, %cr3
+    ret
+    .cfi_endproc
+    .size dk_write_cr3, . - dk_write_cr3
+
+/* void dk_invpcid_single(ulong pcid): INVPCID type 1, every non-global entry tagged with the PCID, on
+   this CPU (Intel SDM Vol. 2A, INVPCID). The descriptor is { pcid, linear address 0 }. */
+    .global dk_invpcid_single
+    .type dk_invpcid_single, @function
+dk_invpcid_single:
+    .cfi_startproc
+    sub $16, %rsp
+    .cfi_adjust_cfa_offset 16
+    mov %rdi, (%rsp)
+    movq $0, 8(%rsp)
+    mov $1, %eax
+    invpcid (%rsp), %rax
+    add $16, %rsp
+    .cfi_adjust_cfa_offset -16
+    ret
+    .cfi_endproc
+    .size dk_invpcid_single, . - dk_invpcid_single
+
+/* ulong dk_read_fs_base(void), void dk_write_fs_base(ulong): IA32_FS_BASE (MSR 0xC0000100), the user
+   TLS register (#29). */
+    .global dk_read_fs_base
+    .type dk_read_fs_base, @function
+dk_read_fs_base:
+    .cfi_startproc
+    mov $0xC0000100, %ecx
+    rdmsr
+    shl $32, %rdx
+    or %rdx, %rax
+    ret
+    .cfi_endproc
+    .size dk_read_fs_base, . - dk_read_fs_base
+
+    .global dk_write_fs_base
+    .type dk_write_fs_base, @function
+dk_write_fs_base:
+    .cfi_startproc
+    mov $0xC0000100, %ecx
+    mov %rdi, %rax
+    mov %rdi, %rdx
+    shr $32, %rdx
+    wrmsr
+    ret
+    .cfi_endproc
+    .size dk_write_fs_base, . - dk_write_fs_base

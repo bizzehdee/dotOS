@@ -1,3 +1,4 @@
+using System.Threading;
 using System.Runtime.InteropServices;
 using DotKernel.Core.Debug;
 using DotKernel.Core.Interrupts;
@@ -114,6 +115,54 @@ namespace DotKernel.Core.Threading
             return thread;
         }
 
+        /// <summary>
+        /// A user thread in <paramref name="space"/> (#29) that, once started, enters user mode at
+        /// <paramref name="entry"/> with stack pointer <paramref name="stack"/>, <paramref name="argument"/> in the
+        /// first argument register and <paramref name="threadPointer"/> in the TLS register.
+        /// </summary>
+        [KernelAllocates]
+        public static KernelThread CreateUser(
+            string name, AddressSpace space, ulong entry, ulong stack, ulong argument, ulong threadPointer, SchedGroup group = null)
+        {
+            var thread = Create(name, &EnterUserMode, 0, group);
+            thread.Space = space;
+            thread.UserEntry = entry;
+            thread.UserStack = stack;
+            thread.UserArgument = argument;
+            thread.UserThreadPointer = threadPointer;
+            return thread;
+        }
+
+        /// <summary>
+        /// Makes a user thread exit at its next return towards user mode (#29): at once if it is about to enter user
+        /// mode, at its next trap or interrupt otherwise. A thread in user mode on another CPU is interrupted.
+        /// </summary>
+        public static void RequestExit(KernelThread thread)
+        {
+            Volatile.Write(ref thread.ExitRequested, 1);
+            var state = HalCpu.SaveAndDisableInterrupts();
+            var self = Cpus.CurrentIndex;
+            for (var i = 0; i < Cpus.Count; i++)
+            {
+                // A racy look is enough: a thread that moves after it still meets the flag on its way out.
+                if (i != self && s_cpus[i].Current == thread)
+                    Ipi.Send(i, IpiReason.Reschedule);
+            }
+
+            HalCpu.RestoreInterrupts(state);
+        }
+
+        /// <summary>
+        /// Called by a trap from user mode as it is about to return there: ends the thread if <see cref="RequestExit"/>
+        /// asked. Interrupts may be masked; never returns in that case.
+        /// </summary>
+        public static void ExitIfRequested()
+        {
+            var thread = Current;
+            if (HalCpu.LoadAcquire(ref thread.ExitRequested) != 0)
+                Exit();
+        }
+
         /// <summary>Before <see cref="Start"/>: a real-time thread of <paramref name="priority"/> (0–99), limited to <paramref name="budget"/> per <paramref name="period"/>.</summary>
         public static void SetRealTime(KernelThread thread, int priority, long budget, long period)
         {
@@ -125,8 +174,57 @@ namespace DotKernel.Core.Threading
         /// <summary>Before <see cref="Start"/>: runs only when its CPU has nothing else to do.</summary>
         public static void SetIdleClass(KernelThread thread) => thread.Entity.Class = SchedClass.Idle;
 
-        /// <summary>Before <see cref="Start"/>: one bit per CPU it may run on.</summary>
-        public static void SetAffinity(KernelThread thread, ulong mask) => thread.Entity.Affinity = mask;
+        /// <summary>
+        /// One bit per CPU it may run on. Before <see cref="Start"/>, or at any time: a thread queued on a CPU the mask
+        /// leaves out moves at once, and one running there moves at its next switch, which this forces (#29).
+        /// </summary>
+        public static void SetAffinity(KernelThread thread, ulong mask)
+        {
+            var entity = thread.Entity;
+            var state = HalCpu.SaveAndDisableInterrupts();
+            while (true)
+            {
+                var cpu = entity.Cpu;
+                if (cpu < 0 || !entity.IsQueued)
+                {
+                    // Not on any queue yet (or blocked): placement reads the mask when it is next placed.
+                    entity.Affinity = mask;
+                    break;
+                }
+
+                var sched = s_cpus[cpu];
+                SpinLock.AcquireMasked(ref sched.Lock);
+                if (entity.Cpu != cpu)
+                {
+                    SpinLock.ReleaseMasked(ref sched.Lock);
+                    continue;
+                }
+
+                entity.Affinity = mask;
+                var allowed = (mask & (1UL << cpu)) != 0;
+                var move = !allowed && entity.IsQueued && sched.Current != thread;
+                if (move)
+                {
+                    sched.Queue.Account(Now);
+                    sched.Queue.Dequeue(entity);
+                }
+                else if (!allowed && sched.Current == thread)
+                {
+                    sched.Local->PreemptRequested = 1;
+                }
+
+                SpinLock.ReleaseMasked(ref sched.Lock);
+                if (move)
+                    Place(thread);
+                else if (!allowed && sched.Current == thread && cpu != Cpus.CurrentIndex)
+                    Ipi.Send(cpu, IpiReason.Reschedule);
+                else if (!allowed && sched.Current == thread)
+                    PreemptIfRequested();
+                break;
+            }
+
+            HalCpu.RestoreInterrupts(state);
+        }
 
         /// <summary>Before <see cref="Start"/>: its EEVDF request length, 0.1 to 100 ms; shorter means lower latency.</summary>
         public static void SetSlice(KernelThread thread, long nanoseconds) =>
@@ -399,7 +497,9 @@ namespace DotKernel.Core.Threading
         {
             var previous = local.Current;
             var entity = previous.Entity;
-            if (entity != null && entity.IsQueued && previous.State != ThreadState.Running)
+            var displaced = entity != null && entity.IsQueued && previous.State == ThreadState.Running
+                && (entity.Affinity & (1UL << local.Cpu)) == 0;
+            if (entity != null && entity.IsQueued && (previous.State != ThreadState.Running || displaced))
                 local.Queue.Dequeue(entity);
 
             local.Queue.RefreshWeights();
@@ -412,13 +512,52 @@ namespace DotKernel.Core.Threading
 
             if (previous.State == ThreadState.Running)
                 previous.State = ThreadState.Ready;
+            if (displaced)
+                local.Displaced = previous;
             nextThread.State = ThreadState.Running;
             nextThread.CpusRunOn |= 1UL << local.Cpu;
             local.Current = nextThread;
             fixed (LogLine* line = &nextThread.Line)
                 local.Local->LogLine = (ulong)line;
+            SwitchUserState(local, previous, nextThread);
             fixed (ulong* save = &previous.SavedStackPointer)
                 HalContext.Switch(save, nextThread.SavedStackPointer);
+        }
+
+        // Before a switch (#29): keeps the outgoing user thread's TLS register, makes the next thread's address space
+        // the CPU's (or the kernel's alone, so a destroyed space is never left active), and, for a user thread, loads
+        // its TLS register and points traps from user mode at its kernel stack.
+        private static void SwitchUserState(CpuSched local, KernelThread previous, KernelThread next)
+        {
+            if (previous.IsUser)
+                previous.UserThreadPointer = HalContext.SaveUserThreadPointer(previous.UserThreadPointer);
+
+            var space = next.Space;
+            if (space != local.ActiveSpace)
+            {
+                if (space == null)
+                    HalMmu.ActivateKernelOnly();
+                else
+                    HalMmu.ActivateUser(space.Root, space.Asid, space.Asid == AsidPool.Shared);
+                local.ActiveSpace = space;
+            }
+
+            if (space != null)
+            {
+                HalContext.RestoreUserThreadPointer(next.UserThreadPointer);
+                HalContext.SetKernelStackTop(local.Local, next.StackBase + KernelStacks.StackBytes);
+            }
+        }
+
+        // Where a user thread's first switch lands (through dk_thread_entry): into user mode, never to return. An
+        // exit requested before it ever ran ends it here.
+        private static void EnterUserMode(nint unused)
+        {
+            var thread = Current;
+            if (HalCpu.LoadAcquire(ref thread.ExitRequested) != 0)
+                return;
+            HalCpu.DisableInterrupts();
+            HalContext.EnterUser(thread.StackBase + KernelStacks.StackBytes, thread.UserEntry, thread.UserStack, thread.UserArgument, thread.UserThreadPointer);
         }
 
         // Nothing runnable here: take a queued thread from the nearest busiest CPU, if its lock is free.
@@ -571,7 +710,8 @@ namespace DotKernel.Core.Threading
             HalCpu.RestoreInterrupts(state);
         }
 
-        // Frees the stack of a thread that exited on this CPU, then wakes whoever joins it. Interrupts masked, no
+        // Places a thread displaced from this CPU by its affinity, and frees the stack of a thread that exited on this
+        // CPU, then wakes whoever joins it. Interrupts masked, no
         // lock held: the free waits for a TLB shootdown.
         private static void FinishSwitch()
         {
@@ -579,7 +719,13 @@ namespace DotKernel.Core.Threading
             SpinLock.AcquireMasked(ref local.Lock);
             var exited = local.Exited;
             local.Exited = null;
+            var displaced = local.Displaced;
+            local.Displaced = null;
             SpinLock.ReleaseMasked(ref local.Lock);
+
+            // Its switch out is complete, so another CPU may now take it.
+            if (displaced != null)
+                Place(displaced);
             if (exited == null)
                 return;
 

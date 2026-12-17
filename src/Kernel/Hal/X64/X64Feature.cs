@@ -21,6 +21,9 @@ namespace DotKernel.Hal.X64
         Smap = 1UL << 13,
         Rdrand = 1UL << 14,
         Rdseed = 1UL << 15,
+        GlobalPages = 1UL << 16,
+        Pcid = 1UL << 17,
+        Invpcid = 1UL << 18,
 
         // x86-64-v2 as the psABI defines it; .NET 11's AOT baseline (plan §4).
         X86_64V2 = Sse3 | Ssse3 | Sse41 | Sse42 | Popcnt | Cmpxchg16b | LahfSahf,

@@ -489,7 +489,7 @@ Security, memory safety and fault isolation (P1–P4) are not a phase: every mil
 
 ### M6: User mode and processes
 - [ ] Syscall entry and exit per architecture (x64 `syscall`/`sysret` with STAR/LSTAR/SFMASK and `swapgs`; arm64 `svc`/`eret`; riscv64 `ecall`/`sret`) into the portable dispatcher.
-- [ ] Address-space objects, user threads, user stacks, and the user TLS register (FS / `TPIDR_EL0` / `tp`) per thread.
+- [x] Address-space objects, user threads, user stacks, and the user TLS register (FS / `TPIDR_EL0` / `tp`) per thread.
 - [ ] ELF loader in the kernel for **Init only** (static PIE, including `PT_TLS`), read from `initrd.tar`. Later processes are loaded by the Process subsystem in user mode. Init is C# compiled by ILC against a first cut of the user runtime (`src/User/Runtime`: entry glue, syscall stubs, ILC's runtime helpers, ELF TLS; no heap until M8, so an allocation ends the process).
 - [ ] Page-fault handling for user faults: kill the process and report it to its supervisor. Until IPC (M7) the kernel is the supervisor: it logs a fault report, reclaims the process and keeps its exit record; the kernel keeps running even when Init dies (the reboot policy arrives with supervision in M9).
 - [ ] ASLR for user processes, checked copy-in/copy-out helpers for all user memory access (SMAP/PAN on), validation of every syscall argument, and a syscall fuzzer running in `build/test.sh` from here on (fixed seeds; a longer opt-in run with a random seed). Spectre v1 clamping of the syscall number and table indexes, kernel values cleared from registers on the return to user mode, and a boot log of the speculative mitigations the CPU lacks; KPTI and Spectre v2 controls are #113 (M15).

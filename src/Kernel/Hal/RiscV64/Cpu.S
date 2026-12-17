@@ -309,3 +309,29 @@ dk_fence_io:
     fence iorw, iorw
     ret
     .size dk_fence_io, . - dk_fence_io
+
+/* void dk_satp_write(ulong value): satp, nothing else; the caller fences as it needs (#29). */
+    .global dk_satp_write
+    .type dk_satp_write, @function
+dk_satp_write:
+    csrw satp, a0
+    ret
+    .size dk_satp_write, . - dk_satp_write
+
+/* void dk_fence_all(void): sfence.vma with no arguments: every entry of this hart, global ones included. */
+    .global dk_fence_all
+    .type dk_fence_all, @function
+dk_fence_all:
+    sfence.vma
+    ret
+    .size dk_fence_all, . - dk_fence_all
+
+/* void dk_fence_asid(ulong asid): this hart's non-global entries tagged with the ASID, and orders earlier page-table
+   stores ahead of later walks. rs2 must name a register even for ASID 0: x0 there would mean every ASID. */
+    .global dk_fence_asid
+    .type dk_fence_asid, @function
+dk_fence_asid:
+    mv t0, a0
+    sfence.vma zero, t0
+    ret
+    .size dk_fence_asid, . - dk_fence_asid

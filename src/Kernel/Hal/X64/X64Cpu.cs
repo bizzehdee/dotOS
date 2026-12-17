@@ -11,6 +11,8 @@ namespace DotKernel.Hal.X64
         private const ulong Cr4OsXsave = 1UL << 18;
         private const ulong Cr4Smep = 1UL << 20;
         private const ulong Cr4Smap = 1UL << 21;
+        private const ulong Cr4GlobalPages = 1UL << 7;
+        private const ulong Cr4Pcid = 1UL << 17;
         private const uint MsrEfer = 0xC000_0080;
         private const ulong EferNoExecuteEnable = 1UL << 11;
         private const uint Xcr0 = 0;
@@ -20,7 +22,7 @@ namespace DotKernel.Hal.X64
         private const uint CpuidLeafXsave = 0xD;
 
         // The features in the order the boot report lists them.
-        private const int ReportedFeatureCount = 16;
+        private const int ReportedFeatureCount = 19;
 
         private const int RdseedRetries = 100;
         private const int RdrandRetries = 10;
@@ -90,7 +92,27 @@ namespace DotKernel.Hal.X64
                 s_enabled |= X64Feature.Smap;
             }
 
+            // Kernel mappings are global (#29), so an address-space switch keeps them.
+            if (Has(X64Feature.GlobalPages))
+            {
+                cr4 |= Cr4GlobalPages;
+                s_enabled |= X64Feature.GlobalPages;
+            }
+
+            // PCIDs tag user TLB entries by address space (#29). Only with INVPCID, which drops one PCID's
+            // entries on this CPU without switching to it. CR4.PCIDE needs CR3's PCID field zero, which it is
+            // until the first user address space.
+            if (Has(X64Feature.Pcid) && Has(X64Feature.Invpcid) && (Instructions.ReadCr3() & 0xFFF) == 0)
+            {
+                cr4 |= Cr4Pcid;
+                s_enabled |= X64Feature.Pcid | X64Feature.Invpcid;
+            }
+
             Instructions.WriteCr4(cr4);
+
+            // CLAC is undefined until CR4.SMAP is on.
+            if ((s_enabled & X64Feature.Smap) != 0)
+                Instructions.UseSmapForTraps();
         }
 
         public static int FeatureCount => ReportedFeatureCount;
@@ -191,6 +213,9 @@ namespace DotKernel.Hal.X64
 
         private static bool Has(X64Feature feature) => (s_present & feature) != 0;
 
+        /// <summary>Whether CR4.PCIDE is on, so user address spaces get PCIDs (#29).</summary>
+        internal static bool PcidEnabled => (s_enabled & X64Feature.Pcid) != 0;
+
         // Every leaf X64Topology or a vendor reads, each only below its MAX_LEAF: an out-of-range leaf would
         // return the highest basic leaf's data. Sub-leaves stop where the CPU says there are no more.
         private static CpuidSnapshot CaptureTopologyLeaves()
@@ -272,6 +297,9 @@ namespace DotKernel.Hal.X64
             X64Feature.Smap => "SMAP",
             X64Feature.Rdrand => "RDRAND",
             X64Feature.Rdseed => "RDSEED",
+            X64Feature.GlobalPages => "PGE",
+            X64Feature.Pcid => "PCID",
+            X64Feature.Invpcid => "INVPCID",
             _ => "?",
         };
     }

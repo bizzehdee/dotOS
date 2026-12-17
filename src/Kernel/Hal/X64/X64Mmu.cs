@@ -19,7 +19,12 @@ namespace DotKernel.Hal.X64
         private const int Page1GbBit = 26;              // CPUID 0x80000001 EDX
         private const ulong Cr3AddressMask = 0x000F_FFFF_FFFF_F000;
 
+        // CR3 bit 63 with CR4.PCIDE: keep the new PCID's TLB entries (Intel SDM Vol. 3A, "Mov to CR3").
+        private const ulong Cr3NoFlush = 1UL << 63;
+        private const int PcidCount = 4096;
+
         private static PageTableMemory s_memory;
+        private static ulong s_kernelRoot;
 
         private X64Mmu()
         {
@@ -73,6 +78,57 @@ namespace DotKernel.Hal.X64
         public static void Activate(PhysAddr root) => Instructions.SwitchPageTables(root.Value);
 
         public static void InvalidateLocal(VirtAddr virtualAddress) => Instructions.InvalidatePage(virtualAddress.Value);
+
+        // The lower half of 4-level paging: bit 47 clear.
+        public static ulong UserLimit => 1UL << 47;
+
+        public static int UserRootEntries => 256;
+
+        public static bool PrepareKernelRoot(PhysAddr kernelRoot)
+        {
+            s_kernelRoot = kernelRoot.Value;
+            return PageTableEditor<X64PageTableFormat>.FillKernelHalf(s_memory, kernelRoot);
+        }
+
+        public static bool TryCreateUserRoot(PhysAddr kernelRoot, out PhysAddr root)
+        {
+            if (!PageTableEditor<X64PageTableFormat>.TryCreateRoot(s_memory, out root))
+                return false;
+            PageTableEditor<X64PageTableFormat>.CopyKernelHalf(s_memory, kernelRoot, root);
+            return true;
+        }
+
+        public static void DestroyUserHalf(PhysAddr root, delegate*<ulong, ulong, void> freeLeaf) =>
+            PageTableEditor<X64PageTableFormat>.DestroyUserHalf(s_memory, root, UserRootEntries, freeLeaf);
+
+        public static int AsidCount => X64Cpu.PcidEnabled ? PcidCount : 1;
+
+        // Without PCIDs a CR3 load drops every non-global entry, so the flush request is moot.
+        public static void ActivateUser(PhysAddr root, int asid, bool flush)
+        {
+            if (!X64Cpu.PcidEnabled)
+            {
+                Instructions.WriteCr3(root.Value);
+                return;
+            }
+
+            Instructions.WriteCr3(root.Value | (uint)asid | (flush ? 0 : Cr3NoFlush));
+        }
+
+        // The kernel's root, PCID 0. Its user half is empty, so no user address can be reached through it.
+        public static void ActivateKernelOnly() =>
+            Instructions.WriteCr3(s_kernelRoot | (X64Cpu.PcidEnabled ? Cr3NoFlush : 0));
+
+        // INVPCID type 1 drops one PCID's non-global entries; without PCIDs, reloading CR3 drops them all.
+        public static void InvalidateAsidLocal(int asid)
+        {
+            if (X64Cpu.PcidEnabled)
+                Instructions.InvalidatePcid((ulong)asid);
+            else
+                Instructions.WriteCr3(Instructions.ReadCr3());
+        }
+
+        public static void InvalidateAsidEverywhere(int asid) => InvalidateAsidLocal(asid);
 
         // The PAT is a per-CPU MSR (#24).
         public static void InitialiseCpu()

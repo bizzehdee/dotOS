@@ -112,16 +112,28 @@ namespace DotKernel.Core.Mm
             return owner;
         }
 
-        // Gives back a frame the kernel owns, zeroed first. The owner is checked before the frame is
-        // touched, so a refused free never wipes memory that is not the kernel's.
-        public static void Free(PhysAddr address)
+        /// <summary>A zeroed frame for <paramref name="owner"/>, such as a process (P4, #29); false when none is left.</summary>
+        public static bool TryAllocateFor(FrameOwner owner, out PhysAddr address)
         {
             var state = SpinLock.Acquire(ref s_lock);
-            var check = s_allocator.CheckFree(address, FrameOwner.Kernel);
+            var found = s_allocator.TryAllocate(owner, out address);
+            SpinLock.Release(ref s_lock, state);
+            return found;
+        }
+
+        // Gives back a frame the kernel owns, zeroed first. The owner is checked before the frame is
+        // touched, so a refused free never wipes memory that is not the kernel's.
+        public static void Free(PhysAddr address) => FreeOwned(address, FrameOwner.Kernel);
+
+        /// <summary>Gives back a frame <paramref name="owner"/> holds, zeroed first; panics if it does not hold it.</summary>
+        public static void FreeOwned(PhysAddr address, FrameOwner owner)
+        {
+            var state = SpinLock.Acquire(ref s_lock);
+            var check = s_allocator.CheckFree(address, owner);
             if (check == FrameFreeResult.Freed)
             {
                 Zero(address, 1);
-                s_allocator.Free(address, FrameOwner.Kernel);
+                s_allocator.Free(address, owner);
             }
 
             SpinLock.Release(ref s_lock, state);
@@ -136,7 +148,7 @@ namespace DotKernel.Core.Mm
                     Panic.Now("freed a frame that is not RAM the allocator manages");
                     break;
                 case FrameFreeResult.NotOwner:
-                    Panic.Now("freed a frame the kernel does not own");
+                    Panic.Now("freed a frame its owner does not hold");
                     break;
                 default:
                     Panic.Now("freed an address that is not a frame the allocator covers");

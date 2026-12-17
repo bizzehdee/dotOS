@@ -72,6 +72,7 @@ namespace DotKernel.Core
             // Onto the kernel's own page tables. The symbol table is copied out of Limine's memory (the
             // command line was at the start).
             KernelAddressSpace.SwitchFromBootLoader(requests, layout);
+            HalPlatform.ConsoleUseKernelTables(&KernelAddressSpace.MapDevice);
             KernelSymbols.KeepAcrossReclaim();
             KernelAddressSpace.WriteReport();
             KernelHeap.Initialise();

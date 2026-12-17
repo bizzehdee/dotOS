@@ -20,6 +20,14 @@ namespace DotKernel.Hal.Arm64
 
         public static void ConsoleWrite(byte value) => Pl011Console.Write(value);
 
+        // The identity mapping of the UART lives in TTBR0, which user address spaces take over (#29): the console moves
+        // into the kernel's device window, and TTBR0 is left empty.
+        public static void ConsoleUseKernelTables(delegate*<PhysAddr, ulong, VirtAddr> mapDevice)
+        {
+            Pl011Console.Remap((nuint)mapDevice(new PhysAddr(Pl011Console.Pl011Base), 4096).Value);
+            Arm64Mmu.LeaveBootTtbr0();
+        }
+
         // The console's PL011 and its GIC interrupt, from the SPCR or the device tree's arm,pl011 node.
         // Only the UART the console already writes to (Pl011Console) is used.
         public static bool TryStartSerialReceive(PlatformAccess* platform, out IrqLine line)

@@ -1,9 +1,10 @@
 namespace DotKernel.Hal.Contracts
 {
     /// <summary>
-    /// The page tables (plan §3.1): one format per architecture, the kernel's root, switching to it and
-    /// local TLB invalidation. Roots are physical addresses of top-level tables. ASIDs arrive with user
-    /// address spaces (M6).
+    /// The page tables (plan §3.1): one format per architecture, the kernel's root, user roots (#29),
+    /// switching between them with address-space identifiers (ASIDs: x64 PCIDs, arm64 ASIDs, riscv64 satp
+    /// ASIDs), and TLB invalidation. Roots are physical addresses of top-level tables. User addresses are the
+    /// lower half, <c>[0, UserLimit)</c>; the kernel's are the upper half.
     /// </summary>
     internal unsafe interface IHalMmu
     {
@@ -51,5 +52,47 @@ namespace DotKernel.Hal.Contracts
 
         /// <summary>Drops every CPU's TLB entries for one page, waiting until all have. Only where <see cref="InvalidatesEverywhere"/>.</summary>
         static abstract void InvalidateEverywhere(VirtAddr virtualAddress);
+
+        /// <summary>The first address above the user half: 2^47 on x64 and Sv48, 2^48 on arm64, 2^38 on Sv39.</summary>
+        static abstract ulong UserLimit { get; }
+
+        /// <summary>
+        /// How many entries at the start of a user root map user addresses: 256 where user and kernel share one
+        /// root (x64, riscv64), 512 where the user root is a table of its own (arm64 TTBR0).
+        /// </summary>
+        static abstract int UserRootEntries { get; }
+
+        /// <summary>
+        /// Before any user root exists: where the kernel shares its root with user roots (x64, riscv64), creates
+        /// every top-level table of the kernel half, so the entries each user root copies never change.
+        /// </summary>
+        static abstract bool PrepareKernelRoot(PhysAddr kernelRoot);
+
+        /// <summary>A new user root: empty user half; on x64 and riscv64 a copy of the kernel's top-level entries.</summary>
+        static abstract bool TryCreateUserRoot(PhysAddr kernelRoot, out PhysAddr root);
+
+        /// <summary>
+        /// Takes apart a user root's user half: calls <paramref name="freeLeaf"/> with each mapped frame's physical
+        /// address and size, and frees every table below the root (not the root itself, nor the shared kernel half).
+        /// </summary>
+        static abstract void DestroyUserHalf(PhysAddr root, delegate*<ulong, ulong, void> freeLeaf);
+
+        /// <summary>How many ASIDs the CPU tags TLB entries with, 0 included; 1 means none (every switch flushes).</summary>
+        static abstract int AsidCount { get; }
+
+        /// <summary>
+        /// Translates user addresses through <paramref name="root"/>, tagged with <paramref name="asid"/>. With
+        /// <paramref name="flush"/>, first drops this CPU's non-global entries for that ASID.
+        /// </summary>
+        static abstract void ActivateUser(PhysAddr root, int asid, bool flush);
+
+        /// <summary>Leaves no user address space active on this CPU: the kernel's root alone, or an empty user root (arm64).</summary>
+        static abstract void ActivateKernelOnly();
+
+        /// <summary>Drops this CPU's non-global TLB entries tagged <paramref name="asid"/>.</summary>
+        static abstract void InvalidateAsidLocal(int asid);
+
+        /// <summary>Drops every CPU's non-global entries tagged <paramref name="asid"/>. Only where <see cref="InvalidatesEverywhere"/>.</summary>
+        static abstract void InvalidateAsidEverywhere(int asid);
     }
 }

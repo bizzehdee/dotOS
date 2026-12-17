@@ -1,9 +1,19 @@
 /*
  * x64 trap entry for every vector: exceptions 0-31, and interrupts 32-255, which push no error code.
- * Each stub makes the stack look the same: a 0 where the CPU pushes no error code, then the vector. The common path saves the general registers and CR2 to
- * complete an X64TrapFrame, saves the FP/SIMD state below it, and calls dk_trap_dispatch(frame). If
- * that returns, it restores everything and returns to the interrupted code with iretq.
+ * Each stub makes the stack look the same: a 0 where the CPU pushes no error code, then the vector. The
+ * common path saves the general registers and CR2 to complete an X64TrapFrame, saves the FP/SIMD state
+ * below it, and calls dk_trap_dispatch(frame). If that returns, it restores everything and returns to the
+ * interrupted code with iretq.
+ *
+ * From user mode (#29) the GS base is the user's (0) and the kernel's per-CPU pointer waits in
+ * IA32_KERNEL_GS_BASE, so the entry swaps them, and the exit swaps them back. Which side a trap came from
+ * is the saved CS's privilege level, except for the three vectors on IST stacks (NMI, #DF, #MC): those can
+ * arrive in the kernel between the exit's swapgs and its iretq, so they read the GS base itself, which is a
+ * kernel address only when it is the kernel's. r12 remembers whether the entry swapped.
  */
+
+    .equ FRAME_CS, 152              /* X64TrapFrame.Cs, from the frame's start (CR2) */
+    .equ MSR_GS_BASE, 0xC0000101
 
     .text
 
@@ -78,6 +88,31 @@ dk_x64_trap_common:
     mov %rsp, %rbx                  /* X64TrapFrame*, kept in rbx (callee-saved) across the call */
     cld                             /* the System V ABI requires DF clear at a call */
 
+    xor %r12d, %r12d
+    mov 128(%rsp), %rax             /* the vector */
+    cmp $2, %rax
+    je 5f
+    cmp $8, %rax
+    je 5f
+    cmp $18, %rax
+    je 5f
+    testb $3, FRAME_CS(%rsp)        /* from ring 3? */
+    jz 6f
+    jmp 7f
+5:  mov $MSR_GS_BASE, %ecx          /* IST vector: is the GS base already the kernel's? */
+    rdmsr
+    test %edx, %edx
+    js 6f
+7:  swapgs
+    mov $1, %r12d
+6:
+    /* User code can set RFLAGS.AC, which would let the kernel touch user pages despite SMAP; so can a trap
+       inside a checked copy. The interrupted RFLAGS comes back with iretq. */
+    testb $1, dk_x64_smap_on(%rip)
+    jz 8f
+    clac
+8:
+
     /* C# code uses XMM registers and MXCSR anywhere, so the trap's own C# must not lose them. */
     mov dk_x64_xsave_bytes(%rip), %rcx
     test %rcx, %rcx
@@ -99,6 +134,8 @@ dk_x64_trap_common:
 2:  mov %rbx, %rdi
     call dk_trap_dispatch
 
+    /* rbx: the frame, rsp: the FP/SIMD area below it, r12: whether to swap GS back. */
+dk_x64_trap_restore:
     mov dk_x64_xsave_bytes(%rip), %rcx
     test %rcx, %rcx
     jnz 3f
@@ -107,7 +144,10 @@ dk_x64_trap_common:
 3:  mov $-1, %eax
     mov $-1, %edx
     xrstor64 (%rsp)
-4:  lea 8(%rbx), %rsp               /* past CR2 */
+4:  test %r12, %r12
+    jz 9f
+    swapgs
+9:  lea 8(%rbx), %rsp               /* past CR2 */
     pop %r15
     pop %r14
     pop %r13
@@ -127,6 +167,51 @@ dk_x64_trap_common:
     iretq
     .size dk_x64_trap_common, . - dk_x64_trap_common
 
+/* void dk_x64_enter_user(X64TrapFrame* frame, ulong destination): enters user mode for the first time (#29).
+   The frame, built by the caller in its own stack frame, is copied to `destination`, at the top of the thread's
+   kernel stack, where the caller's own frames may still lie: so the copy runs from the highest word down, as
+   memmove does when the destination is above the source, and touches no stack until it is done. Below the frame
+   goes an FP/SIMD area holding only the default control words (FCW 0x37F, MXCSR 0x1F80; an XSAVE header of zeros
+   restores every other component to its initial state). Then the trap exit, which swaps GS to the user's.
+   Interrupts must be masked. */
+    .global dk_x64_enter_user
+    .type dk_x64_enter_user, @function
+dk_x64_enter_user:
+    mov %rsi, %rbx                  /* the frame's final place */
+    mov %rdi, %rsi
+    mov %rbx, %rdi
+    mov $23, %ecx                   /* sizeof(X64TrapFrame) / 8 */
+    lea -8(%rsi,%rcx,8), %rsi
+    lea -8(%rdi,%rcx,8), %rdi
+    std
+    rep movsq
+    cld
+    mov %rbx, %rsp
+    mov dk_x64_xsave_bytes(%rip), %rcx
+    test %rcx, %rcx
+    jnz 1f
+    mov $512, %rcx
+1:  sub %rcx, %rsp
+    and $-64, %rsp
+    mov %rsp, %rdi                  /* zero the area: rep stosb with rcx bytes */
+    xor %eax, %eax
+    rep stosb
+    movw $0x037F, (%rsp)
+    movl $0x1F80, 24(%rsp)
+    mov $1, %r12d
+    jmp dk_x64_trap_restore
+    .size dk_x64_enter_user, . - dk_x64_enter_user
+
+/* void dk_x64_use_smap(void): from now on the trap entry clears RFLAGS.AC (CLAC is undefined without SMAP). */
+    .global dk_x64_use_smap
+    .type dk_x64_use_smap, @function
+dk_x64_use_smap:
+    .cfi_startproc
+    movb $1, dk_x64_smap_on(%rip)
+    ret
+    .cfi_endproc
+    .size dk_x64_use_smap, . - dk_x64_use_smap
+
 /* void dk_x64_use_xsave(ulong areaBytes): from now on, save FP/SIMD state with XSAVE in an area of
    areaBytes (CPUID leaf 0xD for the current XCR0). Called once, after XCR0 is written. */
     .global dk_x64_use_xsave
@@ -143,6 +228,8 @@ dk_x64_use_xsave:
     /* 0 until XSAVE is on: FXSAVE needs only CR4.OSFXSR, which the entry stub sets before any trap. */
 dk_x64_xsave_bytes:
     .quad 0
+dk_x64_smap_on:
+    .byte 0
 
     .section .rodata
     .balign 8

@@ -213,6 +213,16 @@ namespace DotKernel.Core.Boot
                 KernelLog.WriteLine("test scenario: sched-tickless");
                 SchedScenarios.Tickless();
             }
+            else if (CommandLine.HasToken("dk.test-scenario=user-threads"))
+            {
+                KernelLog.WriteLine("test scenario: user-threads");
+                UserScenarios.Threads();
+            }
+            else if (CommandLine.HasToken("dk.test-scenario=user-kernel-isolation"))
+            {
+                KernelLog.WriteLine("test scenario: user-kernel-isolation");
+                UserScenarios.KernelIsolation();
+            }
             else if (CommandLine.HasToken("dk.test-scenario=fail-fast"))
             {
                 KernelLog.WriteLine("test scenario: fail-fast");

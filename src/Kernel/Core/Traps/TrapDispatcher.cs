@@ -4,6 +4,7 @@ using DotKernel.Core.Debug;
 using DotKernel.Core.Interrupts;
 using DotKernel.Core.Mm;
 using DotKernel.Core.Smp;
+using DotKernel.Core.Threading;
 using DotKernel.Hal.Contracts;
 
 namespace DotKernel.Core.Traps
@@ -41,6 +42,10 @@ namespace DotKernel.Core.Traps
                 // A fault in a handler should panic with its own backtrace, not stop as a nested trap.
                 *handling = 0;
                 InterruptDispatcher.Handle(frame);
+
+                // On its way back to user mode a thread asked to exit ends here instead (#29).
+                if (HalTrap.FromUser(frame))
+                    Scheduler.ExitIfRequested();
                 return;
             }
 
@@ -57,7 +62,7 @@ namespace DotKernel.Core.Traps
             // became a double fault on IST1. arm64 and riscv64 catch it at trap entry (ReportStackOverflow).
             var guardHit = (trap.Kind == TrapKind.MemoryFault || trap.Kind == TrapKind.DoubleFault)
                 && trap.HasAddress && KernelStacks.IsGuard(trap.Address);
-            Panic.FromTrap(frame, trap, guardHit ? "kernel stack overflow" : "unhandled trap");
+            Panic.FromTrap(frame, trap, guardHit ? "kernel stack overflow" : HalTrap.FromUser(frame) ? "unhandled trap from user mode" : "unhandled trap");
         }
 
         /// <summary>

@@ -132,6 +132,34 @@ namespace DotKernel.Hal.Arm64
         public static extern void InvalidatePageEverywhere(ulong address);
 
         [MethodImpl(MethodImplOptions.InternalCall)]
+        [RuntimeImport("dk_write_tcr")]
+        public static extern void WriteTcr(ulong value);
+
+        [RuntimeImport("dk_read_id_aa64mmfr0")]
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        public static extern ulong ReadIdAa64Mmfr0();
+
+        [RuntimeImport("dk_tlbi_asid")]
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        public static extern void InvalidateAsid(ulong asidField);
+
+        [RuntimeImport("dk_tlbi_asid_everywhere")]
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        public static extern void InvalidateAsidEverywhere(ulong asidField);
+
+        [RuntimeImport("dk_read_tpidr_el0")]
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        public static extern ulong ReadTpidrEl0();
+
+        [RuntimeImport("dk_write_tpidr_el0")]
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        public static extern void WriteTpidrEl0(ulong value);
+
+        [RuntimeImport("dk_arm64_enter_user")]
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        public static extern void EnterUser(Arm64TrapFrame* frame, ulong destination);
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
         [RuntimeImport("dk_read_ttbr0")]
         public static extern ulong ReadTtbr0();
 

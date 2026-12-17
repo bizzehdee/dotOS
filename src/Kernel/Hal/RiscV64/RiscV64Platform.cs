@@ -23,6 +23,11 @@ namespace DotKernel.Hal.RiscV64
         // tables. Firmware older than SBI 2.0 lacks it; the legacy putchar serves then.
         public static void ConsoleInitialise() => s_debugConsole = Sbi.ProbeExtension(Sbi.ExtensionDebugConsole);
 
+        // The console needs no mapping (#29).
+        public static void ConsoleUseKernelTables(delegate*<PhysAddr, ulong, VirtAddr> mapDevice)
+        {
+        }
+
         public static void ConsoleWrite(byte value)
         {
             if (s_debugConsole)

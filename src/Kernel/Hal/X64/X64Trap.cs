@@ -9,14 +9,21 @@ namespace DotKernel.Hal.X64
     {
         private const ushort KernelCodeSelector = 0x08;
         private const ushort KernelDataSelector = 0x10;
-        private const ushort TssSelector = 0x18;
-        private const int GdtEntries = 5;
+        // User data then user code, as SYSRET needs them (#28): STAR's SYSRET base + 8 is SS, + 16 is CS.
+        internal const ushort UserDataSelector = 0x18 | 3;
+        internal const ushort UserCodeSelector = 0x20 | 3;
+        private const ushort TssSelector = 0x28;
+        private const int GdtEntries = 7;
         private const int ExceptionVectors = 32;
         private const int IdtGates = 256;
 
         // 64-bit code (L), and data: present, DPL 0, 4 GiB limit (Intel SDM Vol. 3A, 3.4.5).
         private const ulong KernelCodeDescriptor = 0x00AF_9A00_0000_FFFF;
         private const ulong KernelDataDescriptor = 0x00CF_9200_0000_FFFF;
+
+        // The same at DPL 3 (#29).
+        private const ulong UserDataDescriptor = 0x00CF_F200_0000_FFFF;
+        private const ulong UserCodeDescriptor = 0x00AF_FA00_0000_FFFF;
 
         // Present, DPL 0, 64-bit available TSS.
         private const ulong TssAccess = 0x89;
@@ -54,6 +61,9 @@ namespace DotKernel.Hal.X64
         // The other CPUs' GDTs and TSSs (#24); the boot CPU's are in TrapTables.S.
         private static CpuTables s_cpuTables;
 
+        // Each CPU's TSS, by CPU index, for rsp0 (#29).
+        private static TssTable s_tss;
+
         private X64Trap()
         {
         }
@@ -66,6 +76,8 @@ namespace DotKernel.Hal.X64
 
             var tables = Instructions.TrapTables();
             LoadGdtAndTss(tables->Gdt, tables->Tss, tables->DoubleFaultStackTop, tables->NmiStackTop, tables->MachineCheckStackTop);
+            fixed (TssTable* table = &s_tss)
+                table->Address[0] = (ulong)tables->Tss;
 
             var idt = tables->Idt;
             for (var vector = 0; vector < IdtGates; vector++)
@@ -98,6 +110,8 @@ namespace DotKernel.Hal.X64
                 var gdt = &tables->Gdt[index * GdtEntries];
                 var tss = (TaskStateSegment*)&tables->Tss[index * sizeof(TaskStateSegment)];
                 LoadGdtAndTss(gdt, tss, trapStackTops[0], trapStackTops[1], trapStackTops[2]);
+                fixed (TssTable* table = &s_tss)
+                    table->Address[index] = (ulong)tss;
             }
 
             var idt = Instructions.TrapTables()->Idt;
@@ -115,6 +129,8 @@ namespace DotKernel.Hal.X64
             gdt[0] = 0;
             gdt[KernelCodeSelector / 8] = KernelCodeDescriptor;
             gdt[KernelDataSelector / 8] = KernelDataDescriptor;
+            gdt[UserDataSelector / 8] = UserDataDescriptor;
+            gdt[UserCodeSelector / 8] = UserCodeDescriptor;
             gdt[TssSelector / 8] = (uint)(sizeof(TaskStateSegment) - 1)
                 | ((tssBase & 0xFF_FFFF) << 16)
                 | (TssAccess << 40)
@@ -123,6 +139,15 @@ namespace DotKernel.Hal.X64
 
             Instructions.LoadGdt(gdt, GdtEntries * sizeof(ulong) - 1, KernelCodeSelector, KernelDataSelector);
             Instructions.LoadTaskRegister(TssSelector);
+        }
+
+        public static bool FromUser(TrapFrame* frame) => (((X64TrapFrame*)frame)->Cs & 3) != 0;
+
+        /// <summary>Where a trap from user mode on CPU <paramref name="index"/> starts its stack (#29).</summary>
+        internal static void SetUserEntryStack(int index, ulong top)
+        {
+            fixed (TssTable* table = &s_tss)
+                ((TaskStateSegment*)table->Address[index])->Rsp0 = top;
         }
 
         public static TrapInfo Decode(TrapFrame* trapFrame)
@@ -356,6 +381,11 @@ namespace DotKernel.Hal.X64
             >= ExceptionVectors => "interrupt",
             _ => "reserved vector",
         };
+
+        private struct TssTable
+        {
+            public fixed ulong Address[IHalSmp.MaxCpus];
+        }
 
         private struct CpuTables
         {

@@ -94,6 +94,30 @@ namespace DotKernel.Hal.X64
         public static extern void SwitchPageTables(ulong root);
 
         [MethodImpl(MethodImplOptions.InternalCall)]
+        [RuntimeImport("dk_write_cr3")]
+        public static extern void WriteCr3(ulong value);
+
+        [RuntimeImport("dk_invpcid_single")]
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        public static extern void InvalidatePcid(ulong pcid);
+
+        [RuntimeImport("dk_read_fs_base")]
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        public static extern ulong ReadFsBase();
+
+        [RuntimeImport("dk_write_fs_base")]
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        public static extern void WriteFsBase(ulong value);
+
+        [RuntimeImport("dk_x64_use_smap")]
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        public static extern void UseSmapForTraps();
+
+        [RuntimeImport("dk_x64_enter_user")]
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        public static extern void EnterUser(X64TrapFrame* frame, ulong destination);
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
         [RuntimeImport("dk_invalidate_page")]
         public static extern void InvalidatePage(ulong address);
 
