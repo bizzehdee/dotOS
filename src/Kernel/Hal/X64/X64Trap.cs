@@ -31,6 +31,10 @@ namespace DotKernel.Hal.X64
         // Present, DPL 0, 64-bit interrupt gate: entry clears IF.
         private const byte InterruptGate = 0x8E;
 
+        // The same at DPL 3, for #BP only: int3 in user mode then raises #BP rather than #GP (#31), as on Linux. Every
+        // other vector stays DPL 0, so `int n` from user mode is a #GP.
+        private const byte UserInterruptGate = 0xEE;
+
         private const int VectorNmi = 2;
         private const int VectorBreakpoint = 3;
         private const int VectorInvalidOpcode = 6;
@@ -88,7 +92,7 @@ namespace DotKernel.Hal.X64
                     OffsetLow = (ushort)handler,
                     Selector = KernelCodeSelector,
                     Ist = InterruptStackFor(vector),
-                    TypeAttributes = InterruptGate,
+                    TypeAttributes = vector == VectorBreakpoint ? UserInterruptGate : InterruptGate,
                     OffsetMiddle = (ushort)(handler >> 16),
                     OffsetHigh = (uint)(handler >> 32),
                 };

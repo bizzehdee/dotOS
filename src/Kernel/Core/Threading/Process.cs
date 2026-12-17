@@ -30,6 +30,9 @@ namespace DotKernel.Core.Threading
         /// <summary>The thread it started with.</summary>
         public KernelThread MainThread { get; internal set; }
 
+        /// <summary>How it ended, for its supervisor (#31); <see cref="ProcessEnd.Running"/> until then.</summary>
+        public ProcessExit Exit { get; internal set; }
+
         /// <summary>A process with an empty address space, or null when no frame is left for its root.</summary>
         [KernelAllocates]
         public static Process TryCreate(string name)

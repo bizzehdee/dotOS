@@ -6,8 +6,8 @@ namespace DotKernel.Tests.Integration;
 /// <summary>
 /// User address spaces and user threads (src/Kernel/Core/Boot/UserScenarios.cs, #29): two address spaces with four
 /// user threads each, preempted and moved between CPUs, keep their registers, their own TLS register and their own
-/// pages, and give back every frame and ASID once destroyed; user mode cannot read kernel memory; and syscalls (#28)
-/// keep the caller's registers and check every argument.
+/// pages, and give back every frame and ASID once destroyed; syscalls (#28) keep the caller's registers and check every
+/// argument; and a fault in user mode, a read of kernel memory included, kills only its process (#31).
 /// </summary>
 public sealed class UserTests
 {
@@ -31,14 +31,19 @@ public sealed class UserTests
 
     [Theory]
     [MemberData(nameof(Architectures))]
-    public async Task UserModeCannotReadKernelMemory(string arch)
+    public async Task AUserFaultKillsOnlyItsProcess(string arch)
     {
-        var (lines, result) = await BootAsync(arch, "user-kernel-isolation");
+        var (lines, result) = await BootAsync(arch, "user-faults");
 
-        Assert.True(SerialOutput.HasLine(lines, "panic: unhandled trap from user mode"), $"{arch}: no user-mode fault.\n{result.Transcript}");
+        // A read of a kernel address is refused like any other user fault: the process dies, the kernel does not.
+        Assert.True(SerialOutput.HasLine(lines, "process [0-9]+ \\(read-kernel\\) killed by a fault in thread read-kernel"),
+            $"{arch}: reading kernel memory did not kill the process.\n{result.Transcript}");
         Assert.True(SerialOutput.HasLine(lines, "  access: read of 0xffffffff[0-9a-f]{8}, permission denied"),
-            $"{arch}: the fault is not a refused read of the kernel address.\n{result.Transcript}");
-        Assert.True(result.ExitCode == Qemu.FailureExitCode, $"{arch}: expected exit {Qemu.FailureExitCode}.\n{result.Transcript}");
+            $"{arch}: the kernel read was not refused for permission.\n{result.Transcript}");
+        Assert.True(SerialOutput.HasLine(lines,
+                "user-faults: 8 processes killed with the expected cause, kernel still running, free frames equal after both rounds"),
+            $"{arch}: a fault was not handled as expected.\n{result.Transcript}");
+        Assert.True(result.ExitCode == Qemu.SuccessExitCode, $"{arch}: expected exit {Qemu.SuccessExitCode}.\n{result.Transcript}");
     }
 
     [Theory]

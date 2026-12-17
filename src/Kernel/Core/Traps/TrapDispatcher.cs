@@ -61,6 +61,13 @@ namespace DotKernel.Core.Traps
                 return;
             }
 
+            // A fault in user mode ends only its process (#31); the kernel carries on.
+            if (HalTrap.FromUser(frame))
+            {
+                *handling = 0;
+                ProcessFaults.Kill(frame, trap);
+            }
+
             var hook = BreakpointHook;
             if (trap.Kind == TrapKind.Breakpoint && hook != null)
             {
@@ -74,7 +81,7 @@ namespace DotKernel.Core.Traps
             // became a double fault on IST1. arm64 and riscv64 catch it at trap entry (ReportStackOverflow).
             var guardHit = (trap.Kind == TrapKind.MemoryFault || trap.Kind == TrapKind.DoubleFault)
                 && trap.HasAddress && KernelStacks.IsGuard(trap.Address);
-            Panic.FromTrap(frame, trap, guardHit ? "kernel stack overflow" : HalTrap.FromUser(frame) ? "unhandled trap from user mode" : "unhandled trap");
+            Panic.FromTrap(frame, trap, guardHit ? "kernel stack overflow" : "unhandled trap");
         }
 
         /// <summary>

@@ -50,6 +50,9 @@ namespace DotKernel.Core.Threading
 
         public bool IsUser => Space != null;
 
+        /// <summary>The process a user thread belongs to, if it was made for one (#31); its faults are recorded there.</summary>
+        public Process Process { get; internal set; }
+
         // A user thread's TLS register while it is switched out, and where it first enters user mode.
         internal ulong UserThreadPointer;
         internal ulong UserEntry;

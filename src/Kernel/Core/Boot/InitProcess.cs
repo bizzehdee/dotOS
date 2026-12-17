@@ -31,6 +31,7 @@ namespace DotKernel.Core.Boot
                 Stop(ElfLoader.Describe(error));
 
             var thread = Scheduler.CreateUser("init", process.Space, start.Entry, start.StackPointer, start.Argument, start.ThreadPointer);
+            thread.Process = process;
             process.MainThread = thread;
             KernelLog.Write("init: process ");
             KernelLog.WriteDecimal(process.Id);
@@ -44,11 +45,32 @@ namespace DotKernel.Core.Boot
 
             Scheduler.Start(thread);
             var status = Scheduler.Join(thread);
+            if (process.Exit.End == ProcessEnd.Running)
+                process.Exit = new ProcessExit(ProcessEnd.Exited, status, default);
             process.Space.Destroy();
-            KernelLog.Write("init exited with status ");
-            KernelLog.WriteDecimal(status);
-            KernelLog.WriteLine();
+
+            // The kernel is Init's supervisor until M7: it reports how Init ended and keeps going (decided 2026-12-17;
+            // the reboot-on-Init-death policy arrives with supervision in M9).
+            if (process.Exit.End == ProcessEnd.Faulted)
+            {
+                KernelLog.Write("init was killed: ");
+                KernelLog.WriteLine(process.Exit.Trap.Name);
+            }
+            else
+            {
+                KernelLog.Write("init exited with status ");
+                KernelLog.WriteDecimal(process.Exit.Code);
+                KernelLog.WriteLine();
+            }
+
+            var check = Scheduler.Create("after-init", &AfterInit, 0);
+            Scheduler.Start(check);
+            Scheduler.Join(check);
+            KernelLog.WriteLine("kernel still running after init ended");
         }
+
+        // Proof that the kernel still schedules work: a thread that sleeps and returns.
+        private static void AfterInit(nint unused) => Scheduler.Sleep(10_000_000);
 
         private static void Stop(string reason)
         {

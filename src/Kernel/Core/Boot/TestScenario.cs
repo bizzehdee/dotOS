@@ -218,10 +218,10 @@ namespace DotKernel.Core.Boot
                 KernelLog.WriteLine("test scenario: user-threads");
                 UserScenarios.Threads();
             }
-            else if (CommandLine.HasToken("dk.test-scenario=user-kernel-isolation"))
+            else if (CommandLine.HasToken("dk.test-scenario=user-faults"))
             {
-                KernelLog.WriteLine("test scenario: user-kernel-isolation");
-                UserScenarios.KernelIsolation();
+                KernelLog.WriteLine("test scenario: user-faults");
+                UserScenarios.Faults();
             }
             else if (CommandLine.HasToken("dk.test-scenario=user-syscalls"))
             {

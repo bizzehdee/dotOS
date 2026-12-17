@@ -16,7 +16,10 @@ namespace DotKernel.Core.Boot
     //   a CPU it has not run on by pinning it there for 200 ms. Every thread must keep counting, see its own TLS register and never lose a register; each space's
     //   pages must hold its own counts. Then the threads exit and the spaces are destroyed. The whole round runs
     //   twice, and the second must end with exactly as many free frames as the first, and no ASID in use.
-    // user-kernel-isolation: a user thread reads a kernel address, which must fault (a panic until #31).
+    // user-faults (#31): one process per fault kind (a read of an unmapped address and of a kernel address, a write to
+    //   its own code, a jump to its data, an invalid and a privileged instruction, a breakpoint, a stack overflow):
+    //   each must be killed with the expected cause while the kernel carries on. Run twice; the free-frame count after
+    //   each round must match.
     // user-syscalls (#28): a user thread fills every register the syscall ABI keeps, yields through a syscall and
     //   checks them; prints through DebugPrint; makes calls that must fail with each status; and exits with 42.
     internal static unsafe class UserScenarios
@@ -32,6 +35,12 @@ namespace DotKernel.Core.Boot
         private const ulong DataAddress = 0x0060_0000;
         private const ulong StackAddress = 0x0080_0000;
         private const ulong TlsOffset = 0x800;
+
+        // Mapped in no test space.
+        private const ulong UnmappedAddress = 0x1000_0000;
+
+        // user-faults: a privileged instruction is an invalid instruction on arm64 and riscv64 and a #GP on x64.
+        private const TrapKind AnyFault = (TrapKind)(-1);
 
         // What the user loop writes in its data page.
         private const int CountSlot = 0;
@@ -77,18 +86,63 @@ namespace DotKernel.Core.Boot
             KernelStop.Succeed();
         }
 
-        public static void KernelIsolation()
+        public static void Faults()
         {
             HalCpu.EnableInterrupts();
-            var space = CreateSpace(1);
-            var thread = Scheduler.CreateUser(
-                "isolation", space, CodeAddress + Layout()->ReadOffset, StackAddress + PageBytes, (ulong)Layout(), 0);
-            KernelLog.Write("user-kernel-isolation: reading kernel address ");
-            KernelLog.WriteHex((ulong)Layout(), 16);
-            KernelLog.WriteLine(" from user mode");
+            RunFaults(report: false);
+            var freeAfterFirst = PhysicalMemory.FreeFrames;
+            RunFaults(report: true);
+            if (PhysicalMemory.FreeFrames != freeAfterFirst)
+                KernelStop.Fail("user-faults: frames leaked");
+            KernelLog.WriteLine("user-faults: 8 processes killed with the expected cause, kernel still running, free frames equal after both rounds");
+            KernelStop.Succeed();
+        }
+
+        private static void RunFaults(bool report)
+        {
+            var layout = Layout();
+            Fault("read-unmapped", layout->ReadOffset, UnmappedAddress, TrapKind.MemoryFault, MemoryAccess.Read, FaultReason.NotMapped, UnmappedAddress, UnmappedAddress + 1);
+            Fault("read-kernel", layout->ReadOffset, (ulong)layout, TrapKind.MemoryFault, MemoryAccess.Read, FaultReason.Permission, (ulong)layout, (ulong)layout + 1);
+            Fault("write-code", layout->WriteCodeOffset, 0, TrapKind.MemoryFault, MemoryAccess.Write, FaultReason.Permission, CodeAddress, CodeAddress + PageBytes);
+            Fault("execute-data", layout->ExecuteOffset, DataAddress, TrapKind.MemoryFault, MemoryAccess.Execute, FaultReason.Permission, DataAddress, DataAddress + 1);
+            Fault("invalid", layout->InvalidOffset, 0, TrapKind.InvalidInstruction, default, default, 0, 0);
+            Fault("privileged", layout->PrivilegedOffset, 0, AnyFault, default, default, 0, 0);
+            Fault("breakpoint", layout->BreakpointOffset, 0, TrapKind.Breakpoint, default, default, 0, 0);
+            Fault("stack-overflow", layout->StackOffset, 0, TrapKind.MemoryFault, MemoryAccess.Write, FaultReason.NotMapped, StackAddress - PageBytes, StackAddress);
+        }
+
+        // Runs one fault in a process of its own and checks how it was killed: the trap kind, and for a memory fault the
+        // access, the reason and that the address lies in [low, high).
+        [KernelAllocates]
+        private static void Fault(string name, ulong offset, ulong argument, TrapKind kind, MemoryAccess access, FaultReason reason, ulong low, ulong high)
+        {
+            var process = Process.TryCreate(name);
+            if (process == null)
+                KernelStop.Fail("user-faults: no process");
+            MapTestImage(process.Space);
+            var thread = Scheduler.CreateUser(name, process.Space, CodeAddress + offset, StackAddress + PageBytes, argument, 0);
+            thread.Process = process;
+            process.MainThread = thread;
             Scheduler.Start(thread);
-            Scheduler.Join(thread);
-            KernelStop.Fail("user-kernel-isolation: the user thread read the kernel address");
+            var code = Scheduler.Join(thread);
+
+            var exit = process.Exit;
+            var trap = exit.Trap;
+            var expected = code == ProcessFaults.KilledExitCode && exit.End == ProcessEnd.Faulted
+                && (kind == AnyFault ? trap.Kind is TrapKind.InvalidInstruction or TrapKind.Other or TrapKind.MemoryFault : trap.Kind == kind);
+            if (expected && kind == TrapKind.MemoryFault)
+                expected = trap.Access == access && trap.Reason == reason && trap.HasAddress && trap.Address >= low && trap.Address < high;
+            if (!expected)
+            {
+                KernelLog.Write("user-faults: ");
+                KernelLog.Write(name);
+                KernelLog.WriteLine(" did not end with the expected fault");
+                KernelStop.Fail("user-faults failed");
+            }
+
+            process.Space.Destroy();
+            Kernel.Free(process.Space);
+            Kernel.Free(process);
         }
 
         public static void Syscalls()
@@ -275,6 +329,12 @@ namespace DotKernel.Core.Boot
             var space = AddressSpace.TryCreate(owner);
             if (space == null)
                 KernelStop.Fail("user: no address space");
+            MapTestImage(space);
+            return space;
+        }
+
+        private static void MapTestImage(AddressSpace space)
+        {
             Check(space.MapZeroed(new VirtAddr(CodeAddress), 1, PageFlags.Read | PageFlags.Execute), "code");
             Check(space.MapZeroed(new VirtAddr(DataAddress), ThreadsPerSpace, PageFlags.Read | PageFlags.Write), "data");
             Check(space.MapZeroed(new VirtAddr(StackAddress), ThreadsPerSpace, PageFlags.Read | PageFlags.Write), "stack");
@@ -286,7 +346,6 @@ namespace DotKernel.Core.Boot
             var code = UserPage(space, CodeAddress);
             for (ulong i = 0; i < bytes; i++)
                 code[i] = ((byte*)layout->Start)[i];
-            return space;
         }
 
         // The kernel's view of a user page, through the direct map.
@@ -344,6 +403,12 @@ namespace DotKernel.Core.Boot
             public ulong LoopOffset;
             public ulong ReadOffset;
             public ulong SyscallsOffset;
+            public ulong WriteCodeOffset;
+            public ulong ExecuteOffset;
+            public ulong InvalidOffset;
+            public ulong PrivilegedOffset;
+            public ulong BreakpointOffset;
+            public ulong StackOffset;
         }
     }
 }

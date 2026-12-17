@@ -182,6 +182,26 @@ user_syscalls:
 user_read:
     ld t0, 0(a0)
     unimp
+/* Faults (#31), one each: a write to the code itself, a jump to the data page (first argument: not executable),
+   an invalid instruction, a privileged one, a breakpoint, and a stack overflow into the unmapped page below the
+   stack. user_read covers reads of unmapped and kernel addresses. */
+user_fault_write_code:
+    auipc t0, 0
+    sb zero, 0(t0)
+    unimp
+user_fault_execute:
+    jr a0
+user_fault_invalid:
+    unimp
+user_fault_privileged:
+    csrr a0, sstatus
+    unimp
+user_fault_breakpoint:
+    ebreak
+user_fault_stack:
+1:  addi sp, sp, -16
+    sd zero, 0(sp)
+    j 1b
 dk_user_test_image_end:
 
     .balign 8
@@ -191,6 +211,12 @@ dk_user_test_layout_table:
     .quad user_loop - dk_user_test_image
     .quad user_read - dk_user_test_image
     .quad user_syscalls - dk_user_test_image
+    .quad user_fault_write_code - dk_user_test_image
+    .quad user_fault_execute - dk_user_test_image
+    .quad user_fault_invalid - dk_user_test_image
+    .quad user_fault_privileged - dk_user_test_image
+    .quad user_fault_breakpoint - dk_user_test_image
+    .quad user_fault_stack - dk_user_test_image
     .option pop
 
     .text

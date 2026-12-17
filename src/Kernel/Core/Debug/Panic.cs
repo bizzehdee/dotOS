@@ -115,7 +115,8 @@ namespace DotKernel.Core.Debug
             }
         }
 
-        private static void WriteTrap(in TrapInfo trap)
+        /// <summary>The trap's kind, cause, access and pc, as a panic writes them; also the user-fault report (#31).</summary>
+        internal static void WriteTrap(in TrapInfo trap)
         {
             KernelLog.Write("trap: ");
             KernelLog.WriteLine(KindName(trap.Kind));
@@ -151,7 +152,8 @@ namespace DotKernel.Core.Debug
             KernelLog.WriteLine();
         }
 
-        private static void WriteRegisters(TrapFrame* frame)
+        /// <summary>Every register the trap saved, as a panic writes them; also the user-fault report (#31).</summary>
+        internal static void WriteRegisters(TrapFrame* frame)
         {
             KernelLog.WriteLine("registers:");
             var count = HalTrap.RegisterCount;
