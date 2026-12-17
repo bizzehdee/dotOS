@@ -13,7 +13,7 @@ namespace DotKernel.Core.Boot
     // User address spaces and user threads (#29), with the user code in Hal/<Arch>/UserTest.S.
     // user-threads: two address spaces, each with four user threads that map their data at the same virtual
     //   addresses as the other space's, run for a second beside busy kernel threads, preempted, and each moved to
-    //   another CPU by pinning it there for 200 ms. Every thread must keep counting, see its own TLS register and never lose a register; each space's
+    //   a CPU it has not run on by pinning it there for 200 ms. Every thread must keep counting, see its own TLS register and never lose a register; each space's
     //   pages must hold its own counts. Then the threads exit and the spaces are destroyed. The whole round runs
     //   twice, and the second must end with exactly as many free frames as the first, and no ASID in use.
     // user-kernel-isolation: a user thread reads a kernel address, which must fault (a panic until #31).
@@ -122,12 +122,26 @@ namespace DotKernel.Core.Boot
             for (var t = 0; t < ThreadCount; t++)
                 halfway[t] = Slot(data[t], CountSlot);
 
-            // Moves every user thread: pinned to a CPU it is not on now (an offset of 1 to Count - 1 from its own, spread
-            // by thread), then free again.
+            // Moves every user thread: pinned to a CPU it has not run on yet (searching from CPU t, to spread them), then
+            // free again. Not merely one it is not queued on now: a thread can be queued on a CPU it has not reached.
+            var pinnedFrom = stackalloc int[ThreadCount];
+            var pinnedTo = stackalloc int[ThreadCount];
             for (var t = 0; t < ThreadCount; t++)
             {
-                var target = (threads[t].Entity.Cpu + 1 + t % (Cpus.Count - 1)) % Cpus.Count;
-                Scheduler.SetAffinity(threads[t], 1UL << target);
+                var ran = threads[t].CpusRunOn;
+                pinnedFrom[t] = threads[t].Entity.Cpu;
+                pinnedTo[t] = t % Cpus.Count;
+                for (var k = 0; k < Cpus.Count; k++)
+                {
+                    var cpu = (t + k) % Cpus.Count;
+                    if ((ran & (1UL << cpu)) == 0)
+                    {
+                        pinnedTo[t] = cpu;
+                        break;
+                    }
+                }
+
+                Scheduler.SetAffinity(threads[t], 1UL << pinnedTo[t]);
             }
 
             Scheduler.Sleep(200 * Millisecond);
@@ -166,7 +180,22 @@ namespace DotKernel.Core.Boot
                 if (threads[t].Preemptions == 0)
                     Fail("user-threads: thread ", t, " was never preempted");
                 if (PopCount(threads[t].CpusRunOn) < 2)
+                {
+                    KernelLog.Write("user-threads: thread ");
+                    KernelLog.WriteDecimal((ulong)t);
+                    KernelLog.Write(" queued on CPU ");
+                    KernelLog.WriteDecimal((ulong)pinnedFrom[t]);
+                    KernelLog.Write(" pinned to ");
+                    KernelLog.WriteDecimal((ulong)pinnedTo[t]);
+                    KernelLog.Write(", now on ");
+                    KernelLog.WriteDecimal((ulong)threads[t].Entity.Cpu);
+                    KernelLog.Write(", ran on ");
+                    KernelLog.WriteHex(threads[t].CpusRunOn, 2);
+                    KernelLog.Write(", state ");
+                    KernelLog.WriteDecimal((ulong)threads[t].State);
+                    KernelLog.WriteLine();
                     Fail("user-threads: thread ", t, " never ran on a second CPU");
+                }
             }
 
             for (var t = 0; t < ThreadCount; t++)

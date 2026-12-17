@@ -10,5 +10,11 @@ no user thread change CPU in about one run in seven.
 **Evidence:** `user-threads` on 2026-12-17: 9 of 9 runs failed a "some thread moved" check with seven
 threads on four CPUs, 3 of 15 with bursty load and eight user threads.
 
+A thread's `Entity.Cpu` is the CPU whose queue holds it, which need not be one it has run on: placement and
+stealing can queue it somewhere it has not reached yet. Pinning it to "a CPU other than `Entity.Cpu`" can
+therefore send it back to the only CPU it ever ran on (2 of 24 runs of `user-threads` under four parallel QEMUs:
+`queued on CPU 2, pinned to 0, ran on 0x01`).
+
 **Apply:** where a test needs a thread to run on another CPU, move it with `Scheduler.SetAffinity` (which,
-since #29, moves a running or queued thread) instead of relying on load.
+since #29, moves a running or queued thread) instead of relying on load, and pin it to a CPU outside its
+`CpusRunOn`, not merely away from `Entity.Cpu`.
