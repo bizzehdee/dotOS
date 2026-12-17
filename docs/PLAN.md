@@ -480,12 +480,12 @@ Security, memory safety and fault isolation (P1–P4) are not a phase: every mil
 - **Exit:** a periodic tick is logged on every active architecture, and a UART receive interrupt arrives through the platform's interrupt controller (temporary in-kernel test handler).
 
 ### M5: Threads, all CPUs and the fair scheduler
-- [ ] Kernel thread objects with their own kernel stack and FP/SIMD save area. Context switch per architecture.
+- [ ] Kernel thread objects with their own kernel stack and FP/SIMD save area. Context switch per architecture. A kernel thread's FP/SIMD state lives on its own stack: preemption keeps the full state in the trap frame (as since M4), and a switch saves the ABI's callee-saved FP registers and control word; the separate per-thread area arrives with user threads in M6 (decided 2026-12-17).
 - [ ] **Bring up every CPU** through Limine MP on every architecture: per-CPU data, IPIs, TLB shootdown (IPIs on x64, hardware broadcast on arm64, SBI remote fence or IPIs on riscv64).
 - [ ] CPU topology discovery: SMT siblings, cores, caches, NUMA nodes, and hybrid core classes (CPUID on x64, through `ICpuVendor`, which arrives here as the first vendor-specific behaviour; ACPI PPTT or DT `cpu-map`/`capacity-dmips-mhz` on arm64; DT on riscv64).
-- [ ] **Fair scheduler** (§2, "Process and thread scheduling"): EEVDF-style weighted fair queueing, hierarchical fairness between domains and then threads, per-CPU run queues with work stealing and periodic load balancing, topology- and hybrid-aware placement, real-time/normal/idle classes, affinity, tickless operation, sleep/timers.
-- [ ] Locking primitives (spinlocks with IRQ save/restore, ticket or MCS locks for fairness under contention) with correct acquire/release ordering for weakly ordered CPUs.
-- **Exit:** on every active architecture with 4 and 8 virtual CPUs (QEMU `-smp 4`, `-smp 8,sockets=1,cores=4,threads=2`): CPU-bound kernel threads keep every CPU busy; two groups with equal weight get equal CPU time within a few percent regardless of how many threads each has; a latency-sensitive thread still wakes within its target while all CPUs are loaded. A host-side scheduler model checks fairness and starvation-freedom.
+- [ ] **Fair scheduler** (§2, "Process and thread scheduling"): EEVDF-style weighted fair queueing, hierarchical fairness between domains and then threads, per-CPU run queues with work stealing and periodic load balancing, topology- and hybrid-aware placement, real-time/normal/idle classes, affinity, tickless operation, sleep/timers. A real-time thread carries its own budget and period, as a seL4 MCS scheduling context does, and waits for its next period when the budget runs out; M7's scheduling-context lending moves that object (decided 2026-12-17).
+- [ ] Locking primitives (spinlocks with IRQ save/restore, ticket or MCS locks for fairness under contention) with correct acquire/release ordering for weakly ordered CPUs. Ticket locks now; MCS locks can replace them behind the same API if measurements show contention (decided 2026-12-17).
+- **Exit:** on every active architecture with 4 and 8 virtual CPUs (QEMU `-smp 4`, `-smp 8,sockets=1,cores=4,threads=2`): CPU-bound kernel threads keep every CPU busy; two groups with equal weight get equal CPU time within 5 percentage points of each other regardless of how many threads each has; a latency-sensitive thread still wakes within 5 ms of its due time (99th percentile) while all CPUs are loaded. A host-side scheduler model checks fairness and starvation-freedom. The two numbers allow for QEMU's software emulation sharing the host with other test machines (decided 2026-12-17).
 
 ### M6: User mode and processes
 - [ ] Syscall entry and exit per architecture (x64 `syscall`/`sysret` with STAR/LSTAR/SFMASK and `swapgs`; arm64 `svc`/`eret`; riscv64 `ecall`/`sret`) into the portable dispatcher.
@@ -1160,6 +1160,15 @@ Almost everything the kernel uses is architectural and identical on both vendors
 | x64 clock | **The TSC when CPUID reports it invariant; otherwise the HPET main counter; with neither, the TSC with a boot warning** | A TSC that is not invariant can change rate with the CPU's frequency. QEMU's TCG may not report an invariant TSC, so the tests may run the HPET path (M4). |
 | arm64 platform description | **ACPI and the device tree both built in M4, and both tested** | §17.2 orders ACPI first, then DT; the DT parser already exists for riscv64. QEMU `virt` runs with ACPI and with `acpi=off` (M4). |
 | riscv64 interrupt controllers | **PLIC and AIA (APLIC + IMSIC) both built in M4** | Without AIA the kernel would not boot on AIA-only machines, and the IMSIC is what PCI MSI needs (§3.2). Tested under `virt,aia=aplic-imsic` (M4). |
+
+**Decided (2026-12-17)**
+
+| Topic | Decision | Notes |
+|-------|----------|-------|
+| Scheduler exit numbers | **Equal-weight groups within 5 percentage points of each other; a latency-sensitive thread wakes within 5 ms of its due time at the 99th percentile** | The plan said "a few percent" and "its target". The tests run under QEMU's software emulation, often beside other test machines, so tighter numbers would be flaky (M5). |
+| Spinlocks | **Ticket locks** | FIFO-fair, one word per lock, simple to prove correct on weakly ordered CPUs. MCS locks can replace them behind the same API if measurements show contention (M5). |
+| Kernel-thread FP/SIMD state | **On the thread's own stack** | Preemption already saves the full state in the trap frame (M4); a voluntary switch is a call, so it keeps only the callee-saved FP registers and control word. The per-thread save area arrives with user threads (M6). |
+| Real-time budget | **Per thread: a budget and a period, like a seL4 MCS scheduling context** | A thread that spends its budget waits for its next period. M7's scheduling-context lending moves this object between client and server, so it is built once (M5). |
 
 **Still open**
 1. **Reference hardware:** which AMD and Intel PCs (their storage controller and PS/2-vs-USB input decide driver priority), which arm64 machine (a UEFI Raspberry Pi, an Ampere/SBSA system, or another board), and which UEFI-capable riscv64 board.
