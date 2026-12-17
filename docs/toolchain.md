@@ -779,7 +779,7 @@ Before #39, each round trip woke the other thread through the scheduler, usually
 - `SchedPolicyTests.SwappingTheRunningEntityChargesEachItsOwnTime` (host).
 - `IpcTests` on every architecture:
   - `ipc-pingpong` requires 90% of its hand-overs direct, and `ipc-pingpong-deferred` (every call through the deferred path, `Scheduler.ForceDeferredHandOver`) requires every call deferred and every reply right.
-  - `user-lend` (`-smp 2`): a client pinned to CPU 0 makes 40 calls that one server on CPU 1 forwards to another, which spins. The client starts 50 ms before the servers, so its first call is taken. The client's group must have at least 90% of the three groups' run time (observed 98–99%), and the direct, placed and taken paths must all be used.
+  - `user-lend` (`-smp 2`): a client pinned to CPU 0 makes 40 calls that one server on CPU 1 forwards to another, which spins. The client starts 50 ms before the servers, so its first call is taken. The client's group must have at least 90% of the three groups' run time (observed 97.8–98.6%), and the direct, placed and taken paths must all be used.
   - `user-lend-exit`: a server exits holding its caller's entity, which must come back to the caller, which still waits.
 
 ## Memory objects
