@@ -136,7 +136,7 @@ boot stopped: unhandled trap
 
 When the pin was set (2026-12-16) the hash was checked two more ways: it matches the SHA-256 digest GitHub records for the release asset, and the release's detached GPG signature verifies against the Limine maintainer's key (fingerprint `05D2 9860 D0A0 668A AEFB 9D69 1F3C 021B ECA2 3821`, published at `github.com/mintsuki.gpg`). **To change the version:** download the new archive and its `.sig` into an empty directory, check the signature with that key in a throwaway `GNUPGHOME`, compare the hash with GitHub's asset digest, then update `build/limine.env` and this table.
 
-The kernel's requests are in `Hal/Common/LimineRequests.S` and read through the structs in `Hal/Common/Limine/`. They are the base revision tag and the executable command line, firmware type, memory map, executable file, HHDM, device tree blob and RISC-V boot hart ID requests. Limine answers the last two only where they apply. If Limine does not support revision 6, the kernel prints a message and halts. The protocol and configuration references are archived under `research/sources/` (see `research/index.md`).
+The kernel's requests are in `Hal/Common/LimineRequests.S` and read through the structs in `Hal/Common/Limine/`. They are the base revision tag and the executable command line, firmware type, memory map, executable file, HHDM, device tree blob, RISC-V boot hart ID and RSDP requests. Limine answers the device tree, hart ID and RSDP requests only where they apply. From base revision 4 the RSDP address is an HHDM (virtual) address, not a physical one (`.learnings/limine-rsdp-is-virtual-from-revision-4.md`). If Limine does not support revision 6, the kernel prints a message and halts. The protocol and configuration references are archived under `research/sources/` (see `research/index.md`).
 
 ## Disk image
 
@@ -471,6 +471,40 @@ Host tests: `MethodTableTests`, `CastingTests`, `InterfaceResolutionTests` (type
 4. Update the tables in this section for each symbol added or removed, and give each new one a kernel definition.
 5. If the ReadyToRun header's major version changed, boot stops at `RuntimeStartup`: compare `ModuleHeaders.cs` and the section ids the kernel reads at the new tag before raising `ReadyToRunHeader.MajorVersion`.
 
+## Interrupts and time
+
+M4 adds interrupts and time. `IHalIrq` finds the interrupt controller and routes device lines; `IHalTimer` gives a monotonic clock and a one-shot timer; `IHalCpu` gains `EnableInterrupts`, `DisableInterrupts` and `WaitForInterrupt`, which sleeps with interrupts masked and wakes on a pending one, so none is lost. `InterruptStartup` (`Core/Interrupts/`) runs once the kernel is on its own page tables and prints:
+
+```
+interrupts: x2APIC + IOAPIC, 24 inputs, legacy PIC masked
+clock: HPET 100.00 MHz
+timer: LAPIC 62.58 MHz, calibrated against HPET
+```
+
+or `interrupts: not available` on an architecture whose controller has not arrived yet (arm64 and riscv64 until #20 and #21). Interrupts stay masked until something enables them.
+
+**Platform description.** `FirmwareTables` (`Core/Boot/`) keeps the RSDP's physical address and the memory-map ranges that may hold ACPI tables (ACPI reclaimable, ACPI NVS, reserved-mapped), copied before boot memory is reclaimed, and prints `ACPI: RSDP revision 2, XSDT with 6 tables` (or `ACPI: none`). `Hal/Common/Acpi/` (host-tested in `AcpiTableTests`) walks the XSDT, or the RSDT before ACPI 2.0, and checks every table before use: inside those ranges, at least a header long, checksum zero, the signature asked for. It reads the MADT entries the kernel uses, the HPET table and the FADT's PM timer; offsets follow ACPICA (`research/sources/acpica-20260930/`). The HAL gets the tables, the direct map and `KernelAddressSpace.MapDevice` through `PlatformAccess`, so it stays independent of the core.
+
+**Dispatch.** An interrupt trap decodes as `TrapKind.Interrupt`. `InterruptDispatcher` asks `IHalIrq.Acknowledge` what it is: the timer goes to `Tick`, a device number to the handler registered for it (a fixed table of 16, so nothing allocates), and spurious interrupts are counted. A device interrupt with no handler is masked and logged once. Handlers run with interrupts masked; there is no nesting. `Tick` makes a 10 ms periodic tick by re-arming the one-shot timer from its own interrupt; the scheduler (M5) replaces it. Counts become nanoseconds through `Hal/Common/Time/TimeConversion.cs`, exact without 128-bit arithmetic for frequencies below 2^34 Hz (`TimeConversionTests`).
+
+**x64** (`Hal/X64/`):
+
+| Vectors | Use |
+|---|---|
+| 0x00–0x1F | exceptions |
+| 0x20–0x2F | the legacy 8259 pair, remapped here and masked (MADT PCAT_COMPAT); anything arriving is spurious |
+| 0x30–0xEF | device GSIs, one vector each, allocated as they are enabled |
+| 0xF0 | the LAPIC timer |
+| 0xFE | LAPIC errors |
+| 0xFF | LAPIC spurious (no EOI) |
+
+- `LocalApic`: x2APIC through MSRs when CPUID.01H:ECX[21] says so, otherwise xAPIC through its MMIO page (the MADT's address, or its override). LINT0/LINT1 follow the MADT's NMI entries for the boot CPU, otherwise masked.
+- `IoApic`, `X64Irq`: every I/O APIC from the MADT, fully masked at start; ISA IRQs map to GSIs through the interrupt source overrides (edge, active high where none exists). Enabling a GSI routes it to the boot CPU's APIC ID.
+- `X64Timer`: the LAPIC timer, divided by 16, in one-shot mode. It and the TSC are calibrated together over one 20 ms window, interrupts off, against the HPET, else the ACPI PM timer (24 or 32 bits, port or MMIO), else the PIT's channel 2 polled through port 0x61. The clock is the TSC when CPUID.80000007H:EDX[8] reports it invariant; otherwise a 64-bit HPET main counter; otherwise the TSC with `warning: clock: TSC is not invariant`. QEMU's TCG reports no invariant TSC, so the tests run the HPET clock, and the TSC with the warning under `hpet=off` (`.learnings/qemu-tcg-has-no-invariant-tsc.md`). The calibration arithmetic, the only test the PIT path gets, is in `TimerCalibrationTests`.
+- Device registers are read and written through `dk_mmio_read32`/`dk_mmio_write32`/`dk_mmio_read64` (`Hal/X64/Cpu.S`), which the JIT cannot merge or reorder.
+
+**Exit scenarios** (`Core/Boot/InterruptScenarios.cs`): `tick` logs `tick <n> at <ms> ms` ten times, fails if a tick comes less than 9 ms after the last, and ends with `tick: 10 ticks in <ms> ms`. `serial-receive` enables the console UART's receive interrupt (`IHalPlatform.TryStartSerialReceive`; COM1 on ISA IRQ 4 on x64), logs `serial-receive: waiting`, logs `serial-receive: byte 0x<hh> on irq <n>` per byte, and ends once it has read `dk\n`, or fails after 30 s. `InterruptTests` runs the tick on x64 in x2APIC mode, xAPIC mode (`-cpu max,-x2apic`) and without an HPET (`-machine q35,hpet=off`), and types `dk\n` into the serial port once the kernel waits (`ExternalProcess.WaitForLineAsync`, `WriteInputAsync`).
+
 ## riscv64 JIT
 
 ILC compiles IL through a JIT library chosen by target. ILCompiler's package (`runtime.<host RID>.Microsoft.DotNet.ILCompiler`) ships JITs for x64, arm64, arm, x86 and wasm targets, but not for riscv64, which .NET supports only as a community target (plan §17.3). `ilc` accepts `--targetarch:riscv64` and fails without the JIT. `build/lib/clrjit.sh` builds it from `dotnet/runtime` at the tag of the pinned ILCompiler, so that ILC and the JIT speak the same JIT interface version.
@@ -552,3 +586,5 @@ None.
 | 2026-12-16 | Runtime helpers | The helpers implemented (M3 #17): write barriers, casts, boxing, interface dispatch, GC static bases at start-up, the class-constructor runner, strings, delegates, `throw` as a panic, the stack cookie and its entropy, and the runtime scenarios. |
 | 2026-12-16 | Page tables | The kernel image is read-only through the direct map (#112), and the write-code-alias scenario. |
 | 2026-12-16 | Kernel language subset | DK0002–DK0005 in tools/Analyzers, the statics rule and StaticConstructorTests (M3 #18). |
+| 2026-12-17 | Traps | Traps return: FP/SIMD state saved and restored on every architecture (FXSAVE, then XSAVE, on x64), the breakpoint resume path and the fp-trap scenario (M4 #22). |
+| 2026-12-17 | Interrupts and time | ACPI tables through the RSDP request, the portable interrupt and timer contracts, dispatch and tick, x64's APICs, vector map, calibration and clock choice, and the tick and serial-receive scenarios (M4 #19). |

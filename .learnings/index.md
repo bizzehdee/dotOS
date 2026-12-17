@@ -42,3 +42,4 @@
 - [direct-map-aliases-the-kernel-image.md](direct-map-aliases-the-kernel-image.md): the direct map gives the kernel image's frames a second mapping, which must be read-only; read before mapping physical memory anywhere.
 - [ilc-names-run-time-static-constructors.md](ilc-names-run-time-static-constructors.md): a static constructor ILC could not run leaves `<type>___cctor` in the image; read before changing StaticConstructorTests or upgrading ILCompiler.
 - [limine-rsdp-is-virtual-from-revision-4.md](limine-rsdp-is-virtual-from-revision-4.md): the RSDP address is HHDM-virtual from base revision 4, and every ACPI table lies in direct-mapped regions; read before changing the RSDP request, the base revision or the direct map.
+- [qemu-tcg-has-no-invariant-tsc.md](qemu-tcg-has-no-invariant-tsc.md): TCG reports no invariant TSC, so the x64 tests run the HPET clock; `-machine q35,hpet=off` merges with run.sh's machine; read before testing the x64 clock.
