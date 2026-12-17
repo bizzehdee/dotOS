@@ -498,11 +498,12 @@ Security, memory safety and fault isolation (P1–P4) are not a phase: every mil
 ### M7: Capabilities and IPC (the heart of the kernel)
 - [ ] A per-process capability table of handles to kernel objects with rights: `Endpoint`, `Notification`, `MemoryObject`, `AddressSpace`, `Thread`, `Process`, `IrqHandler`, `IoPortRange` (x86 only), `MmioRegion`, `DmaRegion`.
 - [ ] Capability operations: duplicate with reduced rights, transfer over IPC, close, revoke. **Cascading revocation** of derived capabilities (the basis of device removal, §8.2): revoking a parent atomically revokes every capability derived from it in every domain.
-- [ ] IPC: `Call`, `Reply`, `ReplyRecv`, `Send`, `Recv` on endpoints. Messages carry up to N words in registers, plus an IPC buffer page for larger payloads and capability transfer.
-- [ ] Notifications: `Signal`/`Wait` on a bitmask word. IRQs are delivered as notifications.
+- [ ] IPC: `Call`, `Reply`, `ReplyRecv`, `Send`, `Recv` on endpoints. Messages carry up to 4 words in registers, plus a per-thread 4 KiB IPC buffer page for up to 128 more words and up to 4 capabilities per message (decided 2026-12-17).
+- [ ] Notifications: `Signal`/`Wait` on a bitmask word. IRQs are delivered as notifications, through an `IrqHandler` capability and `IrqBind`/`IrqAck`, implemented now and tested with the serial port's receive interrupt (decided 2026-12-17).
 - [ ] **Move-only memory objects** (P4): `MemoryObject` capabilities can't be duplicated; sending one over IPC unmaps it from the sender (TLB invalidation on all CPUs) before the receiver can map it; a memory object maps into at most one address space. Buffer-queue helpers in the SDK build on this.
-- [ ] **Quotas** (D18) per process: memory including kernel objects, threads, capabilities, IPC queue slots; CPU share in the scheduler.
+- [ ] **Quotas** (D18) per process: memory including kernel objects, threads, capabilities, IPC queue slots; CPU share in the scheduler. Hierarchical: a new process's quotas are carved out of its creator's and return when it dies, so the total never exceeds what Init was given (decided 2026-12-17).
 - [ ] **Scheduling-context lending** on synchronous IPC: the client's scheduling context runs the server's handling of the call, so service time is charged to the caller.
+- [ ] `ProcessCreate`, `ThreadCreate` and `ThreadStart` for user code: a process with an empty address space and explicitly given capabilities, threads with an IPC buffer and an optional exception port (decided 2026-12-17). M8's Process subsystem builds on them; the kernel's ELF loader stays Init-only.
 - [ ] **Death handling** (P3): when a process dies, pending calls to it complete with `PeerDied`, in-flight transferred buffers return to their senders or are freed, and its supervisor is notified.
 - [ ] Primitives for API subsystems (see §2, "Application API layers"): `FutexWait`/`FutexWake`; `ThreadSuspend`/`ThreadGetState`/`ThreadSetState`; **exception ports** (faults delivered as IPC to a handler that can resume the thread with modified state); `MemObject` designed with a pager hook and the `MemClone` (eager copy or copy-on-touch, never shared) syscall number reserved.
 - **Exit:** a ping-pong benchmark, a capability-transfer test and a revocation test pass on every active architecture; IPC round-trip times are recorded per architecture. A test process catches its own null-pointer fault through an exception port and resumes. Ownership tests: a second mapping of a memory object is refused, the sender loses access after a transfer, and a transferred page arrives intact while a freed one comes back zeroed. A quota test: a process allocating without limit is stopped and the rest of the system is unaffected.
@@ -1181,6 +1182,15 @@ Almost everything the kernel uses is architectural and identical on both vendors
 | Where the syscall fuzzer runs | **In `build/test.sh`** | The repository has no CI service yet. Fixed seeds run on every architecture in the suite; a longer opt-in run uses a random seed and prints it. Hosted CI is a separate decision. |
 | Speculative-execution mitigations | **The syscall boundary's now; KPTI and Spectre v2 controls in M15 (#113)** | M6 clamps the syscall number and table indexes (Spectre v1), clears kernel values from registers on return to user mode, and logs the mitigations the CPU lacks. QEMU's emulator is not affected, so tests check the mechanism, not the attack. |
 | Syscall numbers | **Permanent: once assigned, never changed or reused; a new call takes the next number after the highest ever assigned** | Keeps the ABI stable for programs built against older kernels. The numbers assigned in #28 (1–5, 10–13, 20–26, 30–35, 40–46, 50–51, 55–56, 60–66) are frozen as they are; their gaps stay unused, and the next new call is 67. A withdrawn call keeps its number and returns `InvalidSyscall`. A host test pins every assigned number. |
+
+**Decided (2026-12-17, M7)**
+
+| Topic | Decision | Notes |
+|-------|----------|-------|
+| IPC message size | **4 words in registers, plus a 4 KiB IPC buffer per thread: up to 128 more words and 4 capabilities** | A call's six argument registers hold the endpoint handle, a message-info word and 4 data words, enough for most calls without touching memory. Bulk data moves as memory objects (P4), so the buffer only carries metadata. Close to seL4. |
+| Quota model | **Hierarchical: carved from the creator's quotas, returned when the process dies** | The total can never exceed what the kernel gave Init, so no process tree can exhaust the system or starve another (P3). Like seL4's untyped memory and Fuchsia's jobs. |
+| Process and thread creation | **`ProcessCreate`, `ThreadCreate`, `ThreadStart` in M7** | Tests build their own processes and threads from user mode, and the exception-port test needs a second thread in a process. M8's Process subsystem builds on them. |
+| IRQ capabilities | **`IrqHandler` with `IrqBind`/`IrqAck` in M7, tested with the serial port's receive interrupt** | M9's drivers then use exactly this; nothing about it is test-only. |
 
 **Still open**
 1. **Reference hardware:** which AMD and Intel PCs (their storage controller and PS/2-vs-USB input decide driver priority), which arm64 machine (a UEFI Raspberry Pi, an Ampere/SBSA system, or another board), and which UEFI-capable riscv64 board.
