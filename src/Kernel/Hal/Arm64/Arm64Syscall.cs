@@ -29,5 +29,11 @@ namespace DotKernel.Hal.Arm64
         public static void ResumeAfterSyscall(TrapFrame* frame)
         {
         }
+
+        public static void SetReturn(TrapFrame* frame, int index, ulong value)
+        {
+            if (index is >= 0 and <= 6)
+                ((Arm64TrapFrame*)frame)->X[index] = value;
+        }
     }
 }

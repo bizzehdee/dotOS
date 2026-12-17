@@ -20,6 +20,12 @@ namespace DotKernel.Hal.Contracts
         /// <summary>The results: status in <c>rax</c>, <c>x0</c> or <c>a0</c>; value in <c>rdx</c>, <c>x1</c> or <c>a1</c>.</summary>
         static abstract void SetResult(TrapFrame* frame, ulong status, ulong value);
 
+        /// <summary>
+        /// Result register <paramref name="index"/> (0-6) of a call that returns a message (#35): status, value (the badge),
+        /// then the info and 4 words. x64 <c>rax, rdx, rdi, rsi, r10, r8, r9</c>; arm64 <c>x0-x6</c>; riscv64 <c>a0-a6</c>.
+        /// </summary>
+        static abstract void SetReturn(TrapFrame* frame, int index, ulong value);
+
         /// <summary>Makes the return carry on after the syscall instruction (riscv64 moves sepc past <c>ecall</c>; elsewhere the saved pc already follows it).</summary>
         static abstract void ResumeAfterSyscall(TrapFrame* frame);
     }

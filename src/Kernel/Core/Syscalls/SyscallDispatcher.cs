@@ -1,5 +1,6 @@
 using DotKernel.Abi;
 using DotKernel.Core.Caps;
+using DotKernel.Core.Ipc;
 using DotKernel.Core.Debug;
 using DotKernel.Core.Threading;
 using DotKernel.Hal.Contracts;
@@ -43,6 +44,19 @@ namespace DotKernel.Core.Syscalls
                 case SyscallNumber.CapRevoke:
                     status = Table(out var revoking) ? CapabilityTree.Revoke(revoking, HalSyscall.Argument(frame, 0)) : Status.InvalidHandle;
                     break;
+                case SyscallNumber.EndpointCreate:
+                    status = HasProcess(out var creator) ? IpcCalls.EndpointCreate(creator, out value) : Status.InvalidHandle;
+                    break;
+                case SyscallNumber.IpcBufferSet:
+                    status = HasProcess(out var owner) ? IpcCalls.BufferSet(owner, HalSyscall.Argument(frame, 0)) : Status.InvalidHandle;
+                    break;
+                case SyscallNumber.Send:
+                case SyscallNumber.Call:
+                case SyscallNumber.Recv:
+                case SyscallNumber.Reply:
+                case SyscallNumber.ReplyRecv:
+                    Ipc(frame, number);
+                    return;
                 case SyscallNumber.CapInfo:
                     status = CapInfo(HalSyscall.Argument(frame, 0), out value);
                     break;
@@ -91,6 +105,61 @@ namespace DotKernel.Core.Syscalls
             return Table(out var table)
                 ? CapabilityTree.Derive(table, handle, Rights.Duplicate, (Rights)rights, badge, table, out duplicate)
                 : Status.InvalidHandle;
+        }
+
+        // The IPC calls (#35): the argument registers are the endpoint handle, the info and 4 words; a call that receives
+        // returns status, badge, info and 4 words in the seven result registers.
+        [KernelAllocates]
+        private static void Ipc(TrapFrame* frame, SyscallNumber number)
+        {
+            if (!HasProcess(out var self))
+            {
+                HalSyscall.SetResult(frame, (ulong)Status.InvalidHandle, 0);
+                return;
+            }
+
+            var handle = HalSyscall.Argument(frame, 0);
+            IpcMessage message = default;
+            message.Info = HalSyscall.Argument(frame, 1);
+            for (var i = 0; i < 4; i++)
+                message.Words[i] = HalSyscall.Argument(frame, 2 + i);
+
+            Status status;
+            IpcMessage received = default;
+            switch (number)
+            {
+                case SyscallNumber.Send:
+                    status = IpcCalls.Send(self, handle, message, call: false, out _);
+                    HalSyscall.SetResult(frame, (ulong)status, 0);
+                    return;
+                case SyscallNumber.Reply:
+                    status = IpcCalls.Reply(self, message);
+                    HalSyscall.SetResult(frame, (ulong)status, 0);
+                    return;
+                case SyscallNumber.Call:
+                    status = IpcCalls.Send(self, handle, message, call: true, out received);
+                    break;
+                case SyscallNumber.ReplyRecv:
+                    status = self.ReplyTo == null ? Status.Ok : IpcCalls.Reply(self, message);
+                    if (status == Status.Ok)
+                        status = IpcCalls.Receive(self, handle, out received);
+                    break;
+                default:
+                    status = IpcCalls.Receive(self, handle, out received);
+                    break;
+            }
+
+            HalSyscall.SetReturn(frame, 0, (ulong)status);
+            HalSyscall.SetReturn(frame, 1, received.Badge);
+            HalSyscall.SetReturn(frame, 2, received.Info);
+            for (var i = 0; i < 4; i++)
+                HalSyscall.SetReturn(frame, 3 + i, received.Words[i]);
+        }
+
+        private static bool HasProcess(out KernelThread self)
+        {
+            self = Scheduler.Current;
+            return self.Process != null;
         }
 
         // The calling process's capabilities; a thread with no process (a kernel test's) has none.

@@ -62,5 +62,21 @@ namespace DotKernel.Hal.X64
         public static void ResumeAfterSyscall(TrapFrame* frame)
         {
         }
+
+        // The syscall stub's own order for a message: rax, rdx, then rdi, rsi, r10, r8, r9.
+        public static void SetReturn(TrapFrame* frame, int index, ulong value)
+        {
+            var f = (X64TrapFrame*)frame;
+            switch (index)
+            {
+                case 0: f->Rax = value; break;
+                case 1: f->Rdx = value; break;
+                case 2: f->Rdi = value; break;
+                case 3: f->Rsi = value; break;
+                case 4: f->R10 = value; break;
+                case 5: f->R8 = value; break;
+                case 6: f->R9 = value; break;
+            }
+        }
     }
 }

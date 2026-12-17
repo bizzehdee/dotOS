@@ -152,7 +152,7 @@ user_syscalls:
     slli a7, a7, 63                  /* far beyond the table */
     ecall
     sd a0, 24(s0)
-    li a7, 20                        /* Call: not implemented until M7 */
+    li a7, 34                        /* MemClone: reserved, not implemented */
     ecall
     sd a0, 32(s0)
     li a7, 1                         /* DebugPrint(a kernel address) */

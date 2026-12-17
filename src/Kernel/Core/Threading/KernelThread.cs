@@ -74,6 +74,19 @@ namespace DotKernel.Core.Threading
         // Set (to 1) when the thread is to exit at its next return towards user mode (#29, #31).
         internal int ExitRequested;
 
+        // IPC (#35): the registered buffer (a user address, 0 for none); what it is blocked on and where; the message it is
+        // sending while queued, and the one delivered to it; the status its blocked call returns; for a server, the caller
+        // its implicit one-shot reply goes to.
+        internal ulong IpcBuffer;
+        internal int IpcWaiting;
+        internal Ipc.Endpoint IpcEndpoint;
+        internal KernelThread IpcNext;
+        internal bool IpcIsCall;
+        internal Ipc.IpcMessage Outgoing;
+        internal Ipc.IpcMessage Incoming;
+        internal Status IpcStatus;
+        internal KernelThread ReplyTo;
+
         /// <summary>What a user thread passed to <c>ThreadExit</c> (#28); 0 otherwise.</summary>
         public ulong ExitCode { get; internal set; }
 

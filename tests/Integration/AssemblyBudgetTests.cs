@@ -12,12 +12,14 @@ namespace DotKernel.Tests.Integration;
 /// </summary>
 public sealed partial class AssemblyBudgetTests
 {
-    // Instruction lines per architecture directory, as of 2026-12-17 (M7, before the reduction task).
+    // Instruction lines per architecture directory, as of 2026-12-17 (M7, before the reduction task #114). Raised once since:
+    // +5 x64, +2 arm64, +5 riscv64 for dk_syscall6 storing the IPC result registers (#35): the register ABI cannot be
+    // read back in C#.
     private static readonly Dictionary<string, int> Budgets = new()
     {
-        ["X64"] = 855,
-        ["Arm64"] = 999,
-        ["RiscV64"] = 1046,
+        ["X64"] = 860,
+        ["Arm64"] = 1001,
+        ["RiscV64"] = 1051,
         ["Common"] = 0,
     };
 

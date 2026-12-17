@@ -196,7 +196,7 @@ user_syscalls:
     movz x8, #0x8000, lsl #48        /* far beyond the table */
     svc #0
     str x0, [x19, #24]
-    mov x8, #20                      /* Call: not implemented until M7 */
+    mov x8, #34                      /* MemClone: reserved, not implemented */
     svc #0
     str x0, [x19, #32]
     mov x8, #1                       /* DebugPrint(a kernel address) */

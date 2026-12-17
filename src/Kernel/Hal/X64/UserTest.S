@@ -125,7 +125,7 @@ user_syscalls:
     movabs $0x8000000000000000, %rax /* far beyond the table */
     syscall
     mov %rax, 24(%rbx)
-    mov $20, %eax                    /* Call: not implemented until M7 */
+    mov $34, %eax                    /* MemClone: reserved, not implemented */
     syscall
     mov %rax, 32(%rbx)
     mov $1, %eax                     /* DebugPrint(a kernel address) */

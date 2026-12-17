@@ -17,6 +17,14 @@ namespace DotKernel.Tests.KernelTests
                 return CapabilityTests.Run();
             if (Arguments.Are("revoke"))
                 return RevokeTests.Run();
+            if (Arguments.Are("ipc-server"))
+                return IpcTests.Server();
+            if (Arguments.Are("ipc-client"))
+                return IpcTests.Client();
+            if (Arguments.Are("pingpong-server"))
+                return IpcTests.PingServer();
+            if (Arguments.Are("pingpong-client"))
+                return IpcTests.PingClient();
             Debug.Print("kernel-tests: unknown test");
             return 2;
         }

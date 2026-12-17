@@ -74,7 +74,11 @@ namespace DotKernel.Abi
         DmaSync = 65,
         MsiConfigure = 66,
 
+        // Assigned in M7 (#35), after the highest ever assigned.
+        EndpointCreate = 67,
+        IpcBufferSet = 68,
+
         /// <summary>One past the highest number: the size of the kernel's table.</summary>
-        Count = 67,
+        Count = 69,
     }
 }

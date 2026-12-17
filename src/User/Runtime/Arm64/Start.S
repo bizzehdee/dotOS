@@ -40,8 +40,8 @@ dk_syscall:
 1:  ret
     .size dk_syscall, . - dk_syscall
 
-/* Status dk_syscall6(ulong* registers): registers[0] is the number, [1..6] the six arguments; the value comes back in
-   registers[1]. For test programs that set every argument register (#32). x9 survives the call. */
+/* Status dk_syscall6(ulong* registers): registers[0] is the number, [1..6] the six arguments; result registers 1-6 come
+   back in registers[1..6]: the value, then a received message's info and words (#35). x9 survives the call. */
     .global dk_syscall6
     .type dk_syscall6, @function
 dk_syscall6:
@@ -51,7 +51,9 @@ dk_syscall6:
     ldp x2, x3, [x9, #24]
     ldp x4, x5, [x9, #40]
     svc #0
-    str x1, [x9, #8]
+    stp x1, x2, [x9, #8]            /* the value (an IPC's badge), then a message's info and words (#35) */
+    stp x3, x4, [x9, #24]
+    stp x5, x6, [x9, #40]
     ret
     .size dk_syscall6, . - dk_syscall6
 

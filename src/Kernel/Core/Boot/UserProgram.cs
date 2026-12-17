@@ -17,6 +17,22 @@ namespace DotKernel.Core.Boot
         public static bool Run(string name, byte* arguments, int argumentsLength, out ProcessExit exit, out ElfLoadError error)
         {
             exit = default;
+            if (!Start(name, arguments, argumentsLength, null, Rights.None, 0, out var process, out var thread, out error))
+                return false;
+            exit = Wait(process, thread);
+            return true;
+        }
+
+        /// <summary>
+        /// Loads and starts the program without waiting for it. <paramref name="grant"/>, if not null, becomes its fourth
+        /// initial handle with <paramref name="rights"/> and <paramref name="badge"/> (a kernel test's shared endpoint, #35).
+        /// </summary>
+        [KernelAllocates]
+        public static bool Start(string name, byte* arguments, int argumentsLength, Caps.KernelObject grant, Rights rights, ulong badge,
+            out Process process, out Threading.KernelThread thread, out ElfLoadError error)
+        {
+            process = null;
+            thread = null;
             error = ElfLoadError.None;
             if (!Initrd.TryFind(name, out var file, out var size))
             {
@@ -24,7 +40,7 @@ namespace DotKernel.Core.Boot
                 return false;
             }
 
-            var process = Process.TryCreate(name);
+            process = Process.TryCreate(name);
             if (process == null)
             {
                 error = ElfLoadError.OutOfMemory;
@@ -37,15 +53,17 @@ namespace DotKernel.Core.Boot
             error = ElfLoader.Load(process, file, size, loadBase, stackTop, arguments, argumentsLength, out var start);
             if (error != ElfLoadError.None)
             {
-                process.Space.Destroy();
+                Discard(process);
                 return false;
             }
 
-            var thread = Scheduler.CreateUser(name, process.Space, start.Entry, start.StackPointer, start.Argument, start.ThreadPointer);
+            thread = Scheduler.CreateUser(name, process.Space, start.Entry, start.StackPointer, start.Argument, start.ThreadPointer);
             thread.Process = process;
             process.MainThread = thread;
-            if (!GrantInitialCapabilities(process, thread, start.Argument))
+            if (!GrantInitialCapabilities(process, thread, start.Argument, grant, rights, badge))
             {
+                thread.Release();
+                Discard(process);
                 error = ElfLoadError.OutOfMemory;
                 return false;
             }
@@ -62,30 +80,42 @@ namespace DotKernel.Core.Boot
             KernelLog.Write(", ");
             KernelLog.WriteDecimal(process.Space.MappedPages);
             KernelLog.WriteLine(" pages");
-
             Scheduler.Start(thread);
-            var status = Scheduler.Join(thread);
-            if (process.Exit.End == ProcessEnd.Running)
-                process.Exit = new ProcessExit(ProcessEnd.Exited, status, default);
-            process.Space.Destroy();
-            exit = process.Exit;
-            process.CloseAllCapabilities();
-            process.Release();
             return true;
         }
 
-        // Its own process, address space and main thread, with every right, in StartInfo's initial handles (#33).
-        private static bool GrantInitialCapabilities(Process process, Threading.KernelThread thread, ulong startInfo)
+        /// <summary>Waits for a program <see cref="Start"/> started, reclaims it, and returns how it ended.</summary>
+        public static ProcessExit Wait(Process process, Threading.KernelThread thread)
         {
-            var handles = stackalloc ulong[3];
+            var status = Scheduler.Join(thread);
+            if (process.Exit.End == ProcessEnd.Running)
+                process.Exit = new ProcessExit(ProcessEnd.Exited, status, default);
+            var exit = process.Exit;
+            Discard(process);
+            return exit;
+        }
+
+        private static void Discard(Process process)
+        {
+            process.Space.Destroy();
+            process.CloseAllCapabilities();
+            process.Release();
+        }
+
+        // Its own process, address space and main thread, with every right, then the extra grant, in StartInfo's initial
+        // handles (#33).
+        private static bool GrantInitialCapabilities(Process process, Threading.KernelThread thread, ulong startInfo, Caps.KernelObject grant, Rights rights, ulong badge)
+        {
+            var handles = stackalloc ulong[4];
+            ulong count = grant == null ? 3UL : 4UL;
             if (process.Grant(process, Rights.All, out handles[StartInfo.ProcessHandle]) != Status.Ok
                 || process.Grant(process.Space, Rights.All, out handles[StartInfo.AddressSpaceHandle]) != Status.Ok
-                || process.Grant(thread, Rights.All, out handles[StartInfo.ThreadHandle]) != Status.Ok)
+                || process.Grant(thread, Rights.All, out handles[StartInfo.ThreadHandle]) != Status.Ok
+                || (grant != null && Caps.CapabilityTree.Grant(process.Capabilities, grant, rights, badge, out handles[3]) != Status.Ok))
                 return false;
 
-            ulong count = 3;
             return process.Space.Fill(startInfo + StartInfo.InitialHandleCountOffset, (byte*)&count, sizeof(ulong))
-                && process.Space.Fill(startInfo + StartInfo.InitialHandlesOffset, (byte*)handles, 3 * sizeof(ulong));
+                && process.Space.Fill(startInfo + StartInfo.InitialHandlesOffset, (byte*)handles, count * sizeof(ulong));
         }
 
         /// <summary>The ASLR entropy, once at boot: "aslr: image base <a> bits, stack top <b> bits".</summary>

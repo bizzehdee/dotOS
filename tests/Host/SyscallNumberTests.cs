@@ -22,6 +22,7 @@ public sealed class SyscallNumberTests
         ("FutexWait", 50), ("FutexWake", 51),
         ("ExceptionPortBind", 55), ("ExceptionReply", 56),
         ("IrqBind", 60), ("IrqAck", 61), ("IoPortGrant", 62), ("MmioMap", 63), ("DmaAlloc", 64), ("DmaSync", 65), ("MsiConfigure", 66),
+        ("EndpointCreate", 67), ("IpcBufferSet", 68),
     ];
 
     private static IEnumerable<(string Name, ulong Number)> Calls =>

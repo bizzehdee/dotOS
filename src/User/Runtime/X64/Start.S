@@ -46,8 +46,9 @@ dk_syscall:
     .cfi_endproc
     .size dk_syscall, . - dk_syscall
 
-/* Status dk_syscall6(ulong* registers): registers[0] is the number, [1..6] the six arguments; the value comes back in
-   registers[1]. For test programs that set every argument register (#32). */
+/* Status dk_syscall6(ulong* registers): registers[0] is the number, [1..6] the six arguments; result registers 1-6 come
+   back in registers[1..6]: the value, then a received message's info and words (#35). For calls that use every
+   argument register (#32) or return a message. */
     .global dk_syscall6
     .type dk_syscall6, @function
 dk_syscall6:
@@ -63,7 +64,12 @@ dk_syscall6:
     mov 40(%rbx), %r8
     mov 48(%rbx), %r9
     syscall
-    mov %rdx, 8(%rbx)
+    mov %rdx, 8(%rbx)               /* the value (an IPC's badge), then a message's info and words (#35) */
+    mov %rdi, 16(%rbx)
+    mov %rsi, 24(%rbx)
+    mov %r10, 32(%rbx)
+    mov %r8, 40(%rbx)
+    mov %r9, 48(%rbx)
     pop %rbx
     .cfi_adjust_cfa_offset -8
     ret

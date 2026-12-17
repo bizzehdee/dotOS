@@ -243,6 +243,16 @@ namespace DotKernel.Core.Boot
                 KernelLog.WriteLine("test scenario: user-revoke");
                 KernelTestScenarios.Run("revoke");
             }
+            else if (CommandLine.HasToken("dk.test-scenario=user-ipc"))
+            {
+                KernelLog.WriteLine("test scenario: user-ipc");
+                IpcScenarios.Messages();
+            }
+            else if (CommandLine.HasToken("dk.test-scenario=ipc-pingpong"))
+            {
+                KernelLog.WriteLine("test scenario: ipc-pingpong");
+                IpcScenarios.PingPong();
+            }
             else if (CommandLine.HasToken("dk.test-scenario=user-caps"))
             {
                 KernelLog.WriteLine("test scenario: user-caps");

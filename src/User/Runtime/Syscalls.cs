@@ -12,7 +12,8 @@ namespace DotKernel.User.Runtime
         [RuntimeImport("dk_syscall")]
         private static extern Status Call(SyscallNumber number, ulong a0, ulong a1, ulong a2, ulong* value);
 
-        // All six argument registers from registers[1..6], the number from registers[0]; the value comes back in registers[1].
+        // All six argument registers from registers[1..6], the number from registers[0]; result registers 1-6 (the value, then
+        // a received message's info and words, #35) come back in registers[1..6].
         [MethodImpl(MethodImplOptions.InternalCall)]
         [RuntimeImport("dk_syscall6")]
         private static extern Status Call6(ulong* registers);

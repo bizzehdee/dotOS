@@ -30,5 +30,12 @@ namespace DotKernel.Hal.RiscV64
         }
 
         public static void ResumeAfterSyscall(TrapFrame* frame) => ((RiscV64TrapFrame*)frame)->Sepc += EcallBytes;
+
+        // a0-a6 are x10-x16.
+        public static void SetReturn(TrapFrame* frame, int index, ulong value)
+        {
+            if (index is >= 0 and <= 6)
+                ((RiscV64TrapFrame*)frame)->X[10 + index] = value;
+        }
     }
 }
