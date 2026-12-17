@@ -75,7 +75,8 @@ namespace DotKernel.Hal.Arm64
             }
 
             // Only synchronous exceptions carry a meaningful ESR; IRQ, FIQ and SError keep their name.
-            var kind = !IsSynchronous(frame->Vector) ? TrapKind.Other
+            var kind = IsIrq(frame->Vector) ? TrapKind.Interrupt
+                : !IsSynchronous(frame->Vector) ? TrapKind.Other
                 : exceptionClass == ClassUnknown ? TrapKind.InvalidInstruction
                 : exceptionClass == ClassBrk ? TrapKind.Breakpoint
                 : TrapKind.Other;
@@ -168,6 +169,8 @@ namespace DotKernel.Hal.Arm64
 
         // The vector table's entries go synchronous, IRQ, FIQ, SError within each group of four.
         private static bool IsSynchronous(ulong vector) => (vector & 3) == 0;
+
+        private static bool IsIrq(ulong vector) => (vector & 3) == 1;
 
         // Arm ARM D24.2.40, ESR_ELx.EC.
         private static string ClassName(ulong exceptionClass, ulong vector)

@@ -323,3 +323,35 @@ dk_rdtsc:
     ret
     .cfi_endproc
     .size dk_rdtsc, . - dk_rdtsc
+
+/* void dk_interrupts_enable(void), void dk_interrupts_disable(void) */
+    .global dk_interrupts_enable
+    .type dk_interrupts_enable, @function
+dk_interrupts_enable:
+    .cfi_startproc
+    sti
+    ret
+    .cfi_endproc
+    .size dk_interrupts_enable, . - dk_interrupts_enable
+
+    .global dk_interrupts_disable
+    .type dk_interrupts_disable, @function
+dk_interrupts_disable:
+    .cfi_startproc
+    cli
+    ret
+    .cfi_endproc
+    .size dk_interrupts_disable, . - dk_interrupts_disable
+
+/* void dk_wait_for_interrupt(void): called with interrupts off. sti takes effect only after the next
+   instruction, so no interrupt can slip in between it and hlt; hlt ends when one is taken. */
+    .global dk_wait_for_interrupt
+    .type dk_wait_for_interrupt, @function
+dk_wait_for_interrupt:
+    .cfi_startproc
+    sti
+    hlt
+    cli
+    ret
+    .cfi_endproc
+    .size dk_wait_for_interrupt, . - dk_wait_for_interrupt

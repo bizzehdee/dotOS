@@ -128,3 +128,29 @@ dk_read_time:
     rdtime a0
     ret
     .size dk_read_time, . - dk_read_time
+
+/* void dk_interrupts_enable(void), void dk_interrupts_disable(void): sstatus.SIE. */
+    .global dk_interrupts_enable
+    .type dk_interrupts_enable, @function
+dk_interrupts_enable:
+    csrsi sstatus, SSTATUS_SIE
+    ret
+    .size dk_interrupts_enable, . - dk_interrupts_enable
+
+    .global dk_interrupts_disable
+    .type dk_interrupts_disable, @function
+dk_interrupts_disable:
+    csrci sstatus, SSTATUS_SIE
+    ret
+    .size dk_interrupts_disable, . - dk_interrupts_disable
+
+/* void dk_wait_for_interrupt(void): called with SIE clear. wfi wakes when an interrupt enabled in sie
+   is pending, whatever SIE says, so none is lost; setting SIE then lets it be taken. */
+    .global dk_wait_for_interrupt
+    .type dk_wait_for_interrupt, @function
+dk_wait_for_interrupt:
+    wfi
+    csrsi sstatus, SSTATUS_SIE
+    csrci sstatus, SSTATUS_SIE
+    ret
+    .size dk_wait_for_interrupt, . - dk_wait_for_interrupt

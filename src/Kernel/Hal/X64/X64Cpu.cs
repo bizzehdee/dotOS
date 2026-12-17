@@ -143,6 +143,12 @@ namespace DotKernel.Hal.X64
 
         public static void RaiseInvalidInstruction() => Instructions.InvalidInstruction();
 
+        public static void EnableInterrupts() => Instructions.EnableInterrupts();
+
+        public static void DisableInterrupts() => Instructions.DisableInterrupts();
+
+        public static void WaitForInterrupt() => Instructions.WaitForInterrupt();
+
         public static void Halt() => Instructions.HaltForever();
 
         private static bool Has(X64Feature feature) => (s_present & feature) != 0;

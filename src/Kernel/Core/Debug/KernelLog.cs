@@ -53,6 +53,24 @@ namespace DotKernel.Core.Debug
                 HalPlatform.ConsoleWrite((byte)('0' + (int)(value / divisor % 10)));
         }
 
+        // A frequency in the largest of Hz, kHz, MHz or GHz that gives at least 1, with two decimals,
+        // rounded down: 3579545 is "3.57 MHz".
+        public static void WriteFrequency(ulong hertz)
+        {
+            const ulong Kilo = 1000, Mega = Kilo * 1000, Giga = Mega * 1000;
+            var unit = hertz >= Giga ? Giga : hertz >= Mega ? Mega : hertz >= Kilo ? Kilo : 1;
+            WriteDecimal(hertz / unit);
+            if (unit > 1)
+            {
+                var hundredths = hertz % unit * 100 / unit;
+                HalPlatform.ConsoleWrite((byte)'.');
+                HalPlatform.ConsoleWrite((byte)('0' + (int)(hundredths / 10)));
+                HalPlatform.ConsoleWrite((byte)('0' + (int)(hundredths % 10)));
+            }
+
+            Write(unit == Giga ? " GHz" : unit == Mega ? " MHz" : unit == Kilo ? " kHz" : " Hz");
+        }
+
         // The size in the largest of bytes, KiB, MiB or GiB that gives at least 1, rounded down.
         public static void WriteSize(ulong bytes)
         {

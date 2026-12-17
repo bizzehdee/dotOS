@@ -3,3 +3,5 @@ global using HalCpu = DotKernel.Hal.RiscV64.RiscV64Cpu;
 global using HalMmu = DotKernel.Hal.RiscV64.RiscV64Mmu;
 global using HalPlatform = DotKernel.Hal.RiscV64.RiscV64Platform;
 global using HalTrap = DotKernel.Hal.RiscV64.RiscV64Trap;
+global using HalIrq = DotKernel.Hal.RiscV64.RiscV64Irq;
+global using HalTimer = DotKernel.Hal.RiscV64.RiscV64Timer;

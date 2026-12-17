@@ -3,3 +3,5 @@ global using HalCpu = DotKernel.Hal.X64.X64Cpu;
 global using HalMmu = DotKernel.Hal.X64.X64Mmu;
 global using HalPlatform = DotKernel.Hal.X64.X64Platform;
 global using HalTrap = DotKernel.Hal.X64.X64Trap;
+global using HalIrq = DotKernel.Hal.X64.X64Irq;
+global using HalTimer = DotKernel.Hal.X64.X64Timer;

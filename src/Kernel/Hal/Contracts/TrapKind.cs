@@ -9,6 +9,9 @@ namespace DotKernel.Hal.Contracts
         /// <summary>An undefined or reserved instruction.</summary>
         InvalidInstruction,
 
+        /// <summary>An interrupt: from a device through the interrupt controller, or this CPU's timer.</summary>
+        Interrupt,
+
         /// <summary>A breakpoint instruction (<c>int3</c>, <c>brk</c>, <c>ebreak</c>).</summary>
         Breakpoint,
 

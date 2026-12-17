@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
 using DotKernel.Core.Debug;
+using DotKernel.Core.Interrupts;
 using DotKernel.Hal.Contracts;
 
 namespace DotKernel.Core.Traps
@@ -29,6 +30,14 @@ namespace DotKernel.Core.Traps
 
             s_handling = true;
             var trap = HalTrap.Decode(frame);
+            if (trap.Kind == TrapKind.Interrupt)
+            {
+                // A fault in a handler should panic with its own backtrace, not stop as a nested trap.
+                s_handling = false;
+                InterruptDispatcher.Handle(frame);
+                return;
+            }
+
             var hook = BreakpointHook;
             if (trap.Kind == TrapKind.Breakpoint && hook != null)
             {

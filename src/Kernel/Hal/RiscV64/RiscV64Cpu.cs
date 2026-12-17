@@ -122,6 +122,12 @@ namespace DotKernel.Hal.RiscV64
 
         public static void RaiseInvalidInstruction() => Instructions.InvalidInstruction();
 
+        public static void EnableInterrupts() => Instructions.EnableInterrupts();
+
+        public static void DisableInterrupts() => Instructions.DisableInterrupts();
+
+        public static void WaitForInterrupt() => Instructions.WaitForInterrupt();
+
         public static void Halt() => Instructions.HaltForever();
 
         private static FeatureState Presence(RiscVExtension extensions) =>

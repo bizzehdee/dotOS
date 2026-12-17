@@ -1,0 +1,68 @@
+using DotKernel.Core.Boot;
+using DotKernel.Core.Debug;
+using DotKernel.Core.Mm;
+using DotKernel.Hal.Contracts;
+
+namespace DotKernel.Core.Interrupts
+{
+    // Finds the interrupt controller, the clock and the timer, once the kernel's own page tables are in
+    // place (device registers are mapped into the kernel's device window), and reports them. Interrupts
+    // stay masked: whoever needs them enables them.
+    internal static unsafe class InterruptStartup
+    {
+        public static bool Available { get; private set; }
+
+        public static void Initialise()
+        {
+            var hasAcpi = FirmwareTables.TryOpenAcpi(out var acpi, out _);
+            var platform = new PlatformAccess(hasAcpi, acpi, PhysicalMemory.DirectMapOffset, &KernelAddressSpace.MapDevice);
+            if (!HalIrq.Initialise(&platform))
+            {
+                KernelLog.WriteLine("interrupts: not available");
+                return;
+            }
+
+            KernelLog.Write("interrupts: ");
+            KernelLog.Write(HalIrq.ControllerName);
+            KernelLog.Write(", ");
+            KernelLog.WriteDecimal(HalIrq.InputCount);
+            KernelLog.Write(" inputs");
+            if (HalIrq.Notes.Length != 0)
+            {
+                KernelLog.Write(", ");
+                KernelLog.Write(HalIrq.Notes);
+            }
+
+            KernelLog.WriteLine();
+            if (!HalTimer.Initialise(&platform))
+            {
+                KernelLog.WriteLine("clock: not available");
+                return;
+            }
+
+            KernelLog.Write("clock: ");
+            KernelLog.Write(HalTimer.ClockName);
+            KernelLog.Write(" ");
+            KernelLog.WriteFrequency(HalTimer.ClockFrequency);
+            KernelLog.WriteLine();
+            KernelLog.Write("timer: ");
+            KernelLog.Write(HalTimer.TimerName);
+            KernelLog.Write(" ");
+            KernelLog.WriteFrequency(HalTimer.TimerFrequency);
+            if (HalTimer.CalibrationSource.Length != 0)
+            {
+                KernelLog.Write(", calibrated against ");
+                KernelLog.Write(HalTimer.CalibrationSource);
+            }
+
+            KernelLog.WriteLine();
+            if (HalTimer.Warning.Length != 0)
+            {
+                KernelLog.Write("warning: ");
+                KernelLog.WriteLine(HalTimer.Warning);
+            }
+
+            Available = true;
+        }
+    }
+}

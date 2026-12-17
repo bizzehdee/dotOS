@@ -119,6 +119,7 @@ namespace DotKernel.Hal.X64
             {
                 VectorInvalidOpcode => TrapKind.InvalidInstruction,
                 VectorBreakpoint => TrapKind.Breakpoint,
+                >= ExceptionVectors => TrapKind.Interrupt,
                 _ => TrapKind.Other,
             };
             return new TrapInfo(kind, name, "vector", frame->Vector, frame->Rip);
@@ -312,6 +313,7 @@ namespace DotKernel.Hal.X64
             28 => "#HV hypervisor injection",
             29 => "#VC VMM communication",
             30 => "#SX security exception",
+            >= ExceptionVectors => "interrupt",
             _ => "reserved vector",
         };
     }

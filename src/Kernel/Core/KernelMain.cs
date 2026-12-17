@@ -1,6 +1,7 @@
 using System.Runtime.InteropServices;
 using DotKernel.Core.Boot;
 using DotKernel.Core.Debug;
+using DotKernel.Core.Interrupts;
 using DotKernel.Core.Mm;
 using DotKernel.Core.Rt;
 using DotKernel.Hal;
@@ -16,7 +17,7 @@ namespace DotKernel.Core
         [UnmanagedCallersOnly(EntryPoint = "kmain")]
         private static void Run(Requests* requests, ImageLayout* layout)
         {
-            HalCheck.Verify<HalCpu, HalTrap, HalPlatform, HalMmu>();
+            HalCheck.Verify<HalCpu, HalTrap, HalPlatform, HalMmu, HalIrq, HalTimer>();
             HalPlatform.ConsoleInitialise();
 
             // Before any code that reads a GC static base or makes an interface call.
@@ -75,6 +76,7 @@ namespace DotKernel.Core
             PhysicalMemory.WriteReport();
             KernelHeap.Initialise();
             KernelHeap.WriteReport();
+            InterruptStartup.Initialise();
             TestScenario.RunIfRequested(layout);
             KernelStop.Succeed();
         }

@@ -54,6 +54,19 @@ namespace DotKernel.Hal.Contracts
         /// </summary>
         static abstract void RaiseInvalidInstruction();
 
+        /// <summary>Lets this CPU take interrupts.</summary>
+        static abstract void EnableInterrupts();
+
+        /// <summary>Masks interrupts on this CPU.</summary>
+        static abstract void DisableInterrupts();
+
+        /// <summary>
+        /// Called with interrupts masked: sleeps until an interrupt is pending, lets it be taken, and
+        /// returns with interrupts masked again. An interrupt that arrives between the caller's last check
+        /// and the sleep is not lost: it ends the sleep.
+        /// </summary>
+        static abstract void WaitForInterrupt();
+
         /// <summary>Stops this CPU for good, with interrupts masked. Never returns.</summary>
         static abstract void Halt();
     }

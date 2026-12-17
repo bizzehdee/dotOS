@@ -83,6 +83,12 @@ namespace DotKernel.Hal.Arm64
 
         public static void RaiseInvalidInstruction() => Instructions.InvalidInstruction();
 
+        public static void EnableInterrupts() => Instructions.EnableInterrupts();
+
+        public static void DisableInterrupts() => Instructions.DisableInterrupts();
+
+        public static void WaitForInterrupt() => Instructions.WaitForInterrupt();
+
         public static void Halt() => Instructions.HaltForever();
 
         private static string ImplementerName(uint implementer) => implementer switch

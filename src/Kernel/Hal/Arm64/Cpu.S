@@ -210,3 +210,31 @@ dk_read_cntvct:
     mrs x0, cntvct_el0
     ret
     .size dk_read_cntvct, . - dk_read_cntvct
+
+/* void dk_interrupts_enable(void), void dk_interrupts_disable(void): PSTATE.I, the IRQ mask. */
+    .global dk_interrupts_enable
+    .type dk_interrupts_enable, @function
+dk_interrupts_enable:
+    msr daifclr, #2
+    ret
+    .size dk_interrupts_enable, . - dk_interrupts_enable
+
+    .global dk_interrupts_disable
+    .type dk_interrupts_disable, @function
+dk_interrupts_disable:
+    msr daifset, #2
+    ret
+    .size dk_interrupts_disable, . - dk_interrupts_disable
+
+/* void dk_wait_for_interrupt(void): called with IRQs masked. wfi wakes on a pending interrupt even
+   while it is masked, so none is lost; unmasking then lets it be taken (the isb makes the unmask take
+   effect before the mask comes back). */
+    .global dk_wait_for_interrupt
+    .type dk_wait_for_interrupt, @function
+dk_wait_for_interrupt:
+    wfi
+    msr daifclr, #2
+    isb
+    msr daifset, #2
+    ret
+    .size dk_wait_for_interrupt, . - dk_wait_for_interrupt

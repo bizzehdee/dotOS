@@ -24,6 +24,7 @@
     <Compile Include="../../src/Kernel/Hal/X64/X64PageTableFormat.cs" Link="Kernel/Hal/X64/%(Filename)%(Extension)" />
     <Compile Include="../../src/Kernel/Hal/Arm64/Arm64PageTableFormat.cs" Link="Kernel/Hal/Arm64/%(Filename)%(Extension)" />
     <Compile Include="../../src/Kernel/Hal/Common/Limine/MemoryMapRequest.cs;../../src/Kernel/Hal/Common/Limine/MemoryMapEntryType.cs" Link="Kernel/Hal/Common/Limine/%(Filename)%(Extension)" />
+    <Compile Include="../../src/Kernel/Hal/Common/Time/*.cs" Link="Kernel/Hal/Common/Time/%(Filename)%(Extension)" />
     <Compile Include="../../src/Kernel/Hal/Common/Acpi/*.cs" Link="Kernel/Hal/Common/Acpi/%(Filename)%(Extension)" />
     <Compile Include="../../src/Kernel/Hal/Common/DeviceTree/*.cs" Link="Kernel/Hal/Common/DeviceTree/%(Filename)%(Extension)" />
     <Compile Include="../../src/Kernel/Hal/RiscV64/RiscVExtension.cs;../../src/Kernel/Hal/RiscV64/RiscVIsa.cs;../../src/Kernel/Hal/RiscV64/SvPageTable.cs;../../src/Kernel/Hal/RiscV64/SvPageTableFormat.cs" Link="Kernel/Hal/RiscV64/%(Filename)%(Extension)" />

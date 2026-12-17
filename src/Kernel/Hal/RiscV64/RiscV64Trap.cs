@@ -65,7 +65,7 @@ namespace DotKernel.Hal.RiscV64
             var cause = frame->Scause;
             var code = cause & CauseCodeMask;
             if ((cause & CauseInterrupt) != 0)
-                return new TrapInfo(TrapKind.Other, InterruptName(code), "scause", cause, frame->Sepc);
+                return new TrapInfo(TrapKind.Interrupt, InterruptName(code), "scause", cause, frame->Sepc);
 
             var isExecute = code is InstructionMisaligned or InstructionAccessFault or InstructionPageFault;
             var isRead = code is LoadMisaligned or LoadAccessFault or LoadPageFault;

@@ -61,5 +61,17 @@ namespace DotKernel.Hal.RiscV64
         [MethodImpl(MethodImplOptions.InternalCall)]
         [RuntimeImport("dk_read_time")]
         public static extern ulong ReadTime();
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        [RuntimeImport("dk_interrupts_enable")]
+        public static extern void EnableInterrupts();
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        [RuntimeImport("dk_interrupts_disable")]
+        public static extern void DisableInterrupts();
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        [RuntimeImport("dk_wait_for_interrupt")]
+        public static extern void WaitForInterrupt();
     }
 }
