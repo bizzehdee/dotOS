@@ -131,6 +131,16 @@ namespace DotKernel.Core.Boot
                 KernelLog.WriteLine("test scenario: fp-trap");
                 TrapScenarios.FpTrap();
             }
+            else if (CommandLine.HasToken("dk.test-scenario=tick"))
+            {
+                KernelLog.WriteLine("test scenario: tick");
+                InterruptScenarios.PeriodicTick();
+            }
+            else if (CommandLine.HasToken("dk.test-scenario=serial-receive"))
+            {
+                KernelLog.WriteLine("test scenario: serial-receive");
+                InterruptScenarios.SerialReceive();
+            }
             else if (CommandLine.HasToken("dk.test-scenario=fail-fast"))
             {
                 KernelLog.WriteLine("test scenario: fail-fast");

@@ -2,7 +2,7 @@ using DotKernel.Hal.Contracts;
 
 namespace DotKernel.Hal.RiscV64
 {
-    internal sealed class RiscV64Platform : IHalPlatform
+    internal sealed unsafe class RiscV64Platform : IHalPlatform
     {
         // The statuses the tests read, the same as x64's isa-debug-exit and arm64's semihosting give.
         private const uint EmulatorExitSuccess = 33;
@@ -27,6 +27,19 @@ namespace DotKernel.Hal.RiscV64
         }
 
         // Ends QEMU through semihosting (QEMU must run with -semihosting), as on arm64.
+        // Until #21.
+        public static bool TryStartSerialReceive(PlatformAccess* platform, out IrqLine line)
+        {
+            line = default;
+            return false;
+        }
+
+        public static bool TryReadSerial(out byte value)
+        {
+            value = 0;
+            return false;
+        }
+
         public static void ExitEmulator(EmulatorExit status)
         {
             Instructions.SemihostingExit(status == EmulatorExit.Success ? EmulatorExitSuccess : EmulatorExitFailure);

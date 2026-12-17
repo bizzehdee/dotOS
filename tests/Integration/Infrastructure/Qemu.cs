@@ -15,9 +15,12 @@ public static class Qemu
     /// Boots out/disk-test.img for <paramref name="arch"/>, or out/disk-test-<paramref name="scenario"/>.img
     /// when a scenario is given. With a port, QEMU waits for GDB on 127.0.0.1:port.
     /// <paramref name="qemuArguments"/> go to QEMU after run.sh's own; a later <c>-cpu</c> replaces run.sh's.
+    /// With <paramref name="interactive"/>, standard input stays open: what the test writes to it reaches
+    /// the guest's serial port.
     /// </summary>
     public static ExternalProcess StartTestImage(
-        string arch, int? gdbPort = null, IEnumerable<string>? qemuArguments = null, string? scenario = null)
+        string arch, int? gdbPort = null, IEnumerable<string>? qemuArguments = null, string? scenario = null,
+        bool interactive = false)
     {
         List<string> arguments = [RepositoryLayout.RunScript, "--arch", arch];
         if (scenario is null)
@@ -36,6 +39,6 @@ public static class Qemu
         if (qemuArguments is not null)
             arguments.AddRange(["--", .. qemuArguments]);
         // Through bash, so the script runs on any host that has one (plan section 4).
-        return ExternalProcess.Start("bash", arguments, RepositoryLayout.RepositoryRoot);
+        return ExternalProcess.Start("bash", arguments, RepositoryLayout.RepositoryRoot, keepStandardInputOpen: interactive);
     }
 }

@@ -1,0 +1,61 @@
+using DotKernel.Tests.Integration.Infrastructure;
+using Xunit;
+
+namespace DotKernel.Tests.Integration;
+
+/// <summary>
+/// M4's exit (src/Kernel/Core/Boot/InterruptScenarios.cs): a periodic tick from the one-shot timer, and
+/// a serial receive interrupt through the platform's interrupt controller, for bytes the test types.
+/// x64 runs the tick in x2APIC and xAPIC mode, and without an HPET, where the PM timer calibrates.
+/// </summary>
+public sealed class InterruptTests
+{
+    private static readonly TimeSpan WaitingTimeout = TimeSpan.FromSeconds(90);
+
+    [Theory]
+    [InlineData("x64", null, "HPET")]
+    [InlineData("x64", new[] { "-cpu", "max,-x2apic" }, "HPET")]
+    [InlineData("x64", new[] { "-machine", "q35,hpet=off" }, "PM timer")]
+    public async Task TheTimerTicksEveryTenMilliseconds(string arch, string[]? qemuArguments, string calibration)
+    {
+        _ = RepositoryLayout.KernelImage(arch);
+        await using var qemu = Qemu.StartTestImage(arch, qemuArguments: qemuArguments, scenario: "tick");
+
+        var result = await qemu.WaitAsync(Qemu.BootTimeout, TestContext.Current.CancellationToken);
+        var lines = SerialOutput.Lines(result.StandardOutput);
+
+        var machine = qemuArguments is null ? arch : $"{arch} with {string.Join(' ', qemuArguments)}";
+        Assert.False(result.TimedOut, $"{machine} did not finish within {Qemu.BootTimeout}.\n{result.Transcript}");
+        Assert.True(SerialOutput.HasLine(lines, $"timer: .* calibrated against {calibration}"),
+            $"{machine}: the timer was not calibrated against {calibration}.\n{result.Transcript}");
+        for (var tick = 1; tick <= 10; tick++)
+            Assert.True(SerialOutput.HasLine(lines, $"tick {tick} at [0-9]+ ms"), $"{machine}: tick {tick} was not logged.\n{result.Transcript}");
+        Assert.True(SerialOutput.HasLine(lines, "tick: 10 ticks in [0-9]+ ms"), $"{machine}: no tick summary.\n{result.Transcript}");
+        Assert.True(result.ExitCode == Qemu.SuccessExitCode, $"{machine}: expected exit {Qemu.SuccessExitCode}.\n{result.Transcript}");
+    }
+
+    [Theory]
+    [InlineData("x64", "4")]
+    public async Task ASerialReceiveInterruptArrivesForEachTypedByte(string arch, string irq)
+    {
+        _ = RepositoryLayout.KernelImage(arch);
+        var cancellation = TestContext.Current.CancellationToken;
+        await using var qemu = Qemu.StartTestImage(arch, scenario: "serial-receive", interactive: true);
+
+        var waiting = await qemu.WaitForLineAsync("serial-receive: waiting", WaitingTimeout, cancellation);
+        if (waiting)
+            await qemu.WriteInputAsync("dk\n");
+        var result = await qemu.WaitAsync(Qemu.BootTimeout, cancellation);
+        var lines = SerialOutput.Lines(result.StandardOutput);
+
+        Assert.True(waiting, $"{arch}: the kernel never waited for input.\n{result.Transcript}");
+        Assert.False(result.TimedOut, $"{arch} did not finish within {Qemu.BootTimeout}.\n{result.Transcript}");
+        foreach (var value in new[] { "0x64", "0x6b", "0x0a" })
+        {
+            Assert.True(SerialOutput.HasLine(lines, $"serial-receive: byte {value} on irq {irq}"),
+                $"{arch}: byte {value} did not arrive on irq {irq}.\n{result.Transcript}");
+        }
+
+        Assert.True(result.ExitCode == Qemu.SuccessExitCode, $"{arch}: expected exit {Qemu.SuccessExitCode}.\n{result.Transcript}");
+    }
+}

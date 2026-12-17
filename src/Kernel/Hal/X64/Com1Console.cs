@@ -1,7 +1,7 @@
 namespace DotKernel.Hal.X64
 {
-    // Polled 16550 UART on COM1 (I/O port 0x3F8 on QEMU's q35), 115200 baud, 8N1. Used until the real
-    // console driver exists; it never waits on interrupts.
+    // Polled 16550 UART on COM1 (I/O port 0x3F8 on QEMU's q35), 115200 baud, 8N1 (PC16550D datasheet).
+    // Used until the real console driver exists (M9). Transmit is polled; receive can raise ISA IRQ 4.
     internal static class Com1Console
     {
         private const ushort Com1 = 0x3F8;
@@ -17,6 +17,11 @@ namespace DotKernel.Hal.X64
         private const byte FifoEnableAndClear = 0x07;
         private const byte ModemControlDtrRts = 0x03;
         private const byte LineStatusTransmitterEmpty = 0x20;
+        private const byte LineStatusDataReady = 0x01;
+        private const byte InterruptEnableReceivedData = 0x01;     // ERBFI
+        private const byte ModemControlOut2 = 0x08;                // gates the UART's IRQ line on PCs
+
+        public const int IsaIrq = 4;
         // 115200 baud: the UART clock divided by 16, divided by 1.
         private const byte BaudDivisor = 1;
 
@@ -29,6 +34,20 @@ namespace DotKernel.Hal.X64
             Instructions.OutByte(LineControl, LineControl8N1);
             Instructions.OutByte(FifoControl, FifoEnableAndClear);
             Instructions.OutByte(ModemControl, ModemControlDtrRts);
+        }
+
+        public static void EnableReceiveInterrupt()
+        {
+            Instructions.OutByte(ModemControl, ModemControlDtrRts | ModemControlOut2);
+            Instructions.OutByte(InterruptEnable, InterruptEnableReceivedData);
+        }
+
+        // Reading the data register clears the received-data interrupt once the FIFO is below its trigger.
+        public static bool TryRead(out byte value)
+        {
+            var ready = (Instructions.InByte(LineStatus) & LineStatusDataReady) != 0;
+            value = ready ? Instructions.InByte(Data) : (byte)0;
+            return ready;
         }
 
         public static void Write(byte value)

@@ -10,13 +10,28 @@ namespace DotKernel.Core.Interrupts
     // stay masked: whoever needs them enables them.
     internal static unsafe class InterruptStartup
     {
+        private static PlatformAccess s_platform;
+
         public static bool Available { get; private set; }
 
         public static void Initialise()
         {
             var hasAcpi = FirmwareTables.TryOpenAcpi(out var acpi, out _);
-            var platform = new PlatformAccess(hasAcpi, acpi, PhysicalMemory.DirectMapOffset, &KernelAddressSpace.MapDevice);
-            if (!HalIrq.Initialise(&platform))
+            s_platform = new PlatformAccess(hasAcpi, acpi, PhysicalMemory.DirectMapOffset, &KernelAddressSpace.MapDevice);
+            fixed (PlatformAccess* platform = &s_platform)
+                Start(platform);
+        }
+
+        /// <summary>The console UART's receive interrupt, for the serial-receive test scenario.</summary>
+        public static bool TryStartSerialReceive(out IrqLine line)
+        {
+            fixed (PlatformAccess* platform = &s_platform)
+                return HalPlatform.TryStartSerialReceive(platform, out line);
+        }
+
+        private static void Start(PlatformAccess* platform)
+        {
+            if (!HalIrq.Initialise(platform))
             {
                 KernelLog.WriteLine("interrupts: not available");
                 return;
@@ -34,7 +49,7 @@ namespace DotKernel.Core.Interrupts
             }
 
             KernelLog.WriteLine();
-            if (!HalTimer.Initialise(&platform))
+            if (!HalTimer.Initialise(platform))
             {
                 KernelLog.WriteLine("clock: not available");
                 return;

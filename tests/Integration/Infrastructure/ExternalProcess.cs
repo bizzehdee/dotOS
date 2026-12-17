@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace DotKernel.Tests.Integration.Infrastructure;
 
@@ -17,11 +18,16 @@ public sealed class ExternalProcess : IAsyncDisposable
     private readonly StringBuilder _standardOutput = new();
     private readonly StringBuilder _standardError = new();
     private readonly Lock _outputLock = new();
+    private readonly List<(Regex Pattern, TaskCompletionSource Seen)> _lineWaiters = [];
 
     private ExternalProcess(Process process) => _process = process;
 
-    /// <summary>Starts <paramref name="fileName"/> with <paramref name="arguments"/>, standard input closed.</summary>
-    public static ExternalProcess Start(string fileName, IEnumerable<string> arguments, string workingDirectory)
+    /// <summary>
+    /// Starts <paramref name="fileName"/> with <paramref name="arguments"/>. Standard input is closed
+    /// unless <paramref name="keepStandardInputOpen"/>, for <see cref="WriteInputAsync"/>.
+    /// </summary>
+    public static ExternalProcess Start(
+        string fileName, IEnumerable<string> arguments, string workingDirectory, bool keepStandardInputOpen = false)
     {
         var startInfo = new ProcessStartInfo(fileName, arguments)
         {
@@ -36,7 +42,8 @@ public sealed class ExternalProcess : IAsyncDisposable
         process.OutputDataReceived += (_, e) => external.Append(external._standardOutput, e.Data);
         process.ErrorDataReceived += (_, e) => external.Append(external._standardError, e.Data);
         process.Start();
-        process.StandardInput.Close();
+        if (!keepStandardInputOpen)
+            process.StandardInput.Close();
         process.BeginOutputReadLine();
         process.BeginErrorReadLine();
         return external;
@@ -75,6 +82,37 @@ public sealed class ExternalProcess : IAsyncDisposable
         }
     }
 
+    /// <summary>
+    /// Waits until a line of standard output matches <paramref name="pattern"/> as a whole, or the
+    /// process exits, or <paramref name="timeout"/> passes. True only for a matching line.
+    /// </summary>
+    public async Task<bool> WaitForLineAsync(string pattern, TimeSpan timeout, CancellationToken cancellationToken)
+    {
+        var regex = new Regex($"^{pattern}$");
+        var seen = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        lock (_outputLock)
+        {
+            foreach (var line in _standardOutput.ToString().Split('\n'))
+            {
+                if (regex.IsMatch(line.TrimEnd('\r')))
+                    return true;
+            }
+
+            _lineWaiters.Add((regex, seen));
+        }
+
+        var exited = _process.WaitForExitAsync(cancellationToken);
+        var finished = await Task.WhenAny(seen.Task, exited, Task.Delay(timeout, cancellationToken));
+        return finished == seen.Task;
+    }
+
+    /// <summary>Writes <paramref name="text"/> to the process's standard input, which must have been kept open.</summary>
+    public async Task WriteInputAsync(string text)
+    {
+        await _process.StandardInput.WriteAsync(text);
+        await _process.StandardInput.FlushAsync();
+    }
+
     public async ValueTask DisposeAsync()
     {
         Kill();
@@ -102,6 +140,16 @@ public sealed class ExternalProcess : IAsyncDisposable
         lock (_outputLock)
         {
             target.AppendLine(line);
+            if (target != _standardOutput)
+                return;
+            for (var i = _lineWaiters.Count - 1; i >= 0; i--)
+            {
+                if (_lineWaiters[i].Pattern.IsMatch(line.TrimEnd('\r')))
+                {
+                    _lineWaiters[i].Seen.TrySetResult();
+                    _lineWaiters.RemoveAt(i);
+                }
+            }
         }
     }
 }
