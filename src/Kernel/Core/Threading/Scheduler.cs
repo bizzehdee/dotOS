@@ -330,7 +330,10 @@ namespace DotKernel.Core.Threading
             HalCpu.RestoreInterrupts(state);
         }
 
-        /// <summary>Waits until <paramref name="thread"/> has exited and its stack is freed, then frees it and returns its exit code (#28; 0 for a kernel thread).</summary>
+        /// <summary>
+        /// Waits until <paramref name="thread"/> has exited and its stack is freed, then gives up the creator's reference,
+        /// which frees it once no capability names it (#33), and returns its exit code (#28; 0 for a kernel thread).
+        /// </summary>
         public static ulong Join(KernelThread thread)
         {
             while (true)
@@ -348,8 +351,7 @@ namespace DotKernel.Core.Threading
             }
 
             var code = thread.ExitCode;
-            Kernel.Free(thread.Entity);
-            Kernel.Free(thread);
+            thread.Release();       // Join's reference: frees it unless a capability still names it (#33)
             return code;
         }
 

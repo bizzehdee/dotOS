@@ -1,0 +1,22 @@
+using System.Runtime.InteropServices;
+using DotKernel.Abi;
+using DotKernel.User.Runtime;
+
+namespace DotKernel.Tests.KernelTests
+{
+    /// <summary>
+    /// The M7 kernel tests that run in user mode, one per argument (#33 on). Each prints what it checks and returns 0 when
+    /// everything held, 1 otherwise; the kernel's scenario checks the exit code.
+    /// </summary>
+    internal static unsafe class Program
+    {
+        [UnmanagedCallersOnly(EntryPoint = "dk_app_main")]
+        private static int Main()
+        {
+            if (Arguments.Are("caps"))
+                return CapabilityTests.Run();
+            Debug.Print("kernel-tests: unknown test");
+            return 2;
+        }
+    }
+}

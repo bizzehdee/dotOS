@@ -238,6 +238,11 @@ namespace DotKernel.Core.Boot
                 KernelLog.WriteLine("test scenario: syscall-fuzz");
                 FuzzScenarios.Fixed();
             }
+            else if (CommandLine.HasToken("dk.test-scenario=user-caps"))
+            {
+                KernelLog.WriteLine("test scenario: user-caps");
+                KernelTestScenarios.Run("caps");
+            }
             else if (CommandLine.HasToken("dk.test-scenario=fail-fast"))
             {
                 KernelLog.WriteLine("test scenario: fail-fast");

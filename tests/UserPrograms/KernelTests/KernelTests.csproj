@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    The kernel tests (M7): one user program carried in every initrd and run by the kernel's M7 test scenarios, each
+    choosing a test with its argument. Test code, so it may use the runtime's raw syscall stub. Built per architecture
+    by build/build.sh.
+  -->
+  <PropertyGroup>
+    <AssemblyName>kernel-tests</AssemblyName>
+    <RootNamespace>DotKernel.Tests.KernelTests</RootNamespace>
+  </PropertyGroup>
+  <Import Project="../../../src/User/Runtime/DotKernel.User.Runtime.props" />
+  <ItemGroup>
+    <ProjectReference Include="../../../src/Corlib/DotKernel.Corlib.csproj" />
+  </ItemGroup>
+</Project>

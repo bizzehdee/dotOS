@@ -32,6 +32,9 @@ namespace DotKernel.Core.Syscalls
                     Scheduler.ExitCurrent(HalSyscall.Argument(frame, 0));
                     status = Status.Ok;     // not reached
                     break;
+                case SyscallNumber.CapInfo:
+                    status = CapInfo(HalSyscall.Argument(frame, 0), out value);
+                    break;
                 case SyscallNumber.Yield:
                     Scheduler.Yield();
                     status = Status.Ok;
@@ -66,6 +69,21 @@ namespace DotKernel.Core.Syscalls
             KernelLog.Write(": ");
             KernelLog.WriteAscii(buffer, (int)length);
             KernelLog.WriteLine();
+            return Status.Ok;
+        }
+
+        // CapInfo(handle): the object's type in bits 0-7 and the capability's rights from bit 8 (#33).
+        private static Status CapInfo(ulong handle, out ulong value)
+        {
+            value = 0;
+            var process = Scheduler.Current.Process;
+            if (process == null)
+                return Status.InvalidHandle;
+            var status = process.Capabilities.Lookup(handle, ObjectType.None, Rights.None, out var target, out var rights, out _);
+            if (status != Status.Ok)
+                return status;
+            value = (ulong)target.Type | ((ulong)rights << 8);
+            target.Release();
             return Status.Ok;
         }
 

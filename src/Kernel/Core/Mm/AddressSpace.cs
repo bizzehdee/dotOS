@@ -1,4 +1,5 @@
 using DotKernel.Abi;
+using DotKernel.Core.Caps;
 using DotKernel.Core.Debug;
 using DotKernel.Core.Sync;
 using DotKernel.Hal.Contracts;
@@ -13,7 +14,7 @@ namespace DotKernel.Core.Mm
     /// Destroyed only when no CPU translates through it any more: the scheduler switches every CPU away from a
     /// user address space as soon as it runs anything else.
     /// </summary>
-    internal sealed unsafe class AddressSpace
+    internal sealed unsafe class AddressSpace : KernelObject
     {
         private const ulong PageBytes = UserRange.PageBytes;
 
@@ -31,6 +32,15 @@ namespace DotKernel.Core.Mm
             Root = root;
             Asid = asid;
             Owner = owner;
+        }
+
+        public override ObjectType Type => ObjectType.AddressSpace;
+
+        // Freed once destroyed and unreferenced (#33); one never destroyed is a leak the process's death prevents (#40).
+        protected override void Unreferenced()
+        {
+            if (IsDestroyed)
+                Kernel.Free(this);
         }
 
         public PhysAddr Root { get; private set; }

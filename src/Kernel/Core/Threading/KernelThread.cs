@@ -1,3 +1,5 @@
+using DotKernel.Abi;
+using DotKernel.Core.Caps;
 using DotKernel.Core.Mm;
 using DotKernel.Core.Sched;
 
@@ -9,7 +11,7 @@ namespace DotKernel.Core.Threading
     /// stack (plan §21, 2026-12-17). Created, started, joined and freed through <see cref="Scheduler"/>; its
     /// fields change under the lock of the CPU it is on, or the join lock.
     /// </summary>
-    internal sealed unsafe class KernelThread
+    internal sealed unsafe class KernelThread : KernelObject
     {
         // Written by HalContext.Switch through a pointer: a field, not a property.
         internal ulong SavedStackPointer;
@@ -18,6 +20,16 @@ namespace DotKernel.Core.Threading
         internal Debug.LogLine Line;
 
         public KernelThread(string name) => Name = name;
+
+        public override ObjectType Type => ObjectType.Thread;
+
+        // The last reference (Join's, then any capability's, #33) frees it; Join has made sure it is reaped by then.
+        protected override void Unreferenced()
+        {
+            if (Entity != null)
+                Kernel.Free(Entity);
+            Kernel.Free(this);
+        }
 
         public string Name { get; }
 

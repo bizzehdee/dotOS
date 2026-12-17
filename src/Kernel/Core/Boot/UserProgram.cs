@@ -1,3 +1,4 @@
+using DotKernel.Abi;
 using DotKernel.Core.Debug;
 using DotKernel.Core.Elf;
 using DotKernel.Core.Security;
@@ -43,6 +44,12 @@ namespace DotKernel.Core.Boot
             var thread = Scheduler.CreateUser(name, process.Space, start.Entry, start.StackPointer, start.Argument, start.ThreadPointer);
             thread.Process = process;
             process.MainThread = thread;
+            if (!GrantInitialCapabilities(process, thread, start.Argument))
+            {
+                error = ElfLoadError.OutOfMemory;
+                return false;
+            }
+
             KernelLog.Write(name);
             KernelLog.Write(": process ");
             KernelLog.WriteDecimal(process.Id);
@@ -62,9 +69,23 @@ namespace DotKernel.Core.Boot
                 process.Exit = new ProcessExit(ProcessEnd.Exited, status, default);
             process.Space.Destroy();
             exit = process.Exit;
-            Kernel.Free(process.Space);
-            Kernel.Free(process);
+            process.CloseAllCapabilities();
+            process.Release();
             return true;
+        }
+
+        // Its own process, address space and main thread, with every right, in StartInfo's initial handles (#33).
+        private static bool GrantInitialCapabilities(Process process, Threading.KernelThread thread, ulong startInfo)
+        {
+            var handles = stackalloc ulong[3];
+            if (process.Grant(process, Rights.All, out handles[StartInfo.ProcessHandle]) != Status.Ok
+                || process.Grant(process.Space, Rights.All, out handles[StartInfo.AddressSpaceHandle]) != Status.Ok
+                || process.Grant(thread, Rights.All, out handles[StartInfo.ThreadHandle]) != Status.Ok)
+                return false;
+
+            ulong count = 3;
+            return process.Space.Fill(startInfo + StartInfo.InitialHandleCountOffset, (byte*)&count, sizeof(ulong))
+                && process.Space.Fill(startInfo + StartInfo.InitialHandlesOffset, (byte*)handles, 3 * sizeof(ulong));
         }
 
         /// <summary>The ASLR entropy, once at boot: "aslr: image base <a> bits, stack top <b> bits".</summary>

@@ -717,6 +717,20 @@ Every other register, FP/SIMD included, comes back as the caller left it: the en
 
 **Tests.** `HardeningTests`: two boots of `init` load at different bases and stack tops; `syscall-fuzz` leaves every architecture running with no panic and three clean fuzzer reports; the speculation lines; and the opt-in long run. `AslrTests` (host) checks the ranges, alignment and entropy for 38, 47 and 48 bits over 100,000 random values and the edges.
 
+## Capabilities
+
+**Capabilities are the only authority** (plan P1, #33). Every object a process can name derives from `Core/Caps/KernelObject`: endpoints, notifications, memory objects, address spaces (`AddressSpace`), threads (`KernelThread`), processes (`Process`), IRQ handlers, and the hardware ranges. `ObjectType` and `Rights` are in `src/Abi`, and their values are append-only like syscall numbers. Rights: `Duplicate`, `Transfer`, `Revoke`; `Read`, `Write`, `Execute` (memory); `Send`, `Receive` (endpoints); `Signal`, `Wait` (notifications); `Manage` (threads, processes, address spaces); `Bind` (IRQ handlers).
+
+**Lifetimes.** A kernel object counts its references: one for its creator, one per capability naming it, one per lookup in progress. The last `Release` calls the type's `Unreferenced`, which frees it. `Scheduler.Join` now gives up the creator's reference instead of freeing the thread, so a thread or process a capability still names stays allocated.
+
+**Tables and handles** (`CapabilityTable`, pure). Each process has one: slots that grow by doubling up to a limit (4096, the capability quota from #38), handed out from a free list. A handle is `generation << 24 | index`. Index 0 is never a slot, so 0 is never a valid handle, and a slot's generation changes every time it is freed, so a handle that outlived its capability returns `InvalidHandle` instead of reaching the slot's next occupant. `Lookup(handle, type, rights)` returns `InvalidHandle`, `WrongType` or `MissingRights`, or copies the rights and badge and takes a reference on the object under the table's lock, so a concurrent close cannot free it under the caller. `Capability` also records its table and slot and its place in the derivation tree (#34).
+
+**Initial capabilities.** Every program the kernel starts (`UserProgram`) gets its own process, address space and main thread with every right, listed in `StartInfo` version 2 (`InitialHandleCount`, `InitialHandles`; offsets 200 and 208, checked by `AbiLayoutTests`). When it ends, they are closed (`Process.CloseAllCapabilities`) and the process released.
+
+**Calls.** `CapInfo(handle)` returns the object's type in bits 0–7 and the rights from bit 8. New statuses, appended: `InvalidHandle` 5, `WrongType` 6, `MissingRights` 7, `QuotaExceeded` 8, `PeerDied` 9, `WouldBlock` 10.
+
+**Tests.** The M7 user-mode tests are one C# program, `tests/UserPrograms/KernelTests` (`kernel-tests` in the initrd), whose argument selects a test; `KernelTestScenarios` runs it and passes only on exit 0. `CapabilityTests` boots `user-caps` on every architecture: the initial handles name their types with every right; 0, a wrong generation, a far generation, an index past the table, the highest index and a random word are `InvalidHandle`. `CapabilityTableTests` (host) covers handle encoding, lookups and their references, stale handles after reuse, growth to the limit and the free list.
+
 ## riscv64 JIT
 
 ILC compiles IL through a JIT library chosen by target. ILCompiler's package (`runtime.<host RID>.Microsoft.DotNet.ILCompiler`) ships JITs for x64, arm64, arm, x86 and wasm targets, but not for riscv64, which .NET supports only as a community target (plan §17.3). `ilc` accepts `--targetarch:riscv64` and fails without the JIT. `build/lib/clrjit.sh` builds it from `dotnet/runtime` at the tag of the pinned ILCompiler, so that ILC and the JIT speak the same JIT interface version.
@@ -815,3 +829,4 @@ None.
 | 2026-12-17 | User faults, User mode, User runtime, initrd and Init | A fault in user mode kills only its process, with a report, an exit record for its supervisor and reclaim; Init's end is reported and the kernel carries on; x64's #BP gate is DPL 3; the init-crash and user-faults tests (M6 #31). |
 | 2026-12-17 | ASLR, syscall fuzzing and speculation, User runtime, initrd and Init | ASLR for every program the kernel starts, `UserProgram`, the syscall fuzzer program and its fixed-seed and opt-in random scenarios, `dk_syscall6`, the speculation report per architecture, and the hardening tests (M6 #32). |
 | 2026-12-17 | Assembly and linking | Assembly only where C# cannot do the job, with a per-architecture budget held by `AssemblyBudgetTests`. |
+| 2026-12-17 | Capabilities, User runtime, initrd and Init | Kernel objects with reference lifetimes, per-process capability tables with generation-checked handles, initial capabilities in StartInfo v2, CapInfo, the new statuses, and the kernel-tests user program (M7 #33). |

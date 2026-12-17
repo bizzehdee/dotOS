@@ -141,8 +141,8 @@ namespace DotKernel.Core.Boot
             }
 
             process.Space.Destroy();
-            Kernel.Free(process.Space);
-            Kernel.Free(process);
+            process.CloseAllCapabilities();
+            process.Release();
         }
 
         public static void Syscalls()

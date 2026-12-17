@@ -13,7 +13,8 @@ namespace DotKernel.Tests.SyscallFuzzer
     /// </summary>
     internal static unsafe class Program
     {
-        private const ulong StatusCount = 5;    // Ok .. InvalidAddress
+        // Every status the ABI defines (Ok .. WouldBlock); anything above is "other".
+        private const ulong StatusCount = (ulong)Status.WouldBlock + 1;
 
         private static ulong s_state;
 
@@ -111,10 +112,10 @@ namespace DotKernel.Tests.SyscallFuzzer
         }
 
         // "fuzz: seed <s>, <n> calls, ok <a>, invalid-syscall <b>, not-implemented <c>, invalid-argument <d>,
-        // invalid-address <e>, other <f>"
+        // invalid-address <e>, invalid-handle <f>, other defined <g>, other <h>"
         private static void Report(ulong seed, ulong calls, ulong* counts)
         {
-            var line = stackalloc byte[256];
+            var line = stackalloc byte[320];
             var length = 0;
             Append(line, ref length, "fuzz: seed ");
             Append(line, ref length, seed);
@@ -130,8 +131,15 @@ namespace DotKernel.Tests.SyscallFuzzer
             Append(line, ref length, counts[3]);
             Append(line, ref length, ", invalid-address ");
             Append(line, ref length, counts[4]);
-            Append(line, ref length, ", other ");
+            Append(line, ref length, ", invalid-handle ");
             Append(line, ref length, counts[5]);
+            Append(line, ref length, ", other defined ");
+            ulong rest = 0;
+            for (var i = 6; i < (int)StatusCount; i++)
+                rest += counts[i];
+            Append(line, ref length, rest);
+            Append(line, ref length, ", other ");
+            Append(line, ref length, counts[StatusCount]);
             Debug.Print(line, length);
         }
 

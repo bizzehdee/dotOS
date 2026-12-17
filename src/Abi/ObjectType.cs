@@ -1,0 +1,23 @@
+namespace DotKernel.Abi
+{
+    /// <summary>
+    /// The kinds of kernel object a capability can name (#33, plan M7). Shared by the kernel and user images. Values are
+    /// permanent, like syscall numbers: append only.
+    /// </summary>
+    internal enum ObjectType : ulong
+    {
+        None = 0,
+        Endpoint = 1,
+        Notification = 2,
+        MemoryObject = 3,
+        AddressSpace = 4,
+        Thread = 5,
+        Process = 6,
+        IrqHandler = 7,
+
+        /// <summary>x86 only.</summary>
+        IoPortRange = 8,
+        MmioRegion = 9,
+        DmaRegion = 10,
+    }
+}

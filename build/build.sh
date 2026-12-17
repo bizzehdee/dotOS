@@ -51,7 +51,7 @@ dotnet build "$dk_repo_root/tests/RuntimeHelperProbe/RuntimeHelperProbe.csproj" 
 
 # The user programs every initrd carries (#30, #32): <name>=<project directory>. Each project's assembly is called
 # <name>, and so is the program in the initrd.
-user_programs="init=src/User/Subsystems/Init syscall-fuzzer=tests/UserPrograms/SyscallFuzzer"
+user_programs="init=src/User/Subsystems/Init syscall-fuzzer=tests/UserPrograms/SyscallFuzzer kernel-tests=tests/UserPrograms/KernelTests"
 for program in $user_programs; do
     dk_info "compiling ${program%%=*} to IL"
     dotnet build "$dk_repo_root/${program#*=}" --nologo --verbosity quiet -c "$configuration" \
