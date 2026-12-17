@@ -3,9 +3,11 @@ name: research-provenance
 description: Information check order before any web search or download, and rules for archiving, indexing, and extracting sources so research is reproducible and reusable. USE FOR looking up a fact, spec, API, or library behaviour. USE FOR deciding whether to search the web. USE FOR downloading or saving an external document. USE FOR citing or reusing a previously found source. DO NOT USE FOR verifying a package's identity or licence before adding it - see dependency-management.
 ---
 
-<!-- GENERATED FILE. Do not edit.
-     Source: standards/*.md in the agent-framework repository.
-     Standards version: ff46f3c4 | stacks: dotnet -->
+<!-- Generated from the agent-framework repository (standards version ff46f3c4,
+     stacks: dotnet), then LOCALLY MODIFIED for this repository: other projects'
+     source code is linked at a pinned tag or commit, never copied into research/
+     (user decision, 2026-12-17). Regenerating the framework overwrites this file;
+     re-apply the change, or make it upstream. -->
 
 # Research provenance
 
@@ -33,6 +35,12 @@ When a web search or download turns up something worth keeping:
   `research/sources/stripe-webhooks-2026-08-19.html`).
 - Never rely on the origin URL remaining available or unchanged. Archive the
   content itself, not just a link to it.
+- **Except other projects' source code** (this repository's rule): code, headers,
+  build and project files, and schema files such as YAML bindings from another
+  project are never copied into the repository, nor kept in `research/local/`.
+  Link them instead, pinned to a tag or commit (a URL with the tag or commit in
+  its path, never a branch), and record the version in the index. Specifications,
+  manuals and other documentation are archived as above.
 
 ## The index
 
@@ -41,9 +49,10 @@ gathered:
 
 - What the source is.
 - Its version, edition, or retrieval date.
-- Where it lives (the archived path) and where it came from (the origin URL).
+- Where it lives (the archived path; for source code, "linked, not archived")
+  and where it came from (the origin URL, pinned for source code).
 
-Update the index in the same change that adds or removes an archived source. An
+Update the index in the same change that adds or removes an archived or linked source. An
 unindexed file in `research/` is undiscoverable and might as well not exist.
 
 ## The extract
@@ -65,6 +74,7 @@ result, and it needs no archiving step because it is already versioned
 ## Checklist
 
 - [ ] Ticket, `.learnings/`, and `research/` checked before any web search.
-- [ ] Source archived under `research/` with a version- or date-qualified name.
+- [ ] Source archived under `research/` with a version- or date-qualified name, or,
+      for another project's source code, linked at a pinned tag or commit instead.
 - [ ] Index updated with what, version, and where.
 - [ ] Extract written against the task, not left as a bare citation.

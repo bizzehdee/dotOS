@@ -15,6 +15,11 @@ changed some of them so task tracking uses GitHub issues and milestones on
 
 Each modified file says so in its header comment.
 
+Since 2026-12-17 `.agents/skills/research-provenance/SKILL.md` is modified too: other
+projects' source code is linked at a pinned tag or commit, never archived in
+`research/` (the user decided this on 2026-12-17; specifications and documentation are
+still archived).
+
 **Reason:** the user decided on 2026-12-15 to track tasks, phases and bugs as
 GitHub issues on the public repository rather than as files.
 
