@@ -1,4 +1,5 @@
 using DotKernel.Abi;
+using DotKernel.Core.Caps;
 using DotKernel.Core.Debug;
 using DotKernel.Core.Threading;
 using DotKernel.Hal.Contracts;
@@ -17,6 +18,7 @@ namespace DotKernel.Core.Syscalls
         /// <summary>The longest text <see cref="SyscallNumber.DebugPrint"/> takes.</summary>
         public const ulong MaxDebugPrint = 512;
 
+        [KernelAllocates]
         public static void Dispatch(TrapFrame* frame)
         {
             HalSyscall.ResumeAfterSyscall(frame);
@@ -31,6 +33,15 @@ namespace DotKernel.Core.Syscalls
                 case SyscallNumber.ThreadExit:
                     Scheduler.ExitCurrent(HalSyscall.Argument(frame, 0));
                     status = Status.Ok;     // not reached
+                    break;
+                case SyscallNumber.CapDuplicate:
+                    status = CapDuplicate(HalSyscall.Argument(frame, 0), HalSyscall.Argument(frame, 1), HalSyscall.Argument(frame, 2), out value);
+                    break;
+                case SyscallNumber.CapClose:
+                    status = Table(out var closing) ? CapabilityTree.Close(closing, HalSyscall.Argument(frame, 0)) : Status.InvalidHandle;
+                    break;
+                case SyscallNumber.CapRevoke:
+                    status = Table(out var revoking) ? CapabilityTree.Revoke(revoking, HalSyscall.Argument(frame, 0)) : Status.InvalidHandle;
                     break;
                 case SyscallNumber.CapInfo:
                     status = CapInfo(HalSyscall.Argument(frame, 0), out value);
@@ -70,6 +81,23 @@ namespace DotKernel.Core.Syscalls
             KernelLog.WriteAscii(buffer, (int)length);
             KernelLog.WriteLine();
             return Status.Ok;
+        }
+
+        // CapDuplicate(handle, rights, badge): a child in the same table, with at most those rights (#34).
+        [KernelAllocates]
+        private static Status CapDuplicate(ulong handle, ulong rights, ulong badge, out ulong duplicate)
+        {
+            duplicate = 0;
+            return Table(out var table)
+                ? CapabilityTree.Derive(table, handle, Rights.Duplicate, (Rights)rights, badge, table, out duplicate)
+                : Status.InvalidHandle;
+        }
+
+        // The calling process's capabilities; a thread with no process (a kernel test's) has none.
+        private static bool Table(out CapabilityTable table)
+        {
+            table = Scheduler.Current.Process?.Capabilities;
+            return table != null;
         }
 
         // CapInfo(handle): the object's type in bits 0-7 and the capability's rights from bit 8 (#33).

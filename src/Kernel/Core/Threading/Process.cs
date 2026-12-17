@@ -53,38 +53,13 @@ namespace DotKernel.Core.Threading
             Kernel.Free(this);
         }
 
-        /// <summary>
-        /// Closes every capability it holds, giving back each object's reference (#33). Once it has no threads left; the
-        /// derivation tree's handling arrives with #34.
-        /// </summary>
-        public void CloseAllCapabilities()
-        {
-            for (uint i = 1; i < Capabilities.Capacity; i++)
-            {
-                var capability = Capabilities.At(i);
-                if (capability == null)
-                    continue;
-                Capabilities.Remove(capability);
-                capability.Object.Release();
-                Kernel.Free(capability);
-            }
-        }
+        /// <summary>Closes every capability it holds, giving back each object's reference (#33, #34). Once it has no threads left.</summary>
+        public void CloseAllCapabilities() => CapabilityTree.CloseAll(Capabilities);
 
-        /// <summary>Puts a new capability to <paramref name="target"/> in its table, taking a reference on the object.</summary>
+        /// <summary>Puts a new capability to <paramref name="target"/>, with no parent, in its table.</summary>
         [KernelAllocates]
-        public Status Grant(KernelObject target, Rights rights, out ulong handle)
-        {
-            var capability = new Capability(target, rights, 0);
-            target.AddReference();
-            var status = Capabilities.Insert(capability, out handle);
-            if (status != Status.Ok)
-            {
-                target.Release();
-                Kernel.Free(capability);
-            }
-
-            return status;
-        }
+        public Status Grant(KernelObject target, Rights rights, out ulong handle) =>
+            CapabilityTree.Grant(Capabilities, target, rights, 0, out handle);
 
         [KernelAllocates]
         public static Process TryCreate(string name)

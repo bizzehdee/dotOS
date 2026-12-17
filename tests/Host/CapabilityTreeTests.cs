@@ -1,0 +1,163 @@
+using DotKernel.Abi;
+using DotKernel.Core.Caps;
+using Xunit;
+
+namespace DotKernel.Tests.Host;
+
+/// <summary>The derivation tree (#34): duplicate with fewer rights, badges set once, close re-parents, revoke cascades.</summary>
+public sealed class CapabilityTreeTests
+{
+    [Fact]
+    public void DuplicatesOnlyShrinkRightsAndSetABadgeOnce()
+    {
+        var table = new CapabilityTable(4, 100);
+        var target = new TestObject(ObjectType.Endpoint);
+        Assert.Equal(Status.Ok, CapabilityTree.Grant(table, target, Rights.Send | Rights.Duplicate, 0, out var root));
+
+        Assert.Equal(Status.Ok, CapabilityTree.Derive(table, root, Rights.Duplicate, Rights.All, 7, table, out var badged));
+        Lookup(table, badged, out var rights, out var badge);
+        Assert.Equal(Rights.Send | Rights.Duplicate, rights);     // never more than the parent's
+        Assert.Equal(7UL, badge);
+
+        Assert.Equal(Status.InvalidArgument, CapabilityTree.Derive(table, badged, Rights.Duplicate, Rights.All, 8, table, out _));
+        Assert.Equal(Status.Ok, CapabilityTree.Derive(table, badged, Rights.Duplicate, Rights.Send, 0, table, out var narrow));
+        Lookup(table, narrow, out rights, out badge);
+        Assert.Equal(Rights.Send, rights);
+        Assert.Equal(7UL, badge);                                    // inherited
+        Assert.Equal(Status.MissingRights, CapabilityTree.Derive(table, narrow, Rights.Duplicate, Rights.All, 0, table, out _));
+        Assert.Equal(4, target.References);                          // creator and three capabilities
+    }
+
+    [Fact]
+    public void MemoryObjectsCannotBeDuplicated()
+    {
+        var table = new CapabilityTable(4, 100);
+        CapabilityTree.Grant(table, new TestObject(ObjectType.MemoryObject), Rights.All, 0, out var memory);
+        Assert.Equal(Status.WrongType, CapabilityTree.Derive(table, memory, Rights.Duplicate, Rights.All, 0, table, out _));
+    }
+
+    [Fact]
+    public void RevokeRemovesTheSubtreeInEveryTableAndKeepsTheRest()
+    {
+        var a = new CapabilityTable(4, 100);
+        var b = new CapabilityTable(4, 100);
+        var target = new TestObject(ObjectType.Endpoint);
+        CapabilityTree.Grant(a, target, Rights.All, 0, out var root);
+        CapabilityTree.Derive(a, root, Rights.Duplicate, Rights.All, 0, a, out var child);
+        CapabilityTree.Derive(a, child, Rights.Duplicate, Rights.All, 0, b, out var grandchild);   // in another table
+        CapabilityTree.Derive(a, root, Rights.Duplicate, Rights.All, 0, b, out var sibling);
+        CapabilityTree.Grant(b, target, Rights.All, 0, out var unrelated);
+
+        Assert.Equal(Status.Ok, CapabilityTree.Revoke(a, child));
+        Assert.True(Valid(a, child));
+        Assert.False(Valid(b, grandchild));
+        Assert.True(Valid(b, sibling));
+
+        Assert.Equal(Status.Ok, CapabilityTree.Revoke(a, root));
+        Assert.True(Valid(a, root));
+        Assert.False(Valid(a, child));
+        Assert.False(Valid(b, sibling));
+        Assert.True(Valid(b, unrelated));
+        Assert.Equal(1u, a.Count);
+        Assert.Equal(1u, b.Count);
+        Assert.Equal(3, target.References);      // creator, root, unrelated
+    }
+
+    [Fact]
+    public void CloseMovesChildrenUpSoARevokeStillReachesThem()
+    {
+        var table = new CapabilityTable(4, 100);
+        var target = new TestObject(ObjectType.Endpoint);
+        CapabilityTree.Grant(table, target, Rights.All, 0, out var root);
+        CapabilityTree.Derive(table, root, Rights.Duplicate, Rights.All, 0, table, out var middle);
+        CapabilityTree.Derive(table, middle, Rights.Duplicate, Rights.All, 0, table, out var leaf);
+
+        Assert.Equal(Status.Ok, CapabilityTree.Close(table, middle));
+        Assert.False(Valid(table, middle));
+        Assert.True(Valid(table, leaf));
+        Assert.Equal(Status.InvalidHandle, CapabilityTree.Close(table, middle));
+
+        CapabilityTree.Revoke(table, root);
+        Assert.False(Valid(table, leaf));
+        Assert.True(Valid(table, root));
+    }
+
+    [Fact]
+    public void ClosingARootLeavesItsChildrenAsRoots()
+    {
+        var table = new CapabilityTable(4, 100);
+        CapabilityTree.Grant(table, new TestObject(ObjectType.Endpoint), Rights.All, 0, out var root);
+        CapabilityTree.Derive(table, root, Rights.Duplicate, Rights.All, 0, table, out var child);
+        CapabilityTree.Close(table, root);
+        Assert.True(Valid(table, child));
+        Assert.Equal(Status.Ok, CapabilityTree.Revoke(table, child));
+    }
+
+    [Fact]
+    public void RevokesAChainTenThousandDeepWithoutRecursion()
+    {
+        var table = new CapabilityTable(16, 20_000);
+        var target = new TestObject(ObjectType.Endpoint);
+        CapabilityTree.Grant(table, target, Rights.All, 0, out var root);
+        var handle = root;
+        for (var i = 0; i < 10_000; i++)
+            Assert.Equal(Status.Ok, CapabilityTree.Derive(table, handle, Rights.Duplicate, Rights.All, 0, table, out handle));
+
+        Assert.Equal(Status.Ok, CapabilityTree.Revoke(table, root));
+        Assert.Equal(1u, table.Count);
+        Assert.Equal(2, target.References);
+    }
+
+    [Fact]
+    public void RevokeNeedsTheRight()
+    {
+        var table = new CapabilityTable(4, 100);
+        CapabilityTree.Grant(table, new TestObject(ObjectType.Endpoint), Rights.Duplicate, 0, out var root);
+        Assert.Equal(Status.MissingRights, CapabilityTree.Revoke(table, root));
+    }
+
+    [Fact]
+    public void CloseAllGivesBackEveryReference()
+    {
+        var table = new CapabilityTable(4, 100);
+        var target = new TestObject(ObjectType.Endpoint);
+        CapabilityTree.Grant(table, target, Rights.All, 0, out var root);
+        for (var i = 0; i < 20; i++)
+            CapabilityTree.Derive(table, root, Rights.Duplicate, Rights.All, 0, table, out _);
+        CapabilityTree.CloseAll(table);
+        Assert.Equal(0u, table.Count);
+        Assert.Equal(1, target.References);
+    }
+
+    [Fact]
+    public void MoveKeepsThePlaceInTheTree()
+    {
+        var a = new CapabilityTable(4, 100);
+        var b = new CapabilityTable(4, 100);
+        CapabilityTree.Grant(a, new TestObject(ObjectType.Endpoint), Rights.All, 0, out var root);
+        CapabilityTree.Derive(a, root, Rights.Duplicate, Rights.All, 0, a, out var child);
+        Assert.Equal(Status.Ok, CapabilityTree.Move(a, child, Rights.Transfer, b, out var moved));
+        Assert.False(Valid(a, child));
+        Assert.True(Valid(b, moved));
+        CapabilityTree.Revoke(a, root);
+        Assert.False(Valid(b, moved));
+    }
+
+    private static bool Valid(CapabilityTable table, ulong handle)
+    {
+        var status = table.Lookup(handle, ObjectType.None, Rights.None, out var target, out _, out _);
+        target?.Release();
+        return status == Status.Ok;
+    }
+
+    private static void Lookup(CapabilityTable table, ulong handle, out Rights rights, out ulong badge)
+    {
+        Assert.Equal(Status.Ok, table.Lookup(handle, ObjectType.None, Rights.None, out var target, out rights, out badge));
+        target.Release();
+    }
+
+    private sealed class TestObject(ObjectType type) : KernelObject
+    {
+        public override ObjectType Type => type;
+    }
+}

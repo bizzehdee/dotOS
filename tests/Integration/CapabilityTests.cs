@@ -18,6 +18,11 @@ public sealed class CapabilityTests
     public async Task InitialHandlesNameTheirObjectsAndBadHandlesAreRefused(string arch) =>
         await RunAsync(arch, "user-caps", "caps: initial handles named their objects with every right; bad handles refused");
 
+    [Theory]
+    [MemberData(nameof(Architectures))]
+    public async Task RevokeCascadesAndCloseReparents(string arch) =>
+        await RunAsync(arch, "user-revoke", "revoke: rights only shrank, revoke cascaded, close re-parented");
+
     internal static async Task RunAsync(string arch, string scenario, string expected)
     {
         _ = RepositoryLayout.KernelImage(arch);

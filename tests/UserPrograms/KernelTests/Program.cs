@@ -15,6 +15,8 @@ namespace DotKernel.Tests.KernelTests
         {
             if (Arguments.Are("caps"))
                 return CapabilityTests.Run();
+            if (Arguments.Are("revoke"))
+                return RevokeTests.Run();
             Debug.Print("kernel-tests: unknown test");
             return 2;
         }
