@@ -34,5 +34,9 @@ namespace DotKernel.Hal
 
         // __security_cookie (Hal/Common/StackCookie.S), in the read-only-after-boot page.
         public nuint SecurityCookie;
+
+        // Where a CPU reports a kernel stack overflow (Hal/Common/BootStack.S).
+        public nuint EmergencyStackBase;
+        public nuint EmergencyStackTop;
     }
 }

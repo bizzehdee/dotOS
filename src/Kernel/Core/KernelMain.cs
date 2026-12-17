@@ -4,6 +4,7 @@ using DotKernel.Core.Debug;
 using DotKernel.Core.Interrupts;
 using DotKernel.Core.Mm;
 using DotKernel.Core.Rt;
+using DotKernel.Core.Threading;
 using DotKernel.Hal;
 using DotKernel.Hal.Contracts;
 using DotKernel.Hal.Limine;
@@ -17,7 +18,7 @@ namespace DotKernel.Core
         [UnmanagedCallersOnly(EntryPoint = "kmain")]
         private static void Run(Requests* requests, ImageLayout* layout)
         {
-            HalCheck.Verify<HalCpu, HalTrap, HalPlatform, HalMmu, HalIrq, HalTimer>();
+            HalCheck.Verify<HalCpu, HalTrap, HalPlatform, HalMmu, HalIrq, HalTimer, HalContext>();
             HalPlatform.ConsoleInitialise();
 
             // Before any code that reads a GC static base or makes an interface call.
@@ -35,7 +36,8 @@ namespace DotKernel.Core
 
             CommandLine.Capture(requests->ExecutableCmdline.Response);
             TestMode.Enabled = CommandLine.HasToken(TestMode.Token);
-            HalTrap.Initialise(layout, requests);
+            KernelStacks.Describe(layout);
+            HalTrap.Initialise(layout, requests, &KernelStacks.Containing);
             KernelSymbols.Load(requests->ExecutableFile.Response);
             StackCheck.Require(layout);
             FirmwareCheck.Require(requests->FirmwareType.Response);
@@ -76,6 +78,8 @@ namespace DotKernel.Core
             PhysicalMemory.WriteReport();
             KernelHeap.Initialise();
             KernelHeap.WriteReport();
+            KernelStacks.Initialise();
+            Scheduler.Initialise();
             InterruptStartup.Initialise();
             TestScenario.RunIfRequested(layout);
             KernelStop.Succeed();

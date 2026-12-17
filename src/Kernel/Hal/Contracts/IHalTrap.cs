@@ -10,11 +10,12 @@ namespace DotKernel.Hal.Contracts
     {
         /// <summary>
         /// Installs the architecture's trap tables so that every exception reaches the kernel, and keeps
-        /// what backtraces need from <paramref name="layout"/>: the stack, code and unwind-table bounds.
+        /// what backtraces need from <paramref name="layout"/>: the code and unwind-table bounds.
         /// riscv64 also keeps the direct-map offset from <paramref name="requests"/>, to read the page
-        /// tables when it decodes a page fault.
+        /// tables when it decodes a page fault. <paramref name="stackContaining"/> is the kernel's answer to
+        /// which stack holds an address (boot, emergency or a thread's), so a walk reads only that stack.
         /// </summary>
-        static abstract void Initialise(ImageLayout* layout, Requests* requests);
+        static abstract void Initialise(ImageLayout* layout, Requests* requests, delegate*<ulong, StackRange> stackContaining);
 
         /// <summary>Decodes the trap that saved <paramref name="frame"/>.</summary>
         static abstract TrapInfo Decode(TrapFrame* frame);

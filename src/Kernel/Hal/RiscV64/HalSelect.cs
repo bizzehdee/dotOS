@@ -5,3 +5,4 @@ global using HalPlatform = DotKernel.Hal.RiscV64.RiscV64Platform;
 global using HalTrap = DotKernel.Hal.RiscV64.RiscV64Trap;
 global using HalIrq = DotKernel.Hal.RiscV64.RiscV64Irq;
 global using HalTimer = DotKernel.Hal.RiscV64.RiscV64Timer;
+global using HalContext = DotKernel.Hal.RiscV64.RiscV64Context;

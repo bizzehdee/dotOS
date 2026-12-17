@@ -71,6 +71,18 @@ namespace DotKernel.Hal.RiscV64
         public static extern void DisableInterrupts();
 
         [MethodImpl(MethodImplOptions.InternalCall)]
+        [RuntimeImport("dk_context_switch")]
+        public static extern void ContextSwitch(ulong* saveStackPointer, ulong next);
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        [RuntimeImport("dk_context_prepare")]
+        public static extern ulong ContextPrepare(ulong stackTop);
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        [RuntimeImport("dk_kernel_stack_shift")]
+        public static extern int KernelStackShift();
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
         [RuntimeImport("dk_interrupts_save_disable")]
         public static extern uint SaveAndDisableInterrupts();
 

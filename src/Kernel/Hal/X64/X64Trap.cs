@@ -45,6 +45,7 @@ namespace DotKernel.Hal.X64
         // scratch space would need the stack-cookie helper on the stack.
         private static ulong s_stackLow;
         private static ulong s_stackHigh;
+        private static delegate*<ulong, StackRange> s_stackContaining;
         private static byte* s_ehFrameStart;
         private static byte* s_ehFrameEnd;
         private static UnwindRegisters s_registers;
@@ -54,10 +55,9 @@ namespace DotKernel.Hal.X64
         {
         }
 
-        public static void Initialise(ImageLayout* layout, Requests* requests)
+        public static void Initialise(ImageLayout* layout, Requests* requests, delegate*<ulong, StackRange> stackContaining)
         {
-            s_stackLow = layout->BootStackBase;
-            s_stackHigh = layout->BootStackTop;
+            s_stackContaining = stackContaining;
             s_ehFrameStart = (byte*)layout->EhFrameStart;
             s_ehFrameEnd = (byte*)layout->EhFrameEnd;
 
@@ -114,6 +114,9 @@ namespace DotKernel.Hal.X64
                 var reason = (error & PageFaultPresent) != 0 ? FaultReason.Permission : FaultReason.NotMapped;
                 return new TrapInfo(name, "vector", frame->Vector, frame->Rip, access, reason, true, frame->Cr2);
             }
+
+            if (vector == VectorDoubleFault)
+                return TrapInfo.DoubleFault(name, "vector", frame->Vector, frame->Rip, frame->Cr2);
 
             var kind = vector switch
             {
@@ -193,6 +196,7 @@ namespace DotKernel.Hal.X64
         public static int Backtrace(TrapFrame* trapFrame, ulong* programCounters, int capacity)
         {
             var frame = (X64TrapFrame*)trapFrame;
+            SelectStack(frame->Rsp);
             fixed (UnwindRegisters* registers = &s_registers)
             {
                 *registers = default;
@@ -222,6 +226,8 @@ namespace DotKernel.Hal.X64
         [MethodImpl(MethodImplOptions.NoInlining)]
         public static int BacktraceFromHere(ulong* programCounters, int capacity)
         {
+            var here = 0UL;
+            SelectStack((ulong)&here);
             fixed (UnwindRegisters* registers = &s_registers)
             {
                 *registers = default;
@@ -230,6 +236,15 @@ namespace DotKernel.Hal.X64
                     return 0;
                 return Walk(registers, programCounters, capacity, firstIsTrap: false);
             }
+        }
+
+        // A walk reads only the stack it starts on: the boot stack, a thread's or the emergency stack, as the
+        // kernel's lookup says. An address on none leaves nothing readable, so the walk stops at once.
+        private static void SelectStack(ulong address)
+        {
+            var range = s_stackContaining(address);
+            s_stackLow = range.Low;
+            s_stackHigh = range.High;
         }
 
         private static int Walk(UnwindRegisters* registers, ulong* programCounters, int capacity, bool firstIsTrap)

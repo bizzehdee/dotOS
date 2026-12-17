@@ -151,6 +151,21 @@ namespace DotKernel.Core.Boot
                 KernelLog.WriteLine("test scenario: spinlock-unmasked");
                 LockScenarios.Unmasked();
             }
+            else if (CommandLine.HasToken("dk.test-scenario=threads"))
+            {
+                KernelLog.WriteLine("test scenario: threads");
+                ThreadScenarios.Threads();
+            }
+            else if (CommandLine.HasToken("dk.test-scenario=preempt"))
+            {
+                KernelLog.WriteLine("test scenario: preempt");
+                ThreadScenarios.Preempt();
+            }
+            else if (CommandLine.HasToken("dk.test-scenario=stack-overflow"))
+            {
+                KernelLog.WriteLine("test scenario: stack-overflow");
+                ThreadScenarios.StackOverflow();
+            }
             else if (CommandLine.HasToken("dk.test-scenario=fail-fast"))
             {
                 KernelLog.WriteLine("test scenario: fail-fast");

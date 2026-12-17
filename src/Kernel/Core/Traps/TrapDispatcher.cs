@@ -1,6 +1,7 @@
 using System.Runtime.InteropServices;
 using DotKernel.Core.Debug;
 using DotKernel.Core.Interrupts;
+using DotKernel.Core.Mm;
 using DotKernel.Hal.Contracts;
 
 namespace DotKernel.Core.Traps
@@ -47,7 +48,20 @@ namespace DotKernel.Core.Traps
                 return;
             }
 
-            Panic.FromTrap(frame, trap);
+            // x64: the page fault into a guard could not be pushed onto the stack that overflowed, so it
+            // became a double fault on IST1. arm64 and riscv64 catch it at trap entry (ReportStackOverflow).
+            var guardHit = (trap.Kind == TrapKind.MemoryFault || trap.Kind == TrapKind.DoubleFault)
+                && trap.HasAddress && KernelStacks.IsGuard(trap.Address);
+            Panic.FromTrap(frame, trap, guardHit ? "kernel stack overflow" : "unhandled trap");
         }
+
+        /// <summary>
+        /// arm64 and riscv64: the trap entry found that the frame it was about to save would land in a stack
+        /// guard, saved nothing, and moved to the emergency stack (Hal/Arm64/TrapVectors.S,
+        /// Hal/RiscV64/TrapEntry.S). The interrupted registers are lost; the trap's pc and fault address are not.
+        /// </summary>
+        [UnmanagedCallersOnly(EntryPoint = "dk_kernel_stack_overflow")]
+        private static void ReportStackOverflow(ulong frameAddress, ulong programCounter, ulong faultAddress) =>
+            Panic.StackOverflow(frameAddress, programCounter, faultAddress);
     }
 }

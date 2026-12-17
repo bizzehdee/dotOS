@@ -1,4 +1,5 @@
 using DotKernel.Core.Debug;
+using DotKernel.Core.Threading;
 using DotKernel.Core.Time;
 using DotKernel.Hal.Contracts;
 
@@ -79,6 +80,9 @@ namespace DotKernel.Core.Interrupts
                     SpuriousCount++;
                     break;
             }
+
+            // After the end-of-interrupt, so the controller can deliver the next one to whichever thread runs.
+            Scheduler.PreemptIfRequested();
         }
 
         private static int IndexOf(uint number)

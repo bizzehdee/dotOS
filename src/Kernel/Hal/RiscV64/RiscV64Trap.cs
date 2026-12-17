@@ -38,6 +38,7 @@ namespace DotKernel.Hal.RiscV64
         // What decoding and backtraces need, kept by Initialise.
         private static ulong s_stackLow;
         private static ulong s_stackHigh;
+        private static delegate*<ulong, StackRange> s_stackContaining;
         private static ulong s_textStart;
         private static ulong s_textEnd;
         private static ulong s_directMapOffset;
@@ -47,10 +48,9 @@ namespace DotKernel.Hal.RiscV64
         {
         }
 
-        public static void Initialise(ImageLayout* layout, Requests* requests)
+        public static void Initialise(ImageLayout* layout, Requests* requests, delegate*<ulong, StackRange> stackContaining)
         {
-            s_stackLow = layout->BootStackBase;
-            s_stackHigh = layout->BootStackTop;
+            s_stackContaining = stackContaining;
             s_textStart = layout->TextStart;
             s_textEnd = layout->TextEnd;
             var hhdm = requests->Hhdm.Response;
@@ -152,11 +152,21 @@ namespace DotKernel.Hal.RiscV64
         public static int BacktraceFromHere(ulong* programCounters, int capacity) =>
             WalkFrameRecords(Instructions.ReadFramePointer(), programCounters, 0, capacity);
 
-        // Follows the s0 chain. Each record must be 8-byte aligned, inside the boot stack, and above the
+        // Follows the s0 chain. Each record must be 8-byte aligned, inside the stack it starts on, and above the
         // one before it, so a corrupt chain ends the walk instead of faulting or looping. A leaf function
         // builds no record, so its caller is not listed; ra is in the register dump.
+        // A walk reads only the stack it starts on: the boot stack, a thread's or the emergency stack, as the
+        // kernel's lookup says. An address on none leaves nothing readable, so the walk stops at once.
+        private static void SelectStack(ulong address)
+        {
+            var range = s_stackContaining(address);
+            s_stackLow = range.Low;
+            s_stackHigh = range.High;
+        }
+
         private static int WalkFrameRecords(ulong framePointer, ulong* programCounters, int count, int capacity)
         {
+            SelectStack(framePointer);
             ulong previous = 0;
             while (count < capacity)
             {

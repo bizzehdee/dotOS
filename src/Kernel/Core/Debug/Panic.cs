@@ -12,14 +12,38 @@ namespace DotKernel.Core.Debug
         private static bool s_panicking;
         private static FrameAddresses s_frames;
 
-        public static void FromTrap(TrapFrame* frame, in TrapInfo trap)
+        public static void FromTrap(TrapFrame* frame, in TrapInfo trap, string reason = "unhandled trap")
         {
-            Begin("unhandled trap");
+            Begin(reason);
             WriteTrap(trap);
             WriteRegisters(frame);
             fixed (FrameAddresses* frames = &s_frames)
                 WriteBacktrace(frames->Values, HalTrap.Backtrace(frame, frames->Values, MaxFrames), firstIsExact: true);
-            KernelStop.Fail("unhandled trap");
+            KernelStop.Fail(reason);
+        }
+
+        // The trap entry found a frame about to land in a stack guard (arm64, riscv64): the registers were
+        // never saved, so the report is the pc, the address that faulted, and where the frame would have gone.
+        public static void StackOverflow(ulong frameAddress, ulong programCounter, ulong faultAddress)
+        {
+            Begin("kernel stack overflow");
+            KernelLog.Write("  frame would start at ");
+            KernelLog.WriteHex(frameAddress, 16);
+            KernelLog.Write(", in the guard below a kernel stack; fault address ");
+            KernelLog.WriteHex(faultAddress, 16);
+            KernelLog.WriteLine();
+            KernelLog.Write("  pc: ");
+            KernelLog.WriteHex(programCounter, 16);
+            if (KernelSymbols.TryFind(programCounter, out var symbol))
+            {
+                KernelLog.Write(" ");
+                KernelLog.WriteAscii(symbol.Name, symbol.NameLength);
+                KernelLog.Write("+");
+                KernelLog.WriteHex(programCounter - symbol.Value, 1);
+            }
+
+            KernelLog.WriteLine();
+            KernelStop.Fail("kernel stack overflow");
         }
 
         public static void Now(string reason)

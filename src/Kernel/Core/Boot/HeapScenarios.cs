@@ -22,6 +22,9 @@ namespace DotKernel.Core.Boot
         {
             var before = PhysicalMemory.FreeFrames;
             var directoryBefore = KernelHeap.DirectoryFrames;
+            // Objects that live for the whole boot (the boot thread's, #23) keep their pages.
+            var slabPagesBefore = KernelHeap.SlabPages;
+            var largePagesBefore = KernelHeap.LargePages;
 
             var objects = new nint[ObjectCount];
             for (var i = 0; i < ObjectCount; i++)
@@ -145,7 +148,7 @@ namespace DotKernel.Core.Boot
             Kernel.Free(lengths);
             Kernel.Free(larges);
 
-            if (KernelHeap.SlabPages != 0 || KernelHeap.LargePages != 0)
+            if (KernelHeap.SlabPages != slabPagesBefore || KernelHeap.LargePages != largePagesBefore)
                 Fail("the heap still holds pages after every object was freed");
             if (PhysicalMemory.FreeFrames != before - (KernelHeap.DirectoryFrames - directoryBefore))
                 Fail("frames leaked");

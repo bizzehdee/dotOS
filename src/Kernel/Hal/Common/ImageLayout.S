@@ -21,4 +21,6 @@ dk_image_layout:
     .quad dk_read_only_after_boot_end
     .quad __ReadyToRunHeader
     .quad __security_cookie
+    .quad dk_emergency_stack_base
+    .quad dk_emergency_stack_top
     .size dk_image_layout, . - dk_image_layout

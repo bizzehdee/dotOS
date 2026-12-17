@@ -5,3 +5,4 @@ global using HalPlatform = DotKernel.Hal.Arm64.Arm64Platform;
 global using HalTrap = DotKernel.Hal.Arm64.Arm64Trap;
 global using HalIrq = DotKernel.Hal.Arm64.Arm64Irq;
 global using HalTimer = DotKernel.Hal.Arm64.Arm64Timer;
+global using HalContext = DotKernel.Hal.Arm64.Arm64Context;

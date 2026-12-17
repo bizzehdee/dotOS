@@ -1,6 +1,7 @@
 /*
  * arm64 exception vectors (VBAR_EL1; at EL2 with VHE the name reaches VBAR_EL2). Each of the 16
- * entries reserves an Arm64TrapFrame on the current stack, saves x0 and x1, puts its own index in x0
+ * entries reserves an Arm64TrapFrame on the current stack (after checking that it lies inside a kernel
+ * stack, not in the guard below one), saves x0 and x1, puts its own index in x0
  * and branches to the common path, which saves the rest, FP/SIMD included, and calls
  * dk_trap_dispatch(frame). If that returns, the common path restores everything and returns to the
  * interrupted code with eret.
@@ -15,9 +16,22 @@
     .equ FRAME_FPCR, 816
     .equ FRAME_FPSR, 824
 
+    /* Every kernel stack lies where address bit 14 is 1, above a 16 KiB guard where it is 0
+       (Core/Mm/KernelStackLayout.cs, Hal/Common/BootStack.S). */
+    .equ STACK_SHIFT, 14
+
+    /* Before storing anything, each entry checks that the frame it reserves is still inside a stack: an
+       overflowing thread's next store would fault into its guard, and that fault would push another frame
+       lower, and so on into whatever memory lies below. With no free register, sp and x0 are exchanged
+       through arithmetic, as Linux's arm64 entry does. */
     .macro VECTOR index
     .balign 0x80
     sub sp, sp, #FRAME_SIZE
+    add sp, sp, x0                  /* sp = frame + x0 */
+    sub x0, sp, x0                  /* x0 = frame */
+    tbz x0, #STACK_SHIFT, dk_arm64_stack_overflow
+    sub x0, sp, x0                  /* x0 = x0 again */
+    sub sp, sp, x0                  /* sp = frame */
     stp x0, x1, [sp, #0]
     mov x0, #\index
     b dk_arm64_trap_common
@@ -33,6 +47,32 @@ dk_arm64_vectors:
     VECTOR \index
     .endr
     .size dk_arm64_vectors, . - dk_arm64_vectors
+
+/* The frame would have landed in a guard: x0 holds its address, sp that plus the interrupted x0. Nothing
+   was saved, so the report runs on the emergency stack (one for now; per CPU with SMP, #24) and never
+   returns. TPIDR_EL0, the user thread pointer, is unused until M6 and holds the address meanwhile. */
+    .type dk_arm64_stack_overflow, @function
+dk_arm64_stack_overflow:
+    msr tpidr_el0, x0
+    adrp x0, dk_emergency_stack_top
+    add x0, x0, :lo12:dk_emergency_stack_top
+    mov sp, x0
+    mrs x0, tpidr_el0
+    mrs x1, elr_el1
+    mrs x2, far_el1
+    mov x29, xzr
+    mov x30, xzr
+    bl dk_kernel_stack_overflow
+    udf #0
+    .size dk_arm64_stack_overflow, . - dk_arm64_stack_overflow
+
+/* int dk_kernel_stack_shift(void): the bit the entry tests, for the kernel's check that its stacks agree. */
+    .global dk_kernel_stack_shift
+    .type dk_kernel_stack_shift, @function
+dk_kernel_stack_shift:
+    mov x0, #STACK_SHIFT
+    ret
+    .size dk_kernel_stack_shift, . - dk_kernel_stack_shift
 
     .type dk_arm64_trap_common, @function
 dk_arm64_trap_common:

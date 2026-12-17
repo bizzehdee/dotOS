@@ -1,4 +1,5 @@
 using DotKernel.Core.Debug;
+using DotKernel.Core.Sync;
 using DotKernel.Hal.Contracts;
 using DotKernel.Hal.Limine;
 
@@ -13,6 +14,9 @@ namespace DotKernel.Core.Mm
     internal static unsafe class PhysicalMemory
     {
         private static FrameAllocator s_allocator;
+
+        // Innermost of the memory locks: the heap and page-table locks may be held when it is taken (#23).
+        private static SpinLock s_lock;
 
         // Where the higher-half direct map shows physical memory.
         public static ulong DirectMapOffset { get; private set; }
@@ -71,35 +75,59 @@ namespace DotKernel.Core.Mm
         // A zeroed frame for the kernel.
         public static PhysAddr Allocate()
         {
-            if (!s_allocator.TryAllocate(FrameOwner.Kernel, out var address))
+            if (!TryAllocate(out var address))
                 Panic.Now("out of physical memory");
             return address;
         }
 
-        public static bool TryAllocate(out PhysAddr address) => s_allocator.TryAllocate(FrameOwner.Kernel, out address);
+        public static bool TryAllocate(out PhysAddr address)
+        {
+            var state = SpinLock.Acquire(ref s_lock);
+            var found = s_allocator.TryAllocate(FrameOwner.Kernel, out address);
+            SpinLock.Release(ref s_lock, state);
+            return found;
+        }
 
         // Zeroed frames in a row, for the kernel.
         public static PhysAddr AllocateContiguous(ulong count, ulong alignmentFrames)
         {
-            if (!s_allocator.TryAllocateContiguous(count, alignmentFrames, FrameOwner.Kernel, out var address))
+            if (!TryAllocateContiguous(count, alignmentFrames, out var address))
                 Panic.Now("out of contiguous physical memory");
             return address;
         }
 
-        public static bool TryAllocateContiguous(ulong count, ulong alignmentFrames, out PhysAddr address) =>
-            s_allocator.TryAllocateContiguous(count, alignmentFrames, FrameOwner.Kernel, out address);
+        public static bool TryAllocateContiguous(ulong count, ulong alignmentFrames, out PhysAddr address)
+        {
+            var state = SpinLock.Acquire(ref s_lock);
+            var found = s_allocator.TryAllocateContiguous(count, alignmentFrames, FrameOwner.Kernel, out address);
+            SpinLock.Release(ref s_lock, state);
+            return found;
+        }
 
-        public static FrameOwner OwnerOf(PhysAddr address) => s_allocator.OwnerOf(address);
+        public static FrameOwner OwnerOf(PhysAddr address)
+        {
+            var state = SpinLock.Acquire(ref s_lock);
+            var owner = s_allocator.OwnerOf(address);
+            SpinLock.Release(ref s_lock, state);
+            return owner;
+        }
 
         // Gives back a frame the kernel owns, zeroed first. The owner is checked before the frame is
         // touched, so a refused free never wipes memory that is not the kernel's.
         public static void Free(PhysAddr address)
         {
-            switch (s_allocator.CheckFree(address, FrameOwner.Kernel))
+            var state = SpinLock.Acquire(ref s_lock);
+            var check = s_allocator.CheckFree(address, FrameOwner.Kernel);
+            if (check == FrameFreeResult.Freed)
+            {
+                Zero(address, 1);
+                s_allocator.Free(address, FrameOwner.Kernel);
+            }
+
+            SpinLock.Release(ref s_lock, state);
+            switch (check)
             {
                 case FrameFreeResult.Freed:
-                    Zero(address, 1);
-                    s_allocator.Free(address, FrameOwner.Kernel);
                     break;
                 case FrameFreeResult.AlreadyFree:
                     Panic.Now("frame freed twice");

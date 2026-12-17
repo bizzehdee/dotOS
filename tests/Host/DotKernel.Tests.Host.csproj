@@ -20,6 +20,7 @@
     <Compile Include="../../src/Kernel/Core/Rt/MethodTable.cs;../../src/Kernel/Core/Rt/Casting.cs;../../src/Kernel/Core/Rt/InterfaceResolution.cs;../../src/Kernel/Core/Rt/NativeFormat.cs;../../src/Kernel/Core/Rt/ReadyToRunHeader.cs;../../src/Kernel/Core/Rt/GcStaticRegion.cs" Link="Kernel/Core/Rt/%(Filename)%(Extension)" />
     <Compile Include="../../src/Kernel/Core/Boot/SipHash24.cs" Link="Kernel/Core/Boot/%(Filename)%(Extension)" />
     <Compile Include="../../src/Kernel/Core/Sync/*.cs" Link="Kernel/Core/Sync/%(Filename)%(Extension)" />
+    <Compile Include="../../src/Kernel/Core/Mm/KernelStackLayout.cs" Link="Kernel/Core/Mm/%(Filename)%(Extension)" />
     <Compile Include="../../src/Kernel/Hal/Contracts/InterruptState.cs;../../src/Kernel/Hal/Contracts/PhysAddr.cs;../../src/Kernel/Hal/Contracts/VirtAddr.cs;../../src/Kernel/Hal/Contracts/PageFlags.cs;../../src/Kernel/Hal/Contracts/PageSize.cs;../../src/Kernel/Hal/Contracts/MapResult.cs;../../src/Kernel/Hal/Contracts/UnmapResult.cs;../../src/Kernel/Hal/Contracts/PageTableMemory.cs" Link="Kernel/Hal/Contracts/%(Filename)%(Extension)" />
     <Compile Include="../../src/Kernel/Hal/Common/Paging/*.cs" Link="Kernel/Hal/Common/Paging/%(Filename)%(Extension)" />
     <Compile Include="../../src/Kernel/Hal/X64/X64PageTableFormat.cs;../../src/Kernel/Hal/X64/TimerCalibration.cs" Link="Kernel/Hal/X64/%(Filename)%(Extension)" />

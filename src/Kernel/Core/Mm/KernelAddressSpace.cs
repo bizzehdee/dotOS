@@ -1,4 +1,5 @@
 using DotKernel.Core.Debug;
+using DotKernel.Core.Sync;
 using DotKernel.Hal;
 using DotKernel.Hal.Contracts;
 using DotKernel.Hal.Limine;
@@ -29,6 +30,10 @@ namespace DotKernel.Core.Mm
         private static ulong s_framebufferPagesSkipped;
         private static ulong s_deviceNext = DeviceWindowBase;
 
+        // Held for every change to the kernel's tables after the switch: threads can be preempted (#23) and
+        // two edits could otherwise allocate the same missing table. Taken before PhysicalMemory's lock.
+        private static SpinLock s_lock;
+
         // The first framebuffer's physical address, or 0 if the memory map has none. Kept because the
         // memory map itself is in reclaimed memory once the switch is done.
         public static PhysAddr FirstFramebuffer { get; private set; }
@@ -51,7 +56,7 @@ namespace DotKernel.Core.Mm
             // The writable segment starts with the page of values set once before this switch (the stack
             // cookie), which the kernel's tables map read-only (common.ld).
             MapImage(root, bootRoot, layout->ReadOnlyAfterBootStart, layout->ReadOnlyAfterBootEnd, PageFlags.Read);
-            MapImage(root, bootRoot, layout->ReadOnlyAfterBootEnd, layout->WritableEnd, PageFlags.Read | PageFlags.Write);
+            MapWritableSegment(root, bootRoot, layout);
             MapDirectMap(root, requests->MemoryMap.Response);
             MapFramebuffers(root, requests->MemoryMap.Response);
 
@@ -96,7 +101,9 @@ namespace DotKernel.Core.Mm
             if (bytes == 0 || pages > (DeviceWindowBase + DeviceWindowSize - s_deviceNext) / PageSize4K)
                 Panic.Now("device window full");
 
+            var state = SpinLock.Acquire(ref s_lock);
             var start = s_deviceNext;
+            s_deviceNext += pages * PageSize4K;
             for (ulong i = 0; i < pages; i++)
             {
                 var result = HalMmu.Map(Root, new VirtAddr(start + i * PageSize4K), new PhysAddr(first + i * PageSize4K),
@@ -105,8 +112,47 @@ namespace DotKernel.Core.Mm
                     Panic.Now("could not map device memory");
             }
 
-            s_deviceNext += pages * PageSize4K;
+            SpinLock.Release(ref s_lock, state);
             return new VirtAddr(start + (physical.Value - first));
+        }
+
+        /// <summary>Maps one 4 KiB page into the kernel's tables, never executable unless the flags say so.</summary>
+        public static MapResult Map(VirtAddr address, PhysAddr frame, PageFlags flags)
+        {
+            var state = SpinLock.Acquire(ref s_lock);
+            var result = HalMmu.Map(Root, address, frame, flags, PageSize.Size4K);
+            SpinLock.Release(ref s_lock, state);
+            return result;
+        }
+
+        /// <summary>
+        /// Removes one 4 KiB page from the kernel's tables, drops it from this CPU's TLB, and returns the frame
+        /// it mapped (other CPUs' TLBs are invalidated with SMP, #24). Panics if the page is not mapped.
+        /// </summary>
+        public static PhysAddr Unmap(VirtAddr address)
+        {
+            var state = SpinLock.Acquire(ref s_lock);
+            if (!HalMmu.Translate(Root, address, out var frame, out _, out _))
+                Panic.Now("unmapped a kernel page that is not mapped");
+            HalMmu.Unmap(Root, address, PageSize.Size4K);
+            HalMmu.InvalidateLocal(address);
+            SpinLock.Release(ref s_lock, state);
+            return frame;
+        }
+
+        // .data and .bss, read-write, except the guards below the boot and emergency stacks, which stay
+        // unmapped so an overflow faults (Hal/Common/BootStack.S puts the emergency stack after the boot one).
+        private static void MapWritableSegment(PhysAddr root, PhysAddr bootRoot, ImageLayout* layout)
+        {
+            var bootGuard = layout->BootStackBase - KernelStacks.StackBytes;
+            var emergencyGuard = layout->EmergencyStackBase - KernelStacks.StackBytes;
+            if (bootGuard < layout->ReadOnlyAfterBootEnd || emergencyGuard < layout->BootStackTop || layout->EmergencyStackTop > layout->WritableEnd)
+                Stop("the boot and emergency stacks are not where the image layout expects them");
+
+            var flags = PageFlags.Read | PageFlags.Write;
+            MapImage(root, bootRoot, layout->ReadOnlyAfterBootEnd, bootGuard, flags);
+            MapImage(root, bootRoot, layout->BootStackBase, emergencyGuard, flags);
+            MapImage(root, bootRoot, layout->EmergencyStackBase, layout->WritableEnd, flags);
         }
 
         // Maps [start, end) of the image, each page to the frame Limine loaded it into.

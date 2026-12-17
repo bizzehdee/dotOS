@@ -1,4 +1,5 @@
 using DotKernel.Core.Debug;
+using DotKernel.Core.Sync;
 using DotKernel.Hal.Contracts;
 
 namespace DotKernel.Core.Mm
@@ -8,7 +9,9 @@ namespace DotKernel.Core.Mm
     // memory is only reused for the same type, and one per size class for arrays. Bigger blocks get pages
     // of their own in a virtual window, each followed by an unmapped guard page, so an overrun faults
     // instead of corrupting a neighbour. Nothing is collected: Kernel.Free gives an object back. Slots are
-    // zeroed when given back and frames come zeroed from PhysicalMemory, so every allocation is zero. One CPU runs until M5, which adds a lock.
+    // zeroed when given back and frames come zeroed from PhysicalMemory, so every allocation is zero.
+    // One lock covers the heap (#23: threads can be preempted); it is taken before the page-table and
+    // frame-allocator locks.
     internal static unsafe class KernelHeap
     {
         public const ulong LargeThreshold = 2048;
@@ -26,6 +29,7 @@ namespace DotKernel.Core.Mm
         // Array size classes: powers of two from 16 to LargeThreshold.
         private const ulong SmallestClass = 16;
 
+        private static SpinLock s_lock;
         private static SlabDirectory s_directory;
         private static PhysAddr s_directoryTable;
         private static ulong s_directoryFrames;
@@ -62,22 +66,44 @@ namespace DotKernel.Core.Mm
         }
 
         // A zeroed block of `bytes` for an instance of a class: its own cache, or the large window.
-        public static ulong AllocateForType(ulong typeKey, ulong bytes) =>
-            bytes <= LargeThreshold ? AllocateSlot(typeKey, RoundUp16(bytes)) : AllocateLarge(bytes);
+        public static ulong AllocateForType(ulong typeKey, ulong bytes)
+        {
+            var state = SpinLock.Acquire(ref s_lock);
+            var block = bytes <= LargeThreshold ? AllocateSlot(typeKey, RoundUp16(bytes)) : AllocateLarge(bytes);
+            SpinLock.Release(ref s_lock, state);
+            return block;
+        }
 
         // A zeroed block of `bytes` for an array: a size-class cache, or the large window.
         public static ulong AllocateForArray(ulong bytes)
         {
+            var state = SpinLock.Acquire(ref s_lock);
+            ulong block;
             if (bytes > LargeThreshold)
-                return AllocateLarge(bytes);
-            var size = SmallestClass;
-            while (size < bytes)
-                size <<= 1;
-            return AllocateSlot(SlabDirectory.SizeClassKey((uint)size), size);
+            {
+                block = AllocateLarge(bytes);
+            }
+            else
+            {
+                var size = SmallestClass;
+                while (size < bytes)
+                    size <<= 1;
+                block = AllocateSlot(SlabDirectory.SizeClassKey((uint)size), size);
+            }
+
+            SpinLock.Release(ref s_lock, state);
+            return block;
         }
 
         // Gives back the block that starts at `block` (the object's address minus its header).
         public static void Free(ulong block)
+        {
+            var state = SpinLock.Acquire(ref s_lock);
+            FreeLocked(block);
+            SpinLock.Release(ref s_lock, state);
+        }
+
+        private static void FreeLocked(ulong block)
         {
             if (block >= WindowBase && block < WindowBase + WindowSize)
             {
@@ -170,9 +196,8 @@ namespace DotKernel.Core.Mm
             var start = WindowBase + first * PageBytes;
             for (ulong i = 0; i < pages; i++)
             {
-                var frame = PhysicalMemory.Allocate();
-                var result = HalMmu.Map(KernelAddressSpace.Root, new VirtAddr(start + i * PageBytes), frame,
-                    PageFlags.Read | PageFlags.Write, PageSize.Size4K);
+                var result = KernelAddressSpace.Map(new VirtAddr(start + i * PageBytes), PhysicalMemory.Allocate(),
+                    PageFlags.Read | PageFlags.Write);
                 if (result != MapResult.Mapped)
                     Panic.Now("could not map a large object");
             }
@@ -195,11 +220,7 @@ namespace DotKernel.Core.Mm
             *(ulong*)start = 0;
             for (ulong i = 0; i < pages; i++)
             {
-                var address = new VirtAddr(start + i * PageBytes);
-                HalMmu.Translate(KernelAddressSpace.Root, address, out var frame, out _, out _);
-                HalMmu.Unmap(KernelAddressSpace.Root, address, PageSize.Size4K);
-                HalMmu.InvalidateLocal(address);
-                PhysicalMemory.Free(frame);
+                PhysicalMemory.Free(KernelAddressSpace.Unmap(new VirtAddr(start + i * PageBytes)));
             }
 
             for (ulong i = 0; i <= pages; i++)

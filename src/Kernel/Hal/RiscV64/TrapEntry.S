@@ -15,11 +15,24 @@
     .equ FRAME_F, 288
     .equ FRAME_FCSR, 544
 
+    /* Every kernel stack lies where address bit 14 is 1, above a 16 KiB guard where it is 0
+       (Core/Mm/KernelStackLayout.cs, Hal/Common/BootStack.S). */
+    .equ STACK_SHIFT, 14
+
     .text
     .balign 4
     .global dk_riscv64_trap_entry
     .type dk_riscv64_trap_entry, @function
 dk_riscv64_trap_entry:
+    /* Before storing anything, check that the frame lands inside a kernel stack, where address bit
+       STACK_SHIFT is 1, and not in the guard below one: an overflowing thread's next store would fault
+       there, and each fault would push another frame lower. t0 is parked in sscratch, which nothing else
+       uses until user mode (M6). */
+    csrw sscratch, t0
+    addi t0, sp, -FRAME_SIZE
+    slli t0, t0, 63 - STACK_SHIFT
+    bgez t0, dk_riscv64_stack_overflow
+    csrr t0, sscratch
     addi sp, sp, -FRAME_SIZE
     /* X[0] holds x0's slot so that X[n] is register n. */
     sd zero, 0(sp)
@@ -174,3 +187,25 @@ dk_riscv64_trap_entry:
     addi sp, sp, FRAME_SIZE
     sret
     .size dk_riscv64_trap_entry, . - dk_riscv64_trap_entry
+
+/* The frame would have landed in a guard. Nothing was saved, so the report runs on the emergency stack
+   (one for now; per CPU with SMP, #24) and never returns. */
+    .type dk_riscv64_stack_overflow, @function
+dk_riscv64_stack_overflow:
+    addi t0, sp, -FRAME_SIZE
+    lla sp, dk_emergency_stack_top
+    mv a0, t0
+    csrr a1, sepc
+    csrr a2, stval
+    li s0, 0
+    call dk_kernel_stack_overflow
+    unimp
+    .size dk_riscv64_stack_overflow, . - dk_riscv64_stack_overflow
+
+/* int dk_kernel_stack_shift(void): the bit the entry tests, for the kernel's check that its stacks agree. */
+    .global dk_kernel_stack_shift
+    .type dk_kernel_stack_shift, @function
+dk_kernel_stack_shift:
+    li a0, STACK_SHIFT
+    ret
+    .size dk_kernel_stack_shift, . - dk_kernel_stack_shift

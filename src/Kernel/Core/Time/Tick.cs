@@ -1,7 +1,9 @@
+using DotKernel.Core.Threading;
+
 namespace DotKernel.Core.Time
 {
-    // A periodic tick, made by re-arming the one-shot timer from its own interrupt. The scheduler (M5)
-    // replaces it with tickless deadlines; until then it is what proves the timer works.
+    // A periodic tick, made by re-arming the one-shot timer from its own interrupt. Each tick may ask the
+    // scheduler to preempt (#23); the fair scheduler (#26) replaces it with tickless deadlines.
     internal static class Tick
     {
         public const ulong PeriodNanoseconds = 10_000_000;
@@ -28,6 +30,7 @@ namespace DotKernel.Core.Time
             Count++;
             if (s_running)
                 HalTimer.ArmOneShot(PeriodNanoseconds);
+            Scheduler.OnTick();
         }
     }
 }
