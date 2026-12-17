@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using DotKernel.Core.Boot;
 using DotKernel.Core.Debug;
 using DotKernel.Core.Mm;
@@ -13,6 +14,9 @@ namespace DotKernel.Core.Interrupts
         private static PlatformAccess s_platform;
 
         public static bool Available { get; private set; }
+
+        /// <summary>The firmware tables and device mappings, for HAL calls made after start-up (#25).</summary>
+        public static PlatformAccess* Platform => (PlatformAccess*)Unsafe.AsPointer(ref s_platform);
 
         public static void Initialise()
         {

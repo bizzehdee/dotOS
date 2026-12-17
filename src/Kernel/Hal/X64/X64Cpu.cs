@@ -1,4 +1,5 @@
 using System.Threading;
+using DotKernel.Hal.Acpi;
 using DotKernel.Hal.Contracts;
 using DotKernel.Hal.Limine;
 
@@ -165,6 +166,21 @@ namespace DotKernel.Hal.X64
 
         public static void SpinWaitHint() => Instructions.SpinWaitHint();
 
+        // The vendor's topology leaves through ICpuVendor (plan §21: the first vendor-specific behaviour), then
+        // the node from the SRAT by APIC ID.
+        public static void DescribeThisCpu(PlatformAccess* platform, out CpuPlace place)
+        {
+            var cpuid = CaptureTopologyLeaves();
+            if (s_vendor == CpuVendor.Amd)
+                X64Topology.Describe<AmdTopology>(cpuid, out place);
+            else
+                X64Topology.Describe<IntelTopology>(cpuid, out place);
+
+            if (platform->HasAcpi && platform->Acpi.TryFind(Srat.Signature, out var table, out var length)
+                && Srat.TryRead(table, length, out var srat) && srat.TryFindApicNode(X64Topology.ApicId(cpuid), out var node))
+                place.Node = node;
+        }
+
         public static void SetCpuLocal(CpuLocal* local) => Instructions.SetCpuLocal(local);
 
         public static CpuLocal* CpuLocal => Instructions.ReadCpuLocal();
@@ -174,6 +190,62 @@ namespace DotKernel.Hal.X64
         public static void Halt() => Instructions.HaltForever();
 
         private static bool Has(X64Feature feature) => (s_present & feature) != 0;
+
+        // Every leaf X64Topology or a vendor reads, each only below its MAX_LEAF: an out-of-range leaf would
+        // return the highest basic leaf's data. Sub-leaves stop where the CPU says there are no more.
+        private static CpuidSnapshot CaptureTopologyLeaves()
+        {
+            var snapshot = default(CpuidSnapshot);
+            CpuidResult r;
+            Instructions.Cpuid(0, 0, &r);
+            var maxBasic = r.Eax;
+            Capture(ref snapshot, 0x01, 0);
+            if (maxBasic >= 0x04)
+                CaptureUntilEmpty(ref snapshot, 0x04, type: true);
+            if (maxBasic >= 0x07)
+                Capture(ref snapshot, 0x07, 0);
+            if (maxBasic >= 0x0B)
+                CaptureUntilEmpty(ref snapshot, 0x0B, type: false);
+            if (maxBasic >= 0x1A)
+                Capture(ref snapshot, 0x1A, 0);
+            if (maxBasic >= 0x1F)
+                CaptureUntilEmpty(ref snapshot, 0x1F, type: false);
+
+            Instructions.Cpuid(0x8000_0000, 0, &r);
+            var maxExtended = r.Eax;
+            if (maxExtended >= 0x8000_0001)
+                Capture(ref snapshot, 0x8000_0001, 0);
+            if (maxExtended >= 0x8000_0008)
+                Capture(ref snapshot, 0x8000_0008, 0);
+            if (maxExtended >= 0x8000_001D)
+                CaptureUntilEmpty(ref snapshot, 0x8000_001D, type: true);
+            if (maxExtended >= 0x8000_001E)
+                Capture(ref snapshot, 0x8000_001E, 0);
+            if (maxExtended >= 0x8000_0026)
+                CaptureUntilEmpty(ref snapshot, 0x8000_0026, type: false, levelInEcx: true);
+            return snapshot;
+        }
+
+        private static void Capture(ref CpuidSnapshot snapshot, uint leaf, uint subleaf)
+        {
+            CpuidResult r;
+            Instructions.Cpuid(leaf, subleaf, &r);
+            snapshot.Add(leaf, subleaf, r);
+        }
+
+        // Cache leaves end at a type of 0; topology leaves at EBX[15:0] = 0, or ECX[15:8] = 0 for 8000_0026.
+        private static void CaptureUntilEmpty(ref CpuidSnapshot snapshot, uint leaf, bool type, bool levelInEcx = false)
+        {
+            for (uint sub = 0; sub < 8; sub++)
+            {
+                CpuidResult r;
+                Instructions.Cpuid(leaf, sub, &r);
+                snapshot.Add(leaf, sub, r);
+                var last = type ? (r.Eax & 0x1F) == 0 : levelInEcx ? ((r.Ecx >> 8) & 0xFF) == 0 : (r.Ebx & 0xFFFF) == 0;
+                if (last)
+                    return;
+            }
+        }
 
         private static string VendorName(CpuVendor vendor) => vendor switch
         {

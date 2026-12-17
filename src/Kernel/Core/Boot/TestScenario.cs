@@ -2,6 +2,7 @@ using System.Runtime.InteropServices;
 using DotKernel.Core.Debug;
 using DotKernel.Hal.Contracts;
 using DotKernel.Core.Mm;
+using DotKernel.Core.Smp;
 using DotKernel.Hal;
 
 namespace DotKernel.Core.Boot
@@ -175,6 +176,12 @@ namespace DotKernel.Core.Boot
             {
                 KernelLog.WriteLine("test scenario: smp");
                 SmpScenarios.Run();
+            }
+            else if (CommandLine.HasToken("dk.test-scenario=topology"))
+            {
+                KernelLog.WriteLine("test scenario: topology");
+                Topology.WritePerCpu();
+                KernelStop.Succeed();
             }
             else if (CommandLine.HasToken("dk.test-scenario=fail-fast"))
             {

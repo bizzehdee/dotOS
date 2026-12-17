@@ -166,6 +166,7 @@ namespace DotKernel.Core.Smp
             HalTrap.InitialiseCpu(local, trapStacks);
             HalIrq.InitialiseCpu();
             HalTimer.InitialiseCpu();
+            Topology.DescribeThisCpu();
             Scheduler.EnterIdle();
         }
 

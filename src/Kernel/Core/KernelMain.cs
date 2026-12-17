@@ -85,8 +85,12 @@ namespace DotKernel.Core
             // reclaimed only once every CPU runs on the kernel's own tables and stack (#24). They need the
             // interrupt controller and the calibrated timer.
             Cpus.WriteReport();
+            Topology.Initialise();
+            Topology.DescribeThisCpu();
             if (InterruptStartup.Available)
                 Cpus.StartOthers();
+            Topology.Finalise();
+            Topology.WriteReport();
             PhysicalMemory.ReclaimBootloaderMemory();
             PhysicalMemory.WriteReport();
             TestScenario.RunIfRequested(layout);

@@ -160,6 +160,21 @@ namespace DotKernel.Hal.RiscV64
 
         public static void SpinWaitHint() => Instructions.SpinWaitHint();
 
+        // The device tree's cpu-map, numa-node-id and capacity-dmips-mhz; without a cpu-map each hart is its own
+        // core in one package. (QEMU's virt ignores -smp threads and makes its NUMA nodes the clusters.)
+        public static void DescribeThisCpu(PlatformAccess* platform, out CpuPlace place)
+        {
+            place = default;
+            place.Capacity = CpuPlace.FullCapacity;
+            var hart = Instructions.ReadCpuLocal()->HardwareId;
+            if (platform->HasDeviceTree && platform->DeviceTree.TryFindCpuNode(hart, out var cpu)
+                && CpuMap.TryDescribe(platform->DeviceTree, cpu, ref place))
+                return;
+
+            place.Core = (uint)hart;
+            place.Source = "hart ID";
+        }
+
         public static void SetCpuLocal(CpuLocal* local) => Instructions.SetCpuLocal(local);
 
         public static CpuLocal* CpuLocal => Instructions.ReadCpuLocal();

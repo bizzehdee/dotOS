@@ -53,6 +53,7 @@ namespace DotKernel.Hal.Arm64
             {
                 var info = infos[i];
                 s_cpus.Info[i] = (long)info;
+                s_cpus.ProcessorUid[i] = *(uint*)info;
                 s_cpus.HardwareId[i] = *(ulong*)(info + InfoHardwareId);
                 if (s_cpus.HardwareId[i] == bootId)
                     s_boot = i;
@@ -60,6 +61,9 @@ namespace DotKernel.Hal.Arm64
         }
 
         public static ulong HardwareId(int index) => s_cpus.HardwareId[index];
+
+        /// <summary>CPU <paramref name="index"/>'s ACPI processor UID (0 without ACPI), from Limine's processor_id.</summary>
+        public static uint ProcessorUid(int index) => s_cpus.ProcessorUid[index];
 
         // The protocol: write extra_argument first, then publish goto_address with a release store or
         // stronger; the parked CPU reads it with acquire semantics and jumps.
@@ -76,6 +80,7 @@ namespace DotKernel.Hal.Arm64
         {
             public fixed ulong HardwareId[IHalSmp.MaxCpus];
             public fixed long Info[IHalSmp.MaxCpus];
+            public fixed uint ProcessorUid[IHalSmp.MaxCpus];
         }
     }
 }

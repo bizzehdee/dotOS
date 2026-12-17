@@ -270,19 +270,30 @@ namespace DotKernel.Hal.RiscV64
                 Aplic.Complete(source.Number);
         }
 
+        // A machine can have several PLICs (QEMU's virt gives each NUMA node its own): the one whose
+        // interrupts-extended has an S-mode entry for the boot hart is used.
         private static bool TryInitialisePlic(PlatformAccess* platform, FlattenedDeviceTree tree, uint hartController)
         {
-            if ((!tree.TryFindCompatible("sifive,plic-1.0.0", out var plic, out var ac, out var sc)
-                    && !tree.TryFindCompatible("riscv,plic0", out plic, out ac, out sc))
-                || !tree.TryReadReg(plic, 0, ac, sc, out var address, out var size)
-                || !tree.TryReadCell(plic, "riscv,ndev", 0, out var sources)
-                || !TryFindSupervisorEntry(tree, plic, hartController, out var context))
-                return false;
+            return TryInitialisePlic(platform, tree, hartController, "sifive,plic-1.0.0")
+                || TryInitialisePlic(platform, tree, hartController, "riscv,plic0");
+        }
 
-            Remember(tree, plic);
-            Plic.Initialise(platform->MapDevice(new PhysAddr(address), size).Value, context, sources);
-            s_controller = Controller.Plic;
-            return true;
+        private static bool TryInitialisePlic(PlatformAccess* platform, FlattenedDeviceTree tree, uint hartController, string compatible)
+        {
+            for (var i = 0; i < MaxContexts && tree.TryFindCompatible(compatible, i, out var plic, out var ac, out var sc); i++)
+            {
+                if (!tree.TryReadReg(plic, 0, ac, sc, out var address, out var size)
+                    || !tree.TryReadCell(plic, "riscv,ndev", 0, out var sources)
+                    || !TryFindSupervisorEntry(tree, plic, hartController, out var context))
+                    continue;
+
+                Remember(tree, plic);
+                Plic.Initialise(platform->MapDevice(new PhysAddr(address), size).Value, context, sources);
+                s_controller = Controller.Plic;
+                return true;
+            }
+
+            return false;
         }
 
         private static void Remember(FlattenedDeviceTree tree, DeviceTreeNode controller)

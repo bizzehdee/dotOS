@@ -52,3 +52,4 @@
 - [x64-gs-selector-load-clears-gs-base.md](x64-gs-selector-load-clears-gs-base.md): `mov %reg, %gs` resets the GS base, which holds the per-CPU pointer; read before loading FS/GS selectors or touching `dk_load_gdt`.
 - [arm64-esr-is-stale-for-interrupts.md](arm64-esr-is-stale-for-interrupts.md): ESR and FAR describe only synchronous exceptions; an IRQ sees stale values; read before changing `Arm64Trap.Decode`.
 - [limine-mp-parks-cpus-in-reclaimable-memory.md](limine-mp-parks-cpus-in-reclaimable-memory.md): parked CPUs and the MP response live in reclaimable memory, so the reclaim waits for AP start-up; read before reordering `kmain`.
+- [qemu-riscv64-numa-splits-interrupt-controllers.md](qemu-riscv64-numa-splits-interrupt-controllers.md): with `-numa`, each node has its own PLIC/APLIC and the boot hart may not be on node 0's; QEMU ignores `-smp` threads there; read before changing riscv64 controller discovery.

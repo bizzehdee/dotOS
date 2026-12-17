@@ -1,5 +1,7 @@
 using System.Threading;
+using DotKernel.Hal.Acpi;
 using DotKernel.Hal.Contracts;
+using DotKernel.Hal.DeviceTree;
 using DotKernel.Hal.Limine;
 
 namespace DotKernel.Hal.Arm64
@@ -104,6 +106,43 @@ namespace DotKernel.Hal.Arm64
         public static long LoadAcquire(ref long location) => Volatile.Read(ref location);
 
         public static void SpinWaitHint() => Instructions.SpinWaitHint();
+
+        // ACPI: the PPTT leaf for this CPU's processor UID (Limine's processor_id) and its SRAT GICC affinity.
+        // Device tree: cpu-map, numa-node-id and capacity-dmips-mhz. Neither: the MPIDR, whose Aff0 numbers
+        // threads only when MT is set (QEMU's virt never sets it). ACPI hybrid capacities are in CPPC objects,
+        // which need AML (M10).
+        public static void DescribeThisCpu(PlatformAccess* platform, out CpuPlace place)
+        {
+            place = default;
+            place.Capacity = CpuPlace.FullCapacity;
+            var local = Instructions.ReadCpuLocal();
+            var affinity = local->HardwareId;
+            if (platform->HasAcpi)
+            {
+                var uid = Arm64Smp.ProcessorUid((int)local->Index);
+                var described = platform->Acpi.TryFind(Pptt.Signature, out var table, out var length)
+                    && Pptt.TryRead(table, length, out var pptt) && pptt.TryDescribe(uid, ref place);
+                if (platform->Acpi.TryFind(Srat.Signature, out table, out length)
+                    && Srat.TryRead(table, length, out var srat) && srat.TryFindUidNode(uid, out var node))
+                    place.Node = node;
+                if (described)
+                    return;
+            }
+            else if (platform->HasDeviceTree && platform->DeviceTree.TryFindCpuNode(affinity, out var cpu)
+                && CpuMap.TryDescribe(platform->DeviceTree, cpu, ref place))
+            {
+                return;
+            }
+
+            const ulong MpidrMultithreading = 1UL << 24;
+            var threaded = (Instructions.ReadMpidr() & MpidrMultithreading) != 0;
+            place.Thread = threaded ? (uint)(affinity & 0xFF) : 0;
+            place.Core = (uint)(threaded ? affinity >> 8 : affinity);
+            place.Cluster = (uint)(threaded ? affinity >> 16 : affinity >> 8);
+            place.Package = (uint)(threaded ? affinity >> 32 : affinity >> 16);
+            place.LastLevelCache = place.Package;
+            place.Source = "MPIDR";
+        }
 
         public static void SetCpuLocal(CpuLocal* local) => Instructions.SetCpuLocal(local);
 

@@ -304,6 +304,46 @@ namespace DotKernel.Hal.DeviceTree
         }
 
         /// <summary>
+        /// The <paramref name="index"/>-th direct child of <paramref name="parent"/> (0 first), with its name
+        /// split into a prefix and a trailing decimal number: <c>core12</c> gives prefix length 4 and number
+        /// 12; a name without one gives number -1. For trees such as <c>/cpus/cpu-map</c>, whose child names
+        /// carry their index.
+        /// </summary>
+        public bool TryGetChild(DeviceTreeNode parent, int index, out DeviceTreeNode child, out NodeName name)
+        {
+            child = default;
+            name = default;
+            var offset = parent.BodyOffset;
+            var depth = 0;
+            var seen = 0;
+            while (TryReadToken(ref offset, out var token))
+            {
+                switch (token.Kind)
+                {
+                    case TokenBeginNode:
+                        if (++depth > MaxDepth)
+                            return false;
+                        if (depth == 1 && seen++ == index)
+                        {
+                            child = new DeviceTreeNode(offset);
+                            name = new NodeName(token.Name, token.NameLength);
+                            return true;
+                        }
+
+                        break;
+                    case TokenEndNode:
+                        if (depth-- == 0)
+                            return false;
+                        break;
+                    case TokenEnd:
+                        return false;
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>
         /// Reads entry <paramref name="index"/> of a node's <c>reg</c>, each entry being
         /// <paramref name="addressCells"/> cells of address then <paramref name="sizeCells"/> of size (at
         /// most two each). False when the property is missing or too short.

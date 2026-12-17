@@ -244,7 +244,9 @@ public static partial class RedZoneChecker
     [GeneratedRegex(@"^\s*(?<address>[0-9a-f]+):\s+(?<mnemonic>[a-z][a-z0-9.]*)\s*(?<operands>.*)$")]
     private static partial Regex InstructionLine();
 
-    [GeneratedRegex(@"<[^>]*>")]
+    // From the first '<' to the last '>': a generic instantiation's name nests angle brackets
+    // ("<Describe<AmdTopology>+0x2c>"), and comments are stripped before this runs.
+    [GeneratedRegex(@"<.*>")]
     private static partial Regex SymbolAnnotation();
 
     [GeneratedRegex(@"\s+")]

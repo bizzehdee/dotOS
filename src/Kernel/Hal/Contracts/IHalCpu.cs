@@ -99,6 +99,13 @@ namespace DotKernel.Hal.Contracts
         /// <summary>This CPU's block. Stable only while the caller cannot move to another CPU (interrupts masked).</summary>
         static abstract CpuLocal* CpuLocal { get; }
 
+        /// <summary>
+        /// Where this CPU sits (#25): read on the CPU it describes (x64 runs CPUID), from CPUID, the ACPI PPTT
+        /// and SRAT, or the device tree, as the architecture and platform offer. Called once per CPU after its
+        /// interrupt set-up.
+        /// </summary>
+        static abstract void DescribeThisCpu(PlatformAccess* platform, out CpuPlace place);
+
         /// <summary>Stops this CPU for good, with interrupts masked. Never returns.</summary>
         static abstract void Halt();
     }
