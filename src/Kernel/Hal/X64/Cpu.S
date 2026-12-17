@@ -355,3 +355,45 @@ dk_wait_for_interrupt:
     ret
     .cfi_endproc
     .size dk_wait_for_interrupt, . - dk_wait_for_interrupt
+
+/* Device register accesses: one access of exactly the width asked for, which the JIT can neither merge,
+   split nor reorder, as it might a plain pointer dereference.
+   uint dk_mmio_read32(ulong address), void dk_mmio_write32(ulong address, uint value),
+   ulong dk_mmio_read64(ulong address) */
+    .global dk_mmio_read32
+    .type dk_mmio_read32, @function
+dk_mmio_read32:
+    .cfi_startproc
+    mov (%rdi), %eax
+    ret
+    .cfi_endproc
+    .size dk_mmio_read32, . - dk_mmio_read32
+
+    .global dk_mmio_write32
+    .type dk_mmio_write32, @function
+dk_mmio_write32:
+    .cfi_startproc
+    mov %esi, (%rdi)
+    ret
+    .cfi_endproc
+    .size dk_mmio_write32, . - dk_mmio_write32
+
+    .global dk_mmio_read64
+    .type dk_mmio_read64, @function
+dk_mmio_read64:
+    .cfi_startproc
+    mov (%rdi), %rax
+    ret
+    .cfi_endproc
+    .size dk_mmio_read64, . - dk_mmio_read64
+
+/* uint dk_inl(ushort port) */
+    .global dk_inl
+    .type dk_inl, @function
+dk_inl:
+    .cfi_startproc
+    mov %edi, %edx
+    inl %dx, %eax
+    ret
+    .cfi_endproc
+    .size dk_inl, . - dk_inl

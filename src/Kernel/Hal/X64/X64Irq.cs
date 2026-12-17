@@ -1,33 +1,208 @@
+using DotKernel.Hal.Acpi;
 using DotKernel.Hal.Contracts;
 
 namespace DotKernel.Hal.X64
 {
-    // Placeholder until #19 brings this architecture's interrupt controller: none is reported, so the
-    // kernel never enables interrupts and nothing else here is called.
+    // x64 interrupts (plan §3.2): the MADT names the local APIC, the I/O APICs, ISA overrides and NMI
+    // inputs. Device interrupts are GSIs; each one enabled gets a vector of its own from the device
+    // range and is routed to the boot CPU.
     internal sealed unsafe class X64Irq : IHalIrq
     {
+        private const int MaxIoApics = 8;
+        private const int IsaIrqs = 16;
+        private const uint CpuidLeafFeatures = 1;
+        private const uint CpuidX2Apic = 1u << 21;     // CPUID.01H:ECX[21]
+
+        private static IoApicTable s_ioApics;
+        private static int s_ioApicCount;
+        private static IsaTable s_isa;
+        private static VectorTable s_vectors;          // vector -> GSI + 1, 0 when free
+        private static uint s_inputs;
+        private static bool s_legacyPics;
+
         private X64Irq()
         {
         }
 
-        public static bool Initialise(PlatformAccess* platform) => false;
+        public static string ControllerName => LocalApic.IsX2Apic ? "x2APIC + IOAPIC" : "xAPIC + IOAPIC";
 
-        public static string ControllerName => "";
+        public static uint InputCount => s_inputs;
 
-        public static uint InputCount => 0;
+        public static string Notes => s_legacyPics ? "legacy PIC masked" : "";
 
-        public static string Notes => "";
+        public static bool Initialise(PlatformAccess* platform)
+        {
+            if (!platform->HasAcpi || !platform->Acpi.TryFind(Madt.Signature, out var table, out var length)
+                || !Madt.TryRead(table, length, out var madt))
+                return false;
 
-        public static bool TryEnable(IrqLine line) => false;
+            s_legacyPics = madt.HasLegacyPics;
+            if (s_legacyPics)
+                LegacyPic.RemapAndMask(X64Vectors.LegacyPicFirst);
+
+            ulong lapicAddress = madt.LocalInterruptControllerAddress;
+            for (var i = 0; i < IsaIrqs; i++)
+            {
+                s_isa.Gsi[i] = (uint)i;
+                s_isa.Flags[i] = 0;                    // conforms: edge, active high
+            }
+
+            var entries = madt.Entries;
+            while (entries.TryNext(out var entry))
+            {
+                if (entry.TryReadLocalApicAddressOverride(out var overridden))
+                {
+                    lapicAddress = overridden;
+                }
+                else if (entry.TryReadIoApic(out _, out var address, out var gsiBase) && s_ioApicCount < MaxIoApics)
+                {
+                    var ioApic = IoApic.Open(platform->MapDevice(new PhysAddr(address), IoApic.MmioBytes).Value, gsiBase);
+                    ioApic.MaskAll();
+                    s_ioApics.Mmio[s_ioApicCount] = ioApic.Mmio;
+                    s_ioApics.GsiBase[s_ioApicCount] = ioApic.GsiBase;
+                    s_ioApics.Inputs[s_ioApicCount] = ioApic.Inputs;
+                    s_ioApicCount++;
+                    s_inputs += ioApic.Inputs;
+                }
+                else if (entry.TryReadInterruptSourceOverride(out var bus, out var source, out var gsi, out var flags)
+                    && bus == 0 && source < IsaIrqs)
+                {
+                    s_isa.Gsi[source] = gsi;
+                    s_isa.Flags[source] = flags.Value;
+                }
+            }
+
+            if (s_ioApicCount == 0)
+                return false;
+
+            CpuidResult features;
+            Instructions.Cpuid(CpuidLeafFeatures, 0, &features);
+            LocalApic.Initialise((features.Ecx & CpuidX2Apic) != 0, lapicAddress, platform->MapDevice);
+            ApplyNmiEntries(madt);
+            return true;
+        }
+
+        /// <summary>The GSI, trigger and polarity of ISA IRQ <paramref name="irq"/>, after the MADT's overrides.</summary>
+        public static IrqLine IsaLine(int irq)
+        {
+            var flags = new MpsIntiFlags(s_isa.Flags[irq]);
+            return new IrqLine(
+                s_isa.Gsi[irq],
+                flags.IsLevelTriggered(busDefault: false) ? IrqTrigger.Level : IrqTrigger.Edge,
+                flags.IsActiveLow(busDefault: false) ? IrqPolarity.ActiveLow : IrqPolarity.ActiveHigh);
+        }
+
+        public static bool TryEnable(IrqLine line)
+        {
+            if (!TryFindIoApic(line.Number, out var ioApic))
+                return false;
+
+            var vector = VectorOf(line.Number);
+            if (vector < 0)
+            {
+                for (var candidate = X64Vectors.DeviceFirst; candidate <= X64Vectors.DeviceLast && vector < 0; candidate++)
+                {
+                    if (s_vectors.GsiPlusOne[candidate] == 0)
+                        vector = candidate;
+                }
+
+                if (vector < 0)
+                    return false;
+                s_vectors.GsiPlusOne[vector] = line.Number + 1;
+            }
+
+            ioApic.Route(line.Number - ioApic.GsiBase, (byte)vector,
+                line.Polarity == IrqPolarity.ActiveLow, line.Trigger == IrqTrigger.Level, LocalApic.Id);
+            return true;
+        }
 
         public static void Disable(uint number)
         {
+            if (TryFindIoApic(number, out var ioApic))
+                ioApic.Mask(number - ioApic.GsiBase);
         }
 
-        public static InterruptSource Acknowledge(TrapFrame* frame) => new(InterruptKind.Spurious, 0);
-
-        public static void Complete(InterruptSource source)
+        public static InterruptSource Acknowledge(TrapFrame* trapFrame)
         {
+            var vector = (int)((X64TrapFrame*)trapFrame)->Vector;
+            if (vector == X64Vectors.LocalTimer)
+                return new InterruptSource(InterruptKind.Timer, 0);
+
+            if (vector >= X64Vectors.DeviceFirst && vector <= X64Vectors.DeviceLast && s_vectors.GsiPlusOne[vector] != 0)
+                return new InterruptSource(InterruptKind.Device, s_vectors.GsiPlusOne[vector] - 1);
+
+            // The LAPIC's own spurious vector takes no EOI, nor does the master PIC's IRQ 7.
+            if (vector == X64Vectors.LegacyPicLast)
+                LegacyPic.AcknowledgeSpuriousFromSlave();
+            else if (vector == X64Vectors.LocalError)
+                LocalApic.ClearErrors();
+            if (vector != X64Vectors.Spurious && (vector < X64Vectors.LegacyPicFirst || vector > X64Vectors.LegacyPicLast))
+                LocalApic.EndOfInterrupt();
+            return new InterruptSource(InterruptKind.Spurious, (uint)vector);
+        }
+
+        public static void Complete(InterruptSource source) => LocalApic.EndOfInterrupt();
+
+        // NMI entries name a processor by ACPI UID; the boot CPU's UID comes from its own LAPIC entry.
+        private static void ApplyNmiEntries(Madt madt)
+        {
+            var bootUid = MadtEntry.AllProcessors;
+            var entries = madt.Entries;
+            while (entries.TryNext(out var entry))
+            {
+                if (entry.TryReadLocalApic(out var apicId, out var uid, out _) && apicId == LocalApic.Id)
+                    bootUid = uid;
+            }
+
+            entries = madt.Entries;
+            while (entries.TryNext(out var entry))
+            {
+                if (entry.TryReadLocalNmi(out var uid, out var flags, out var lint) && lint <= 1
+                    && (uid == MadtEntry.AllProcessors || uid == bootUid))
+                    LocalApic.SetNmi(lint, flags.IsActiveLow(busDefault: false));
+            }
+        }
+
+        private static bool TryFindIoApic(uint gsi, out IoApic ioApic)
+        {
+            for (var i = 0; i < s_ioApicCount; i++)
+            {
+                ioApic = new IoApic(s_ioApics.Mmio[i], s_ioApics.GsiBase[i], s_ioApics.Inputs[i]);
+                if (ioApic.Covers(gsi))
+                    return true;
+            }
+
+            ioApic = default;
+            return false;
+        }
+
+        private static int VectorOf(uint gsi)
+        {
+            for (var vector = X64Vectors.DeviceFirst; vector <= X64Vectors.DeviceLast; vector++)
+            {
+                if (s_vectors.GsiPlusOne[vector] == gsi + 1)
+                    return vector;
+            }
+
+            return -1;
+        }
+
+        private struct IoApicTable
+        {
+            public fixed ulong Mmio[MaxIoApics];
+            public fixed uint GsiBase[MaxIoApics];
+            public fixed uint Inputs[MaxIoApics];
+        }
+
+        private struct IsaTable
+        {
+            public fixed uint Gsi[IsaIrqs];
+            public fixed ushort Flags[IsaIrqs];
+        }
+
+        private struct VectorTable
+        {
+            public fixed uint GsiPlusOne[256];
         }
     }
 }

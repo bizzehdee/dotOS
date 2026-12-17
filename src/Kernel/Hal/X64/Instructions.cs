@@ -119,5 +119,21 @@ namespace DotKernel.Hal.X64
         [MethodImpl(MethodImplOptions.InternalCall)]
         [RuntimeImport("dk_wait_for_interrupt")]
         public static extern void WaitForInterrupt();
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        [RuntimeImport("dk_mmio_read32")]
+        public static extern uint MmioRead32(ulong address);
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        [RuntimeImport("dk_mmio_write32")]
+        public static extern void MmioWrite32(ulong address, uint value);
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        [RuntimeImport("dk_mmio_read64")]
+        public static extern ulong MmioRead64(ulong address);
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        [RuntimeImport("dk_inl")]
+        public static extern uint InDword(ushort port);
     }
 }

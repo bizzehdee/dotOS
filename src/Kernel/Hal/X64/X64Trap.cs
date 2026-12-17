@@ -81,7 +81,7 @@ namespace DotKernel.Hal.X64
             gdt[TssSelector / 8 + 1] = tssBase >> 32;
 
             var idt = tables->Idt;
-            for (var vector = 0; vector < ExceptionVectors; vector++)
+            for (var vector = 0; vector < IdtGates; vector++)
             {
                 var handler = tables->Stubs[vector];
                 idt[vector] = new IdtGate

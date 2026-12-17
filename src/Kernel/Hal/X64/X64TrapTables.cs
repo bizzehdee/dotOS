@@ -13,7 +13,7 @@ namespace DotKernel.Hal.X64
         public ulong NmiStackTop;
         public ulong MachineCheckStackTop;
 
-        // The entry stubs for vectors 0-31, in vector order.
+        // The entry stubs for vectors 0-255, in vector order.
         public ulong* Stubs;
     }
 
