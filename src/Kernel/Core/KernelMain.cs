@@ -60,6 +60,7 @@ namespace DotKernel.Core
             CommandLine.WriteWarning();
 
             CpuReport.Write();
+            SpeculationReportWriter.Write();
 
             // Before any function with a stackalloc buffer runs, and before the page tables that map the
             // cookie read-only.

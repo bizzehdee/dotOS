@@ -195,5 +195,9 @@ namespace DotKernel.Hal.RiscV64
             0x31E => "Andes",
             _ => "unknown vendor",
         };
+
+        // RISC-V defines no architectural way for a hart to report speculative-execution weaknesses.
+        public static SpeculationReport Speculation =>
+            new(SpeculationStatus.NotReported, "no architectural reporting", SpeculationStatus.NotReported, "no architectural reporting");
     }
 }

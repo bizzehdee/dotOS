@@ -39,6 +39,24 @@ dk_syscall:
 1:  ret
     .size dk_syscall, . - dk_syscall
 
+/* Status dk_syscall6(ulong* registers): registers[0] is the number, [1..6] the six arguments; the value comes back in
+   registers[1]. For test programs that set every argument register (#32). t0 survives the call. */
+    .global dk_syscall6
+    .type dk_syscall6, @function
+dk_syscall6:
+    mv t0, a0
+    ld a7, 0(t0)
+    ld a0, 8(t0)
+    ld a1, 16(t0)
+    ld a2, 24(t0)
+    ld a3, 32(t0)
+    ld a4, 40(t0)
+    ld a5, 48(t0)
+    ecall
+    sd a1, 8(t0)
+    ret
+    .size dk_syscall6, . - dk_syscall6
+
     .data
     .balign 8
     .global __security_cookie

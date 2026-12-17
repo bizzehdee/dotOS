@@ -1,0 +1,4 @@
+<Project>
+  <!-- User test programs (#32) build like the images in src/: no BCL, DotKernel.Corlib as the system module. -->
+  <Import Project="../../src/Directory.Build.props" />
+</Project>

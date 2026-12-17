@@ -49,11 +49,14 @@ dotnet build "$dk_repo_root/tests/RuntimeHelperProbe/RuntimeHelperProbe.csproj" 
     -c "$configuration" \
     || dk_die "C# build failed for the runtime helper probe"
 
-dk_info "compiling Init to IL"
-dotnet build "$dk_repo_root/src/User/Subsystems/Init/DotKernel.Init.csproj" --nologo --verbosity quiet \
-    -c "$configuration" \
-    || dk_die "C# build failed for Init"
-init_dll="$dk_repo_root/src/User/Subsystems/Init/bin/$configuration/net11.0/Init.dll"
+# The user programs every initrd carries (#30, #32): <name>=<project directory>. Each project's assembly is called
+# <name>, and so is the program in the initrd.
+user_programs="init=src/User/Subsystems/Init syscall-fuzzer=tests/UserPrograms/SyscallFuzzer"
+for program in $user_programs; do
+    dk_info "compiling ${program%%=*} to IL"
+    dotnet build "$dk_repo_root/${program#*=}" --nologo --verbosity quiet -c "$configuration" \
+        || dk_die "C# build failed for ${program%%=*}"
+done
 
 # The architectures whose kernel this run builds; the disk images hold exactly these.
 kernel_arches=""
@@ -89,14 +92,19 @@ for arch in $arches; do
     dk_info "[$arch] linking kernel.elf"
     dk_link_kernel "$arch" "$out_dir/$arch/kernel.elf" "$out_dir/$arch/obj/kernel.o" "${asm_objects[@]}"
 
-    # Init, the first user process (#30), and the initrd that carries it.
-    dk_info "[$arch] compiling Init to an ELF object"
-    dk_ilc_compile "$ilc" "$arch" "$init_dll" "$corlib_dll" "$out_dir/$arch/user/obj/init.o" "$jit"
+    # The user programs, Init first (#30), and the initrd that carries them.
     user_list=$(dk_assemble_user "$arch" "$out_dir/$arch/user/obj/asm")
     mapfile -t user_objects <<< "$user_list"
-    dk_info "[$arch] linking init"
-    dk_link_user "$arch" "$out_dir/$arch/user/init" "$out_dir/$arch/user/obj/init.o" "${user_objects[@]}"
-    dk_build_initrd "$out_dir/$arch/initrd.tar" "$out_dir/$arch/user/init"
+    initrd_files=()
+    for program in $user_programs; do
+        name=${program%%=*}
+        dk_info "[$arch] compiling $name to an ELF object and linking it"
+        dk_ilc_compile "$ilc" "$arch" "$dk_repo_root/${program#*=}/bin/$configuration/net11.0/$name.dll" "$corlib_dll" \
+            "$out_dir/$arch/user/obj/$name.o" "$jit"
+        dk_link_user "$arch" "$out_dir/$arch/user/$name" "$out_dir/$arch/user/obj/$name.o" "${user_objects[@]}"
+        initrd_files+=("$out_dir/$arch/user/$name")
+    done
+    dk_build_initrd "$out_dir/$arch/initrd.tar" "${initrd_files[@]}"
 done
 
 if [ -z "$kernel_arches" ]; then

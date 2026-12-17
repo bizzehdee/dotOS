@@ -228,6 +228,16 @@ namespace DotKernel.Core.Boot
                 KernelLog.WriteLine("test scenario: user-syscalls");
                 UserScenarios.Syscalls();
             }
+            else if (CommandLine.HasToken("dk.test-scenario=syscall-fuzz-random"))
+            {
+                KernelLog.WriteLine("test scenario: syscall-fuzz-random");
+                FuzzScenarios.Random();
+            }
+            else if (CommandLine.HasToken("dk.test-scenario=syscall-fuzz"))
+            {
+                KernelLog.WriteLine("test scenario: syscall-fuzz");
+                FuzzScenarios.Fixed();
+            }
             else if (CommandLine.HasToken("dk.test-scenario=fail-fast"))
             {
                 KernelLog.WriteLine("test scenario: fail-fast");

@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    The syscall fuzzer (#32): a user program carried in every initrd and run by the kernel's syscall-fuzz test
+    scenarios. Test code, so it may use the runtime's raw syscall stub. Built per architecture by build/build.sh.
+  -->
+  <PropertyGroup>
+    <AssemblyName>syscall-fuzzer</AssemblyName>
+    <RootNamespace>DotKernel.Tests.SyscallFuzzer</RootNamespace>
+  </PropertyGroup>
+  <Import Project="../../../src/User/Runtime/DotKernel.User.Runtime.props" />
+  <ItemGroup>
+    <ProjectReference Include="../../../src/Corlib/DotKernel.Corlib.csproj" />
+  </ItemGroup>
+</Project>

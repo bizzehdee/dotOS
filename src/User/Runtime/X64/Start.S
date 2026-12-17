@@ -46,6 +46,30 @@ dk_syscall:
     .cfi_endproc
     .size dk_syscall, . - dk_syscall
 
+/* Status dk_syscall6(ulong* registers): registers[0] is the number, [1..6] the six arguments; the value comes back in
+   registers[1]. For test programs that set every argument register (#32). */
+    .global dk_syscall6
+    .type dk_syscall6, @function
+dk_syscall6:
+    .cfi_startproc
+    push %rbx
+    .cfi_adjust_cfa_offset 8
+    mov %rdi, %rbx
+    mov (%rbx), %rax
+    mov 8(%rbx), %rdi
+    mov 16(%rbx), %rsi
+    mov 24(%rbx), %rdx
+    mov 32(%rbx), %r10
+    mov 40(%rbx), %r8
+    mov 48(%rbx), %r9
+    syscall
+    mov %rdx, 8(%rbx)
+    pop %rbx
+    .cfi_adjust_cfa_offset -8
+    ret
+    .cfi_endproc
+    .size dk_syscall6, . - dk_syscall6
+
     .data
     .balign 8
     .global __security_cookie

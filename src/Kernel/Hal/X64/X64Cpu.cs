@@ -211,6 +211,33 @@ namespace DotKernel.Hal.X64
 
         public static void Halt() => Instructions.HaltForever();
 
+        // CPUID.(7,0):EDX[29] says IA32_ARCH_CAPABILITIES (MSR 0x10A) exists; its bit 0, RDCL_NO, says the CPU is not
+        // affected by Meltdown, and bit 1, IBRS_ALL, that it has enhanced IBRS (Intel SDM Vol. 4, "IA32_ARCH_CAPABILITIES").
+        // AMD CPUs are not affected by Meltdown whether or not they report it, as Linux also assumes.
+        private const uint LeafStructured = 7;
+        private const int ArchCapabilitiesBit = 29;
+        private const uint MsrArchCapabilities = 0x10A;
+        private const ulong RdclNo = 1UL << 0;
+        private const ulong IbrsAll = 1UL << 1;
+
+        public static SpeculationReport Speculation
+        {
+            get
+            {
+                CpuidResult r;
+                Instructions.Cpuid(LeafStructured, 0, &r);
+                var capabilities = (r.Edx & (1u << ArchCapabilitiesBit)) != 0 ? Instructions.ReadMsr(MsrArchCapabilities) : 0;
+                var reported = (r.Edx & (1u << ArchCapabilitiesBit)) != 0;
+                var meltdown = (capabilities & RdclNo) != 0 ? SpeculationStatus.NotAffected
+                    : s_vendor == CpuVendor.Amd ? SpeculationStatus.NotAffected
+                    : reported ? SpeculationStatus.Affected
+                    : SpeculationStatus.NotReported;
+                var meltdownSource = (capabilities & RdclNo) != 0 ? "RDCL_NO" : s_vendor == CpuVendor.Amd ? "AMD" : reported ? "IA32_ARCH_CAPABILITIES" : "no IA32_ARCH_CAPABILITIES";
+                var branch = (capabilities & IbrsAll) != 0 ? SpeculationStatus.MitigationAvailable : SpeculationStatus.NotReported;
+                return new SpeculationReport(meltdown, meltdownSource, branch, (capabilities & IbrsAll) != 0 ? "IBRS_ALL" : "no enhanced IBRS");
+            }
+        }
+
         private static bool Has(X64Feature feature) => (s_present & feature) != 0;
 
         /// <summary>Whether CR4.PCIDE is on, so user address spaces get PCIDs (#29).</summary>

@@ -4,7 +4,7 @@
     runtime it imports carries the trusted code. Built per architecture by build/build.sh.
   -->
   <PropertyGroup>
-    <AssemblyName>Init</AssemblyName>
+    <AssemblyName>init</AssemblyName>
     <RootNamespace>DotKernel.Init</RootNamespace>
   </PropertyGroup>
   <Import Project="../../Runtime/DotKernel.User.Runtime.props" />

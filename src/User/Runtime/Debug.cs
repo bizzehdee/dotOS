@@ -9,6 +9,9 @@ namespace DotKernel.User.Runtime
         /// Logs <paramref name="text"/> as one line under the thread's name. Characters outside printable ASCII show as
         /// '?'; text beyond 512 characters is cut.
         /// </summary>
+        /// <summary>Logs <paramref name="length"/> bytes from <paramref name="text"/> as one line (#32).</summary>
+        public static void Print(byte* text, int length) => Syscalls.DebugPrint(text, (ulong)(length < Capacity ? length : Capacity));
+
         public static void Print(string text)
         {
             var length = text.Length < Capacity ? text.Length : Capacity;

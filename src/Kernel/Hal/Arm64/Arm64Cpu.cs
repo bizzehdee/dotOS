@@ -184,5 +184,20 @@ namespace DotKernel.Hal.Arm64
             Arm64Feature.WriteImpliesExecuteNever => "WXN",
             _ => "?",
         };
+
+        // ID_AA64PFR0_EL1.CSV3 (bits 63:60) and CSV2 (bits 59:56): non-zero means the CPU is not affected by Meltdown, or
+        // by branch target injection across contexts, with no help from software (Arm ARM D24.2.71).
+        public static SpeculationReport Speculation
+        {
+            get
+            {
+                var pfr0 = Instructions.ReadIdAa64Pfr0();
+                var csv3 = (pfr0 >> 60) & 0xF;
+                var csv2 = (pfr0 >> 56) & 0xF;
+                return new SpeculationReport(
+                    csv3 != 0 ? SpeculationStatus.NotAffected : SpeculationStatus.NotReported, csv3 != 0 ? "CSV3" : "CSV3 clear",
+                    csv2 != 0 ? SpeculationStatus.NotAffected : SpeculationStatus.NotReported, csv2 != 0 ? "CSV2" : "CSV2 clear");
+            }
+        }
     }
 }

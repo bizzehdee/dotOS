@@ -108,5 +108,8 @@ namespace DotKernel.Hal.Contracts
 
         /// <summary>Stops this CPU for good, with interrupts masked. Never returns.</summary>
         static abstract void Halt();
+
+        /// <summary>What this CPU reports about Meltdown and Spectre v2 (#32), read after <see cref="Detect"/>.</summary>
+        static abstract SpeculationReport Speculation { get; }
     }
 }

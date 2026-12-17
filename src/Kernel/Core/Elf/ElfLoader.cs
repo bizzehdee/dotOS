@@ -18,7 +18,7 @@ namespace DotKernel.Core.Elf
         public const ulong StackBytes = 256 * 1024;
         private const ulong PageBytes = ElfImage.PageBytes;
 
-        public static ElfLoadError Load(Process process, byte* file, ulong length, ulong loadBase, ulong stackTop, string arguments, out UserStart start)
+        public static ElfLoadError Load(Process process, byte* file, ulong length, ulong loadBase, ulong stackTop, byte* arguments, int argumentsLength, out UserStart start)
         {
             start = default;
             var rules = HalContext.ElfRules;
@@ -70,7 +70,7 @@ namespace DotKernel.Core.Elf
             info.ThreadPointer = threadPointer;
             *(ulong*)info.Random = KernelRandom.Next();
             *(ulong*)(info.Random + 8) = KernelRandom.Next();
-            var count = arguments.Length < StartInfo.ArgumentsCapacity ? arguments.Length : StartInfo.ArgumentsCapacity;
+            var count = argumentsLength < StartInfo.ArgumentsCapacity ? argumentsLength : StartInfo.ArgumentsCapacity;
             for (var i = 0; i < count; i++)
                 info.Arguments[i] = (byte)arguments[i];
             info.ArgumentsLength = (ulong)count;
@@ -83,7 +83,7 @@ namespace DotKernel.Core.Elf
             return ElfLoadError.None;
         }
 
-        /// <summary>A name for each <see cref="ElfLoadError"/>, for the boot log.</summary>
+        /// <summary>A name for each <see cref="ElfLoadError"/>, for the boot log. <see cref="ElfLoadError.TooSmall"/> also stands for a file the initrd does not hold.</summary>
         public static string Describe(ElfLoadError error) => error switch
         {
             ElfLoadError.None => "loaded",
