@@ -12,8 +12,9 @@ namespace DotKernel.Core.Ipc
     /// the endpoint's lock: its register words, badge and info are handed over in the threads' <see cref="IpcMessage"/>s,
     /// its buffer words copied from the sender's IPC buffer to the receiver's through each one's own page tables (the
     /// checked copies, #28), and its capabilities derived into the receiver's table as children of the sender's, so the
-    /// sender can revoke them. A Call leaves the caller waiting for the receiver's one-shot Reply. Threads block through the
-    /// scheduler, never holding a lock.
+    /// sender can revoke them. A Call leaves the caller waiting for the receiver's one-shot Reply, and lends the caller's
+    /// scheduling entity to the receiver until then (#39, <c>Scheduler.Lending.cs</c>), so the call runs in the caller's time.
+    /// Threads block through the scheduler, never holding a lock.
     /// </summary>
     internal static unsafe class IpcCalls
     {
@@ -94,11 +95,14 @@ namespace DotKernel.Core.Ipc
                 receiver.IpcStatus = Status.Ok;
                 if (call)
                 {
+                    // The receiver leaves its wait only with the caller's entity: see Lend.
                     receiver.ReplyTo = self;
                     self.IpcWaiting = (int)IpcWait.AwaitingReply;
                 }
-
-                Volatile.Write(ref receiver.IpcWaiting, (int)IpcWait.None);
+                else
+                {
+                    Volatile.Write(ref receiver.IpcWaiting, (int)IpcWait.None);
+                }
             }
             else if (MessageInfo.IsNonBlocking(message.Info))
             {
@@ -115,7 +119,9 @@ namespace DotKernel.Core.Ipc
             }
 
             SpinLock.Release(ref endpoint.Lock, state);
-            if (receiver != null)
+            if (receiver != null && call)
+                Lend(self, receiver);
+            else if (receiver != null)
                 Scheduler.Wake(receiver);
             WaitWhileBlocked(self);
             endpoint.Release();
@@ -133,12 +139,18 @@ namespace DotKernel.Core.Ipc
             message = default;
             var status = self.Process.Capabilities.Lookup(handle, ObjectType.Endpoint, Rights.Receive, out var target, out _, out _);
             if (status != Status.Ok)
+            {
+                ReturnHeldLoan(self, block: false);
                 return status;
+            }
+
             var endpoint = (Endpoint)target;
             self.IpcStatus = Status.Ok;
             var state = SpinLock.Acquire(ref endpoint.Lock);
             var sender = Endpoint.Dequeue(ref endpoint.SendersHead, ref endpoint.SendersTail);
             var wake = false;
+            var queued = false;
+            KernelThread caller = null;
             if (sender != null)
             {
                 Deliver(sender, self, sender.Outgoing);
@@ -149,6 +161,7 @@ namespace DotKernel.Core.Ipc
                 {
                     self.ReplyTo = sender;
                     Volatile.Write(ref sender.IpcWaiting, (int)IpcWait.AwaitingReply);
+                    caller = sender;
                 }
                 else
                 {
@@ -166,20 +179,35 @@ namespace DotKernel.Core.Ipc
                 self.IpcWaiting = (int)IpcWait.Receiving;
                 endpoint.AddReference();
                 Endpoint.Enqueue(ref endpoint.ReceiversHead, ref endpoint.ReceiversTail, self);
+                queued = true;
             }
 
             SpinLock.Release(ref endpoint.Lock, state);
+
+            // A loan still held goes back first (#39): to its replied caller, straight to it when this thread now waits, or to a
+            // caller left waiting, whose reply this receive drops.
+            ReturnHeldLoan(self, block: queued);
             if (wake)
                 Scheduler.Wake(sender);
+            if (caller != null)
+            {
+                self.IpcWaiting = (int)IpcWait.AwaitingLoan;
+                if (Scheduler.TakeLoan(self, caller))
+                    self.IpcWaiting = (int)IpcWait.None;
+            }
+
             WaitWhileBlocked(self);
             endpoint.Release();
             message = self.Incoming;
             return self.IpcStatus;
         }
 
-        /// <summary>Reply: the message to the thread whose Call this thread received last; <see cref="Status.InvalidArgument"/> with none.</summary>
+        /// <summary>
+        /// Reply: the message to the thread whose Call this thread received last; <see cref="Status.InvalidArgument"/> with none.
+        /// The caller's entity goes back with it (#39), unless <paramref name="thenReceive"/> (ReplyRecv), whose receive returns it.
+        /// </summary>
         [KernelAllocates]
-        public static Status Reply(KernelThread self, in IpcMessage message)
+        public static Status Reply(KernelThread self, in IpcMessage message, bool thenReceive = false)
         {
             var caller = self.ReplyTo;
             if (caller == null)
@@ -201,9 +229,41 @@ namespace DotKernel.Core.Ipc
             }
 
             SpinLock.Release(ref s_replyLock, state);
-            if (waiting)
-                Scheduler.Wake(caller);
+            if (waiting && self.Lender == caller)
+            {
+                if (!thenReceive)
+                    Scheduler.ReturnLoan(self, lenderRunnable: true, block: false);
+            }
+            else if (waiting)
+            {
+                Scheduler.Wake(caller);     // its entity came back when this thread received again
+            }
+
             return Status.Ok;
+        }
+
+        // A Call delivered to `receiver`, which is off the endpoint's queue: the caller's entity goes with it, straight away when
+        // the receiver has switched out, or when the caller blocks otherwise (the receiver waits for it, AwaitingLoan).
+        private static void Lend(KernelThread self, KernelThread receiver)
+        {
+            if (Scheduler.TryClaim(receiver))
+            {
+                Volatile.Write(ref receiver.IpcWaiting, (int)IpcWait.None);
+                Scheduler.HandOver(receiver);
+            }
+            else
+            {
+                Volatile.Write(ref receiver.IpcWaiting, (int)IpcWait.AwaitingLoan);
+                self.LendTo = receiver;
+            }
+        }
+
+        // Gives back an entity this thread borrowed: its lender runs on it if its reply was delivered (ReplyRecv).
+        private static void ReturnHeldLoan(KernelThread self, bool block)
+        {
+            var lender = self.Lender;
+            if (lender != null)
+                Scheduler.ReturnLoan(self, HalCpu.LoadAcquire(ref lender.IpcWaiting) == (int)IpcWait.None, block);
         }
 
         // A message's form before it is queued or delivered: counts in range, a buffer when it needs one, and every capability
@@ -300,10 +360,26 @@ namespace DotKernel.Core.Ipc
             return CapabilityTree.Derive(table, handle, Rights.Transfer, Rights.All, 0, to.Process.Capabilities, out var derived) == Status.Ok ? derived : 0;
         }
 
+        // Waits until the IPC state says done, or, for a receiver waiting for its caller's entity, until the entity has been
+        // published; then runs on that entity (#39). So a server's code never runs a Call in its own time.
         private static void WaitWhileBlocked(KernelThread self)
         {
-            while (HalCpu.LoadAcquire(ref self.IpcWaiting) != (int)IpcWait.None)
+            while (true)
+            {
+                var waiting = HalCpu.LoadAcquire(ref self.IpcWaiting);
+                if (waiting == (int)IpcWait.None)
+                    break;
+                if (waiting == (int)IpcWait.AwaitingLoan && HalCpu.LoadAcquire(ref self.LoanReady) != 0)
+                {
+                    self.IpcWaiting = (int)IpcWait.None;
+                    break;
+                }
+
                 Scheduler.Block();
+            }
+
+            if (HalCpu.LoadAcquire(ref self.LoanReady) != 0)
+                Scheduler.AdoptLoan(self);
         }
     }
 }

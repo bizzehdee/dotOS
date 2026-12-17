@@ -31,6 +31,34 @@ public sealed class SchedPolicyTests
         Assert.InRange((double)a.RunTime / b.RunTime, expected * 0.97, expected * 1.03);
     }
 
+    // Scheduling-context lending (#39) swaps a running thread's entity for a borrowed one in place: the time before the
+    // swap is the first entity's and its group's, and the time after it the second's.
+    [Fact]
+    public void SwappingTheRunningEntityChargesEachItsOwnTime()
+    {
+        var serverGroup = new SchedGroup("server", 1024);
+        var clientGroup = new SchedGroup("client", 1024);
+        var own = new SchedEntity("server", serverGroup);
+        var lent = new SchedEntity("client", clientGroup) { Runner = "server" };
+        var queue = new RunQueue(0);
+        queue.Enqueue(own, 0);
+        queue.SetCurrent(own, 0);
+
+        queue.Account(2 * Millisecond);
+        queue.Dequeue(own);
+        queue.Enqueue(lent, 2 * Millisecond);
+        queue.SetCurrent(lent, 2 * Millisecond);
+        queue.Account(7 * Millisecond);
+
+        Assert.Equal(2 * Millisecond, own.RunTime);
+        Assert.Equal(2 * Millisecond, serverGroup.RunTime);
+        Assert.Equal(5 * Millisecond, lent.RunTime);
+        Assert.Equal(5 * Millisecond, clientGroup.RunTime);
+        Assert.Same(lent, queue.Current);
+        Assert.False(own.IsQueued);
+        Assert.Equal(0, lent.Cpu);
+    }
+
     [Fact]
     public void AnEligibleThreadWithTheEarliestDeadlineRunsNext()
     {

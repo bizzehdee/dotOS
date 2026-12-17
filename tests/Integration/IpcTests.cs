@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.RegularExpressions;
 using DotKernel.Tests.Integration.Infrastructure;
 using Xunit;
@@ -7,6 +8,8 @@ namespace DotKernel.Tests.Integration;
 /// <summary>
 /// IPC between two processes (#35): messages with every word, badges, replies, a capability transfer and its revocation
 /// across processes, refused calls; and the ping-pong benchmark, whose round-trip time is recorded per architecture.
+/// Scheduling-context lending (#39): how the caller's entity changed hands in the benchmark, the benchmark with every call's
+/// hand-over deferred, nested calls charged to their client, and a loan coming back from a server that exits.
 /// </summary>
 public sealed partial class IpcTests
 {
@@ -17,21 +20,91 @@ public sealed partial class IpcTests
     public async Task MessagesRepliesAndCapabilitiesCrossProcesses(string arch) =>
         await CapabilityTests.RunAsync(arch, "user-ipc", "ipc: words, badge, replies and a capability crossed processes, its revoke reached the server");
 
+    // With both threads on one CPU after the first call, every Call and every ReplyRecv should switch straight to the other
+    // thread (#39); the bound leaves room for a timer or balancing pass moving one of them.
     [Theory]
     [MemberData(nameof(Architectures))]
     public async Task PingPongRoundTripsAreTimed(string arch)
     {
+        var (lines, transcript) = await RunPingPongAsync(arch, "ipc-pingpong");
+        var roundTrips = RoundTrips(lines, arch, transcript);
+        var handOvers = HandOvers(lines, "ipc-pingpong", arch, transcript);
+        var nanoseconds = TimingLine().Match(lines.First(l => TimingLine().IsMatch(l))).Groups["ns"].Value;
+        TestContext.Current.SendDiagnosticMessage($"{arch}: {nanoseconds} ns per round trip, {handOvers.Direct} direct hand-overs");
+        Assert.True(handOvers.Direct * 10 >= roundTrips * 2 * 9,
+            $"{arch}: only {handOvers.Direct} of {roundTrips * 2} hand-overs were direct.\n{transcript}");
+    }
+
+    [Theory]
+    [MemberData(nameof(Architectures))]
+    public async Task PingPongWithEveryCallDeferredStaysCorrect(string arch)
+    {
+        var (lines, transcript) = await RunPingPongAsync(arch, "ipc-pingpong-deferred");
+        var roundTrips = RoundTrips(lines, arch, transcript);
+        var handOvers = HandOvers(lines, "ipc-pingpong", arch, transcript);
+
+        // A call counts as a round trip when it is delivered, but as deferred only once its caller has switched out, so the
+        // window can end with the client's one call in flight delivered and not yet published.
+        Assert.True(handOvers.Deferred >= roundTrips - 1, $"{arch}: only {handOvers.Deferred} of {roundTrips} calls were deferred.\n{transcript}");
+    }
+
+    [Theory]
+    [MemberData(nameof(Architectures))]
+    public async Task NestedCallsRunInTheClientsTime(string arch)
+    {
+        var lines = await RunLendingAsync(arch, "user-lend", "user kernel-tests: lend: every nested call was answered", "user-lend: the calls ran in the client's time");
+        TestContext.Current.SendDiagnosticMessage($"{arch}: {lines.First(l => l.StartsWith("user-lend: run time", StringComparison.Ordinal))}");
+    }
+
+    [Theory]
+    [MemberData(nameof(Architectures))]
+    public async Task ALoanComesBackWhenTheServerExits(string arch) =>
+        await RunLendingAsync(arch, "user-lend-exit", "user kernel-tests: lend-exit: received the call, exiting without a reply",
+            "user-lend-exit: the caller holds its own entity again and still waits");
+
+    private static async Task<(IReadOnlyList<string> Lines, string Transcript)> RunPingPongAsync(string arch, string scenario)
+    {
         _ = RepositoryLayout.KernelImage(arch);
-        await using var qemu = Qemu.StartTestImage(arch, qemuArguments: ["-smp", "4"], scenario: "ipc-pingpong");
+        await using var qemu = Qemu.StartTestImage(arch, qemuArguments: ["-smp", "4"], scenario: scenario);
         var result = await qemu.WaitAsync(Qemu.BootTimeout, TestContext.Current.CancellationToken);
-        Assert.False(result.TimedOut, $"{arch} ipc-pingpong did not finish within {Qemu.BootTimeout}.\n{result.Transcript}");
+        Assert.False(result.TimedOut, $"{arch} {scenario} did not finish within {Qemu.BootTimeout}.\n{result.Transcript}");
         var lines = SerialOutput.Lines(result.StandardOutput);
-        var timing = lines.Select(l => TimingLine().Match(l)).FirstOrDefault(m => m.Success);
-        Assert.True(timing is not null, $"{arch}: no round-trip time.\n{result.Transcript}");
-        TestContext.Current.SendDiagnosticMessage($"{arch}: {timing!.Groups["ns"].Value} ns per round trip");
         Assert.True(SerialOutput.HasLine(lines, "user kernel-tests: pingpong: every reply was the request plus one"),
             $"{arch}: a round trip failed.\n{result.Transcript}");
+        Assert.False(SerialOutput.HasLine(lines, "panic: .*"), $"{arch}: the kernel panicked.\n{result.Transcript}");
         Assert.True(result.ExitCode == Qemu.SuccessExitCode, $"{arch}: expected exit {Qemu.SuccessExitCode}.\n{result.Transcript}");
+        return (lines, result.Transcript);
+    }
+
+    // Two CPUs: user-lend pins its client to CPU 0 and its servers to CPU 1.
+    private static async Task<IReadOnlyList<string>> RunLendingAsync(string arch, string scenario, string userLine, string kernelLine)
+    {
+        _ = RepositoryLayout.KernelImage(arch);
+        await using var qemu = Qemu.StartTestImage(arch, qemuArguments: ["-smp", "2"], scenario: scenario);
+        var result = await qemu.WaitAsync(Qemu.BootTimeout, TestContext.Current.CancellationToken);
+        Assert.False(result.TimedOut, $"{arch} {scenario} did not finish within {Qemu.BootTimeout}.\n{result.Transcript}");
+        var lines = SerialOutput.Lines(result.StandardOutput);
+        Assert.True(SerialOutput.HasLine(lines, Regex.Escape(userLine)), $"{arch}: {scenario}'s programs did not report success.\n{result.Transcript}");
+        Assert.True(SerialOutput.HasLine(lines, Regex.Escape(kernelLine)), $"{arch}: {scenario} did not report success.\n{result.Transcript}");
+        Assert.False(SerialOutput.HasLine(lines, "panic: .*"), $"{arch}: the kernel panicked.\n{result.Transcript}");
+        Assert.True(result.ExitCode == Qemu.SuccessExitCode, $"{arch}: expected exit {Qemu.SuccessExitCode}.\n{result.Transcript}");
+        return lines;
+    }
+
+    private static long RoundTrips(IReadOnlyList<string> lines, string arch, string transcript)
+    {
+        var timing = lines.Select(l => TimingLine().Match(l)).FirstOrDefault(m => m.Success);
+        Assert.True(timing is not null, $"{arch}: no round-trip time.\n{transcript}");
+        return long.Parse(timing!.Groups["trips"].Value, CultureInfo.InvariantCulture);
+    }
+
+    private static (long Direct, long Placed, long Deferred, long Taken) HandOvers(
+        IReadOnlyList<string> lines, string scenario, string arch, string transcript)
+    {
+        var match = lines.Select(l => HandOverLine().Match(l)).FirstOrDefault(m => m.Success && m.Groups["scenario"].Value == scenario);
+        Assert.True(match is not null, $"{arch}: no hand-over counts.\n{transcript}");
+        long Count(string name) => long.Parse(match!.Groups[name].Value, CultureInfo.InvariantCulture);
+        return (Count("direct"), Count("placed"), Count("deferred"), Count("taken"));
     }
 
     [Theory]
@@ -69,6 +142,9 @@ public sealed partial class IpcTests
     public async Task MemoryObjectsMoveWithTheirContentsAndLeaveTheSender(string arch) =>
         await CapabilityTests.RunAsync(arch, "user-memory", "memory: moved with its contents, gone from the sender, fresh pages zero");
 
-    [GeneratedRegex(@"^ipc-pingpong: (?<ns>[0-9]+) ns per Call/ReplyRecv round trip over [0-9]+ round trips$")]
+    [GeneratedRegex(@"^ipc-pingpong: (?<ns>[0-9]+) ns per Call/ReplyRecv round trip over (?<trips>[0-9]+) round trips$")]
     private static partial Regex TimingLine();
+
+    [GeneratedRegex(@"^(?<scenario>[a-z-]+): hand-overs (?<direct>[0-9]+) direct, (?<placed>[0-9]+) placed, (?<deferred>[0-9]+) deferred, (?<taken>[0-9]+) taken$")]
+    private static partial Regex HandOverLine();
 }

@@ -22,9 +22,10 @@ namespace DotKernel.Core.Threading
     /// current CPU. A thread switched out on one CPU can be taken by another only under that CPU's lock, so its
     /// saved stack pointer is always written first. An exited thread's stack is freed by the next thread on its
     /// CPU, which then wakes whoever joins it. No code waits for another CPU's lock while holding its own except
-    /// in CPU-index order or with TryAcquire.
+    /// in CPU-index order or with TryAcquire. A thread may run on an entity it borrowed for a call (#39, Scheduler.Lending.cs);
+    /// the scheduler picks entities and runs their <see cref="SchedEntity.Runner"/>.
     /// </remarks>
-    internal static unsafe class Scheduler
+    internal static unsafe partial class Scheduler
     {
         private const long BalancePeriod = 20_000_000;
 
@@ -87,7 +88,7 @@ namespace DotKernel.Core.Threading
             }
 
             var boot = new KernelThread("boot");
-            boot.Entity = new SchedEntity(boot, DefaultGroup);
+            boot.OwnEntity = boot.Entity = new SchedEntity(boot, DefaultGroup);
             var cpu = Cpus.CurrentIndex;
             var local = s_cpus[cpu];
             boot.State = ThreadState.Running;
@@ -107,7 +108,7 @@ namespace DotKernel.Core.Threading
         public static KernelThread Create(string name, delegate*<nint, void> start, nint argument, SchedGroup group = null)
         {
             var thread = new KernelThread(name);
-            thread.Entity = new SchedEntity(thread, group ?? DefaultGroup);
+            thread.OwnEntity = thread.Entity = new SchedEntity(thread, group ?? DefaultGroup);
             thread.Start = start;
             thread.Argument = argument;
             thread.StackBase = KernelStacks.Allocate();
@@ -173,24 +174,28 @@ namespace DotKernel.Core.Threading
         /// <summary>Before <see cref="Start"/>: a real-time thread of <paramref name="priority"/> (0–99), limited to <paramref name="budget"/> per <paramref name="period"/>.</summary>
         public static void SetRealTime(KernelThread thread, int priority, long budget, long period)
         {
-            thread.Entity.Class = SchedClass.RealTime;
-            thread.Entity.Priority = priority < 0 ? 0 : priority > 99 ? 99 : priority;
-            thread.Entity.Budget.Configure(budget, period, Now);
+            thread.OwnEntity.Class = SchedClass.RealTime;
+            thread.OwnEntity.Priority = priority < 0 ? 0 : priority > 99 ? 99 : priority;
+            thread.OwnEntity.Budget.Configure(budget, period, Now);
         }
 
         /// <summary>Before <see cref="Start"/>: runs only when its CPU has nothing else to do.</summary>
-        public static void SetIdleClass(KernelThread thread) => thread.Entity.Class = SchedClass.Idle;
+        public static void SetIdleClass(KernelThread thread) => thread.OwnEntity.Class = SchedClass.Idle;
 
         /// <summary>
         /// One bit per CPU it may run on. Before <see cref="Start"/>, or at any time: a thread queued on a CPU the mask
-        /// leaves out moves at once, and one running there moves at its next switch, which this forces (#29).
+        /// leaves out moves at once, and one running there moves at its next switch, which this forces (#29). The mask is the
+        /// thread's: the entity it runs on, its own or a borrowed one, carries a copy (#39).
         /// </summary>
         public static void SetAffinity(KernelThread thread, ulong mask)
         {
-            var entity = thread.Entity;
+            thread.Affinity = mask;
             var state = HalCpu.SaveAndDisableInterrupts();
             while (true)
             {
+                var entity = thread.Entity;
+                if (entity == null)
+                    break;      // lent out: the mask goes onto the entity that comes back (#39)
                 var cpu = entity.Cpu;
                 if (cpu < 0 || !entity.IsQueued)
                 {
@@ -201,7 +206,7 @@ namespace DotKernel.Core.Threading
 
                 var sched = s_cpus[cpu];
                 SpinLock.AcquireMasked(ref sched.Lock);
-                if (entity.Cpu != cpu)
+                if (entity.Cpu != cpu || thread.Entity != entity)
                 {
                     SpinLock.ReleaseMasked(ref sched.Lock);
                     continue;
@@ -235,7 +240,7 @@ namespace DotKernel.Core.Threading
 
         /// <summary>Before <see cref="Start"/>: its EEVDF request length, 0.1 to 100 ms; shorter means lower latency.</summary>
         public static void SetSlice(KernelThread thread, long nanoseconds) =>
-            thread.Entity.SliceNanoseconds = nanoseconds < FairQueue.MinimumSliceNanoseconds ? FairQueue.MinimumSliceNanoseconds
+            thread.OwnEntity.SliceNanoseconds = nanoseconds < FairQueue.MinimumSliceNanoseconds ? FairQueue.MinimumSliceNanoseconds
                 : nanoseconds > FairQueue.MaximumSliceNanoseconds ? FairQueue.MaximumSliceNanoseconds : nanoseconds;
 
         /// <summary>
@@ -319,12 +324,32 @@ namespace DotKernel.Core.Threading
         }
 
         /// <summary>Makes a blocked or sleeping thread runnable; for a thread not yet blocked, its next <see cref="Block"/> returns at once.</summary>
-        public static void Wake(KernelThread thread)
+        public static void Wake(KernelThread thread) => Wake(thread, switchHere: true);
+
+        // As Wake; without `switchHere`, a thread placed on this CPU only asks for a switch here (see Place).
+        private static void Wake(KernelThread thread, bool switchHere)
         {
             var state = HalCpu.SaveAndDisableInterrupts();
-            var cpu = thread.Entity.Cpu < 0 ? Cpus.CurrentIndex : thread.Entity.Cpu;
-            var sched = s_cpus[cpu];
-            SpinLock.AcquireMasked(ref sched.Lock);
+            CpuSched sched;
+            while (true)
+            {
+                // A thread whose entity is lent out (#39) waits only for its reply, which brings the entity back and makes it
+                // runnable without a wake; every wait loops on its own condition, so a stray wake has nothing to do.
+                var entity = thread.Entity;
+                if (entity == null)
+                {
+                    HalCpu.RestoreInterrupts(state);
+                    return;
+                }
+
+                var cpu = entity.Cpu < 0 ? Cpus.CurrentIndex : entity.Cpu;
+                sched = s_cpus[cpu];
+                SpinLock.AcquireMasked(ref sched.Lock);
+                if (thread.Entity == entity && (entity.Cpu < 0 || entity.Cpu == cpu))
+                    break;
+                SpinLock.ReleaseMasked(ref sched.Lock);
+            }
+
             var place = false;
             if ((thread.State == ThreadState.Blocked || thread.State == ThreadState.Sleeping) && sched.Current != thread)
             {
@@ -340,7 +365,7 @@ namespace DotKernel.Core.Threading
 
             SpinLock.ReleaseMasked(ref sched.Lock);
             if (place)
-                Place(thread);
+                Place(thread, switchHere);
             HalCpu.RestoreInterrupts(state);
         }
 
@@ -478,8 +503,9 @@ namespace DotKernel.Core.Threading
         }
 
         // Puts a thread that is on no queue and not running where placement says, and asks that CPU to decide
-        // again. Interrupts may be on; no lock is held.
-        private static void Place(KernelThread thread)
+        // again. Interrupts may be on; no lock is held. On this CPU, in thread context, it switches now if it should, unless
+        // `switchHere` is false: then the switch waits for the caller's own preemption point (FinishSwitch's callers, #39).
+        private static void Place(KernelThread thread, bool switchHere = true)
         {
             var state = HalCpu.SaveAndDisableInterrupts();
             var self = Cpus.CurrentIndex;
@@ -496,7 +522,7 @@ namespace DotKernel.Core.Threading
             SpinLock.ReleaseMasked(ref sched.Lock);
             if (target != self)
                 Ipi.Send(target, IpiReason.Reschedule);
-            else if (sched.Local->InterruptDepth == 0)
+            else if (switchHere && sched.Local->InterruptDepth == 0)
                 PreemptIfRequested();
             HalCpu.RestoreInterrupts(state);
         }
@@ -509,6 +535,7 @@ namespace DotKernel.Core.Threading
             var now = Now;
             local.Queue.Account(now);
             var current = local.Current;
+            ReturnLoanOnExit(local, current);
             current.State = ThreadState.Exited;
             local.Exited = current;
             Schedule(local, now);
@@ -526,12 +553,14 @@ namespace DotKernel.Core.Threading
                 && (entity.Affinity & (1UL << local.Cpu)) == 0;
             if (entity != null && entity.IsQueued && (previous.State != ThreadState.Running || displaced))
                 local.Queue.Dequeue(entity);
+            if (previous.State == ThreadState.Blocked && previous.LendTo != null)
+                ParkLoan(local, previous);
 
             local.Queue.RefreshWeights();
             var next = local.Queue.PickNext(now) ?? TrySteal(local, now);
             local.Queue.SetCurrent(next, now);
             Reprogram(local, now);
-            var nextThread = next != null ? (KernelThread)next.Owner : local.Idle;
+            var nextThread = next != null ? (KernelThread)next.Runner : local.Idle;
             if (nextThread == previous)
                 return;
 
@@ -539,14 +568,21 @@ namespace DotKernel.Core.Threading
                 previous.State = ThreadState.Ready;
             if (displaced)
                 local.Displaced = previous;
-            nextThread.State = ThreadState.Running;
-            nextThread.CpusRunOn |= 1UL << local.Cpu;
-            local.Current = nextThread;
-            fixed (LogLine* line = &nextThread.Line)
+            SwitchTo(local, previous, nextThread);
+        }
+
+        // With the local lock held: makes `next` this CPU's running thread and switches to it. Returns, possibly on another
+        // CPU, with that CPU's lock held.
+        private static void SwitchTo(CpuSched local, KernelThread previous, KernelThread next)
+        {
+            next.State = ThreadState.Running;
+            next.CpusRunOn |= 1UL << local.Cpu;
+            local.Current = next;
+            fixed (LogLine* line = &next.Line)
                 local.Local->LogLine = (ulong)line;
-            SwitchUserState(local, previous, nextThread);
+            SwitchUserState(local, previous, next);
             fixed (ulong* save = &previous.SavedStackPointer)
-                HalContext.Switch(save, nextThread.SavedStackPointer);
+                HalContext.Switch(save, next.SavedStackPointer);
         }
 
         // Before a switch (#29): keeps the outgoing user thread's TLS register, makes the next thread's address space
@@ -726,18 +762,37 @@ namespace DotKernel.Core.Threading
             return local;
         }
 
-        // After a switch the thread may run on another CPU: release that CPU's lock, restore this thread's
-        // interrupt state, and free a stack that exited there.
+        // After a switch the thread may run on another CPU: release that CPU's lock, finish what the switch left, and
+        // restore this thread's interrupt state.
         private static void UnlockAfterSwitch(InterruptState state)
         {
             SpinLock.ReleaseMasked(ref s_cpus[Cpus.CurrentIndex].Lock);
-            FinishSwitch();
+            FinishSwitchAndPreempt();
             HalCpu.RestoreInterrupts(state);
         }
 
-        // Places a thread displaced from this CPU by its affinity, and frees the stack of a thread that exited on this
-        // CPU, then wakes whoever joins it. Interrupts masked, no
-        // lock held: the free waits for a TLB shootdown.
+        // Interrupts masked, no lock held: FinishSwitch, then any switch its work asked for here, in a loop at this depth.
+        // Switching from inside FinishSwitch instead would leave its frames on the stack of a thread that is switched out
+        // again as it resumes, one more chain each time, until the stack overflows (#39: a deferred loan is published there
+        // on every call).
+        private static void FinishSwitchAndPreempt()
+        {
+            FinishSwitch();
+            while (HalCpu.CpuLocal->PreemptRequested != 0 && HalCpu.CpuLocal->InterruptDepth == 0)
+            {
+                var local = LockLocal();
+                local.Local->PreemptRequested = 0;
+                var now = Now;
+                local.Queue.Account(now);
+                Schedule(local, now);
+                SpinLock.ReleaseMasked(ref s_cpus[Cpus.CurrentIndex].Lock);
+                FinishSwitch();
+            }
+        }
+
+        // Places a thread displaced from this CPU by its affinity, or handed an entity here that it may not run on; publishes
+        // an entity a thread blocked here to lend (#39); and frees the stack of a thread that exited on this CPU, then wakes
+        // whoever joins it. Interrupts masked, no lock held: the free waits for a TLB shootdown.
         private static void FinishSwitch()
         {
             var local = s_cpus[Cpus.CurrentIndex];
@@ -746,11 +801,23 @@ namespace DotKernel.Core.Threading
             local.Exited = null;
             var displaced = local.Displaced;
             local.Displaced = null;
+            var handedOver = local.HandedOver;
+            local.HandedOver = null;
+            var loan = local.LoanEntity;
+            var loanFrom = local.LoanFrom;
+            var loanTo = local.LoanTo;
+            local.LoanEntity = null;
+            local.LoanFrom = null;
+            local.LoanTo = null;
             SpinLock.ReleaseMasked(ref local.Lock);
 
-            // Its switch out is complete, so another CPU may now take it.
+            // Their switch out is complete, so another CPU may now take them.
             if (displaced != null)
-                Place(displaced);
+                Place(displaced, switchHere: false);
+            if (handedOver != null)
+                Place(handedOver, switchHere: false);
+            if (loanTo != null)
+                PublishLoan(loan, loanFrom, loanTo);
             if (exited == null)
                 return;
 
@@ -774,7 +841,7 @@ namespace DotKernel.Core.Threading
             if (started && process != null)
                 ProcessReaper.ReleaseLater(exited);
             if (joiner != null)
-                Wake(joiner);
+                Wake(joiner, switchHere: false);
         }
 
         // Each CPU's idle thread: marks the CPU online, then decides (which may steal) and sleeps until an
@@ -798,7 +865,7 @@ namespace DotKernel.Core.Threading
         private static void ThreadEntry()
         {
             SpinLock.ReleaseMasked(ref s_cpus[Cpus.CurrentIndex].Lock);
-            FinishSwitch();
+            FinishSwitchAndPreempt();
             HalCpu.EnableInterrupts();
             var thread = Current;
             thread.Start(thread.Argument);

@@ -25,6 +25,14 @@ namespace DotKernel.Tests.KernelTests
                 return IpcTests.PingServer();
             if (Arguments.Are("pingpong-client"))
                 return IpcTests.PingClient();
+            if (Arguments.Are("lend-server"))
+                return LendingTests.Server();
+            if (Arguments.Are("lend-client"))
+                return LendingTests.Client();
+            if (Arguments.Are("lend-exit-server"))
+                return LendingTests.ExitServer();
+            if (Arguments.Are("lend-exit-client"))
+                return LendingTests.ExitClient();
             if (Arguments.Are("notify-waiter"))
                 return NotificationTests.Waiter();
             if (Arguments.Are("notify-signaller"))

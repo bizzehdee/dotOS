@@ -253,6 +253,21 @@ namespace DotKernel.Core.Boot
                 KernelLog.WriteLine("test scenario: ipc-pingpong");
                 IpcScenarios.PingPong();
             }
+            else if (CommandLine.HasToken("dk.test-scenario=ipc-pingpong-deferred"))
+            {
+                KernelLog.WriteLine("test scenario: ipc-pingpong-deferred");
+                IpcScenarios.PingPong(deferred: true);
+            }
+            else if (CommandLine.HasToken("dk.test-scenario=user-lend"))
+            {
+                KernelLog.WriteLine("test scenario: user-lend");
+                IpcScenarios.Lending();
+            }
+            else if (CommandLine.HasToken("dk.test-scenario=user-lend-exit"))
+            {
+                KernelLog.WriteLine("test scenario: user-lend-exit");
+                IpcScenarios.LendingExit();
+            }
             else if (CommandLine.HasToken("dk.test-scenario=user-notify"))
             {
                 KernelLog.WriteLine("test scenario: user-notify");

@@ -24,5 +24,8 @@ namespace DotKernel.Core.Ipc
 
         /// <summary>Its Call was delivered; waiting for the receiver's Reply.</summary>
         AwaitingReply,
+
+        /// <summary>It received a Call whose caller had not yet switched out; waiting for the caller's scheduling entity (#39).</summary>
+        AwaitingLoan,
     }
 }

@@ -28,8 +28,8 @@ namespace DotKernel.Core.Threading
         {
             if (StackBase != 0)
                 KernelStacks.Free(StackBase);      // created and never started
-            if (Entity != null)
-                Kernel.Free(Entity);
+            if (OwnEntity != null)
+                Kernel.Free(OwnEntity);            // never one it borrowed: an exit gives that back (#39)
             var process = Process;
             Kernel.Free(this);
             process?.Release();                    // the reference Process.Adopt took
@@ -46,17 +46,26 @@ namespace DotKernel.Core.Threading
 
         public nint Argument { get; internal set; }
 
-        /// <summary>The scheduler's state for it; null for a CPU's idle thread, which runs when nothing else can.</summary>
+        /// <summary>The scheduler's state it was made with; null for a CPU's idle thread, which runs when nothing else can.</summary>
+        public SchedEntity OwnEntity { get; internal set; }
+
+        /// <summary>
+        /// The entity it runs on now (#39): its own, one a caller lent it for a call, or null while it has lent its own (or a
+        /// borrowed one) to a server. Its <see cref="SchedEntity.Cpu"/> always names the CPU this thread last ran on.
+        /// </summary>
         public SchedEntity Entity { get; internal set; }
 
         /// <summary>How many times another thread took its CPU before it gave it up.</summary>
-        public ulong Preemptions => Entity == null ? 0 : (ulong)Entity.Preemptions;
+        public ulong Preemptions => OwnEntity == null ? 0 : (ulong)OwnEntity.Preemptions;
+
+        /// <summary>One bit per CPU it may run on; the entity it runs on carries a copy (#39).</summary>
+        public ulong Affinity { get; internal set; } = SchedEntity.AllCpus;
 
         /// <summary>One bit per CPU it has run on (#24).</summary>
         public ulong CpusRunOn { get; internal set; }
 
         /// <summary>A CPU's idle thread: never queued, run when nothing else is ready.</summary>
-        public bool IsIdle => Entity == null;
+        public bool IsIdle => OwnEntity == null;
 
         /// <summary>
         /// A user thread's address space (#29); null for a kernel thread. A user thread runs in user mode from its
@@ -90,6 +99,16 @@ namespace DotKernel.Core.Threading
         internal Ipc.IpcMessage Incoming;
         internal Status IpcStatus;
         internal KernelThread ReplyTo;
+
+        // Scheduling-context lending (#39). Lender: whose entity it runs on, given back on the reply. LendTo: the server its
+        // entity goes to when it next blocks, which the next thread on that CPU publishes. LoanPending and LoanFrom: an entity
+        // published to it that way, and LoanReady (1, released after them) saying so; it adopts the loan before it leaves its
+        // IPC wait. Lender and LendTo change only under the lock of the CPU the thread is on or last ran on.
+        internal KernelThread Lender;
+        internal KernelThread LendTo;
+        internal SchedEntity LoanPending;
+        internal KernelThread LoanFrom;
+        internal int LoanReady;
 
         // Set (to 1) by Scheduler.TryStart: a started thread holds a reference on itself until its stack is freed (#115).
         internal int StartedFlag;

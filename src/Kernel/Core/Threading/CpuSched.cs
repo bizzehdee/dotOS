@@ -43,6 +43,19 @@ namespace DotKernel.Core.Threading
         /// <summary>A thread switched out here that its affinity no longer allows here, which the next thread to run here places elsewhere.</summary>
         public KernelThread Displaced { get; set; }
 
+        /// <summary>A thread handed an entity here that its affinity keeps off this CPU, which the next thread to run here places (#39).</summary>
+        public KernelThread HandedOver { get; set; }
+
+        /// <summary>
+        /// An entity parked here by a thread that blocked to lend it (<see cref="LoanFrom"/>), which the next thread to run here
+        /// publishes to <see cref="LoanTo"/> once its lender's switch out is complete (#39).
+        /// </summary>
+        public SchedEntity LoanEntity { get; set; }
+
+        public KernelThread LoanFrom { get; set; }
+
+        public KernelThread LoanTo { get; set; }
+
         /// <summary>Sleeping threads, earliest wake-up first (KernelThread.NextSleeper).</summary>
         public KernelThread Sleepers { get; set; }
 

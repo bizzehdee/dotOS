@@ -15,10 +15,17 @@ namespace DotKernel.Core.Sched
         public SchedEntity(object owner, SchedGroup group)
         {
             Owner = owner;
+            Runner = owner;
             Group = group;
         }
 
         public object Owner { get; }
+
+        /// <summary>
+        /// The thread that runs on it: its owner, or a server it is lent to for a call (#39), which then runs in the owner's
+        /// group, on its weight and budget. Changed only while the entity is on no queue but as the running one of its CPU.
+        /// </summary>
+        public object Runner { get; set; }
 
         public SchedGroup Group { get; }
 
