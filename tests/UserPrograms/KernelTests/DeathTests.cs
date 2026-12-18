@@ -25,12 +25,8 @@ namespace DotKernel.Tests.KernelTests
         public const ulong Poll = 2;
         private const int Shared = 3;
         private const int Extra = 4;
-        private const ulong PageBytes = 4096;
-        private const ulong StackPages = 4;
-        private const ulong ReadWrite = (ulong)(Rights.Read | Rights.Write);
         private const ulong Pattern = 0xDEAD_0000_0000_0000;
         private const ulong NonBlocking = 1;
-        private const ushort MachineX64 = 62;
 
         // Null, but a writable static, so the compiler cannot prove it and drop the write (as Init's crash test does).
         private static ulong s_nowhere = 0;
@@ -54,13 +50,13 @@ namespace DotKernel.Tests.KernelTests
             var buffer = stackalloc ulong[IpcBuffer.Bytes / 8];
             var ok = Kernel.Check(Kernel.Call(SyscallNumber.IpcBufferSet, out _, (ulong)buffer) == Status.Ok, "peer-died: IpcBufferSet failed");
             ok &= Kernel.Check(Kernel.Call(SyscallNumber.MemCreate, out var memory, 1) == Status.Ok, "peer-died: MemCreate failed");
-            var address = MapSomewhere(memory, ReadWrite);
+            var address = TestThreads.MapSomewhere(memory, TestThreads.ReadWrite);
             ok &= Kernel.Check(address != 0, "peer-died: MemMap failed");
             if (!ok)
                 return 1;
 
             var words = (ulong*)address;
-            for (ulong i = 0; i < PageBytes / 8; i++)
+            for (ulong i = 0; i < TestThreads.PageBytes / 8; i++)
                 words[i] = Pattern | i;
             buffer[IpcBuffer.CapabilitiesOffset / 8] = memory;
             var status = Ipc.Call(endpoint, MessageInfo.Make(1, 0, 1), 0, 0, 0, 0, out _);
@@ -68,10 +64,10 @@ namespace DotKernel.Tests.KernelTests
 
             // Still this process's: unmapped when the message was prepared, and mapped again with its contents.
             ok &= Kernel.Check(Kernel.Call(SyscallNumber.CapInfo, out _, memory) == Status.Ok, "peer-died: the memory object is gone");
-            address = MapSomewhere(memory, (ulong)Rights.Read);
+            address = TestThreads.MapSomewhere(memory, (ulong)Rights.Read);
             ok &= Kernel.Check(address != 0, "peer-died: the memory object could not be mapped again");
             var intact = address != 0;
-            for (ulong i = 0; intact && i < PageBytes / 8; i++)
+            for (ulong i = 0; intact && i < TestThreads.PageBytes / 8; i++)
                 intact = ((ulong*)address)[i] == (Pattern | i);
             ok &= Kernel.Check(intact, "peer-died: the memory object's contents changed");
 
@@ -94,7 +90,7 @@ namespace DotKernel.Tests.KernelTests
         {
             s_endpoint = Kernel.InitialHandle(Shared);
             var ok = Kernel.Check(Kernel.Call(SyscallNumber.NotificationCreate, out s_done) == Status.Ok, "drop: NotificationCreate failed");
-            ok &= Kernel.Check(StartThread((ulong)(delegate* unmanaged<ulong, void>)&SecondCaller, 0), "drop: the second caller did not start");
+            ok &= Kernel.Check(TestThreads.Start((ulong)(delegate* unmanaged<ulong, void>)&SecondCaller, 0), "drop: the second caller did not start");
             if (!ok)
                 return 1;
 
@@ -147,11 +143,11 @@ namespace DotKernel.Tests.KernelTests
             var ok = Kernel.Check(Kernel.Call(SyscallNumber.EndpointCreate, out var own) == Status.Ok, "death-client: EndpointCreate failed");
             ok &= Kernel.Check(Kernel.Call(SyscallNumber.EndpointCreate, out var unanswered) == Status.Ok, "death-client: EndpointCreate failed");
             ok &= Kernel.Check(Kernel.Call(SyscallNumber.NotificationCreate, out var never) == Status.Ok, "death-client: NotificationCreate failed");
-            ok &= StartThread((ulong)(delegate* unmanaged<ulong, void>)&Caller, Hold);
-            ok &= StartThread((ulong)(delegate* unmanaged<ulong, void>)&Caller, Poll);
-            ok &= StartThread((ulong)(delegate* unmanaged<ulong, void>)&Receiver, own);
-            ok &= StartThread((ulong)(delegate* unmanaged<ulong, void>)&Waiter, never);
-            ok &= StartThread((ulong)(delegate* unmanaged<ulong, void>)&InFlight, unanswered);
+            ok &= TestThreads.Start((ulong)(delegate* unmanaged<ulong, void>)&Caller, Hold);
+            ok &= TestThreads.Start((ulong)(delegate* unmanaged<ulong, void>)&Caller, Poll);
+            ok &= TestThreads.Start((ulong)(delegate* unmanaged<ulong, void>)&Receiver, own);
+            ok &= TestThreads.Start((ulong)(delegate* unmanaged<ulong, void>)&Waiter, never);
+            ok &= TestThreads.Start((ulong)(delegate* unmanaged<ulong, void>)&InFlight, unanswered);
             Debug.Print(ok ? "death-client: every thread started" : "death-client: a thread did not start");
             Ipc.Receive(own, out _);
             Debug.Print("death-client: a wait that only the kill should end returned");
@@ -196,32 +192,6 @@ namespace DotKernel.Tests.KernelTests
 
             Debug.Print("death-client: the queued call returned");
             Kernel.Call(SyscallNumber.ThreadExit, out _, 1);
-        }
-
-        // A thread of this process at `entry`, on a stack of its own, sharing the main thread's TLS.
-        private static bool StartThread(ulong entry, ulong argument)
-        {
-            if (Kernel.Call(SyscallNumber.MemCreate, out var stack, StackPages) != Status.Ok)
-                return false;
-            var low = MapSomewhere(stack, ReadWrite);
-            if (low == 0)
-                return false;
-
-            // On x64 a function starts as if called: rsp 8 below a 16-byte boundary. arm64 and riscv64 keep sp 16-byte aligned.
-            var top = low + StackPages * PageBytes - (*(ushort*)(Start.Info->ImageBase + 18) == MachineX64 ? 8UL : 0);
-            return Kernel.Call(SyscallNumber.ThreadCreate, out var thread, 0, entry, top, argument, Start.Info->ThreadPointer) == Status.Ok
-                && Kernel.Call(SyscallNumber.ThreadStart, out _, thread) == Status.Ok;
-        }
-
-        private static ulong MapSomewhere(ulong memory, ulong protection)
-        {
-            for (ulong candidate = 0x0000_0000_2000_0000; candidate < 0x0000_0000_4000_0000; candidate += 0x0040_0000)
-            {
-                if (Kernel.Call(SyscallNumber.MemMap, out _, memory, candidate, protection) == Status.Ok)
-                    return candidate;
-            }
-
-            return 0;
         }
     }
 }

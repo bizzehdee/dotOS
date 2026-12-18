@@ -37,5 +37,8 @@ namespace DotKernel.Abi
 
         /// <summary>The call would have to wait, and was asked not to.</summary>
         WouldBlock = 10,
+
+        /// <summary>A wait's timeout ran out first (#41: FutexWait).</summary>
+        TimedOut = 11,
     }
 }

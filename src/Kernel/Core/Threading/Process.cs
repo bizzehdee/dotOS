@@ -77,6 +77,10 @@ namespace DotKernel.Core.Threading
         // The reaper's list of processes being killed (#40).
         internal Process NextKilled;
 
+        /// <summary>The exception port its threads without one of their own use (#41), and that capability's badge; under ExceptionPorts' lock.</summary>
+        internal Ipc.Endpoint ExceptionPort;
+        internal ulong ExceptionBadge;
+
         /// <summary>Set (to 1) once the reaper has reclaimed it.</summary>
         internal int Ended;
 
@@ -140,8 +144,9 @@ namespace DotKernel.Core.Threading
         }
 
         /// <summary>
-        /// From the process reaper, after <see cref="Kill"/>: wakes each thread queued on an endpoint or a notification, which
-        /// then takes itself off, and ends each wait for a reply (<see cref="Scheduler.Abandon"/>). Called again until the last
+        /// From the process reaper, after <see cref="Kill"/>: wakes each thread, so that one queued on an endpoint or a
+        /// notification takes itself off and one waiting on a futex or suspended leaves, and ends each wait for a reply
+        /// (<see cref="Scheduler.Abandon"/>). Called again until the last
         /// thread has gone. Each thread is held by a reference while it is looked at, which keeps it on the list.
         /// </summary>
         internal void EndWaits()
@@ -152,16 +157,12 @@ namespace DotKernel.Core.Threading
             SpinLock.Release(ref _lifeLock, state);
             while (thread != null)
             {
-                switch (HalCpu.LoadAcquire(ref thread.IpcWaiting))
-                {
-                    case (int)Ipc.IpcWait.Sending:
-                    case (int)Ipc.IpcWait.Receiving:
-                        Scheduler.Wake(thread);
-                        break;
-                    case (int)Ipc.IpcWait.AwaitingReply:
-                        Scheduler.Abandon(thread);
-                        break;
-                }
+                // Every other wait (an endpoint's or a notification's queue, a futex, a suspension, #41) loops on its own
+                // condition and checks for the exit, so a wake is all it needs, and a stray one is harmless.
+                if (HalCpu.LoadAcquire(ref thread.IpcWaiting) == (int)Ipc.IpcWait.AwaitingReply)
+                    Scheduler.Abandon(thread);
+                else
+                    Scheduler.Wake(thread);
 
                 state = SpinLock.Acquire(ref _lifeLock);
                 var next = thread.ProcessNext;
@@ -220,6 +221,7 @@ namespace DotKernel.Core.Threading
         {
             CloseAllCapabilities();
             Space.Destroy();
+            Ipc.ExceptionPorts.Forget(this);
             Quota?.Die();
             if (Exit.End == ProcessEnd.Running)
                 Exit = new ProcessExit(ProcessEnd.Exited, _mainExitCode, default);
@@ -270,6 +272,7 @@ namespace DotKernel.Core.Threading
             if (!Space.IsDestroyed)
                 Space.Destroy();
             _supervisor?.Release();
+            ExceptionPort?.Release();
             Quota?.Die();
             Quota?.Release();
             Capabilities.Free();

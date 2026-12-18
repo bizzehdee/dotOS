@@ -308,6 +308,21 @@ namespace DotKernel.Core.Boot
                 KernelLog.WriteLine("test scenario: user-spawn");
                 KernelTestScenarios.Run("spawn");
             }
+            else if (CommandLine.HasToken("dk.test-scenario=user-exception"))
+            {
+                KernelLog.WriteLine("test scenario: user-exception");
+                KernelTestScenarios.Run("exception");
+            }
+            else if (CommandLine.HasToken("dk.test-scenario=user-suspend"))
+            {
+                KernelLog.WriteLine("test scenario: user-suspend");
+                KernelTestScenarios.Run("suspend");
+            }
+            else if (CommandLine.HasToken("dk.test-scenario=user-futex"))
+            {
+                KernelLog.WriteLine("test scenario: user-futex");
+                KernelTestScenarios.Run("futex");
+            }
             else if (CommandLine.HasToken("dk.test-scenario=user-caps"))
             {
                 KernelLog.WriteLine("test scenario: user-caps");

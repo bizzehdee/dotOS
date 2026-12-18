@@ -141,6 +141,15 @@ namespace DotKernel.Core.Threading
         public static void RequestExit(KernelThread thread)
         {
             Volatile.Write(ref thread.ExitRequested, 1);
+            Kick(thread);
+        }
+
+        /// <summary>
+        /// Interrupts <paramref name="thread"/> if another CPU runs it, so that it reaches its return to user mode, where it
+        /// meets what was asked of it (an exit, a suspension, #41).
+        /// </summary>
+        public static void Kick(KernelThread thread)
+        {
             var state = HalCpu.SaveAndDisableInterrupts();
             var self = Cpus.CurrentIndex;
             for (var i = 0; i < Cpus.Count; i++)
@@ -289,6 +298,32 @@ namespace DotKernel.Core.Threading
             var current = local.Current;
             if (time <= now || current.IsIdle)
             {
+                SpinLock.ReleaseMasked(ref local.Lock);
+                HalCpu.RestoreInterrupts(state);
+                return;
+            }
+
+            local.Queue.Account(now);
+            current.WakeAt = time;
+            current.State = ThreadState.Sleeping;
+            InsertSleeper(local, current);
+            Schedule(local, now);
+            UnlockAfterSwitch(state);
+        }
+
+        /// <summary>
+        /// Waits until <see cref="Wake"/> or until the clock reads <paramref name="time"/> (#41: a futex's timeout); returns at
+        /// once if a wake already came or the time has passed.
+        /// </summary>
+        public static void BlockUntil(long time)
+        {
+            var state = HalCpu.SaveAndDisableInterrupts();
+            var local = LockLocal();
+            var now = Now;
+            var current = local.Current;
+            if (current.WakePending || time <= now || current.IsIdle)
+            {
+                current.WakePending = false;
                 SpinLock.ReleaseMasked(ref local.Lock);
                 HalCpu.RestoreInterrupts(state);
                 return;
@@ -621,6 +656,7 @@ namespace DotKernel.Core.Threading
         private static void EnterUserMode(nint unused)
         {
             var thread = Current;
+            ThreadControl.StopIfSuspended();        // suspended before it ever ran (#41)
             if (HalCpu.LoadAcquire(ref thread.ExitRequested) != 0)
                 return;
             HalCpu.DisableInterrupts();

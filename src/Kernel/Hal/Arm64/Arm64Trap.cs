@@ -99,6 +99,32 @@ namespace DotKernel.Hal.Arm64
         // ELR holds the brk itself.
         public static void ResumePastBreakpoint(TrapFrame* frame) => ((Arm64TrapFrame*)frame)->Elr += InstructionBytes;
 
+        // PSTATE's N, Z, C and V: what user code may change (#41). The mode, mask and other bits stay.
+        private const ulong ConditionFlags = 0xF000_0000;
+
+        public static void ReadUserRegisters(TrapFrame* trapFrame, ulong threadPointer, Abi.ThreadRegisters* state)
+        {
+            var frame = (Arm64TrapFrame*)trapFrame;
+            *state = default;
+            for (var i = 0; i < 31; i++)
+                state->General[i] = frame->X[i];
+            state->ProgramCounter = frame->Elr;
+            state->StackPointer = frame->Sp;
+            state->Flags = frame->Spsr & ConditionFlags;
+            state->ThreadPointer = threadPointer;
+        }
+
+        public static ulong WriteUserRegisters(TrapFrame* trapFrame, Abi.ThreadRegisters* state)
+        {
+            var frame = (Arm64TrapFrame*)trapFrame;
+            for (var i = 0; i < 31; i++)
+                frame->X[i] = state->General[i];
+            frame->Elr = state->ProgramCounter;
+            frame->Sp = state->StackPointer;
+            frame->Spsr = (frame->Spsr & ~ConditionFlags) | (state->Flags & ConditionFlags);
+            return state->ThreadPointer;
+        }
+
         public static int RegisterCount => ReportedRegisterCount;
 
         public static string RegisterName(int index) => index switch

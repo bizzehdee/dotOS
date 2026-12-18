@@ -21,6 +21,7 @@
     <Compile Include="../../src/Kernel/Core/Boot/SipHash24.cs;../../src/Kernel/Core/Boot/TarArchive.cs" Link="Kernel/Core/Boot/%(Filename)%(Extension)" />
     <Compile Include="../../src/Kernel/Core/Elf/ElfImage.cs;../../src/Kernel/Core/Elf/ElfLoadError.cs;../../src/Kernel/Core/Elf/TlsLayout.cs;../../src/Kernel/Core/Elf/Aslr.cs" Link="Kernel/Core/Elf/%(Filename)%(Extension)" />
     <Compile Include="../../src/Kernel/Core/Syscalls/SyscallTable.cs" Link="Kernel/Core/Syscalls/%(Filename)%(Extension)" />
+    <Compile Include="../../src/Kernel/Core/Threading/UserRegisters.cs" Link="Kernel/Core/Threading/%(Filename)%(Extension)" />
     <Compile Include="../../src/Kernel/Core/Caps/*.cs" Link="Kernel/Core/Caps/%(Filename)%(Extension)" />
     <Compile Include="../../src/Abi/*.cs" Link="Abi/%(Filename)%(Extension)" />
     <Compile Include="../../src/Kernel/Core/Sync/*.cs" Link="Kernel/Core/Sync/%(Filename)%(Extension)" />

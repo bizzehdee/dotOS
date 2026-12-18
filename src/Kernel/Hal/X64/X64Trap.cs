@@ -190,6 +190,66 @@ namespace DotKernel.Hal.X64
         {
         }
 
+        // CF, PF, AF, ZF, SF, DF and OF: what user code may change in RFLAGS (#41). IF, IOPL, TF, AC and the rest stay.
+        private const ulong ArithmeticFlags = 0x0CD5;
+
+        // Any vector but the syscall's (TrapEntry.S's SYSCALL_VECTOR): the return then goes through iretq, which restores rcx
+        // and r11 from the frame; sysretq would load them with rip and RFLAGS instead.
+        private const ulong SyscallVector = 0x100;
+        private const ulong ReturnThroughIretq = 0x101;
+
+        // ThreadRegisters.General uses DWARF numbers: rax, rdx, rcx, rbx, rsi, rdi, rbp, (rsp), r8-r15.
+        public static void ReadUserRegisters(TrapFrame* trapFrame, ulong threadPointer, Abi.ThreadRegisters* state)
+        {
+            var frame = (X64TrapFrame*)trapFrame;
+            *state = default;
+            state->General[0] = frame->Rax;
+            state->General[1] = frame->Rdx;
+            state->General[2] = frame->Rcx;
+            state->General[3] = frame->Rbx;
+            state->General[4] = frame->Rsi;
+            state->General[5] = frame->Rdi;
+            state->General[6] = frame->Rbp;
+            state->General[8] = frame->R8;
+            state->General[9] = frame->R9;
+            state->General[10] = frame->R10;
+            state->General[11] = frame->R11;
+            state->General[12] = frame->R12;
+            state->General[13] = frame->R13;
+            state->General[14] = frame->R14;
+            state->General[15] = frame->R15;
+            state->ProgramCounter = frame->Rip;
+            state->StackPointer = frame->Rsp;
+            state->Flags = frame->Rflags;
+            state->ThreadPointer = threadPointer;
+        }
+
+        public static ulong WriteUserRegisters(TrapFrame* trapFrame, Abi.ThreadRegisters* state)
+        {
+            var frame = (X64TrapFrame*)trapFrame;
+            frame->Rax = state->General[0];
+            frame->Rdx = state->General[1];
+            frame->Rcx = state->General[2];
+            frame->Rbx = state->General[3];
+            frame->Rsi = state->General[4];
+            frame->Rdi = state->General[5];
+            frame->Rbp = state->General[6];
+            frame->R8 = state->General[8];
+            frame->R9 = state->General[9];
+            frame->R10 = state->General[10];
+            frame->R11 = state->General[11];
+            frame->R12 = state->General[12];
+            frame->R13 = state->General[13];
+            frame->R14 = state->General[14];
+            frame->R15 = state->General[15];
+            frame->Rip = state->ProgramCounter;
+            frame->Rsp = state->StackPointer;
+            frame->Rflags = (frame->Rflags & ~ArithmeticFlags) | (state->Flags & ArithmeticFlags);
+            if (frame->Vector == SyscallVector)
+                frame->Vector = ReturnThroughIretq;
+            return state->ThreadPointer;
+        }
+
         public static int RegisterCount => ReportedRegisterCount;
 
         public static string RegisterName(int index) => index switch

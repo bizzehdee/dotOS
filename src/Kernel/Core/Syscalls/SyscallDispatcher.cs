@@ -105,6 +105,30 @@ namespace DotKernel.Core.Syscalls
                 case SyscallNumber.MemProtect:
                     status = HasProcess(out var protector) ? MemoryCalls.Protect(protector, HalSyscall.Argument(frame, 0), HalSyscall.Argument(frame, 1)) : Status.InvalidHandle;
                     break;
+                case SyscallNumber.ThreadSuspend:
+                    status = HasProcess(out var suspender) ? ThreadControl.Suspend(suspender, HalSyscall.Argument(frame, 0)) : Status.InvalidHandle;
+                    break;
+                case SyscallNumber.ThreadResume:
+                    status = HasProcess(out var resumer) ? ThreadControl.Resume(resumer, HalSyscall.Argument(frame, 0)) : Status.InvalidHandle;
+                    break;
+                case SyscallNumber.ThreadGetState:
+                    status = HasProcess(out var reader) ? ThreadControl.GetState(reader, HalSyscall.Argument(frame, 0), HalSyscall.Argument(frame, 1)) : Status.InvalidHandle;
+                    break;
+                case SyscallNumber.ThreadSetState:
+                    status = HasProcess(out var writer) ? ThreadControl.SetState(writer, HalSyscall.Argument(frame, 0), HalSyscall.Argument(frame, 1)) : Status.InvalidHandle;
+                    break;
+                case SyscallNumber.FutexWait:
+                    status = HasProcess(out var sleeper) ? Futex.Wait(sleeper, HalSyscall.Argument(frame, 0), HalSyscall.Argument(frame, 1), HalSyscall.Argument(frame, 2)) : Status.InvalidHandle;
+                    break;
+                case SyscallNumber.FutexWake:
+                    status = HasProcess(out var waker) ? Futex.Wake(waker, HalSyscall.Argument(frame, 0), HalSyscall.Argument(frame, 1), out value) : Status.InvalidHandle;
+                    break;
+                case SyscallNumber.ExceptionPortBind:
+                    status = HasProcess(out var handler) ? ExceptionPorts.Bind(handler, HalSyscall.Argument(frame, 0), HalSyscall.Argument(frame, 1)) : Status.InvalidHandle;
+                    break;
+                case SyscallNumber.ExceptionReply:
+                    status = HasProcess(out var answerer) ? IpcCalls.ExceptionReply(answerer, HalSyscall.Argument(frame, 0), HalSyscall.Argument(frame, 1)) : Status.InvalidHandle;
+                    break;
                 case SyscallNumber.CapInfo:
                     status = CapInfo(HalSyscall.Argument(frame, 0), out value);
                     break;

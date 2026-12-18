@@ -108,6 +108,32 @@ namespace DotKernel.Hal.RiscV64
             frame->Sepc += (low & 0b11) == 0b11 ? 4UL : 2UL;
         }
 
+        private const int StackPointerRegister = 2;
+        private const int ThreadPointerRegister = 4;
+
+        // x2 is sp and x4 is tp, both in the frame: StackPointer and ThreadPointer mirror them, and win when written (#41).
+        public static void ReadUserRegisters(TrapFrame* trapFrame, ulong threadPointer, Abi.ThreadRegisters* state)
+        {
+            var frame = (RiscV64TrapFrame*)trapFrame;
+            *state = default;
+            for (var i = 1; i < 32; i++)
+                state->General[i] = frame->X[i];
+            state->ProgramCounter = frame->Sepc;
+            state->StackPointer = frame->X[StackPointerRegister];
+            state->ThreadPointer = frame->X[ThreadPointerRegister];
+        }
+
+        public static ulong WriteUserRegisters(TrapFrame* trapFrame, Abi.ThreadRegisters* state)
+        {
+            var frame = (RiscV64TrapFrame*)trapFrame;
+            for (var i = 1; i < 32; i++)
+                frame->X[i] = state->General[i];
+            frame->X[StackPointerRegister] = state->StackPointer;
+            frame->X[ThreadPointerRegister] = state->ThreadPointer;
+            frame->Sepc = state->ProgramCounter;
+            return state->ThreadPointer;
+        }
+
         public static int RegisterCount => ReportedRegisterCount;
 
         // ABI names for x1-x31, then the CSRs the entry saved.

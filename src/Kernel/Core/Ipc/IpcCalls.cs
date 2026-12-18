@@ -4,6 +4,7 @@ using DotKernel.Core.Caps;
 using DotKernel.Core.Mm;
 using DotKernel.Core.Sync;
 using DotKernel.Core.Threading;
+using DotKernel.Hal.Contracts;
 
 namespace DotKernel.Core.Ipc
 {
@@ -84,14 +85,35 @@ namespace DotKernel.Core.Ipc
                 return status;
             var endpoint = (Endpoint)target;
             status = Prepare(self, message.Info);
-            if (status != Status.Ok)
+            if (status == Status.Ok)
             {
-                endpoint.Release();
-                return status;
+                var outgoing = message;
+                outgoing.Badge = badge;
+                status = SendTo(self, endpoint, outgoing, call, out reply);
             }
 
-            var outgoing = message;
-            outgoing.Badge = badge;
+            endpoint.Release();
+            return status;
+        }
+
+        /// <summary>
+        /// For a fault in user mode (#41, <see cref="ExceptionPorts"/>): the faulting thread calls <paramref name="endpoint"/>
+        /// with <paramref name="message"/>, whose buffer words are its <see cref="KernelThread.ExceptionState"/>, not its IPC
+        /// buffer's. The caller holds a reference on the endpoint.
+        /// </summary>
+        [KernelAllocates]
+        internal static Status CallFromKernel(KernelThread self, Endpoint endpoint, in IpcMessage message, out IpcMessage reply)
+        {
+            self.IpcKernelWords = true;
+            var status = SendTo(self, endpoint, message, call: true, out reply);
+            self.IpcKernelWords = false;
+            return status;
+        }
+
+        // Send and Call on an endpoint the caller holds a reference on, with the message prepared and badged.
+        [KernelAllocates]
+        private static Status SendTo(KernelThread self, Endpoint endpoint, in IpcMessage outgoing, bool call, out IpcMessage reply)
+        {
             self.IpcStatus = Status.Ok;
             KernelThread receiver = null;
             KernelThread dropped = null;
@@ -117,7 +139,7 @@ namespace DotKernel.Core.Ipc
                     Volatile.Write(ref receiver.IpcWaiting, (int)IpcWait.None);
                 }
             }
-            else if (self.IpcStatus == Status.Ok && MessageInfo.IsNonBlocking(message.Info))
+            else if (self.IpcStatus == Status.Ok && MessageInfo.IsNonBlocking(outgoing.Info))
             {
                 self.IpcStatus = Status.WouldBlock;
             }
@@ -139,7 +161,6 @@ namespace DotKernel.Core.Ipc
             else if (receiver != null)
                 Scheduler.Wake(receiver);
             WaitWhileBlocked(self, endpoint);
-            endpoint.Release();
             reply = self.Incoming;
             return self.IpcStatus;
         }
@@ -231,10 +252,43 @@ namespace DotKernel.Core.Ipc
         /// dropped, and the call still succeeds.
         /// </summary>
         [KernelAllocates]
-        public static Status Reply(KernelThread self, in IpcMessage message, bool thenReceive = false)
+        public static Status Reply(KernelThread self, in IpcMessage message, bool thenReceive = false) =>
+            Reply(self, message, thenReceive, exception: false, null);
+
+        /// <summary>
+        /// ExceptionReply(action, state) (#41): answers the exception call this thread holds with <paramref name="action"/>
+        /// (<see cref="ExceptionMessage.Resume"/> or <see cref="ExceptionMessage.Kill"/>) and, unless
+        /// <paramref name="stateAddress"/> is 0, the <see cref="ThreadRegisters"/> to resume with, which must be valid.
+        /// <see cref="Status.InvalidArgument"/> when it holds no exception call.
+        /// </summary>
+        [KernelAllocates]
+        public static Status ExceptionReply(KernelThread self, ulong action, ulong stateAddress)
         {
+            if (action != ExceptionMessage.Resume && action != ExceptionMessage.Kill)
+                return Status.InvalidArgument;
+            ThreadRegisters registers;
+            ThreadRegisters* given = null;
+            if (stateAddress != 0)
+            {
+                var status = self.Space.CopyIn(stateAddress, (byte*)&registers, ThreadRegisters.Size);
+                if (status != Status.Ok)
+                    return status;
+                if (!UserRegisters.IsValid(&registers, HalMmu.UserLimit))
+                    return Status.InvalidArgument;
+                given = &registers;
+            }
+
+            IpcMessage message = default;
+            message.Info = MessageInfo.Make(action, 0, 0);
+            return Reply(self, message, thenReceive: false, exception: true, given);
+        }
+
+        [KernelAllocates]
+        private static Status Reply(KernelThread self, in IpcMessage message, bool thenReceive, bool exception, ThreadRegisters* exceptionState)
+        {
+            // An exception reply needs an exception call to answer (one dropped by a kill is answered, and dropped).
             var state = SpinLock.Acquire(ref ReplyLock);
-            var held = self.ReplyTo != null || self.ReplyAbandoned;
+            var held = self.ReplyAbandoned || (self.ReplyTo != null && (!exception || self.ReplyTo.InException));
             SpinLock.Release(ref ReplyLock, state);
             if (!held)
                 return thenReceive ? Status.Ok : Status.InvalidArgument;
@@ -254,6 +308,12 @@ namespace DotKernel.Core.Ipc
             if (waiting)
             {
                 Deliver(self, caller, reply);
+                if (exceptionState != null && caller.InException)
+                {
+                    caller.ExceptionState = *exceptionState;
+                    caller.ExceptionStateSet = true;
+                }
+
                 caller.IpcStatus = Status.Ok;
                 Volatile.Write(ref caller.IpcWaiting, (int)IpcWait.None);
             }
@@ -359,14 +419,28 @@ namespace DotKernel.Core.Ipc
         {
             var words = MessageInfo.Words(message.Info);
             var capabilities = MessageInfo.Capabilities(message.Info);
-            if (to.IpcBuffer == 0)
+
+            // A thread held in an exception call (#41) gets only the reply's register words: nothing lands in its IPC buffer
+            // or its table behind its back.
+            if (to.IpcBuffer == 0 || to.InException)
             {
                 words = words < MessageInfo.RegisterWords ? words : MessageInfo.RegisterWords;
                 capabilities = 0;
             }
 
             var extra = words - MessageInfo.RegisterWords;
-            if (extra > 0)
+            if (extra > 0 && from.IpcKernelWords)
+            {
+                // An exception message's buffer words are the faulting thread's registers (#41).
+                extra = extra < ThreadRegisters.Words ? extra : ThreadRegisters.Words;
+                words = MessageInfo.RegisterWords + extra;
+                fixed (ThreadRegisters* registers = &from.ExceptionState)
+                {
+                    if (to.Space.CopyOut((byte*)registers, to.IpcBuffer, (ulong)extra * 8) != Status.Ok)
+                        words = MessageInfo.RegisterWords;
+                }
+            }
+            else if (extra > 0)
             {
                 var copied = stackalloc ulong[IpcBuffer.BufferWords];
                 var bytes = (ulong)extra * 8;

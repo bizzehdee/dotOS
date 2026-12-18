@@ -2,6 +2,7 @@ using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using DotKernel.Core.Debug;
 using DotKernel.Core.Interrupts;
+using DotKernel.Core.Ipc;
 using DotKernel.Core.Mm;
 using DotKernel.Core.Smp;
 using DotKernel.Core.Syscalls;
@@ -38,15 +39,20 @@ namespace DotKernel.Core.Traps
 
             *handling = 1;
             var trap = HalTrap.Decode(frame);
+            // A user thread's registers are in the frame its last trap from user mode saved (#41: thread state).
+            var fromUser = HalTrap.FromUser(frame);
+            if (fromUser)
+                Scheduler.Current.UserFrame = frame;
+
             if (trap.Kind == TrapKind.Interrupt)
             {
                 // A fault in a handler should panic with its own backtrace, not stop as a nested trap.
                 *handling = 0;
                 InterruptDispatcher.Handle(frame);
 
-                // On its way back to user mode a thread asked to exit ends here instead (#29).
-                if (HalTrap.FromUser(frame))
-                    Scheduler.ExitIfRequested();
+                // On its way back to user mode a suspended thread stops (#41), and one asked to exit ends here instead (#29).
+                if (fromUser)
+                    ReturnToUser();
                 return;
             }
 
@@ -57,14 +63,21 @@ namespace DotKernel.Core.Traps
                 HalCpu.EnableInterrupts();
                 SyscallDispatcher.Dispatch(frame);
                 HalCpu.DisableInterrupts();
-                Scheduler.ExitIfRequested();
+                ReturnToUser();
                 return;
             }
 
-            // A fault in user mode ends only its process (#31); the kernel carries on.
-            if (HalTrap.FromUser(frame))
+            // A fault in user mode goes to its exception port, whose handler may resume it (#41); otherwise it ends only its
+            // process (#31), and the kernel carries on.
+            if (fromUser)
             {
                 *handling = 0;
+                if (ExceptionPorts.Handle(frame, trap))
+                {
+                    ReturnToUser();
+                    return;
+                }
+
                 ProcessFaults.Kill(frame, trap);
             }
 
@@ -82,6 +95,13 @@ namespace DotKernel.Core.Traps
             var guardHit = (trap.Kind == TrapKind.MemoryFault || trap.Kind == TrapKind.DoubleFault)
                 && trap.HasAddress && KernelStacks.IsGuard(trap.Address);
             Panic.FromTrap(frame, trap, guardHit ? "kernel stack overflow" : "unhandled trap");
+        }
+
+        // Interrupts masked, about to return to user mode.
+        private static void ReturnToUser()
+        {
+            ThreadControl.StopIfSuspended();
+            Scheduler.ExitIfRequested();
         }
 
         /// <summary>

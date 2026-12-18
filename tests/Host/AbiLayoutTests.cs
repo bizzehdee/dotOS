@@ -16,6 +16,34 @@ public sealed class AbiLayoutTests
     }
 
     [Fact]
+    public void ThreadRegistersHoldTheGeneralRegistersThenPcSpFlagsAndTls()
+    {
+        Assert.Equal(ThreadRegisters.Size, Marshal.SizeOf<ThreadRegisters>());
+        Assert.Equal(36 * 8, ThreadRegisters.Size);
+        Assert.Equal(32 * 8, (int)Marshal.OffsetOf<ThreadRegisters>(nameof(ThreadRegisters.ProgramCounter)));
+        Assert.Equal(33 * 8, (int)Marshal.OffsetOf<ThreadRegisters>(nameof(ThreadRegisters.StackPointer)));
+        Assert.Equal(34 * 8, (int)Marshal.OffsetOf<ThreadRegisters>(nameof(ThreadRegisters.Flags)));
+        Assert.Equal(35 * 8, (int)Marshal.OffsetOf<ThreadRegisters>(nameof(ThreadRegisters.ThreadPointer)));
+    }
+
+    [Fact]
+    public void AnExceptionMessageFitsWithItsRegisters()
+    {
+        Assert.Equal(MessageInfo.RegisterWords + ThreadRegisters.Words, ExceptionMessage.Words);
+        Assert.True(ExceptionMessage.Words <= MessageInfo.MaxWords);
+        Assert.True(MessageInfo.IsValid(MessageInfo.Make(ExceptionMessage.Label, ExceptionMessage.Words, 0)));
+        Assert.Equal(ExceptionMessage.Label, MessageInfo.Label(MessageInfo.Make(ExceptionMessage.Label, 0, 0)));
+    }
+
+    [Fact]
+    public void StatusValuesArePermanent()
+    {
+        Assert.Equal(9UL, (ulong)Status.PeerDied);
+        Assert.Equal(10UL, (ulong)Status.WouldBlock);
+        Assert.Equal(11UL, (ulong)Status.TimedOut);
+    }
+
+    [Fact]
     public void IpcBufferHasItsWordsThenItsCapabilities()
     {
         Assert.Equal(IpcBuffer.CapabilitiesOffset, (int)Marshal.OffsetOf<IpcBuffer>(nameof(IpcBuffer.Capabilities)));

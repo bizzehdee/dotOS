@@ -673,7 +673,7 @@ Every other register, FP/SIMD included, comes back as the caller left it: the en
 
 **User memory** (`Core/Mm/UserCopy.cs`, `AddressSpace.CopyIn`/`CopyOut`). A copy checks the range against the user half, then translates each page through the caller's own tables under the address-space lock, requires a user page with Read (in) or Write (out), and copies through the direct map. The kernel never dereferences a user address, so SMAP and PAN stay on all the time and a bad pointer is `InvalidAddress`, never a fault. A copy out that fails part way has written the pages before the bad one.
 
-**Tests.** `UserTests.SyscallsKeepTheCallersRegistersAndCheckEveryArgument` boots `user-syscalls` (`Hal/<Arch>/UserTest.S`, `user_syscalls`) on every architecture: the user thread fills every register the ABI keeps, calls `Yield` and checks them (0 changed), prints `user syscalls: hello from user mode`, gets `InvalidSyscall` for number 9 and for 2^63, `NotImplemented` for `MemClone` (reserved for a POSIX subsystem; `Call` until #35 implemented it), `InvalidAddress` for a kernel, a null and an unmapped pointer and `InvalidArgument` for 1000 bytes, then exits with 42, which `Join` returns. On x64 its returns go through `sysretq`; the `iretq` fallback for a non-canonical rip has no test until frames can be changed (M7's `ThreadSetState`). `SyscallBoundaryTests` (host) covers the clamp against a comparison over random numbers and `UserCopy` over a fake page walk: page crossings, write permission, null, kernel, unmapped, wrapping and kernel-only pages.
+**Tests.** `UserTests.SyscallsKeepTheCallersRegistersAndCheckEveryArgument` boots `user-syscalls` (`Hal/<Arch>/UserTest.S`, `user_syscalls`) on every architecture: the user thread fills every register the ABI keeps, calls `Yield` and checks them (0 changed), prints `user syscalls: hello from user mode`, gets `InvalidSyscall` for number 9 and for 2^63, `NotImplemented` for `MemClone` (reserved for a POSIX subsystem; `Call` until #35 implemented it), `InvalidAddress` for a kernel, a null and an unmapped pointer and `InvalidArgument` for 1000 bytes, then exits with 42, which `Join` returns. On x64 its returns go through `sysretq`. A frame `ThreadSetState` or an exception reply changes (#41) returns through `iretq`, which `user-suspend` checks through `rcx`. The fallback for a non-canonical rip stays untested, since those calls refuse one. `SyscallBoundaryTests` (host) covers the clamp against a comparison over random numbers and `UserCopy` over a fake page walk: page crossings, write permission, null, kernel, unmapped, wrapping and kernel-only pages.
 
 ## User runtime, initrd and Init
 
@@ -802,6 +802,71 @@ Before #39, each round trip woke the other thread through the scheduler, usually
   - `user-peer-died`: a client queues a `Call` carrying a memory object to a server that holds the only Receive capability and faults before it receives. The call ends with `PeerDied`; the client maps the object again and finds its contents; a later `Call` and `Send` fail at once. Then a server receives two calls without replying in between: the first ends with `PeerDied`, and the second is answered with the first's label.
   - `user-kill`, twice: a client's threads wait in `Recv`, in `NotifyWait`, queued in a `Call` carrying a memory object to an endpoint nothing receives on, and inside two calls two servers hold, one blocked in `NotifyWait` and one polling it. The kernel kills the client, which must end with no thread running on; both entities must be recalled and the servers left on their own with no lender; both servers' replies are dropped and their second `Reply` refused; the second round must end with as many free frames as the first. On x64, three runs recalled from blocked, queued and running holders.
 - `ProcessTests.AChildKilledByAFaultIsReportedToItsSupervisor`: in `user-spawn`, a child whose only instruction is undefined is killed, its supervisor's notification fires, and `ProcessExitStatus` gives the killed code.
+
+## API subsystem primitives
+
+**Register state** (#41, plan §2 "Application API layers"; decided 2026-12-18). `ThreadRegisters` (`src/Abi`, 36 words) holds:
+- 32 general registers, in each architecture's own numbering (x64 by DWARF number);
+- pc, sp and flags;
+- the TLS register.
+
+FP/SIMD state is not included.
+- **Where it lives.** A trap from user mode records its frame on the thread (`KernelThread.UserFrame`), and `IHalTrap.ReadUserRegisters` and `WriteUserRegisters` read and write it.
+- **Checks.** A state is written only if pc and TLS lie in the user half and sp at or below the user limit (`UserRegisters.IsValid`, host-tested). Only the arithmetic flags can change: CF, PF, AF, ZF, SF, DF and OF on x64, and NZCV on arm64.
+- **x64.** A written frame that came from a syscall gets another vector, so the return uses `iretq`: `sysretq` would overwrite `rcx` and `r11`.
+- **TLS.** On x64 and arm64 the TLS register lives outside the frame. A thread saves it before it stops, and takes a written value on itself as it resumes (`ThreadControl.TakePendingThreadPointer`), since it may not have switched out yet.
+
+**Suspension** (`Core/Threading/ThreadControl.cs`). Every call needs a user thread's capability with Manage.
+- **`ThreadSuspend` (43)** raises a count. A running target is interrupted (`Scheduler.Kick`). The call returns once the target:
+  - has stopped on its way back to user mode (`ThreadControl.StopIfSuspended`, at every return to user mode and at a first entry);
+  - is blocked or sleeping in the kernel;
+  - or has not started, or has exited.
+
+  It polls every millisecond, and a stopping thread wakes it sooner. A thread cannot suspend itself: `InvalidArgument`, since nothing could resume it.
+- **`ThreadResume` (44)** lowers the count, and wakes the thread at 0. `InvalidArgument` with no count to lower.
+- **`ThreadGetState` (45) and `ThreadSetState` (46)** work on a thread that has stopped with a suspension still held, or is held in an exception call; `WouldBlock` otherwise. A thread blocked in the kernel is suspended but not stopped: its frame changes when its call returns.
+- **Kill.** A killed process's stopped threads leave, since #40's reaper now wakes every thread it does not abandon.
+
+**Futexes** (`Core/Threading/Futex.cs`). They are keyed by address space and address. No memory is shared (P4), so there are no shared futexes.
+- **`FutexWait(address, expected, timeout)` (50):**
+  - **Address checks:** `InvalidArgument` if the word is not 4-byte aligned or `expected` exceeds 32 bits; `InvalidAddress` if the word cannot be read.
+  - **Mismatch:** `WouldBlock` if the word differs from `expected`. The word is read and the waiter queued under one lock, so no wake is lost.
+  - **Waiting:** until `FutexWake`, or `timeout` nanoseconds (0: for ever, capped at 2^62), which gives `TimedOut` (11, a new status). The timed wait is `Scheduler.BlockUntil`, a sleep that a wake ends early.
+- **`FutexWake(address, count)` (51)** wakes at most `count` waiters and returns how many it woke. It holds a reference on each until it has woken it.
+- **Locking:** one lock and one list for now.
+
+**Exception ports** (`Core/Ipc/ExceptionPorts.cs`):
+- **`ExceptionPortBind(target, endpoint)` (55):**
+  - **Target:** a thread or a process capability with Manage (`WrongType` for anything else).
+  - **Endpoint:** a capability with Send, whose badge goes with every message; 0 unbinds.
+  - **Lifetime:** the binding holds the endpoint object. A process's binding goes when it is reclaimed.
+- **Delivery.** A fault in user mode goes to the thread's port, or else its process's. With neither, the process is killed as before.
+  - The faulting thread makes a kernel-built `Call` (`IpcCalls.CallFromKernel`), lending its entity, with label `0xFFFF_FFFF_FFFF`.
+  - The words are the kind (memory fault, invalid instruction, breakpoint, other), the pc, the fault address and the architecture's code.
+  - The buffer words are its `ThreadRegisters` (40 words in all), taken from `KernelThread.ExceptionState` rather than its own IPC buffer.
+  - While it waits, its state can be read and written as for a suspended thread.
+  - A reply to a thread in an exception call brings only register words, never buffer words or capabilities.
+- **`ExceptionReply(action, state)` (56)** answers the exception call the caller holds (`InvalidArgument` if none):
+  - **Resume (1):** with the checked state, or unchanged if `state` is 0.
+  - **Kill (2):** the process is killed.
+
+  A plain `Reply` labelled 1 also resumes. Any other answer, or `PeerDied`, kills the process.
+- **Reserved.** `MemClone` (34) and `PagerBind` (35) return `NotImplemented`, and `MemoryObject.Pager` stays the hook.
+
+**Tests.**
+- **Host:** `AbiLayoutTests` (the `ThreadRegisters` layout, an exception message's size, status values) and `UserRegistersTests`.
+- **`ApiPrimitiveTests`**, on every architecture with 4 CPUs:
+  - **`user-exception`** (M7's exit criterion): a process binds a badged port to itself and starts a handler thread, then reads through a null pointer twice. The handler checks the label, the word count, the kind, address 0 and that the registers' pc matches. A reply with a kernel pc is refused. The handler then moves pc to a recovery function on a fresh stack and resumes. The second fault, after a thread port is bound, arrives with the thread port's badge. `MemClone` and `PagerBind` are `NotImplemented`.
+  - **`user-suspend`:**
+    - A spinning thread is suspended twice and resumed once, and its counter stays still.
+    - Its state shows its stack. A kernel pc is refused.
+    - It is redirected to a function that signals and exits.
+    - A self-suspend, a resume with no suspension, and reading a running thread's state are refused.
+    - A thread blocked in `NotifyWait` is suspended at once, and its state gives `WouldBlock` until it is woken and stops. It is then redirected through its fourth argument register (`rcx` on x64), which a `sysretq` return would lose.
+
+    With the `iretq` switch disabled, this scenario hung on x64.
+  - **`user-futex`:** a mismatch, a 10 ms timeout, a wake with no waiter, a misaligned and a kernel word, and a waiter woken by `FutexWake` (1 woken, `Ok`).
+- **Fuzzer:** the syscall fuzzer counts `TimedOut`, and gives `FutexWait` a timeout of at most 1 ms.
 
 ## Memory objects
 
@@ -993,4 +1058,5 @@ None.
 | 2026-12-17 | Processes and threads, Memory objects, Capabilities | ProcessCreate, ThreadCreate, ThreadStart, CapGrant and ProcessExitStatus; process lifetime through the process reaper; sealed tables; memory objects mapped into other spaces and detached when a space is destroyed (M7 #115). |
 | 2026-12-17 | Quotas, Processes and threads | Hierarchical per-process quotas for memory (with exact page-table charging), threads, capabilities and CPU weight; QuotaGet; ProcessCreate's quota argument (M7 #38). |
 | 2026-12-17 | Scheduling-context lending, IPC, Scheduler | Calls run on their caller's scheduling entity, with direct, placed, deferred and taken hand-overs; round trips re-recorded; work after a switch no longer switches itself; the lending tests (M7 #39). |
+| 2026-12-18 | API subsystem primitives, Syscalls | Thread register state, counted suspension, futexes with timeouts (`TimedOut`), exception ports with ExceptionPortBind and ExceptionReply, and their tests; the x64 `iretq` return for changed frames (M7 #41). |
 | 2026-12-18 | Death handling, Scheduling-context lending, Processes and threads, Scheduler | PeerDied for calls whose server exits, drops their reply or has no Receive capability left; killing a process out of every wait, with a killed caller's entity recalled from its servers; the reaper's wakes no longer switch after a switch; the death tests (M7 #40). |

@@ -30,6 +30,7 @@ namespace DotKernel.Core.Threading
                 KernelStacks.Free(StackBase);      // created and never started
             if (OwnEntity != null)
                 Kernel.Free(OwnEntity);            // never one it borrowed: an exit gives that back (#39)
+            ExceptionPort?.Release();
             var process = Process;
             process?.Forget(this);
             Kernel.Free(this);
@@ -125,6 +126,32 @@ namespace DotKernel.Core.Threading
         // Its process's list of threads, under the process's lock (#40), so that killing the process reaches every one.
         internal KernelThread ProcessNext;
         internal KernelThread ProcessPrevious;
+
+        // Thread control (#41, ThreadControl), under its lock: the frame its last trap from user mode saved; how many
+        // suspensions hold it; whether it is stopped on its way back to user mode (1), and a thread waiting for that; a TLS
+        // register value to take on as it resumes (ThreadSetState).
+        internal Hal.Contracts.TrapFrame* UserFrame;
+        internal int SuspendCount;
+        internal int Stopped;
+        internal KernelThread SuspendWaiter;
+        internal ulong PendingThreadPointer;
+        internal bool ThreadPointerPending;
+
+        // Exception ports (#41, Ipc.ExceptionPorts): the port bound to it and that capability's badge; while it is in an
+        // exception call, the state it reported, and the state the handler's ExceptionReply gave (ExceptionStateSet).
+        // IpcKernelWords: its message's buffer words come from ExceptionState, not from its IPC buffer.
+        internal Ipc.Endpoint ExceptionPort;
+        internal ulong ExceptionBadge;
+        internal bool InException;
+        internal bool IpcKernelWords;
+        internal Abi.ThreadRegisters ExceptionState;
+        internal bool ExceptionStateSet;
+
+        // Futex waits (#41, Futex), under its lock: the word it waits on and whether it is still queued.
+        internal AddressSpace FutexSpace;
+        internal ulong FutexAddress;
+        internal bool FutexQueued;
+        internal KernelThread FutexNext;
 
         /// <summary>What a user thread passed to <c>ThreadExit</c> (#28); 0 otherwise.</summary>
         public ulong ExitCode { get; internal set; }

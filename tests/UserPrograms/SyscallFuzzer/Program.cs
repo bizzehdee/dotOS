@@ -13,8 +13,11 @@ namespace DotKernel.Tests.SyscallFuzzer
     /// </summary>
     internal static unsafe class Program
     {
-        // Every status the ABI defines (Ok .. WouldBlock); anything above is "other".
-        private const ulong StatusCount = (ulong)Status.WouldBlock + 1;
+        // Every status the ABI defines (Ok .. TimedOut); anything above is "other".
+        private const ulong StatusCount = (ulong)Status.TimedOut + 1;
+
+        // The longest FutexWait it makes: a word it waits on is never woken (#41).
+        private const ulong FutexTimeout = 1_000_000;
 
         private static ulong s_state;
 
@@ -95,8 +98,9 @@ namespace DotKernel.Tests.SyscallFuzzer
         }
 
         // A single-threaded fuzzer must not wait for a partner it will never have: on an endpoint or notification it made
-        // itself, a Recv or NotifyWait would block for ever. The calls that can wait are made non-blocking (#36): every
-        // other bit of their arguments stays random.
+        // itself, a Recv or NotifyWait would block for ever. The calls that can wait are made non-blocking (#36), and a
+        // FutexWait gets a timeout of at most a millisecond (#41): every other bit of their arguments stays random. The
+        // kernel refuses ThreadSuspend on the calling thread, so that cannot stop it either.
         private static void NeverWait(ulong* registers)
         {
             switch ((SyscallNumber)registers[0])
@@ -109,6 +113,9 @@ namespace DotKernel.Tests.SyscallFuzzer
                     break;
                 case SyscallNumber.NotifyWait:
                     registers[2] = 1;
+                    break;
+                case SyscallNumber.FutexWait:
+                    registers[3] = 1 + registers[3] % FutexTimeout;
                     break;
             }
         }

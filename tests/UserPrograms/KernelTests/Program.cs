@@ -45,6 +45,12 @@ namespace DotKernel.Tests.KernelTests
                 return DeathTests.DeathServer();
             if (Arguments.Are("death-client"))
                 return DeathTests.DeathClient();
+            if (Arguments.Are("exception"))
+                return ControlTests.Exception();
+            if (Arguments.Are("suspend"))
+                return ControlTests.Suspend();
+            if (Arguments.Are("futex"))
+                return ControlTests.Futex();
             if (Arguments.Are("notify-waiter"))
                 return NotificationTests.Waiter();
             if (Arguments.Are("notify-signaller"))
