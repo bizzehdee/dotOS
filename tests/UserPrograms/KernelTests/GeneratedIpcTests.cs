@@ -1,0 +1,160 @@
+using System;
+using DotKernel.Abi;
+using DotKernel.Ipc;
+using DotKernel.User.Runtime;
+
+namespace DotKernel.Tests.KernelTests
+{
+    /// <summary>The test service for generated IPC (#46): one method per kind of argument the generator carries.</summary>
+    [IpcInterface(Protocol = 0x7E57)]
+    public interface ITestService
+    {
+        [IpcMethod(1)]
+        Status Scalars(int a, long b, uint c, ulong d, short e, ushort f, sbyte g, byte h, bool i, char j, Shade k, out long sum, out Shade echoed);
+
+        [IpcMethod(2)]
+        Status Texts(string text, byte[] bytes, ReadOnlySpan<byte> span, out string reversed, out byte[] doubled);
+
+        [IpcMethod(3)]
+        Status Ring(Notification notification, ulong bits);
+
+        [IpcMethod(4)]
+        Status Fail(ulong status);
+
+        [IpcMethod(5)]
+        Status Count(byte[] payload, out int length, out ulong badge);
+
+        [IpcMethod(6)]
+        Status Quit();
+    }
+
+    public enum Shade : short
+    {
+        Dark = -2,
+        Light = 7,
+    }
+
+    /// <summary>
+    /// Generated IPC (#46) between two processes. <c>ipcgen-server</c> serves <see cref="ITestService"/> on the endpoint the
+    /// kernel granted; <c>ipcgen-client</c> calls every method through the generated proxy, then asks the server to quit and
+    /// finds the next call ends with PeerDied.
+    /// </summary>
+    internal static class GeneratedIpcTests
+    {
+        public static int Server()
+        {
+            var endpoint = new Endpoint(Kernel.InitialHandle(3));
+            var status = IpcServer.Serve(endpoint, new TestServiceDispatcher(new TestService()));
+            Debug.Print("ipcgen-server: serving ended");
+            return status == Status.Ok ? 0 : 1;
+        }
+
+        public static int Client()
+        {
+            var service = new TestServiceProxy(new Endpoint(Kernel.InitialHandle(3)));
+            var ok = Kernel.Check(
+                service.Scalars(-5, long.MinValue, uint.MaxValue, ulong.MaxValue, short.MinValue, ushort.MaxValue, sbyte.MinValue, byte.MaxValue, true, 'Z', Shade.Dark, out var sum, out var echoed) == Status.Ok
+                    && sum == unchecked(-5L + long.MinValue + uint.MaxValue + (long)ulong.MaxValue + short.MinValue + ushort.MaxValue + sbyte.MinValue + byte.MaxValue + 1 + 'Z' + (long)Shade.Dark)
+                    && echoed == Shade.Dark,
+                "ipcgen-client: scalars did not round-trip");
+
+            var text = "héllo, wörld — odd length!";
+            byte[] bytes = [1, 2, 3, 4, 5, 6, 7, 8, 9];
+            ok &= Kernel.Check(service.Texts(text, bytes, new byte[] { 0xFF, 0x00, 0x7F }, out var reversed, out var doubled) == Status.Ok
+                && reversed == Reverse(text) && doubled.Length == 9 + 3 && doubled[0] == 2 && doubled[8] == 18 && doubled[11] == 0xFE,
+                "ipcgen-client: strings and bytes did not round-trip");
+            ok &= Kernel.Check(service.Texts("", Array.Empty<byte>(), default, out var empty, out var none) == Status.Ok && empty == "" && none.Length == 0,
+                "ipcgen-client: empty strings and bytes");
+
+            var notification = Notification.Create(out var created);
+            ok &= Kernel.Check(created == Status.Ok && service.Ring(notification, 0x5A) == Status.Ok
+                && notification.Wait(out var bits) == Status.Ok && bits == 0x5A, "ipcgen-client: a notification passed through IPC was not signalled");
+
+            ok &= Kernel.Check(service.Fail((ulong)Status.QuotaExceeded) == Status.QuotaExceeded, "ipcgen-client: a method's own status did not come back");
+
+            var payload = new byte[1_000];
+            for (var i = 0; i < payload.Length; i++)
+                payload[i] = (byte)i;
+            ok &= Kernel.Check(service.Count(payload, out var length, out var badge) == Status.Ok && length == 1_000 && badge == ClientBadge,
+                "ipcgen-client: a 1,000-byte payload or the caller's badge did not arrive");
+            ok &= Kernel.Check(service.Count(new byte[1_100], out _, out _) == Status.InvalidArgument, "ipcgen-client: a payload over the message limit was sent");
+
+            var request = new IpcWriter();
+            ok &= Kernel.Check(IpcClient.Call(new Endpoint(Kernel.InitialHandle(3)), IpcWire.Label(0x7E57, 99), ref request, out var unknown) == Status.Ok
+                && (Status)unknown.Label == Status.NotImplemented, "ipcgen-client: an unknown method was not refused");
+            request = new IpcWriter();
+            ok &= Kernel.Check(IpcClient.Call(new Endpoint(Kernel.InitialHandle(3)), IpcWire.Label(0x1234, 1), ref request, out var foreign) == Status.Ok
+                && (Status)foreign.Label == Status.NotImplemented, "ipcgen-client: an unknown protocol was not refused");
+            request = new IpcWriter();
+            request.WriteInt64(1);
+            ok &= Kernel.Check(IpcClient.Call(new Endpoint(Kernel.InitialHandle(3)), IpcWire.Label(0x7E57, 1), ref request, out var malformed) == Status.Ok
+                && (Status)malformed.Label == Status.InvalidArgument, "ipcgen-client: a short request reached the implementation");
+
+            ok &= Kernel.Check(service.Quit() == Status.PeerDied, "ipcgen-client: the call that ended the server did not end with PeerDied");
+            ok &= Kernel.Check(service.Fail(0) == Status.PeerDied, "ipcgen-client: a call to the dead server did not end with PeerDied");
+            if (ok)
+                Debug.Print("ipcgen-client: every argument kind round-tripped, failures were reported, and a dead server gave PeerDied");
+            return ok ? 0 : 1;
+        }
+
+        /// <summary>The badge the kernel scenario gives the client's capability.</summary>
+        public const ulong ClientBadge = 0xC11E;
+
+        private static string Reverse(string text)
+        {
+            var characters = text.ToCharArray();
+            Array.Reverse(characters);
+            return new string(characters);
+        }
+
+        private sealed class TestService : ITestService
+        {
+            public Status Scalars(int a, long b, uint c, ulong d, short e, ushort f, sbyte g, byte h, bool i, char j, Shade k, out long sum, out Shade echoed)
+            {
+                sum = unchecked(a + b + c + (long)d + e + f + g + h + (i ? 1 : 0) + j + (long)k);
+                echoed = k;
+                return Status.Ok;
+            }
+
+            public Status Texts(string text, byte[] bytes, ReadOnlySpan<byte> span, out string reversed, out byte[] doubled)
+            {
+                reversed = Reverse(text);
+                doubled = new byte[bytes.Length + span.Length];
+                for (var i = 0; i < bytes.Length; i++)
+                    doubled[i] = (byte)(bytes[i] * 2);
+                for (var i = 0; i < span.Length; i++)
+                    doubled[bytes.Length + i] = (byte)(span[i] * 2);
+                return Status.Ok;
+            }
+
+            public Status Ring(Notification notification, ulong bits)
+            {
+                var status = notification.Signal(bits);
+                notification.Close();
+                return status;
+            }
+
+            public Status Fail(ulong status) => (Status)status;
+
+            public Status Count(byte[] payload, out int length, out ulong badge)
+            {
+                length = payload.Length;
+                for (var i = 0; i < payload.Length; i++)
+                {
+                    if (payload[i] != (byte)i)
+                        length = -1;
+                }
+
+                badge = IpcServer.CallerBadge;
+                return Status.Ok;
+            }
+
+            public Status Quit()
+            {
+                Debug.Print("ipcgen-server: quitting");
+                Syscalls.ProcessExit(0);
+                return Status.Ok;
+            }
+        }
+    }
+}

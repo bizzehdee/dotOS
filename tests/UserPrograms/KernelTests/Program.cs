@@ -19,6 +19,10 @@ namespace DotKernel.Tests.KernelTests
                 return ControlTests.SuspendStress();
             if (Arguments.Are("kill-suspended"))
                 return ControlTests.KillWhileSuspending();
+            if (Arguments.Are("ipcgen-server"))
+                return GeneratedIpcTests.Server();
+            if (Arguments.Are("ipcgen-client"))
+                return GeneratedIpcTests.Client();
             if (Arguments.Are("bcl"))
                 return BclTests.Run();
             if (Arguments.Are("bcl-hash"))

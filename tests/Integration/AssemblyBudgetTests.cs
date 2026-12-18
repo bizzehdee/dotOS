@@ -17,10 +17,11 @@ public sealed partial class AssemblyBudgetTests
     // read back in C#. +7 x64, +9 arm64, +10 riscv64 for the user runtime's threads (#42): dk_thread_finish ends a thread
     // after closing its own stack, so it may touch no memory, and dk_current_thread_slot reaches TLS through the thread
     // pointer; the three-argument dk_syscall went. +7 x64, +7 arm64, +13 riscv64 for the GC (#43): dk_gc_save_registers
-    // stores the collecting thread's callee-saved registers, which C# cannot name.
+    // stores the collecting thread's callee-saved registers, which C# cannot name. +10 x64 for RhpStackProbe (#46): RyuJIT
+    // calls it with its own register contract (r11) before a frame larger than 0x3000 bytes.
     private static readonly Dictionary<string, int> Budgets = new()
     {
-        ["X64"] = 874,
+        ["X64"] = 884,
         ["Arm64"] = 1017,
         ["RiscV64"] = 1074,
         ["Common"] = 0,

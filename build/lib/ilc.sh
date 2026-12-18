@@ -29,7 +29,8 @@ dk_ilc_compile() {
 
 # dk_ilc_compile_program <ilc> <arch> <program.dll> <corlib.dll> <output.o> <jit library or ""> <runtime.dll>: as
 # dk_ilc_compile, for a user program (#42): without --nativelib, so ILC generates __managed__Main around the program's
-# Main, which the user runtime calls. The runtime is its own assembly (#45), a second input compiled into the image.
+# Main, which the user runtime calls. The runtime is its own assembly (#45), and every other assembly beside the program
+# but the corlib (libraries of IPC interfaces, #46) is compiled into the image too.
 dk_ilc_compile_program() {
     dk_ilc_compile_kind program "$@"
 }
@@ -42,6 +43,13 @@ dk_ilc_compile_kind() {
         printf '%s\n' "$input"
         if [ -n "$second" ]; then
             printf '%s\n' "$second"
+            local other
+            for other in "$(dirname "$input")"/*.dll; do
+                case "$(basename "$other")" in
+                    "$(basename "$input")"|"$(basename "$second")"|DotKernel.Corlib.dll) ;;
+                    *) printf '%s\n' "$other" ;;
+                esac
+            done
         fi
         printf -- '-r:%s\n' "$corlib"
         printf -- '--systemmodule:DotKernel.Corlib\n'

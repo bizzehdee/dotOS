@@ -24,6 +24,10 @@
     <EditorConfigFiles Include="$(MSBuildThisFileDirectory)Analyzers/safe.globalconfig" Condition="'$(DotKernelSafe)' == 'true'" />
     <EditorConfigFiles Include="$(MSBuildThisFileDirectory)Analyzers/trusted.globalconfig" Condition="'$(DotKernelKind)' == 'TrustedCore' or '$(DotKernelKind)' == 'Test'" />
   </ItemGroup>
+  <!-- The IPC generator (#46): a proxy and a dispatcher for every [IpcInterface] in a user project. -->
+  <ItemGroup Condition="'$(DotKernelSafe)' == 'true' or '$(DotKernelKind)' == 'Test'">
+    <ProjectReference Include="$(MSBuildThisFileDirectory)../tools/IpcGenerator/DotKernel.IpcGenerator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+  </ItemGroup>
   <ItemGroup Condition="'$(DotKernelSafe)' == 'true'">
     <ProjectReference Include="$(MSBuildThisFileDirectory)Corlib.Safe/DotKernel.Corlib.Safe.csproj" />
     <ProjectReference Include="$(MSBuildThisFileDirectory)User/Runtime/DotKernel.Runtime.csproj" Private="false" />

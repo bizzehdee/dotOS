@@ -4,7 +4,7 @@ namespace DotKernel.Abi
     /// What a syscall returns in its status register (plan §7): 0 for success, a reason otherwise. The same values on
     /// every architecture; shared by the kernel and user images. Values are permanent: append only.
     /// </summary>
-    internal enum Status : ulong
+    public enum Status : ulong
     {
         Ok = 0,
 

@@ -154,6 +154,9 @@
       },
       "dotkernel.analyzers": {
         "type": "Project"
+      },
+      "dotkernel.ipcgenerator": {
+        "type": "Project"
       }
     }
   }

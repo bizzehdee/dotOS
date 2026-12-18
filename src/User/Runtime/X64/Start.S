@@ -110,6 +110,31 @@ dk_gc_save_registers:
     .cfi_endproc
     .size dk_gc_save_registers, . - dk_gc_save_registers
 
+/* RhpStackProbe (#46): RyuJIT calls it before allocating a frame larger than 0x3000 bytes, with r11 the frame's lowest
+   address. It touches every page from the one below rsp down to r11's, in order, so a frame too big for the stack faults
+   on the guard page rather than jumping past it. r11 is kept; rsp moves down as it probes and is restored through rbp
+   (NativeAOT's contract: dotnet/runtime src/coreclr/runtime/amd64/MiscStubs.S). */
+    .global RhpStackProbe
+    .type RhpStackProbe, @function
+RhpStackProbe:
+    .cfi_startproc
+    push %rbp
+    .cfi_adjust_cfa_offset 8
+    .cfi_offset %rbp, -16
+    mov %rsp, %rbp
+    .cfi_def_cfa_register %rbp
+    and $-4096, %rsp
+1:  sub $4096, %rsp
+    test %eax, (%rsp)
+    cmp %r11, %rsp
+    jg 1b
+    mov %rbp, %rsp
+    pop %rbp
+    .cfi_def_cfa %rsp, 8
+    ret
+    .cfi_endproc
+    .size RhpStackProbe, . - RhpStackProbe
+
     .section .tbss, "awT", @nobits
     .balign 8
     .type dk_current_thread, @object

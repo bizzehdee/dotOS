@@ -38,7 +38,7 @@
     <Compile Include="../../src/Kernel/Hal/RiscV64/RiscVExtension.cs;../../src/Kernel/Hal/RiscV64/RiscVIsa.cs;../../src/Kernel/Hal/RiscV64/SvPageTable.cs;../../src/Kernel/Hal/RiscV64/SvPageTableFormat.cs" Link="Kernel/Hal/RiscV64/%(Filename)%(Extension)" />
   </ItemGroup>
   <ItemGroup Label="Dual-compiled user runtime code">
-    <Compile Include="../../src/User/Runtime/AddressRanges.cs;../../src/User/Runtime/AllocationTable.cs;../../src/User/Runtime/CommandLine.cs;../../src/User/Runtime/HashKeys.cs" Link="User/Runtime/%(Filename)%(Extension)" />
+    <Compile Include="../../src/User/Runtime/AddressRanges.cs;../../src/User/Runtime/AllocationTable.cs;../../src/User/Runtime/CommandLine.cs;../../src/User/Runtime/HashKeys.cs;../../src/User/Runtime/Ipc/IpcWire.cs" Link="User/Runtime/%(Filename)%(Extension)" />
     <Compile Include="../../src/Corlib/Internal/Runtime/Text/NumberFormatting.cs" Link="Corlib/Internal/Runtime/Text/%(Filename)%(Extension)" />
     <Compile Include="../../src/User/Runtime/Gc/GcDesc.cs;../../src/User/Runtime/Gc/SizeClasses.cs;../../src/User/Runtime/Gc/GcHeap.cs" Link="User/Runtime/Gc/%(Filename)%(Extension)" />
   </ItemGroup>

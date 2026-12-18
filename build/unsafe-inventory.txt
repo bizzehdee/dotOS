@@ -864,6 +864,18 @@ src/User/Runtime/Gc/Roots.cs | DotKernel.User.Runtime.Gc.Roots.s_statics | point
 src/User/Runtime/ImageTls.cs | DotKernel.User.Runtime.ImageTls | unsafe
 src/User/Runtime/ImageTls.cs | DotKernel.User.Runtime.ImageTls.Fill(ulong) | pointer types 3
 src/User/Runtime/ImageTls.cs | DotKernel.User.Runtime.ImageTls.Initialise(ulong) | pointer types 12
+src/User/Runtime/Ipc/IpcClient.cs | DotKernel.Ipc.IpcBuffers | unsafe
+src/User/Runtime/Ipc/IpcClient.cs | DotKernel.Ipc.IpcBuffers.Current() | pointer types 3
+src/User/Runtime/Ipc/IpcClient.cs | DotKernel.Ipc.IpcBuffers.Load(IpcWriter, ulong, IpcBuffer*, IpcRegisters) | pointer types 1
+src/User/Runtime/Ipc/IpcClient.cs | DotKernel.Ipc.IpcBuffers.Store(IpcRegisters, IpcBuffer*, IpcReader) | pointer types 1
+src/User/Runtime/Ipc/IpcClient.cs | DotKernel.Ipc.IpcClient | unsafe
+src/User/Runtime/Ipc/IpcClient.cs | DotKernel.Ipc.IpcServer | unsafe
+src/User/Runtime/Ipc/IpcMessage.cs | DotKernel.Ipc.IpcReader | unsafe
+src/User/Runtime/Ipc/IpcMessage.cs | DotKernel.Ipc.IpcReader.ReadBytes() | fixed 1, pointer types 1, address-of 1
+src/User/Runtime/Ipc/IpcMessage.cs | DotKernel.Ipc.IpcReader.ReadString() | fixed 2, pointer types 2, address-of 1
+src/User/Runtime/Ipc/IpcMessage.cs | DotKernel.Ipc.IpcWriter | unsafe
+src/User/Runtime/Ipc/IpcMessage.cs | DotKernel.Ipc.IpcWriter.WriteBytes(ReadOnlySpan<byte>) | fixed 1, pointer types 1, address-of 1
+src/User/Runtime/Ipc/IpcMessage.cs | DotKernel.Ipc.IpcWriter.WriteString(string) | fixed 1, pointer types 1, address-of 1
 src/User/Runtime/Lock.cs | DotKernel.User.Runtime.Lock | unsafe
 src/User/Runtime/Lock.cs | DotKernel.User.Runtime.Lock.Enter() | fixed 1, pointer types 2, address-of 1
 src/User/Runtime/Lock.cs | DotKernel.User.Runtime.Lock.Exit() | fixed 1, pointer types 2, address-of 1

@@ -37,6 +37,27 @@ namespace DotKernel.Core.Boot
             KernelStop.Succeed();
         }
 
+        // user-ipc-generated (#46): a server and a client through the code the IPC generator wrote. The client ends the server
+        // with its last call but one, so both must exit cleanly.
+        [KernelAllocates]
+        public static void Generated()
+        {
+            HalCpu.EnableInterrupts();
+            var endpoint = new Endpoint();
+            Start("ipcgen-server", endpoint, Rights.Receive, 0, out var server, out var serverThread);
+            Start("ipcgen-client", endpoint, Rights.Send, GeneratedClientBadge, out var client, out var clientThread);
+            endpoint.Release();
+            var clientExit = UserProgram.Wait(client, clientThread);
+            var serverExit = UserProgram.Wait(server, serverThread);
+            if (!Clean(clientExit) || !Clean(serverExit))
+                KernelStop.Fail("user-ipc-generated failed");
+            KernelLog.WriteLine("user-ipc-generated: the client and the generated server both ended cleanly");
+            KernelStop.Succeed();
+        }
+
+        // tests/UserPrograms/KernelTests/GeneratedIpcTests.ClientBadge.
+        private const ulong GeneratedClientBadge = 0xC11E;
+
         public static void PingPong(bool deferred = false)
         {
             Scheduler.ForceDeferredHandOver = deferred;

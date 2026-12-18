@@ -229,6 +229,9 @@ namespace DotKernel.User.Runtime
         /// <summary>x64 and arm64: the address of the TLS slot that holds the thread-static storage object.</summary>
         public ulong InlinedSlot;
 
+        /// <summary>Its IPC buffer page (#46), made at its first IPC call; 0 until then.</summary>
+        public ulong IpcBuffer;
+
         /// <summary>Whether the collector holds a suspension on it (#43), under the record lock.</summary>
         public bool Suspended;
 
@@ -263,6 +266,7 @@ namespace DotKernel.User.Runtime
                 record->StackLow = record->StackHigh = record->Region = record->Memory = 0;
                 record->Start = record->ThreadStatics = 0;
                 record->InlinedSlot = 0;
+                record->IpcBuffer = 0;
                 record->Suspended = false;
             }
 
@@ -300,11 +304,14 @@ namespace DotKernel.User.Runtime
             s_lock.Exit();
         }
 
-        // The thread closed its own stack object, so its handle is stale: the range is forgotten, not freed.
+        // The thread closed its own stack object, so its handle is stale: the range is forgotten, not freed. Its IPC buffer,
+        // a page of its own, is freed: the thread no longer runs.
         private static void ReapLocked(ThreadRecord* record)
         {
             Syscalls.CapClose(record->Handle);
             PageHeap.Forget(record->Region);
+            if (record->IpcBuffer != 0)
+                PageHeap.Free(record->IpcBuffer);
             Release(record);
         }
 

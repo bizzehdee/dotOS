@@ -1,0 +1,51 @@
+using DotKernel.Abi;
+using DotKernel.User.Runtime;
+
+namespace DotKernel.Ipc
+{
+    public readonly partial struct Endpoint
+    {
+        /// <summary>A new endpoint, with every right on it; <paramref name="status"/> says why not, when the handle is 0.</summary>
+        public static Endpoint Create(out Status status)
+        {
+            status = Syscalls.EndpointCreate(out var handle);
+            return new Endpoint(status == Status.Ok ? handle : 0);
+        }
+
+        /// <summary>
+        /// A capability to send to this endpoint, marked with <paramref name="badge"/>, which the server sees with each call
+        /// made through it (<see cref="IpcServer.CallerBadge"/>). It carries Send and Transfer, so it can be passed on.
+        /// </summary>
+        public Endpoint ForSending(ulong badge, out Status status)
+        {
+            status = Syscalls.CapDuplicate(Handle, Rights.Send | Rights.Transfer, badge, out var duplicate);
+            return new Endpoint(status == Status.Ok ? duplicate : 0);
+        }
+
+        public Status Close() => Syscalls.CapClose(Handle);
+    }
+
+    public readonly partial struct Notification
+    {
+        public static Notification Create(out Status status)
+        {
+            status = Syscalls.NotificationCreate(out var handle);
+            return new Notification(status == Status.Ok ? handle : 0);
+        }
+
+        public Status Signal(ulong bits) => Syscalls.NotifySignal(Handle, bits);
+
+        /// <summary>Waits until a bit is set and takes every set bit.</summary>
+        public Status Wait(out ulong bits) => Syscalls.NotifyWait(Handle, 0, out bits);
+
+        /// <summary>Takes every set bit without waiting: <see cref="Status.WouldBlock"/> when none is set.</summary>
+        public Status Poll(out ulong bits) => Syscalls.NotifyWait(Handle, 1, out bits);
+
+        public Status Close() => Syscalls.CapClose(Handle);
+    }
+
+    public readonly partial struct MemoryObject
+    {
+        public Status Close() => Syscalls.CapClose(Handle);
+    }
+}

@@ -768,6 +768,31 @@ Every other register, FP/SIMD included, comes back as the caller left it: the en
   - **The record:** `<image>.sig` holds the format, the algorithm, the key's SHA-256 fingerprint, the name, the kind and the image's SHA-384, then an IEEE P1363 signature over those lines.
   - **The build:** `build/build.sh` signs each safe program (Init) and puts its `.sig` and `dotkernel-build.pub` in the initrd. ECDSA signatures are randomized, so a rebuilt initrd differs in those bytes. Nothing verifies on the device until driver loading (M11).
 
+**Generated IPC** (#46, plan §8).
+- **Declaring a service.** An interface marked `[IpcInterface(Protocol = p)]`, whose methods carry `[IpcMethod(id)]` and return `Status`, gets two generated classes beside it, from `tools/IpcGenerator`, which every user project kind loads:
+  - `<Name>Proxy`, built on an `Endpoint`;
+  - `<Name>Dispatcher`, which `IpcServer.Serve(endpoint, dispatcher)` runs.
+
+  Parameters may be integers, `bool`, `char`, enums, `string`, `byte[]`, `ReadOnlySpan<byte>` (in only) and the handles `Endpoint`, `Notification` and `MemoryObject`, or `out` parameters of those. The generator reports:
+  - DK1001: another type;
+  - DK1002: a method that does not return `Status`;
+  - DK1003: a missing or repeated id;
+  - DK1004: more than one message's worth of fixed arguments;
+  - DK1005: a generic method or a `ref` parameter.
+- **Wire format** (`DotKernel.Ipc.IpcWire`):
+  - the label is `protocol << 16 | method`;
+  - the arguments are one stream of words, the first 4 in registers and the rest in the caller's IPC buffer;
+  - a string is its length then UTF-16 units 4 to a word, and bytes their length then 8 to a word;
+  - handles go in capability slots, at most 4.
+
+  The reply's label is the method's status, and its words are the `out` values.
+- **Failures.** A request that would not fit is `InvalidArgument` without a call. An unknown protocol or method is answered `NotImplemented`. A request that does not decode, including an out-of-range value for a narrow type, is answered `InvalidArgument` and never reaches the implementation. A dead server gives the kernel's `PeerDied`.
+- **The library** is the runtime's public `DotKernel.Ipc` namespace: the handle structs, `IpcWriter` and `IpcReader` (plain structs of 132 words and 4 capability slots), `IpcClient`, `IpcServer` (with `CallerBadge`, the calling capability's badge) and `IIpcDispatcher`.
+- **IPC buffers.** Each thread's IPC buffer is a page-heap page made at its first IPC call and freed when its record is reaped.
+- **The ABI.** `Status` is now public in `src/Abi`.
+- **The build.** ILC takes every assembly in a program's output directory except the corlib, so interface libraries compile into the image.
+- **Large frames.** Two writers and readers in one frame exceed 0x3000 bytes, for which RyuJIT on x64 calls `RhpStackProbe` with the frame's lowest address in `r11` (`Runtime/X64/Start.S`). arm64 and riscv64 probe inline.
+
 **x64 TLS offsets** (#117). lld resolves a local-exec offset on x64 as `-alignUp(p_memsz, p_align)`. `TlsLayout` therefore ends the data exactly that far below the thread pointer, which it aligns to at least 16. Until #117 it put the data at the block's start, up to 15 bytes lower, which went unseen only because Init's TLS was unused.
 
 **Building it** (`build/build.sh`, `build/lib/link.sh`). Init's IL is compiled by ILC with the kernel's flags less `--nativelib` (#42), its assembly and `RuntimeStubs.S` assembled, and the objects linked by `ld.lld -pie --no-dynamic-linker -z text -z relro -z now -z noexecstack -z max-page-size=4096 -e _start` (riscv64 adds `--no-relax`, so nothing relies on `gp`). The result is `out/<arch>/user/init`, about 55 KB, whose only dynamic relocations are `R_*_RELATIVE` (66 on x64). `dk_build_initrd` packs it into `out/<arch>/initrd.tar` (ustar, owner 0, mode 0555, time 0, sorted names, so the same input gives the same bytes), and `limine.conf` loads that as the module with string `initrd`.
@@ -791,6 +816,18 @@ Every other register, FP/SIMD included, comes back as the caller left it: the en
 - 4 threads × 10,000 increments under `Lock` give the exact total; `Thread.Sleep(10)` returns.
 
 Then `kernel-tests runtime-overflow` recurses on a thread until it hits its guard page, which must kill the process with a memory fault. `UserRuntimeTests` (host) covers `AddressRanges` (frontier, first fit, coalescing, a full list, 20,000 random steps with no overlap), `AllocationTable` and `CommandLine`.
+
+**Generated IPC tests** (#46). `GeneratedIpcTests` boots `user-ipc-generated` on every architecture with 4 CPUs. `kernel-tests` serves `ITestService` through the generated dispatcher in one process and calls it through the generated proxy from another. It checks:
+- every scalar kind at its limits;
+- non-ASCII strings, byte arrays and spans, including empty ones;
+- a notification passed and signalled;
+- a method's own status;
+- a 1,000-byte payload with the caller's badge;
+- a 1,100-byte payload refused without a call;
+- an unknown method and protocol refused, and a short request refused before the implementation;
+- the call that ends the server, and the call after it, both ending with `PeerDied`.
+
+`IpcGeneratorTests` (`tests/Analyzers`) report each DK100x rule. They also compile a service's generated code with the runtime's own pure IPC files and a loopback client, and check every kind of value comes back. `IpcWireTests` (host) cover labels, word counts and packing.
 
 **BCL tests** (#44). `BclTests` boots `user-bcl` on every architecture with 4 CPUs:
 - **`kernel-tests bcl`, twice, with no frames leaked:**
@@ -1192,3 +1229,4 @@ None.
 | 2026-12-18 | User runtime, initrd and Init; API subsystem primitives | The user-mode garbage collector and its tests; ThreadGetState reads a thread suspended while blocked in the kernel; FutexWake wakes under its lock (#119) (M8 #43). |
 | 2026-12-18 | User runtime, initrd and Init; Syscalls | The BCL subset in the corlib (primitives, strings, StringBuilder, interpolation, collections, comparers, delegates); ProcessExit (73) and process-wide unhandled failures; the per-process string hash; the `user-bcl` tests (M8 #44). |
 | 2026-12-18 | User runtime, initrd and Init | Project kinds, the runtime as its own trusted assembly, DotKernel.Corlib.Safe, DK0007, the unsafe inventory and the ECDSA P-384 signing tool; Init built as safe C# and signed (M8 #45). |
+| 2026-12-18 | User runtime, initrd and Init | The IPC source generator, the runtime's DotKernel.Ipc library, per-thread IPC buffers, public Status, every output assembly an ILC input, x64 RhpStackProbe; the `user-ipc-generated` tests (M8 #46). |

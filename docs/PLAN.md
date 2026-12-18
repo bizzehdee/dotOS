@@ -518,7 +518,7 @@ Security, memory safety and fault isolation (P1–P4) are not a phase: every mil
   - a later step can add generations or concurrent marking if pause times matter for the GUI.
 - [x] A larger BCL subset in the user corlib: `List<T>`, `Dictionary<TKey,TValue>`, `StringBuilder`, string formatting, `Span`-based parsing, and simple delegates/lambdas.
 - [x] **Memory-safety tooling** (P2): the `DotKernel.Corlib.Safe` reference surface; per-project-kind build settings (safe-only for apps, drivers and subsystems); the unsafe analyzer and inventory; the signing tool, which signs only safe-built images.
-- [ ] IPC source generator: an interface marked `[IpcInterface]` generates a client proxy and a server dispatcher (see §8).
+- [x] IPC source generator: an interface marked `[IpcInterface]` generates a client proxy and a server dispatcher (see §8).
 - [ ] **Developer experience, first cut** (§16): the `DotKernel.Sdk` MSBuild SDK, `dk-app`/`dk-library` templates, host implementations of the IPC layer for unit tests, and the `dk` tool (`dk image`, `dk run`).
 - [ ] Name subsystem: register and look up services by name, handing back endpoint capabilities.
 - [ ] **Native API subsystem** (`ApiNative`) and the first cut of the `DotKernel.Api` client library; the subsystem ELF note in every executable; the Process subsystem hands app creation to the API subsystem the note names.
@@ -1219,6 +1219,8 @@ Almost everything the kernel uses is architectural and identical on both vendors
 | Signature algorithm (#45) | **ECDSA over P-384 with SHA-384** | The owner's choice (P-384 over P-256). .NET signs it on the build host with no new dependency; the OS-side verifier (M11) will need our own P-384 arithmetic. |
 | Where the build key lives (#45) | **The user's local data directory, made on first use, owner-only; never in the repository** | A key inside the working tree is one `git add -f` from being published. The public key travels with the images. |
 | The user runtime's assembly (#45) | **Its own trusted assembly, `DotKernel.Runtime.dll`, compiled by ILC beside each program** | Safe kinds compile with unsafe disabled, which the runtime cannot be; the compiler then enforces the split rather than an analyzer alone. Raw syscalls are internal, visible to test programs only. |
+| Where the IPC library lives (#46) | **In `DotKernel.Runtime`, as a public, safe `DotKernel.Ipc` namespace** | No new assembly or ILC input; generated code compiles in safe projects because it uses only that public API. |
+| What generated IPC carries (#46) | **Integers, bool, char, enums, string, byte[] and ReadOnlySpan&lt;byte&gt; (in only), capability handles, and out parameters of those; methods return Status** | Covers the Name and API subsystems' needs without making struct layouts part of the wire format. |
 
 **Still open**
 1. **Reference hardware:** which AMD and Intel PCs (their storage controller and PS/2-vs-USB input decide driver priority), which arm64 machine (a UEFI Raspberry Pi, an Ampere/SBSA system, or another board), and which UEFI-capable riscv64 board.

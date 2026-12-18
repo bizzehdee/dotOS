@@ -338,6 +338,11 @@ namespace DotKernel.Core.Boot
                 KernelLog.WriteLine("test scenario: user-kill-suspended");
                 KernelTestScenarios.KillSuspended();
             }
+            else if (CommandLine.HasToken("dk.test-scenario=user-ipc-generated"))
+            {
+                KernelLog.WriteLine("test scenario: user-ipc-generated");
+                IpcScenarios.Generated();
+            }
             else if (CommandLine.HasToken("dk.test-scenario=user-bcl"))
             {
                 KernelLog.WriteLine("test scenario: user-bcl");
