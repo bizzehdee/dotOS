@@ -709,6 +709,30 @@ Every other register, FP/SIMD included, comes back as the caller left it: the en
   - **riscv64:** ILC 11 emits no TLS and calls `GetThreadStaticBaseForType` on every access. The runtime keeps a per-thread `object[]` of storage objects by type index in the record.
 - **Shared helpers.** The runtime helpers shared with the kernel: `Core/Rt`'s casting, interface dispatch, start-up, strings, throw and fail-fast, and `Hal/<Arch>/RuntimeStubs.S` (write barriers, `RhpInterfaceDispatch`), which hold nothing privileged. Their failures go through `RuntimeFailure`, which the kernel implements with `Panic` and the runtime with `Debug.Print` and `ThreadExit(255)`.
 
+**The garbage collector** (#43, `src/User/Runtime/Gc/`; plan §2 M8). Non-moving mark-sweep, stopping only its own process. It replaced #42's bump allocator.
+- **Heap** (`GcHeap`, pure, host-tested).
+  - **Small objects:** 32 size classes from 16 to 8,192 bytes (`SizeClasses`), each with 256 KiB page-heap segments. A segment's mark bitmap is at its start and its blocks follow.
+  - **Free blocks:** a free block's MethodTable word is 0, and its header word links the free list.
+  - **Large objects** (more than 8 KiB) get page-heap allocations of their own.
+  - **Lookup:** a sorted index of segments finds the object holding any address, interior addresses included, as conservative roots need.
+  - **Allocation** (`Allocation.cs`) takes a block, zeroes it and sets the MethodTable (and length) under one lock, so the collector, which holds the same lock, never sees a half-made object.
+- **Trigger:** 4 MiB allocated since the last collection, or as many bytes as were live after it, whichever is more. A refused page-heap allocation also collects once before giving up.
+- **References in objects** (`GcDesc`): read from the GCDesc ILC puts before each MethodTable. Positive series hold (size, offset) pairs; the negative, repeating form, used for arrays of structs holding references, has items of two 32-bit half-words on a 64-bit target.
+- **Stopping the world** (`Collector`). The allocating thread collects:
+  1. It zeroes 8 KiB of stack below itself. Stale addresses left by returned frames otherwise sat in the collector's own unwritten slots and kept dead objects alive.
+  2. It takes the thread-record lock and suspends every other running `Thread.Start` thread.
+  3. It reads each one's registers. `ThreadGetState` now also reads a thread suspended while blocked in the kernel (#43, read-only). A thread whose wait ends just after `ThreadSuspend` returned is neither blocked nor stopped for a moment, so its state is retried until it can be read. Skipping it lost the main thread's roots.
+  4. It marks conservatively from every register and every stack word from sp to the stack's top, and from the records' roots (start delegate, thread statics). It marks precisely from the image's GC static bases and every object in the frozen-object region (section 206). That region is objects one after another, then zero padding, and start-up checks it walks so.
+  5. It sweeps, resumes the threads, and only then gives empty segments (beyond one per size class) and dead large objects back to the page heap, whose lock a stopped thread may hold.
+
+  The collector's own callee-saved registers are written to its stack by `dk_gc_save_registers`.
+- **Mark stack:** 8,192 entries, doubled after an overflow. An overflow is handled by rescanning marked objects, so marking needs no memory while threads are stopped.
+- **Threads:** a thread marks its record "exiting" before `dk_thread_finish` closes its stack, and the main thread before `ThreadExit`. Neither is scanned after that. Threads made with raw `ThreadCreate` are unknown to the collector and must not hold heap references.
+- **Not yet:** generations, concurrent marking, finalizers, weak references, pinning and per-thread allocation contexts.
+
+**A kernel bug the collector found.** The GC stress test brought out a bug from #41:
+- **#119:** `FutexWake` walked its chosen waiters after dropping the futex lock. A woken waiter that was already running could wait again and re-link itself, so wakes were lost and waiters cut off the list. The test program then hung in about one run in six, and a run that crashed in the kernel at the same time could have this as its cause. Chosen waiters are now woken under the lock without switching.
+
 **x64 TLS offsets** (#117). lld resolves a local-exec offset on x64 as `-alignUp(p_memsz, p_align)`. `TlsLayout` therefore ends the data exactly that far below the thread pointer, which it aligns to at least 16. Until #117 it put the data at the block's start, up to 15 bytes lower, which went unseen only because Init's TLS was unused.
 
 **Building it** (`build/build.sh`, `build/lib/link.sh`). Init's IL is compiled by ILC with the kernel's flags less `--nativelib` (#42), its assembly and `RuntimeStubs.S` assembled, and the objects linked by `ld.lld -pie --no-dynamic-linker -z text -z relro -z now -z noexecstack -z max-page-size=4096 -e _start` (riscv64 adds `--no-relax`, so nothing relies on `gp`). The result is `out/<arch>/user/init`, about 55 KB, whose only dynamic relocations are `R_*_RELATIVE` (66 on x64). `dk_build_initrd` packs it into `out/<arch>/initrd.tar` (ustar, owner 0, mode 0555, time 0, sorted names, so the same input gives the same bytes), and `limine.conf` loads that as the module with string `initrd`.
@@ -732,6 +756,24 @@ Every other register, FP/SIMD included, comes back as the caller left it: the en
 - 4 threads × 10,000 increments under `Lock` give the exact total; `Thread.Sleep(10)` returns.
 
 Then `kernel-tests runtime-overflow` recurses on a thread until it hits its guard page, which must kill the process with a memory fault. `UserRuntimeTests` (host) covers `AddressRanges` (frontier, first fit, coalescing, a full list, 20,000 random steps with no overlap), `AllocationTable` and `CommandLine`.
+
+**GC tests** (#43). `GcTests` boots, on every architecture with 4 CPUs:
+- **`user-gc`:** `kernel-tests gc` runs twice, with no frames leaked. Lists held only by a blocked thread, a static, a static array and a thread static survive three collections and the garbage made between them. 16 MiB dropped falls out of the live count, and its blocks are reused. Dropped large objects go back to the page heap.
+- **`user-gc-stress`:** 30 s. Four threads allocate trees, lists, arrays of references and of structs holding references, strings and large arrays (about 30 million objects on x64), checking them as they go. The collection count, and the committed size after each collection in the run's first and second halves, are reported. The run must hold every structure, run more than 10 collections, and keep the second half's peak within 1.5× the first's plus 256 KiB. On 2026-12-18 that was about 200 collections at a steady 3.25–3.75 MiB on each architecture.
+- **`user-gc-stress-long`:** the same for 10 minutes, opt-in (`DK_GC_LONG=1`).
+
+`ApiPrimitiveTests` adds two cases:
+- **`user-suspend-stress`** (10 s): three raw threads wait on futexes with short timeouts, wake each other and churn memory objects, while a fourth suspends, reads and resumes them.
+- **`user-kill-suspended`:** 20 processes killed while they suspend their own threads.
+
+Host `GcTests` cover:
+- every GCDesc shape;
+- the size classes;
+- allocation and interior lookup;
+- marking through cycles, two series and both array forms;
+- the overflow rescan and the larger stack after it;
+- the sweep's return of empty segments and dead large objects after `ReleasePending`;
+- the trigger.
 
 ## User faults
 
@@ -861,7 +903,7 @@ FP/SIMD state is not included.
 
   It polls every millisecond, and a stopping thread wakes it sooner. A thread cannot suspend itself: `InvalidArgument`, since nothing could resume it.
 - **`ThreadResume` (44)** lowers the count, and wakes the thread at 0. `InvalidArgument` with no count to lower.
-- **`ThreadGetState` (45) and `ThreadSetState` (46)** work on a thread that has stopped with a suspension still held, or is held in an exception call; `WouldBlock` otherwise. A thread blocked in the kernel is suspended but not stopped: its frame changes when its call returns.
+- **`ThreadGetState` (45) and `ThreadSetState` (46)** work on a thread that has stopped with a suspension still held, or is held in an exception call; `WouldBlock` otherwise. A thread blocked in the kernel is suspended but not stopped: its frame changes when its call returns. Since #43 `ThreadGetState` also reads a thread suspended while blocked or sleeping in the kernel, for the collector. It gets the registers the thread entered the kernel with; only its result registers can change. `ThreadSetState` still needs a stopped thread.
 - **Kill.** A killed process's stopped threads leave, since #40's reaper now wakes every thread it does not abandon.
 
 **Futexes** (`Core/Threading/Futex.cs`). They are keyed by address space and address. No memory is shared (P4), so there are no shared futexes.
@@ -899,7 +941,7 @@ FP/SIMD state is not included.
     - Its state shows its stack. A kernel pc is refused.
     - It is redirected to a function that signals and exits.
     - A self-suspend, a resume with no suspension, and reading a running thread's state are refused.
-    - A thread blocked in `NotifyWait` is suspended at once, and its state gives `WouldBlock` until it is woken and stops. It is then redirected through its fourth argument register (`rcx` on x64), which a `sysretq` return would lose.
+    - A thread blocked in `NotifyWait` is suspended at once. Its state can be read while it is blocked (#43), with its stack pointer inside its stack, but writing it gives `WouldBlock` until it is woken and stops. It is then redirected through its fourth argument register (`rcx` on x64), which a `sysretq` return would lose.
 
     With the `iretq` switch disabled, this scenario hung on x64.
   - **`user-futex`:** a mismatch, a 10 ms timeout, a wake with no waiter, a misaligned and a kernel word, and a waiter woken by `FutexWake` (1 woken, `Ok`).
@@ -1098,3 +1140,4 @@ None.
 | 2026-12-18 | API subsystem primitives, Syscalls | Thread register state, counted suspension, futexes with timeouts (`TimedOut`), exception ports with ExceptionPortBind and ExceptionReply, and their tests; the x64 `iretq` return for changed frames (M7 #41). |
 | 2026-12-18 | Death handling, Scheduling-context lending, Processes and threads, Scheduler | PeerDied for calls whose server exits, drops their reply or has no Receive capability left; killing a process out of every wait, with a killed caller's entity recalled from its servers; the reaper's wakes no longer switch after a switch; the death tests (M7 #40). |
 | 2026-12-18 | User runtime, initrd and Init; Syscalls | The user runtime as a system module: typed syscalls, `Main` through `__managed__Main`, the page heap in the runtime's window, a futex lock, threads with ELF TLS and thread statics, `StartInfo` version 3 with `AddressBits`; the x64 TLS offset fix (#117); the `user-runtime` tests (M8 #42). |
+| 2026-12-18 | User runtime, initrd and Init; API subsystem primitives | The user-mode garbage collector and its tests; ThreadGetState reads a thread suspended while blocked in the kernel; FutexWake wakes under its lock (#119) (M8 #43). |

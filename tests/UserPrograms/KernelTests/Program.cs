@@ -15,6 +15,14 @@ namespace DotKernel.Tests.KernelTests
                 return RuntimeTests.Run(args);
             if (Arguments.Are("runtime-overflow"))
                 return RuntimeTests.Overflow();
+            if (Arguments.Are("suspend-stress"))
+                return ControlTests.SuspendStress();
+            if (Arguments.Are("kill-suspended"))
+                return ControlTests.KillWhileSuspending();
+            if (Arguments.Are("gc"))
+                return GcTests.Run();
+            if (Arguments.Are("gc-stress"))
+                return GcTests.Stress();
             if (Arguments.Are("caps"))
                 return CapabilityTests.Run();
             if (Arguments.Are("revoke"))

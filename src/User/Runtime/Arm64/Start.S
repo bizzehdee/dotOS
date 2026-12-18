@@ -1,5 +1,6 @@
 /*
- * arm64 user-program entry, syscall stub and thread stubs (#30, #42). The kernel enters _start with x0 = the StartInfo
+ * arm64 user-program entry, syscall stub, thread stubs and the collector's register save (#30, #42, #43).
+ * The kernel enters _start with x0 = the StartInfo
  * (src/Abi/StartInfo.cs), sp 16-byte aligned on the initial stack, and every other register zero.
  */
 
@@ -72,6 +73,20 @@ dk_thread_finish:
     svc #0
     udf #0
     .size dk_thread_finish, . - dk_thread_finish
+
+/* void dk_gc_save_registers(ulong* buffer) (#43): stores the callee-saved registers x19-x29, which may hold references
+   the collecting thread's callers keep there, for the collector to scan. */
+    .global dk_gc_save_registers
+    .type dk_gc_save_registers, @function
+dk_gc_save_registers:
+    stp x19, x20, [x0]
+    stp x21, x22, [x0, #16]
+    stp x23, x24, [x0, #32]
+    stp x25, x26, [x0, #48]
+    stp x27, x28, [x0, #64]
+    str x29, [x0, #80]
+    ret
+    .size dk_gc_save_registers, . - dk_gc_save_registers
 
     .section .tbss, "awT", @nobits
     .balign 8

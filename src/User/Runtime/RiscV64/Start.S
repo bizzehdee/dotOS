@@ -1,5 +1,6 @@
 /*
- * riscv64 user-program entry, syscall stub and thread stubs (#30, #42). The kernel enters _start with a0 = the StartInfo
+ * riscv64 user-program entry, syscall stub, thread stubs and the collector's register save (#30, #42, #43).
+ * The kernel enters _start with a0 = the StartInfo
  * (src/Abi/StartInfo.cs), sp 16-byte aligned on the initial stack, tp the TLS register, and every other register
  * zero. gp is never used: the image links without relaxation.
  */
@@ -78,6 +79,26 @@ dk_thread_finish:
     ecall
     unimp
     .size dk_thread_finish, . - dk_thread_finish
+
+/* void dk_gc_save_registers(ulong* buffer) (#43): stores the callee-saved registers s0-s11, which may hold references
+   the collecting thread's callers keep there, for the collector to scan. */
+    .global dk_gc_save_registers
+    .type dk_gc_save_registers, @function
+dk_gc_save_registers:
+    sd s0, 0(a0)
+    sd s1, 8(a0)
+    sd s2, 16(a0)
+    sd s3, 24(a0)
+    sd s4, 32(a0)
+    sd s5, 40(a0)
+    sd s6, 48(a0)
+    sd s7, 56(a0)
+    sd s8, 64(a0)
+    sd s9, 72(a0)
+    sd s10, 80(a0)
+    sd s11, 88(a0)
+    ret
+    .size dk_gc_save_registers, . - dk_gc_save_registers
 
     .section .tbss, "awT", @nobits
     .balign 8

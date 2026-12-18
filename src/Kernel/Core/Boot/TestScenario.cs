@@ -328,6 +328,31 @@ namespace DotKernel.Core.Boot
                 KernelLog.WriteLine("test scenario: user-runtime");
                 KernelTestScenarios.Runtime();
             }
+            else if (CommandLine.HasToken("dk.test-scenario=user-suspend-stress"))
+            {
+                KernelLog.WriteLine("test scenario: user-suspend-stress");
+                KernelTestScenarios.GcStress(10, "suspend-stress");
+            }
+            else if (CommandLine.HasToken("dk.test-scenario=user-kill-suspended"))
+            {
+                KernelLog.WriteLine("test scenario: user-kill-suspended");
+                KernelTestScenarios.KillSuspended();
+            }
+            else if (CommandLine.HasToken("dk.test-scenario=user-gc"))
+            {
+                KernelLog.WriteLine("test scenario: user-gc");
+                KernelTestScenarios.Gc();
+            }
+            else if (CommandLine.HasToken("dk.test-scenario=user-gc-stress"))
+            {
+                KernelLog.WriteLine("test scenario: user-gc-stress");
+                KernelTestScenarios.GcStress(30);
+            }
+            else if (CommandLine.HasToken("dk.test-scenario=user-gc-stress-long"))
+            {
+                KernelLog.WriteLine("test scenario: user-gc-stress-long");
+                KernelTestScenarios.GcStress(600);
+            }
             else if (CommandLine.HasToken("dk.test-scenario=user-caps"))
             {
                 KernelLog.WriteLine("test scenario: user-caps");

@@ -148,32 +148,34 @@ namespace DotKernel.Tests.KernelTests
             ok &= Kernel.Check(Kernel.Call(SyscallNumber.ThreadResume, out _, spinner) == Status.Ok, "suspend: the last ThreadResume failed");
             ok &= Kernel.Check(Kernel.Call(SyscallNumber.NotifyWait, out var bits, done) == Status.Ok && bits == 1, "suspend: the diverted thread did not signal");
 
-            // A thread blocked in the kernel counts as suspended at once, and stops only on its way back to user mode.
-            var blocked = TestThreads.Start((ulong)(delegate* unmanaged<ulong, void>)&Blocked, never, out _, out var blockedTop);
+            // A thread blocked in the kernel counts as suspended at once, and stops only on its way back to user mode. Its
+            // state can be read while it is blocked (#43, for the GC), but written only once it has stopped.
+            var blocked = TestThreads.Start((ulong)(delegate* unmanaged<ulong, void>)&Blocked, never, out var blockedLow, out var blockedTop);
             ok &= Kernel.Check(blocked != 0, "suspend: the blocked thread did not start");
             for (var i = 0; i < 1000; i++)
                 Kernel.Call(SyscallNumber.Yield, out _);
             ok &= Kernel.Check(Kernel.Call(SyscallNumber.ThreadSuspend, out _, blocked) == Status.Ok, "suspend: suspending a blocked thread failed");
-            ok &= Kernel.Check(Kernel.Call(SyscallNumber.ThreadGetState, out _, blocked, (ulong)&registers) == Status.WouldBlock, "suspend: a blocked thread's state was read");
-            Kernel.Call(SyscallNumber.NotifySignal, out _, never, 1);
-            var status = Status.WouldBlock;
-            for (var i = 0; i < 100_000 && status == Status.WouldBlock; i++)
-            {
-                status = Kernel.Call(SyscallNumber.ThreadGetState, out _, blocked, (ulong)&registers);
-                Kernel.Call(SyscallNumber.Yield, out _);
-            }
-
-            ok &= Kernel.Check(status == Status.Ok, "suspend: the woken thread did not stop");
+            ok &= Kernel.Check(Kernel.Call(SyscallNumber.ThreadGetState, out _, blocked, (ulong)&registers) == Status.Ok
+                && registers.StackPointer > blockedLow && registers.StackPointer <= blockedTop, "suspend: a blocked thread's state was not readable");
 
             // Stopped on its way out of a syscall: its new state carries the notification in the fourth argument register,
             // rcx on x64, which a return through sysretq would have overwritten with the pc.
             registers.ProgramCounter = (ulong)(delegate* unmanaged<ulong, ulong, ulong, ulong, void>)&DivertedFourth;
             registers.StackPointer = TestThreads.StackTop(blockedTop);
             registers.General[FourthArgument()] = done;
-            ok &= Kernel.Check(Kernel.Call(SyscallNumber.ThreadSetState, out _, blocked, (ulong)&registers) == Status.Ok, "suspend: setting the woken thread's state failed");
+            ok &= Kernel.Check(Kernel.Call(SyscallNumber.ThreadSetState, out _, blocked, (ulong)&registers) == Status.WouldBlock, "suspend: a blocked thread's state was written");
+            Kernel.Call(SyscallNumber.NotifySignal, out _, never, 1);
+            var status = Status.WouldBlock;
+            for (var i = 0; i < 100_000 && status == Status.WouldBlock; i++)
+            {
+                status = Kernel.Call(SyscallNumber.ThreadSetState, out _, blocked, (ulong)&registers);
+                Kernel.Call(SyscallNumber.Yield, out _);
+            }
+
+            ok &= Kernel.Check(status == Status.Ok, "suspend: the woken thread did not stop");
             ok &= Kernel.Check(Kernel.Call(SyscallNumber.ThreadResume, out _, blocked) == Status.Ok, "suspend: resuming the woken thread failed");
             ok &= Kernel.Check(Kernel.Call(SyscallNumber.NotifyWait, out bits, done) == Status.Ok && bits == 4, "suspend: the woken thread did not keep its fourth argument");
-            Debug.Print(ok ? "suspend: suspended, read, redirected and resumed; nested; a blocked thread stopped on its way out" : "suspend: failed");
+            Debug.Print(ok ? "suspend: suspended, read, redirected and resumed; nested; a blocked thread read, and stopped on its way out" : "suspend: failed");
             return ok ? 0 : 1;
         }
 
@@ -229,6 +231,90 @@ namespace DotKernel.Tests.KernelTests
         {
             Kernel.Call(SyscallNumber.NotifyWait, out _, notification);
             Kernel.Call(SyscallNumber.ThreadExit, out _, 1);
+        }
+
+        // kill-suspended: suspends a spinning thread and one blocked in NotifyWait, then reads through null, so the process
+        // is killed with both suspensions held. The kernel must reclaim it cleanly.
+        public static int KillWhileSuspending()
+        {
+            Kernel.Call(SyscallNumber.NotificationCreate, out var never);
+            var spinner = TestThreads.Start((ulong)(delegate* unmanaged<ulong, void>)&Spinner, 0, out _, out _);
+            var blocked = TestThreads.Start((ulong)(delegate* unmanaged<ulong, void>)&Blocked, never, out _, out _);
+            for (var i = 0; i < 100; i++)
+                Kernel.Call(SyscallNumber.Yield, out _);
+            Kernel.Call(SyscallNumber.ThreadSuspend, out _, spinner);
+            Kernel.Call(SyscallNumber.ThreadSuspend, out _, blocked);
+            Kernel.Call(SyscallNumber.ThreadSuspend, out _, blocked);
+            return *(int*)s_nowhere;
+        }
+
+        // suspend-stress: three raw threads wait on futexes with short timeouts, wake each other and yield, while this thread
+        // suspends, reads and resumes each in turn as fast as it can, until the kernel's stop notification (initial
+        // handle 3) arrives. Isolates the kernel's suspension paths from the collector, which uses them the same way.
+        public static int SuspendStress()
+        {
+            var stop = Kernel.InitialHandle(3);
+            var workers = stackalloc ulong[3];
+            for (var i = 0; i < 3; i++)
+            {
+                workers[i] = TestThreads.Start((ulong)(delegate* unmanaged<ulong, void>)&FutexWorker, (ulong)i, out _, out _);
+                if (workers[i] == 0)
+                    return Kernel.Check(false, "suspend-stress: a worker did not start") ? 0 : 1;
+            }
+
+            ThreadRegisters registers;
+            ulong rounds = 0, reads = 0;
+            while (Kernel.Call(SyscallNumber.NotifyWait, out _, stop, 1) == Status.WouldBlock)
+            {
+                for (var i = 0; i < 3; i++)
+                {
+                    Kernel.Call(SyscallNumber.ThreadSuspend, out _, workers[i]);
+                    if (Kernel.Call(SyscallNumber.ThreadGetState, out _, workers[i], (ulong)&registers) == Status.Ok)
+                        reads++;
+                    Kernel.Call(SyscallNumber.ThreadResume, out _, workers[i]);
+                }
+
+                rounds++;
+            }
+
+            Volatile.Write(ref s_stressStop, 1);
+            while (Volatile.Read(ref s_stressExited) < 3)
+                Kernel.Call(SyscallNumber.Yield, out _);
+            Kernel.PrintHex("suspend-stress: rounds", rounds);
+            Kernel.PrintHex("suspend-stress: states read", reads);
+            Debug.Print("suspend-stress: the kernel kept running");
+            return 0;
+        }
+
+        private static uint s_stressWord;
+        private static int s_stressStop;
+        private static int s_stressExited;
+
+        [UnmanagedCallersOnly]
+        private static void FutexWorker(ulong index)
+        {
+            fixed (uint* word = &s_stressWord)
+            {
+                while (Volatile.Read(ref s_stressStop) == 0)
+                {
+                    Kernel.Call(SyscallNumber.FutexWait, out _, (ulong)word, Volatile.Read(ref *word), 200_000 * (index + 1));
+                    Interlocked.Add(ref *(int*)word, 1);
+                    Kernel.Call(SyscallNumber.FutexWake, out _, (ulong)word, 1);
+                    Kernel.Call(SyscallNumber.Yield, out _);
+
+                    // Memory-object churn, as the page heap's: create, map, touch, close (which unmaps across CPUs).
+                    if (Kernel.Call(SyscallNumber.MemCreate, out var memory, 1 + index * 3) == Status.Ok)
+                    {
+                        var address = 0x0000_0001_0000_0000UL * (index + 1);
+                        if (Kernel.Call(SyscallNumber.MemMap, out _, memory, address, TestThreads.ReadWrite) == Status.Ok)
+                            *(ulong*)address = index;
+                        Kernel.Call(SyscallNumber.CapClose, out _, memory);
+                    }
+                }
+            }
+
+            Interlocked.Add(ref s_stressExited, 1);
+            Kernel.Call(SyscallNumber.ThreadExit, out _, 0);
         }
 
         public static int Futex()

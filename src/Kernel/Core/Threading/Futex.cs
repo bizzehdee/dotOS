@@ -81,8 +81,11 @@ namespace DotKernel.Core.Threading
             if (address >= HalMmu.UserLimit)
                 return Status.InvalidAddress;
 
+            // Each chosen waiter is woken under the lock (#119). Once it is off the list a waiter that happens to be running
+            // (its timeout passed, or a suspension woke it) sees that it was woken and may wait again at once, which re-links
+            // it; so nothing may walk its links after the lock is dropped. The wakes only place the threads: a switch waits
+            // for the lock to go.
             var space = self.Space;
-            KernelThread chosen = null;
             var state = SpinLock.Acquire(ref s_lock);
             KernelThread before = null;
             var thread = s_waiters;
@@ -95,10 +98,9 @@ namespace DotKernel.Core.Threading
                         s_waiters = next;
                     else
                         before.FutexNext = next;
+                    thread.FutexNext = null;
                     thread.FutexQueued = false;
-                    thread.AddReference();          // it may leave on its own once this lock is dropped
-                    thread.FutexNext = chosen;
-                    chosen = thread;
+                    Scheduler.WakeWithoutSwitch(thread);
                     woken++;
                 }
                 else
@@ -110,15 +112,7 @@ namespace DotKernel.Core.Threading
             }
 
             SpinLock.Release(ref s_lock, state);
-            while (chosen != null)
-            {
-                var next = chosen.FutexNext;
-                chosen.FutexNext = null;
-                Scheduler.Wake(chosen);
-                chosen.Release();
-                chosen = next;
-            }
-
+            Scheduler.PreemptIfRequested();
             return Status.Ok;
         }
 

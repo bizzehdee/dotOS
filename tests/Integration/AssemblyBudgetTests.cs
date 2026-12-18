@@ -16,12 +16,13 @@ public sealed partial class AssemblyBudgetTests
     // +5 x64, +2 arm64, +5 riscv64 for dk_syscall6 storing the IPC result registers (#35): the register ABI cannot be
     // read back in C#. +7 x64, +9 arm64, +10 riscv64 for the user runtime's threads (#42): dk_thread_finish ends a thread
     // after closing its own stack, so it may touch no memory, and dk_current_thread_slot reaches TLS through the thread
-    // pointer; the three-argument dk_syscall went.
+    // pointer; the three-argument dk_syscall went. +7 x64, +7 arm64, +13 riscv64 for the GC (#43): dk_gc_save_registers
+    // stores the collecting thread's callee-saved registers, which C# cannot name.
     private static readonly Dictionary<string, int> Budgets = new()
     {
-        ["X64"] = 867,
-        ["Arm64"] = 1010,
-        ["RiscV64"] = 1061,
+        ["X64"] = 874,
+        ["Arm64"] = 1017,
+        ["RiscV64"] = 1074,
         ["Common"] = 0,
     };
 

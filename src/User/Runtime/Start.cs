@@ -37,16 +37,22 @@ namespace DotKernel.User.Runtime
             if (!ImageTls.Initialise(info->ImageBase) || !PageHeap.Initialise((int)info->AddressBits, *(ulong*)(info->Random + 8))
                 || !Thread.InitialiseMain(info))
                 Syscalls.ThreadExit(ExitCodes.RuntimeFailure);
+            Allocation.Initialise();
 
             var header = ReadyToRunHeader();
             RuntimeStartup.Initialise(header);
             ThreadStaticTypes.Initialise(header);
+            Gc.Roots.Initialise(header);
 
             var length = (int)info->ArgumentsLength;
             var strings = stackalloc byte[StartInfo.ArgumentsCapacity + 2];
             var argv = stackalloc byte*[CommandLine.ArgvCapacity(StartInfo.ArgumentsCapacity)];
             var argc = CommandLine.Split(info->Arguments, length, strings, argv);
-            Syscalls.ThreadExit((ulong)(uint)ManagedMain(argc, argv));
+            var code = ManagedMain(argc, argv);
+
+            // The main thread's stack stays mapped, but nothing on it is live any more: the collector skips it.
+            Thread.CurrentRecord->State = ThreadRecord.Exiting;
+            Syscalls.ThreadExit((ulong)(uint)code);
         }
     }
 }

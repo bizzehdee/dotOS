@@ -2,6 +2,7 @@ using System.Runtime;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using DotKernel.Abi;
+using System.Threading;
 using DotKernel.Core.Rt;
 
 namespace DotKernel.User.Runtime
@@ -155,9 +156,12 @@ namespace DotKernel.User.Runtime
             record->Start = 0;
             Unsafe.As<ThreadStart>(start)();
 
-            // The stack and TLS block go with the memory object: no root may point into them any more.
+            // The stack and TLS block go with the memory object: no root may point into them any more, and the collector
+            // must not scan a stack being closed (#43). Exiting is set before the stack goes, so a collector that finds
+            // this thread running after suspending it knows its stack is still there.
             record->InlinedSlot = 0;
             record->ThreadStatics = 0;
+            Volatile.Write(ref record->State, ThreadRecord.Exiting);
             Finish(record->Memory, &record->State, ThreadRecord.Finished);
         }
 
@@ -207,6 +211,9 @@ namespace DotKernel.User.Runtime
         public const int Running = 1;
         public const int Finished = 2;
 
+        /// <summary>Past its last managed code, about to close its stack (#43): not scanned.</summary>
+        public const int Exiting = 3;
+
         public int State;
         public int Generation;
         public ulong Handle;
@@ -224,6 +231,9 @@ namespace DotKernel.User.Runtime
         /// <summary>x64 and arm64: the address of the TLS slot that holds the thread-static storage object.</summary>
         public ulong InlinedSlot;
 
+        /// <summary>Whether the collector holds a suspension on it (#43), under the record lock.</summary>
+        public bool Suspended;
+
         public ThreadRecord* Next;
     }
 
@@ -233,8 +243,13 @@ namespace DotKernel.User.Runtime
         private static Lock s_lock;
         private static ThreadRecord* s_first;
 
-        /// <summary>The first record, for walking every thread with <see cref="ThreadRecord.Next"/>.</summary>
+        /// <summary>The first record, for walking every thread with <see cref="ThreadRecord.Next"/> under <see cref="Enter"/>.</summary>
         public static ThreadRecord* First => s_first;
+
+        /// <summary>Holds the table still: no record is taken, given or reaped until <see cref="Exit"/> (the collector, #43).</summary>
+        public static void Enter() => s_lock.Enter();
+
+        public static void Exit() => s_lock.Exit();
 
         /// <summary>A free record, marked running; null when no page can be mapped.</summary>
         public static ThreadRecord* Take()
@@ -250,6 +265,7 @@ namespace DotKernel.User.Runtime
                 record->StackLow = record->StackHigh = record->Region = record->Memory = 0;
                 record->Start = record->ThreadStatics = 0;
                 record->InlinedSlot = 0;
+                record->Suspended = false;
             }
 
             s_lock.Exit();

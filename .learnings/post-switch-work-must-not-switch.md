@@ -25,3 +25,8 @@ completed 100,013 deferred round trips.
 - `FinishSwitchAndPreempt`, used by `UnlockAfterSwitch` and `ThreadEntry`, takes a requested switch in a loop at its
   own depth.
 - Keep any new post-switch work on that rule.
+
+**Addendum (2026-12-18, #118, not a bug).** The idle thread can reach `WaitForInterrupt` with `PreemptRequested` set, and
+a log there fires often under load. That is benign: a local wake from the post-switch work is already taken by
+`FinishSwitchAndPreempt`'s loop before `UnlockAfterSwitch` returns, so the flag at the halt was raised by another CPU's
+`Place`, whose reschedule IPI is pending and ends `sti; hlt` at once. Do not read a set flag at the halt as a lost wake.

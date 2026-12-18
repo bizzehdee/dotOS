@@ -1,5 +1,6 @@
 using DotKernel.Core.Debug;
 using DotKernel.Core.Elf;
+using DotKernel.Abi;
 using DotKernel.Core.Threading;
 using DotKernel.Hal.Contracts;
 
@@ -61,6 +62,81 @@ namespace DotKernel.Core.Boot
             if (exit.End != ProcessEnd.Faulted || exit.Trap.Kind != TrapKind.MemoryFault)
                 KernelStop.Fail("user-runtime: a thread's stack overflow did not end in a memory fault");
             KernelLog.WriteLine("user-runtime: free frames equal after both rounds, and a thread's stack overflow killed its process");
+            KernelStop.Succeed();
+        }
+
+        // user-gc (#43): the collector test twice, with as many free frames after the second round as after the first.
+        public static void Gc()
+        {
+            HalCpu.EnableInterrupts();
+            ulong freeAfterFirst = 0;
+            for (var round = 0; round < 2; round++)
+            {
+                RunOne("gc", 0, 0, 0);
+                if (round == 0)
+                    freeAfterFirst = Mm.PhysicalMemory.FreeFrames;
+                else if (Mm.PhysicalMemory.FreeFrames != freeAfterFirst)
+                    KernelStop.Fail("user-gc: frames leaked");
+            }
+
+            KernelLog.WriteLine("user-gc: free frames equal after both rounds");
+            KernelStop.Succeed();
+        }
+
+        // user-gc-stress and user-gc-stress-long (#43): the GC stress test for `seconds`, then a stop signalled through the
+        // notification it gets as its fourth initial handle. user-suspend-stress runs `test` suspend-stress the same way.
+        [KernelAllocates]
+        public static void GcStress(long seconds, string test = "gc-stress")
+        {
+            HalCpu.EnableInterrupts();
+            var arguments = stackalloc byte[test.Length];
+            for (var i = 0; i < test.Length; i++)
+                arguments[i] = (byte)test[i];
+            var stop = new Ipc.Notification();
+            if (!UserProgram.Start("kernel-tests", arguments, test.Length, stop, Rights.Wait, 0, out var process, out var thread, out var error))
+            {
+                KernelLog.Write("kernel-tests: could not load: ");
+                KernelLog.WriteLine(ElfLoader.Describe(error));
+                KernelStop.Fail("kernel-tests failed");
+            }
+
+            Scheduler.Sleep(seconds * 1_000_000_000L);
+            stop.Signal(1);
+            var exit = UserProgram.Wait(process, thread);
+            stop.Release();
+            if (exit.End != ProcessEnd.Exited || exit.Code != 0)
+            {
+                KernelLog.Write("kernel-tests: stress test ended with code ");
+                KernelLog.WriteDecimal(exit.Code);
+                KernelLog.WriteLine(exit.End == ProcessEnd.Faulted ? ", killed by a fault" : "");
+                KernelStop.Fail("the stress test failed");
+            }
+
+            KernelLog.Write("kernel-tests: ");
+            KernelLog.Write(test);
+            KernelLog.WriteLine(" held for its whole run");
+            KernelStop.Succeed();
+        }
+
+        // user-kill-suspended: 20 processes, each killed by a fault while it holds suspensions on two of its own threads,
+        // one spinning and one blocked; every one must be reclaimed, with as many free frames after the last as after the
+        // first.
+        public static void KillSuspended()
+        {
+            HalCpu.EnableInterrupts();
+            ulong freeAfterFirst = 0;
+            for (var round = 0; round < 20; round++)
+            {
+                var exit = Start("kill-suspended", 0, 0, 0);
+                if (exit.End != ProcessEnd.Faulted)
+                    KernelStop.Fail("user-kill-suspended: the process did not end by its fault");
+                if (round == 0)
+                    freeAfterFirst = Mm.PhysicalMemory.FreeFrames;
+                else if (round == 19 && Mm.PhysicalMemory.FreeFrames != freeAfterFirst)
+                    KernelStop.Fail("user-kill-suspended: frames leaked");
+            }
+
+            KernelLog.WriteLine("user-kill-suspended: 20 processes killed while suspending their own threads were reclaimed");
             KernelStop.Succeed();
         }
 

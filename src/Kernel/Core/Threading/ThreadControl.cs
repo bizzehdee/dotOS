@@ -85,7 +85,11 @@ namespace DotKernel.Core.Threading
             return held ? Status.Ok : Status.InvalidArgument;
         }
 
-        /// <summary>ThreadGetState(thread, address): its <see cref="ThreadRegisters"/>, while it is stopped; <see cref="Status.WouldBlock"/> otherwise.</summary>
+        /// <summary>
+        /// ThreadGetState(thread, address): its <see cref="ThreadRegisters"/>, while it is stopped, or suspended while blocked
+        /// or sleeping in the kernel (#43): then they are the registers it entered the kernel with, of which only the result
+        /// registers can change before it returns. <see cref="Status.WouldBlock"/> otherwise.
+        /// </summary>
         public static Status GetState(KernelThread self, ulong handle, ulong address)
         {
             var status = Find(self, handle, out var target);
@@ -93,12 +97,12 @@ namespace DotKernel.Core.Threading
                 return status;
             ThreadRegisters registers;
             var state = SpinLock.Acquire(ref Lock);
-            var stopped = IsStopped(target);
-            if (stopped)
+            var readable = IsStopped(target) || IsSuspendedInKernel(target);
+            if (readable)
                 HalTrap.ReadUserRegisters(target.UserFrame, target.ThreadPointerPending ? target.PendingThreadPointer : target.UserThreadPointer, &registers);
             SpinLock.Release(ref Lock, state);
             target.Release();
-            return stopped ? self.Space.CopyOut((byte*)&registers, address, ThreadRegisters.Size) : Status.WouldBlock;
+            return readable ? self.Space.CopyOut((byte*)&registers, address, ThreadRegisters.Size) : Status.WouldBlock;
         }
 
         /// <summary>
@@ -179,6 +183,14 @@ namespace DotKernel.Core.Threading
                 return;
             thread.UserThreadPointer = value;
             HalContext.RestoreUserThreadPointer(value);
+        }
+
+        // Suspended while blocked or sleeping in a call from user mode (#43): its frame is the one that call entered with, and
+        // its TLS register was saved when it switched out. Readable, not writable: the call writes its results there.
+        private static bool IsSuspendedInKernel(KernelThread target)
+        {
+            var run = target.State;
+            return target.UserFrame != null && target.SuspendCount != 0 && (run == ThreadState.Blocked || run == ThreadState.Sleeping);
         }
 
         // Stopped on its way to user mode with a suspension still held, or held in an exception call; with a frame to read.

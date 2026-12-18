@@ -1,5 +1,6 @@
 /*
- * x64 user-program entry, syscall stub and thread stubs (#30, #42). The kernel enters _start with rdi = the StartInfo
+ * x64 user-program entry, syscall stub, thread stubs and the collector's register save (#30, #42, #43).
+ * The kernel enters _start with rdi = the StartInfo
  * (src/Abi/StartInfo.cs), rsp 16-byte aligned on the initial stack, and every other register zero.
  */
 
@@ -92,6 +93,22 @@ dk_thread_finish:
     ud2
     .cfi_endproc
     .size dk_thread_finish, . - dk_thread_finish
+
+/* void dk_gc_save_registers(ulong* buffer) (#43): stores the callee-saved registers, which may hold references the
+   collecting thread's callers keep there, for the collector to scan. */
+    .global dk_gc_save_registers
+    .type dk_gc_save_registers, @function
+dk_gc_save_registers:
+    .cfi_startproc
+    mov %rbx, 0(%rdi)
+    mov %rbp, 8(%rdi)
+    mov %r12, 16(%rdi)
+    mov %r13, 24(%rdi)
+    mov %r14, 32(%rdi)
+    mov %r15, 40(%rdi)
+    ret
+    .cfi_endproc
+    .size dk_gc_save_registers, . - dk_gc_save_registers
 
     .section .tbss, "awT", @nobits
     .balign 8

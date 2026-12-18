@@ -39,5 +39,6 @@
   </ItemGroup>
   <ItemGroup Label="Dual-compiled user runtime code">
     <Compile Include="../../src/User/Runtime/AddressRanges.cs;../../src/User/Runtime/AllocationTable.cs;../../src/User/Runtime/CommandLine.cs" Link="User/Runtime/%(Filename)%(Extension)" />
+    <Compile Include="../../src/User/Runtime/Gc/GcDesc.cs;../../src/User/Runtime/Gc/SizeClasses.cs;../../src/User/Runtime/Gc/GcHeap.cs" Link="User/Runtime/Gc/%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>
