@@ -13,5 +13,6 @@ RhpReversePInvoke
 RhpReversePInvokeReturn
 RhpThrowEx
 __security_cookie
+dk_inlined_thread_static_base
 fmod
 fmodf

@@ -1,5 +1,5 @@
 /*
- * arm64 user-program entry and syscall stub (#30). The kernel enters _start with x0 = the StartInfo
+ * arm64 user-program entry, syscall stub and thread stubs (#30, #42). The kernel enters _start with x0 = the StartInfo
  * (src/Abi/StartInfo.cs), sp 16-byte aligned on the initial stack, and every other register zero.
  */
 
@@ -25,21 +25,6 @@ dk_ready_to_run_header:
     ret
     .size dk_ready_to_run_header, . - dk_ready_to_run_header
 
-/* Status dk_syscall(ulong number, ulong a0, ulong a1, ulong a2, ulong* value): plan §7's registers. x4 (value)
-   comes back unchanged. */
-    .global dk_syscall
-    .type dk_syscall, @function
-dk_syscall:
-    mov x8, x0
-    mov x0, x1
-    mov x1, x2
-    mov x2, x3
-    svc #0
-    cbz x4, 1f
-    str x1, [x4]
-1:  ret
-    .size dk_syscall, . - dk_syscall
-
 /* Status dk_syscall6(ulong* registers): registers[0] is the number, [1..6] the six arguments; result registers 1-6 come
    back in registers[1..6]: the value, then a received message's info and words (#35). x9 survives the call. */
     .global dk_syscall6
@@ -56,6 +41,44 @@ dk_syscall6:
     stp x5, x6, [x9, #40]
     ret
     .size dk_syscall6, . - dk_syscall6
+
+/* ulong* dk_current_thread_slot(void) (#42): the address of this thread's dk_current_thread word, by local-exec TLS. */
+    .global dk_current_thread_slot
+    .type dk_current_thread_slot, @function
+dk_current_thread_slot:
+    mrs x0, tpidr_el0
+    add x0, x0, #:tprel_hi12:dk_current_thread, lsl #12
+    add x0, x0, #:tprel_lo12_nc:dk_current_thread
+    ret
+    .size dk_current_thread_slot, . - dk_current_thread_slot
+
+/* void dk_thread_finish(ulong stack, int* state, int finished) (#42): ends a runtime thread without touching memory
+   but *state: closes its stack object (which unmaps its stack and TLS block), stores `finished` in *state with
+   release, wakes every waiter there, and exits with 0. Syscall numbers are src/Abi/SyscallNumber.cs's. */
+    .global dk_thread_finish
+    .type dk_thread_finish, @function
+dk_thread_finish:
+    mov x19, x1
+    mov w20, w2
+    mov x8, #11                     /* CapClose(stack) */
+    svc #0
+    stlr w20, [x19]
+    mov x0, x19
+    mov x1, #0x7FFFFFFF
+    mov x8, #51                     /* FutexWake(state, all) */
+    svc #0
+    mov x0, xzr
+    mov x8, #3                      /* ThreadExit(0) */
+    svc #0
+    udf #0
+    .size dk_thread_finish, . - dk_thread_finish
+
+    .section .tbss, "awT", @nobits
+    .balign 8
+    .type dk_current_thread, @object
+dk_current_thread:
+    .zero 8
+    .size dk_current_thread, . - dk_current_thread
 
     .data
     .balign 8

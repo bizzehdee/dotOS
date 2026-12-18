@@ -28,22 +28,25 @@ namespace DotKernel.Core.Elf
 
         /// <summary>
         /// Variant I (<paramref name="above"/>: arm64, riscv64): the thread pointer at the block's start, the control
-        /// block there, the data after it at the template's alignment. Variant II (x64): the data first, the thread
-        /// pointer just after it at the template's alignment, the control block from there (it starts with its own
+        /// block there, the data after it at the template's alignment. Variant II (x64): the data ends exactly
+        /// alignUp(memsz, align) below the thread pointer, which is where lld's local-exec offsets point (#117); the
+        /// thread pointer is aligned to at least 16, and the control block runs from there (it starts with its own
         /// address, which the loader writes).
         /// </summary>
         public static TlsLayout Compute(bool above, ulong controlBlockBytes, ulong memoryBytes, ulong align)
         {
-            if (align < 16)
-                align = 16;
+            if (align == 0)
+                align = 1;
+            var blockAlign = align < 16 ? 16 : align;
             if (above)
             {
-                var dataOffset = AlignUp(controlBlockBytes, align);
-                return new TlsLayout(dataOffset + memoryBytes, 0, dataOffset, align);
+                var dataOffset = AlignUp(controlBlockBytes, blockAlign);
+                return new TlsLayout(dataOffset + memoryBytes, 0, dataOffset, blockAlign);
             }
 
-            var threadPointer = AlignUp(memoryBytes, align);
-            return new TlsLayout(threadPointer + controlBlockBytes, threadPointer, 0, align);
+            var threadPointer = AlignUp(memoryBytes, blockAlign);
+            var data = threadPointer - AlignUp(memoryBytes, align);
+            return new TlsLayout(threadPointer + controlBlockBytes, threadPointer, data, blockAlign);
         }
 
         private static ulong AlignUp(ulong value, ulong align) => (value + align - 1) & ~(align - 1);

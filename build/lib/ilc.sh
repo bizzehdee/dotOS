@@ -22,8 +22,19 @@ dk_ilc_path() {
 # dk_ilc_compile <ilc> <arch> <input.dll> <corlib.dll> <output.o> [<jit library>]
 # The exact flags are recorded in a response file next to the object, and documented in docs/toolchain.md.
 # A JIT library is given only where ILC's package lacks one for <arch> (build/lib/clrjit.sh).
+# The kernel and the probe compile as a native library (--nativelib): their entry points are exports.
 dk_ilc_compile() {
-    local ilc="$1" arch="$2" input="$3" corlib="$4" output="$5" jit="${6:-}"
+    dk_ilc_compile_kind library "$@"
+}
+
+# dk_ilc_compile_program: as dk_ilc_compile, for a user program (#42): without --nativelib, so ILC generates
+# __managed__Main around the program's Main, which the user runtime calls.
+dk_ilc_compile_program() {
+    dk_ilc_compile_kind program "$@"
+}
+
+dk_ilc_compile_kind() {
+    local kind="$1" ilc="$2" arch="$3" input="$4" corlib="$5" output="$6" jit="${7:-}"
     local rsp="${output%.o}.ilc.rsp"
     mkdir -p "$(dirname "$output")"
     {
@@ -35,7 +46,9 @@ dk_ilc_compile() {
         printf -- '--instruction-set:%s,-optimistic\n' "$(dk_ilc_instruction_set "$arch")"
         printf -- '-O\n'
         printf -- '-g\n'
-        printf -- '--nativelib\n'
+        if [ "$kind" = library ]; then
+            printf -- '--nativelib\n'
+        fi
         printf -- '--stacktracedata:none\n'
         printf -- '--reflectiondata:none\n'
         printf -- '-o:%s\n' "$output"

@@ -1,3 +1,5 @@
+using DotKernel.Abi;
+
 namespace DotKernel.Core.Elf
 {
     /// <summary>
@@ -5,13 +7,14 @@ namespace DotKernel.Core.Elf
     /// size (2^<c>addressBits</c>): the image base page-aligned in [4 MiB, 2^(bits-3) - 1 GiB), so an image of up to
     /// <see cref="ElfImage.MaxSpanBytes"/> fits below 2^(bits-3); the stack top page-aligned in [2^(bits-1),
     /// 2^bits - 16 MiB). The two ranges are disjoint, and the stack's guard page and TLS block below it stay far above
-    /// the image's range. Pure: compiled into the kernel and into tests/Host.
+    /// the image's range. Between them lies the user runtime's window (<see cref="UserLayout"/>, #42), where the kernel
+    /// places nothing. Pure: compiled into the kernel and into tests/Host.
     /// </summary>
     internal static class Aslr
     {
         public const ulong PageBytes = 4096;
         public const ulong ImageLowest = 4UL * 1024 * 1024;
-        public const ulong StackReserve = 16UL * 1024 * 1024;
+        public const ulong StackReserve = UserLayout.StackReserve;
 
         public static ulong ImageBase(ulong random, int addressBits) => ImageLowest + random % ImagePages(addressBits) * PageBytes;
 

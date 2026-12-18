@@ -13,6 +13,8 @@ public sealed class AbiLayoutTests
         Assert.Equal(48, (int)Marshal.OffsetOf<StartInfo>(nameof(StartInfo.Random)));
         Assert.Equal(StartInfo.InitialHandleCountOffset, (int)Marshal.OffsetOf<StartInfo>(nameof(StartInfo.InitialHandleCount)));
         Assert.Equal(StartInfo.InitialHandlesOffset, (int)Marshal.OffsetOf<StartInfo>(nameof(StartInfo.InitialHandles)));
+        Assert.Equal(StartInfo.AddressBitsOffset, (int)Marshal.OffsetOf<StartInfo>(nameof(StartInfo.AddressBits)));
+        Assert.Equal(StartInfo.AddressBitsOffset + 8, Marshal.SizeOf<StartInfo>());
     }
 
     [Fact]

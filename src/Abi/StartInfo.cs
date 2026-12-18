@@ -13,7 +13,7 @@ namespace DotKernel.Abi
         /// <summary>"DKSTART\0" as a little-endian word.</summary>
         public const ulong ExpectedMagic = 0x0054_5241_5453_4B44;
 
-        public const ulong CurrentVersion = 2;
+        public const ulong CurrentVersion = 3;
 
         /// <summary>The longest argument string the kernel passes.</summary>
         public const int ArgumentsCapacity = 128;
@@ -29,6 +29,7 @@ namespace DotKernel.Abi
         /// <summary>Byte offsets of the version 2 fields, for writing them into a process's memory (tests/Host checks them).</summary>
         public const int InitialHandleCountOffset = 200;
         public const int InitialHandlesOffset = 208;
+        public const int AddressBitsOffset = 272;
 
         public ulong Magic;
         public ulong Version;
@@ -55,5 +56,11 @@ namespace DotKernel.Abi
         public ulong InitialHandleCount;
 
         public fixed ulong InitialHandles[InitialHandlesCapacity];
+
+        /// <summary>
+        /// Version 3 (#42): the user half's size, 2^<see cref="AddressBits"/> bytes. The runtime owns the window
+        /// <c>UserLayout.RuntimeWindowLow</c> to <c>UserLayout.RuntimeWindowHigh</c> it gives, where the kernel places nothing.
+        /// </summary>
+        public ulong AddressBits;
     }
 }

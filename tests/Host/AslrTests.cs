@@ -1,3 +1,4 @@
+using DotKernel.Abi;
 using DotKernel.Core.Elf;
 using Xunit;
 
@@ -35,6 +36,31 @@ public sealed class AslrTests
             Assert.InRange(image, Aslr.ImageLowest, (1UL << (bits - 3)) - ElfImage.MaxSpanBytes - Aslr.PageBytes);
             Assert.InRange(stack, 1UL << (bits - 1), (1UL << bits) - Aslr.StackReserve - Aslr.PageBytes);
         }
+    }
+
+    [Theory]
+    [InlineData(38)]
+    [InlineData(47)]
+    [InlineData(48)]
+    public void LeavesTheRuntimeWindowBetweenTheImageAndTheInitialStack(int bits)
+    {
+        var low = UserLayout.RuntimeWindowLow(bits);
+        var high = UserLayout.RuntimeWindowHigh(bits);
+        Assert.True(low < high);
+        Assert.Equal(0UL, low % Aslr.PageBytes);
+        Assert.Equal(0UL, high % Aslr.PageBytes);
+
+        // The highest image ends at or below the window; the lowest stack's stack, guard page and a TLS block of up
+        // to 1 MiB stay above it.
+        Assert.True(Aslr.ImageBase(ulong.MaxValue, bits) + ElfImage.MaxSpanBytes <= low);
+        var lowestStackTop = Aslr.StackTop(0, bits);
+        Assert.True(lowestStackTop - ElfLoaderBytes.Stack - Aslr.PageBytes - (1UL << 20) >= high);
+    }
+
+    // The kernel's initial stack size (ElfLoader.StackBytes, which tests/Host does not compile).
+    private static class ElfLoaderBytes
+    {
+        public const ulong Stack = 256 * 1024;
     }
 
     [Theory]

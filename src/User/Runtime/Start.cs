@@ -7,10 +7,11 @@ using DotKernel.Core.Rt;
 namespace DotKernel.User.Runtime
 {
     /// <summary>
-    /// A user program's start (#30). The architecture's <c>_start</c> (Runtime/&lt;Arch&gt;/Start.S) sets the stack
-    /// cookie from the kernel's random bytes and calls <see cref="Run"/> with the <see cref="StartInfo"/>. The program
-    /// exports its entry point as <c>dk_app_main</c> (an <c>[UnmanagedCallersOnly]</c> method returning its exit code);
-    /// when it returns, its thread ends with that code.
+    /// A user program's start (#30, #42). The architecture's <c>_start</c> (Runtime/&lt;Arch&gt;/Start.S) sets the stack
+    /// cookie from the kernel's random bytes and calls <see cref="Run"/> with the <see cref="StartInfo"/>. Run sets up the
+    /// page heap, the main thread's record and the image's statics, then calls the program's <c>Main</c> through the entry
+    /// point ILC generates for it (<c>__managed__Main</c>), with the argument string split at spaces; when Main returns,
+    /// the main thread ends with its result.
     /// </summary>
     internal static unsafe class Start
     {
@@ -19,8 +20,8 @@ namespace DotKernel.User.Runtime
         private static extern byte* ReadyToRunHeader();
 
         [MethodImpl(MethodImplOptions.InternalCall)]
-        [RuntimeImport("dk_app_main")]
-        private static extern int AppMain();
+        [RuntimeImport("__managed__Main")]
+        private static extern int ManagedMain(int argc, byte** argv);
 
         /// <summary>What the kernel passed; null until <see cref="Run"/>.</summary>
         internal static StartInfo* Info { get; private set; }
@@ -31,8 +32,21 @@ namespace DotKernel.User.Runtime
             if (info->Magic != StartInfo.ExpectedMagic || info->Version != StartInfo.CurrentVersion)
                 Syscalls.ThreadExit(ExitCodes.BadStartInfo);
             Info = info;
-            RuntimeStartup.Initialise(ReadyToRunHeader());
-            Syscalls.ThreadExit((ulong)(uint)AppMain());
+
+            // The stack cookie took the first 8 random bytes; the heap's place takes the other 8.
+            if (!ImageTls.Initialise(info->ImageBase) || !PageHeap.Initialise((int)info->AddressBits, *(ulong*)(info->Random + 8))
+                || !Thread.InitialiseMain(info))
+                Syscalls.ThreadExit(ExitCodes.RuntimeFailure);
+
+            var header = ReadyToRunHeader();
+            RuntimeStartup.Initialise(header);
+            ThreadStaticTypes.Initialise(header);
+
+            var length = (int)info->ArgumentsLength;
+            var strings = stackalloc byte[StartInfo.ArgumentsCapacity + 2];
+            var argv = stackalloc byte*[CommandLine.ArgvCapacity(StartInfo.ArgumentsCapacity)];
+            var argc = CommandLine.Split(info->Arguments, length, strings, argv);
+            Syscalls.ThreadExit((ulong)(uint)ManagedMain(argc, argv));
         }
     }
 }

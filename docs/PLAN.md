@@ -509,7 +509,7 @@ Security, memory safety and fault isolation (P1–P4) are not a phase: every mil
 - **Exit:** a ping-pong benchmark, a capability-transfer test and a revocation test pass on every active architecture; IPC round-trip times are recorded per architecture. A test process catches its own null-pointer fault through an exception port and resumes. Ownership tests: a second mapping of a memory object is refused, the sender loses access after a transfer, and a transferred page arrives intact while a freed one comes back zeroed. A quota test: a process allocating without limit is stopped and the rest of the system is unaffected.
 
 ### M8: User runtime, garbage collector and SDK
-- [ ] User system module: per-architecture syscall stubs, entry-point glue, threads with ELF TLS, and a page-level heap that grows via `MemoryObject` mapping.
+- [x] User system module: per-architecture syscall stubs, entry-point glue, threads with ELF TLS, and a page-level heap that grows via `MemoryObject` mapping.
 - [ ] **User-mode GC**, so drivers, subsystems and the GUI toolkit can be written in ordinary C#:
   - non-moving mark-sweep with size-class free lists (no compaction, so no pointer fix-ups);
   - precise heap scanning using the GCDesc that ILC emits in every MethodTable; conservative scanning of thread stacks and saved registers (per-architecture register sets);
@@ -1203,6 +1203,13 @@ Almost everything the kernel uses is architectural and identical on both vendors
 | Exception delivery (2026-12-18) | **A kernel-built `Call` on the port, answered by `ExceptionReply(action, state)`** | The faulting thread lends its entity, so handling runs in its time. The words carry the kind, pc, fault address and code, and the handler's IPC buffer gets the register state: general registers, pc, sp, flags and the TLS register. FP/SIMD state is left for later. |
 | Futex timeout (2026-12-18) | **`FutexWait(address, expected, timeout)`, 0 waiting for ever** | pthreads and CoreCLR need timed waits. Futexes are keyed by address space and address, since no memory is shared (P4). |
 | Thread suspension (2026-12-18) | **Counted; `ThreadSuspend` returns once the thread has stopped at its return to user mode or is blocked in the kernel** | `ThreadGetState` and `ThreadSetState` work only on a stopped thread (one stopped on its way to user mode, or held in an exception call), and give `WouldBlock` otherwise. This is what GC suspension and debuggers need. |
+
+**Decided (2026-12-18, M8)**
+
+| Topic | Decision | Notes |
+|-------|----------|-------|
+| User entry point | **A standard `Main()` or `Main(string[] args)`, through the `__managed__Main` ILC generates** | User programs are compiled without `--nativelib`; the runtime calls `__managed__Main` with the kernel's argument string split at spaces. Apps, subsystems and drivers start the way C# programmers expect; the kernel keeps `--nativelib`. |
+| Where the user heap lives | **A window of the user half the kernel never uses, `[2^(N-3), 2^(N-1) - 16 MiB)`, at a random base the runtime picks** | Between the ELF image's ASLR range and the stack's. `StartInfo` version 3 gives N, and the runtime uses the 8 random bytes the stack cookie leaves. No syscall picks addresses, so the kernel needs no free-range search. |
 
 **Still open**
 1. **Reference hardware:** which AMD and Intel PCs (their storage controller and PS/2-vs-USB input decide driver priority), which arm64 machine (a UEFI Raspberry Pi, an Ampere/SBSA system, or another board), and which UEFI-capable riscv64 board.

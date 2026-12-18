@@ -68,6 +68,7 @@ namespace DotKernel.Core.Elf
             info.StackLow = stackLow;
             info.StackHigh = stackTop;
             info.ThreadPointer = threadPointer;
+            info.AddressBits = (ulong)Aslr.AddressBits(HalMmu.UserLimit);
             *(ulong*)info.Random = KernelRandom.Next();
             *(ulong*)(info.Random + 8) = KernelRandom.Next();
             var count = argumentsLength < StartInfo.ArgumentsCapacity ? argumentsLength : StartInfo.ArgumentsCapacity;

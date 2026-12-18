@@ -99,7 +99,7 @@ for arch in $arches; do
     for program in $user_programs; do
         name=${program%%=*}
         dk_info "[$arch] compiling $name to an ELF object and linking it"
-        dk_ilc_compile "$ilc" "$arch" "$dk_repo_root/${program#*=}/bin/$configuration/net11.0/$name.dll" "$corlib_dll" \
+        dk_ilc_compile_program "$ilc" "$arch" "$dk_repo_root/${program#*=}/bin/$configuration/net11.0/$name.dll" "$corlib_dll" \
             "$out_dir/$arch/user/obj/$name.o" "$jit"
         dk_link_user "$arch" "$out_dir/$arch/user/$name" "$out_dir/$arch/user/obj/$name.o" "${user_objects[@]}"
         initrd_files+=("$out_dir/$arch/user/$name")

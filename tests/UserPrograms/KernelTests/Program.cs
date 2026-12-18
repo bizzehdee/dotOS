@@ -1,4 +1,3 @@
-using System.Runtime.InteropServices;
 using DotKernel.Abi;
 using DotKernel.User.Runtime;
 
@@ -10,9 +9,12 @@ namespace DotKernel.Tests.KernelTests
     /// </summary>
     internal static unsafe class Program
     {
-        [UnmanagedCallersOnly(EntryPoint = "dk_app_main")]
-        private static int Main()
+        private static int Main(string[] args)
         {
+            if (Arguments.Are("runtime alpha  beta"))
+                return RuntimeTests.Run(args);
+            if (Arguments.Are("runtime-overflow"))
+                return RuntimeTests.Overflow();
             if (Arguments.Are("caps"))
                 return CapabilityTests.Run();
             if (Arguments.Are("revoke"))

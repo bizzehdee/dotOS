@@ -202,9 +202,11 @@ public sealed unsafe class InitLoaderTests
     }
 
     [Theory]
-    // x64, variant II: data first, the thread pointer after it at the alignment, a 16-byte control block from there.
-    [InlineData(false, 16UL, 24UL, 8UL, 48UL, 32UL, 0UL)]
+    // x64, variant II: the data ends alignUp(memsz, align) below the thread pointer, as lld's offsets expect (#117);
+    // the thread pointer at 16 or more, a 16-byte control block from there.
+    [InlineData(false, 16UL, 24UL, 8UL, 48UL, 32UL, 8UL)]
     [InlineData(false, 16UL, 64UL, 64UL, 80UL, 64UL, 0UL)]
+    [InlineData(false, 16UL, 20UL, 4UL, 48UL, 32UL, 12UL)]
     // arm64, variant I with a 16-byte control block: the thread pointer at the start, data after the block.
     [InlineData(true, 16UL, 24UL, 8UL, 40UL, 0UL, 16UL)]
     [InlineData(true, 16UL, 24UL, 64UL, 88UL, 0UL, 64UL)]
@@ -217,6 +219,8 @@ public sealed unsafe class InitLoaderTests
         Assert.Equal(threadPointer, layout.ThreadPointerOffset);
         Assert.Equal(data, layout.DataOffset);
         Assert.True(layout.BlockAlign >= align && layout.BlockAlign >= 16);
+        if (!above)
+            Assert.Equal(layout.ThreadPointerOffset - ((memory + align - 1) & ~(align - 1)), layout.DataOffset);
     }
 
     private static ElfLoadError Parse(byte[] bytes, ElfRules rules, out ElfImage image)

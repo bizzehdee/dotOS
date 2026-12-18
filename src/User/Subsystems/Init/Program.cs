@@ -1,4 +1,3 @@
-using System.Runtime.InteropServices;
 using DotKernel.User.Runtime;
 
 namespace DotKernel.Init
@@ -12,7 +11,6 @@ namespace DotKernel.Init
         // Null, but a writable static, so the compiler cannot prove it and drop the read.
         private static Holder s_nothing = null;
 
-        [UnmanagedCallersOnly(EntryPoint = "dk_app_main")]
         private static int Main()
         {
             Debug.Print("hello from user mode");

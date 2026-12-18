@@ -1,5 +1,5 @@
 /*
- * x64 user-program entry and syscall stub (#30). The kernel enters _start with rdi = the StartInfo
+ * x64 user-program entry, syscall stub and thread stubs (#30, #42). The kernel enters _start with rdi = the StartInfo
  * (src/Abi/StartInfo.cs), rsp 16-byte aligned on the initial stack, and every other register zero.
  */
 
@@ -27,24 +27,6 @@ dk_ready_to_run_header:
     ret
     .cfi_endproc
     .size dk_ready_to_run_header, . - dk_ready_to_run_header
-
-/* Status dk_syscall(ulong number, ulong a0, ulong a1, ulong a2, ulong* value): plan §7's registers; syscall takes
-   rcx and r11. r8 (value) comes back unchanged. */
-    .global dk_syscall
-    .type dk_syscall, @function
-dk_syscall:
-    .cfi_startproc
-    mov %rdi, %rax
-    mov %rsi, %rdi
-    mov %rdx, %rsi
-    mov %rcx, %rdx
-    syscall
-    test %r8, %r8
-    jz 1f
-    mov %rdx, (%r8)
-1:  ret
-    .cfi_endproc
-    .size dk_syscall, . - dk_syscall
 
 /* Status dk_syscall6(ulong* registers): registers[0] is the number, [1..6] the six arguments; result registers 1-6 come
    back in registers[1..6]: the value, then a received message's info and words (#35). For calls that use every
@@ -75,6 +57,48 @@ dk_syscall6:
     ret
     .cfi_endproc
     .size dk_syscall6, . - dk_syscall6
+
+/* ulong* dk_current_thread_slot(void) (#42): the address of this thread's dk_current_thread word, by local-exec TLS
+   (the word is in this image's TLS block, at a link-time offset from the thread pointer). */
+    .global dk_current_thread_slot
+    .type dk_current_thread_slot, @function
+dk_current_thread_slot:
+    .cfi_startproc
+    mov %fs:0, %rax                 /* the control block's self pointer: the thread pointer */
+    add $dk_current_thread@tpoff, %rax
+    ret
+    .cfi_endproc
+    .size dk_current_thread_slot, . - dk_current_thread_slot
+
+/* void dk_thread_finish(ulong stack, int* state, int finished) (#42): ends a runtime thread without touching memory
+   but *state: closes its stack object (which unmaps its stack and TLS block), stores `finished` in *state, wakes every
+   waiter there, and exits with 0. Syscall numbers are src/Abi/SyscallNumber.cs's, which never change. */
+    .global dk_thread_finish
+    .type dk_thread_finish, @function
+dk_thread_finish:
+    .cfi_startproc
+    mov %rsi, %r12
+    mov %edx, %r13d
+    mov $11, %eax                   /* CapClose(stack) */
+    syscall
+    mov %r13d, (%r12)               /* x64 stores are released in order */
+    mov %r12, %rdi
+    mov $0x7FFFFFFF, %esi
+    mov $51, %eax                   /* FutexWake(state, all) */
+    syscall
+    xor %edi, %edi
+    mov $3, %eax                    /* ThreadExit(0) */
+    syscall
+    ud2
+    .cfi_endproc
+    .size dk_thread_finish, . - dk_thread_finish
+
+    .section .tbss, "awT", @nobits
+    .balign 8
+    .type dk_current_thread, @object
+dk_current_thread:
+    .zero 8
+    .size dk_current_thread, . - dk_current_thread
 
     .data
     .balign 8

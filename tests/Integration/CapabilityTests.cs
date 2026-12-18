@@ -9,7 +9,7 @@ namespace DotKernel.Tests.Integration;
 /// </summary>
 public sealed class CapabilityTests
 {
-    private static readonly string[] FourCpus = ["-smp", "4"];
+    internal static readonly string[] FourCpus = ["-smp", "4"];
 
     public static TheoryData<string> Architectures => ["x64", "arm64", "riscv64"];
 

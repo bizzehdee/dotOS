@@ -1,6 +1,7 @@
 using DotKernel.Core.Debug;
 using DotKernel.Core.Elf;
 using DotKernel.Core.Threading;
+using DotKernel.Hal.Contracts;
 
 namespace DotKernel.Core.Boot
 {
@@ -40,7 +41,42 @@ namespace DotKernel.Core.Boot
             KernelStop.Succeed();
         }
 
+        // user-runtime (#42): the runtime test twice, with as many free frames after the second round as after the first,
+        // its arguments split by the runtime; then a thread's stack overflow, which must hit its guard page and kill only
+        // that process.
+        public static void Runtime()
+        {
+            HalCpu.EnableInterrupts();
+            ulong freeAfterFirst = 0;
+            for (var round = 0; round < 2; round++)
+            {
+                RunOne("runtime alpha  beta", 0, 0, 0);
+                if (round == 0)
+                    freeAfterFirst = Mm.PhysicalMemory.FreeFrames;
+                else if (Mm.PhysicalMemory.FreeFrames != freeAfterFirst)
+                    KernelStop.Fail("user-runtime: frames leaked");
+            }
+
+            var exit = Start("runtime-overflow", 0, 0, 0);
+            if (exit.End != ProcessEnd.Faulted || exit.Trap.Kind != TrapKind.MemoryFault)
+                KernelStop.Fail("user-runtime: a thread's stack overflow did not end in a memory fault");
+            KernelLog.WriteLine("user-runtime: free frames equal after both rounds, and a thread's stack overflow killed its process");
+            KernelStop.Succeed();
+        }
+
         private static void RunOne(string test, ulong memory, ulong threads, uint capabilities)
+        {
+            var exit = Start(test, memory, threads, capabilities);
+            if (exit.End != ProcessEnd.Exited || exit.Code != 0)
+            {
+                KernelLog.Write("kernel-tests: ended with code ");
+                KernelLog.WriteDecimal(exit.Code);
+                KernelLog.WriteLine(exit.End == ProcessEnd.Faulted ? ", killed by a fault" : "");
+                KernelStop.Fail("kernel-tests failed");
+            }
+        }
+
+        private static ProcessExit Start(string test, ulong memory, ulong threads, uint capabilities)
         {
             var arguments = stackalloc byte[test.Length + 1];
             for (var i = 0; i < test.Length; i++)
@@ -52,13 +88,7 @@ namespace DotKernel.Core.Boot
                 KernelStop.Fail("kernel-tests failed");
             }
 
-            if (exit.End != ProcessEnd.Exited || exit.Code != 0)
-            {
-                KernelLog.Write("kernel-tests: ended with code ");
-                KernelLog.WriteDecimal(exit.Code);
-                KernelLog.WriteLine(exit.End == ProcessEnd.Faulted ? ", killed by a fault" : "");
-                KernelStop.Fail("kernel-tests failed");
-            }
+            return exit;
         }
     }
 }

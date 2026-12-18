@@ -323,6 +323,11 @@ namespace DotKernel.Core.Boot
                 KernelLog.WriteLine("test scenario: user-futex");
                 KernelTestScenarios.Run("futex");
             }
+            else if (CommandLine.HasToken("dk.test-scenario=user-runtime"))
+            {
+                KernelLog.WriteLine("test scenario: user-runtime");
+                KernelTestScenarios.Runtime();
+            }
             else if (CommandLine.HasToken("dk.test-scenario=user-caps"))
             {
                 KernelLog.WriteLine("test scenario: user-caps");

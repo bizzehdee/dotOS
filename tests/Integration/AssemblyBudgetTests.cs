@@ -14,12 +14,14 @@ public sealed partial class AssemblyBudgetTests
 {
     // Instruction lines per architecture directory, as of 2026-12-17 (M7, before the reduction task #114). Raised once since:
     // +5 x64, +2 arm64, +5 riscv64 for dk_syscall6 storing the IPC result registers (#35): the register ABI cannot be
-    // read back in C#.
+    // read back in C#. +7 x64, +9 arm64, +10 riscv64 for the user runtime's threads (#42): dk_thread_finish ends a thread
+    // after closing its own stack, so it may touch no memory, and dk_current_thread_slot reaches TLS through the thread
+    // pointer; the three-argument dk_syscall went.
     private static readonly Dictionary<string, int> Budgets = new()
     {
-        ["X64"] = 860,
-        ["Arm64"] = 1001,
-        ["RiscV64"] = 1051,
+        ["X64"] = 867,
+        ["Arm64"] = 1010,
+        ["RiscV64"] = 1061,
         ["Common"] = 0,
     };
 

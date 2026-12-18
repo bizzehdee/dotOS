@@ -37,4 +37,7 @@
     <Compile Include="../../src/Kernel/Hal/Common/DeviceTree/*.cs" Link="Kernel/Hal/Common/DeviceTree/%(Filename)%(Extension)" />
     <Compile Include="../../src/Kernel/Hal/RiscV64/RiscVExtension.cs;../../src/Kernel/Hal/RiscV64/RiscVIsa.cs;../../src/Kernel/Hal/RiscV64/SvPageTable.cs;../../src/Kernel/Hal/RiscV64/SvPageTableFormat.cs" Link="Kernel/Hal/RiscV64/%(Filename)%(Extension)" />
   </ItemGroup>
+  <ItemGroup Label="Dual-compiled user runtime code">
+    <Compile Include="../../src/User/Runtime/AddressRanges.cs;../../src/User/Runtime/AllocationTable.cs;../../src/User/Runtime/CommandLine.cs" Link="User/Runtime/%(Filename)%(Extension)" />
+  </ItemGroup>
 </Project>

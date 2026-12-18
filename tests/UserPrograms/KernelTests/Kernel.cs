@@ -25,6 +25,23 @@ namespace DotKernel.Tests.KernelTests
         public static ulong InitialHandle(int index) =>
             index < (int)Start.Info->InitialHandleCount ? Start.Info->InitialHandles[index] : 0;
 
+        /// <summary>Prints <paramref name="label"/> followed by <paramref name="value"/> in hexadecimal.</summary>
+        public static void PrintHex(string label, ulong value)
+        {
+            var text = stackalloc byte[128];
+            var length = 0;
+            for (var i = 0; i < label.Length && length < 100; i++)
+                text[length++] = (byte)label[i];
+            text[length++] = (byte)' ';
+            for (var shift = 60; shift >= 0; shift -= 4)
+            {
+                var digit = (int)((value >> shift) & 0xF);
+                text[length++] = (byte)(digit < 10 ? '0' + digit : 'a' + digit - 10);
+            }
+
+            Debug.Print(text, length);
+        }
+
         /// <summary>False, printing <paramref name="what"/>, when <paramref name="condition"/> does not hold.</summary>
         public static bool Check(bool condition, string what)
         {
