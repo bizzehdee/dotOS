@@ -30,7 +30,7 @@ public sealed class InitTests
         Assert.False(result.TimedOut, $"{arch} init did not finish within {Qemu.BootTimeout}.\n{result.Transcript}");
         var lines = SerialOutput.Lines(result.StandardOutput);
 
-        Assert.True(SerialOutput.HasLine(lines, "initrd: [0-9]+ KiB"), $"{arch}: no initrd.\n{result.Transcript}");
+        Assert.True(SerialOutput.HasLine(lines, "initrd: [0-9]+ (KiB|MiB)"), $"{arch}: no initrd.\n{result.Transcript}");
         Assert.True(SerialOutput.HasLine(lines, "init: process [0-9]+, loaded at 0x[0-9a-f]{16}, entry 0x[0-9a-f]{16}, stack top 0x[0-9a-f]{16}, [0-9]+ pages"),
             $"{arch}: Init was not loaded.\n{result.Transcript}");
         Assert.True(SerialOutput.HasLine(lines, "user init: hello from user mode"), $"{arch}: Init printed nothing.\n{result.Transcript}");

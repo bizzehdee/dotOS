@@ -1,0 +1,26 @@
+<Project>
+  <!--
+    DotKernel.Sdk (#47, plan §16): <Project Sdk="DotKernel.Sdk/<version>"> for apps and libraries outside the OS tree.
+    The same settings as src/Directory.Build.props, over Microsoft.NET.Sdk: no BCL, DotKernel's corlib.
+  -->
+  <Import Project="Sdk.props" Sdk="Microsoft.NET.Sdk" />
+  <PropertyGroup>
+    <DotKernelSdkRoot>$(MSBuildThisFileDirectory)../</DotKernelSdkRoot>
+    <TargetFramework>net11.0</TargetFramework>
+    <NoStdLib>true</NoStdLib>
+    <NoConfig>true</NoConfig>
+    <DisableImplicitFrameworkReferences>true</DisableImplicitFrameworkReferences>
+    <RuntimeMetadataVersion>v4.0.30319</RuntimeMetadataVersion>
+    <LangVersion>preview</LangVersion>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <GenerateTargetFrameworkAttribute>false</GenerateTargetFrameworkAttribute>
+    <UseRuntimeAsync>false</UseRuntimeAsync>
+    <Deterministic>true</Deterministic>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <AllowUnsafeBlocks>false</AllowUnsafeBlocks>
+    <UseAppHost>false</UseAppHost>
+    <GenerateRuntimeConfigurationFiles>false</GenerateRuntimeConfigurationFiles>
+  </PropertyGroup>
+</Project>

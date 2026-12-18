@@ -19,6 +19,8 @@ How DotKernel images are built: the tools and versions pinned, and the exact fla
 | `build/build.sh --arch x64\|arm64\|riscv64\|all` | `all` means every active architecture: x64, arm64 and riscv64 (riscv64 with the [riscv64 JIT](#riscv64-jit)). For each it compiles the C# to IL, then the IL to `out/<arch>/obj/kernel.o`, assembles the entry stubs and links `out/<arch>/kernel.elf`. Also compiles the runtime helper probe to `out/<arch>/probe/probe.o` (see [Runtime helpers](#runtime-helpers)). Then fetches Limine, builds `out/disk.img`, `out/disk-test.img` and one `out/disk-test-<scenario>.img` per [test scenario](#traps) from every kernel built, so an image boots only the architectures of the last build, and compiles `build/tools/FindFirmware.cs` for `run.sh`. |
 | `build/run.sh --arch x64\|arm64\|riscv64 [--test \| --scenario NAME] [--gdb-port N] [-- <QEMU arguments>]` | Boots `out/disk.img` (or `out/disk-test.img` with `--test`, `out/disk-test-NAME.img` with `--scenario NAME`) under QEMU with the serial port on the terminal, and exits with QEMU's status. See [Running under QEMU](#running-under-qemu). |
 | `build/debug.sh --arch x64\|arm64\|riscv64 [--test] [--gdb-port N]` | Starts `run.sh` paused with the gdbstub on `127.0.0.1:N` (default 1234), then attaches GDB with the kernel's symbols. See [Source-level debugging](#source-level-debugging). |
+| `build/pack.sh [--version V] [--output DIR]` | Packs `DotKernel.Sdk`, `DotKernel.Sdk.Testing`, `DotKernel.Templates` and `DotKernel.Dk` at one version (default: `sdk/Directory.Build.props`) into a local package source (default `out/packages`). See [SDK, templates and dk](#sdk-templates-and-dk). |
+| `dotnet dk image\|run …` | The `dk` tool, installed as a local tool from that source: `dk image [--arch A] [--app PROJECT_DIR]…` runs `build.sh` with each app added to the initrd; `dk run --arch A [--smp N] [--scenario NAME]` runs `run.sh`. `--print` shows the command instead. |
 | `build/test.sh` | `build.sh --arch all`, then `dotnet test` on `tests/Host`, `tests/Analyzers` and `tests/Integration`. Extra arguments go to every `dotnet test` run. |
 
 ## C# to IL
@@ -428,6 +430,7 @@ NativeAOT's runtime prepares each module before managed code runs (`StartupCodeH
 3. **Cell to interface.** The cell's index in section 210 indexes a NativeFormat array in section 209, whose entry holds the interface type, as an index into the native references table (section 331, 32-bit relative pointers), and the interface slot. ILC stores an entry only for the first cell of each target method and every 100th after it, and the lookup walks back to the nearest.
 4. **Interface to code.** The object's dispatch map, then each base type's: first the standard entries, then the default-interface ones. A matched implementation slot below the vtable size is read from the object's own vtable, so an override in a subclass wins; a higher one from the sealed vtable of the type that matched.
 5. **Cache.** `dk_dispatch_cell_publish` fills an empty cell once, writing the target and then the type with release ordering, so a reader on another CPU (M5) that sees the type also sees its target. A cell that already caches another type is resolved each time; a global cache can be added if measurements show the need.
+   An array has no base type to walk: the interfaces of a `T[]` (`IList<T>`, `IReadOnlyList<T>`, `IEnumerable<T>` and their non-generic forms, #47) come from the corlib's `Array<T>`, which ILC copies into each array type's own dispatch map. The search reads that map and stops; its related type is the element type, never a base.
 6. **Failures panic:** a generic virtual method cell, an interface method that only generic variance could match, a diamond or reabstracted method, or no implementation at all.
 
 MOOS exports no interface-dispatch symbol at all, so its kernel cannot use interface calls that ILC does not devirtualise; it is no model for this helper. MOOS does show the pattern for the simpler helpers: each one is a C# `[RuntimeExport]` method (`https://github.com/nifanfa/MOOS/tree/6dc9964fb030b1c0b107c0a2da8b69bacb2716c2`). zerosharp is not archived or used as a source, because its repository has no licence.
@@ -861,6 +864,68 @@ Host `GcTests` cover:
 - the sweep's return of empty segments and dead large objects after `ReleasePending`;
 - the trigger.
 
+## SDK, templates and dk
+
+**What it is** (#47, plan §16; decided 2026-12-18, plan §21). The first cut of the developer experience, for apps and libraries outside the tree:
+- **`DotKernel.Sdk`** (`sdk/DotKernel.Sdk`) is an MSBuild SDK package.
+  - A project names it as `<Project Sdk="DotKernel.Sdk">`, with the version in `global.json`'s `msbuild-sdks`.
+  - Over `Microsoft.NET.Sdk` it applies `src/Directory.Build.props`'s settings: no BCL, DotKernel's corlib.
+  - It accepts the safe kinds only (`App`, `Library`, `Driver`, `Subsystem`), and sets `AllowUnsafeBlocks` to false after the project body, so a project cannot turn unsafe code back on.
+  - It compiles against `ref/DotKernel.Corlib.dll` (the safe surface) and `ref/DotKernel.Runtime.dll`, with DK0007, the IPC generator and the safe analyzer config.
+  - `dotnet build` gives IL. The native image comes from `dk image`; the plan's `-p:DkArch=all` inside MSBuild comes later.
+- **`DotKernel.Sdk.Testing`** (`sdk/DotKernel.Sdk.Testing`, net11.0) is the host IPC layer.
+  - It is the runtime's own pure IPC files (wire format, writer and reader, handles, attributes, `Status`) compiled against the BCL.
+  - `IpcClient` hands each request to the dispatcher served on the endpoint, encoded and checked exactly as between processes.
+  - `HostIpc.Serve(dispatcher, badge)`, `WithBadge` and `Stop` (after which calls give `PeerDied`), plus `IpcServer.CallerBadge`.
+  - `Debug.Print` writes the console and keeps `Debug.Lines`.
+  - It carries the IPC generator, so test projects get the proxies and dispatchers too.
+- **`DotKernel.Templates`** (`sdk/templates`) holds two templates:
+  - **`dk-app`:** an `App` with `Main`, its logic in `Greeting.cs`.
+  - **`dk-library`:** a `Library` with an `[IpcInterface]` service.
+
+  Each comes with a `<Name>.Tests` xUnit project that compiles the project's sources (an app's without `Program.cs`) against the BCL and `DotKernel.Sdk.Testing`. Each template also writes:
+  - a `global.json` naming the SDK version and the Microsoft.Testing.Platform runner;
+  - with `--Feed DIR`, a `nuget.config` naming the package source.
+
+  `--SdkVersion` picks another package version.
+- **`dk`** (`tools/Dk`) is a .NET local tool:
+  - install it with `dotnet new tool-manifest` and `dotnet tool install DotKernel.Dk --add-source <feed>`, then run `dotnet dk …`;
+  - it finds the checkout from `--root`, then `DOTKERNEL_ROOT`, then the nearest directory above with `build/build.sh`;
+  - `dk image` reads each app's `AssemblyName` with MSBuild and passes `DK_APPS="<name>=<dir> …"` to `build.sh`, which builds, compiles, links and signs each app like the in-tree programs and adds it to the initrd.
+
+  Names must be letters, digits, `.`, `_` and `-`, and must not be an existing program. Directories must be full paths without spaces or `=`. `build.sh` checks the same again.
+
+**Packing** (`build/pack.sh`):
+- It builds what the SDK carries (`Corlib.Safe`, the runtime, the analyzers and the IPC generator).
+- It copies the templates into a temporary directory, writing in the package version and the tests' xUnit version from `tests/Directory.Packages.props`.
+- It packs the four packages. The repository's `LICENSE` travels in each.
+
+The tree's own projects keep `src/Directory.Build.targets` and never need the packages.
+
+**Not yet:**
+- An app in the initrd starts only when something starts it. Init starts programs from M8's Name and Native API work (#48, #49); until then the `user-app` test scenario runs the in-tree sample.
+- `dk run` has no `--devices` yet.
+
+**The in-tree sample** (`samples/HelloApp`, plan §16 "a `samples/` folder that CI builds"):
+- It is built by `build.sh` into every initrd as `hello-app`, signed.
+- The `user-app` scenario runs it with three arguments, and it prints them sorted.
+- `samples/Directory.Build.*` import `src/`'s.
+
+**Tests:**
+- `DkCommandLineTests` (`tests/Analyzers`) cover `dk`'s parsing:
+  - each refusal, and a name or directory that would reach the script unsafely;
+  - the commands `--print` shows;
+  - finding the checkout;
+  - that every XML file under `sdk/` and `samples/` parses (an option such as `--app` in an XML comment breaks MSBuild).
+- `SdkTests` (integration):
+  - packs at a version of its own into a scratch source and restores into a scratch NuGet cache, reading the machine's cache as a source, so it needs no network and leaves the machine's NuGet state alone;
+  - installs the templates into a scratch template store, then creates, builds and tests both;
+  - checks the built assemblies reference DotKernel's corlib and not the BCL, and carry no `UnverifiableCodeAttribute`;
+  - checks an `unsafe` method fails with CS0227 even with `AllowUnsafeBlocks` set in the project;
+  - installs `dk` as a local tool, and checks the command it prints and a refusal.
+- `UserAppTests` boots `user-app` on every architecture.
+- `user-bcl` covers arrays as `IEnumerable<T>` and `IList<T>`, and `InterfaceResolutionTests` covers an array's own map.
+
 ## User faults
 
 **Kill, don't panic** (#31; decided 2026-12-17, plan §21). Any trap from user mode that is not an interrupt or a syscall is a fault of the process it happened in: page faults (unmapped, permission, execute of non-executable), invalid and privileged instructions, breakpoints (there is no debugger yet), and the architecture's own (x64 #GP, #DE, alignment). `TrapDispatcher` clears the CPU's handling-a-trap mark and calls `ProcessFaults.Kill`, which logs `process <id> (<name>) killed by a fault in thread <name>` followed by the panic's trap and register lines (`Panic.WriteTrap`, `WriteRegisters`; no backtrace, since the kernel never walks a user stack), records the exit on the process (`Process.Exit`: `ProcessEnd.Faulted` and the `TrapInfo`), asks the process's other threads to exit, and ends the thread with `ProcessFaults.KilledExitCode` (all ones). The thread's trap frame and kernel stack go with it as with any exit, and whoever waits for the process destroys its address space, which frees every frame zeroed and gives the ASID back. x64's breakpoint gate is DPL 3, so `int3` in user mode raises #BP rather than #GP, as on Linux; every other gate stays DPL 0.
@@ -1230,3 +1295,4 @@ None.
 | 2026-12-18 | User runtime, initrd and Init; Syscalls | The BCL subset in the corlib (primitives, strings, StringBuilder, interpolation, collections, comparers, delegates); ProcessExit (73) and process-wide unhandled failures; the per-process string hash; the `user-bcl` tests (M8 #44). |
 | 2026-12-18 | User runtime, initrd and Init | Project kinds, the runtime as its own trusted assembly, DotKernel.Corlib.Safe, DK0007, the unsafe inventory and the ECDSA P-384 signing tool; Init built as safe C# and signed (M8 #45). |
 | 2026-12-18 | User runtime, initrd and Init | The IPC source generator, the runtime's DotKernel.Ipc library, per-thread IPC buffers, public Status, every output assembly an ILC input, x64 RhpStackProbe; the `user-ipc-generated` tests (M8 #46). |
+| 2026-12-18 | Commands; Interface dispatch; SDK, templates and dk | DotKernel.Sdk, DotKernel.Sdk.Testing, the dk-app and dk-library templates, the dk local tool and build/pack.sh; DK_APPS in build.sh; the in-tree sample app and `user-app`; arrays implement IList&lt;T&gt; and the rest through Array&lt;T&gt;, found in the array's own dispatch map (M8 #47). |

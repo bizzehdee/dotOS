@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Packs the dk-app and dk-library templates (#47). build/pack.sh first copies sdk/templates to DkTemplatesDir with the
+    package version and the xunit version written in; nothing is compiled here.
+  -->
+  <PropertyGroup>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <PackageId>DotKernel.Templates</PackageId>
+    <PackageType>Template</PackageType>
+    <Description>dotnet new templates for DotKernel: dk-app and dk-library, each with a host test project.</Description>
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+    <IncludeContentInPack>true</IncludeContentInPack>
+    <EnableDefaultItems>false</EnableDefaultItems>
+    <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
+    <NoWarn>$(NoWarn);NU5128;NU5100</NoWarn>
+    <DkTemplatesDir Condition="'$(DkTemplatesDir)' == ''">$(MSBuildThisFileDirectory)../templates/</DkTemplatesDir>
+  </PropertyGroup>
+  <ItemGroup>
+    <Content Include="$(DkTemplatesDir)**/*" Exclude="$(DkTemplatesDir)**/bin/**;$(DkTemplatesDir)**/obj/**" PackagePath="content/%(RecursiveDir)%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

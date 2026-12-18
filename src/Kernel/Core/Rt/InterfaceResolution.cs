@@ -30,8 +30,9 @@ namespace DotKernel.Core.Rt
             for (var pass = 0; pass < 2; pass++)
             {
                 var defaults = pass == 1;
-                // Arrays implement no interfaces in the kernel's corlib, so their base chain is not walked.
-                for (var current = type; current != null && !current->IsArray; current = current->BaseType)
+                // An array's own dispatch map holds the interfaces it takes from the corlib's Array<T> (#47); its base,
+                // System.Array, implements none, so the walk stops there (DispatchResolve.cs goes on to it).
+                for (var current = type; current != null; current = current->IsArray ? null : current->BaseType)
                 {
                     if (!TryFindImplementationSlot(current, itf, slot, defaults, out var implementation))
                         continue;

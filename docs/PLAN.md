@@ -519,7 +519,7 @@ Security, memory safety and fault isolation (P1–P4) are not a phase: every mil
 - [x] A larger BCL subset in the user corlib: `List<T>`, `Dictionary<TKey,TValue>`, `StringBuilder`, string formatting, `Span`-based parsing, and simple delegates/lambdas.
 - [x] **Memory-safety tooling** (P2): the `DotKernel.Corlib.Safe` reference surface; per-project-kind build settings (safe-only for apps, drivers and subsystems); the unsafe analyzer and inventory; the signing tool, which signs only safe-built images.
 - [x] IPC source generator: an interface marked `[IpcInterface]` generates a client proxy and a server dispatcher (see §8).
-- [ ] **Developer experience, first cut** (§16): the `DotKernel.Sdk` MSBuild SDK, `dk-app`/`dk-library` templates, host implementations of the IPC layer for unit tests, and the `dk` tool (`dk image`, `dk run`).
+- [x] **Developer experience, first cut** (§16): the `DotKernel.Sdk` MSBuild SDK, `dk-app`/`dk-library` templates, host implementations of the IPC layer for unit tests, and the `dk` tool (`dk image`, `dk run`).
 - [ ] Name subsystem: register and look up services by name, handing back endpoint capabilities.
 - [ ] **Native API subsystem** (`ApiNative`) and the first cut of the `DotKernel.Api` client library; the subsystem ELF note in every executable; the Process subsystem hands app creation to the API subsystem the note names.
 - **Exit:** `Init` starts `Name` and `ApiNative`; a sample app started through the Native API subsystem registers a service and calls it through the generated proxy. A GC stress test (millions of short-lived objects, linked structures, multiple threads) runs for 10 minutes with stable memory on every active architecture, and host tests cover the mark/sweep logic.
@@ -988,7 +988,7 @@ Power management is split between the kernel HAL (mechanisms) and a user-mode **
 
 - **`DotKernel.Sdk`, an MSBuild SDK** (`<Project Sdk="DotKernel.Sdk">`) that hides ILC, linker scripts, per-architecture builds, manifests and signing. The project kind is one property (`<DotKernelKind>App | GuiApp | Driver | Subsystem | Library</DotKernelKind>`), which also selects the safe-only corlib surface (P2). `dotnet build -p:DkArch=all` builds every architecture.
 - **Project templates** (`dotnet new dk-app`, `dk-gui-app`, `dk-driver`, `dk-subsystem`, `dk-library`), each with a host-side test project.
-- **`dk` command-line tool** (a .NET global tool; grows out of `build.sh`/`run.sh`):
+- **`dk` command-line tool** (a .NET local tool, `dotnet dk`; grows out of `build.sh`/`run.sh`):
   - `dk image` builds a bootable multi-architecture disk image;
   - `dk run --arch arm64 --smp 8 --devices nvme,usb-kbd,e1000e` boots it in QEMU with the chosen devices;
   - `dk deploy` pushes a package into a running VM (over virtio-serial, later the network) through the Package subsystem's developer mode;
@@ -1221,6 +1221,9 @@ Almost everything the kernel uses is architectural and identical on both vendors
 | The user runtime's assembly (#45) | **Its own trusted assembly, `DotKernel.Runtime.dll`, compiled by ILC beside each program** | Safe kinds compile with unsafe disabled, which the runtime cannot be; the compiler then enforces the split rather than an analyzer alone. Raw syscalls are internal, visible to test programs only. |
 | Where the IPC library lives (#46) | **In `DotKernel.Runtime`, as a public, safe `DotKernel.Ipc` namespace** | No new assembly or ILC input; generated code compiles in safe projects because it uses only that public API. |
 | What generated IPC carries (#46) | **Integers, bool, char, enums, string, byte[] and ReadOnlySpan&lt;byte&gt; (in only), capability handles, and out parameters of those; methods return Status** | Covers the Name and API subsystems' needs without making struct layouts part of the wire format. |
+| How the SDK is delivered (#47) | **A NuGet package (`DotKernel.Sdk`) for projects outside the tree, packed into a local source by `build/pack.sh`; the tree's own projects keep `src/Directory.Build.targets`** | Nothing in the tree needs the package before it is built; the SDK reuses the same kind rules. |
+| What `dotnet build` of an SDK project gives (#47) | **IL only, safe-checked, with the analyzers and the IPC generator; `dk image` makes the native, signed image through `build.sh`** | One native pipeline; `-p:DkArch=all` inside MSBuild comes later (§16). |
+| How `dk` is installed (#47) | **A .NET local tool (`dotnet tool install DotKernel.Dk` into a tool manifest, run as `dotnet dk`)** | No machine-wide install; each project pins its version. |
 
 **Still open**
 1. **Reference hardware:** which AMD and Intel PCs (their storage controller and PS/2-vs-USB input decide driver priority), which arm64 machine (a UEFI Raspberry Pi, an Ampere/SBSA system, or another board), and which UEFI-capable riscv64 board.

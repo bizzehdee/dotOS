@@ -173,6 +173,27 @@ namespace DotKernel.Core.Boot
             KernelStop.Succeed();
         }
 
+        // user-app (#47): the in-tree sample app, built as safe C# and signed, runs with three arguments and ends cleanly.
+        public static void App()
+        {
+            HalCpu.EnableInterrupts();
+            const string arguments = "pear apple fig";
+            var bytes = stackalloc byte[arguments.Length];
+            for (var i = 0; i < arguments.Length; i++)
+                bytes[i] = (byte)arguments[i];
+            if (!UserProgram.Run("hello-app", bytes, arguments.Length, out var exit, out var error))
+            {
+                KernelLog.Write("hello-app: could not load: ");
+                KernelLog.WriteLine(ElfLoader.Describe(error));
+                KernelStop.Fail("user-app failed");
+            }
+
+            if (exit.End != ProcessEnd.Exited || exit.Code != 0)
+                KernelStop.Fail("user-app: hello-app did not end cleanly");
+            KernelLog.WriteLine("user-app: hello-app ran and ended cleanly");
+            KernelStop.Succeed();
+        }
+
         private static void RunOne(string test, ulong memory, ulong threads, uint capabilities)
         {
             var exit = Start(test, memory, threads, capabilities);

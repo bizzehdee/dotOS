@@ -1,0 +1,14 @@
+<Project>
+  <!-- The SDK packages (#47) share one version; build/pack.sh can override it with its version option. -->
+  <PropertyGroup>
+    <Version>0.8.0-dev</Version>
+    <Authors>DotKernel</Authors>
+    <!-- The repository's licence travels as its file: the packages carry the same terms. -->
+    <PackageLicenseFile>LICENSE</PackageLicenseFile>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="$(MSBuildThisFileDirectory)../LICENSE" Pack="true" PackagePath="" Visible="false" />
+  </ItemGroup>
+  <PropertyGroup>
+  </PropertyGroup>
+</Project>

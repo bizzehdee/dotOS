@@ -52,13 +52,35 @@ dotnet build "$dk_repo_root/tests/RuntimeHelperProbe/RuntimeHelperProbe.csproj" 
 
 # The user programs every initrd carries (#30, #32): <name>=<project directory>. Each project's assembly is called
 # <name>, and so is the program in the initrd.
-user_programs="init=src/User/Subsystems/Init syscall-fuzzer=tests/UserPrograms/SyscallFuzzer kernel-tests=tests/UserPrograms/KernelTests"
+# The in-tree sample app (#47) is one; DK_APPS (`dk image --app`) adds more, as "<name>=<project directory>" pairs.
+user_programs="init=src/User/Subsystems/Init syscall-fuzzer=tests/UserPrograms/SyscallFuzzer kernel-tests=tests/UserPrograms/KernelTests hello-app=samples/HelloApp ${DK_APPS:-}"
+# Each DK_APPS entry is checked here as well as by dk: the name becomes a file name and the directory a path.
+declare -A program_seen=()
+for program in $user_programs; do
+    name=${program%%=*}
+    case "$name" in
+        ''|[!A-Za-z0-9]*|*[!A-Za-z0-9._-]*) dk_die "program name '$name' must be letters, digits, '.', '_' and '-'" ;;
+    esac
+    case "${program#*=}" in
+        ''|*=*) dk_die "program '$name' needs one project directory" ;;
+    esac
+    [ -z "${program_seen[$name]:-}" ] || dk_die "two programs are both called '$name'"
+    program_seen[$name]=1
+done
+# A program's project directory: relative to the repository, or absolute (an app outside it, from DK_APPS).
+program_dir() {
+    case "$1" in
+        /*) printf '%s\n' "$1" ;;
+        *) printf '%s\n' "$dk_repo_root/$1" ;;
+    esac
+}
+
 declare -A program_kinds=()
 for program in $user_programs; do
     dk_info "compiling ${program%%=*} to IL"
-    dotnet build "$dk_repo_root/${program#*=}" --nologo --verbosity quiet -c "$configuration" \
+    dotnet build "$(program_dir "${program#*=}")" --nologo --verbosity quiet -c "$configuration" \
         || dk_die "C# build failed for ${program%%=*}"
-    program_kinds[${program%%=*}]=$(dotnet msbuild "$dk_repo_root/${program#*=}" -nologo -getProperty:DotKernelKind)
+    program_kinds[${program%%=*}]=$(dotnet msbuild "$(program_dir "${program#*=}")" -nologo -getProperty:DotKernelKind)
 done
 
 # The signing tool (#45): every program of a safe kind is signed with the build key from the user's data directory, and
@@ -109,13 +131,13 @@ for arch in $arches; do
     for program in $user_programs; do
         name=${program%%=*}
         dk_info "[$arch] compiling $name to an ELF object and linking it"
-        dk_ilc_compile_program "$ilc" "$arch" "$dk_repo_root/${program#*=}/bin/$configuration/net11.0/$name.dll" "$corlib_dll" \
+        dk_ilc_compile_program "$ilc" "$arch" "$(program_dir "${program#*=}")/bin/$configuration/net11.0/$name.dll" "$corlib_dll" \
             "$out_dir/$arch/user/obj/$name.o" "$jit" "$runtime_dll"
         dk_link_user "$arch" "$out_dir/$arch/user/$name" "$out_dir/$arch/user/obj/$name.o" "${user_objects[@]}"
         initrd_files+=("$out_dir/$arch/user/$name")
         case "${program_kinds[$name]}" in
             Subsystem|Driver|App|Library)
-                dotnet "$dk_sign" sign "$out_dir/$arch/user/$name" "$dk_repo_root/${program#*=}/bin/$configuration/net11.0/$name.dll" \
+                dotnet "$dk_sign" sign "$out_dir/$arch/user/$name" "$(program_dir "${program#*=}")/bin/$configuration/net11.0/$name.dll" \
                     "${program_kinds[$name]}" "$name" || dk_die "signing $name failed"
                 initrd_files+=("$out_dir/$arch/user/$name.sig")
                 ;;

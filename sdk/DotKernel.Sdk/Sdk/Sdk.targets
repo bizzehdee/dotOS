@@ -1,0 +1,24 @@
+<Project>
+  <!--
+    DotKernel.Sdk (#47): safe kinds only (App, Library, Driver, Subsystem; plan P2). The project compiles against the safe
+    corlib surface and the runtime's public API, with DK0007 and the IPC generator. `dotnet build` gives IL; dk image (its app option, naming the project directory) compiles it into a signed image (decided 2026-12-18).
+  -->
+  <PropertyGroup>
+    <OutputType Condition="'$(DotKernelKind)' != 'Library'">Exe</OutputType>
+    <!-- Set here, after the project body, so a project cannot turn unsafe code back on (plan P2). -->
+    <AllowUnsafeBlocks>false</AllowUnsafeBlocks>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="$(DotKernelSdkRoot)ref/DotKernel.Corlib.dll" Private="false" />
+    <Reference Include="$(DotKernelSdkRoot)ref/DotKernel.Runtime.dll" Private="false" />
+    <Analyzer Include="$(DotKernelSdkRoot)analyzers/DotKernel.Analyzers.dll" />
+    <Analyzer Include="$(DotKernelSdkRoot)analyzers/DotKernel.IpcGenerator.dll" />
+    <EditorConfigFiles Include="$(DotKernelSdkRoot)analyzers/safe.globalconfig" />
+    <CompilerVisibleProperty Include="DotKernelKind" />
+  </ItemGroup>
+  <Target Name="DotKernelRequireSafeKind" BeforeTargets="CoreCompile"
+          Condition="'$(DotKernelKind)' != 'App' and '$(DotKernelKind)' != 'Library' and '$(DotKernelKind)' != 'Driver' and '$(DotKernelKind)' != 'Subsystem'">
+    <Error Text="$(MSBuildProjectName): DotKernel.Sdk builds safe kinds only; set DotKernelKind to App, Library, Driver or Subsystem." />
+  </Target>
+  <Import Project="Sdk.targets" Sdk="Microsoft.NET.Sdk" />
+</Project>

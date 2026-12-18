@@ -1,0 +1,6 @@
+<Project Sdk="DotKernel.Sdk">
+  <!-- A DotKernel app: safe C#, built to IL here; dk image (its app option, naming this directory) compiles, signs and adds it to the initrd. -->
+  <PropertyGroup>
+    <DotKernelKind>App</DotKernelKind>
+  </PropertyGroup>
+</Project>

@@ -90,6 +90,15 @@ namespace DotKernel.Tests.KernelTests
             ok &= Kernel.Check(string.Join(",", words.ToArray()) == "apple,banana,fig,pear", "bcl: List<string> sort by Comparison");
             ok &= Kernel.Check(words.Contains("fig") && !words.Contains("kiwi") && words.Find(w => w.StartsWith("b")) == "banana", "bcl: List<string> search");
 
+            // An array is an IEnumerable<T> and an IList<T> through the corlib's Array<T> (#47).
+            IEnumerable<int> asSequence = new[] { 4, 5, 6 };
+            var sequenceSum = 0;
+            foreach (var n in asSequence)
+                sequenceSum += n;
+            IList<string> asList = new[] { "x", "y" };
+            ok &= Kernel.Check(sequenceSum == 15 && asList.Count == 2 && asList[1] == "y" && asList.IndexOf("y") == 1
+                && new List<string>(new[] { "a", "b" }).Count == 2, "bcl: arrays as IEnumerable<T> and IList<T>");
+
             var boxes = new List<Box>();
             for (var i = 0; i < 1_000; i++)
                 boxes.Add(new Box(i));

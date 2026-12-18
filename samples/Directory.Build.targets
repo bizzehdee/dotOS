@@ -1,0 +1,4 @@
+<Project>
+  <!-- Project kinds (#45): the same rules as the images in src/. -->
+  <Import Project="../src/Directory.Build.targets" />
+</Project>

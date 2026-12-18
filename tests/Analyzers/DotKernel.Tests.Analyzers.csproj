@@ -17,6 +17,7 @@
   <ItemGroup>
     <ProjectReference Include="../../tools/Analyzers/DotKernel.Analyzers.csproj" />
     <Compile Include="../../tools/Sign/Signer.cs" Link="Sign/Signer.cs" />
+    <Compile Include="../../tools/Dk/DkCommandLine.cs" Link="Dk/DkCommandLine.cs" />
     <ProjectReference Include="../../tools/IpcGenerator/DotKernel.IpcGenerator.csproj" />
   </ItemGroup>
 </Project>

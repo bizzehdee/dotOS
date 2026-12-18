@@ -24,10 +24,12 @@ public sealed class ExternalProcess : IAsyncDisposable
 
     /// <summary>
     /// Starts <paramref name="fileName"/> with <paramref name="arguments"/>. Standard input is closed
-    /// unless <paramref name="keepStandardInputOpen"/>, for <see cref="WriteInputAsync"/>.
+    /// unless <paramref name="keepStandardInputOpen"/>, for <see cref="WriteInputAsync"/>. <paramref name="environment"/>
+    /// adds to, or replaces, this process's environment variables.
     /// </summary>
     public static ExternalProcess Start(
-        string fileName, IEnumerable<string> arguments, string workingDirectory, bool keepStandardInputOpen = false)
+        string fileName, IEnumerable<string> arguments, string workingDirectory, bool keepStandardInputOpen = false,
+        IReadOnlyDictionary<string, string>? environment = null)
     {
         var startInfo = new ProcessStartInfo(fileName, arguments)
         {
@@ -37,6 +39,8 @@ public sealed class ExternalProcess : IAsyncDisposable
             RedirectStandardError = true,
             UseShellExecute = false,
         };
+        foreach (var (name, value) in environment ?? new Dictionary<string, string>())
+            startInfo.Environment[name] = value;
         var process = new Process { StartInfo = startInfo };
         var external = new ExternalProcess(process);
         process.OutputDataReceived += (_, e) => external.Append(external._standardOutput, e.Data);
@@ -51,9 +55,10 @@ public sealed class ExternalProcess : IAsyncDisposable
 
     /// <summary>Runs a process to completion, or kills it after <paramref name="timeout"/>.</summary>
     public static async Task<ProcessResult> RunAsync(
-        string fileName, IEnumerable<string> arguments, string workingDirectory, TimeSpan timeout, CancellationToken cancellationToken)
+        string fileName, IEnumerable<string> arguments, string workingDirectory, TimeSpan timeout, CancellationToken cancellationToken,
+        IReadOnlyDictionary<string, string>? environment = null)
     {
-        await using var process = Start(fileName, arguments, workingDirectory);
+        await using var process = Start(fileName, arguments, workingDirectory, environment: environment);
         return await process.WaitAsync(timeout, cancellationToken);
     }
 

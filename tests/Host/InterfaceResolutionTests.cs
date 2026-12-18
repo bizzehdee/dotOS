@@ -113,5 +113,21 @@ public sealed unsafe class InterfaceResolutionTests : IDisposable
         Assert.Equal(InterfaceResolutionResult.NotImplemented, InterfaceResolution.Resolve(type, _measure, 0, out _));
     }
 
+    [Fact]
+    public void FindsAnArraysInterfacesInItsOwnMapAndStopsThere()
+    {
+        // A T[] takes IList<T> and the rest from the corlib's Array<T> (#47), in the array type's own dispatch map; its
+        // related type is the element type, which must never be searched as a base.
+        var element = _types.Define(ElementType.Class, _object, vtable: [AreaCode], interfaces: [_measure],
+            standardEntries: [TypeArena.Entry(0, 0, 0)]);
+        var array = _types.Define(ElementType.SzArray, element, vtable: [DescribeCode], interfaces: [_measure],
+            standardEntries: [TypeArena.Entry(0, 0, 0)]);
+        Assert.Equal(InterfaceResolutionResult.Found, InterfaceResolution.Resolve(array, _measure, 0, out var target));
+        Assert.Equal(DescribeCode, target);
+
+        var bare = _types.Define(ElementType.SzArray, element);
+        Assert.Equal(InterfaceResolutionResult.NeedsVariance, InterfaceResolution.Resolve(bare, _measure, 0, out _));
+    }
+
     public void Dispose() => _types.Dispose();
 }

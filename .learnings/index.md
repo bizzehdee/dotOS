@@ -73,3 +73,6 @@
 - [ilc-asks-more-of-a-corlib-with-object-equals.md](ilc-asks-more-of-a-corlib-with-object-equals.md): the names ILC and the C# compiler need once the corlib has BCL basics (`__GetFieldHelper`, `m_pEEType`, delegate thunks, comparers, `FixedBufferAttribute`, `UnverifiableCodeAttribute`); read before adding BCL features.
 - [global-analyzer-config-items-are-replaced.md](global-analyzer-config-items-are-replaced.md): pass a per-project global analyzer config as `EditorConfigFiles`, not `GlobalAnalyzerConfigFiles`; read before changing which analyzers a project kind gets.
 - [ryujit-x64-stack-probe-uses-r11.md](ryujit-x64-stack-probe-uses-r11.md): x64 `RhpStackProbe` gets the frame's bottom in r11 and may move rsp; read before writing a runtime helper ILC names.
+- [ilc-arrays-take-interfaces-from-array-of-t.md](ilc-arrays-take-interfaces-from-array-of-t.md): a T[]'s interfaces come from the corlib's Array<T>, in the array's own dispatch map; dispatch reads it and stops.
+- [msbuild-xml-comments-cannot-hold-double-hyphen.md](msbuild-xml-comments-cannot-hold-double-hyphen.md): `--` in an MSBuild XML comment stops the file loading, sometimes as an odd MSB4022.
+- [test-nuget-packages-with-a-scratch-cache.md](test-nuget-packages-with-a-scratch-cache.md): test packed packages with a scratch NUGET_PACKAGES that reads the machine cache as a source.

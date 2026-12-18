@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    dk (#47, plan §16): the developer tool, a .NET local tool (`dotnet tool install DotKernel.Dk`, then `dotnet dk …`).
+    `dk image` builds disk images with apps added to the initrd; `dk run` boots one under QEMU. Both run the repository's
+    build scripts, so a DotKernel checkout is needed. tests/Analyzers tests DkCommandLine.cs.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <AssemblyName>dk</AssemblyName>
+    <RootNamespace>DotKernel.Tools.Dk</RootNamespace>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <PackAsTool>true</PackAsTool>
+    <ToolCommandName>dk</ToolCommandName>
+    <PackageId>DotKernel.Dk</PackageId>
+    <PackageLicenseFile>LICENSE</PackageLicenseFile>
+    <Description>The DotKernel developer tool: build disk images with your apps, and boot them under QEMU.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="../../LICENSE" Pack="true" PackagePath="" Visible="false" />
+  </ItemGroup>
+</Project>

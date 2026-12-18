@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    The in-tree sample app (#47, plan §16): safe C# against the safe corlib and the runtime's public API, built and signed
+    by build/build.sh into every initrd, and run by the user-app test scenario. Outside the tree the same app would use
+    <Project Sdk="DotKernel.Sdk/…">, as the dk-app template does.
+  -->
+  <PropertyGroup>
+    <AssemblyName>hello-app</AssemblyName>
+    <RootNamespace>DotKernel.Samples.HelloApp</RootNamespace>
+    <DotKernelKind>App</DotKernelKind>
+  </PropertyGroup>
+</Project>

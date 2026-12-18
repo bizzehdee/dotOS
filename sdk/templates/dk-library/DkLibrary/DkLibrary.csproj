@@ -1,0 +1,6 @@
+<Project Sdk="DotKernel.Sdk">
+  <!-- A DotKernel library: safe C#; the IPC generator writes a proxy and a dispatcher for each [IpcInterface]. -->
+  <PropertyGroup>
+    <DotKernelKind>Library</DotKernelKind>
+  </PropertyGroup>
+</Project>
