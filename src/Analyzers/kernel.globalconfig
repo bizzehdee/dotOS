@@ -1,0 +1,3 @@
+is_global = true
+# The kernel (#45): its own rules (DK0001-DK0006) are on; DK0007, the safe-code rule, is for safe kinds only.
+dotnet_diagnostic.DK0007.severity = none

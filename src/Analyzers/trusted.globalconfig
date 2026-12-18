@@ -1,0 +1,10 @@
+is_global = true
+# The trusted core outside the kernel (corlib, runtime) and test programs (#45): unsafe is allowed, and listed in
+# build/unsafe-inventory.txt; the kernel's rules do not apply.
+dotnet_diagnostic.DK0001.severity = none
+dotnet_diagnostic.DK0002.severity = none
+dotnet_diagnostic.DK0003.severity = none
+dotnet_diagnostic.DK0004.severity = none
+dotnet_diagnostic.DK0005.severity = none
+dotnet_diagnostic.DK0006.severity = none
+dotnet_diagnostic.DK0007.severity = none

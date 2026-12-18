@@ -10,5 +10,7 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="xunit.v3" />
+    <!-- The signing tool's verifier (#45), to check the signatures the build made. -->
+    <Compile Include="../../tools/Sign/Signer.cs" Link="Sign/Signer.cs" />
   </ItemGroup>
 </Project>

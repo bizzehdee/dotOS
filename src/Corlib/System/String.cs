@@ -38,7 +38,11 @@ namespace System
         public extern String(char[] value, int startIndex, int length);
 
         [MethodImpl(MethodImplOptions.InternalCall)]
+#if SAFE_SURFACE
+        internal extern unsafe String(char* value, int startIndex, int length);
+#else
         public extern unsafe String(char* value, int startIndex, int length);
+#endif
 
         [MethodImpl(MethodImplOptions.InternalCall)]
         public extern String(ReadOnlySpan<char> value);

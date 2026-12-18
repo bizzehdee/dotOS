@@ -6,9 +6,7 @@
   <PropertyGroup>
     <AssemblyName>init</AssemblyName>
     <RootNamespace>DotKernel.Init</RootNamespace>
+    <!-- Safe C# only (#45): compiled against DotKernel.Corlib.Safe and the runtime's public API, and signed. -->
+    <DotKernelKind>Subsystem</DotKernelKind>
   </PropertyGroup>
-  <Import Project="../../Runtime/DotKernel.User.Runtime.props" />
-  <ItemGroup>
-    <ProjectReference Include="../../../Corlib/DotKernel.Corlib.csproj" />
-  </ItemGroup>
 </Project>

@@ -1,7 +1,7 @@
 namespace DotKernel.User.Runtime
 {
     /// <summary>The argument string the kernel passed (#30), readable without the heap M8 brings.</summary>
-    internal static unsafe class Arguments
+    public static unsafe class Arguments
     {
         /// <summary>How many bytes the argument string has.</summary>
         public static int Length => Start.Info == null ? 0 : (int)Start.Info->ArgumentsLength;

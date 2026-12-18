@@ -7,9 +7,7 @@
   <PropertyGroup>
     <AssemblyName>kernel-tests</AssemblyName>
     <RootNamespace>DotKernel.Tests.KernelTests</RootNamespace>
+    <!-- Test code (#45): raw syscalls and pointers, against the full corlib and the runtime's internals; never signed. -->
+    <DotKernelKind>Test</DotKernelKind>
   </PropertyGroup>
-  <Import Project="../../../src/User/Runtime/DotKernel.User.Runtime.props" />
-  <ItemGroup>
-    <ProjectReference Include="../../../src/Corlib/DotKernel.Corlib.csproj" />
-  </ItemGroup>
 </Project>

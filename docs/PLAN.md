@@ -517,7 +517,7 @@ Security, memory safety and fault isolation (P1–P4) are not a phase: every mil
   - no-op write barriers (not generational at first); no finalizers at first, `IDisposable` for kernel handles instead;
   - a later step can add generations or concurrent marking if pause times matter for the GUI.
 - [x] A larger BCL subset in the user corlib: `List<T>`, `Dictionary<TKey,TValue>`, `StringBuilder`, string formatting, `Span`-based parsing, and simple delegates/lambdas.
-- [ ] **Memory-safety tooling** (P2): the `DotKernel.Corlib.Safe` reference surface; per-project-kind build settings (safe-only for apps, drivers and subsystems); the unsafe analyzer and inventory; the signing tool, which signs only safe-built images.
+- [x] **Memory-safety tooling** (P2): the `DotKernel.Corlib.Safe` reference surface; per-project-kind build settings (safe-only for apps, drivers and subsystems); the unsafe analyzer and inventory; the signing tool, which signs only safe-built images.
 - [ ] IPC source generator: an interface marked `[IpcInterface]` generates a client proxy and a server dispatcher (see §8).
 - [ ] **Developer experience, first cut** (§16): the `DotKernel.Sdk` MSBuild SDK, `dk-app`/`dk-library` templates, host implementations of the IPC layer for unit tests, and the `dk` tool (`dk image`, `dk run`).
 - [ ] Name subsystem: register and look up services by name, handing back endpoint capabilities.
@@ -1216,6 +1216,9 @@ Almost everything the kernel uses is architectural and identical on both vendors
 | Exception dispatch (#44) | **Not in M8: `throw` is an unhandled failure and `catch` never runs; the BCL subset uses `Try*` members** | Unwinding with ILC's EH info on three architectures is its own task. |
 | String hashing (#44) | **Randomized per process: SipHash-2-4 keyed from the kernel's start-up randomness** | Keys cannot be crafted to collide (hash flooding). Hash values differ from run to run. |
 | Number formatting in M8 (#44) | **Integers, bool, char and strings; `float` and `double` later** | Shortest round-trip floating-point formatting and correct parsing are substantial on their own. |
+| Signature algorithm (#45) | **ECDSA over P-384 with SHA-384** | The owner's choice (P-384 over P-256). .NET signs it on the build host with no new dependency; the OS-side verifier (M11) will need our own P-384 arithmetic. |
+| Where the build key lives (#45) | **The user's local data directory, made on first use, owner-only; never in the repository** | A key inside the working tree is one `git add -f` from being published. The public key travels with the images. |
+| The user runtime's assembly (#45) | **Its own trusted assembly, `DotKernel.Runtime.dll`, compiled by ILC beside each program** | Safe kinds compile with unsafe disabled, which the runtime cannot be; the compiler then enforces the split rather than an analyzer alone. Raw syscalls are internal, visible to test programs only. |
 
 **Still open**
 1. **Reference hardware:** which AMD and Intel PCs (their storage controller and PS/2-vs-USB input decide driver priority), which arm64 machine (a UEFI Raspberry Pi, an Ampere/SBSA system, or another board), and which UEFI-capable riscv64 board.

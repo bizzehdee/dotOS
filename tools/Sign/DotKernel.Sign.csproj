@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    The signing tool (#45, plan P1 "signed drivers" and P2): ECDSA P-384 signatures over images built under the safe rules,
+    with the build key kept in the user's data directory. build/build.sh runs it; tests/Analyzers tests Signer.cs.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <AssemblyName>dk-sign</AssemblyName>
+    <RootNamespace>DotKernel.Tools.Sign</RootNamespace>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+</Project>

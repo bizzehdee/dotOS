@@ -1,3 +1,4 @@
+using System;
 using System.Runtime;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
@@ -7,9 +8,6 @@ using DotKernel.Core.Rt;
 
 namespace DotKernel.User.Runtime
 {
-    /// <summary>What a new thread runs (#42).</summary>
-    internal delegate void ThreadStart();
-
     /// <summary>
     /// A thread of this process (#42). Each runs on one page-heap allocation: an unmapped guard page, its stack, and its
     /// TLS block at the top, laid out like the kernel's for the main thread and filled from the image's template. A thread
@@ -18,7 +16,7 @@ namespace DotKernel.User.Runtime
     /// at a later <see cref="Start"/> for a thread nobody joins. As in .NET, where threads are foreground by default, the
     /// process ends with its last thread.
     /// </summary>
-    internal sealed unsafe class Thread
+    public sealed unsafe class Thread
     {
         public const ulong DefaultStackBytes = 256 * 1024;
 
@@ -40,13 +38,13 @@ namespace DotKernel.User.Runtime
         private static extern void Finish(ulong stack, int* state, int finished);
 
         /// <summary>The calling thread's record.</summary>
-        public static ThreadRecord* CurrentRecord => *CurrentSlot();
+        internal static ThreadRecord* CurrentRecord => *CurrentSlot();
 
         /// <summary>
         /// Starts <paramref name="start"/> on a new thread with a stack of at least <paramref name="stackBytes"/>; null
         /// when memory, the quota or the kernel refuses.
         /// </summary>
-        public static Thread Start(ThreadStart start, ulong stackBytes = DefaultStackBytes)
+        public static Thread Start(Action start, ulong stackBytes = DefaultStackBytes)
         {
             if (start == null)
                 return null;
@@ -154,7 +152,7 @@ namespace DotKernel.User.Runtime
             *CurrentSlot() = record;
             var start = Unsafe.As<nint, object>(ref record->Start);
             record->Start = 0;
-            Unsafe.As<ThreadStart>(start)();
+            Unsafe.As<Action>(start)();
 
             // The stack and TLS block go with the memory object: no root may point into them any more, and the collector
             // must not scan a stack being closed (#43). Exiting is set before the stack goes, so a collector that finds

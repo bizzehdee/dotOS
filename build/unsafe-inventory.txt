@@ -1,0 +1,918 @@
+# The trusted core's unsafe code (#45, plan P2): regenerate with DK_UPDATE_UNSAFE_INVENTORY=1 dotnet test --project tests/Analyzers,
+# and review every changed line. One line per member: file | member | what is unsafe in it.
+src/Abi/IpcBuffer.cs | DotKernel.Abi.IpcBuffer | unsafe
+src/Abi/StartInfo.cs | DotKernel.Abi.StartInfo | unsafe
+src/Abi/ThreadRegisters.cs | DotKernel.Abi.ThreadRegisters | unsafe
+src/Corlib/Internal/Runtime/CompilerHelpers/StartupCodeHelpers.cs | Internal.Runtime.CompilerHelpers.StartupCodeHelpers | unsafe
+src/Corlib/Internal/Runtime/CompilerHelpers/StartupCodeHelpers.cs | Internal.Runtime.CompilerHelpers.StartupCodeHelpers.FromAscii(sbyte*) | fixed 1, pointer types 2
+src/Corlib/Internal/Runtime/CompilerHelpers/StartupCodeHelpers.cs | Internal.Runtime.CompilerHelpers.StartupCodeHelpers.InitializeCommandLineArgs(int, sbyte**) | pointer types 2
+src/Corlib/Internal/Runtime/CompilerHelpers/StartupCodeHelpers.cs | Internal.Runtime.CompilerHelpers.StartupCodeHelpers.s_argv | pointer types 2
+src/Corlib/Internal/Runtime/MethodTable.cs | Internal.Runtime.MethodTable | unsafe
+src/Corlib/Internal/Runtime/MethodTable.cs | Internal.Runtime.MethodTable.Of() | pointer types 1
+src/Corlib/Internal/Runtime/MethodTable.cs | Internal.Runtime.MethodTable.OfObject(object) | pointer types 3, Unsafe calls 1
+src/Corlib/Internal/Runtime/ThreadStatics.cs | Internal.Runtime.ThreadStatics | unsafe
+src/Corlib/Internal/Runtime/ThreadStatics.cs | Internal.Runtime.ThreadStatics.GetThreadStaticBaseForType(void*, int) | pointer types 1
+src/Corlib/System/Array.cs | System.Array.Clear(Array, int, int) | unsafe, pointer types 2, Unsafe calls 2
+src/Corlib/System/Array.cs | System.Array.Copy(Array, int, Array, int, int) | unsafe, pointer types 3, Unsafe calls 4
+src/Corlib/System/Array.cs | System.Array.GetRawData() | Unsafe calls 1
+src/Corlib/System/MemoryExtensions.cs | System.MemoryExtensions.AsSpan(string) | Unsafe calls 1
+src/Corlib/System/PrimitiveTypes.cs | System.IntPtr | unsafe
+src/Corlib/System/PrimitiveTypes.cs | System.IntPtr._value | pointer types 1
+src/Corlib/System/PrimitiveTypes.cs | System.UIntPtr | unsafe
+src/Corlib/System/PrimitiveTypes.cs | System.UIntPtr._value | pointer types 1
+src/Corlib/System/ReadOnlySpan.cs | System.ReadOnlySpan..ctor(T[]) | Unsafe calls 1
+src/Corlib/System/ReadOnlySpan.cs | System.ReadOnlySpan..ctor(void*, int) | unsafe, pointer types 1, Unsafe calls 1
+src/Corlib/System/ReadOnlySpan.cs | System.ReadOnlySpan.Slice(int) | Unsafe calls 1
+src/Corlib/System/ReadOnlySpan.cs | System.ReadOnlySpan.Slice(int, int) | Unsafe calls 1
+src/Corlib/System/ReadOnlySpan.cs | System.ReadOnlySpan.ToArray() | Unsafe calls 1
+src/Corlib/System/ReadOnlySpan.cs | System.ReadOnlySpan.this[int] | Unsafe calls 1
+src/Corlib/System/Runtime/CompilerServices/ClassConstructorRunner.cs | System.Runtime.CompilerServices.ClassConstructorRunner | unsafe
+src/Corlib/System/Runtime/CompilerServices/ClassConstructorRunner.cs | System.Runtime.CompilerServices.ClassConstructorRunner.CheckStaticClassConstructionReturnGCStaticBase(nint*, object) | pointer types 1
+src/Corlib/System/Runtime/CompilerServices/ClassConstructorRunner.cs | System.Runtime.CompilerServices.ClassConstructorRunner.CheckStaticClassConstructionReturnNonGCStaticBase(nint*, IntPtr) | pointer types 1
+src/Corlib/System/Runtime/CompilerServices/ClassConstructorRunner.cs | System.Runtime.CompilerServices.ClassConstructorRunner.CheckStaticClassConstructionReturnThreadStaticBase(void*, int, nint*) | pointer types 2
+src/Corlib/System/Runtime/CompilerServices/ClassConstructorRunner.cs | System.Runtime.CompilerServices.ClassConstructorRunner.EnsureClassConstructorRun(nint*) | pointer types 1, function pointers 1
+src/Corlib/System/Runtime/CompilerServices/RuntimeHelpers.cs | System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(object) | unsafe, Unsafe calls 1
+src/Corlib/System/Runtime/CompilerServices/RuntimeHelpers.cs | System.Runtime.CompilerServices.RuntimeHelpers.OffsetToStringData | unsafe
+src/Corlib/System/Runtime/CompilerServices/RuntimeHelpers.cs | System.Runtime.CompilerServices.RuntimeHelpers.SetNextCallGenericContext(void*) | unsafe, pointer types 1
+src/Corlib/System/Runtime/CompilerServices/Unsafe.cs | System.Runtime.CompilerServices.Unsafe | unsafe
+src/Corlib/System/Runtime/CompilerServices/Unsafe.cs | System.Runtime.CompilerServices.Unsafe.AsPointer(T) | pointer types 1
+src/Corlib/System/Runtime/CompilerServices/Unsafe.cs | System.Runtime.CompilerServices.Unsafe.AsRef(void*) | pointer types 1
+src/Corlib/System/Runtime/RuntimeExports.cs | System.Runtime.RuntimeExports | unsafe
+src/Corlib/System/Runtime/RuntimeExports.cs | System.Runtime.RuntimeExports.Box(void*, void*) | pointer types 2
+src/Corlib/System/Runtime/RuntimeExports.cs | System.Runtime.RuntimeExports.RhBox(void*, byte) | pointer types 1, Unsafe calls 1
+src/Corlib/System/Runtime/RuntimeExports.cs | System.Runtime.RuntimeExports.RhUnbox2(void*, object) | pointer types 1, Unsafe calls 1
+src/Corlib/System/Runtime/RuntimeExports.cs | System.Runtime.RuntimeExports.RhUnboxNullable(byte, void*, object) | pointer types 1, Unsafe calls 1
+src/Corlib/System/Runtime/RuntimeExports.cs | System.Runtime.RuntimeExports.RhUnboxTypeTest(void*, void*) | pointer types 2
+src/Corlib/System/Runtime/RuntimeExports.cs | System.Runtime.RuntimeExports.Unbox(void*, object) | pointer types 2
+src/Corlib/System/Runtime/RuntimeExports.cs | System.Runtime.RuntimeExports.UnboxNullable(void*, void*, object) | pointer types 2
+src/Corlib/System/Runtime/RuntimeExports.cs | System.Runtime.RuntimeExports.UnboxTypeTest(void*, void*) | pointer types 2
+src/Corlib/System/Runtime/TypeCast.cs | System.Runtime.TypeCast | unsafe
+src/Corlib/System/Runtime/TypeCast.cs | System.Runtime.TypeCast.CheckCast(void*, object) | pointer types 1
+src/Corlib/System/Runtime/TypeCast.cs | System.Runtime.TypeCast.CheckCastAny(void*, object) | pointer types 1
+src/Corlib/System/Runtime/TypeCast.cs | System.Runtime.TypeCast.CheckCastClass(void*, object) | pointer types 1
+src/Corlib/System/Runtime/TypeCast.cs | System.Runtime.TypeCast.CheckCastClassSpecial(void*, object) | pointer types 1
+src/Corlib/System/Runtime/TypeCast.cs | System.Runtime.TypeCast.CheckCastInterface(void*, object) | pointer types 1
+src/Corlib/System/Runtime/TypeCast.cs | System.Runtime.TypeCast.ElementAddress(object, nint, void*) | pointer types 2
+src/Corlib/System/Runtime/TypeCast.cs | System.Runtime.TypeCast.IsInstanceOf(void*, object) | pointer types 1
+src/Corlib/System/Runtime/TypeCast.cs | System.Runtime.TypeCast.IsInstanceOfAny(void*, object) | pointer types 1
+src/Corlib/System/Runtime/TypeCast.cs | System.Runtime.TypeCast.IsInstanceOfClass(void*, object) | pointer types 1
+src/Corlib/System/Runtime/TypeCast.cs | System.Runtime.TypeCast.IsInstanceOfException(void*, object) | pointer types 1
+src/Corlib/System/Runtime/TypeCast.cs | System.Runtime.TypeCast.IsInstanceOfInterface(void*, object) | pointer types 1
+src/Corlib/System/Runtime/TypeCast.cs | System.Runtime.TypeCast.LdelemaRef(object[], nint, void*) | pointer types 1, Unsafe calls 1
+src/Corlib/System/Span.cs | System.Span..ctor(T[]) | Unsafe calls 1
+src/Corlib/System/Span.cs | System.Span..ctor(void*, int) | unsafe, pointer types 1, Unsafe calls 1
+src/Corlib/System/Span.cs | System.Span.Clear() | Unsafe calls 1
+src/Corlib/System/Span.cs | System.Span.Fill(T) | Unsafe calls 1
+src/Corlib/System/Span.cs | System.Span.Slice(int) | Unsafe calls 1
+src/Corlib/System/Span.cs | System.Span.Slice(int, int) | Unsafe calls 1
+src/Corlib/System/Span.cs | System.Span.ToArray() | Unsafe calls 1
+src/Corlib/System/Span.cs | System.Span.this[int] | Unsafe calls 1
+src/Corlib/System/SpanCopy.cs | System.SpanCopy.Copy(T, T, int) | Unsafe calls 6
+src/Corlib/System/SpanHelpers.cs | System.SpanHelpers.Fill(byte, byte, nuint) | Unsafe calls 1
+src/Corlib/System/SpanHelpers.cs | System.SpanHelpers.Memmove(byte, byte, nuint) | Unsafe calls 6
+src/Corlib/System/String.cs | System.String..ctor(char*, int, int) | unsafe, pointer types 1
+src/Corlib/System/String.cs | System.String.Ctor(ReadOnlySpan<char>) | unsafe, fixed 1, pointer types 1
+src/Corlib/System/String.cs | System.String.Ctor(char*, int, int) | unsafe, pointer types 1
+src/Corlib/System/String.cs | System.String.GetHashCode() | unsafe
+src/Corlib/System/String.cs | System.String.HashKey(ulong*) | unsafe, pointer types 1
+src/Corlib/System/String.cs | System.String.Replace(char, char) | unsafe, fixed 1, pointer types 1
+src/Corlib/System/String.cs | System.String.ToLowerInvariant() | unsafe, fixed 1, pointer types 1
+src/Corlib/System/String.cs | System.String.ToUpperInvariant() | unsafe, fixed 1, pointer types 1
+src/Corlib/System/String.cs | System.String.this[int] | Unsafe calls 1
+src/Corlib/System/Threading/Volatile.cs | System.Threading.Volatile.Read(int) | Unsafe calls 1
+src/Corlib/System/Threading/Volatile.cs | System.Threading.Volatile.Read(long) | Unsafe calls 1
+src/Corlib/System/Threading/Volatile.cs | System.Threading.Volatile.Read(uint) | Unsafe calls 1
+src/Corlib/System/Threading/Volatile.cs | System.Threading.Volatile.Read(ulong) | Unsafe calls 1
+src/Corlib/System/Threading/Volatile.cs | System.Threading.Volatile.Write(int, int) | Unsafe calls 1
+src/Corlib/System/Threading/Volatile.cs | System.Threading.Volatile.Write(long, long) | Unsafe calls 1
+src/Corlib/System/Threading/Volatile.cs | System.Threading.Volatile.Write(uint, uint) | Unsafe calls 1
+src/Corlib/System/Threading/Volatile.cs | System.Threading.Volatile.Write(ulong, ulong) | Unsafe calls 1
+src/Corlib/System/ValueType.cs | System.ValueType.Data(object) | unsafe, pointer types 2, Unsafe calls 1
+src/Corlib/System/ValueType.cs | System.ValueType.Equals(object) | unsafe
+src/Corlib/System/ValueType.cs | System.ValueType.Field(byte*, MethodTable*) | unsafe, pointer types 3, Unsafe calls 1
+src/Corlib/System/ValueType.cs | System.ValueType.GetHashCode() | unsafe
+src/Corlib/System/ValueType.cs | System.ValueType.__GetFieldHelper(int, MethodTable*) | unsafe, pointer types 1
+src/Kernel/Core/Boot/CacheModes.cs | DotKernel.Core.Boot.CacheModes | unsafe
+src/Kernel/Core/Boot/FirmwareCheck.cs | DotKernel.Core.Boot.FirmwareCheck | unsafe
+src/Kernel/Core/Boot/FirmwareCheck.cs | DotKernel.Core.Boot.FirmwareCheck.Require(FirmwareTypeResponse*) | pointer types 1
+src/Kernel/Core/Boot/FirmwareTables.cs | DotKernel.Core.Boot.FirmwareTables | unsafe
+src/Kernel/Core/Boot/FirmwareTables.cs | DotKernel.Core.Boot.FirmwareTables.Capture(Requests*) | fixed 1, pointer types 2, address-of 1
+src/Kernel/Core/Boot/FirmwareTables.cs | DotKernel.Core.Boot.FirmwareTables.CaptureDeviceTree(DtbResponse*) | pointer types 2
+src/Kernel/Core/Boot/FirmwareTables.cs | DotKernel.Core.Boot.FirmwareTables.TryOpenAcpi(AcpiTables, AcpiOpenFailure) | fixed 1, pointer types 1, address-of 1
+src/Kernel/Core/Boot/FirmwareTables.cs | DotKernel.Core.Boot.FirmwareTables.s_deviceTree | pointer types 1
+src/Kernel/Core/Boot/FrameStress.cs | DotKernel.Core.Boot.FrameStress | unsafe
+src/Kernel/Core/Boot/FuzzScenarios.cs | DotKernel.Core.Boot.FuzzScenarios | unsafe
+src/Kernel/Core/Boot/FuzzScenarios.cs | DotKernel.Core.Boot.FuzzScenarios.AppendDecimal(byte*, int, ulong) | pointer types 1
+src/Kernel/Core/Boot/HeapScenarios.cs | DotKernel.Core.Boot.HeapScenarios | unsafe
+src/Kernel/Core/Boot/HeapScenarios.cs | DotKernel.Core.Boot.HeapScenarios.Address(object) | Unsafe calls 1
+src/Kernel/Core/Boot/HeapScenarios.cs | DotKernel.Core.Boot.HeapScenarios.As(nint) | Unsafe calls 1
+src/Kernel/Core/Boot/HeapScenarios.cs | DotKernel.Core.Boot.HeapScenarios.Overrun() | pointer types 1
+src/Kernel/Core/Boot/InitProcess.cs | DotKernel.Core.Boot.InitProcess | unsafe
+src/Kernel/Core/Boot/InitProcess.cs | DotKernel.Core.Boot.InitProcess.Run(string) | address-of 1
+src/Kernel/Core/Boot/Initrd.cs | DotKernel.Core.Boot.Initrd | unsafe
+src/Kernel/Core/Boot/Initrd.cs | DotKernel.Core.Boot.Initrd.Capture(Requests*) | pointer types 2
+src/Kernel/Core/Boot/Initrd.cs | DotKernel.Core.Boot.Initrd.IsInitrd(byte*) | pointer types 1
+src/Kernel/Core/Boot/Initrd.cs | DotKernel.Core.Boot.Initrd.TryFind(string, byte*, ulong) | pointer types 1
+src/Kernel/Core/Boot/Initrd.cs | DotKernel.Core.Boot.Initrd.s_archive | pointer types 1
+src/Kernel/Core/Boot/InterruptScenarios.cs | DotKernel.Core.Boot.InterruptScenarios | unsafe
+src/Kernel/Core/Boot/InterruptScenarios.cs | DotKernel.Core.Boot.InterruptScenarios.SerialReceive() | address-of 1
+src/Kernel/Core/Boot/IpcScenarios.cs | DotKernel.Core.Boot.IpcScenarios | unsafe
+src/Kernel/Core/Boot/KernelTestScenarios.cs | DotKernel.Core.Boot.KernelTestScenarios | unsafe
+src/Kernel/Core/Boot/MapStress.cs | DotKernel.Core.Boot.MapStress | unsafe
+src/Kernel/Core/Boot/MapStress.cs | DotKernel.Core.Boot.MapStress.Run() | pointer types 2
+src/Kernel/Core/Boot/MemoryMapReport.cs | DotKernel.Core.Boot.MemoryMapReport | unsafe
+src/Kernel/Core/Boot/MemoryMapReport.cs | DotKernel.Core.Boot.MemoryMapReport.Write(MemoryMapResponse*) | pointer types 1
+src/Kernel/Core/Boot/OwnershipScenarios.cs | DotKernel.Core.Boot.OwnershipScenarios | unsafe
+src/Kernel/Core/Boot/OwnershipScenarios.cs | DotKernel.Core.Boot.OwnershipScenarios.FreeReserved(ImageLayout*) | pointer types 1
+src/Kernel/Core/Boot/OwnershipScenarios.cs | DotKernel.Core.Boot.OwnershipScenarios.ImageFrame(ImageLayout*) | pointer types 1
+src/Kernel/Core/Boot/OwnershipScenarios.cs | DotKernel.Core.Boot.OwnershipScenarios.Ownership(ImageLayout*) | pointer types 1
+src/Kernel/Core/Boot/RuntimeScenarios.cs | DotKernel.Core.Boot.RuntimeScenarios | unsafe
+src/Kernel/Core/Boot/SchedScenarios.cs | DotKernel.Core.Boot.SchedScenarios | unsafe
+src/Kernel/Core/Boot/SchedScenarios.cs | DotKernel.Core.Boot.SchedScenarios.Latency() | address-of 1
+src/Kernel/Core/Boot/SchedScenarios.cs | DotKernel.Core.Boot.SchedScenarios.RealTime() | address-of 1
+src/Kernel/Core/Boot/SchedScenarios.cs | DotKernel.Core.Boot.SchedScenarios.StartSpinner(SchedGroup, ulong) | address-of 1
+src/Kernel/Core/Boot/SmpScenarios.cs | DotKernel.Core.Boot.SmpScenarios | unsafe
+src/Kernel/Core/Boot/SmpScenarios.cs | DotKernel.Core.Boot.SmpScenarios.LockStress() | address-of 1
+src/Kernel/Core/Boot/SmpScenarios.cs | DotKernel.Core.Boot.SmpScenarios.PanicElsewhere() | address-of 1
+src/Kernel/Core/Boot/SmpScenarios.cs | DotKernel.Core.Boot.SmpScenarios.ReadOnEveryCpu(ulong, string) | address-of 1
+src/Kernel/Core/Boot/SmpScenarios.cs | DotKernel.Core.Boot.SmpScenarios.ReadTestPage() | pointer types 1
+src/Kernel/Core/Boot/SmpScenarios.cs | DotKernel.Core.Boot.SmpScenarios.Shootdown() | address-of 2
+src/Kernel/Core/Boot/StackCheck.cs | DotKernel.Core.Boot.StackCheck | unsafe
+src/Kernel/Core/Boot/StackCheck.cs | DotKernel.Core.Boot.StackCheck.Require(ImageLayout*) | pointer types 1, address-of 1
+src/Kernel/Core/Boot/StackCookie.cs | DotKernel.Core.Boot.StackCookie | unsafe
+src/Kernel/Core/Boot/StackCookie.cs | DotKernel.Core.Boot.StackCookie.AppendDeviceTreeSeed(Requests*, SipHash24) | pointer types 1
+src/Kernel/Core/Boot/StackCookie.cs | DotKernel.Core.Boot.StackCookie.Initialise(Requests*, ImageLayout*) | pointer types 3
+src/Kernel/Core/Boot/TarArchive.cs | DotKernel.Core.Boot.TarArchive | unsafe
+src/Kernel/Core/Boot/TarArchive.cs | DotKernel.Core.Boot.TarArchive.IsValidHeader(byte*) | pointer types 1
+src/Kernel/Core/Boot/TarArchive.cs | DotKernel.Core.Boot.TarArchive.IsZeroBlock(byte*) | pointer types 1
+src/Kernel/Core/Boot/TarArchive.cs | DotKernel.Core.Boot.TarArchive.NameIs(byte*, string) | pointer types 1
+src/Kernel/Core/Boot/TarArchive.cs | DotKernel.Core.Boot.TarArchive.TryFind(byte*, ulong, string, byte*, ulong) | pointer types 2
+src/Kernel/Core/Boot/TarArchive.cs | DotKernel.Core.Boot.TarArchive.TryReadOctal(byte*, int, ulong) | pointer types 1
+src/Kernel/Core/Boot/TestScenario.cs | DotKernel.Core.Boot.TestScenario | unsafe
+src/Kernel/Core/Boot/TestScenario.cs | DotKernel.Core.Boot.TestScenario.RunIfRequested(ImageLayout*) | pointer types 5, function pointers 3, address-of 2
+src/Kernel/Core/Boot/ThreadScenarios.cs | DotKernel.Core.Boot.ThreadScenarios | unsafe
+src/Kernel/Core/Boot/ThreadScenarios.cs | DotKernel.Core.Boot.ThreadScenarios.Preempt() | address-of 1
+src/Kernel/Core/Boot/ThreadScenarios.cs | DotKernel.Core.Boot.ThreadScenarios.RunThreads(delegate*<nint, void>) | function pointers 1
+src/Kernel/Core/Boot/ThreadScenarios.cs | DotKernel.Core.Boot.ThreadScenarios.StackOverflow() | address-of 1
+src/Kernel/Core/Boot/ThreadScenarios.cs | DotKernel.Core.Boot.ThreadScenarios.Threads() | address-of 1
+src/Kernel/Core/Boot/TrapScenarios.cs | DotKernel.Core.Boot.TrapScenarios | unsafe
+src/Kernel/Core/Boot/TrapScenarios.cs | DotKernel.Core.Boot.TrapScenarios.FpTrap() | fixed 1, pointer types 3, address-of 2
+src/Kernel/Core/Boot/TrapScenarios.cs | DotKernel.Core.Boot.TrapScenarios.Roundtrip(TrapTestState*) | pointer types 1
+src/Kernel/Core/Boot/TrapTestState.cs | DotKernel.Core.Boot.TrapTestState | unsafe
+src/Kernel/Core/Boot/UserProgram.cs | DotKernel.Core.Boot.UserProgram | unsafe
+src/Kernel/Core/Boot/UserProgram.cs | DotKernel.Core.Boot.UserProgram.GrantInitialCapabilities(Process, Threading.KernelThread, ulong, Caps.KernelObject, Rights, ulong, Caps.KernelObject, Rights) | pointer types 2, address-of 1
+src/Kernel/Core/Boot/UserProgram.cs | DotKernel.Core.Boot.UserProgram.Run(string, byte*, int, ProcessExit, ElfLoadError) | pointer types 1
+src/Kernel/Core/Boot/UserProgram.cs | DotKernel.Core.Boot.UserProgram.Run(string, byte*, int, ulong, ulong, uint, ProcessExit, ElfLoadError) | pointer types 1
+src/Kernel/Core/Boot/UserProgram.cs | DotKernel.Core.Boot.UserProgram.Start(string, byte*, int, Caps.KernelObject, Rights, ulong, Caps.KernelObject, Rights, Process, Threading.KernelThread, ElfLoadError) | pointer types 1
+src/Kernel/Core/Boot/UserProgram.cs | DotKernel.Core.Boot.UserProgram.Start(string, byte*, int, Caps.KernelObject, Rights, ulong, Caps.KernelObject, Rights, ulong, ulong, uint, Process, Threading.KernelThread, ElfLoadError) | pointer types 1
+src/Kernel/Core/Boot/UserProgram.cs | DotKernel.Core.Boot.UserProgram.Start(string, byte*, int, Caps.KernelObject, Rights, ulong, Process, Threading.KernelThread, ElfLoadError) | pointer types 1
+src/Kernel/Core/Boot/UserScenarios.cs | DotKernel.Core.Boot.UserScenarios | unsafe
+src/Kernel/Core/Boot/UserScenarios.cs | DotKernel.Core.Boot.UserScenarios.Layout() | pointer types 1
+src/Kernel/Core/Boot/UserScenarios.cs | DotKernel.Core.Boot.UserScenarios.MapTestImage(AddressSpace) | pointer types 1
+src/Kernel/Core/Boot/UserScenarios.cs | DotKernel.Core.Boot.UserScenarios.RunRound(bool) | pointer types 1, address-of 1
+src/Kernel/Core/Boot/UserScenarios.cs | DotKernel.Core.Boot.UserScenarios.Slot(ulong, int) | pointer types 1
+src/Kernel/Core/Boot/UserScenarios.cs | DotKernel.Core.Boot.UserScenarios.Syscalls() | pointer types 3
+src/Kernel/Core/Boot/UserScenarios.cs | DotKernel.Core.Boot.UserScenarios.UserPage(AddressSpace, ulong) | pointer types 2
+src/Kernel/Core/CommandLine.cs | DotKernel.Core.CommandLine | unsafe
+src/Kernel/Core/CommandLine.cs | DotKernel.Core.CommandLine.Capture(ExecutableCmdlineResponse*) | fixed 1, pointer types 2, address-of 1
+src/Kernel/Core/CommandLine.cs | DotKernel.Core.CommandLine.HasToken(string) | fixed 1, pointer types 1, address-of 1
+src/Kernel/Core/CommandLine.cs | DotKernel.Core.CommandLine.Matches(byte*, int, string) | pointer types 1
+src/Kernel/Core/Debug/ElfSymbol.cs | DotKernel.Core.Debug.ElfSymbol | unsafe
+src/Kernel/Core/Debug/ElfSymbol.cs | DotKernel.Core.Debug.ElfSymbol..ctor(byte*, int, ulong, ulong) | pointer types 1
+src/Kernel/Core/Debug/ElfSymbol.cs | DotKernel.Core.Debug.ElfSymbol.Name | pointer types 1
+src/Kernel/Core/Debug/ElfSymbolTable.cs | DotKernel.Core.Debug.ElfSymbolTable | unsafe
+src/Kernel/Core/Debug/ElfSymbolTable.cs | DotKernel.Core.Debug.ElfSymbolTable..ctor(byte*, ulong, ulong, ulong, ulong) | pointer types 1
+src/Kernel/Core/Debug/ElfSymbolTable.cs | DotKernel.Core.Debug.ElfSymbolTable.ReadU16(byte*) | pointer types 1
+src/Kernel/Core/Debug/ElfSymbolTable.cs | DotKernel.Core.Debug.ElfSymbolTable.ReadU32(byte*) | pointer types 1
+src/Kernel/Core/Debug/ElfSymbolTable.cs | DotKernel.Core.Debug.ElfSymbolTable.ReadU64(byte*) | pointer types 1
+src/Kernel/Core/Debug/ElfSymbolTable.cs | DotKernel.Core.Debug.ElfSymbolTable.TryOpen(byte*, ulong, ElfSymbolTable) | pointer types 1
+src/Kernel/Core/Debug/ElfSymbolTable.cs | DotKernel.Core.Debug.ElfSymbolTable.TryReadName(uint, byte*, int) | pointer types 1
+src/Kernel/Core/Debug/ElfSymbolTable.cs | DotKernel.Core.Debug.ElfSymbolTable._image | pointer types 1
+src/Kernel/Core/Debug/KernelLog.cs | DotKernel.Core.Debug.KernelLog | unsafe
+src/Kernel/Core/Debug/KernelLog.cs | DotKernel.Core.Debug.KernelLog.Flush(LogLine*) | pointer types 1
+src/Kernel/Core/Debug/KernelLog.cs | DotKernel.Core.Debug.KernelLog.Put(byte) | pointer types 1
+src/Kernel/Core/Debug/KernelLog.cs | DotKernel.Core.Debug.KernelLog.WriteAscii(byte*, int) | unsafe, pointer types 1
+src/Kernel/Core/Debug/KernelSymbols.cs | DotKernel.Core.Debug.KernelSymbols | unsafe
+src/Kernel/Core/Debug/KernelSymbols.cs | DotKernel.Core.Debug.KernelSymbols.KeepAcrossReclaim() | pointer types 1
+src/Kernel/Core/Debug/KernelSymbols.cs | DotKernel.Core.Debug.KernelSymbols.Load(ExecutableFileResponse*) | pointer types 1
+src/Kernel/Core/Debug/KernelSymbols.cs | DotKernel.Core.Debug.KernelSymbols.s_image | pointer types 1
+src/Kernel/Core/Debug/LogLine.cs | DotKernel.Core.Debug.LogLine | unsafe
+src/Kernel/Core/Debug/Panic.cs | DotKernel.Core.Debug.Panic | unsafe
+src/Kernel/Core/Debug/Panic.cs | DotKernel.Core.Debug.Panic.FromTrap(TrapFrame*, TrapInfo, string) | fixed 1, pointer types 2, address-of 1
+src/Kernel/Core/Debug/Panic.cs | DotKernel.Core.Debug.Panic.Now(string) | fixed 1, pointer types 1, address-of 1
+src/Kernel/Core/Debug/Panic.cs | DotKernel.Core.Debug.Panic.WithTypes(string, string, ulong, string, ulong) | fixed 1, pointer types 1, address-of 1
+src/Kernel/Core/Debug/Panic.cs | DotKernel.Core.Debug.Panic.WriteBacktrace(ulong*, int, bool) | pointer types 1
+src/Kernel/Core/Debug/Panic.cs | DotKernel.Core.Debug.Panic.WriteRegisters(TrapFrame*) | pointer types 1
+src/Kernel/Core/Elf/ElfImage.cs | DotKernel.Core.Elf.ElfImage | unsafe
+src/Kernel/Core/Elf/ElfImage.cs | DotKernel.Core.Elf.ElfImage.Parse(byte*, ulong, ElfRules, ElfImage) | pointer types 1
+src/Kernel/Core/Elf/ElfImage.cs | DotKernel.Core.Elf.ElfImage.Relocation(ulong, ulong, ulong) | pointer types 1
+src/Kernel/Core/Elf/ElfImage.cs | DotKernel.Core.Elf.ElfImage.U16(byte*, ulong) | pointer types 2
+src/Kernel/Core/Elf/ElfImage.cs | DotKernel.Core.Elf.ElfImage.U32(byte*, ulong) | pointer types 2
+src/Kernel/Core/Elf/ElfImage.cs | DotKernel.Core.Elf.ElfImage.U64(byte*, ulong) | pointer types 2
+src/Kernel/Core/Elf/ElfImage.cs | DotKernel.Core.Elf.ElfImage._file | pointer types 1
+src/Kernel/Core/Elf/ElfLoader.cs | DotKernel.Core.Elf.ElfLoader | unsafe
+src/Kernel/Core/Elf/ElfLoader.cs | DotKernel.Core.Elf.ElfLoader.Load(Process, byte*, ulong, ulong, ulong, byte*, int, UserStart) | pointer types 6, address-of 2
+src/Kernel/Core/Elf/ElfLoader.cs | DotKernel.Core.Elf.ElfLoader.LoadSegment(AddressSpace, byte*, ElfImage, int, ulong) | pointer types 1
+src/Kernel/Core/Elf/ElfLoader.cs | DotKernel.Core.Elf.ElfLoader.LoadTls(AddressSpace, byte*, ElfImage, ElfRules, ulong, ulong) | pointer types 2, address-of 1
+src/Kernel/Core/Interrupts/InterruptDispatcher.cs | DotKernel.Core.Interrupts.InterruptDispatcher | unsafe
+src/Kernel/Core/Interrupts/InterruptDispatcher.cs | DotKernel.Core.Interrupts.InterruptDispatcher.Handle(TrapFrame*) | pointer types 1, function pointers 1
+src/Kernel/Core/Interrupts/InterruptDispatcher.cs | DotKernel.Core.Interrupts.InterruptDispatcher.TryRegister(IrqLine, delegate*<uint, void>) | function pointers 1
+src/Kernel/Core/Interrupts/InterruptStartup.cs | DotKernel.Core.Interrupts.InterruptStartup | unsafe
+src/Kernel/Core/Interrupts/InterruptStartup.cs | DotKernel.Core.Interrupts.InterruptStartup.Initialise() | fixed 1, pointer types 1, address-of 2
+src/Kernel/Core/Interrupts/InterruptStartup.cs | DotKernel.Core.Interrupts.InterruptStartup.Platform | pointer types 2, Unsafe calls 1
+src/Kernel/Core/Interrupts/InterruptStartup.cs | DotKernel.Core.Interrupts.InterruptStartup.Start(PlatformAccess*) | pointer types 1
+src/Kernel/Core/Interrupts/InterruptStartup.cs | DotKernel.Core.Interrupts.InterruptStartup.TryStartSerialReceive(IrqLine) | fixed 1, pointer types 1, address-of 1
+src/Kernel/Core/Ipc/ExceptionPorts.cs | DotKernel.Core.Ipc.ExceptionPorts | unsafe
+src/Kernel/Core/Ipc/ExceptionPorts.cs | DotKernel.Core.Ipc.ExceptionPorts.Handle(TrapFrame*, TrapInfo) | fixed 2, pointer types 3, address-of 2
+src/Kernel/Core/Ipc/IpcCalls.cs | DotKernel.Core.Ipc.IpcCalls | unsafe
+src/Kernel/Core/Ipc/IpcCalls.cs | DotKernel.Core.Ipc.IpcCalls.BufferSet(KernelThread, ulong) | pointer types 4, address-of 4
+src/Kernel/Core/Ipc/IpcCalls.cs | DotKernel.Core.Ipc.IpcCalls.Deliver(KernelThread, KernelThread, IpcMessage) | fixed 1, pointer types 6, address-of 1
+src/Kernel/Core/Ipc/IpcCalls.cs | DotKernel.Core.Ipc.IpcCalls.ExceptionReply(KernelThread, ulong, ulong) | pointer types 2, address-of 3
+src/Kernel/Core/Ipc/IpcCalls.cs | DotKernel.Core.Ipc.IpcCalls.Prepare(KernelThread, ulong) | pointer types 1
+src/Kernel/Core/Ipc/IpcCalls.cs | DotKernel.Core.Ipc.IpcCalls.Reply(KernelThread, IpcMessage, bool, bool, ThreadRegisters*) | pointer types 1
+src/Kernel/Core/Ipc/IpcMessage.cs | DotKernel.Core.Ipc.IpcMessage | unsafe
+src/Kernel/Core/Ipc/IrqHandler.cs | DotKernel.Core.Ipc.IrqHandler | unsafe
+src/Kernel/Core/Ipc/IrqHandler.cs | DotKernel.Core.Ipc.IrqHandler.Bind(Notification, ulong) | address-of 1
+src/Kernel/Core/Kernel.cs | DotKernel.Core.Kernel | unsafe
+src/Kernel/Core/Kernel.cs | DotKernel.Core.Kernel.Free(object) | Unsafe calls 1
+src/Kernel/Core/KernelMain.cs | DotKernel.Core.KernelMain | unsafe
+src/Kernel/Core/KernelMain.cs | DotKernel.Core.KernelMain.Run(Requests*, ImageLayout*) | pointer types 3, address-of 2
+src/Kernel/Core/Mm/AddressSpace.cs | DotKernel.Core.Mm.AddressSpace | unsafe
+src/Kernel/Core/Mm/AddressSpace.cs | DotKernel.Core.Mm.AddressSpace.CopyIn(ulong, byte*, ulong) | pointer types 1
+src/Kernel/Core/Mm/AddressSpace.cs | DotKernel.Core.Mm.AddressSpace.CopyOut(byte*, ulong, ulong) | pointer types 1
+src/Kernel/Core/Mm/AddressSpace.cs | DotKernel.Core.Mm.AddressSpace.Destroy() | address-of 1
+src/Kernel/Core/Mm/AddressSpace.cs | DotKernel.Core.Mm.AddressSpace.Fill(ulong, byte*, ulong) | pointer types 2
+src/Kernel/Core/Mm/AddressSpace.cs | DotKernel.Core.Mm.AddressSpace.MapFrames(VirtAddr, PhysAddr*, ulong, PageFlags, MemoryObject) | pointer types 1
+src/Kernel/Core/Mm/AddressSpace.cs | DotKernel.Core.Mm.AddressSpace.Pages.Reach(ulong) | pointer types 2
+src/Kernel/Core/Mm/FrameAllocator.cs | DotKernel.Core.Mm.FrameAllocator | unsafe
+src/Kernel/Core/Mm/FrameAllocator.cs | DotKernel.Core.Mm.FrameAllocator.IsAcceptable(MemoryMapResponse*, ulong) | pointer types 1
+src/Kernel/Core/Mm/FrameAllocator.cs | DotKernel.Core.Mm.FrameAllocator.TryInitialise(MemoryMapResponse*, ulong, FrameAllocator, FrameAllocatorFailure) | pointer types 3
+src/Kernel/Core/Mm/FrameAllocator.cs | DotKernel.Core.Mm.FrameAllocator._owners | pointer types 1
+src/Kernel/Core/Mm/FrameBitmap.cs | DotKernel.Core.Mm.FrameBitmap | unsafe
+src/Kernel/Core/Mm/FrameBitmap.cs | DotKernel.Core.Mm.FrameBitmap..ctor(ulong*, ulong) | pointer types 1
+src/Kernel/Core/Mm/FrameBitmap.cs | DotKernel.Core.Mm.FrameBitmap._words | pointer types 1
+src/Kernel/Core/Mm/KernelAddressSpace.cs | DotKernel.Core.Mm.KernelAddressSpace | unsafe
+src/Kernel/Core/Mm/KernelAddressSpace.cs | DotKernel.Core.Mm.KernelAddressSpace.MapDirectMap(PhysAddr, MemoryMapResponse*) | pointer types 1
+src/Kernel/Core/Mm/KernelAddressSpace.cs | DotKernel.Core.Mm.KernelAddressSpace.MapDirectPass(PhysAddr, MemoryMapResponse*, bool, PageFlags) | pointer types 1
+src/Kernel/Core/Mm/KernelAddressSpace.cs | DotKernel.Core.Mm.KernelAddressSpace.MapFramebuffers(PhysAddr, MemoryMapResponse*) | pointer types 1
+src/Kernel/Core/Mm/KernelAddressSpace.cs | DotKernel.Core.Mm.KernelAddressSpace.MapWritableSegment(PhysAddr, PhysAddr, ImageLayout*) | pointer types 1
+src/Kernel/Core/Mm/KernelAddressSpace.cs | DotKernel.Core.Mm.KernelAddressSpace.SwitchFromBootLoader(Requests*, ImageLayout*) | pointer types 2, address-of 2
+src/Kernel/Core/Mm/KernelAddressSpace.cs | DotKernel.Core.Mm.KernelAddressSpace.Unmap(VirtAddr, ulong, PhysAddr*) | pointer types 1
+src/Kernel/Core/Mm/KernelHeap.cs | DotKernel.Core.Mm.KernelHeap | unsafe
+src/Kernel/Core/Mm/KernelHeap.cs | DotKernel.Core.Mm.KernelHeap.AllocateLarge(ulong) | pointer types 2
+src/Kernel/Core/Mm/KernelHeap.cs | DotKernel.Core.Mm.KernelHeap.FreeLarge(ulong) | pointer types 3
+src/Kernel/Core/Mm/KernelHeap.cs | DotKernel.Core.Mm.KernelHeap.GrowDirectory() | pointer types 1
+src/Kernel/Core/Mm/KernelHeap.cs | DotKernel.Core.Mm.KernelHeap.Initialise() | pointer types 1
+src/Kernel/Core/Mm/KernelHeap.cs | DotKernel.Core.Mm.KernelHeap.Link(SlabDirectory.Entry*, ulong) | pointer types 1
+src/Kernel/Core/Mm/KernelHeap.cs | DotKernel.Core.Mm.KernelHeap.TryGetGuardPage(ulong, ulong) | pointer types 1
+src/Kernel/Core/Mm/KernelHeap.cs | DotKernel.Core.Mm.KernelHeap.Unlink(SlabDirectory.Entry*, ulong) | pointer types 1
+src/Kernel/Core/Mm/KernelStacks.cs | DotKernel.Core.Mm.KernelStacks | unsafe
+src/Kernel/Core/Mm/KernelStacks.cs | DotKernel.Core.Mm.KernelStacks.Describe(ImageLayout*) | pointer types 1
+src/Kernel/Core/Mm/MemoryObject.cs | DotKernel.Core.Mm.MemoryObject | unsafe
+src/Kernel/Core/Mm/MemoryObject.cs | DotKernel.Core.Mm.MemoryObject.Map(AddressSpace, ulong, PageFlags) | fixed 1, pointer types 1
+src/Kernel/Core/Mm/PhysicalMemory.cs | DotKernel.Core.Mm.PhysicalMemory | unsafe
+src/Kernel/Core/Mm/PhysicalMemory.cs | DotKernel.Core.Mm.PhysicalMemory.Initialise(Requests*) | pointer types 1
+src/Kernel/Core/Mm/PhysicalMemory.cs | DotKernel.Core.Mm.PhysicalMemory.Map(PhysAddr) | pointer types 2
+src/Kernel/Core/Mm/SlabDirectory.cs | DotKernel.Core.Mm.SlabDirectory | unsafe
+src/Kernel/Core/Mm/SlabDirectory.cs | DotKernel.Core.Mm.SlabDirectory..ctor(Entry*, ulong) | pointer types 1
+src/Kernel/Core/Mm/SlabDirectory.cs | DotKernel.Core.Mm.SlabDirectory.EmptySlot(Entry*, ulong, ulong) | pointer types 2
+src/Kernel/Core/Mm/SlabDirectory.cs | DotKernel.Core.Mm.SlabDirectory.Find(ulong) | pointer types 1
+src/Kernel/Core/Mm/SlabDirectory.cs | DotKernel.Core.Mm.SlabDirectory.Insert(ulong, uint) | pointer types 1
+src/Kernel/Core/Mm/SlabDirectory.cs | DotKernel.Core.Mm.SlabDirectory.MoveTo(Entry*, ulong) | pointer types 1
+src/Kernel/Core/Mm/SlabDirectory.cs | DotKernel.Core.Mm.SlabDirectory._table | pointer types 1
+src/Kernel/Core/Mm/SlabPage.cs | DotKernel.Core.Mm.SlabPage | unsafe
+src/Kernel/Core/Mm/SlabPage.cs | DotKernel.Core.Mm.SlabPage.At(ulong) | pointer types 2
+src/Kernel/Core/Mm/SlabPage.cs | DotKernel.Core.Mm.SlabPage.Give(ulong, ulong) | pointer types 2
+src/Kernel/Core/Mm/SlabPage.cs | DotKernel.Core.Mm.SlabPage.Initialise(ulong, ulong, uint) | pointer types 1
+src/Kernel/Core/Mm/SlabPage.cs | DotKernel.Core.Mm.SlabPage.TryTake(ulong, ulong) | pointer types 2
+src/Kernel/Core/Mm/TlbShootdown.cs | DotKernel.Core.Mm.TlbShootdown | unsafe
+src/Kernel/Core/Mm/UserCopy.cs | DotKernel.Core.Mm.IUserPages | unsafe
+src/Kernel/Core/Mm/UserCopy.cs | DotKernel.Core.Mm.IUserPages.Reach(ulong) | pointer types 1
+src/Kernel/Core/Mm/UserCopy.cs | DotKernel.Core.Mm.UserCopy | unsafe
+src/Kernel/Core/Mm/UserCopy.cs | DotKernel.Core.Mm.UserCopy.Copy(byte*, byte*, ulong) | pointer types 2
+src/Kernel/Core/Mm/UserCopy.cs | DotKernel.Core.Mm.UserCopy.In(TPages, ulong, byte*, ulong, ulong) | pointer types 1
+src/Kernel/Core/Mm/UserCopy.cs | DotKernel.Core.Mm.UserCopy.Out(TPages, byte*, ulong, ulong, ulong) | pointer types 1
+src/Kernel/Core/Rt/Allocation.cs | DotKernel.Core.Rt.Allocation | unsafe
+src/Kernel/Core/Rt/Allocation.cs | DotKernel.Core.Rt.Allocation.Finish(ulong, MethodTable*) | pointer types 3, Unsafe calls 1
+src/Kernel/Core/Rt/Allocation.cs | DotKernel.Core.Rt.Allocation.NewAnyArray(MethodTable*, nint) | pointer types 2
+src/Kernel/Core/Rt/Allocation.cs | DotKernel.Core.Rt.Allocation.NewArray(MethodTable*, nint) | pointer types 1
+src/Kernel/Core/Rt/Allocation.cs | DotKernel.Core.Rt.Allocation.NewObject(MethodTable*) | pointer types 1
+src/Kernel/Core/Rt/Allocation.cs | DotKernel.Core.Rt.Allocation.NewPointerArray(MethodTable*, nint) | pointer types 1
+src/Kernel/Core/Rt/CastHelpers.cs | DotKernel.Core.Rt.CastHelpers | unsafe
+src/Kernel/Core/Rt/CastHelpers.cs | DotKernel.Core.Rt.CastHelpers.AddressOf(object) | pointer types 2, Unsafe calls 1
+src/Kernel/Core/Rt/CastHelpers.cs | DotKernel.Core.Rt.CastHelpers.Box(MethodTable*, byte*) | pointer types 2
+src/Kernel/Core/Rt/CastHelpers.cs | DotKernel.Core.Rt.CastHelpers.CheckCast(MethodTable*, object) | pointer types 1
+src/Kernel/Core/Rt/CastHelpers.cs | DotKernel.Core.Rt.CastHelpers.Copy(byte*, byte*, uint) | pointer types 2
+src/Kernel/Core/Rt/CastHelpers.cs | DotKernel.Core.Rt.CastHelpers.Element(object, nint) | pointer types 3
+src/Kernel/Core/Rt/CastHelpers.cs | DotKernel.Core.Rt.CastHelpers.ElementAddress(object, nint, MethodTable*) | pointer types 2
+src/Kernel/Core/Rt/CastHelpers.cs | DotKernel.Core.Rt.CastHelpers.IsAssignable(MethodTable*, MethodTable*) | pointer types 2
+src/Kernel/Core/Rt/CastHelpers.cs | DotKernel.Core.Rt.CastHelpers.IsInstanceOf(MethodTable*, object) | pointer types 1
+src/Kernel/Core/Rt/CastHelpers.cs | DotKernel.Core.Rt.CastHelpers.StoreElement(object, nint, object) | Unsafe calls 1
+src/Kernel/Core/Rt/CastHelpers.cs | DotKernel.Core.Rt.CastHelpers.TypeOf(object) | pointer types 3
+src/Kernel/Core/Rt/CastHelpers.cs | DotKernel.Core.Rt.CastHelpers.Unbox(MethodTable*, object) | pointer types 2
+src/Kernel/Core/Rt/CastHelpers.cs | DotKernel.Core.Rt.CastHelpers.UnboxNullable(byte*, MethodTable*, object) | pointer types 2
+src/Kernel/Core/Rt/CastHelpers.cs | DotKernel.Core.Rt.CastHelpers.UnboxTypeTest(MethodTable*, MethodTable*) | pointer types 2
+src/Kernel/Core/Rt/CastHelpers.cs | DotKernel.Core.Rt.CastHelpers.Zero(byte*, uint) | pointer types 1
+src/Kernel/Core/Rt/Casting.cs | DotKernel.Core.Rt.Casting | unsafe
+src/Kernel/Core/Rt/Casting.cs | DotKernel.Core.Rt.Casting.AreAssignable(MethodTable*, MethodTable*, bool, bool) | pointer types 2
+src/Kernel/Core/Rt/Casting.cs | DotKernel.Core.Rt.Casting.CanUnbox(MethodTable*, MethodTable*) | pointer types 2
+src/Kernel/Core/Rt/Casting.cs | DotKernel.Core.Rt.Casting.ImplementsInterface(MethodTable*, MethodTable*) | pointer types 2
+src/Kernel/Core/Rt/Casting.cs | DotKernel.Core.Rt.Casting.IsDerived(MethodTable*, MethodTable*) | pointer types 2
+src/Kernel/Core/Rt/Casting.cs | DotKernel.Core.Rt.Casting.IsSystemObject(MethodTable*) | pointer types 1
+src/Kernel/Core/Rt/Casting.cs | DotKernel.Core.Rt.Casting.IsValidArrayBaseType(MethodTable*) | pointer types 1
+src/Kernel/Core/Rt/Exceptions.cs | DotKernel.Core.Rt.Exceptions | unsafe
+src/Kernel/Core/Rt/GcStaticRegion.cs | DotKernel.Core.Rt.GcStaticRegion | unsafe
+src/Kernel/Core/Rt/GcStaticRegion.cs | DotKernel.Core.Rt.GcStaticRegion.FollowRelative(byte*) | pointer types 3
+src/Kernel/Core/Rt/GcStaticRegion.cs | DotKernel.Core.Rt.GcStaticRegion.Initialise(byte*, uint, delegate*<MethodTable*, byte*>) | pointer types 8, function pointers 1
+src/Kernel/Core/Rt/InterfaceDispatch.cs | DotKernel.Core.Rt.InterfaceDispatch | unsafe
+src/Kernel/Core/Rt/InterfaceDispatch.cs | DotKernel.Core.Rt.InterfaceDispatch.Contains(byte*, uint, byte*) | pointer types 2
+src/Kernel/Core/Rt/InterfaceDispatch.cs | DotKernel.Core.Rt.InterfaceDispatch.Initialise(byte*) | pointer types 1
+src/Kernel/Core/Rt/InterfaceDispatch.cs | DotKernel.Core.Rt.InterfaceDispatch.Resolve(object, nint) | pointer types 2
+src/Kernel/Core/Rt/InterfaceDispatch.cs | DotKernel.Core.Rt.InterfaceDispatch.s_cells | pointer types 1
+src/Kernel/Core/Rt/InterfaceDispatch.cs | DotKernel.Core.Rt.InterfaceDispatch.s_gvmCells | pointer types 1
+src/Kernel/Core/Rt/InterfaceDispatch.cs | DotKernel.Core.Rt.InterfaceDispatch.s_references | pointer types 1
+src/Kernel/Core/Rt/InterfaceResolution.cs | DotKernel.Core.Rt.InterfaceResolution | unsafe
+src/Kernel/Core/Rt/InterfaceResolution.cs | DotKernel.Core.Rt.InterfaceResolution.Resolve(MethodTable*, MethodTable*, ushort, nint) | pointer types 2
+src/Kernel/Core/Rt/InterfaceResolution.cs | DotKernel.Core.Rt.InterfaceResolution.TryFindImplementationSlot(MethodTable*, MethodTable*, ushort, bool, ushort) | pointer types 2
+src/Kernel/Core/Rt/MethodTable.cs | DotKernel.Core.Rt.DispatchMap | unsafe
+src/Kernel/Core/Rt/MethodTable.cs | DotKernel.Core.Rt.DispatchMap.Entries(DispatchMap*) | pointer types 4
+src/Kernel/Core/Rt/MethodTable.cs | DotKernel.Core.Rt.MethodTable | unsafe
+src/Kernel/Core/Rt/MethodTable.cs | DotKernel.Core.Rt.MethodTable.BaseType | pointer types 1
+src/Kernel/Core/Rt/MethodTable.cs | DotKernel.Core.Rt.MethodTable.DispatchMap(MethodTable*) | pointer types 3
+src/Kernel/Core/Rt/MethodTable.cs | DotKernel.Core.Rt.MethodTable.FollowRelative(byte*) | pointer types 3
+src/Kernel/Core/Rt/MethodTable.cs | DotKernel.Core.Rt.MethodTable.GenericFields(MethodTable*) | pointer types 2
+src/Kernel/Core/Rt/MethodTable.cs | DotKernel.Core.Rt.MethodTable.InterfaceMap(MethodTable*) | pointer types 5
+src/Kernel/Core/Rt/MethodTable.cs | DotKernel.Core.Rt.MethodTable.NullableType(MethodTable*) | pointer types 3
+src/Kernel/Core/Rt/MethodTable.cs | DotKernel.Core.Rt.MethodTable.OptionalFields(MethodTable*) | pointer types 3
+src/Kernel/Core/Rt/MethodTable.cs | DotKernel.Core.Rt.MethodTable.RelatedParameterType | pointer types 1
+src/Kernel/Core/Rt/MethodTable.cs | DotKernel.Core.Rt.MethodTable.RelatedType | pointer types 1
+src/Kernel/Core/Rt/MethodTable.cs | DotKernel.Core.Rt.MethodTable.SealedVTable(MethodTable*) | pointer types 2
+src/Kernel/Core/Rt/MethodTable.cs | DotKernel.Core.Rt.MethodTable.SealedVirtualSlot(MethodTable*, uint) | pointer types 1
+src/Kernel/Core/Rt/MethodTable.cs | DotKernel.Core.Rt.MethodTable.TryGetAllocationSize(MethodTable*, long, ulong) | pointer types 1
+src/Kernel/Core/Rt/MethodTable.cs | DotKernel.Core.Rt.MethodTable.VTable(MethodTable*) | pointer types 4
+src/Kernel/Core/Rt/MethodTable.cs | DotKernel.Core.Rt.MethodTable.ValueTypeSize | pointer types 1
+src/Kernel/Core/Rt/NativeFormat.cs | DotKernel.Core.Rt.NativeFormat | unsafe
+src/Kernel/Core/Rt/NativeFormat.cs | DotKernel.Core.Rt.NativeFormat..ctor(byte*, uint) | pointer types 1
+src/Kernel/Core/Rt/NativeFormat.cs | DotKernel.Core.Rt.NativeFormat.ReadU32(byte*) | pointer types 1
+src/Kernel/Core/Rt/NativeFormat.cs | DotKernel.Core.Rt.NativeFormat._base | pointer types 1
+src/Kernel/Core/Rt/ReadyToRunHeader.cs | DotKernel.Core.Rt.ReadyToRunHeader | unsafe
+src/Kernel/Core/Rt/ReadyToRunHeader.cs | DotKernel.Core.Rt.ReadyToRunHeader.IsSupported(byte*) | pointer types 3
+src/Kernel/Core/Rt/ReadyToRunHeader.cs | DotKernel.Core.Rt.ReadyToRunHeader.NativeReference(byte*, uint, uint) | pointer types 3
+src/Kernel/Core/Rt/ReadyToRunHeader.cs | DotKernel.Core.Rt.ReadyToRunHeader.TryFindSection(byte*, int, byte*, uint) | pointer types 7
+src/Kernel/Core/Rt/RuntimeStartup.cs | DotKernel.Core.Rt.RuntimeStartup | unsafe
+src/Kernel/Core/Rt/RuntimeStartup.cs | DotKernel.Core.Rt.RuntimeStartup.AllocateFromArena(MethodTable*) | fixed 1, pointer types 6, address-of 1
+src/Kernel/Core/Rt/RuntimeStartup.cs | DotKernel.Core.Rt.RuntimeStartup.HasSection(byte*, int) | pointer types 1
+src/Kernel/Core/Rt/RuntimeStartup.cs | DotKernel.Core.Rt.RuntimeStartup.Initialise(byte*) | pointer types 1, address-of 1
+src/Kernel/Core/Rt/Strings.cs | DotKernel.Core.Rt.Strings | unsafe
+src/Kernel/Core/Rt/Strings.cs | DotKernel.Core.Rt.Strings.NewString(char, int) | pointer types 1, Unsafe calls 1
+src/Kernel/Core/Sched/RtBudget.cs | DotKernel.Core.Sched.RtBudget | unsafe
+src/Kernel/Core/Smp/Cpus.cs | DotKernel.Core.Smp.Cpus | unsafe
+src/Kernel/Core/Smp/Cpus.cs | DotKernel.Core.Smp.Cpus.Initialise(Requests*, ImageLayout*) | pointer types 3
+src/Kernel/Core/Smp/Cpus.cs | DotKernel.Core.Smp.Cpus.Local(int) | pointer types 2
+src/Kernel/Core/Smp/Cpus.cs | DotKernel.Core.Smp.Cpus.PingHook | function pointers 1
+src/Kernel/Core/Smp/Cpus.cs | DotKernel.Core.Smp.Cpus.StartHere(CpuLocal*) | pointer types 1
+src/Kernel/Core/Smp/Ipi.cs | DotKernel.Core.Smp.Ipi | unsafe
+src/Kernel/Core/Smp/Topology.cs | DotKernel.Core.Smp.Topology | unsafe
+src/Kernel/Core/Syscalls/SyscallDispatcher.cs | DotKernel.Core.Syscalls.SyscallDispatcher | unsafe
+src/Kernel/Core/Syscalls/SyscallDispatcher.cs | DotKernel.Core.Syscalls.SyscallDispatcher.Dispatch(TrapFrame*) | pointer types 1
+src/Kernel/Core/Syscalls/SyscallDispatcher.cs | DotKernel.Core.Syscalls.SyscallDispatcher.Ipc(TrapFrame*, SyscallNumber) | pointer types 1
+src/Kernel/Core/Threading/CpuSched.cs | DotKernel.Core.Threading.CpuSched | unsafe
+src/Kernel/Core/Threading/CpuSched.cs | DotKernel.Core.Threading.CpuSched.Local | pointer types 1
+src/Kernel/Core/Threading/Futex.cs | DotKernel.Core.Threading.Futex | unsafe
+src/Kernel/Core/Threading/Futex.cs | DotKernel.Core.Threading.Futex.Wait(KernelThread, ulong, ulong, ulong) | pointer types 1, address-of 1
+src/Kernel/Core/Threading/KernelThread.cs | DotKernel.Core.Threading.KernelThread | unsafe
+src/Kernel/Core/Threading/KernelThread.cs | DotKernel.Core.Threading.KernelThread.Start | function pointers 1
+src/Kernel/Core/Threading/KernelThread.cs | DotKernel.Core.Threading.KernelThread.UserFrame | pointer types 1
+src/Kernel/Core/Threading/ProcessCalls.cs | DotKernel.Core.Threading.ProcessCalls | unsafe
+src/Kernel/Core/Threading/ProcessCalls.cs | DotKernel.Core.Threading.ProcessCalls.CreateProcess(KernelThread, ulong, ulong, ulong, ulong) | pointer types 3, address-of 1
+src/Kernel/Core/Threading/ProcessCalls.cs | DotKernel.Core.Threading.ProcessCalls.GetQuota(KernelThread, ulong, ulong) | pointer types 1, address-of 1
+src/Kernel/Core/Threading/ProcessFaults.cs | DotKernel.Core.Threading.ProcessFaults | unsafe
+src/Kernel/Core/Threading/ProcessFaults.cs | DotKernel.Core.Threading.ProcessFaults.Kill(TrapFrame*, TrapInfo) | pointer types 1
+src/Kernel/Core/Threading/ProcessReaper.cs | DotKernel.Core.Threading.ProcessReaper | unsafe
+src/Kernel/Core/Threading/ProcessReaper.cs | DotKernel.Core.Threading.ProcessReaper.Start() | address-of 1
+src/Kernel/Core/Threading/Scheduler.Lending.cs | DotKernel.Core.Threading.Scheduler | unsafe
+src/Kernel/Core/Threading/Scheduler.cs | DotKernel.Core.Threading.Scheduler | unsafe
+src/Kernel/Core/Threading/Scheduler.cs | DotKernel.Core.Threading.Scheduler.Create(string, delegate*<nint, void>, nint, SchedGroup) | function pointers 1
+src/Kernel/Core/Threading/Scheduler.cs | DotKernel.Core.Threading.Scheduler.CreateUser(string, AddressSpace, ulong, ulong, ulong, ulong, SchedGroup) | address-of 1
+src/Kernel/Core/Threading/Scheduler.cs | DotKernel.Core.Threading.Scheduler.EnterIdle() | fixed 1, pointer types 1, address-of 2
+src/Kernel/Core/Threading/Scheduler.cs | DotKernel.Core.Threading.Scheduler.Initialise() | fixed 1, pointer types 1, address-of 2
+src/Kernel/Core/Threading/Scheduler.cs | DotKernel.Core.Threading.Scheduler.SwitchTo(CpuSched, KernelThread, KernelThread) | fixed 2, pointer types 2, address-of 2
+src/Kernel/Core/Threading/ThreadControl.cs | DotKernel.Core.Threading.ThreadControl | unsafe
+src/Kernel/Core/Threading/ThreadControl.cs | DotKernel.Core.Threading.ThreadControl.GetState(KernelThread, ulong, ulong) | pointer types 1, address-of 2
+src/Kernel/Core/Threading/ThreadControl.cs | DotKernel.Core.Threading.ThreadControl.SetState(KernelThread, ulong, ulong) | pointer types 1, address-of 3
+src/Kernel/Core/Threading/UserRegisters.cs | DotKernel.Core.Threading.UserRegisters | unsafe
+src/Kernel/Core/Threading/UserRegisters.cs | DotKernel.Core.Threading.UserRegisters.IsValid(ThreadRegisters*, ulong) | pointer types 1
+src/Kernel/Core/Time/Tick.cs | DotKernel.Core.Time.Tick | unsafe
+src/Kernel/Core/Traps/TrapDispatcher.cs | DotKernel.Core.Traps.TrapDispatcher | unsafe
+src/Kernel/Core/Traps/TrapDispatcher.cs | DotKernel.Core.Traps.TrapDispatcher.BreakpointHook | function pointers 1
+src/Kernel/Core/Traps/TrapDispatcher.cs | DotKernel.Core.Traps.TrapDispatcher.Dispatch(TrapFrame*) | pointer types 2, address-of 1, Unsafe calls 1
+src/Kernel/Hal/Arm64/Arm64Context.cs | DotKernel.Hal.Arm64.Arm64Context | unsafe
+src/Kernel/Hal/Arm64/Arm64Context.cs | DotKernel.Hal.Arm64.Arm64Context.EnterUser(ulong, ulong, ulong, ulong, ulong) | address-of 1
+src/Kernel/Hal/Arm64/Arm64Context.cs | DotKernel.Hal.Arm64.Arm64Context.SetKernelStackTop(CpuLocal*, ulong) | pointer types 1
+src/Kernel/Hal/Arm64/Arm64Context.cs | DotKernel.Hal.Arm64.Arm64Context.Switch(ulong*, ulong) | pointer types 1
+src/Kernel/Hal/Arm64/Arm64Cpu.cs | DotKernel.Hal.Arm64.Arm64Cpu | unsafe
+src/Kernel/Hal/Arm64/Arm64Cpu.cs | DotKernel.Hal.Arm64.Arm64Cpu.CpuLocal | pointer types 1
+src/Kernel/Hal/Arm64/Arm64Cpu.cs | DotKernel.Hal.Arm64.Arm64Cpu.DescribeThisCpu(PlatformAccess*, CpuPlace) | pointer types 1
+src/Kernel/Hal/Arm64/Arm64Cpu.cs | DotKernel.Hal.Arm64.Arm64Cpu.Detect(Requests*) | pointer types 1
+src/Kernel/Hal/Arm64/Arm64Cpu.cs | DotKernel.Hal.Arm64.Arm64Cpu.SetCpuLocal(CpuLocal*) | pointer types 1
+src/Kernel/Hal/Arm64/Arm64Cpu.cs | DotKernel.Hal.Arm64.Arm64Cpu.TryReadHardwareRandom(ulong, string) | address-of 1
+src/Kernel/Hal/Arm64/Arm64Irq.cs | DotKernel.Hal.Arm64.Arm64Irq | unsafe
+src/Kernel/Hal/Arm64/Arm64Irq.cs | DotKernel.Hal.Arm64.Arm64Irq.Acknowledge(TrapFrame*) | pointer types 1
+src/Kernel/Hal/Arm64/Arm64Irq.cs | DotKernel.Hal.Arm64.Arm64Irq.Initialise(PlatformAccess*) | pointer types 1
+src/Kernel/Hal/Arm64/Arm64Irq.cs | DotKernel.Hal.Arm64.Arm64Irq.TryDescribeFromAcpi(PlatformAccess*, ulong, ulong, byte, ulong, ulong, ulong) | pointer types 1
+src/Kernel/Hal/Arm64/Arm64Irq.cs | DotKernel.Hal.Arm64.Arm64Irq.TryDescribeFromDeviceTree(PlatformAccess*, ulong, byte, ulong, ulong, ulong) | pointer types 1
+src/Kernel/Hal/Arm64/Arm64Mmu.cs | DotKernel.Hal.Arm64.Arm64Mmu | unsafe
+src/Kernel/Hal/Arm64/Arm64Mmu.cs | DotKernel.Hal.Arm64.Arm64Mmu.DestroyUserHalf(PhysAddr, delegate*<ulong, ulong, void>) | function pointers 1
+src/Kernel/Hal/Arm64/Arm64Platform.cs | DotKernel.Hal.Arm64.Arm64Platform | unsafe
+src/Kernel/Hal/Arm64/Arm64Platform.cs | DotKernel.Hal.Arm64.Arm64Platform.ConsoleUseKernelTables(delegate*<PhysAddr, ulong, VirtAddr>) | function pointers 1
+src/Kernel/Hal/Arm64/Arm64Platform.cs | DotKernel.Hal.Arm64.Arm64Platform.TryFindConsoleInterrupt(PlatformAccess*, uint, bool) | pointer types 1
+src/Kernel/Hal/Arm64/Arm64Platform.cs | DotKernel.Hal.Arm64.Arm64Platform.TryStartSerialReceive(PlatformAccess*, IrqLine) | pointer types 1
+src/Kernel/Hal/Arm64/Arm64Smp.cs | DotKernel.Hal.Arm64.Arm64Smp | unsafe
+src/Kernel/Hal/Arm64/Arm64Smp.cs | DotKernel.Hal.Arm64.Arm64Smp.Initialise(Requests*) | pointer types 8
+src/Kernel/Hal/Arm64/Arm64Smp.cs | DotKernel.Hal.Arm64.Arm64Smp.Start(int, CpuLocal*) | pointer types 4
+src/Kernel/Hal/Arm64/Arm64Syscall.cs | DotKernel.Hal.Arm64.Arm64Syscall | unsafe
+src/Kernel/Hal/Arm64/Arm64Syscall.cs | DotKernel.Hal.Arm64.Arm64Syscall.Argument(TrapFrame*, int) | pointer types 2
+src/Kernel/Hal/Arm64/Arm64Syscall.cs | DotKernel.Hal.Arm64.Arm64Syscall.Number(TrapFrame*) | pointer types 2
+src/Kernel/Hal/Arm64/Arm64Syscall.cs | DotKernel.Hal.Arm64.Arm64Syscall.ResumeAfterSyscall(TrapFrame*) | pointer types 1
+src/Kernel/Hal/Arm64/Arm64Syscall.cs | DotKernel.Hal.Arm64.Arm64Syscall.SetResult(TrapFrame*, ulong, ulong) | pointer types 2
+src/Kernel/Hal/Arm64/Arm64Syscall.cs | DotKernel.Hal.Arm64.Arm64Syscall.SetReturn(TrapFrame*, int, ulong) | pointer types 2
+src/Kernel/Hal/Arm64/Arm64Timer.cs | DotKernel.Hal.Arm64.Arm64Timer | unsafe
+src/Kernel/Hal/Arm64/Arm64Timer.cs | DotKernel.Hal.Arm64.Arm64Timer.Initialise(PlatformAccess*) | pointer types 1
+src/Kernel/Hal/Arm64/Arm64Timer.cs | DotKernel.Hal.Arm64.Arm64Timer.TryFindInterrupt(PlatformAccess*, bool, uint, bool) | pointer types 1
+src/Kernel/Hal/Arm64/Arm64Trap.cs | DotKernel.Hal.Arm64.Arm64Trap | unsafe
+src/Kernel/Hal/Arm64/Arm64Trap.cs | DotKernel.Hal.Arm64.Arm64Trap.Backtrace(TrapFrame*, ulong*, int) | pointer types 3
+src/Kernel/Hal/Arm64/Arm64Trap.cs | DotKernel.Hal.Arm64.Arm64Trap.BacktraceFromHere(ulong*, int) | pointer types 1
+src/Kernel/Hal/Arm64/Arm64Trap.cs | DotKernel.Hal.Arm64.Arm64Trap.Decode(TrapFrame*) | pointer types 2
+src/Kernel/Hal/Arm64/Arm64Trap.cs | DotKernel.Hal.Arm64.Arm64Trap.FromUser(TrapFrame*) | pointer types 2
+src/Kernel/Hal/Arm64/Arm64Trap.cs | DotKernel.Hal.Arm64.Arm64Trap.Initialise(ImageLayout*, Requests*, delegate*<ulong, StackRange>) | pointer types 2, function pointers 1
+src/Kernel/Hal/Arm64/Arm64Trap.cs | DotKernel.Hal.Arm64.Arm64Trap.InitialiseCpu(CpuLocal*, ulong*) | pointer types 2
+src/Kernel/Hal/Arm64/Arm64Trap.cs | DotKernel.Hal.Arm64.Arm64Trap.ReadUserRegisters(TrapFrame*, ulong, Abi.ThreadRegisters*) | pointer types 3
+src/Kernel/Hal/Arm64/Arm64Trap.cs | DotKernel.Hal.Arm64.Arm64Trap.RegisterValue(TrapFrame*, int) | pointer types 2
+src/Kernel/Hal/Arm64/Arm64Trap.cs | DotKernel.Hal.Arm64.Arm64Trap.ResumePastBreakpoint(TrapFrame*) | pointer types 2
+src/Kernel/Hal/Arm64/Arm64Trap.cs | DotKernel.Hal.Arm64.Arm64Trap.WalkFrameRecords(ulong, ulong*, int, int) | pointer types 2
+src/Kernel/Hal/Arm64/Arm64Trap.cs | DotKernel.Hal.Arm64.Arm64Trap.WriteUserRegisters(TrapFrame*, Abi.ThreadRegisters*) | pointer types 3
+src/Kernel/Hal/Arm64/Arm64Trap.cs | DotKernel.Hal.Arm64.Arm64Trap.s_stackContaining | function pointers 1
+src/Kernel/Hal/Arm64/Arm64TrapFrame.cs | DotKernel.Hal.Arm64.Arm64TrapFrame | unsafe
+src/Kernel/Hal/Arm64/GicV3.cs | DotKernel.Hal.Arm64.GicV3.InitialiseCpu(ulong) | unsafe
+src/Kernel/Hal/Arm64/GicV3.cs | DotKernel.Hal.Arm64.GicV3.Redistributor | unsafe
+src/Kernel/Hal/Arm64/Instructions.cs | DotKernel.Hal.Arm64.Instructions.ContextSwitch(ulong*, ulong) | pointer types 1
+src/Kernel/Hal/Arm64/Instructions.cs | DotKernel.Hal.Arm64.Instructions.EnterUser(Arm64TrapFrame*, ulong) | pointer types 1
+src/Kernel/Hal/Arm64/Instructions.cs | DotKernel.Hal.Arm64.Instructions.ReadCpuLocal() | pointer types 1
+src/Kernel/Hal/Arm64/Instructions.cs | DotKernel.Hal.Arm64.Instructions.ReadRndr(ulong*) | pointer types 1
+src/Kernel/Hal/Arm64/Instructions.cs | DotKernel.Hal.Arm64.Instructions.SetCpuLocal(CpuLocal*) | pointer types 1
+src/Kernel/Hal/Arm64/QemuTestRegister.cs | DotKernel.Hal.QemuTestRegister | unsafe
+src/Kernel/Hal/Arm64/QemuTestRegister.cs | DotKernel.Hal.QemuTestRegister.Read(ulong) | pointer types 1
+src/Kernel/Hal/Common/Acpi/AcpiTables.cs | DotKernel.Hal.Acpi.AcpiTables | unsafe
+src/Kernel/Hal/Common/Acpi/AcpiTables.cs | DotKernel.Hal.Acpi.AcpiTables..ctor(PhysicalWindow, byte, bool, byte*, uint) | pointer types 1
+src/Kernel/Hal/Common/Acpi/AcpiTables.cs | DotKernel.Hal.Acpi.AcpiTables.SumsToZero(byte*, uint) | pointer types 1
+src/Kernel/Hal/Common/Acpi/AcpiTables.cs | DotKernel.Hal.Acpi.AcpiTables.TryFind(uint, byte*, uint) | pointer types 1
+src/Kernel/Hal/Common/Acpi/AcpiTables.cs | DotKernel.Hal.Acpi.AcpiTables.TryMapTable(PhysicalWindow, ulong, byte*, uint, bool) | pointer types 1
+src/Kernel/Hal/Common/Acpi/AcpiTables.cs | DotKernel.Hal.Acpi.AcpiTables._root | pointer types 1
+src/Kernel/Hal/Common/Acpi/Fadt.cs | DotKernel.Hal.Acpi.Fadt | unsafe
+src/Kernel/Hal/Common/Acpi/Fadt.cs | DotKernel.Hal.Acpi.Fadt.TryReadPmTimer(byte*, uint, PmTimerBlock) | pointer types 1
+src/Kernel/Hal/Common/Acpi/GenericAddress.cs | DotKernel.Hal.Acpi.GenericAddress | unsafe
+src/Kernel/Hal/Common/Acpi/GenericAddress.cs | DotKernel.Hal.Acpi.GenericAddress..ctor(byte*) | pointer types 1
+src/Kernel/Hal/Common/Acpi/Gtdt.cs | DotKernel.Hal.Acpi.Gtdt | unsafe
+src/Kernel/Hal/Common/Acpi/Gtdt.cs | DotKernel.Hal.Acpi.Gtdt.TryReadVirtualTimer(byte*, uint, bool, uint, bool) | pointer types 1
+src/Kernel/Hal/Common/Acpi/HpetTable.cs | DotKernel.Hal.Acpi.HpetTable | unsafe
+src/Kernel/Hal/Common/Acpi/HpetTable.cs | DotKernel.Hal.Acpi.HpetTable.TryReadBase(byte*, uint, ulong) | pointer types 1
+src/Kernel/Hal/Common/Acpi/LittleEndian.cs | DotKernel.Hal.Acpi.LittleEndian | unsafe
+src/Kernel/Hal/Common/Acpi/LittleEndian.cs | DotKernel.Hal.Acpi.LittleEndian.ReadUInt16(byte*) | pointer types 1
+src/Kernel/Hal/Common/Acpi/LittleEndian.cs | DotKernel.Hal.Acpi.LittleEndian.ReadUInt32(byte*) | pointer types 1
+src/Kernel/Hal/Common/Acpi/LittleEndian.cs | DotKernel.Hal.Acpi.LittleEndian.ReadUInt64(byte*) | pointer types 1
+src/Kernel/Hal/Common/Acpi/Madt.cs | DotKernel.Hal.Acpi.Madt | unsafe
+src/Kernel/Hal/Common/Acpi/Madt.cs | DotKernel.Hal.Acpi.Madt..ctor(byte*, uint) | pointer types 1
+src/Kernel/Hal/Common/Acpi/Madt.cs | DotKernel.Hal.Acpi.Madt.TryRead(byte*, uint, Madt) | pointer types 1
+src/Kernel/Hal/Common/Acpi/Madt.cs | DotKernel.Hal.Acpi.Madt._table | pointer types 1
+src/Kernel/Hal/Common/Acpi/MadtEntries.cs | DotKernel.Hal.Acpi.MadtEntries | unsafe
+src/Kernel/Hal/Common/Acpi/MadtEntries.cs | DotKernel.Hal.Acpi.MadtEntries..ctor(byte*, uint) | pointer types 1
+src/Kernel/Hal/Common/Acpi/MadtEntries.cs | DotKernel.Hal.Acpi.MadtEntries._end | pointer types 1
+src/Kernel/Hal/Common/Acpi/MadtEntries.cs | DotKernel.Hal.Acpi.MadtEntries._next | pointer types 1
+src/Kernel/Hal/Common/Acpi/MadtEntry.cs | DotKernel.Hal.Acpi.MadtEntry | unsafe
+src/Kernel/Hal/Common/Acpi/MadtEntry.cs | DotKernel.Hal.Acpi.MadtEntry..ctor(byte, byte, byte*) | pointer types 1
+src/Kernel/Hal/Common/Acpi/MadtEntry.cs | DotKernel.Hal.Acpi.MadtEntry._data | pointer types 1
+src/Kernel/Hal/Common/Acpi/PhysicalWindow.cs | DotKernel.Hal.Acpi.PhysicalWindow | unsafe
+src/Kernel/Hal/Common/Acpi/PhysicalWindow.cs | DotKernel.Hal.Acpi.PhysicalWindow..ctor(ulong, ulong*, int) | pointer types 1
+src/Kernel/Hal/Common/Acpi/PhysicalWindow.cs | DotKernel.Hal.Acpi.PhysicalWindow.TryMap(ulong, ulong, byte*) | pointer types 2
+src/Kernel/Hal/Common/Acpi/PhysicalWindow.cs | DotKernel.Hal.Acpi.PhysicalWindow._ranges | pointer types 1
+src/Kernel/Hal/Common/Acpi/Pptt.cs | DotKernel.Hal.Acpi.Pptt | unsafe
+src/Kernel/Hal/Common/Acpi/Pptt.cs | DotKernel.Hal.Acpi.Pptt..ctor(byte*, uint) | pointer types 1
+src/Kernel/Hal/Common/Acpi/Pptt.cs | DotKernel.Hal.Acpi.Pptt.TryRead(byte*, uint, Pptt) | pointer types 1
+src/Kernel/Hal/Common/Acpi/Pptt.cs | DotKernel.Hal.Acpi.Pptt._table | pointer types 1
+src/Kernel/Hal/Common/Acpi/Spcr.cs | DotKernel.Hal.Acpi.Spcr | unsafe
+src/Kernel/Hal/Common/Acpi/Spcr.cs | DotKernel.Hal.Acpi.Spcr.TryRead(byte*, uint, byte, GenericAddress, bool, uint) | pointer types 1
+src/Kernel/Hal/Common/Acpi/Srat.cs | DotKernel.Hal.Acpi.Srat | unsafe
+src/Kernel/Hal/Common/Acpi/Srat.cs | DotKernel.Hal.Acpi.Srat..ctor(byte*, uint) | pointer types 1
+src/Kernel/Hal/Common/Acpi/Srat.cs | DotKernel.Hal.Acpi.Srat.TryRead(byte*, uint, Srat) | pointer types 1
+src/Kernel/Hal/Common/Acpi/Srat.cs | DotKernel.Hal.Acpi.Srat._table | pointer types 1
+src/Kernel/Hal/Common/DeviceTree/FlattenedDeviceTree.cs | DotKernel.Hal.DeviceTree.FlattenedDeviceTree | unsafe
+src/Kernel/Hal/Common/DeviceTree/FlattenedDeviceTree.cs | DotKernel.Hal.DeviceTree.FlattenedDeviceTree..ctor(byte*, uint, uint, uint, uint) | pointer types 1
+src/Kernel/Hal/Common/DeviceTree/FlattenedDeviceTree.cs | DotKernel.Hal.DeviceTree.FlattenedDeviceTree.IsCpuNodeName(byte*, uint) | pointer types 1
+src/Kernel/Hal/Common/DeviceTree/FlattenedDeviceTree.cs | DotKernel.Hal.DeviceTree.FlattenedDeviceTree.ListContains(byte*, uint, string) | pointer types 1
+src/Kernel/Hal/Common/DeviceTree/FlattenedDeviceTree.cs | DotKernel.Hal.DeviceTree.FlattenedDeviceTree.NameEquals(byte*, uint, string) | pointer types 1
+src/Kernel/Hal/Common/DeviceTree/FlattenedDeviceTree.cs | DotKernel.Hal.DeviceTree.FlattenedDeviceTree.NameMatchesUnit(byte*, uint, string) | pointer types 1
+src/Kernel/Hal/Common/DeviceTree/FlattenedDeviceTree.cs | DotKernel.Hal.DeviceTree.FlattenedDeviceTree.ReadBigEndian32(byte*) | pointer types 1
+src/Kernel/Hal/Common/DeviceTree/FlattenedDeviceTree.cs | DotKernel.Hal.DeviceTree.FlattenedDeviceTree.ReadCells(byte*, uint) | pointer types 1
+src/Kernel/Hal/Common/DeviceTree/FlattenedDeviceTree.cs | DotKernel.Hal.DeviceTree.FlattenedDeviceTree.SetTotalSize(byte*, uint) | pointer types 1
+src/Kernel/Hal/Common/DeviceTree/FlattenedDeviceTree.cs | DotKernel.Hal.DeviceTree.FlattenedDeviceTree.Token..ctor(uint, byte*, uint, byte*, uint) | pointer types 2
+src/Kernel/Hal/Common/DeviceTree/FlattenedDeviceTree.cs | DotKernel.Hal.DeviceTree.FlattenedDeviceTree.Token.Name | pointer types 1
+src/Kernel/Hal/Common/DeviceTree/FlattenedDeviceTree.cs | DotKernel.Hal.DeviceTree.FlattenedDeviceTree.Token.Value | pointer types 1
+src/Kernel/Hal/Common/DeviceTree/FlattenedDeviceTree.cs | DotKernel.Hal.DeviceTree.FlattenedDeviceTree.TryGetProperty(DeviceTreeNode, string, byte*, uint) | pointer types 1
+src/Kernel/Hal/Common/DeviceTree/FlattenedDeviceTree.cs | DotKernel.Hal.DeviceTree.FlattenedDeviceTree.TryOpen(byte*, ulong, FlattenedDeviceTree) | pointer types 1
+src/Kernel/Hal/Common/DeviceTree/FlattenedDeviceTree.cs | DotKernel.Hal.DeviceTree.FlattenedDeviceTree.TryReadFirstAddress(byte*, uint, ulong) | pointer types 1
+src/Kernel/Hal/Common/DeviceTree/FlattenedDeviceTree.cs | DotKernel.Hal.DeviceTree.FlattenedDeviceTree.TryString(uint, byte*, uint) | pointer types 1
+src/Kernel/Hal/Common/DeviceTree/FlattenedDeviceTree.cs | DotKernel.Hal.DeviceTree.FlattenedDeviceTree._blob | pointer types 1
+src/Kernel/Hal/Common/DeviceTree/NodeName.cs | DotKernel.Hal.DeviceTree.NodeName | unsafe
+src/Kernel/Hal/Common/DeviceTree/NodeName.cs | DotKernel.Hal.DeviceTree.NodeName..ctor(byte*, uint) | pointer types 1
+src/Kernel/Hal/Common/DeviceTree/NodeName.cs | DotKernel.Hal.DeviceTree.NodeName._bytes | pointer types 1
+src/Kernel/Hal/Common/Dwarf/CallFrameRow.cs | DotKernel.Hal.Dwarf.CallFrameRow | unsafe
+src/Kernel/Hal/Common/Dwarf/CfaProgram.cs | DotKernel.Hal.Dwarf.CfaProgram | unsafe
+src/Kernel/Hal/Common/Dwarf/CfaProgram.cs | DotKernel.Hal.Dwarf.CfaProgram.TryExecute(FrameDescription, byte*, byte*, ulong, ulong, UnwindWorkspace*) | pointer types 3, address-of 3
+src/Kernel/Hal/Common/Dwarf/CfaProgram.cs | DotKernel.Hal.Dwarf.CfaProgram.TryRun(FrameDescription, ulong, UnwindWorkspace*) | pointer types 1
+src/Kernel/Hal/Common/Dwarf/CfiUnwinder.cs | DotKernel.Hal.Dwarf.CfiUnwinder | unsafe
+src/Kernel/Hal/Common/Dwarf/CfiUnwinder.cs | DotKernel.Hal.Dwarf.CfiUnwinder.Step(EhFrame, UnwindRegisters*, ulong, ulong, ulong, ulong, UnwindWorkspace*) | pointer types 2, address-of 2
+src/Kernel/Hal/Common/Dwarf/CfiUnwinder.cs | DotKernel.Hal.Dwarf.CfiUnwinder.TryReadStack(ulong, ulong, ulong, ulong) | pointer types 1
+src/Kernel/Hal/Common/Dwarf/DwarfReader.cs | DotKernel.Hal.Dwarf.DwarfReader | unsafe
+src/Kernel/Hal/Common/Dwarf/DwarfReader.cs | DotKernel.Hal.Dwarf.DwarfReader..ctor(byte*, byte*) | pointer types 2
+src/Kernel/Hal/Common/Dwarf/DwarfReader.cs | DotKernel.Hal.Dwarf.DwarfReader.End | pointer types 1
+src/Kernel/Hal/Common/Dwarf/DwarfReader.cs | DotKernel.Hal.Dwarf.DwarfReader.Position | pointer types 1
+src/Kernel/Hal/Common/Dwarf/DwarfReader.cs | DotKernel.Hal.Dwarf.DwarfReader._end | pointer types 1
+src/Kernel/Hal/Common/Dwarf/EhFrame.cs | DotKernel.Hal.Dwarf.EhFrame | unsafe
+src/Kernel/Hal/Common/Dwarf/EhFrame.cs | DotKernel.Hal.Dwarf.EhFrame..ctor(byte*, byte*) | pointer types 2
+src/Kernel/Hal/Common/Dwarf/EhFrame.cs | DotKernel.Hal.Dwarf.EhFrame.TryParseCie(byte*, FrameDescription, bool) | pointer types 1
+src/Kernel/Hal/Common/Dwarf/EhFrame.cs | DotKernel.Hal.Dwarf.EhFrame.TryParseFde(DwarfReader, byte*, FrameDescription) | pointer types 1
+src/Kernel/Hal/Common/Dwarf/EhFrame.cs | DotKernel.Hal.Dwarf.EhFrame.TryReadRecord(byte*, byte*, byte*) | pointer types 3
+src/Kernel/Hal/Common/Dwarf/EhFrame.cs | DotKernel.Hal.Dwarf.EhFrame._end | pointer types 1
+src/Kernel/Hal/Common/Dwarf/EhFrame.cs | DotKernel.Hal.Dwarf.EhFrame._start | pointer types 1
+src/Kernel/Hal/Common/Dwarf/FrameDescription.cs | DotKernel.Hal.Dwarf.FrameDescription | unsafe
+src/Kernel/Hal/Common/Dwarf/FrameDescription.cs | DotKernel.Hal.Dwarf.FrameDescription.InitialInstructions | pointer types 1
+src/Kernel/Hal/Common/Dwarf/FrameDescription.cs | DotKernel.Hal.Dwarf.FrameDescription.InitialInstructionsEnd | pointer types 1
+src/Kernel/Hal/Common/Dwarf/FrameDescription.cs | DotKernel.Hal.Dwarf.FrameDescription.Instructions | pointer types 1
+src/Kernel/Hal/Common/Dwarf/FrameDescription.cs | DotKernel.Hal.Dwarf.FrameDescription.InstructionsEnd | pointer types 1
+src/Kernel/Hal/Common/Dwarf/UnwindRegisters.cs | DotKernel.Hal.Dwarf.UnwindRegisters | unsafe
+src/Kernel/Hal/Common/Dwarf/UnwindWorkspace.cs | DotKernel.Hal.Dwarf.UnwindWorkspace | unsafe
+src/Kernel/Hal/Common/Limine/DtbRequest.cs | DotKernel.Hal.Limine.DtbRequest | unsafe
+src/Kernel/Hal/Common/Limine/DtbRequest.cs | DotKernel.Hal.Limine.DtbRequest.Response | pointer types 1
+src/Kernel/Hal/Common/Limine/DtbRequest.cs | DotKernel.Hal.Limine.DtbResponse | unsafe
+src/Kernel/Hal/Common/Limine/DtbRequest.cs | DotKernel.Hal.Limine.DtbResponse.Blob | pointer types 1
+src/Kernel/Hal/Common/Limine/ExecutableCmdlineRequest.cs | DotKernel.Hal.Limine.ExecutableCmdlineRequest | unsafe
+src/Kernel/Hal/Common/Limine/ExecutableCmdlineRequest.cs | DotKernel.Hal.Limine.ExecutableCmdlineRequest.Response | pointer types 1
+src/Kernel/Hal/Common/Limine/ExecutableCmdlineRequest.cs | DotKernel.Hal.Limine.ExecutableCmdlineResponse | unsafe
+src/Kernel/Hal/Common/Limine/ExecutableCmdlineRequest.cs | DotKernel.Hal.Limine.ExecutableCmdlineResponse.Cmdline | pointer types 1
+src/Kernel/Hal/Common/Limine/ExecutableFileRequest.cs | DotKernel.Hal.Limine.ExecutableFileRequest | unsafe
+src/Kernel/Hal/Common/Limine/ExecutableFileRequest.cs | DotKernel.Hal.Limine.ExecutableFileRequest.Response | pointer types 1
+src/Kernel/Hal/Common/Limine/ExecutableFileRequest.cs | DotKernel.Hal.Limine.ExecutableFileResponse | unsafe
+src/Kernel/Hal/Common/Limine/ExecutableFileRequest.cs | DotKernel.Hal.Limine.ExecutableFileResponse.ExecutableFile | pointer types 1
+src/Kernel/Hal/Common/Limine/FirmwareTypeRequest.cs | DotKernel.Hal.Limine.FirmwareTypeRequest | unsafe
+src/Kernel/Hal/Common/Limine/FirmwareTypeRequest.cs | DotKernel.Hal.Limine.FirmwareTypeRequest.Response | pointer types 1
+src/Kernel/Hal/Common/Limine/HhdmRequest.cs | DotKernel.Hal.Limine.HhdmRequest | unsafe
+src/Kernel/Hal/Common/Limine/HhdmRequest.cs | DotKernel.Hal.Limine.HhdmRequest.Response | pointer types 1
+src/Kernel/Hal/Common/Limine/HhdmRequest.cs | DotKernel.Hal.Limine.HhdmResponse | unsafe
+src/Kernel/Hal/Common/Limine/LimineFile.cs | DotKernel.Hal.Limine.LimineFile | unsafe
+src/Kernel/Hal/Common/Limine/LimineFile.cs | DotKernel.Hal.Limine.LimineFile.Address | pointer types 1
+src/Kernel/Hal/Common/Limine/LimineFile.cs | DotKernel.Hal.Limine.LimineFile.Path | pointer types 1
+src/Kernel/Hal/Common/Limine/LimineFile.cs | DotKernel.Hal.Limine.LimineFile.String | pointer types 1
+src/Kernel/Hal/Common/Limine/MemoryMapRequest.cs | DotKernel.Hal.Limine.MemoryMapRequest | unsafe
+src/Kernel/Hal/Common/Limine/MemoryMapRequest.cs | DotKernel.Hal.Limine.MemoryMapRequest.Response | pointer types 1
+src/Kernel/Hal/Common/Limine/MemoryMapRequest.cs | DotKernel.Hal.Limine.MemoryMapResponse | unsafe
+src/Kernel/Hal/Common/Limine/MemoryMapRequest.cs | DotKernel.Hal.Limine.MemoryMapResponse.Entries | pointer types 2
+src/Kernel/Hal/Common/Limine/ModuleRequest.cs | DotKernel.Hal.Limine.ModuleRequest | unsafe
+src/Kernel/Hal/Common/Limine/ModuleRequest.cs | DotKernel.Hal.Limine.ModuleRequest.Response | pointer types 1
+src/Kernel/Hal/Common/Limine/ModuleRequest.cs | DotKernel.Hal.Limine.ModuleResponse | unsafe
+src/Kernel/Hal/Common/Limine/ModuleRequest.cs | DotKernel.Hal.Limine.ModuleResponse.Modules | pointer types 2
+src/Kernel/Hal/Common/Limine/MpRequest.cs | DotKernel.Hal.Limine.MpRequest | unsafe
+src/Kernel/Hal/Common/Limine/MpRequest.cs | DotKernel.Hal.Limine.MpRequest.Response | pointer types 1
+src/Kernel/Hal/Common/Limine/RiscVBspHartIdRequest.cs | DotKernel.Hal.Limine.RiscVBspHartIdRequest | unsafe
+src/Kernel/Hal/Common/Limine/RiscVBspHartIdRequest.cs | DotKernel.Hal.Limine.RiscVBspHartIdRequest.Response | pointer types 1
+src/Kernel/Hal/Common/Limine/RiscVBspHartIdRequest.cs | DotKernel.Hal.Limine.RiscVBspHartIdResponse | unsafe
+src/Kernel/Hal/Common/Limine/RsdpRequest.cs | DotKernel.Hal.Limine.RsdpRequest | unsafe
+src/Kernel/Hal/Common/Limine/RsdpRequest.cs | DotKernel.Hal.Limine.RsdpRequest.Response | pointer types 1
+src/Kernel/Hal/Common/Paging/PageTableEditor.cs | DotKernel.Hal.Paging.PageTableEditor | unsafe
+src/Kernel/Hal/Common/Paging/PageTableEditor.cs | DotKernel.Hal.Paging.PageTableEditor.DestroyTable(PageTableMemory, ulong, int, delegate*<ulong, ulong, void>) | function pointers 1
+src/Kernel/Hal/Common/Paging/PageTableEditor.cs | DotKernel.Hal.Paging.PageTableEditor.DestroyUserHalf(PageTableMemory, PhysAddr, int, delegate*<ulong, ulong, void>) | function pointers 1
+src/Kernel/Hal/Common/Paging/PageTableEditor.cs | DotKernel.Hal.Paging.PageTableEditor.IsEmpty(ulong*) | pointer types 1
+src/Kernel/Hal/Common/Paging/PageTableEditor.cs | DotKernel.Hal.Paging.PageTableEditor.Map(PageTableMemory, PhysAddr, VirtAddr, PhysAddr, PageFlags, PageSize) | pointer types 1
+src/Kernel/Hal/Common/Paging/PageTableEditor.cs | DotKernel.Hal.Paging.PageTableEditor.Undo(PageTableMemory, ulong*, ulong, int, ulong) | pointer types 1
+src/Kernel/Hal/Contracts/CpuLocal.cs | DotKernel.Hal.Contracts.CpuLocal | unsafe
+src/Kernel/Hal/Contracts/CpuLocal.cs | DotKernel.Hal.Contracts.CpuLocal.Self | pointer types 1
+src/Kernel/Hal/Contracts/CpuPlace.cs | DotKernel.Hal.Contracts.CpuPlace | unsafe
+src/Kernel/Hal/Contracts/IHalContext.cs | DotKernel.Hal.Contracts.IHalContext | unsafe
+src/Kernel/Hal/Contracts/IHalContext.cs | DotKernel.Hal.Contracts.IHalContext.SetKernelStackTop(CpuLocal*, ulong) | pointer types 1
+src/Kernel/Hal/Contracts/IHalContext.cs | DotKernel.Hal.Contracts.IHalContext.Switch(ulong*, ulong) | pointer types 1
+src/Kernel/Hal/Contracts/IHalCpu.cs | DotKernel.Hal.Contracts.IHalCpu | unsafe
+src/Kernel/Hal/Contracts/IHalCpu.cs | DotKernel.Hal.Contracts.IHalCpu.CpuLocal | pointer types 1
+src/Kernel/Hal/Contracts/IHalCpu.cs | DotKernel.Hal.Contracts.IHalCpu.DescribeThisCpu(PlatformAccess*, CpuPlace) | pointer types 1
+src/Kernel/Hal/Contracts/IHalCpu.cs | DotKernel.Hal.Contracts.IHalCpu.Detect(Requests*) | pointer types 1
+src/Kernel/Hal/Contracts/IHalCpu.cs | DotKernel.Hal.Contracts.IHalCpu.SetCpuLocal(CpuLocal*) | pointer types 1
+src/Kernel/Hal/Contracts/IHalIrq.cs | DotKernel.Hal.Contracts.IHalIrq | unsafe
+src/Kernel/Hal/Contracts/IHalIrq.cs | DotKernel.Hal.Contracts.IHalIrq.Acknowledge(TrapFrame*) | pointer types 1
+src/Kernel/Hal/Contracts/IHalIrq.cs | DotKernel.Hal.Contracts.IHalIrq.Initialise(PlatformAccess*) | pointer types 1
+src/Kernel/Hal/Contracts/IHalMmu.cs | DotKernel.Hal.Contracts.IHalMmu | unsafe
+src/Kernel/Hal/Contracts/IHalMmu.cs | DotKernel.Hal.Contracts.IHalMmu.DestroyUserHalf(PhysAddr, delegate*<ulong, ulong, void>) | function pointers 1
+src/Kernel/Hal/Contracts/IHalPlatform.cs | DotKernel.Hal.Contracts.IHalPlatform | unsafe
+src/Kernel/Hal/Contracts/IHalPlatform.cs | DotKernel.Hal.Contracts.IHalPlatform.ConsoleUseKernelTables(delegate*<PhysAddr, ulong, VirtAddr>) | function pointers 1
+src/Kernel/Hal/Contracts/IHalPlatform.cs | DotKernel.Hal.Contracts.IHalPlatform.TryStartSerialReceive(PlatformAccess*, IrqLine) | pointer types 1
+src/Kernel/Hal/Contracts/IHalSmp.cs | DotKernel.Hal.Contracts.IHalSmp | unsafe
+src/Kernel/Hal/Contracts/IHalSmp.cs | DotKernel.Hal.Contracts.IHalSmp.Initialise(Requests*) | pointer types 1
+src/Kernel/Hal/Contracts/IHalSmp.cs | DotKernel.Hal.Contracts.IHalSmp.Start(int, CpuLocal*) | pointer types 1
+src/Kernel/Hal/Contracts/IHalSyscall.cs | DotKernel.Hal.Contracts.IHalSyscall | unsafe
+src/Kernel/Hal/Contracts/IHalSyscall.cs | DotKernel.Hal.Contracts.IHalSyscall.Argument(TrapFrame*, int) | pointer types 1
+src/Kernel/Hal/Contracts/IHalSyscall.cs | DotKernel.Hal.Contracts.IHalSyscall.Number(TrapFrame*) | pointer types 1
+src/Kernel/Hal/Contracts/IHalSyscall.cs | DotKernel.Hal.Contracts.IHalSyscall.ResumeAfterSyscall(TrapFrame*) | pointer types 1
+src/Kernel/Hal/Contracts/IHalSyscall.cs | DotKernel.Hal.Contracts.IHalSyscall.SetResult(TrapFrame*, ulong, ulong) | pointer types 1
+src/Kernel/Hal/Contracts/IHalSyscall.cs | DotKernel.Hal.Contracts.IHalSyscall.SetReturn(TrapFrame*, int, ulong) | pointer types 1
+src/Kernel/Hal/Contracts/IHalTimer.cs | DotKernel.Hal.Contracts.IHalTimer | unsafe
+src/Kernel/Hal/Contracts/IHalTimer.cs | DotKernel.Hal.Contracts.IHalTimer.Initialise(PlatformAccess*) | pointer types 1
+src/Kernel/Hal/Contracts/IHalTrap.cs | DotKernel.Hal.Contracts.IHalTrap | unsafe
+src/Kernel/Hal/Contracts/IHalTrap.cs | DotKernel.Hal.Contracts.IHalTrap.Backtrace(TrapFrame*, ulong*, int) | pointer types 2
+src/Kernel/Hal/Contracts/IHalTrap.cs | DotKernel.Hal.Contracts.IHalTrap.BacktraceFromHere(ulong*, int) | pointer types 1
+src/Kernel/Hal/Contracts/IHalTrap.cs | DotKernel.Hal.Contracts.IHalTrap.Decode(TrapFrame*) | pointer types 1
+src/Kernel/Hal/Contracts/IHalTrap.cs | DotKernel.Hal.Contracts.IHalTrap.FromUser(TrapFrame*) | pointer types 1
+src/Kernel/Hal/Contracts/IHalTrap.cs | DotKernel.Hal.Contracts.IHalTrap.Initialise(ImageLayout*, Requests*, delegate*<ulong, StackRange>) | pointer types 2, function pointers 1
+src/Kernel/Hal/Contracts/IHalTrap.cs | DotKernel.Hal.Contracts.IHalTrap.InitialiseCpu(CpuLocal*, ulong*) | pointer types 2
+src/Kernel/Hal/Contracts/IHalTrap.cs | DotKernel.Hal.Contracts.IHalTrap.ReadUserRegisters(TrapFrame*, ulong, Abi.ThreadRegisters*) | pointer types 2
+src/Kernel/Hal/Contracts/IHalTrap.cs | DotKernel.Hal.Contracts.IHalTrap.RegisterValue(TrapFrame*, int) | pointer types 1
+src/Kernel/Hal/Contracts/IHalTrap.cs | DotKernel.Hal.Contracts.IHalTrap.ResumePastBreakpoint(TrapFrame*) | pointer types 1
+src/Kernel/Hal/Contracts/IHalTrap.cs | DotKernel.Hal.Contracts.IHalTrap.WriteUserRegisters(TrapFrame*, Abi.ThreadRegisters*) | pointer types 2
+src/Kernel/Hal/Contracts/PageTableMemory.cs | DotKernel.Hal.Contracts.PageTableMemory | unsafe
+src/Kernel/Hal/Contracts/PageTableMemory.cs | DotKernel.Hal.Contracts.PageTableMemory..ctor(ulong, delegate*<ulong>, delegate*<ulong, void>) | function pointers 2
+src/Kernel/Hal/Contracts/PageTableMemory.cs | DotKernel.Hal.Contracts.PageTableMemory.AllocateZeroedFrame | function pointers 1
+src/Kernel/Hal/Contracts/PageTableMemory.cs | DotKernel.Hal.Contracts.PageTableMemory.FreeFrame | function pointers 1
+src/Kernel/Hal/Contracts/PageTableMemory.cs | DotKernel.Hal.Contracts.PageTableMemory.Table(ulong) | pointer types 2
+src/Kernel/Hal/Contracts/PlatformAccess.cs | DotKernel.Hal.Contracts.PlatformAccess | unsafe
+src/Kernel/Hal/Contracts/PlatformAccess.cs | DotKernel.Hal.Contracts.PlatformAccess..ctor(bool, AcpiTables, bool, FlattenedDeviceTree, ulong, delegate*<PhysAddr, ulong, VirtAddr>) | function pointers 1
+src/Kernel/Hal/Contracts/PlatformAccess.cs | DotKernel.Hal.Contracts.PlatformAccess.MapDevice | function pointers 1
+src/Kernel/Hal/RiscV64/Aplic.cs | DotKernel.Hal.RiscV64.Aplic | unsafe
+src/Kernel/Hal/RiscV64/Aplic.cs | DotKernel.Hal.RiscV64.Aplic.LevelSources | unsafe
+src/Kernel/Hal/RiscV64/Instructions.cs | DotKernel.Hal.RiscV64.Instructions | unsafe
+src/Kernel/Hal/RiscV64/Instructions.cs | DotKernel.Hal.RiscV64.Instructions.ContextSwitch(ulong*, ulong) | pointer types 1
+src/Kernel/Hal/RiscV64/Instructions.cs | DotKernel.Hal.RiscV64.Instructions.EnterUser(RiscV64TrapFrame*, ulong) | pointer types 1
+src/Kernel/Hal/RiscV64/Instructions.cs | DotKernel.Hal.RiscV64.Instructions.ReadCpuLocal() | pointer types 1
+src/Kernel/Hal/RiscV64/Instructions.cs | DotKernel.Hal.RiscV64.Instructions.SbiCall(ulong, ulong, ulong, ulong, ulong*) | pointer types 1
+src/Kernel/Hal/RiscV64/Instructions.cs | DotKernel.Hal.RiscV64.Instructions.SetCpuLocal(CpuLocal*) | pointer types 1
+src/Kernel/Hal/RiscV64/QemuTestRegister.cs | DotKernel.Hal.QemuTestRegister | unsafe
+src/Kernel/Hal/RiscV64/QemuTestRegister.cs | DotKernel.Hal.QemuTestRegister.Read(ulong) | pointer types 1
+src/Kernel/Hal/RiscV64/RiscV64Context.cs | DotKernel.Hal.RiscV64.RiscV64Context | unsafe
+src/Kernel/Hal/RiscV64/RiscV64Context.cs | DotKernel.Hal.RiscV64.RiscV64Context.EnterUser(ulong, ulong, ulong, ulong, ulong) | address-of 1
+src/Kernel/Hal/RiscV64/RiscV64Context.cs | DotKernel.Hal.RiscV64.RiscV64Context.SetKernelStackTop(CpuLocal*, ulong) | pointer types 1
+src/Kernel/Hal/RiscV64/RiscV64Context.cs | DotKernel.Hal.RiscV64.RiscV64Context.Switch(ulong*, ulong) | pointer types 1
+src/Kernel/Hal/RiscV64/RiscV64Cpu.cs | DotKernel.Hal.RiscV64.RiscV64Cpu | unsafe
+src/Kernel/Hal/RiscV64/RiscV64Cpu.cs | DotKernel.Hal.RiscV64.RiscV64Cpu.CpuLocal | pointer types 1
+src/Kernel/Hal/RiscV64/RiscV64Cpu.cs | DotKernel.Hal.RiscV64.RiscV64Cpu.DescribeThisCpu(PlatformAccess*, CpuPlace) | pointer types 1
+src/Kernel/Hal/RiscV64/RiscV64Cpu.cs | DotKernel.Hal.RiscV64.RiscV64Cpu.Detect(Requests*) | pointer types 1
+src/Kernel/Hal/RiscV64/RiscV64Cpu.cs | DotKernel.Hal.RiscV64.RiscV64Cpu.SetCpuLocal(CpuLocal*) | pointer types 1
+src/Kernel/Hal/RiscV64/RiscV64Irq.cs | DotKernel.Hal.RiscV64.RiscV64Irq | unsafe
+src/Kernel/Hal/RiscV64/RiscV64Irq.cs | DotKernel.Hal.RiscV64.RiscV64Irq.Acknowledge(TrapFrame*) | pointer types 2
+src/Kernel/Hal/RiscV64/RiscV64Irq.cs | DotKernel.Hal.RiscV64.RiscV64Irq.Initialise(PlatformAccess*) | pointer types 1
+src/Kernel/Hal/RiscV64/RiscV64Irq.cs | DotKernel.Hal.RiscV64.RiscV64Irq.PrepareImsicIpis(PlatformAccess*, FlattenedDeviceTree, DeviceTreeNode, uint, uint, uint, uint) | pointer types 1
+src/Kernel/Hal/RiscV64/RiscV64Irq.cs | DotKernel.Hal.RiscV64.RiscV64Irq.TryInitialisePlic(PlatformAccess*, FlattenedDeviceTree, uint) | pointer types 1
+src/Kernel/Hal/RiscV64/RiscV64Irq.cs | DotKernel.Hal.RiscV64.RiscV64Irq.TryInitialisePlic(PlatformAccess*, FlattenedDeviceTree, uint, string) | pointer types 1
+src/Kernel/Hal/RiscV64/RiscV64Irq.cs | DotKernel.Hal.RiscV64.RiscV64Irq.s_platform | pointer types 1
+src/Kernel/Hal/RiscV64/RiscV64Mmu.cs | DotKernel.Hal.RiscV64.RiscV64Mmu | unsafe
+src/Kernel/Hal/RiscV64/RiscV64Mmu.cs | DotKernel.Hal.RiscV64.RiscV64Mmu.DestroyUserHalf(PhysAddr, delegate*<ulong, ulong, void>) | function pointers 1
+src/Kernel/Hal/RiscV64/RiscV64Platform.cs | DotKernel.Hal.RiscV64.RiscV64Platform | unsafe
+src/Kernel/Hal/RiscV64/RiscV64Platform.cs | DotKernel.Hal.RiscV64.RiscV64Platform.ConsoleUseKernelTables(delegate*<PhysAddr, ulong, VirtAddr>) | function pointers 1
+src/Kernel/Hal/RiscV64/RiscV64Platform.cs | DotKernel.Hal.RiscV64.RiscV64Platform.TryStartSerialReceive(PlatformAccess*, IrqLine) | pointer types 1
+src/Kernel/Hal/RiscV64/RiscV64Smp.cs | DotKernel.Hal.RiscV64.RiscV64Smp | unsafe
+src/Kernel/Hal/RiscV64/RiscV64Smp.cs | DotKernel.Hal.RiscV64.RiscV64Smp.Initialise(Requests*) | pointer types 8
+src/Kernel/Hal/RiscV64/RiscV64Smp.cs | DotKernel.Hal.RiscV64.RiscV64Smp.Start(int, CpuLocal*) | pointer types 4
+src/Kernel/Hal/RiscV64/RiscV64Syscall.cs | DotKernel.Hal.RiscV64.RiscV64Syscall | unsafe
+src/Kernel/Hal/RiscV64/RiscV64Syscall.cs | DotKernel.Hal.RiscV64.RiscV64Syscall.Argument(TrapFrame*, int) | pointer types 2
+src/Kernel/Hal/RiscV64/RiscV64Syscall.cs | DotKernel.Hal.RiscV64.RiscV64Syscall.Number(TrapFrame*) | pointer types 2
+src/Kernel/Hal/RiscV64/RiscV64Syscall.cs | DotKernel.Hal.RiscV64.RiscV64Syscall.ResumeAfterSyscall(TrapFrame*) | pointer types 2
+src/Kernel/Hal/RiscV64/RiscV64Syscall.cs | DotKernel.Hal.RiscV64.RiscV64Syscall.SetResult(TrapFrame*, ulong, ulong) | pointer types 2
+src/Kernel/Hal/RiscV64/RiscV64Syscall.cs | DotKernel.Hal.RiscV64.RiscV64Syscall.SetReturn(TrapFrame*, int, ulong) | pointer types 2
+src/Kernel/Hal/RiscV64/RiscV64Timer.cs | DotKernel.Hal.RiscV64.RiscV64Timer | unsafe
+src/Kernel/Hal/RiscV64/RiscV64Timer.cs | DotKernel.Hal.RiscV64.RiscV64Timer.Initialise(PlatformAccess*) | pointer types 1
+src/Kernel/Hal/RiscV64/RiscV64Trap.cs | DotKernel.Hal.RiscV64.RiscV64Trap | unsafe
+src/Kernel/Hal/RiscV64/RiscV64Trap.cs | DotKernel.Hal.RiscV64.RiscV64Trap.Backtrace(TrapFrame*, ulong*, int) | pointer types 3
+src/Kernel/Hal/RiscV64/RiscV64Trap.cs | DotKernel.Hal.RiscV64.RiscV64Trap.BacktraceFromHere(ulong*, int) | pointer types 1
+src/Kernel/Hal/RiscV64/RiscV64Trap.cs | DotKernel.Hal.RiscV64.RiscV64Trap.Decode(TrapFrame*) | pointer types 2
+src/Kernel/Hal/RiscV64/RiscV64Trap.cs | DotKernel.Hal.RiscV64.RiscV64Trap.FromUser(TrapFrame*) | pointer types 2
+src/Kernel/Hal/RiscV64/RiscV64Trap.cs | DotKernel.Hal.RiscV64.RiscV64Trap.Initialise(ImageLayout*, Requests*, delegate*<ulong, StackRange>) | pointer types 2, function pointers 1
+src/Kernel/Hal/RiscV64/RiscV64Trap.cs | DotKernel.Hal.RiscV64.RiscV64Trap.InitialiseCpu(CpuLocal*, ulong*) | pointer types 2
+src/Kernel/Hal/RiscV64/RiscV64Trap.cs | DotKernel.Hal.RiscV64.RiscV64Trap.ReadUserRegisters(TrapFrame*, ulong, Abi.ThreadRegisters*) | pointer types 3
+src/Kernel/Hal/RiscV64/RiscV64Trap.cs | DotKernel.Hal.RiscV64.RiscV64Trap.RegisterValue(TrapFrame*, int) | pointer types 2
+src/Kernel/Hal/RiscV64/RiscV64Trap.cs | DotKernel.Hal.RiscV64.RiscV64Trap.ResumePastBreakpoint(TrapFrame*) | pointer types 3
+src/Kernel/Hal/RiscV64/RiscV64Trap.cs | DotKernel.Hal.RiscV64.RiscV64Trap.WalkFrameRecords(ulong, ulong*, int, int) | pointer types 2
+src/Kernel/Hal/RiscV64/RiscV64Trap.cs | DotKernel.Hal.RiscV64.RiscV64Trap.WriteUserRegisters(TrapFrame*, Abi.ThreadRegisters*) | pointer types 3
+src/Kernel/Hal/RiscV64/RiscV64Trap.cs | DotKernel.Hal.RiscV64.RiscV64Trap.s_stackContaining | function pointers 1
+src/Kernel/Hal/RiscV64/RiscV64TrapFrame.cs | DotKernel.Hal.RiscV64.RiscV64TrapFrame | unsafe
+src/Kernel/Hal/RiscV64/RiscVIsa.cs | DotKernel.Hal.RiscV64.RiscVIsa | unsafe
+src/Kernel/Hal/RiscV64/RiscVIsa.cs | DotKernel.Hal.RiscV64.RiscVIsa.FromName(byte*, uint) | pointer types 1
+src/Kernel/Hal/RiscV64/RiscVIsa.cs | DotKernel.Hal.RiscV64.RiscVIsa.Is(byte*, uint, string) | pointer types 1
+src/Kernel/Hal/RiscV64/RiscVIsa.cs | DotKernel.Hal.RiscV64.RiscVIsa.TryParseExtensionList(byte*, uint, RiscVExtension) | pointer types 1
+src/Kernel/Hal/RiscV64/RiscVIsa.cs | DotKernel.Hal.RiscV64.RiscVIsa.TryParseIsaString(byte*, uint, RiscVExtension) | pointer types 1
+src/Kernel/Hal/RiscV64/Sbi.cs | DotKernel.Hal.RiscV64.Sbi | unsafe
+src/Kernel/Hal/RiscV64/Sbi.cs | DotKernel.Hal.RiscV64.Sbi.Call(ulong, ulong, ulong, ulong) | address-of 1
+src/Kernel/Hal/RiscV64/Sbi.cs | DotKernel.Hal.RiscV64.Sbi.SendIpi(ulong) | address-of 1
+src/Kernel/Hal/RiscV64/SvPageTable.cs | DotKernel.Hal.RiscV64.SvPageTable | unsafe
+src/Kernel/Hal/RiscV64/SvPageTable.cs | DotKernel.Hal.RiscV64.SvPageTable.TryFindLeaf(ulong, ulong, ulong, ulong) | pointer types 1
+src/Kernel/Hal/X64/CpuidFeatures.cs | DotKernel.Hal.X64.CpuidFeatures | unsafe
+src/Kernel/Hal/X64/CpuidFeatures.cs | DotKernel.Hal.X64.CpuidFeatures.ReadFeatures(uint) | address-of 4
+src/Kernel/Hal/X64/CpuidFeatures.cs | DotKernel.Hal.X64.CpuidFeatures.ReadSignature() | address-of 1
+src/Kernel/Hal/X64/CpuidFeatures.cs | DotKernel.Hal.X64.CpuidFeatures.ReadVendor(uint) | address-of 1
+src/Kernel/Hal/X64/Instructions.cs | DotKernel.Hal.X64.Instructions | unsafe
+src/Kernel/Hal/X64/Instructions.cs | DotKernel.Hal.X64.Instructions.CaptureRegisters(ulong*) | pointer types 1
+src/Kernel/Hal/X64/Instructions.cs | DotKernel.Hal.X64.Instructions.ContextSwitch(ulong*, ulong) | pointer types 1
+src/Kernel/Hal/X64/Instructions.cs | DotKernel.Hal.X64.Instructions.Cpuid(uint, uint, CpuidResult*) | pointer types 1
+src/Kernel/Hal/X64/Instructions.cs | DotKernel.Hal.X64.Instructions.EnterUser(X64TrapFrame*, ulong) | pointer types 1
+src/Kernel/Hal/X64/Instructions.cs | DotKernel.Hal.X64.Instructions.LoadGdt(void*, ushort, ushort, ushort) | pointer types 1
+src/Kernel/Hal/X64/Instructions.cs | DotKernel.Hal.X64.Instructions.LoadIdt(void*, ushort) | pointer types 1
+src/Kernel/Hal/X64/Instructions.cs | DotKernel.Hal.X64.Instructions.ReadCpuLocal() | pointer types 1
+src/Kernel/Hal/X64/Instructions.cs | DotKernel.Hal.X64.Instructions.ReadRdrand(ulong*) | pointer types 1
+src/Kernel/Hal/X64/Instructions.cs | DotKernel.Hal.X64.Instructions.ReadRdseed(ulong*) | pointer types 1
+src/Kernel/Hal/X64/Instructions.cs | DotKernel.Hal.X64.Instructions.SetCpuLocal(CpuLocal*) | pointer types 1
+src/Kernel/Hal/X64/Instructions.cs | DotKernel.Hal.X64.Instructions.TrapTables() | pointer types 1
+src/Kernel/Hal/X64/LocalApic.cs | DotKernel.Hal.X64.LocalApic | unsafe
+src/Kernel/Hal/X64/LocalApic.cs | DotKernel.Hal.X64.LocalApic.Initialise(bool, ulong, delegate*<PhysAddr, ulong, VirtAddr>) | function pointers 1
+src/Kernel/Hal/X64/QemuTestRegister.cs | DotKernel.Hal.QemuTestRegister | unsafe
+src/Kernel/Hal/X64/QemuTestRegister.cs | DotKernel.Hal.QemuTestRegister.Read(ulong) | pointer types 1
+src/Kernel/Hal/X64/Topology/CpuidSnapshot.cs | DotKernel.Hal.X64.CpuidSnapshot | unsafe
+src/Kernel/Hal/X64/X64Context.cs | DotKernel.Hal.X64.X64Context | unsafe
+src/Kernel/Hal/X64/X64Context.cs | DotKernel.Hal.X64.X64Context.EnterUser(ulong, ulong, ulong, ulong, ulong) | address-of 1
+src/Kernel/Hal/X64/X64Context.cs | DotKernel.Hal.X64.X64Context.SetKernelStackTop(CpuLocal*, ulong) | pointer types 1
+src/Kernel/Hal/X64/X64Context.cs | DotKernel.Hal.X64.X64Context.Switch(ulong*, ulong) | pointer types 1
+src/Kernel/Hal/X64/X64Cpu.cs | DotKernel.Hal.X64.X64Cpu | unsafe
+src/Kernel/Hal/X64/X64Cpu.cs | DotKernel.Hal.X64.X64Cpu.Capture(CpuidSnapshot, uint, uint) | address-of 1
+src/Kernel/Hal/X64/X64Cpu.cs | DotKernel.Hal.X64.X64Cpu.CaptureTopologyLeaves() | address-of 2
+src/Kernel/Hal/X64/X64Cpu.cs | DotKernel.Hal.X64.X64Cpu.CaptureUntilEmpty(CpuidSnapshot, uint, bool, bool) | address-of 1
+src/Kernel/Hal/X64/X64Cpu.cs | DotKernel.Hal.X64.X64Cpu.CpuLocal | pointer types 1
+src/Kernel/Hal/X64/X64Cpu.cs | DotKernel.Hal.X64.X64Cpu.DescribeThisCpu(PlatformAccess*, CpuPlace) | pointer types 1
+src/Kernel/Hal/X64/X64Cpu.cs | DotKernel.Hal.X64.X64Cpu.Detect(Requests*) | pointer types 1
+src/Kernel/Hal/X64/X64Cpu.cs | DotKernel.Hal.X64.X64Cpu.EnableFeatures() | address-of 1
+src/Kernel/Hal/X64/X64Cpu.cs | DotKernel.Hal.X64.X64Cpu.SetCpuLocal(CpuLocal*) | pointer types 1
+src/Kernel/Hal/X64/X64Cpu.cs | DotKernel.Hal.X64.X64Cpu.Speculation | address-of 1
+src/Kernel/Hal/X64/X64Cpu.cs | DotKernel.Hal.X64.X64Cpu.TryReadHardwareRandom(ulong, string) | address-of 2
+src/Kernel/Hal/X64/X64Irq.cs | DotKernel.Hal.X64.X64Irq | unsafe
+src/Kernel/Hal/X64/X64Irq.cs | DotKernel.Hal.X64.X64Irq.Acknowledge(TrapFrame*) | pointer types 2
+src/Kernel/Hal/X64/X64Irq.cs | DotKernel.Hal.X64.X64Irq.Initialise(PlatformAccess*) | pointer types 1, address-of 1
+src/Kernel/Hal/X64/X64Irq.cs | DotKernel.Hal.X64.X64Irq.s_madtTable | pointer types 1
+src/Kernel/Hal/X64/X64Mmu.cs | DotKernel.Hal.X64.X64Mmu | unsafe
+src/Kernel/Hal/X64/X64Mmu.cs | DotKernel.Hal.X64.X64Mmu.DestroyUserHalf(PhysAddr, delegate*<ulong, ulong, void>) | function pointers 1
+src/Kernel/Hal/X64/X64Mmu.cs | DotKernel.Hal.X64.X64Mmu.Initialise(PageTableMemory) | address-of 3
+src/Kernel/Hal/X64/X64Platform.cs | DotKernel.Hal.X64.X64Platform | unsafe
+src/Kernel/Hal/X64/X64Platform.cs | DotKernel.Hal.X64.X64Platform.ConsoleUseKernelTables(delegate*<PhysAddr, ulong, VirtAddr>) | function pointers 1
+src/Kernel/Hal/X64/X64Platform.cs | DotKernel.Hal.X64.X64Platform.TryStartSerialReceive(PlatformAccess*, IrqLine) | pointer types 1
+src/Kernel/Hal/X64/X64Smp.cs | DotKernel.Hal.X64.X64Smp | unsafe
+src/Kernel/Hal/X64/X64Smp.cs | DotKernel.Hal.X64.X64Smp.Initialise(Requests*) | pointer types 8
+src/Kernel/Hal/X64/X64Smp.cs | DotKernel.Hal.X64.X64Smp.Start(int, CpuLocal*) | pointer types 4
+src/Kernel/Hal/X64/X64Syscall.cs | DotKernel.Hal.X64.X64Syscall | unsafe
+src/Kernel/Hal/X64/X64Syscall.cs | DotKernel.Hal.X64.X64Syscall.Argument(TrapFrame*, int) | pointer types 2
+src/Kernel/Hal/X64/X64Syscall.cs | DotKernel.Hal.X64.X64Syscall.Number(TrapFrame*) | pointer types 2
+src/Kernel/Hal/X64/X64Syscall.cs | DotKernel.Hal.X64.X64Syscall.ResumeAfterSyscall(TrapFrame*) | pointer types 1
+src/Kernel/Hal/X64/X64Syscall.cs | DotKernel.Hal.X64.X64Syscall.SetResult(TrapFrame*, ulong, ulong) | pointer types 2
+src/Kernel/Hal/X64/X64Syscall.cs | DotKernel.Hal.X64.X64Syscall.SetReturn(TrapFrame*, int, ulong) | pointer types 2
+src/Kernel/Hal/X64/X64Timer.cs | DotKernel.Hal.X64.X64Timer | unsafe
+src/Kernel/Hal/X64/X64Timer.cs | DotKernel.Hal.X64.X64Timer.HasInvariantTsc() | address-of 2
+src/Kernel/Hal/X64/X64Timer.cs | DotKernel.Hal.X64.X64Timer.Initialise(PlatformAccess*) | pointer types 1
+src/Kernel/Hal/X64/X64Timer.cs | DotKernel.Hal.X64.X64Timer.TryFindPmTimer(PlatformAccess*) | pointer types 1
+src/Kernel/Hal/X64/X64Timer.cs | DotKernel.Hal.X64.X64Timer.TryStartHpet(PlatformAccess*) | pointer types 1
+src/Kernel/Hal/X64/X64Trap.cs | DotKernel.Hal.X64.X64Trap | unsafe
+src/Kernel/Hal/X64/X64Trap.cs | DotKernel.Hal.X64.X64Trap.Backtrace(TrapFrame*, ulong*, int) | fixed 1, pointer types 4, address-of 1
+src/Kernel/Hal/X64/X64Trap.cs | DotKernel.Hal.X64.X64Trap.BacktraceFromHere(ulong*, int) | fixed 1, pointer types 2, address-of 2
+src/Kernel/Hal/X64/X64Trap.cs | DotKernel.Hal.X64.X64Trap.Decode(TrapFrame*) | pointer types 2
+src/Kernel/Hal/X64/X64Trap.cs | DotKernel.Hal.X64.X64Trap.FromUser(TrapFrame*) | pointer types 2
+src/Kernel/Hal/X64/X64Trap.cs | DotKernel.Hal.X64.X64Trap.Initialise(ImageLayout*, Requests*, delegate*<ulong, StackRange>) | fixed 1, pointer types 5, function pointers 1, address-of 1
+src/Kernel/Hal/X64/X64Trap.cs | DotKernel.Hal.X64.X64Trap.InitialiseCpu(CpuLocal*, ulong*) | fixed 2, pointer types 5, address-of 4
+src/Kernel/Hal/X64/X64Trap.cs | DotKernel.Hal.X64.X64Trap.LoadGdtAndTss(ulong*, TaskStateSegment*, ulong, ulong, ulong) | pointer types 2
+src/Kernel/Hal/X64/X64Trap.cs | DotKernel.Hal.X64.X64Trap.ReadUserRegisters(TrapFrame*, ulong, Abi.ThreadRegisters*) | pointer types 3
+src/Kernel/Hal/X64/X64Trap.cs | DotKernel.Hal.X64.X64Trap.RegisterValue(TrapFrame*, int) | pointer types 2
+src/Kernel/Hal/X64/X64Trap.cs | DotKernel.Hal.X64.X64Trap.ResumePastBreakpoint(TrapFrame*) | pointer types 1
+src/Kernel/Hal/X64/X64Trap.cs | DotKernel.Hal.X64.X64Trap.SetUserEntryStack(int, ulong) | fixed 1, pointer types 2, address-of 1
+src/Kernel/Hal/X64/X64Trap.cs | DotKernel.Hal.X64.X64Trap.Step(UnwindRegisters*, bool) | fixed 1, pointer types 2, address-of 1
+src/Kernel/Hal/X64/X64Trap.cs | DotKernel.Hal.X64.X64Trap.Walk(UnwindRegisters*, ulong*, int, bool) | pointer types 2
+src/Kernel/Hal/X64/X64Trap.cs | DotKernel.Hal.X64.X64Trap.WriteUserRegisters(TrapFrame*, Abi.ThreadRegisters*) | pointer types 3
+src/Kernel/Hal/X64/X64Trap.cs | DotKernel.Hal.X64.X64Trap.s_ehFrameEnd | pointer types 1
+src/Kernel/Hal/X64/X64Trap.cs | DotKernel.Hal.X64.X64Trap.s_ehFrameStart | pointer types 1
+src/Kernel/Hal/X64/X64Trap.cs | DotKernel.Hal.X64.X64Trap.s_stackContaining | function pointers 1
+src/Kernel/Hal/X64/X64TrapTables.cs | DotKernel.Hal.X64.X64TrapTables | unsafe
+src/Kernel/Hal/X64/X64TrapTables.cs | DotKernel.Hal.X64.X64TrapTables.Gdt | pointer types 1
+src/Kernel/Hal/X64/X64TrapTables.cs | DotKernel.Hal.X64.X64TrapTables.Idt | pointer types 1
+src/Kernel/Hal/X64/X64TrapTables.cs | DotKernel.Hal.X64.X64TrapTables.Stubs | pointer types 1
+src/Kernel/Hal/X64/X64TrapTables.cs | DotKernel.Hal.X64.X64TrapTables.Tss | pointer types 1
+src/User/Runtime/AddressRanges.cs | DotKernel.User.Runtime.AddressRanges | unsafe
+src/User/Runtime/AddressRanges.cs | DotKernel.User.Runtime.AddressRanges.Initialise(ulong, ulong, PageRange*, int) | pointer types 1
+src/User/Runtime/AddressRanges.cs | DotKernel.User.Runtime.AddressRanges.MoveStorage(PageRange*, int) | pointer types 1
+src/User/Runtime/AddressRanges.cs | DotKernel.User.Runtime.AddressRanges._free | pointer types 1
+src/User/Runtime/Allocation.cs | DotKernel.Core.Rt.Allocation | unsafe
+src/User/Runtime/Allocation.cs | DotKernel.Core.Rt.Allocation.Allocate(MethodTable*, ulong, uint, bool) | fixed 1, pointer types 5, address-of 1, Unsafe calls 1
+src/User/Runtime/Allocation.cs | DotKernel.Core.Rt.Allocation.Collect() | fixed 1, pointer types 1, address-of 1
+src/User/Runtime/Allocation.cs | DotKernel.Core.Rt.Allocation.Initialise() | fixed 1, pointer types 1, address-of 3
+src/User/Runtime/Allocation.cs | DotKernel.Core.Rt.Allocation.NewAnyArray(MethodTable*, nint) | pointer types 1
+src/User/Runtime/Allocation.cs | DotKernel.Core.Rt.Allocation.NewArray(MethodTable*, nint) | pointer types 1
+src/User/Runtime/Allocation.cs | DotKernel.Core.Rt.Allocation.NewObject(MethodTable*) | pointer types 1
+src/User/Runtime/Allocation.cs | DotKernel.Core.Rt.Allocation.NewPointerArray(MethodTable*, nint) | pointer types 1
+src/User/Runtime/AllocationTable.cs | DotKernel.User.Runtime.AllocationTable | unsafe
+src/User/Runtime/AllocationTable.cs | DotKernel.User.Runtime.AllocationTable.Initialise(PageAllocation*, int) | pointer types 1
+src/User/Runtime/AllocationTable.cs | DotKernel.User.Runtime.AllocationTable.MoveStorage(PageAllocation*, int) | pointer types 1
+src/User/Runtime/AllocationTable.cs | DotKernel.User.Runtime.AllocationTable._entries | pointer types 1
+src/User/Runtime/Arguments.cs | DotKernel.User.Runtime.Arguments | unsafe
+src/User/Runtime/CommandLine.cs | DotKernel.User.Runtime.CommandLine | unsafe
+src/User/Runtime/CommandLine.cs | DotKernel.User.Runtime.CommandLine.Split(byte*, int, byte*, byte**) | pointer types 4
+src/User/Runtime/CorlibSupport.cs | DotKernel.User.Runtime.CorlibSupport | unsafe
+src/User/Runtime/CorlibSupport.cs | DotKernel.User.Runtime.CorlibSupport.StringHashKey(ulong*) | pointer types 2
+src/User/Runtime/Debug.cs | DotKernel.User.Runtime.Debug | unsafe
+src/User/Runtime/Debug.cs | DotKernel.User.Runtime.Debug.Print(byte*, int) | pointer types 1
+src/User/Runtime/Gc/Collector.cs | DotKernel.User.Runtime.Gc.Collector | unsafe
+src/User/Runtime/Gc/Collector.cs | DotKernel.User.Runtime.Gc.Collector.Collect(GcHeap*) | pointer types 1
+src/User/Runtime/Gc/Collector.cs | DotKernel.User.Runtime.Gc.Collector.MarkOwnStack(GcHeap*, ulong) | pointer types 1
+src/User/Runtime/Gc/Collector.cs | DotKernel.User.Runtime.Gc.Collector.MarkRange(GcHeap*, ulong, ulong) | pointer types 3
+src/User/Runtime/Gc/Collector.cs | DotKernel.User.Runtime.Gc.Collector.MarkThread(GcHeap*, ThreadRecord*, ThreadRecord*) | pointer types 4, address-of 2
+src/User/Runtime/Gc/Collector.cs | DotKernel.User.Runtime.Gc.Collector.Run(GcHeap*) | pointer types 1
+src/User/Runtime/Gc/Collector.cs | DotKernel.User.Runtime.Gc.Collector.SaveRegisters(ulong*) | pointer types 1
+src/User/Runtime/Gc/GcDesc.cs | DotKernel.User.Runtime.Gc.GcDesc | unsafe
+src/User/Runtime/Gc/GcDesc.cs | DotKernel.User.Runtime.Gc.GcDesc.ObjectBytes(byte*) | pointer types 4
+src/User/Runtime/Gc/GcDesc.cs | DotKernel.User.Runtime.Gc.GcDesc.Scan(byte*, T) | pointer types 11
+src/User/Runtime/Gc/GcDesc.cs | DotKernel.User.Runtime.Gc.IReferenceVisitor | unsafe
+src/User/Runtime/Gc/GcDesc.cs | DotKernel.User.Runtime.Gc.IReferenceVisitor.Visit(ulong*) | pointer types 1
+src/User/Runtime/Gc/GcHeap.cs | DotKernel.User.Runtime.Gc.GcHeap | unsafe
+src/User/Runtime/Gc/GcHeap.cs | DotKernel.User.Runtime.Gc.GcHeap.Allocate(ulong) | pointer types 3
+src/User/Runtime/Gc/GcHeap.cs | DotKernel.User.Runtime.Gc.GcHeap.BeginCollection() | pointer types 1
+src/User/Runtime/Gc/GcHeap.cs | DotKernel.User.Runtime.Gc.GcHeap.EnsureIndexRoom() | pointer types 3
+src/User/Runtime/Gc/GcHeap.cs | DotKernel.User.Runtime.Gc.GcHeap.FindObject(ulong, ulong) | pointer types 1
+src/User/Runtime/Gc/GcHeap.cs | DotKernel.User.Runtime.Gc.GcHeap.GiveDescriptor(Segment*) | pointer types 1
+src/User/Runtime/Gc/GcHeap.cs | DotKernel.User.Runtime.Gc.GcHeap.Initialise(delegate*<ulong, ulong>, delegate*<ulong, void>) | function pointers 2
+src/User/Runtime/Gc/GcHeap.cs | DotKernel.User.Runtime.Gc.GcHeap.Insert(Segment*) | pointer types 1
+src/User/Runtime/Gc/GcHeap.cs | DotKernel.User.Runtime.Gc.GcHeap.Mark(ulong) | pointer types 1
+src/User/Runtime/Gc/GcHeap.cs | DotKernel.User.Runtime.Gc.GcHeap.MarkFieldsOf(ulong) | fixed 1, pointer types 2, address-of 1
+src/User/Runtime/Gc/GcHeap.cs | DotKernel.User.Runtime.Gc.GcHeap.MarkVisitor.Heap | pointer types 1
+src/User/Runtime/Gc/GcHeap.cs | DotKernel.User.Runtime.Gc.GcHeap.MarkVisitor.Visit(ulong*) | pointer types 1
+src/User/Runtime/Gc/GcHeap.cs | DotKernel.User.Runtime.Gc.GcHeap.NewSegment(int) | pointer types 3
+src/User/Runtime/Gc/GcHeap.cs | DotKernel.User.Runtime.Gc.GcHeap.RescanMarked(Segment*) | pointer types 2
+src/User/Runtime/Gc/GcHeap.cs | DotKernel.User.Runtime.Gc.GcHeap.SegmentFor(ulong) | pointer types 1
+src/User/Runtime/Gc/GcHeap.cs | DotKernel.User.Runtime.Gc.GcHeap.Sweep() | pointer types 1
+src/User/Runtime/Gc/GcHeap.cs | DotKernel.User.Runtime.Gc.GcHeap.SweepLarge(Segment*) | pointer types 1
+src/User/Runtime/Gc/GcHeap.cs | DotKernel.User.Runtime.Gc.GcHeap.SweepSmall(Segment*, ulong) | pointer types 4
+src/User/Runtime/Gc/GcHeap.cs | DotKernel.User.Runtime.Gc.GcHeap.TakeDescriptor() | pointer types 2, address-of 1
+src/User/Runtime/Gc/GcHeap.cs | DotKernel.User.Runtime.Gc.GcHeap.Zero(byte*, ulong) | pointer types 2
+src/User/Runtime/Gc/GcHeap.cs | DotKernel.User.Runtime.Gc.GcHeap._allocatePages | function pointers 1
+src/User/Runtime/Gc/GcHeap.cs | DotKernel.User.Runtime.Gc.GcHeap._freePages | function pointers 1
+src/User/Runtime/Gc/GcHeap.cs | DotKernel.User.Runtime.Gc.GcHeap._index | pointer types 2
+src/User/Runtime/Gc/GcHeap.cs | DotKernel.User.Runtime.Gc.GcHeap._released | pointer types 1
+src/User/Runtime/Gc/GcHeap.cs | DotKernel.User.Runtime.Gc.GcHeap._spare | pointer types 1
+src/User/Runtime/Gc/GcHeap.cs | DotKernel.User.Runtime.Gc.GcHeap._stack | pointer types 1
+src/User/Runtime/Gc/GcHeap.cs | DotKernel.User.Runtime.Gc.Segment | unsafe
+src/User/Runtime/Gc/GcHeap.cs | DotKernel.User.Runtime.Gc.Segment.NextSpare | pointer types 1
+src/User/Runtime/Gc/GcHeap.cs | DotKernel.User.Runtime.Gc.Segment.NextWithFree | pointer types 1
+src/User/Runtime/Gc/Roots.cs | DotKernel.User.Runtime.Gc.Roots | unsafe
+src/User/Runtime/Gc/Roots.cs | DotKernel.User.Runtime.Gc.Roots.FrozenRegionWalks() | pointer types 1
+src/User/Runtime/Gc/Roots.cs | DotKernel.User.Runtime.Gc.Roots.Initialise(byte*) | pointer types 1
+src/User/Runtime/Gc/Roots.cs | DotKernel.User.Runtime.Gc.Roots.MarkImage(GcHeap*) | pointer types 4
+src/User/Runtime/Gc/Roots.cs | DotKernel.User.Runtime.Gc.Roots.s_frozen | pointer types 1
+src/User/Runtime/Gc/Roots.cs | DotKernel.User.Runtime.Gc.Roots.s_statics | pointer types 1
+src/User/Runtime/ImageTls.cs | DotKernel.User.Runtime.ImageTls | unsafe
+src/User/Runtime/ImageTls.cs | DotKernel.User.Runtime.ImageTls.Fill(ulong) | pointer types 3
+src/User/Runtime/ImageTls.cs | DotKernel.User.Runtime.ImageTls.Initialise(ulong) | pointer types 12
+src/User/Runtime/Lock.cs | DotKernel.User.Runtime.Lock | unsafe
+src/User/Runtime/Lock.cs | DotKernel.User.Runtime.Lock.Enter() | fixed 1, pointer types 2, address-of 1
+src/User/Runtime/Lock.cs | DotKernel.User.Runtime.Lock.Exit() | fixed 1, pointer types 2, address-of 1
+src/User/Runtime/PageHeap.cs | DotKernel.User.Runtime.PageHeap | unsafe
+src/User/Runtime/PageHeap.cs | DotKernel.User.Runtime.PageHeap.GrowRanges() | pointer types 1
+src/User/Runtime/PageHeap.cs | DotKernel.User.Runtime.PageHeap.GrowTable() | pointer types 1
+src/User/Runtime/PageHeap.cs | DotKernel.User.Runtime.PageHeap.Initialise(int, ulong) | pointer types 2
+src/User/Runtime/Start.cs | DotKernel.User.Runtime.Start | unsafe
+src/User/Runtime/Start.cs | DotKernel.User.Runtime.Start.Info | pointer types 1
+src/User/Runtime/Start.cs | DotKernel.User.Runtime.Start.ManagedMain(int, byte**) | pointer types 2
+src/User/Runtime/Start.cs | DotKernel.User.Runtime.Start.ReadyToRunHeader() | pointer types 1
+src/User/Runtime/Start.cs | DotKernel.User.Runtime.Start.Run(StartInfo*) | pointer types 3
+src/User/Runtime/Syscalls.cs | DotKernel.User.Runtime.Syscalls | unsafe
+src/User/Runtime/Syscalls.cs | DotKernel.User.Runtime.Syscalls.Call6(ulong*) | pointer types 1
+src/User/Runtime/Syscalls.cs | DotKernel.User.Runtime.Syscalls.DebugPrint(byte*, ulong) | pointer types 1
+src/User/Runtime/Syscalls.cs | DotKernel.User.Runtime.Syscalls.ExceptionReply(ulong, ThreadRegisters*) | pointer types 1
+src/User/Runtime/Syscalls.cs | DotKernel.User.Runtime.Syscalls.FutexWait(uint*, uint, ulong) | pointer types 1
+src/User/Runtime/Syscalls.cs | DotKernel.User.Runtime.Syscalls.FutexWake(uint*, ulong, ulong) | pointer types 1
+src/User/Runtime/Syscalls.cs | DotKernel.User.Runtime.Syscalls.ProcessCreate(ulong*, ulong, ulong, ProcessQuota*) | pointer types 2
+src/User/Runtime/Syscalls.cs | DotKernel.User.Runtime.Syscalls.QuotaGet(ulong, QuotaInfo*) | pointer types 1
+src/User/Runtime/Syscalls.cs | DotKernel.User.Runtime.Syscalls.Raw(ulong*) | pointer types 1
+src/User/Runtime/Syscalls.cs | DotKernel.User.Runtime.Syscalls.ThreadGetState(ulong, ThreadRegisters*) | pointer types 1
+src/User/Runtime/Syscalls.cs | DotKernel.User.Runtime.Syscalls.ThreadSetState(ulong, ThreadRegisters*) | pointer types 1
+src/User/Runtime/Thread.cs | DotKernel.User.Runtime.Thread | unsafe
+src/User/Runtime/Thread.cs | DotKernel.User.Runtime.Thread..ctor(ThreadRecord*) | pointer types 1
+src/User/Runtime/Thread.cs | DotKernel.User.Runtime.Thread.CurrentRecord | pointer types 1
+src/User/Runtime/Thread.cs | DotKernel.User.Runtime.Thread.CurrentSlot() | pointer types 2
+src/User/Runtime/Thread.cs | DotKernel.User.Runtime.Thread.Finish(ulong, int*, int) | pointer types 1
+src/User/Runtime/Thread.cs | DotKernel.User.Runtime.Thread.InitialiseMain(StartInfo*) | pointer types 1
+src/User/Runtime/Thread.cs | DotKernel.User.Runtime.Thread.InlinedThreadStaticBase(object) | Unsafe calls 1
+src/User/Runtime/Thread.cs | DotKernel.User.Runtime.Thread.Join() | pointer types 1, address-of 1
+src/User/Runtime/Thread.cs | DotKernel.User.Runtime.Thread.Run(ThreadRecord*) | pointer types 1, address-of 1, Unsafe calls 2
+src/User/Runtime/Thread.cs | DotKernel.User.Runtime.Thread.Sleep(ulong) | address-of 1
+src/User/Runtime/Thread.cs | DotKernel.User.Runtime.Thread.Start(Action, ulong) | pointer types 1, function pointers 1, address-of 1, Unsafe calls 1
+src/User/Runtime/Thread.cs | DotKernel.User.Runtime.Thread.ThreadStaticBase(int) | Unsafe calls 3
+src/User/Runtime/Thread.cs | DotKernel.User.Runtime.Thread._record | pointer types 1
+src/User/Runtime/Thread.cs | DotKernel.User.Runtime.ThreadRecord | unsafe
+src/User/Runtime/Thread.cs | DotKernel.User.Runtime.ThreadRecord.Next | pointer types 1
+src/User/Runtime/Thread.cs | DotKernel.User.Runtime.ThreadRecords | unsafe
+src/User/Runtime/Thread.cs | DotKernel.User.Runtime.ThreadRecords.AddBlock() | pointer types 1, address-of 1
+src/User/Runtime/Thread.cs | DotKernel.User.Runtime.ThreadRecords.FindFree() | pointer types 1
+src/User/Runtime/Thread.cs | DotKernel.User.Runtime.ThreadRecords.First | pointer types 1
+src/User/Runtime/Thread.cs | DotKernel.User.Runtime.ThreadRecords.Give(ThreadRecord*) | pointer types 1
+src/User/Runtime/Thread.cs | DotKernel.User.Runtime.ThreadRecords.Reap(ThreadRecord*, int) | pointer types 1
+src/User/Runtime/Thread.cs | DotKernel.User.Runtime.ThreadRecords.ReapLocked(ThreadRecord*) | pointer types 1
+src/User/Runtime/Thread.cs | DotKernel.User.Runtime.ThreadRecords.Release(ThreadRecord*) | pointer types 2, address-of 1
+src/User/Runtime/Thread.cs | DotKernel.User.Runtime.ThreadRecords.Take() | pointer types 1
+src/User/Runtime/Thread.cs | DotKernel.User.Runtime.ThreadRecords.s_first | pointer types 1
+src/User/Runtime/Thread.cs | DotKernel.User.Runtime.ThreadStaticTypes | unsafe
+src/User/Runtime/Thread.cs | DotKernel.User.Runtime.ThreadStaticTypes.Get(int) | pointer types 1
+src/User/Runtime/Thread.cs | DotKernel.User.Runtime.ThreadStaticTypes.Initialise(byte*) | pointer types 4
+src/User/Runtime/Thread.cs | DotKernel.User.Runtime.ThreadStaticTypes.s_types | pointer types 2

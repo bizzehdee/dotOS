@@ -27,18 +27,22 @@ dk_ilc_compile() {
     dk_ilc_compile_kind library "$@"
 }
 
-# dk_ilc_compile_program: as dk_ilc_compile, for a user program (#42): without --nativelib, so ILC generates
-# __managed__Main around the program's Main, which the user runtime calls.
+# dk_ilc_compile_program <ilc> <arch> <program.dll> <corlib.dll> <output.o> <jit library or ""> <runtime.dll>: as
+# dk_ilc_compile, for a user program (#42): without --nativelib, so ILC generates __managed__Main around the program's
+# Main, which the user runtime calls. The runtime is its own assembly (#45), a second input compiled into the image.
 dk_ilc_compile_program() {
     dk_ilc_compile_kind program "$@"
 }
 
 dk_ilc_compile_kind() {
-    local kind="$1" ilc="$2" arch="$3" input="$4" corlib="$5" output="$6" jit="${7:-}"
+    local kind="$1" ilc="$2" arch="$3" input="$4" corlib="$5" output="$6" jit="${7:-}" second="${8:-}"
     local rsp="${output%.o}.ilc.rsp"
     mkdir -p "$(dirname "$output")"
     {
         printf '%s\n' "$input"
+        if [ -n "$second" ]; then
+            printf '%s\n' "$second"
+        fi
         printf -- '-r:%s\n' "$corlib"
         printf -- '--systemmodule:DotKernel.Corlib\n'
         printf -- '--targetos:linux\n'

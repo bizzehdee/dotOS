@@ -7,7 +7,7 @@ namespace DotKernel.User.Runtime
     /// mutex 2). An uncontended enter and exit make no syscall. Not re-entrant. Lives in place (a static field or
     /// non-moving memory), since waiters sleep on its address.
     /// </summary>
-    internal unsafe struct Lock
+    public unsafe struct Lock
     {
         private const int Free = 0;
         private const int Held = 1;

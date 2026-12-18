@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    The user runtime (#30, #42, #43, #44; plan §5 src/User/Runtime), its own trusted assembly since #45: start-up, syscall
+    stubs, the page heap, threads, the garbage collector and what the corlib imports by native symbol. Unsafe is allowed
+    here and nowhere a safe kind compiles (plan P2). ILC compiles it into every user image beside the program. The
+    assembly half (Runtime/<Arch>/*.S, and the kernel's Hal/<Arch>/RuntimeStubs.S) is assembled by build/build.sh.
+  -->
+  <PropertyGroup>
+    <AssemblyName>DotKernel.Runtime</AssemblyName>
+    <RootNamespace>DotKernel.User.Runtime</RootNamespace>
+    <DotKernelKind>TrustedCore</DotKernelKind>
+    <KernelRoot>$(MSBuildThisFileDirectory)../../Kernel/</KernelRoot>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- The runtime helpers ILC needs, shared with the kernel (their failures go through this runtime's RuntimeFailure). -->
+    <Compile Include="$(KernelRoot)Core/Rt/CastHelpers.cs;$(KernelRoot)Core/Rt/Casting.cs;$(KernelRoot)Core/Rt/Exceptions.cs;$(KernelRoot)Core/Rt/FailFast.cs;$(KernelRoot)Core/Rt/GcStaticRegion.cs;$(KernelRoot)Core/Rt/InterfaceDispatch.cs;$(KernelRoot)Core/Rt/InterfaceResolution.cs;$(KernelRoot)Core/Rt/MethodTable.cs;$(KernelRoot)Core/Rt/NativeFormat.cs;$(KernelRoot)Core/Rt/ReadyToRunHeader.cs;$(KernelRoot)Core/Rt/ReversePInvoke.cs;$(KernelRoot)Core/Rt/RuntimeStartup.cs;$(KernelRoot)Core/Rt/Strings.cs;$(KernelRoot)Core/Elf/TlsLayout.cs;$(KernelRoot)Core/Boot/SipHash24.cs" Link="Shared/%(Filename)%(Extension)" />
+    <Compile Include="$(MSBuildThisFileDirectory)../../Abi/*.cs" Link="Abi/%(Filename)%(Extension)" />
+    <ProjectReference Include="../../Corlib/DotKernel.Corlib.csproj" />
+  </ItemGroup>
+</Project>

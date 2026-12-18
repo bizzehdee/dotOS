@@ -8,7 +8,11 @@ namespace System
         private readonly ref T _reference;
         private readonly int _length;
 
+#if SAFE_SURFACE
+        internal unsafe ReadOnlySpan(void* pointer, int length)
+#else
         public unsafe ReadOnlySpan(void* pointer, int length)
+#endif
         {
             if (length < 0)
                 ThrowHelpers.ThrowArgumentOutOfRangeException();

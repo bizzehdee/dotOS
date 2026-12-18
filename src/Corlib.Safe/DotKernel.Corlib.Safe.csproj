@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    The safe-only surface of the corlib (#45, plan P2 and §5 src/Corlib.Safe): the corlib's own sources compiled again with
+    SAFE_SURFACE defined, which makes every member that hands out unchecked memory internal, as a reference-only assembly
+    under the corlib's own name. Apps, drivers and subsystems compile against it; ILC still links the real corlib.
+  -->
+  <PropertyGroup>
+    <AssemblyName>DotKernel.Corlib</AssemblyName>
+    <RootNamespace>System</RootNamespace>
+    <DotKernelKind>TrustedCore</DotKernelKind>
+    <DefineConstants>$(DefineConstants);SAFE_SURFACE</DefineConstants>
+    <ProduceOnlyReferenceAssembly>true</ProduceOnlyReferenceAssembly>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../Corlib/**/*.cs" Exclude="../Corlib/bin/**;../Corlib/obj/**" />
+    <Compile Include="../Kernel/Core/Boot/SipHash24.cs" Link="Internal/SipHash24.cs" />
+  </ItemGroup>
+</Project>

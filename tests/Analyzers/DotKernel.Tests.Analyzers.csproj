@@ -1,5 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- Tests for tools/Analyzers: compiles snippets of C# and checks what the analyzers report. -->
+  <!-- Tests for the build tooling: tools/Analyzers (compiles snippets of C# and checks what the analyzers report), the unsafe
+       inventory and tools/Sign (#45). -->
   <PropertyGroup>
     <TargetFramework>net11.0</TargetFramework>
     <OutputType>Exe</OutputType>
@@ -15,5 +16,6 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../tools/Analyzers/DotKernel.Analyzers.csproj" />
+    <Compile Include="../../tools/Sign/Signer.cs" Link="Sign/Signer.cs" />
   </ItemGroup>
 </Project>

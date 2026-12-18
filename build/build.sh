@@ -30,6 +30,7 @@ done
 configuration=Release
 out_dir="$dk_repo_root/out"
 corlib_dll="$dk_repo_root/src/Corlib/bin/$configuration/net11.0/DotKernel.Corlib.dll"
+runtime_dll="$dk_repo_root/src/User/Runtime/bin/$configuration/net11.0/DotKernel.Runtime.dll"
 probe_dll="$dk_repo_root/tests/RuntimeHelperProbe/bin/$configuration/net11.0/RuntimeHelperProbe.dll"
 
 arches=$(dk_arch_list "$arch_option")
@@ -52,11 +53,20 @@ dotnet build "$dk_repo_root/tests/RuntimeHelperProbe/RuntimeHelperProbe.csproj" 
 # The user programs every initrd carries (#30, #32): <name>=<project directory>. Each project's assembly is called
 # <name>, and so is the program in the initrd.
 user_programs="init=src/User/Subsystems/Init syscall-fuzzer=tests/UserPrograms/SyscallFuzzer kernel-tests=tests/UserPrograms/KernelTests"
+declare -A program_kinds=()
 for program in $user_programs; do
     dk_info "compiling ${program%%=*} to IL"
     dotnet build "$dk_repo_root/${program#*=}" --nologo --verbosity quiet -c "$configuration" \
         || dk_die "C# build failed for ${program%%=*}"
+    program_kinds[${program%%=*}]=$(dotnet msbuild "$dk_repo_root/${program#*=}" -nologo -getProperty:DotKernelKind)
 done
+
+# The signing tool (#45): every program of a safe kind is signed with the build key from the user's data directory, and
+# the signature and the public key travel in the initrd beside it.
+dk_info "building the signing tool"
+dotnet build "$dk_repo_root/tools/Sign" --nologo --verbosity quiet -c "$configuration" \
+    || dk_die "C# build failed for the signing tool"
+dk_sign="$dk_repo_root/tools/Sign/bin/$configuration/net11.0/dk-sign.dll"
 
 # The architectures whose kernel this run builds; the disk images hold exactly these.
 kernel_arches=""
@@ -100,10 +110,23 @@ for arch in $arches; do
         name=${program%%=*}
         dk_info "[$arch] compiling $name to an ELF object and linking it"
         dk_ilc_compile_program "$ilc" "$arch" "$dk_repo_root/${program#*=}/bin/$configuration/net11.0/$name.dll" "$corlib_dll" \
-            "$out_dir/$arch/user/obj/$name.o" "$jit"
+            "$out_dir/$arch/user/obj/$name.o" "$jit" "$runtime_dll"
         dk_link_user "$arch" "$out_dir/$arch/user/$name" "$out_dir/$arch/user/obj/$name.o" "${user_objects[@]}"
         initrd_files+=("$out_dir/$arch/user/$name")
+        case "${program_kinds[$name]}" in
+            Subsystem|Driver|App|Library)
+                dotnet "$dk_sign" sign "$out_dir/$arch/user/$name" "$dk_repo_root/${program#*=}/bin/$configuration/net11.0/$name.dll" \
+                    "${program_kinds[$name]}" "$name" || dk_die "signing $name failed"
+                initrd_files+=("$out_dir/$arch/user/$name.sig")
+                ;;
+            *)
+                rm -f "$out_dir/$arch/user/$name.sig"
+                ;;
+        esac
     done
+    if [ -f "$out_dir/$arch/user/dotkernel-build.pub" ]; then
+        initrd_files+=("$out_dir/$arch/user/dotkernel-build.pub")
+    fi
     dk_build_initrd "$out_dir/$arch/initrd.tar" "${initrd_files[@]}"
 done
 

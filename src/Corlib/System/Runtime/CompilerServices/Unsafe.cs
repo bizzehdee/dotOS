@@ -3,7 +3,12 @@ namespace System.Runtime.CompilerServices
     // ILC replaces the bodies of these [Intrinsic] methods with IL of its own (UnsafeIntrinsics), matching
     // them by type and method name. The `throw null` bodies are never compiled; if one ever were, the
     // unresolved RhpThrowEx would fail the kernel link rather than misbehave at run time.
+    // Hands out unchecked memory: internal in the safe surface (#45), so safe code cannot reach it.
+#if SAFE_SURFACE
+    internal static unsafe class Unsafe
+#else
     public static unsafe class Unsafe
+#endif
     {
         [Intrinsic]
         public static void* AsPointer<T>(ref T value) => throw null;

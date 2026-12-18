@@ -1,0 +1,9 @@
+is_global = true
+# Apps, drivers, subsystems and libraries (#45): safe C# only (DK0007). The kernel's rules do not apply to them.
+dotnet_diagnostic.DK0001.severity = none
+dotnet_diagnostic.DK0002.severity = none
+dotnet_diagnostic.DK0003.severity = none
+dotnet_diagnostic.DK0004.severity = none
+dotnet_diagnostic.DK0005.severity = none
+dotnet_diagnostic.DK0006.severity = none
+dotnet_diagnostic.DK0007.severity = error

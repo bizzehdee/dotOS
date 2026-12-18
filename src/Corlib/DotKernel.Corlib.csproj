@@ -2,6 +2,7 @@
   <PropertyGroup>
     <AssemblyName>DotKernel.Corlib</AssemblyName>
     <RootNamespace>System</RootNamespace>
+    <DotKernelKind>TrustedCore</DotKernelKind>
   </PropertyGroup>
   <ItemGroup>
     <!-- The string hash (#44) is SipHash-2-4, the kernel's own pure implementation, compiled in here too. -->

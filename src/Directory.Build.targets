@@ -1,0 +1,38 @@
+<Project>
+  <!--
+    Project kinds (#45, plan P2 and §16): every project compiled into a DotKernel image sets DotKernelKind.
+      Kernel       the kernel: unsafe allowed, the kernel analyzers (DK0001-DK0006).
+      TrustedCore  the corlib and the user runtime: unsafe allowed, listed in build/unsafe-inventory.txt.
+      Test         test programs: unsafe allowed, against the full corlib and the runtime's internals; never signed.
+      Subsystem, Driver, App, Library
+                   safe C# only: unsafe disabled, compiled against DotKernel.Corlib.Safe and the runtime's public API,
+                   checked by DK0007; the only kinds the signing tool signs.
+  -->
+  <PropertyGroup>
+    <DotKernelSafe Condition="'$(DotKernelKind)' == 'Subsystem' or '$(DotKernelKind)' == 'Driver' or '$(DotKernelKind)' == 'App' or '$(DotKernelKind)' == 'Library'">true</DotKernelSafe>
+    <AllowUnsafeBlocks Condition="'$(DotKernelSafe)' == 'true'">false</AllowUnsafeBlocks>
+    <DisableTransitiveProjectReferences Condition="'$(DotKernelSafe)' == 'true'">true</DisableTransitiveProjectReferences>
+    <!-- A program has Main: ILC generates __managed__Main around it (#42); no host app launcher is built. -->
+    <OutputType Condition="'$(DotKernelSafe)' == 'true' and '$(DotKernelKind)' != 'Library' or '$(DotKernelKind)' == 'Test'">Exe</OutputType>
+    <UseAppHost>false</UseAppHost>
+    <GenerateRuntimeConfigurationFiles>false</GenerateRuntimeConfigurationFiles>
+  </PropertyGroup>
+  <ItemGroup>
+    <CompilerVisibleProperty Include="DotKernelKind" />
+    <ProjectReference Include="$(MSBuildThisFileDirectory)../tools/Analyzers/DotKernel.Analyzers.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+    <EditorConfigFiles Include="$(MSBuildThisFileDirectory)Analyzers/kernel.globalconfig" Condition="'$(DotKernelKind)' == 'Kernel'" />
+    <EditorConfigFiles Include="$(MSBuildThisFileDirectory)Analyzers/safe.globalconfig" Condition="'$(DotKernelSafe)' == 'true'" />
+    <EditorConfigFiles Include="$(MSBuildThisFileDirectory)Analyzers/trusted.globalconfig" Condition="'$(DotKernelKind)' == 'TrustedCore' or '$(DotKernelKind)' == 'Test'" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(DotKernelSafe)' == 'true'">
+    <ProjectReference Include="$(MSBuildThisFileDirectory)Corlib.Safe/DotKernel.Corlib.Safe.csproj" />
+    <ProjectReference Include="$(MSBuildThisFileDirectory)User/Runtime/DotKernel.Runtime.csproj" Private="false" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(DotKernelKind)' == 'Test'">
+    <ProjectReference Include="$(MSBuildThisFileDirectory)Corlib/DotKernel.Corlib.csproj" />
+    <ProjectReference Include="$(MSBuildThisFileDirectory)User/Runtime/DotKernel.Runtime.csproj" />
+  </ItemGroup>
+  <Target Name="DotKernelRequireKind" BeforeTargets="CoreCompile" Condition="'$(DotKernelKind)' == ''">
+    <Error Text="$(MSBuildProjectName) sets no DotKernelKind (Kernel, TrustedCore, Test, Subsystem, Driver, App or Library): see src/Directory.Build.targets." />
+  </Target>
+</Project>
