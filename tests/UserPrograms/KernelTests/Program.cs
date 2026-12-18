@@ -33,6 +33,18 @@ namespace DotKernel.Tests.KernelTests
                 return LendingTests.ExitServer();
             if (Arguments.Are("lend-exit-client"))
                 return LendingTests.ExitClient();
+            if (Arguments.Are("pd-server"))
+                return DeathTests.PeerDiedServer();
+            if (Arguments.Are("pd-client"))
+                return DeathTests.PeerDiedClient();
+            if (Arguments.Are("drop-server"))
+                return DeathTests.DropServer();
+            if (Arguments.Are("drop-client"))
+                return DeathTests.DropClient();
+            if (Arguments.Are("death-server"))
+                return DeathTests.DeathServer();
+            if (Arguments.Are("death-client"))
+                return DeathTests.DeathClient();
             if (Arguments.Are("notify-waiter"))
                 return NotificationTests.Waiter();
             if (Arguments.Are("notify-signaller"))

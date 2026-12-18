@@ -43,8 +43,14 @@ namespace DotKernel.Core.Threading
         /// <summary>A thread switched out here that its affinity no longer allows here, which the next thread to run here places elsewhere.</summary>
         public KernelThread Displaced { get; set; }
 
-        /// <summary>A thread handed an entity here that its affinity keeps off this CPU, which the next thread to run here places (#39).</summary>
+        /// <summary>
+        /// A thread handed an entity here that its affinity keeps off this CPU (#39), or given its entity back by a server that
+        /// exited here (#40), which the next thread to run here places.
+        /// </summary>
         public KernelThread HandedOver { get; set; }
+
+        /// <summary>A caller holding its own entity whose call a server's exit here ended (#40), which the next thread to run here wakes.</summary>
+        public KernelThread Abandoned { get; set; }
 
         /// <summary>
         /// An entity parked here by a thread that blocked to lend it (<see cref="LoanFrom"/>), which the next thread to run here

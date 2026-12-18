@@ -12,6 +12,9 @@ namespace DotKernel.Core.Threading
 
         /// <summary>A fault in user mode killed it; the trap is recorded.</summary>
         Faulted,
+
+        /// <summary>The kernel killed it (#40; a kernel test scenario, until supervisors can).</summary>
+        Killed,
     }
 
     /// <summary>

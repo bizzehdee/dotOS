@@ -63,6 +63,22 @@ namespace DotKernel.Core.Caps
             previous?.Refund(_chargedBytes, _chargedThreads);
         }
 
+        /// <summary>
+        /// A capability to it carrying <paramref name="rights"/> was made (granted or derived), under the derivation tree's lock
+        /// (#40). Moving a capability between tables is neither an addition nor a removal.
+        /// </summary>
+        public virtual void CapabilityAdded(Rights rights)
+        {
+        }
+
+        /// <summary>
+        /// A capability to it carrying <paramref name="rights"/> is gone (closed or revoked), just before its reference is given
+        /// back; with no lock held (#40).
+        /// </summary>
+        public virtual void CapabilityRemoved(Rights rights)
+        {
+        }
+
         /// <summary>No capability, lookup or kernel structure refers to the object any more: free what it holds.</summary>
         protected virtual void Unreferenced()
         {

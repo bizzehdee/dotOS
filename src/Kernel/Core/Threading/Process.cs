@@ -70,7 +70,12 @@ namespace DotKernel.Core.Threading
         private Ipc.Notification _supervisor;
         private ulong _supervisorBits;
         private KernelThread _waiter;
+        private bool _killed;
+        private KernelThread _threads;
         internal Process NextDead;
+
+        // The reaper's list of processes being killed (#40).
+        internal Process NextKilled;
 
         /// <summary>Set (to 1) once the reaper has reclaimed it.</summary>
         internal int Ended;
@@ -81,6 +86,90 @@ namespace DotKernel.Core.Threading
             AddReference();
             thread.Process = this;
             MainThread ??= thread;
+            var state = SpinLock.Acquire(ref _lifeLock);
+            thread.ProcessNext = _threads;
+            if (_threads != null)
+                _threads.ProcessPrevious = thread;
+            _threads = thread;
+            SpinLock.Release(ref _lifeLock, state);
+        }
+
+        /// <summary>Takes a thread that is being freed off its list (#40).</summary>
+        internal void Forget(KernelThread thread)
+        {
+            var state = SpinLock.Acquire(ref _lifeLock);
+            if (thread.ProcessPrevious != null)
+                thread.ProcessPrevious.ProcessNext = thread.ProcessNext;
+            else if (_threads == thread)
+                _threads = thread.ProcessNext;
+            if (thread.ProcessNext != null)
+                thread.ProcessNext.ProcessPrevious = thread.ProcessPrevious;
+            thread.ProcessNext = null;
+            thread.ProcessPrevious = null;
+            SpinLock.Release(ref _lifeLock, state);
+        }
+
+        /// <summary>
+        /// Ends it (#40): <paramref name="record"/> becomes its exit record unless one was set, no thread of it starts any more,
+        /// every thread is asked to exit, and the process reaper ends each one's wait (<see cref="EndWaits"/>). Once only.
+        /// </summary>
+        public void Kill(in ProcessExit record)
+        {
+            var state = SpinLock.Acquire(ref _lifeLock);
+            var first = !_killed && !_dying;
+            _killed = true;
+            if (first && Exit.End == ProcessEnd.Running)
+                Exit = record;
+            for (var thread = _threads; first && thread != null; thread = thread.ProcessNext)
+                Scheduler.RequestExit(thread);
+            SpinLock.Release(ref _lifeLock, state);
+            if (first)
+                ProcessReaper.Kill(this);
+        }
+
+        /// <summary>Whether its last thread has gone.</summary>
+        public bool IsDying
+        {
+            get
+            {
+                var state = SpinLock.Acquire(ref _lifeLock);
+                var dying = _dying;
+                SpinLock.Release(ref _lifeLock, state);
+                return dying;
+            }
+        }
+
+        /// <summary>
+        /// From the process reaper, after <see cref="Kill"/>: wakes each thread queued on an endpoint or a notification, which
+        /// then takes itself off, and ends each wait for a reply (<see cref="Scheduler.Abandon"/>). Called again until the last
+        /// thread has gone. Each thread is held by a reference while it is looked at, which keeps it on the list.
+        /// </summary>
+        internal void EndWaits()
+        {
+            var state = SpinLock.Acquire(ref _lifeLock);
+            var thread = _threads;
+            thread?.AddReference();
+            SpinLock.Release(ref _lifeLock, state);
+            while (thread != null)
+            {
+                switch (HalCpu.LoadAcquire(ref thread.IpcWaiting))
+                {
+                    case (int)Ipc.IpcWait.Sending:
+                    case (int)Ipc.IpcWait.Receiving:
+                        Scheduler.Wake(thread);
+                        break;
+                    case (int)Ipc.IpcWait.AwaitingReply:
+                        Scheduler.Abandon(thread);
+                        break;
+                }
+
+                state = SpinLock.Acquire(ref _lifeLock);
+                var next = thread.ProcessNext;
+                next?.AddReference();
+                SpinLock.Release(ref _lifeLock, state);
+                thread.Release();
+                thread = next;
+            }
         }
 
         /// <summary>
@@ -99,7 +188,7 @@ namespace DotKernel.Core.Threading
         internal bool TryThreadStarted()
         {
             var state = SpinLock.Acquire(ref _lifeLock);
-            var allowed = !_dying;
+            var allowed = !_dying && !_killed;
             if (allowed)
             {
                 if (!_everStarted)

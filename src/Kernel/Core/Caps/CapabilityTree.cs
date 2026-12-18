@@ -29,7 +29,10 @@ namespace DotKernel.Core.Caps
             var state = SpinLock.Acquire(ref s_lock);
             var status = table.Insert(capability, out handle);
             if (status == Status.Ok)
+            {
                 target.AddReference();
+                target.CapabilityAdded(rights);
+            }
             SpinLock.Release(ref s_lock, state);
             if (status != Status.Ok)
                 Kernel.Free(capability);
@@ -60,6 +63,7 @@ namespace DotKernel.Core.Caps
                 if (status == Status.Ok)
                 {
                     parent.Object.AddReference();
+                    parent.Object.CapabilityAdded(child.Rights);
                     Link(parent, child);
                 }
                 else
@@ -179,7 +183,10 @@ namespace DotKernel.Core.Caps
             s_removed = capability;
         }
 
-        /// <summary>Gives back the objects' references and frees the nodes of every capability removed so far. No lock held.</summary>
+        /// <summary>
+        /// Tells each object that a capability to it is gone, gives back the references and frees the nodes of every capability
+        /// removed so far. No lock held: an endpoint that loses its last Receive capability wakes the threads queued on it (#40).
+        /// </summary>
         private static void ReleaseRemoved()
         {
             while (true)
@@ -192,6 +199,7 @@ namespace DotKernel.Core.Caps
                 if (capability == null)
                     return;
                 capability.NextSibling = null;
+                capability.Object.CapabilityRemoved(capability.Rights);
                 capability.Object.Release();
                 Kernel.Free(capability);
             }

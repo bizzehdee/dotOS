@@ -5,7 +5,8 @@ namespace DotKernel.Tests.Integration;
 
 /// <summary>
 /// Process and thread creation from user mode (#115): a second thread in the caller's own process, and a child built from
-/// an empty process that runs code mapped into it and reports its exit through its supervisor notification. Quotas (#38):
+/// an empty process that runs code mapped into it and reports its exit through its supervisor notification, as does one a
+/// fault kills (#40). Quotas (#38):
 /// runaway allocation refused at the limit, a child's quota carved and returned, and the next process unaffected.
 /// </summary>
 public sealed class ProcessTests
@@ -21,6 +22,11 @@ public sealed class ProcessTests
     [MemberData(nameof(Architectures))]
     public async Task AChildBuiltFromNothingRunsAndReportsItsExit(string arch) =>
         await CapabilityTests.RunAsync(arch, "user-spawn", "spawn: the child ran from an empty process and exited with 42");
+
+    [Theory]
+    [MemberData(nameof(Architectures))]
+    public async Task AChildKilledByAFaultIsReportedToItsSupervisor(string arch) =>
+        await CapabilityTests.RunAsync(arch, "user-spawn", "spawn: a child killed by a fault was reported to its supervisor");
 
     /// <summary>
     /// The kernel, not kernel-tests, prints the scenario's last line, so it has no "user kernel-tests: " prefix and cannot

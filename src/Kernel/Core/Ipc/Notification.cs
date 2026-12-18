@@ -49,7 +49,8 @@ namespace DotKernel.Core.Ipc
         }
 
         /// <summary>
-        /// The word, cleared. While it is 0, waits for a signal when <paramref name="block"/>, and otherwise returns false.
+        /// The word, cleared. While it is 0, waits for a signal when <paramref name="block"/>, and otherwise returns false; also
+        /// false, waiting no longer, once the thread's process is being killed (#40).
         /// </summary>
         public bool TryWait(KernelThread self, bool block, out ulong word)
         {
@@ -62,14 +63,39 @@ namespace DotKernel.Core.Ipc
                 return word != 0;
             }
 
+            if (HalCpu.LoadAcquire(ref self.ExitRequested) != 0)
+            {
+                // Its process is being killed (#40): no wait starts.
+                SpinLock.Release(ref Lock, state);
+                return false;
+            }
+
             self.IpcWaiting = (int)IpcWait.Receiving;
             AddReference();
             Endpoint.Enqueue(ref _waitersHead, ref _waitersTail, self);
             SpinLock.Release(ref Lock, state);
             while (HalCpu.LoadAcquire(ref self.IpcWaiting) != (int)IpcWait.None)
+            {
+                if (HalCpu.LoadAcquire(ref self.ExitRequested) != 0 && TryCancel(self))
+                    return false;
                 Scheduler.Block();
+            }
+
             word = self.Incoming.Badge;
             return true;
+        }
+
+        // A waiter whose process is being killed (#40), woken by the reaper: off the queue, unless a signal took it first.
+        private bool TryCancel(KernelThread self)
+        {
+            var state = SpinLock.Acquire(ref Lock);
+            var removed = Endpoint.Remove(ref _waitersHead, ref _waitersTail, self);
+            if (removed)
+                self.IpcWaiting = (int)IpcWait.None;
+            SpinLock.Release(ref Lock, state);
+            if (removed)
+                Release();          // the reference it held while queued
+            return removed;
         }
     }
 }

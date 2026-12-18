@@ -188,7 +188,7 @@ namespace DotKernel.Core.Syscalls
                     status = IpcCalls.Send(self, handle, message, call: true, out received);
                     break;
                 case SyscallNumber.ReplyRecv:
-                    status = self.ReplyTo == null ? Status.Ok : IpcCalls.Reply(self, message, thenReceive: true);
+                    status = IpcCalls.Reply(self, message, thenReceive: true);
                     if (status == Status.Ok)
                         status = IpcCalls.Receive(self, handle, MessageInfo.IsNonBlocking(message.Info), out received);
                     break;

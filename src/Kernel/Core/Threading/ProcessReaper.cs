@@ -5,12 +5,15 @@ namespace DotKernel.Core.Threading
     /// <summary>
     /// Reclaims processes whose last thread has gone, and gives up exited threads' own references (#115): a kernel thread,
     /// because both can close capabilities and destroy address spaces, which waits for other CPUs and must not happen in
-    /// FinishSwitch, where the ends are noticed.
+    /// FinishSwitch, where the ends are noticed. It also ends the waits of killed processes' threads (#40), every
+    /// <see cref="IdlePollNanoseconds"/> until each process's last thread has gone: an entity between two threads, or a
+    /// thread on its way to block, is caught on a later pass.
     /// </summary>
     internal static unsafe class ProcessReaper
     {
         private static SpinLock s_lock;
         private static Process s_head;
+        private static Process s_killed;
         private static KernelThread s_threads;
         private static bool s_busy;
         private const long IdlePollNanoseconds = 1_000_000;
@@ -23,6 +26,7 @@ namespace DotKernel.Core.Threading
             Scheduler.Start(s_thread);
         }
 
+        /// <summary>From FinishSwitch: its last thread has gone.</summary>
         public static void Enqueue(Process process)
         {
             var state = SpinLock.Acquire(ref s_lock);
@@ -30,7 +34,19 @@ namespace DotKernel.Core.Threading
             s_head = process;
             SpinLock.Release(ref s_lock, state);
             if (s_thread != null)
-                Scheduler.Wake(s_thread);
+                Scheduler.WakeWithoutSwitch(s_thread);
+        }
+
+        /// <summary>From <see cref="Process.Kill"/>: holds a reference on it until its last thread has gone.</summary>
+        public static void Kill(Process process)
+        {
+            process.AddReference();
+            var state = SpinLock.Acquire(ref s_lock);
+            process.NextKilled = s_killed;
+            s_killed = process;
+            SpinLock.Release(ref s_lock, state);
+            if (s_thread != null)
+                Scheduler.WakeWithoutSwitch(s_thread);
         }
 
         /// <summary>Gives up the reference a started thread holds on itself, from the reaper (FinishSwitch, once its stack is freed).</summary>
@@ -41,7 +57,7 @@ namespace DotKernel.Core.Threading
             s_threads = thread;
             SpinLock.Release(ref s_lock, state);
             if (s_thread != null)
-                Scheduler.Wake(s_thread);
+                Scheduler.WakeWithoutSwitch(s_thread);
         }
 
         // Processes first, so a thread's reference keeps its process until the process is reclaimed.
@@ -75,11 +91,49 @@ namespace DotKernel.Core.Threading
                     thread.NextDead = null;
                     thread.Release();
                 }
+                else if (EndKilledWaits())
+                {
+                    Scheduler.Sleep(IdlePollNanoseconds);
+                }
                 else
                 {
                     Scheduler.Block();
                 }
             }
+        }
+
+        // One pass over the killed processes: drops those whose last thread has gone, ends the others' threads' waits. Whether
+        // any is left for another pass.
+        private static bool EndKilledWaits()
+        {
+            var state = SpinLock.Acquire(ref s_lock);
+            var process = s_killed;
+            s_killed = null;
+            SpinLock.Release(ref s_lock, state);
+
+            var left = false;
+            while (process != null)
+            {
+                var next = process.NextKilled;
+                process.NextKilled = null;
+                if (process.IsDying)
+                {
+                    process.Release();
+                }
+                else
+                {
+                    process.EndWaits();
+                    state = SpinLock.Acquire(ref s_lock);
+                    process.NextKilled = s_killed;
+                    s_killed = process;
+                    SpinLock.Release(ref s_lock, state);
+                    left = true;
+                }
+
+                process = next;
+            }
+
+            return left;
         }
 
         /// <summary>

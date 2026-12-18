@@ -15,6 +15,8 @@ namespace DotKernel.Tests.KernelTests
         private const ulong StackPages = 4;
         private const ulong WorkerExitCode = 7;
         private const ulong ChildExitCode = 42;
+        private const ulong FaultedBit = 8;
+        private const ulong KilledExitCode = 0xFFFF_FFFF_FFFF_FFFF;     // the kernel's ProcessFaults.KilledExitCode
         private const ulong ChildCode = 0x0000_0000_1000_0000;
         private const ulong ReadWrite = (ulong)(Rights.Read | Rights.Write);
         private const ulong ReadExecute = (ulong)(Rights.Read | Rights.Execute);
@@ -88,7 +90,44 @@ namespace DotKernel.Tests.KernelTests
             ok &= Kernel.Check(Kernel.Call(SyscallNumber.ProcessExitStatus, out var exit, child) == Status.Ok && exit == ChildExitCode, "spawn: the child's exit code is wrong");
             ok &= Kernel.Check(Kernel.Call(SyscallNumber.ThreadCreate, out _, child, ChildCode, 0, 0, 0) == Status.PeerDied, "spawn: a thread was created in an ended process");
             Debug.Print(ok ? "spawn: the child ran from an empty process and exited with 42" : "spawn: failed");
+            ok &= SpawnFaulting(ended, quota);
             return ok ? 0 : 1;
+        }
+
+        // #40: a child whose only instruction is an undefined one is killed by the fault, and its supervisor told.
+        private static bool SpawnFaulting(ulong ended, ProcessQuota* quota)
+        {
+            var handles = stackalloc ulong[2];
+            var ok = Kernel.Check(Kernel.Call(SyscallNumber.ProcessCreate, out _, (ulong)handles, ended, FaultedBit, (ulong)quota) == Status.Ok, "spawn-fault: ProcessCreate failed");
+            ok &= Kernel.Check(Kernel.Call(SyscallNumber.MemCreate, out var code, 1) == Status.Ok, "spawn-fault: MemCreate failed");
+            var here = MapSomewhere(code, ReadWrite, 0);
+            ok &= Kernel.Check(here != 0 && WriteUndefined((byte*)here), "spawn-fault: no code for this architecture");
+            ok &= Kernel.Check(Kernel.Call(SyscallNumber.MemUnmap, out _, code) == Status.Ok, "spawn-fault: MemUnmap failed");
+            ok &= Kernel.Check(Kernel.Call(SyscallNumber.MemMap, out _, code, ChildCode, ReadExecute, handles[1]) == Status.Ok, "spawn-fault: mapping into the child failed");
+            ok &= Kernel.Check(Kernel.Call(SyscallNumber.ThreadCreate, out var thread, handles[0], ChildCode, 0, 0, 0) == Status.Ok, "spawn-fault: ThreadCreate failed");
+            ok &= Kernel.Check(Kernel.Call(SyscallNumber.ThreadStart, out _, thread) == Status.Ok, "spawn-fault: ThreadStart failed");
+            ok &= Kernel.Check(Kernel.Call(SyscallNumber.NotifyWait, out var bits, ended) == Status.Ok && bits == FaultedBit, "spawn-fault: no notification that the child was killed");
+            ok &= Kernel.Check(Kernel.Call(SyscallNumber.ProcessExitStatus, out var exit, handles[0]) == Status.Ok && exit == KilledExitCode, "spawn-fault: the child's exit code is not the killed one");
+            Debug.Print(ok ? "spawn: a child killed by a fault was reported to its supervisor" : "spawn-fault: failed");
+            return ok;
+        }
+
+        // An undefined instruction: ud2, udf #0, or the all-zero illegal instruction.
+        private static bool WriteUndefined(byte* code)
+        {
+            switch (Machine())
+            {
+                case MachineX64:
+                    code[0] = 0x0F;
+                    code[1] = 0x0B;
+                    return true;
+                case MachineArm64:
+                case MachineRiscV:
+                    *(uint*)code = 0;
+                    return true;
+                default:
+                    return false;
+            }
         }
 
         private static ushort Machine() => *(ushort*)(Start.Info->ImageBase + 18);

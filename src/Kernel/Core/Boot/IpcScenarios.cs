@@ -116,8 +116,8 @@ namespace DotKernel.Core.Boot
             KernelStop.Succeed();
         }
 
-        // user-lend-exit (#39): a server exits while it holds its caller's entity, which must come back to the caller. The caller
-        // stays blocked: completing its call with PeerDied is #40.
+        // user-lend-exit (#39, #40): a server exits while it holds its caller's entity, which comes back to the caller, whose
+        // call ends with PeerDied.
         public static void LendingExit()
         {
             HalCpu.EnableInterrupts();
@@ -126,13 +126,94 @@ namespace DotKernel.Core.Boot
             Start("lend-exit-server", endpoint, Rights.Receive, 0, out var server, out var serverThread);
             endpoint.Release();
             var serverExit = UserProgram.Wait(server, serverThread);
+            var clientExit = UserProgram.Wait(client, clientThread);
+            if (!Clean(serverExit) || !Clean(clientExit))
+                KernelStop.Fail("user-lend-exit: the caller's call did not end with PeerDied");
+            KernelLog.WriteLine("user-lend-exit: the caller's entity came back and its call ended with PeerDied");
+            KernelStop.Succeed();
+        }
 
-            var entity = clientThread.Entity;
-            var back = entity == clientThread.OwnEntity && entity.Runner == clientThread && !entity.IsQueued
-                && entity.Group == client.Group && clientThread.State == ThreadState.Blocked;
-            if (!Clean(serverExit) || !back)
-                KernelStop.Fail("user-lend-exit: the caller's entity did not come back");
-            KernelLog.WriteLine("user-lend-exit: the caller holds its own entity again and still waits");
+        // user-peer-died (#40): a call queued to a server that faults before receiving ends with PeerDied; then a server that
+        // receives a second call without replying to the first drops the first.
+        public static void PeerDied()
+        {
+            HalCpu.EnableInterrupts();
+            var endpoint = new Endpoint();
+            var go = new Notification();
+            Start("pd-server", endpoint, Rights.Receive, 0, go, Rights.Wait, out var server, out var serverThread);
+            Start("pd-client", endpoint, Rights.Send, ClientBadge, out var client, out var clientThread);
+            while (!endpoint.HasSenders)
+                Scheduler.Sleep(Millisecond);
+            go.Signal(1);
+            var serverExit = UserProgram.Wait(server, serverThread);
+            var clientExit = UserProgram.Wait(client, clientThread);
+            endpoint.Release();
+            go.Release();
+            if (serverExit.End != ProcessEnd.Faulted || !Clean(clientExit))
+                KernelStop.Fail("user-peer-died: the queued call did not end with PeerDied");
+
+            var drop = new Endpoint();
+            Start("drop-server", drop, Rights.Receive, 0, out server, out serverThread);
+            Start("drop-client", drop, Rights.Send, ClientBadge, out client, out clientThread);
+            drop.Release();
+            clientExit = UserProgram.Wait(client, clientThread);
+            serverExit = UserProgram.Wait(server, serverThread);
+            if (!Clean(serverExit) || !Clean(clientExit))
+                KernelStop.Fail("user-peer-died: the dropped reply did not end its call");
+            KernelLog.WriteLine("user-peer-died: calls to a dead server and a dropped reply ended with PeerDied");
+            KernelStop.Succeed();
+        }
+
+        // user-kill (#40), on two CPUs, twice: a client is killed with threads waiting every way a thread can, two of them inside
+        // calls that two servers hold, one blocked and one polling. The client ends, both entities are recalled and the servers
+        // carry on in their own time; the second round ends with as many free frames as the first.
+        public static void Kill()
+        {
+            if (Smp.Cpus.Count < 2)
+                KernelStop.Fail("user-kill needs two CPUs");
+            HalCpu.EnableInterrupts();
+            ulong freeAfterFirst = 0;
+            for (var round = 0; round < 2; round++)
+            {
+                var recalls = Scheduler.Recalls;
+                var endpoint = new Endpoint();
+                var first = new Notification();
+                var second = new Notification();
+                Start("death-server", endpoint, Rights.Receive, 0, first, Rights.Wait, out var one, out var oneThread);
+                Start("death-server", endpoint, Rights.Receive, 0, second, Rights.Wait, out var two, out var twoThread);
+                Start("death-client", endpoint, Rights.Send, ClientBadge, out var client, out var clientThread);
+                WaitForMessages(endpoint, 2);
+                Scheduler.Sleep(KillDelay);         // the client's other threads reach their waits
+
+                client.Kill(new ProcessExit(ProcessEnd.Killed, ProcessFaults.KilledExitCode, default));
+                var clientExit = UserProgram.Wait(client, clientThread);
+                var ownTime = oneThread.Lender == null && oneThread.Entity == oneThread.OwnEntity
+                    && twoThread.Lender == null && twoThread.Entity == twoThread.OwnEntity;
+                var recalled = Scheduler.Recalls - recalls;
+                first.Signal(1);
+                second.Signal(1);
+                var oneExit = UserProgram.Wait(one, oneThread);
+                var twoExit = UserProgram.Wait(two, twoThread);
+                endpoint.Release();
+                first.Release();
+                second.Release();
+
+                KernelLog.Write("user-kill: round ");
+                KernelLog.WriteDecimal((ulong)round);
+                KernelLog.Write(", ");
+                KernelLog.WriteDecimal((ulong)recalled);
+                KernelLog.WriteLine(" entities recalled");
+                if (clientExit.End != ProcessEnd.Killed || !Clean(oneExit) || !Clean(twoExit))
+                    KernelStop.Fail("user-kill: a process did not end as expected");
+                if (!ownTime || recalled != 2)
+                    KernelStop.Fail("user-kill: the servers did not get their own entities back");
+                if (round == 0)
+                    freeAfterFirst = Mm.PhysicalMemory.FreeFrames;
+                else if (Mm.PhysicalMemory.FreeFrames != freeAfterFirst)
+                    KernelStop.Fail("user-kill: frames leaked");
+            }
+
+            KernelLog.WriteLine("user-kill: the killed client ended, both calls were recalled, and no frame leaked");
             KernelStop.Succeed();
         }
 
@@ -209,18 +290,24 @@ namespace DotKernel.Core.Boot
                 Scheduler.Sleep(Millisecond);
         }
 
-        private static void Start(string role, Caps.KernelObject endpoint, Rights rights, ulong badge, out Process process, out KernelThread thread)
+        private static void Start(string role, Caps.KernelObject endpoint, Rights rights, ulong badge, out Process process, out KernelThread thread) =>
+            Start(role, endpoint, rights, badge, null, Rights.None, out process, out thread);
+
+        // With `extra`, if not null, as initial handle 4 (#40).
+        private static void Start(string role, Caps.KernelObject endpoint, Rights rights, ulong badge, Caps.KernelObject extra, Rights extraRights,
+            out Process process, out KernelThread thread)
         {
             var arguments = stackalloc byte[role.Length];
             for (var i = 0; i < role.Length; i++)
                 arguments[i] = (byte)role[i];
-            if (!UserProgram.Start("kernel-tests", arguments, role.Length, endpoint, rights, badge, out process, out thread, out _))
+            if (!UserProgram.Start("kernel-tests", arguments, role.Length, endpoint, rights, badge, extra, extraRights, out process, out thread, out _))
                 KernelStop.Fail("ipc: could not start the test program");
         }
 
         private static bool Clean(in ProcessExit exit) => exit.End == ProcessEnd.Exited && exit.Code == 0;
 
-        private const long LendCalls = 40;      // tests/UserPrograms/KernelTests/LendingTests.Calls
+        private const long LendCalls = 40;
+        private const long KillDelay = 50 * Millisecond;      // tests/UserPrograms/KernelTests/LendingTests.Calls
 
         // The scheduler's hand-over counters (#39), and their change over a window.
         private struct HandOvers

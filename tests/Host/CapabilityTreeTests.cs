@@ -157,6 +157,38 @@ public sealed class CapabilityTreeTests
         Assert.False(Valid(b, moved));
     }
 
+    [Fact]
+    public void EveryCapabilityMadeAndRemovedIsReportedWithItsRights()
+    {
+        var a = new CapabilityTable(8, 100);
+        var b = new CapabilityTable(8, 100);
+        var target = new TestObject(ObjectType.Endpoint);
+        CapabilityTree.Grant(a, target, Rights.All, 0, out var root);
+        CapabilityTree.Derive(a, root, Rights.Duplicate, Rights.Send | Rights.Duplicate | Rights.Transfer, 0, a, out var sender);
+        CapabilityTree.Derive(a, root, Rights.Duplicate, Rights.Receive | Rights.Transfer, 0, b, out var receiver);
+        CapabilityTree.Derive(a, sender, Rights.Duplicate, Rights.Send, 0, b, out var grandchild);
+        Assert.Equal(4, target.Added);
+        Assert.Equal(2, target.ReceiveCapabilities);                 // the root and `receiver`
+
+        Assert.Equal(Status.Ok, CapabilityTree.Move(b, receiver, Rights.Transfer, a, out var moved));
+        Assert.Equal(4, target.Added);                               // a move is neither
+        Assert.Equal(0, target.Removed);
+
+        CapabilityTree.Close(a, moved);
+        Assert.Equal(1, target.Removed);
+        Assert.Equal(1, target.ReceiveCapabilities);
+
+        CapabilityTree.Revoke(a, root);                              // `sender` and `grandchild`
+        Assert.Equal(3, target.Removed);
+        Assert.Equal(1, target.ReceiveCapabilities);
+        Assert.False(Valid(b, grandchild));
+
+        CapabilityTree.CloseAll(a);
+        Assert.Equal(4, target.Removed);
+        Assert.Equal(0, target.ReceiveCapabilities);
+        Assert.Equal(1, target.References);                          // the creator's
+    }
+
     private static bool Valid(CapabilityTable table, ulong handle)
     {
         var status = table.Lookup(handle, ObjectType.None, Rights.None, out var target, out _, out _);
@@ -173,5 +205,25 @@ public sealed class CapabilityTreeTests
     private sealed class TestObject(ObjectType type) : KernelObject
     {
         public override ObjectType Type => type;
+
+        public int Added { get; private set; }
+
+        public int Removed { get; private set; }
+
+        public int ReceiveCapabilities { get; private set; }
+
+        public override void CapabilityAdded(Rights rights)
+        {
+            Added++;
+            if ((rights & Rights.Receive) != 0)
+                ReceiveCapabilities++;
+        }
+
+        public override void CapabilityRemoved(Rights rights)
+        {
+            Removed++;
+            if ((rights & Rights.Receive) != 0)
+                ReceiveCapabilities--;
+        }
     }
 }

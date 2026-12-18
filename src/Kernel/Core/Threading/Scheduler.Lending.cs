@@ -1,5 +1,6 @@
 using System.Threading;
 using DotKernel.Core.Sched;
+using DotKernel.Core.Smp;
 using DotKernel.Core.Sync;
 
 namespace DotKernel.Core.Threading
@@ -30,6 +31,20 @@ namespace DotKernel.Core.Threading
         private static long s_placedHandOvers;
         private static long s_deferredHandOvers;
         private static long s_takenHandOvers;
+        private static long s_recalls;
+
+        /// <summary>How <see cref="TakeLoan"/> ended.</summary>
+        public enum Loan
+        {
+            /// <summary>The receiver runs on the caller's entity now.</summary>
+            Taken,
+
+            /// <summary>The caller lends it as it blocks; the receiver waits for it.</summary>
+            Deferred,
+
+            /// <summary>The caller was killed meanwhile (#40): nothing is lent, and the receiver's reply will be dropped.</summary>
+            Abandoned,
+        }
 
         public static long DirectHandOvers => HalCpu.LoadAcquire(ref s_directHandOvers);
 
@@ -38,6 +53,9 @@ namespace DotKernel.Core.Threading
         public static long DeferredHandOvers => HalCpu.LoadAcquire(ref s_deferredHandOvers);
 
         public static long TakenHandOvers => HalCpu.LoadAcquire(ref s_takenHandOvers);
+
+        /// <summary>Entities recalled from servers because their caller was killed (#40).</summary>
+        public static long Recalls => HalCpu.LoadAcquire(ref s_recalls);
 
         /// <summary>For the <c>ipc-pingpong-deferred</c> scenario only: <see cref="TryClaim"/> always fails, so every call is deferred.</summary>
         public static bool ForceDeferredHandOver { get; set; }
@@ -118,13 +136,15 @@ namespace DotKernel.Core.Threading
 
         /// <summary>
         /// For a thread that received a Call from <paramref name="caller"/>: takes the caller's entity now if the caller has
-        /// switched out, and returns true; otherwise the caller lends it as it blocks (<see cref="KernelThread.LendTo"/>), and the
-        /// receiver must wait for it and then <see cref="AdoptLoan"/>.
+        /// switched out (<see cref="Loan.Taken"/>); otherwise the caller lends it as it blocks (<see cref="KernelThread.LendTo"/>),
+        /// and the receiver must wait for it and then <see cref="AdoptLoan"/> (<see cref="Loan.Deferred"/>). A caller completed by
+        /// a kill since the receive (#40) lends nothing (<see cref="Loan.Abandoned"/>).
         /// </summary>
-        public static bool TakeLoan(KernelThread self, KernelThread caller)
+        public static Loan TakeLoan(KernelThread self, KernelThread caller)
         {
             var state = HalCpu.SaveAndDisableInterrupts();
             SchedEntity taken = null;
+            var abandoned = false;
             while (true)
             {
                 // A queued caller has run and has lent nothing yet, so it has an entity naming a CPU.
@@ -138,7 +158,14 @@ namespace DotKernel.Core.Threading
                     continue;
                 }
 
-                if (caller.State == ThreadState.Blocked && sched.Current != caller)
+                // The pair holds unless Abandon completed the caller, which it does only under this same lock.
+                SpinLock.AcquireMasked(ref Ipc.IpcCalls.ReplyLock);
+                abandoned = self.ReplyTo != caller;
+                SpinLock.ReleaseMasked(ref Ipc.IpcCalls.ReplyLock);
+                if (abandoned)
+                {
+                }
+                else if (caller.State == ThreadState.Blocked && sched.Current != caller)
                 {
                     caller.Entity = null;
                     taken = entity;
@@ -159,7 +186,7 @@ namespace DotKernel.Core.Threading
             }
 
             HalCpu.RestoreInterrupts(state);
-            return taken != null;
+            return abandoned ? Loan.Abandoned : taken != null ? Loan.Taken : Loan.Deferred;
         }
 
         /// <summary>Runs the calling thread on the entity published to it (<see cref="KernelThread.LoanReady"/>).</summary>
@@ -183,9 +210,17 @@ namespace DotKernel.Core.Threading
         {
             var state = HalCpu.SaveAndDisableInterrupts();
             var local = LockLocal();
+            var lender = self.Lender;
+            if (lender == null)
+            {
+                // Recalled since the caller looked (#40): it runs on its own entity already.
+                SpinLock.ReleaseMasked(ref local.Lock);
+                HalCpu.RestoreInterrupts(state);
+                return;
+            }
+
             var now = Now;
             local.Queue.Account(now);
-            var lender = self.Lender;
             var entity = self.Entity;
             var own = self.OwnEntity;
             self.Lender = null;
@@ -266,23 +301,224 @@ namespace DotKernel.Core.Threading
             Wake(borrower, switchHere: false);
         }
 
-        // From Exit, lock held: an exiting borrower gives its entity back. Its lender stays blocked (its call completes with
-        // PeerDied in #40) and holds the entity again, off every queue.
-        private static void ReturnLoanOnExit(CpuSched local, KernelThread current)
+        // From Exit, lock held: an exiting thread ends the call it holds (#40). Its caller completes with PeerDied; an entity
+        // the thread borrowed goes back to its lender, which the next thread on this CPU places (HandedOver), and a caller
+        // holding its own entity is woken there (Abandoned).
+        private static void EndCallOnExit(CpuSched local, KernelThread current)
         {
             var lender = current.Lender;
-            if (lender == null)
-                return;
+            if (lender != null)
+            {
+                var entity = current.Entity;
+                if (entity.IsQueued)
+                    local.Queue.Dequeue(entity);
+                entity.Runner = lender;
+                entity.Affinity = lender.Affinity;
+                lender.Entity = entity;
+                current.Lender = null;
+                current.OwnEntity.Cpu = local.Cpu;
+                current.Entity = current.OwnEntity;
+            }
 
-            var entity = current.Entity;
-            if (entity.IsQueued)
-                local.Queue.Dequeue(entity);
-            entity.Runner = lender;
-            entity.Affinity = lender.Affinity;
-            lender.Entity = entity;
-            current.Lender = null;
-            current.OwnEntity.Cpu = local.Cpu;
-            current.Entity = current.OwnEntity;
+            SpinLock.AcquireMasked(ref Ipc.IpcCalls.ReplyLock);
+            var caller = current.ReplyTo;
+            current.ReplyTo = null;
+            current.ReplyAbandoned = false;
+            var completed = false;
+            if (caller != null)
+            {
+                caller.ReplyFrom = null;
+                completed = caller.IpcWaiting == (int)Ipc.IpcWait.AwaitingReply;
+                if (completed)
+                {
+                    caller.IpcStatus = Abi.Status.PeerDied;
+                    Volatile.Write(ref caller.IpcWaiting, (int)Ipc.IpcWait.None);
+                }
+            }
+
+            var lenderRunnable = lender != null && lender.IpcWaiting == (int)Ipc.IpcWait.None;
+            SpinLock.ReleaseMasked(ref Ipc.IpcCalls.ReplyLock);
+
+            // An exit never comes between a reply and its loan's return, so the lender is the caller whose call just ended.
+            if (lenderRunnable)
+            {
+                lender.State = ThreadState.Ready;
+                local.HandedOver = lender;
+            }
+
+            if (completed && caller != lender)
+                local.Abandoned = caller;
+        }
+
+        /// <summary>
+        /// From the process reaper, for a thread of a killed process that waits for a reply (#40): ends its call with
+        /// <see cref="Abi.Status.PeerDied"/> so that it can run and exit. Its entity, if lent, is recalled from whichever server
+        /// holds it, and every server between them runs on its own; the server that would have answered finds its reply dropped.
+        /// False when nothing could be done yet (the entity is between two threads, or the caller is still on its way to
+        /// block): the reaper tries again.
+        /// </summary>
+        public static bool Abandon(KernelThread caller)
+        {
+            var state = HalCpu.SaveAndDisableInterrupts();
+            var done = caller.Entity != null ? CompleteUnlent(caller) : Recall(caller);
+            HalCpu.RestoreInterrupts(state);
+            return done;
+        }
+
+        // A caller holding its own entity, blocked for a reply: its server waits to receive or handles a Send meanwhile.
+        private static bool CompleteUnlent(KernelThread caller)
+        {
+            CpuSched sched;
+            SchedEntity entity;
+            while (true)
+            {
+                entity = caller.Entity;
+                if (entity == null)
+                    return false;       // lent since: next time
+                var cpu = entity.Cpu;
+                sched = s_cpus[cpu < 0 ? Cpus.CurrentIndex : cpu];
+                SpinLock.AcquireMasked(ref sched.Lock);
+                if (caller.Entity == entity && entity.Cpu == cpu)
+                    break;
+                SpinLock.ReleaseMasked(ref sched.Lock);
+            }
+
+            // Still running, or about to lend its entity as it blocks: next time.
+            var completed = false;
+            if (caller.State == ThreadState.Blocked && sched.Current != caller && caller.LendTo == null)
+            {
+                SpinLock.AcquireMasked(ref Ipc.IpcCalls.ReplyLock);
+                if (caller.IpcWaiting == (int)Ipc.IpcWait.AwaitingReply)
+                {
+                    DropReply(caller);
+                    completed = true;
+                }
+
+                SpinLock.ReleaseMasked(ref Ipc.IpcCalls.ReplyLock);
+            }
+
+            SpinLock.ReleaseMasked(ref sched.Lock);
+            if (completed)
+                Wake(caller, switchHere: false);        // interrupts masked: the reaper switches at its next wait
+            return completed;
+        }
+
+        // Under the reply lock: the caller's call ends with PeerDied, and its server's reply is dropped.
+        private static void DropReply(KernelThread caller)
+        {
+            var server = caller.ReplyFrom;
+            if (server != null && server.ReplyTo == caller)
+            {
+                server.ReplyTo = null;
+                server.ReplyAbandoned = true;
+            }
+
+            caller.ReplyFrom = null;
+            caller.IpcStatus = Abi.Status.PeerDied;
+            Volatile.Write(ref caller.IpcWaiting, (int)Ipc.IpcWait.None);
+        }
+
+        // A caller that lent its entity. Every change to a lending chain is made under the lock of the CPU its entity is on, so
+        // the chain is read and changed under that lock alone.
+        private static bool Recall(KernelThread caller)
+        {
+            // The entity the caller lent is its chain's root's own: the caller may itself run on one lent to it.
+            var root = caller;
+            while (root.Lender != null)
+                root = root.Lender;
+            var entity = root.OwnEntity;
+            var holder = (KernelThread)entity.Runner;
+            var cpu = entity.Cpu;
+            if (holder == caller || cpu < 0)
+                return false;
+            var sched = s_cpus[cpu];
+            SpinLock.AcquireMasked(ref sched.Lock);
+
+            // Settled: the holder runs on the entity, and is not between being handed it and placed on it.
+            var settled = entity.Cpu == cpu && entity.Runner == holder && holder.Entity == entity
+                && !(holder.State == ThreadState.Ready && !entity.IsQueued && sched.Current != holder);
+            var chained = false;
+            for (var t = holder; settled && t != null; t = t.Lender)
+            {
+                if (t == caller)
+                {
+                    chained = true;
+                    break;
+                }
+            }
+
+            var recalled = false;
+            if (chained)
+            {
+                SpinLock.AcquireMasked(ref Ipc.IpcCalls.ReplyLock);
+                if (caller.IpcWaiting == (int)Ipc.IpcWait.AwaitingReply)
+                {
+                    RecallLocked(sched, caller, holder, entity);
+                    recalled = true;
+                }
+
+                SpinLock.ReleaseMasked(ref Ipc.IpcCalls.ReplyLock);
+            }
+
+            var running = recalled && sched.Current == holder;
+            if (running)
+                sched.Local->PreemptRequested = 1;
+            SpinLock.ReleaseMasked(ref sched.Lock);
+            if (!recalled)
+                return false;
+
+            Interlocked.Add(ref s_recalls, 1);
+            if (running && cpu != Cpus.CurrentIndex)
+                Ipi.Send(cpu, IpiReason.Reschedule);
+            Place(caller, switchHere: false);
+            return true;
+        }
+
+        // Both locks held: the holder runs on its own entity from now on, as does every server between it and the caller; the
+        // entity, off every queue, is the caller's again, and its call ends.
+        private static void RecallLocked(CpuSched sched, KernelThread caller, KernelThread holder, SchedEntity entity)
+        {
+            var now = Now;
+            sched.Queue.Account(now);
+            var own = holder.OwnEntity;
+            own.Affinity = holder.Affinity;
+            if (sched.Current == holder)
+            {
+                sched.Queue.Dequeue(entity);
+                sched.Queue.Enqueue(own, now);
+                sched.Queue.SetCurrent(own, now);
+            }
+            else if (entity.IsQueued)
+            {
+                sched.Queue.Dequeue(entity);
+                sched.Queue.Enqueue(own, now);
+            }
+            else
+            {
+                own.Cpu = sched.Cpu;
+            }
+
+            holder.Entity = own;
+            for (var t = holder; t != caller;)
+            {
+                var next = t.Lender;
+                t.Lender = null;
+                if (t != holder)
+                {
+                    // Blocked for its own reply, with no entity: its own comes back, off every queue.
+                    t.OwnEntity.Affinity = t.Affinity;
+                    t.OwnEntity.Cpu = sched.Cpu;
+                    t.Entity = t.OwnEntity;
+                }
+
+                t = next;
+            }
+
+            entity.Runner = caller;
+            entity.Affinity = caller.Affinity;
+            caller.Entity = entity;
+            caller.State = ThreadState.Ready;
+            DropReply(caller);
         }
     }
 }

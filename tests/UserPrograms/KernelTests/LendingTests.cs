@@ -13,7 +13,7 @@ namespace DotKernel.Tests.KernelTests
     /// word plus one; label 9 is answered and ends the server.</item>
     /// <item><c>lend-client</c>: <see cref="Calls"/> label-1 calls, each expecting its word plus one, then a label 9 for each server.</item>
     /// <item><c>lend-exit-server</c>: receives one call and exits without replying; <c>lend-exit-client</c> makes that call,
-    /// and stays blocked (completing it with PeerDied is #40).</item>
+    /// which ends with PeerDied (#40).</item>
     /// </list>
     /// </summary>
     internal static unsafe class LendingTests
@@ -84,9 +84,9 @@ namespace DotKernel.Tests.KernelTests
 
         public static int ExitClient()
         {
-            Ipc.Call(Kernel.InitialHandle(Shared), MessageInfo.Make(1, 0, 0), 0, 0, 0, 0, out _);
-            Debug.Print("lend-exit: the call returned, which only #40's PeerDied should make it do");
-            return 1;
+            var status = Ipc.Call(Kernel.InitialHandle(Shared), MessageInfo.Make(1, 0, 0), 0, 0, 0, 0, out _);
+            Debug.Print(status == Status.PeerDied ? "lend-exit: the call ended with PeerDied" : "lend-exit: the call did not end with PeerDied");
+            return status == Status.PeerDied ? 0 : 1;
         }
     }
 }

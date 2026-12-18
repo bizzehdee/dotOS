@@ -326,6 +326,12 @@ namespace DotKernel.Core.Threading
         /// <summary>Makes a blocked or sleeping thread runnable; for a thread not yet blocked, its next <see cref="Block"/> returns at once.</summary>
         public static void Wake(KernelThread thread) => Wake(thread, switchHere: true);
 
+        /// <summary>
+        /// As <see cref="Wake"/>, but a thread placed on this CPU only asks for a switch here, taken at the caller's next
+        /// preemption point: for code that runs after a switch (FinishSwitch) or in a trap handler.
+        /// </summary>
+        public static void WakeWithoutSwitch(KernelThread thread) => Wake(thread, switchHere: false);
+
         // As Wake; without `switchHere`, a thread placed on this CPU only asks for a switch here (see Place).
         private static void Wake(KernelThread thread, bool switchHere)
         {
@@ -535,7 +541,7 @@ namespace DotKernel.Core.Threading
             var now = Now;
             local.Queue.Account(now);
             var current = local.Current;
-            ReturnLoanOnExit(local, current);
+            EndCallOnExit(local, current);
             current.State = ThreadState.Exited;
             local.Exited = current;
             Schedule(local, now);
@@ -790,8 +796,9 @@ namespace DotKernel.Core.Threading
             }
         }
 
-        // Places a thread displaced from this CPU by its affinity, or handed an entity here that it may not run on; publishes
-        // an entity a thread blocked here to lend (#39); and frees the stack of a thread that exited on this CPU, then wakes
+        // Places a thread displaced from this CPU by its affinity, or handed an entity here that it may not run on, or given its
+        // entity back by an exiting server (#39, #40); wakes a caller whose call an exit ended; publishes an entity a thread
+        // blocked here to lend (#39); and frees the stack of a thread that exited on this CPU, then wakes
         // whoever joins it. Interrupts masked, no lock held: the free waits for a TLB shootdown.
         private static void FinishSwitch()
         {
@@ -803,6 +810,8 @@ namespace DotKernel.Core.Threading
             local.Displaced = null;
             var handedOver = local.HandedOver;
             local.HandedOver = null;
+            var abandoned = local.Abandoned;
+            local.Abandoned = null;
             var loan = local.LoanEntity;
             var loanFrom = local.LoanFrom;
             var loanTo = local.LoanTo;
@@ -816,6 +825,8 @@ namespace DotKernel.Core.Threading
                 Place(displaced, switchHere: false);
             if (handedOver != null)
                 Place(handedOver, switchHere: false);
+            if (abandoned != null)
+                Wake(abandoned, switchHere: false);
             if (loanTo != null)
                 PublishLoan(loan, loanFrom, loanTo);
             if (exited == null)

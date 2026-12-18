@@ -31,6 +31,7 @@ namespace DotKernel.Core.Threading
             if (OwnEntity != null)
                 Kernel.Free(OwnEntity);            // never one it borrowed: an exit gives that back (#39)
             var process = Process;
+            process?.Forget(this);
             Kernel.Free(this);
             process?.Release();                    // the reference Process.Adopt took
         }
@@ -88,8 +89,7 @@ namespace DotKernel.Core.Threading
         internal int ExitRequested;
 
         // IPC (#35): the registered buffer (a user address, 0 for none); what it is blocked on and where; the message it is
-        // sending while queued, and the one delivered to it; the status its blocked call returns; for a server, the caller
-        // its implicit one-shot reply goes to.
+        // sending while queued, and the one delivered to it; the status its blocked call returns.
         internal ulong IpcBuffer;
         internal int IpcWaiting;
         internal Ipc.Endpoint IpcEndpoint;
@@ -98,7 +98,13 @@ namespace DotKernel.Core.Threading
         internal Ipc.IpcMessage Outgoing;
         internal Ipc.IpcMessage Incoming;
         internal Status IpcStatus;
+
+        // The one-shot reply (#35, #40), as a pair changed only under IpcCalls.ReplyLock: a server's ReplyTo is the caller its
+        // reply goes to, and that caller's ReplyFrom is the server, so a caller waiting for a reply always has exactly one
+        // thread that can answer it. ReplyAbandoned: the caller was taken away (it was killed), so the reply is dropped.
         internal KernelThread ReplyTo;
+        internal KernelThread ReplyFrom;
+        internal bool ReplyAbandoned;
 
         // Scheduling-context lending (#39). Lender: whose entity it runs on, given back on the reply. LendTo: the server its
         // entity goes to when it next blocks, which the next thread on that CPU publishes. LoanPending and LoanFrom: an entity
@@ -115,6 +121,10 @@ namespace DotKernel.Core.Threading
 
         // The process reaper's queue link (#115).
         internal KernelThread NextDead;
+
+        // Its process's list of threads, under the process's lock (#40), so that killing the process reaches every one.
+        internal KernelThread ProcessNext;
+        internal KernelThread ProcessPrevious;
 
         /// <summary>What a user thread passed to <c>ThreadExit</c> (#28); 0 otherwise.</summary>
         public ulong ExitCode { get; internal set; }

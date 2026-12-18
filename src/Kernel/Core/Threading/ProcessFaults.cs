@@ -5,8 +5,8 @@ namespace DotKernel.Core.Threading
 {
     /// <summary>
     /// A fault in user mode (#31): any trap from user mode that is not an interrupt or a syscall. It ends only the process
-    /// it happened in: the faulting thread exits with <see cref="KilledExitCode"/>, the process's other threads are asked
-    /// to exit, and the process keeps an exit record for its supervisor (the kernel, until M7), which is logged. The
+    /// it happened in: the faulting thread exits with <see cref="KilledExitCode"/>, the process is killed (#40: every other
+    /// thread exits, out of any wait), and it keeps an exit record for its supervisor, which is logged. The
     /// kernel never walks a user stack, so the report has no backtrace. Reclaiming the address space falls to whoever
     /// waits for the process once its last thread has gone.
     /// </summary>
@@ -39,13 +39,7 @@ namespace DotKernel.Core.Threading
             Panic.WriteTrap(trap);
             Panic.WriteRegisters(frame);
 
-            if (process != null)
-            {
-                process.Exit = new ProcessExit(ProcessEnd.Faulted, KilledExitCode, trap);
-                var main = process.MainThread;
-                if (main != null && main != thread)
-                    Scheduler.RequestExit(main);
-            }
+            process?.Kill(new ProcessExit(ProcessEnd.Faulted, KilledExitCode, trap));
 
             Scheduler.ExitCurrent(KilledExitCode);
         }

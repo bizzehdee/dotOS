@@ -9,7 +9,8 @@ namespace DotKernel.Tests.Integration;
 /// IPC between two processes (#35): messages with every word, badges, replies, a capability transfer and its revocation
 /// across processes, refused calls; and the ping-pong benchmark, whose round-trip time is recorded per architecture.
 /// Scheduling-context lending (#39): how the caller's entity changed hands in the benchmark, the benchmark with every call's
-/// hand-over deferred, nested calls charged to their client, and a loan coming back from a server that exits.
+/// hand-over deferred, nested calls charged to their client, and a loan coming back from a server that exits. Death
+/// handling (#40): calls to a dead server, a dropped reply, and a killed process's waits and recalled loans.
 /// </summary>
 public sealed partial class IpcTests
 {
@@ -58,9 +59,29 @@ public sealed partial class IpcTests
 
     [Theory]
     [MemberData(nameof(Architectures))]
-    public async Task ALoanComesBackWhenTheServerExits(string arch) =>
-        await RunLendingAsync(arch, "user-lend-exit", "user kernel-tests: lend-exit: received the call, exiting without a reply",
-            "user-lend-exit: the caller holds its own entity again and still waits");
+    public async Task ACallEndsWithPeerDiedWhenItsServerExits(string arch) =>
+        await RunLendingAsync(arch, "user-lend-exit", "user kernel-tests: lend-exit: the call ended with PeerDied",
+            "user-lend-exit: the caller's entity came back and its call ended with PeerDied");
+
+    [Theory]
+    [MemberData(nameof(Architectures))]
+    public async Task CallsToADeadServerAndADroppedReplyEndWithPeerDied(string arch)
+    {
+        var lines = await RunLendingAsync(arch, "user-peer-died",
+            "user kernel-tests: peer-died: the queued call ended with PeerDied, its memory object came back intact, later calls failed at once",
+            "user-peer-died: calls to a dead server and a dropped reply ended with PeerDied");
+        Assert.True(SerialOutput.HasLine(lines, Regex.Escape("user kernel-tests: drop: the dropped reply ended its call with PeerDied, the other call was answered")),
+            $"{arch}: the dropped reply was not reported.");
+    }
+
+    [Theory]
+    [MemberData(nameof(Architectures))]
+    public async Task AKilledProcessEndsOutOfEveryWaitAndItsLoansAreRecalled(string arch)
+    {
+        var lines = await RunLendingAsync(arch, "user-kill", "user kernel-tests: death-server: released, its reply to the killed caller dropped",
+            "user-kill: the killed client ended, both calls were recalled, and no frame leaked");
+        Assert.False(SerialOutput.HasLine(lines, "user kernel-tests: death-client: .* returned"), $"{arch}: a killed thread ran on after its wait.");
+    }
 
     private static async Task<(IReadOnlyList<string> Lines, string Transcript)> RunPingPongAsync(string arch, string scenario)
     {
@@ -76,7 +97,7 @@ public sealed partial class IpcTests
         return (lines, result.Transcript);
     }
 
-    // Two CPUs: user-lend pins its client to CPU 0 and its servers to CPU 1.
+    // Two CPUs: user-lend pins its client to CPU 0 and its servers to CPU 1; user-kill recalls from a server on another CPU.
     private static async Task<IReadOnlyList<string>> RunLendingAsync(string arch, string scenario, string userLine, string kernelLine)
     {
         _ = RepositoryLayout.KernelImage(arch);

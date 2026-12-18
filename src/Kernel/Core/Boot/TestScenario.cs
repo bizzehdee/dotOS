@@ -268,6 +268,16 @@ namespace DotKernel.Core.Boot
                 KernelLog.WriteLine("test scenario: user-lend-exit");
                 IpcScenarios.LendingExit();
             }
+            else if (CommandLine.HasToken("dk.test-scenario=user-peer-died"))
+            {
+                KernelLog.WriteLine("test scenario: user-peer-died");
+                IpcScenarios.PeerDied();
+            }
+            else if (CommandLine.HasToken("dk.test-scenario=user-kill"))
+            {
+                KernelLog.WriteLine("test scenario: user-kill");
+                IpcScenarios.Kill();
+            }
             else if (CommandLine.HasToken("dk.test-scenario=user-notify"))
             {
                 KernelLog.WriteLine("test scenario: user-notify");

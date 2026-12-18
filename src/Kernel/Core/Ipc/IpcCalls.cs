@@ -16,12 +16,21 @@ namespace DotKernel.Core.Ipc
     /// scheduling entity to the receiver until then (#39, <c>Scheduler.Lending.cs</c>), so the call runs in the caller's time.
     /// Threads block through the scheduler, never holding a lock.
     /// </summary>
+    /// <remarks>
+    /// Death (#40): a call ends with <see cref="Status.PeerDied"/> when the thread holding its reply exits, or drops it by
+    /// receiving another call, or when no capability with the Receive right to its endpoint is left (<see cref="Endpoint"/>).
+    /// A thread whose process is being killed does not start a wait, and takes itself off an endpoint's queue when woken; a
+    /// killed caller's entity is recalled from its server (<c>Scheduler.Abandon</c>).
+    /// </remarks>
     internal static unsafe class IpcCalls
     {
         private const Rights EndpointRights = Rights.Send | Rights.Receive | Rights.Duplicate | Rights.Transfer | Rights.Revoke;
 
-        // Guards a reply's hand-over to its caller.
-        private static SpinLock s_replyLock;
+        /// <summary>
+        /// Guards the reply pairs (<see cref="KernelThread.ReplyTo"/>, <see cref="KernelThread.ReplyFrom"/>) and a reply's hand-over
+        /// to its caller. Taken after an endpoint's lock or a CPU's, never before.
+        /// </summary>
+        internal static SpinLock ReplyLock;
 
         /// <summary>EndpointCreate: a new endpoint, its first capability in the caller's table.</summary>
         [KernelAllocates]
@@ -84,9 +93,13 @@ namespace DotKernel.Core.Ipc
             var outgoing = message;
             outgoing.Badge = badge;
             self.IpcStatus = Status.Ok;
-            KernelThread receiver;
+            KernelThread receiver = null;
+            KernelThread dropped = null;
             var state = SpinLock.Acquire(ref endpoint.Lock);
-            receiver = Endpoint.Dequeue(ref endpoint.ReceiversHead, ref endpoint.ReceiversTail);
+            if (endpoint.Closed || ExitRequested(self))
+                self.IpcStatus = Status.PeerDied;       // nothing can receive, or this thread's process is being killed (#40)
+            else
+                receiver = Endpoint.Dequeue(ref endpoint.ReceiversHead, ref endpoint.ReceiversTail);
             if (receiver != null)
             {
                 Deliver(self, receiver, outgoing);
@@ -96,7 +109,7 @@ namespace DotKernel.Core.Ipc
                 if (call)
                 {
                     // The receiver leaves its wait only with the caller's entity: see Lend.
-                    receiver.ReplyTo = self;
+                    dropped = Pair(receiver, self);
                     self.IpcWaiting = (int)IpcWait.AwaitingReply;
                 }
                 else
@@ -104,11 +117,11 @@ namespace DotKernel.Core.Ipc
                     Volatile.Write(ref receiver.IpcWaiting, (int)IpcWait.None);
                 }
             }
-            else if (MessageInfo.IsNonBlocking(message.Info))
+            else if (self.IpcStatus == Status.Ok && MessageInfo.IsNonBlocking(message.Info))
             {
                 self.IpcStatus = Status.WouldBlock;
             }
-            else
+            else if (self.IpcStatus == Status.Ok)
             {
                 self.Outgoing = outgoing;
                 self.IpcIsCall = call;
@@ -119,11 +132,13 @@ namespace DotKernel.Core.Ipc
             }
 
             SpinLock.Release(ref endpoint.Lock, state);
+            if (dropped != null)
+                Scheduler.Wake(dropped);
             if (receiver != null && call)
                 Lend(self, receiver);
             else if (receiver != null)
                 Scheduler.Wake(receiver);
-            WaitWhileBlocked(self);
+            WaitWhileBlocked(self, endpoint);
             endpoint.Release();
             reply = self.Incoming;
             return self.IpcStatus;
@@ -147,7 +162,12 @@ namespace DotKernel.Core.Ipc
             var endpoint = (Endpoint)target;
             self.IpcStatus = Status.Ok;
             var state = SpinLock.Acquire(ref endpoint.Lock);
-            var sender = Endpoint.Dequeue(ref endpoint.SendersHead, ref endpoint.SendersTail);
+            KernelThread sender = null;
+            KernelThread dropped = null;
+            if (endpoint.Closed || ExitRequested(self))
+                self.IpcStatus = Status.PeerDied;       // its Receive capabilities are gone, or this thread's process is being killed (#40)
+            else
+                sender = Endpoint.Dequeue(ref endpoint.SendersHead, ref endpoint.SendersTail);
             var wake = false;
             var queued = false;
             KernelThread caller = null;
@@ -159,7 +179,7 @@ namespace DotKernel.Core.Ipc
                 sender.IpcStatus = Status.Ok;
                 if (sender.IpcIsCall)
                 {
-                    self.ReplyTo = sender;
+                    dropped = Pair(self, sender);
                     Volatile.Write(ref sender.IpcWaiting, (int)IpcWait.AwaitingReply);
                     caller = sender;
                 }
@@ -169,11 +189,11 @@ namespace DotKernel.Core.Ipc
                     wake = true;
                 }
             }
-            else if (nonBlocking)
+            else if (self.IpcStatus == Status.Ok && nonBlocking)
             {
                 self.IpcStatus = Status.WouldBlock;
             }
-            else
+            else if (self.IpcStatus == Status.Ok)
             {
                 self.IpcEndpoint = endpoint;
                 self.IpcWaiting = (int)IpcWait.Receiving;
@@ -185,42 +205,52 @@ namespace DotKernel.Core.Ipc
             SpinLock.Release(ref endpoint.Lock, state);
 
             // A loan still held goes back first (#39): to its replied caller, straight to it when this thread now waits, or to a
-            // caller left waiting, whose reply this receive drops.
+            // caller left waiting, or to one whose reply this receive dropped (#40), which then runs.
             ReturnHeldLoan(self, block: queued);
+            if (dropped != null)
+                Scheduler.Wake(dropped);
             if (wake)
                 Scheduler.Wake(sender);
             if (caller != null)
             {
                 self.IpcWaiting = (int)IpcWait.AwaitingLoan;
-                if (Scheduler.TakeLoan(self, caller))
+                if (Scheduler.TakeLoan(self, caller) != Scheduler.Loan.Deferred)
                     self.IpcWaiting = (int)IpcWait.None;
             }
 
-            WaitWhileBlocked(self);
+            WaitWhileBlocked(self, endpoint);
             endpoint.Release();
             message = self.Incoming;
             return self.IpcStatus;
         }
 
         /// <summary>
-        /// Reply: the message to the thread whose Call this thread received last; <see cref="Status.InvalidArgument"/> with none.
-        /// The caller's entity goes back with it (#39), unless <paramref name="thenReceive"/> (ReplyRecv), whose receive returns it.
+        /// Reply: the message to the thread whose Call this thread received last; <see cref="Status.InvalidArgument"/> with none,
+        /// unless <paramref name="thenReceive"/> (ReplyRecv), which then only receives. The caller's entity goes back with it (#39),
+        /// unless <paramref name="thenReceive"/>, whose receive returns it. A reply whose caller was killed meanwhile (#40) is
+        /// dropped, and the call still succeeds.
         /// </summary>
         [KernelAllocates]
         public static Status Reply(KernelThread self, in IpcMessage message, bool thenReceive = false)
         {
-            var caller = self.ReplyTo;
-            if (caller == null)
-                return Status.InvalidArgument;
+            var state = SpinLock.Acquire(ref ReplyLock);
+            var held = self.ReplyTo != null || self.ReplyAbandoned;
+            SpinLock.Release(ref ReplyLock, state);
+            if (!held)
+                return thenReceive ? Status.Ok : Status.InvalidArgument;
             var status = Prepare(self, message.Info);
             if (status != Status.Ok)
                 return status;
 
-            self.ReplyTo = null;
             var reply = message;
             reply.Badge = 0;
-            var state = SpinLock.Acquire(ref s_replyLock);
-            var waiting = caller.IpcWaiting == (int)IpcWait.AwaitingReply;
+            state = SpinLock.Acquire(ref ReplyLock);
+            var caller = self.ReplyTo;
+            self.ReplyTo = null;
+            self.ReplyAbandoned = false;
+            var waiting = caller != null && caller.IpcWaiting == (int)IpcWait.AwaitingReply;
+            if (caller != null)
+                caller.ReplyFrom = null;
             if (waiting)
             {
                 Deliver(self, caller, reply);
@@ -228,7 +258,7 @@ namespace DotKernel.Core.Ipc
                 Volatile.Write(ref caller.IpcWaiting, (int)IpcWait.None);
             }
 
-            SpinLock.Release(ref s_replyLock, state);
+            SpinLock.Release(ref ReplyLock, state);
             if (waiting && self.Lender == caller)
             {
                 if (!thenReceive)
@@ -236,11 +266,38 @@ namespace DotKernel.Core.Ipc
             }
             else if (waiting)
             {
-                Scheduler.Wake(caller);     // its entity came back when this thread received again
+                Scheduler.Wake(caller);     // its entity came back when this thread received again, or was recalled
             }
 
             return Status.Ok;
         }
+
+        // Under the endpoint's lock: `server` will answer `caller`. A reply `server` still held is dropped: its caller completes
+        // with PeerDied (#40) and is returned, for the caller of this to wake once no lock is held.
+        private static KernelThread Pair(KernelThread server, KernelThread caller)
+        {
+            var state = SpinLock.Acquire(ref ReplyLock);
+            var previous = server.ReplyTo;
+            KernelThread dropped = null;
+            if (previous != null)
+            {
+                previous.ReplyFrom = null;
+                if (previous.IpcWaiting == (int)IpcWait.AwaitingReply)
+                {
+                    previous.IpcStatus = Status.PeerDied;
+                    Volatile.Write(ref previous.IpcWaiting, (int)IpcWait.None);
+                    dropped = previous;
+                }
+            }
+
+            server.ReplyTo = caller;
+            server.ReplyAbandoned = false;
+            caller.ReplyFrom = server;
+            SpinLock.Release(ref ReplyLock, state);
+            return dropped;
+        }
+
+        private static bool ExitRequested(KernelThread thread) => HalCpu.LoadAcquire(ref thread.ExitRequested) != 0;
 
         // A Call delivered to `receiver`, which is off the endpoint's queue: the caller's entity goes with it, straight away when
         // the receiver has switched out, or when the caller blocks otherwise (the receiver waits for it, AwaitingLoan).
@@ -361,8 +418,9 @@ namespace DotKernel.Core.Ipc
         }
 
         // Waits until the IPC state says done, or, for a receiver waiting for its caller's entity, until the entity has been
-        // published; then runs on that entity (#39). So a server's code never runs a Call in its own time.
-        private static void WaitWhileBlocked(KernelThread self)
+        // published; then runs on that entity (#39). So a server's code never runs a Call in its own time. A thread whose
+        // process is being killed takes itself off the endpoint's queue (#40): the reaper wakes it.
+        private static void WaitWhileBlocked(KernelThread self, Endpoint endpoint)
         {
             while (true)
             {
@@ -375,6 +433,8 @@ namespace DotKernel.Core.Ipc
                     break;
                 }
 
+                if ((waiting == (int)IpcWait.Sending || waiting == (int)IpcWait.Receiving) && ExitRequested(self) && endpoint.TryCancel(self))
+                    break;
                 Scheduler.Block();
             }
 
