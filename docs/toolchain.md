@@ -655,7 +655,7 @@ A trap from user mode that is not an interrupt or a syscall kills its process ([
 
 ## Syscalls
 
-**ABI** (#28, plan §7, `src/Abi`). `SyscallNumber` and `Status` are compiled into the kernel (and later into user images) from the same files, so the two sides cannot drift. Every call plan §7 names has its number now; 0 is never a call. **Numbers are permanent** (plan §21): an assigned number never changes and is never reused, a new call takes the next number after the highest ever assigned (67 next), and the gaps between the first groups stay unused. `SyscallNumberTests` (host) pins every assigned number and fails when one moves or a new one is not above the rest. Number, arguments and results:
+**ABI** (#28, plan §7, `src/Abi`). `SyscallNumber` and `Status` are compiled into the kernel (and later into user images) from the same files, so the two sides cannot drift. Every call plan §7 names has its number now; 0 is never a call. **Numbers are permanent** (plan §21): an assigned number never changes and is never reused, a new call takes the next number after the highest ever assigned (74 next, after `ProcessExit`, 73, in #44), and the gaps between the first groups stay unused. `SyscallNumberTests` (host) pins every assigned number and fails when one moves or a new one is not above the rest. Number, arguments and results:
 
 | | Instruction | Number | Arguments | Status, value | Also clobbered |
 |-|-|-|-|-|-|
@@ -671,6 +671,7 @@ Every other register, FP/SIMD included, comes back as the caller left it: the en
 
 - `DebugPrint(text, length)`: up to 512 bytes (`InvalidArgument` beyond), logged as `user <thread name>: <text>` with bytes outside printable ASCII shown as `?`.
 - `ThreadExit(code)`: ends the thread; `Scheduler.Join` returns the code.
+- `ProcessExit(code)` (73, #44): ends the caller's whole process. Its exit record is `Exited` with `code` (`Process.Kill`), every other thread leaves as from a kill (#40), and the calling thread exits. `ProcessExitStatus` reports `code`. The fuzzer never calls it.
 - `Yield`.
 
 **User memory** (`Core/Mm/UserCopy.cs`, `AddressSpace.CopyIn`/`CopyOut`). A copy checks the range against the user half, then translates each page through the caller's own tables under the address-space lock, requires a user page with Read (in) or Write (out), and copies through the direct map. The kernel never dereferences a user address, so SMAP and PAN stay on all the time and a bad pointer is `InvalidAddress`, never a fault. A copy out that fails part way has written the pages before the bad one.
@@ -733,6 +734,23 @@ Every other register, FP/SIMD included, comes back as the caller left it: the en
 **A kernel bug the collector found.** The GC stress test brought out a bug from #41:
 - **#119:** `FutexWake` walked its chosen waiters after dropping the futex lock. A woken waiter that was already running could wait again and re-link itself, so wakes were lost and waiters cut off the list. The test program then hung in about one run in six, and a run that crashed in the kernel at the same time could have this as its cause. Chosen waiters are now woken under the lock without switching.
 
+**The BCL subset** (#44, `src/Corlib`). User programs are written against the BCL's own names, invariant culture only:
+- **Primitives:** `MinValue`, `MaxValue`, `Equals`, `CompareTo`, `IEquatable<T>`, `IComparable<T>`. `ToString` and `TryFormat` take `""`, `"D[n]"` and `"X[n]"`/`"x[n]"`. `Parse` and `TryParse` accept a string or a span, with `NumberStyles.HexNumber`. All of this is in `Internal.Runtime.Text.NumberFormatting`, which is pure and host-tested against the real BCL. `char` has ASCII and Latin-1 classification and case.
+- **`string`:** ordinal equality and ordering (a culture-aware comparison acts as the ordinal one), `Substring`, `IndexOf`, `Trim`, `Replace`, `Split(char)`, padding, case, `Concat`, `Join` and `Format`. `GetHashCode` is SipHash-2-4 with a per-process key (`dk_string_hash_key`): the user runtime derives it from `StartInfo.Random` with SipHash (`HashKeys`), so two processes hash the same string differently.
+- **String building:** `StringBuilder`, and `DefaultInterpolatedStringHandler` for `$"…{x,5:X4}…"`.
+- **Spans and arrays:** `MemoryExtensions` (search, compare, trim) and `Array.Empty`, `Resize`, `IndexOf`, `Sort`, `Copy` and `Clear`.
+- **Collections:** `List<T>`, `Dictionary<TKey,TValue>` (buckets and chained entries over prime sizes, as .NET's), `HashSet<T>`, `Queue<T>`, `Stack<T>` and their interfaces.
+- **Comparers:** `EqualityComparer<T>.Default` and `Comparer<T>.Default`. ILC picks the concrete comparer per type (`ComparerIntrinsics`) by the names the corlib defines.
+- **Delegates:** `Action` and `Func` up to four arguments, `Predicate` and `Comparison`.
+
+**What ILC asks of a corlib once it has these.**
+- Once `Object.Equals` exists, ILC injects `__GetFieldHelper` into every struct it cannot compare by bits, and into attributes. That needs `Internal.Runtime.MethodTable` with an intrinsic `Of<T>()`, `RawData`, `RuntimeHelpers.SetNextCallGenericContext` and `Object.m_pEEType` by those names. `ValueType.Equals` and `GetHashCode` use it: bytes where ILC says so, otherwise field by field.
+- Delegates over shared generic code (a lambda in a generic method) need `Delegate.GetThunk`, which ILC overrides per delegate type. Delegates to interface methods need `InitializeClosedInstanceToInterface`, which resolves the method with `RhpDispatchResolve`.
+
+**Failures.** There is no exception dispatch (decided 2026-12-18): `throw` is an unhandled failure and `catch` never runs, so the BCL offers `Try*` members. A failure with a reason (`FailFast.Because`, through `dk_fail`), a failed runtime helper, or a fail-fast prints its reason and ends the whole process with code 255 through `ProcessExit`, as an unhandled exception ends a .NET process. Before #44 only the failing thread ended.
+
+**Not yet:** floating-point formatting and parsing, culture, multicast delegates, generic virtual methods, LINQ, and arrays as `IList<T>`. Spans over arrays of references are refused, since the corlib cannot check array covariance.
+
 **x64 TLS offsets** (#117). lld resolves a local-exec offset on x64 as `-alignUp(p_memsz, p_align)`. `TlsLayout` therefore ends the data exactly that far below the thread pointer, which it aligns to at least 16. Until #117 it put the data at the block's start, up to 15 bytes lower, which went unseen only because Init's TLS was unused.
 
 **Building it** (`build/build.sh`, `build/lib/link.sh`). Init's IL is compiled by ILC with the kernel's flags less `--nativelib` (#42), its assembly and `RuntimeStubs.S` assembled, and the objects linked by `ld.lld -pie --no-dynamic-linker -z text -z relro -z now -z noexecstack -z max-page-size=4096 -e _start` (riscv64 adds `--no-relax`, so nothing relies on `gp`). The result is `out/<arch>/user/init`, about 55 KB, whose only dynamic relocations are `R_*_RELATIVE` (66 on x64). `dk_build_initrd` packs it into `out/<arch>/initrd.tar` (ustar, owner 0, mode 0555, time 0, sorted names, so the same input gives the same bytes), and `limine.conf` loads that as the module with string `initrd`.
@@ -756,6 +774,20 @@ Every other register, FP/SIMD included, comes back as the caller left it: the en
 - 4 threads × 10,000 increments under `Lock` give the exact total; `Thread.Sleep(10)` returns.
 
 Then `kernel-tests runtime-overflow` recurses on a thread until it hits its guard page, which must kill the process with a memory fault. `UserRuntimeTests` (host) covers `AddressRanges` (frontier, first fit, coalescing, a full list, 20,000 random steps with no overlap), `AllocationTable` and `CommandLine`.
+
+**BCL tests** (#44). `BclTests` boots `user-bcl` on every architecture with 4 CPUs:
+- **`kernel-tests bcl`, twice, with no frames leaked:**
+  - lists of int, string and a class: 10,000 items, sort, insert, remove, `RemoveAll` and enumeration;
+  - dictionaries: 50,000 random int inserts and removes against a mirror array, 2,000 string keys, enum keys, and an `IEquatable` struct;
+  - strings, `StringBuilder`, interpolation, `string.Format`;
+  - parsing at every type's limits;
+  - closures, `Func` and `Action` of up to four arguments, lambdas in generic methods, a method group;
+  - `HashSet`, `Queue` and `Stack`.
+- **`bcl-hash`, in two processes,** whose hashes must differ.
+- **`exit-failure`:** a thread's missing-key failure ends its process with 255 while the main thread waits for ever.
+- **`exit-code`:** a thread's `ProcessExit(7)` gives 7.
+
+Host `BclTests` check `NumberFormatting` against the BCL's own output over 20,000 random values per width, with round trips, limits and malformed input, and the hash-key derivation.
 
 **GC tests** (#43). `GcTests` boots, on every architecture with 4 CPUs:
 - **`user-gc`:** `kernel-tests gc` runs twice, with no frames leaked. Lists held only by a blocked thread, a static, a static array and a thread static survive three collections and the garbage made between them. 16 MiB dropped falls out of the live count, and its blocks are reused. Dropped large objects go back to the page heap.
@@ -1141,3 +1173,4 @@ None.
 | 2026-12-18 | Death handling, Scheduling-context lending, Processes and threads, Scheduler | PeerDied for calls whose server exits, drops their reply or has no Receive capability left; killing a process out of every wait, with a killed caller's entity recalled from its servers; the reaper's wakes no longer switch after a switch; the death tests (M7 #40). |
 | 2026-12-18 | User runtime, initrd and Init; Syscalls | The user runtime as a system module: typed syscalls, `Main` through `__managed__Main`, the page heap in the runtime's window, a futex lock, threads with ELF TLS and thread statics, `StartInfo` version 3 with `AddressBits`; the x64 TLS offset fix (#117); the `user-runtime` tests (M8 #42). |
 | 2026-12-18 | User runtime, initrd and Init; API subsystem primitives | The user-mode garbage collector and its tests; ThreadGetState reads a thread suspended while blocked in the kernel; FutexWake wakes under its lock (#119) (M8 #43). |
+| 2026-12-18 | User runtime, initrd and Init; Syscalls | The BCL subset in the corlib (primitives, strings, StringBuilder, interpolation, collections, comparers, delegates); ProcessExit (73) and process-wide unhandled failures; the per-process string hash; the `user-bcl` tests (M8 #44). |

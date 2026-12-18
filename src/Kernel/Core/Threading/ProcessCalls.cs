@@ -210,7 +210,18 @@ namespace DotKernel.Core.Threading
             return self.Space.CopyOut((byte*)&described, info, QuotaInfo.Size);
         }
 
-        /// <summary>ProcessExitStatus(process): its main (first) thread's exit code once it has ended, <see cref="Status.WouldBlock"/> until then.</summary>
+        /// <summary>
+        /// ProcessExit(code) (#44): ends the caller's whole process. Its exit record becomes <see cref="ProcessEnd.Exited"/> with
+        /// <paramref name="code"/> (unless the process was already being killed), every other thread is asked to exit as a
+        /// kill would (#40), and the calling thread exits. A thread without a process just exits.
+        /// </summary>
+        public static void ExitProcess(KernelThread self, ulong code)
+        {
+            self.Process?.Kill(new ProcessExit(ProcessEnd.Exited, code, default));
+            Scheduler.ExitCurrent(code);
+        }
+
+        /// <summary>ProcessExitStatus(process): its exit code once it has ended (its main thread's, or ProcessExit's), <see cref="Status.WouldBlock"/> until then.</summary>
         public static Status ExitStatus(KernelThread self, ulong processHandle, out ulong code)
         {
             code = 0;

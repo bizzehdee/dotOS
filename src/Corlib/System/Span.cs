@@ -41,6 +41,40 @@ namespace System
             _length = length;
         }
 
+
+        public static Span<T> Empty => default;
+
+        /// <summary>A new array holding the span's items (#44).</summary>
+        public T[] ToArray()
+        {
+            var array = new T[_length];
+            for (var i = 0; i < _length; i++)
+                array[i] = Unsafe.Add(ref _reference, i);
+            return array;
+        }
+
+        public Enumerator GetEnumerator() => new Enumerator(this);
+
+        /// <summary>For <c>foreach</c> over the span (#44).</summary>
+        public ref struct Enumerator
+        {
+            private readonly Span<T> _span;
+            private int _index;
+
+            internal Enumerator(Span<T> span)
+            {
+                _span = span;
+                _index = -1;
+            }
+
+            public bool MoveNext() => ++_index < _span.Length;
+
+            public ref T Current => ref _span[_index];
+        }
+
+        /// <summary>An array converts to a span over all of it, as in the BCL (#44); arrays of references are refused (see the constructor).</summary>
+        public static implicit operator Span<T>(T[] array) => new(array);
+
         public int Length => _length;
 
         internal ref T Reference => ref _reference;

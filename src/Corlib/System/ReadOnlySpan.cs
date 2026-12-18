@@ -37,6 +37,37 @@ namespace System
         /// <summary>As in the BCL: an array converts to a span over all of it.</summary>
         public static implicit operator ReadOnlySpan<T>(T[] array) => new(array);
 
+
+        public static ReadOnlySpan<T> Empty => default;
+
+        /// <summary>A new array holding the span's items (#44).</summary>
+        public T[] ToArray()
+        {
+            var array = new T[_length];
+            for (var i = 0; i < _length; i++)
+                array[i] = Unsafe.Add(ref _reference, i);
+            return array;
+        }
+
+        public Enumerator GetEnumerator() => new Enumerator(this);
+
+        /// <summary>For <c>foreach</c> over the span (#44).</summary>
+        public ref struct Enumerator
+        {
+            private readonly ReadOnlySpan<T> _span;
+            private int _index;
+
+            internal Enumerator(ReadOnlySpan<T> span)
+            {
+                _span = span;
+                _index = -1;
+            }
+
+            public bool MoveNext() => ++_index < _span.Length;
+
+            public ref readonly T Current => ref _span[_index];
+        }
+
         public int Length => _length;
 
         public bool IsEmpty => _length == 0;

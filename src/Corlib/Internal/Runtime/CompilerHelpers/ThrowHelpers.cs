@@ -14,6 +14,9 @@ namespace Internal.Runtime.CompilerHelpers
         public static void ThrowNotImplementedException() => FailFast.Now();
         public static void ThrowArrayTypeMismatchException() => FailFast.Now();
 
+        // The body ILC gives an inline array's injected __GetFieldHelper (#44): such structs have no default equality.
+        public static void ThrowNotSupportedInlineArrayEqualsGetHashCode() => FailFast.Now();
+
         // ILC calls these from the body it gives a method it cannot compile (a missing type, member or
         // assembly). Their presence lets ILC report the real cause (error IL1005, which still fails the
         // build) instead of only naming the missing helper. ILC checks the parameter count; `id` is its

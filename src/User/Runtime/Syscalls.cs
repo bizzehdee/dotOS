@@ -51,6 +51,15 @@ namespace DotKernel.User.Runtime
             }
         }
 
+        /// <summary>Ends this whole process with <paramref name="code"/> as its exit status (#44): every thread stops.</summary>
+        public static void ProcessExit(ulong code)
+        {
+            Call(SyscallNumber.ProcessExit, code);
+            while (true)
+            {
+            }
+        }
+
         // Capabilities (#33, #34).
         public static Status CapDuplicate(ulong handle, Rights rights, ulong badge, out ulong duplicate) =>
             Call(SyscallNumber.CapDuplicate, out duplicate, handle, (ulong)rights, badge);

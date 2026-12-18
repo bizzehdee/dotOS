@@ -516,7 +516,7 @@ Security, memory safety and fault isolation (P1–P4) are not a phase: every mil
   - stop-the-world **per process** only (pause that process's threads through a kernel `ThreadSuspend` call); other processes and drivers keep running;
   - no-op write barriers (not generational at first); no finalizers at first, `IDisposable` for kernel handles instead;
   - a later step can add generations or concurrent marking if pause times matter for the GUI.
-- [ ] A larger BCL subset in the user corlib: `List<T>`, `Dictionary<TKey,TValue>`, `StringBuilder`, string formatting, `Span`-based parsing, and simple delegates/lambdas.
+- [x] A larger BCL subset in the user corlib: `List<T>`, `Dictionary<TKey,TValue>`, `StringBuilder`, string formatting, `Span`-based parsing, and simple delegates/lambdas.
 - [ ] **Memory-safety tooling** (P2): the `DotKernel.Corlib.Safe` reference surface; per-project-kind build settings (safe-only for apps, drivers and subsystems); the unsafe analyzer and inventory; the signing tool, which signs only safe-built images.
 - [ ] IPC source generator: an interface marked `[IpcInterface]` generates a client proxy and a server dispatcher (see §8).
 - [ ] **Developer experience, first cut** (§16): the `DotKernel.Sdk` MSBuild SDK, `dk-app`/`dk-library` templates, host implementations of the IPC layer for unit tests, and the `dk` tool (`dk image`, `dk run`).
@@ -1212,6 +1212,10 @@ Almost everything the kernel uses is architectural and identical on both vendors
 | Where the user heap lives | **A window of the user half the kernel never uses, `[2^(N-3), 2^(N-1) - 16 MiB)`, at a random base the runtime picks** | Between the ELF image's ASLR range and the stack's. `StartInfo` version 3 gives N, and the runtime uses the 8 random bytes the stack cookie leaves. No syscall picks addresses, so the kernel needs no free-range search. |
 | Reading a blocked thread's registers (#43) | **`ThreadGetState` also reads a thread suspended while blocked or sleeping in the kernel; `ThreadSetState` still needs a stopped thread** | Revises #41's "stopped only" for reads. The collector must scan every thread's registers, and a thread blocked in a futex or IPC wait never stops until it is woken. Its frame holds the registers it entered the kernel with; only result registers, which carry no references, can change. |
 | GC stress test length (#43) | **About 30 s on every architecture in every `build/test.sh`; the 10-minute run with `DK_GC_LONG=1`, run once per architecture for M8's exit** | 10 minutes on three architectures in every run would add over half an hour to the suite. |
+| Unhandled failures in user mode (#44) | **End the whole process: a new `ProcessExit(code)` syscall (73), called with 255 by the runtime's failure path** | As in .NET, where an unhandled exception ends the process. Ending only the failing thread left the others running, possibly holding locks it never let go. |
+| Exception dispatch (#44) | **Not in M8: `throw` is an unhandled failure and `catch` never runs; the BCL subset uses `Try*` members** | Unwinding with ILC's EH info on three architectures is its own task. |
+| String hashing (#44) | **Randomized per process: SipHash-2-4 keyed from the kernel's start-up randomness** | Keys cannot be crafted to collide (hash flooding). Hash values differ from run to run. |
+| Number formatting in M8 (#44) | **Integers, bool, char and strings; `float` and `double` later** | Shortest round-trip floating-point formatting and correct parsing are substantial on their own. |
 
 **Still open**
 1. **Reference hardware:** which AMD and Intel PCs (their storage controller and PS/2-vs-USB input decide driver priority), which arm64 machine (a UEFI Raspberry Pi, an Ampere/SBSA system, or another board), and which UEFI-capable riscv64 board.

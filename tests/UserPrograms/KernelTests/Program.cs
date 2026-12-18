@@ -19,6 +19,14 @@ namespace DotKernel.Tests.KernelTests
                 return ControlTests.SuspendStress();
             if (Arguments.Are("kill-suspended"))
                 return ControlTests.KillWhileSuspending();
+            if (Arguments.Are("bcl"))
+                return BclTests.Run();
+            if (Arguments.Are("bcl-hash"))
+                return BclTests.Hash();
+            if (Arguments.Are("exit-failure"))
+                return BclTests.ExitOnFailure();
+            if (Arguments.Are("exit-code"))
+                return BclTests.ExitWithCode();
             if (Arguments.Are("gc"))
                 return GcTests.Run();
             if (Arguments.Are("gc-stress"))

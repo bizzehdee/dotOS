@@ -130,6 +130,11 @@ namespace DotKernel.Core.Boot
                 var exit = Start("kill-suspended", 0, 0, 0);
                 if (exit.End != ProcessEnd.Faulted)
                     KernelStop.Fail("user-kill-suspended: the process did not end by its fault");
+                KernelLog.Write("user-kill-suspended: free frames after round ");
+                KernelLog.WriteDecimal((ulong)round);
+                KernelLog.Write(": ");
+                KernelLog.WriteDecimal(Mm.PhysicalMemory.FreeFrames);
+                KernelLog.WriteLine();
                 if (round == 0)
                     freeAfterFirst = Mm.PhysicalMemory.FreeFrames;
                 else if (round == 19 && Mm.PhysicalMemory.FreeFrames != freeAfterFirst)
@@ -137,6 +142,34 @@ namespace DotKernel.Core.Boot
             }
 
             KernelLog.WriteLine("user-kill-suspended: 20 processes killed while suspending their own threads were reclaimed");
+            KernelStop.Succeed();
+        }
+
+        // user-bcl (#44): the BCL test twice, with no frames leaked; a string's hash in two processes (the integration test
+        // compares them); then a thread's unhandled failure and a thread's ProcessExit(7), each of which must end its whole
+        // process while its main thread waits for ever.
+        public static void Bcl()
+        {
+            HalCpu.EnableInterrupts();
+            ulong freeAfterFirst = 0;
+            for (var round = 0; round < 2; round++)
+            {
+                RunOne("bcl", 0, 0, 0);
+                if (round == 0)
+                    freeAfterFirst = Mm.PhysicalMemory.FreeFrames;
+                else if (Mm.PhysicalMemory.FreeFrames != freeAfterFirst)
+                    KernelStop.Fail("user-bcl: frames leaked");
+            }
+
+            RunOne("bcl-hash", 0, 0, 0);
+            RunOne("bcl-hash", 0, 0, 0);
+            var failed = Start("exit-failure", 0, 0, 0);
+            if (failed.End != ProcessEnd.Exited || failed.Code != 255)
+                KernelStop.Fail("user-bcl: an unhandled failure did not end its process with 255");
+            var exited = Start("exit-code", 0, 0, 0);
+            if (exited.End != ProcessEnd.Exited || exited.Code != 7)
+                KernelStop.Fail("user-bcl: ProcessExit(7) did not end its process with 7");
+            KernelLog.WriteLine("user-bcl: no frames leaked, and a failure or ProcessExit ended the whole process with its code");
             KernelStop.Succeed();
         }
 

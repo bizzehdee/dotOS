@@ -11,6 +11,10 @@ namespace System.Runtime.CompilerServices
         [Intrinsic]
         public static ref T AsRef<T>(void* source) => throw null;
 
+        // ILC replaces AsRef's body by name (UnsafeIntrinsics.cs): the reference is returned as is (#44, a string's chars).
+        [Intrinsic]
+        public static ref T AsRef<T>(in T source) => throw null;
+
         [Intrinsic]
         public static T As<T>(object o) where T : class => throw null;
 

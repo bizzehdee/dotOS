@@ -36,6 +36,10 @@ namespace DotKernel.Core.Syscalls
                     Scheduler.ExitCurrent(HalSyscall.Argument(frame, 0));
                     status = Status.Ok;     // not reached
                     break;
+                case SyscallNumber.ProcessExit:
+                    ProcessCalls.ExitProcess(Scheduler.Current, HalSyscall.Argument(frame, 0));
+                    status = Status.Ok;     // not reached
+                    break;
                 case SyscallNumber.CapDuplicate:
                     status = CapDuplicate(HalSyscall.Argument(frame, 0), HalSyscall.Argument(frame, 1), HalSyscall.Argument(frame, 2), out value);
                     break;

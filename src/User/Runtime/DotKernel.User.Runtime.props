@@ -16,7 +16,7 @@
   <ItemGroup>
     <Compile Include="$(UserRuntimeRoot)*.cs" Link="Runtime/%(Filename)%(Extension)" />
     <Compile Include="$(UserRuntimeRoot)Gc/*.cs" Link="Runtime/Gc/%(Filename)%(Extension)" />
-    <Compile Include="$(UserKernelRoot)Core/Rt/CastHelpers.cs;$(UserKernelRoot)Core/Rt/Casting.cs;$(UserKernelRoot)Core/Rt/Exceptions.cs;$(UserKernelRoot)Core/Rt/FailFast.cs;$(UserKernelRoot)Core/Rt/GcStaticRegion.cs;$(UserKernelRoot)Core/Rt/InterfaceDispatch.cs;$(UserKernelRoot)Core/Rt/InterfaceResolution.cs;$(UserKernelRoot)Core/Rt/MethodTable.cs;$(UserKernelRoot)Core/Rt/NativeFormat.cs;$(UserKernelRoot)Core/Rt/ReadyToRunHeader.cs;$(UserKernelRoot)Core/Rt/ReversePInvoke.cs;$(UserKernelRoot)Core/Rt/RuntimeStartup.cs;$(UserKernelRoot)Core/Rt/Strings.cs;$(UserKernelRoot)Core/Elf/TlsLayout.cs" Link="Runtime/Shared/%(Filename)%(Extension)" />
+    <Compile Include="$(UserKernelRoot)Core/Rt/CastHelpers.cs;$(UserKernelRoot)Core/Rt/Casting.cs;$(UserKernelRoot)Core/Rt/Exceptions.cs;$(UserKernelRoot)Core/Rt/FailFast.cs;$(UserKernelRoot)Core/Rt/GcStaticRegion.cs;$(UserKernelRoot)Core/Rt/InterfaceDispatch.cs;$(UserKernelRoot)Core/Rt/InterfaceResolution.cs;$(UserKernelRoot)Core/Rt/MethodTable.cs;$(UserKernelRoot)Core/Rt/NativeFormat.cs;$(UserKernelRoot)Core/Rt/ReadyToRunHeader.cs;$(UserKernelRoot)Core/Rt/ReversePInvoke.cs;$(UserKernelRoot)Core/Rt/RuntimeStartup.cs;$(UserKernelRoot)Core/Rt/Strings.cs;$(UserKernelRoot)Core/Elf/TlsLayout.cs;$(UserKernelRoot)Core/Boot/SipHash24.cs" Link="Runtime/Shared/%(Filename)%(Extension)" />
     <Compile Include="$(MSBuildThisFileDirectory)../../Abi/*.cs" Link="Abi/%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>

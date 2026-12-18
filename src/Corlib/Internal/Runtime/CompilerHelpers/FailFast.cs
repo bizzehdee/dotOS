@@ -11,6 +11,18 @@ namespace Internal.Runtime.CompilerHelpers
         [RuntimeImport("RhpFallbackFailFast")]
         internal static extern void Now();
 
+        // A failure with a reason the user runtime prints before it ends the process (#44): what an unhandled exception
+        // would be (a missing dictionary key, a bad argument). The kernel never reaches these.
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        [RuntimeImport("dk_fail")]
+        internal static extern void Because(string reason);
+
+        internal static T Because<T>(string reason)
+        {
+            Because(reason);
+            return default;
+        }
+
         internal static T NotImplemented<T>()
         {
             Now();
