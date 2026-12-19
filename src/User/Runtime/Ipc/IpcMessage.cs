@@ -141,6 +141,12 @@ namespace DotKernel.Ipc
 
         public int CapabilityCount => _capabilityCount;
 
+        /// <summary>How many capabilities have been read so far: a dispatcher hands these, and only these, to the implementation (#123).</summary>
+        public int CapabilitiesRead => _capabilityPosition;
+
+        /// <summary>Capability <paramref name="index"/> of the message, below <see cref="CapabilityCount"/>, whether read or not.</summary>
+        public ulong CapabilityAt(int index) => index >= 0 && index < _capabilityCount ? _capabilities[index] : 0;
+
         /// <summary>Fills the message: <paramref name="count"/> words and <paramref name="capabilities"/> capabilities, set with <see cref="SetWord"/> and <see cref="SetCapability"/>.</summary>
         public void Reset(ulong label, int count, int capabilities)
         {

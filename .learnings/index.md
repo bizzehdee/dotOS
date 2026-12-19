@@ -76,3 +76,4 @@
 - [ilc-arrays-take-interfaces-from-array-of-t.md](ilc-arrays-take-interfaces-from-array-of-t.md): a T[]'s interfaces come from the corlib's Array<T>, in the array's own dispatch map; dispatch reads it and stops.
 - [msbuild-xml-comments-cannot-hold-double-hyphen.md](msbuild-xml-comments-cannot-hold-double-hyphen.md): `--` in an MSBuild XML comment stops the file loading, sometimes as an odd MSB4022.
 - [test-nuget-packages-with-a-scratch-cache.md](test-nuget-packages-with-a-scratch-cache.md): test packed packages with a scratch NUGET_PACKAGES that reads the machine cache as a source.
+- [ipc-servers-own-every-received-capability.md](ipc-servers-own-every-received-capability.md): the kernel puts a message's capabilities in the receiver's table before it runs, so a server must close those it does not keep; read before writing a server or a dispatcher.

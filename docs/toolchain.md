@@ -790,6 +790,7 @@ Every other register, FP/SIMD included, comes back as the caller left it: the en
 
   The reply's label is the method's status, and its words are the `out` values.
 - **Failures.** A request that would not fit is `InvalidArgument` without a call. An unknown protocol or method is answered `NotImplemented`. A request that does not decode, including an out-of-range value for a narrow type, is answered `InvalidArgument` and never reaches the implementation. A dead server gives the kernel's `PeerDied`.
+- **Capabilities a server receives** (#123). The kernel puts every capability in a message into the server's table before `Serve` sees it. The implementation owns those its parameters received. `Serve` closes every other one before it replies: all of a call to another protocol or an unknown method, all of a request that does not decode, and any beyond what the method reads (`IpcReader.CapabilitiesRead`). Until #123 they stayed, so any client could fill a server's capability quota.
 - **The library** is the runtime's public `DotKernel.Ipc` namespace: the handle structs, `IpcWriter` and `IpcReader` (plain structs of 132 words and 4 capability slots), `IpcClient`, `IpcServer` (with `CallerBadge`, the calling capability's badge) and `IIpcDispatcher`.
 - **IPC buffers.** Each thread's IPC buffer is a page-heap page made at its first IPC call and freed when its record is reaped.
 - **The ABI.** `Status` is now public in `src/Abi`.
@@ -828,9 +829,10 @@ Then `kernel-tests runtime-overflow` recurses on a thread until it hits its guar
 - a 1,000-byte payload with the caller's badge;
 - a 1,100-byte payload refused without a call;
 - an unknown method and protocol refused, and a short request refused before the implementation;
+- the server's capability count unchanged after calls carrying capabilities to another protocol, an unknown method, a short request, and a method that reads fewer than it is sent (#123);
 - the call that ends the server, and the call after it, both ending with `PeerDied`.
 
-`IpcGeneratorTests` (`tests/Analyzers`) report each DK100x rule. They also compile a service's generated code with the runtime's own pure IPC files and a loopback client, and check every kind of value comes back. `IpcWireTests` (host) cover labels, word counts and packing.
+`IpcGeneratorTests` (`tests/Analyzers`) report each DK100x rule. They also compile a service's generated code with the runtime's own pure IPC files and a loopback client, and check every kind of value comes back. `IpcWireTests` (host) cover labels, word counts and packing, and `IpcReaderTests` the capabilities a reader has read.
 
 **BCL tests** (#44). `BclTests` boots `user-bcl` on every architecture with 4 CPUs:
 - **`kernel-tests bcl`, twice, with no frames leaked:**
@@ -1296,3 +1298,4 @@ None.
 | 2026-12-18 | User runtime, initrd and Init | Project kinds, the runtime as its own trusted assembly, DotKernel.Corlib.Safe, DK0007, the unsafe inventory and the ECDSA P-384 signing tool; Init built as safe C# and signed (M8 #45). |
 | 2026-12-18 | User runtime, initrd and Init | The IPC source generator, the runtime's DotKernel.Ipc library, per-thread IPC buffers, public Status, every output assembly an ILC input, x64 RhpStackProbe; the `user-ipc-generated` tests (M8 #46). |
 | 2026-12-18 | Commands; Interface dispatch; SDK, templates and dk | DotKernel.Sdk, DotKernel.Sdk.Testing, the dk-app and dk-library templates, the dk local tool and build/pack.sh; DK_APPS in build.sh; the in-tree sample app and `user-app`; arrays implement IList&lt;T&gt; and the rest through Array&lt;T&gt;, found in the array's own dispatch map (M8 #47). |
+| 2026-12-19 | User runtime, initrd and Init | `IpcServer.Serve` closes the capabilities of a call that do not reach the implementation; `IpcReader.CapabilitiesRead` and `CapabilityAt`; the `user-ipc-generated` check (#123). |

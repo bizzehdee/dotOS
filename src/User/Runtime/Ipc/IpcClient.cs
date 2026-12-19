@@ -47,7 +47,10 @@ namespace DotKernel.Ipc
     /// <summary>
     /// Serves an endpoint with a generated dispatcher (#46): receive a call, dispatch it, reply and receive the next in one
     /// <c>ReplyRecv</c>. A call that does not decode is answered <see cref="Status.InvalidArgument"/> and never reaches the
-    /// implementation. Returns when receiving fails (the endpoint is closed, or the process is ending).
+    /// implementation. The implementation owns the capabilities its parameters received; every other capability that came
+    /// with the call (another protocol, an unknown method, a request that does not decode, or more than the method reads)
+    /// is closed before the reply, so no client can fill the server's table (#123). Returns when receiving fails (the
+    /// endpoint is closed, or the process is ending).
     /// </summary>
     public static unsafe class IpcServer
     {
@@ -75,6 +78,7 @@ namespace DotKernel.Ipc
                 t_callerBadge = registers.Badge;
                 var reply = new IpcWriter();
                 Status result;
+                var handedOver = 0;
                 if (IpcWire.Protocol(request.Label) != dispatcher.Protocol)
                 {
                     result = Status.NotImplemented;
@@ -82,12 +86,17 @@ namespace DotKernel.Ipc
                 else
                 {
                     result = dispatcher.Dispatch(IpcWire.Method(request.Label), ref request, ref reply);
+                    if (!request.Failed)
+                        handedOver = request.CapabilitiesRead;
                     if (request.Failed || reply.Overflowed)
                     {
                         result = Status.InvalidArgument;
                         reply.Clear();
                     }
                 }
+
+                for (var i = handedOver; i < request.CapabilityCount; i++)
+                    Syscalls.CapClose(request.CapabilityAt(i));
 
                 registers = default;
                 IpcBuffers.Load(ref reply, (ulong)result, buffer, ref registers);

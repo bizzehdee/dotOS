@@ -26,6 +26,9 @@ namespace DotKernel.Tests.KernelTests
 
         [IpcMethod(6)]
         Status Quit();
+
+        [IpcMethod(7)]
+        Status Capabilities(out ulong used);
     }
 
     public enum Shade : short
@@ -90,11 +93,44 @@ namespace DotKernel.Tests.KernelTests
             ok &= Kernel.Check(IpcClient.Call(new Endpoint(Kernel.InitialHandle(3)), IpcWire.Label(0x7E57, 1), ref request, out var malformed) == Status.Ok
                 && (Status)malformed.Label == Status.InvalidArgument, "ipcgen-client: a short request reached the implementation");
 
+            ok &= KeepsNoStrayCapabilities(service, notification);
+
             ok &= Kernel.Check(service.Quit() == Status.PeerDied, "ipcgen-client: the call that ended the server did not end with PeerDied");
             ok &= Kernel.Check(service.Fail(0) == Status.PeerDied, "ipcgen-client: a call to the dead server did not end with PeerDied");
             if (ok)
                 Debug.Print("ipcgen-client: every argument kind round-tripped, failures were reported, and a dead server gave PeerDied");
             return ok ? 0 : 1;
+        }
+
+        // #123: capabilities sent with a call that does not reach the implementation (another protocol, an unknown method,
+        // a request that does not decode), and those beyond what a method reads, are closed by the server, not kept.
+        private static bool KeepsNoStrayCapabilities(TestServiceProxy service, Notification notification)
+        {
+            var endpoint = new Endpoint(Kernel.InitialHandle(3));
+            var ok = Kernel.Check(service.Capabilities(out var before) == Status.Ok, "ipcgen-client: the server's capability count could not be read");
+            ok &= Kernel.Check(CallWithCapabilities(endpoint, IpcWire.Label(0x1234, 1), notification, 4, false, 0) == Status.NotImplemented,
+                "ipcgen-client: capabilities on another protocol were not refused");
+            ok &= Kernel.Check(CallWithCapabilities(endpoint, IpcWire.Label(0x7E57, 99), notification, 4, false, 0) == Status.NotImplemented,
+                "ipcgen-client: capabilities on an unknown method were not refused");
+            ok &= Kernel.Check(CallWithCapabilities(endpoint, IpcWire.Label(0x7E57, 3), notification, 2, false, 0) == Status.InvalidArgument,
+                "ipcgen-client: a Ring without its bits reached the implementation");
+            ok &= Kernel.Check(CallWithCapabilities(endpoint, IpcWire.Label(0x7E57, 3), notification, 3, true, 0x100) == Status.Ok
+                && notification.Wait(out var bits) == Status.Ok && bits == 0x100, "ipcgen-client: a Ring with extra capabilities did not ring");
+            ok &= Kernel.Check(service.Capabilities(out var after) == Status.Ok && after == before,
+                "ipcgen-client: the server kept capabilities that never reached its implementation");
+            return ok;
+        }
+
+        // A raw call carrying `count` copies of the notification and, with `withWord`, one word.
+        private static Status CallWithCapabilities(Endpoint endpoint, ulong label, Notification notification, int count, bool withWord, ulong word)
+        {
+            var request = new IpcWriter();
+            for (var i = 0; i < count; i++)
+                request.WriteNotification(notification);
+            if (withWord)
+                request.WriteUInt64(word);
+            var status = IpcClient.Call(endpoint, label, ref request, out var reply);
+            return status != Status.Ok ? status : (Status)reply.Label;
         }
 
         /// <summary>The badge the kernel scenario gives the client's capability.</summary>
@@ -147,6 +183,14 @@ namespace DotKernel.Tests.KernelTests
 
                 badge = IpcServer.CallerBadge;
                 return Status.Ok;
+            }
+
+            public unsafe Status Capabilities(out ulong used)
+            {
+                QuotaInfo info = default;
+                var status = Kernel.Call(SyscallNumber.QuotaGet, out _, 0, (ulong)&info);
+                used = info.CapabilitiesUsed;
+                return status;
             }
 
             public Status Quit()
