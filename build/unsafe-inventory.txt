@@ -209,6 +209,8 @@ src/Kernel/Core/Debug/Panic.cs | DotKernel.Core.Debug.Panic.WriteRegisters(TrapF
 src/Kernel/Core/Elf/ElfImage.cs | DotKernel.Core.Elf.ElfImage | unsafe
 src/Kernel/Core/Elf/ElfImage.cs | DotKernel.Core.Elf.ElfImage.Parse(byte*, ulong, ElfRules, ElfImage) | pointer types 1
 src/Kernel/Core/Elf/ElfImage.cs | DotKernel.Core.Elf.ElfImage.Relocation(ulong, ulong, ulong) | pointer types 1
+src/Kernel/Core/Elf/ElfImage.cs | DotKernel.Core.Elf.ElfImage.TextIs(byte*, ulong, string) | pointer types 1
+src/Kernel/Core/Elf/ElfImage.cs | DotKernel.Core.Elf.ElfImage.TryFindNote(string, uint, byte*, ulong) | pointer types 1
 src/Kernel/Core/Elf/ElfImage.cs | DotKernel.Core.Elf.ElfImage.U16(byte*, ulong) | pointer types 2
 src/Kernel/Core/Elf/ElfImage.cs | DotKernel.Core.Elf.ElfImage.U32(byte*, ulong) | pointer types 2
 src/Kernel/Core/Elf/ElfImage.cs | DotKernel.Core.Elf.ElfImage.U64(byte*, ulong) | pointer types 2
@@ -890,6 +892,7 @@ src/User/Runtime/PageHeap.cs | DotKernel.User.Runtime.PageHeap.GrowTable() | poi
 src/User/Runtime/PageHeap.cs | DotKernel.User.Runtime.PageHeap.Initialise(int, ulong) | pointer types 2
 src/User/Runtime/Processes/ProgramArchive.cs | DotKernel.Processes.ProgramArchive | unsafe
 src/User/Runtime/Processes/ProgramArchive.cs | DotKernel.Processes.ProgramArchive..ctor(byte*, ulong) | pointer types 1
+src/User/Runtime/Processes/ProgramArchive.cs | DotKernel.Processes.ProgramArchive.CopyArchive(Status) | pointer types 1
 src/User/Runtime/Processes/ProgramArchive.cs | DotKernel.Processes.ProgramArchive.Open(MemoryObject, Status) | pointer types 1
 src/User/Runtime/Processes/ProgramArchive.cs | DotKernel.Processes.ProgramArchive._bytes | pointer types 1
 src/User/Runtime/Processes/ProgramLoader.cs | DotKernel.Processes.ProgramLoader | unsafe

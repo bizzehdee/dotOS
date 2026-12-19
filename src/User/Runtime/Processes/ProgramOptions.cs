@@ -43,6 +43,12 @@ namespace DotKernel.Processes
 
         public int GrantCount { get; private set; }
 
+        /// <summary>
+        /// The API subsystem the image must name in its <c>.note.dotkernel.subsystem</c> note (#49), such as <c>native</c>;
+        /// null to start it whatever it names. An image without the note, or naming another, is refused.
+        /// </summary>
+        public string RequiredSubsystem { get; set; }
+
         /// <summary>Gives the program <paramref name="endpoint"/>, with the rights it carries but Transfer, as its next initial handle; false when every slot is taken.</summary>
         public bool Grant(Endpoint endpoint) => Add(endpoint.Handle, Rights.All & ~Rights.Transfer);
 

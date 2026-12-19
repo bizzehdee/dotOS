@@ -15,13 +15,14 @@ namespace DotKernel.Tests.NameTests
 
     /// <summary>
     /// The Name subsystem's tests (#48). Init starts this program with two Name capabilities, badged A (its first grant) and
-    /// B (its second). It serves <see cref="IEcho"/> on an endpoint of its own from a second thread and checks:
+    /// B (its second), and a delegator's (its third). It serves <see cref="IEcho"/> on an endpoint of its own from a second thread and checks:
     /// <list type="bullet">
     /// <item>a lookup of a name no one registered, and invalid names;</item>
     /// <item>A registers the endpoint, and B looks it up and calls it through the generated proxy;</item>
     /// <item>B cannot take or remove A's name;</item>
     /// <item>a full endpoint capability is kept narrowed to Send and Transfer;</item>
     /// <item>a capability that is not an endpoint is refused;</item>
+    /// <item>only a delegator (the third grant) gets new identities, each with a badge of its own (#49);</item>
     /// <item>one badge's limit;</item>
     /// <item>A removes its name, after which it is gone.</item>
     /// </list>
@@ -53,6 +54,7 @@ namespace DotKernel.Tests.NameTests
                 && rights == (Rights.Send | Rights.Transfer) && Calls(narrowed), "a full capability was not narrowed to Send and Transfer");
 
             ok &= RefusesANotification();
+            ok &= MintsIdentitiesForDelegatorsOnly(a, sending);
             ok &= KeepsToTheBadgeLimit(a, sending);
 
             ok &= Check(a.Unregister(EchoName) == Status.Ok, "A could not remove its own name");
@@ -73,6 +75,25 @@ namespace DotKernel.Tests.NameTests
             foreach (var text in invalid)
                 ok &= Check(name.Lookup(text, out _) == Status.InvalidArgument, "an invalid name was not refused");
             ok &= Check(name.Lookup(new string('a', 64), out _) == Status.NotFound, "a 64-character name was refused");
+            return ok;
+        }
+
+        // #49: only a delegator (Init's third grant) gets new identities; a minted one owns its names and cannot mint.
+        private static bool MintsIdentitiesForDelegatorsOnly(NameServiceProxy a, Endpoint service)
+        {
+            var delegator = new NameServiceProxy(new Endpoint(InitialHandles.Get(InitialHandles.FirstGrant + 2)));
+            var ok = Check(a.NewIdentity(out var refused) == Status.MissingRights && !refused.IsValid, "a plain badge minted an identity");
+            ok &= Check(delegator.NewIdentity(out var identity) == Status.Ok && identity.GetRights(out var rights) == Status.Ok
+                && rights == (Rights.Send | Rights.Transfer), "a delegator got no Send and Transfer identity");
+            var minted = new NameServiceProxy(identity);
+            ok &= Check(minted.Register("test.minted", service) == Status.Ok, "a minted identity could not register");
+            ok &= Check(a.Register("test.minted", service) == Status.AlreadyExists, "another badge took a minted identity's name");
+            ok &= Check(minted.NewIdentity(out _) == Status.MissingRights, "a minted identity minted another");
+            ok &= Check(delegator.NewIdentity(out var second) == Status.Ok && second.Handle != identity.Handle
+                && new NameServiceProxy(second).Unregister("test.minted") == Status.MissingRights, "two minted identities shared a badge");
+            ok &= Check(minted.Unregister("test.minted") == Status.Ok, "a minted identity could not remove its name");
+            identity.Close();
+            second.Close();
             return ok;
         }
 

@@ -6,8 +6,9 @@ using DotKernel.User.Runtime;
 namespace DotKernel.Name
 {
     /// <summary>
-    /// The Name subsystem (#48): serves <see cref="INameService"/> on the endpoint Init gave it (its first grant, Receive
-    /// only) until the endpoint closes, which is how Init stops it.
+    /// The Name subsystem (#48): serves <see cref="INameService"/> on the endpoint Init gave it (its first grant: Receive,
+    /// and since #49 Send, Duplicate and Transfer, to mint identities) until the endpoint closes, which is how Init stops
+    /// it.
     /// </summary>
     internal static class Program
     {
@@ -21,7 +22,7 @@ namespace DotKernel.Name
             }
 
             Debug.Print("name: serving");
-            var status = IpcServer.Serve(endpoint, new NameServiceDispatcher(new NameService()));
+            var status = IpcServer.Serve(endpoint, new NameServiceDispatcher(new NameService(endpoint)));
             Debug.Print("name: stopped");
 
             // Init stops Name by revoking its capability and closing the endpoint: the receive ends with PeerDied, or, if

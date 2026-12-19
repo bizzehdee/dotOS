@@ -47,6 +47,83 @@ public sealed unsafe class InitLoaderTests
     [InlineData((ushort)40)]
     public void OtherMachinesHaveNoRules(ushort machine) => Assert.False(ElfRules.TryForMachine(machine, out _));
 
+    // #49: the subsystem note, in a PT_NOTE segment in place of PT_GNU_STACK, in the headers' page after the program headers.
+    private const int NoteOffset = 0x400;
+
+    private static byte[] WithNote(byte[] note, ulong segmentBytes = 0)
+    {
+        var bytes = new P().Build();
+        note.CopyTo(bytes, NoteOffset);
+        P.WriteProgramHeader(bytes, P.Stack, 4, 4, NoteOffset, NoteOffset, segmentBytes == 0 ? (ulong)note.Length : segmentBytes, segmentBytes == 0 ? (ulong)note.Length : segmentBytes, 4);
+        return bytes;
+    }
+
+    private static byte[] Note(string owner, uint type, string descriptor)
+    {
+        static byte[] Padded(string text)
+        {
+            var raw = Encoding.ASCII.GetBytes(text + "\0");
+            var padded = new byte[(raw.Length + 3) & ~3];
+            raw.CopyTo(padded, 0);
+            return padded;
+        }
+
+        var name = Padded(owner);
+        var value = Padded(descriptor);
+        var note = new byte[12 + name.Length + value.Length];
+        BinaryPrimitives.WriteUInt32LittleEndian(note, (uint)owner.Length + 1);
+        BinaryPrimitives.WriteUInt32LittleEndian(note.AsSpan(4), (uint)descriptor.Length + 1);
+        BinaryPrimitives.WriteUInt32LittleEndian(note.AsSpan(8), type);
+        name.CopyTo(note, 12);
+        value.CopyTo(note, 12 + name.Length);
+        return note;
+    }
+
+    private static bool FindsNative(byte[] bytes)
+    {
+        using var buffer = new NativeBuffer(bytes.Length);
+        buffer.Write(bytes);
+        Assert.Equal(ElfLoadError.None, ElfImage.Parse(buffer.Pointer, (ulong)bytes.Length, X64, out var image));
+        return image.TryFindNote("DotKernel", 1, out var descriptor, out var length) && ElfImage.TextIs(descriptor, length, "native");
+    }
+
+    [Fact]
+    public void FindsTheSubsystemNoteAfterOthers()
+    {
+        var other = Note("GNU", 5, "xyz");
+        var ours = Note("DotKernel", 1, "native");
+        Assert.True(FindsNative(WithNote([.. other, .. ours])));
+    }
+
+    [Theory]
+    [InlineData("DotKernel", 2u, "native")]
+    [InlineData("DotKernelX", 1u, "native")]
+    [InlineData("DotKerne", 1u, "native")]
+    [InlineData("DotKernel", 1u, "posix")]
+    [InlineData("DotKernel", 1u, "nativ")]
+    public void AnotherNoteIsNotTheNativeOne(string owner, uint type, string descriptor) =>
+        Assert.False(FindsNative(WithNote(Note(owner, type, descriptor))));
+
+    [Fact]
+    public void AnImageWithoutTheNoteHasNone() => Assert.False(FindsNative(new P().Build()));
+
+    [Fact]
+    public void ANoteLongerThanItsSegmentIsNotRead()
+    {
+        var note = Note("DotKernel", 1, "native");
+        BinaryPrimitives.WriteUInt32LittleEndian(note.AsSpan(4), 0x1000);
+        Assert.False(FindsNative(WithNote(note)));
+        Assert.False(FindsNative(WithNote(Note("DotKernel", 1, "native"), 12)));
+    }
+
+    [Fact]
+    public void ANoteSegmentOutsideTheFileIsRefused()
+    {
+        var bytes = new P().Build();
+        P.WriteProgramHeader(bytes, P.Stack, 4, 4, 0x2FF0, 0x2FF0, 0x100, 0x100, 4);
+        Assert.Equal(ElfLoadError.BadNote, Parse(bytes, X64, out _));
+    }
+
     [Fact]
     public void EveryLoadErrorHasWords()
     {

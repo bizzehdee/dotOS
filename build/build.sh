@@ -53,7 +53,7 @@ dotnet build "$dk_repo_root/tests/RuntimeHelperProbe/RuntimeHelperProbe.csproj" 
 # The user programs every initrd carries (#30, #32): <name>=<project directory>. Each project's assembly is called
 # <name>, and so is the program in the initrd.
 # The in-tree sample app (#47) is one; DK_APPS (`dk image --app`) adds more, as "<name>=<project directory>" pairs.
-user_programs="init=src/User/Subsystems/Init name=src/User/Subsystems/Name name-tests=tests/UserPrograms/NameTests syscall-fuzzer=tests/UserPrograms/SyscallFuzzer kernel-tests=tests/UserPrograms/KernelTests hello-app=samples/HelloApp ${DK_APPS:-}"
+user_programs="init=src/User/Subsystems/Init name=src/User/Subsystems/Name api-native=src/User/Subsystems/ApiNative name-tests=tests/UserPrograms/NameTests greeter-app=samples/GreeterApp syscall-fuzzer=tests/UserPrograms/SyscallFuzzer kernel-tests=tests/UserPrograms/KernelTests hello-app=samples/HelloApp ${DK_APPS:-}"
 # Each DK_APPS entry is checked here as well as by dk: the name becomes a file name and the directory a path.
 declare -A program_seen=()
 for program in $user_programs; do

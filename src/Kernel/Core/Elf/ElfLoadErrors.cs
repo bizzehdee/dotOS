@@ -34,8 +34,10 @@ namespace DotKernel.Core.Elf
             ElfLoadError.RelocationOutsideWritable => "a relocation outside writable data",
             ElfLoadError.BadTls => "a bad TLS template",
             ElfLoadError.BadRelro => "a bad RELRO range",
+            ElfLoadError.BadNote => "a bad note segment, or too many",
             ElfLoadError.BadLoadAddress => "does not fit at its load address",
             ElfLoadError.OutOfMemory => "out of memory",
+            ElfLoadError.WrongSubsystem => "no note naming the API subsystem it was asked to run under",
             _ => "?",
         };
     }

@@ -58,6 +58,12 @@ namespace DotKernel.Ipc
         [System.ThreadStatic]
         private static ulong t_callerBadge;
 
+        [System.ThreadStatic]
+        private static ulong[] t_releases;
+
+        [System.ThreadStatic]
+        private static int t_releaseCount;
+
         /// <summary>The badge of the capability the call being served came through (#35): who is calling.</summary>
         public static ulong CallerBadge => t_callerBadge;
 
@@ -101,15 +107,17 @@ namespace DotKernel.Ipc
 
                 registers = default;
                 IpcBuffers.Load(ref reply, (ulong)result, buffer, ref registers);
-                status = Syscalls.Ipc(SyscallNumber.ReplyRecv, endpoint.Handle, ref registers);
 
-                // The kernel refused the reply itself (a capability this process cannot send, #124), and the caller still
-                // waits: answer it with that status alone. When the reply had gone, this only receives.
-                if (status != Status.Ok)
+                // Capabilities to close once the reply has gone (#49) need the reply and the receive apart.
+                var releasing = t_releaseCount > 0;
+                status = Answer(endpoint, ref registers, thenReceive: !releasing);
+                if (releasing)
                 {
+                    for (var i = 0; i < t_releaseCount; i++)
+                        Syscalls.CapClose(t_releases[i]);
+                    t_releaseCount = 0;
                     registers = default;
-                    registers.Info = MessageInfo.Make((ulong)status, 0, 0);
-                    status = Syscalls.Ipc(SyscallNumber.ReplyRecv, endpoint.Handle, ref registers);
+                    status = Syscalls.Ipc(SyscallNumber.Recv, endpoint.Handle, ref registers);
                 }
 
                 // Nothing could be sent: receive on its own.
@@ -119,6 +127,36 @@ namespace DotKernel.Ipc
                     status = Syscalls.Ipc(SyscallNumber.Recv, endpoint.Handle, ref registers);
                 }
             }
+        }
+
+        /// <summary>
+        /// Closes <paramref name="handle"/> once the reply to the call being served has gone (#49), for a capability made
+        /// only to be sent in that reply: the receiver's copy is a child of it and stays. At most
+        /// <see cref="IpcWire.MaxCapabilities"/> per call; false when that many are waiting already.
+        /// </summary>
+        public static bool ReleaseAfterReply(ulong handle)
+        {
+            t_releases ??= new ulong[IpcWire.MaxCapabilities];
+            if (t_releaseCount >= IpcWire.MaxCapabilities)
+                return false;
+            t_releases[t_releaseCount++] = handle;
+            return true;
+        }
+
+        // The reply, then a receive when asked (ReplyRecv). When the kernel refuses the reply itself (a capability this
+        // process cannot send, #124), the caller still waits: answer it with that status alone.
+        private static Status Answer(Endpoint endpoint, ref IpcRegisters registers, bool thenReceive)
+        {
+            var operation = thenReceive ? SyscallNumber.ReplyRecv : SyscallNumber.Reply;
+            var status = Syscalls.Ipc(operation, endpoint.Handle, ref registers);
+            if (status != Status.Ok)
+            {
+                registers = default;
+                registers.Info = MessageInfo.Make((ulong)status, 0, 0);
+                status = Syscalls.Ipc(operation, endpoint.Handle, ref registers);
+            }
+
+            return status;
         }
     }
 

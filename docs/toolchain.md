@@ -972,7 +972,8 @@ The tree's own projects keep `src/Directory.Build.targets` and never need the pa
 | Protocol | Interface | Where |
 |---|---|---|
 | `0x0001` | `INameService` | `src/User/Interfaces` |
-| `0x0100` | `IGreeter` | the `dk-library` template |
+| `0x0002` | `INativeApi` | `src/User/Interfaces` |
+| `0x0100` | `IGreeter` | the `dk-library` template and `samples/GreeterApp` |
 | `0x7E57` | `ITestService` | `kernel-tests` |
 | `0x7E58` | `IEcho` | `name-tests` |
 
@@ -990,6 +991,55 @@ The tree's own projects keep `src/Directory.Build.targets` and never need the pa
 
   Then every process ends with status 0.
 - **`InitTests`** check that the plain `init` boot starts and stops Name.
+
+## ApiNative and DotKernel.Api
+
+**The subsystem note** (#49; decided 2026-12-19). Every user image `build.sh` links carries `.note.dotkernel.subsystem` (plan §2): owner `DotKernel`, type 1, descriptor `native` and its terminator. It comes from `src/User/Runtime/Common/SubsystemNote.S`, a data-only file that `dk_assemble_user` assembles for every architecture, and lld gives it a `PT_NOTE` segment.
+- **Reading it.** `ElfImage` keeps up to 4 `PT_NOTE` segments, each inside the file (`BadNote` otherwise). `TryFindNote(owner, type)` walks their notes with every size checked against the segment.
+- **Requiring it.** `ProgramOptions.RequiredSubsystem` makes the loader refuse an image whose note is missing or names another subsystem (`WrongSubsystem`). `SubsystemNote` holds the owner, the type and `Native`.
+- **Who checks.** Init starts system components without the check; ApiNative starts only native images.
+
+**Name identities** (#49). Name is the badge authority:
+- **Ranges** (`NameBadges`): Init's badges are below 2^32. Name mints from 2^32 upwards. Bit 62 marks a **delegator**, which only Init gives out.
+- **Minting.** `INameService.NewIdentity(out identity)` (method 4), for delegators only (`MissingRights`), returns a Send+Transfer capability with a badge no one else holds (`NameIdentities`). That badge owns the names registered through it.
+- **Rights Name needs.** Init grants Name Receive, Send, Duplicate and Transfer on its unbadged endpoint, so it can make badged capabilities.
+- **Closing after the reply.** Name must close its own copy of a minted capability once the reply has gone; the caller's copy, a child of it, stays. `IpcServer.ReleaseAfterReply(handle)` (at most 4 per call) makes `Serve` reply, close those, then receive, instead of `ReplyRecv`.
+
+**The Native API subsystem** (`src/User/Subsystems/ApiNative`, `api-native` in the initrd; safe C#, Subsystem kind, signed). It serves `INativeApi` (protocol `0x0002`, `src/User/Interfaces`).
+- **Who calls.** Init calls with badge 1 (`InitBadge`). Each app calls with the badge ApiNative minted on its own endpoint, from 2^32 upwards, which is also the app's id.
+- **`UsePrograms(programs)`:** Init only, once. A memory object holding an archive of programs, moved to ApiNative. Init makes it with `ProgramArchive.CopyArchive`: a new object, filled and unmapped.
+- **`StartApp(name, arguments, ended, out app)`:** Init only. ApiNative loads the program, requiring the `native` note. The app's quota is carved from ApiNative's: 16 MiB, 16 threads, 64 capabilities and CPU weight 32. The app gets two initial handles, both Send only:
+  - 3: its own endpoint to ApiNative, badged with its id;
+  - 4: a Name identity minted for it.
+
+  A thread per app waits for it to end, records the exit code and signals bit 1 of `ended`.
+- **`AppExitStatus(app, out code)`:** Init only. `WouldBlock` while the app runs; the entry is forgotten once read.
+- **`WhoAmI(out name)`:** any app, its own program name.
+- **Bookkeeping.** `AppTable` holds at most 16 apps, under the runtime's `Lock`. Every capability a refused call brought is closed.
+- **Life.** It prints `api-native: serving`, and `api-native: stopped` when Init closes its endpoint. ApiNative's own quota: 128 MiB, 64 threads, 512 capabilities and CPU weight 512.
+
+**`DotKernel.Api`** (`src/User/Api`, kind Library) is the first cut of the native client library:
+- `NativeApi.IsAvailable`, `NativeApi.WhoAmI` and the handle slots (`ApiHandle` 3, `NameHandle` 4);
+- `Names.Register`, `Lookup` and `Unregister` through the app's identity.
+
+It is not yet in the SDK packages.
+
+**Boot.** Init:
+1. starts Name and ApiNative;
+2. moves a copy of the initrd to ApiNative;
+3. starts `greeter-app` (`samples/GreeterApp`) through ApiNative, and waits for it;
+4. stops ApiNative and then Name by revoking and closing their endpoints;
+5. exits 0.
+
+`greeter-app` serves `IGreeter` from a second thread and registers it as `sample.greeter` through `Names`. It then looks the name up, calls `Greet` through the generated proxy with its `WhoAmI` name, prints the greeting, and removes the name. This is M8's exit demo.
+
+**Tests.**
+- **`NativeApiTests`** on every architecture with 4 CPUs:
+  - the plain `init` boot gives the whole sequence and every status 0;
+  - under `name`, Init has ApiNative try `init.sig` (`InvalidArgument`) and `no-such-app` (`NotFound`);
+  - every program in each initrd carries the `native` note (`llvm-readelf -n`).
+- **`name-tests`** also checks that plain badges cannot mint and that a delegator's identity owns its names, holds a badge of its own, and cannot mint.
+- **Host:** `NameIdentitiesTests`, `AppTableTests`, and `InitLoaderTests` for notes (found after another note; another owner, type or value; none; too long for its segment; a segment outside the file).
 
 ## User faults
 
@@ -1365,3 +1415,4 @@ None.
 | 2026-12-19 | IPC; User runtime, initrd and Init | A 0 capability slot is empty and passes `Prepare`; `IpcServer.Serve` answers a reply the kernel refuses with its status alone, which generated proxies return (#124). |
 | 2026-12-19 | Syscalls; User runtime, initrd and Init; Capabilities; Name subsystem and the user-mode loader | `RandomGet` (74); Init's copy of the initrd; `CapInfo` sizes memory objects; the runtime's program loader (`ProgramArchive`, `ProgramOptions`, `ChildProcess`) on the kernel's pure ELF files and `ElfRules.TryForMachine`; public `Rights`, `InitialHandles` and endpoint rights; `DotKernel.Interfaces` with `INameService`; the Name subsystem; `NotFound` and `AlreadyExists`; the IPC protocol table; the `name` tests (M8 #48). |
 | 2026-12-19 | IPC | `ipc-pingpong`'s hand-over window encloses its message window, so the deferred count can no longer fall short of the round trips (#127). |
+| 2026-12-19 | Name subsystem and the user-mode loader; ApiNative and DotKernel.Api | The subsystem ELF note in every user image and `ElfImage.TryFindNote`; `ProgramOptions.RequiredSubsystem` and `ProgramArchive.CopyArchive`; Name's badge ranges and `NewIdentity`; `IpcServer.ReleaseAfterReply`; the Native API subsystem, `INativeApi` and `DotKernel.Api`; `greeter-app`; Init runs the M8 exit demo; the `NativeApiTests` (M8 #49). |

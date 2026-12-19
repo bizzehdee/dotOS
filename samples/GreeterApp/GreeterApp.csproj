@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    The M8 exit sample (#49): an app ApiNative starts, which serves a service, registers it with Name through
+    DotKernel.Api, looks it up and calls it through the generated proxy. Safe C#, signed, built by build/build.sh into
+    every initrd.
+  -->
+  <PropertyGroup>
+    <AssemblyName>greeter-app</AssemblyName>
+    <RootNamespace>DotKernel.Samples.GreeterApp</RootNamespace>
+    <DotKernelKind>App</DotKernelKind>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/User/Api/DotKernel.Api.csproj" />
+    <ProjectReference Include="../../src/User/Interfaces/DotKernel.Interfaces.csproj" />
+  </ItemGroup>
+</Project>

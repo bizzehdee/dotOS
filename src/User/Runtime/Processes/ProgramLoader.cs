@@ -44,6 +44,8 @@ namespace DotKernel.Processes
             }
 
             var error = ElfImage.Parse(file, length, rules, out var image);
+            if (error == ElfLoadError.None && options.RequiredSubsystem != null && !RunsUnder(image, options.RequiredSubsystem))
+                error = ElfLoadError.WrongSubsystem;
             if (error != ElfLoadError.None)
             {
                 reason = ElfLoadErrors.Describe(error);
@@ -297,6 +299,10 @@ namespace DotKernel.Processes
             if (build.Ended != 0)
                 Syscalls.CapClose(build.Ended);
         }
+
+        // Whether the image's subsystem note names `subsystem` (#49).
+        private static bool RunsUnder(in ElfImage image, string subsystem) =>
+            image.TryFindNote(SubsystemNote.Owner, SubsystemNote.Type, out var name, out var bytes) && ElfImage.TextIs(name, bytes, subsystem);
 
         private static bool TryArguments(string arguments)
         {

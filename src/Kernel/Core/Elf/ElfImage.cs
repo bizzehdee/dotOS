@@ -14,6 +14,7 @@ namespace DotKernel.Core.Elf
     internal unsafe struct ElfImage
     {
         public const int MaxSegments = 8;
+        public const int MaxNotes = 4;
         public const ulong PageBytes = 4096;
 
         /// <summary>The largest span of addresses an image may cover, from its first page to the end of its last.</summary>
@@ -25,6 +26,7 @@ namespace DotKernel.Core.Elf
         private const ulong RelaBytes = 24;
         private const ulong DynamicBytes = 16;
         private const ulong MaxDynamicEntries = 64;
+        private const ulong NoteHeaderBytes = 12;
 
         private const uint PtLoad = 1;
         private const uint PtDynamic = 2;
@@ -69,6 +71,9 @@ namespace DotKernel.Core.Elf
         private fixed ulong _segmentFileBytes[MaxSegments];
         private fixed ulong _segmentMemoryBytes[MaxSegments];
         private fixed uint _segmentFlags[MaxSegments];
+        private fixed ulong _noteOffset[MaxNotes];
+        private fixed ulong _noteBytes[MaxNotes];
+        private int _noteCount;
 
         private byte* _file;
         private ulong _relaOffset;
@@ -119,6 +124,57 @@ namespace DotKernel.Core.Elf
             var entry = (ulong*)(_file + _relaOffset + i * RelaBytes);
             offset = entry[0];
             addend = entry[2];
+        }
+
+        /// <summary>
+        /// The descriptor of the first note owned by <paramref name="owner"/> with <paramref name="type"/> in the image's
+        /// <c>PT_NOTE</c> segments (gABI "Note Section": name and descriptor sizes, type, then each padded to 4 bytes). False
+        /// when there is none, or when a note before it does not fit its segment.
+        /// </summary>
+        public bool TryFindNote(string owner, uint type, out byte* descriptor, out ulong descriptorBytes)
+        {
+            descriptor = null;
+            descriptorBytes = 0;
+            for (var n = 0; n < _noteCount; n++)
+            {
+                var position = _noteOffset[n];
+                var end = position + _noteBytes[n];
+                while (end - position >= NoteHeaderBytes)
+                {
+                    var nameBytes = (ulong)U32(_file, position);
+                    var bytes = (ulong)U32(_file, position + 4);
+                    var noteType = U32(_file, position + 8);
+                    position += NoteHeaderBytes;
+                    var namePadded = (nameBytes + 3) & ~3UL;
+                    var bytesPadded = (bytes + 3) & ~3UL;
+                    if (namePadded > end - position || bytesPadded > end - position - namePadded)
+                        return false;
+                    if (noteType == type && TextIs(_file + position, nameBytes, owner))
+                    {
+                        descriptor = _file + position + namePadded;
+                        descriptorBytes = bytes;
+                        return true;
+                    }
+
+                    position += namePadded + bytesPadded;
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>Whether <paramref name="length"/> bytes at <paramref name="bytes"/> are <paramref name="text"/> (ASCII) and a terminating zero.</summary>
+        public static bool TextIs(byte* bytes, ulong length, string text)
+        {
+            if (length != (ulong)text.Length + 1 || bytes[text.Length] != 0)
+                return false;
+            for (var i = 0; i < text.Length; i++)
+            {
+                if (bytes[i] != text[i])
+                    return false;
+            }
+
+            return true;
         }
 
         public static ElfLoadError Parse(byte* file, ulong length, in ElfRules rules, out ElfImage image)
@@ -199,6 +255,13 @@ namespace DotKernel.Core.Elf
                     case PtInterp:
                         return ElfLoadError.NeedsInterpreter;
                     case PtNote:
+                        // Kept for TryFindNote (#49): its bytes must lie in the file; their contents are checked when read.
+                        if (!InFile(offset, fileBytes, length) || image._noteCount >= MaxNotes)
+                            return ElfLoadError.BadNote;
+                        image._noteOffset[image._noteCount] = offset;
+                        image._noteBytes[image._noteCount] = fileBytes;
+                        image._noteCount++;
+                        break;
                     case PtPhdr:
                     case PtGnuEhFrame:
                     case PtGnuProperty:

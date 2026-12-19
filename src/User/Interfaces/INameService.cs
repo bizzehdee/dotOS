@@ -31,5 +31,13 @@ namespace DotKernel.Interfaces
         /// <summary>Removes the caller's own entry: <see cref="Status.MissingRights"/> when another badge holds it, <see cref="Status.NotFound"/> when none does.</summary>
         [IpcMethod(3)]
         Status Unregister(string name);
+
+        /// <summary>
+        /// A new identity (#49): a Send and Transfer capability to Name with a badge no one else holds, which owns the names
+        /// registered through it. For delegators only (<see cref="NameBadges"/>): <see cref="Status.MissingRights"/>
+        /// otherwise. ApiNative gives one to each app it starts.
+        /// </summary>
+        [IpcMethod(4)]
+        Status NewIdentity(out Endpoint identity);
     }
 }

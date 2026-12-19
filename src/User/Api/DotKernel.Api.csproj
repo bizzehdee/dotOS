@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    DotKernel.Api (plan §2, M8 #49): the native API client library apps link against. A first cut: Name through the
+    app's own identity, and the Native API subsystem itself. Safe C#.
+  -->
+  <PropertyGroup>
+    <AssemblyName>DotKernel.Api</AssemblyName>
+    <RootNamespace>DotKernel.Api</RootNamespace>
+    <DotKernelKind>Library</DotKernelKind>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Interfaces/DotKernel.Interfaces.csproj" />
+  </ItemGroup>
+</Project>

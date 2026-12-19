@@ -58,6 +58,44 @@ namespace DotKernel.Processes
             return new ProgramArchive((byte*)address, pages * PageBytes);
         }
 
+        /// <summary>
+        /// A copy of the whole archive in a new memory object of this process's, unmapped, so it can be moved to another
+        /// process in a message (#49: Init hands ApiNative its programs this way). Invalid when the memory cannot be had;
+        /// <paramref name="status"/> says why.
+        /// </summary>
+        public MemoryObject CopyArchive(out Status status)
+        {
+            var pages = _length / PageBytes;
+            status = Syscalls.MemCreate(pages, out var handle);
+            if (status != Status.Ok)
+                return default;
+            var address = PageHeap.Reserve(pages);
+            if (address == 0)
+            {
+                Syscalls.CapClose(handle);
+                status = Status.QuotaExceeded;
+                return default;
+            }
+
+            status = Syscalls.MemMap(handle, address, Rights.Read | Rights.Write);
+            if (status == Status.Ok)
+            {
+                var target = (byte*)address;
+                for (ulong i = 0; i < _length; i++)
+                    target[i] = _bytes[i];
+                Syscalls.MemUnmap(handle);
+            }
+
+            PageHeap.Unreserve(address, pages);
+            if (status != Status.Ok)
+            {
+                Syscalls.CapClose(handle);
+                return default;
+            }
+
+            return new MemoryObject(handle);
+        }
+
         /// <summary>Whether the archive holds a program called <paramref name="name"/>.</summary>
         public bool Contains(string name) => TarArchive.TryFind(_bytes, _length, name, out _, out _);
 

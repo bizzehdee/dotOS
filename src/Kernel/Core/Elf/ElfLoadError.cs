@@ -27,9 +27,11 @@ namespace DotKernel.Core.Elf
         RelocationOutsideWritable,
         BadTls,
         BadRelro,
+        BadNote,
 
         // From the loader, once the file parsed.
         BadLoadAddress,
         OutOfMemory,
+        WrongSubsystem,
     }
 }
