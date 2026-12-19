@@ -206,12 +206,12 @@ Many applications run at once, and the scheduler spreads work over **every core 
 
 | Requirement | Detail |
 |-------------|--------|
-| UEFI firmware, all architectures | x86_64: the PC's UEFI firmware (OVMF in QEMU). arm64: UEFI from the vendor, edk2, or community UEFI firmware (for example on a Raspberry Pi). riscv64: OpenSBI plus a UEFI layer (edk2, or U-Boot's UEFI implementation). |
+| UEFI firmware, all architectures | x86_64: the PC's UEFI firmware (OVMF in QEMU). arm64: UEFI from the vendor or edk2. riscv64: OpenSBI plus a UEFI layer (edk2, or U-Boot's UEFI implementation). **The one exception is the Raspberry Pi 3 and Zero 2 W boards (M17)**, which have no UEFI: the Pi's own firmware loads DotKernel's boot shim, which hands the unchanged kernel the same Limine boot protocol (see "Raspberry Pi boot" below; decided 2026-12-19). |
 | **CSM disabled** | No legacy BIOS path at all. CSM should be off in firmware setup: with CSM on, some PCs load legacy video option ROMs and offer no GOP framebuffer, which the GUI depends on. |
-| GPT boot disk with an EFI System Partition | The boot disk is GPT with a FAT32 ESP. DotKernel images contain no MBR boot code and no BIOS boot stages, so they can't legacy-boot even by accident. (The Storage subsystem can still *read* MBR-partitioned data disks such as USB sticks.) |
+| GPT boot disk with an EFI System Partition | The boot disk is GPT with a FAT32 ESP. DotKernel images contain no MBR boot code and no BIOS boot stages, so they can't legacy-boot even by accident. (The Storage subsystem can still *read* MBR-partitioned data disks such as USB sticks.) The Raspberry Pi boot medium is the exception: the Pi's boot ROM reads only an MBR partition table, so its SD card has an MBR table with one FAT32 partition, and still no boot code. |
 | GOP framebuffer | Before `ExitBootServices`, the UEFI Graphics Output Protocol sets the display mode and a linear framebuffer. GOP itself is a boot service and is gone afterwards, but the framebuffer it configured stays valid and is what the console and GUI use (§10). The chosen mode must provide a linear framebuffer (not `PixelBltOnly`). |
 | Firmware tables via UEFI | ACPI tables (x86_64, arm64 servers) and the device tree (arm64 boards, riscv64) are found through the UEFI configuration table, which Limine passes on. |
-| Kernel enforces it | The kernel asks Limine for the firmware type at boot and halts with a clear message on the console if it was not started through UEFI. |
+| Kernel enforces it | The kernel asks Limine for the firmware type at boot and halts with a clear message on the console if it was not started through UEFI, except when the Raspberry Pi boot shim started it on a Pi (M17), which says so in the same response. |
 | Secure Boot | Not required at first; images boot with Secure Boot off. Signing Limine and enrolling a DotKernel key (with Limine verifying kernel and initrd hashes) is planned for M15. |
 | UEFI runtime services | Not used initially; the kernel does not call firmware after `ExitBootServices`. A later Firmware subsystem may use runtime services (variables, `ResetSystem`) through `SetVirtualAddressMap`. |
 
@@ -222,6 +222,8 @@ Many applications run at once, and the scheduler spreads work over **every core 
 3. FileSystem mounts the **system volume** (by default the ESP, or a partition named in `boot.cfg`) at `/`.
 4. Device switches its driver source to `/System/Drivers` and loads everything else on demand. Init then starts Config, Package, Network, Input, Display, Time, Power and Console.
 5. From then on, hot-plug (for example a USB device arriving) also loads drivers from disk.
+
+**Raspberry Pi boot** (M17; decided 2026-12-19). On the Pi 3B, 3B+, 3A+ and Zero 2 W, the SD card holds an MBR table and one FAT32 partition with the Pi firmware (`bootcode.bin`, `start.elf`, `fixup.dat`; fetched at build time from a pinned raspberrypi/firmware release and checked by SHA-256, never committed), `config.txt`, the boot shim as `kernel8.img`, and the arm64 kernel and initrd, which the firmware loads beside the shim (`initramfs … followkernel`). The shim, our own code, reads the memory map from the device tree the firmware passes, builds the page tables, higher-half direct map and kernel mapping Limine would, starts the secondary cores from their spin tables, takes the framebuffer from the firmware's mailbox, drops to EL1 and jumps to `kernel.elf` with Limine-protocol responses: the kernel cannot tell the difference. The SD card boots on every board; the system then runs from a USB drive (its system volume and drivers), since the Zero 2 W's ROM cannot boot from USB. No UEFI runs on the Pis, so their Secure Boot story is designed separately later.
 
 **One disk boots all three architectures.** The ESP holds Limine for each (`BOOTX64.EFI`, `BOOTAA64.EFI`, `BOOTRISCV64.EFI`), one kernel and initrd per architecture, and one ELF per architecture inside each driver package (§8.1).
 
@@ -310,7 +312,7 @@ A compile-time check, `HalCheck.Verify<TCpu, TTrap, …>()` with one type parame
 | Privilege levels | ring 0 / ring 3 | EL1 / EL0 | S-mode / U-mode (OpenSBI in M-mode) |
 | Traps | IDT, TSS + IST stacks | `VBAR_EL1` vector table | `stvec`, `scause`/`stval` |
 | Syscall instruction | `syscall` / `sysret` | `svc #0` / `eret` | `ecall` / `sret` |
-| Interrupt controller | LAPIC/x2APIC + IOAPIC | GICv2 or GICv3 | PLIC, or AIA (APLIC + IMSIC) |
+| Interrupt controller | LAPIC/x2APIC + IOAPIC | GICv2 or GICv3; on the Raspberry Pi 3 and Zero 2 W (M17), the BCM2836 per-core local controller and the BCM2835 ARM interrupt controller | PLIC, or AIA (APLIC + IMSIC) |
 | MSI for PCI | LAPIC MSI | GICv3 ITS (or GICv2m) | IMSIC (AIA); without AIA, INTx routed through the DT `interrupt-map` to the PLIC |
 | Timer | LAPIC timer, TSC clock (HPET to calibrate) | Generic timer (`CNTV_*`) | `time` CSR; Sstc `stimecmp` or SBI `set_timer` |
 | IPIs | LAPIC ICR | GIC SGIs | IMSIC or SBI IPI |
@@ -384,7 +386,7 @@ dotkernel/
         Contracts/           IHal, IHalCpu, IHalMmu, IHalTrap, IHalContext, IHalSyscall, IHalIrq, IHalTimer, IHalSmp, IHalPlatform
         Common/              Limine protocol structs, flattened device tree parser, minimal ACPI (MADT, GTDT, HPET, SPCR, MCFG lookup)
         X64/                 *.S + C#: GDT/TSS/IDT, LAPIC/IOAPIC, x86 paging + PAT, XSAVE, syscall, COM1, ICpuVendor (Amd/Intel)
-        Arm64/               *.S + C#: exception vectors, GICv2/v3 (+ITS), generic timer, VMSAv8 paging + MAIR, PSCI, PL011
+        Arm64/               *.S + C#: exception vectors, GICv2/v3 (+ITS), the Raspberry Pi's BCM2836/2835 controllers (M17), generic timer, VMSAv8 paging + MAIR, PSCI, PL011
         RiscV64/             *.S + C#: trap vector, PLIC/APLIC/IMSIC, SBI calls, Sv39/Sv48 paging, NS16550/SBI console
       Linker/                x64.ld, arm64.ld, riscv64.ld
     User/
@@ -433,7 +435,7 @@ The milestones build the OS bottom-up in four phases:
 | **Foundation** | M0–M0-RV | Toolchain proven; C# boots on every architecture |
 | **Microkernel** | M1–M7 | A working kernel: memory, all CPUs with the fair scheduler, user mode, capabilities, IPC |
 | **Operating system** | M8–M14 | Runtime and GC, API subsystem, system subsystems, ACPI, drivers from disk, storage and FAT32, USB, networking, GUI and apps: a usable OS |
-| **Maturity** | M15–M16 | Power management, Secure Boot, further hardening, real hardware, later API subsystems |
+| **Maturity** | M15–M17 | Power management, Secure Boot, further hardening, later API subsystems (M16, stretch), and real hardware: the riscv64 board (M15), the Raspberry Pis and AMD/Intel PCs (M17) |
 
 Security, memory safety and fault isolation (P1–P4) are not a phase: every milestone's exit criteria include them.
 
@@ -570,7 +572,7 @@ Security, memory safety and fault isolation (P1–P4) are not a phase: every mil
 - [ ] **USB bus layer** (inside the xHCI bus driver, plus the UsbHub driver): device enumeration (address, descriptors, configuration), external and root hubs, hot-plug and unplug, and control/bulk/interrupt transfers. Each USB interface is reported to the Device subsystem as a child device, which **loads the class driver from disk** by matching USB class/subclass/protocol or vendor/product IDs.
 - [ ] **UsbHid**: boot protocol for keyboards and mice first, then a full report-descriptor parser (wheel, extra buttons, gaming mice, combo receivers). Feeds the Input subsystem through the same interface as PS/2.
 - [ ] **UsbStorage**: bulk-only transport + SCSI (INQUIRY, READ CAPACITY, READ(10)/WRITE(10)). Presents an `IBlockDevice`, so FAT32 on USB sticks works for free.
-- [ ] (Later) EHCI only if a target machine needs it. Modern PCs, arm64 machines and riscv64 boards route USB through xHCI.
+- [ ] (Later) EHCI only if a target machine needs it. Modern PCs, most arm64 machines and riscv64 boards route USB through xHCI; the Raspberry Pi 3 and Zero 2 W use a DesignWare DWC2 controller, driven in M17 under the same USB bus layer.
 - **Exit:** on all three architectures, with `-device qemu-xhci -device usb-kbd -device usb-mouse -device usb-storage`, the keyboard and mouse work, a FAT32 USB stick can be hot-plugged, mounted, written and removed, and unplugging and replugging the keyboard recovers on its own. UsbHid and UsbStorage are loaded from `/System/Drivers` only when a matching device first appears.
 
 ### M13: Networking
@@ -603,17 +605,32 @@ Security, memory safety and fault isolation (P1–P4) are not a phase: every mil
 - [ ] Guard pages, stack canaries for kernel stacks, KASLR, CET/PAC/BTI where the CPU supports them, and an external review of the whole unsafe inventory.
 - [ ] Speculative-execution mitigations beyond the syscall boundary: KPTI on CPUs Meltdown affects (with PCID/ASIDs), and Spectre v2 controls per architecture, applied per CPU and logged.
 - [ ] UEFI Secure Boot: signed Limine, a DotKernel key for enrolment, and Limine verifying kernel and initrd hashes.
-- [ ] First real arm64 and riscv64 hardware bring-up (see §21 for the open choice of boards).
-- **Exit:** the integration suite passes on real AMD and Intel machines and on the arm64 and riscv64 boards. CPUs can be taken offline and brought back online at runtime under load. On a real laptop or desktop, idle power draw drops measurably with deep idle and frequency scaling enabled, and NVMe/USB devices enter low-power states when idle. A QEMU guest on every architecture and one real laptop suspend to RAM and resume with apps, storage and networking still working.
+- [ ] First real riscv64 hardware bring-up (see §21 for the open choice of board). Real PCs and the first arm64 boards (Raspberry Pis) are M17's.
+- **Exit:** the integration suite passes on the riscv64 board. CPUs can be taken offline and brought back online at runtime under load. A QEMU guest on every architecture suspends to RAM and resumes with apps, storage and networking still working, and NVMe/USB devices enter low-power states when idle under QEMU. (The real-laptop idle-power and suspend checks are M17's, where real PCs are brought up; decided 2026-12-19.)
 
 ### M16: Stretch goals
-- Real-board drivers: SDHCI/eMMC (with card-detect hot-plug), board-specific clocks and resets, DT overlays.
+- Real-board drivers beyond the Raspberry Pis (M17 drives the Pi's SD host): SDHCI/eMMC (with card-detect hot-plug), board-specific clocks and resets, DT overlays.
 - Memory hot-add/remove through virtio-mem; Thunderbolt/USB4 with user authorization of external PCIe devices (§8.2).
 - virtio-gpu (and later real GPU modesetting) for resolution changes and hardware cursors.
 - exFAT; audio (Intel HDA / virtio-sound); Wi-Fi (needs firmware blobs and a large 802.11 stack); DHCPv6; a TLS server library.
 - Hibernation (suspend to disk).
 - GC improvements: generations, concurrent marking, finalizers.
 - **Later API subsystems** (not committed, but the architecture is built for them): a **POSIX subsystem** (C# server + a musl-based C library; needs `MemClone` copy-on-write and user-mode pagers implemented), then a **.NET CoreCLR subsystem** on top of it (a DotKernel PAL target for the runtime) so stock .NET apps run.
+
+### M17: Raspberry Pi and PC hardware
+Real hardware: the Raspberry Pi 3B, 3B+, 3A+ and Zero 2 W (arm64), and generic UEFI PCs with AMD and Intel CPUs (x86_64), booting from and using USB and SATA drives. Builds on M9 (drivers), M11 (storage, FAT32, AHCI), M12 (the USB bus layer, UsbHid, UsbStorage) and M13 (the network stack). Decided 2026-12-19.
+- [ ] **Pi boot shim** (§3, "Raspberry Pi boot"): loaded by the Pi firmware as `kernel8.img`, with the kernel and initrd loaded beside it; hands the unchanged kernel the Limine boot protocol (memory map from the device tree, higher-half direct map and kernel mapping, framebuffer from the mailbox, device tree, secondary cores from their spin tables, EL2 to EL1).
+- [ ] **Pi boot medium**: `build/image.sh` writes an SD card image (MBR, one FAT32 partition) with the Pi firmware fetched from a pinned raspberrypi/firmware release (SHA-256 checked, licence copied, nothing committed), `config.txt`, the shim, the kernel and the initrd. The system volume lives on a USB drive.
+- [ ] **BCM2837 in the arm64 HAL**: the BCM2836 per-core local interrupt controller and the BCM2835 ARM interrupt controller from the device tree (device interrupts, IPIs through the local mailboxes, the generic timer through the local controller).
+- [ ] **Pi platform drivers**: PL011 and mini-UART consoles, the VideoCore mailbox property interface, the firmware framebuffer, GPIO; DtPlatform matches the BCM283x nodes.
+- [ ] **DWC2 USB host controller driver** under M12's USB bus layer, so the hub, keyboard, mouse and USB mass storage work on the Pis.
+- [ ] **microSD**: the Pi's SD host controller as an `IBlockDevice`, with card detect.
+- [ ] **Pi Ethernet**: the LAN9514 (Pi 3B) and LAN7515 (Pi 3B+) USB Ethernet chips as `INetDevice` drivers.
+- [ ] **QEMU `raspi3b` in the test suite**: the shim, the Broadcom interrupt controllers, the UART, the SD host and DWC2 tested automatically.
+- [ ] **PC hardware**: boot from a USB stick (UEFI, Limine, xHCI and UsbStorage) and from an internal SATA disk (AHCI), the image written raw to the disk; read and write further SATA disks (GPT or MBR, FAT32), including AHCI hot-plug on eSATA and hot-plug-capable ports. AHCI mode only; legacy IDE mode is not supported.
+- [ ] **Real-PC power and suspend**: M15's deep idle, frequency scaling, device low-power states and suspend to RAM checked on a real laptop or desktop (moved from M15's exit).
+- [ ] **Hardware checklist**: a written test procedure for each board and PC, run on the real hardware before the milestone closes, with the results recorded on the issues.
+- **Exit:** on a Pi 3B, 3B+, 3A+ and Zero 2 W, the SD card boots the shim, kernel and initrd; the system runs from a USB drive (its volume mounted and its drivers loaded from it); the text console works on the UART and the HDMI framebuffer; a USB keyboard works; the microSD card can be read and written; Ethernet on the 3B and 3B+ gets an address by DHCP. On one AMD and one Intel PC the owner has (UEFI, SATA in AHCI mode, models recorded in §21 when tested), the system boots from a USB stick and from a SATA disk, and a second SATA disk can be read and written. On a real laptop or desktop, idle power draw drops measurably with M15's deep idle and frequency scaling enabled, and NVMe/USB devices enter low-power states when idle; one real laptop suspends to RAM and resumes with apps, storage and networking still working (moved from M15). The QEMU `raspi3b` tests pass in every `build/test.sh`, and the hardware checklist passes on every board and PC.
 
 ### 6.1 Effort, schedule and critical path
 
@@ -637,8 +654,9 @@ Security, memory safety and fault isolation (P1–P4) are not a phase: every mil
 | M12 USB | 300–450 | 5.5–8.5 months | xHCI quirks |
 | M13 Networking + TLS | 400–650 | 7.5–12 months | TCP correctness and performance |
 | M14 GUI, toolkit, apps | 450–750 | 8.5–14 months | **High**: toolkit scope creep |
-| M15 Power, hardening, real hardware | 300–500 | 5.5–9 months | **High**: real-hardware debugging |
-| **Total** | **≈ 3,750–6,200** | **≈ 6–9.5 years** | |
+| M15 Power, hardening, riscv64 board | 300–500 | 5.5–9 months | **High**: real-hardware debugging |
+| M17 Raspberry Pi and PC hardware | 400–650 | 7.5–12 months | **High**: the boot shim and DWC2 on real boards; debugging without a debugger on the Pis |
+| **Total** | **≈ 4,150–6,850** | **≈ 6.5–10.5 years** | |
 
 **Staged releases** (cumulative, part-time):
 
@@ -647,7 +665,7 @@ Security, memory safety and fault isolation (P1–P4) are not a phase: every mil
 | R1 "Kernel" | M7 | 1,000–1,730 h | 1.5–2.7 years | A multi-core capability microkernel running isolated user processes with IPC, on every active architecture |
 | R2 "Text-mode OS" | M11 | 2,300–3,830 h | 3.5–6 years | Drivers from disk, ACPI, storage and FAT32, packages, shell; usable from a console |
 | R3 "Desktop OS" | M14 | 3,450–5,680 h | 5.3–8.7 years | USB, networking, GUI and apps |
-| R4 "1.0" | M15 | 3,750–6,200 h | 5.8–9.5 years | Power management, Secure Boot, real hardware on all three architectures |
+| R4 "1.0" | M17 | 4,150–6,850 h | 6.4–10.5 years | Power management, Secure Boot, and real hardware on all three architectures: the riscv64 board, the Raspberry Pis, and AMD/Intel PCs booting from USB and SATA (M16's stretch goals not counted) |
 
 **Critical path** (each step needs the previous one): M0 toolchain → M2 memory → M3 runtime → M5 scheduler → M6 user mode → M7 IPC and capabilities → M8 runtime/GC/SDK → M9 driver model → M11 storage → M14 GUI. ACPI (M10), USB (M12) and networking (M13) branch off after M9: with more people they could run in parallel; for one person they are sequential, so their order is a priority choice, not a dependency.
 
@@ -1023,7 +1041,7 @@ Almost everything the kernel uses is architectural and identical on both vendors
 ### 17.2 arm64
 
 - **Baseline:** ARMv8.0-A (the .NET 11 minimum). Use LSE atomics, PAN and other v8.1+ features only when ID registers report them.
-- **Two platform styles:** ACPI + SBSA-style servers and QEMU `virt` with edk2 (GICv3, PCIe ECAM, PL011, generic timer), and DT-described boards (for example a Raspberry Pi with UEFI firmware, which has a GIC-400/GICv2 and board-specific peripherals). Start with QEMU `virt` in ACPI mode, then DT mode, so both platform drivers get exercised.
+- **Two platform styles:** ACPI + SBSA-style servers and QEMU `virt` with edk2 (GICv3, PCIe ECAM, PL011, generic timer), and DT-described boards. Start with QEMU `virt` in ACPI mode, then DT mode, so both platform drivers get exercised. The first real boards (M17) are the Raspberry Pi 3 and Zero 2 W: Cortex-A53 cores, the Broadcom interrupt controllers rather than a GIC (the GIC-400 arrived with the Pi 4), a DesignWare DWC2 USB controller rather than xHCI, no PCIe, and boot through DotKernel's shim rather than UEFI.
 - **Firmware:** PSCI for CPU start (Limine uses it), power-off and reset.
 - **Caches and DMA:** QEMU `virt` and servers are coherent; boards may not be, so drivers must use `DmaBuffer.SyncForDevice/SyncForCpu`.
 - **Out of scope:** Apple Silicon (no UEFI, custom interrupt controller), arm32.
@@ -1243,7 +1261,11 @@ Almost everything the kernel uses is architectural and identical on both vendors
 | Where driver attributes live (#50) | **A new `src/User/Sdk.Drivers` (`DotKernel.Drivers`)**, which #53 extends with RegisterBlock, Irq, DmaBuffer and PCI config | The owner's choice, as plan §5's layout has it. |
 | Manifest match keys (#50) | **One `match = <key>` line per key** | A device-tree compatible such as `arm,pl011` holds a comma, so a comma-separated list cannot carry it. |
 | Driver signature (#50) | **One ECDSA P-384 record over the ELF and its manifest** | As decided for #45 (P-384), corrected in §8.1 from Ed25519. Binding both stops a signed manifest being paired with another ELF, or the reverse. |
+| Raspberry Pi boot (M17) | **DotKernel's own boot shim on every Pi, loaded by the Pi firmware, handing the unchanged kernel the Limine boot protocol** | The owner's choice over fixing the community edk2 UEFI port, which does not read the Zero 2 W's SD card: bounded effort, all our code, and testable on QEMU `raspi3b`. A second boot path that must track the Limine protocol the kernel uses; no UEFI on the Pis. |
+| Pi firmware files (M17) | **Fetched at build time from a pinned raspberrypi/firmware release, checked by SHA-256, licence copied; never committed** | Closed-source binaries under Broadcom's redistribution licence stay out of the public repository, as Limine and OVMF already do. |
+| Running from USB on the Pis (M17) | **The SD card boots (firmware, shim, kernel, initrd); the system runs from a USB drive** | The same layout on all four boards: the Zero 2 W's ROM cannot boot from USB, and the 3B needs a one-time OTP change. |
+| M17's placement and testing | **Last, after M16; QEMU `raspi3b` tests plus a written hardware checklist run on the boards and PCs before it closes** | The owner's choice. M15 keeps only the riscv64 board; its AMD/Intel and arm64 parts, and its real-laptop power and suspend checks, moved here. |
 | Driver ABI version (#50) | **`major.minor`, now 1.0; same major and no newer minor loads** | §8.1: minor versions only add methods. |
 
 **Still open**
-1. **Reference hardware:** which AMD and Intel PCs (their storage controller and PS/2-vs-USB input decide driver priority), which arm64 machine (a UEFI Raspberry Pi, an Ampere/SBSA system, or another board), and which UEFI-capable riscv64 board.
+1. **Reference hardware:** which UEFI-capable riscv64 board (M15). Decided 2026-12-19 for M17: the arm64 boards are the Raspberry Pi 3B, 3B+, 3A+ and Zero 2 W; the PCs are one AMD and one Intel machine the owner has (UEFI, SATA in AHCI mode), whose models are recorded here when their checklist is run.
