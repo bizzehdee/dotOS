@@ -29,6 +29,12 @@ namespace DotKernel.Tests.KernelTests
 
         [IpcMethod(7)]
         Status Capabilities(out ulong used);
+
+        [IpcMethod(8)]
+        Status Empty(out Notification none);
+
+        [IpcMethod(9)]
+        Status Bogus(out Endpoint bogus);
     }
 
     public enum Shade : short
@@ -95,6 +101,11 @@ namespace DotKernel.Tests.KernelTests
 
             ok &= KeepsNoStrayCapabilities(service, notification);
 
+            // #124: an unset capability is an empty slot, and a reply the kernel refuses still answers the caller.
+            ok &= Kernel.Check(service.Empty(out var unset) == Status.Ok && !unset.IsValid, "ipcgen-client: an empty capability did not come back empty");
+            ok &= Kernel.Check(service.Bogus(out var bogus) == Status.InvalidHandle && !bogus.IsValid,
+                "ipcgen-client: a reply the kernel refused did not come back as its status");
+
             ok &= Kernel.Check(service.Quit() == Status.PeerDied, "ipcgen-client: the call that ended the server did not end with PeerDied");
             ok &= Kernel.Check(service.Fail(0) == Status.PeerDied, "ipcgen-client: a call to the dead server did not end with PeerDied");
             if (ok)
@@ -132,6 +143,8 @@ namespace DotKernel.Tests.KernelTests
             var status = IpcClient.Call(endpoint, label, ref request, out var reply);
             return status != Status.Ok ? status : (Status)reply.Label;
         }
+
+        private const ulong BogusHandle = 0x7777_0000;
 
         /// <summary>The badge the kernel scenario gives the client's capability.</summary>
         public const ulong ClientBadge = 0xC11E;
@@ -191,6 +204,19 @@ namespace DotKernel.Tests.KernelTests
                 var status = Kernel.Call(SyscallNumber.QuotaGet, out _, 0, (ulong)&info);
                 used = info.CapabilitiesUsed;
                 return status;
+            }
+
+            public Status Empty(out Notification none)
+            {
+                none = default;
+                return Status.Ok;
+            }
+
+            // A handle this process does not hold: the kernel refuses to send it.
+            public Status Bogus(out Endpoint bogus)
+            {
+                bogus = new Endpoint(BogusHandle);
+                return Status.Ok;
             }
 
             public Status Quit()

@@ -49,8 +49,9 @@ namespace DotKernel.Ipc
     /// <c>ReplyRecv</c>. A call that does not decode is answered <see cref="Status.InvalidArgument"/> and never reaches the
     /// implementation. The implementation owns the capabilities its parameters received; every other capability that came
     /// with the call (another protocol, an unknown method, a request that does not decode, or more than the method reads)
-    /// is closed before the reply, so no client can fill the server's table (#123). Returns when receiving fails (the
-    /// endpoint is closed, or the process is ending).
+    /// is closed before the reply, so no client can fill the server's table (#123). A reply the kernel refuses (a
+    /// capability the server cannot send) is replaced by one carrying only the kernel's status, so no caller is left
+    /// waiting (#124). Returns when receiving fails (the endpoint is closed, or the process is ending).
     /// </summary>
     public static unsafe class IpcServer
     {
@@ -102,7 +103,16 @@ namespace DotKernel.Ipc
                 IpcBuffers.Load(ref reply, (ulong)result, buffer, ref registers);
                 status = Syscalls.Ipc(SyscallNumber.ReplyRecv, endpoint.Handle, ref registers);
 
-                // A reply to a caller that has gone fails before the receive: receive on its own instead.
+                // The kernel refused the reply itself (a capability this process cannot send, #124), and the caller still
+                // waits: answer it with that status alone. When the reply had gone, this only receives.
+                if (status != Status.Ok)
+                {
+                    registers = default;
+                    registers.Info = MessageInfo.Make((ulong)status, 0, 0);
+                    status = Syscalls.Ipc(SyscallNumber.ReplyRecv, endpoint.Handle, ref registers);
+                }
+
+                // Nothing could be sent: receive on its own.
                 if (status != Status.Ok)
                 {
                     registers = default;

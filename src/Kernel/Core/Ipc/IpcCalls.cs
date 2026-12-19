@@ -400,6 +400,9 @@ namespace DotKernel.Core.Ipc
                 return Status.InvalidAddress;
             for (var i = 0; i < capabilities; i++)
             {
+                // 0 is an empty slot (#124): it carries nothing and arrives as 0, as an untransferable capability does.
+                if (handles[i] == 0)
+                    continue;
                 var status = self.Process.Capabilities.Lookup(handles[i], ObjectType.None, Rights.Transfer, out var target, out _, out _);
                 if (status != Status.Ok)
                     return status;
@@ -471,6 +474,8 @@ namespace DotKernel.Core.Ipc
         [KernelAllocates]
         private static ulong Transfer(KernelThread from, KernelThread to, ulong handle)
         {
+            if (handle == 0)
+                return 0;
             var table = from.Process.Capabilities;
             if (table.Lookup(handle, ObjectType.MemoryObject, Rights.Transfer, out var target, out _, out _) == Status.Ok)
             {

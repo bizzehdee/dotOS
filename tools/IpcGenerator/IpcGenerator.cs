@@ -156,7 +156,8 @@ public sealed class IpcGenerator : IIncrementalGenerator
             source.AppendLine("                return __status;");
             foreach (var p in parameters.Where(p => p.IsOut))
                 source.AppendLine($"            {Escape(p.Name)} = {Read("__reply", p)};");
-            source.AppendLine("            if (__reply.Failed)");
+            // A reply that failed carries only its status (#124): that status, unless it claims success.
+            source.AppendLine($"            if (__reply.Failed && ({Status})__reply.Label == {Status}.Ok)");
             source.AppendLine($"                return {Status}.InvalidArgument;");
             source.AppendLine($"            return ({Status})__reply.Label;");
             source.AppendLine("        }");

@@ -105,6 +105,9 @@ public sealed class IpcGeneratorTests
                         results.Add(echo.Handles(new Endpoint(7), new Notification(11), out var memory) + " " + memory.Handle);
                         results.Add(echo.Refuse((ulong)Status.QuotaExceeded).ToString());
                         results.Add(echo.Keywords(9, out var @class) + " " + @class);
+                        DotKernel.Ipc.IpcClient.RefuseRepliesWith = Status.InvalidHandle;
+                        results.Add(echo.Handles(new Endpoint(7), new Notification(11), out var refused) + " " + refused.Handle);
+                        DotKernel.Ipc.IpcClient.RefuseRepliesWith = Status.Ok;
                         return string.Join("|", results);
                     }
                 }
@@ -135,7 +138,8 @@ public sealed class IpcGeneratorTests
             + "|InvalidArgument"
             + "|Ok 18"
             + "|QuotaExceeded"
-            + "|Ok -9",
+            + "|Ok -9"
+            + "|InvalidHandle 0",
             result);
     }
 
@@ -156,6 +160,10 @@ public sealed class IpcGeneratorTests
             {
                 public static IIpcDispatcher Server;
 
+                // Not Ok: every reply is replaced by one carrying only this status, as IpcServer answers a reply the
+                // kernel refused (#124).
+                public static Status RefuseRepliesWith;
+
                 public static Status Call(Endpoint endpoint, ulong label, ref IpcWriter request, out IpcReader reply)
                 {
                     reply = default;
@@ -169,6 +177,12 @@ public sealed class IpcGeneratorTests
                     {
                         status = Status.InvalidArgument;
                         outgoing.Clear();
+                    }
+
+                    if (RefuseRepliesWith != Status.Ok)
+                    {
+                        outgoing.Clear();
+                        status = RefuseRepliesWith;
                     }
 
                     reply.From(ref outgoing, (ulong)status);

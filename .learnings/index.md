@@ -77,3 +77,4 @@
 - [msbuild-xml-comments-cannot-hold-double-hyphen.md](msbuild-xml-comments-cannot-hold-double-hyphen.md): `--` in an MSBuild XML comment stops the file loading, sometimes as an odd MSB4022.
 - [test-nuget-packages-with-a-scratch-cache.md](test-nuget-packages-with-a-scratch-cache.md): test packed packages with a scratch NUGET_PACKAGES that reads the machine cache as a source.
 - [ipc-servers-own-every-received-capability.md](ipc-servers-own-every-received-capability.md): the kernel puts a message's capabilities in the receiver's table before it runs, so a server must close those it does not keep; read before writing a server or a dispatcher.
+- [a-refused-reply-leaves-the-caller-waiting.md](a-refused-reply-leaves-the-caller-waiting.md): a reply the kernel refuses stays pending and its caller blocked; answer again with the status alone; read before writing a server loop or changing `Prepare`.
