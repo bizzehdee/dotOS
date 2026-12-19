@@ -1245,7 +1245,7 @@ FP/SIMD state is not included.
 - When the last thread has gone, `FinishSwitch` hands the process to `ProcessReaper`, a kernel thread. The reaper closes the process's capabilities and seals its table (`CapabilityTree.CloseAll` sets the table's limit to 0, so nothing can arrive afterwards), destroys its address space, records how it ended, and signals its supervisor. No thread can start in the process after that.
 - A process thread's own reference also goes through the reaper, since releasing it can free the process. A kernel thread's goes in `FinishSwitch`.
 - A process that never started a thread is torn down when its last reference goes.
-- `UserProgram.Wait` waits for the reaper rather than joining one thread, and then for the reaper to go idle (`WaitIdle`), so the scenarios that count free frames stay exact.
+- `UserProgram.Wait` waits for the reaper rather than joining one thread, and then for the reaper to go idle (`WaitIdle`), so the scenarios that count free frames stay exact. Idle includes the killed list and any pass over it still releasing (#122): the reaper holds a killed process until a later pass than its reclaim, and that release can free slab pages.
 - An address space keeps a list of the memory objects mapped in it. `Destroy` removes their pages without freeing them: their frames are the objects' to free, even when the object's holder is another process. An object whose space was destroyed counts as unmapped and can be mapped again.
 
 **Tests.** `ProcessTests` boots `user-thread-create` and `user-spawn` on every architecture:
@@ -1424,3 +1424,4 @@ None.
 | 2026-12-19 | IPC | `ipc-pingpong`'s hand-over window encloses its message window, so the deferred count can no longer fall short of the round trips (#127). |
 | 2026-12-19 | Name subsystem and the user-mode loader; ApiNative and DotKernel.Api | The subsystem ELF note in every user image and `ElfImage.TryFindNote`; `ProgramOptions.RequiredSubsystem` and `ProgramArchive.CopyArchive`; Name's badge ranges and `NewIdentity`; `IpcServer.ReleaseAfterReply`; the Native API subsystem, `INativeApi` and `DotKernel.Api`; `greeter-app`; Init runs the M8 exit demo; the `NativeApiTests` (M8 #49). |
 | 2026-12-19 | Assembly and linking; Syscalls | The assembly reduction: register runs as loops and per-architecture `Macros.S`, one-instruction wrappers as `LEAF`, objects byte-identical; `user-syscalls`' status checks in C#; budgets 654, 644 and 515 (M8 #114). |
+| 2026-12-19 | Processes and threads | `ProcessReaper.WaitIdle` also waits for the killed list and an in-progress pass over it, so `user-kill-suspended`'s free-frame count no longer depends on when the reaper drops a killed process (#122). |

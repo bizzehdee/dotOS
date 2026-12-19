@@ -16,6 +16,7 @@ namespace DotKernel.Core.Threading
         private static Process s_killed;
         private static KernelThread s_threads;
         private static bool s_busy;
+        private static bool s_endingKilled;
         private const long IdlePollNanoseconds = 1_000_000;
         private static KernelThread s_thread;
 
@@ -109,6 +110,7 @@ namespace DotKernel.Core.Threading
             var state = SpinLock.Acquire(ref s_lock);
             var process = s_killed;
             s_killed = null;
+            s_endingKilled = process != null;      // WaitIdle waits for this pass's releases too (#122)
             SpinLock.Release(ref s_lock, state);
 
             var left = false;
@@ -133,19 +135,24 @@ namespace DotKernel.Core.Threading
                 process = next;
             }
 
+            state = SpinLock.Acquire(ref s_lock);
+            s_endingKilled = false;
+            SpinLock.Release(ref s_lock, state);
             return left;
         }
 
         /// <summary>
         /// Waits until everything queued so far has been reclaimed or released: for tests that count free frames after a
-        /// process ends (UserProgram.Wait). Polls; never from the reaper itself.
+        /// process ends (UserProgram.Wait). That includes the killed list, whose reference on a killed process is released
+        /// in a later pass than its reclaim (#122): until then its table, quota and address-space object, and the slab pages
+        /// they fill, are still allocated. Polls; never from the reaper itself.
         /// </summary>
         public static void WaitIdle()
         {
             while (true)
             {
                 var state = SpinLock.Acquire(ref s_lock);
-                var idle = s_head == null && s_threads == null && !s_busy;
+                var idle = s_head == null && s_threads == null && !s_busy && s_killed == null && !s_endingKilled;
                 SpinLock.Release(ref s_lock, state);
                 if (idle)
                     return;
