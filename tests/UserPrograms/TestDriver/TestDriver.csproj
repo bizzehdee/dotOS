@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    A driver that drives nothing (M9 #50): it proves the package pipeline. Its attributes become driver.manifest
+    (dk-manifest), its ELF and manifest are signed together, and, being boot-start, it lands in every initrd as
+    drivers/test-driver/. Safe C#, Driver kind. Built per architecture by build/build.sh.
+  -->
+  <PropertyGroup>
+    <AssemblyName>test-driver</AssemblyName>
+    <RootNamespace>DotKernel.Tests.TestDriver</RootNamespace>
+    <DotKernelKind>Driver</DotKernelKind>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../src/User/Sdk.Drivers/DotKernel.Drivers.csproj" />
+  </ItemGroup>
+</Project>

@@ -983,6 +983,7 @@ The tree's own projects keep `src/Directory.Build.targets` and never need the pa
 | `0x0100` | `IGreeter` | the `dk-library` template and `samples/GreeterApp` |
 | `0x7E57` | `ITestService` | `kernel-tests` |
 | `0x7E58` | `IEcho` | `name-tests` |
+| `0x7E59` | `ITestDevice` | `test-driver` |
 
 **Tests.**
 - **Host:** `NameRegistryTests` and `ServiceNameTests` (ownership, badge 0, invalid names, the two limits, removal keeping the rest). `InitLoaderTests` check `ElfRules.TryForMachine` against each psABI and that every `ElfLoadError` has words. `AbiLayoutTests` pin the new statuses, and `SyscallNumberTests` pins `RandomGet`.
@@ -1047,6 +1048,53 @@ It is not yet in the SDK packages.
   - every program in each initrd carries the `native` note (`llvm-readelf -n`).
 - **`name-tests`** also checks that plain badges cannot mint and that a delegator's identity owns its names, holds a badge of its own, and cannot mint.
 - **Host:** `NameIdentitiesTests`, `AppTableTests`, and `InitLoaderTests` for notes (found after another note; another owner, type or value; none; too long for its segment; a segment outside the file).
+
+## Driver packages
+
+**The format** (#50, plan §8.1; decided 2026-12-19). A driver is a Driver-kind program written against `DotKernel.Drivers` (`src/User/Sdk.Drivers`). Exactly one of its classes carries `[Driver(name, Version, Kind, Instances)]`. It may also carry:
+- `[Provides(typeof(...))]`;
+- match attributes (`MatchPci`, `MatchPciClass`, `MatchUsb`, `MatchUsbClass`, `MatchAcpi`, `MatchDeviceTree`, `MatchFileSystem`);
+- `[BootStart]`;
+- `[Requires(DriverResources...)]`.
+
+The attributes have no behaviour; they are read only at build time.
+
+**The manifest.** `dk-manifest` (`tools/DriverManifest`) reads the compiled DLL's attributes with System.Reflection.Metadata, so none of the driver's code runs, and writes `driver.manifest`:
+
+```ini
+name = test-driver
+version = 0.1.0
+abi = 1.0
+kind = device
+instances = shared
+arch = riscv64
+interfaces = ITestDevice
+boot_start = true
+match = dt:dotkernel,test-device
+match = acpi:DKTE0001
+match = pci:1af4:10ff
+capabilities = mmio, irq
+```
+
+- **One `match` line per key.** A device-tree compatible holds commas, so `match` is the one key that repeats. The other lists are comma-separated.
+- **`DriverManifest.TryParse` is strict:**
+  - each other key appears once, and unknown keys are refused;
+  - `name`, `version`, `abi`, `kind` and `arch` are required, and so is at least one match key;
+  - filesystem drivers match only `fs:` keys, and others never;
+  - each value is checked against its grammar (`pci:vvvv:dddd`, `pci-class:cc:ss:pp`, `usb:vvvv:pppp`, `usb-class:cc:ss:pp`, `acpi:` 7–8 of A–Z and 0–9, `dt:` 1–64 of a–z, 0–9 and `,._+-`, `fs:` 1–16 of a–z and 0–9);
+  - at most 16 KiB of text and 64 match keys.
+- **Same rules everywhere.** `dk-manifest` writes nothing it would refuse to read. Compile time checks the same rules: DK2001 for a bad name or version, DK2002 for a malformed match value, DK2003 for a second `[Driver]` class, DK2004 for a `[Driver]` class outside a Driver-kind project.
+
+**The ABI.** `DriverAbi` is `major.minor`, now `1.0`. A driver loads when its major equals the system's and its minor is no newer (`DriverAbi.Accepts`), since a minor version only adds methods. The Device subsystem (#51) applies it.
+
+**Signing.** `dk-sign sign … --manifest <driver.manifest>` adds a `manifest-sha384` line to the record, so one ECDSA P-384 signature binds the ELF and its manifest. `verify` requires the manifest for such a record and refuses it for a record without one.
+
+**The build.** For each Driver-kind program, `build.sh` writes `<name>.manifest` for the architecture being built and signs both files together. A boot-start driver goes into that architecture's initrd as `drivers/<name>/driver.elf`, `driver.elf.sig` and `driver.manifest`: the disk layout of plan §8.1 less the architecture folder. `dk_build_initrd` takes `<file>::<member>` for such paths, refusing absolute ones and `..`. `test-driver` (`tests/UserPrograms/TestDriver`) is the first package, and drives nothing.
+
+**Tests.**
+- **Host:** `DriverManifestTests` (the plan's example and a round trip, one refusal per rule, required keys, limits, filesystem drivers, the ABI check).
+- **Tooling:** `DriverAttributeAnalyzerTests` (DK2001–DK2004), `ManifestReaderTests` (every attribute into the manifest; refusals of what cannot be described), and `SignerTests` (a signature binding a manifest).
+- **Integration:** `DriverPackageTests` checks each architecture's initrd: the three members, a manifest naming that architecture and an accepted ABI, and a signature that verifies with the manifest and not without.
 
 ## User faults
 
@@ -1425,3 +1473,4 @@ None.
 | 2026-12-19 | Name subsystem and the user-mode loader; ApiNative and DotKernel.Api | The subsystem ELF note in every user image and `ElfImage.TryFindNote`; `ProgramOptions.RequiredSubsystem` and `ProgramArchive.CopyArchive`; Name's badge ranges and `NewIdentity`; `IpcServer.ReleaseAfterReply`; the Native API subsystem, `INativeApi` and `DotKernel.Api`; `greeter-app`; Init runs the M8 exit demo; the `NativeApiTests` (M8 #49). |
 | 2026-12-19 | Assembly and linking; Syscalls | The assembly reduction: register runs as loops and per-architecture `Macros.S`, one-instruction wrappers as `LEAF`, objects byte-identical; `user-syscalls`' status checks in C#; budgets 654, 644 and 515 (M8 #114). |
 | 2026-12-19 | Processes and threads | `ProcessReaper.WaitIdle` also waits for the killed list and an in-progress pass over it, so `user-kill-suspended`'s free-frame count no longer depends on when the reaper drops a killed process (#122). |
+| 2026-12-19 | Driver packages | `DotKernel.Drivers` attributes and `DriverManifest`; `dk-manifest`; DK2001–DK2004; `dk-sign --manifest`; driver packages in the initrd as `drivers/<name>/`; `DriverAbi` 1.0; the test driver and its tests (M9 #50). |

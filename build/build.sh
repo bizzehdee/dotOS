@@ -53,7 +53,7 @@ dotnet build "$dk_repo_root/tests/RuntimeHelperProbe/RuntimeHelperProbe.csproj" 
 # The user programs every initrd carries (#30, #32): <name>=<project directory>. Each project's assembly is called
 # <name>, and so is the program in the initrd.
 # The in-tree sample app (#47) is one; DK_APPS (`dk image --app`) adds more, as "<name>=<project directory>" pairs.
-user_programs="init=src/User/Subsystems/Init name=src/User/Subsystems/Name api-native=src/User/Subsystems/ApiNative name-tests=tests/UserPrograms/NameTests greeter-app=samples/GreeterApp syscall-fuzzer=tests/UserPrograms/SyscallFuzzer kernel-tests=tests/UserPrograms/KernelTests hello-app=samples/HelloApp ${DK_APPS:-}"
+user_programs="init=src/User/Subsystems/Init test-driver=tests/UserPrograms/TestDriver name=src/User/Subsystems/Name api-native=src/User/Subsystems/ApiNative name-tests=tests/UserPrograms/NameTests greeter-app=samples/GreeterApp syscall-fuzzer=tests/UserPrograms/SyscallFuzzer kernel-tests=tests/UserPrograms/KernelTests hello-app=samples/HelloApp ${DK_APPS:-}"
 # Each DK_APPS entry is checked here as well as by dk: the name becomes a file name and the directory a path.
 declare -A program_seen=()
 for program in $user_programs; do
@@ -89,6 +89,12 @@ dk_info "building the signing tool"
 dotnet build "$dk_repo_root/tools/Sign" --nologo --verbosity quiet -c "$configuration" \
     || dk_die "C# build failed for the signing tool"
 dk_sign="$dk_repo_root/tools/Sign/bin/$configuration/net11.0/dk-sign.dll"
+
+# The manifest tool (#50): a Driver-kind program's driver.manifest, from the attributes in its IL.
+dk_info "building the driver manifest tool"
+dotnet build "$dk_repo_root/tools/DriverManifest" --nologo --verbosity quiet -c "$configuration" \
+    || dk_die "C# build failed for the driver manifest tool"
+dk_manifest="$dk_repo_root/tools/DriverManifest/bin/$configuration/net11.0/dk-manifest.dll"
 
 # The architectures whose kernel this run builds; the disk images hold exactly these.
 kernel_arches=""
@@ -134,10 +140,26 @@ for arch in $arches; do
         dk_ilc_compile_program "$ilc" "$arch" "$(program_dir "${program#*=}")/bin/$configuration/net11.0/$name.dll" "$corlib_dll" \
             "$out_dir/$arch/user/obj/$name.o" "$jit" "$runtime_dll"
         dk_link_user "$arch" "$out_dir/$arch/user/$name" "$out_dir/$arch/user/obj/$name.o" "${user_objects[@]}"
+        il="$(program_dir "${program#*=}")/bin/$configuration/net11.0/$name.dll"
+        case "${program_kinds[$name]}" in
+            Driver)
+                # A driver package (#50): the manifest from its attributes, one signature over the ELF and the manifest, and,
+                # for a boot-start driver, drivers/<name>/ in the initrd (the disk layout less the architecture folder).
+                dotnet "$dk_manifest" "$il" "$out_dir/$arch/user/$name.manifest" "$arch" || dk_die "no manifest for $name"
+                dotnet "$dk_sign" sign "$out_dir/$arch/user/$name" "$il" Driver "$name" --manifest "$out_dir/$arch/user/$name.manifest" \
+                    || dk_die "signing $name failed"
+                if grep -qx 'boot_start = true' "$out_dir/$arch/user/$name.manifest"; then
+                    initrd_files+=("$out_dir/$arch/user/$name::drivers/$name/driver.elf"
+                        "$out_dir/$arch/user/$name.sig::drivers/$name/driver.elf.sig"
+                        "$out_dir/$arch/user/$name.manifest::drivers/$name/driver.manifest")
+                fi
+                continue
+                ;;
+        esac
         initrd_files+=("$out_dir/$arch/user/$name")
         case "${program_kinds[$name]}" in
-            Subsystem|Driver|App|Library)
-                dotnet "$dk_sign" sign "$out_dir/$arch/user/$name" "$(program_dir "${program#*=}")/bin/$configuration/net11.0/$name.dll" \
+            Subsystem|App|Library)
+                dotnet "$dk_sign" sign "$out_dir/$arch/user/$name" "$il" \
                     "${program_kinds[$name]}" "$name" || dk_die "signing $name failed"
                 initrd_files+=("$out_dir/$arch/user/$name.sig")
                 ;;

@@ -8,8 +8,8 @@ namespace DotKernel.Tools.Sign;
 /// <summary>
 /// Signs images built under the safe rules (#45, plan P1 and P2) with ECDSA over P-384 and SHA-384, and checks such
 /// signatures. A signature is a small text record beside the image (<c>&lt;image&gt;.sig</c>): format, algorithm, the
-/// key's SHA-256 fingerprint, the program's name and kind, the image's SHA-384, then an IEEE P1363 signature over the
-/// UTF-8 bytes of every line before it. The build key lives in the user's data directory, never in the repository.
+/// key's SHA-256 fingerprint, the program's name and kind, the image's SHA-384, for a driver its manifest's SHA-384 (#50),
+/// then an IEEE P1363 signature over the UTF-8 bytes of every line before it. The build key lives in the user's data directory, never in the repository.
 /// </summary>
 public static class Signer
 {
@@ -99,19 +99,29 @@ public static class Signer
         return null;
     }
 
-    /// <summary>The signature record for <paramref name="image"/>, signed with the key in <paramref name="keyDirectory"/>.</summary>
-    public static string Sign(string image, string name, string kind, string keyDirectory)
+    /// <summary>
+    /// The signature record for <paramref name="image"/>, signed with the key in <paramref name="keyDirectory"/>. With a
+    /// <paramref name="manifest"/> (a driver's, #50) the record also carries its SHA-384, so one signature binds the image
+    /// and its manifest and neither can be swapped for another's.
+    /// </summary>
+    public static string Sign(string image, string name, string kind, string keyDirectory, string? manifest = null)
     {
         if (name.Contains('\n') || kind.Contains('\n'))
             throw new ArgumentException("a name or kind cannot hold a line break");
         using var key = LoadPrivateKey(keyDirectory);
         var body = Body(Fingerprint(key), name, kind, Hash(image));
+        if (manifest != null)
+            body += "manifest-sha384 " + Hash(manifest) + "\n";
         var signature = key.SignData(Encoding.UTF8.GetBytes(body), HashAlgorithmName.SHA384, DSASignatureFormat.IeeeP1363FixedFieldConcatenation);
         return body + "signature " + Convert.ToBase64String(signature) + "\n";
     }
 
-    /// <summary>Why <paramref name="record"/> does not sign <paramref name="image"/> for <paramref name="publicKeyPem"/>, or null when it does.</summary>
-    public static string? VerificationFailure(string image, string record, string publicKeyPem)
+    /// <summary>
+    /// Why <paramref name="record"/> does not sign <paramref name="image"/> (and, for a driver, its <paramref name="manifest"/>)
+    /// for <paramref name="publicKeyPem"/>, or null when it does. A record that covers a manifest verifies only with that
+    /// manifest, and one that does not, only without.
+    /// </summary>
+    public static string? VerificationFailure(string image, string record, string publicKeyPem, string? manifest = null)
     {
         using var key = ECDsa.Create();
         key.ImportFromPem(publicKeyPem);
@@ -127,14 +137,25 @@ public static class Signer
             return "the record names no program";
         if (lines[5] != "sha384 " + Hash(image))
             return "the image differs from the one signed";
-        if (!lines[6].StartsWith("signature ", StringComparison.Ordinal))
+        var signatureLine = 6;
+        var coversManifest = lines[6].StartsWith("manifest-sha384 ", StringComparison.Ordinal);
+        if (coversManifest != (manifest != null))
+            return coversManifest ? "the record covers a manifest, which was not given" : "the record covers no manifest";
+        if (coversManifest)
+        {
+            if (lines.Length < 9 || lines[6] != "manifest-sha384 " + Hash(manifest!))
+                return "the manifest differs from the one signed";
+            signatureLine = 7;
+        }
+
+        if (!lines[signatureLine].StartsWith("signature ", StringComparison.Ordinal))
             return "the record has no signature";
 
-        var body = string.Join("\n", lines[..6]) + "\n";
+        var body = string.Join("\n", lines[..signatureLine]) + "\n";
         byte[] signature;
         try
         {
-            signature = Convert.FromBase64String(lines[6]["signature ".Length..]);
+            signature = Convert.FromBase64String(lines[signatureLine]["signature ".Length..]);
         }
         catch (FormatException)
         {

@@ -60,6 +60,29 @@ public sealed class SignerTests : IDisposable
         Assert.Equal("the image differs from the one signed", Signer.VerificationFailure(image, record, publicKey));
     }
 
+    // #50: a driver's record also covers its manifest, so neither file can be swapped for another's.
+    [Fact]
+    public void ADriversSignatureBindsItsManifest()
+    {
+        var keys = Path.Combine(_directory, "keys");
+        Signer.EnsureKey(keys);
+        var publicKey = File.ReadAllText(Path.Combine(keys, Signer.PublicKeyFile));
+        var image = Path.Combine(_directory, "driver.elf");
+        var manifest = Path.Combine(_directory, "driver.manifest");
+        File.WriteAllBytes(image, RandomNumberGenerator.GetBytes(10_000));
+        File.WriteAllText(manifest, "name = test-driver\ncapabilities = mmio\n");
+        var record = Signer.Sign(image, "test-driver", "Driver", keys, manifest);
+        Assert.Contains("\nmanifest-sha384 ", record);
+        Assert.Null(Signer.VerificationFailure(image, record, publicKey, manifest));
+
+        Assert.Equal("the record covers a manifest, which was not given", Signer.VerificationFailure(image, record, publicKey));
+        var plain = Signer.Sign(image, "test-driver", "Driver", keys);
+        Assert.Equal("the record covers no manifest", Signer.VerificationFailure(image, plain, publicKey, manifest));
+
+        File.WriteAllText(manifest, "name = test-driver\ncapabilities = mmio, dma\n");
+        Assert.Equal("the manifest differs from the one signed", Signer.VerificationFailure(image, record, publicKey, manifest));
+    }
+
     [Fact]
     public void SignsOnlySafeBuiltIlOfASafeKind()
     {

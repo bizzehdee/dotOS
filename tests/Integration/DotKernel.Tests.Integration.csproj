@@ -12,5 +12,7 @@
     <PackageReference Include="xunit.v3" />
     <!-- The signing tool's verifier (#45), to check the signatures the build made. -->
     <Compile Include="../../tools/Sign/Signer.cs" Link="Sign/Signer.cs" />
+    <!-- A driver package's manifest, read as the Device subsystem will read it (#50). -->
+    <Compile Include="../../src/User/Sdk.Drivers/DriverManifest.cs;../../src/User/Sdk.Drivers/DriverAttributes.cs" Link="Drivers/%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>

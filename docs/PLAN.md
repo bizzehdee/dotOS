@@ -525,7 +525,7 @@ Security, memory safety and fault isolation (P1–P4) are not a phase: every mil
 - **Exit:** `Init` starts `Name` and `ApiNative`; a sample app started through the Native API subsystem registers a service and calls it through the generated proxy. A GC stress test (millions of short-lived objects, linked structures, multiple threads) runs for 10 minutes with stable memory on every active architecture, and host tests cover the mark/sweep logic.
 
 ### M9: Driver model, Device subsystem, input and a text console
-- [ ] **Driver package format** (§8.1): `driver.manifest` + one `driver.elf` per architecture, generated from attributes; ABI version check.
+- [x] **Driver package format** (§8.1): `driver.manifest` + one `driver.elf` per architecture, generated from attributes; ABI version check. Done (#50): `DotKernel.Drivers` attributes, `dk-manifest` reading them from the IL, a strict manifest parser, DK2001–DK2004, one signature over ELF and manifest, boot-start packages in the initrd as `drivers/<name>/`, driver ABI 1.0 ([toolchain](toolchain.md#driver-packages)).
 - [ ] **Device subsystem**: the device tree, driver matching against manifests (including the architecture), loading each driver **once** into its domain through the Process subsystem and reusing the running instance for further matching devices, granting per-device capabilities, the `IDriver` lifecycle (`Start`/`AddDevice`/`RemoveDevice`/`Stop`/`Suspend`), per-client sessions on each published device endpoint, crash restart, and `drv list/load/unload/reload`. In this milestone it loads drivers from the initrd only.
 - [ ] **Bus drivers** as ordinary drivers: **AcpiPlatform** (read-only capabilities for the ACPI tables; reports PCI host bridges via MCFG and fixed devices such as COM1, i8042 and the CMOS RTC) and **DtPlatform** (reports DT nodes by `compatible` string: PL011, PL031, NS16550A, PCIe host controllers, virtio-mmio). **PCI** enumerates ECAM and reports PCI functions as child devices.
 - [ ] `Sdk.Drivers`: `RegisterBlock`, `Irq` (wait/ack), `DmaBuffer` (physical address, sync), PCI config helper.
@@ -780,7 +780,7 @@ capabilities= mmio, irq, dma          ; the most this driver may ever be granted
 7. **Unload/reload:** Device calls `RemoveDevice` for each device and `Stop` on the instance (it quiesces hardware and drains sessions), revokes its capabilities, then ends the domain. `reload` starts the new version once and re-adds the same devices; subsystems reconnect their client sessions transparently where the interface allows (for example Input simply sees a source disappear and reappear).
 
 **Rules**
-- Drivers are only loaded from `/System/Drivers` and the initrd, never from arbitrary paths. **Every driver must be signed** (Ed25519 over each ELF + manifest) by the DotKernel build key or a key the user explicitly enrolled; the build signs only images built under the safe-only rules (P2). Device refuses anything else.
+- Drivers are only loaded from `/System/Drivers` and the initrd, never from arbitrary paths. **Every driver must be signed** (ECDSA P-384 over each ELF and its manifest, in one record, as decided for #45 and #50) by the DotKernel build key or a key the user explicitly enrolled; the build signs only images built under the safe-only rules (P2). Device refuses anything else.
 - The driver ABI (`src/Abi` + `src/User/Interfaces`) is versioned; minor versions only add methods, so old drivers keep loading.
 - **Each driver is loaded once** for the whole system and shared by all clients over IPC; never per application. **Each driver has its own domain**: hosting two different drivers in one domain would let one crash or corrupt the other (P3).
 
@@ -1234,6 +1234,16 @@ Almost everything the kernel uses is architectural and identical on both vendors
 | How apps get Name identities (#49) | **Name mints them: badges from 2^32 for callers whose badge has the delegator bit (62), which only Init gives out (to ApiNative)** | The owner's choice. Only Name and Init hold Name's endpoint unbadged, so no one else can forge an identity; ApiNative proxying Name or minting badges itself were the alternatives. |
 | Where ApiNative gets app images (#49) | **Init moves a copy of the initrd to it** | The owner's choice. ApiNative then holds its apps' capabilities, as their supervisor will in M9. About 1–2 MiB more memory. |
 | Which executables carry the subsystem note (#49) | **Every user image, `native` for all of ours today; ApiNative requires it, Init does not check it** | The owner's choice, as plan §2 says. |
+
+**Decided (2026-12-19, M9)**
+
+| Topic | Decision | Notes |
+|-------|----------|-------|
+| How a driver's manifest is made (#50) | **`dk-manifest` reads the attributes from the compiled IL (System.Reflection.Metadata) and writes `driver.manifest`; analyzer rules DK2001–DK2004 check them at compile time** | The owner's choice over a generator embedding the text in every image. No driver code runs to describe it, and one parser's rules apply at compile time, at build time and in Device. |
+| Where driver attributes live (#50) | **A new `src/User/Sdk.Drivers` (`DotKernel.Drivers`)**, which #53 extends with RegisterBlock, Irq, DmaBuffer and PCI config | The owner's choice, as plan §5's layout has it. |
+| Manifest match keys (#50) | **One `match = <key>` line per key** | A device-tree compatible such as `arm,pl011` holds a comma, so a comma-separated list cannot carry it. |
+| Driver signature (#50) | **One ECDSA P-384 record over the ELF and its manifest** | As decided for #45 (P-384), corrected in §8.1 from Ed25519. Binding both stops a signed manifest being paired with another ELF, or the reverse. |
+| Driver ABI version (#50) | **`major.minor`, now 1.0; same major and no newer minor loads** | §8.1: minor versions only add methods. |
 
 **Still open**
 1. **Reference hardware:** which AMD and Intel PCs (their storage controller and PS/2-vs-USB input decide driver priority), which arm64 machine (a UEFI Raspberry Pi, an Ampere/SBSA system, or another board), and which UEFI-capable riscv64 board.

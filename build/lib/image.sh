@@ -57,18 +57,26 @@ dk_build_disk() {
 }
 
 # dk_build_initrd <output.tar> <file>...: the initrd Limine loads as a module (#30): a ustar archive of the files
-# given, by their base names, with fixed owners, modes and times so the same inputs give the same bytes.
+# given, by their base names, or by the path after "::" in "<file>::<member>" (a driver package's
+# drivers/<name>/..., #50), with fixed owners, modes and times so the same inputs give the same bytes.
 dk_build_initrd() {
     local output="$1"
     shift
     local staging
     staging=$(mktemp -d)
-    local file
-    for file in "$@"; do
-        cp "$file" "$staging/$(basename "$file")"
+    local entry file member
+    for entry in "$@"; do
+        file=${entry%%::*}
+        member=$(basename "$file")
+        [ "$entry" = "$file" ] || member=${entry#*::}
+        case "$member" in
+            /*|*..*) rm -rf "$staging"; dk_die "initrd member '$member' must be a relative path without '..'" ;;
+        esac
+        mkdir -p "$staging/$(dirname "$member")"
+        cp "$file" "$staging/$member"
     done
     local -a names
-    mapfile -t names < <(cd "$staging" && printf '%s\n' * | LC_ALL=C sort)
+    mapfile -t names < <(cd "$staging" && find . -type f | sed 's|^\./||' | LC_ALL=C sort)
     tar --format=ustar --owner=0 --group=0 --numeric-owner --mtime=@0 --mode=0555 \
         -C "$staging" -cf "$output" "${names[@]}" \
         || { rm -rf "$staging"; dk_die "building $output failed"; }

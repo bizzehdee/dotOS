@@ -14,6 +14,10 @@
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" PrivateAssets="all" />
   </ItemGroup>
   <ItemGroup>
+    <!-- The driver manifest rules (#50), so DK2001 and DK2002 check exactly what dk-manifest and Device accept. -->
+    <Compile Include="../../src/User/Sdk.Drivers/DriverManifest.cs;../../src/User/Sdk.Drivers/DriverAttributes.cs" Link="Shared/%(Filename)%(Extension)" />
+  </ItemGroup>
+  <ItemGroup>
     <!-- Release tracking for the rules (Roslyn's RS2008). -->
     <AdditionalFiles Include="AnalyzerReleases.Shipped.md" />
     <AdditionalFiles Include="AnalyzerReleases.Unshipped.md" />

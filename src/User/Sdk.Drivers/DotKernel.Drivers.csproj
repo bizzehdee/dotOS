@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    The driver framework (plan §5 src/User/Sdk.Drivers, §8): what a driver is written against. Since M9 #50 it holds the
+    attributes a driver's package manifest is generated from and the pure manifest model; #51 and #53 add IDriver,
+    DeviceContext, RegisterBlock, Irq and DmaBuffer. Safe C#.
+  -->
+  <PropertyGroup>
+    <AssemblyName>DotKernel.Drivers</AssemblyName>
+    <RootNamespace>DotKernel.Drivers</RootNamespace>
+    <DotKernelKind>Library</DotKernelKind>
+  </PropertyGroup>
+</Project>

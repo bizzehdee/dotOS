@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    dk-manifest (M9 #50, plan §8.1): writes a driver package's driver.manifest from the attributes of the compiled driver,
+    read as metadata (no driver code runs). build/build.sh runs it for each Driver-kind program; tests/Analyzers tests it.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net11.0</TargetFramework>
+    <AssemblyName>dk-manifest</AssemblyName>
+    <RootNamespace>DotKernel.Tools.DriverManifest</RootNamespace>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- The manifest model and the attribute enums, shared with the drivers themselves. -->
+    <Compile Include="../../src/User/Sdk.Drivers/DriverManifest.cs;../../src/User/Sdk.Drivers/DriverAttributes.cs" Link="Shared/%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

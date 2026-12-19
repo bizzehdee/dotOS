@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!-- Tests for the build tooling: tools/Analyzers (compiles snippets of C# and checks what the analyzers report), the unsafe
-       inventory and tools/Sign (#45). -->
+       inventory, tools/Sign (#45) and tools/DriverManifest (#50). -->
   <PropertyGroup>
     <TargetFramework>net11.0</TargetFramework>
     <OutputType>Exe</OutputType>
@@ -18,6 +18,8 @@
     <ProjectReference Include="../../tools/Analyzers/DotKernel.Analyzers.csproj" />
     <Compile Include="../../tools/Sign/Signer.cs" Link="Sign/Signer.cs" />
     <Compile Include="../../tools/Dk/DkCommandLine.cs" Link="Dk/DkCommandLine.cs" />
+    <!-- dk-manifest's reader (#50); the manifest model it uses comes from the analyzers' own copy. -->
+    <Compile Include="../../tools/DriverManifest/ManifestReader.cs" Link="DriverManifest/ManifestReader.cs" />
     <ProjectReference Include="../../tools/IpcGenerator/DotKernel.IpcGenerator.csproj" />
   </ItemGroup>
 </Project>
