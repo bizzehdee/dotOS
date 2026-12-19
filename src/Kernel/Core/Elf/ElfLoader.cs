@@ -7,8 +7,8 @@ using DotKernel.Hal.Contracts;
 namespace DotKernel.Core.Elf
 {
     /// <summary>
-    /// Loads a static PIE into a fresh process (#30, Init only: later processes are loaded in user mode by the Process
-    /// subsystem). Every byte lands in the process's own frames: segments mapped with their permissions and filled
+    /// Loads a static PIE into a fresh process (#30, Init only: every other process is loaded in user mode by the user
+    /// runtime's loader, #48, which shares this loader's pure parts). Every byte lands in the process's own frames: segments mapped with their permissions and filled
     /// through the direct map, relocated, then pages wholly inside RELRO left read-only; a stack with an unmapped guard
     /// page below it; the initial thread's TLS block below that guard; and the <see cref="StartInfo"/> at the stack's
     /// top. The space has never run, so no TLB holds any of it.
@@ -83,38 +83,6 @@ namespace DotKernel.Core.Elf
             start = new UserStart(loadBase + image.Entry, infoAddress, infoAddress, threadPointer);
             return ElfLoadError.None;
         }
-
-        /// <summary>A name for each <see cref="ElfLoadError"/>, for the boot log. <see cref="ElfLoadError.TooSmall"/> also stands for a file the initrd does not hold.</summary>
-        public static string Describe(ElfLoadError error) => error switch
-        {
-            ElfLoadError.None => "loaded",
-            ElfLoadError.TooSmall => "too small for an ELF header",
-            ElfLoadError.NotElf64LittleEndian => "not a little-endian ELF64 file",
-            ElfLoadError.NotPositionIndependent => "not a position-independent executable",
-            ElfLoadError.WrongMachine => "built for another machine",
-            ElfLoadError.WrongFlags => "ELF flags this machine does not run",
-            ElfLoadError.BadProgramHeaders => "bad program headers",
-            ElfLoadError.UnsupportedSegment => "a segment type the loader does not handle",
-            ElfLoadError.NeedsInterpreter => "needs an interpreter",
-            ElfLoadError.ExecutableStack => "asks for an executable stack",
-            ElfLoadError.TooManySegments => "too many loadable segments",
-            ElfLoadError.SegmentOutsideFile => "a segment lies outside the file",
-            ElfLoadError.SegmentMisaligned => "a segment is misaligned",
-            ElfLoadError.SegmentsOverlap => "segments overlap or are out of order",
-            ElfLoadError.WritableAndExecutable => "a segment is writable and executable",
-            ElfLoadError.TooLarge => "too large",
-            ElfLoadError.NoLoadableSegment => "no loadable segment",
-            ElfLoadError.EntryNotExecutable => "the entry point is not in executable code",
-            ElfLoadError.BadDynamic => "a bad dynamic section",
-            ElfLoadError.UnsupportedDynamicTag => "needs dynamic linking",
-            ElfLoadError.UnsupportedRelocation => "a relocation the loader does not apply",
-            ElfLoadError.RelocationOutsideWritable => "a relocation outside writable data",
-            ElfLoadError.BadTls => "a bad TLS template",
-            ElfLoadError.BadRelro => "a bad RELRO range",
-            ElfLoadError.BadLoadAddress => "does not fit at its load address",
-            ElfLoadError.OutOfMemory => "out of memory",
-            _ => "?",
-        };
 
         // One segment's pages, each with the segment's permissions, read-only when wholly inside RELRO (as glibc
         // protects [start, end) rounded down), then its file bytes. The rest stays zero.

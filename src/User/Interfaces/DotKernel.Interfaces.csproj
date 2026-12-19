@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    The IPC contracts between subsystems (plan §5 src/User/Interfaces, #48): [IpcInterface] interfaces, whose proxies and
+    dispatchers the IPC generator writes here, and the pure rules that go with them. Safe C#, compiled into every
+    program that references it.
+  -->
+  <PropertyGroup>
+    <AssemblyName>DotKernel.Interfaces</AssemblyName>
+    <RootNamespace>DotKernel.Interfaces</RootNamespace>
+    <DotKernelKind>Library</DotKernelKind>
+  </PropertyGroup>
+</Project>

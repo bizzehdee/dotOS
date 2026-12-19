@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    The Name subsystem (plan §2, M8 #48): registers and looks up services by name. Started by Init from the initrd with
+    the Receive side of its endpoint; safe C#, signed. Built per architecture by build/build.sh.
+  -->
+  <PropertyGroup>
+    <AssemblyName>name</AssemblyName>
+    <RootNamespace>DotKernel.Name</RootNamespace>
+    <DotKernelKind>Subsystem</DotKernelKind>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../Interfaces/DotKernel.Interfaces.csproj" />
+  </ItemGroup>
+</Project>

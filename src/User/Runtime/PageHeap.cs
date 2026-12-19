@@ -71,6 +71,30 @@ namespace DotKernel.User.Runtime
             return address;
         }
 
+        /// <summary>
+        /// Takes <paramref name="pages"/> pages of the window's addresses without mapping anything there (#48): for a caller
+        /// that maps memory objects of its own into them. 0 when the window has no room. Give them back with
+        /// <see cref="Unreserve"/>, once nothing is mapped there.
+        /// </summary>
+        public static ulong Reserve(ulong pages)
+        {
+            if (pages == 0)
+                return 0;
+            s_lock.Enter();
+            var address = EnsureRoom() ? s_ranges.Take(pages) : 0;
+            s_lock.Exit();
+            return address;
+        }
+
+        /// <summary>Gives back addresses <see cref="Reserve"/> took. False when the free list could not grow to hold them.</summary>
+        public static bool Unreserve(ulong address, ulong pages)
+        {
+            s_lock.Enter();
+            var given = EnsureRoom() && s_ranges.Give(address, pages);
+            s_lock.Exit();
+            return given;
+        }
+
         /// <summary>Frees what <see cref="Allocate"/> returned at <paramref name="address"/>; false for any other address.</summary>
         public static bool Free(ulong address) => Release(address, close: true);
 

@@ -1,0 +1,80 @@
+using DotKernel.Abi;
+using DotKernel.User.Runtime;
+
+namespace DotKernel.Processes
+{
+    /// <summary>
+    /// A program <see cref="ProgramArchive.Start"/> started (#48). It holds the child's process and thread capabilities,
+    /// the notification the kernel signals when the child ends, and the memory objects its image, stack and TLS live in:
+    /// those stay with the creator, since closing one would take its pages from the child, and are closed once the child
+    /// has ended.
+    /// </summary>
+    public sealed class ChildProcess
+    {
+        /// <summary>The exit status of a child the kernel killed (its <c>ProcessFaults.KilledExitCode</c>).</summary>
+        public const ulong KilledExitCode = 0xFFFF_FFFF_FFFF_FFFF;
+
+        internal const ulong EndedBit = 1;
+
+        private readonly ulong[] _memory;
+        private readonly int _memoryCount;
+        private ulong _process;
+        private ulong _thread;
+        private ulong _ended;
+        private bool _hasEnded;
+        private ulong _exitCode;
+
+        internal ChildProcess(string name, ulong process, ulong thread, ulong ended, ulong[] memory, int memoryCount)
+        {
+            Name = name;
+            _process = process;
+            _thread = thread;
+            _ended = ended;
+            _memory = memory;
+            _memoryCount = memoryCount;
+        }
+
+        /// <summary>The program's name in the archive.</summary>
+        public string Name { get; }
+
+        /// <summary>
+        /// Waits until the child has ended, then gives back everything it held for it. <paramref name="exitCode"/> is its
+        /// main thread's exit code, or <see cref="KilledExitCode"/> when the kernel killed it. Later calls return the same.
+        /// </summary>
+        public Status Wait(out ulong exitCode)
+        {
+            exitCode = _exitCode;
+            if (_hasEnded)
+                return Status.Ok;
+            while (true)
+            {
+                var status = Syscalls.NotifyWait(_ended, 0, out var bits);
+                if (status != Status.Ok)
+                    return status;
+                if ((bits & EndedBit) != 0)
+                    break;
+            }
+
+            var read = Syscalls.ProcessExitStatus(_process, out _exitCode);
+            if (read != Status.Ok)
+                return read;
+            _hasEnded = true;
+            exitCode = _exitCode;
+            Release();
+            return Status.Ok;
+        }
+
+        // Its memory objects, which a living child would lose its pages with; then the capabilities to it.
+        private void Release()
+        {
+            for (var i = 0; i < _memoryCount; i++)
+                Syscalls.CapClose(_memory[i]);
+            Syscalls.CapClose(_thread);
+            Syscalls.CapClose(_process);
+            Syscalls.CapClose(_ended);
+            _thread = 0;
+            _process = 0;
+            _ended = 0;
+        }
+    }
+}

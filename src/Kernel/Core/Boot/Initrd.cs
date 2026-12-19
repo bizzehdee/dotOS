@@ -1,5 +1,7 @@
+using DotKernel.Core.Caps;
 using DotKernel.Core.Debug;
 using DotKernel.Core.Mm;
+using DotKernel.Core.Threading;
 using DotKernel.Hal.Contracts;
 using DotKernel.Hal.Limine;
 
@@ -52,6 +54,33 @@ namespace DotKernel.Core.Boot
             KernelLog.Write("initrd: ");
             KernelLog.WriteSize(s_size);
             KernelLog.WriteLine();
+        }
+
+        /// <summary>
+        /// A copy of the whole archive in a memory object of <paramref name="owner"/>'s, charged to its quota as MemCreate would
+        /// charge it (#48): what Init loads programs from. Null when there is no initrd or the memory cannot be had.
+        /// </summary>
+        [KernelAllocates]
+        public static MemoryObject TryCopyFor(Process owner)
+        {
+            if (!Available)
+                return null;
+            var pages = (s_size + PhysAddr.FrameSize - 1) / PhysAddr.FrameSize;
+            var quota = owner.Quota;
+            var charge = Charges.MemoryObject(pages);
+            if (pages > MemoryObject.MaxPages || (quota != null && !quota.TryCharge(charge, 0)))
+                return null;
+            var copy = MemoryObject.TryCreate(owner.Id, pages);
+            if (copy == null)
+            {
+                quota?.Refund(charge, 0);
+                return null;
+            }
+
+            if (quota != null)
+                copy.AttachCharge(quota, charge, 0);
+            copy.Write(0, s_archive, s_size);
+            return copy;
         }
 
         /// <summary>The regular file called <paramref name="name"/> in the initrd.</summary>

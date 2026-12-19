@@ -157,6 +157,9 @@ namespace DotKernel.User.Runtime
 
         public static Status FutexWake(uint* address, ulong count, out ulong woken) => Call(SyscallNumber.FutexWake, out woken, (ulong)address, count);
 
+        /// <summary>64 bits of the kernel's random numbers (#48).</summary>
+        public static Status RandomGet(out ulong value) => Call(SyscallNumber.RandomGet, out value);
+
         // Exception ports (#41).
         public static Status ExceptionPortBind(ulong target, ulong endpoint) => Call(SyscallNumber.ExceptionPortBind, target, endpoint);
 

@@ -4,10 +4,11 @@ namespace DotKernel.Abi
 {
     /// <summary>
     /// What a capability allows (#33, plan P1). A derived capability can only have fewer rights than its parent. Shared by
-    /// the kernel and user images; bit values are permanent: append only.
+    /// the kernel and user images; bit values are permanent: append only. Public since #48, so safe code can say which
+    /// rights a capability it passes on keeps.
     /// </summary>
     [Flags]
-    internal enum Rights : ulong
+    public enum Rights : ulong
     {
         None = 0,
 

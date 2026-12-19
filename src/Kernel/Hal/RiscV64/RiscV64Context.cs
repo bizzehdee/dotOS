@@ -48,10 +48,6 @@ namespace DotKernel.Hal.RiscV64
         // Read by the trap entry from CpuLocal (TrapEntry.S).
         public static void SetKernelStackTop(CpuLocal* local, ulong top) => local->KernelStackTop = top;
 
-        // e_flags (RISC-V ELF psABI, "File Header"): EF_RISCV_FLOAT_ABI_DOUBLE, and EF_RISCV_RVC, which may be set.
-        private const uint DoubleFloatAbi = 0x4;
-        private const uint CompressedInstructions = 0x1;
-
-        public static ElfRules ElfRules => new(243, DoubleFloatAbi, DoubleFloatAbi | CompressedInstructions, 3, true, 0);
+        public static ElfRules ElfRules => ElfRules.RiscV64;
     }
 }

@@ -161,7 +161,7 @@ public sealed partial class IpcTests
     [Theory]
     [MemberData(nameof(Architectures))]
     public async Task MemoryObjectsMoveWithTheirContentsAndLeaveTheSender(string arch) =>
-        await CapabilityTests.RunAsync(arch, "user-memory", "memory: moved with its contents, gone from the sender, fresh pages zero");
+        await CapabilityTests.RunAsync(arch, "user-memory", "memory: sized by CapInfo, moved with its contents, gone from the sender, fresh pages zero");
 
     [GeneratedRegex(@"^ipc-pingpong: (?<ns>[0-9]+) ns per Call/ReplyRecv round trip over (?<trips>[0-9]+) round trips$")]
     private static partial Regex TimingLine();

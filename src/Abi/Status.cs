@@ -40,5 +40,11 @@ namespace DotKernel.Abi
 
         /// <summary>A wait's timeout ran out first (#41: FutexWait).</summary>
         TimedOut = 11,
+
+        /// <summary>What was asked for does not exist: a name no one registered, a program an archive does not hold (#48). Services only; no syscall returns it.</summary>
+        NotFound = 12,
+
+        /// <summary>The name or entry is taken by someone else (#48). Services only; no syscall returns it.</summary>
+        AlreadyExists = 13,
     }
 }

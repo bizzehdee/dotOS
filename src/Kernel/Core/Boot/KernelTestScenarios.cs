@@ -96,7 +96,7 @@ namespace DotKernel.Core.Boot
             if (!UserProgram.Start("kernel-tests", arguments, test.Length, stop, Rights.Wait, 0, out var process, out var thread, out var error))
             {
                 KernelLog.Write("kernel-tests: could not load: ");
-                KernelLog.WriteLine(ElfLoader.Describe(error));
+                KernelLog.WriteLine(ElfLoadErrors.Describe(error));
                 KernelStop.Fail("kernel-tests failed");
             }
 
@@ -184,7 +184,7 @@ namespace DotKernel.Core.Boot
             if (!UserProgram.Run("hello-app", bytes, arguments.Length, out var exit, out var error))
             {
                 KernelLog.Write("hello-app: could not load: ");
-                KernelLog.WriteLine(ElfLoader.Describe(error));
+                KernelLog.WriteLine(ElfLoadErrors.Describe(error));
                 KernelStop.Fail("user-app failed");
             }
 
@@ -214,7 +214,7 @@ namespace DotKernel.Core.Boot
             if (!UserProgram.Run("kernel-tests", arguments, test.Length, memory, threads, capabilities, out var exit, out var error))
             {
                 KernelLog.Write("kernel-tests: could not load: ");
-                KernelLog.WriteLine(ElfLoader.Describe(error));
+                KernelLog.WriteLine(ElfLoadErrors.Describe(error));
                 KernelStop.Fail("kernel-tests failed");
             }
 

@@ -130,6 +130,30 @@ namespace DotKernel.Core.Mm
                 : Status.InvalidAddress;
         }
 
+        /// <summary>
+        /// Copies <paramref name="length"/> bytes from <paramref name="source"/> into its pages from <paramref name="offset"/>,
+        /// through the direct map: for the kernel to fill an object before any process holds it (the initrd Init gets, #48).
+        /// False, copying nothing, when the bytes would not fit.
+        /// </summary>
+        public bool Write(ulong offset, byte* source, ulong length)
+        {
+            var size = Pages * PageBytes;
+            if (offset > size || length > size - offset)
+                return false;
+            for (ulong done = 0; done < length;)
+            {
+                var at = offset + done;
+                var within = at % PageBytes;
+                var count = PageBytes - within < length - done ? PageBytes - within : length - done;
+                var target = (byte*)PhysicalMemory.Map(_frames[at / PageBytes]) + within;
+                for (ulong i = 0; i < count; i++)
+                    target[i] = source[done + i];
+                done += count;
+            }
+
+            return true;
+        }
+
         /// <summary>Unmaps it, returning once no CPU can reach its frames through the mapping. No lock may be held.</summary>
         public void Unmap()
         {

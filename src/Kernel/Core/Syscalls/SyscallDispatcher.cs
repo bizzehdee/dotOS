@@ -3,6 +3,7 @@ using DotKernel.Core.Caps;
 using DotKernel.Core.Ipc;
 using DotKernel.Core.Mm;
 using DotKernel.Core.Debug;
+using DotKernel.Core.Security;
 using DotKernel.Core.Threading;
 using DotKernel.Hal.Contracts;
 
@@ -136,6 +137,11 @@ namespace DotKernel.Core.Syscalls
                 case SyscallNumber.CapInfo:
                     status = CapInfo(HalSyscall.Argument(frame, 0), out value);
                     break;
+                case SyscallNumber.RandomGet:
+                    // 64 bits of the kernel's random numbers (#48): for a loader's ASLR and its children's start-up randomness.
+                    value = KernelRandom.Next();
+                    status = Status.Ok;
+                    break;
                 case SyscallNumber.Yield:
                     Scheduler.Yield();
                     status = Status.Ok;
@@ -245,7 +251,8 @@ namespace DotKernel.Core.Syscalls
             return table != null;
         }
 
-        // CapInfo(handle): the object's type in bits 0-7 and the capability's rights from bit 8 (#33).
+        // CapInfo(handle): the object's type in bits 0-7 and the capability's rights in bits 8-31 (#33); for a memory
+        // object, its size in pages in bits 32-63, so a holder can map it without guessing (#48).
         private static Status CapInfo(ulong handle, out ulong value)
         {
             value = 0;
@@ -256,6 +263,8 @@ namespace DotKernel.Core.Syscalls
             if (status != Status.Ok)
                 return status;
             value = (ulong)target.Type | ((ulong)rights << 8);
+            if (target is MemoryObject memory)
+                value |= memory.Pages << 32;
             target.Release();
             return Status.Ok;
         }

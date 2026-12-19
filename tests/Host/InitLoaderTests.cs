@@ -19,6 +19,41 @@ public sealed unsafe class InitLoaderTests
     private static readonly ElfRules X64 = new(62, 0, 0, 8, false, 16);
     private static readonly ElfRules RiscV = new(243, 0x4, 0x5, 3, true, 0);
 
+    // #48: the user runtime's loader takes its rules from its own e_machine; each must be what its HAL gives the kernel.
+    [Theory]
+    [InlineData((ushort)62)]
+    [InlineData((ushort)183)]
+    [InlineData((ushort)243)]
+    public void EachMachineHasTheRulesItsPsAbiGives(ushort machine)
+    {
+        Assert.True(ElfRules.TryForMachine(machine, out var rules));
+        Assert.Equal(machine, rules.Machine);
+        var expected = machine switch
+        {
+            62 => X64,
+            183 => new ElfRules(183, 0, 0, 1027, true, 16),
+            _ => RiscV,
+        };
+        Assert.Equal(expected.RequiredFlags, rules.RequiredFlags);
+        Assert.Equal(expected.AllowedFlags, rules.AllowedFlags);
+        Assert.Equal(expected.RelativeRelocation, rules.RelativeRelocation);
+        Assert.Equal(expected.TlsAboveThreadPointer, rules.TlsAboveThreadPointer);
+        Assert.Equal(expected.TlsControlBlockBytes, rules.TlsControlBlockBytes);
+    }
+
+    [Theory]
+    [InlineData((ushort)0)]
+    [InlineData((ushort)3)]
+    [InlineData((ushort)40)]
+    public void OtherMachinesHaveNoRules(ushort machine) => Assert.False(ElfRules.TryForMachine(machine, out _));
+
+    [Fact]
+    public void EveryLoadErrorHasWords()
+    {
+        foreach (var error in Enum.GetValues<ElfLoadError>())
+            Assert.NotEqual("?", ElfLoadErrors.Describe(error));
+    }
+
     [Fact]
     public void ParsesAStaticPie()
     {

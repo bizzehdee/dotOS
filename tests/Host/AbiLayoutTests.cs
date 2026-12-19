@@ -43,6 +43,8 @@ public sealed class AbiLayoutTests
         Assert.Equal(9UL, (ulong)Status.PeerDied);
         Assert.Equal(10UL, (ulong)Status.WouldBlock);
         Assert.Equal(11UL, (ulong)Status.TimedOut);
+        Assert.Equal(12UL, (ulong)Status.NotFound);
+        Assert.Equal(13UL, (ulong)Status.AlreadyExists);
     }
 
     [Fact]

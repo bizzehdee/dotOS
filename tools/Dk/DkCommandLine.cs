@@ -37,7 +37,7 @@ public static partial class DkCommandLine
         """;
 
     // The programs every initrd already has; an app may not take their names.
-    private static readonly string[] Reserved = ["init", "syscall-fuzzer", "kernel-tests", "hello-app", "dotkernel-build"];
+    private static readonly string[] Reserved = ["init", "name", "name-tests", "syscall-fuzzer", "kernel-tests", "hello-app", "dotkernel-build"];
     private static readonly string[] Arches = ["x64", "arm64", "riscv64"];
 
     public static bool TryParse(IReadOnlyList<string> args, out DkCommand? command, out string error)

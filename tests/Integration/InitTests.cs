@@ -6,7 +6,8 @@ namespace DotKernel.Tests.Integration;
 /// <summary>
 /// Init, the first user process (#30): built in C# against the first user runtime, linked as a static PIE, carried in
 /// the initrd and loaded by the kernel's ELF loader, it runs in user mode, prints through DebugPrint and exits; and when
-/// it crashes, only Init ends (#31): this is the M6 exit criterion.
+/// it crashes, only Init ends (#31): this is the M6 exit criterion. Since #48 it starts the Name subsystem from the
+/// initrd and stops it before it exits.
 /// </summary>
 public sealed class InitTests
 {
@@ -34,6 +35,8 @@ public sealed class InitTests
         Assert.True(SerialOutput.HasLine(lines, "init: process [0-9]+, loaded at 0x[0-9a-f]{16}, entry 0x[0-9a-f]{16}, stack top 0x[0-9a-f]{16}, [0-9]+ pages"),
             $"{arch}: Init was not loaded.\n{result.Transcript}");
         Assert.True(SerialOutput.HasLine(lines, "user init: hello from user mode"), $"{arch}: Init printed nothing.\n{result.Transcript}");
+        Assert.True(SerialOutput.HasLine(lines, "user init: started name"), $"{arch}: Init did not start Name (#48).\n{result.Transcript}");
+        Assert.True(SerialOutput.HasLine(lines, "user init: name exited with status 0"), $"{arch}: Init did not stop Name cleanly.\n{result.Transcript}");
         Assert.True(SerialOutput.HasLine(lines, "init exited with status 0"), $"{arch}: Init did not exit cleanly.\n{result.Transcript}");
         Assert.True(SerialOutput.HasLine(lines, "kernel still running after init ended"), $"{arch}: the kernel stopped.\n{result.Transcript}");
         Assert.True(result.ExitCode == Qemu.SuccessExitCode, $"{arch}: expected exit {Qemu.SuccessExitCode}.\n{result.Transcript}");

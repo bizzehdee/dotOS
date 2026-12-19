@@ -164,8 +164,10 @@ src/Kernel/Core/Boot/UserProgram.cs | DotKernel.Core.Boot.UserProgram | unsafe
 src/Kernel/Core/Boot/UserProgram.cs | DotKernel.Core.Boot.UserProgram.GrantInitialCapabilities(Process, Threading.KernelThread, ulong, Caps.KernelObject, Rights, ulong, Caps.KernelObject, Rights) | pointer types 2, address-of 1
 src/Kernel/Core/Boot/UserProgram.cs | DotKernel.Core.Boot.UserProgram.Run(string, byte*, int, ProcessExit, ElfLoadError) | pointer types 1
 src/Kernel/Core/Boot/UserProgram.cs | DotKernel.Core.Boot.UserProgram.Run(string, byte*, int, ulong, ulong, uint, ProcessExit, ElfLoadError) | pointer types 1
+src/Kernel/Core/Boot/UserProgram.cs | DotKernel.Core.Boot.UserProgram.RunWithInitrd(string, byte*, int, ProcessExit, ElfLoadError) | pointer types 1
 src/Kernel/Core/Boot/UserProgram.cs | DotKernel.Core.Boot.UserProgram.Start(string, byte*, int, Caps.KernelObject, Rights, ulong, Caps.KernelObject, Rights, Process, Threading.KernelThread, ElfLoadError) | pointer types 1
 src/Kernel/Core/Boot/UserProgram.cs | DotKernel.Core.Boot.UserProgram.Start(string, byte*, int, Caps.KernelObject, Rights, ulong, Caps.KernelObject, Rights, ulong, ulong, uint, Process, Threading.KernelThread, ElfLoadError) | pointer types 1
+src/Kernel/Core/Boot/UserProgram.cs | DotKernel.Core.Boot.UserProgram.Start(string, byte*, int, Caps.KernelObject, Rights, ulong, Caps.KernelObject, Rights, ulong, ulong, uint, bool, Process, Threading.KernelThread, ElfLoadError) | pointer types 1
 src/Kernel/Core/Boot/UserProgram.cs | DotKernel.Core.Boot.UserProgram.Start(string, byte*, int, Caps.KernelObject, Rights, ulong, Process, Threading.KernelThread, ElfLoadError) | pointer types 1
 src/Kernel/Core/Boot/UserScenarios.cs | DotKernel.Core.Boot.UserScenarios | unsafe
 src/Kernel/Core/Boot/UserScenarios.cs | DotKernel.Core.Boot.UserScenarios.Layout() | pointer types 1
@@ -271,6 +273,7 @@ src/Kernel/Core/Mm/KernelStacks.cs | DotKernel.Core.Mm.KernelStacks | unsafe
 src/Kernel/Core/Mm/KernelStacks.cs | DotKernel.Core.Mm.KernelStacks.Describe(ImageLayout*) | pointer types 1
 src/Kernel/Core/Mm/MemoryObject.cs | DotKernel.Core.Mm.MemoryObject | unsafe
 src/Kernel/Core/Mm/MemoryObject.cs | DotKernel.Core.Mm.MemoryObject.Map(AddressSpace, ulong, PageFlags) | fixed 1, pointer types 1
+src/Kernel/Core/Mm/MemoryObject.cs | DotKernel.Core.Mm.MemoryObject.Write(ulong, byte*, ulong) | pointer types 2
 src/Kernel/Core/Mm/PhysicalMemory.cs | DotKernel.Core.Mm.PhysicalMemory | unsafe
 src/Kernel/Core/Mm/PhysicalMemory.cs | DotKernel.Core.Mm.PhysicalMemory.Initialise(Requests*) | pointer types 1
 src/Kernel/Core/Mm/PhysicalMemory.cs | DotKernel.Core.Mm.PhysicalMemory.Map(PhysAddr) | pointer types 2
@@ -865,6 +868,7 @@ src/User/Runtime/Gc/Roots.cs | DotKernel.User.Runtime.Gc.Roots.s_statics | point
 src/User/Runtime/ImageTls.cs | DotKernel.User.Runtime.ImageTls | unsafe
 src/User/Runtime/ImageTls.cs | DotKernel.User.Runtime.ImageTls.Fill(ulong) | pointer types 3
 src/User/Runtime/ImageTls.cs | DotKernel.User.Runtime.ImageTls.Initialise(ulong) | pointer types 12
+src/User/Runtime/InitialHandles.cs | DotKernel.User.Runtime.InitialHandles | unsafe
 src/User/Runtime/Ipc/IpcClient.cs | DotKernel.Ipc.IpcBuffers | unsafe
 src/User/Runtime/Ipc/IpcClient.cs | DotKernel.Ipc.IpcBuffers.Current() | pointer types 3
 src/User/Runtime/Ipc/IpcClient.cs | DotKernel.Ipc.IpcBuffers.Load(IpcWriter, ulong, IpcBuffer*, IpcRegisters) | pointer types 1
@@ -884,6 +888,15 @@ src/User/Runtime/PageHeap.cs | DotKernel.User.Runtime.PageHeap | unsafe
 src/User/Runtime/PageHeap.cs | DotKernel.User.Runtime.PageHeap.GrowRanges() | pointer types 1
 src/User/Runtime/PageHeap.cs | DotKernel.User.Runtime.PageHeap.GrowTable() | pointer types 1
 src/User/Runtime/PageHeap.cs | DotKernel.User.Runtime.PageHeap.Initialise(int, ulong) | pointer types 2
+src/User/Runtime/Processes/ProgramArchive.cs | DotKernel.Processes.ProgramArchive | unsafe
+src/User/Runtime/Processes/ProgramArchive.cs | DotKernel.Processes.ProgramArchive..ctor(byte*, ulong) | pointer types 1
+src/User/Runtime/Processes/ProgramArchive.cs | DotKernel.Processes.ProgramArchive.Open(MemoryObject, Status) | pointer types 1
+src/User/Runtime/Processes/ProgramArchive.cs | DotKernel.Processes.ProgramArchive._bytes | pointer types 1
+src/User/Runtime/Processes/ProgramLoader.cs | DotKernel.Processes.ProgramLoader | unsafe
+src/User/Runtime/Processes/ProgramLoader.cs | DotKernel.Processes.ProgramLoader.Copy(byte*, byte*, ulong) | pointer types 2
+src/User/Runtime/Processes/ProgramLoader.cs | DotKernel.Processes.ProgramLoader.Load(string, byte*, ulong, ProgramOptions, ChildProcess, string) | pointer types 2
+src/User/Runtime/Processes/ProgramLoader.cs | DotKernel.Processes.ProgramLoader.LoadImage(byte*, ElfImage, ulong, ulong, Build) | pointer types 3
+src/User/Runtime/Processes/ProgramLoader.cs | DotKernel.Processes.ProgramLoader.Make(byte*, ElfImage, ElfRules, ProgramOptions, Build, string) | pointer types 6, address-of 1
 src/User/Runtime/Start.cs | DotKernel.User.Runtime.Start | unsafe
 src/User/Runtime/Start.cs | DotKernel.User.Runtime.Start.Info | pointer types 1
 src/User/Runtime/Start.cs | DotKernel.User.Runtime.Start.ManagedMain(int, byte**) | pointer types 2

@@ -82,10 +82,11 @@ namespace DotKernel.Abi
         ProcessExitStatus = 71,
         QuotaGet = 72,
 
-        // Assigned in M8 (#44).
+        // Assigned in M8 (#44, #48).
         ProcessExit = 73,
+        RandomGet = 74,
 
         /// <summary>One past the highest number: the size of the kernel's table.</summary>
-        Count = 74,
+        Count = 75,
     }
 }

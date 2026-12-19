@@ -658,7 +658,7 @@ A trap from user mode that is not an interrupt or a syscall kills its process ([
 
 ## Syscalls
 
-**ABI** (#28, plan §7, `src/Abi`). `SyscallNumber` and `Status` are compiled into the kernel (and later into user images) from the same files, so the two sides cannot drift. Every call plan §7 names has its number now; 0 is never a call. **Numbers are permanent** (plan §21): an assigned number never changes and is never reused, a new call takes the next number after the highest ever assigned (74 next, after `ProcessExit`, 73, in #44), and the gaps between the first groups stay unused. `SyscallNumberTests` (host) pins every assigned number and fails when one moves or a new one is not above the rest. Number, arguments and results:
+**ABI** (#28, plan §7, `src/Abi`). `SyscallNumber` and `Status` are compiled into the kernel (and later into user images) from the same files, so the two sides cannot drift. Every call plan §7 names has its number now; 0 is never a call. **Numbers are permanent** (plan §21): an assigned number never changes and is never reused, a new call takes the next number after the highest ever assigned (75 next, after `RandomGet`, 74, in #48), and the gaps between the first groups stay unused. `SyscallNumberTests` (host) pins every assigned number and fails when one moves or a new one is not above the rest. Number, arguments and results:
 
 | | Instruction | Number | Arguments | Status, value | Also clobbered |
 |-|-|-|-|-|-|
@@ -676,6 +676,7 @@ Every other register, FP/SIMD included, comes back as the caller left it: the en
 - `ThreadExit(code)`: ends the thread; `Scheduler.Join` returns the code.
 - `ProcessExit(code)` (73, #44): ends the caller's whole process. Its exit record is `Exited` with `code` (`Process.Kill`), every other thread leaves as from a kill (#40), and the calling thread exits. `ProcessExitStatus` reports `code`. The fuzzer never calls it.
 - `Yield`.
+- `RandomGet()` (74, #48): 64 bits from `KernelRandom` (SipHash-2-4 keyed at boot, over a counter, cycle-counter jitter and hardware randomness where there is any). It needs no capability: the output reveals neither the key nor any other caller's values. The runtime's loader uses it for each child's ASLR and `StartInfo.Random`.
 
 **User memory** (`Core/Mm/UserCopy.cs`, `AddressSpace.CopyIn`/`CopyOut`). A copy checks the range against the user half, then translates each page through the caller's own tables under the address-space lock, requires a user page with Read (in) or Write (out), and copies through the direct map. The kernel never dereferences a user address, so SMAP and PAN stay on all the time and a bad pointer is `InvalidAddress`, never a fault. A copy out that fails part way has written the pages before the bad one.
 
@@ -683,7 +684,7 @@ Every other register, FP/SIMD included, comes back as the caller left it: the en
 
 ## User runtime, initrd and Init
 
-**Init** (#30, `src/User/Subsystems/Init`) is safe C#: its `Main` prints `hello from user mode` through `Debug.Print` and returns 0; with the argument `crash` it reads a field through a null reference instead (#31). It imports `src/User/Runtime/DotKernel.User.Runtime.props`, the user runtime (first cut decided 2026-12-17, extended in #42), which compiles into every user program:
+**Init** (#30, `src/User/Subsystems/Init`) is safe C#: its `Main` prints `hello from user mode` through `Debug.Print`; with the argument `crash` it reads a field through a null reference instead (#31). Since #48 it then starts the Name subsystem from the initrd and stops it before returning 0 (see [Name subsystem and the user-mode loader](#name-subsystem-and-the-user-mode-loader)). It imports `src/User/Runtime/DotKernel.User.Runtime.props`, the user runtime (first cut decided 2026-12-17, extended in #42), which compiles into every user program:
 
 - **Entry** (`Start.cs`). `_start` (`Runtime/<Arch>/Start.S`) copies 8 of the kernel's random bytes into `__security_cookie`, before any guarded function runs, and calls `dk_user_start`. That:
   1. checks the `StartInfo` (version 3);
@@ -929,6 +930,67 @@ The tree's own projects keep `src/Directory.Build.targets` and never need the pa
 - `UserAppTests` boots `user-app` on every architecture.
 - `user-bcl` covers arrays as `IEnumerable<T>` and `IList<T>`, and `InterfaceResolutionTests` covers an array's own map.
 
+## Name subsystem and the user-mode loader
+
+**Starting programs** (#48; decided 2026-12-19). Only Init is loaded by the kernel. Every other program is loaded by a loader in the user runtime, which the M9 Process subsystem will reuse.
+- **The initrd for Init.** `UserProgram.RunWithInitrd` copies the initrd into a memory object owned by Init and charged to its quota (`Initrd.TryCopyFor`, `MemoryObject.Write`). Init gets it as its fourth initial handle, with Read only. Nothing else gets it.
+- **`ProgramArchive`** (`Runtime/Processes`). `Open(memory)` sizes the object with `CapInfo`, reserves addresses in the runtime window (`PageHeap.Reserve`) and maps it read-only there. `TarArchive` finds members.
+- **`ProgramArchive.Start(name, options, out child, out reason)`** loads a static PIE as the kernel's `ElfLoader` loads Init:
+  - The checks, the layout and the error words are the kernel's own pure files, compiled into the runtime: `ElfImage`, `ElfLoadError`, `ElfLoadErrors`, `Aslr`, `TlsLayout`, `TarArchive` and `ElfRules`. `ElfRules.TryForMachine` holds each architecture's rules, which the HAL contexts now take from it, and the runtime finds its machine in its own ELF header (`e_machine` at `ImageBase`).
+  - `RandomGet` places the image and the stack.
+  - `ProcessCreate` uses the options' quota and an end notification. A child's CPU weight is carved from its creator's, so the default is 64 of Init's 1024.
+  - **Image:** each segment's pages become memory objects, one per run with one protection (up to three per segment: before, inside and after RELRO). They are mapped read-write in one reserved range laid out like the image, filled, relocated, unmapped, and mapped into the child with their final protection.
+  - **Stack and TLS:** a 256 KiB stack above an unmapped guard page and the TLS block below the guard, both read-write. `StartInfo` version 3 sits at the stack's top, with two more `RandomGet` values.
+  - **Initial handles:** slot 0 is the child's process and slot 2 its main thread, then up to 5 grants (`ProgramOptions.Grant`, with at most the rights given, and without Transfer by default). Slot 1 is 0: `ProcessCreate` gives no Transfer right on the address space, and a process maps into its own space with 0.
+  - **Then** `ThreadCreate` and `ThreadStart`.
+  - **On failure** everything made is closed and `reason` gives the loader's words. The capabilities derived into the child are revoked first: a child that never ran but holds its own thread's capability would otherwise keep itself alive for ever.
+- **`ChildProcess`** holds the child's process and thread capabilities, its end notification, and the memory objects of its image, stack and TLS. Closing one of those would take its pages from the child, so they are kept until the child has ended. `Wait(out code)` waits for the end, reads `ProcessExitStatus` and closes them all. A killed child's code is `KilledExitCode`.
+- **Safe API.** `InitialHandles.Get(index)` reads the start handles. `Rights` is public in `src/Abi`, so safe code can say what it grants. `Endpoint` gains `GetRights`, `Narrow(rights)` and `Revoke`.
+- **Process names.** `ProcessCreate` takes no name, so every process the loader starts logs as `user process: …`.
+- **Not yet:** checking an image's signature before loading it (the P-384 verifier is M11).
+
+**The Name subsystem** (`src/User/Subsystems/Name`, `name` in the initrd; decided 2026-12-18 and 2026-12-19). Safe C#, kind Subsystem, signed.
+- **The contract** is `INameService` in `src/User/Interfaces` (`DotKernel.Interfaces`, kind Library), protocol `0x0001`:
+  - `Register(name, endpoint)`;
+  - `Lookup(name, out endpoint)`;
+  - `Unregister(name)`.
+- **Names** (`ServiceName.IsValid`): flat and dotted. 1 to 64 ASCII letters, digits, `.` and `-`, in parts that each start and end with a letter or digit. They are compared ordinally.
+- **Ownership** (`NameRegistry`):
+  - The caller is the badge of the Name capability its call came through, and Init gives each component its own badge.
+  - The first registration of a name wins. Only that badge may replace or unregister it (`AlreadyExists`, `MissingRights`). Badge 0 owns nothing.
+  - Anyone may look up.
+  - Limits: 32 names per badge and 256 in all (`QuotaExceeded`).
+- **Capabilities:**
+  - A registered capability must be an endpoint with Send and Transfer. Name keeps it narrowed to exactly those, duplicating it when it carries more (which needs Duplicate) and refusing it otherwise (`MissingRights`, `WrongType`).
+  - A lookup returns a copy of the stored capability, badged as the service chose.
+  - Every capability Name does not keep is closed.
+- **Statuses** for services, appended to `Status`: `NotFound` 12 and `AlreadyExists` 13. No syscall returns them.
+- **Life.** Init creates Name's endpoint and grants it Receive only. Badged Send capabilities are made from Init's own. At the end of its run Init revokes its endpoint capability and closes it: the last Receive capability goes, Name's receive ends with `PeerDied` (or `InvalidHandle`, if the revocation came first), and Name prints `name: stopped` and returns 0. Init waits for it, closes what it held, and exits.
+
+**IPC protocols.** Each `[IpcInterface]` has a number on the wire:
+
+| Protocol | Interface | Where |
+|---|---|---|
+| `0x0001` | `INameService` | `src/User/Interfaces` |
+| `0x0100` | `IGreeter` | the `dk-library` template |
+| `0x7E57` | `ITestService` | `kernel-tests` |
+| `0x7E58` | `IEcho` | `name-tests` |
+
+**Tests.**
+- **Host:** `NameRegistryTests` and `ServiceNameTests` (ownership, badge 0, invalid names, the two limits, removal keeping the rest). `InitLoaderTests` check `ElfRules.TryForMachine` against each psABI and that every `ElfLoadError` has words. `AbiLayoutTests` pin the new statuses, and `SyscallNumberTests` pins `RandomGet`.
+- **`user-memory`** checks `CapInfo`'s size of a memory object and two differing `RandomGet` values.
+- **`NameSubsystemTests`** boots `dk.test-scenario=name` on every architecture with 4 CPUs. Init passes the argument `name-tests` and starts `name-tests` (`tests/UserPrograms/NameTests`) with two Name capabilities, badged 2 and 3, Send only. The program checks:
+  - a lookup of an unknown name gives `NotFound`, and nine invalid names are refused;
+  - A registers an endpoint the program serves `IEcho` on, from a second thread, and B looks it up and calls it through the generated proxy;
+  - B can neither take nor remove the name;
+  - A's full endpoint capability comes back from a lookup as Send and Transfer only, and still works;
+  - a notification in the endpoint's place is refused with `WrongType`;
+  - A's 33rd name is refused;
+  - A removes its name, and the lookup after gives `NotFound`.
+
+  Then every process ends with status 0.
+- **`InitTests`** check that the plain `init` boot starts and stops Name.
+
 ## User faults
 
 **Kill, don't panic** (#31; decided 2026-12-17, plan §21). Any trap from user mode that is not an interrupt or a syscall is a fault of the process it happened in: page faults (unmapped, permission, execute of non-executable), invalid and privileged instructions, breakpoints (there is no debugger yet), and the architecture's own (x64 #GP, #DE, alignment). `TrapDispatcher` clears the CPU's handling-a-trap mark and calls `ProcessFaults.Kill`, which logs `process <id> (<name>) killed by a fault in thread <name>` followed by the panic's trap and register lines (`Panic.WriteTrap`, `WriteRegisters`; no backtrace, since the kernel never walks a user stack), records the exit on the process (`Process.Exit`: `ProcessEnd.Faulted` and the `TrapInfo`), asks the process's other threads to exit, and ends the thread with `ProcessFaults.KilledExitCode` (all ones). The thread's trap frame and kernel stack go with it as with any exit, and whoever waits for the process destroys its address space, which frees every frame zeroed and gives the ASID back. x64's breakpoint gate is DPL 3, so `int3` in user mode raises #BP rather than #GP, as on Linux; every other gate stays DPL 0.
@@ -958,9 +1020,9 @@ The tree's own projects keep `src/Directory.Build.targets` and never need the pa
 
 **Tables and handles** (`CapabilityTable`, pure). Each process has one: slots that grow by doubling up to a limit (4096, the capability quota from #38), handed out from a free list. A handle is `generation << 24 | index`. Index 0 is never a slot, so 0 is never a valid handle, and a slot's generation changes every time it is freed, so a handle that outlived its capability returns `InvalidHandle` instead of reaching the slot's next occupant. `Lookup(handle, type, rights)` returns `InvalidHandle`, `WrongType` or `MissingRights`, or copies the rights and badge and takes a reference on the object under the table's lock, so a concurrent close cannot free it under the caller. `Capability` also records its table and slot and its place in the derivation tree (#34).
 
-**Initial capabilities.** Every program the kernel starts (`UserProgram`) gets its own process, address space and main thread with every right, listed in `StartInfo` version 2 (`InitialHandleCount`, `InitialHandles`; offsets 200 and 208, checked by `AbiLayoutTests`). When it ends, they are closed (`Process.CloseAllCapabilities`) and the process released.
+**Initial capabilities.** Every program the kernel starts (`UserProgram`) gets its own process, address space and main thread with every right, listed in `StartInfo` version 2 (`InitialHandleCount`, `InitialHandles`; offsets 200 and 208, checked by `AbiLayoutTests`). Init also gets a copy of the initrd as its fourth (#48). When it ends, they are closed (`Process.CloseAllCapabilities`) and the process released.
 
-**Calls.** `CapInfo(handle)` returns the object's type in bits 0–7 and the rights from bit 8. New statuses, appended: `InvalidHandle` 5, `WrongType` 6, `MissingRights` 7, `QuotaExceeded` 8, `PeerDied` 9, `WouldBlock` 10.
+**Calls.** `CapInfo(handle)` returns the object's type in bits 0–7 and the rights in bits 8–31; for a memory object, its size in pages in bits 32–63 (#48), so whoever receives one can map it without guessing. New statuses, appended: `InvalidHandle` 5, `WrongType` 6, `MissingRights` 7, `QuotaExceeded` 8, `PeerDied` 9, `WouldBlock` 10.
 
 **Derivation and revocation** (#34, `CapabilityTree`, pure). Every capability made from another is its child, in whatever table it lands. One global lock guards the tree and is taken before any table's. `Grant` makes a root (an object's first capability, such as the initial ones). `Derive` makes a child with the parent's rights masked by those asked for, and a badge only if the parent has none; memory objects are move-only and refused (`WrongType`). `Move` takes a capability from one table to another, keeping its place (#37). `Close` removes one capability and moves its children up to its parent (or makes them roots), so revoking an ancestor still reaches them. `Revoke` removes every descendant from every table before the lock is released, so none can be used afterwards. It walks post-order along the parent links, without recursion, in time linear in the subtree: a 10,000-deep chain is a host test. `CloseAll` empties a table (`Process.CloseAllCapabilities`). Calls: `CapDuplicate(handle, rights, badge)` (needs `Duplicate`, returns the new handle), `CapClose(handle)`, `CapRevoke(handle)` (needs `Revoke`). Revocation across processes is tested with transfer (#35).
 
@@ -1301,3 +1363,4 @@ None.
 | 2026-12-18 | Commands; Interface dispatch; SDK, templates and dk | DotKernel.Sdk, DotKernel.Sdk.Testing, the dk-app and dk-library templates, the dk local tool and build/pack.sh; DK_APPS in build.sh; the in-tree sample app and `user-app`; arrays implement IList&lt;T&gt; and the rest through Array&lt;T&gt;, found in the array's own dispatch map (M8 #47). |
 | 2026-12-19 | User runtime, initrd and Init | `IpcServer.Serve` closes the capabilities of a call that do not reach the implementation; `IpcReader.CapabilitiesRead` and `CapabilityAt`; the `user-ipc-generated` check (#123). |
 | 2026-12-19 | IPC; User runtime, initrd and Init | A 0 capability slot is empty and passes `Prepare`; `IpcServer.Serve` answers a reply the kernel refuses with its status alone, which generated proxies return (#124). |
+| 2026-12-19 | Syscalls; User runtime, initrd and Init; Capabilities; Name subsystem and the user-mode loader | `RandomGet` (74); Init's copy of the initrd; `CapInfo` sizes memory objects; the runtime's program loader (`ProgramArchive`, `ProgramOptions`, `ChildProcess`) on the kernel's pure ELF files and `ElfRules.TryForMachine`; public `Rights`, `InitialHandles` and endpoint rights; `DotKernel.Interfaces` with `INameService`; the Name subsystem; `NotFound` and `AlreadyExists`; the IPC protocol table; the `name` tests (M8 #48). |

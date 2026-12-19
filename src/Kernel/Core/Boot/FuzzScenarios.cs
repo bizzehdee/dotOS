@@ -47,7 +47,7 @@ namespace DotKernel.Core.Boot
             if (!UserProgram.Run("syscall-fuzzer", arguments, length, out var exit, out var error))
             {
                 KernelLog.Write("syscall-fuzz: could not load the fuzzer: ");
-                KernelLog.WriteLine(ElfLoader.Describe(error));
+                KernelLog.WriteLine(ElfLoadErrors.Describe(error));
                 KernelStop.Fail("syscall-fuzz failed");
             }
 

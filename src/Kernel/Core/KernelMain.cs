@@ -101,7 +101,7 @@ namespace DotKernel.Core
             PhysicalMemory.ReclaimBootloaderMemory();
             PhysicalMemory.WriteReport();
             TestScenario.RunIfRequested(layout);
-            InitProcess.Run(CommandLine.HasToken("dk.test-scenario=init-crash") ? "crash" : "");
+            InitProcess.Run(InitProcess.ArgumentsFor(CommandLine.HasToken("dk.test-scenario=init-crash"), CommandLine.HasToken("dk.test-scenario=name")));
             KernelStop.Succeed();
         }
     }

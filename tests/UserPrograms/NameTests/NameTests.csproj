@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    The Name subsystem's tests (#48): started by Init under the `name` test scenario with two Name capabilities of
+    different badges, it checks registration, lookup, calls through a looked-up capability and ownership. Test code,
+    never signed. Built per architecture by build/build.sh.
+  -->
+  <PropertyGroup>
+    <AssemblyName>name-tests</AssemblyName>
+    <RootNamespace>DotKernel.Tests.NameTests</RootNamespace>
+    <DotKernelKind>Test</DotKernelKind>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../src/User/Interfaces/DotKernel.Interfaces.csproj" />
+  </ItemGroup>
+</Project>

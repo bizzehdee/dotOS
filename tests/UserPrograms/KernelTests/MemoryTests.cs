@@ -23,6 +23,12 @@ namespace DotKernel.Tests.KernelTests
             ok &= Kernel.Check(Kernel.Call(SyscallNumber.MemCreate, out _, 0) == Status.InvalidArgument, "mem-sender: MemCreate(0) was accepted");
             ok &= Kernel.Check(Kernel.Call(SyscallNumber.MemCreate, out _, 65_537) == Status.InvalidArgument, "mem-sender: an oversized MemCreate was accepted");
             ok &= Kernel.Check(Kernel.Call(SyscallNumber.MemCreate, out var memory, Pages) == Status.Ok, "mem-sender: MemCreate failed");
+            // #48: CapInfo gives a memory object's size in pages in bits 32-63, beside its type and rights.
+            ok &= Kernel.Check(Kernel.Call(SyscallNumber.CapInfo, out var info, memory) == Status.Ok && info >> 32 == Pages
+                && (ObjectType)(info & 0xFF) == ObjectType.MemoryObject && (Rights)((info >> 8) & 0xFF_FFFF) == (Rights.Read | Rights.Write | Rights.Execute | Rights.Transfer | Rights.Revoke),
+                "mem-sender: CapInfo did not give the memory object's size, type and rights");
+            ok &= Kernel.Check(Kernel.Call(SyscallNumber.RandomGet, out var first) == Status.Ok && Kernel.Call(SyscallNumber.RandomGet, out var second) == Status.Ok
+                && first != second, "mem-sender: RandomGet failed or repeated itself");
             // Refused twice over: its capability has no Duplicate right, and the tree refuses move-only objects anyway.
             var duplicate = Kernel.Call(SyscallNumber.CapDuplicate, out _, memory, (ulong)Rights.All);
             ok &= Kernel.Check(duplicate is Status.MissingRights or Status.WrongType, "mem-sender: a memory object was duplicated");
@@ -49,7 +55,7 @@ namespace DotKernel.Tests.KernelTests
 
             status = Ipc.Call(endpoint, MessageInfo.Make(9, 0, 0), 0, 0, 0, 0, out reply);
             ok &= Kernel.Check(status == Status.Ok && reply.Words[0] == 1, "mem-sender: the receiver found a fresh page that was not zero");
-            Debug.Print(ok ? "memory: moved with its contents, gone from the sender, fresh pages zero" : "memory: failed");
+            Debug.Print(ok ? "memory: sized by CapInfo, moved with its contents, gone from the sender, fresh pages zero" : "memory: failed");
             return ok ? 0 : 1;
         }
 

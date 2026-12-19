@@ -8,12 +8,19 @@ namespace DotKernel.Core.Boot
 {
     /// <summary>
     /// Starts Init, the first user process (#30): runs `init` from the initrd (<see cref="UserProgram"/>, at a random
-    /// base, #32), waits for it and reports how it ended. A load that fails stops boot with the loader's reason. The
-    /// kernel is Init's supervisor until M7: it reports and keeps going (decided 2026-12-17; the reboot-on-Init-death
-    /// policy arrives with supervision in M9).
+    /// base, #32) with a read-only copy of the initrd to start the system's programs from (#48), waits for it and
+    /// reports how it ended. A load that fails stops boot with the loader's reason. The kernel is Init's supervisor
+    /// until M7: it reports and keeps going (decided 2026-12-17; the reboot-on-Init-death policy arrives with
+    /// supervision in M9).
     /// </summary>
     internal static unsafe class InitProcess
     {
+        /// <summary>
+        /// Init's argument string for a test scenario: <c>crash</c> (#31), <c>name-tests</c> to run the Name subsystem's
+        /// tests (#48), or nothing.
+        /// </summary>
+        public static string ArgumentsFor(bool crash, bool nameTests) => crash ? "crash" : nameTests ? "name-tests" : "";
+
         public static void Run(string arguments)
         {
             if (InterruptStartup.Available)
@@ -23,8 +30,8 @@ namespace DotKernel.Core.Boot
             var bytes = stackalloc byte[arguments.Length + 1];
             for (var i = 0; i < arguments.Length; i++)
                 bytes[i] = (byte)arguments[i];
-            if (!UserProgram.Run("init", bytes, arguments.Length, out var exit, out var error))
-                Stop(Initrd.TryFind("init", out _, out _) ? ElfLoader.Describe(error) : "the initrd holds no init");
+            if (!UserProgram.RunWithInitrd("init", bytes, arguments.Length, out var exit, out var error))
+                Stop(Initrd.TryFind("init", out _, out _) ? ElfLoadErrors.Describe(error) : "the initrd holds no init");
 
             if (exit.End == ProcessEnd.Faulted)
             {

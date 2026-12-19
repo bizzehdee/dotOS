@@ -51,6 +51,26 @@ namespace DotKernel.Core.Boot
         [KernelAllocates]
         public static bool Start(string name, byte* arguments, int argumentsLength, Caps.KernelObject grant, Rights rights, ulong badge,
             Caps.KernelObject extra, Rights extraRights, ulong memory, ulong threads, uint capabilities,
+            out Process process, out Threading.KernelThread thread, out ElfLoadError error) =>
+            Start(name, arguments, argumentsLength, grant, rights, badge, extra, extraRights, memory, threads, capabilities, false, out process, out thread, out error);
+
+        /// <summary>
+        /// Init's start (#48): as <see cref="Run(string, byte*, int, out ProcessExit, out ElfLoadError)"/>, and a copy of the
+        /// initrd, which Init loads programs from, as its fourth initial handle, with Read only.
+        /// </summary>
+        [KernelAllocates]
+        public static bool RunWithInitrd(string name, byte* arguments, int argumentsLength, out ProcessExit exit, out ElfLoadError error)
+        {
+            exit = default;
+            if (!Start(name, arguments, argumentsLength, null, Rights.None, 0, null, Rights.None, 0, 0, 0, true, out var process, out var thread, out error))
+                return false;
+            exit = Wait(process, thread);
+            return true;
+        }
+
+        [KernelAllocates]
+        private static bool Start(string name, byte* arguments, int argumentsLength, Caps.KernelObject grant, Rights rights, ulong badge,
+            Caps.KernelObject extra, Rights extraRights, ulong memory, ulong threads, uint capabilities, bool giveInitrd,
             out Process process, out Threading.KernelThread thread, out ElfLoadError error)
         {
             process = null;
@@ -91,10 +111,30 @@ namespace DotKernel.Core.Boot
                 return false;
             }
 
+            // Its copy of the initrd: made for it and charged to it, held only by the capability granted below.
+            Mm.MemoryObject initrd = null;
+            if (giveInitrd)
+            {
+                initrd = Initrd.TryCopyFor(process);
+                if (initrd == null)
+                {
+                    Discard(process);
+                    error = ElfLoadError.OutOfMemory;
+                    return false;
+                }
+
+                grant = initrd;
+                rights = Rights.Read;
+                badge = 0;
+                extra = null;
+            }
+
             thread = Scheduler.CreateUser(name, process.Space, start.Entry, start.StackPointer, start.Argument, start.ThreadPointer, process.Group);
             thread.AttachCharge(process.Quota, Caps.Charges.Thread, 1);
             process.Adopt(thread);
-            if (!GrantInitialCapabilities(process, thread, start.Argument, grant, rights, badge, extra, extraRights))
+            var granted = GrantInitialCapabilities(process, thread, start.Argument, grant, rights, badge, extra, extraRights);
+            initrd?.Release();
+            if (!granted)
             {
                 thread.Release();
                 Discard(process);

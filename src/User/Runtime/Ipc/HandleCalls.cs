@@ -22,6 +22,35 @@ namespace DotKernel.Ipc
             return new Endpoint(status == Status.Ok ? duplicate : 0);
         }
 
+        /// <summary>
+        /// The rights this capability carries (#48); <see cref="Status.WrongType"/> when the handle names something other
+        /// than an endpoint.
+        /// </summary>
+        public Status GetRights(out Rights rights)
+        {
+            rights = Rights.None;
+            var status = Syscalls.CapInfo(Handle, out var info);
+            if (status != Status.Ok)
+                return status;
+            if ((ObjectType)(info & 0xFF) != ObjectType.Endpoint)
+                return Status.WrongType;
+            rights = (Rights)((info >> 8) & (ulong)Rights.All);
+            return Status.Ok;
+        }
+
+        /// <summary>
+        /// A second capability to the same endpoint with at most <paramref name="rights"/>, keeping this one's badge (#48).
+        /// Needs Duplicate on this one.
+        /// </summary>
+        public Endpoint Narrow(Rights rights, out Status status)
+        {
+            status = Syscalls.CapDuplicate(Handle, rights, 0, out var duplicate);
+            return new Endpoint(status == Status.Ok ? duplicate : 0);
+        }
+
+        /// <summary>Removes every capability made from this one, in every process (#48: how Init stops a service). Needs Revoke.</summary>
+        public Status Revoke() => Syscalls.CapRevoke(Handle);
+
         public Status Close() => Syscalls.CapClose(Handle);
     }
 
