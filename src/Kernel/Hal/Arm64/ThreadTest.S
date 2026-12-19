@@ -4,6 +4,8 @@
  * 0 when every register still holds its pattern.
  */
 
+#include "Macros.S"
+
     .equ PATTERN, 168               /* frame slots, after x19-x30 (0-95), d8-d15 (96-159) and FPCR (160) */
     .equ RESULT, 176
 
@@ -12,16 +14,7 @@
     /* Saves what this routine must preserve and makes x29 a frame record, for backtraces. */
     .macro SAVE_CALLEE_SAVED
     sub sp, sp, #192
-    stp x19, x20, [sp, #0]
-    stp x21, x22, [sp, #16]
-    stp x23, x24, [sp, #32]
-    stp x25, x26, [sp, #48]
-    stp x27, x28, [sp, #64]
-    stp x29, x30, [sp, #80]
-    stp d8, d9, [sp, #96]
-    stp d10, d11, [sp, #112]
-    stp d12, d13, [sp, #128]
-    stp d14, d15, [sp, #144]
+    PAIRS stp, sp, 0, 16, x19, x20, x21, x22, x23, x24, x25, x26, x27, x28, x29, x30, d8, d9, d10, d11, d12, d13, d14, d15
     mrs x9, fpcr
     str x9, [sp, #160]
     str x0, [sp, #PATTERN]
@@ -32,16 +25,7 @@
     .macro RESTORE_CALLEE_SAVED
     ldr x9, [sp, #160]
     msr fpcr, x9
-    ldp d14, d15, [sp, #144]
-    ldp d12, d13, [sp, #128]
-    ldp d10, d11, [sp, #112]
-    ldp d8, d9, [sp, #96]
-    ldp x29, x30, [sp, #80]
-    ldp x27, x28, [sp, #64]
-    ldp x25, x26, [sp, #48]
-    ldp x23, x24, [sp, #32]
-    ldp x21, x22, [sp, #16]
-    ldp x19, x20, [sp, #0]
+    PAIRS ldp, sp, 144, -16, d14, d15, d12, d13, d10, d11, d8, d9, x29, x30, x27, x28, x25, x26, x23, x24, x21, x22, x19, x20
     add sp, sp, #192
     .endm
 

@@ -3,6 +3,8 @@
  * those of TrapTestState. Test code only: nothing else calls these.
  */
 
+#include "Macros.S"
+
     .equ STATE_GPR_IN, 0
     .equ STATE_GPR_OUT, 256
     .equ STATE_FP_IN, 512
@@ -27,12 +29,7 @@
     .type dk_test_trap_roundtrip, @function
 dk_test_trap_roundtrip:
     .cfi_startproc
-    push %rbx
-    push %rbp
-    push %r12
-    push %r13
-    push %r14
-    push %r15
+    WITH push, %rbx, %rbp, %r12, %r13, %r14, %r15
     sub $8, %rsp
     stmxcsr (%rsp)
     .cfi_adjust_cfa_offset 56
@@ -42,37 +39,11 @@ dk_test_trap_roundtrip:
     .irp n, 0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15
     movdqu STATE_FP_IN + 16 * \n(%rdi), %xmm\n
     .endr
-    mov STATE_GPR_IN + 0(%rdi), %rax
-    mov STATE_GPR_IN + 8(%rdi), %rbx
-    mov STATE_GPR_IN + 16(%rdi), %rcx
-    mov STATE_GPR_IN + 24(%rdi), %rdx
-    mov STATE_GPR_IN + 32(%rdi), %rsi
-    mov STATE_GPR_IN + 40(%rdi), %rbp
-    mov STATE_GPR_IN + 48(%rdi), %r8
-    mov STATE_GPR_IN + 56(%rdi), %r9
-    mov STATE_GPR_IN + 64(%rdi), %r10
-    mov STATE_GPR_IN + 72(%rdi), %r11
-    mov STATE_GPR_IN + 80(%rdi), %r12
-    mov STATE_GPR_IN + 88(%rdi), %r13
-    mov STATE_GPR_IN + 96(%rdi), %r14
-    mov STATE_GPR_IN + 104(%rdi), %r15
+    LOAD_EACH mov, %rdi, STATE_GPR_IN, %rax, %rbx, %rcx, %rdx, %rsi, %rbp, %r8, %r9, %r10, %r11, %r12, %r13, %r14, %r15
 
     int3
 
-    mov %rax, STATE_GPR_OUT + 0(%rdi)
-    mov %rbx, STATE_GPR_OUT + 8(%rdi)
-    mov %rcx, STATE_GPR_OUT + 16(%rdi)
-    mov %rdx, STATE_GPR_OUT + 24(%rdi)
-    mov %rsi, STATE_GPR_OUT + 32(%rdi)
-    mov %rbp, STATE_GPR_OUT + 40(%rdi)
-    mov %r8, STATE_GPR_OUT + 48(%rdi)
-    mov %r9, STATE_GPR_OUT + 56(%rdi)
-    mov %r10, STATE_GPR_OUT + 64(%rdi)
-    mov %r11, STATE_GPR_OUT + 72(%rdi)
-    mov %r12, STATE_GPR_OUT + 80(%rdi)
-    mov %r13, STATE_GPR_OUT + 88(%rdi)
-    mov %r14, STATE_GPR_OUT + 96(%rdi)
-    mov %r15, STATE_GPR_OUT + 104(%rdi)
+    STORE_EACH mov, %rdi, STATE_GPR_OUT, %rax, %rbx, %rcx, %rdx, %rsi, %rbp, %r8, %r9, %r10, %r11, %r12, %r13, %r14, %r15
     .irp n, 0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15
     movdqu %xmm\n, STATE_FP_OUT + 16 * \n(%rdi)
     .endr
@@ -82,12 +53,7 @@ dk_test_trap_roundtrip:
 
     ldmxcsr (%rsp)
     add $8, %rsp
-    pop %r15
-    pop %r14
-    pop %r13
-    pop %r12
-    pop %rbp
-    pop %rbx
+    WITH pop, %r15, %r14, %r13, %r12, %rbp, %rbx
     .cfi_adjust_cfa_offset -56
     ret
     .cfi_endproc
@@ -111,14 +77,7 @@ dk_test_trap_clobber:
     add $8, %rsp
     .cfi_adjust_cfa_offset -8
     mov $-1, %rax
-    mov %rax, %rcx
-    mov %rax, %rdx
-    mov %rax, %rsi
-    mov %rax, %rdi
-    mov %rax, %r8
-    mov %rax, %r9
-    mov %rax, %r10
-    mov %rax, %r11
+    FROM mov, %rax, %rcx, %rdx, %rsi, %rdi, %r8, %r9, %r10, %r11
     ret
     .cfi_endproc
     .size dk_test_trap_clobber, . - dk_test_trap_clobber

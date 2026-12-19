@@ -47,11 +47,6 @@ namespace DotKernel.Core.Boot
         private const int TlsSlot = 1;
         private const int ErrorSlot = 2;
 
-        // What the syscalls routine reads from its data page (Hal/<Arch>/UserTest.S).
-        private const int KernelAddressSlot = 0xF0 / 8;
-        private const int TextLengthSlot = 0xF8 / 8;
-        private const int TextOffset = 0x100;
-
         private static int s_stop;
 
         [MethodImpl(MethodImplOptions.InternalCall)]
@@ -149,39 +144,22 @@ namespace DotKernel.Core.Boot
             HalCpu.EnableInterrupts();
             var space = CreateSpace(1);
             var data = UserPage(space, DataAddress);
-            var text = "hello from user mode";
-            for (var i = 0; i < text.Length; i++)
-                data[TextOffset + i] = (byte)text[i];
-            ((ulong*)data)[TextLengthSlot] = (ulong)text.Length;
-            ((ulong*)data)[KernelAddressSlot] = (ulong)Layout();
-
             var thread = Scheduler.CreateUser("syscalls", space, CodeAddress + Layout()->SyscallsOffset, StackAddress + PageBytes, DataAddress, 0);
             Scheduler.Start(thread);
             var exitCode = Scheduler.Join(thread);
 
-            var slots = (ulong*)data;
+            var changed = ((ulong*)data)[0];
             KernelLog.Write("user-syscalls: ");
-            KernelLog.WriteDecimal(slots[0]);
-            KernelLog.Write(" registers changed across a syscall, statuses");
-            for (var i = 1; i <= 8; i++)
-            {
-                KernelLog.Write(" ");
-                KernelLog.WriteDecimal(slots[i]);
-            }
-
-            KernelLog.Write(", exit code ");
+            KernelLog.WriteDecimal(changed);
+            KernelLog.Write(" registers changed across a syscall, exit code ");
             KernelLog.WriteDecimal(exitCode);
             KernelLog.WriteLine();
-            var expected = stackalloc ulong[] { 0, 1, 1, 2, 4, 4, 4, 3 };
-            for (var i = 0; i < 8; i++)
-            {
-                if (slots[i + 1] != expected[i])
-                    KernelStop.Fail("user-syscalls: a call returned the wrong status");
-            }
-
-            if (slots[0] != 0 || exitCode != 42)
+            if (changed != 0 || exitCode != 42)
                 KernelStop.Fail("user-syscalls: failed");
             space.Destroy();
+
+            // The status of each refused call, checked in C# (#114).
+            KernelTestScenarios.RunOne("syscall-statuses");
             KernelStop.Succeed();
         }
 

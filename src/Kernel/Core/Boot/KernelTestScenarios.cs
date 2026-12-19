@@ -194,6 +194,9 @@ namespace DotKernel.Core.Boot
             KernelStop.Succeed();
         }
 
+        /// <summary>Runs one test with QuotaPolicy's root quota, stopping the run as failed unless it exits with 0.</summary>
+        public static void RunOne(string test) => RunOne(test, 0, 0, 0);
+
         private static void RunOne(string test, ulong memory, ulong threads, uint capabilities)
         {
             var exit = Start(test, memory, threads, capabilities);

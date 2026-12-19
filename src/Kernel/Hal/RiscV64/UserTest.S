@@ -46,87 +46,23 @@ user_loop:
     sd t0, 16(s0)
     j 1b
 /* syscalls (a0 = the data page, #28): fills every register the syscall ABI keeps with a value derived from a0,
-   calls Yield and counts any that came back changed in data[0]; then makes each status call and stores its status
-   in data[1..8]; then ThreadExit(42). a0 and a1 (results) are not checked; t6 is the scratch register. */
+   calls Yield and counts any that came back changed in data[0]; then ThreadExit(42). a0 and a1 (results) are not
+   checked; t6 is the scratch register. The status of each refused call is checked in C# (kernel-tests,
+   SyscallStatusTests, #114). */
 user_syscalls:
     mv s0, a0
-    addi ra, s0, 1
-    addi gp, s0, 3
-    addi t0, s0, 5
-    addi t1, s0, 6
-    addi t2, s0, 7
-    addi s1, s0, 9
-    addi a2, s0, 12
-    addi a3, s0, 13
-    addi a4, s0, 14
-    addi a5, s0, 15
-    addi a6, s0, 16
-    addi s2, s0, 18
-    addi s3, s0, 19
-    addi s4, s0, 20
-    addi s5, s0, 21
-    addi s6, s0, 22
-    addi s7, s0, 23
-    addi s8, s0, 24
-    addi s9, s0, 25
-    addi s10, s0, 26
-    addi s11, s0, 27
-    addi t3, s0, 28
-    addi t4, s0, 29
-    addi t5, s0, 30
+    .irp n, 1,3,5,6,7,9,12,13,14,15,16,18,19,20,21,22,23,24,25,26,27,28,29,30
+    addi x\n, s0, \n
+    .endr
     fmv.d.x fs0, s1
     fmv.d.x ft0, s2
     fmv.d.x fa7, s3
     li a7, 4                         /* Yield */
     ecall
-    addi t6, s0, 1
-    bne t6, ra, 3f
-    addi t6, s0, 3
-    bne t6, gp, 3f
-    addi t6, s0, 5
-    bne t6, t0, 3f
-    addi t6, s0, 6
-    bne t6, t1, 3f
-    addi t6, s0, 7
-    bne t6, t2, 3f
-    addi t6, s0, 9
-    bne t6, s1, 3f
-    addi t6, s0, 12
-    bne t6, a2, 3f
-    addi t6, s0, 13
-    bne t6, a3, 3f
-    addi t6, s0, 14
-    bne t6, a4, 3f
-    addi t6, s0, 15
-    bne t6, a5, 3f
-    addi t6, s0, 16
-    bne t6, a6, 3f
-    addi t6, s0, 18
-    bne t6, s2, 3f
-    addi t6, s0, 19
-    bne t6, s3, 3f
-    addi t6, s0, 20
-    bne t6, s4, 3f
-    addi t6, s0, 21
-    bne t6, s5, 3f
-    addi t6, s0, 22
-    bne t6, s6, 3f
-    addi t6, s0, 23
-    bne t6, s7, 3f
-    addi t6, s0, 24
-    bne t6, s8, 3f
-    addi t6, s0, 25
-    bne t6, s9, 3f
-    addi t6, s0, 26
-    bne t6, s10, 3f
-    addi t6, s0, 27
-    bne t6, s11, 3f
-    addi t6, s0, 28
-    bne t6, t3, 3f
-    addi t6, s0, 29
-    bne t6, t4, 3f
-    addi t6, s0, 30
-    bne t6, t5, 3f
+    .irp n, 1,3,5,6,7,9,12,13,14,15,16,18,19,20,21,22,23,24,25,26,27,28,29,30
+    addi t6, s0, \n
+    bne t6, x\n, 3f
+    .endr
     fmv.x.d t6, fs0
     bne t6, s1, 3f
     fmv.x.d t6, ft0
@@ -140,41 +76,6 @@ user_syscalls:
     addi t6, t6, 1
     sd t6, 0(s0)
 4:
-    li a7, 1                         /* DebugPrint(text, length) */
-    addi a0, s0, 0x100
-    ld a1, 0xF8(s0)
-    ecall
-    sd a0, 8(s0)
-    li a7, 9                         /* no such call */
-    ecall
-    sd a0, 16(s0)
-    li a7, 1
-    slli a7, a7, 63                  /* far beyond the table */
-    ecall
-    sd a0, 24(s0)
-    li a7, 34                        /* MemClone: reserved, not implemented */
-    ecall
-    sd a0, 32(s0)
-    li a7, 1                         /* DebugPrint(a kernel address) */
-    ld a0, 0xF0(s0)
-    li a1, 8
-    ecall
-    sd a0, 40(s0)
-    li a7, 1                         /* DebugPrint(null) */
-    li a0, 0
-    li a1, 8
-    ecall
-    sd a0, 48(s0)
-    li a7, 1                         /* DebugPrint(an unmapped user address) */
-    li a0, 0x10000000
-    li a1, 8
-    ecall
-    sd a0, 56(s0)
-    li a7, 1                         /* DebugPrint(too long) */
-    addi a0, s0, 0x100
-    li a1, 1000
-    ecall
-    sd a0, 64(s0)
     li a7, 3                         /* ThreadExit(42) */
     li a0, 42
     ecall

@@ -7,6 +7,8 @@
  * interrupted code with eret.
  */
 
+#include "Macros.S"
+
     .equ FRAME_SIZE, 832            /* Arm64TrapFrame: a multiple of 16, so sp stays aligned */
     .equ FRAME_SP,   248            /* the interrupted sp: SP_EL1's for the kernel, SP_EL0 for user mode */
     .equ FRAME_SPSR, 264
@@ -82,20 +84,7 @@ dk_kernel_stack_shift:
 
     .type dk_arm64_trap_common, @function
 dk_arm64_trap_common:
-    stp x2, x3, [sp, #16]
-    stp x4, x5, [sp, #32]
-    stp x6, x7, [sp, #48]
-    stp x8, x9, [sp, #64]
-    stp x10, x11, [sp, #80]
-    stp x12, x13, [sp, #96]
-    stp x14, x15, [sp, #112]
-    stp x16, x17, [sp, #128]
-    stp x18, x19, [sp, #144]
-    stp x20, x21, [sp, #160]
-    stp x22, x23, [sp, #176]
-    stp x24, x25, [sp, #192]
-    stp x26, x27, [sp, #208]
-    stp x28, x29, [sp, #224]
+    PAIRS stp, sp, 16, 16, x2, x3, x4, x5, x6, x7, x8, x9, x10, x11, x12, x13, x14, x15, x16, x17, x18, x19, x20, x21, x22, x23, x24, x25, x26, x27, x28, x29
     add x9, sp, #FRAME_SIZE         /* sp when the exception was taken */
     cmp x0, #8                      /* from a lower EL (index 8-15): the user's sp is SP_EL0 (#29) */
     b.lo 1f
@@ -109,22 +98,7 @@ dk_arm64_trap_common:
     stp x12, x13, [sp, #FRAME_ESR]
     str x0, [sp, #FRAME_VECTOR]
     /* C# code uses the SIMD registers anywhere, so the trap's own C# must not lose them. */
-    stp q0, q1, [sp, #FRAME_V + 0]
-    stp q2, q3, [sp, #FRAME_V + 32]
-    stp q4, q5, [sp, #FRAME_V + 64]
-    stp q6, q7, [sp, #FRAME_V + 96]
-    stp q8, q9, [sp, #FRAME_V + 128]
-    stp q10, q11, [sp, #FRAME_V + 160]
-    stp q12, q13, [sp, #FRAME_V + 192]
-    stp q14, q15, [sp, #FRAME_V + 224]
-    stp q16, q17, [sp, #FRAME_V + 256]
-    stp q18, q19, [sp, #FRAME_V + 288]
-    stp q20, q21, [sp, #FRAME_V + 320]
-    stp q22, q23, [sp, #FRAME_V + 352]
-    stp q24, q25, [sp, #FRAME_V + 384]
-    stp q26, q27, [sp, #FRAME_V + 416]
-    stp q28, q29, [sp, #FRAME_V + 448]
-    stp q30, q31, [sp, #FRAME_V + 480]
+    PAIRS stp, sp, FRAME_V, 32, q0, q1, q2, q3, q4, q5, q6, q7, q8, q9, q10, q11, q12, q13, q14, q15, q16, q17, q18, q19, q20, q21, q22, q23, q24, q25, q26, q27, q28, q29, q30, q31
     mrs x14, fpcr
     mrs x15, fpsr
     add x16, sp, #FRAME_FPCR        /* beyond the reach of stp's scaled offset */
@@ -146,37 +120,8 @@ dk_arm64_trap_exit:
     ldp x14, x15, [x16]
     msr fpcr, x14
     msr fpsr, x15
-    ldp q0, q1, [sp, #FRAME_V + 0]
-    ldp q2, q3, [sp, #FRAME_V + 32]
-    ldp q4, q5, [sp, #FRAME_V + 64]
-    ldp q6, q7, [sp, #FRAME_V + 96]
-    ldp q8, q9, [sp, #FRAME_V + 128]
-    ldp q10, q11, [sp, #FRAME_V + 160]
-    ldp q12, q13, [sp, #FRAME_V + 192]
-    ldp q14, q15, [sp, #FRAME_V + 224]
-    ldp q16, q17, [sp, #FRAME_V + 256]
-    ldp q18, q19, [sp, #FRAME_V + 288]
-    ldp q20, q21, [sp, #FRAME_V + 320]
-    ldp q22, q23, [sp, #FRAME_V + 352]
-    ldp q24, q25, [sp, #FRAME_V + 384]
-    ldp q26, q27, [sp, #FRAME_V + 416]
-    ldp q28, q29, [sp, #FRAME_V + 448]
-    ldp q30, q31, [sp, #FRAME_V + 480]
-    ldp x0, x1, [sp, #0]
-    ldp x2, x3, [sp, #16]
-    ldp x4, x5, [sp, #32]
-    ldp x6, x7, [sp, #48]
-    ldp x8, x9, [sp, #64]
-    ldp x10, x11, [sp, #80]
-    ldp x12, x13, [sp, #96]
-    ldp x14, x15, [sp, #112]
-    ldp x16, x17, [sp, #128]
-    ldp x18, x19, [sp, #144]
-    ldp x20, x21, [sp, #160]
-    ldp x22, x23, [sp, #176]
-    ldp x24, x25, [sp, #192]
-    ldp x26, x27, [sp, #208]
-    ldp x28, x29, [sp, #224]
+    PAIRS ldp, sp, FRAME_V, 32, q0, q1, q2, q3, q4, q5, q6, q7, q8, q9, q10, q11, q12, q13, q14, q15, q16, q17, q18, q19, q20, q21, q22, q23, q24, q25, q26, q27, q28, q29, q30, q31
+    PAIRS ldp, sp, 0, 16, x0, x1, x2, x3, x4, x5, x6, x7, x8, x9, x10, x11, x12, x13, x14, x15, x16, x17, x18, x19, x20, x21, x22, x23, x24, x25, x26, x27, x28, x29
     ldr x30, [sp, #240]
     add sp, sp, #FRAME_SIZE
     eret

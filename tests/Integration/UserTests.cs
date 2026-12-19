@@ -52,11 +52,15 @@ public sealed class UserTests
     {
         var (lines, result) = await BootAsync(arch, "user-syscalls");
 
-        Assert.True(SerialOutput.HasLine(lines, "user syscalls: hello from user mode"), $"{arch}: DebugPrint printed nothing.\n{result.Transcript}");
-        // DebugPrint Ok; an unknown and an out-of-range number InvalidSyscall; MemClone NotImplemented; a kernel, a null and an
-        // unmapped pointer InvalidAddress; too long InvalidArgument.
-        Assert.True(SerialOutput.HasLine(lines, "user-syscalls: 0 registers changed across a syscall, statuses 0 1 1 2 4 4 4 3, exit code 42"),
-            $"{arch}: a syscall changed a register or returned the wrong status.\n{result.Transcript}");
+        Assert.True(SerialOutput.HasLine(lines, "user-syscalls: 0 registers changed across a syscall, exit code 42"),
+            $"{arch}: a syscall changed a register.\n{result.Transcript}");
+
+        // In C# since #114 (kernel-tests SyscallStatusTests): DebugPrint Ok; an unknown and an out-of-range number
+        // InvalidSyscall; MemClone NotImplemented; a kernel, a null and an unmapped pointer InvalidAddress; too long
+        // InvalidArgument.
+        Assert.True(SerialOutput.HasLine(lines, "user kernel-tests: hello from user mode"), $"{arch}: DebugPrint printed nothing.\n{result.Transcript}");
+        Assert.True(SerialOutput.HasLine(lines, "user kernel-tests: syscalls: statuses 0 1 1 2 4 4 4 3"),
+            $"{arch}: a call returned the wrong status.\n{result.Transcript}");
         Assert.True(result.ExitCode == Qemu.SuccessExitCode, $"{arch}: expected exit {Qemu.SuccessExitCode}.\n{result.Transcript}");
     }
 

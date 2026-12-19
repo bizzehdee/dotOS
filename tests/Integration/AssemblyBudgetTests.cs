@@ -12,18 +12,17 @@ namespace DotKernel.Tests.Integration;
 /// </summary>
 public sealed partial class AssemblyBudgetTests
 {
-    // Instruction lines per architecture directory, as of 2026-12-17 (M7, before the reduction task #114). Raised once since:
-    // +5 x64, +2 arm64, +5 riscv64 for dk_syscall6 storing the IPC result registers (#35): the register ABI cannot be
-    // read back in C#. +7 x64, +9 arm64, +10 riscv64 for the user runtime's threads (#42): dk_thread_finish ends a thread
-    // after closing its own stack, so it may touch no memory, and dk_current_thread_slot reaches TLS through the thread
-    // pointer; the three-argument dk_syscall went. +7 x64, +7 arm64, +13 riscv64 for the GC (#43): dk_gc_save_registers
-    // stores the collecting thread's callee-saved registers, which C# cannot name. +10 x64 for RhpStackProbe (#46): RyuJIT
-    // calls it with its own register contract (r11) before a frame larger than 0x3000 bytes.
+    // Instruction lines per architecture directory. Set at M7 (2026-12-17) to 855, 999 and 1,046, and raised since for the
+    // user runtime's syscall stub (#35), threads (#42), GC register save (#43) and x64 RhpStackProbe (#46), none of which
+    // C# can do. Lowered by #114 (2026-12-19) from 884, 1,017 and 1,074: runs of saves, loads, fills and checks of
+    // numbered registers became assembler loops and macros (Hal/<Arch>/Macros.S), one-instruction wrappers one LEAF line
+    // each, every rewritten object byte-identical to the one before; and the status checks of user-syscalls moved to C#
+    // (kernel-tests SyscallStatusTests), leaving only its register check in assembly.
     private static readonly Dictionary<string, int> Budgets = new()
     {
-        ["X64"] = 884,
-        ["Arm64"] = 1017,
-        ["RiscV64"] = 1074,
+        ["X64"] = 654,
+        ["Arm64"] = 644,
+        ["RiscV64"] = 515,
         ["Common"] = 0,
     };
 

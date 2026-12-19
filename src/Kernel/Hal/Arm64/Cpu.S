@@ -2,6 +2,8 @@
    Routines that can trap (MMIO, udf) build a frame record first, so the panic's frame-record walk
    (docs/toolchain.md, "Panics") names their caller; the others are leaves that never fault. */
 
+#include "Macros.S"
+
     .text
 
 /* uint dk_mmio_read32(nuint address): one 32-bit device load, never merged or reordered by the JIT. */
@@ -64,12 +66,7 @@ dk_write_sctlr:
 
 /* void dk_enable_pan(void): PSTATE.PAN = 1. ARMv8.1; call only when ID_AA64MMFR1_EL1.PAN says so. */
     .arch armv8.1-a
-    .global dk_enable_pan
-    .type dk_enable_pan, @function
-dk_enable_pan:
-    msr pan, #1
-    ret
-    .size dk_enable_pan, . - dk_enable_pan
+    LEAF dk_enable_pan, "msr pan, #1"
     .arch armv8-a
 
 /* void dk_tlb_invalidate_all(void): drops every TLB entry of this translation regime, at EL1 or at
@@ -112,27 +109,12 @@ dk_invalid_instruction:
     .size dk_invalid_instruction, . - dk_invalid_instruction
 
 /* ulong dk_read_frame_pointer(void): x29, the caller's frame record. */
-    .global dk_read_frame_pointer
-    .type dk_read_frame_pointer, @function
-dk_read_frame_pointer:
-    mov x0, x29
-    ret
-    .size dk_read_frame_pointer, . - dk_read_frame_pointer
+    LEAF dk_read_frame_pointer, "mov x0, x29"
 
 /* ulong dk_read_ttbr1(void), ulong dk_read_tcr(void): the kernel half's root and its controls. */
-    .global dk_read_ttbr1
-    .type dk_read_ttbr1, @function
-dk_read_ttbr1:
-    mrs x0, ttbr1_el1
-    ret
-    .size dk_read_ttbr1, . - dk_read_ttbr1
+    LEAF dk_read_ttbr1, "mrs x0, ttbr1_el1"
 
-    .global dk_read_tcr
-    .type dk_read_tcr, @function
-dk_read_tcr:
-    mrs x0, tcr_el1
-    ret
-    .size dk_read_tcr, . - dk_read_tcr
+    LEAF dk_read_tcr, "mrs x0, tcr_el1"
 
 /* void dk_switch_page_tables(ulong root): TTBR1 = root (ASID 0), then drops every TLB entry of this
    translation regime, at EL1 or at EL2 with VHE. The table writes are made visible to the walker first. */
@@ -173,12 +155,7 @@ dk_invalidate_page:
 
 /* ulong dk_read_mair(void), void dk_write_mair(ulong value): the memory attribute indirection
    register (MAIR_EL1, or MAIR_EL2 at EL2 with VHE). */
-    .global dk_read_mair
-    .type dk_read_mair, @function
-dk_read_mair:
-    mrs x0, mair_el1
-    ret
-    .size dk_read_mair, . - dk_read_mair
+    LEAF dk_read_mair, "mrs x0, mair_el1"
 
     .global dk_write_mair
     .type dk_write_mair, @function
@@ -212,19 +189,9 @@ dk_read_cntvct:
     .size dk_read_cntvct, . - dk_read_cntvct
 
 /* void dk_interrupts_enable(void), void dk_interrupts_disable(void): PSTATE.I, the IRQ mask. */
-    .global dk_interrupts_enable
-    .type dk_interrupts_enable, @function
-dk_interrupts_enable:
-    msr daifclr, #2
-    ret
-    .size dk_interrupts_enable, . - dk_interrupts_enable
+    LEAF dk_interrupts_enable, "msr daifclr, #2"
 
-    .global dk_interrupts_disable
-    .type dk_interrupts_disable, @function
-dk_interrupts_disable:
-    msr daifset, #2
-    ret
-    .size dk_interrupts_disable, . - dk_interrupts_disable
+    LEAF dk_interrupts_disable, "msr daifset, #2"
 
 /* uint dk_interrupts_save_disable(void): 1 if IRQs were unmasked (DAIF.I, bit 7, clear), then masks them. */
     .global dk_interrupts_save_disable
@@ -248,12 +215,7 @@ dk_interrupts_enabled:
     .size dk_interrupts_enabled, . - dk_interrupts_enabled
 
 /* void dk_spin_wait_hint(void): yield, the spin-wait hint (under QEMU it lets another vCPU run). */
-    .global dk_spin_wait_hint
-    .type dk_spin_wait_hint, @function
-dk_spin_wait_hint:
-    yield
-    ret
-    .size dk_spin_wait_hint, . - dk_spin_wait_hint
+    LEAF dk_spin_wait_hint, "yield"
 
 /* void dk_wait_for_interrupt(void): called with IRQs masked. wfi wakes on a pending interrupt even
    while it is masked, so none is lost; unmasking then lets it be taken (the isb makes the unmask take
@@ -278,12 +240,7 @@ dk_read_current_el:
     .size dk_read_current_el, . - dk_read_current_el
 
 /* ulong dk_read_mpidr(void) */
-    .global dk_read_mpidr
-    .type dk_read_mpidr, @function
-dk_read_mpidr:
-    mrs x0, mpidr_el1
-    ret
-    .size dk_read_mpidr, . - dk_read_mpidr
+    LEAF dk_read_mpidr, "mrs x0, mpidr_el1"
 
 /*
  * The GICv3 CPU interface's system registers, by encoding (GIC architecture specification, ICC_*_EL1),
@@ -300,19 +257,9 @@ dk_gic_enable_system_registers:
     ret
     .size dk_gic_enable_system_registers, . - dk_gic_enable_system_registers
 
-    .global dk_gic_write_pmr
-    .type dk_gic_write_pmr, @function
-dk_gic_write_pmr:
-    msr S3_0_C4_C6_0, x0            /* ICC_PMR_EL1 */
-    ret
-    .size dk_gic_write_pmr, . - dk_gic_write_pmr
+    LEAF dk_gic_write_pmr, "msr S3_0_C4_C6_0, x0"   /* ICC_PMR_EL1 */
 
-    .global dk_gic_write_bpr1
-    .type dk_gic_write_bpr1, @function
-dk_gic_write_bpr1:
-    msr S3_0_C12_C12_3, x0          /* ICC_BPR1_EL1 */
-    ret
-    .size dk_gic_write_bpr1, . - dk_gic_write_bpr1
+    LEAF dk_gic_write_bpr1, "msr S3_0_C12_C12_3, x0"   /* ICC_BPR1_EL1 */
 
     .global dk_gic_write_igrpen1
     .type dk_gic_write_igrpen1, @function
@@ -322,28 +269,13 @@ dk_gic_write_igrpen1:
     ret
     .size dk_gic_write_igrpen1, . - dk_gic_write_igrpen1
 
-    .global dk_gic_read_iar1
-    .type dk_gic_read_iar1, @function
-dk_gic_read_iar1:
-    mrs x0, S3_0_C12_C12_0          /* ICC_IAR1_EL1 */
-    ret
-    .size dk_gic_read_iar1, . - dk_gic_read_iar1
+    LEAF dk_gic_read_iar1, "mrs x0, S3_0_C12_C12_0"   /* ICC_IAR1_EL1 */
 
-    .global dk_gic_write_eoir1
-    .type dk_gic_write_eoir1, @function
-dk_gic_write_eoir1:
-    msr S3_0_C12_C12_1, x0          /* ICC_EOIR1_EL1 */
-    ret
-    .size dk_gic_write_eoir1, . - dk_gic_write_eoir1
+    LEAF dk_gic_write_eoir1, "msr S3_0_C12_C12_1, x0"   /* ICC_EOIR1_EL1 */
 
 /* The EL1 virtual timer (at EL2 under VHE these names reach the EL2 virtual timer).
    ulong dk_read_cntfrq(void), void dk_write_cntv_ctl(ulong), void dk_write_cntv_cval(ulong) */
-    .global dk_read_cntfrq
-    .type dk_read_cntfrq, @function
-dk_read_cntfrq:
-    mrs x0, cntfrq_el0
-    ret
-    .size dk_read_cntfrq, . - dk_read_cntfrq
+    LEAF dk_read_cntfrq, "mrs x0, cntfrq_el0"
 
     .global dk_write_cntv_ctl
     .type dk_write_cntv_ctl, @function
@@ -353,35 +285,15 @@ dk_write_cntv_ctl:
     ret
     .size dk_write_cntv_ctl, . - dk_write_cntv_ctl
 
-    .global dk_write_cntv_cval
-    .type dk_write_cntv_cval, @function
-dk_write_cntv_cval:
-    msr cntv_cval_el0, x0
-    ret
-    .size dk_write_cntv_cval, . - dk_write_cntv_cval
+    LEAF dk_write_cntv_cval, "msr cntv_cval_el0, x0"
 
 /* ulong dk_ap_entry_address(void): where Limine sends the other CPUs (Entry.S). */
-    .global dk_ap_entry_address
-    .type dk_ap_entry_address, @function
-dk_ap_entry_address:
-    adr x0, dk_ap_entry
-    ret
-    .size dk_ap_entry_address, . - dk_ap_entry_address
+    LEAF dk_ap_entry_address, "adr x0, dk_ap_entry"
 
 /* void dk_set_cpu_local(CpuLocal*), CpuLocal* dk_cpu_local(void): TPIDR_EL1. */
-    .global dk_set_cpu_local
-    .type dk_set_cpu_local, @function
-dk_set_cpu_local:
-    msr tpidr_el1, x0
-    ret
-    .size dk_set_cpu_local, . - dk_set_cpu_local
+    LEAF dk_set_cpu_local, "msr tpidr_el1, x0"
 
-    .global dk_cpu_local
-    .type dk_cpu_local, @function
-dk_cpu_local:
-    mrs x0, tpidr_el1
-    ret
-    .size dk_cpu_local, . - dk_cpu_local
+    LEAF dk_cpu_local, "mrs x0, tpidr_el1"
 
 /* void dk_invalidate_page_everywhere(ulong address): every CPU's entries for one page, any ASID, by
    broadcast to the inner shareable domain (#24): the TLBI's IS form, then dsb ish, which waits until
@@ -405,12 +317,7 @@ dk_invalidate_page_everywhere:
 
 /* ulong dk_read_ttbr0(void), void dk_write_ttbr0(ulong value): TTBR0_EL1, which holds the boot CPU's
    UART mapping (Entry.S); each other CPU copies it before it writes to the console (#24). */
-    .global dk_read_ttbr0
-    .type dk_read_ttbr0, @function
-dk_read_ttbr0:
-    mrs x0, ttbr0_el1
-    ret
-    .size dk_read_ttbr0, . - dk_read_ttbr0
+    LEAF dk_read_ttbr0, "mrs x0, ttbr0_el1"
 
     .global dk_write_ttbr0
     .type dk_write_ttbr0, @function
@@ -434,12 +341,7 @@ dk_gic_send_sgi1:
     .size dk_gic_send_sgi1, . - dk_gic_send_sgi1
 
 /* void dk_dsb(void): dsb ish, before a memory-mapped write that another CPU acts on. */
-    .global dk_dsb
-    .type dk_dsb, @function
-dk_dsb:
-    dsb ish
-    ret
-    .size dk_dsb, . - dk_dsb
+    LEAF dk_dsb, "dsb ish"
 
 /* void dk_write_tcr(ulong value): TCR_EL1; the caller flushes the TLB before relying on a changed field. */
     .global dk_write_tcr
@@ -451,12 +353,7 @@ dk_write_tcr:
     .size dk_write_tcr, . - dk_write_tcr
 
 /* ulong dk_read_id_aa64mmfr0(void): ID_AA64MMFR0_EL1, for the ASID width (#29). */
-    .global dk_read_id_aa64mmfr0
-    .type dk_read_id_aa64mmfr0, @function
-dk_read_id_aa64mmfr0:
-    mrs x0, id_aa64mmfr0_el1
-    ret
-    .size dk_read_id_aa64mmfr0, . - dk_read_id_aa64mmfr0
+    LEAF dk_read_id_aa64mmfr0, "mrs x0, id_aa64mmfr0_el1"
 
 /* void dk_tlbi_asid(ulong asidField), void dk_tlbi_asid_everywhere(ulong asidField): every non-global entry
    tagged with the ASID in bits 63:48, on this CPU or on every CPU in the inner shareable domain (#29). At EL2
@@ -482,16 +379,6 @@ dk_tlbi_asid_everywhere:
     .size dk_tlbi_asid_everywhere, . - dk_tlbi_asid_everywhere
 
 /* ulong dk_read_tpidr_el0(void), void dk_write_tpidr_el0(ulong): the user TLS register (#29). */
-    .global dk_read_tpidr_el0
-    .type dk_read_tpidr_el0, @function
-dk_read_tpidr_el0:
-    mrs x0, tpidr_el0
-    ret
-    .size dk_read_tpidr_el0, . - dk_read_tpidr_el0
+    LEAF dk_read_tpidr_el0, "mrs x0, tpidr_el0"
 
-    .global dk_write_tpidr_el0
-    .type dk_write_tpidr_el0, @function
-dk_write_tpidr_el0:
-    msr tpidr_el0, x0
-    ret
-    .size dk_write_tpidr_el0, . - dk_write_tpidr_el0
+    LEAF dk_write_tpidr_el0, "msr tpidr_el0, x0"

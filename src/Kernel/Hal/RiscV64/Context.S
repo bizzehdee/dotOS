@@ -7,6 +7,8 @@
  * gp and tp are never saved: compiled code does not change them.
  */
 
+#include "Macros.S"
+
     .equ SWITCH_FRAME, 208          /* a multiple of 16, so sp stays aligned */
 
     .text
@@ -16,31 +18,8 @@
     .type dk_context_switch, @function
 dk_context_switch:
     addi sp, sp, -SWITCH_FRAME
-    sd ra, 0(sp)
-    sd s0, 8(sp)
-    sd s1, 16(sp)
-    sd s2, 24(sp)
-    sd s3, 32(sp)
-    sd s4, 40(sp)
-    sd s5, 48(sp)
-    sd s6, 56(sp)
-    sd s7, 64(sp)
-    sd s8, 72(sp)
-    sd s9, 80(sp)
-    sd s10, 88(sp)
-    sd s11, 96(sp)
-    fsd fs0, 104(sp)
-    fsd fs1, 112(sp)
-    fsd fs2, 120(sp)
-    fsd fs3, 128(sp)
-    fsd fs4, 136(sp)
-    fsd fs5, 144(sp)
-    fsd fs6, 152(sp)
-    fsd fs7, 160(sp)
-    fsd fs8, 168(sp)
-    fsd fs9, 176(sp)
-    fsd fs10, 184(sp)
-    fsd fs11, 192(sp)
+    EACH sd, sp, 0, ra, s0, s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11
+    EACH fsd, sp, 104, fs0, fs1, fs2, fs3, fs4, fs5, fs6, fs7, fs8, fs9, fs10, fs11
     frcsr t0
     sd t0, 200(sp)
     sd sp, 0(a0)
@@ -51,31 +30,8 @@ dk_context_switch:
     mv sp, a1
     ld t0, 200(sp)
     fscsr t0
-    fld fs11, 192(sp)
-    fld fs10, 184(sp)
-    fld fs9, 176(sp)
-    fld fs8, 168(sp)
-    fld fs7, 160(sp)
-    fld fs6, 152(sp)
-    fld fs5, 144(sp)
-    fld fs4, 136(sp)
-    fld fs3, 128(sp)
-    fld fs2, 120(sp)
-    fld fs1, 112(sp)
-    fld fs0, 104(sp)
-    ld s11, 96(sp)
-    ld s10, 88(sp)
-    ld s9, 80(sp)
-    ld s8, 72(sp)
-    ld s7, 64(sp)
-    ld s6, 56(sp)
-    ld s5, 48(sp)
-    ld s4, 40(sp)
-    ld s3, 32(sp)
-    ld s2, 24(sp)
-    ld s1, 16(sp)
-    ld s0, 8(sp)
-    ld ra, 0(sp)
+    EACH_DOWN fld, sp, 192, fs11, fs10, fs9, fs8, fs7, fs6, fs5, fs4, fs3, fs2, fs1, fs0
+    EACH_DOWN ld, sp, 96, s11, s10, s9, s8, s7, s6, s5, s4, s3, s2, s1, s0, ra
     addi sp, sp, SWITCH_FRAME
     ret
     .size dk_context_switch, . - dk_context_switch

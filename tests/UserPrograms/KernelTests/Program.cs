@@ -11,6 +11,8 @@ namespace DotKernel.Tests.KernelTests
     {
         private static int Main(string[] args)
         {
+            if (Arguments.Are("syscall-statuses"))
+                return SyscallStatusTests.Run();
             if (Arguments.Are("runtime alpha  beta"))
                 return RuntimeTests.Run(args);
             if (Arguments.Are("runtime-overflow"))

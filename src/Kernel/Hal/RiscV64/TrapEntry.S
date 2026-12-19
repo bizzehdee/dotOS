@@ -7,6 +7,8 @@
  * even address.
  */
 
+#include "Macros.S"
+
     .equ FRAME_SIZE, 560            /* RiscV64TrapFrame: 70 doublewords, keeping sp 16-byte aligned */
     .equ FRAME_SEPC, 256
     .equ FRAME_SSTATUS, 264
@@ -67,32 +69,7 @@ dk_riscv64_trap_entry:
     sd zero, 0(sp)
     sd x1, 8(sp)
     sd x3, 24(sp)
-    sd x6, 48(sp)
-    sd x7, 56(sp)
-    sd x8, 64(sp)
-    sd x9, 72(sp)
-    sd x10, 80(sp)
-    sd x11, 88(sp)
-    sd x12, 96(sp)
-    sd x13, 104(sp)
-    sd x14, 112(sp)
-    sd x15, 120(sp)
-    sd x16, 128(sp)
-    sd x17, 136(sp)
-    sd x18, 144(sp)
-    sd x19, 152(sp)
-    sd x20, 160(sp)
-    sd x21, 168(sp)
-    sd x22, 176(sp)
-    sd x23, 184(sp)
-    sd x24, 192(sp)
-    sd x25, 200(sp)
-    sd x26, 208(sp)
-    sd x27, 216(sp)
-    sd x28, 224(sp)
-    sd x29, 232(sp)
-    sd x30, 240(sp)
-    sd x31, 248(sp)
+    EACH sd, sp, 48, x6, x7, x8, x9, x10, x11, x12, x13, x14, x15, x16, x17, x18, x19, x20, x21, x22, x23, x24, x25, x26, x27, x28, x29, x30, x31
     csrr t0, sepc
     sd t0, FRAME_SEPC(sp)
     csrr t0, sstatus
@@ -106,38 +83,7 @@ dk_riscv64_trap_entry:
     sd t0, FRAME_STVAL(sp)
     /* C# code uses the F and D registers anywhere, so the trap's own C# must not lose them. The entry
        stub turned sstatus.FS on before any trap could happen. */
-    fsd f0, FRAME_F + 0(sp)
-    fsd f1, FRAME_F + 8(sp)
-    fsd f2, FRAME_F + 16(sp)
-    fsd f3, FRAME_F + 24(sp)
-    fsd f4, FRAME_F + 32(sp)
-    fsd f5, FRAME_F + 40(sp)
-    fsd f6, FRAME_F + 48(sp)
-    fsd f7, FRAME_F + 56(sp)
-    fsd f8, FRAME_F + 64(sp)
-    fsd f9, FRAME_F + 72(sp)
-    fsd f10, FRAME_F + 80(sp)
-    fsd f11, FRAME_F + 88(sp)
-    fsd f12, FRAME_F + 96(sp)
-    fsd f13, FRAME_F + 104(sp)
-    fsd f14, FRAME_F + 112(sp)
-    fsd f15, FRAME_F + 120(sp)
-    fsd f16, FRAME_F + 128(sp)
-    fsd f17, FRAME_F + 136(sp)
-    fsd f18, FRAME_F + 144(sp)
-    fsd f19, FRAME_F + 152(sp)
-    fsd f20, FRAME_F + 160(sp)
-    fsd f21, FRAME_F + 168(sp)
-    fsd f22, FRAME_F + 176(sp)
-    fsd f23, FRAME_F + 184(sp)
-    fsd f24, FRAME_F + 192(sp)
-    fsd f25, FRAME_F + 200(sp)
-    fsd f26, FRAME_F + 208(sp)
-    fsd f27, FRAME_F + 216(sp)
-    fsd f28, FRAME_F + 224(sp)
-    fsd f29, FRAME_F + 232(sp)
-    fsd f30, FRAME_F + 240(sp)
-    fsd f31, FRAME_F + 248(sp)
+    EACH fsd, sp, FRAME_F, f0, f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13, f14, f15, f16, f17, f18, f19, f20, f21, f22, f23, f24, f25, f26, f27, f28, f29, f30, f31
     frcsr t0
     sd t0, FRAME_FCSR(sp)
     mv a0, sp                       /* RiscV64TrapFrame* */
@@ -146,38 +92,7 @@ dk_riscv64_trap_entry:
     /* sp: the frame. */
 dk_riscv64_trap_exit:
 
-    fld f0, FRAME_F + 0(sp)
-    fld f1, FRAME_F + 8(sp)
-    fld f2, FRAME_F + 16(sp)
-    fld f3, FRAME_F + 24(sp)
-    fld f4, FRAME_F + 32(sp)
-    fld f5, FRAME_F + 40(sp)
-    fld f6, FRAME_F + 48(sp)
-    fld f7, FRAME_F + 56(sp)
-    fld f8, FRAME_F + 64(sp)
-    fld f9, FRAME_F + 72(sp)
-    fld f10, FRAME_F + 80(sp)
-    fld f11, FRAME_F + 88(sp)
-    fld f12, FRAME_F + 96(sp)
-    fld f13, FRAME_F + 104(sp)
-    fld f14, FRAME_F + 112(sp)
-    fld f15, FRAME_F + 120(sp)
-    fld f16, FRAME_F + 128(sp)
-    fld f17, FRAME_F + 136(sp)
-    fld f18, FRAME_F + 144(sp)
-    fld f19, FRAME_F + 152(sp)
-    fld f20, FRAME_F + 160(sp)
-    fld f21, FRAME_F + 168(sp)
-    fld f22, FRAME_F + 176(sp)
-    fld f23, FRAME_F + 184(sp)
-    fld f24, FRAME_F + 192(sp)
-    fld f25, FRAME_F + 200(sp)
-    fld f26, FRAME_F + 208(sp)
-    fld f27, FRAME_F + 216(sp)
-    fld f28, FRAME_F + 224(sp)
-    fld f29, FRAME_F + 232(sp)
-    fld f30, FRAME_F + 240(sp)
-    fld f31, FRAME_F + 248(sp)
+    EACH fld, sp, FRAME_F, f0, f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13, f14, f15, f16, f17, f18, f19, f20, f21, f22, f23, f24, f25, f26, f27, f28, f29, f30, f31
     ld t0, FRAME_FCSR(sp)
     fscsr t0
     /* A trap taken while handling this one overwrote sepc and sstatus; the frame holds this trap's. */
@@ -194,33 +109,7 @@ dk_riscv64_trap_exit:
     ld x4, 32(sp)
 1:  ld x1, 8(sp)
     ld x3, 24(sp)
-    ld x5, 40(sp)
-    ld x6, 48(sp)
-    ld x7, 56(sp)
-    ld x8, 64(sp)
-    ld x9, 72(sp)
-    ld x10, 80(sp)
-    ld x11, 88(sp)
-    ld x12, 96(sp)
-    ld x13, 104(sp)
-    ld x14, 112(sp)
-    ld x15, 120(sp)
-    ld x16, 128(sp)
-    ld x17, 136(sp)
-    ld x18, 144(sp)
-    ld x19, 152(sp)
-    ld x20, 160(sp)
-    ld x21, 168(sp)
-    ld x22, 176(sp)
-    ld x23, 184(sp)
-    ld x24, 192(sp)
-    ld x25, 200(sp)
-    ld x26, 208(sp)
-    ld x27, 216(sp)
-    ld x28, 224(sp)
-    ld x29, 232(sp)
-    ld x30, 240(sp)
-    ld x31, 248(sp)
+    EACH ld, sp, 40, x5, x6, x7, x8, x9, x10, x11, x12, x13, x14, x15, x16, x17, x18, x19, x20, x21, x22, x23, x24, x25, x26, x27, x28, x29, x30, x31
     ld x2, 16(sp)                   /* the interrupted sp: frame + FRAME_SIZE in the kernel, the user's otherwise */
     sret
     .size dk_riscv64_trap_entry, . - dk_riscv64_trap_entry

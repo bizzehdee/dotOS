@@ -4,6 +4,8 @@
  * 0 when every register still holds its pattern.
  */
 
+#include "Macros.S"
+
     .equ FRAME, 224                 /* s0, ra, s1-s11, fs0-fs11, fcsr, pattern, result */
     .equ PATTERN, 208
     .equ RESULT, 216
@@ -13,31 +15,8 @@
     /* Saves what this routine must preserve; s0 points at { caller's s0, ra }, RyuJIT's frame record. */
     .macro SAVE_CALLEE_SAVED
     addi sp, sp, -FRAME
-    sd s0, 0(sp)
-    sd ra, 8(sp)
-    sd s1, 16(sp)
-    sd s2, 24(sp)
-    sd s3, 32(sp)
-    sd s4, 40(sp)
-    sd s5, 48(sp)
-    sd s6, 56(sp)
-    sd s7, 64(sp)
-    sd s8, 72(sp)
-    sd s9, 80(sp)
-    sd s10, 88(sp)
-    sd s11, 96(sp)
-    fsd fs0, 104(sp)
-    fsd fs1, 112(sp)
-    fsd fs2, 120(sp)
-    fsd fs3, 128(sp)
-    fsd fs4, 136(sp)
-    fsd fs5, 144(sp)
-    fsd fs6, 152(sp)
-    fsd fs7, 160(sp)
-    fsd fs8, 168(sp)
-    fsd fs9, 176(sp)
-    fsd fs10, 184(sp)
-    fsd fs11, 192(sp)
+    EACH sd, sp, 0, s0, ra, s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11
+    EACH fsd, sp, 104, fs0, fs1, fs2, fs3, fs4, fs5, fs6, fs7, fs8, fs9, fs10, fs11
     frcsr t0
     sd t0, 200(sp)
     sd a0, PATTERN(sp)
@@ -48,31 +27,8 @@
     .macro RESTORE_CALLEE_SAVED
     ld t0, 200(sp)
     fscsr t0
-    fld fs11, 192(sp)
-    fld fs10, 184(sp)
-    fld fs9, 176(sp)
-    fld fs8, 168(sp)
-    fld fs7, 160(sp)
-    fld fs6, 152(sp)
-    fld fs5, 144(sp)
-    fld fs4, 136(sp)
-    fld fs3, 128(sp)
-    fld fs2, 120(sp)
-    fld fs1, 112(sp)
-    fld fs0, 104(sp)
-    ld s11, 96(sp)
-    ld s10, 88(sp)
-    ld s9, 80(sp)
-    ld s8, 72(sp)
-    ld s7, 64(sp)
-    ld s6, 56(sp)
-    ld s5, 48(sp)
-    ld s4, 40(sp)
-    ld s3, 32(sp)
-    ld s2, 24(sp)
-    ld s1, 16(sp)
-    ld ra, 8(sp)
-    ld s0, 0(sp)
+    EACH_DOWN fld, sp, 192, fs11, fs10, fs9, fs8, fs7, fs6, fs5, fs4, fs3, fs2, fs1, fs0
+    EACH_DOWN ld, sp, 96, s11, s10, s9, s8, s7, s6, s5, s4, s3, s2, s1, ra, s0
     addi sp, sp, FRAME
     .endm
 

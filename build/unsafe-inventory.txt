@@ -174,7 +174,7 @@ src/Kernel/Core/Boot/UserScenarios.cs | DotKernel.Core.Boot.UserScenarios.Layout
 src/Kernel/Core/Boot/UserScenarios.cs | DotKernel.Core.Boot.UserScenarios.MapTestImage(AddressSpace) | pointer types 1
 src/Kernel/Core/Boot/UserScenarios.cs | DotKernel.Core.Boot.UserScenarios.RunRound(bool) | pointer types 1, address-of 1
 src/Kernel/Core/Boot/UserScenarios.cs | DotKernel.Core.Boot.UserScenarios.Slot(ulong, int) | pointer types 1
-src/Kernel/Core/Boot/UserScenarios.cs | DotKernel.Core.Boot.UserScenarios.Syscalls() | pointer types 3
+src/Kernel/Core/Boot/UserScenarios.cs | DotKernel.Core.Boot.UserScenarios.Syscalls() | pointer types 1
 src/Kernel/Core/Boot/UserScenarios.cs | DotKernel.Core.Boot.UserScenarios.UserPage(AddressSpace, ulong) | pointer types 2
 src/Kernel/Core/CommandLine.cs | DotKernel.Core.CommandLine | unsafe
 src/Kernel/Core/CommandLine.cs | DotKernel.Core.CommandLine.Capture(ExecutableCmdlineResponse*) | fixed 1, pointer types 2, address-of 1

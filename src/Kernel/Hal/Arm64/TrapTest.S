@@ -3,6 +3,8 @@
  * those of TrapTestState. Test code only: nothing else calls these.
  */
 
+#include "Macros.S"
+
     .equ STATE_GPR_IN, 0
     .equ STATE_GPR_OUT, 256
     .equ STATE_FP_IN, 512
@@ -25,16 +27,8 @@
     .type dk_test_trap_roundtrip, @function
 dk_test_trap_roundtrip:
     sub sp, sp, #SAVE_SIZE
-    stp x19, x20, [sp, #0]
-    stp x21, x22, [sp, #16]
-    stp x23, x24, [sp, #32]
-    stp x25, x26, [sp, #48]
-    stp x27, x28, [sp, #64]
-    stp x29, x30, [sp, #80]
-    stp d8, d9, [sp, #96]
-    stp d10, d11, [sp, #112]
-    stp d12, d13, [sp, #128]
-    stp d14, d15, [sp, #144]
+    PAIRS stp, sp, 0, 16, x19, x20, x21, x22, x23, x24, x25, x26, x27, x28, x29, x30
+    PAIRS stp, sp, 96, 16, d8, d9, d10, d11, d12, d13, d14, d15
     mrs x9, fpcr
     str x9, [sp, #160]
 
@@ -42,72 +36,14 @@ dk_test_trap_roundtrip:
     str x9, [x0, #STATE_CONTROL_IN]
     msr fpcr, x9
     add x9, x0, #STATE_FP_IN
-    ldp q0, q1, [x9, #0]
-    ldp q2, q3, [x9, #32]
-    ldp q4, q5, [x9, #64]
-    ldp q6, q7, [x9, #96]
-    ldp q8, q9, [x9, #128]
-    ldp q10, q11, [x9, #160]
-    ldp q12, q13, [x9, #192]
-    ldp q14, q15, [x9, #224]
-    ldp q16, q17, [x9, #256]
-    ldp q18, q19, [x9, #288]
-    ldp q20, q21, [x9, #320]
-    ldp q22, q23, [x9, #352]
-    ldp q24, q25, [x9, #384]
-    ldp q26, q27, [x9, #416]
-    ldp q28, q29, [x9, #448]
-    ldp q30, q31, [x9, #480]
-    ldp x1, x2, [x0, #STATE_GPR_IN + 0]
-    ldp x3, x4, [x0, #STATE_GPR_IN + 16]
-    ldp x5, x6, [x0, #STATE_GPR_IN + 32]
-    ldp x7, x8, [x0, #STATE_GPR_IN + 48]
-    ldp x9, x10, [x0, #STATE_GPR_IN + 64]
-    ldp x11, x12, [x0, #STATE_GPR_IN + 80]
-    ldp x13, x14, [x0, #STATE_GPR_IN + 96]
-    ldp x15, x16, [x0, #STATE_GPR_IN + 112]
-    ldp x17, x18, [x0, #STATE_GPR_IN + 128]
-    ldp x19, x20, [x0, #STATE_GPR_IN + 144]
-    ldp x21, x22, [x0, #STATE_GPR_IN + 160]
-    ldp x23, x24, [x0, #STATE_GPR_IN + 176]
-    ldp x25, x26, [x0, #STATE_GPR_IN + 192]
-    ldp x27, x28, [x0, #STATE_GPR_IN + 208]
-    ldp x29, x30, [x0, #STATE_GPR_IN + 224]
+    PAIRS ldp, x9, 0, 32, q0, q1, q2, q3, q4, q5, q6, q7, q8, q9, q10, q11, q12, q13, q14, q15, q16, q17, q18, q19, q20, q21, q22, q23, q24, q25, q26, q27, q28, q29, q30, q31
+    PAIRS ldp, x0, STATE_GPR_IN, 16, x1, x2, x3, x4, x5, x6, x7, x8, x9, x10, x11, x12, x13, x14, x15, x16, x17, x18, x19, x20, x21, x22, x23, x24, x25, x26, x27, x28, x29, x30
 
     brk #0
 
-    stp x1, x2, [x0, #STATE_GPR_OUT + 0]
-    stp x3, x4, [x0, #STATE_GPR_OUT + 16]
-    stp x5, x6, [x0, #STATE_GPR_OUT + 32]
-    stp x7, x8, [x0, #STATE_GPR_OUT + 48]
-    stp x9, x10, [x0, #STATE_GPR_OUT + 64]
-    stp x11, x12, [x0, #STATE_GPR_OUT + 80]
-    stp x13, x14, [x0, #STATE_GPR_OUT + 96]
-    stp x15, x16, [x0, #STATE_GPR_OUT + 112]
-    stp x17, x18, [x0, #STATE_GPR_OUT + 128]
-    stp x19, x20, [x0, #STATE_GPR_OUT + 144]
-    stp x21, x22, [x0, #STATE_GPR_OUT + 160]
-    stp x23, x24, [x0, #STATE_GPR_OUT + 176]
-    stp x25, x26, [x0, #STATE_GPR_OUT + 192]
-    stp x27, x28, [x0, #STATE_GPR_OUT + 208]
-    stp x29, x30, [x0, #STATE_GPR_OUT + 224]
+    PAIRS stp, x0, STATE_GPR_OUT, 16, x1, x2, x3, x4, x5, x6, x7, x8, x9, x10, x11, x12, x13, x14, x15, x16, x17, x18, x19, x20, x21, x22, x23, x24, x25, x26, x27, x28, x29, x30
     add x9, x0, #STATE_FP_OUT
-    stp q0, q1, [x9, #0]
-    stp q2, q3, [x9, #32]
-    stp q4, q5, [x9, #64]
-    stp q6, q7, [x9, #96]
-    stp q8, q9, [x9, #128]
-    stp q10, q11, [x9, #160]
-    stp q12, q13, [x9, #192]
-    stp q14, q15, [x9, #224]
-    stp q16, q17, [x9, #256]
-    stp q18, q19, [x9, #288]
-    stp q20, q21, [x9, #320]
-    stp q22, q23, [x9, #352]
-    stp q24, q25, [x9, #384]
-    stp q26, q27, [x9, #416]
-    stp q28, q29, [x9, #448]
-    stp q30, q31, [x9, #480]
+    PAIRS stp, x9, 0, 32, q0, q1, q2, q3, q4, q5, q6, q7, q8, q9, q10, q11, q12, q13, q14, q15, q16, q17, q18, q19, q20, q21, q22, q23, q24, q25, q26, q27, q28, q29, q30, q31
     mrs x9, fpcr
     str x9, [x0, #STATE_CONTROL_OUT]
     mov w9, #30
@@ -117,16 +53,8 @@ dk_test_trap_roundtrip:
 
     ldr x9, [sp, #160]
     msr fpcr, x9
-    ldp d14, d15, [sp, #144]
-    ldp d12, d13, [sp, #128]
-    ldp d10, d11, [sp, #112]
-    ldp d8, d9, [sp, #96]
-    ldp x29, x30, [sp, #80]
-    ldp x27, x28, [sp, #64]
-    ldp x25, x26, [sp, #48]
-    ldp x23, x24, [sp, #32]
-    ldp x21, x22, [sp, #16]
-    ldp x19, x20, [sp, #0]
+    PAIRS ldp, sp, 144, -16, d14, d15, d12, d13, d10, d11, d8, d9
+    PAIRS ldp, sp, 80, -16, x29, x30, x27, x28, x25, x26, x23, x24, x21, x22, x19, x20
     add sp, sp, #SAVE_SIZE
     ret
     .size dk_test_trap_roundtrip, . - dk_test_trap_roundtrip
@@ -140,63 +68,12 @@ dk_test_trap_roundtrip:
     .type dk_test_trap_clobber, @function
 dk_test_trap_clobber:
     stp d8, d9, [sp, #-64]!
-    stp d10, d11, [sp, #16]
-    stp d12, d13, [sp, #32]
-    stp d14, d15, [sp, #48]
+    PAIRS stp, sp, 16, 16, d10, d11, d12, d13, d14, d15
     movi v0.2d, #0xffffffffffffffff
-    mov v1.16b, v0.16b
-    mov v2.16b, v0.16b
-    mov v3.16b, v0.16b
-    mov v4.16b, v0.16b
-    mov v5.16b, v0.16b
-    mov v6.16b, v0.16b
-    mov v7.16b, v0.16b
-    mov v8.16b, v0.16b
-    mov v9.16b, v0.16b
-    mov v10.16b, v0.16b
-    mov v11.16b, v0.16b
-    mov v12.16b, v0.16b
-    mov v13.16b, v0.16b
-    mov v14.16b, v0.16b
-    mov v15.16b, v0.16b
-    mov v16.16b, v0.16b
-    mov v17.16b, v0.16b
-    mov v18.16b, v0.16b
-    mov v19.16b, v0.16b
-    mov v20.16b, v0.16b
-    mov v21.16b, v0.16b
-    mov v22.16b, v0.16b
-    mov v23.16b, v0.16b
-    mov v24.16b, v0.16b
-    mov v25.16b, v0.16b
-    mov v26.16b, v0.16b
-    mov v27.16b, v0.16b
-    mov v28.16b, v0.16b
-    mov v29.16b, v0.16b
-    mov v30.16b, v0.16b
-    mov v31.16b, v0.16b
-    ldp d14, d15, [sp, #48]
-    ldp d12, d13, [sp, #32]
-    ldp d10, d11, [sp, #16]
+    WITH mov, v0.16b, v1.16b, v2.16b, v3.16b, v4.16b, v5.16b, v6.16b, v7.16b, v8.16b, v9.16b, v10.16b, v11.16b, v12.16b, v13.16b, v14.16b, v15.16b, v16.16b, v17.16b, v18.16b, v19.16b, v20.16b, v21.16b, v22.16b, v23.16b, v24.16b, v25.16b, v26.16b, v27.16b, v28.16b, v29.16b, v30.16b, v31.16b
+    PAIRS ldp, sp, 48, -16, d14, d15, d12, d13, d10, d11
     ldp d8, d9, [sp], #64           /* writing d8-d15 zeroes the upper halves */
     msr fpcr, xzr
-    mov x0, #-1
-    mov x1, #-1
-    mov x2, #-1
-    mov x3, #-1
-    mov x4, #-1
-    mov x5, #-1
-    mov x6, #-1
-    mov x7, #-1
-    mov x8, #-1
-    mov x9, #-1
-    mov x10, #-1
-    mov x11, #-1
-    mov x12, #-1
-    mov x13, #-1
-    mov x14, #-1
-    mov x15, #-1
-    mov x16, #-1
-    mov x17, #-1
+    WITH mov, #-1, x0, x1, x2, x3, x4, x5, x6, x7, x8, x9, x10, x11, x12, x13, x14, x15, x16, x17
     ret
     .size dk_test_trap_clobber, . - dk_test_trap_clobber

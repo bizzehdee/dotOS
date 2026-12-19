@@ -6,37 +6,19 @@
 
     .equ SSTATUS_SIE, (1 << 1)
 
+#include "Macros.S"
+
     .text
 
 /* void dk_sstatus_set(ulong bits), void dk_sstatus_clear(ulong bits), ulong dk_sstatus_read(void) */
-    .global dk_sstatus_set
-    .type dk_sstatus_set, @function
-dk_sstatus_set:
-    csrs sstatus, a0
-    ret
-    .size dk_sstatus_set, . - dk_sstatus_set
+    LEAF dk_sstatus_set, "csrs sstatus, a0"
 
-    .global dk_sstatus_clear
-    .type dk_sstatus_clear, @function
-dk_sstatus_clear:
-    csrc sstatus, a0
-    ret
-    .size dk_sstatus_clear, . - dk_sstatus_clear
+    LEAF dk_sstatus_clear, "csrc sstatus, a0"
 
-    .global dk_sstatus_read
-    .type dk_sstatus_read, @function
-dk_sstatus_read:
-    csrr a0, sstatus
-    ret
-    .size dk_sstatus_read, . - dk_sstatus_read
+    LEAF dk_sstatus_read, "csrr a0, sstatus"
 
 /* ulong dk_satp_read(void) */
-    .global dk_satp_read
-    .type dk_satp_read, @function
-dk_satp_read:
-    csrr a0, satp
-    ret
-    .size dk_satp_read, . - dk_satp_read
+    LEAF dk_satp_read, "csrr a0, satp"
 
 /* void dk_set_trap_vector(void): stvec = dk_riscv64_trap_entry, direct mode. */
     .global dk_set_trap_vector
@@ -75,12 +57,7 @@ dk_invalid_instruction:
     .size dk_invalid_instruction, . - dk_invalid_instruction
 
 /* ulong dk_read_frame_pointer(void): s0, the caller's frame record. */
-    .global dk_read_frame_pointer
-    .type dk_read_frame_pointer, @function
-dk_read_frame_pointer:
-    mv a0, s0
-    ret
-    .size dk_read_frame_pointer, . - dk_read_frame_pointer
+    LEAF dk_read_frame_pointer, "mv a0, s0"
 
 /* void dk_halt_forever(void): supervisor interrupts off, then wait for interrupts forever. */
     .global dk_halt_forever
@@ -105,44 +82,19 @@ dk_switch_page_tables:
     .size dk_switch_page_tables, . - dk_switch_page_tables
 
 /* void dk_invalidate_page(ulong address): this hart's entries for one page, every address space. */
-    .global dk_invalidate_page
-    .type dk_invalidate_page, @function
-dk_invalidate_page:
-    sfence.vma a0, zero
-    ret
-    .size dk_invalidate_page, . - dk_invalidate_page
+    LEAF dk_invalidate_page, "sfence.vma a0, zero"
 
 /* ulong dk_read_seed(void): one read of the Zkr seed CSR (0x015), which must be accessed with a write
    (csrrw); a plain read is an illegal instruction. */
-    .global dk_read_seed
-    .type dk_read_seed, @function
-dk_read_seed:
-    csrrw a0, 0x015, zero
-    ret
-    .size dk_read_seed, . - dk_read_seed
+    LEAF dk_read_seed, "csrrw a0, 0x015, zero"
 
 /* ulong dk_read_time(void): the time CSR (Zicntr), which firmware lets S-mode read. */
-    .global dk_read_time
-    .type dk_read_time, @function
-dk_read_time:
-    rdtime a0
-    ret
-    .size dk_read_time, . - dk_read_time
+    LEAF dk_read_time, "rdtime a0"
 
 /* void dk_interrupts_enable(void), void dk_interrupts_disable(void): sstatus.SIE. */
-    .global dk_interrupts_enable
-    .type dk_interrupts_enable, @function
-dk_interrupts_enable:
-    csrsi sstatus, SSTATUS_SIE
-    ret
-    .size dk_interrupts_enable, . - dk_interrupts_enable
+    LEAF dk_interrupts_enable, "csrsi sstatus, SSTATUS_SIE"
 
-    .global dk_interrupts_disable
-    .type dk_interrupts_disable, @function
-dk_interrupts_disable:
-    csrci sstatus, SSTATUS_SIE
-    ret
-    .size dk_interrupts_disable, . - dk_interrupts_disable
+    LEAF dk_interrupts_disable, "csrci sstatus, SSTATUS_SIE"
 
 /* uint dk_interrupts_save_disable(void): 1 if sstatus.SIE was set, then clears it. */
     .global dk_interrupts_save_disable
@@ -166,12 +118,7 @@ dk_interrupts_enabled:
 
 /* void dk_spin_wait_hint(void): Zihintpause's pause. It is encoded as fence w,0, a hint that every
    RV64 accepts, so it needs no feature check. */
-    .global dk_spin_wait_hint
-    .type dk_spin_wait_hint, @function
-dk_spin_wait_hint:
-    .word 0x0100000f
-    ret
-    .size dk_spin_wait_hint, . - dk_spin_wait_hint
+    LEAF dk_spin_wait_hint, ".word 0x0100000f"
 
 /* void dk_wait_for_interrupt(void): called with SIE clear. wfi wakes when an interrupt enabled in sie
    is pending, whatever SIE says, so none is lost; setting SIE then lets it be taken. */
@@ -185,20 +132,10 @@ dk_wait_for_interrupt:
     .size dk_wait_for_interrupt, . - dk_wait_for_interrupt
 
 /* void dk_sie_set(ulong bits): enables supervisor interrupt sources (sie: SSIE 1, STIE 5, SEIE 9). */
-    .global dk_sie_set
-    .type dk_sie_set, @function
-dk_sie_set:
-    csrs sie, a0
-    ret
-    .size dk_sie_set, . - dk_sie_set
+    LEAF dk_sie_set, "csrs sie, a0"
 
 /* void dk_write_stimecmp(ulong value): Sstc's stimecmp, CSR 0x14D. */
-    .global dk_write_stimecmp
-    .type dk_write_stimecmp, @function
-dk_write_stimecmp:
-    csrw 0x14D, a0
-    ret
-    .size dk_write_stimecmp, . - dk_write_stimecmp
+    LEAF dk_write_stimecmp, "csrw 0x14D, a0"
 
 /*
  * The supervisor IMSIC's registers (AIA 1.0, "Indirect access to interrupt-file registers"), by CSR
@@ -231,100 +168,40 @@ dk_imsic_clear_bits:
     .size dk_imsic_clear_bits, . - dk_imsic_clear_bits
 
 /* Reads stopei and claims the identity it shows, in one instruction; 0 when nothing is pending. */
-    .global dk_imsic_claim
-    .type dk_imsic_claim, @function
-dk_imsic_claim:
-    csrrw a0, 0x15C, zero
-    ret
-    .size dk_imsic_claim, . - dk_imsic_claim
+    LEAF dk_imsic_claim, "csrrw a0, 0x15C, zero"
 
 /* Device registers: one access of exactly the width asked for, which the JIT can neither merge nor
    reorder. uint dk_mmio_read32(ulong), void dk_mmio_write32(ulong, uint), byte dk_mmio_read8(ulong),
    void dk_mmio_write8(ulong, byte). */
-    .global dk_mmio_read32
-    .type dk_mmio_read32, @function
-dk_mmio_read32:
-    lwu a0, 0(a0)
-    ret
-    .size dk_mmio_read32, . - dk_mmio_read32
+    LEAF dk_mmio_read32, "lwu a0, 0(a0)"
 
-    .global dk_mmio_write32
-    .type dk_mmio_write32, @function
-dk_mmio_write32:
-    sw a1, 0(a0)
-    ret
-    .size dk_mmio_write32, . - dk_mmio_write32
+    LEAF dk_mmio_write32, "sw a1, 0(a0)"
 
-    .global dk_mmio_read8
-    .type dk_mmio_read8, @function
-dk_mmio_read8:
-    lbu a0, 0(a0)
-    ret
-    .size dk_mmio_read8, . - dk_mmio_read8
+    LEAF dk_mmio_read8, "lbu a0, 0(a0)"
 
-    .global dk_mmio_write8
-    .type dk_mmio_write8, @function
-dk_mmio_write8:
-    sb a1, 0(a0)
-    ret
-    .size dk_mmio_write8, . - dk_mmio_write8
+    LEAF dk_mmio_write8, "sb a1, 0(a0)"
 
 /* ulong dk_ap_entry_address(void): where Limine sends the other harts (Entry.S). */
-    .global dk_ap_entry_address
-    .type dk_ap_entry_address, @function
-dk_ap_entry_address:
-    lla a0, dk_ap_entry
-    ret
-    .size dk_ap_entry_address, . - dk_ap_entry_address
+    LEAF dk_ap_entry_address, "lla a0, dk_ap_entry"
 
 /* void dk_set_cpu_local(CpuLocal*), CpuLocal* dk_cpu_local(void): tp, which compiled code never changes
    (psABI: "unallocatable") and the trap return leaves alone. */
-    .global dk_set_cpu_local
-    .type dk_set_cpu_local, @function
-dk_set_cpu_local:
-    mv tp, a0
-    ret
-    .size dk_set_cpu_local, . - dk_set_cpu_local
+    LEAF dk_set_cpu_local, "mv tp, a0"
 
-    .global dk_cpu_local
-    .type dk_cpu_local, @function
-dk_cpu_local:
-    mv a0, tp
-    ret
-    .size dk_cpu_local, . - dk_cpu_local
+    LEAF dk_cpu_local, "mv a0, tp"
 
 /* void dk_sip_clear(ulong bits): clears writable pending bits in sip (SSIP, bit 1). */
-    .global dk_sip_clear
-    .type dk_sip_clear, @function
-dk_sip_clear:
-    csrc sip, a0
-    ret
-    .size dk_sip_clear, . - dk_sip_clear
+    LEAF dk_sip_clear, "csrc sip, a0"
 
 /* void dk_fence_io(void): orders every earlier memory and I/O access before every later one, so a store
    another hart will read is visible before the device write (or SBI call) that tells it to look. */
-    .global dk_fence_io
-    .type dk_fence_io, @function
-dk_fence_io:
-    fence iorw, iorw
-    ret
-    .size dk_fence_io, . - dk_fence_io
+    LEAF dk_fence_io, "fence iorw, iorw"
 
 /* void dk_satp_write(ulong value): satp, nothing else; the caller fences as it needs (#29). */
-    .global dk_satp_write
-    .type dk_satp_write, @function
-dk_satp_write:
-    csrw satp, a0
-    ret
-    .size dk_satp_write, . - dk_satp_write
+    LEAF dk_satp_write, "csrw satp, a0"
 
 /* void dk_fence_all(void): sfence.vma with no arguments: every entry of this hart, global ones included. */
-    .global dk_fence_all
-    .type dk_fence_all, @function
-dk_fence_all:
-    sfence.vma
-    ret
-    .size dk_fence_all, . - dk_fence_all
+    LEAF dk_fence_all, "sfence.vma"
 
 /* void dk_fence_asid(ulong asid): this hart's non-global entries tagged with the ASID, and orders earlier page-table
    stores ahead of later walks. rs2 must name a register even for ASID 0: x0 there would mean every ASID. */

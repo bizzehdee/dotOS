@@ -3,6 +3,8 @@
    one that traps; .cfi_startproc's default rule (CFA = rsp + 8, return address at CFA - 8) covers
    the ones that never move rsp. */
 
+#include "Macros.S"
+
     .text
 
 /* void dk_outb(ushort port, byte value) */
@@ -64,44 +66,16 @@ dk_cpuid:
     .size dk_cpuid, . - dk_cpuid
 
 /* ulong dk_read_cr0(void) */
-    .global dk_read_cr0
-    .type dk_read_cr0, @function
-dk_read_cr0:
-    .cfi_startproc
-    mov %cr0, %rax
-    ret
-    .cfi_endproc
-    .size dk_read_cr0, . - dk_read_cr0
+    LEAF_CFI dk_read_cr0, "mov %cr0, %rax"
 
 /* void dk_write_cr0(ulong value) */
-    .global dk_write_cr0
-    .type dk_write_cr0, @function
-dk_write_cr0:
-    .cfi_startproc
-    mov %rdi, %cr0
-    ret
-    .cfi_endproc
-    .size dk_write_cr0, . - dk_write_cr0
+    LEAF_CFI dk_write_cr0, "mov %rdi, %cr0"
 
 /* ulong dk_read_cr4(void) */
-    .global dk_read_cr4
-    .type dk_read_cr4, @function
-dk_read_cr4:
-    .cfi_startproc
-    mov %cr4, %rax
-    ret
-    .cfi_endproc
-    .size dk_read_cr4, . - dk_read_cr4
+    LEAF_CFI dk_read_cr4, "mov %cr4, %rax"
 
 /* void dk_write_cr4(ulong value) */
-    .global dk_write_cr4
-    .type dk_write_cr4, @function
-dk_write_cr4:
-    .cfi_startproc
-    mov %rdi, %cr4
-    ret
-    .cfi_endproc
-    .size dk_write_cr4, . - dk_write_cr4
+    LEAF_CFI dk_write_cr4, "mov %rdi, %cr4"
 
 /* ulong dk_xgetbv(uint index): needs CR4.OSXSAVE. */
     .global dk_xgetbv
@@ -215,14 +189,7 @@ dk_load_idt:
     .size dk_load_idt, . - dk_load_idt
 
 /* void dk_load_task_register(ushort selector) */
-    .global dk_load_task_register
-    .type dk_load_task_register, @function
-dk_load_task_register:
-    .cfi_startproc
-    ltr %di
-    ret
-    .cfi_endproc
-    .size dk_load_task_register, . - dk_load_task_register
+    LEAF_CFI dk_load_task_register, "ltr %di"
 
 /* void dk_invalid_instruction(void): ud2, which raises #UD. */
     .global dk_invalid_instruction
@@ -256,14 +223,7 @@ dk_capture_registers:
 
 
 /* ulong dk_read_cr3(void): the current top-level page table, with its flag and PCID bits. */
-    .global dk_read_cr3
-    .type dk_read_cr3, @function
-dk_read_cr3:
-    .cfi_startproc
-    mov %cr3, %rax
-    ret
-    .cfi_endproc
-    .size dk_read_cr3, . - dk_read_cr3
+    LEAF_CFI dk_read_cr3, "mov %cr3, %rax"
 
 /* void dk_switch_page_tables(ulong root): CR3 = root, then, if CR4.PGE is set, clears and sets it
    again, which drops global TLB entries too (Intel SDM Vol. 3A, "Invalidation of TLBs"). */
@@ -284,14 +244,7 @@ dk_switch_page_tables:
     .size dk_switch_page_tables, . - dk_switch_page_tables
 
 /* void dk_invalidate_page(ulong address): invlpg, this CPU only. */
-    .global dk_invalidate_page
-    .type dk_invalidate_page, @function
-dk_invalidate_page:
-    .cfi_startproc
-    invlpg (%rdi)
-    ret
-    .cfi_endproc
-    .size dk_invalidate_page, . - dk_invalidate_page
+    LEAF_CFI dk_invalidate_page, "invlpg (%rdi)"
 
 /* int dk_rdseed(ulong* value), int dk_rdrand(ulong* value): 1 and the value when the CPU delivered one
    (CF set), 0 otherwise. */
@@ -336,23 +289,9 @@ dk_rdtsc:
     .size dk_rdtsc, . - dk_rdtsc
 
 /* void dk_interrupts_enable(void), void dk_interrupts_disable(void) */
-    .global dk_interrupts_enable
-    .type dk_interrupts_enable, @function
-dk_interrupts_enable:
-    .cfi_startproc
-    sti
-    ret
-    .cfi_endproc
-    .size dk_interrupts_enable, . - dk_interrupts_enable
+    LEAF_CFI dk_interrupts_enable, "sti"
 
-    .global dk_interrupts_disable
-    .type dk_interrupts_disable, @function
-dk_interrupts_disable:
-    .cfi_startproc
-    cli
-    ret
-    .cfi_endproc
-    .size dk_interrupts_disable, . - dk_interrupts_disable
+    LEAF_CFI dk_interrupts_disable, "cli"
 
 /* uint dk_interrupts_save_disable(void): 1 if interrupts were enabled (RFLAGS.IF, bit 9), then cli. */
     .global dk_interrupts_save_disable
@@ -386,14 +325,7 @@ dk_interrupts_enabled:
     .size dk_interrupts_enabled, . - dk_interrupts_enabled
 
 /* void dk_spin_wait_hint(void): pause, which tells the CPU this is a spin-wait loop. */
-    .global dk_spin_wait_hint
-    .type dk_spin_wait_hint, @function
-dk_spin_wait_hint:
-    .cfi_startproc
-    pause
-    ret
-    .cfi_endproc
-    .size dk_spin_wait_hint, . - dk_spin_wait_hint
+    LEAF_CFI dk_spin_wait_hint, "pause"
 
 /* void dk_wait_for_interrupt(void): called with interrupts off. sti takes effect only after the next
    instruction, so no interrupt can slip in between it and hlt; hlt ends when one is taken. */
@@ -412,32 +344,11 @@ dk_wait_for_interrupt:
    split nor reorder, as it might a plain pointer dereference.
    uint dk_mmio_read32(ulong address), void dk_mmio_write32(ulong address, uint value),
    ulong dk_mmio_read64(ulong address) */
-    .global dk_mmio_read32
-    .type dk_mmio_read32, @function
-dk_mmio_read32:
-    .cfi_startproc
-    mov (%rdi), %eax
-    ret
-    .cfi_endproc
-    .size dk_mmio_read32, . - dk_mmio_read32
+    LEAF_CFI dk_mmio_read32, "mov (%rdi), %eax"
 
-    .global dk_mmio_write32
-    .type dk_mmio_write32, @function
-dk_mmio_write32:
-    .cfi_startproc
-    mov %esi, (%rdi)
-    ret
-    .cfi_endproc
-    .size dk_mmio_write32, . - dk_mmio_write32
+    LEAF_CFI dk_mmio_write32, "mov %esi, (%rdi)"
 
-    .global dk_mmio_read64
-    .type dk_mmio_read64, @function
-dk_mmio_read64:
-    .cfi_startproc
-    mov (%rdi), %rax
-    ret
-    .cfi_endproc
-    .size dk_mmio_read64, . - dk_mmio_read64
+    LEAF_CFI dk_mmio_read64, "mov (%rdi), %rax"
 
 /* uint dk_inl(ushort port) */
     .global dk_inl
@@ -451,14 +362,7 @@ dk_inl:
     .size dk_inl, . - dk_inl
 
 /* ulong dk_ap_entry_address(void): where Limine sends the other CPUs (Entry.S). */
-    .global dk_ap_entry_address
-    .type dk_ap_entry_address, @function
-dk_ap_entry_address:
-    .cfi_startproc
-    lea dk_ap_entry(%rip), %rax
-    ret
-    .cfi_endproc
-    .size dk_ap_entry_address, . - dk_ap_entry_address
+    LEAF_CFI dk_ap_entry_address, "lea dk_ap_entry(%rip), %rax"
 
 /* void dk_set_cpu_local(CpuLocal*): IA32_GS_BASE (MSR 0xC0000101). IA32_KERNEL_GS_BASE (0xC0000102), which
    swapgs exchanges it with on the way to user mode (#29), is set to 0: the user's GS base. */
@@ -480,25 +384,11 @@ dk_set_cpu_local:
     .size dk_set_cpu_local, . - dk_set_cpu_local
 
 /* CpuLocal* dk_cpu_local(void): the block's self pointer, at GS:0. */
-    .global dk_cpu_local
-    .type dk_cpu_local, @function
-dk_cpu_local:
-    .cfi_startproc
-    mov %gs:0, %rax
-    ret
-    .cfi_endproc
-    .size dk_cpu_local, . - dk_cpu_local
+    LEAF_CFI dk_cpu_local, "mov %gs:0, %rax"
 
 /* void dk_write_cr3(ulong value): CR3 as given; with CR4.PCIDE, bits 11:0 are the PCID and bit 63 keeps
    that PCID's TLB entries (#29). Global entries are kept either way. */
-    .global dk_write_cr3
-    .type dk_write_cr3, @function
-dk_write_cr3:
-    .cfi_startproc
-    mov %rdi, %cr3
-    ret
-    .cfi_endproc
-    .size dk_write_cr3, . - dk_write_cr3
+    LEAF_CFI dk_write_cr3, "mov %rdi, %cr3"
 
 /* void dk_invpcid_single(ulong pcid): INVPCID type 1, every non-global entry tagged with the PCID, on
    this CPU (Intel SDM Vol. 2A, INVPCID). The descriptor is { pcid, linear address 0 }. */
