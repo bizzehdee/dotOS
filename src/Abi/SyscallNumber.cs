@@ -86,7 +86,10 @@ namespace DotKernel.Abi
         ProcessExit = 73,
         RandomGet = 74,
 
+        // Assigned in M9 (#54).
+        HardwareCreate = 75,
+
         /// <summary>One past the highest number: the size of the kernel's table.</summary>
-        Count = 75,
+        Count = 76,
     }
 }

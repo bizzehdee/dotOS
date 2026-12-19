@@ -1,0 +1,181 @@
+using DotKernel.Core.Interrupts;
+using DotKernel.Core.Sync;
+using DotKernel.Hal.Limine;
+
+namespace DotKernel.Core.Hardware
+{
+    /// <summary>
+    /// What hardware is spoken for (#54): the firmware memory map, kept from boot; the MMIO ranges and I/O ports the kernel
+    /// drives itself, recorded as it maps or claims them; and every live carved MMIO region, port range and IRQ line, so
+    /// none is given twice. Fixed tables, under one lock; <see cref="HardwareRules"/> decides.
+    /// </summary>
+    internal static unsafe class HardwareRegistry
+    {
+        private const int MaxMap = 128;
+        private const int MaxKernel = 32;
+        private const int MaxTaken = 256;
+
+        private static SpinLock s_lock;
+        private static Table s_map;
+        private static Table s_kernelMmio;
+        private static Table s_kernelPorts;
+        private static Table s_mmio;
+        private static Table s_ports;
+        private static Table s_lines;
+
+        /// <summary>Keeps the memory map's ranges and types. Before PhysicalMemory.ReclaimBootloaderMemory.</summary>
+        public static void CaptureMemoryMap(MemoryMapResponse* map)
+        {
+            if (map == null)
+                return;
+            fixed (Table* table = &s_map)
+            {
+                for (ulong i = 0; i < map->EntryCount && table->Count < MaxMap; i++)
+                {
+                    var entry = map->Entries[i];
+                    if (entry != null && entry->Length != 0)
+                        Add(table, MaxMap, entry->Base, entry->Length, (ulong)entry->Type);
+                }
+            }
+        }
+
+        /// <summary>A range of device registers the kernel drives itself (KernelAddressSpace.MapDevice): never carved.</summary>
+        public static void ReserveKernelMmio(ulong physicalBase, ulong bytes)
+        {
+            var state = SpinLock.Acquire(ref s_lock);
+            fixed (Table* table = &s_kernelMmio)
+                Add(table, MaxKernel, physicalBase & ~(HardwareRules.PageBytes - 1), (bytes + (physicalBase & (HardwareRules.PageBytes - 1)) + HardwareRules.PageBytes - 1) & ~(HardwareRules.PageBytes - 1), 0);
+            SpinLock.Release(ref s_lock, state);
+        }
+
+        /// <summary>Records the ports the HAL drives (x86), once the platform is up and before any process runs.</summary>
+        public static void ReserveHalPorts()
+        {
+            for (var i = 0; HalCpu.TryGetKernelPorts(i, out var first, out var count); i++)
+            {
+                if (count != 0)
+                    ReserveKernelPorts(first, count);
+            }
+        }
+
+        /// <summary>The first range of registers the kernel drives itself, for the test that carving it is refused; 0 when none.</summary>
+        public static ulong FirstKernelMmio
+        {
+            get
+            {
+                fixed (Table* table = &s_kernelMmio)
+                    return table->Count > 0 ? table->Ranges[0].Base : 0;
+            }
+        }
+
+        /// <summary>I/O ports the kernel uses itself (x86): never carved.</summary>
+        public static void ReserveKernelPorts(ulong first, ulong count)
+        {
+            var state = SpinLock.Acquire(ref s_lock);
+            fixed (Table* table = &s_kernelPorts)
+                Add(table, MaxKernel, first, count, 0);
+            SpinLock.Release(ref s_lock, state);
+        }
+
+        /// <summary>Takes [base, base + bytes) for a new MMIO region when the rules allow it; whether it may be written too.</summary>
+        public static MmioVerdict TryTakeMmio(ulong physicalBase, ulong bytes)
+        {
+            var state = SpinLock.Acquire(ref s_lock);
+            MmioVerdict verdict;
+            fixed (Table* map = &s_map)
+            fixed (Table* kernel = &s_kernelMmio)
+            fixed (Table* taken = &s_mmio)
+            {
+                verdict = HardwareRules.Classify(physicalBase, bytes, map->Ranges, map->Count, kernel->Ranges, kernel->Count);
+                if (verdict != MmioVerdict.Refused)
+                    verdict = HardwareRules.Classify(physicalBase, bytes, null, 0, taken->Ranges, taken->Count) == MmioVerdict.Refused ? MmioVerdict.Refused : verdict;
+                if (verdict != MmioVerdict.Refused && !Add(taken, MaxTaken, physicalBase, bytes, 0))
+                    verdict = MmioVerdict.Refused;
+            }
+
+            SpinLock.Release(ref s_lock, state);
+            return verdict;
+        }
+
+        public static void ReleaseMmio(ulong physicalBase) => Remove(ref s_mmio, physicalBase);
+
+        /// <summary>Takes ports [first, first + count) unless the kernel or another range has any of them.</summary>
+        public static bool TryTakePorts(ulong first, ulong count)
+        {
+            var state = SpinLock.Acquire(ref s_lock);
+            bool ok;
+            fixed (Table* kernel = &s_kernelPorts)
+            fixed (Table* taken = &s_ports)
+            {
+                ok = first + count <= 0x1_0000 && HardwareRules.IsFree(first, count, kernel->Ranges, kernel->Count)
+                    && HardwareRules.IsFree(first, count, taken->Ranges, taken->Count) && Add(taken, MaxTaken, first, count, 0);
+            }
+
+            SpinLock.Release(ref s_lock, state);
+            return ok;
+        }
+
+        public static void ReleasePorts(ulong first) => Remove(ref s_ports, first);
+
+        /// <summary>Takes a wired IRQ line unless the kernel has registered it or another handler holds it.</summary>
+        public static bool TryTakeLine(uint number)
+        {
+            if (InterruptDispatcher.IsRegistered(number))
+                return false;
+            var state = SpinLock.Acquire(ref s_lock);
+            bool ok;
+            fixed (Table* taken = &s_lines)
+                ok = HardwareRules.IsFree(number, 1, taken->Ranges, taken->Count) && Add(taken, MaxTaken, number, 1, 0);
+            SpinLock.Release(ref s_lock, state);
+            return ok;
+        }
+
+        public static void ReleaseLine(uint number) => Remove(ref s_lines, number);
+
+        private static bool Add(Table* table, int capacity, ulong first, ulong length, ulong type)
+        {
+            if (table->Count >= capacity)
+                return false;
+            var entry = &table->Ranges[table->Count];
+            entry->Base = first;
+            entry->Length = length;
+            entry->Type = type;
+            table->Count++;
+            return true;
+        }
+
+        private static void Remove(ref Table table, ulong first)
+        {
+            var state = SpinLock.Acquire(ref s_lock);
+            fixed (Table* t = &table)
+            {
+                for (var i = 0; i < t->Count; i++)
+                {
+                    if (t->Ranges[i].Base != first)
+                        continue;
+                    t->Count--;
+                    t->Ranges[i] = t->Ranges[t->Count];
+                    break;
+                }
+            }
+
+            SpinLock.Release(ref s_lock, state);
+        }
+
+        // Ranges as MemoryRange triples (base, length, type) in fixed storage.
+        private struct Table
+        {
+            private fixed ulong _words[MaxTaken * 3];
+            public int Count;
+
+            public MemoryRange* Ranges
+            {
+                get
+                {
+                    fixed (ulong* words = _words)
+                        return (MemoryRange*)words;
+                }
+            }
+        }
+    }
+}

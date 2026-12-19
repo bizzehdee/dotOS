@@ -11,6 +11,16 @@ namespace DotKernel.Tests.KernelTests
     {
         private static int Main(string[] args)
         {
+            if (args.Length >= 1 && args[0] == "hardware")
+                return HardwareTests.Run(args);
+            if (Arguments.Are("ioports"))
+                return IoPortTests.Run();
+            if (args.Length >= 1 && args[0] == "hardware-withdrawn")
+                return HardwareTests.Withdrawn(args);
+            if (Arguments.Are("ioports-denied"))
+                return IoPortTests.Denied();
+            if (Arguments.Are("ioports-withdrawn"))
+                return IoPortTests.Withdrawn();
             if (Arguments.Are("syscall-statuses"))
                 return SyscallStatusTests.Run();
             if (Arguments.Are("runtime alpha  beta"))

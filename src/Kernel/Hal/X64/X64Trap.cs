@@ -78,10 +78,15 @@ namespace DotKernel.Hal.X64
             s_ehFrameStart = (byte*)layout->EhFrameStart;
             s_ehFrameEnd = (byte*)layout->EhFrameEnd;
 
+            // The boot CPU's TSS is slot 0 of the per-CPU table, with room for an I/O permission bitmap (#54).
             var tables = Instructions.TrapTables();
-            LoadGdtAndTss(tables->Gdt, tables->Tss, tables->DoubleFaultStackTop, tables->NmiStackTop, tables->MachineCheckStackTop);
-            fixed (TssTable* table = &s_tss)
-                table->Address[0] = (ulong)tables->Tss;
+            fixed (CpuTables* cpuTables = &s_cpuTables)
+            {
+                var tss = (TaskStateSegment*)&cpuTables->Tss[0];
+                LoadGdtAndTss(tables->Gdt, tss, tables->DoubleFaultStackTop, tables->NmiStackTop, tables->MachineCheckStackTop);
+                fixed (TssTable* table = &s_tss)
+                    table->Address[0] = (ulong)tss;
+            }
 
             var idt = tables->Idt;
             for (var vector = 0; vector < IdtGates; vector++)
@@ -112,7 +117,7 @@ namespace DotKernel.Hal.X64
             fixed (CpuTables* tables = &s_cpuTables)
             {
                 var gdt = &tables->Gdt[index * GdtEntries];
-                var tss = (TaskStateSegment*)&tables->Tss[index * sizeof(TaskStateSegment)];
+                var tss = (TaskStateSegment*)&tables->Tss[index * TssStride];
                 LoadGdtAndTss(gdt, tss, trapStackTops[0], trapStackTops[1], trapStackTops[2]);
                 fixed (TssTable* table = &s_tss)
                     table->Address[index] = (ulong)tss;
@@ -127,7 +132,8 @@ namespace DotKernel.Hal.X64
             tss->Ist1 = doubleFaultStack;
             tss->Ist2 = nmiStack;
             tss->Ist3 = machineCheckStack;
-            tss->IoMapBase = (ushort)sizeof(TaskStateSegment);   // no I/O permission bitmap
+            tss->IoMapBase = TssStride;                       // past the limit: every port faults in user mode
+            ((byte*)tss)[TssBytes + IoBitmapBytes] = 0xFF;      // the bitmap's terminating byte (SDM vol. 1, 19.5.2)
 
             var tssBase = (ulong)tss;
             gdt[0] = 0;
@@ -135,7 +141,7 @@ namespace DotKernel.Hal.X64
             gdt[KernelDataSelector / 8] = KernelDataDescriptor;
             gdt[UserDataSelector / 8] = UserDataDescriptor;
             gdt[UserCodeSelector / 8] = UserCodeDescriptor;
-            gdt[TssSelector / 8] = (uint)(sizeof(TaskStateSegment) - 1)
+            gdt[TssSelector / 8] = (uint)(TssBytes + IoBitmapBytes)
                 | ((tssBase & 0xFF_FFFF) << 16)
                 | (TssAccess << 40)
                 | (((tssBase >> 24) & 0xFF) << 56);
@@ -143,6 +149,35 @@ namespace DotKernel.Hal.X64
 
             Instructions.LoadGdt(gdt, GdtEntries * sizeof(ulong) - 1, KernelCodeSelector, KernelDataSelector);
             Instructions.LoadTaskRegister(TssSelector);
+        }
+
+        /// <summary>
+        /// The running process's I/O permission bitmap into CPU <paramref name="index"/>'s TSS (#54): copied only when
+        /// <paramref name="key"/> differs from what the TSS holds; null moves the map past the TSS's limit, so every port
+        /// faults. The CPU reads the map at each I/O instruction, so no reload is needed.
+        /// </summary>
+        internal static void SetIoBitmap(int index, byte* bitmap, ulong key)
+        {
+            fixed (TssTable* table = &s_tss)
+            {
+                var tss = (TaskStateSegment*)table->Address[index];
+                if (bitmap == null)
+                {
+                    tss->IoMapBase = TssStride;
+                    return;
+                }
+
+                if (table->LoadedKey[index] != key)
+                {
+                    var target = (ulong*)((byte*)tss + TssBytes);
+                    var source = (ulong*)bitmap;
+                    for (var i = 0; i < IoBitmapBytes / 8; i++)
+                        target[i] = source[i];
+                    table->LoadedKey[index] = key;
+                }
+
+                tss->IoMapBase = TssBytes;
+            }
         }
 
         public static bool FromUser(TrapFrame* frame) => (((X64TrapFrame*)frame)->Cs & 3) != 0;
@@ -449,15 +484,23 @@ namespace DotKernel.Hal.X64
             _ => "reserved vector",
         };
 
+        // A TSS (104 bytes), its I/O permission bitmap (8 KiB, one bit per port) and the terminating 0xFF byte, rounded up.
+        private const ushort TssBytes = 104;
+        private const int IoBitmapBytes = 8192;
+        private const ushort TssStride = 8304;
+
         private struct TssTable
         {
             public fixed ulong Address[IHalSmp.MaxCpus];
+
+            // The key of the bitmap each CPU's TSS holds (#54).
+            public fixed ulong LoadedKey[IHalSmp.MaxCpus];
         }
 
         private struct CpuTables
         {
             public fixed ulong Gdt[GdtEntries * IHalSmp.MaxCpus];
-            public fixed byte Tss[104 * IHalSmp.MaxCpus];
+            public fixed byte Tss[TssStride * IHalSmp.MaxCpus];
         }
     }
 }

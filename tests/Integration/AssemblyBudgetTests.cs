@@ -17,12 +17,15 @@ public sealed partial class AssemblyBudgetTests
     // C# can do. Lowered by #114 (2026-12-19) from 884, 1,017 and 1,074: runs of saves, loads, fills and checks of
     // numbered registers became assembler loops and macros (Hal/<Arch>/Macros.S), one-instruction wrappers one LEAF line
     // each, every rewritten object byte-identical to the one before; and the status checks of user-syscalls moved to C#
-    // (kernel-tests SyscallStatusTests), leaving only its register check in assembly.
+    // (kernel-tests SyscallStatusTests), leaving only its register check in assembly. Raised by #54 (2026-12-19) from 654,
+    // 644 and 515: x64 drivers' port I/O (in and out, six stubs as two macros, user runtime Ports.S); arm64's cache
+    // maintenance for DMA (dc cvac, dc civac, dsb sy and reading ctr_el0); and on arm64 and riscv64 the branch that sends
+    // a port I/O call to the runtime's failure path. C# can express none of them.
     private static readonly Dictionary<string, int> Budgets = new()
     {
-        ["X64"] = 654,
-        ["Arm64"] = 644,
-        ["RiscV64"] = 515,
+        ["X64"] = 669,
+        ["Arm64"] = 649,
+        ["RiscV64"] = 516,
         ["Common"] = 0,
     };
 

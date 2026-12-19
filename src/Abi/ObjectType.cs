@@ -19,5 +19,8 @@ namespace DotKernel.Abi
         IoPortRange = 8,
         MmioRegion = 9,
         DmaRegion = 10,
+
+        /// <summary>The root of hardware authority (#54): what MMIO regions, I/O port ranges, IRQs, MSIs and DMA memory are carved from.</summary>
+        HardwareRoot = 11,
     }
 }

@@ -157,6 +157,24 @@ namespace DotKernel.User.Runtime
 
         public static Status FutexWake(uint* address, ulong count, out ulong woken) => Call(SyscallNumber.FutexWake, out woken, (ulong)address, count);
 
+        // Hardware (#54).
+        public static Status HardwareCreate(ulong root, HardwareKind kind, ulong a, ulong b, ulong c, out ulong handle) =>
+            Call(SyscallNumber.HardwareCreate, out handle, root, (ulong)kind, a, b, c);
+
+        public static Status MmioMap(ulong region, ulong address, ulong flags) => Call(SyscallNumber.MmioMap, region, address, flags);
+
+        public static Status DmaAlloc(ulong root, ulong pages, ulong flags, DmaInfo* info) => Call(SyscallNumber.DmaAlloc, root, pages, flags, (ulong)info);
+
+        public static Status DmaSync(ulong memory, ulong offset, ulong length, ulong direction) => Call(SyscallNumber.DmaSync, memory, offset, length, direction);
+
+        public static Status IoPortGrant(ulong range) => Call(SyscallNumber.IoPortGrant, range);
+
+        public static Status MsiConfigure(ulong root, ulong deviceId, MsiInfo* info) => Call(SyscallNumber.MsiConfigure, root, deviceId, (ulong)info);
+
+        public static Status IrqBind(ulong irq, ulong notification, ulong bits) => Call(SyscallNumber.IrqBind, irq, notification, bits);
+
+        public static Status IrqAck(ulong irq) => Call(SyscallNumber.IrqAck, irq);
+
         /// <summary>64 bits of the kernel's random numbers (#48).</summary>
         public static Status RandomGet(out ulong value) => Call(SyscallNumber.RandomGet, out value);
 

@@ -56,7 +56,8 @@ namespace DotKernel.Core.Boot
 
         /// <summary>
         /// Init's start (#48): as <see cref="Run(string, byte*, int, out ProcessExit, out ElfLoadError)"/>, and a copy of the
-        /// initrd, which Init loads programs from, as its fourth initial handle, with Read only.
+        /// initrd, which Init loads programs from, as its fourth initial handle, with Read only; and the hardware root (#54)
+        /// as its fifth.
         /// </summary>
         [KernelAllocates]
         public static bool RunWithInitrd(string name, byte* arguments, int argumentsLength, out ProcessExit exit, out ElfLoadError error)
@@ -126,7 +127,10 @@ namespace DotKernel.Core.Boot
                 grant = initrd;
                 rights = Rights.Read;
                 badge = 0;
-                extra = null;
+
+                // And the root of hardware authority (#54), which Init passes to the Device subsystem alone.
+                extra = Hardware.HardwareRoot.Get();
+                extraRights = Rights.Manage | Rights.Duplicate | Rights.Transfer | Rights.Revoke;
             }
 
             thread = Scheduler.CreateUser(name, process.Space, start.Entry, start.StackPointer, start.Argument, start.ThreadPointer, process.Group);

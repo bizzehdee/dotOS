@@ -28,6 +28,22 @@ namespace DotKernel.Hal.Arm64
         public static extern ulong ReadMidr();
 
         [MethodImpl(MethodImplOptions.InternalCall)]
+        [RuntimeImport("dk_read_ctr")]
+        public static extern ulong ReadCtr();
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        [RuntimeImport("dk_dcache_clean")]
+        public static extern void CleanDataCacheLine(ulong address);
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        [RuntimeImport("dk_dcache_clean_invalidate")]
+        public static extern void CleanInvalidateDataCacheLine(ulong address);
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        [RuntimeImport("dk_dsb_sy")]
+        public static extern void DataSynchronizationBarrierSystem();
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
         [RuntimeImport("dk_read_id_aa64pfr0")]
         public static extern ulong ReadIdAa64Pfr0();
 

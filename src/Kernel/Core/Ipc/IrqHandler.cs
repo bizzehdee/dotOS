@@ -20,13 +20,42 @@ namespace DotKernel.Core.Ipc
         private static IrqHandler[] s_bound;
         private static SpinLock s_lock;
 
+        // MSIs are allocated and freed one at a time (#54), so no controller's allocator needs a lock of its own.
+        private static SpinLock s_msiLock;
+
         private Notification _notification;
         private ulong _bits;
         private bool _registered;
         private int _masked;
+        private bool _carved;
+        private bool _msi;
 
         [KernelAllocates]
         public IrqHandler(IrqLine line) => Line = line;
+
+        /// <summary>A handler for a wired line carved from the hardware root (#54); null when the kernel or another handler has it.</summary>
+        [KernelAllocates]
+        public static IrqHandler TryCarve(IrqLine line)
+        {
+            if (!Hardware.HardwareRegistry.TryTakeLine(line.Number))
+                return null;
+            return new IrqHandler(line) { _carved = true };
+        }
+
+        /// <summary>
+        /// A handler for a new MSI (#54) for the device with requester id <paramref name="deviceId"/>, with the address and
+        /// data it must write; null where the controller has none to give.
+        /// </summary>
+        [KernelAllocates]
+        public static IrqHandler TryCreateMsi(uint deviceId, out ulong address, out uint data)
+        {
+            var state = SpinLock.Acquire(ref s_msiLock);
+            var allocated = HalIrq.TryAllocateMsi(deviceId, out var number, out address, out data);
+            SpinLock.Release(ref s_msiLock, state);
+            if (!allocated)
+                return null;
+            return new IrqHandler(new IrqLine(number, IrqTrigger.Edge, IrqPolarity.ActiveHigh)) { _msi = true };
+        }
 
         public override ObjectType Type => ObjectType.IrqHandler;
 
@@ -81,6 +110,8 @@ namespace DotKernel.Core.Ipc
         {
             if (!_registered)
                 return Status.InvalidArgument;
+            if (_msi)
+                return Status.Ok;       // an MSI is edge-triggered and never masked
             var state = SpinLock.Acquire(ref s_lock);
             if (_masked != 0)
             {
@@ -105,6 +136,14 @@ namespace DotKernel.Core.Ipc
 
             SpinLock.Release(ref s_lock, state);
             _notification?.Release();
+            if (_msi)
+            {
+                state = SpinLock.Acquire(ref s_msiLock);
+                HalIrq.FreeMsi(Line.Number);
+                SpinLock.Release(ref s_msiLock, state);
+            }
+            if (_carved)
+                Hardware.HardwareRegistry.ReleaseLine(Line.Number);
             Kernel.Free(this);
         }
 
@@ -123,8 +162,13 @@ namespace DotKernel.Core.Ipc
             ulong bits = 0;
             if (handler != null)
             {
-                HalIrq.Disable(number);
-                handler._masked = 1;
+                // A level-triggered line stays masked until IrqAck; an MSI is edge-triggered and each one signals.
+                if (!handler._msi)
+                {
+                    HalIrq.Disable(number);
+                    handler._masked = 1;
+                }
+
                 handler.Signals++;
                 notification = handler._notification;
                 bits = handler._bits;

@@ -72,10 +72,18 @@ namespace DotKernel.Core.Caps
         }
 
         /// <summary>
-        /// A capability to it carrying <paramref name="rights"/> is gone (closed or revoked), just before its reference is given
-        /// back; with no lock held (#40).
+        /// <paramref name="capability"/>, to it, is gone (closed or revoked), just before its reference is given back and the
+        /// record freed; with no lock held (#40).
         /// </summary>
-        public virtual void CapabilityRemoved(Rights rights)
+        public virtual void CapabilityRemoved(Capability capability)
+        {
+        }
+
+        /// <summary>
+        /// <paramref name="capability"/>, to it, moved to another table (#54), with no lock held. The record may already be
+        /// closed in its new table and freed: compare it, never read it.
+        /// </summary>
+        public virtual void CapabilityMoved(Capability capability)
         {
         }
 

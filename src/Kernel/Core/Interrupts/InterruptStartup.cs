@@ -23,7 +23,8 @@ namespace DotKernel.Core.Interrupts
             var hasAcpi = FirmwareTables.TryOpenAcpi(out var acpi, out _);
             var hasDeviceTree = FirmwareTables.TryOpenDeviceTree(out var deviceTree);
             s_platform = new PlatformAccess(
-                hasAcpi, acpi, hasDeviceTree, deviceTree, PhysicalMemory.DirectMapOffset, &KernelAddressSpace.MapDevice);
+                hasAcpi, acpi, hasDeviceTree, deviceTree, PhysicalMemory.DirectMapOffset, &KernelAddressSpace.MapDevice,
+                &AllocateControllerFrames);
             fixed (PlatformAccess* platform = &s_platform)
                 Start(platform);
         }
@@ -35,7 +36,11 @@ namespace DotKernel.Core.Interrupts
                 return HalPlatform.TryStartSerialReceive(platform, out line);
         }
 
-        private static void Start(PlatformAccess* platform)
+        // Frames an interrupt controller keeps for good (#54); 0 when no such run is free.
+        private static ulong AllocateControllerFrames(ulong count, ulong alignmentFrames) =>
+            PhysicalMemory.TryAllocateContiguous(count, alignmentFrames, out var address) ? address.Value : 0;
+
+                private static void Start(PlatformAccess* platform)
         {
             if (!HalIrq.Initialise(platform))
             {

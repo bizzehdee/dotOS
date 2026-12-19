@@ -46,8 +46,8 @@ namespace DotKernel.Core.Mm
 
         public PhysAddr Root { get; private set; }
 
-        // The memory objects mapped in it (#37, #115), linked through MemoryObject.SpaceNext, under _lock.
-        private MemoryObject _objects;
+        // The memory objects and MMIO regions mapped in it (#37, #115, #54), linked through MappedObject.SpaceNext, under _lock.
+        private MappedObject _objects;
 
         /// <summary>
         /// Its process's quota (#38), which pays for its own pages and its page tables; null for the kernel's test spaces.
@@ -154,7 +154,7 @@ namespace DotKernel.Core.Mm
         /// with <paramref name="flags"/> (never Write and Execute, never Global). All or nothing: on any failure the pages
         /// mapped so far are removed again; the space has not used them, so no TLB holds them.
         /// </summary>
-        public MapResult MapFrames(VirtAddr start, PhysAddr* frames, ulong count, PageFlags flags, MemoryObject mapping)
+        public MapResult MapFrames(VirtAddr start, PhysAddr* frames, ulong count, PageFlags flags, MappedObject mapping)
         {
             if (!UserRange.ContainsPages(start.Value, count, HalMmu.UserLimit))
                 return MapResult.NotCanonical;
@@ -185,10 +185,45 @@ namespace DotKernel.Core.Mm
         }
 
         /// <summary>
+        /// Maps <paramref name="count"/> physically contiguous pages from <paramref name="first"/> at <paramref name="start"/> for
+        /// <paramref name="mapping"/> (an MMIO region, #54), with any cache mode but never executable; the pages are never
+        /// freed by this space.
+        /// </summary>
+        public MapResult MapContiguous(VirtAddr start, PhysAddr first, ulong count, PageFlags flags, MappedObject mapping)
+        {
+            if (!UserRange.ContainsPages(start.Value, count, HalMmu.UserLimit))
+                return MapResult.NotCanonical;
+            if ((flags & (PageFlags.Global | PageFlags.Execute)) != 0)
+                return MapResult.SizeUnsupported;
+
+            var state = SpinLock.Acquire(ref _lock);
+            TableCharge.Begin(Quota);
+            var result = IsDestroyed ? MapResult.NotCanonical : MapResult.Mapped;
+            ulong mapped = 0;
+            for (; mapped < count && result == MapResult.Mapped; mapped++)
+                result = HalMmu.Map(Root, new VirtAddr(start.Value + mapped * PageBytes), new PhysAddr(first.Value + mapped * PageBytes), flags | PageFlags.User, PageSize.Size4K);
+            if (result != MapResult.Mapped)
+            {
+                for (ulong i = 0; i + 1 < mapped; i++)
+                    HalMmu.Unmap(Root, new VirtAddr(start.Value + i * PageBytes), PageSize.Size4K);
+            }
+            else
+            {
+                mapping.SpaceNext = _objects;
+                mapping.SpaceAt = start.Value;
+                _objects = mapping;
+            }
+
+            TableCharge.End();
+            SpinLock.Release(ref _lock, state);
+            return result;
+        }
+
+        /// <summary>
         /// Removes <paramref name="count"/> pages from <paramref name="start"/> without freeing their frames (#37), then drops
         /// this space's TLB entries on every CPU, so the frames are unreachable once it returns. No lock may be held.
         /// </summary>
-        public void UnmapFrames(VirtAddr start, ulong count, MemoryObject mapping)
+        public void UnmapFrames(VirtAddr start, ulong count, MappedObject mapping)
         {
             var state = SpinLock.Acquire(ref _lock);
             TableCharge.Begin(Quota);
@@ -204,7 +239,7 @@ namespace DotKernel.Core.Mm
         }
 
         // Under the lock: takes a memory object off this space's list; false when Destroy already took it off.
-        private bool Unlink(MemoryObject mapping)
+        private bool Unlink(MappedObject mapping)
         {
             ref var link = ref _objects;
             while (link != null && link != mapping)

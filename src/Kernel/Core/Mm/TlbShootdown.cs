@@ -1,6 +1,7 @@
 using System.Threading;
 using DotKernel.Core.Smp;
 using DotKernel.Core.Sync;
+using DotKernel.Core.Threading;
 using DotKernel.Hal.Contracts;
 
 namespace DotKernel.Core.Mm
@@ -99,7 +100,11 @@ namespace DotKernel.Core.Mm
             SpinLock.Release(ref s_lock, state);
         }
 
-        /// <summary>On a target, from the IPI or while it waits itself: invalidates the request's pages and says so.</summary>
+        /// <summary>
+        /// On a target, from the IPI or while it waits itself: invalidates the request's pages, reloads its current process's
+        /// I/O permission bitmap (#54: ports closed in a process are closed everywhere once every target has served), and
+        /// says so. Reloading copies only a bitmap that changed.
+        /// </summary>
         public static void Serve()
         {
             var start = s_start;
@@ -109,6 +114,9 @@ namespace DotKernel.Core.Mm
                 HalMmu.InvalidateAsidLocal(asid);
             for (ulong i = 0; i < pages; i++)
                 HalMmu.InvalidateLocal(new VirtAddr(start + i * PageBytes));
+            var process = Scheduler.Current?.Process;
+            if (process != null)
+                HalCpu.SetIoPermissions(process.IoBitmap, process.IoBitmapKey);
             Interlocked.Add(ref s_remaining, -1);
         }
 

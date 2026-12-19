@@ -197,6 +197,22 @@ namespace DotKernel.Hal.RiscV64
         };
 
         // RISC-V defines no architectural way for a hart to report speculative-execution weaknesses.
+        public static bool HasIoPorts => false;
+
+        public static bool TryGetKernelPorts(int index, out ulong first, out ulong count)
+        {
+            first = 0;
+            count = 0;
+            return false;
+        }
+
+        public static void SetIoPermissions(byte* bitmap, ulong key)
+        {
+        }
+
+        // QEMU's virt DMA is coherent; a fence orders the stores. Zicbom cache operations come with real boards.
+        public static void SyncDma(ulong address, ulong bytes, ulong direction) => System.Threading.Interlocked.MemoryBarrier();
+
         public static SpeculationReport Speculation =>
             new(SpeculationStatus.NotReported, "no architectural reporting", SpeculationStatus.NotReported, "no architectural reporting");
     }

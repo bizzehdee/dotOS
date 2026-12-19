@@ -96,8 +96,47 @@ namespace DotKernel.Hal.X64
                 flags.IsActiveLow(busDefault: false) ? IrqPolarity.ActiveLow : IrqPolarity.ActiveHigh);
         }
 
+        // MSIs (#54) are numbered from MsiBase + their vector, above every GSI; each targets the boot CPU's LAPIC.
+        private const uint MsiBase = 0x8000_0000;
+        private const ulong MsiAddressBase = 0xFEE0_0000;
+
+        public static bool HasMsi => true;
+
+        public static bool IsMsi(uint number) => number >= MsiBase && number <= MsiBase + X64Vectors.DeviceLast;
+
+        /// <summary>A free device vector as an MSI (Intel SDM vol. 3, 11.11): fixed delivery, edge, physical destination.</summary>
+        public static bool TryAllocateMsi(uint deviceId, out uint number, out ulong address, out uint data)
+        {
+            number = 0;
+            address = 0;
+            data = 0;
+            var destination = LocalApic.Id;
+            if (destination > 0xFF)
+                return false;       // an xAPIC-format address names 8 bits of APIC id; interrupt remapping would lift this
+            for (var vector = X64Vectors.DeviceFirst; vector <= X64Vectors.DeviceLast; vector++)
+            {
+                if (s_vectors.GsiPlusOne[vector] != 0)
+                    continue;
+                number = MsiBase + (uint)vector;
+                s_vectors.GsiPlusOne[vector] = number + 1;
+                address = MsiAddressBase | ((ulong)destination << 12);
+                data = (uint)vector;
+                return true;
+            }
+
+            return false;
+        }
+
+        public static void FreeMsi(uint number)
+        {
+            if (IsMsi(number))
+                s_vectors.GsiPlusOne[number - MsiBase] = 0;
+        }
+
         public static bool TryEnable(IrqLine line)
         {
+            if (IsMsi(line.Number))
+                return s_vectors.GsiPlusOne[line.Number - MsiBase] == line.Number + 1;
             if (!TryFindIoApic(line.Number, out var ioApic))
                 return false;
 
@@ -122,6 +161,8 @@ namespace DotKernel.Hal.X64
 
         public static void Disable(uint number)
         {
+            if (IsMsi(number))
+                return;         // an MSI cannot be masked at the LAPIC; it is edge-triggered and needs no mask
             if (TryFindIoApic(number, out var ioApic))
                 ioApic.Mask(number - ioApic.GsiBase);
         }

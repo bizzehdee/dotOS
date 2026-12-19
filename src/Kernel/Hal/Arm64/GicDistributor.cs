@@ -24,12 +24,16 @@ namespace DotKernel.Hal.Arm64
         private const uint ControlEnableGroup1 = 1u << 1;
         private const uint ControlAffinityRouting = 1u << 4;
         private const uint ControlWritePending = 1u << 31;
+        private const uint TypeLpis = 1u << 17;
 
         private static ulong s_mmio;
         private static bool s_affinityRouting;
 
         /// <summary>One past the highest SPI INTID the distributor implements.</summary>
         public static uint InterruptLimit { get; private set; }
+
+        /// <summary>How many INTID bits the distributor has when it supports LPIs (GICD_TYPER.LPIS, IDbits); 0 when not.</summary>
+        public static int LpiIdBits { get; private set; }
 
         /// <summary>The architecture version from GICD_PIDR2 (2, 3 or 4), when the firmware does not say.</summary>
         public static byte ReadVersion(ulong mmio) => (byte)((Instructions.MmioRead32((nuint)(mmio + RegisterPeripheralId2)) >> 4) & 0xF);
@@ -45,7 +49,9 @@ namespace DotKernel.Hal.Arm64
             Write(RegisterControl, 0);
             WaitForWrites();
 
-            var lines = (Read(RegisterType) & 0x1F) + 1;
+            var type = Read(RegisterType);
+            LpiIdBits = affinityRouting && (type & TypeLpis) != 0 ? (int)((type >> 19) & 0x1F) + 1 : 0;
+            var lines = (type & 0x1F) + 1;
             InterruptLimit = 32 * lines;
             if (InterruptLimit > 1020)
                 InterruptLimit = 1020;

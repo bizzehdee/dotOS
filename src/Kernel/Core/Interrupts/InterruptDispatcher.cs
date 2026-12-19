@@ -42,6 +42,15 @@ namespace DotKernel.Core.Interrupts
             return registered;
         }
 
+        /// <summary>Whether a handler is registered for <paramref name="number"/> (#54: such a line is not carved for a driver).</summary>
+        public static bool IsRegistered(uint number)
+        {
+            var state = SpinLock.Acquire(ref s_lock);
+            var registered = IndexOf(number) >= 0;
+            SpinLock.Release(ref s_lock, state);
+            return registered;
+        }
+
         public static void Unregister(uint number)
         {
             var state = SpinLock.Acquire(ref s_lock);

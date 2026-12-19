@@ -100,6 +100,7 @@ namespace DotKernel.Core
             TableCharge.Initialise();
             PhysicalMemory.ReclaimBootloaderMemory();
             PhysicalMemory.WriteReport();
+            Hardware.HardwareRegistry.ReserveHalPorts();       // before any process may carve hardware (#54)
             TestScenario.RunIfRequested(layout);
             InitProcess.Run(InitProcess.ArgumentsFor(CommandLine.HasToken("dk.test-scenario=init-crash"), CommandLine.HasToken("dk.test-scenario=name")));
             KernelStop.Succeed();

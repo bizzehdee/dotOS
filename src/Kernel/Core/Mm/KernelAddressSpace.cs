@@ -123,6 +123,7 @@ namespace DotKernel.Core.Mm
             }
 
             SpinLock.Release(ref s_lock, state);
+            Hardware.HardwareRegistry.ReserveKernelMmio(first, pages * PageSize4K);     // never carved for a driver (#54)
             return new VirtAddr(start + (physical.Value - first));
         }
 

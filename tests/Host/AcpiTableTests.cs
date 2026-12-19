@@ -337,6 +337,34 @@ public sealed unsafe class AcpiTableTests
     }
 
     [Fact]
+    public void TheGicMsiEntriesOfAnArmMadtAreRead()
+    {
+        var body = new ByteWriter()
+            .U32(0).U32(0)
+            .U8(0xD).U8(24).U16(0).U32(0).U64(0x0802_0000).U32(1).U16(64).U16(80)   // MSI frame, SPIs given: 64 from 80
+            .U8(0xD).U8(24).U16(0).U32(1).U64(0x0803_0000).U32(0).U16(9).U16(9)     // MSI frame, MSI_TYPER says
+            .U8(0xF).U8(20).U16(0).U32(0).U64(0x0808_0000).U32(0)                   // ITS
+            .ToArray();
+        using var image = new AcpiImage();
+        var physical = image.Place(AcpiImage.Table("APIC", body));
+        Assert.True(Madt.TryRead(image.At(physical), (uint)(36 + body.Length), out var madt));
+
+        var entries = madt.Entries;
+        Assert.True(entries.TryNext(out var given));
+        Assert.True(given.TryReadGicMsiFrame(out var frame, out var spisGiven, out var count, out var first));
+        Assert.Equal((0x0802_0000UL, true, (ushort)64, (ushort)80), (frame, spisGiven, count, first));
+        Assert.False(given.TryReadGicIts(out _));
+        Assert.True(entries.TryNext(out var asked));
+        Assert.True(asked.TryReadGicMsiFrame(out frame, out spisGiven, out _, out _));
+        Assert.Equal((0x0803_0000UL, false), (frame, spisGiven));
+        Assert.True(entries.TryNext(out var its));
+        Assert.True(its.TryReadGicIts(out var itsBase));
+        Assert.Equal(0x0808_0000UL, itsBase);
+        Assert.False(its.TryReadGicMsiFrame(out _, out _, out _, out _));
+        Assert.False(entries.TryNext(out _));
+    }
+
+    [Fact]
     public void TheGtdtGivesTheVirtualTimersInterrupts()
     {
         using var image = new AcpiImage();

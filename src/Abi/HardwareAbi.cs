@@ -1,0 +1,61 @@
+using System.Runtime.InteropServices;
+
+namespace DotKernel.Abi
+{
+    /// <summary>What <c>HardwareCreate(root, kind, a, b, c)</c> carves from the hardware root (#54).</summary>
+    internal enum HardwareKind : ulong
+    {
+        None = 0,
+
+        /// <summary>a = physical base (page-aligned), b = pages: an MmioRegion.</summary>
+        Mmio = 1,
+
+        /// <summary>a = first port, b = count (x86 only): an IoPortRange.</summary>
+        IoPorts = 2,
+
+        /// <summary>a = the line's number, b = trigger (0 edge, 1 level), c = polarity (0 high, 1 low): an IrqHandler.</summary>
+        Irq = 3,
+    }
+
+    /// <summary>Flags for <c>MmioMap</c> (#54).</summary>
+    internal static class MmioMapFlags
+    {
+        /// <summary>Write-combining (framebuffers) instead of device memory.</summary>
+        public const ulong WriteCombining = 1;
+    }
+
+    /// <summary>Flags for <c>DmaAlloc</c> (#54).</summary>
+    internal static class DmaFlags
+    {
+        /// <summary>Every page below 4 GiB, for devices with 32-bit DMA addresses.</summary>
+        public const ulong Below4GiB = 1;
+    }
+
+    /// <summary>The direction of a <c>DmaSync</c> (#54): before the device reads, after it wrote, or both.</summary>
+    internal static class DmaDirection
+    {
+        public const ulong ToDevice = 1;
+        public const ulong FromDevice = 2;
+    }
+
+    /// <summary>What <c>DmaAlloc</c> writes (#54): the memory object's handle and its first page's physical address.</summary>
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct DmaInfo
+    {
+        public const int Size = 16;
+
+        public ulong Handle;
+        public ulong Physical;
+    }
+
+    /// <summary>What <c>MsiConfigure</c> writes (#54): the IrqHandler's handle, and the address and data the device must write.</summary>
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct MsiInfo
+    {
+        public const int Size = 24;
+
+        public ulong Handle;
+        public ulong Address;
+        public ulong Data;
+    }
+}

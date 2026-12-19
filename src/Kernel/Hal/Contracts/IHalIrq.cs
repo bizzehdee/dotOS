@@ -41,5 +41,22 @@ namespace DotKernel.Hal.Contracts
 
         /// <summary>Signals end of interrupt for a <see cref="InterruptKind.Timer"/> or <see cref="InterruptKind.Device"/> source.</summary>
         static abstract void Complete(InterruptSource source);
+
+        /// <summary>
+        /// Allocates one message-signalled interrupt (#54) for the device with requester id <paramref name="deviceId"/>:
+        /// its <paramref name="number"/> in this controller's MSI range (<see cref="IsMsi"/>), and the address and data the
+        /// device writes to raise it. False where the controller has no MSI support or no free vector. The core makes
+        /// this and <see cref="FreeMsi"/> one at a time, so an implementation needs no lock of its own.
+        /// </summary>
+        static abstract bool TryAllocateMsi(uint deviceId, out uint number, out ulong address, out uint data);
+
+        /// <summary>Whether this controller can deliver MSIs at all (#54): riscv64 needs the IMSIC, x64 has them always.</summary>
+        static abstract bool HasMsi { get; }
+
+        /// <summary>Gives back an MSI <see cref="TryAllocateMsi"/> made.</summary>
+        static abstract void FreeMsi(uint number);
+
+        /// <summary>Whether <paramref name="number"/> is an MSI: edge-triggered, never masked at the controller.</summary>
+        static abstract bool IsMsi(uint number);
     }
 }

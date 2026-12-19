@@ -646,6 +646,10 @@ namespace DotKernel.Core.Threading
 
             if (space != null)
             {
+                // Its process's I/O ports (#54, x86): the TSS's bitmap, or none, so every port faults.
+                var process = next.Process;
+                if (process != null)
+                    HalCpu.SetIoPermissions(process.IoBitmap, process.IoBitmapKey);
                 HalContext.RestoreUserThreadPointer(next.UserThreadPointer);
                 HalContext.SetKernelStackTop(local.Local, next.StackBase + KernelStacks.StackBytes);
             }

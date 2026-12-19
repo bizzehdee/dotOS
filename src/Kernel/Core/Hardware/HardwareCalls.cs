@@ -1,0 +1,199 @@
+using DotKernel.Abi;
+using DotKernel.Core.Caps;
+using DotKernel.Core.Ipc;
+using DotKernel.Core.Mm;
+using DotKernel.Core.Threading;
+using DotKernel.Hal.Contracts;
+
+namespace DotKernel.Core.Hardware
+{
+    /// <summary>
+    /// The hardware calls for drivers (#54, plan §7): HardwareCreate (75) carves MMIO regions, I/O port ranges and IRQ lines
+    /// from the hardware root; MmioMap (63), DmaAlloc (64), DmaSync (65), IoPortGrant (62) and MsiConfigure (66) use them.
+    /// Every carving is checked by <see cref="HardwareRegistry"/>; only a holder of the root carves.
+    /// </summary>
+    internal static unsafe class HardwareCalls
+    {
+        private const Rights CarvedRights = Rights.Duplicate | Rights.Transfer | Rights.Revoke;
+        private const Rights MemoryRights = Rights.Read | Rights.Write | Rights.Execute | Rights.Transfer | Rights.Revoke;
+        private const ulong MaxDmaPages = MemoryObject.MaxPages;
+
+        /// <summary>HardwareCreate(root, kind, a, b, c): a new capability to what was carved, in the caller's table.</summary>
+        [KernelAllocates]
+        public static Status Create(KernelThread self, ulong root, ulong kind, ulong a, ulong b, ulong c, out ulong handle)
+        {
+            handle = 0;
+            var table = self.Process.Capabilities;
+            var status = table.Lookup(root, ObjectType.HardwareRoot, Rights.Manage, out var rootObject, out _, out _);
+            if (status != Status.Ok)
+                return status;
+            rootObject.Release();
+
+            KernelObject carved;
+            Rights rights;
+            switch ((HardwareKind)kind)
+            {
+                case HardwareKind.Mmio:
+                    var region = MmioRegion.TryCreate(a, b);
+                    carved = region;
+                    rights = CarvedRights | Rights.Read | (region != null && !region.ReadOnly ? Rights.Write : Rights.None);
+                    break;
+                case HardwareKind.IoPorts:
+                    if (!HalCpu.HasIoPorts)
+                        return Status.NotImplemented;
+                    carved = IoPortRange.TryCreate(a, b);
+                    rights = CarvedRights | Rights.Read | Rights.Write;
+                    break;
+                case HardwareKind.Irq:
+                    if (a > uint.MaxValue || b > 1 || c > 1)
+                        return Status.InvalidArgument;
+                    var line = new IrqLine((uint)a, b == 1 ? IrqTrigger.Level : IrqTrigger.Edge, c == 1 ? IrqPolarity.ActiveLow : IrqPolarity.ActiveHigh);
+                    carved = HalIrq.IsMsi(line.Number) ? null : IrqHandler.TryCarve(line);
+                    rights = CarvedRights | Rights.Bind;
+                    break;
+                default:
+                    return Status.InvalidArgument;
+            }
+
+            if (carved == null)
+                return Status.MissingRights;
+            status = CapabilityTree.Grant(table, carved, rights, 0, out handle);
+            carved.Release();
+            return status;
+        }
+
+        /// <summary>MmioMap(region, address, flags): maps the region into the caller's space; flags bit 0 asks for write-combining.</summary>
+        public static Status MmioMap(KernelThread self, ulong handle, ulong address, ulong flags)
+        {
+            if ((flags & ~MmioMapFlags.WriteCombining) != 0)
+                return Status.InvalidArgument;
+            var table = self.Process.Capabilities;
+            var status = table.Lookup(handle, ObjectType.MmioRegion, Rights.Read, out var target, out var rights, out _);
+            if (status != Status.Ok)
+                return status;
+            var region = (MmioRegion)target;
+            status = CapabilityTree.Locate(table, handle, out var through);
+            if (status == Status.Ok)
+                status = region.Map(self.Space, address, (rights & Rights.Write) != 0, (flags & MmioMapFlags.WriteCombining) != 0, through);
+
+            // Closed, revoked or moved while it was being mapped: whichever came first, the mapping goes with it.
+            if (status == Status.Ok && !StillThere(table, handle, through))
+            {
+                region.Unmap(through);
+                status = Status.InvalidHandle;
+            }
+
+            target.Release();
+            return status;
+        }
+
+        /// <summary>DmaAlloc(root, pages, flags, info): contiguous zeroed memory the caller pays for; its handle and physical address in <see cref="DmaInfo"/>.</summary>
+        [KernelAllocates]
+        public static Status DmaAlloc(KernelThread self, ulong root, ulong pages, ulong flags, ulong infoAddress)
+        {
+            if (pages == 0 || pages > MaxDmaPages || (flags & ~DmaFlags.Below4GiB) != 0)
+                return Status.InvalidArgument;
+            var info = default(DmaInfo);
+            var status = self.Space.CopyOut((byte*)&info, infoAddress, DmaInfo.Size);
+            if (status != Status.Ok)
+                return status;
+            var table = self.Process.Capabilities;
+            status = table.Lookup(root, ObjectType.HardwareRoot, Rights.Manage, out var rootObject, out _, out _);
+            if (status != Status.Ok)
+                return status;
+            rootObject.Release();
+
+            var quota = self.Process.Quota;
+            var charge = Charges.MemoryObject(pages);
+            if (quota != null && !quota.TryCharge(charge, 0))
+                return Status.QuotaExceeded;
+            var memory = MemoryObject.TryCreateContiguous(self.Process.Id, pages, (flags & DmaFlags.Below4GiB) != 0);
+            if (memory == null)
+            {
+                quota?.Refund(charge, 0);
+                return Status.QuotaExceeded;
+            }
+
+            if (quota != null)
+                memory.AttachCharge(quota, charge, 0);
+            info.Physical = memory.PhysicalBase.Value;
+            status = CapabilityTree.Grant(table, memory, MemoryRights, 0, out info.Handle);
+            memory.Release();
+            if (status == Status.Ok)
+                status = self.Space.CopyOut((byte*)&info, infoAddress, DmaInfo.Size);
+            return status;
+        }
+
+        /// <summary>DmaSync(memory, offset, length, direction): cache maintenance on DMA memory before or after a device uses it.</summary>
+        public static Status DmaSync(KernelThread self, ulong handle, ulong offset, ulong length, ulong direction)
+        {
+            if (direction < DmaDirection.ToDevice || direction > (DmaDirection.ToDevice | DmaDirection.FromDevice))
+                return Status.InvalidArgument;
+            var status = self.Process.Capabilities.Lookup(handle, ObjectType.MemoryObject, Rights.None, out var target, out _, out _);
+            if (status != Status.Ok)
+                return status;
+            var memory = (MemoryObject)target;
+            var size = memory.Pages * UserRange.PageBytes;
+            if (!memory.IsContiguous || offset > size || length > size - offset)
+                status = Status.InvalidArgument;
+            else
+                HalCpu.SyncDma((ulong)PhysicalMemory.Map(memory.PhysicalBase) + offset, length, direction);
+            target.Release();
+            return status;
+        }
+
+        /// <summary>IoPortGrant(range): opens the range's ports to the calling process (x86).</summary>
+        [KernelAllocates]
+        public static Status IoPortGrant(KernelThread self, ulong handle)
+        {
+            if (!HalCpu.HasIoPorts)
+                return Status.NotImplemented;
+            var status = self.Process.Capabilities.Lookup(handle, ObjectType.IoPortRange, Rights.Read | Rights.Write, out var target, out _, out _);
+            if (status != Status.Ok)
+                return status;
+            var range = (IoPortRange)target;
+            status = CapabilityTree.Locate(self.Process.Capabilities, handle, out var through);
+            if (status == Status.Ok)
+                status = range.Grant(self.Process, through);
+            if (status == Status.Ok && !StillThere(self.Process.Capabilities, handle, through))
+            {
+                range.Withdraw(through);
+                status = Status.InvalidHandle;
+            }
+
+            target.Release();
+            return status;
+        }
+
+        private static bool StillThere(CapabilityTable table, ulong handle, Capability through) =>
+            CapabilityTree.Locate(table, handle, out var now) == Status.Ok && now == through;
+
+        /// <summary>MsiConfigure(root, deviceId, info): a new MSI; its IrqHandler and the address and data in <see cref="MsiInfo"/>.</summary>
+        [KernelAllocates]
+        public static Status MsiConfigure(KernelThread self, ulong root, ulong deviceId, ulong infoAddress)
+        {
+            if (deviceId > uint.MaxValue)
+                return Status.InvalidArgument;
+            var info = default(MsiInfo);
+            var status = self.Space.CopyOut((byte*)&info, infoAddress, MsiInfo.Size);
+            if (status != Status.Ok)
+                return status;
+            var table = self.Process.Capabilities;
+            status = table.Lookup(root, ObjectType.HardwareRoot, Rights.Manage, out var rootObject, out _, out _);
+            if (status != Status.Ok)
+                return status;
+            rootObject.Release();
+
+            var handler = IrqHandler.TryCreateMsi((uint)deviceId, out var address, out var data);
+            if (handler == null)
+                return Status.NotImplemented;
+            info.Address = address;
+            info.Data = data;
+            status = CapabilityTree.Grant(table, handler, CarvedRights | Rights.Bind, 0, out info.Handle);
+            handler.Release();
+            if (status == Status.Ok)
+                status = self.Space.CopyOut((byte*)&info, infoAddress, MsiInfo.Size);
+            return status;
+        }
+    }
+}

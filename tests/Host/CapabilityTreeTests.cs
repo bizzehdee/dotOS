@@ -170,9 +170,14 @@ public sealed class CapabilityTreeTests
         Assert.Equal(4, target.Added);
         Assert.Equal(2, target.ReceiveCapabilities);                 // the root and `receiver`
 
+        Assert.Equal(Status.Ok, CapabilityTree.Locate(b, receiver, out var record));
         Assert.Equal(Status.Ok, CapabilityTree.Move(b, receiver, Rights.Transfer, a, out var moved));
-        Assert.Equal(4, target.Added);                               // a move is neither
+        Assert.Equal(4, target.Added);                               // a move is neither, but is reported with its record
         Assert.Equal(0, target.Removed);
+        Assert.Same(record, target.LastMoved);
+        Assert.Equal(Status.Ok, CapabilityTree.Locate(a, moved, out var after));
+        Assert.Same(record, after);
+        Assert.Equal(Status.InvalidHandle, CapabilityTree.Locate(b, receiver, out _));
 
         CapabilityTree.Close(a, moved);
         Assert.Equal(1, target.Removed);
@@ -212,6 +217,8 @@ public sealed class CapabilityTreeTests
 
         public int ReceiveCapabilities { get; private set; }
 
+        public Capability? LastMoved { get; private set; }
+
         public override void CapabilityAdded(Rights rights)
         {
             Added++;
@@ -219,11 +226,13 @@ public sealed class CapabilityTreeTests
                 ReceiveCapabilities++;
         }
 
-        public override void CapabilityRemoved(Rights rights)
+        public override void CapabilityRemoved(Capability capability)
         {
             Removed++;
-            if ((rights & Rights.Receive) != 0)
+            if ((capability.Rights & Rights.Receive) != 0)
                 ReceiveCapabilities--;
         }
+
+        public override void CapabilityMoved(Capability capability) => LastMoved = capability;
     }
 }

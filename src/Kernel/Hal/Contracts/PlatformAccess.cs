@@ -13,7 +13,7 @@ namespace DotKernel.Hal.Contracts
     {
         public PlatformAccess(
             bool hasAcpi, AcpiTables acpi, bool hasDeviceTree, FlattenedDeviceTree deviceTree,
-            ulong directMapOffset, delegate*<PhysAddr, ulong, VirtAddr> mapDevice)
+            ulong directMapOffset, delegate*<PhysAddr, ulong, VirtAddr> mapDevice, delegate*<ulong, ulong, ulong> allocateFrames)
         {
             HasAcpi = hasAcpi;
             Acpi = acpi;
@@ -21,6 +21,7 @@ namespace DotKernel.Hal.Contracts
             DeviceTree = deviceTree;
             DirectMapOffset = directMapOffset;
             MapDevice = mapDevice;
+            AllocateFrames = allocateFrames;
         }
 
         public bool HasAcpi { get; }
@@ -36,5 +37,12 @@ namespace DotKernel.Hal.Contracts
 
         /// <summary>Maps device registers uncached and never executable, and returns where the first byte is.</summary>
         public delegate*<PhysAddr, ulong, VirtAddr> MapDevice { get; }
+
+        /// <summary>
+        /// AllocateFrames(count, alignmentFrames): <c>count</c> zeroed frames in a row, the first a multiple of
+        /// <c>alignmentFrames</c> (a power of two), kept by the controller for good; their physical address, or 0 when no
+        /// such run is free. For tables an interrupt controller reads from memory (#54: the GICv3 ITS's).
+        /// </summary>
+        public delegate*<ulong, ulong, ulong> AllocateFrames { get; }
     }
 }

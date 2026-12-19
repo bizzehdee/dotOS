@@ -14,7 +14,9 @@ namespace DotKernel.Hal.Acpi
         public const byte TypeLocalX2ApicNmi = 0xA;
         public const byte TypeGicCpuInterface = 0xB;
         public const byte TypeGicDistributor = 0xC;
+        public const byte TypeGicMsiFrame = 0xD;
         public const byte TypeGicRedistributor = 0xE;
+        public const byte TypeGicIts = 0xF;
 
         /// <summary>The processor UID that means "every processor" in a local APIC NMI entry.</summary>
         public const uint AllProcessors = 0xFFFF_FFFF;
@@ -143,6 +145,28 @@ namespace DotKernel.Hal.Acpi
             var ok = Type == TypeGicRedistributor && Length >= 16;
             rangeBase = ok ? LittleEndian.ReadUInt64(_data + 4) : 0;
             rangeLength = ok ? LittleEndian.ReadUInt32(_data + 12) : 0;
+            return ok;
+        }
+
+        /// <summary>
+        /// A GICv2m MSI frame (type 0xD): its registers, and its SPIs when <paramref name="spisGiven"/> (flag bit 0, "SPI
+        /// Count/Base Select"); otherwise the frame's MSI_TYPER says.
+        /// </summary>
+        public bool TryReadGicMsiFrame(out ulong frame, out bool spisGiven, out ushort spiCount, out ushort spiBase)
+        {
+            var ok = Type == TypeGicMsiFrame && Length >= 24;
+            frame = ok ? LittleEndian.ReadUInt64(_data + 8) : 0;
+            spisGiven = ok && (LittleEndian.ReadUInt32(_data + 16) & 1) != 0;
+            spiCount = ok ? LittleEndian.ReadUInt16(_data + 20) : (ushort)0;
+            spiBase = ok ? LittleEndian.ReadUInt16(_data + 22) : (ushort)0;
+            return ok;
+        }
+
+        /// <summary>A GICv3 Interrupt Translation Service (type 0xF): its registers.</summary>
+        public bool TryReadGicIts(out ulong its)
+        {
+            var ok = Type == TypeGicIts && Length >= 20;
+            its = ok ? LittleEndian.ReadUInt64(_data + 8) : 0;
             return ok;
         }
 

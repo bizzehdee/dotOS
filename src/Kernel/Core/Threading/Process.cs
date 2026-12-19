@@ -266,9 +266,17 @@ namespace DotKernel.Core.Threading
         // When no thread ever started (#115), nothing reclaimed it: that is done here. Always with no lock held: its last
         // reference goes in a syscall, the reaper or a kernel thread, never in the switch path. Its table was sealed when it
         // was closed, so the second close finds nothing.
-        protected override void Unreferenced()
+        protected override unsafe void Unreferenced()
         {
             CloseAllCapabilities();
+            if (IoBitmap != null)
+            {
+                var first = (ulong)IoBitmap - PhysicalMemory.DirectMapOffset;
+                for (ulong offset = 0; offset < IoBitmapBytes; offset += PhysAddr.FrameSize)
+                    PhysicalMemory.Free(new PhysAddr(first + offset));
+                IoBitmap = null;
+            }
+
             if (!Space.IsDestroyed)
                 Space.Destroy();
             _supervisor?.Release();
@@ -278,6 +286,66 @@ namespace DotKernel.Core.Threading
             Capabilities.Free();
             Space.Release();
             Kernel.Free(this);
+        }
+
+        // Its x86 I/O permission bitmap (#54): 8 KiB, a set bit closing a port; null until a port range is first granted.
+        // The key changes with every change, so a CPU knows when the copy in its TSS is stale.
+        private const ulong IoBitmapBytes = 8192;
+        private SpinLock _ioLock;
+        private static long s_ioGeneration;
+
+        internal unsafe byte* IoBitmap;
+        internal ulong IoBitmapKey;
+
+        /// <summary>
+        /// Opens or closes ports [first, first + count) (#54). False when no frames are left for the bitmap. The CPU running
+        /// the caller takes the change at once. Others take an opening at this process's next switch onto them, and a
+        /// closing before this returns: a TLB shootdown for its address space, whose every target reloads its current
+        /// process's bitmap (<see cref="TlbShootdown.Serve"/>), so a thread spinning in user mode loses the ports too. No
+        /// lock may be held.
+        /// </summary>
+        public unsafe bool SetPortAccess(ushort first, ushort count, bool open)
+        {
+            if (IoBitmap == null && open)
+            {
+                if (!PhysicalMemory.TryAllocateContiguous(IoBitmapBytes / PhysAddr.FrameSize, 1, out var frames))
+                    return false;
+                var bitmap = (byte*)PhysicalMemory.Map(frames);
+                for (ulong i = 0; i < IoBitmapBytes; i++)
+                    bitmap[i] = 0xFF;
+                var state = SpinLock.Acquire(ref _ioLock);
+                if (IoBitmap == null)
+                {
+                    IoBitmap = bitmap;
+                    bitmap = null;
+                }
+
+                SpinLock.Release(ref _ioLock, state);
+                if (bitmap != null)
+                {
+                    PhysicalMemory.Free(new PhysAddr((ulong)bitmap - PhysicalMemory.DirectMapOffset));
+                    PhysicalMemory.Free(new PhysAddr((ulong)bitmap - PhysicalMemory.DirectMapOffset + PhysAddr.FrameSize));
+                }
+            }
+
+            if (IoBitmap == null)
+                return true;
+            var held = SpinLock.Acquire(ref _ioLock);
+            for (var port = (uint)first; port < (uint)first + count; port++)
+            {
+                if (open)
+                    IoBitmap[port >> 3] &= (byte)~(1 << (int)(port & 7));
+                else
+                    IoBitmap[port >> 3] |= (byte)(1 << (int)(port & 7));
+            }
+
+            IoBitmapKey = ((ulong)Id << 32) | (uint)Interlocked.Add(ref s_ioGeneration, 1);
+            SpinLock.Release(ref _ioLock, held);
+            if (Scheduler.Current?.Process == this)
+                HalCpu.SetIoPermissions(IoBitmap, IoBitmapKey);
+            if (!open)
+                TlbShootdown.InvalidateAsid(Space.Asid);
+            return true;
         }
 
         /// <summary>Closes every capability it holds, giving back each object's reference (#33, #34). Once it has no threads left.</summary>

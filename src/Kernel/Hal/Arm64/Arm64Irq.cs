@@ -20,6 +20,8 @@ namespace DotKernel.Hal.Arm64
         private static uint s_timerIntid;
         private static bool s_timerEdge;
         private static ulong s_redistributorRegion;
+        private static ulong s_redistributorPhysical;
+        private static MsiController s_msi;
         private static ulong s_redistributorBytes;
         private static ulong s_cpuInterface;
         private static CpuTargets s_cpuTargets;      // GICv2: each CPU's interface bit, by CPU index
@@ -32,7 +34,19 @@ namespace DotKernel.Hal.Arm64
 
         public static uint InputCount => GicDistributor.InterruptLimit - GicDistributor.FirstSpi;
 
-        public static string Notes => s_fromAcpi ? "described by ACPI" : "described by the device tree";
+        public static string Notes => s_msi switch
+        {
+            MsiController.V2m => s_fromAcpi ? "described by ACPI, MSIs through GICv2m" : "described by the device tree, MSIs through GICv2m",
+            MsiController.Its => s_fromAcpi ? "described by ACPI, MSIs through the ITS" : "described by the device tree, MSIs through the ITS",
+            _ => s_fromAcpi ? "described by ACPI" : "described by the device tree",
+        };
+
+        private enum MsiController
+        {
+            None,
+            V2m,
+            Its,
+        }
 
         public static bool Initialise(PlatformAccess* platform)
         {
@@ -59,10 +73,15 @@ namespace DotKernel.Hal.Arm64
                 if (redistributorBytes > MaxRedistributorBytes)
                     redistributorBytes = MaxRedistributorBytes;
                 s_redistributorRegion = platform->MapDevice(new PhysAddr(redistributors), redistributorBytes).Value;
+                s_redistributorPhysical = redistributors;
                 s_redistributorBytes = redistributorBytes;
                 GicDistributor.Initialise(distributorMmio, affinityRouting: true);
                 if (!TryInitialiseRedistributor(mpidr))
                     return false;
+                var own = Instructions.ReadCpuLocal()->Hal[0];
+                if (TryFindIts(platform, out var its)
+                    && GicIts.TryInitialise(platform, its, own, s_redistributorPhysical + (own - s_redistributorRegion)))
+                    s_msi = MsiController.Its;
             }
             else
             {
@@ -70,6 +89,9 @@ namespace DotKernel.Hal.Arm64
                 s_cpuInterface = platform->MapDevice(new PhysAddr(cpuInterface), GicV2.MmioBytes).Value;
                 InitialiseGicV2Cpu();
                 s_targets = GicDistributor.OwnTargetMask();
+                if (TryFindV2mFrame(platform, out var frame, out var spisGiven, out var first, out var count)
+                    && GicV2m.TryInitialise(frame, platform->MapDevice(new PhysAddr(frame), GicV2m.MmioBytes).Value, spisGiven, first, count))
+                    s_msi = MsiController.V2m;
             }
 
             return true;
@@ -134,7 +156,9 @@ namespace DotKernel.Hal.Arm64
         public static bool TryEnable(IrqLine line)
         {
             var intid = line.Number;
-            var edge = line.Trigger == IrqTrigger.Edge;
+            if (GicIts.IsMsi(intid))
+                return true;                                 // enabled in the configuration table when allocated
+            var edge = line.Trigger == IrqTrigger.Edge || GicV2m.IsMsi(intid);
             if (intid >= FirstPpi && intid < GicDistributor.FirstSpi)
             {
                 EnablePpi(intid, edge);
@@ -150,6 +174,8 @@ namespace DotKernel.Hal.Arm64
 
         public static void Disable(uint number)
         {
+            if (GicIts.IsMsi(number))
+                return;                                      // edge-triggered, never masked
             if (number >= FirstPpi && number < GicDistributor.FirstSpi && s_version == 3)
                 GicV3.DisablePpi(number);
             else
@@ -175,6 +201,40 @@ namespace DotKernel.Hal.Arm64
             }
 
             return new InterruptSource(InterruptKind.Device, intid);
+        }
+
+        // MSIs (#54): a GICv2m frame's SPIs on GICv2, the ITS's LPIs on GICv3; neither with neither.
+        public static bool HasMsi => s_msi != MsiController.None;
+
+        public static bool IsMsi(uint number) => GicV2m.IsMsi(number) || GicIts.IsMsi(number);
+
+        public static bool TryAllocateMsi(uint deviceId, out uint number, out ulong address, out uint data)
+        {
+            if (s_msi == MsiController.Its)
+                return GicIts.TryAllocate(deviceId, out number, out address, out data);
+            if (s_msi == MsiController.V2m && GicV2m.TryAllocate(out number, out address))
+            {
+                data = number;                               // a GICv2m MSI's data is its SPI's INTID
+                return true;
+            }
+
+            number = 0;
+            address = 0;
+            data = 0;
+            return false;
+        }
+
+        public static void FreeMsi(uint number)
+        {
+            if (GicIts.IsMsi(number))
+            {
+                GicIts.Free(number);
+            }
+            else if (GicV2m.IsMsi(number))
+            {
+                GicDistributor.Disable(number);
+                GicV2m.Free(number);
+            }
         }
 
         public static void Complete(InterruptSource source)
@@ -261,6 +321,64 @@ namespace DotKernel.Hal.Arm64
             return false;
         }
     
+
+        // The first ITS: ACPI's MADT entry (type 0xF), or an arm,gic-v3-its node.
+        private static bool TryFindIts(PlatformAccess* platform, out ulong its)
+        {
+            its = 0;
+            if (platform->HasAcpi)
+            {
+                if (!platform->Acpi.TryFind(Madt.Signature, out var table, out var length) || !Madt.TryRead(table, length, out var madt))
+                    return false;
+                var entries = madt.Entries;
+                while (entries.TryNext(out var entry))
+                {
+                    if (entry.TryReadGicIts(out its))
+                        return true;
+                }
+
+                return false;
+            }
+
+            var tree = platform->DeviceTree;
+            return platform->HasDeviceTree
+                && tree.TryFindCompatible("arm,gic-v3-its", out var node, out var addressCells, out var sizeCells)
+                && tree.TryReadReg(node, 0, addressCells, sizeCells, out its, out _);
+        }
+
+        // The first GICv2m frame: ACPI's MADT entry (type 0xD), or an arm,gic-v2m-frame node, whose SPIs are named by
+        // arm,msi-base-spi and arm,msi-num-spis when both are there.
+        private static bool TryFindV2mFrame(PlatformAccess* platform, out ulong frame, out bool spisGiven, out uint first, out uint count)
+        {
+            frame = 0;
+            spisGiven = false;
+            first = count = 0;
+            if (platform->HasAcpi)
+            {
+                if (!platform->Acpi.TryFind(Madt.Signature, out var table, out var length) || !Madt.TryRead(table, length, out var madt))
+                    return false;
+                var entries = madt.Entries;
+                while (entries.TryNext(out var entry))
+                {
+                    if (entry.TryReadGicMsiFrame(out frame, out spisGiven, out var spiCount, out var spiBase))
+                    {
+                        first = spiBase;
+                        count = spiCount;
+                        return true;
+                    }
+                }
+
+                return false;
+            }
+
+            var tree = platform->DeviceTree;
+            if (!platform->HasDeviceTree
+                || !tree.TryFindCompatible("arm,gic-v2m-frame", out var node, out var addressCells, out var sizeCells)
+                || !tree.TryReadReg(node, 0, addressCells, sizeCells, out frame, out _))
+                return false;
+            spisGiven = tree.TryReadCell(node, "arm,msi-base-spi", 0, out first) && tree.TryReadCell(node, "arm,msi-num-spis", 0, out count);
+            return true;
+        }
 
         private struct CpuTargets
         {

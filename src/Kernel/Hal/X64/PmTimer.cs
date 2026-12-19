@@ -6,6 +6,11 @@ namespace DotKernel.Hal.X64
     // port or memory, as the FADT says. QEMU's q35 has the 24-bit kind.
     internal static class PmTimer
     {
+        /// <summary>Its first port when it is read through ports (#54: never carved for a driver), with <see cref="PortCount"/>; 0 otherwise.</summary>
+        public static ulong PortFirst => s_block.IsPort ? s_block.Address : 0;
+
+        public static ulong PortCount => s_block.IsPort ? 4UL : 0UL;
+
         private static PmTimerBlock s_block;
         private static ulong s_mmio;
 

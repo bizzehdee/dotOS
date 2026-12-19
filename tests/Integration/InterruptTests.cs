@@ -7,7 +7,8 @@ namespace DotKernel.Tests.Integration;
 /// M4's exit (src/Kernel/Core/Boot/InterruptScenarios.cs): a periodic tick from the one-shot timer, and
 /// a serial receive interrupt through the platform's interrupt controller, for bytes the test types.
 /// x64 runs the tick in x2APIC and xAPIC mode, and without an HPET, where the PM timer calibrates;
-/// arm64 on GICv3 and GICv2, each described by ACPI and by the device tree; riscv64 on the PLIC, the
+/// arm64 on GICv3 and GICv2, each described by ACPI and by the device tree, with the MSI controller each finds (the
+/// ITS or the GICv2m frame, #54); riscv64 on the PLIC, the
 /// APLIC in direct and in MSI mode (with the IMSIC), and with the SBI timer instead of Sstc.
 /// </summary>
 public sealed class InterruptTests
@@ -18,10 +19,10 @@ public sealed class InterruptTests
     [InlineData("x64", null, "timer: .* calibrated against HPET")]
     [InlineData("x64", new[] { "-cpu", "max,-x2apic" }, "interrupts: xAPIC \\+ IOAPIC, .*")]
     [InlineData("x64", new[] { "-machine", "q35,hpet=off" }, "timer: .* calibrated against PM timer")]
-    [InlineData("arm64", new[] { "-machine", "virt,gic-version=3" }, "interrupts: GICv3, [0-9]+ inputs, described by ACPI")]
-    [InlineData("arm64", new[] { "-machine", "virt,gic-version=2" }, "interrupts: GICv2, [0-9]+ inputs, described by ACPI")]
-    [InlineData("arm64", new[] { "-machine", "virt,gic-version=3,acpi=off" }, "interrupts: GICv3, [0-9]+ inputs, described by the device tree")]
-    [InlineData("arm64", new[] { "-machine", "virt,gic-version=2,acpi=off" }, "interrupts: GICv2, [0-9]+ inputs, described by the device tree")]
+    [InlineData("arm64", new[] { "-machine", "virt,gic-version=3" }, "interrupts: GICv3, [0-9]+ inputs, described by ACPI, MSIs through the ITS")]
+    [InlineData("arm64", new[] { "-machine", "virt,gic-version=2" }, "interrupts: GICv2, [0-9]+ inputs, described by ACPI, MSIs through GICv2m")]
+    [InlineData("arm64", new[] { "-machine", "virt,gic-version=3,acpi=off" }, "interrupts: GICv3, [0-9]+ inputs, described by the device tree, MSIs through the ITS")]
+    [InlineData("arm64", new[] { "-machine", "virt,gic-version=2,acpi=off" }, "interrupts: GICv2, [0-9]+ inputs, described by the device tree, MSIs through GICv2m")]
     [InlineData("riscv64", null, "interrupts: PLIC, [0-9]+ inputs, S-mode context")]
     [InlineData("riscv64", new[] { "-cpu", "rv64,sstc=false" }, "timer: SBI .*")]
     [InlineData("riscv64", new[] { "-machine", "virt,acpi=off,aia=aplic" }, "interrupts: APLIC, [0-9]+ inputs, direct delivery")]

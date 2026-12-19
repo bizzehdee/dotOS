@@ -12,7 +12,7 @@ namespace DotKernel.Core.Mm
     /// released for the last time it unmaps itself and frees its frames, which are zeroed on free. <see cref="Pager"/> is
     /// the hook plan §2 reserves for user-mode pagers (#41): unused until a later API subsystem.
     /// </summary>
-    internal sealed unsafe class MemoryObject : KernelObject
+    internal sealed unsafe class MemoryObject : MappedObject
     {
         public const ulong MaxPages = 65_536;
         private const ulong PageBytes = UserRange.PageBytes;
@@ -36,7 +36,7 @@ namespace DotKernel.Core.Mm
         /// <summary>The process its frames belong to now.</summary>
         public uint Owner { get; private set; }
 
-        public ulong Pages { get; }
+        public override ulong Pages { get; }
 
         /// <summary>The user-mode pager that would supply its pages (plan §2): reserved, always null for now.</summary>
         public Ipc.Endpoint Pager { get; }
@@ -50,10 +50,6 @@ namespace DotKernel.Core.Mm
                 return space != null && !space.IsDestroyed;
             }
         }
-
-        // The space's list of the objects mapped in it, and where this one starts there: under that space's lock.
-        internal MemoryObject SpaceNext;
-        internal ulong SpaceAt;
 
         /// <summary><paramref name="pages"/> zeroed frames for process <paramref name="owner"/>, or null when they cannot all be had.</summary>
         [KernelAllocates]
@@ -73,6 +69,35 @@ namespace DotKernel.Core.Mm
 
             return created;
         }
+
+        /// <summary>
+        /// <paramref name="pages"/> physically contiguous zeroed frames for process <paramref name="owner"/> (#54, DmaAlloc),
+        /// all below 4 GiB when <paramref name="below4GiB"/>; null when no such run is free.
+        /// </summary>
+        [KernelAllocates]
+        public static MemoryObject TryCreateContiguous(uint owner, ulong pages, bool below4GiB)
+        {
+            if (!PhysicalMemory.TryAllocateContiguousFor(FrameOwner.Process(owner), pages, out var first))
+                return null;
+            if (below4GiB && first.Value + pages * PageBytes > Below4GiBLimit)
+            {
+                for (ulong i = 0; i < pages; i++)
+                    PhysicalMemory.FreeOwned(new PhysAddr(first.Value + i * PageBytes), FrameOwner.Process(owner));
+                return null;
+            }
+
+            var created = new MemoryObject(owner, pages) { IsContiguous = true };
+            for (ulong i = 0; i < pages; i++)
+                created._frames[i] = new PhysAddr(first.Value + i * PageBytes);
+            return created;
+        }
+
+        private const ulong Below4GiBLimit = 1UL << 32;
+
+        /// <summary>Its frames are one physical run (DMA memory, #54), starting at <see cref="PhysicalBase"/>.</summary>
+        public bool IsContiguous { get; private set; }
+
+        public PhysAddr PhysicalBase => _frames[0];
 
         /// <summary>
         /// Maps every page at <paramref name="address"/> in <paramref name="space"/>; refused when it is mapped already. In

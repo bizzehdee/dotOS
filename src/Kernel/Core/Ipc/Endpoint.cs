@@ -46,9 +46,9 @@ namespace DotKernel.Core.Ipc
                 Interlocked.Add(ref _receiveCapabilities, 1);
         }
 
-        public override void CapabilityRemoved(Rights rights)
+        public override void CapabilityRemoved(Capability capability)
         {
-            if ((rights & Rights.Receive) != 0 && Interlocked.Add(ref _receiveCapabilities, -1) == 0)
+            if ((capability.Rights & Rights.Receive) != 0 && Interlocked.Add(ref _receiveCapabilities, -1) == 0)
                 Close();
         }
 

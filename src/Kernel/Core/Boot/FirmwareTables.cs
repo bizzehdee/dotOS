@@ -31,6 +31,7 @@ namespace DotKernel.Core.Boot
         public static void Capture(Requests* requests)
         {
             CaptureDeviceTree(requests->Dtb.Response);
+            Hardware.HardwareRegistry.CaptureMemoryMap(requests->MemoryMap.Response);     // what may be carved (#54)
             var rsdp = requests->Rsdp.Response;
             var map = requests->MemoryMap.Response;
             if (rsdp == null || rsdp->Address == 0 || map == null)

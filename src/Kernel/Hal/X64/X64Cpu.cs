@@ -220,6 +220,36 @@ namespace DotKernel.Hal.X64
         private const ulong RdclNo = 1UL << 0;
         private const ulong IbrsAll = 1UL << 1;
 
+        public static bool HasIoPorts => true;
+
+        // The ports the kernel drives (#54): both legacy PICs, the PIT and its gate, the POST delay port, COM1, QEMU's debug
+        // exit, and the ACPI PM timer when it is a port block.
+        public static bool TryGetKernelPorts(int index, out ulong first, out ulong count)
+        {
+            first = 0;
+            count = 0;
+            switch (index)
+            {
+                case 0: first = 0x20; count = 2; break;
+                case 1: first = 0xA0; count = 2; break;
+                case 2: first = 0x40; count = 4; break;
+                case 3: first = 0x61; count = 1; break;
+                case 4: first = 0x80; count = 1; break;
+                case 5: first = 0x3F8; count = 8; break;
+                case 6: first = 0xF4; count = 4; break;
+                case 7: first = PmTimer.PortFirst; count = PmTimer.PortCount; break;
+                default: return false;
+            }
+
+            return true;
+        }
+
+        // The running process's I/O permission bitmap into this CPU's TSS (#54).
+        public static void SetIoPermissions(byte* bitmap, ulong key) => X64Trap.SetIoBitmap((int)CpuLocal->Index, bitmap, key);
+
+        // x64 DMA is cache-coherent: only the ordering of the CPU's stores before the device is told.
+        public static void SyncDma(ulong address, ulong bytes, ulong direction) => System.Threading.Interlocked.MemoryBarrier();
+
         public static SpeculationReport Speculation
         {
             get

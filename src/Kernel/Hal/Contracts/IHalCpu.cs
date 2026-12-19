@@ -111,5 +111,27 @@ namespace DotKernel.Hal.Contracts
 
         /// <summary>What this CPU reports about Meltdown and Spectre v2 (#32), read after <see cref="Detect"/>.</summary>
         static abstract SpeculationReport Speculation { get; }
+
+        /// <summary>
+        /// The <paramref name="index"/>th range of I/O ports the kernel itself drives (#54, x86), which are never carved for a
+        /// driver; false past the last.
+        /// </summary>
+        static abstract bool TryGetKernelPorts(int index, out ulong first, out ulong count);
+
+        /// <summary>Whether the architecture has I/O ports (x86): IoPortGrant works only then (#54).</summary>
+        static abstract bool HasIoPorts { get; }
+
+        /// <summary>
+        /// The running process's I/O permission bitmap (#54, x86): 8 KiB, a set bit closing a port, or null for none, so
+        /// every port faults in user mode. <paramref name="key"/> changes whenever the bitmap does. A no-op elsewhere.
+        /// </summary>
+        static abstract void SetIoPermissions(byte* bitmap, ulong key);
+
+        /// <summary>
+        /// Makes DMA memory at kernel address <paramref name="address"/> coherent with devices that do not snoop the caches
+        /// (#54): cleaned before a device reads it (direction 1), invalidated after it wrote (2). An ordering barrier where DMA
+        /// is coherent.
+        /// </summary>
+        static abstract void SyncDma(ulong address, ulong bytes, ulong direction);
     }
 }

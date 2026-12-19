@@ -665,7 +665,7 @@ A trap from user mode that is not an interrupt or a syscall kills its process ([
 
 ## Syscalls
 
-**ABI** (#28, plan §7, `src/Abi`). `SyscallNumber` and `Status` are compiled into the kernel (and later into user images) from the same files, so the two sides cannot drift. Every call plan §7 names has its number now; 0 is never a call. **Numbers are permanent** (plan §21): an assigned number never changes and is never reused, a new call takes the next number after the highest ever assigned (75 next, after `RandomGet`, 74, in #48), and the gaps between the first groups stay unused. `SyscallNumberTests` (host) pins every assigned number and fails when one moves or a new one is not above the rest. Number, arguments and results:
+**ABI** (#28, plan §7, `src/Abi`). `SyscallNumber` and `Status` are compiled into the kernel (and later into user images) from the same files, so the two sides cannot drift. Every call plan §7 names has its number now; 0 is never a call. **Numbers are permanent** (plan §21): an assigned number never changes and is never reused, a new call takes the next number after the highest ever assigned (76 next, after `HardwareCreate`, 75, in #54), and the gaps between the first groups stay unused. `SyscallNumberTests` (host) pins every assigned number and fails when one moves or a new one is not above the rest. Number, arguments and results:
 
 | | Instruction | Number | Arguments | Status, value | Also clobbered |
 |-|-|-|-|-|-|
@@ -1096,6 +1096,66 @@ capabilities = mmio, irq
 - **Tooling:** `DriverAttributeAnalyzerTests` (DK2001–DK2004), `ManifestReaderTests` (every attribute into the manifest; refusals of what cannot be described), and `SignerTests` (a signature binding a manifest).
 - **Integration:** `DriverPackageTests` checks each architecture's initrd: the three members, a manifest naming that architecture and an accepted ABI, and a signature that verifies with the manifest and not without.
 
+## Hardware access
+
+**The hardware root** (#54, plan §7; decided 2026-12-19). One `HardwareRoot` object (type 11) stands for every device resource the kernel does not use itself. Init receives it as its fifth initial handle, with `Manage`, `Duplicate`, `Transfer` and `Revoke`, to pass on to Device (#51). Carving, DMA memory and MSIs each need `Manage` on it.
+
+**Carving.** `HardwareCreate(root, kind, a, b, c)` (75) returns a new capability with `Duplicate`, `Transfer` and `Revoke`, plus:
+
+| Kind | Arguments | Object (type) | Further rights |
+|-|-|-|-|
+| `Mmio` (1) | `a` physical base, `b` pages | `MmioRegion` (9) | `Read`; `Write` unless the range is ACPI reclaimable memory |
+| `IoPorts` (2) | `a` first port, `b` count | `IoPortRange` (8) | `Read`, `Write`. x64 only: `NotImplemented` elsewhere |
+| `Irq` (3) | `a` line, `b` 1 for level, `c` 1 for active-low | `IrqHandler` (7) | `Bind` |
+
+`HardwareRegistry` checks every carving against fixed tables and returns `MissingRights` when it refuses. `HardwareRules` (pure, host-tested) classifies an MMIO range against the boot memory map:
+- refused: usable RAM, ACPI NVS, bad memory, boot-loader memory, the kernel and its modules, and malformed or wrapping ranges;
+- read-only: ACPI reclaimable memory;
+- allowed: reserved ranges, the framebuffer, and holes in the map.
+
+The registry also refuses anything another capability holds until that object's last capability goes. That covers the kernel's own registers (every `KernelAddressSpace.MapDevice`), the ports the HAL names (`IHalCpu.TryGetKernelPorts`: on x64 the PICs, PIT, port 0x61, POST port 0x80, COM1, the QEMU exit port and the ACPI PM timer), lines the kernel has registered or another handler holds, and MSI numbers.
+
+**Using them.**
+- `MmioMap(region, address, flags)` (63, needs `Read`) maps the whole region at `address` in the caller's space: device memory, or write-combining with flags bit 0. Never executable; writable only with `Write`; mapped in one place at a time. `MmioRegion` derives from `MappedObject`, the base it shares with `MemoryObject` for an address space's list of mappings.
+- `IoPortGrant(range)` (62, needs `Read` and `Write`) opens the range's ports to the caller.
+- `DmaAlloc(root, pages, flags, info)` (64) makes physically contiguous zeroed memory, charged to the caller's quota, as a memory object with `Read`, `Write`, `Execute`, `Transfer` and `Revoke`. It writes the handle and physical address to `DmaInfo` (16 bytes). Flags bit 0 asks for memory below 4 GiB. The type `DmaRegion` (10) stays reserved.
+- `DmaSync(memory, offset, length, direction)` (65) does cache maintenance on contiguous memory before (`ToDevice`, 1) or after (`FromDevice`, 2) a device uses it: on arm64, `dc cvac` or `dc civac` over the lines, then `dsb sy`; on x64 and riscv64, a full barrier, since their DMA is coherent.
+- `MsiConfigure(root, deviceId, info)` (66) allocates an MSI for the device with PCI requester id `deviceId` and writes its `IrqHandler` handle, the address and the data to `MsiInfo` (24 bytes). The driver writes the address and data into the device's MSI capability and binds the handler like any other (`IrqBind`). An MSI is edge-triggered and never masked, so `IrqAck` does nothing for one. `NotImplemented` where the controller has none.
+
+**Capabilities are the authority, not the object.** A mapping or a port grant lasts while the capability it was made through stays in the table it was made from. `KernelObject.CapabilityRemoved` and `CapabilityMoved` receive the capability's record. When it is closed, revoked or transferred, the region unmaps through a TLB shootdown, and the ports close in that process. So Device takes a driver's registers and ports away by revoking its capability. `MmioMap` and `IoPortGrant` note the record (`CapabilityTree.Locate`, which gives it as an identity only), map or open, then check that the record is still at that handle in the caller's table. A close or move that raced with them is caught by whichever of the two runs second.
+
+**x86 I/O permission bitmap.** A process granted ports gets an 8 KiB bitmap: two kernel frames, every port closed at first. Each CPU's TSS holds a full bitmap and its terminating byte (stride 8,304 bytes; the boot CPU uses slot 0 of the same table). Switching to a user thread loads its process's bitmap through `HalCpu.SetIoPermissions`, which copies it only when the process id and generation differ from the CPU's last. A process with none gets an I/O map base past the TSS limit, so every port faults. Opening ports reaches other CPUs at the process's next switch onto them. Closing them ends with a TLB shootdown for the process's address space, and every CPU that serves it reloads its current process's bitmap, so a thread spinning in user mode on another CPU loses the ports before the close returns.
+
+**MSIs** (`IHalIrq.TryAllocateMsi`, `FreeMsi`, `IsMsi`, `HasMsi`). `IrqHandler` allocates and frees them under one lock, so no controller's allocator needs its own.
+
+| Architecture | Controller | Number | Address | Data |
+|-|-|-|-|-|
+| x64 | local APIC | 0x8000_0000 + vector | 0xFEE0_0000 \| APIC id << 12 (ids up to 255) | the vector |
+| arm64 | GICv3 ITS | the LPI (8192–9215) | `GITS_TRANSLATER` | an event id of the device |
+| arm64 | GICv2m frame | the frame's SPI | `MSI_SETSPI_NS` | the SPI's INTID |
+| riscv64 | IMSIC (AIA) | 0x8000_0000 + identity | the allocating hart's S-mode interrupt file | the identity |
+
+- **ITS** (`Hal/Arm64/GicIts.cs`). Found through the MADT (type 0xF) or `arm,gic-v3-its`. Its tables come from `PlatformAccess.AllocateFrames`, contiguous zeroed frames the kernel gives an interrupt controller for good:
+  - LPI configuration (8 KiB: 14 INTID bits) and pending (64 KiB-aligned) tables for the boot CPU's redistributor;
+  - a 4 KiB command queue;
+  - the device table (flat, up to 16 frames) and collection table;
+  - one 32-event ITT per device id, kept for that id once made.
+
+  Collection 0 targets the boot CPU. An MSI is `MAPTI`, `INV` and `SYNC`; freeing it is `DISCARD` and `SYNC`. Each table asks for inner-shareable write-back memory, and falls back to non-cacheable where the GIC reads back non-shareable; CPU writes to the tables are cleaned to memory. The requester id is used as the device id unchanged: IORT and `msi-map` translation are not read yet. That holds on QEMU `virt`.
+- **GICv2m** (`Hal/Arm64/GicV2m.cs`). Found through the MADT (type 0xD) or `arm,gic-v2m-frame`, with the frame's SPIs from the firmware or `MSI_TYPER`.
+- **IMSIC.** Identities above the IPI's, up to `riscv,num-ids` (at most 2047), enabled in the allocating hart's file. No MSIs with the PLIC or APLIC direct delivery.
+
+**Runtime.** `DotKernel.User.Runtime.Ports` reads and writes 8, 16 and 32-bit ports (`Runtime/X64/Ports.S`, two macros); on arm64 and riscv64 the same entry points branch to a runtime failure. `Syscalls` wraps every call above.
+
+**Tests.** `HardwareTests` (integration) boots the `hardware` scenario with QEMU's `edu` device (`dma_mask` widened to 64 bits) on x64, arm64 with GICv3 and with GICv2, and riscv64 with the IMSIC and with the PLIC. The kernel finds the PCI configuration window (MCFG, or `pci-host-ecam-generic`) and starts kernel-tests with the root. kernel-tests (`HardwareTests.cs`):
+- maps bus 0, finds edu, enables it, carves and maps its BAR0, and checks its id and liveness registers and its factorial unit, waiting for the result itself (on QEMU 10.2.1 edu's status bit 0 cleared before the result was in, in 198 of 200 tries);
+- takes three MSIs as notifications, or sees `NotImplemented` where there are none;
+- has edu copy a pattern through DMA and back;
+- checks that RAM, the kernel's registers, a taken or misaligned range, an unknown flag, a second mapping, and carving without the root or without `Manage` are refused;
+- checks that closing the capability a mapping was made through unmaps it.
+
+edu starts a DMA on a 100 ms timer of QEMU's virtual clock, and reading its registers while that timer is pending kept it from firing (QEMU 10.2), so the test looks only every 300 ms. A second run, `hardware-withdrawn`, has one thread read edu's registers while the main thread closes their capability: the reader must fault, and the main thread must never see them still reachable. `APortIsReachableOnlyOnceGranted` boots `user-ioports` on x64: granted CMOS ports read from user mode; a port never granted faults; and ports whose capability is closed while another thread reads them fault before the closing thread runs on. Without the shootdown that reader kept its ports. `InterruptTests` checks that arm64 finds its ITS or GICv2m frame from ACPI and from the device tree. `HardwareRulesTests` (host) covers the classification, and `AcpiTableTests` the MADT's MSI-frame and ITS entries.
+
 ## User faults
 
 **Kill, don't panic** (#31; decided 2026-12-17, plan §21). Any trap from user mode that is not an interrupt or a syscall is a fault of the process it happened in: page faults (unmapped, permission, execute of non-executable), invalid and privileged instructions, breakpoints (there is no debugger yet), and the architecture's own (x64 #GP, #DE, alignment). `TrapDispatcher` clears the CPU's handling-a-trap mark and calls `ProcessFaults.Kill`, which logs `process <id> (<name>) killed by a fault in thread <name>` followed by the panic's trap and register lines (`Panic.WriteTrap`, `WriteRegisters`; no backtrace, since the kernel never walks a user stack), records the exit on the process (`Process.Exit`: `ProcessEnd.Faulted` and the `TrapInfo`), asks the process's other threads to exit, and ends the thread with `ProcessFaults.KilledExitCode` (all ones). The thread's trap frame and kernel stack go with it as with any exit, and whoever waits for the process destroys its address space, which frees every frame zeroed and gives the ASID back. x64's breakpoint gate is DPL 3, so `int3` in user mode raises #BP rather than #GP, as on Linux; every other gate stays DPL 0.
@@ -1125,7 +1185,7 @@ capabilities = mmio, irq
 
 **Tables and handles** (`CapabilityTable`, pure). Each process has one: slots that grow by doubling up to a limit (4096, the capability quota from #38), handed out from a free list. A handle is `generation << 24 | index`. Index 0 is never a slot, so 0 is never a valid handle, and a slot's generation changes every time it is freed, so a handle that outlived its capability returns `InvalidHandle` instead of reaching the slot's next occupant. `Lookup(handle, type, rights)` returns `InvalidHandle`, `WrongType` or `MissingRights`, or copies the rights and badge and takes a reference on the object under the table's lock, so a concurrent close cannot free it under the caller. `Capability` also records its table and slot and its place in the derivation tree (#34).
 
-**Initial capabilities.** Every program the kernel starts (`UserProgram`) gets its own process, address space and main thread with every right, listed in `StartInfo` version 2 (`InitialHandleCount`, `InitialHandles`; offsets 200 and 208, checked by `AbiLayoutTests`). Init also gets a copy of the initrd as its fourth (#48). When it ends, they are closed (`Process.CloseAllCapabilities`) and the process released.
+**Initial capabilities.** Every program the kernel starts (`UserProgram`) gets its own process, address space and main thread with every right, listed in `StartInfo` version 2 (`InitialHandleCount`, `InitialHandles`; offsets 200 and 208, checked by `AbiLayoutTests`). Init also gets a copy of the initrd as its fourth (#48), and the hardware root as its fifth (#54, [hardware access](#hardware-access)). When it ends, they are closed (`Process.CloseAllCapabilities`) and the process released.
 
 **Calls.** `CapInfo(handle)` returns the object's type in bits 0–7 and the rights in bits 8–31; for a memory object, its size in pages in bits 32–63 (#48), so whoever receives one can map it without guessing. New statuses, appended: `InvalidHandle` 5, `WrongType` 6, `MissingRights` 7, `QuotaExceeded` 8, `PeerDied` 9, `WouldBlock` 10.
 
@@ -1143,7 +1203,7 @@ capabilities = mmio, irq
 
 **Non-blocking forms** (#36). Bit 11 of the info word, `MessageInfo.NonBlocking`, makes `Send`, `Call`, `Recv` and `ReplyRecv` return `WouldBlock` instead of waiting when no partner is ready (a `Call`'s wait for its reply still blocks), like seL4's NBSend and NBRecv; bit 0 of `NotifyWait`'s second argument does the same for a notification whose word is 0 (any other flag bit is `InvalidArgument`). Bits 12–15 of the info word are reserved. The syscall fuzzer sets them on exactly those calls, since a single-threaded process waiting on its own endpoint or notification would wait for ever.
 
-**IRQs as notifications** (#36; decided 2026-12-17). An `IrqHandler` names one interrupt line; the kernel creates them (M9's Device subsystem will receive them; in M7 only kernel test scenarios hand them out). `IrqBind(irq, notification, bits)` (60, needs `Bind` and `Signal`) registers the line with `InterruptDispatcher` and binds it, replacing an earlier binding; from then on its interrupt masks the line (`HalIrq.Disable`), counts it and signals the bits. `IrqAck(irq)` (61, needs `Bind`) unmasks it (`HalIrq.TryEnable`), after the owner has serviced its device, so a level-triggered device does not interrupt again for the same cause. Up to 16 handlers can be bound at once (a fixed table for the interrupt path). The last reference unregisters and disables the line.
+**IRQs as notifications** (#36; decided 2026-12-17). An `IrqHandler` names one interrupt line; the kernel creates them: carved from the hardware root or made for an MSI (#54, [hardware access](#hardware-access)), and in M7 test scenarios. `IrqBind(irq, notification, bits)` (60, needs `Bind` and `Signal`) registers the line with `InterruptDispatcher` and binds it, replacing an earlier binding; from then on its interrupt masks the line (`HalIrq.Disable`), counts it and signals the bits. `IrqAck(irq)` (61, needs `Bind`) unmasks it (`HalIrq.TryEnable`), after the owner has serviced its device, so a level-triggered device does not interrupt again for the same cause. Up to 16 handlers can be bound at once (a fixed table for the interrupt path). The last reference unregisters and disables the line.
 
 **Round trips** (`ipc-pingpong`, QEMU TCG, `-smp 4`, 2026-12-17), per `Call`/`ReplyRecv`:
 
@@ -1188,7 +1248,7 @@ Before #39, each round trip woke the other thread through the scheduler, usually
 - **The reply pair.** A server's `ReplyTo` names the caller its one-shot reply goes to, and that caller's `ReplyFrom` names the server. Both change only under `IpcCalls.ReplyLock`, taken after an endpoint's or a CPU's lock. So a caller waiting for a reply has exactly one thread that can answer it.
 - **A server that exits** holding an unanswered call ends it with `PeerDied`: `Scheduler.EndCallOnExit` gives a borrowed entity back and has the next thread on that CPU place the caller (`HandedOver`) or wake it (`Abandoned`).
 - **A dropped reply.** A receive that gives a server a new call while it still holds one ends the first with `PeerDied` (`IpcCalls.Pair`). Before, that caller waited for ever.
-- **Endpoints with no receiver.** `KernelObject.CapabilityAdded` and `CapabilityRemoved`, called by `CapabilityTree` on grant, derive and release (a move is neither), let an endpoint count its capabilities with the Receive right. At 0 it closes: queued senders and receivers end with `PeerDied`, and so does every later `Send`, `Call` and `Recv`. A dead process's table is closed when the reaper reclaims it, which does this for its endpoints; a Receive capability kept elsewhere (a supervisor's, to restart the server) keeps calls queued.
+- **Endpoints with no receiver.** `KernelObject.CapabilityAdded` and `CapabilityRemoved`, called by `CapabilityTree` on grant, derive and release (a move is neither; since #54 it calls `CapabilityMoved`, and `CapabilityRemoved` receives the record), let an endpoint count its capabilities with the Receive right. At 0 it closes: queued senders and receivers end with `PeerDied`, and so does every later `Send`, `Call` and `Recv`. A dead process's table is closed when the reaper reclaims it, which does this for its endpoints; a Receive capability kept elsewhere (a supervisor's, to restart the server) keeps calls queued.
 - **Buffers in flight.** A memory object named in a message stays in the sender's table until delivery (#37), so a call that ends with `PeerDied` leaves it with the sender, unmapped and mappable again with its contents. A queued sender that dies has its table closed, which frees the object. A delivered object is the receiver's.
 - **Killing a process.** `Process.Kill(record)` (a fault's `ProcessFaults.Kill`, or a test scenario with `ProcessEnd.Killed`) sets the exit record, stops any more of its threads starting, asks every thread on its list (`Process.Adopt` keeps one) to exit, and hands the process to the reaper. Every millisecond until its last thread has gone, the reaper (`Process.EndWaits`):
   - wakes each thread queued on an endpoint or a notification, which takes itself off the queue with the reference it holds on the object (`Endpoint.TryCancel`, `Notification.TryCancel`);
@@ -1474,3 +1534,4 @@ None.
 | 2026-12-19 | Assembly and linking; Syscalls | The assembly reduction: register runs as loops and per-architecture `Macros.S`, one-instruction wrappers as `LEAF`, objects byte-identical; `user-syscalls`' status checks in C#; budgets 654, 644 and 515 (M8 #114). |
 | 2026-12-19 | Processes and threads | `ProcessReaper.WaitIdle` also waits for the killed list and an in-progress pass over it, so `user-kill-suspended`'s free-frame count no longer depends on when the reaper drops a killed process (#122). |
 | 2026-12-19 | Driver packages | `DotKernel.Drivers` attributes and `DriverManifest`; `dk-manifest`; DK2001–DK2004; `dk-sign --manifest`; driver packages in the initrd as `drivers/<name>/`; `DriverAbi` 1.0; the test driver and its tests (M9 #50). |
+| 2026-12-19 | Hardware access; Syscalls; Capabilities; IPC; Assembly and linking | The hardware root and `HardwareCreate` (75); `MmioMap`, `IoPortGrant`, `DmaAlloc`, `DmaSync` and `MsiConfigure`; `HardwareRegistry` and `HardwareRules`; mappings and port grants that last only while their capability stays put (`CapabilityMoved`, `CapabilityRemoved` with the record, `CapabilityTree.Locate`); the x86 I/O permission bitmap, closed everywhere through a shootdown; MSIs on the local APIC, GICv3 ITS, GICv2m and IMSIC; `PlatformAccess.AllocateFrames`; the runtime's `Ports`; budgets 669, 649 and 516; the `hardware` and `user-ioports` tests (M9 #54). |

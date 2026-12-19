@@ -54,6 +54,14 @@ dk_read_\name:
     READ_SYSREG id_aa64mmfr1, id_aa64mmfr1_el1
     /* At EL2 with VHE, SCTLR_EL1 names SCTLR_EL2, which has the same WXN bit. */
     READ_SYSREG sctlr, sctlr_el1
+    /* The cache line size, for DMA cache maintenance (#54). */
+    READ_SYSREG ctr, ctr_el0
+
+/* void dk_dcache_clean(ulong address), dk_dcache_clean_invalidate(ulong address), dk_dsb_sy(void): DMA to devices that
+   do not snoop the caches (#54); the C# side loops over the lines. */
+    LEAF dk_dcache_clean, "dc cvac, x0"
+    LEAF dk_dcache_clean_invalidate, "dc civac, x0"
+    LEAF dk_dsb_sy, "dsb sy"
 
 /* void dk_write_sctlr(ulong value) */
     .global dk_write_sctlr

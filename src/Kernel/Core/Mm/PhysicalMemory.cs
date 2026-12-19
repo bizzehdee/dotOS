@@ -107,6 +107,18 @@ namespace DotKernel.Core.Mm
             return found;
         }
 
+        /// <summary>
+        /// <paramref name="count"/> physically contiguous zeroed frames for <paramref name="owner"/> (#54: DMA memory for a
+        /// process); false when no run that long is free.
+        /// </summary>
+        public static bool TryAllocateContiguousFor(FrameOwner owner, ulong count, out PhysAddr address)
+        {
+            var state = SpinLock.Acquire(ref s_lock);
+            var found = s_allocator.TryAllocateContiguous(count, 1, owner, out address);
+            SpinLock.Release(ref s_lock, state);
+            return found;
+        }
+
         public static FrameOwner OwnerOf(PhysAddr address)
         {
             var state = SpinLock.Acquire(ref s_lock);

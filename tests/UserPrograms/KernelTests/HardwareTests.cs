@@ -1,0 +1,403 @@
+using System.Threading;
+using DotKernel.Abi;
+using Thread = DotKernel.User.Runtime.Thread;
+using DotKernel.User.Runtime;
+
+namespace DotKernel.Tests.KernelTests
+{
+    /// <summary>
+    /// The hardware calls (#54) against QEMU's <c>edu</c> PCI device (hw/misc/edu.c), with the hardware root as initial
+    /// handle 3. Arguments: <c>hardware &lt;ecam&gt; &lt;kernel mmio&gt; msi|no-msi</c>. The test carves and maps bus 0 of the
+    /// configuration window, finds edu, enables it, carves and maps its BAR0, and checks its id, liveness and factorial registers; takes an MSI, writes it into edu's MSI capability and receives an interrupt; has edu copy a pattern
+    /// through DMA and back; and checks every refusal.
+    /// </summary>
+    internal static unsafe class HardwareTests
+    {
+        private const ushort EduVendor = 0x1234;
+        private const ushort EduDevice = 0x11E8;
+        private const ulong PageBytes = 4096;
+        private const ulong BusPages = 256;                 // 32 devices x 8 functions x 4 KiB
+        private const ulong EduBarPages = 256;              // 1 MiB
+        private const ulong ReadWrite = (ulong)(Rights.Read | Rights.Write);
+        private const ulong EduBuffer = 0x40000;            // edu's DMA buffer, in its own address space
+        // edu runs a DMA on a timer 100 ms of QEMU's virtual clock after the command, and reading its registers while the
+        // timer is pending keeps it from firing (seen on QEMU 10.2): so look only every 300 ms, at most ten times.
+        private const int DmaLooks = 10;
+        private const int FactorialLooks = 1000;
+        private const ulong DmaLookMilliseconds = 300;
+
+        public static int Run(string[] args)
+        {
+            if (args.Length != 4 || !TryHex(args[1], out var ecam) || !TryHex(args[2], out var kernelMmio))
+                return Kernel.Check(false, "hardware: bad arguments") ? 0 : 1;
+            var expectMsi = args[3] == "msi";
+            var root = Kernel.InitialHandle(3);
+
+            var ok = Kernel.Check(Carve(root, HardwareKind.Mmio, ecam, BusPages, 0, out var configRegion) == Status.Ok, "hardware: the configuration window could not be carved");
+            var config = MapHere(configRegion, BusPages);
+            ok &= Kernel.Check(config != 0, "hardware: the configuration window could not be mapped");
+            if (!ok || !TryFindEdu(config, out var function, out var deviceId))
+                return Kernel.Check(false, "hardware: no edu device on bus 0 (QEMU needs -device edu)") ? 0 : 1;
+
+            // Memory space and bus mastering on, then its registers.
+            Write32(function + 4, Read32(function + 4) | 0x6);
+            var bar = Read32(function + 0x10) & ~0xFUL;
+            ok &= Kernel.Check(bar != 0, "hardware: edu's BAR0 was never assigned");
+            ok &= Kernel.Check(Carve(root, HardwareKind.Mmio, bar, EduBarPages, 0, out var eduRegion) == Status.Ok, "hardware: edu's BAR0 could not be carved");
+            var edu = MapHere(eduRegion, EduBarPages);
+            ok &= Kernel.Check(edu != 0, "hardware: edu's BAR0 could not be mapped");
+            if (!ok)
+                return 1;
+
+            var id = Read32(edu);
+            if (!Kernel.Check((id & 0xFF) == 0xED, "hardware: edu's id register is wrong"))
+            {
+                ok = false;
+                Kernel.PrintHex("hardware: edu id", id);
+            }
+
+            Write32(edu + 0x04, 0x1234_5678);
+            ok &= Kernel.Check(Read32(edu + 0x04) == ~0x1234_5678u, "hardware: edu's liveness register did not invert");
+
+            // The factorial unit works in a thread of its own. Its status bit 0 is meant to stay set until the result is in
+            // 0x08, but on QEMU 10.2.1 it cleared first in 198 of 200 tries, the result following within 20 ms: so wait for
+            // the result itself.
+            Write32(edu + 0x08, 5);
+            for (var i = 0; i < FactorialLooks && Read32(edu + 0x08) != 120; i++)
+                Thread.Sleep(1);
+            var factorial = Read32(edu + 0x08);
+            if (!Kernel.Check(factorial == 120, "hardware: edu's factorial of 5 is not 120"))
+            {
+                ok = false;
+                Kernel.PrintHex("hardware: edu factorial", factorial);
+                Kernel.PrintHex("hardware: edu status", Read32(edu + 0x20));
+            }
+
+            Debug.Print("hardware: edu found, its registers mapped and working");
+
+            ok &= expectMsi ? Interrupts(root, function, edu, deviceId) : NoMsi(root);
+            ok &= Dma(root, edu);
+            ok &= Refusals(root, bar, kernelMmio, eduRegion);
+            if (ok)
+                Debug.Print("hardware: MMIO, interrupts, DMA and every refusal checked");
+            return ok ? 0 : 1;
+        }
+
+        // An MSI written into edu's MSI capability, bound to a notification, raised by edu and received.
+        private static bool Interrupts(ulong root, ulong function, ulong edu, ulong deviceId)
+        {
+            var info = default(MsiInfo);
+            var ok = Kernel.Check(Kernel.Call(SyscallNumber.MsiConfigure, out _, root, deviceId, (ulong)&info) == Status.Ok, "hardware: MsiConfigure failed");
+            var capability = FindCapability(function, 0x05);
+            ok &= Kernel.Check(capability != 0, "hardware: edu has no MSI capability");
+            if (!ok)
+                return false;
+
+            var control = Read32(capability) >> 16;
+            var is64 = (control & 0x80) != 0;
+            Write32(capability + 4, (uint)info.Address);
+            if (is64)
+                Write32(capability + 8, (uint)(info.Address >> 32));
+            Write32(capability + (is64 ? 12UL : 8UL), (uint)info.Data);
+            Write32(capability, Read32(capability) | (1u << 16));      // MSI enable, in the control word
+
+            ok &= Kernel.Check(Kernel.Call(SyscallNumber.NotificationCreate, out var notification) == Status.Ok, "hardware: NotificationCreate failed");
+            ok &= Kernel.Check(Kernel.Call(SyscallNumber.IrqBind, out _, info.Handle, notification, 0x10) == Status.Ok, "hardware: IrqBind on the MSI failed");
+            for (var round = 0; round < 3 && ok; round++)
+            {
+                Write32(edu + 0x60, 1u << round);               // raise
+                ok &= Kernel.Check(Kernel.Call(SyscallNumber.NotifyWait, out var bits, notification) == Status.Ok && (bits & 0x10) != 0,
+                    "hardware: the MSI did not arrive");
+                ok &= Kernel.Check((Read32(edu + 0x24) & (1u << round)) != 0, "hardware: edu's interrupt status is wrong");
+                Write32(edu + 0x64, 1u << round);               // acknowledge at the device
+                ok &= Kernel.Check(Kernel.Call(SyscallNumber.IrqAck, out _, info.Handle) == Status.Ok, "hardware: IrqAck on an MSI failed");
+            }
+
+            if (ok)
+                Debug.Print("hardware: three MSIs from edu arrived as notifications");
+            return ok;
+        }
+
+        private static bool NoMsi(ulong root)
+        {
+            var info = default(MsiInfo);
+            var ok = Kernel.Check(Kernel.Call(SyscallNumber.MsiConfigure, out _, root, 0, (ulong)&info) == Status.NotImplemented,
+                "hardware: MsiConfigure gave an MSI where the controller has none");
+            if (ok)
+                Debug.Print("hardware: no MSIs on this interrupt controller, as expected");
+            return ok;
+        }
+
+        // A pattern copied into edu's buffer by DMA, then back into a second half of the page, and compared.
+        private static bool Dma(ulong root, ulong edu)
+        {
+            var info = default(DmaInfo);
+            var ok = Kernel.Check(Kernel.Call(SyscallNumber.DmaAlloc, out _, root, 1, 0, (ulong)&info) == Status.Ok && info.Physical != 0, "hardware: DmaAlloc failed");
+            var page = ok ? MapMemory(info.Handle) : 0;
+            ok &= Kernel.Check(page != 0, "hardware: the DMA memory could not be mapped");
+            if (!ok)
+                return false;
+
+            var bytes = (byte*)page;
+            for (var i = 0; i < 256; i++)
+                bytes[i] = (byte)(i * 7 + 3);
+            ok &= Kernel.Check(Kernel.Call(SyscallNumber.DmaSync, out _, info.Handle, 0, 256, DmaDirection.ToDevice) == Status.Ok, "hardware: DmaSync to the device failed");
+            ok &= RunDma(edu, info.Physical, EduBuffer, 0);
+            ok &= RunDma(edu, EduBuffer, info.Physical + 0x800, 2);
+            ok &= Kernel.Check(Kernel.Call(SyscallNumber.DmaSync, out _, info.Handle, 0x800, 256, DmaDirection.FromDevice) == Status.Ok, "hardware: DmaSync from the device failed");
+            for (var i = 0; ok && i < 256; i++)
+                ok &= Kernel.Check(bytes[0x800 + i] == (byte)(i * 7 + 3), "hardware: the pattern did not come back through DMA");
+            if (ok)
+                Debug.Print("hardware: edu copied a pattern through DMA and back");
+            return ok;
+        }
+
+        // edu's DMA engine: source, destination, count, then the command (bit 0 start, bit 1 device to RAM).
+        private static bool RunDma(ulong edu, ulong source, ulong destination, uint command)
+        {
+            Write64(edu + 0x80, source);
+            Write64(edu + 0x88, destination);
+            Write64(edu + 0x90, 256);
+            Write64(edu + 0x98, command | 1);
+            for (var i = 0; i < DmaLooks; i++)
+            {
+                Thread.Sleep(DmaLookMilliseconds);
+                if ((Read64(edu + 0x98) & 1) == 0)
+                    break;
+            }
+
+            var finished = Kernel.Check((Read64(edu + 0x98) & 1) == 0, "hardware: edu's DMA never finished");
+            if (!finished)
+            {
+                Kernel.PrintHex("hardware: edu dma command", Read64(edu + 0x98));
+                Kernel.PrintHex("hardware: edu dma source", Read64(edu + 0x80));
+            }
+
+            return finished;
+        }
+
+        private static bool Refusals(ulong root, ulong bar, ulong kernelMmio, ulong eduRegion)
+        {
+            var info = default(DmaInfo);
+            Kernel.Call(SyscallNumber.DmaAlloc, out _, root, 1, 0, (ulong)&info);
+            var ok = Kernel.Check(Carve(root, HardwareKind.Mmio, info.Physical, 1, 0, out _) == Status.MissingRights, "hardware: RAM was carved as MMIO");
+            ok &= Kernel.Check(kernelMmio == 0 || Carve(root, HardwareKind.Mmio, kernelMmio, 1, 0, out _) == Status.MissingRights, "hardware: the kernel's own registers were carved");
+            ok &= Kernel.Check(Carve(root, HardwareKind.Mmio, bar, 1, 0, out _) == Status.MissingRights, "hardware: a region was carved twice");
+            ok &= Kernel.Check(Carve(root, HardwareKind.Mmio, bar + 0x800, 1, 0, out _) == Status.MissingRights, "hardware: a misaligned region was carved");
+            ok &= Kernel.Check(Kernel.Call(SyscallNumber.MmioMap, out _, eduRegion, 0x0000_0000_3000_0000, 2) == Status.InvalidArgument, "hardware: an unknown mapping flag was accepted");
+            ok &= Kernel.Check(MapHere(eduRegion, EduBarPages) == 0, "hardware: a region was mapped twice");
+
+            // A mapping lasts while the capability it was made through does: once that is closed, a copy maps the region.
+            ok &= Kernel.Check(Kernel.Call(SyscallNumber.CapDuplicate, out var copy, eduRegion, ReadWrite) == Status.Ok, "hardware: the region could not be duplicated");
+            ok &= Kernel.Check(Kernel.Call(SyscallNumber.CapClose, out _, eduRegion) == Status.Ok, "hardware: the region could not be closed");
+            ok &= Kernel.Check(MapHere(copy, EduBarPages) != 0, "hardware: closing the capability a mapping was made through left it mapped");
+            Kernel.Call(SyscallNumber.NotificationCreate, out var notRoot);
+            ok &= Kernel.Check(Kernel.Call(SyscallNumber.DmaAlloc, out _, notRoot, 1, 0, (ulong)&info) == Status.WrongType, "hardware: DMA memory without the root");
+            ok &= Kernel.Check(Carve(notRoot, HardwareKind.Mmio, bar, 1, 0, out _) == Status.WrongType, "hardware: carving without the root");
+            Kernel.Call(SyscallNumber.CapDuplicate, out var weakRoot, root, (ulong)Rights.Duplicate);
+            ok &= Kernel.Check(Carve(weakRoot, HardwareKind.Mmio, bar, 1, 0, out _) == Status.MissingRights, "hardware: carving with a root lacking Manage");
+            if (ok)
+                Debug.Print("hardware: RAM, kernel registers, a taken range and carving without the root were all refused");
+            if (ok)
+                Debug.Print("hardware: closing the capability a mapping was made through unmapped it");
+            return ok;
+        }
+
+        /// <summary>
+        /// <c>hardware-withdrawn &lt;ecam&gt;</c>: a second thread reads edu's id register in a loop, through a mapping made
+        /// with a copy of the region's capability, while this one spins; then this one closes the copy. That must take the
+        /// registers away on every CPU, so the reader faults and the process is killed. Ending any other way is a failure.
+        /// </summary>
+        public static int Withdrawn(string[] args)
+        {
+            if (args.Length != 2 || !TryHex(args[1], out var ecam))
+                return Kernel.Check(false, "hardware-withdrawn: bad arguments") ? 0 : 1;
+            var root = Kernel.InitialHandle(3);
+            if (Carve(root, HardwareKind.Mmio, ecam, BusPages, 0, out var configRegion) != Status.Ok)
+                return 1;
+            var config = MapHere(configRegion, BusPages);
+            if (config == 0 || !TryFindEdu(config, out var function, out _))
+                return 1;
+            Write32(function + 4, Read32(function + 4) | 0x2);            // memory space
+            var bar = Read32(function + 0x10) & ~0xFUL;
+            if (Carve(root, HardwareKind.Mmio, bar, EduBarPages, 0, out var region) != Status.Ok
+                || Kernel.Call(SyscallNumber.CapDuplicate, out var copy, region, ReadWrite) != Status.Ok)
+                return 1;
+            s_target = MapHere(copy, EduBarPages);
+            if (s_target == 0)
+                return 1;
+
+            Thread.Start(ReadForEver);
+            while (Volatile.Read(ref s_reads) < Reads)
+            {
+            }
+
+            Debug.Print("hardware-withdrawn: closing the capability the registers were mapped through");
+            Kernel.Call(SyscallNumber.CapClose, out _, copy);
+            Thread.Sleep(WithdrawnWaitMilliseconds);
+            Debug.Print("hardware-withdrawn: the registers were still reachable");
+            return 0;
+        }
+
+        private const long Reads = 1000;
+        private const ulong WithdrawnWaitMilliseconds = 2000;
+        private static ulong s_target;
+        private static long s_reads;
+
+        private static void ReadForEver()
+        {
+            while (true)
+            {
+                Read32(s_target);
+                Volatile.Write(ref s_reads, s_reads + 1);
+            }
+        }
+
+        private static Status Carve(ulong root, HardwareKind kind, ulong a, ulong b, ulong c, out ulong handle) =>
+            Kernel.Call(SyscallNumber.HardwareCreate, out handle, root, (ulong)kind, a, b, c);
+
+        // The region mapped at fresh addresses in the runtime's window; 0 when the kernel refused.
+        private static ulong MapHere(ulong region, ulong pages)
+        {
+            var address = PageHeap.Reserve(pages);
+            return address != 0 && Kernel.Call(SyscallNumber.MmioMap, out _, region, address, 0) == Status.Ok ? address : 0;
+        }
+
+        private static ulong MapMemory(ulong memory)
+        {
+            var address = PageHeap.Reserve(1);
+            return address != 0 && Kernel.Call(SyscallNumber.MemMap, out _, memory, address, ReadWrite) == Status.Ok ? address : 0;
+        }
+
+        private static bool TryFindEdu(ulong config, out ulong function, out ulong deviceId)
+        {
+            for (ulong device = 0; device < 32; device++)
+            {
+                for (ulong fn = 0; fn < 8; fn++)
+                {
+                    function = config + ((device << 15) | (fn << 12));
+                    var id = Read32(function);
+                    if ((id & 0xFFFF) == EduVendor && (id >> 16) == EduDevice)
+                    {
+                        deviceId = (device << 3) | fn;      // bus 0
+                        return true;
+                    }
+                }
+            }
+
+            function = 0;
+            deviceId = 0;
+            return false;
+        }
+
+        // The capability with id `wanted` in a function's list, or 0.
+        private static ulong FindCapability(ulong function, uint wanted)
+        {
+            if ((Read32(function + 4) >> 16 & 0x10) == 0)
+                return 0;
+            var at = Read32(function + 0x34) & 0xFC;
+            for (var hops = 0; at != 0 && hops < 48; hops++)
+            {
+                var header = Read32(function + at);
+                if ((header & 0xFF) == wanted)
+                    return function + at;
+                at = (header >> 8) & 0xFC;
+            }
+
+            return 0;
+        }
+
+        private static uint Read32(ulong address) => Volatile.Read(ref *(uint*)address);
+
+        private static void Write32(ulong address, uint value) => Volatile.Write(ref *(uint*)address, value);
+
+        private static ulong Read64(ulong address) => Volatile.Read(ref *(long*)address) is var v ? (ulong)v : 0;
+
+        private static void Write64(ulong address, ulong value) => Volatile.Write(ref *(long*)address, (long)value);
+
+        private static bool TryHex(string text, out ulong value)
+        {
+            value = 0;
+            if (text.Length == 0 || text.Length > 16)
+                return false;
+            for (var i = 0; i < text.Length; i++)
+            {
+                var c = text[i];
+                var digit = c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : -1;
+                if (digit < 0)
+                    return false;
+                value = (value << 4) | (uint)digit;
+            }
+
+            return true;
+        }
+    }
+
+    /// <summary>
+    /// x86 I/O ports (#54), with the hardware root as initial handle 3. <c>ioports</c>: carves the CMOS ports 0x70-0x71,
+    /// opens them and reads status register A; carving the kernel's COM1 is refused. <c>ioports-denied</c>: reads port 0x71
+    /// without ever opening it, which must fault.
+    /// </summary>
+    internal static class IoPortTests
+    {
+        public static int Run()
+        {
+            var root = Kernel.InitialHandle(3);
+            var ok = Kernel.Check(Kernel.Call(SyscallNumber.HardwareCreate, out var range, root, (ulong)HardwareKind.IoPorts, 0x70, 2, 0) == Status.Ok, "ioports: the CMOS ports could not be carved");
+            ok &= Kernel.Check(Kernel.Call(SyscallNumber.IoPortGrant, out _, range) == Status.Ok, "ioports: IoPortGrant failed");
+            ok &= Kernel.Check(Kernel.Call(SyscallNumber.HardwareCreate, out _, root, (ulong)HardwareKind.IoPorts, 0x3F8, 8, 0) == Status.MissingRights, "ioports: the kernel's COM1 was carved");
+            ok &= Kernel.Check(Kernel.Call(SyscallNumber.HardwareCreate, out _, root, (ulong)HardwareKind.IoPorts, 0x71, 1, 0) == Status.MissingRights, "ioports: a port was carved twice");
+            if (!ok)
+                return 1;
+            Ports.WriteByte(0x70, 0x0A);                    // CMOS status register A
+            var status = Ports.ReadByte(0x71);
+            Debug.Print(ok ? "ioports: the CMOS ports were opened and read from user mode" : "ioports: failed");
+            return status == 0xFF ? 1 : 0;                  // an open port reads the register, never all ones
+        }
+
+        public static int Denied()
+        {
+            Debug.Print("ioports-denied: reading a port that was never opened");
+            Ports.ReadByte(0x71);
+            return 0;
+        }
+
+        /// <summary>
+        /// <c>ioports-withdrawn</c>: a second thread reads port 0x71 in a loop, opened through a copy of the range's
+        /// capability, while this one spins; then this one closes the copy. That must close the ports on every CPU, so the
+        /// reader faults and the process is killed. Ending any other way is a failure.
+        /// </summary>
+        public static int Withdrawn()
+        {
+            var root = Kernel.InitialHandle(3);
+            if (Kernel.Call(SyscallNumber.HardwareCreate, out var range, root, (ulong)HardwareKind.IoPorts, 0x70, 2, 0) != Status.Ok
+                || Kernel.Call(SyscallNumber.CapDuplicate, out var copy, range, (ulong)(Rights.Read | Rights.Write)) != Status.Ok
+                || Kernel.Call(SyscallNumber.IoPortGrant, out _, copy) != Status.Ok)
+                return 1;
+
+            Thread.Start(ReadForEver);
+            while (Volatile.Read(ref s_reads) < Reads)
+            {
+            }
+
+            Debug.Print("ioports-withdrawn: closing the capability the ports were opened through");
+            Kernel.Call(SyscallNumber.CapClose, out _, copy);
+            Thread.Sleep(WaitMilliseconds);
+            Debug.Print("ioports-withdrawn: the ports were still open");
+            return 0;
+        }
+
+        private const long Reads = 1000;
+        private const ulong WaitMilliseconds = 2000;
+        private static long s_reads;
+
+        private static void ReadForEver()
+        {
+            while (true)
+            {
+                Ports.ReadByte(0x71);
+                Volatile.Write(ref s_reads, s_reads + 1);
+            }
+        }
+    }
+}

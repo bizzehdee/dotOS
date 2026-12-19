@@ -80,6 +80,7 @@ namespace DotKernel.Core.Caps
         public static Status Move(CapabilityTable from, ulong handle, Rights required, CapabilityTable into, out ulong moved)
         {
             moved = 0;
+            KernelObject target = null;
             var state = SpinLock.Acquire(ref s_lock);
             var status = from.Find(handle, out var capability, alreadyLocked: false);
             if (status == Status.Ok && (capability.Rights & required) != required)
@@ -89,9 +90,34 @@ namespace DotKernel.Core.Caps
                 from.Remove(capability);
                 status = into.Insert(capability, out moved);
                 if (status != Status.Ok)
+                {
                     from.Insert(capability, out _);     // a slot just freed: it fits again
+                }
+                else
+                {
+                    target = capability.Object;
+                    target.AddReference();              // the record may be closed in `into` as soon as the lock goes
+                }
             }
 
+            SpinLock.Release(ref s_lock, state);
+            if (target != null)
+            {
+                target.CapabilityMoved(capability);
+                target.Release();
+            }
+
+            return status;
+        }
+
+        /// <summary>
+        /// The record behind <paramref name="handle"/> in <paramref name="table"/>, as an identity (#54): it may be removed,
+        /// or moved, and freed as soon as this returns, so compare it, never read it.
+        /// </summary>
+        public static Status Locate(CapabilityTable table, ulong handle, out Capability capability)
+        {
+            var state = SpinLock.Acquire(ref s_lock);
+            var status = table.Find(handle, out capability, alreadyLocked: false);
             SpinLock.Release(ref s_lock, state);
             return status;
         }
@@ -199,7 +225,7 @@ namespace DotKernel.Core.Caps
                 if (capability == null)
                     return;
                 capability.NextSibling = null;
-                capability.Object.CapabilityRemoved(capability.Rights);
+                capability.Object.CapabilityRemoved(capability);
                 capability.Object.Release();
                 Kernel.Free(capability);
             }

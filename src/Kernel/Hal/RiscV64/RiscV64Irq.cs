@@ -32,6 +32,14 @@ namespace DotKernel.Hal.RiscV64
         private static ulong s_imsicFileCount;
         private static IpiFiles s_ipiFiles;
 
+        // MSIs (#54): identities above the IPI's, up to riscv,num-ids, each delivered to the file of the hart that
+        // allocated it, which enabled it there. Numbered from MsiBase + identity.
+        private const uint MsiBase = 0x8000_0000;
+        private const int MaxIdentities = 2048;
+        private static ulong s_imsicFilesPhysical;
+        private static uint s_imsicIdentities;
+        private static MsiTable s_msis;
+
         /// <summary>The chosen controller's phandle: devices it serves name it as their interrupt-parent.</summary>
         public static uint ControllerPhandle { get; private set; }
 
@@ -171,6 +179,8 @@ namespace DotKernel.Hal.RiscV64
             s_imsicFileStride = ImsicPageBytes << (int)guestBits;
             s_imsicFileCount = size / s_imsicFileStride;
             s_imsicFiles = platform->MapDevice(new PhysAddr(address), size).Value;
+            s_imsicFilesPhysical = address;
+            s_imsicIdentities = identities < MaxIdentities ? identities : MaxIdentities - 1;
             s_imsicPhandle = phandle;
             s_ipiIdentity = sources + 1;
         }
@@ -193,6 +203,8 @@ namespace DotKernel.Hal.RiscV64
 
         public static bool TryEnable(IrqLine line)
         {
+            if (IsMsi(line.Number))
+                return true;        // enabled in its hart's file when allocated
             var source = line.Number;
             if (source == 0 || source > InputCount)
                 return false;
@@ -216,6 +228,8 @@ namespace DotKernel.Hal.RiscV64
 
         public static void Disable(uint number)
         {
+            if (IsMsi(number))
+                return;             // edge-triggered, never masked
             if (s_controller == Controller.Plic)
             {
                 Plic.Disable(number);
@@ -255,15 +269,66 @@ namespace DotKernel.Hal.RiscV64
             };
             if (s_ipiIdentity != 0 && source == s_ipiIdentity && s_controller == Controller.AplicMsi)
                 return new InterruptSource(InterruptKind.Ipi, source);
+            if (s_controller == Controller.AplicMsi && source > s_ipiIdentity && s_ipiIdentity != 0)
+                return new InterruptSource(InterruptKind.Device, MsiBase + source);
             return source == 0
                 ? new InterruptSource(InterruptKind.Spurious, 0)
                 : new InterruptSource(InterruptKind.Device, source);
+        }
+
+        /// <summary>MSIs need the IMSIC (AIA): with the PLIC or direct APLIC delivery there are none.</summary>
+        public static bool HasMsi => s_controller == Controller.AplicMsi && s_ipiIdentity != 0;
+
+        public static bool IsMsi(uint number) => number > MsiBase + s_ipiIdentity && number < MsiBase + MaxIdentities && s_ipiIdentity != 0;
+
+        /// <summary>
+        /// A free identity in the calling hart's S-level IMSIC file (AIA 1.0, "Incoming MSI Controller"): the device writes
+        /// the identity to the file's seteipnum_le register, at the file's start.
+        /// </summary>
+        public static bool TryAllocateMsi(uint deviceId, out uint number, out ulong address, out uint data)
+        {
+            number = 0;
+            address = 0;
+            data = 0;
+            if (!HasMsi || !TryFindHartFile(Instructions.ReadCpuLocal()->HardwareId, out var file))
+                return false;
+            for (var identity = s_ipiIdentity + 1; identity <= s_imsicIdentities; identity++)
+            {
+                if (!TryClaim(identity))
+                    continue;
+                Imsic.Enable(identity);
+                number = MsiBase + identity;
+                address = s_imsicFilesPhysical + file * s_imsicFileStride;
+                data = identity;
+                return true;
+            }
+
+            return false;
+        }
+
+        public static void FreeMsi(uint number)
+        {
+            if (!IsMsi(number))
+                return;
+            var identity = number - MsiBase;
+            s_msis.Bits[identity / 64] &= ~(1UL << (int)(identity % 64));
+        }
+
+        private static bool TryClaim(uint identity)
+        {
+            var bit = 1UL << (int)(identity % 64);
+            if ((s_msis.Bits[identity / 64] & bit) != 0)
+                return false;
+            s_msis.Bits[identity / 64] |= bit;
+            return true;
         }
 
         public static void Complete(InterruptSource source)
         {
             if (source.Kind != InterruptKind.Device)
                 return;
+            if (IsMsi(source.Number))
+                return;             // claiming it from the IMSIC completed it
             if (s_controller == Controller.Plic)
                 Plic.Complete(source.Number);
             else
@@ -322,6 +387,11 @@ namespace DotKernel.Hal.RiscV64
         private struct IpiFiles
         {
             public fixed ulong Address[IHalSmp.MaxCpus];
+        }
+
+        private struct MsiTable
+        {
+            public fixed ulong Bits[MaxIdentities / 64];
         }
     }
 }

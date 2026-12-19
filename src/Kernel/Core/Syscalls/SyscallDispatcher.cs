@@ -3,6 +3,7 @@ using DotKernel.Core.Caps;
 using DotKernel.Core.Ipc;
 using DotKernel.Core.Mm;
 using DotKernel.Core.Debug;
+using DotKernel.Core.Hardware;
 using DotKernel.Core.Security;
 using DotKernel.Core.Threading;
 using DotKernel.Hal.Contracts;
@@ -77,6 +78,26 @@ namespace DotKernel.Core.Syscalls
                     break;
                 case SyscallNumber.IrqAck:
                     status = HasProcess(out var acker) ? NotificationCalls.Acknowledge(acker, HalSyscall.Argument(frame, 0)) : Status.InvalidHandle;
+                    break;
+                case SyscallNumber.HardwareCreate:
+                    status = HasProcess(out var carver)
+                        ? HardwareCalls.Create(carver, HalSyscall.Argument(frame, 0), HalSyscall.Argument(frame, 1), HalSyscall.Argument(frame, 2), HalSyscall.Argument(frame, 3), HalSyscall.Argument(frame, 4), out value)
+                        : Status.InvalidHandle;
+                    break;
+                case SyscallNumber.MmioMap:
+                    status = HasProcess(out var mmioMapper) ? HardwareCalls.MmioMap(mmioMapper, HalSyscall.Argument(frame, 0), HalSyscall.Argument(frame, 1), HalSyscall.Argument(frame, 2)) : Status.InvalidHandle;
+                    break;
+                case SyscallNumber.DmaAlloc:
+                    status = HasProcess(out var dmaAllocator) ? HardwareCalls.DmaAlloc(dmaAllocator, HalSyscall.Argument(frame, 0), HalSyscall.Argument(frame, 1), HalSyscall.Argument(frame, 2), HalSyscall.Argument(frame, 3)) : Status.InvalidHandle;
+                    break;
+                case SyscallNumber.DmaSync:
+                    status = HasProcess(out var dmaSyncer) ? HardwareCalls.DmaSync(dmaSyncer, HalSyscall.Argument(frame, 0), HalSyscall.Argument(frame, 1), HalSyscall.Argument(frame, 2), HalSyscall.Argument(frame, 3)) : Status.InvalidHandle;
+                    break;
+                case SyscallNumber.IoPortGrant:
+                    status = HasProcess(out var portUser) ? HardwareCalls.IoPortGrant(portUser, HalSyscall.Argument(frame, 0)) : Status.InvalidHandle;
+                    break;
+                case SyscallNumber.MsiConfigure:
+                    status = HasProcess(out var msiUser) ? HardwareCalls.MsiConfigure(msiUser, HalSyscall.Argument(frame, 0), HalSyscall.Argument(frame, 1), HalSyscall.Argument(frame, 2)) : Status.InvalidHandle;
                     break;
                 case SyscallNumber.ProcessCreate:
                     status = HasProcess(out var parent) ? ProcessCalls.CreateProcess(parent, HalSyscall.Argument(frame, 0), HalSyscall.Argument(frame, 1), HalSyscall.Argument(frame, 2), HalSyscall.Argument(frame, 3)) : Status.InvalidHandle;
