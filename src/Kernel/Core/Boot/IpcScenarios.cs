@@ -66,10 +66,12 @@ namespace DotKernel.Core.Boot
             Start("pingpong-server", endpoint, Rights.Receive, 0, out var server, out var serverThread);
             Start("pingpong-client", endpoint, Rights.Send, ClientBadge, out var client, out var clientThread);
 
+            // The hand-over window encloses the message window (#127): read before the first count and after the last, so
+            // round trips between the two reads are never left out of the hand-overs while counted as messages.
             WaitForMessages(endpoint, WarmUpMessages);
+            var start = HandOvers.Now();
             var startTime = (long)Clock.Nanoseconds;
             var startCount = HalCpu.LoadAcquire(ref endpoint.Messages);
-            var start = HandOvers.Now();
             WaitForMessages(endpoint, startCount + TimedMessages);
             var endTime = (long)Clock.Nanoseconds;
             var endCount = HalCpu.LoadAcquire(ref endpoint.Messages);
