@@ -23,7 +23,10 @@ namespace DotKernel.ProcessSubsystem
             Debug.Print("process: serving");
             var status = IpcServer.Serve(endpoint, new ProcessServiceDispatcher(new ProcessService()));
             Debug.Print("process: stopped");
-            return status == Status.PeerDied || status == Status.InvalidHandle ? 0 : 1;
+
+            // A watcher thread per running child would keep the process alive: end it as a whole.
+            CurrentProcess.Exit(status == Status.PeerDied || status == Status.InvalidHandle ? 0 : 1);
+            return 1;
         }
     }
 }

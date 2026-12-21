@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    The Device subsystem's tests (M9 #51): a test bus that reports QEMU's edu device to Device, and a client of the edu
+    device edu-driver publishes. Init runs it with the device-tests argument. Test kind.
+  -->
+  <PropertyGroup>
+    <AssemblyName>device-tests</AssemblyName>
+    <RootNamespace>DotKernel.Tests.DeviceTests</RootNamespace>
+    <DotKernelKind>Test</DotKernelKind>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../src/User/Interfaces/DotKernel.Interfaces.csproj" />
+    <Compile Include="../Shared/IEduDevice.cs" Link="Shared/IEduDevice.cs" />
+  </ItemGroup>
+</Project>

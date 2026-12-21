@@ -102,8 +102,10 @@ namespace DotKernel.Core
             PhysicalMemory.WriteReport();
             Hardware.HardwareRegistry.ReserveHalPorts();       // before any process may carve hardware (#54)
             TestScenario.RunIfRequested(layout);
-            InitProcess.Run(InitProcess.ArgumentsFor(CommandLine.HasToken("dk.test-scenario=init-crash"), CommandLine.HasToken("dk.test-scenario=name"),
-                CommandLine.HasToken("dk.test-scenario=subsystems")));
+            InitProcess.Run(CommandLine.HasToken("dk.test-scenario=devices")
+                ? HardwareScenarios.DeviceTestArguments()
+                : InitProcess.ArgumentsFor(CommandLine.HasToken("dk.test-scenario=init-crash"), CommandLine.HasToken("dk.test-scenario=name"),
+                    CommandLine.HasToken("dk.test-scenario=subsystems")));
             KernelStop.Succeed();
         }
     }

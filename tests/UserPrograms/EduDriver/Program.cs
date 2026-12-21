@@ -7,7 +7,8 @@ using DotKernel.User.Runtime;
 namespace DotKernel.Tests.EduDriver
 {
     /// <summary>
-    /// A driver for QEMU's edu device (hw/misc/edu.c) through the driver SDK alone (#53). Initial handles, from its parent:
+    /// A driver for QEMU's edu device (hw/misc/edu.c) through the driver SDK alone (#53). Started by Device (#51) it runs
+    /// as an <see cref="IDriver"/> (<see cref="EduInstance"/>). With arguments, its initial handles, from its parent:
     /// 3 edu's configuration page, 4 its BAR0, 5 its DeviceGrant (4 DMA pages, 1 MSI), and on x64 6 the CMOS ports
     /// 0x70-0x71. The first argument picks what it does:
     /// <list type="bullet">
@@ -47,7 +48,12 @@ namespace DotKernel.Tests.EduDriver
 
         private static int Main(string[] args)
         {
-            var mode = args.Length > 0 ? args[0] : string.Empty;
+            // Started by Device (#51), with no arguments: an IDriver for every edu it is given.
+            if (args.Length == 0)
+                return DriverHost.Run(new EduInstance());
+
+            // Started by kernel-tests' driver-sdk scenario (#53), with a mode and capabilities as initial handles.
+            var mode = args[0];
             if (mode == "port-outside")
                 return PortOutside();
 

@@ -9,7 +9,7 @@ namespace DotKernel.Tests.Integration;
 /// <summary>
 /// The driver package format (#50) as build.sh produces it: the boot-start drivers (the test driver, and edu-driver from
 /// #53) land in each architecture's initrd as drivers/&lt;name&gt;/, each with a signature that binds the ELF and the
-/// manifest and verifies with the build key. The test driver's manifest, written from its attributes, parses and names
+/// manifest and verifies with the build key; so do the Device subsystem's refusal fixtures (#51), checked by DeviceTests. The test driver's manifest, written from its attributes, parses and names
 /// that architecture and the current driver ABI.
 /// </summary>
 public sealed class DriverPackageTests : IDisposable
@@ -41,9 +41,11 @@ public sealed class DriverPackageTests : IDisposable
             }
         }
 
-        string[] packages = ["edu-driver", "test-driver"];
+        // Every package, the Device subsystem's refusal fixtures (#51) among them, has its three files.
+        string[] packages = ["edu-driver", "fixture-abi", "fixture-arch", "fixture-tampered", "test-driver"];
         var everyFile = packages.SelectMany(name => new[] { $"drivers/{name}/driver.elf", $"drivers/{name}/driver.elf.sig", $"drivers/{name}/driver.manifest" });
         Assert.Equal(everyFile.ToArray(), members.Keys.Order(StringComparer.Ordinal).ToArray());
+        packages = ["edu-driver", "test-driver"];
 
         var publicKey = File.ReadAllText(Path.Combine(RepositoryLayout.OutDirectory, arch, "user", "dotkernel-build.pub"));
         foreach (var name in packages)

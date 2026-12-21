@@ -102,6 +102,29 @@ namespace DotKernel.Core.Boot
                 KernelStop.Fail("kernel-tests failed");
         }
 
+        /// <summary>
+        /// Init's argument for the <c>devices</c> scenario (#51): <c>device-tests &lt;ecam&gt;</c>, the configuration window in
+        /// 16 hex digits, for device-tests to find edu with; just <c>device-tests</c> without one.
+        /// </summary>
+        [KernelAllocates]
+        public static string DeviceTestArguments()
+        {
+            const string prefix = "device-tests";
+            if (!TryFindEcam(out var ecam))
+                return prefix;
+            var chars = new char[prefix.Length + 17];
+            for (var i = 0; i < prefix.Length; i++)
+                chars[i] = prefix[i];
+            chars[prefix.Length] = ' ';
+            for (var i = 0; i < 16; i++)
+            {
+                var digit = (int)((ecam >> (60 - 4 * i)) & 0xF);
+                chars[prefix.Length + 1 + i] = (char)(digit < 10 ? '0' + digit : 'a' + digit - 10);
+            }
+
+            return new string(chars);
+        }
+
         // ECAM for bus 0: the MCFG's first entry, or the device tree's generic host bridge.
         private static bool TryFindEcam(out ulong ecam)
         {

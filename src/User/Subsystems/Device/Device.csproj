@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    The Device subsystem (plan §8, M9 #51): indexes the signed driver packages in the initrd, binds the device nodes bus
+    drivers report to them, loads each driver once through Process, grants it each device's resources, and gives clients
+    sessions to published devices. Started by Init through Process; safe C#, signed.
+  -->
+  <PropertyGroup>
+    <AssemblyName>device</AssemblyName>
+    <RootNamespace>DotKernel.DeviceSubsystem</RootNamespace>
+    <DotKernelKind>Subsystem</DotKernelKind>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../Interfaces/DotKernel.Interfaces.csproj" />
+    <ProjectReference Include="../../Sdk.Drivers/DotKernel.Drivers.csproj" />
+    <ProjectReference Include="../../Crypto/DotKernel.Crypto.csproj" />
+  </ItemGroup>
+</Project>

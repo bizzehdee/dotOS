@@ -48,6 +48,7 @@
     <Compile Include="../../src/User/Subsystems/Input/Keymaps.cs;../../src/User/Subsystems/Input/Keyboard.cs;../../src/User/Subsystems/Input/RepeatSchedule.cs;../../src/User/Subsystems/Input/PointerAcceleration.cs;../../src/User/Subsystems/Input/EventQueue.cs" Link="User/Subsystems/Input/%(Filename)%(Extension)" />
     <Compile Include="../../src/User/Subsystems/Time/WallClock.cs" Link="User/Subsystems/Time/%(Filename)%(Extension)" />
     <Compile Include="../../src/User/Subsystems/Console/LineEditor.cs" Link="User/Subsystems/Console/%(Filename)%(Extension)" />
+    <Compile Include="../../src/User/Subsystems/Device/DriverIndex.cs" Link="User/Subsystems/Device/%(Filename)%(Extension)" />
     <Compile Include="../../src/User/Sdk.Drivers/DriverManifest.cs;../../src/User/Sdk.Drivers/DriverAttributes.cs;../../src/User/Sdk.Drivers/RegisterBlock.cs;../../src/User/Sdk.Drivers/PciConfig.cs" Link="User/Sdk.Drivers/%(Filename)%(Extension)" />
     <Compile Include="../../src/User/Runtime/Gc/GcDesc.cs;../../src/User/Runtime/Gc/SizeClasses.cs;../../src/User/Runtime/Gc/GcHeap.cs" Link="User/Runtime/Gc/%(Filename)%(Extension)" />
   </ItemGroup>

@@ -101,6 +101,16 @@ namespace DotKernel.Ipc
 
     public readonly partial struct Capability
     {
+        /// <summary>A child of this capability with at most <paramref name="rights"/> (#51: what Device gives a driver).</summary>
+        public Capability Duplicate(Rights rights, out Status status)
+        {
+            status = Syscalls.CapDuplicate(Handle, rights, 0, out var duplicate);
+            return new Capability(status == Status.Ok ? duplicate : 0);
+        }
+
+        /// <summary>Removes every capability made from this one, in every process, keeping this one (#51). Needs Revoke.</summary>
+        public Status Revoke() => Syscalls.CapRevoke(Handle);
+
         public Status Close() => Syscalls.CapClose(Handle);
     }
 

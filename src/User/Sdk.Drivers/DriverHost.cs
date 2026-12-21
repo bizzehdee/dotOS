@@ -1,0 +1,109 @@
+using DotKernel.Abi;
+using DotKernel.Interfaces;
+using DotKernel.Ipc;
+using DotKernel.User.Runtime;
+
+namespace DotKernel.Drivers
+{
+    /// <summary>
+    /// Runs a driver instance for Device (#51): serves <see cref="IDriverControl"/> on the control endpoint Device gave it
+    /// (its first grant), turning Device's calls into the <see cref="IDriver"/>'s, with each device's resources gathered
+    /// into its <see cref="DeviceContext"/>; its second grant is its badged capability to Device. A driver's Main is
+    /// <c>return DriverHost.Run(new MyDriver());</c>.
+    /// </summary>
+    public static class DriverHost
+    {
+        public static int Run(IDriver driver)
+        {
+            var control = new Endpoint(InitialHandles.Get(InitialHandles.FirstGrant));
+            var manager = new Endpoint(InitialHandles.Get(InitialHandles.FirstGrant + 1));
+            if (!control.IsValid || !manager.IsValid)
+            {
+                Debug.Print("driver: started without Device's capabilities");
+                return 1;
+            }
+
+            var status = IpcServer.Serve(control, new DriverControlDispatcher(new Control(driver, new DeviceManagerProxy(manager))));
+
+            // The driver's own threads (each device's server) would keep the process alive: Device ends it as a whole.
+            CurrentProcess.Exit(status == Status.PeerDied || status == Status.InvalidHandle ? 0 : 1);
+            return 1;
+        }
+
+        private sealed class Control : IDriverControl
+        {
+            private const int MaxDevices = 32;
+
+            private readonly IDriver _driver;
+            private readonly DeviceManagerProxy _manager;
+            private readonly DeviceContext[] _devices = new DeviceContext[MaxDevices];
+
+            public Control(IDriver driver, DeviceManagerProxy manager)
+            {
+                _driver = driver;
+                _manager = manager;
+            }
+
+            public Status Start() => _driver.Start();
+
+            public Status GiveResource(ulong device, Capability resource, ResourceKind kind, byte index)
+            {
+                var context = Find(device) ?? Make(device);
+                if (context != null && context.Add(resource.Handle, kind, index))
+                    return Status.Ok;
+                resource.Close();
+                return Status.QuotaExceeded;
+            }
+
+            public Status AddDevice(ulong device, string matchKey)
+            {
+                var context = Find(device) ?? Make(device);
+                if (context == null)
+                    return Status.QuotaExceeded;
+                context.MatchKey = matchKey;
+                return _driver.AddDevice(context);
+            }
+
+            public Status RemoveDevice(ulong device)
+            {
+                var context = Find(device);
+                if (context == null)
+                    return Status.InvalidArgument;
+                var status = _driver.RemoveDevice(context);
+                for (var i = 0; i < MaxDevices; i++)
+                {
+                    if (_devices[i] == context)
+                        _devices[i] = null;
+                }
+
+                return status;
+            }
+
+            public Status Stop() => _driver.Stop();
+
+            public Status Suspend() => _driver.Suspend();
+
+            private DeviceContext Find(ulong device)
+            {
+                for (var i = 0; i < MaxDevices; i++)
+                {
+                    if (_devices[i] != null && _devices[i].Id == device)
+                        return _devices[i];
+                }
+
+                return null;
+            }
+
+            private DeviceContext Make(ulong device)
+            {
+                for (var i = 0; i < MaxDevices; i++)
+                {
+                    if (_devices[i] == null)
+                        return _devices[i] = new DeviceContext(device, _manager);
+                }
+
+                return null;
+            }
+        }
+    }
+}

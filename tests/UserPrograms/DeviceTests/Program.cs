@@ -1,0 +1,227 @@
+using DotKernel.Abi;
+using DotKernel.Interfaces;
+using DotKernel.Ipc;
+using DotKernel.Tests.Shared;
+using DotKernel.User.Runtime;
+
+namespace DotKernel.Tests.DeviceTests
+{
+    /// <summary>
+    /// The Device subsystem's tests (#51). Initial handles from Init: 3 Device (source and admin), 4 Device (no role), 5 the
+    /// hardware root. Argument: the PCI configuration window's address, in hex. As a test bus it finds edu and reports it
+    /// with its configuration page, BAR0 and a DeviceGrant, and reports a node no driver matches; as a client it opens
+    /// sessions to the device edu-driver publishes, then has it crash, reloaded, removed and unloaded.
+    /// </summary>
+    internal static unsafe class Program
+    {
+        private const string Device = "edu-driver.0";
+        private const ulong BusPages = 256;
+        private const ulong EduBarPages = 256;
+        private const ulong GrantPages = 4;
+        private const ulong GrantMsis = 1;
+        // Generous: a restart or reload waits out the old instance's end and a back-off, and the full suite runs many machines.
+        private const ulong WaitNanoseconds = 30_000_000_000;
+
+        private static int Main(string[] args)
+        {
+            var device = new DeviceManagerProxy(new Endpoint(InitialHandles.Get(InitialHandles.FirstGrant)));
+            var plain = new DeviceManagerProxy(new Endpoint(InitialHandles.Get(InitialHandles.FirstGrant + 1)));
+            var root = InitialHandles.Get(InitialHandles.FirstGrant + 2);
+            if (args.Length != 1 || !TryHex(args[0], out var ecam))
+                return Fail("bad arguments");
+
+            var ok = Report(device, root, ecam, out var node);
+            ok &= Check(device.BeginNode("pci:dead:beef", 0, out var stray) == Status.Ok && device.CommitNode(stray) == Status.Ok, "a node no driver matches was refused");
+
+            // A session: the driver reaches edu, and each session has a badge of its own.
+            ok &= Check(TryOpen(device, out var first), "edu-driver never published edu");
+            ok &= Check(first != null && first.Factorial(5, out var result) == Status.Ok && result == 120, "edu's factorial through the session was wrong");
+            ok &= Check(TryOpen(device, out var second) && first.Session(out var a) == Status.Ok && second.Session(out var b) == Status.Ok && a != b && a != 0,
+                "two sessions did not have badges of their own");
+            ok &= Check(Running(device, "edu-driver", out var devices) && devices == 1, "List did not show edu-driver running with one device");
+            ok &= Check(Indexed(device, "test-driver") && !Indexed(device, "fixture-tampered") && !Indexed(device, "fixture-abi") && !Indexed(device, "fixture-arch"),
+                "the index was not as expected");
+            if (ok)
+                Debug.Print("device-tests: edu-driver drove edu through Device, with a session per client");
+
+            // A crash: Device restarts the driver and gives it edu again; a new session works.
+            ok &= Check(first.Crash() != Status.Ok, "a call that crashed the driver succeeded");
+            ok &= Check(TryWorking(device, out _), "the driver did not come back after its crash");
+            if (ok)
+                Debug.Print("device-tests: Device restarted edu-driver after it crashed and gave it edu again");
+
+            // Reload: the old session ends, a new one works.
+            ok &= Check(device.Reload("edu-driver") == Status.Ok, "Reload was refused");
+            ok &= Check(TryWorking(device, out var reloaded), "the driver did not come back after Reload");
+            if (ok)
+                Debug.Print("device-tests: Reload ended edu-driver and gave a new instance edu again");
+
+            // Removing the node: the driver is told, its endpoint closes, its capabilities for edu are revoked.
+            ok &= Check(device.RemoveNode(node) == Status.Ok, "RemoveNode was refused");
+            ok &= Check(Eventually(() => !Running(device, "edu-driver", out var left) || left == 0), "edu-driver kept edu after the node went");
+            ok &= Check(reloaded == null || reloaded.Factorial(3, out _) != Status.Ok, "a session reached edu after the node went");
+            ok &= Check(device.OpenSession(Device, out _) == Status.NotFound, "a removed device could still be opened");
+            if (ok)
+                Debug.Print("device-tests: removing the node took edu away from edu-driver and its clients");
+
+            // Unload, and what a caller without the admin role may not do.
+            ok &= Check(device.Unload("edu-driver") == Status.Ok && Eventually(() => !Running(device, "edu-driver", out _)), "Unload did not end edu-driver");
+            ok &= Check(plain.Load("edu-driver") == Status.MissingRights && plain.BeginNode("pci:1234:11e8", 0, out _) == Status.MissingRights,
+                "a caller without the role loaded a driver or reported a node");
+            ok &= Check(device.Load("no-such-driver") == Status.NotFound, "an unknown driver was loaded");
+            if (ok)
+                Debug.Print("device-tests: Unload ended edu-driver, and Device refused callers without the role");
+
+            Debug.Print(ok ? "device-tests: passed" : "device-tests: failed");
+            CurrentProcess.Exit(ok ? 0 : 1);
+            return 1;
+        }
+
+        // The test bus: edu found on bus 0, then reported with its configuration page, BAR0 and grant.
+        private static bool Report(DeviceManagerProxy device, ulong root, ulong ecam, out ulong node)
+        {
+            node = 0;
+            if (Syscalls.HardwareCreate(root, HardwareKind.Mmio, ecam, BusPages, 0, out var bus) != Status.Ok)
+                return Fail("the configuration window could not be carved") == 0;
+            var window = PageHeap.Reserve(BusPages);
+            if (Syscalls.MmioMap(bus, window, 0) != Status.Ok)
+                return Fail("the configuration window could not be mapped") == 0;
+            ulong function = 0, bar = 0;
+            uint requester = 0;
+            for (ulong slot = 0; slot < 32 * 8 && function == 0; slot++)
+            {
+                var id = *(uint*)(window + (slot << 12));
+                if ((id & 0xFFFF) == 0x1234 && id >> 16 == 0x11E8)
+                {
+                    function = ecam + (slot << 12);
+                    requester = (uint)slot;
+                    bar = *(uint*)(window + (slot << 12) + 0x10) & ~0xFUL;
+                }
+            }
+
+            Syscalls.CapClose(bus);
+            if (function == 0 || bar == 0)
+                return Fail("no edu device on bus 0 (QEMU needs -device edu)") == 0;
+
+            var ok = Check(device.BeginNode("pci:1234:11e8\npci-class:00:ff:00", 0, out node) == Status.Ok, "BeginNode was refused");
+            ok &= Give(device, node, root, HardwareKind.Mmio, function, 1, 0, ResourceKind.PciConfig);
+            ok &= Give(device, node, root, HardwareKind.Mmio, bar, EduBarPages, 0, ResourceKind.Mmio);
+            ok &= Give(device, node, root, HardwareKind.Device, requester, GrantPages, GrantMsis, ResourceKind.Grant);
+            ok &= Check(device.CommitNode(node) == Status.Ok, "CommitNode was refused");
+            return ok;
+        }
+
+        private static bool Give(DeviceManagerProxy device, ulong node, ulong root, HardwareKind kind, ulong a, ulong b, ulong c, ResourceKind resource)
+        {
+            var carved = Syscalls.HardwareCreate(root, kind, a, b, c, out var handle);
+            return Check(carved == Status.Ok && device.AddResource(node, new Capability(handle), resource, 0) == Status.Ok,
+                "a resource could not be carved or given to Device");
+        }
+
+        private static bool TryOpen(DeviceManagerProxy device, out EduDeviceProxy session)
+        {
+            session = null;
+            var deadline = Clock.MonotonicNanoseconds + WaitNanoseconds;
+            while (Clock.MonotonicNanoseconds < deadline)
+            {
+                var status = device.OpenSession(Device, out var endpoint);
+                if (status == Status.Ok)
+                {
+                    session = new EduDeviceProxy(endpoint);
+                    return true;
+                }
+
+                Thread.Sleep(20);
+            }
+
+            return false;
+        }
+
+        // A session whose calls reach edu, once the driver is back.
+        private static bool TryWorking(DeviceManagerProxy device, out EduDeviceProxy session)
+        {
+            session = null;
+            var deadline = Clock.MonotonicNanoseconds + WaitNanoseconds;
+            while (Clock.MonotonicNanoseconds < deadline)
+            {
+                var opened = TryOpen(device, out session);
+                uint result = 0;
+                var called = opened ? session.Factorial(4, out result) : Status.NotFound;
+                if (opened && called == Status.Ok && result == 24)
+                    return true;
+                Thread.Sleep(50);
+            }
+
+            return false;
+        }
+
+        private static bool Eventually(System.Func<bool> condition)
+        {
+            var deadline = Clock.MonotonicNanoseconds + WaitNanoseconds;
+            while (Clock.MonotonicNanoseconds < deadline)
+            {
+                if (condition())
+                    return true;
+                Thread.Sleep(20);
+            }
+
+            return false;
+        }
+
+        private static bool Running(DeviceManagerProxy device, string name, out uint devices)
+        {
+            devices = 0;
+            for (uint i = 0; device.List(i, out var driver, out _, out var running, out var count) == Status.Ok; i++)
+            {
+                if (driver == name)
+                {
+                    devices = count;
+                    return running;
+                }
+            }
+
+            return false;
+        }
+
+        private static bool Indexed(DeviceManagerProxy device, string name)
+        {
+            for (uint i = 0; device.List(i, out var driver, out _, out _, out _) == Status.Ok; i++)
+            {
+                if (driver == name)
+                    return true;
+            }
+
+            return false;
+        }
+
+        private static bool TryHex(string text, out ulong value)
+        {
+            value = 0;
+            if (text.Length == 0 || text.Length > 16)
+                return false;
+            for (var i = 0; i < text.Length; i++)
+            {
+                var c = text[i];
+                var digit = c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : -1;
+                if (digit < 0)
+                    return false;
+                value = (value << 4) | (uint)digit;
+            }
+
+            return true;
+        }
+
+        private static bool Check(bool condition, string failure)
+        {
+            if (!condition)
+                Debug.Print("device-tests: " + failure);
+            return condition;
+        }
+
+        private static int Fail(string reason)
+        {
+            Debug.Print("device-tests: " + reason);
+            return 1;
+        }
+    }
+}

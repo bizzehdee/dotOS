@@ -53,7 +53,7 @@ dotnet build "$dk_repo_root/tests/RuntimeHelperProbe/RuntimeHelperProbe.csproj" 
 # The user programs every initrd carries (#30, #32): <name>=<project directory>. Each project's assembly is called
 # <name>, and so is the program in the initrd.
 # The in-tree sample app (#47) is one; DK_APPS (`dk image --app`) adds more, as "<name>=<project directory>" pairs.
-user_programs="init=src/User/Subsystems/Init test-driver=tests/UserPrograms/TestDriver edu-driver=tests/UserPrograms/EduDriver name=src/User/Subsystems/Name process=src/User/Subsystems/Process input=src/User/Subsystems/Input time=src/User/Subsystems/Time console=src/User/Subsystems/Console subsystem-tests=tests/UserPrograms/SubsystemTests api-native=src/User/Subsystems/ApiNative name-tests=tests/UserPrograms/NameTests greeter-app=samples/GreeterApp syscall-fuzzer=tests/UserPrograms/SyscallFuzzer kernel-tests=tests/UserPrograms/KernelTests hello-app=samples/HelloApp ${DK_APPS:-}"
+user_programs="init=src/User/Subsystems/Init test-driver=tests/UserPrograms/TestDriver edu-driver=tests/UserPrograms/EduDriver name=src/User/Subsystems/Name process=src/User/Subsystems/Process device=src/User/Subsystems/Device device-tests=tests/UserPrograms/DeviceTests input=src/User/Subsystems/Input time=src/User/Subsystems/Time console=src/User/Subsystems/Console subsystem-tests=tests/UserPrograms/SubsystemTests api-native=src/User/Subsystems/ApiNative name-tests=tests/UserPrograms/NameTests greeter-app=samples/GreeterApp syscall-fuzzer=tests/UserPrograms/SyscallFuzzer kernel-tests=tests/UserPrograms/KernelTests hello-app=samples/HelloApp ${DK_APPS:-}"
 # Each DK_APPS entry is checked here as well as by dk: the name becomes a file name and the directory a path.
 declare -A program_seen=()
 for program in $user_programs; do
@@ -170,6 +170,31 @@ for arch in $arches; do
     done
     if [ -f "$out_dir/$arch/user/dotkernel-build.pub" ]; then
         initrd_files+=("$out_dir/$arch/user/dotkernel-build.pub")
+    fi
+
+    # Packages the Device subsystem must refuse (#51), from the test driver: a manifest changed after signing, and
+    # manifests signed as they are that name another driver ABI or another architecture.
+    if [ -f "$out_dir/$arch/user/test-driver.manifest" ]; then
+        fixtures="$out_dir/$arch/user/fixtures"
+        mkdir -p "$fixtures"
+        driver_il="$(program_dir tests/UserPrograms/TestDriver)/bin/$configuration/net11.0/test-driver.dll"
+        sed 's/^name = .*/name = fixture-tampered/' "$out_dir/$arch/user/test-driver.manifest" > "$fixtures/tampered.manifest"
+        initrd_files+=("$out_dir/$arch/user/test-driver::drivers/fixture-tampered/driver.elf"
+            "$out_dir/$arch/user/test-driver.sig::drivers/fixture-tampered/driver.elf.sig"
+            "$fixtures/tampered.manifest::drivers/fixture-tampered/driver.manifest")
+        other_arch=x64
+        [ "$arch" = x64 ] && other_arch=arm64
+        for fixture in abi arch; do
+            cp "$out_dir/$arch/user/test-driver" "$fixtures/$fixture.elf"
+            sed -e "s/^name = .*/name = fixture-$fixture/" \
+                -e "$( [ $fixture = abi ] && echo 's/^abi = .*/abi = 9.0/' || echo "s/^arch = .*/arch = $other_arch/")" \
+                "$out_dir/$arch/user/test-driver.manifest" > "$fixtures/$fixture.manifest"
+            dotnet "$dk_sign" sign "$fixtures/$fixture.elf" "$driver_il" Driver "fixture-$fixture" --manifest "$fixtures/$fixture.manifest" \
+                || dk_die "signing the fixture-$fixture package failed"
+            initrd_files+=("$fixtures/$fixture.elf::drivers/fixture-$fixture/driver.elf"
+                "$fixtures/$fixture.elf.sig::drivers/fixture-$fixture/driver.elf.sig"
+                "$fixtures/$fixture.manifest::drivers/fixture-$fixture/driver.manifest")
+        done
     fi
     dk_build_initrd "$out_dir/$arch/initrd.tar" "${initrd_files[@]}"
 done

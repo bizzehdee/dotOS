@@ -1,0 +1,144 @@
+using DotKernel.Abi;
+using DotKernel.Hardware;
+using DotKernel.Interfaces;
+using DotKernel.Ipc;
+
+namespace DotKernel.Drivers
+{
+    /// <summary>
+    /// One device given to a driver (#51): the resources Device granted for it, by kind and index, and how to publish its
+    /// endpoint. Each resource can be taken once; the block, Irq or buffer made from it owns the capability.
+    /// </summary>
+    public sealed class DeviceContext
+    {
+        private const int MaxResources = 16;
+
+        private readonly ulong[] _handles = new ulong[MaxResources];
+        private readonly ResourceKind[] _kinds = new ResourceKind[MaxResources];
+        private readonly byte[] _indexes = new byte[MaxResources];
+        private readonly DeviceManagerProxy _manager;
+        private int _count;
+
+        internal DeviceContext(ulong id, DeviceManagerProxy manager)
+        {
+            Id = id;
+            _manager = manager;
+        }
+
+        /// <summary>Device's number for it, unique while the instance runs.</summary>
+        public ulong Id { get; }
+
+        /// <summary>The match key that chose this driver for it (<c>pci:1234:11e8</c>…).</summary>
+        public string MatchKey { get; internal set; } = string.Empty;
+
+        /// <summary>The <paramref name="index"/>th MMIO region (a BAR, a reg range), mapped uncached.</summary>
+        public Status MapRegisters(int index, out RegisterBlock block)
+        {
+            block = null;
+            var handle = Take(ResourceKind.Mmio, index);
+            if (handle == 0)
+                return Status.NotFound;
+            var status = MmioRegisterBlock.Map(new MmioRegion(handle), out var mapped);
+            block = mapped;
+            return status;
+        }
+
+        /// <summary>The <paramref name="index"/>th I/O port range (x86), opened.</summary>
+        public Status OpenPorts(int index, out RegisterBlock block)
+        {
+            block = null;
+            var handle = Take(ResourceKind.IoPorts, index);
+            if (handle == 0)
+                return Status.NotFound;
+            var status = PortRegisterBlock.Open(new IoPortRange(handle), out var opened);
+            block = opened;
+            return status;
+        }
+
+        /// <summary>The PCI function's configuration space, mapped.</summary>
+        public Status Configuration(out PciConfig config)
+        {
+            config = null;
+            var handle = Take(ResourceKind.PciConfig, 0);
+            if (handle == 0)
+                return Status.NotFound;
+            var status = MmioRegisterBlock.Map(new MmioRegion(handle), out var space);
+            if (status == Status.Ok)
+                config = new PciConfig(space);
+            return status;
+        }
+
+        /// <summary>The <paramref name="index"/>th wired interrupt line.</summary>
+        public Status LineInterrupt(int index, out Irq irq)
+        {
+            irq = null;
+            var handle = Take(ResourceKind.Irq, index);
+            return handle == 0 ? Status.NotFound : Irq.FromLine(new IrqHandler(handle), out irq);
+        }
+
+        /// <summary>A new MSI for the device, through its grant; <see cref="Status.NotImplemented"/> where there are none.</summary>
+        public Status MessageInterrupt(out Irq irq)
+        {
+            irq = null;
+            var grant = Peek(ResourceKind.Grant, 0);
+            return grant == 0 ? Status.NotFound : Irq.FromMsi(new DeviceGrant(grant), out irq);
+        }
+
+        /// <summary>DMA memory for the device, counted against its grant.</summary>
+        public Status AllocateDma(int bytes, out DmaBuffer buffer, bool below4GiB = false)
+        {
+            buffer = null;
+            var grant = Peek(ResourceKind.Grant, 0);
+            return grant == 0 ? Status.NotFound : DmaBuffer.Allocate(new DeviceGrant(grant), bytes, out buffer, below4GiB);
+        }
+
+        /// <summary>
+        /// Publishes <paramref name="endpoint"/>, which the driver serves, as the device's: Device gets a copy that can only
+        /// send and be badged, and badges one per client session, so the driver can tell its clients apart
+        /// (<c>IpcServer.CallerBadge</c>).
+        /// </summary>
+        public Status Publish(Endpoint endpoint)
+        {
+            var shared = endpoint.Duplicate(Rights.Send | Rights.Duplicate | Rights.Transfer, out var status);
+            return status == Status.Ok ? _manager.Publish(Id, shared) : status;
+        }
+
+        internal bool Add(ulong handle, ResourceKind kind, byte index)
+        {
+            if (_count == MaxResources)
+                return false;
+            _handles[_count] = handle;
+            _kinds[_count] = kind;
+            _indexes[_count] = index;
+            _count++;
+            return true;
+        }
+
+        // The resource's handle, no longer the context's to give; 0 when there is none.
+        private ulong Take(ResourceKind kind, int index)
+        {
+            for (var i = 0; i < _count; i++)
+            {
+                if (_kinds[i] == kind && _indexes[i] == index && _handles[i] != 0)
+                {
+                    var handle = _handles[i];
+                    _handles[i] = 0;
+                    return handle;
+                }
+            }
+
+            return 0;
+        }
+
+        private ulong Peek(ResourceKind kind, int index)
+        {
+            for (var i = 0; i < _count; i++)
+            {
+                if (_kinds[i] == kind && _indexes[i] == index)
+                    return _handles[i];
+            }
+
+            return 0;
+        }
+    }
+}

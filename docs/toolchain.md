@@ -987,10 +987,13 @@ The tree's own projects keep `src/Directory.Build.targets` and never need the pa
 | `0x0005` | `ITime` | `src/User/Interfaces` |
 | `0x0006` | `IConsole` | `src/User/Interfaces` |
 | `0x0007` | `IConsoleDevice` | `src/User/Interfaces` |
+| `0x0008` | `IDeviceManager` | `src/User/Interfaces` |
+| `0x0009` | `IDriverControl` | `src/User/Interfaces` |
 | `0x0100` | `IGreeter` | the `dk-library` template and `samples/GreeterApp` |
 | `0x7E57` | `ITestService` | `kernel-tests` |
 | `0x7E58` | `IEcho` | `name-tests` |
 | `0x7E59` | `ITestDevice` | `test-driver` |
+| `0x7E5A` | `IEduDevice` | `edu-driver` and `device-tests` (`tests/UserPrograms/Shared`) |
 
 **Tests.**
 - **Host:** `NameRegistryTests` and `ServiceNameTests` (ownership, badge 0, invalid names, the two limits, removal keeping the rest). `InitLoaderTests` check `ElfRules.TryForMachine` against each psABI and that every `ElfLoadError` has words. `AbiLayoutTests` pin the new statuses, and `SyscallNumberTests` pins `RandomGet`.
@@ -1207,6 +1210,75 @@ edu starts a DMA on a 100 ms timer of QEMU's virtual clock, and reading its regi
 - Console: a write through the debug log and through a test device; keys typed as a source become the line `hi` for a new session, echoed to the device.
 
 `SubsystemLogicTests` (host) covers the keymaps, the keyboard state, repeat, acceleration, the queue, the wall clock and the line editor. The `name`, `NativeApiTests` and Init runs now go through Process unchanged.
+
+## Driver signatures in user mode
+
+**`DotKernel.Crypto`** (`src/User/Crypto`, #51; decided 2026-12-21). It is safe C#, kind Library, and does verification only: no private key is ever used on the target, so nothing needs constant time.
+- **`Sha256`, `Sha384`** (FIPS 180-4). Their constants were computed exactly from the primes' roots, not copied.
+- **`P384`** (FIPS 186-5, SP 800-186): ECDSA verification of IEEE P1363 signatures over SHA-384. `MontgomeryField` does 384-bit arithmetic in 12 32-bit limbs (CIOS) modulo the field prime and the group order, with inversion by Fermat. Points are Jacobian with a = -3 (dbl-2001-b, add-2007-bl, the special cases handled), and u1·G + u2·Q uses Shamir's trick. `r` and `s` must lie in [1, n), and the key on the curve.
+- **`P384PublicKey`** reads the SubjectPublicKeyInfo DER (exactly a P-384 key, its point on the curve) or its PEM. Its fingerprint is the SHA-256 of that DER, as `dk-sign` names it.
+- **`DriverSignature.Failure`** checks a package's record as `Signer.VerificationFailure` does: format and algorithm lines, the key's fingerprint, the ELF's and the manifest's SHA-384, then the signature over every line before it. It names the first mismatch.
+- **Tests.** `CryptoTests` (tooling) checks it against System.Security.Cryptography:
+  - both hashes at every length around the block size, up to 1 MiB;
+  - the curve's constants against .NET's explicit parameters;
+  - 40 random keys and messages, each with a changed message, a changed signature and another key;
+  - `r` or `s` of 0 or n, keys off the curve or on another curve;
+  - records made by `dk-sign`'s own `Signer`.
+
+## Device subsystem
+
+**Who holds what** (#51, plan §8, §8.1). Init starts Device through Process with its endpoint and a Process capability (badge 4), then moves it a copy of the initrd (`UsePackages`). That copy is a memory object, which is move-only, so it cannot be an initial grant. Device's quota: 64 MiB and 384 capabilities. Each run of pages its heap maps is a memory object, and so a capability, so reading the packages fills the default 64. Device holds no hardware root: buses give it each node's resources.
+
+**The index** (`Packages`, `DriverIndex`). A `drivers/<name>/` package is indexed only if:
+- its signature record verifies with the build key, the `dotkernel-build.pub` that `build.sh` puts in the initrd;
+- its manifest parses;
+- `DriverAbi` accepts its ABI;
+- it names this architecture (`Platform.Architecture`, from the image's ELF header).
+
+Each refusal is logged with its reason. Of the drivers whose match keys a node has, the most specific wins: an exact device, ACPI or device-tree id (10) beats a class, which counts its fields. Then the newest version wins, then the name. The trust is only as strong as the initrd's, until secure boot; it becomes a real barrier once drivers come from `/System/Drivers` (M11).
+
+**`IDeviceManager`** (0x0008). Calls need the role their group names (`ServiceRoles`).
+- **Buses** (source): `BeginNode(keys, parent)`, then `AddResource(node, Capability, kind, index)` for each resource, then `CommitNode`; later `RemoveNode`. Kinds: `Mmio`, `PciConfig`, `IoPorts`, `Irq`, `Grant`.
+- **Admins:** `List(index)` gives name, version, whether it runs and its devices. `Load`, `Unload` and `Reload` are queued.
+- **Drivers:** `Publish(device, endpoint)`, with the badge Device gave their instance (bit 50 and the instance's number).
+- **Clients:** `OpenSession(name)` gives a capability to the published endpoint badged for that session alone, then released from Device's table after the reply. Names are `<driver>.<n>` and survive restarts.
+
+**Binding.** Every call into a driver runs on Device's worker thread, never on its IPC thread: a driver publishes from inside `AddDevice`, so Device must stay free to answer it. For a node, the worker:
+1. starts the driver's one instance through Process if none runs. The instance gets only a control endpoint (Receive) and its badged Device capability, and its `Start` runs.
+2. gives it a child of each of the node's resources its manifest's `capabilities` line allows:
+   - registers and configuration space with `mmio`;
+   - ports with `ioports`;
+   - lines with `irq`;
+   - the grant with `dma` or `irq`.
+3. calls `AddDevice`.
+
+Removing a node calls `RemoveDevice` and revokes every child (`Capability.Revoke`). With #54's rules, that unmaps the driver's registers and closes its ports at once.
+
+**Crashes and unloading.** A watcher per instance waits for Process to signal its end. If Device did not ask for it, the instance's children of every node are revoked, and it restarts after 100 ms, doubling up to 5 s, with its devices given back. After more than 5 crashes in a minute it stays down. `Unload` removes each device, calls `Stop`, closes the control endpoint and kills the process. `Reload` unloads, then starts it again and binds the same nodes. When Device stops it ends every instance, so no driver outlives it.
+
+**SDK** (`DotKernel.Drivers`).
+- **`IDriver`:** `Start`, `AddDevice`, `RemoveDevice`, `Stop` and `Suspend`.
+- **`DeviceContext`:**
+  - `MapRegisters(n)`, `OpenPorts(n)` and `Configuration()` give a `RegisterBlock` or a `PciConfig`;
+  - `LineInterrupt(n)` and `MessageInterrupt()` give an `Irq`;
+  - `AllocateDma(bytes)` gives a `DmaBuffer`;
+  - `Publish(endpoint)` gives Device a copy that can only send and be badged.
+
+  Each resource can be taken once.
+- **`DriverHost.Run(driver)`:** serves `IDriverControl` (0x0009) for Device, gathering each device's resources into its context. It ends the process when Device closes the control endpoint.
+
+**Tests.** `DeviceTests` (integration) boots `devices` on every architecture with edu.
+- Device indexes `edu-driver` and `test-driver`, and refuses three fixtures that `build.sh` makes from the test driver: a manifest changed after signing, and re-signed manifests with ABI 9.0 or another architecture.
+- `device-tests` (Init gives it Device as source and admin, Device without a role, and the hardware root) reports edu and a node no driver matches.
+- `edu-driver`, now an `IDriver` (#53's direct modes kept), drives edu and publishes `IEduDevice`. Two sessions get different badges.
+- Then:
+  - a call that crashes the driver brings it back, with edu, through a new session;
+  - `Reload` does the same;
+  - removing the node takes edu away from the driver and its clients;
+  - `Unload` ends it;
+  - a caller without the role is refused.
+
+`DriverIndexTests` (host) covers match order, versions, names and the crash window. `InitLoaderTests` covers walking an archive's members (`TarArchive.TryNext`, `ProgramArchive.Names` and `Read`).
 
 ## Driver SDK
 
@@ -1627,3 +1699,4 @@ None.
 | 2026-12-19 | Hardware access; Syscalls; Capabilities; IPC; Assembly and linking | The hardware root and `HardwareCreate` (75); `MmioMap`, `IoPortGrant`, `DmaAlloc`, `DmaSync` and `MsiConfigure`; `HardwareRegistry` and `HardwareRules`; mappings and port grants that last only while their capability stays put (`CapabilityMoved`, `CapabilityRemoved` with the record, `CapabilityTree.Locate`); the x86 I/O permission bitmap, closed everywhere through a shootdown; MSIs on the local APIC, GICv3 ITS, GICv2m and IMSIC; `PlatformAccess.AllocateFrames`; the runtime's `Ports`; budgets 669, 649 and 516; the `hardware` and `user-ioports` tests (M9 #54). |
 | 2026-12-21 | Driver SDK; Hardware access; IPC; Capabilities | `DotKernel.Drivers`' `RegisterBlock`, `MmioRegisterBlock`, `PortRegisterBlock`, `Irq`, `DmaBuffer` and `PciConfig` over the runtime's `RegisterWindow`, `PortWindow`, `DmaMemory` and hardware handle types; `DeviceGrant` (10) and `HardwareCreate`'s `Device` kind, taken by `DmaAlloc` and `MsiConfigure`; `NotifyWait`'s timeout; `CapInfo` for MMIO regions and port ranges; 8 and 16-bit `Volatile`; `edu-driver` and the `driver-sdk` tests (M9 #53). An I/O port range of all 65,536 ports keeps its count (#140). |
 | 2026-12-21 | Process, Input, Time and Console; Syscalls; ApiNative and DotKernel.Api; Name subsystem and the user-mode loader | The Process subsystem (`IProcessService`) starts every program after Name and itself; Input (`IInput`, keymaps US and UK, repeat, acceleration, subscriber queues), Time (`ITime`, UTC from a source) and Console (`IConsole`, `IConsoleDevice`, sessions); `ServiceRoles`; `ClockGet` (76) and `ProcessKill` (77); the generator's `Capability`; `Clock`, `CurrentProcess`, `ChildProcess.Kill`, `Endpoint.Duplicate`, `Notification.ForSignalling` and `ProgramOptions.Grant(Capability)`; ApiNative starts apps through Process and loses `UsePrograms`; the `subsystems` tests (M9 #56). |
+| 2026-12-21 | Driver signatures in user mode; Device subsystem; Driver SDK | `DotKernel.Crypto` (SHA-256, SHA-384, ECDSA P-384 verification, driver records); the Device subsystem (`IDeviceManager`, `IDriverControl`): the signed index, binding, sessions, crash restart, `Load`, `Unload`, `Reload`; `IDriver`, `DeviceContext` and `DriverHost`; `Platform.Architecture`, `Capability.Duplicate` and `Revoke`, `ProgramArchive.Names` and `Read`, `TarArchive.TryNext`; `edu-driver` as an `IDriver`; the refusal fixtures and the `devices` tests (M9 #51). |

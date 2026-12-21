@@ -99,6 +99,40 @@ namespace DotKernel.Processes
         /// <summary>Whether the archive holds a program called <paramref name="name"/>.</summary>
         public bool Contains(string name) => TarArchive.TryFind(_bytes, _length, name, out _, out _);
 
+        /// <summary>The names of the archive's members that start with <paramref name="prefix"/>, in archive order (#51).</summary>
+        public string[] Names(string prefix)
+        {
+            var count = 0;
+            ulong offset = 0;
+            while (TarArchive.TryNext(_bytes, _length, ref offset, out var name, out _, out _))
+            {
+                if (name.StartsWith(prefix))
+                    count++;
+            }
+
+            var names = new string[count];
+            count = 0;
+            offset = 0;
+            while (TarArchive.TryNext(_bytes, _length, ref offset, out var name, out _, out _))
+            {
+                if (name.StartsWith(prefix))
+                    names[count++] = name;
+            }
+
+            return names;
+        }
+
+        /// <summary>A copy of the member <paramref name="name"/>; null when absent or larger than <paramref name="maxBytes"/>.</summary>
+        public byte[] Read(string name, int maxBytes)
+        {
+            if (!TarArchive.TryFind(_bytes, _length, name, out var data, out var size) || size > (ulong)maxBytes)
+                return null;
+            var copy = new byte[(int)size];
+            for (var i = 0; i < copy.Length; i++)
+                copy[i] = data[i];
+            return copy;
+        }
+
         /// <summary>
         /// Starts the program called <paramref name="name"/> in a new process, as <paramref name="options"/> say. On failure
         /// <paramref name="child"/> is null, everything made for it is gone, and <paramref name="reason"/> says what failed.

@@ -158,6 +158,7 @@ src/Kernel/Core/Boot/TarArchive.cs | DotKernel.Core.Boot.TarArchive.IsValidHeade
 src/Kernel/Core/Boot/TarArchive.cs | DotKernel.Core.Boot.TarArchive.IsZeroBlock(byte*) | pointer types 1
 src/Kernel/Core/Boot/TarArchive.cs | DotKernel.Core.Boot.TarArchive.NameIs(byte*, string) | pointer types 1
 src/Kernel/Core/Boot/TarArchive.cs | DotKernel.Core.Boot.TarArchive.TryFind(byte*, ulong, string, byte*, ulong) | pointer types 2
+src/Kernel/Core/Boot/TarArchive.cs | DotKernel.Core.Boot.TarArchive.TryNext(byte*, ulong, ulong, string, byte*, ulong) | pointer types 2
 src/Kernel/Core/Boot/TarArchive.cs | DotKernel.Core.Boot.TarArchive.TryReadOctal(byte*, int, ulong) | pointer types 1
 src/Kernel/Core/Boot/TestScenario.cs | DotKernel.Core.Boot.TestScenario | unsafe
 src/Kernel/Core/Boot/TestScenario.cs | DotKernel.Core.Boot.TestScenario.RunIfRequested(ImageLayout*) | pointer types 5, function pointers 3, address-of 2
@@ -953,6 +954,8 @@ src/User/Runtime/PageHeap.cs | DotKernel.User.Runtime.PageHeap | unsafe
 src/User/Runtime/PageHeap.cs | DotKernel.User.Runtime.PageHeap.GrowRanges() | pointer types 1
 src/User/Runtime/PageHeap.cs | DotKernel.User.Runtime.PageHeap.GrowTable() | pointer types 1
 src/User/Runtime/PageHeap.cs | DotKernel.User.Runtime.PageHeap.Initialise(int, ulong) | pointer types 2
+src/User/Runtime/Platform.cs | DotKernel.User.Runtime.Platform | unsafe
+src/User/Runtime/Platform.cs | DotKernel.User.Runtime.Platform.Architecture | pointer types 1
 src/User/Runtime/Processes/ProgramArchive.cs | DotKernel.Processes.ProgramArchive | unsafe
 src/User/Runtime/Processes/ProgramArchive.cs | DotKernel.Processes.ProgramArchive..ctor(byte*, ulong) | pointer types 1
 src/User/Runtime/Processes/ProgramArchive.cs | DotKernel.Processes.ProgramArchive.CopyArchive(Status) | pointer types 1

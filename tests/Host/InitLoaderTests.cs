@@ -394,6 +394,26 @@ public sealed unsafe class InitLoaderTests
         return bytes.Length;
     }
 
+    [Fact]
+    public unsafe void EveryMemberIsWalkedInOrderAndAMalformedOneEndsTheWalk()
+    {
+        var archive = Tar(("drivers/a/driver.manifest", "a"u8.ToArray()), ("init", new byte[700]), ("drivers/b/driver.manifest", "bb"u8.ToArray()));
+        using var buffer = new NativeBuffer(archive.Length);
+        buffer.Write(archive);
+        var seen = new List<(string, ulong)>();
+        ulong offset = 0;
+        while (TarArchive.TryNext(buffer.Pointer, (ulong)archive.Length, ref offset, out var name, out var data, out var size))
+            seen.Add((name, size));
+        Assert.Equal([("drivers/a/driver.manifest", 1UL), ("init", 700UL), ("drivers/b/driver.manifest", 2UL)], seen);
+
+        archive[1024 + 5] ^= 0x01;                           // a byte of the second header (after one data block): its checksum no longer holds
+        buffer.Write(archive);
+        offset = 0;
+        Assert.True(TarArchive.TryNext(buffer.Pointer, (ulong)archive.Length, ref offset, out var first, out _, out _));
+        Assert.Equal("drivers/a/driver.manifest", first);
+        Assert.False(TarArchive.TryNext(buffer.Pointer, (ulong)archive.Length, ref offset, out _, out _, out _));
+    }
+
     private static byte[] Tar(params (string Name, byte[] Data)[] files)
     {
         using var stream = new MemoryStream();

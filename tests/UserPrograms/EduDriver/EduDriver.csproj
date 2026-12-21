@@ -11,5 +11,6 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../../src/User/Sdk.Drivers/DotKernel.Drivers.csproj" />
+    <Compile Include="../Shared/IEduDevice.cs" Link="Shared/IEduDevice.cs" />
   </ItemGroup>
 </Project>

@@ -9,4 +9,7 @@
     <RootNamespace>DotKernel.Drivers</RootNamespace>
     <DotKernelKind>Library</DotKernelKind>
   </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Interfaces/DotKernel.Interfaces.csproj" />
+  </ItemGroup>
 </Project>

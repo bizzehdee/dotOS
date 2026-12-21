@@ -26,6 +26,15 @@ namespace DotKernel.Init
         // Process badges (#56): each caller sees only the programs it started.
         private const ulong ApiNativeProcessBadge = 2;
         private const ulong SubsystemTestsProcessBadge = 3;
+        private const ulong DeviceProcessBadge = 4;
+
+        // device-tests' capability to Device without a role (#51); 1 is Init's own there.
+        private const ulong DeviceTestsPlainBadge = 2;
+
+        // Device's own quota: room to read and hash each driver package while it indexes them. Each run of pages its heap
+        // maps is a memory object, so a capability: indexing a few megabytes of packages fills the default 64.
+        private const ulong DeviceMemoryBytes = 64UL * 1024 * 1024;
+        private const ulong DeviceCapabilities = 384;
 
         // A badge with no role (#56): a capability that may only read from a subsystem.
         private const ulong NoRoleBadge = 1;
@@ -55,7 +64,7 @@ namespace DotKernel.Init
         // Null, but a writable static, so the compiler cannot prove it and drop the read.
         private static Holder s_nothing = null;
 
-        private static int Main()
+        private static int Main(string[] args)
         {
             Debug.Print("hello from user mode");
             if (Arguments.Are("crash"))
@@ -77,8 +86,9 @@ namespace DotKernel.Init
             var inputEndpoint = Endpoint.Create(out var createdInput);
             var timeEndpoint = Endpoint.Create(out var createdTime);
             var consoleEndpoint = Endpoint.Create(out var createdConsole);
+            var deviceEndpoint = Endpoint.Create(out var createdDevice);
             if (created != Status.Ok || createdProcess != Status.Ok || createdApi != Status.Ok || createdInput != Status.Ok
-                || createdTime != Status.Ok || createdConsole != Status.Ok)
+                || createdTime != Status.Ok || createdConsole != Status.Ok || createdDevice != Status.Ok)
             {
                 Debug.Print("no endpoints for the subsystems");
                 return 1;
@@ -114,6 +124,12 @@ namespace DotKernel.Init
                 ok &= input != null && time != null && console != null;
                 if (ok && Arguments.Are("subsystem-tests"))
                     ok &= RunSubsystemTests(process, processEndpoint, inputEndpoint, timeEndpoint, consoleEndpoint);
+                // Device (#51), with the driver packages; with device-tests, its tests.
+                var device = StartDevice(process, archive, deviceEndpoint, processEndpoint);
+                ok &= device != null;
+                if (ok && args.Length == 2 && args[0] == "device-tests")
+                    ok &= RunDeviceTests(process, deviceEndpoint, args[1]);
+                ok &= device != null && Stop(deviceEndpoint, process, device);
                 ok &= console != null && Stop(consoleEndpoint, process, console);
                 ok &= time != null && Stop(timeEndpoint, process, time);
                 ok &= input != null && Stop(inputEndpoint, process, input);
@@ -198,6 +214,53 @@ namespace DotKernel.Init
             var rights = extra.IsValid ? new[] { Rights.Receive, Rights.Send } : new[] { Rights.Receive };
             var id = Spawn(process, program, new ProgramOptions(), grants, rights, out var ended);
             return id == 0 ? null : new ServiceRun(program, id, ended);
+        }
+
+        // Device through Process, with its endpoint and a Process capability, then the driver packages: a copy of the
+        // initrd, moved to it. Null when any step fails.
+        private static ServiceRun StartDevice(ProcessServiceProxy process, ProgramArchive archive, Endpoint deviceEndpoint, Endpoint processEndpoint)
+        {
+            var own = deviceEndpoint.Duplicate(ServerRights, out var duplicated);
+            var starter = processEndpoint.ForSending(DeviceProcessBadge, out var made);
+            if (duplicated != Status.Ok || made != Status.Ok)
+            {
+                Debug.Print("no capabilities for device");
+                return null;
+            }
+
+            var id = Spawn(process, "device", new ProgramOptions { MemoryBytes = DeviceMemoryBytes, Capabilities = DeviceCapabilities },
+                new[] { new Capability(own.Handle), new Capability(starter.Handle) }, new[] { ServerRights, Rights.Send }, out var ended);
+            if (id == 0)
+                return null;
+            var run = new ServiceRun("device", id, ended);
+            var device = new DeviceManagerProxy(deviceEndpoint.ForSending(IDeviceManager.InitBadge, out made));
+            var packages = archive.CopyArchive(out var copied);
+            var status = made != Status.Ok ? made : copied != Status.Ok ? copied : device.UsePackages(packages);
+            if (status != Status.Ok)
+                Debug.Print("device has no packages: " + Describe(status));
+            return run;
+        }
+
+        // The Device tests (#51), with Device as a source and admin, Device without a role, and the hardware root, which
+        // the test bus carves edu's resources from; `ecam` is where it finds edu.
+        private static bool RunDeviceTests(ProcessServiceProxy process, Endpoint device, string ecam)
+        {
+            var root = new Capability(InitialHandles.Get(InitialHandles.FirstGrant + 1)).Duplicate(Rights.Manage | Rights.Duplicate | Rights.Transfer, out var rooted);
+            var grants = new[]
+            {
+                new Capability(device.ForSending(ServiceRoles.Source | ServiceRoles.Admin, out var made).Handle),
+                new Capability(device.ForSending(DeviceTestsPlainBadge, out var madePlain).Handle),
+                root,
+            };
+            if (made != Status.Ok || madePlain != Status.Ok || rooted != Status.Ok)
+            {
+                Debug.Print("no capabilities for device-tests");
+                return false;
+            }
+
+            var id = Spawn(process, "device-tests", new ProgramOptions { Arguments = ecam }, grants,
+                new[] { Rights.Send, Rights.Send, Rights.Manage | Rights.Duplicate }, out var ended);
+            return id != 0 && Ended(process, "device-tests", id, ended);
         }
 
         // The subsystem tests (#56), with Process, Input (every role), Time as a source and without a role, and Console

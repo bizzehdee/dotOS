@@ -56,6 +56,45 @@ namespace DotKernel.Core.Boot
             return false;
         }
 
+        /// <summary>
+        /// The regular file whose header is at or after <paramref name="offset"/> (#51: walking every member), with its name
+        /// (no directory prefix), data and size; <paramref name="offset"/> then points past it. False at the archive's end, or
+        /// where it is malformed. Members with a ustar prefix are skipped, as <see cref="TryFind"/> skips them.
+        /// </summary>
+        [KernelAllocates]
+        public static bool TryNext(byte* archive, ulong length, ref ulong offset, out string name, out byte* data, out ulong size)
+        {
+            name = string.Empty;
+            data = null;
+            size = 0;
+            while (offset <= length && length - offset >= BlockBytes)
+            {
+                var header = archive + offset;
+                if (IsZeroBlock(header) || !IsValidHeader(header) || !TryReadOctal(header + SizeOffset, SizeBytes, out var memberSize))
+                    return false;
+                var blocks = memberSize / BlockBytes + (memberSize % BlockBytes != 0 ? 1UL : 0);
+                if (blocks > (length - offset - BlockBytes) / BlockBytes)
+                    return false;
+                offset += BlockBytes + blocks * BlockBytes;
+                var type = header[TypeOffset];
+                if ((type == (byte)'0' || type == 0) && header[PrefixOffset] == 0)
+                {
+                    var nameLength = 0;
+                    while (nameLength < NameBytes && header[NameOffset + nameLength] != 0)
+                        nameLength++;
+                    var chars = new char[nameLength];
+                    for (var i = 0; i < nameLength; i++)
+                        chars[i] = (char)header[NameOffset + i];
+                    name = new string(chars);
+                    data = header + BlockBytes;
+                    size = memberSize;
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
         private static bool IsValidHeader(byte* header)
         {
             // "ustar\0" then version "00".

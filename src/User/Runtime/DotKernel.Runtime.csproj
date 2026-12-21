@@ -15,7 +15,7 @@
     <!-- The runtime helpers ILC needs, shared with the kernel (their failures go through this runtime's RuntimeFailure). -->
     <Compile Include="$(KernelRoot)Core/Rt/CastHelpers.cs;$(KernelRoot)Core/Rt/Casting.cs;$(KernelRoot)Core/Rt/Exceptions.cs;$(KernelRoot)Core/Rt/FailFast.cs;$(KernelRoot)Core/Rt/GcStaticRegion.cs;$(KernelRoot)Core/Rt/InterfaceDispatch.cs;$(KernelRoot)Core/Rt/InterfaceResolution.cs;$(KernelRoot)Core/Rt/MethodTable.cs;$(KernelRoot)Core/Rt/NativeFormat.cs;$(KernelRoot)Core/Rt/ReadyToRunHeader.cs;$(KernelRoot)Core/Rt/ReversePInvoke.cs;$(KernelRoot)Core/Rt/RuntimeStartup.cs;$(KernelRoot)Core/Rt/Strings.cs;$(KernelRoot)Core/Elf/TlsLayout.cs;$(KernelRoot)Core/Boot/SipHash24.cs" Link="Shared/%(Filename)%(Extension)" />
     <!-- The pure halves of the kernel's Init loader, for the runtime's own loader (#48). -->
-    <Compile Include="$(KernelRoot)Core/Elf/ElfImage.cs;$(KernelRoot)Core/Elf/ElfLoadError.cs;$(KernelRoot)Core/Elf/ElfLoadErrors.cs;$(KernelRoot)Core/Elf/Aslr.cs;$(KernelRoot)Core/Boot/TarArchive.cs;$(KernelRoot)Hal/Contracts/ElfRules.cs" Link="Shared/%(Filename)%(Extension)" />
+    <Compile Include="$(KernelRoot)Core/Elf/ElfImage.cs;$(KernelRoot)Core/Elf/ElfLoadError.cs;$(KernelRoot)Core/Elf/ElfLoadErrors.cs;$(KernelRoot)Core/Elf/Aslr.cs;$(KernelRoot)Core/Boot/TarArchive.cs;$(KernelRoot)Core/KernelAllocatesAttribute.cs;$(KernelRoot)Hal/Contracts/ElfRules.cs" Link="Shared/%(Filename)%(Extension)" />
     <Compile Include="$(MSBuildThisFileDirectory)../../Abi/*.cs" Link="Abi/%(Filename)%(Extension)" />
     <ProjectReference Include="../../Corlib/DotKernel.Corlib.csproj" />
   </ItemGroup>
