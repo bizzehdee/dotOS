@@ -23,5 +23,29 @@ namespace DotKernel.Interfaces
         /// <summary>Source only (<see cref="ServiceRoles.Source"/>): UTC is <paramref name="unixNanoseconds"/> now.</summary>
         [IpcMethod(3)]
         Status SetUtc(ulong unixNanoseconds);
+
+        /// <summary>
+        /// Source only (#142): UTC is <paramref name="unixNanoseconds"/> now, unless a clock already set it with
+        /// <see cref="SetUtc"/>, which then wins (<see cref="Status.AlreadyExists"/>). For a weak source such as the boot
+        /// loader's date, which some firmware fakes.
+        /// </summary>
+        [IpcMethod(4)]
+        Status SeedUtc(ulong unixNanoseconds);
+
+        /// <summary>Where UTC came from (#142): none yet, a seed, or a clock.</summary>
+        [IpcMethod(5)]
+        Status Source(out UtcSource source);
+    }
+
+    /// <summary>Where Time's UTC came from (#142).</summary>
+    public enum UtcSource : byte
+    {
+        None = 0,
+
+        /// <summary><see cref="ITime.SeedUtc"/>: the boot loader's date.</summary>
+        Seed = 1,
+
+        /// <summary><see cref="ITime.SetUtc"/>: a clock driver.</summary>
+        Clock = 2,
     }
 }

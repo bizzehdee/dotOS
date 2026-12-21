@@ -7,8 +7,8 @@ namespace DotKernel.Drivers.BootClock
     /// <summary>
     /// The date at boot (#55). Device makes a <c>bus:boot-clock</c> node from the kernel's copy of Limine's date at boot;
     /// this driver adds the monotonic time since then and sets Time's UTC. It is the only wall clock on arm64 under UEFI,
-    /// where the firmware disables the PL031's device-tree node to keep it for its own runtime service; where an RTC
-    /// driver binds too, that sets UTC again.
+    /// where the firmware disables the PL031's device-tree node to keep it for its own runtime service. It only seeds UTC
+    /// (#142): an RTC driver's reading wins, since some firmware (edk2 on riscv64) has no clock and reports a fixed date.
     /// </summary>
     [Driver("boot-clock", Version = "0.1.0")]
     [MatchBus("boot-clock")]
@@ -31,10 +31,10 @@ namespace DotKernel.Drivers.BootClock
                 return Status.InvalidArgument;
             }
 
-            return RealTimeClock.SetUtc(device, "boot-clock", utc);
+            return RealTimeClock.SeedUtc(device, "boot-clock", utc);
         }
 
-        public Status RemoveDevice(DeviceContext device) => Status.Ok;
+        public Status RemoveDevice(DeviceContext device, bool surprise) => Status.Ok;
 
         public Status Stop() => Status.Ok;
 

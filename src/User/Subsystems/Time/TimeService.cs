@@ -37,5 +37,24 @@ namespace DotKernel.TimeSubsystem
             s_lock.Exit();
             return set ? Status.Ok : Status.InvalidArgument;
         }
+
+        public Status SeedUtc(ulong unixNanoseconds)
+        {
+            if (!ServiceRoles.Has(IpcServer.CallerBadge, ServiceRoles.Source))
+                return Status.MissingRights;
+            var now = Clock.MonotonicNanoseconds;
+            s_lock.Enter();
+            var valid = _clock.TrySeed(unixNanoseconds, now, out var applied);
+            s_lock.Exit();
+            return !valid ? Status.InvalidArgument : applied ? Status.Ok : Status.AlreadyExists;
+        }
+
+        public Status Source(out UtcSource source)
+        {
+            s_lock.Enter();
+            source = !_clock.IsSet ? UtcSource.None : _clock.FromClock ? UtcSource.Clock : UtcSource.Seed;
+            s_lock.Exit();
+            return Status.Ok;
+        }
     }
 }

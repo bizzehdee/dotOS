@@ -28,7 +28,10 @@ namespace DotKernel.Tests.DeviceTests
             var clock = x64 ? "cmos-rtc" : Platform.Architecture == "arm64" ? "boot-clock" : "goldfish-rtc";
 
             var ok = Program.Check(Program.Eventually(() => Program.Running(device, clock, out var clocks) && clocks == 1), clock + " is not running with a clock");
-            ok &= Program.Check(Program.Eventually(() => time.UtcNow(out var now) == Status.Ok && now / 1_000_000_000UL > 1_600_000_000UL), "Time's UTC was never set");
+            // Where an RTC driver runs, its reading must have replaced boot-clock's seed (#142); on arm64 the seed is all there is.
+            var expected = Platform.Architecture == "arm64" ? UtcSource.Seed : UtcSource.Clock;
+            ok &= Program.Check(Program.Eventually(() => time.Source(out var source) == Status.Ok && source == expected), "Time's UTC never came from the expected source");
+            ok &= Program.Check(time.UtcNow(out var now) == Status.Ok && now / 1_000_000_000UL > 1_600_000_000UL, "Time's UTC was not set");
             if (time.UtcNow(out var utc) == Status.Ok)
                 Debug.Print("device-tests: utc " + (utc / 1_000_000_000UL).ToString());
 

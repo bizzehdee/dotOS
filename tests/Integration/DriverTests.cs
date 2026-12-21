@@ -56,7 +56,7 @@ public sealed class DriverTests
             var result = await qemu.WaitAsync(Qemu.BootTimeout, cancellation);
             var lines = SerialOutput.Lines(result.StandardOutput);
             Assert.False(result.TimedOut, $"{arch}: the drivers scenario did not finish.\n{result.Transcript}");
-            Assert.True(SerialOutput.HasLine(lines, $"user process: {clock}: set UTC to [0-9]+ s"), $"{arch}: {clock} did not set UTC.\n{result.Transcript}");
+            Assert.True(SerialOutput.HasLine(lines, $"user process: {clock}: (set UTC to|seeded UTC with) [0-9]+ s"), $"{arch}: {clock} did not set UTC.\n{result.Transcript}");
             AssertClockNearHost(arch, lines, result.Transcript);
 
             Assert.True(drawn && screen is not null, $"{arch}: boot-framebuffer never drew its squares.\n{result.Transcript}");

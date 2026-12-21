@@ -114,6 +114,22 @@ public sealed class SubsystemLogicTests
     }
 
     [Fact]
+    public void ASeedSetsTheWallClockOnlyUntilAClockDoes()
+    {
+        var clock = new WallClock();
+        Assert.True(clock.TrySeed(1_000, 10, out var applied));
+        Assert.True(applied && clock.IsSet && !clock.FromClock);
+        Assert.True(clock.TrySet(5_000, 20));
+        Assert.True(clock.FromClock);
+
+        Assert.True(clock.TrySeed(9_000, 30, out applied));
+        Assert.False(applied);                                                     // the clock's reading wins
+        Assert.True(clock.TryRead(30, out var now));
+        Assert.Equal(5_010UL, now);
+        Assert.False(clock.TrySeed(5, 30, out _));                                 // before boot
+    }
+
+    [Fact]
     public void TheWallClockFollowsMonotonicTimeOnceSet()
     {
         var clock = new WallClock();

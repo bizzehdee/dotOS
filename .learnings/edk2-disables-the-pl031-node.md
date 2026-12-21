@@ -1,4 +1,4 @@
-# Under UEFI, arm64's PL031 device-tree node is disabled
+# Under UEFI, arm64's PL031 device-tree node is disabled, and riscv64's firmware clock is fake
 
 Established: 2026-12-21
 
@@ -11,3 +11,7 @@ firmware disabled` with `-machine virt,gic-version=3,acpi=off`.
 
 **Apply:** on arm64 under UEFI, get wall-clock time from Limine's date at boot (the `boot-clock` driver), not the PL031. Do
 not drive a node the firmware disabled: it claims the device for itself.
+
+**riscv64 (#142).** edk2 on QEMU's riscv64 `virt` has no real-time clock: its `GetTime` reports the same date on every
+boot (2026-10-08 12:58:19 UTC in December 2026's builds), so Limine's date at boot is stale there. Treat the boot date as a
+seed that a real clock replaces (`ITime.SeedUtc`), never as a clock.
