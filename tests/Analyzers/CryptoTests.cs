@@ -1,0 +1,156 @@
+using System.Security.Cryptography;
+using System.Text;
+using DotKernel.Crypto;
+using DotKernel.Tools.Sign;
+using Xunit;
+
+namespace DotKernel.Tests.Analyzers;
+
+/// <summary>
+/// The user-mode crypto library (#51) against .NET's System.Security.Cryptography: SHA-256 and SHA-384 over many lengths,
+/// P-384's constants, ECDSA signatures over random keys and messages with every way of tampering, keys off the curve,
+/// and driver signature records made by dk-sign's own Signer.
+/// </summary>
+public sealed class CryptoTests : IDisposable
+{
+    private readonly string _directory = Path.Combine(Path.GetTempPath(), "dk-crypto-" + Guid.NewGuid().ToString("N"));
+
+    public CryptoTests() => Directory.CreateDirectory(_directory);
+
+    public void Dispose() => Directory.Delete(_directory, recursive: true);
+
+    [Fact]
+    public void HashesMatchDotNetAtEveryLengthAroundTheBlocks()
+    {
+        var random = new Random(51);
+        var lengths = Enumerable.Range(0, 300).Concat([1000, 4095, 4096, 65537, 1 << 20]);
+        foreach (var length in lengths)
+        {
+            var data = new byte[length];
+            random.NextBytes(data);
+            Assert.Equal(SHA256.HashData(data), Sha256.Hash(data));
+            Assert.Equal(SHA384.HashData(data), Sha384.Hash(data));
+        }
+    }
+
+    [Fact]
+    public void TheCurveConstantsAreDotNetsP384()
+    {
+        using var key = ECDsa.Create(ECCurve.NamedCurves.nistP384);
+        var curve = key.ExportExplicitParameters(false).Curve;
+        Assert.Equal(curve.Prime, Bytes(P384.Prime));
+        Assert.Equal(curve.Order, Bytes(P384.Order));
+        Assert.Equal(curve.B, Bytes(P384.B));
+        Assert.Equal(curve.G.X, Bytes(P384.Gx));
+        Assert.Equal(curve.G.Y, Bytes(P384.Gy));
+        Assert.True(P384.IsOnCurve(curve.G.X, curve.G.Y));
+    }
+
+    [Fact]
+    public void SignaturesFromDotNetVerifyAndEveryTamperingIsRefused()
+    {
+        var random = new Random(384);
+        for (var round = 0; round < 40; round++)
+        {
+            using var signer = ECDsa.Create(ECCurve.NamedCurves.nistP384);
+            var key = P384PublicKey.FromSpki(signer.ExportSubjectPublicKeyInfo());
+            Assert.NotNull(key);
+            var message = new byte[random.Next(0, 200)];
+            random.NextBytes(message);
+            var signature = signer.SignData(message, HashAlgorithmName.SHA384, DSASignatureFormat.IeeeP1363FixedFieldConcatenation);
+            Assert.True(key.Verifies(message, signature), $"round {round}: a good signature was refused");
+
+            var otherMessage = (byte[])message.Clone();
+            if (otherMessage.Length == 0)
+                otherMessage = [1];
+            else
+                otherMessage[random.Next(otherMessage.Length)] ^= 0x01;
+            Assert.False(key.Verifies(otherMessage, signature), $"round {round}: a changed message verified");
+
+            var otherSignature = (byte[])signature.Clone();
+            otherSignature[random.Next(signature.Length)] ^= 0x80;
+            Assert.False(key.Verifies(message, otherSignature), $"round {round}: a changed signature verified");
+
+            using var stranger = ECDsa.Create(ECCurve.NamedCurves.nistP384);
+            Assert.False(P384PublicKey.FromSpki(stranger.ExportSubjectPublicKeyInfo())!.Verifies(message, signature), $"round {round}: another key verified");
+        }
+    }
+
+    [Fact]
+    public void ScalarsOutOfRangeAndKeysOffTheCurveAreRefused()
+    {
+        using var signer = ECDsa.Create(ECCurve.NamedCurves.nistP384);
+        var key = P384PublicKey.FromSpki(signer.ExportSubjectPublicKeyInfo())!;
+        var message = "a message"u8.ToArray();
+        var signature = signer.SignData(message, HashAlgorithmName.SHA384, DSASignatureFormat.IeeeP1363FixedFieldConcatenation);
+        var order = Bytes(P384.Order);
+
+        Assert.False(key.Verifies(message, [.. new byte[48], .. signature[48..]]));       // r = 0
+        Assert.False(key.Verifies(message, [.. signature[..48], .. new byte[48]]));       // s = 0
+        Assert.False(key.Verifies(message, [.. order, .. signature[48..]]));              // r = n
+        Assert.False(key.Verifies(message, [.. signature[..48], .. order]));              // s = n
+        Assert.False(key.Verifies(message, signature[..95]));                              // short
+
+        var spki = signer.ExportSubjectPublicKeyInfo();
+        spki[^1] ^= 0x01;                                                                  // y off the curve
+        Assert.Null(P384PublicKey.FromSpki(spki));
+        Assert.Null(P384PublicKey.FromSpki(spki[..^1]));
+        using var otherCurve = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        Assert.Null(P384PublicKey.FromSpki(otherCurve.ExportSubjectPublicKeyInfo()));
+    }
+
+    [Fact]
+    public void APemKeyReadsBackWithDkSignsFingerprint()
+    {
+        using var signer = ECDsa.Create(ECCurve.NamedCurves.nistP384);
+        var key = P384PublicKey.FromPem(signer.ExportSubjectPublicKeyInfoPem());
+        Assert.NotNull(key);
+        Assert.Equal(Signer.Fingerprint(signer), key.Fingerprint);
+        Assert.Null(P384PublicKey.FromPem("-----BEGIN PUBLIC KEY-----\nnot base64!\n-----END PUBLIC KEY-----"));
+        Assert.Null(P384PublicKey.FromPem("no key here"));
+    }
+
+    [Fact]
+    public void DkSignsDriverRecordsVerifyAndEveryMismatchIsNamed()
+    {
+        var keys = Path.Combine(_directory, "keys");
+        Signer.EnsureKey(keys);
+        var elf = Path.Combine(_directory, "driver.elf");
+        var manifest = Path.Combine(_directory, "driver.manifest");
+        File.WriteAllBytes(elf, RandomNumberGenerator.GetBytes(5000));
+        File.WriteAllText(manifest, "name = test\nversion = 1.0.0\n");
+        var record = Signer.Sign(elf, "test", "Driver", keys, manifest);
+        var key = P384PublicKey.FromPem(File.ReadAllText(Path.Combine(keys, Signer.PublicKeyFile)))!;
+        var recordBytes = Encoding.UTF8.GetBytes(record);
+        var elfBytes = File.ReadAllBytes(elf);
+        var manifestBytes = File.ReadAllBytes(manifest);
+
+        Assert.Null(DriverSignature.Failure(elfBytes, manifestBytes, recordBytes, key));
+        Assert.Null(DriverSignature.Failure(elfBytes, manifestBytes, Encoding.UTF8.GetBytes(record.Replace("\n", "\r\n")), key));
+
+        var changedElf = (byte[])elfBytes.Clone();
+        changedElf[100] ^= 1;
+        Assert.Equal("the ELF does not match the record", DriverSignature.Failure(changedElf, manifestBytes, recordBytes, key));
+        Assert.Equal("the manifest does not match the record", DriverSignature.Failure(elfBytes, "name = other\n"u8, recordBytes, key));
+        using var stranger = ECDsa.Create(ECCurve.NamedCurves.nistP384);
+        Assert.Equal("signed with another key", DriverSignature.Failure(elfBytes, manifestBytes, recordBytes, P384PublicKey.FromSpki(stranger.ExportSubjectPublicKeyInfo())!));
+        var renamed = Encoding.UTF8.GetBytes(record.Replace("name test", "name evil"));
+        Assert.Equal("the signature does not verify", DriverSignature.Failure(elfBytes, manifestBytes, renamed, key));
+        Assert.Equal("the record is not a signature record", DriverSignature.Failure(elfBytes, manifestBytes, "hello\n"u8, key));
+    }
+
+    private static byte[] Bytes(uint[] limbs)
+    {
+        var bytes = new byte[48];
+        for (var i = 0; i < 12; i++)
+        {
+            var at = 48 - 4 * (i + 1);
+            bytes[at] = (byte)(limbs[i] >> 24);
+            bytes[at + 1] = (byte)(limbs[i] >> 16);
+            bytes[at + 2] = (byte)(limbs[i] >> 8);
+            bytes[at + 3] = (byte)limbs[i];
+        }
+
+        return bytes;
+    }
+}

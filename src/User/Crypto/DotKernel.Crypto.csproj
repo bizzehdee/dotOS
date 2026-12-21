@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Cryptography for user mode (M9 #51): SHA-256, SHA-384 and ECDSA P-384 signature verification, so the Device subsystem
+    can check a driver package's signature (plan §8.1) without trusting the host. Verification only: no private key is
+    ever used on the target. Safe C#, Library kind; tested against System.Security.Cryptography on the host.
+  -->
+  <PropertyGroup>
+    <AssemblyName>DotKernel.Crypto</AssemblyName>
+    <RootNamespace>DotKernel.Crypto</RootNamespace>
+    <DotKernelKind>Library</DotKernelKind>
+  </PropertyGroup>
+</Project>
