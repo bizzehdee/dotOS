@@ -33,7 +33,8 @@ namespace DotKernel.Interfaces
         BusRange = 7,
 
         /// <summary>
-        /// A capability to a subsystem the driver feeds (#55): index 0 Input (a source), 1 Time (a source), 2 Console (admin).
+        /// A capability to a subsystem the driver feeds (#55): index 0 Input (a source), 1 Time (a source), 2 Console (admin);
+        /// and its own (#60): 3 its Log writer, 4 its Config section.
         /// </summary>
         Service = 8,
     }

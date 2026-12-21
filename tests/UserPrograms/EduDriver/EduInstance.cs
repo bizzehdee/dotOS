@@ -48,7 +48,12 @@ namespace DotKernel.Tests.EduDriver
             if (status != Status.Ok)
                 return status;
             var service = new EduService(registers);
-            Thread.Start(() => IpcServer.Serve(endpoint, new EduDeviceDispatcher(service)));
+            if (Thread.Start(() => IpcServer.Serve(endpoint, new EduDeviceDispatcher(service))) == null)
+            {
+                Debug.Print("edu-driver: no thread to serve device " + device.Id);
+                endpoint.Close();
+                return Status.QuotaExceeded;
+            }
             var id = device.Id;
             if (device.MessageInterrupt(out var irq) == Status.Ok)
             {

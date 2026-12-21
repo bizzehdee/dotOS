@@ -61,6 +61,35 @@ namespace DotKernel.Drivers
     {
     }
 
+    /// <summary>A setting's type (#60).</summary>
+    public enum SettingKind
+    {
+        Int,
+        Bool,
+        String,
+    }
+
+    /// <summary>
+    /// A setting the driver reads from its Config section (#60): the manifest line <c>config.&lt;key&gt; = &lt;type&gt;
+    /// &lt;default&gt;</c>. The owner may override it; the driver hears of changes through <c>IConfig.Watch</c>.
+    /// </summary>
+    [AttributeUsage(AttributeTargets.Class, AllowMultiple = true, Inherited = false)]
+    public sealed class SettingAttribute : Attribute
+    {
+        public SettingAttribute(string key, SettingKind kind, string defaultValue)
+        {
+            Key = key;
+            Kind = kind;
+            DefaultValue = defaultValue;
+        }
+
+        public string Key { get; }
+
+        public SettingKind Kind { get; }
+
+        public string DefaultValue { get; }
+    }
+
     /// <summary>The subsystems a driver feeds (#55), each given to it as a capability with its devices.</summary>
     [Flags]
     public enum DriverFeeds

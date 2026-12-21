@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    The Log subsystem (plan §14.3, M9 #60): structured events in memory under each writer's minted name, a hash-chained
+    audit stream, crash reports and the kernel's own log. Started by Init through Process; safe C# but for the kernel log
+    read, which needs the runtime's Syscalls; signed.
+  -->
+  <PropertyGroup>
+    <AssemblyName>log</AssemblyName>
+    <RootNamespace>DotKernel.LogSubsystem</RootNamespace>
+    <DotKernelKind>Subsystem</DotKernelKind>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../Interfaces/DotKernel.Interfaces.csproj" />
+    <ProjectReference Include="../../Crypto/DotKernel.Crypto.csproj" />
+  </ItemGroup>
+</Project>

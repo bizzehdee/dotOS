@@ -26,10 +26,11 @@ namespace DotKernel.DeviceSubsystem
         private const ulong IdleCheckNanoseconds = 1_000_000_000;
 
         // Every driver instance's quota (#55), carved from Process's: drivers are small, and a service-sized default for each
-        // would use Process's CPU weight up after a few of them.
+        // would use Process's CPU weight up after a few of them. 64 capabilities since #60: each live device also holds its
+        // driver's Log writer and Config section, and edu-driver's MSI, threads and mappings had used 32 up.
         private const ulong DriverMemoryBytes = 8UL * 1024 * 1024;
         private const ulong DriverThreads = 8;
-        private const ulong DriverCapabilities = 32;
+        private const ulong DriverCapabilities = 64;
         private const ulong DriverCpuWeight = 16;
         private const int MaxWork = 64;
         private const ulong StopWaitNanoseconds = 3_000_000_000;
@@ -48,6 +49,9 @@ namespace DotKernel.DeviceSubsystem
         private readonly ProcessServiceProxy _process;
         private readonly Endpoint _self;
         private readonly HardwareRoot _root;
+        private readonly LogProxy _log;          // Device's writer: driver delegator, reporter, auditor (#60)
+        private readonly ConfigProxy _config;    // with the driver delegator's bit (#60)
+        private readonly System.Collections.Generic.List<DriverOwn> _own = new System.Collections.Generic.List<DriverOwn>();
         private readonly Endpoint[] _services = new Endpoint[3];       // Input, Time, Console (#55)
         private readonly Node[] _nodes = new Node[MaxNodes];
         private readonly Instance[] _instances = new Instance[MaxInstances];
@@ -59,8 +63,11 @@ namespace DotKernel.DeviceSubsystem
         private ulong _nextInstance;
         private ulong _nextSession;
 
-        public DeviceService(ProcessServiceProxy process, Endpoint self, Notification workReady, HardwareRoot root)
+        public DeviceService(ProcessServiceProxy process, Endpoint self, Notification workReady, HardwareRoot root, LogProxy log = null,
+            ConfigProxy config = null)
         {
+            _log = log;
+            _config = config;
             _process = process;
             _root = root;
             _self = self;
@@ -242,7 +249,7 @@ namespace DotKernel.DeviceSubsystem
             var archive = ProgramArchive.Open(packages, out var status);
             if (status != Status.Ok)
                 return status;
-            var index = Packages.BuildIndex(archive);
+            var index = Packages.BuildIndex(archive, _log == null ? null : text => _log.Audit(text));
             s_lock.Enter();
             _index = index;
             _indexed = true;
@@ -376,6 +383,56 @@ namespace DotKernel.DeviceSubsystem
             }
 
             s_lock.Exit();
+        }
+
+        // On the worker thread only, so no lock: each driver's writer and section are minted once and kept across restarts.
+        private DriverOwn MintLogAndConfig(IndexedDriver driver)
+        {
+            DriverOwn own = null;
+            for (var i = 0; i < _own.Count && own == null; i++)
+            {
+                if (_own[i].Name == driver.Name)
+                    own = _own[i];
+            }
+
+            if (own == null)
+            {
+                own = new DriverOwn { Name = driver.Name };
+                _own.Add(own);
+            }
+
+            if (!own.Writer.IsValid && _log != null && _log.Mint("driver." + driver.Name, 0, out var writer) == Status.Ok)
+                own.Writer = writer;
+            if (!own.Section.IsValid && _config != null && _config.Section("driver." + driver.Name, driver.ManifestText, out var section) == Status.Ok)
+                own.Section = section;
+            return own;
+        }
+
+        private static string Hex(ulong value)
+        {
+            var digits = new char[16];
+            for (var i = 15; i >= 0; i--, value >>= 4)
+                digits[i] = "0123456789abcdef"[(int)(value & 0xF)];
+            return new string(digits);
+        }
+
+        // A driver's Log writer and Config section (#60).
+        private sealed class DriverOwn
+        {
+            public string Name;
+            public Endpoint Writer;
+            public Endpoint Section;
+        }
+
+        private void GiveOwn(Instance instance, Node node, Endpoint own, byte index)
+        {
+            if (!own.IsValid)
+                return;
+            var copy = own.Duplicate(Rights.Send | Rights.Transfer, out var status);
+            if (status == Status.Ok)
+                status = Guarded(instance, "GiveResource", () => instance.Control.GiveResource(node.Id, new Capability(copy.Handle), ResourceKind.Service, index, 0, 0));
+            if (status != Status.Ok)
+                Debug.Print("device: could not give " + instance.Driver.Name + " its Log writer or Config section: " + ((ulong)status).ToString());
         }
 
         private static ulong U64(byte[] bytes, int at)
@@ -689,6 +746,11 @@ namespace DotKernel.DeviceSubsystem
                     Debug.Print("device: could not give " + driver.Name + " a resource of node " + node.Id + ": " + ((ulong)given).ToString());
             }
 
+            // Its Log writer and Config section (#60), minted once per driver, as Service resources 3 and 4.
+            var own = MintLogAndConfig(driver);
+            GiveOwn(instance, node, own.Writer, 3);
+            GiveOwn(instance, node, own.Section, 4);
+
             // The subsystems its manifest says it feeds (#55): children of Device's badged capabilities.
             for (byte service = 0; service < _services.Length; service++)
             {
@@ -836,6 +898,7 @@ namespace DotKernel.DeviceSubsystem
             Thread.Start(() => Watch(instance));
             status = Guarded(instance, "Start", () => instance.Control.Start());
             Debug.Print("device: started " + driver.Name + " " + driver.Version + (status == Status.Ok ? string.Empty : " (Start failed)"));
+            _log?.Audit("loaded driver " + driver.Name + " " + driver.Version);
             return instance;
         }
 
@@ -880,6 +943,10 @@ namespace DotKernel.DeviceSubsystem
                 status = instance.Ended.Wait(out bits);
             }
             while (status == Status.Ok && (bits & EndedBit) == 0);
+            // How it ended, for the crash report (#60), read before anything else asks Process about it.
+            if (!instance.Stopping && _process.ExitRecord(instance.Process, out var end, out var trap, out var pc, out var address) == Status.Ok)
+                instance.Fault = end == 2 ? trap + " at pc 0x" + Hex(pc) + (address != 0 ? ", address 0x" + Hex(address) : string.Empty)
+                    : end == 3 ? "killed" : "exited";
             s_lock.Enter();
             instance.HasEnded = true;
             var crashed = !instance.Stopping;
@@ -938,6 +1005,12 @@ namespace DotKernel.DeviceSubsystem
             }
 
             Debug.Print("device: " + instance.Driver.Name + " ended unexpectedly; restarting it");
+            // From a thread of its own: Device's worker must never wait on Log.
+            var log = _log;
+            var name = instance.Driver.Name;
+            var fault = instance.Fault ?? "ended";
+            if (log != null)
+                Thread.Start(() => log.CrashReport("driver." + name, fault));
             Thread.Sleep(delay);
             if (EnsureRunning(instance.Driver) == null)
                 return;
@@ -1175,6 +1248,9 @@ namespace DotKernel.DeviceSubsystem
 
             /// <summary>Device is ending it: its end is not a crash.</summary>
             public bool Stopping { get; set; }
+
+            /// <summary>How it ended when it crashed (#60), for the crash report.</summary>
+            public string Fault { get; set; }
 
             /// <summary>When it was last left with no devices (#57), on the monotonic clock; 0 while it has one.</summary>
             public ulong IdleSince { get; set; }

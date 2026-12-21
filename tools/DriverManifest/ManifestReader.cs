@@ -132,6 +132,10 @@ public static class ManifestReader
             case "FeedsAttribute":
                 manifest.Feeds = (DriverFeeds)(int)fixedArguments[0].Value!;
                 break;
+            case "SettingAttribute":
+                var kind = (SettingKind)(int)fixedArguments[1].Value!;
+                manifest.Settings.Add($"config.{(string)fixedArguments[0].Value!} = {kind.ToString().ToLowerInvariant()} {(string)fixedArguments[2].Value!}");
+                break;
             case "MatchPciAttribute":
                 manifest.Matches.Add($"pci:{(ushort)fixedArguments[0].Value!:x4}:{(ushort)fixedArguments[1].Value!:x4}");
                 break;

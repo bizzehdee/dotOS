@@ -42,6 +42,12 @@ namespace DotKernel.Drivers
         /// <summary>Match keys, such as <c>pci:1af4:1042</c> or <c>dt:arm,pl011</c>.</summary>
         public List<string> Matches { get; } = new List<string>();
 
+        /// <summary>
+        /// Its settings (#60), each a line <c>config.&lt;key&gt; = int|bool|string &lt;default&gt;</c>: the schema of its Config
+        /// section, which the Config subsystem checks when it makes the section.
+        /// </summary>
+        public List<string> Settings { get; } = new List<string>();
+
         /// <summary>The most hardware access it may ever be granted.</summary>
         public DriverResources Capabilities { get; set; }
 
@@ -65,6 +71,8 @@ namespace DotKernel.Drivers
             Line(text, "capabilities", CapabilitiesText(Capabilities));
             if (Feeds != DriverFeeds.None)
                 Line(text, "feeds", FeedsText(Feeds));
+            for (var i = 0; i < Settings.Count; i++)
+                text.Append(Settings[i]).Append('\n');
             return text.ToString();
         }
 
@@ -248,7 +256,10 @@ namespace DotKernel.Drivers
                         manifest.Feeds |= fed[i] == "input" ? DriverFeeds.Input : fed[i] == "time" ? DriverFeeds.Time : DriverFeeds.Console;
                     return string.Empty;
                 default:
-                    return "an unknown key '" + key + "'";
+                    if (!key.StartsWith("config.") || key.Length == 7)
+                        return "an unknown key '" + key + "'";
+                    manifest.Settings.Add(key + " = " + value);
+                    return string.Empty;
             }
         }
 

@@ -190,6 +190,10 @@ namespace DotKernel.User.Runtime
 
         public static Status EndpointShut(ulong endpoint, ulong reason) => Call(SyscallNumber.EndpointShut, endpoint, reason);
 
+        public static Status KernelLogRead(ulong root, KernelLogInfo* info) => Call(SyscallNumber.KernelLogRead, root, (ulong)info);
+
+        public static Status ProcessExitRecord(ulong process, ExitRecordInfo* info) => Call(SyscallNumber.ProcessExitRecord, process, (ulong)info);
+
         // Exception ports (#41).
         public static Status ExceptionPortBind(ulong target, ulong endpoint) => Call(SyscallNumber.ExceptionPortBind, target, endpoint);
 

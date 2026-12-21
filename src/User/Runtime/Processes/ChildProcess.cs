@@ -64,10 +64,39 @@ namespace DotKernel.Processes
             var read = Syscalls.ProcessExitStatus(_process, out _exitCode);
             if (read != Status.Ok)
                 return read;
+            ReadRecord();
             _hasEnded = true;
             exitCode = _exitCode;
             Release();
             return Status.Ok;
+        }
+
+        /// <summary>How it ended (#60), once <see cref="Wait"/> has returned: 1 exited, 2 a fault killed it, 3 killed; 0 before.</summary>
+        public byte EndKind { get; private set; }
+
+        /// <summary>For a fault (#60): the trap's name, where it happened, and the address it touched (0 when none).</summary>
+        public string TrapName { get; private set; } = string.Empty;
+
+        public ulong FaultPc { get; private set; }
+
+        public ulong FaultAddress { get; private set; }
+
+        // The kernel's exit record (#60), read while the process capability is still held.
+        private unsafe void ReadRecord()
+        {
+            ExitRecordInfo info;
+            if (Syscalls.ProcessExitRecord(_process, &info) != Status.Ok)
+                return;
+            EndKind = (byte)info.End;
+            FaultPc = info.ProgramCounter;
+            FaultAddress = info.HasAddress != 0 ? info.Address : 0;
+            var length = 0;
+            while (length < ExitRecordInfo.NameBytes && info.Name[length] != 0)
+                length++;
+            var chars = new char[length];
+            for (var i = 0; i < length; i++)
+                chars[i] = (char)info.Name[i];
+            TrapName = new string(chars);
         }
 
         // Its memory objects, which a living child would lose its pages with; then the capabilities to it.

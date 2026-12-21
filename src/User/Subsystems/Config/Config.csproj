@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    The Config subsystem (plan §14.2, M9 #60): each component's typed settings, from its manifest's defaults, with overrides
+    kept in memory until storage exists (M11), and change notifications. Started by Init through Process; safe C#, signed.
+  -->
+  <PropertyGroup>
+    <AssemblyName>config</AssemblyName>
+    <RootNamespace>DotKernel.ConfigSubsystem</RootNamespace>
+    <DotKernelKind>Subsystem</DotKernelKind>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../Interfaces/DotKernel.Interfaces.csproj" />
+  </ItemGroup>
+</Project>

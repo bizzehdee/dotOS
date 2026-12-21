@@ -1,3 +1,6 @@
+using DotKernel.Abi;
+using DotKernel.Api;
+using DotKernel.Interfaces;
 using DotKernel.User.Runtime;
 
 namespace DotKernel.Tests.CrashApp
@@ -13,6 +16,9 @@ namespace DotKernel.Tests.CrashApp
         public static int Main()
         {
             Debug.Print("crash-app: starting, and crashing on purpose");
+            // Its last line in Log too (#60), so its supervisor's crash report can quote it.
+            if (NativeApi.Log(out var log) == Status.Ok)
+                log.Write(LogLevel.Info, "crash-app: starting, and crashing on purpose");
             return s_nothing.Value;
         }
 

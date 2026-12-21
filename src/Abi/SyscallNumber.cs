@@ -98,7 +98,11 @@ namespace DotKernel.Abi
         // Assigned in M9 (#57): closes an endpoint with a reason, for a driver whose device was removed.
         EndpointShut = 78,
 
+        // Assigned in M9 (#60): the kernel's log ring for the Log subsystem, and how a process ended for its supervisor.
+        KernelLogRead = 79,
+        ProcessExitRecord = 80,
+
         /// <summary>One past the highest number: the size of the kernel's table.</summary>
-        Count = 79,
+        Count = 81,
     }
 }

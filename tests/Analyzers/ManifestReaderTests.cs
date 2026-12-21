@@ -34,6 +34,8 @@ public sealed class ManifestReaderTests : IDisposable
             [BootStart]
             [Requires(DriverResources.Mmio | DriverResources.Irq | DriverResources.Dma)]
             [Feeds(DriverFeeds.Console | DriverFeeds.Time)]
+            [Setting("queue_depth", SettingKind.Int, "64")]
+            [Setting("cache", SettingKind.Bool, "true")]
             sealed class VirtioBlk { }
             """);
 
@@ -55,6 +57,8 @@ public sealed class ManifestReaderTests : IDisposable
             match = dt:arm,pl011
             capabilities = mmio, irq, dma
             feeds = time, console
+            config.queue_depth = int 64
+            config.cache = bool true
 
             """.Replace("\r\n", "\n"), manifest.Write());
     }

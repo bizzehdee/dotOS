@@ -9,4 +9,8 @@
     <DotKernelKind>App</DotKernelKind>
     <DotKernelRestart>on-crash</DotKernelRestart>
   </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../src/User/Api/DotKernel.Api.csproj" />
+    <ProjectReference Include="../../../src/User/Interfaces/DotKernel.Interfaces.csproj" />
+  </ItemGroup>
 </Project>

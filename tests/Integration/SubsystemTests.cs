@@ -20,10 +20,12 @@ public sealed class SubsystemTests
         ("name", "endpoint(receive,send,duplicate,transfer)"),
         ("process", "endpoint(receive)"),
         ("api-native", "endpoint(receive,send,duplicate,transfer) endpoint(send) endpoint(send)"),
-        ("input", "endpoint(receive)"),
+        ("log", "endpoint(receive,send,duplicate,transfer) hardware-root(read)"),
+        ("config", "endpoint(receive,send,duplicate,transfer)"),
+        ("input", "endpoint(receive) endpoint(send)"),
         ("time", "endpoint(receive)"),
-        ("console", "endpoint(receive) endpoint(send)"),
-        ("device", "endpoint(receive,send,duplicate,transfer) endpoint(send) hardware-root(manage,duplicate)"),
+        ("console", "endpoint(receive) endpoint(send) endpoint(send)"),
+        ("device", "endpoint(receive,send,duplicate,transfer) endpoint(send) hardware-root(manage,duplicate) endpoint(send) endpoint(send)"),
     ];
 
     [Theory]

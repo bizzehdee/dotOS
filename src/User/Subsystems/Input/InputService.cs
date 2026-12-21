@@ -143,6 +143,17 @@ namespace DotKernel.InputSubsystem
             return Status.Ok;
         }
 
+        /// <summary>The keymap Input's Config section names (#60), as the owner set it.</summary>
+        public bool UseKeymap(string name)
+        {
+            if (!Keymaps.IsKnown(name))
+                return false;
+            s_lock.Enter();
+            _keymap = name;
+            s_lock.Exit();
+            return true;
+        }
+
         public Status SetKeymap(string name)
         {
             if (!ServiceRoles.Has(IpcServer.CallerBadge, ServiceRoles.Admin))

@@ -112,6 +112,7 @@ namespace DotKernel.Core.Debug
         {
             if (!s_buffered)
             {
+                LogRing.Append(value);
                 HalPlatform.ConsoleWrite(value);
                 return;
             }
@@ -138,7 +139,10 @@ namespace DotKernel.Core.Debug
         {
             SpinLock.AcquireMasked(ref s_console);
             for (var i = 0; i < line->Length; i++)
+            {
+                LogRing.Append(line->Bytes[i]);
                 HalPlatform.ConsoleWrite(line->Bytes[i]);
+            }
             SpinLock.ReleaseMasked(ref s_console);
             line->Length = 0;
         }
@@ -147,6 +151,7 @@ namespace DotKernel.Core.Debug
         // bounded time and then writes anyway.
         private static void WriteDirect(byte value)
         {
+            LogRing.Append(value);
             for (var i = 0; i < PanicLockAttempts; i++)
             {
                 if (SpinLock.TryAcquire(ref s_console, out var state))

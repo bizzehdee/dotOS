@@ -57,6 +57,16 @@ public sealed class DriverManifestTests
         Assert.DoesNotContain("feeds", plain.Write());
     }
 
+    [Fact]
+    public void SettingsAreKeptAsConfigLinesAndWrittenBack()
+    {
+        Assert.True(DriverManifest.TryParse(Valid + "\nconfig.speed = int 5\nconfig.name = string fast one\n", out var manifest, out var error), error);
+        Assert.Equal(["config.speed = int 5", "config.name = string fast one"], manifest.Settings);
+        Assert.True(DriverManifest.TryParse(manifest.Write(), out var again, out error), error);
+        Assert.Equal(manifest.Settings, again.Settings);
+        Assert.False(DriverManifest.TryParse(Valid + "\nconfig. = int 1\n", out _, out _));
+    }
+
     public static TheoryData<string, string> Breakages => new()
     {
         { "name = Virtio-Blk", "a bad name" },

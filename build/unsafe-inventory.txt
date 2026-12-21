@@ -1,6 +1,7 @@
 # The trusted core's unsafe code (#45, plan P2): regenerate with DK_UPDATE_UNSAFE_INVENTORY=1 dotnet test --project tests/Analyzers,
 # and review every changed line. One line per member: file | member | what is unsafe in it.
 src/Abi/IpcBuffer.cs | DotKernel.Abi.IpcBuffer | unsafe
+src/Abi/LogAbi.cs | DotKernel.Abi.ExitRecordInfo | unsafe
 src/Abi/StartInfo.cs | DotKernel.Abi.StartInfo | unsafe
 src/Abi/ThreadRegisters.cs | DotKernel.Abi.ThreadRegisters | unsafe
 src/Corlib/Internal/Runtime/CompilerHelpers/StartupCodeHelpers.cs | Internal.Runtime.CompilerHelpers.StartupCodeHelpers | unsafe
@@ -210,11 +211,17 @@ src/Kernel/Core/Debug/KernelLog.cs | DotKernel.Core.Debug.KernelLog | unsafe
 src/Kernel/Core/Debug/KernelLog.cs | DotKernel.Core.Debug.KernelLog.Flush(LogLine*) | pointer types 1
 src/Kernel/Core/Debug/KernelLog.cs | DotKernel.Core.Debug.KernelLog.Put(byte) | pointer types 1
 src/Kernel/Core/Debug/KernelLog.cs | DotKernel.Core.Debug.KernelLog.WriteAscii(byte*, int) | unsafe, pointer types 1
+src/Kernel/Core/Debug/KernelLogCalls.cs | DotKernel.Core.Debug.KernelLogCalls | unsafe
+src/Kernel/Core/Debug/KernelLogCalls.cs | DotKernel.Core.Debug.KernelLogCalls.Read(KernelThread, ulong, ulong) | pointer types 2, address-of 2
 src/Kernel/Core/Debug/KernelSymbols.cs | DotKernel.Core.Debug.KernelSymbols | unsafe
 src/Kernel/Core/Debug/KernelSymbols.cs | DotKernel.Core.Debug.KernelSymbols.KeepAcrossReclaim() | pointer types 1
 src/Kernel/Core/Debug/KernelSymbols.cs | DotKernel.Core.Debug.KernelSymbols.Load(ExecutableFileResponse*) | pointer types 1
 src/Kernel/Core/Debug/KernelSymbols.cs | DotKernel.Core.Debug.KernelSymbols.s_image | pointer types 1
 src/Kernel/Core/Debug/LogLine.cs | DotKernel.Core.Debug.LogLine | unsafe
+src/Kernel/Core/Debug/LogRing.cs | DotKernel.Core.Debug.LogRing | unsafe
+src/Kernel/Core/Debug/LogRing.cs | DotKernel.Core.Debug.LogRing.Append(byte) | fixed 1, pointer types 1, address-of 1
+src/Kernel/Core/Debug/LogRing.cs | DotKernel.Core.Debug.LogRing.Copy(byte*, int, long, long, byte*, int, long) | pointer types 2
+src/Kernel/Core/Debug/LogRing.cs | DotKernel.Core.Debug.LogRing.Copy(long, byte*, int, long) | fixed 1, pointer types 2, address-of 1
 src/Kernel/Core/Debug/Panic.cs | DotKernel.Core.Debug.Panic | unsafe
 src/Kernel/Core/Debug/Panic.cs | DotKernel.Core.Debug.Panic.FromTrap(TrapFrame*, TrapInfo, string) | fixed 1, pointer types 2, address-of 1
 src/Kernel/Core/Debug/Panic.cs | DotKernel.Core.Debug.Panic.Now(string) | fixed 1, pointer types 1, address-of 1
@@ -436,6 +443,7 @@ src/Kernel/Core/Threading/Process.cs | DotKernel.Core.Threading.Process.SetPortA
 src/Kernel/Core/Threading/Process.cs | DotKernel.Core.Threading.Process.Unreferenced() | unsafe
 src/Kernel/Core/Threading/ProcessCalls.cs | DotKernel.Core.Threading.ProcessCalls | unsafe
 src/Kernel/Core/Threading/ProcessCalls.cs | DotKernel.Core.Threading.ProcessCalls.CreateProcess(KernelThread, ulong, ulong, ulong, ulong) | pointer types 3, address-of 1
+src/Kernel/Core/Threading/ProcessCalls.cs | DotKernel.Core.Threading.ProcessCalls.ExitRecord(KernelThread, ulong, ulong) | pointer types 1, address-of 1
 src/Kernel/Core/Threading/ProcessCalls.cs | DotKernel.Core.Threading.ProcessCalls.GetQuota(KernelThread, ulong, ulong) | pointer types 1, address-of 1
 src/Kernel/Core/Threading/ProcessFaults.cs | DotKernel.Core.Threading.ProcessFaults | unsafe
 src/Kernel/Core/Threading/ProcessFaults.cs | DotKernel.Core.Threading.ProcessFaults.Kill(TrapFrame*, TrapInfo) | pointer types 1
@@ -976,6 +984,8 @@ src/User/Runtime/Ipc/IpcMessage.cs | DotKernel.Ipc.IpcReader.ReadString() | fixe
 src/User/Runtime/Ipc/IpcMessage.cs | DotKernel.Ipc.IpcWriter | unsafe
 src/User/Runtime/Ipc/IpcMessage.cs | DotKernel.Ipc.IpcWriter.WriteBytes(ReadOnlySpan<byte>) | fixed 1, pointer types 1, address-of 1
 src/User/Runtime/Ipc/IpcMessage.cs | DotKernel.Ipc.IpcWriter.WriteString(string) | fixed 1, pointer types 1, address-of 1
+src/User/Runtime/KernelLogReader.cs | DotKernel.User.Runtime.KernelLogReader | unsafe
+src/User/Runtime/KernelLogReader.cs | DotKernel.User.Runtime.KernelLogReader.Read(byte[], int) | fixed 1, pointer types 1, address-of 1
 src/User/Runtime/Lock.cs | DotKernel.User.Runtime.Lock | unsafe
 src/User/Runtime/Lock.cs | DotKernel.User.Runtime.Lock.Enter() | fixed 1, pointer types 2, address-of 1
 src/User/Runtime/Lock.cs | DotKernel.User.Runtime.Lock.Exit() | fixed 1, pointer types 2, address-of 1
@@ -985,6 +995,7 @@ src/User/Runtime/PageHeap.cs | DotKernel.User.Runtime.PageHeap.GrowTable() | poi
 src/User/Runtime/PageHeap.cs | DotKernel.User.Runtime.PageHeap.Initialise(int, ulong) | pointer types 2
 src/User/Runtime/Platform.cs | DotKernel.User.Runtime.Platform | unsafe
 src/User/Runtime/Platform.cs | DotKernel.User.Runtime.Platform.Architecture | pointer types 1
+src/User/Runtime/Processes/ChildProcess.cs | DotKernel.Processes.ChildProcess.ReadRecord() | unsafe, address-of 1
 src/User/Runtime/Processes/ProgramArchive.cs | DotKernel.Processes.ProgramArchive | unsafe
 src/User/Runtime/Processes/ProgramArchive.cs | DotKernel.Processes.ProgramArchive..ctor(byte*, ulong) | pointer types 1
 src/User/Runtime/Processes/ProgramArchive.cs | DotKernel.Processes.ProgramArchive.CopyArchive(Status) | pointer types 1
@@ -1008,8 +1019,10 @@ src/User/Runtime/Syscalls.cs | DotKernel.User.Runtime.Syscalls.DmaAlloc(ulong, u
 src/User/Runtime/Syscalls.cs | DotKernel.User.Runtime.Syscalls.ExceptionReply(ulong, ThreadRegisters*) | pointer types 1
 src/User/Runtime/Syscalls.cs | DotKernel.User.Runtime.Syscalls.FutexWait(uint*, uint, ulong) | pointer types 1
 src/User/Runtime/Syscalls.cs | DotKernel.User.Runtime.Syscalls.FutexWake(uint*, ulong, ulong) | pointer types 1
+src/User/Runtime/Syscalls.cs | DotKernel.User.Runtime.Syscalls.KernelLogRead(ulong, KernelLogInfo*) | pointer types 1
 src/User/Runtime/Syscalls.cs | DotKernel.User.Runtime.Syscalls.MsiConfigure(ulong, ulong, MsiInfo*) | pointer types 1
 src/User/Runtime/Syscalls.cs | DotKernel.User.Runtime.Syscalls.ProcessCreate(ulong*, ulong, ulong, ProcessQuota*) | pointer types 2
+src/User/Runtime/Syscalls.cs | DotKernel.User.Runtime.Syscalls.ProcessExitRecord(ulong, ExitRecordInfo*) | pointer types 1
 src/User/Runtime/Syscalls.cs | DotKernel.User.Runtime.Syscalls.QuotaGet(ulong, QuotaInfo*) | pointer types 1
 src/User/Runtime/Syscalls.cs | DotKernel.User.Runtime.Syscalls.Raw(ulong*) | pointer types 1
 src/User/Runtime/Syscalls.cs | DotKernel.User.Runtime.Syscalls.ThreadGetState(ulong, ThreadRegisters*) | pointer types 1

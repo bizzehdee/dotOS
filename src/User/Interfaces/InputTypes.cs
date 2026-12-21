@@ -96,6 +96,9 @@ namespace DotKernel.Interfaces
         public const ulong Subscriber = 1UL << 41;
         public const ulong Admin = 1UL << 42;
 
+        /// <summary>Console (#60): ask the owner a question through the trusted prompt.</summary>
+        public const ulong Prompt = 1UL << 43;
+
         public static bool Has(ulong badge, ulong role) => (badge & role) != 0;
     }
 }

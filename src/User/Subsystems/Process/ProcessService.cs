@@ -23,6 +23,7 @@ namespace DotKernel.ProcessSubsystem
         private readonly Entry[] _entries = new Entry[MaxEntries];
         private ProgramArchive _programs;
         private AppSignatures _apps;
+        private LogProxy _log;
         private ulong _generation;
 
         public Status UsePrograms(MemoryObject programs)
@@ -59,6 +60,7 @@ namespace DotKernel.ProcessSubsystem
                 if (refusal != null)
                 {
                     Debug.Print("process: refused to start " + name + ": " + refusal);
+                    _log?.Audit("refused to start app " + name + ": " + refusal);
                     return Status.MissingRights;
                 }
             }
@@ -204,6 +206,36 @@ namespace DotKernel.ProcessSubsystem
                     ended++;
             }
 
+            return Status.Ok;
+        }
+
+        public Status UseLog(Endpoint writer)
+        {
+            if (IpcServer.CallerBadge != IProcessService.InitBadge || _log != null)
+            {
+                writer.Close();
+                return Status.MissingRights;
+            }
+
+            _log = new LogProxy(writer);
+            return Status.Ok;
+        }
+
+        public Status ExitRecord(ulong process, out byte end, out string trap, out ulong pc, out ulong address)
+        {
+            end = 0;
+            trap = string.Empty;
+            pc = address = 0;
+            s_lock.Enter();
+            var entry = Find(process);
+            var child = entry != null && entry.Done ? entry.Child : null;
+            s_lock.Exit();
+            if (child == null)
+                return entry == null ? Status.InvalidArgument : Status.WouldBlock;
+            end = child.EndKind;
+            trap = child.TrapName;
+            pc = child.FaultPc;
+            address = child.FaultAddress;
             return Status.Ok;
         }
 

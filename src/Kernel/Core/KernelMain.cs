@@ -113,6 +113,8 @@ namespace DotKernel.Core
                 ? "supervision-tests"
                 : CommandLine.HasToken("dk.test-scenario=core-loss")
                 ? "core-loss"
+                : CommandLine.HasToken("dk.test-scenario=log-config")
+                ? "log-config-tests"
                 : InitProcess.ArgumentsFor(CommandLine.HasToken("dk.test-scenario=init-crash"), CommandLine.HasToken("dk.test-scenario=name"),
                     CommandLine.HasToken("dk.test-scenario=subsystems")));
             KernelStop.Succeed();

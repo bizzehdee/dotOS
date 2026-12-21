@@ -1,0 +1,40 @@
+using DotKernel.Abi;
+using DotKernel.Ipc;
+
+namespace DotKernel.Interfaces
+{
+    /// <summary>
+    /// The Config subsystem (#60, plan §14.2) before storage: each component's section holds the typed settings its manifest
+    /// declares (<c>config.&lt;key&gt; = int|bool|string &lt;default&gt;</c>), with overrides kept in memory. A section is
+    /// minted by the component's supervisor, under its prefix, as Log's writers are.
+    /// </summary>
+    [IpcInterface(Protocol = Protocol)]
+    public interface IConfig
+    {
+        public const ushort Protocol = 0x000C;
+
+        /// <summary>
+        /// Delegator (<see cref="LogBadges"/>' delegator bits): a section for <paramref name="name"/>, under the caller's prefix,
+        /// with the settings <paramref name="schema"/> declares (manifest lines; others are ignored). Minting a name again
+        /// gives the same section.
+        /// </summary>
+        [IpcMethod(1)]
+        Status Section(string name, string schema, out Endpoint section);
+
+        /// <summary>Section: the setting's value, the override or the default, as text.</summary>
+        [IpcMethod(2)]
+        Status Get(string key, out string value);
+
+        /// <summary>Section: overrides the setting, which must parse as its type; watchers are signalled.</summary>
+        [IpcMethod(3)]
+        Status Set(string key, string value);
+
+        /// <summary>Section: bit 1 of <paramref name="ready"/> is signalled after each change to the section.</summary>
+        [IpcMethod(4)]
+        Status Watch(Notification ready);
+
+        /// <summary>Init (the system delegator): overrides a setting in any section, as Settings will by policy.</summary>
+        [IpcMethod(5)]
+        Status SetFor(string section, string key, string value);
+    }
+}

@@ -28,7 +28,10 @@ namespace DotKernel.DeviceSubsystem
             }
 
             Debug.Print("device: serving");
-            var service = new DeviceService(new ProcessServiceProxy(process), endpoint, workReady, root);
+            var log = InitialHandles.Get(InitialHandles.FirstGrant + 3);
+            var config = InitialHandles.Get(InitialHandles.FirstGrant + 4);
+            var service = new DeviceService(new ProcessServiceProxy(process), endpoint, workReady, root,
+                log == 0 ? null : new LogProxy(new Endpoint(log)), config == 0 ? null : new ConfigProxy(new Endpoint(config)));
             var status = IpcServer.Serve(endpoint, new DeviceManagerDispatcher(service));
             service.StopAll();
             Debug.Print("device: stopped");

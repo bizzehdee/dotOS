@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    The Log and Config test app (#60): it writes through its own Log writer, reads its settings' defaults, waits for Init to
+    change one, and checks a value of the wrong type is refused and that it cannot mint a writer.
+  -->
+  <PropertyGroup>
+    <AssemblyName>log-app</AssemblyName>
+    <RootNamespace>DotKernel.Tests.LogApp</RootNamespace>
+    <DotKernelKind>App</DotKernelKind>
+    <DotKernelSettings>config.greeting = string hello;config.count = int 3</DotKernelSettings>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../src/User/Api/DotKernel.Api.csproj" />
+    <ProjectReference Include="../../../src/User/Interfaces/DotKernel.Interfaces.csproj" />
+  </ItemGroup>
+</Project>

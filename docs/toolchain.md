@@ -686,6 +686,8 @@ Every other register, FP/SIMD included, comes back as the caller left it: the en
 - `ClockGet()` (76, #56): the kernel clock's monotonic nanoseconds since boot. It needs no capability: every architecture here already lets user mode read the CPU's counter. The runtime's public `Clock.MonotonicNanoseconds` wraps it.
 - `ProcessKill(process)` (77, #56, needs `Manage`): ends another process as a fault does, its exit record `Killed` with the killed code, unless it has ended already. The caller's own process is refused (`InvalidArgument`): that is `ProcessExit`. The runtime's `ChildProcess.Kill` wraps it.
 - `EndpointShut(endpoint, reason)` (78, #57, needs `Receive`): closes the endpoint now, so its queued threads and every later `Send`, `Call` and `Recv` complete with `reason`, which must be `DeviceRemoved` (14, new) or `PeerDied`. An endpoint closed because its last Receive capability went still gives `PeerDied`; closing one already closed changes nothing. The SDK shuts a removed device's endpoints with it.
+- `KernelLogRead(root, info)` (79, #60, needs the hardware root with `Read`): copies the kernel's log ring (the last 64 KiB `KernelLog` wrote, `LogRing`, numbered by a running byte count) from `KernelLogInfo.Next` into the caller's buffer, skipping bytes already overwritten. `Start` and `Next` come back. Kernel lines carry kernel addresses, so only a holder Init chose may read them: Log, with a read-only copy of the root that cannot carve. Init's root now carries `Read` for that.
+- `ProcessExitRecord(process, info)` (80, #60, needs `Manage`): how a process ended (`ExitRecordInfo`: exited, faulted or killed; its code; for a fault the trap's name, pc and address), for a supervisor's crash report. `ChildProcess` reads it before closing its capability (`EndKind`, `TrapName`, `FaultPc`, `FaultAddress`); Process passes it on (`IProcessService.ExitRecord`).
 - `RandomGet()` (74, #48): 64 bits from `KernelRandom` (SipHash-2-4 keyed at boot, over a counter, cycle-counter jitter and hardware randomness where there is any). It needs no capability: the output reveals neither the key nor any other caller's values. The runtime's loader uses it for each child's ASLR and `StartInfo.Random`.
 
 **User memory** (`Core/Mm/UserCopy.cs`, `AddressSpace.CopyIn`/`CopyOut`). A copy checks the range against the user half, then translates each page through the caller's own tables under the address-space lock, requires a user page with Read (in) or Write (out), and copies through the direct map. The kernel never dereferences a user address, so SMAP and PAN stay on all the time and a bad pointer is `InvalidAddress`, never a fault. A copy out that fails part way has written the pages before the bad one.
@@ -1185,10 +1187,12 @@ At start, each subsystem logs `<name>: holds …` (`InitialHandles.Describe`: ea
 | name | its endpoint (receive, send, duplicate, transfer) |
 | process | its endpoint (receive) |
 | api-native | its endpoint (receive, send, duplicate, transfer); Name as a delegator (send); Process with badge 2 (send) |
-| input | its endpoint (receive) |
+| log | its endpoint (receive, send, duplicate, transfer); the hardware root with Read only, for the kernel's log ring (#60) |
+| config | its endpoint (receive, send, duplicate, transfer) (#60) |
+| input | its endpoint (receive); its Config section `system.input` (send, #60) |
 | time | its endpoint (receive) |
-| console | its endpoint (receive); Input as a subscriber (send) |
-| device | its endpoint (receive, send, duplicate, transfer); Process with badge 4 (send); the hardware root (manage, duplicate) |
+| console | its endpoint (receive); Input as a subscriber (send); its Log writer `system.console` with the audit flag (send, #60) |
+| device | its endpoint (receive, send, duplicate, transfer); Process with badge 4 (send); the hardware root (manage, duplicate); its Log writer `system.device` (driver delegator, reporter, auditor) and a Config driver delegator (send, #60) |
 
 What arrives later by IPC is listed with each subsystem:
 - Process's initrd copy (`UsePrograms`);
@@ -1228,6 +1232,58 @@ Any other key, an unknown service or a repeat is refused, so a typo never passes
 - `greedy-app` (`memory_mib = 1024`) is refused by policy.
 - `tampered-app`, whose manifest `build.sh` widens after signing, is refused by Process.
 - Host: `AppManifestTests`, the crypto name and kind check (`CryptoTests`).
+
+## Log and Config
+
+**Who writes** (#60, plan §14.2–14.3; decided 2026-12-21). Every component's supervisor mints its Log writer and Config section under a prefix, so no component writes as another:
+- Init mints `system.<name>`;
+- ApiNative mints `app.<name>`;
+- Device mints `driver.<name>`.
+
+`LogBadges` puts the roles in badge bits: system, app and driver delegator, reporter, auditor and reader. A minted writer's badge is Log's own number, plus any flags Init (the system delegator alone) gave it. A restarted Log or Config numbers from its start time, so a badge an earlier instance minted names nothing.
+- **Subsystems:** Init grants them at start. Process starts before Log, so it gets its writer by `IProcessService.UseLog`.
+- **Apps:** `NativeApi.Log` and `NativeApi.Config` ask ApiNative (`INativeApi.Log`, `Config`). ApiNative gets its delegators by `UseLogAndConfig`.
+- **Drivers:** `DeviceContext.Log` and `Config` (`ResourceKind.Service` 3 and 4) are minted once per driver and kept across restarts.
+
+**Log** (`src/User/Subsystems/Log`, `ILog` 0x000B, `LogBook`; 8 MiB).
+- **Memory:** a ring of 2048 events (stream, level, time, message), numbered from 0. `Read` gives the oldest kept event when asked for a dropped one. Writing, reading, minting, auditing and crash reports each need their role.
+- **Audit stream:** each record (`number|time|writer|message`) is chained with SHA-256 from 32 zero bytes. `VerifyAudit` recomputes the chain. Auditors:
+  - Process: app signature refusals;
+  - ApiNative: policy refusals;
+  - Device: drivers indexed, refused and loaded;
+  - Console: the prompt's question and answer.
+- **Crash reports:** Init, ApiNative and Device call `CrashReport(component, fault)` on every crash they see. The fault comes from `ProcessExitRecord`, e.g. `#PF page fault at pc 0x…, address 0x…`. Log records it at level `Crash`, with that stream's last 8 lines.
+- **The kernel stream:** a thread reads the kernel ring every 100 ms (`KernelLogReader`, in the runtime) into the `kernel` stream, a line at a time. Debug prints reach it too, since they go through the kernel's log.
+
+**Config** (`src/User/Subsystems/Config`, `IConfig` 0x000C, `ConfigStore`; 8 MiB).
+- **Settings:** a section's settings come from its schema, the manifest lines `config.<key> = int|bool|string <default>`:
+  - in an app's manifest, from `DotKernelSettings` (`;`-separated);
+  - in a driver's manifest, from `[Setting(key, SettingKind, default)]`;
+  - for a subsystem, in Init's code (Input's `keymap = string us`).
+
+  Other lines are ignored, so a whole manifest can be passed. Minting a name again gives the same section.
+- **Calls:** `Get`, and a typed `Set`; overrides stay in memory until storage (M11). `Watch` signals bit 1 after a change. `SetFor(section, key, value)` is for Init (Settings later).
+- **First user:** Input reads its keymap at start and follows it.
+
+**Sizing.** With Log and Config, Process's pool is now 320 MiB. Apps and drivers are carved from Process's pool, not ApiNative's or Device's, and Process's quota-shortfall message reports Process's own pool.
+
+## Trusted prompt
+
+**In text mode** (#60, plan §14.1; decided 2026-12-21). `IConsole.Prompt(question, out yes)` needs the prompt role (`ServiceRoles.Prompt`, bit 43). Init holds one; no app is given one.
+- **The marker:** the prompt is framed by `TrustedPrompt.Frame`: inverse video (`ESC [7m`), `[ DotKernel trusted prompt ]`, normal video. Console strips the marker from every other write (`TrustedPrompt.Strip`, an ordinal search, repeated until none is left), so nothing else can draw it.
+- **While it is up:** other writes are held back and written after, and keys reach only the prompt: `y` or `n`, then Enter; Backspace clears. It gives up after 120 s, answering no.
+- **Afterwards:** the question and answer go to the audit stream.
+
+**Tests.** `LogConfigTests` (integration, `log-config`, every architecture) and Init's `LogConfigTests` check:
+- `log-app`'s lines under `app.log-app` and its setting changed by Init;
+- a wrong type refused, and minting refused outside a prefix or with flags;
+- the audit stream (tampered-app, greedy-app, the prompt) and its chain;
+- crash-app-plain's report quoting its last line;
+- the kernel stream;
+- Input's keymap following its setting;
+- the prompt taking a typed `y` that no session sees, and the marker stripped from another write.
+
+`LogConfigTests` (host) covers the ring, minting, the chain and tampering, crash reports, schemas and types, the marker, and the kernel ring's copy.
 
 ## Supervision
 
@@ -1273,7 +1329,7 @@ All three use one policy, `RestartPolicy` (`DotKernel.Processes`): restart after
 
 **Who starts programs** (#56, plan §2; decided 2026-12-21). Init starts Name and the Process subsystem from its initrd copy, and hands Process a copy (`UsePrograms`). Everything else starts through Process: ApiNative and its apps, Input, Time, Console and the tests. Device will too (#51). Init starts each service with a copy of its endpoint holding Receive (and Transfer, so it can travel through Process), and stops it by revoking and closing its own. The services end in reverse order. A service with helper threads ends itself with `CurrentProcess.Exit`: returning from `Main` ends only the main thread.
 
-**Process** (`src/User/Subsystems/Process`, `IProcessService` 0x0003). Its quota (256 MiB, 256 threads, 1,024 capabilities, CPU weight 640) is what every child's is carved from.
+**Process** (`src/User/Subsystems/Process`, `IProcessService` 0x0003). Its quota (320 MiB and 2,048 capabilities since #60, 256 threads, CPU weight 896) is what every child's is carved from.
 - **Callers by badge.** Init is 1; ApiNative is 2; `subsystem-tests` is 3. Each sees only the starts its badge made, under ids that name a slot and a generation. Apps never get a Process capability.
 - **Calls.**
   - `Prepare(name, arguments, memory, threads, capabilities, weight, requiredSubsystem, out spawn)` gives `NotFound` for a missing program.
@@ -1465,7 +1521,7 @@ With each device, Device gives the driver a copy of exactly those capabilities (
 - `SerialConsole.Attach` serves `IConsoleDevice` on a thread and attaches it to Console;
 - `RealTimeClock.SetUtc` gives Time the time read.
 
-**Driver quotas.** Device starts every instance with 8 MiB, 8 threads, 32 capabilities and CPU weight 16, carved from Process's pools. Init gives Process CPU weight 896 (of Init's 1024) and 1536 capabilities. With the service-sized default (weight 64), Process's weight ran out after three drivers. When a carve fails, the loader now says what was asked and what was left.
+**Driver quotas.** Device starts every instance with 8 MiB, 8 threads, 64 capabilities (32 until #60) and CPU weight 16, carved from Process's pools. Init gives Process CPU weight 896 (of Init's 1024) and 2048 capabilities (#60). When a device is removed, the SDK closes every capability its context still holds (`DeviceContext.CloseAll`): the grant, the subsystems it feeds, and its Log writer and Config section, which Device does not revoke. With the service-sized default (weight 64), Process's weight ran out after three drivers. When a carve fails, the loader now says what was asked and what was left.
 
 **UARTs.** The kernel keeps the UART it logs to, so the drivers drive the others.
 - On riscv64 the kernel also reserves the UART the device tree's `/chosen` `stdout-path` names (a path or an alias), where SBI's console writes (`FirmwareConsole`).
@@ -1949,3 +2005,4 @@ None.
 | 2026-12-21 | Device drivers; Process, Input, Time and Console | #142: `ITime.SeedUtc` (a weak source, ignored once a clock has set UTC) and `ITime.Source`; boot-clock seeds rather than sets, since edk2 on riscv64 reports a fixed date. |
 | 2026-12-21 | Supervision; Process, Input, Time and Console; Device subsystem; ApiNative and DotKernel.Api | The supervision tree (#58): `RestartPolicy` shared by Init, Device and ApiNative; Init's `Supervised` watchers, restarts on the same endpoint, `Revive`, `Refeed`, `EndAllOf`, `Manifest`; Console subscribes again and Input numbers subscriptions from its start; core loss (`InitExit.CoreLoss`) and `KernelStop.Restart` with `IHalPlatform.Reset` (FADT reset register or i8042, PSCI `SYSTEM_RESET`, SBI System Reset); app manifests with `restart`; arm64 assembly budget 653. |
 | 2026-12-21 | Least privilege; ApiNative and DotKernel.Api; Process, Input, Time and Console | Least privilege by manifest (#59): app manifests with `services`, `memory_mib`, `threads`, `capabilities`; `AppPolicy`; app signatures covering the manifest, verified by Process (`AppSignatures`); `INativeApi.UseServices`; fixed service slots with `GrantEmpty`; `NativeApi.Time`, `Console` and `Input`; `InitialHandles.Describe` and the subsystems' grant list. |
+| 2026-12-21 | Log and Config; Trusted prompt; Syscalls; Least privilege; Supervision | The Log and Config subsystems and the text-mode trusted prompt (#60): supervisor-minted writers and sections (`LogBadges`), the hash-chained audit stream, crash reports from `ProcessExitRecord` (80), the kernel log ring and `KernelLogRead` (79), typed settings from manifests (`[Setting]`, `DotKernelSettings`), `IConsole.Prompt`; Process's pool 320 MiB. |

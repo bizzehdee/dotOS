@@ -29,6 +29,9 @@ namespace DotKernel.ApiNative
         private readonly ProcessServiceProxy _process;
         private readonly AppTable _apps = new AppTable();
         private readonly Endpoint[] _services = new Endpoint[3];       // Time, Console, Input (#59)
+        private readonly System.Collections.Generic.List<AppRun> _runs = new System.Collections.Generic.List<AppRun>();
+        private LogProxy _log;                                          // ApiNative's own writer: app delegator, reporter, auditor (#60)
+        private ConfigProxy _config;                                    // with the app delegator's bit (#60)
 
         /// <param name="endpoint">ApiNative's own endpoint, with Duplicate, Send and Transfer, to badge each app's.</param>
         /// <param name="names">A Name capability whose badge is a delegator, to mint each app's identity.</param>
@@ -63,6 +66,7 @@ namespace DotKernel.ApiNative
             if (refusal != null)
             {
                 Debug.Print("api-native: " + name + " is refused by policy: " + refusal);
+                _log?.Audit("refused app " + name + " by policy: " + refusal);
                 ended.Close();
                 return Status.MissingRights;
             }
@@ -87,6 +91,10 @@ namespace DotKernel.ApiNative
             }
 
             var run = new AppRun(name, arguments, badge, manifest);
+            MintLogAndConfig(run);
+            s_lock.Enter();
+            _runs.Add(run);
+            s_lock.Exit();
             Thread.Start(() => Watch(run, process, appEnded, slot, ended));
             app = badge;
             return Status.Ok;
@@ -117,6 +125,40 @@ namespace DotKernel.ApiNative
             _services[1] = console;
             _services[2] = input;
             return Status.Ok;
+        }
+
+        public Status UseLogAndConfig(Endpoint log, Endpoint config)
+        {
+            if (IpcServer.CallerBadge != INativeApi.InitBadge || _log != null)
+            {
+                log.Close();
+                config.Close();
+                return Status.MissingRights;
+            }
+
+            _log = new LogProxy(log);
+            _config = new ConfigProxy(config);
+            return Status.Ok;
+        }
+
+        public Status Log(out Endpoint writer) => Pass(run => run.Writer, out writer);
+
+        public Status Config(out Endpoint section) => Pass(run => run.Section, out section);
+
+        // A copy of the calling app's own capability, closed here once the reply has gone.
+        private Status Pass(System.Func<AppRun, Endpoint> pick, out Endpoint copy)
+        {
+            copy = default;
+            s_lock.Enter();
+            var run = RunOf(IpcServer.CallerBadge);
+            s_lock.Exit();
+            var held = run == null ? default : pick(run);
+            if (!held.IsValid)
+                return run == null ? Status.MissingRights : Status.NotFound;
+            copy = held.Duplicate(Rights.Send | Rights.Transfer, out var status);
+            if (status == Status.Ok)
+                IpcServer.ReleaseAfterReply(copy.Handle);
+            return status;
         }
 
         public Status WhoAmI(out string name)
@@ -184,8 +226,12 @@ namespace DotKernel.ApiNative
             ulong code;
             while (true)
             {
-                code = WaitForEnd(process, appEnded);
+                code = WaitForEnd(process, appEnded, out var fault);
                 var crashed = code == ChildProcess.KilledExitCode || code == RuntimeFailureExitCode;
+                // From a thread of its own: supervision must never wait on Log.
+                var log = _log;
+                if (crashed && log != null)
+                    Thread.Start(() => log.CrashReport("app." + run.Name, fault));
                 if (!crashed || run.Manifest.Restart != AppRestart.OnCrash)
                 {
                     if (crashed)
@@ -212,8 +258,9 @@ namespace DotKernel.ApiNative
             ended.Close();
         }
 
-        // Waits for Process to say the app ended, then reads its exit code; the killed code when it cannot.
-        private ulong WaitForEnd(ulong process, Notification appEnded)
+        // Waits for Process to say the app ended, then reads how (#60: the fault, for a crash report) and its exit code; the
+        // killed code when it cannot.
+        private ulong WaitForEnd(ulong process, Notification appEnded, out string fault)
         {
             ulong bits;
             Status status;
@@ -223,7 +270,49 @@ namespace DotKernel.ApiNative
             }
             while (status == Status.Ok && (bits & EndedBit) == 0);
             appEnded.Close();
+            fault = "ended";
+            if (status == Status.Ok && _process.ExitRecord(process, out var end, out var trap, out var pc, out var address) == Status.Ok)
+                fault = Describe(end, trap, pc, address);
             return status != Status.Ok || _process.ExitStatus(process, out var code) != Status.Ok ? ChildProcess.KilledExitCode : code;
+        }
+
+        /// <summary>A crash's fault as text: the trap, where, and the address touched.</summary>
+        internal static string Describe(byte end, string trap, ulong pc, ulong address) =>
+            end == 2 ? trap + " at pc 0x" + Hex(pc) + (address != 0 ? ", address 0x" + Hex(address) : string.Empty)
+            : end == 3 ? "killed" : "exited";
+
+        private static string Hex(ulong value)
+        {
+            var digits = new char[16];
+            for (var i = 15; i >= 0; i--, value >>= 4)
+                digits[i] = "0123456789abcdef"[(int)(value & 0xF)];
+            return new string(digits);
+        }
+
+        // The app's Log writer and Config section (#60), each named app.<name>, its section with its manifest's settings.
+        private void MintLogAndConfig(AppRun run)
+        {
+            if (_log != null && _log.Mint("app." + run.Name, 0, out var writer) == Status.Ok)
+                run.Writer = writer;
+            if (_config != null)
+            {
+                var status = _config.Section("app." + run.Name, run.Manifest.Text, out var section);
+                if (status == Status.Ok)
+                    run.Section = section;
+                else
+                    Debug.Print("api-native: no Config section for " + run.Name + ": " + ((ulong)status).ToString());
+            }
+        }
+
+        private AppRun RunOf(ulong badge)
+        {
+            for (var i = 0; i < _runs.Count; i++)
+            {
+                if (_runs[i].Badge == badge)
+                    return _runs[i];
+            }
+
+            return null;
         }
 
         // What it takes to start an app again (#58).
@@ -244,6 +333,11 @@ namespace DotKernel.ApiNative
             public ulong Badge { get; }
 
             public AppManifest Manifest { get; }
+
+            /// <summary>Its Log writer and Config section (#60), minted once and kept across restarts.</summary>
+            public Endpoint Writer { get; set; }
+
+            public Endpoint Section { get; set; }
 
             public RestartPolicy Policy { get; } = new RestartPolicy();
         }

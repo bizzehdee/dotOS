@@ -128,9 +128,10 @@ namespace DotKernel.Core.Boot
                 rights = Rights.Read;
                 badge = 0;
 
-                // And the root of hardware authority (#54), which Init passes to the Device subsystem alone.
+                // And the root of hardware authority (#54), which Init passes to the Device subsystem alone, and with Read only to
+                // the Log subsystem for the kernel's log ring (#60).
                 extra = Hardware.HardwareRoot.Get();
-                extraRights = Rights.Manage | Rights.Duplicate | Rights.Transfer | Rights.Revoke;
+                extraRights = Rights.Manage | Rights.Duplicate | Rights.Transfer | Rights.Revoke | Rights.Read;
             }
 
             thread = Scheduler.CreateUser(name, process.Space, start.Entry, start.StackPointer, start.Argument, start.ThreadPointer, process.Group);

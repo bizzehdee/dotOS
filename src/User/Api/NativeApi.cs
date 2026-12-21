@@ -40,6 +40,28 @@ namespace DotKernel.Api
         /// <summary>Input, as a subscriber, when the manifest declares it; <see cref="Status.NotFound"/> otherwise.</summary>
         public static Status Input(out InputProxy input) => Service(InputHandle, handle => new InputProxy(new Endpoint(handle)), out input);
 
+        /// <summary>The app's own Log writer (#60), recorded as <c>app.&lt;name&gt;</c>.</summary>
+        public static Status Log(out LogProxy log)
+        {
+            log = null;
+            var status = Api.Log(out var writer);
+            if (status == Status.Ok)
+                log = new LogProxy(writer);
+            return status;
+        }
+
+        /// <summary>The app's own Config section (#60), with the settings its manifest declares.</summary>
+        public static Status Config(out ConfigProxy config)
+        {
+            config = null;
+            var status = Api.Config(out var section);
+            if (status == Status.Ok)
+                config = new ConfigProxy(section);
+            return status;
+        }
+
+        private static NativeApiProxy Api => new NativeApiProxy(new Endpoint(InitialHandles.Get(ApiHandle)));
+
         /// <summary>The program name ApiNative started this app as.</summary>
         public static Status WhoAmI(out string name) =>
             new NativeApiProxy(new Endpoint(InitialHandles.Get(ApiHandle))).WhoAmI(out name);

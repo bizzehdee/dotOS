@@ -214,6 +214,22 @@ namespace DotKernel.Drivers
             return handle == 0 ? Status.NotFound : Status.Ok;
         }
 
+        /// <summary>The driver's own Log writer (#60), recorded as <c>driver.&lt;name&gt;</c>.</summary>
+        public Status Log(out LogProxy log)
+        {
+            var handle = Peek(ResourceKind.Service, 3);
+            log = handle == 0 ? null : new LogProxy(new Endpoint(handle));
+            return handle == 0 ? Status.NotFound : Status.Ok;
+        }
+
+        /// <summary>The driver's own Config section (#60), with the settings its <c>[Setting]</c> attributes declare.</summary>
+        public Status Config(out ConfigProxy config)
+        {
+            var handle = Peek(ResourceKind.Service, 4);
+            config = handle == 0 ? null : new ConfigProxy(new Endpoint(handle));
+            return handle == 0 ? Status.NotFound : Status.Ok;
+        }
+
         /// <summary>Console, as admin (#55): when the manifest's <c>feeds</c> names console.</summary>
         public Status Console(out ConsoleProxy console)
         {
@@ -245,6 +261,21 @@ namespace DotKernel.Drivers
         }
 
         // The resource's handle, no longer the context's to give; 0 when there is none.
+        /// <summary>
+        /// After <see cref="IDriver.RemoveDevice"/>: closes every capability the context still holds, the ones the driver only
+        /// looked at (#60: the grant, the subsystems it feeds, its Log writer and Config section, copies Device does not
+        /// revoke). A driver instance has few capability slots, and each bind would otherwise use some for good.
+        /// </summary>
+        internal void CloseAll()
+        {
+            for (var i = 0; i < _count; i++)
+            {
+                if (_handles[i] != 0)
+                    new Capability(_handles[i]).Close();
+                _handles[i] = 0;
+            }
+        }
+
         private ulong Take(ResourceKind kind, int index)
         {
             for (var i = 0; i < _count; i++)

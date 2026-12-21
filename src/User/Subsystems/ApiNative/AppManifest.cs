@@ -32,6 +32,7 @@ namespace DotKernel.ApiNative
     /// <item><c>services</c>: <c>time</c>, <c>console</c>, <c>input</c>, comma-separated; none by default.</item>
     /// <item><c>memory_mib</c>, <c>threads</c>, <c>capabilities</c>: its quota; 16, 16 and 64 by default.</item>
     /// <item><c>restart</c>: <c>never</c> (the default) or <c>on-crash</c>.</item>
+    /// <item><c>config.&lt;key&gt;</c>: a setting (#60), which the Config subsystem checks when its section is made.</item>
     /// </list>
     /// Anything else is refused, so a typo never passes as a default. What it may ask for is bounded by
     /// <see cref="AppPolicy"/>. Pure: tested on the host.
@@ -53,12 +54,15 @@ namespace DotKernel.ApiNative
 
         public ulong Capabilities { get; private set; } = DefaultCapabilities;
 
+        /// <summary>The manifest's text, the schema of the app's Config section (#60).</summary>
+        public string Text { get; private set; } = string.Empty;
+
         /// <summary>No manifest: every default.</summary>
         public static AppManifest Default => new AppManifest();
 
         public static bool TryParse(string text, out AppManifest manifest, out string error)
         {
-            manifest = new AppManifest();
+            manifest = new AppManifest { Text = text };
             error = string.Empty;
             var seen = new System.Collections.Generic.List<string>();
             var lines = text.Split('\n');
@@ -118,7 +122,7 @@ namespace DotKernel.ApiNative
                 case "capabilities":
                     return Number(value, out var capabilities) ? Set(() => manifest.Capabilities = capabilities) : "a bad capabilities value";
                 default:
-                    return "an unknown key '" + key + "'";
+                    return key.StartsWith("config.") && key.Length > 7 ? string.Empty : "an unknown key '" + key + "'";
             }
         }
 

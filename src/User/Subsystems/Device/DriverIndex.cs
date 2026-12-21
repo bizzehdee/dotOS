@@ -54,6 +54,9 @@ namespace DotKernel.DeviceSubsystem
             }
         }
 
+        /// <summary>Its manifest's text (#60): the schema of its Config section.</summary>
+        public string ManifestText { get; set; } = string.Empty;
+
         /// <summary>When it is restarted after a crash (#58: the policy every supervisor shares).</summary>
         public RestartPolicy Restarts { get; } = new RestartPolicy();
     }

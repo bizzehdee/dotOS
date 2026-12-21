@@ -17,7 +17,8 @@ namespace DotKernel.ConsoleSubsystem
             Debug.Print("console: holds " + InitialHandles.Describe());
             var endpoint = new Endpoint(InitialHandles.Get(InitialHandles.FirstGrant));
             var input = new Endpoint(InitialHandles.Get(InitialHandles.FirstGrant + 1));
-            var service = new ConsoleService();
+            var log = InitialHandles.Get(InitialHandles.FirstGrant + 2);
+            var service = new ConsoleService(log == 0 ? null : new LogProxy(new Endpoint(log)));
             if (!endpoint.IsValid || !input.IsValid || !service.TryFollow(new InputProxy(input)))
             {
                 Debug.Print("console: no endpoint to serve, or Input could not be followed");

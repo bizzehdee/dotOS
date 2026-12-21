@@ -38,6 +38,15 @@ public sealed class AppManifestTests
     }
 
     [Fact]
+    public void SettingsPassThroughForConfigWithTheWholeText()
+    {
+        const string text = "services = time\nconfig.greeting = string hello\n";
+        Assert.True(AppManifest.TryParse(text, out var manifest, out var error), error);
+        Assert.Equal(text, manifest.Text);
+        Assert.False(AppManifest.TryParse("config. = int 1", out _, out _));
+    }
+
+    [Fact]
     public void ServicesAndQuotaAreReadAndDefaultToNoneAndTheUsualQuota()
     {
         Assert.True(AppManifest.TryParse("services = input, time\nmemory_mib = 32\nthreads = 8\ncapabilities = 128\n", out var manifest, out var error), error);

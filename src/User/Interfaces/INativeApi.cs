@@ -39,5 +39,20 @@ namespace DotKernel.Interfaces
         /// </summary>
         [IpcMethod(5)]
         Status UseServices(Endpoint time, Endpoint console, Endpoint input);
+
+        /// <summary>
+        /// Init only, once (#60): ApiNative's capabilities to Log and Config, each with the app delegator's bit, to mint every
+        /// app's writer (<c>app.&lt;name&gt;</c>) and section (from its manifest's settings).
+        /// </summary>
+        [IpcMethod(6)]
+        Status UseLogAndConfig(Endpoint log, Endpoint config);
+
+        /// <summary>App: its own Log writer, recorded as <c>app.&lt;name&gt;</c> (#60).</summary>
+        [IpcMethod(7)]
+        Status Log(out Endpoint writer);
+
+        /// <summary>App: its own Config section, with the settings its manifest declares (#60).</summary>
+        [IpcMethod(8)]
+        Status Config(out Endpoint section);
     }
 }

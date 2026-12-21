@@ -31,6 +31,14 @@ namespace DotKernel.Interfaces
         /// <summary>Ends the session; the one opened before it returns to the foreground.</summary>
         [IpcMethod(5)]
         Status Close(ulong session);
+
+        /// <summary>
+        /// Prompt role (#60): asks the owner <paramref name="question"/> through the trusted prompt. While it is up, every
+        /// other write is held back and keys reach only the prompt; it is framed by a marker Console strips from all other
+        /// output. <paramref name="yes"/> is the answer (<c>y</c> or <c>n</c>, then Enter); question and answer are audited.
+        /// </summary>
+        [IpcMethod(6)]
+        Status Prompt(string question, out bool yes);
     }
 
     /// <summary>A text output device Console writes to (#56): a UART driver, later the framebuffer.</summary>

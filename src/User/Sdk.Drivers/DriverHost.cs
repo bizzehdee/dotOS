@@ -73,6 +73,7 @@ namespace DotKernel.Drivers
                     return Status.InvalidArgument;
                 context.BeginRemoval();
                 var status = _driver.RemoveDevice(context, surprise);
+                context.CloseAll();
                 for (var i = 0; i < MaxDevices; i++)
                 {
                     if (_devices[i] == context)

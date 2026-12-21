@@ -126,11 +126,14 @@ namespace DotKernel.Init
                 }
 
                 Debug.Print(Name + " ended unexpectedly (" + Describe(code) + ")");
+                // Core loss first: Process's end takes every program it started with it, Log among them.
                 if (_restart == null)
                 {
                     LoseCore(Name + " ended");
                     return;
                 }
+
+                SystemLog.CrashReport(Name, _fault);
 
                 if (!_policy.ShouldRestart(Clock.MonotonicNanoseconds, out var delay, out var crashes))
                 {
@@ -177,10 +180,18 @@ namespace DotKernel.Init
             CurrentProcess.Exit((int)InitExit.CoreLoss);
         }
 
+        // How it ended, for a crash report (#60).
+        private string _fault = "ended";
+
         private ulong WaitForEnd()
         {
             if (Child != null)
-                return Child.Wait(out var code) == Status.Ok ? code : ChildProcess.KilledExitCode;
+            {
+                var waited = Child.Wait(out var code);
+                _fault = Fault(Child.EndKind, Child.TrapName, Child.FaultPc, Child.FaultAddress);
+                return waited == Status.Ok ? code : ChildProcess.KilledExitCode;
+            }
+
             var run = Run;
             ulong bits;
             Status status;
@@ -190,7 +201,21 @@ namespace DotKernel.Init
             }
             while (status == Status.Ok && (bits & EndedBit) == 0);
             run.Ended.Close();
+            _fault = status == Status.Ok && _process.ExitRecord(run.Id, out var end, out var trap, out var pc, out var address) == Status.Ok
+                ? Fault(end, trap, pc, address) : "ended";
             return status == Status.Ok && _process.ExitStatus(run.Id, out var exit) == Status.Ok ? exit : ChildProcess.KilledExitCode;
+        }
+
+        private static string Fault(byte end, string trap, ulong pc, ulong address) =>
+            end == 2 ? trap + " at pc 0x" + Hex(pc) + (address != 0 ? ", address 0x" + Hex(address) : string.Empty)
+            : end == 3 ? "killed" : "exited";
+
+        private static string Hex(ulong value)
+        {
+            var digits = new char[16];
+            for (var i = 15; i >= 0; i--, value >>= 4)
+                digits[i] = "0123456789abcdef"[(int)(value & 0xF)];
+            return new string(digits);
         }
 
         private static string Describe(ulong code) => code == ChildProcess.KilledExitCode ? "killed" : "status " + code.ToString();

@@ -240,6 +240,41 @@ namespace DotKernel.Core.Threading
             return status;
         }
 
+        /// <summary>
+        /// ProcessExitRecord(process, info) (#60, needs <see cref="Rights.Manage"/>): how it ended, for its supervisor's crash
+        /// report. A running process gives <see cref="Status.WouldBlock"/>.
+        /// </summary>
+        public static Status ExitRecord(KernelThread self, ulong processHandle, ulong infoAddress)
+        {
+            var status = self.Process.Capabilities.Lookup(processHandle, ObjectType.Process, Rights.Manage, out var target, out _, out _);
+            if (status != Status.Ok)
+                return status;
+            var process = (Process)target;
+            var info = default(ExitRecordInfo);
+            if (!process.HasEnded)
+            {
+                status = Status.WouldBlock;
+            }
+            else
+            {
+                var exit = process.Exit;
+                info.End = exit.End == ProcessEnd.Exited ? 1UL : exit.End == ProcessEnd.Faulted ? 2UL : 3UL;
+                info.Code = exit.Code;
+                if (exit.End == ProcessEnd.Faulted)
+                {
+                    info.ProgramCounter = exit.Trap.ProgramCounter;
+                    info.HasAddress = exit.Trap.HasAddress ? 1UL : 0;
+                    info.Address = exit.Trap.Address;
+                    var name = exit.Trap.Name;
+                    for (var i = 0; name != null && i < name.Length && i < ExitRecordInfo.NameBytes - 1; i++)
+                        info.Name[i] = name[i] < 0x80 ? (byte)name[i] : (byte)'?';
+                }
+            }
+
+            target.Release();
+            return status == Status.Ok ? self.Space.CopyOut((byte*)&info, infoAddress, ExitRecordInfo.Size) : status;
+        }
+
         /// <summary>ProcessExitStatus(process): its exit code once it has ended (its main thread's, or ProcessExit's), <see cref="Status.WouldBlock"/> until then.</summary>
         public static Status ExitStatus(KernelThread self, ulong processHandle, out ulong code)
         {

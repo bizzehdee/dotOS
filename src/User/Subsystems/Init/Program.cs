@@ -44,9 +44,13 @@ namespace DotKernel.Init
         private const ulong NameCapabilities = 512;
 
         // Process carves every quota but Name's from its own (#56): ApiNative's, each app's, and the tests'.
-        private const ulong ProcessMemoryBytes = 256UL * 1024 * 1024;
+        private const ulong ProcessMemoryBytes = 320UL * 1024 * 1024;
         private const ulong ProcessThreads = 256;
-        private const ulong ProcessCapabilities = 1536;
+
+        // Log's and Config's (#60): 2048 events and the sections fit in far less than the 16 MiB default, and every MiB they
+        // hold is one Process cannot give an app or a driver.
+        private const ulong LogMemoryBytes = 8UL * 1024 * 1024;
+        private const ulong ProcessCapabilities = 2048;
         private const ulong ProcessCpuWeight = 896;
 
         // ApiNative's own: apps' quotas come from Process now, so a waiting thread per app and a capability or two each.
@@ -92,8 +96,11 @@ namespace DotKernel.Init
             var timeEndpoint = Endpoint.Create(out var createdTime);
             var consoleEndpoint = Endpoint.Create(out var createdConsole);
             var deviceEndpoint = Endpoint.Create(out var createdDevice);
+            var logEndpoint = Endpoint.Create(out var createdLog);
+            var configEndpoint = Endpoint.Create(out var createdConfig);
             if (created != Status.Ok || createdProcess != Status.Ok || createdApi != Status.Ok || createdInput != Status.Ok
-                || createdTime != Status.Ok || createdConsole != Status.Ok || createdDevice != Status.Ok)
+                || createdTime != Status.Ok || createdConsole != Status.Ok || createdDevice != Status.Ok || createdLog != Status.Ok
+                || createdConfig != Status.Ok)
             {
                 Debug.Print("no endpoints for the subsystems");
                 return 1;
@@ -115,18 +122,36 @@ namespace DotKernel.Init
             {
                 // Process is never restarted: the programs it started outlive it, and a new one could not take them back.
                 var processWatch = Supervised.WatchChild("process", processChild, null, core: true);
+
+                // Log and Config (#60) next, so every later subsystem gets its writer and section. Log reads the kernel's log
+                // with a copy of the hardware root that has only the Read right, which cannot carve.
+                var logRoot = new Capability(InitialHandles.Get(InitialHandles.FirstGrant + 1));
+                var log = Supervise("log", process, StartLog(process, logEndpoint, logRoot), () => StartLog(process, logEndpoint, logRoot), null);
+                var config = Supervise("config", process, StartServer(process, "config", configEndpoint), () => StartServer(process, "config", configEndpoint), null);
+                ok &= log != null && config != null;
+                // Only once both run: minting calls them, and a call to one that never started would wait for ever.
+                if (log != null && config != null)
+                {
+                    SystemLog.Use(logEndpoint, configEndpoint);
+                    process.UseLog(SystemLog.Writer("process", LogBadges.Auditor));
+                }
                 var api = StartApiNative(process, apiEndpoint, nameEndpoint, processEndpoint, out var apiNative);
                 Supervised apiWatch = null;
                 if (api != null)
                 {
                     GiveAppServices(api, timeEndpoint, consoleEndpoint, inputEndpoint);
+                    GiveAppLogAndConfig(api);
                     apiWatch = Supervised.Watch("api-native", process, apiNative, watched =>
                     {
                         process.EndAllOf(ApiNativeProcessBadge, out _);         // its apps went with their supervisor
                         var restarted = StartApiNative(process, apiEndpoint, nameEndpoint, processEndpoint, out var run);
                         watched.Run = run;
                         if (restarted != null)
+                        {
                             GiveAppServices(restarted, timeEndpoint, consoleEndpoint, inputEndpoint);
+                            GiveAppLogAndConfig(restarted);
+                        }
+
                         return restarted != null;
                     });
                     ok &= RunApp(api, SampleApp);
@@ -140,13 +165,13 @@ namespace DotKernel.Init
 
                 // Input, Time and Console (#56); Console follows Input as a subscriber. A restarted Time or Console has lost
                 // what drivers gave it, so Device reloads those drivers (#58).
-                var input = Supervise("input", process, StartService(process, "input", inputEndpoint, default),
-                    () => StartService(process, "input", inputEndpoint, default), null);
-                var time = Supervise("time", process, StartService(process, "time", timeEndpoint, default),
-                    () => StartService(process, "time", timeEndpoint, default), () => Refeed(deviceEndpoint, FeedsTime));
+                var input = Supervise("input", process, StartService(process, "input", inputEndpoint, InputSection()),
+                    () => StartService(process, "input", inputEndpoint, InputSection()), null);
+                var time = Supervise("time", process, StartService(process, "time", timeEndpoint),
+                    () => StartService(process, "time", timeEndpoint), () => Refeed(deviceEndpoint, FeedsTime));
                 var console = Supervise("console", process,
-                    StartService(process, "console", consoleEndpoint, inputEndpoint.ForSending(ServiceRoles.Subscriber, out _)),
-                    () => StartService(process, "console", consoleEndpoint, inputEndpoint.ForSending(ServiceRoles.Subscriber, out _)),
+                    StartService(process, "console", consoleEndpoint, inputEndpoint.ForSending(ServiceRoles.Subscriber, out _), SystemLog.Writer("console", LogBadges.Auditor)),
+                    () => StartService(process, "console", consoleEndpoint, inputEndpoint.ForSending(ServiceRoles.Subscriber, out _), SystemLog.Writer("console", LogBadges.Auditor)),
                     () => Refeed(deviceEndpoint, FeedsConsole));
                 ok &= input != null && time != null && console != null;
                 if (ok && Arguments.Are("subsystem-tests"))
@@ -179,6 +204,8 @@ namespace DotKernel.Init
                 if (ok && Arguments.Are("supervision-tests"))
                     ok &= SupervisionTests.Run(process, nameWatch, apiWatch, input, time, console, device, nameEndpoint, apiEndpoint, inputEndpoint,
                         timeEndpoint, consoleEndpoint, deviceEndpoint);
+                if (ok && Arguments.Are("log-config-tests"))
+                    ok &= LogConfigTests.Run(api, logEndpoint, inputEndpoint, consoleEndpoint);
                 if (ok && Arguments.Are("core-loss"))
                     SupervisionTests.LoseProcess(processWatch);
                 ok &= device != null && device.Stop(deviceEndpoint);
@@ -186,6 +213,8 @@ namespace DotKernel.Init
                 ok &= time != null && time.Stop(timeEndpoint);
                 ok &= input != null && input.Stop(inputEndpoint);
                 ok &= apiWatch != null && apiWatch.Stop(apiEndpoint);
+                ok &= config != null && config.Stop(configEndpoint);
+                ok &= log != null && log.Stop(logEndpoint);
                 ok &= processWatch.Stop(processEndpoint);
             }
             else
@@ -195,6 +224,45 @@ namespace DotKernel.Init
 
             ok &= nameWatch.Stop(nameEndpoint);
             return ok ? 0 : 1;
+        }
+
+        // Input's Config section (#60): its keymap, US by default.
+        private static Endpoint InputSection() => SystemLog.Section("input", "config.keymap = string us");
+
+        // Log (#60): its endpoint to serve, and a read-only copy of the hardware root for the kernel's log ring.
+        private static ServiceRunInfo StartLog(ProcessServiceProxy process, Endpoint logEndpoint, Capability root)
+        {
+            var own = logEndpoint.Duplicate(ServerRights, out var duplicated);
+            // Transfer too, so Process can pass it on; Process grants Log only Read.
+            var reader = root.Duplicate(Rights.Read | Rights.Transfer, out var copied);
+            if (duplicated != Status.Ok || copied != Status.Ok)
+            {
+                Debug.Print("no capabilities for log");
+                return null;
+            }
+
+            var id = Spawn(process, "log", new ProgramOptions { MemoryBytes = LogMemoryBytes }, new[] { new Capability(own.Handle), reader },
+                new[] { ServerRights, Rights.Read }, out var ended);
+            return id == 0 ? null : new ServiceRunInfo("log", id, ended);
+        }
+
+        // A subsystem that badges capabilities to itself (#60: Config): its endpoint with Receive, Send, Duplicate and Transfer.
+        private static ServiceRunInfo StartServer(ProcessServiceProxy process, string program, Endpoint endpoint)
+        {
+            var own = endpoint.Duplicate(ServerRights, out var status);
+            if (status != Status.Ok)
+                return null;
+            var id = Spawn(process, program, new ProgramOptions { MemoryBytes = LogMemoryBytes }, new[] { new Capability(own.Handle) }, new[] { ServerRights }, out var ended);
+            return id == 0 ? null : new ServiceRunInfo(program, id, ended);
+        }
+
+        // #60: ApiNative's Log writer (it mints apps' writers, asks for crash reports, audits) and Config delegator.
+        private static void GiveAppLogAndConfig(NativeApiProxy api)
+        {
+            var status = api.UseLogAndConfig(SystemLog.Writer("api-native", LogBadges.AppDelegator | LogBadges.Reporter | LogBadges.Auditor),
+                SystemLog.ConfigDelegator(LogBadges.AppDelegator));
+            if (status != Status.Ok)
+                Debug.Print("api-native has no Log or Config: " + Describe(status));
         }
 
         private static ProgramOptions NameOptions(Endpoint nameEndpoint)
@@ -306,15 +374,32 @@ namespace DotKernel.Init
         }
 
         // A subsystem through Process serving `endpoint` (a copy with Receive), with `extra` (Send) when given; null on failure.
-        private static ServiceRunInfo StartService(ProcessServiceProxy process, string program, Endpoint endpoint, Endpoint extra)
+        // A service through Process: its endpoint to receive on, then each extra capability (send only) that is valid.
+        private static ServiceRunInfo StartService(ProcessServiceProxy process, string program, Endpoint endpoint, params Endpoint[] extras)
         {
             var own = endpoint.Duplicate(Rights.Receive | Rights.Transfer, out var status);
             if (status != Status.Ok)
                 return null;
-            var grants = extra.IsValid
-                ? new[] { new Capability(own.Handle), new Capability(extra.Handle) }
-                : new[] { new Capability(own.Handle) };
-            var rights = extra.IsValid ? new[] { Rights.Receive, Rights.Send } : new[] { Rights.Receive };
+            extras ??= new Endpoint[0];
+            var count = 1;
+            for (var i = 0; i < extras.Length; i++)
+            {
+                if (extras[i].IsValid)
+                    count++;
+            }
+
+            var grants = new Capability[count];
+            var rights = new Rights[count];
+            grants[0] = new Capability(own.Handle);
+            rights[0] = Rights.Receive;
+            for (int i = 0, at = 1; i < extras.Length; i++)
+            {
+                if (!extras[i].IsValid)
+                    continue;
+                grants[at] = new Capability(extras[i].Handle);
+                rights[at++] = Rights.Send;
+            }
+
             var id = Spawn(process, program, new ProgramOptions(), grants, rights, out var ended);
             return id == 0 ? null : new ServiceRunInfo(program, id, ended);
         }
@@ -338,9 +423,12 @@ namespace DotKernel.Init
                 return null;
             }
 
+            // Its Log writer (it mints drivers' writers, asks for crash reports, audits) and Config delegator (#60).
+            var writer = SystemLog.Writer("device", LogBadges.DriverDelegator | LogBadges.Reporter | LogBadges.Auditor);
+            var sections = SystemLog.ConfigDelegator(LogBadges.DriverDelegator);
             var id = Spawn(process, "device", new ProgramOptions { MemoryBytes = DeviceMemoryBytes, Capabilities = DeviceCapabilities },
-                new[] { new Capability(own.Handle), new Capability(starter.Handle), root },
-                new[] { ServerRights, Rights.Send, Rights.Manage | Rights.Duplicate }, out var ended);
+                new[] { new Capability(own.Handle), new Capability(starter.Handle), root, new Capability(writer.Handle), new Capability(sections.Handle) },
+                new[] { ServerRights, Rights.Send, Rights.Manage | Rights.Duplicate, Rights.Send, Rights.Send }, out var ended);
             if (id == 0)
                 return null;
             var run = new ServiceRunInfo("device", id, ended);

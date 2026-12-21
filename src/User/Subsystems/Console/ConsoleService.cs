@@ -9,7 +9,9 @@ namespace DotKernel.ConsoleSubsystem
     /// <see cref="IConsole"/> (#56). Writes go to every attached device, or through <c>DebugPrint</c> while none is attached
     /// (it reaches the serial line). A thread reads Input's events for Console's subscription: each key's character goes to
     /// the foreground session's <see cref="LineEditor"/>, and is echoed to the attached devices; a finished line joins the
-    /// session's queue and its ready notification is signalled. A session answers only the badge that opened it.
+    /// session's queue and its ready notification is signalled. A session answers only the badge that opened it. Since #60 it
+    /// draws the trusted prompt: ordinary writes lose the prompt's marker and are held back while a prompt is up, and keys
+    /// reach only the prompt then.
     /// </summary>
     internal sealed class ConsoleService : IConsole
     {
@@ -23,8 +25,18 @@ namespace DotKernel.ConsoleSubsystem
 
         private readonly ConsoleDeviceProxy[] _devices = new ConsoleDeviceProxy[MaxDevices];
         private readonly Session[] _sessions = new Session[MaxSessions];
+        private const ulong PromptTimeoutNanoseconds = 120_000_000_000;
+
+        private readonly LogProxy _log;
+        private readonly System.Collections.Generic.List<string> _held = new System.Collections.Generic.List<string>();
         private ulong _generation;
         private ulong _order;
+        private volatile bool _prompting;
+        private volatile bool _answered;
+        private char _pending;
+
+        /// <param name="log">Console's Log writer, with the audit flag, for the prompt's questions and answers; null without one.</param>
+        public ConsoleService(LogProxy log = null) => _log = log;
 
         /// <summary>
         /// Starts reading <paramref name="input"/>'s events, Console's own subscription (Subscriber role); false when the
@@ -51,17 +63,77 @@ namespace DotKernel.ConsoleSubsystem
 
         public Status Write(string text)
         {
+            if (text == null)
+                return Status.InvalidArgument;
+            text = TrustedPrompt.Strip(text);
+            s_lock.Enter();
+            var held = _prompting;
+            if (held)
+                _held.Add(text);
+            s_lock.Exit();
+            if (!held)
+                Output(text);
+            return Status.Ok;
+        }
+
+        public Status Prompt(string question, out bool yes)
+        {
+            yes = false;
+            if (!ServiceRoles.Has(IpcServer.CallerBadge, ServiceRoles.Prompt))
+                return Status.MissingRights;
+            if (question == null)
+                return Status.InvalidArgument;
+            s_lock.Enter();
+            var busy = _prompting;
+            if (!busy)
+            {
+                _prompting = true;
+                _answered = false;
+                _pending = '\0';
+            }
+
+            s_lock.Exit();
+            if (busy)
+                return Status.WouldBlock;
+
+            Output(TrustedPrompt.Line(question));
+            var deadline = Clock.MonotonicNanoseconds + PromptTimeoutNanoseconds;
+            while (!_answered && Clock.MonotonicNanoseconds < deadline)
+                Thread.Sleep(10);
+            s_lock.Enter();
+            yes = _answered && _pending == 'y';
+            _prompting = false;
+            var held = _held.ToArray();
+            _held.Clear();
+            s_lock.Exit();
+            Output(yes ? "yes\n" : "no\n");
+            _log?.Audit("trusted prompt: " + TrustedPrompt.Strip(question) + " answered " + (yes ? "yes" : _answered ? "no" : "no (timed out)"));
+            for (var i = 0; i < held.Length; i++)
+                Output(held[i]);
+            return Status.Ok;
+        }
+
+        // To every attached device, or the debug log while none is.
+        private void Output(string text)
+        {
             s_lock.Enter();
             var devices = Snapshot();
             s_lock.Exit();
             if (devices == 0)
-            {
                 Debug.Print(text);
-                return Status.Ok;
-            }
+            else
+                WriteToDevices(text);
+        }
 
-            WriteToDevices(text);
-            return Status.Ok;
+        // A key while the prompt is up: y or n, then Enter; Backspace clears. Nothing reaches a session.
+        private void PromptKey(char character)
+        {
+            if (character == 'y' || character == 'n')
+                _pending = character;
+            else if (character == '\b')
+                _pending = '\0';
+            else if (character == '\n' && _pending != '\0')
+                _answered = true;
         }
 
         public Status AttachDevice(Endpoint device)
@@ -170,6 +242,12 @@ namespace DotKernel.ConsoleSubsystem
 
         private void Typed(char character)
         {
+            if (_prompting)
+            {
+                PromptKey(character);
+                return;
+            }
+
             s_lock.Enter();
             var foreground = Foreground();
             var line = foreground?.Editor.Feed(character);

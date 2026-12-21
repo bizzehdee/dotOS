@@ -19,7 +19,8 @@ namespace DotKernel.DeviceSubsystem
         private const int MaxElfBytes = 32 * 1024 * 1024;
         private const int MaxSmallBytes = 64 * 1024;
 
-        public static DriverIndex BuildIndex(ProgramArchive archive)
+        /// <param name="audit">Called with each package indexed or refused (#60: Device's audit events); may be null.</param>
+        public static DriverIndex BuildIndex(ProgramArchive archive, System.Action<string> audit = null)
         {
             var index = new DriverIndex();
             var keyText = Text(archive.Read(KeyMember, MaxSmallBytes));
@@ -42,6 +43,7 @@ namespace DotKernel.DeviceSubsystem
                 Debug.Print(reason == null
                     ? "device: indexed " + driver.Name + " " + driver.Version
                     : "device: refused " + package + ": " + reason);
+                audit?.Invoke(reason == null ? "indexed driver " + driver.Name + " " + driver.Version : "refused driver package " + package + ": " + reason);
             }
 
             return index;
@@ -67,7 +69,10 @@ namespace DotKernel.DeviceSubsystem
                 return "driver ABI " + parsed.Abi + " is not this system's";
             if (!parsed.Architectures.Contains(architecture))
                 return "it is not built for " + architecture;
-            driver = new IndexedDriver(parsed.Name, parsed.Version, parsed.Matches.ToArray(), parsed.Capabilities, elfName, parsed.Kind, parsed.Feeds);
+            driver = new IndexedDriver(parsed.Name, parsed.Version, parsed.Matches.ToArray(), parsed.Capabilities, elfName, parsed.Kind, parsed.Feeds)
+            {
+                ManifestText = text,
+            };
             return null;
         }
 
