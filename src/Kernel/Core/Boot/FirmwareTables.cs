@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using DotKernel.Core.Debug;
 using DotKernel.Core.Mm;
 using DotKernel.Hal.Acpi;
@@ -31,6 +32,13 @@ namespace DotKernel.Core.Boot
         public static void Capture(Requests* requests)
         {
             CaptureDeviceTree(requests->Dtb.Response);
+            CaptureFramebuffer(requests->Framebuffer.Response);
+            var date = requests->DateAtBoot.Response;
+            if (date != null && date->Timestamp > 0)
+            {
+                s_bootDate.Magic = 0x0000_0031_5442_4B44;       // "DKBT1"
+                s_bootDate.Seconds = date->Timestamp;
+            }
             Hardware.HardwareRegistry.CaptureMemoryMap(requests->MemoryMap.Response);     // what may be carved (#54)
             var rsdp = requests->Rsdp.Response;
             var map = requests->MemoryMap.Response;
@@ -82,6 +90,88 @@ namespace DotKernel.Core.Boot
             blob = s_deviceTree;
             size = s_deviceTreeSize;
             return blob != null;
+        }
+
+        /// <summary>
+        /// The first framebuffer's description for user mode (#55), 56 bytes little-endian: magic <c>DKFB1\0\0\0</c>, its
+        /// physical base, width, height and pitch (8 bytes each), bits per pixel (2), memory model, then the red, green
+        /// and blue mask sizes and shifts (1 byte each), then 7 bytes of zeros. False without a framebuffer.
+        /// </summary>
+        public static bool TryGetFramebuffer(out byte* description, out ulong size)
+        {
+            fixed (FramebufferDescription* stored = &s_framebuffer)
+                description = (byte*)stored;
+            size = (ulong)sizeof(FramebufferDescription);
+            return s_framebuffer.Base != 0;
+        }
+
+        private static void CaptureFramebuffer(FramebufferResponse* response)
+        {
+            if (response == null || response->FramebufferCount == 0 || response->Framebuffers == null || response->Framebuffers[0] == null)
+                return;
+            var source = response->Framebuffers[0];
+            if (source->Address < PhysicalMemory.DirectMapOffset)
+                return;
+            s_framebuffer.Magic = 0x0000_0031_4246_4B44;      // "DKFB1"
+            s_framebuffer.Base = source->Address - PhysicalMemory.DirectMapOffset;
+            s_framebuffer.Width = source->Width;
+            s_framebuffer.Height = source->Height;
+            s_framebuffer.Pitch = source->Pitch;
+            s_framebuffer.BitsPerPixel = source->BitsPerPixel;
+            s_framebuffer.MemoryModel = source->MemoryModel;
+            s_framebuffer.RedMaskSize = source->RedMaskSize;
+            s_framebuffer.RedMaskShift = source->RedMaskShift;
+            s_framebuffer.GreenMaskSize = source->GreenMaskSize;
+            s_framebuffer.GreenMaskShift = source->GreenMaskShift;
+            s_framebuffer.BlueMaskSize = source->BlueMaskSize;
+            s_framebuffer.BlueMaskShift = source->BlueMaskShift;
+        }
+
+        private static FramebufferDescription s_framebuffer;
+        private static BootDate s_bootDate;
+
+        /// <summary>
+        /// The date at boot for user mode (#55), 16 bytes little-endian: magic <c>DKBT1\0\0\0</c>, then the UNIX time in
+        /// seconds that Limine read from the firmware's clock. False without one.
+        /// </summary>
+        public static bool TryGetBootDate(out byte* description, out ulong size)
+        {
+            fixed (BootDate* stored = &s_bootDate)
+                description = (byte*)stored;
+            size = (ulong)sizeof(BootDate);
+            return s_bootDate.Seconds > 0;
+        }
+
+        [StructLayout(LayoutKind.Sequential, Pack = 1)]
+        private struct BootDate
+        {
+            public ulong Magic;
+            public long Seconds;
+        }
+
+        [StructLayout(LayoutKind.Sequential, Pack = 1)]
+        private struct FramebufferDescription
+        {
+            public ulong Magic;
+            public ulong Base;
+            public ulong Width;
+            public ulong Height;
+            public ulong Pitch;
+            public ushort BitsPerPixel;
+            public byte MemoryModel;
+            public byte RedMaskSize;
+            public byte RedMaskShift;
+            public byte GreenMaskSize;
+            public byte GreenMaskShift;
+            public byte BlueMaskSize;
+            public byte BlueMaskShift;
+            public byte Reserved0;
+            public byte Reserved1;
+            public byte Reserved2;
+            public byte Reserved3;
+            public byte Reserved4;
+            public byte Reserved5;
+            public byte Reserved6;
         }
 
         public static bool TryOpenDeviceTree(out FlattenedDeviceTree tree)

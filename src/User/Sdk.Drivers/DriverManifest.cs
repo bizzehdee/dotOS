@@ -45,6 +45,9 @@ namespace DotKernel.Drivers
         /// <summary>The most hardware access it may ever be granted.</summary>
         public DriverResources Capabilities { get; set; }
 
+        /// <summary>The subsystems the driver feeds (the manifest's <c>feeds</c>, #55).</summary>
+        public DriverFeeds Feeds { get; set; }
+
         /// <summary>The manifest as text, in a fixed order.</summary>
         public string Write()
         {
@@ -60,6 +63,8 @@ namespace DotKernel.Drivers
             for (var i = 0; i < Matches.Count; i++)
                 Line(text, "match", Matches[i]);
             Line(text, "capabilities", CapabilitiesText(Capabilities));
+            if (Feeds != DriverFeeds.None)
+                Line(text, "feeds", FeedsText(Feeds));
             return text.ToString();
         }
 
@@ -233,6 +238,15 @@ namespace DotKernel.Drivers
                     for (var i = 0; i < items.Count; i++)
                         manifest.Capabilities |= Resource(items[i]);
                     return string.Empty;
+                case "feeds":
+                    var fed = new List<string>();
+                    var feedProblem = List(value, fed, IsFeed, 3, "an unknown subsystem to feed");
+                    if (feedProblem.Length != 0)
+                        return feedProblem;
+                    manifest.Feeds = DriverFeeds.None;
+                    for (var i = 0; i < fed.Count; i++)
+                        manifest.Feeds |= fed[i] == "input" ? DriverFeeds.Input : fed[i] == "time" ? DriverFeeds.Time : DriverFeeds.Console;
+                    return string.Empty;
                 default:
                     return "an unknown key '" + key + "'";
             }
@@ -295,6 +309,20 @@ namespace DotKernel.Drivers
                 items.Add("dma");
             if ((resources & DriverResources.IoPorts) != 0)
                 items.Add("ioports");
+            return string.Join(", ", items.ToArray());
+        }
+
+        private static bool IsFeed(string item) => item == "input" || item == "time" || item == "console";
+
+        private static string FeedsText(DriverFeeds feeds)
+        {
+            var items = new List<string>();
+            if ((feeds & DriverFeeds.Input) != 0)
+                items.Add("input");
+            if ((feeds & DriverFeeds.Time) != 0)
+                items.Add("time");
+            if ((feeds & DriverFeeds.Console) != 0)
+                items.Add("console");
             return string.Join(", ", items.ToArray());
         }
 

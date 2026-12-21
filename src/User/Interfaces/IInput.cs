@@ -26,10 +26,11 @@ namespace DotKernel.Interfaces
         [IpcMethod(3)]
         Status PointerAbsolute(int x, int y);
 
-        /// <summary>Source: pointer button <paramref name="button"/> went down or up.</summary>
+        /// <summary>Source: pointer button <paramref name="button"/> (0 left, 1 right, 2 middle, 3 and 4 the side buttons) went down or up.</summary>
         [IpcMethod(4)]
         Status Button(byte button, bool down);
 
+        /// <summary>Source: wheel steps; a positive <paramref name="dy"/> scrolls down (towards the user), a positive <paramref name="dx"/> right.</summary>
         [IpcMethod(5)]
         Status Wheel(int dx, int dy);
 

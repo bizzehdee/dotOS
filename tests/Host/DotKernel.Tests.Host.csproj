@@ -50,6 +50,7 @@
     <Compile Include="../../src/User/Subsystems/Console/LineEditor.cs" Link="User/Subsystems/Console/%(Filename)%(Extension)" />
     <Compile Include="../../src/User/Subsystems/Device/DriverIndex.cs" Link="User/Subsystems/Device/%(Filename)%(Extension)" />
     <Compile Include="../../src/User/Drivers/Bus/AcpiPlatform/AcpiTableReader.cs;../../src/User/Drivers/Bus/DtPlatform/FdtReader.cs;../../src/User/Drivers/Bus/DtPlatform/DtDevices.cs;../../src/User/Drivers/Bus/Pci/PciEnumerator.cs" Link="User/Drivers/Bus/%(Filename)%(Extension)" />
+    <Compile Include="../../src/User/Drivers/Misc/Uart16550/Uart16550Port.cs;../../src/User/Drivers/Misc/Pl011/Pl011Port.cs;../../src/User/Drivers/Misc/CmosRtc/CmosClock.cs;../../src/User/Drivers/Misc/BootClock/BootDate.cs;../../src/User/Drivers/Display/BootFramebuffer/FramebufferFormat.cs;../../src/User/Drivers/Display/BootFramebuffer/FramebufferPainter.cs;../../src/User/Drivers/Input/Ps2/ScanCodeSet2.cs;../../src/User/Drivers/Input/Ps2/MousePackets.cs;../../src/User/Drivers/Input/Ps2/I8042.cs" Link="User/Drivers/%(Filename)%(Extension)" />
     <Compile Include="../../src/User/Sdk.Drivers/DriverManifest.cs;../../src/User/Sdk.Drivers/DriverAttributes.cs;../../src/User/Sdk.Drivers/RegisterBlock.cs;../../src/User/Sdk.Drivers/PciConfig.cs" Link="User/Sdk.Drivers/%(Filename)%(Extension)" />
     <Compile Include="../../src/User/Runtime/Gc/GcDesc.cs;../../src/User/Runtime/Gc/SizeClasses.cs;../../src/User/Runtime/Gc/GcHeap.cs" Link="User/Runtime/Gc/%(Filename)%(Extension)" />
   </ItemGroup>

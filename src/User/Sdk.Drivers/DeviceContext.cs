@@ -33,14 +33,17 @@ namespace DotKernel.Drivers
         /// <summary>The match key that chose this driver for it (<c>pci:1234:11e8</c>…).</summary>
         public string MatchKey { get; internal set; } = string.Empty;
 
-        /// <summary>The <paramref name="index"/>th MMIO region (a BAR, a reg range), mapped uncached.</summary>
-        public Status MapRegisters(int index, out RegisterBlock block)
+        /// <summary>
+        /// The <paramref name="index"/>th MMIO region (a BAR, a reg range), mapped uncached, or write-combining for memory
+        /// such as a framebuffer (#55).
+        /// </summary>
+        public Status MapRegisters(int index, out RegisterBlock block, bool writeCombining = false)
         {
             block = null;
             var handle = Take(ResourceKind.Mmio, index);
             if (handle == 0)
                 return Status.NotFound;
-            var status = MmioRegisterBlock.Map(new MmioRegion(handle), out var mapped);
+            var status = MmioRegisterBlock.Map(new MmioRegion(handle), out var mapped, writeCombining);
             block = mapped;
             return status;
         }
@@ -147,6 +150,30 @@ namespace DotKernel.Drivers
             var status = _manager.ReportChild(Id, matchKeys, out var id);
             child = status == Status.Ok ? new ChildBuilder(id, _manager) : null;
             return status;
+        }
+
+        /// <summary>Input, as a source (#55): when the manifest's <c>feeds</c> names input.</summary>
+        public Status Input(out InputProxy input)
+        {
+            var handle = Peek(ResourceKind.Service, 0);
+            input = handle == 0 ? null : new InputProxy(new Endpoint(handle));
+            return handle == 0 ? Status.NotFound : Status.Ok;
+        }
+
+        /// <summary>Time, as a source (#55): when the manifest's <c>feeds</c> names time.</summary>
+        public Status Time(out TimeProxy time)
+        {
+            var handle = Peek(ResourceKind.Service, 1);
+            time = handle == 0 ? null : new TimeProxy(new Endpoint(handle));
+            return handle == 0 ? Status.NotFound : Status.Ok;
+        }
+
+        /// <summary>Console, as admin (#55): when the manifest's <c>feeds</c> names console.</summary>
+        public Status Console(out ConsoleProxy console)
+        {
+            var handle = Peek(ResourceKind.Service, 2);
+            console = handle == 0 ? null : new ConsoleProxy(new Endpoint(handle));
+            return handle == 0 ? Status.NotFound : Status.Ok;
         }
 
         /// <summary>Gives back a resource the driver is done with (#52), after closing whatever it made from it.</summary>

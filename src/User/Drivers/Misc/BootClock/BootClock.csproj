@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    The date at boot (plan §8, M9 #55): sets Time's UTC from the time Limine read from the firmware's clock, on every
+    architecture, including arm64 under UEFI, whose PL031 the firmware keeps. Safe C#, signed, boot-start.
+  -->
+  <PropertyGroup>
+    <AssemblyName>boot-clock</AssemblyName>
+    <RootNamespace>DotKernel.Drivers.BootClock</RootNamespace>
+    <DotKernelKind>Driver</DotKernelKind>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../Sdk.Drivers/DotKernel.Drivers.csproj" />
+    <ProjectReference Include="../../../Interfaces/DotKernel.Interfaces.csproj" />
+  </ItemGroup>
+</Project>

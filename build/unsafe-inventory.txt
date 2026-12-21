@@ -103,7 +103,10 @@ src/Kernel/Core/Boot/FirmwareCheck.cs | DotKernel.Core.Boot.FirmwareCheck.Requir
 src/Kernel/Core/Boot/FirmwareTables.cs | DotKernel.Core.Boot.FirmwareTables | unsafe
 src/Kernel/Core/Boot/FirmwareTables.cs | DotKernel.Core.Boot.FirmwareTables.Capture(Requests*) | fixed 1, pointer types 2, address-of 1
 src/Kernel/Core/Boot/FirmwareTables.cs | DotKernel.Core.Boot.FirmwareTables.CaptureDeviceTree(DtbResponse*) | pointer types 2
+src/Kernel/Core/Boot/FirmwareTables.cs | DotKernel.Core.Boot.FirmwareTables.CaptureFramebuffer(FramebufferResponse*) | pointer types 1
+src/Kernel/Core/Boot/FirmwareTables.cs | DotKernel.Core.Boot.FirmwareTables.TryGetBootDate(byte*, ulong) | fixed 1, pointer types 3, address-of 1
 src/Kernel/Core/Boot/FirmwareTables.cs | DotKernel.Core.Boot.FirmwareTables.TryGetDeviceTreeCopy(byte*, ulong) | pointer types 1
+src/Kernel/Core/Boot/FirmwareTables.cs | DotKernel.Core.Boot.FirmwareTables.TryGetFramebuffer(byte*, ulong) | fixed 1, pointer types 3, address-of 1
 src/Kernel/Core/Boot/FirmwareTables.cs | DotKernel.Core.Boot.FirmwareTables.TryOpenAcpi(AcpiTables, AcpiOpenFailure) | fixed 1, pointer types 1, address-of 1
 src/Kernel/Core/Boot/FirmwareTables.cs | DotKernel.Core.Boot.FirmwareTables.s_deviceTree | pointer types 1
 src/Kernel/Core/Boot/FrameStress.cs | DotKernel.Core.Boot.FrameStress | unsafe
@@ -231,6 +234,10 @@ src/Kernel/Core/Elf/ElfLoader.cs | DotKernel.Core.Elf.ElfLoader | unsafe
 src/Kernel/Core/Elf/ElfLoader.cs | DotKernel.Core.Elf.ElfLoader.Load(Process, byte*, ulong, ulong, ulong, byte*, int, UserStart) | pointer types 6, address-of 2
 src/Kernel/Core/Elf/ElfLoader.cs | DotKernel.Core.Elf.ElfLoader.LoadSegment(AddressSpace, byte*, ElfImage, int, ulong) | pointer types 1
 src/Kernel/Core/Elf/ElfLoader.cs | DotKernel.Core.Elf.ElfLoader.LoadTls(AddressSpace, byte*, ElfImage, ElfRules, ulong, ulong) | pointer types 2, address-of 1
+src/Kernel/Core/Hardware/FirmwareConsole.cs | DotKernel.Core.Hardware.FirmwareConsole | unsafe
+src/Kernel/Core/Hardware/FirmwareConsole.cs | DotKernel.Core.Hardware.FirmwareConsole.Copy(byte*, uint, byte*) | pointer types 2
+src/Kernel/Core/Hardware/FirmwareConsole.cs | DotKernel.Core.Hardware.FirmwareConsole.Text(byte*, int, int) | pointer types 1
+src/Kernel/Core/Hardware/FirmwareConsole.cs | DotKernel.Core.Hardware.FirmwareConsole.TryResolve(Hal.DeviceTree.FlattenedDeviceTree, byte*, int, Hal.DeviceTree.DeviceTreeNode) | pointer types 1
 src/Kernel/Core/Hardware/FirmwareCopies.cs | DotKernel.Core.Hardware.FirmwareCopies | unsafe
 src/Kernel/Core/Hardware/FirmwareCopies.cs | DotKernel.Core.Hardware.FirmwareCopies.Fill(Process, byte*, ulong, ulong*, int, uint*) | pointer types 7
 src/Kernel/Core/Hardware/FirmwareCopies.cs | DotKernel.Core.Hardware.FirmwareCopies.TryCopy(ulong, Process) | pointer types 1
@@ -609,6 +616,8 @@ src/Kernel/Hal/Common/Dwarf/FrameDescription.cs | DotKernel.Hal.Dwarf.FrameDescr
 src/Kernel/Hal/Common/Dwarf/FrameDescription.cs | DotKernel.Hal.Dwarf.FrameDescription.InstructionsEnd | pointer types 1
 src/Kernel/Hal/Common/Dwarf/UnwindRegisters.cs | DotKernel.Hal.Dwarf.UnwindRegisters | unsafe
 src/Kernel/Hal/Common/Dwarf/UnwindWorkspace.cs | DotKernel.Hal.Dwarf.UnwindWorkspace | unsafe
+src/Kernel/Hal/Common/Limine/DateAtBootRequest.cs | DotKernel.Hal.Limine.DateAtBootRequest | unsafe
+src/Kernel/Hal/Common/Limine/DateAtBootRequest.cs | DotKernel.Hal.Limine.DateAtBootRequest.Response | pointer types 1
 src/Kernel/Hal/Common/Limine/DtbRequest.cs | DotKernel.Hal.Limine.DtbRequest | unsafe
 src/Kernel/Hal/Common/Limine/DtbRequest.cs | DotKernel.Hal.Limine.DtbRequest.Response | pointer types 1
 src/Kernel/Hal/Common/Limine/DtbRequest.cs | DotKernel.Hal.Limine.DtbResponse | unsafe
@@ -623,6 +632,10 @@ src/Kernel/Hal/Common/Limine/ExecutableFileRequest.cs | DotKernel.Hal.Limine.Exe
 src/Kernel/Hal/Common/Limine/ExecutableFileRequest.cs | DotKernel.Hal.Limine.ExecutableFileResponse.ExecutableFile | pointer types 1
 src/Kernel/Hal/Common/Limine/FirmwareTypeRequest.cs | DotKernel.Hal.Limine.FirmwareTypeRequest | unsafe
 src/Kernel/Hal/Common/Limine/FirmwareTypeRequest.cs | DotKernel.Hal.Limine.FirmwareTypeRequest.Response | pointer types 1
+src/Kernel/Hal/Common/Limine/FramebufferRequest.cs | DotKernel.Hal.Limine.FramebufferRequest | unsafe
+src/Kernel/Hal/Common/Limine/FramebufferRequest.cs | DotKernel.Hal.Limine.FramebufferRequest.Response | pointer types 1
+src/Kernel/Hal/Common/Limine/FramebufferRequest.cs | DotKernel.Hal.Limine.FramebufferResponse | unsafe
+src/Kernel/Hal/Common/Limine/FramebufferRequest.cs | DotKernel.Hal.Limine.FramebufferResponse.Framebuffers | pointer types 2
 src/Kernel/Hal/Common/Limine/HhdmRequest.cs | DotKernel.Hal.Limine.HhdmRequest | unsafe
 src/Kernel/Hal/Common/Limine/HhdmRequest.cs | DotKernel.Hal.Limine.HhdmRequest.Response | pointer types 1
 src/Kernel/Hal/Common/Limine/HhdmRequest.cs | DotKernel.Hal.Limine.HhdmResponse | unsafe
@@ -975,6 +988,7 @@ src/User/Runtime/Processes/ProgramLoader.cs | DotKernel.Processes.ProgramLoader.
 src/User/Runtime/Processes/ProgramLoader.cs | DotKernel.Processes.ProgramLoader.Load(string, byte*, ulong, ProgramOptions, ChildProcess, string) | pointer types 2
 src/User/Runtime/Processes/ProgramLoader.cs | DotKernel.Processes.ProgramLoader.LoadImage(byte*, ElfImage, ulong, ulong, Build) | pointer types 3
 src/User/Runtime/Processes/ProgramLoader.cs | DotKernel.Processes.ProgramLoader.Make(byte*, ElfImage, ElfRules, ProgramOptions, Build, string) | pointer types 6, address-of 1
+src/User/Runtime/Processes/ProgramLoader.cs | DotKernel.Processes.ProgramLoader.QuotaShortfall(ProgramOptions) | address-of 1
 src/User/Runtime/Start.cs | DotKernel.User.Runtime.Start | unsafe
 src/User/Runtime/Start.cs | DotKernel.User.Runtime.Start.Info | pointer types 1
 src/User/Runtime/Start.cs | DotKernel.User.Runtime.Start.ManagedMain(int, byte**) | pointer types 2

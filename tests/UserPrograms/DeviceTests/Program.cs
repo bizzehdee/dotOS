@@ -25,6 +25,8 @@ namespace DotKernel.Tests.DeviceTests
         private static int Main(string[] args)
         {
             var device = new DeviceManagerProxy(new Endpoint(InitialHandles.Get(InitialHandles.FirstGrant)));
+            if (args.Length == 1 && args[0] == "drivers")
+                return DriverChecks.Run(device);
             var plain = new DeviceManagerProxy(new Endpoint(InitialHandles.Get(InitialHandles.FirstGrant + 1)));
             if (args.Length == 1 && args[0] == "bus")
                 return Buses(device);
@@ -171,7 +173,7 @@ namespace DotKernel.Tests.DeviceTests
             return false;
         }
 
-        private static bool Eventually(System.Func<bool> condition)
+        internal static bool Eventually(System.Func<bool> condition)
         {
             var deadline = Clock.MonotonicNanoseconds + WaitNanoseconds;
             while (Clock.MonotonicNanoseconds < deadline)
@@ -184,7 +186,7 @@ namespace DotKernel.Tests.DeviceTests
             return false;
         }
 
-        private static bool Running(DeviceManagerProxy device, string name, out uint devices)
+        internal static bool Running(DeviceManagerProxy device, string name, out uint devices)
         {
             devices = 0;
             for (uint i = 0; device.List(i, out var driver, out _, out var running, out var count) == Status.Ok; i++)
@@ -227,7 +229,7 @@ namespace DotKernel.Tests.DeviceTests
             return true;
         }
 
-        private static bool Check(bool condition, string failure)
+        internal static bool Check(bool condition, string failure)
         {
             if (!condition)
                 Debug.Print("device-tests: " + failure);

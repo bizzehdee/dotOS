@@ -82,6 +82,13 @@ public static class ManifestReader
             Apply(manifest, name.Substring(Namespace.Length), value);
         }
 
+        // An unknown [Feeds] bit would be dropped from the text, so it fails here instead (#55).
+        if ((manifest.Feeds & ~(DriverFeeds.Input | DriverFeeds.Time | DriverFeeds.Console)) != 0)
+        {
+            error = $"{driverName}: [Feeds] names a subsystem that does not exist";
+            return false;
+        }
+
         // The written text must read back as it was meant: the Device subsystem parses it with the same rules.
         if (!Drivers.DriverManifest.TryParse(manifest.Write(), out var checkedManifest, out error))
         {
@@ -121,6 +128,9 @@ public static class ManifestReader
                 break;
             case "RequiresAttribute":
                 manifest.Capabilities = (DriverResources)(int)fixedArguments[0].Value!;
+                break;
+            case "FeedsAttribute":
+                manifest.Feeds = (DriverFeeds)(int)fixedArguments[0].Value!;
                 break;
             case "MatchPciAttribute":
                 manifest.Matches.Add($"pci:{(ushort)fixedArguments[0].Value!:x4}:{(ushort)fixedArguments[1].Value!:x4}");

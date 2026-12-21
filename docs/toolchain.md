@@ -1117,12 +1117,13 @@ capabilities = mmio, irq
 | `IoPorts` (2) | `a` first port, `b` count | `IoPortRange` (8) | `Read`, `Write`. x64 only: `NotImplemented` elsewhere |
 | `Irq` (3) | `a` line, `b` 1 for level, `c` 1 for active-low | `IrqHandler` (7) | `Bind` |
 | `Device` (4, #53) | `a` requester id, `b` DMA pages, `c` MSIs (at most 32) | `DeviceGrant` (10) | `Manage` |
-| `Firmware` (5, #52) | `a` 1 for the ACPI tables, 2 for the device tree | `MemoryObject` (3), the kernel's copy | `Read`; move-only, like any memory object |
+| `Firmware` (5, #52) | `a` 1 for the ACPI tables, 2 for the device tree, 3 the framebuffer's description, 4 the date at boot (#55) | `MemoryObject` (3), the kernel's copy | `Read`; move-only, like any memory object |
 
 `HardwareRegistry` checks every carving against fixed tables and returns `MissingRights` when it refuses. `HardwareRules` (pure, host-tested) classifies an MMIO range against the boot memory map:
 - refused: usable RAM, ACPI NVS, bad memory, boot-loader memory, the kernel and its modules, and malformed or wrapping ranges;
 - read-only: ACPI reclaimable memory;
 - allowed: reserved ranges, the framebuffer, and holes in the map.
+- never carved, besides the kernel's own devices: on a device tree, the UART `/chosen` `stdout-path` names, where the firmware's console writes (#55).
 
 The registry also refuses anything another capability holds until that object's last capability goes. That covers the kernel's own registers (every `KernelAddressSpace.MapDevice`), the ports the HAL names (`IHalCpu.TryGetKernelPorts`: on x64 the PICs, PIT, port 0x61, POST port 0x80, COM1, the QEMU exit port and the ACPI PM timer), lines the kernel has registered or another handler holds, and MSI numbers.
 
@@ -1228,7 +1229,7 @@ edu starts a DMA on a 100 ms timer of QEMU's virtual clock, and reading its regi
 
 ## Device subsystem
 
-**Who holds what** (#51, plan §8, §8.1). Init starts Device through Process with its endpoint, a Process capability (badge 4) and, since #52, the hardware root, then moves it a copy of the initrd (`UsePackages`). That copy is a memory object, which is move-only, so it cannot be an initial grant. Device's quota: 64 MiB and 384 capabilities. Each run of pages its heap maps is a memory object, and so a capability, so reading the packages fills the default 64. Device carves every resource a bus driver describes (#52); no driver holds the root.
+**Who holds what** (#51, plan §8, §8.1). Init starts Device through Process with its endpoint, a Process capability (badge 4) and, since #52, the hardware root, then moves it a copy of the initrd (`UsePackages`). That copy is a memory object, which is move-only, so it cannot be an initial grant. Device's quota: 64 MiB and 384 capabilities. Each run of pages its heap maps is a memory object, and so a capability, so reading the packages fills the default 64. Device carves every resource a bus driver describes (#52); no driver holds the root. Since #55, Init also gives it the subsystems drivers feed (`UseServices`), and besides the platform's root node `StartPlatform` makes `bus:boot-framebuffer` and `bus:boot-clock` from the kernel's firmware copies 3 and 4 (see Device drivers). Any driver bound to a node Device made gets that node's firmware copy; bus drivers cannot describe one.
 
 **The index** (`Packages`, `DriverIndex`). A `drivers/<name>/` package is indexed only if:
 - its signature record verifies with the build key, the `dotkernel-build.pub` that `build.sh` puts in the initrd;
@@ -1309,7 +1310,7 @@ Removing a node calls `RemoveDevice` and revokes every child (`Capability.Revoke
 These are the PC's standard ports and lines; M10's AML interpreter will read the real ones.
 
 **`dt-platform`** (`src/User/Drivers/Bus/DtPlatform`; `FdtReader`, `DtDevices`).
-- **What it reports:** every enabled node with a `compatible`, under the root or a `simple-bus`, interrupt controllers excepted. Its keys are `dt:<compatible>`.
+- **What it reports:** every enabled node with a `compatible`, under the root or a `simple-bus`, interrupt controllers excepted. Its keys are `dt:<compatible>`. A node the firmware disabled is logged (`dt-platform: skipped …`), as edk2 disables arm64's PL031 and flash.
 - **Registers:** its `reg` ranges, carried up through each `simple-bus`'s `ranges`.
 - **Interrupts,** decoded by their controller:
   - the GIC's three cells: SPI n is line 32 + n, PPI n is 16 + n;
@@ -1335,6 +1336,76 @@ Device carves in pages, so devices that share a page get only one carving: on ar
 - the ACPI copy's MCFG and FADT, and malformed copies;
 - a device tree with translated registers, GIC and simple-bus interrupts, a disabled node and a host bridge, and an unterminated tree;
 - enumeration over a simulated ECAM: functions, multi-function devices, a bridge, and sizing 32-bit, 64-bit and I/O BARs, with the registers put back.
+
+## Device drivers
+
+**The first drivers** (#55, plan §8; decided 2026-12-21). Each is safe C#, signed and boot-start, with its hardware logic in a class that uses only `RegisterBlock`, so host tests drive it against simulated registers.
+
+**Feeding the subsystems.** Init gives Device badged capabilities to Input and Time (as a source) and Console (as admin), made with `Endpoint.ForSharing`, which adds Duplicate (`IDeviceManager.UseServices`, Init only, once). A driver's manifest names what it feeds:
+- `[Feeds(DriverFeeds.Input | DriverFeeds.Time | DriverFeeds.Console)]` writes `feeds = input, time, console`;
+- the manifest parser refuses an unknown name, and `dk-manifest` an unknown bit.
+
+With each device, Device gives the driver a copy of exactly those capabilities (`ResourceKind.Service`, index 0 Input, 1 Time, 2 Console). The SDK reads them with `DeviceContext.Input`, `Time` and `Console`. Two SDK helpers are shared by every driver of a kind:
+- `SerialConsole.Attach` serves `IConsoleDevice` on a thread and attaches it to Console;
+- `RealTimeClock.SetUtc` gives Time the time read.
+
+**Driver quotas.** Device starts every instance with 8 MiB, 8 threads, 32 capabilities and CPU weight 16, carved from Process's pools. Init gives Process CPU weight 896 (of Init's 1024) and 1536 capabilities. With the service-sized default (weight 64), Process's weight ran out after three drivers. When a carve fails, the loader now says what was asked and what was left.
+
+**UARTs.** The kernel keeps the UART it logs to, so the drivers drive the others.
+- On riscv64 the kernel also reserves the UART the device tree's `/chosen` `stdout-path` names (a path or an alias), where SBI's console writes (`FirmwareConsole`).
+- **`uart16550`** (`dt:ns16550a`, `dt:ns16550`, `pci-class:07:00:02`, `acpi:PNP0501`):
+  - takes ports or MMIO;
+  - sets 8N1 with FIFOs and no interrupts;
+  - with ports, sets 115200 baud (divisor 1 on the PC's 1.8432 MHz clock); with MMIO, keeps the firmware's rate, since the clock is not known;
+  - transmits only.
+- **`pl011`** (`dt:arm,pl011`, `acpi:ARMH0011`): disabled while it changes, then 8N1 with FIFOs and transmit on. QEMU's boards have no second PL011, so it is tested on the host only.
+- QEMU's `pci-serial` has only an I/O BAR, so `uart16550` is tested on x64. OVMF also prints its boot console on that port.
+
+**Clocks.** Each sets Time's UTC at `AddDevice`. Every one takes its clock to hold UTC.
+- **`cmos-rtc`** (`acpi:PNP0B00`, x64; `CmosClock`):
+  - waits out an update in progress, then reads until two reads agree, so a rollover cannot tear the time;
+  - decodes BCD or binary, and 12 or 24 hours, as status B says;
+  - takes the century from register 0x32;
+  - converts with `CivilTime` (days from the civil date).
+- **`pl031-rtc`** (`dt:arm,pl031`): the data register's seconds. Under UEFI, edk2 disables the PL031's node to keep it for its runtime `GetTime`, and dt-platform skips disabled nodes. So it binds only where the device tree leaves the PL031 enabled.
+- **`goldfish-rtc`** (`dt:google,goldfish-rtc`, riscv64): nanoseconds, low word first, which latches the high word.
+- **`boot-clock`** (`bus:boot-clock`): Limine's date at boot (the firmware clock's UNIX seconds), plus the monotonic time since boot. Device makes its node when the kernel has a date (`HardwareCreate(root, Firmware, 4)`: 16 bytes, magic `DKBT1`, then the seconds). It is arm64's only clock under UEFI; elsewhere the RTC driver sets UTC again.
+
+**`boot-framebuffer`** (`bus:boot-framebuffer`).
+- **The node:** the kernel keeps Limine's first framebuffer (`HardwareCreate(root, Firmware, 3)`: 56 bytes, magic `DKFB1`, then the physical base, width, height, pitch, bits per pixel, memory model, and each colour's mask size and shift). Device carves the framebuffer's pages and makes the node.
+- **Checks:** RGB, 16, 24 or 32 bits per pixel, a plausible size, a pitch that holds a row, masks inside the pixel, and the whole framebuffer inside the carved region at the described base.
+- **Mapping:** write-combining (`DeviceContext.MapRegisters(index, out block, writeCombining: true)`).
+- **`IDisplayDevice`** (protocol 0x000A): `Geometry`, `Fill(x, y, width, height, rgb)` and `WriteRow(x, y, pixels)`. Colours are 0xRRGGBB, packed to the framebuffer's masks; every call is clipped to the screen. The Display subsystem (M14) will take the region over.
+- QEMU's std VGA (x64) and ramfb (arm64, riscv64) are not PCI devices the driver drives: on x64 the VGA's BAR is the framebuffer, so pci's report of it is refused a carving.
+
+**`ps2`** (`acpi:PNP0303`, x64; `I8042`, `ScanCodeSet2`, `MousePackets`).
+- **Controller bring-up:**
+  1. disable both ports and flush;
+  2. turn interrupts and translation off;
+  3. self-test (0x55), then write the configuration again;
+  4. find the second port, test each port's interface;
+  5. reset the devices. Every wait gives up after 1000 pauses of 1 ms.
+- **Keyboard:** reset, scan code set 2, scanning on. Set 2 is decoded untranslated: `E0` starts an extended code, `F0` a release; Pause's `E1` sequence and Print Screen's fake shifts are swallowed.
+- **Mouse:** reset, then the IntelliMouse knocks. Sample rates 200, 100, 80 give id 3 (a wheel), then 200, 200, 80 give id 4 (five buttons); QEMU's mouse answers 4. Packets are 3 or 4 bytes, kept in step by bit 3 of the first byte. y is turned to grow downwards, and a positive wheel step scrolls down.
+- **Interrupts:** a thread per line (1 and 12). Both lines share the data port, so whichever thread wakes drains every byte under a lock and routes it by the status register's second-port bit. `IInput` now documents the button numbers (0 left, 1 right, 2 middle, 3 and 4 the side buttons) and the wheel's sign.
+
+**Tests.**
+- **`DriverTests` (integration)** boots the `drivers` scenario on x64, arm64 (device tree) and riscv64, with QMP on a Unix socket (`Infrastructure/Qmp`):
+  - the clock driver set UTC within 5 minutes of the host's;
+  - a screendump shows the red, green and blue squares device-tests drew through `IDisplayDevice`;
+  - on x64 also: a Console write reaches the second UART's file; ps2 finds the keyboard and a five-button wheel mouse; and keys (`d`, `k`, Enter), motion, a left click and a wheel step typed through QMP reach a Console line and an Input subscriber.
+
+  On arm64 and riscv64, device-tests holds the machine 5 s after drawing, so the screendump is taken before it ends.
+- **`DeviceDriverTests` (host)** covers:
+  - each UART's register sequence;
+  - CMOS decoding, a torn read and an endless update;
+  - civil-date conversion;
+  - the date at boot;
+  - framebuffer descriptions, pixel packing and clipping;
+  - set-2 decoding, Pause and fake shifts;
+  - mouse packets and resynchronisation;
+  - the i8042's bring-up, mouse detection and a failed self-test.
+- **Manifest tests** cover `feeds`.
 
 ## Driver SDK
 
@@ -1757,3 +1828,4 @@ None.
 | 2026-12-21 | Process, Input, Time and Console; Syscalls; ApiNative and DotKernel.Api; Name subsystem and the user-mode loader | The Process subsystem (`IProcessService`) starts every program after Name and itself; Input (`IInput`, keymaps US and UK, repeat, acceleration, subscriber queues), Time (`ITime`, UTC from a source) and Console (`IConsole`, `IConsoleDevice`, sessions); `ServiceRoles`; `ClockGet` (76) and `ProcessKill` (77); the generator's `Capability`; `Clock`, `CurrentProcess`, `ChildProcess.Kill`, `Endpoint.Duplicate`, `Notification.ForSignalling` and `ProgramOptions.Grant(Capability)`; ApiNative starts apps through Process and loses `UsePrograms`; the `subsystems` tests (M9 #56). |
 | 2026-12-21 | Driver signatures in user mode; Device subsystem; Driver SDK | `DotKernel.Crypto` (SHA-256, SHA-384, ECDSA P-384 verification, driver records); the Device subsystem (`IDeviceManager`, `IDriverControl`): the signed index, binding, sessions, crash restart, `Load`, `Unload`, `Reload`; `IDriver`, `DeviceContext` and `DriverHost`; `Platform.Architecture`, `Capability.Duplicate` and `Revoke`, `ProgramArchive.Names` and `Read`, `TarArchive.TryNext`; `edu-driver` as an `IDriver`; the refusal fixtures and the `devices` tests (M9 #51). |
 | 2026-12-21 | Bus drivers; Device subsystem; Hardware access; Driver SDK | `HardwareCreate`'s `Firmware` kind and `FirmwareCopies`; Device holds the root again: `StartPlatform`, `ReportChild`, `DescribeResource`, `CommitChild`, `ReleaseResource`, descriptions with each resource; `[MatchBus]` and `bus:` keys; `ChildBuilder`, `DeviceContext.Firmware`, `TryDescribe` and `Release`; `MemoryObject.ReadAll` and `HardwareRoot`; `acpi-platform`, `dt-platform` and `pci`; the `buses` tests (M9 #52). |
+| 2026-12-21 | Device drivers; Device subsystem; Hardware access; Bus drivers; Driver SDK | The first device drivers (#55): `uart16550`, `pl011`, `cmos-rtc`, `pl031-rtc`, `goldfish-rtc`, `boot-clock`, `boot-framebuffer` (`IDisplayDevice`) and `ps2`; manifests' `feeds` and `UseServices`; the Limine framebuffer and date-at-boot requests and firmware copies 3 and 4; the firmware console UART reserved; driver quotas; the `drivers` scenario with a QMP harness. |

@@ -61,6 +61,31 @@ namespace DotKernel.Drivers
     {
     }
 
+    /// <summary>The subsystems a driver feeds (#55), each given to it as a capability with its devices.</summary>
+    [Flags]
+    public enum DriverFeeds
+    {
+        None = 0,
+
+        /// <summary>A source of Input (keyboards, pointers).</summary>
+        Input = 1,
+
+        /// <summary>A source of Time (clocks).</summary>
+        Time = 2,
+
+        /// <summary>Console's admin: it attaches its own output device (UARTs).</summary>
+        Console = 4,
+    }
+
+    /// <summary>The subsystems the driver feeds (the manifest's <c>feeds</c>, #55): what Device gives it besides hardware.</summary>
+    [AttributeUsage(AttributeTargets.Class, Inherited = false)]
+    public sealed class FeedsAttribute : Attribute
+    {
+        public FeedsAttribute(DriverFeeds feeds) => Feeds = feeds;
+
+        public DriverFeeds Feeds { get; }
+    }
+
     /// <summary>The most hardware access the driver may ever be granted (the manifest's <c>capabilities</c>).</summary>
     [AttributeUsage(AttributeTargets.Class, Inherited = false)]
     public sealed class RequiresAttribute : Attribute

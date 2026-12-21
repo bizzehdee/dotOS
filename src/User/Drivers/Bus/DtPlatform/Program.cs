@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using DotKernel.Abi;
 using DotKernel.User.Runtime;
 
@@ -28,7 +29,11 @@ namespace DotKernel.Drivers.DtPlatform
                 return status == Status.Ok ? Status.InvalidArgument : status;
             }
 
-            foreach (var found in DtDevices.Find(tree))
+            var disabled = new List<string>();
+            var devices = DtDevices.Find(tree, disabled);
+            foreach (var path in disabled)
+                Debug.Print("dt-platform: skipped " + path + ", which the firmware disabled");
+            foreach (var found in devices)
             {
                 if (device.ReportChild(string.Join("\n", found.Keys.ToArray()), out var child) != Status.Ok)
                 {

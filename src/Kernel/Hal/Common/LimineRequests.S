@@ -64,6 +64,14 @@ dk_limine_requests:
     .quad 0xc7b1dd30df4c8b88, 0x0a82e883a194f07b, 0x3e7e279702be32af, 0xca1c4f3bd1280cee
     .quad 0
     .quad 0
+    /* Framebuffer request: id[4], revision, response (#55), for the user-mode BootFramebuffer driver. */
+    .quad 0xc7b1dd30df4c8b88, 0x0a82e883a194f07b, 0x9d5827dcd881dd75, 0xa3148604f6fab11b
+    .quad 0
+    .quad 0
+    /* Date-at-boot request: id[4], revision, response (#55), for the user-mode boot-clock driver. */
+    .quad 0xc7b1dd30df4c8b88, 0x0a82e883a194f07b, 0x502746e184c088aa, 0xfbc5ec83e6327893
+    .quad 0
+    .quad 0
     .size dk_limine_requests, . - dk_limine_requests
 
     .section .limine_requests_end, "aw"

@@ -39,7 +39,8 @@ namespace DotKernel.Drivers.DtPlatform
     {
         private const ulong BusBytes = 1UL << 20;
 
-        public static List<DtDevice> Find(FdtReader tree)
+        /// <summary>The devices to report; <paramref name="disabled"/>, when given, collects the paths of those the firmware disabled.</summary>
+        public static List<DtDevice> Find(FdtReader tree, List<string>? disabled = null)
         {
             var devices = new List<DtDevice>();
             foreach (var node in tree.Nodes)
@@ -48,8 +49,13 @@ namespace DotKernel.Drivers.DtPlatform
                 if (parent == null || !(parent.Parent == null || parent.IsCompatible("simple-bus")))
                     continue;
                 var compatible = node.Strings("compatible");
-                if (compatible.Length == 0 || node.Has("interrupt-controller") || node.IsCompatible("simple-bus") || !IsEnabled(node))
+                if (compatible.Length == 0 || node.Has("interrupt-controller") || node.IsCompatible("simple-bus"))
                     continue;
+                if (!IsEnabled(node))
+                {
+                    disabled?.Add(Path(node) + " (dt:" + compatible[0] + ")");
+                    continue;
+                }
 
                 var device = new DtDevice { Path = Path(node) };
                 foreach (var value in compatible)

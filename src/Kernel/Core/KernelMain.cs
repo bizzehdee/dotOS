@@ -101,11 +101,14 @@ namespace DotKernel.Core
             PhysicalMemory.ReclaimBootloaderMemory();
             PhysicalMemory.WriteReport();
             Hardware.HardwareRegistry.ReserveHalPorts();       // before any process may carve hardware (#54)
+            Hardware.FirmwareConsole.Reserve();                // the firmware's console UART stays the kernel's (#55)
             TestScenario.RunIfRequested(layout);
             InitProcess.Run(CommandLine.HasToken("dk.test-scenario=devices")
                 ? HardwareScenarios.DeviceTestArguments()
                 : CommandLine.HasToken("dk.test-scenario=buses")
                 ? "bus-tests"
+                : CommandLine.HasToken("dk.test-scenario=drivers")
+                ? "driver-tests"
                 : InitProcess.ArgumentsFor(CommandLine.HasToken("dk.test-scenario=init-crash"), CommandLine.HasToken("dk.test-scenario=name"),
                     CommandLine.HasToken("dk.test-scenario=subsystems")));
             KernelStop.Succeed();

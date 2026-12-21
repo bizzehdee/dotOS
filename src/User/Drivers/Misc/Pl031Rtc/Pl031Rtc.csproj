@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Arm's PL031 real-time clock (plan §8, M9 #55); sets Time's UTC. Safe C#, signed, boot-start.
+  -->
+  <PropertyGroup>
+    <AssemblyName>pl031-rtc</AssemblyName>
+    <RootNamespace>DotKernel.Drivers.Pl031Rtc</RootNamespace>
+    <DotKernelKind>Driver</DotKernelKind>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../Sdk.Drivers/DotKernel.Drivers.csproj" />
+    <ProjectReference Include="../../../Interfaces/DotKernel.Interfaces.csproj" />
+  </ItemGroup>
+</Project>

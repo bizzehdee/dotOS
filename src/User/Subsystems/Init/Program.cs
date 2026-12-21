@@ -45,8 +45,8 @@ namespace DotKernel.Init
         // Process carves every quota but Name's from its own (#56): ApiNative's, each app's, and the tests'.
         private const ulong ProcessMemoryBytes = 256UL * 1024 * 1024;
         private const ulong ProcessThreads = 256;
-        private const ulong ProcessCapabilities = 1024;
-        private const ulong ProcessCpuWeight = 640;
+        private const ulong ProcessCapabilities = 1536;
+        private const ulong ProcessCpuWeight = 896;
 
         // ApiNative's own: apps' quotas come from Process now, so a waiting thread per app and a capability or two each.
         private const ulong ApiNativeMemoryBytes = 32UL * 1024 * 1024;
@@ -129,12 +129,16 @@ namespace DotKernel.Init
                 var device = StartDevice(process, archive, deviceEndpoint, processEndpoint);
                 ok &= device != null;
                 var deviceTests = args.Length == 2 && args[0] == "device-tests";
+                if (ok)
+                    GiveServices(deviceEndpoint, inputEndpoint, timeEndpoint, consoleEndpoint);
                 if (ok && !deviceTests)
                     StartPlatform(deviceEndpoint);
                 if (ok && deviceTests)
                     ok &= RunDeviceTests(process, deviceEndpoint, args[1]);
                 if (ok && args.Length == 1 && args[0] == "bus-tests")
                     ok &= RunBusTests(process, deviceEndpoint);
+                if (ok && args.Length == 1 && args[0] == "driver-tests")
+                    ok &= RunDriverTests(process, deviceEndpoint, consoleEndpoint, inputEndpoint, timeEndpoint);
                 ok &= device != null && Stop(deviceEndpoint, process, device);
                 ok &= console != null && Stop(consoleEndpoint, process, console);
                 ok &= time != null && Stop(timeEndpoint, process, time);
@@ -255,6 +259,23 @@ namespace DotKernel.Init
             return run;
         }
 
+        // Device's capabilities to the subsystems drivers feed (#55): Input and Time as a source, Console as admin.
+        private static void GiveServices(Endpoint deviceEndpoint, Endpoint input, Endpoint time, Endpoint console)
+        {
+            var device = new DeviceManagerProxy(deviceEndpoint.ForSending(IDeviceManager.InitBadge, out var made));
+            var status = made;
+            if (status == Status.Ok)
+            {
+                status = device.UseServices(input.ForSharing(ServiceRoles.Source, out var madeInput), time.ForSharing(ServiceRoles.Source, out var madeTime),
+                    console.ForSharing(ServiceRoles.Admin, out var madeConsole));
+                if (madeInput != Status.Ok || madeTime != Status.Ok || madeConsole != Status.Ok)
+                    status = Status.InvalidHandle;
+            }
+
+            if (status != Status.Ok)
+                Debug.Print("device has no subsystems to give drivers: " + Describe(status));
+        }
+
         // Device makes the platform's root node, which starts the platform driver and, through it, the buses (#52).
         private static void StartPlatform(Endpoint deviceEndpoint)
         {
@@ -272,6 +293,21 @@ namespace DotKernel.Init
                 return false;
             var id = Spawn(process, "device-tests", new ProgramOptions { Arguments = "bus" }, new[] { new Capability(admin.Handle) },
                 new[] { Rights.Send }, out var ended);
+            return id != 0 && Ended(process, "device-tests", id, ended);
+        }
+
+        // The device drivers' tests (#55): Device as admin, Console, Input as a subscriber, and Time.
+        private static bool RunDriverTests(ProcessServiceProxy process, Endpoint device, Endpoint console, Endpoint input, Endpoint time)
+        {
+            var admin = device.ForSending(ServiceRoles.Admin, out var madeAdmin);
+            var reader = console.ForSending(0, out var madeConsole);
+            var subscriber = input.ForSending(ServiceRoles.Subscriber, out var madeInput);
+            var clock = time.ForSending(0, out var madeTime);
+            if (madeAdmin != Status.Ok || madeConsole != Status.Ok || madeInput != Status.Ok || madeTime != Status.Ok)
+                return false;
+            var id = Spawn(process, "device-tests", new ProgramOptions { Arguments = "drivers" },
+                new[] { new Capability(admin.Handle), new Capability(reader.Handle), new Capability(subscriber.Handle), new Capability(clock.Handle) },
+                new[] { Rights.Send, Rights.Send, Rights.Send, Rights.Send }, out var ended);
             return id != 0 && Ended(process, "device-tests", id, ended);
         }
 

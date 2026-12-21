@@ -137,9 +137,12 @@ namespace DotKernel.Hardware
         }
 
         /// <summary>The kernel's read-only copy of the ACPI tables (<paramref name="deviceTree"/> false) or the device tree.</summary>
-        public Status CopyFirmware(bool deviceTree, out Ipc.MemoryObject copy)
+        public Status CopyFirmware(bool deviceTree, out Ipc.MemoryObject copy) => CopyFirmware(deviceTree ? 2UL : 1UL, out copy);
+
+        /// <summary>The kernel's read-only copy of firmware data: 1 the ACPI tables, 2 the device tree, 3 the framebuffer's description (#55).</summary>
+        public Status CopyFirmware(ulong which, out Ipc.MemoryObject copy)
         {
-            var status = Syscalls.HardwareCreate(Handle, HardwareKind.Firmware, deviceTree ? 2UL : 1UL, 0, 0, out var handle);
+            var status = Syscalls.HardwareCreate(Handle, HardwareKind.Firmware, which, 0, 0, out var handle);
             copy = new Ipc.MemoryObject(status == Status.Ok ? handle : 0);
             return status;
         }

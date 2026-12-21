@@ -20,6 +20,13 @@ namespace DotKernel.DeviceSubsystem
     {
         private const int MaxNodes = 64;
         private const int MaxInstances = 16;
+
+        // Every driver instance's quota (#55), carved from Process's: drivers are small, and a service-sized default for each
+        // would use Process's CPU weight up after a few of them.
+        private const ulong DriverMemoryBytes = 8UL * 1024 * 1024;
+        private const ulong DriverThreads = 8;
+        private const ulong DriverCapabilities = 32;
+        private const ulong DriverCpuWeight = 16;
         private const int MaxWork = 64;
         private const int MaxCrashes = 5;
         private const ulong CrashWindow = 60_000_000_000;
@@ -41,6 +48,7 @@ namespace DotKernel.DeviceSubsystem
         private readonly ProcessServiceProxy _process;
         private readonly Endpoint _self;
         private readonly HardwareRoot _root;
+        private readonly Endpoint[] _services = new Endpoint[3];       // Input, Time, Console (#55)
         private readonly Node[] _nodes = new Node[MaxNodes];
         private readonly Instance[] _instances = new Instance[MaxInstances];
         private readonly Work[] _work = new Work[MaxWork];
@@ -239,6 +247,22 @@ namespace DotKernel.DeviceSubsystem
             }
         }
 
+        public Status UseServices(Endpoint input, Endpoint time, Endpoint console)
+        {
+            if (IpcServer.CallerBadge != IDeviceManager.InitBadge || _services[0].IsValid)
+            {
+                input.Close();
+                time.Close();
+                console.Close();
+                return Status.MissingRights;
+            }
+
+            _services[0] = input;
+            _services[1] = time;
+            _services[2] = console;
+            return Status.Ok;
+        }
+
         public Status StartPlatform()
         {
             if (IpcServer.CallerBadge != IDeviceManager.InitBadge || !_root.IsValid)
@@ -274,7 +298,73 @@ namespace DotKernel.DeviceSubsystem
                 return Status.QuotaExceeded;
 
             Debug.Print("device: platform node " + node.Id + " (" + key + ")");
+            StartFramebuffer();
+            StartBootClock();
             return status;
+        }
+
+        // The boot framebuffer (#55), when the kernel has one: its registers carved, and its description given at each bind.
+        private void StartFramebuffer()
+        {
+            if (_root.CopyFirmware(3, out var description) != Status.Ok)
+                return;
+            var bytes = description.ReadAll(out var read);
+            description.Close();
+            if (read != Status.Ok || bytes == null || bytes.Length < 56)
+                return;
+            var physical = U64(bytes, 8);
+            var size = U64(bytes, 32) * U64(bytes, 24);
+            const ulong page = 4096;
+            if (size == 0)
+                return;
+            var status = _root.CarveMmio(physical & ~(page - 1), (physical % page + size + page - 1) / page, out var region);
+            if (status != Status.Ok)
+            {
+                Debug.Print("device: the boot framebuffer could not be carved: " + ((ulong)status).ToString());
+                return;
+            }
+
+            s_lock.Enter();
+            var slot = Free(_nodes);
+            if (slot >= 0)
+            {
+                var node = new Node(++_nextNode, 0, new[] { "bus:boot-framebuffer" }, 0) { Committed = true };
+                node.Add(new Capability(region.Handle), ResourceKind.Mmio, 0, physical, size);
+                node.Add(default, ResourceKind.Firmware, 0, 3, 0);
+                _nodes[slot] = node;
+                Queue(WorkKind.Bind, node, null);
+            }
+
+            s_lock.Exit();
+            if (slot < 0)
+                region.Close();
+        }
+
+        // The date at boot (#55), when Limine had one: a node carrying only its description, for boot-clock to give Time.
+        private void StartBootClock()
+        {
+            if (_root.CopyFirmware(4, out var probe) != Status.Ok)
+                return;
+            probe.Close();
+            s_lock.Enter();
+            var slot = Free(_nodes);
+            if (slot >= 0)
+            {
+                var node = new Node(++_nextNode, 0, new[] { "bus:boot-clock" }, 0) { Committed = true };
+                node.Add(default, ResourceKind.Firmware, 0, 4, 0);
+                _nodes[slot] = node;
+                Queue(WorkKind.Bind, node, null);
+            }
+
+            s_lock.Exit();
+        }
+
+        private static ulong U64(byte[] bytes, int at)
+        {
+            ulong value = 0;
+            for (var i = 7; i >= 0; i--)
+                value = value << 8 | bytes[at + i];
+            return value;
         }
 
         public Status ReportChild(ulong parent, string matchKeys, out ulong child)
@@ -513,7 +603,7 @@ namespace DotKernel.DeviceSubsystem
                 Capability child = default;
                 if (kind == ResourceKind.Firmware)
                 {
-                    made = _root.CopyFirmware(node.A[i] == 2, out var copy);
+                    made = _root.CopyFirmware(node.A[i], out var copy);
                     child = new Capability(copy.Handle);
                 }
                 else if (node.Resources[i].IsValid)
@@ -527,6 +617,19 @@ namespace DotKernel.DeviceSubsystem
                 var given = made == Status.Ok ? Guarded(instance, "GiveResource", () => instance.Control.GiveResource(node.Id, child, kind, index, a, b)) : made;
                 if (given != Status.Ok)
                     Debug.Print("device: could not give " + driver.Name + " a resource of node " + node.Id + ": " + ((ulong)given).ToString());
+            }
+
+            // The subsystems its manifest says it feeds (#55): children of Device's badged capabilities.
+            for (byte service = 0; service < _services.Length; service++)
+            {
+                var feed = service == 0 ? DriverFeeds.Input : service == 1 ? DriverFeeds.Time : DriverFeeds.Console;
+                if ((driver.Feeds & feed) == 0 || !_services[service].IsValid)
+                    continue;
+                var copy = new Capability(_services[service].Handle).Duplicate(Rights.Send | Rights.Transfer, out var copied);
+                var index = service;
+                var given = copied == Status.Ok ? Guarded(instance, "GiveResource", () => instance.Control.GiveResource(node.Id, copy, ResourceKind.Service, index, 0, 0)) : copied;
+                if (given != Status.Ok)
+                    Debug.Print("device: could not give " + driver.Name + " a subsystem capability: " + ((ulong)given).ToString());
             }
 
             s_lock.Enter();
@@ -629,7 +732,7 @@ namespace DotKernel.DeviceSubsystem
             var toDevice = status == Status.Ok ? _self.ForSending(DriverBadge | number, out status) : default;
             ulong spawn = 0;
             if (status == Status.Ok)
-                status = _process.Prepare(driver.Elf, string.Empty, 0, 0, 0, 0, SubsystemNote.Native, out spawn);
+                status = _process.Prepare(driver.Elf, string.Empty, DriverMemoryBytes, DriverThreads, DriverCapabilities, DriverCpuWeight, SubsystemNote.Native, out spawn);
             if (status == Status.Ok)
                 status = _process.Grant(spawn, new Capability(driverSide.Handle), Rights.Receive);
             if (status == Status.Ok)
@@ -890,14 +993,15 @@ namespace DotKernel.DeviceSubsystem
 
         // What a driver may be given: registers and configuration space with Mmio, ports with IoPorts, lines with Irq, and
         // the grant (DMA memory and MSIs) with Dma or Irq.
-        // A bus driver also gets its node's firmware tables and bus range.
+        // A bus driver also gets its node's bus range, and any driver the firmware data of a node Device made (#52, #55).
         private static bool Allowed(IndexedDriver driver, ResourceKind kind) => kind switch
         {
             ResourceKind.Mmio or ResourceKind.PciConfig => (driver.Allowed & DriverResources.Mmio) != 0,
             ResourceKind.IoPorts => (driver.Allowed & DriverResources.IoPorts) != 0,
             ResourceKind.Irq => (driver.Allowed & DriverResources.Irq) != 0,
             ResourceKind.Grant => (driver.Allowed & (DriverResources.Dma | DriverResources.Irq)) != 0,
-            ResourceKind.Firmware or ResourceKind.BusRange => driver.Kind == DriverKind.Bus,
+            ResourceKind.BusRange => driver.Kind == DriverKind.Bus,
+            ResourceKind.Firmware => true,         // only nodes Device makes itself carry one: Carve refuses the kind
             _ => false,
         };
 

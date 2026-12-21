@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    The x86 i8042 and its PS/2 keyboard and mouse (plan §8, M9 #55); feeds Input. Safe C#, signed, boot-start.
+  -->
+  <PropertyGroup>
+    <AssemblyName>ps2</AssemblyName>
+    <RootNamespace>DotKernel.Drivers.Ps2</RootNamespace>
+    <DotKernelKind>Driver</DotKernelKind>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../Sdk.Drivers/DotKernel.Drivers.csproj" />
+    <ProjectReference Include="../../../Interfaces/DotKernel.Interfaces.csproj" />
+  </ItemGroup>
+</Project>

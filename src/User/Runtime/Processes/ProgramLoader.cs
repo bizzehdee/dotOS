@@ -64,6 +64,18 @@ namespace DotKernel.Processes
             return status;
         }
 
+        // What the caller had left when a child's quota could not be carved from it, against what the child asked for.
+        private static string QuotaShortfall(ProgramOptions options)
+        {
+            QuotaInfo info;
+            if (Syscalls.QuotaGet(InitialHandles.Get(StartInfo.ProcessHandle), &info) != Status.Ok)
+                return "its quota could not be carved from this process's";
+            return "its quota could not be carved from this process's: it asked for " + (options.MemoryBytes >> 20).ToString() + " MiB, "
+                + options.Threads.ToString() + " threads, " + options.Capabilities.ToString() + " capabilities and CPU weight " + options.CpuWeight.ToString()
+                + ", and this process has " + ((info.MemoryLimit - info.MemoryUsed) >> 20).ToString() + " MiB, " + (info.ThreadLimit - info.ThreadsUsed).ToString()
+                + " threads, " + (info.CapabilityLimit - info.CapabilitiesUsed).ToString() + " capabilities and CPU weight " + info.CpuWeight.ToString() + " left";
+        }
+
         // Everything but the start: a failure leaves what it made in `build` for Discard.
         private static Status Make(byte* file, in ElfImage image, in ElfRules rules, ProgramOptions options, ref Build build, out string reason)
         {
@@ -80,6 +92,7 @@ namespace DotKernel.Processes
                 return Status.InvalidArgument;
             }
 
+            reason = "a kernel call failed while building it: its end notification";
             var status = Syscalls.NotificationCreate(out build.Ended);
             if (status != Status.Ok)
                 return status;
@@ -91,12 +104,16 @@ namespace DotKernel.Processes
                 CpuWeight = options.CpuWeight,
             };
             var handles = stackalloc ulong[2];
+            reason = "a kernel call failed while building it: the process, with its quota";
             status = Syscalls.ProcessCreate(handles, build.Ended, ChildProcess.EndedBit, &quota);
+            if (status == Status.QuotaExceeded)
+                reason = QuotaShortfall(options);
             if (status != Status.Ok)
                 return status;
             build.Process = handles[0];
             var space = handles[1];
 
+            reason = "a kernel call failed while building it: its image";
             status = LoadImage(file, image, loadBase, space, ref build);
             if (status != Status.Ok)
                 return status;
@@ -117,10 +134,12 @@ namespace DotKernel.Processes
             }
 
             var infoAddress = (stackTop - (ulong)sizeof(StartInfo)) & ~15UL;
+            reason = "a kernel call failed while building it: its first thread";
             status = Syscalls.ThreadCreate(build.Process, loadBase + image.Entry, infoAddress, infoAddress, threadPointer, out build.Thread);
             if (status != Status.Ok)
                 return status;
 
+            reason = "a kernel call failed while building it: its stack or TLS";
             status = CreateLocal(StackPages, ref build, out var stack, out var stackLocal);
             build.StackLocal = stackLocal;
             if (status != Status.Ok)
@@ -140,6 +159,7 @@ namespace DotKernel.Processes
             }
 
             // Its capabilities; from here a failure must revoke what was derived into it (Discard).
+            reason = "a kernel call failed while building it: its initial capabilities";
             var info = (StartInfo*)(stackLocal + (infoAddress - stackLow));
             status = Grant(build.Process, build.Process, Rights.All, out info->InitialHandles[StartInfo.ProcessHandle]);
             if (status == Status.Ok)
@@ -166,6 +186,7 @@ namespace DotKernel.Processes
             info->ArgumentsLength = (ulong)arguments.Length;
             info->InitialHandleCount = (ulong)(3 + options.GrantCount);
 
+            reason = "a kernel call failed while building it: moving its stack and TLS to it";
             status = MoveToChild(ref build, stack, ref build.StackLocal, StackPages, stackLow, space);
             if (status == Status.Ok && tls >= 0)
                 status = MoveToChild(ref build, tls, ref build.TlsLocal, tlsPages, tlsLow, space);

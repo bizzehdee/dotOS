@@ -33,6 +33,16 @@ namespace DotKernel.Ipc
         }
 
         /// <summary>
+        /// As <see cref="ForSending"/>, and with Duplicate too (#55): for a holder that hands copies on, as Device gives each
+        /// driver a copy of its badged capabilities to Input, Time and Console. Copies keep the badge.
+        /// </summary>
+        public Endpoint ForSharing(ulong badge, out Status status)
+        {
+            status = Syscalls.CapDuplicate(Handle, Rights.Send | Rights.Transfer | Rights.Duplicate, badge, out var duplicate);
+            return new Endpoint(status == Status.Ok ? duplicate : 0);
+        }
+
+        /// <summary>
         /// The rights this capability carries (#48); <see cref="Status.WrongType"/> when the handle names something other
         /// than an endpoint.
         /// </summary>

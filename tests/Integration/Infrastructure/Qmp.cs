@@ -1,0 +1,177 @@
+using System.Net.Sockets;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+
+namespace DotKernel.Tests.Integration.Infrastructure;
+
+/// <summary>
+/// A client for QEMU's machine protocol (QMP) over a Unix socket (#55), enough to type keys, move and click the mouse,
+/// and take a screendump while a test image runs. Start QEMU with <see cref="Arguments"/>, then <see cref="ConnectAsync"/>.
+/// </summary>
+public sealed class Qmp : IAsyncDisposable
+{
+    private readonly Socket _socket;
+    private readonly StreamReader _reader;
+    private readonly StreamWriter _writer;
+
+    private Qmp(Socket socket)
+    {
+        _socket = socket;
+        var stream = new NetworkStream(socket, ownsSocket: false);
+        _reader = new StreamReader(stream, new UTF8Encoding(false));
+        _writer = new StreamWriter(stream, new UTF8Encoding(false)) { AutoFlush = true, NewLine = "\n" };
+    }
+
+    /// <summary>A fresh socket path in the temporary folder, short enough for a Unix socket address.</summary>
+    public static string NewSocketPath() => Path.Combine(Path.GetTempPath(), $"dk-qmp-{Guid.NewGuid():N}.sock");
+
+    /// <summary>QEMU's arguments for a QMP server on <paramref name="socketPath"/> that does not wait for the client.</summary>
+    public static string[] Arguments(string socketPath) => ["-qmp", $"unix:{socketPath},server=on,wait=off"];
+
+    /// <summary>Connects once QEMU has made the socket, and leaves capability negotiation.</summary>
+    public static async Task<Qmp> ConnectAsync(string socketPath, TimeSpan timeout, CancellationToken cancellationToken)
+    {
+        var deadline = DateTime.UtcNow + timeout;
+        while (true)
+        {
+            var socket = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
+            try
+            {
+                await socket.ConnectAsync(new UnixDomainSocketEndPoint(socketPath), cancellationToken);
+                var qmp = new Qmp(socket);
+                await qmp.ReadMessageAsync(cancellationToken);                  // the greeting
+                await qmp.ExecuteAsync("qmp_capabilities", null, cancellationToken);
+                return qmp;
+            }
+            catch (SocketException) when (DateTime.UtcNow < deadline)
+            {
+                socket.Dispose();
+                await Task.Delay(100, cancellationToken);
+            }
+        }
+    }
+
+    /// <summary>Presses and releases each key in turn (QEMU's QKeyCode names: <c>a</c>, <c>ret</c>…).</summary>
+    public async Task TypeAsync(IEnumerable<string> keys, CancellationToken cancellationToken)
+    {
+        foreach (var key in keys)
+        {
+            await ExecuteAsync("send-key", new JsonObject { ["keys"] = new JsonArray(new JsonObject { ["type"] = "qcode", ["data"] = key }) }, cancellationToken);
+            await Task.Delay(150, cancellationToken);                          // send-key holds each key 100 ms
+        }
+    }
+
+    /// <summary>Relative pointer motion, y growing downwards.</summary>
+    public Task MoveAsync(int dx, int dy, CancellationToken cancellationToken) =>
+        SendEventsAsync([Event("rel", new JsonObject { ["axis"] = "x", ["value"] = dx }), Event("rel", new JsonObject { ["axis"] = "y", ["value"] = dy })], cancellationToken);
+
+    /// <summary>A button (<c>left</c>, <c>right</c>, <c>middle</c>, <c>wheel-up</c>, <c>wheel-down</c>) pressed and released.</summary>
+    public async Task ClickAsync(string button, CancellationToken cancellationToken)
+    {
+        await SendEventsAsync([Event("btn", new JsonObject { ["down"] = true, ["button"] = button })], cancellationToken);
+        await SendEventsAsync([Event("btn", new JsonObject { ["down"] = false, ["button"] = button })], cancellationToken);
+    }
+
+    /// <summary>The display as QEMU shows it, read back from a PPM screendump.</summary>
+    public async Task<Screen> ScreendumpAsync(CancellationToken cancellationToken)
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"dk-screen-{Guid.NewGuid():N}.ppm");
+        try
+        {
+            await ExecuteAsync("screendump", new JsonObject { ["filename"] = path }, cancellationToken);
+            return Screen.FromPpm(await File.ReadAllBytesAsync(path, cancellationToken));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        await _writer.DisposeAsync();
+        _reader.Dispose();
+        _socket.Dispose();
+    }
+
+    private Task SendEventsAsync(JsonArray events, CancellationToken cancellationToken) =>
+        ExecuteAsync("input-send-event", new JsonObject { ["events"] = events }, cancellationToken);
+
+    private static JsonObject Event(string type, JsonObject data) => new() { ["type"] = type, ["data"] = data };
+
+    // Sends a command and returns its answer, skipping asynchronous events; an error answer fails the test.
+    private async Task<JsonNode?> ExecuteAsync(string command, JsonObject? arguments, CancellationToken cancellationToken)
+    {
+        var message = new JsonObject { ["execute"] = command };
+        if (arguments is not null)
+            message["arguments"] = arguments;
+        await _writer.WriteLineAsync(message.ToJsonString().AsMemory(), cancellationToken);
+        while (true)
+        {
+            var answer = await ReadMessageAsync(cancellationToken);
+            if (answer["error"] is { } error)
+                throw new InvalidOperationException($"QMP {command} failed: {error.ToJsonString()}");
+            if (answer.ContainsKey("return"))
+                return answer["return"];
+        }
+    }
+
+    private async Task<JsonObject> ReadMessageAsync(CancellationToken cancellationToken)
+    {
+        var line = await _reader.ReadLineAsync(cancellationToken) ?? throw new EndOfStreamException("QEMU closed its QMP socket");
+        return JsonNode.Parse(line)?.AsObject() ?? throw new JsonException("QMP sent an empty message");
+    }
+}
+
+/// <summary>A screendump's pixels.</summary>
+public sealed class Screen
+{
+    private readonly byte[] _pixels;
+    private readonly int _offset;
+
+    private Screen(int width, int height, byte[] pixels, int offset)
+    {
+        Width = width;
+        Height = height;
+        _pixels = pixels;
+        _offset = offset;
+    }
+
+    public int Width { get; }
+
+    public int Height { get; }
+
+    /// <summary>The pixel at (<paramref name="x"/>, <paramref name="y"/>) as red, green and blue.</summary>
+    public (byte Red, byte Green, byte Blue) At(int x, int y)
+    {
+        var at = _offset + 3 * (y * Width + x);
+        return (_pixels[at], _pixels[at + 1], _pixels[at + 2]);
+    }
+
+    // A binary PPM (P6) with a maximum of 255, as QEMU writes: "P6\n<width> <height>\n255\n" then RGB triples.
+    public static Screen FromPpm(byte[] file)
+    {
+        var at = 0;
+        string Token()
+        {
+            while (at < file.Length && char.IsWhiteSpace((char)file[at]))
+                at++;
+            var start = at;
+            while (at < file.Length && !char.IsWhiteSpace((char)file[at]))
+                at++;
+            return Encoding.ASCII.GetString(file, start, at - start);
+        }
+
+        if (Token() != "P6")
+            throw new FormatException("the screendump is not a binary PPM");
+        var width = int.Parse(Token());
+        var height = int.Parse(Token());
+        if (Token() != "255")
+            throw new FormatException("the screendump's maximum is not 255");
+        at++;                                                                   // the one whitespace byte before the pixels
+        if (file.Length - at < 3 * width * height)
+            throw new FormatException("the screendump is shorter than its size says");
+        return new Screen(width, height, file, at);
+    }
+}

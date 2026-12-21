@@ -31,6 +31,11 @@ namespace DotKernel.Interfaces
         /// requester ids and configuration pages against, never a capability.
         /// </summary>
         BusRange = 7,
+
+        /// <summary>
+        /// A capability to a subsystem the driver feeds (#55): index 0 Input (a source), 1 Time (a source), 2 Console (admin).
+        /// </summary>
+        Service = 8,
     }
 
     /// <summary>
@@ -132,6 +137,13 @@ namespace DotKernel.Interfaces
         /// </summary>
         [IpcMethod(16)]
         Status ReleaseResource(ulong device, ResourceKind kind, byte index);
+
+        /// <summary>
+        /// Init only (#55): Device's capabilities to Input and Time (as a source) and Console (as admin), children of which
+        /// go to each driver whose manifest says it feeds them.
+        /// </summary>
+        [IpcMethod(17)]
+        Status UseServices(Endpoint input, Endpoint time, Endpoint console);
     }
 
     /// <summary>What Device calls on a driver instance (#51): served by <c>DotKernel.Drivers.DriverHost</c>.</summary>

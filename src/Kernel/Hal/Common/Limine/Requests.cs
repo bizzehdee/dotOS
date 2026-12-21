@@ -18,5 +18,7 @@ namespace DotKernel.Hal.Limine
         public RsdpRequest Rsdp;
         public MpRequest Mp;
         public ModuleRequest Module;
+        public FramebufferRequest Framebuffer;
+        public DateAtBootRequest DateAtBoot;
     }
 }

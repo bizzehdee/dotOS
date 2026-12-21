@@ -43,6 +43,20 @@ public sealed class DriverManifestTests
         Assert.Equal(manifest.Write(), again.Write());
     }
 
+    [Fact]
+    public void FeedsNamesTheSubsystemsADriverFeedsAndIsLeftOutWhenNone()
+    {
+        Assert.True(DriverManifest.TryParse(Valid + "\nfeeds = time, input", out var feeding, out var error), error);
+        Assert.Equal(DriverFeeds.Input | DriverFeeds.Time, feeding.Feeds);
+        Assert.Contains("feeds = input, time", feeding.Write());
+        Assert.True(DriverManifest.TryParse(feeding.Write(), out var again, out error), error);
+        Assert.Equal(feeding.Feeds, again.Feeds);
+
+        Assert.True(DriverManifest.TryParse(Valid, out var plain, out error), error);
+        Assert.Equal(DriverFeeds.None, plain.Feeds);
+        Assert.DoesNotContain("feeds", plain.Write());
+    }
+
     public static TheoryData<string, string> Breakages => new()
     {
         { "name = Virtio-Blk", "a bad name" },
@@ -67,6 +81,8 @@ public sealed class DriverManifestTests
         { "match = pci:1af4:1042", "a repeated match key" },
         { "match = fs:fat32", "the wrong kind" },
         { "capabilities = mmio, root", "an unknown capability" },
+        { "feeds = input, display", "an unknown subsystem to feed" },
+        { "feeds = time, time", "a repeated item" },
         { "colour = blue", "an unknown key" },
         { "kind = device", "appears twice" },
         { "just text", "is not 'key = value'" },

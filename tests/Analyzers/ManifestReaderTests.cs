@@ -33,6 +33,7 @@ public sealed class ManifestReaderTests : IDisposable
             [MatchDeviceTree("arm,pl011")]
             [BootStart]
             [Requires(DriverResources.Mmio | DriverResources.Irq | DriverResources.Dma)]
+            [Feeds(DriverFeeds.Console | DriverFeeds.Time)]
             sealed class VirtioBlk { }
             """);
 
@@ -53,6 +54,7 @@ public sealed class ManifestReaderTests : IDisposable
             match = acpi:PNP0303
             match = dt:arm,pl011
             capabilities = mmio, irq, dma
+            feeds = time, console
 
             """.Replace("\r\n", "\n"), manifest.Write());
     }
@@ -64,6 +66,7 @@ public sealed class ManifestReaderTests : IDisposable
     [InlineData("[Driver(\"d\")] sealed class D { }", "no match key")]
     [InlineData("[Driver(\"d\", Kind = DriverKind.FileSystem)] [MatchPci(1, 2)] sealed class D { }", "the wrong kind")]
     [InlineData("[Driver(\"Bad Name\")] [MatchPci(1, 2)] sealed class D { }", "a bad name")]
+    [InlineData("[Driver(\"d\")] [MatchPci(1, 2)] [Feeds((DriverFeeds)8)] sealed class D { }", "[Feeds] names a subsystem that does not exist")]
     public void RefusesWhatItCannotDescribe(string code, string expected)
     {
         var driver = Compile("using DotKernel.Drivers; " + code);

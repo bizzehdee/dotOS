@@ -17,6 +17,8 @@ namespace DotKernel.Core.Hardware
     {
         public const ulong Acpi = 1;
         public const ulong DeviceTree = 2;
+        public const ulong Framebuffer = 3;
+        public const ulong BootDate = 4;
 
         private const int MaxTables = 64;
         private const uint HeaderBytes = 16;
@@ -31,6 +33,10 @@ namespace DotKernel.Core.Hardware
         {
             if (which == DeviceTree)
                 return FirmwareTables.TryGetDeviceTreeCopy(out var blob, out var size) ? Fill(owner, blob, size, null, 0) : null;
+            if (which == Framebuffer)
+                return FirmwareTables.TryGetFramebuffer(out var description, out var bytes) ? Fill(owner, description, bytes, null, 0) : null;
+            if (which == BootDate)
+                return FirmwareTables.TryGetBootDate(out var date, out var dateBytes) ? Fill(owner, date, dateBytes, null, 0) : null;
             if (which != Acpi || !FirmwareTables.TryOpenAcpi(out var tables, out _))
                 return null;
 
