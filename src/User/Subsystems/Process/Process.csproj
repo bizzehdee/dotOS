@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    The Process subsystem (plan §2, M9 #56): starts every program after Name and itself, from the archive Init hands it.
+    Started by Init from the initrd; safe C#, signed. Built per architecture by build/build.sh.
+  -->
+  <PropertyGroup>
+    <AssemblyName>process</AssemblyName>
+    <RootNamespace>DotKernel.ProcessSubsystem</RootNamespace>
+    <DotKernelKind>Subsystem</DotKernelKind>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../Interfaces/DotKernel.Interfaces.csproj" />
+  </ItemGroup>
+</Project>

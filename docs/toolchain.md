@@ -665,7 +665,7 @@ A trap from user mode that is not an interrupt or a syscall kills its process ([
 
 ## Syscalls
 
-**ABI** (#28, plan §7, `src/Abi`). `SyscallNumber` and `Status` are compiled into the kernel (and later into user images) from the same files, so the two sides cannot drift. Every call plan §7 names has its number now; 0 is never a call. **Numbers are permanent** (plan §21): an assigned number never changes and is never reused, a new call takes the next number after the highest ever assigned (76 next, after `HardwareCreate`, 75, in #54), and the gaps between the first groups stay unused. `SyscallNumberTests` (host) pins every assigned number and fails when one moves or a new one is not above the rest. Number, arguments and results:
+**ABI** (#28, plan §7, `src/Abi`). `SyscallNumber` and `Status` are compiled into the kernel (and later into user images) from the same files, so the two sides cannot drift. Every call plan §7 names has its number now; 0 is never a call. **Numbers are permanent** (plan §21): an assigned number never changes and is never reused, a new call takes the next number after the highest ever assigned (78 next, after `ProcessKill`, 77, in #56), and the gaps between the first groups stay unused. `SyscallNumberTests` (host) pins every assigned number and fails when one moves or a new one is not above the rest. Number, arguments and results:
 
 | | Instruction | Number | Arguments | Status, value | Also clobbered |
 |-|-|-|-|-|-|
@@ -683,6 +683,8 @@ Every other register, FP/SIMD included, comes back as the caller left it: the en
 - `ThreadExit(code)`: ends the thread; `Scheduler.Join` returns the code.
 - `ProcessExit(code)` (73, #44): ends the caller's whole process. Its exit record is `Exited` with `code` (`Process.Kill`), every other thread leaves as from a kill (#40), and the calling thread exits. `ProcessExitStatus` reports `code`. The fuzzer never calls it.
 - `Yield`.
+- `ClockGet()` (76, #56): the kernel clock's monotonic nanoseconds since boot. It needs no capability: every architecture here already lets user mode read the CPU's counter. The runtime's public `Clock.MonotonicNanoseconds` wraps it.
+- `ProcessKill(process)` (77, #56, needs `Manage`): ends another process as a fault does, its exit record `Killed` with the killed code, unless it has ended already. The caller's own process is refused (`InvalidArgument`): that is `ProcessExit`. The runtime's `ChildProcess.Kill` wraps it.
 - `RandomGet()` (74, #48): 64 bits from `KernelRandom` (SipHash-2-4 keyed at boot, over a counter, cycle-counter jitter and hardware randomness where there is any). It needs no capability: the output reveals neither the key nor any other caller's values. The runtime's loader uses it for each child's ASLR and `StartInfo.Random`.
 
 **User memory** (`Core/Mm/UserCopy.cs`, `AddressSpace.CopyIn`/`CopyOut`). A copy checks the range against the user half, then translates each page through the caller's own tables under the address-space lock, requires a user page with Read (in) or Write (out), and copies through the direct map. The kernel never dereferences a user address, so SMAP and PAN stay on all the time and a bad pointer is `InvalidAddress`, never a fault. A copy out that fails part way has written the pages before the bad one.
@@ -784,7 +786,7 @@ Every other register, FP/SIMD included, comes back as the caller left it: the en
   - `<Name>Proxy`, built on an `Endpoint`;
   - `<Name>Dispatcher`, which `IpcServer.Serve(endpoint, dispatcher)` runs.
 
-  Parameters may be integers, `bool`, `char`, enums, `string`, `byte[]`, `ReadOnlySpan<byte>` (in only) and the handles `Endpoint`, `Notification` and `MemoryObject`, or `out` parameters of those. The generator reports:
+  Parameters may be integers, `bool`, `char`, enums, `string`, `byte[]`, `ReadOnlySpan<byte>` (in only) and the handles `Endpoint`, `Notification` and `MemoryObject`, or `out` parameters of those. `Capability` (#56) carries any capability, for a service that passes it on unused (Process granting a child what its starter gave). The generator reports:
   - DK1001: another type;
   - DK1002: a method that does not return `Status`;
   - DK1003: a missing or repeated id;
@@ -980,6 +982,11 @@ The tree's own projects keep `src/Directory.Build.targets` and never need the pa
 |---|---|---|
 | `0x0001` | `INameService` | `src/User/Interfaces` |
 | `0x0002` | `INativeApi` | `src/User/Interfaces` |
+| `0x0003` | `IProcessService` | `src/User/Interfaces` |
+| `0x0004` | `IInput` | `src/User/Interfaces` |
+| `0x0005` | `ITime` | `src/User/Interfaces` |
+| `0x0006` | `IConsole` | `src/User/Interfaces` |
+| `0x0007` | `IConsoleDevice` | `src/User/Interfaces` |
 | `0x0100` | `IGreeter` | the `dk-library` template and `samples/GreeterApp` |
 | `0x7E57` | `ITestService` | `kernel-tests` |
 | `0x7E58` | `IEcho` | `name-tests` |
@@ -1005,7 +1012,7 @@ The tree's own projects keep `src/Directory.Build.targets` and never need the pa
 **The subsystem note** (#49; decided 2026-12-19). Every user image `build.sh` links carries `.note.dotkernel.subsystem` (plan §2): owner `DotKernel`, type 1, descriptor `native` and its terminator. It comes from `src/User/Runtime/Common/SubsystemNote.S`, a data-only file that `dk_assemble_user` assembles for every architecture, and lld gives it a `PT_NOTE` segment.
 - **Reading it.** `ElfImage` keeps up to 4 `PT_NOTE` segments, each inside the file (`BadNote` otherwise). `TryFindNote(owner, type)` walks their notes with every size checked against the segment.
 - **Requiring it.** `ProgramOptions.RequiredSubsystem` makes the loader refuse an image whose note is missing or names another subsystem (`WrongSubsystem`). `SubsystemNote` holds the owner, the type and `Native`.
-- **Who checks.** Init starts system components without the check; ApiNative starts only native images.
+- **Who checks.** System components start without the check (Init's, and since #56 Process's for an empty `requiredSubsystem`); ApiNative asks Process for the `native` note on every app.
 
 **Name identities** (#49). Name is the badge authority:
 - **Ranges** (`NameBadges`): Init's badges are below 2^32. Name mints from 2^32 upwards. Bit 62 marks a **delegator**, which only Init gives out.
@@ -1015,16 +1022,15 @@ The tree's own projects keep `src/Directory.Build.targets` and never need the pa
 
 **The Native API subsystem** (`src/User/Subsystems/ApiNative`, `api-native` in the initrd; safe C#, Subsystem kind, signed). It serves `INativeApi` (protocol `0x0002`, `src/User/Interfaces`).
 - **Who calls.** Init calls with badge 1 (`InitBadge`). Each app calls with the badge ApiNative minted on its own endpoint, from 2^32 upwards, which is also the app's id.
-- **`UsePrograms(programs)`:** Init only, once. A memory object holding an archive of programs, moved to ApiNative. Init makes it with `ProgramArchive.CopyArchive`: a new object, filled and unmapped.
-- **`StartApp(name, arguments, ended, out app)`:** Init only. ApiNative loads the program, requiring the `native` note. The app's quota is carved from ApiNative's: 16 MiB, 16 threads, 64 capabilities and CPU weight 32. The app gets two initial handles, both Send only:
+- **`StartApp(name, arguments, ended, out app)`:** Init only. Since #56 ApiNative starts the app through the Process subsystem (its third grant, Process badge 2), requiring the `native` note. Process carves the app's quota from its own: 16 MiB, 16 threads, 64 capabilities and CPU weight 32. Method 1, `UsePrograms`, went with #56: Process holds the programs. The app gets two initial handles, both Send only, which ApiNative moves to Process with the start:
   - 3: its own endpoint to ApiNative, badged with its id;
   - 4: a Name identity minted for it.
 
-  A thread per app waits for it to end, records the exit code and signals bit 1 of `ended`.
+  A thread per app waits for Process to signal that it ended, reads its exit code from Process, records it and signals bit 1 of `ended`.
 - **`AppExitStatus(app, out code)`:** Init only. `WouldBlock` while the app runs; the entry is forgotten once read.
 - **`WhoAmI(out name)`:** any app, its own program name.
 - **Bookkeeping.** `AppTable` holds at most 16 apps, under the runtime's `Lock`. Every capability a refused call brought is closed.
-- **Life.** It prints `api-native: serving`, and `api-native: stopped` when Init closes its endpoint. ApiNative's own quota: 128 MiB, 64 threads, 512 capabilities and CPU weight 512.
+- **Life.** It prints `api-native: serving`, and `api-native: stopped` when Init closes its endpoint. Init starts it through Process with its own quota: 32 MiB, 64 threads, 256 capabilities and CPU weight 128.
 
 **`DotKernel.Api`** (`src/User/Api`, kind Library) is the first cut of the native client library:
 - `NativeApi.IsAvailable`, `NativeApi.WhoAmI` and the handle slots (`ApiHandle` 3, `NameHandle` 4);
@@ -1158,6 +1164,49 @@ The registry also refuses anything another capability holds until that object's 
 - checks that closing the capability a mapping was made through unmaps it.
 
 edu starts a DMA on a 100 ms timer of QEMU's virtual clock, and reading its registers while that timer is pending kept it from firing (QEMU 10.2), so the test looks only every 300 ms. A second run, `hardware-withdrawn`, has one thread read edu's registers while the main thread closes their capability: the reader must fault, and the main thread must never see them still reachable. `APortIsReachableOnlyOnceGranted` boots `user-ioports` on x64: granted CMOS ports read from user mode; a port never granted faults; and ports whose capability is closed while another thread reads them fault before the closing thread runs on. Without the shootdown that reader kept its ports. `InterruptTests` checks that arm64 finds its ITS or GICv2m frame from ACPI and from the device tree. `HardwareRulesTests` (host) covers the classification, and `AcpiTableTests` the MADT's MSI-frame and ITS entries.
+
+## Process, Input, Time and Console
+
+**Who starts programs** (#56, plan §2; decided 2026-12-21). Init starts Name and the Process subsystem from its initrd copy, and hands Process a copy (`UsePrograms`). Everything else starts through Process: ApiNative and its apps, Input, Time, Console and the tests. Device will too (#51). Init starts each service with a copy of its endpoint holding Receive (and Transfer, so it can travel through Process), and stops it by revoking and closing its own. The services end in reverse order. A service with helper threads ends itself with `CurrentProcess.Exit`: returning from `Main` ends only the main thread.
+
+**Process** (`src/User/Subsystems/Process`, `IProcessService` 0x0003). Its quota (256 MiB, 256 threads, 1,024 capabilities, CPU weight 640) is what every child's is carved from.
+- **Callers by badge.** Init is 1; ApiNative is 2; `subsystem-tests` is 3. Each sees only the starts its badge made, under ids that name a slot and a generation. Apps never get a Process capability.
+- **Calls.**
+  - `Prepare(name, arguments, memory, threads, capabilities, weight, requiredSubsystem, out spawn)` gives `NotFound` for a missing program.
+  - `Grant(spawn, Capability, rights)` adds up to 5 initial handles. Process grants the child a copy with at most those rights and closes its own after the start.
+  - `Run(spawn, ended, out process)` starts it; the loader's refusals (a wrong subsystem note, not an ELF) come back as its status. A thread per child signals bit 1 of `ended` when it ends.
+  - `ExitStatus(process, out code)` gives `WouldBlock` while it runs; the entry is forgotten once read.
+  - `Kill(process)` ends a running child (`ProcessKill`), or discards a prepared start and its grants.
+- **Bookkeeping.** At most 64 entries.
+
+**Roles** (`ServiceRoles`). On Input, Time and Console, the badge bits Init sets choose what a capability may do: `Source` (bit 40, feeds the subsystem), `Subscriber` (bit 41, reads it), `Admin` (bit 42, changes its settings).
+
+**Input** (`src/User/Subsystems/Input`, `IInput` 0x0004; plan §9).
+- **Sources** send `Key(code, down)`, `PointerMove`, `PointerAbsolute`, `Button` and `Wheel`. `KeyCode` is the USB HID usage id (keyboard page 0x07), so UsbHid passes codes through and Ps2 maps scan-code set 2 to them (#55).
+- **`Keyboard`** counts held modifiers across sources (Shift, Control, Alt, AltGr as right Alt, Gui) and toggles Caps Lock and Num Lock on each press.
+- **`Keymaps`** gives each key down its character, `us` or `uk` (`SetKeymap`, admin only):
+  - UK differs from US on Shift+2 `"`, Shift+3 `£`, Shift+' `@`, \` and `¬`, the ISO `#`/`~` and `\`/`|` keys, and AltGr+4 `€`;
+  - letters follow Shift exclusive-or Caps Lock;
+  - Control with a letter gives its control character;
+  - Alt and Gui give none.
+- **`RepeatSchedule`** repeats the last key held down that gives a character: after 500 ms, then every 33 ms, as `KeyRepeat` events, with no burst when the repeat thread falls behind. That thread sleeps on `NotifyWait`'s timeout until the next repeat is due, and each key event wakes it.
+- **`PointerAcceleration`** doubles relative motion past 4 units per event; absolute positions pass unchanged.
+- **Subscribers** call `Subscribe(ready)`, then `Next(…)` until `WouldBlock`. Each has an `EventQueue` of 256 events that drops its oldest when full and counts the drops (`Dropped`). Bit 1 of `ready` is signalled for each new event. At most 16 subscribers.
+
+**Time** (`src/User/Subsystems/Time`, `ITime` 0x0005). `Monotonic` is `ClockGet`. `UtcNow` gives `WouldBlock` until a source calls `SetUtc`. `WallClock` keeps UTC as an offset from monotonic time, so it never jumps unless set again, and refuses a time before boot. No time zones or SNTP yet (M11, M13).
+
+**Console** (`src/User/Subsystems/Console`, `IConsole` 0x0006).
+- **Output.** `Write(text)` goes to every device attached with `AttachDevice(endpoint)` (admin only, at most 4), each serving `IConsoleDevice` (0x0007). A device that fails is dropped. With none attached, text goes through `DebugPrint`, which reaches the serial line.
+- **Input.** Console subscribes to Input (Init gives it a Subscriber capability) and feeds each key's character to the foreground session's `LineEditor`: printable characters append, backspace removes, Enter ends the line, and a line stops at 256 characters. Typed characters are echoed to attached devices only, not to the debug-log fallback, which would print a line per key.
+- **Sessions.** `Open(ready, out session)` makes a session and puts it in the foreground (the last opened). `Read(session, out line)` takes a finished line, or gives `WouldBlock`; a session keeps 16 lines. `Close` ends it.
+
+**Tests.** `SubsystemTests` (integration) boots the `subsystems` scenario on every architecture: Init with `subsystem-tests`, which gets Process, Input with every role, Time as a source and without a role, and Console as admin.
+- Process: starts itself as a child that signals a granted notification and exits with 3, kills a child that waits for ever, and is refused a missing program, a native program asked to run as posix, and a made-up id.
+- Input: US and UK characters with Shift and AltGr, Caps Lock, repeat after the delay and none after the key is up, acceleration, an unknown keymap, and a queue of 300 events dropping 44.
+- Time: monotonic time advances, UTC is unset until a source sets it and then follows monotonic time, and a capability without the role cannot set it.
+- Console: a write through the debug log and through a test device; keys typed as a source become the line `hi` for a new session, echoed to the device.
+
+`SubsystemLogicTests` (host) covers the keymaps, the keyboard state, repeat, acceleration, the queue, the wall clock and the line editor. The `name`, `NativeApiTests` and Init runs now go through Process unchanged.
 
 ## Driver SDK
 
@@ -1577,3 +1626,4 @@ None.
 | 2026-12-19 | Driver packages | `DotKernel.Drivers` attributes and `DriverManifest`; `dk-manifest`; DK2001–DK2004; `dk-sign --manifest`; driver packages in the initrd as `drivers/<name>/`; `DriverAbi` 1.0; the test driver and its tests (M9 #50). |
 | 2026-12-19 | Hardware access; Syscalls; Capabilities; IPC; Assembly and linking | The hardware root and `HardwareCreate` (75); `MmioMap`, `IoPortGrant`, `DmaAlloc`, `DmaSync` and `MsiConfigure`; `HardwareRegistry` and `HardwareRules`; mappings and port grants that last only while their capability stays put (`CapabilityMoved`, `CapabilityRemoved` with the record, `CapabilityTree.Locate`); the x86 I/O permission bitmap, closed everywhere through a shootdown; MSIs on the local APIC, GICv3 ITS, GICv2m and IMSIC; `PlatformAccess.AllocateFrames`; the runtime's `Ports`; budgets 669, 649 and 516; the `hardware` and `user-ioports` tests (M9 #54). |
 | 2026-12-21 | Driver SDK; Hardware access; IPC; Capabilities | `DotKernel.Drivers`' `RegisterBlock`, `MmioRegisterBlock`, `PortRegisterBlock`, `Irq`, `DmaBuffer` and `PciConfig` over the runtime's `RegisterWindow`, `PortWindow`, `DmaMemory` and hardware handle types; `DeviceGrant` (10) and `HardwareCreate`'s `Device` kind, taken by `DmaAlloc` and `MsiConfigure`; `NotifyWait`'s timeout; `CapInfo` for MMIO regions and port ranges; 8 and 16-bit `Volatile`; `edu-driver` and the `driver-sdk` tests (M9 #53). An I/O port range of all 65,536 ports keeps its count (#140). |
+| 2026-12-21 | Process, Input, Time and Console; Syscalls; ApiNative and DotKernel.Api; Name subsystem and the user-mode loader | The Process subsystem (`IProcessService`) starts every program after Name and itself; Input (`IInput`, keymaps US and UK, repeat, acceleration, subscriber queues), Time (`ITime`, UTC from a source) and Console (`IConsole`, `IConsoleDevice`, sessions); `ServiceRoles`; `ClockGet` (76) and `ProcessKill` (77); the generator's `Capability`; `Clock`, `CurrentProcess`, `ChildProcess.Kill`, `Endpoint.Duplicate`, `Notification.ForSignalling` and `ProgramOptions.Grant(Capability)`; ApiNative starts apps through Process and loses `UsePrograms`; the `subsystems` tests (M9 #56). |

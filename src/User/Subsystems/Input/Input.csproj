@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    The Input subsystem (plan §2, §9, M9 #56): merges keyboard and pointer sources into one event stream with keymaps,
+    modifiers, repeat and pointer acceleration, for subscribers. Started by Init through Process; safe C#, signed.
+  -->
+  <PropertyGroup>
+    <AssemblyName>input</AssemblyName>
+    <RootNamespace>DotKernel.InputSubsystem</RootNamespace>
+    <DotKernelKind>Subsystem</DotKernelKind>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../Interfaces/DotKernel.Interfaces.csproj" />
+  </ItemGroup>
+</Project>

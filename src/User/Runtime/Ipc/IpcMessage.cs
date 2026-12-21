@@ -105,6 +105,8 @@ namespace DotKernel.Ipc
 
         public void WriteMemoryObject(MemoryObject value) => WriteCapability(value.Handle);
 
+        public void WriteAnyCapability(Capability value) => WriteCapability(value.Handle);
+
         public void WriteCapability(ulong handle)
         {
             if (_capabilityCount >= IpcWire.MaxCapabilities)
@@ -243,6 +245,8 @@ namespace DotKernel.Ipc
         public Notification ReadNotification() => new Notification(ReadCapability());
 
         public MemoryObject ReadMemoryObject() => new MemoryObject(ReadCapability());
+
+        public Capability ReadAnyCapability() => new Capability(ReadCapability());
 
         public ulong ReadCapability()
         {

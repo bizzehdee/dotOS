@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    The Time subsystem (plan §2, M9 #56): monotonic time from the kernel clock and wall-clock UTC set by a clock source.
+    Started by Init through Process; safe C#, signed.
+  -->
+  <PropertyGroup>
+    <AssemblyName>time</AssemblyName>
+    <RootNamespace>DotKernel.TimeSubsystem</RootNamespace>
+    <DotKernelKind>Subsystem</DotKernelKind>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../Interfaces/DotKernel.Interfaces.csproj" />
+  </ItemGroup>
+</Project>

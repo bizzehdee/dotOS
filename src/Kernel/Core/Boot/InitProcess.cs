@@ -17,9 +17,10 @@ namespace DotKernel.Core.Boot
     {
         /// <summary>
         /// Init's argument string for a test scenario: <c>crash</c> (#31), <c>name-tests</c> to run the Name subsystem's
-        /// tests (#48), or nothing.
+        /// tests (#48), <c>subsystem-tests</c> to run those of Process, Input, Time and Console (#56), or nothing.
         /// </summary>
-        public static string ArgumentsFor(bool crash, bool nameTests) => crash ? "crash" : nameTests ? "name-tests" : "";
+        public static string ArgumentsFor(bool crash, bool nameTests, bool subsystemTests) =>
+            crash ? "crash" : nameTests ? "name-tests" : subsystemTests ? "subsystem-tests" : "";
 
         public static void Run(string arguments)
         {

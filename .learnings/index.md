@@ -92,3 +92,4 @@
 - [gicv3-its-set-up.md](gicv3-its-set-up.md): ITS table sizes, alignment, page-size probing, PTA, non-shareable fallback and 32-bit access; read before changing the ITS or GICv2m code.
 - [assembly-budget-counts-macro-labels.md](assembly-budget-counts-macro-labels.md): a `\name:` label in a macro counts as an instruction line; read before writing assembly macros or changing the budget counter.
 - [driver-bugs-end-the-process.md](driver-bugs-end-the-process.md): user mode has nothing to catch; refusals are a `Status`, a driver's bug ends the process from inside the runtime's checks (exit 255); read before writing an SDK API or a test of a bug path.
+- [main-returning-does-not-end-the-process.md](main-returning-does-not-end-the-process.md): returning from Main ends only the main thread; a program with helper threads that wait for ever ends with `CurrentProcess.Exit`; read before writing a service or a test with threads.

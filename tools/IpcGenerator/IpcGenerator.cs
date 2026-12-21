@@ -10,7 +10,8 @@ namespace DotKernel.IpcGenerator;
 /// Writes an IPC client proxy and a server dispatcher for every interface marked <c>[IpcInterface]</c> (#46, plan §8), in
 /// the wire format <c>DotKernel.Ipc.IpcWire</c> defines. Methods return <c>Status</c> and take integers, <c>bool</c>,
 /// <c>char</c>, enums, <c>string</c>, <c>byte[]</c>, <c>ReadOnlySpan&lt;byte&gt;</c> (in only) and capability handles
-/// (<c>Endpoint</c>, <c>Notification</c>, <c>MemoryObject</c>), or <c>out</c> parameters of those types. The generated
+/// (<c>Endpoint</c>, <c>Notification</c>, <c>MemoryObject</c>, or any capability as <c>Capability</c>, #56), or <c>out</c>
+/// parameters of those types. The generated
 /// code is safe C#, using only the runtime's public IPC API.
 /// </summary>
 [Generator]
@@ -24,7 +25,7 @@ public sealed class IpcGenerator : IIncrementalGenerator
 
     public static readonly DiagnosticDescriptor UnsupportedType = new(
         "DK1001", "IPC cannot carry this type",
-        "'{0}' has type '{1}', which IPC cannot carry: use integers, bool, char, enums, string, byte[], ReadOnlySpan<byte> (in only) or Endpoint, Notification or MemoryObject",
+        "'{0}' has type '{1}', which IPC cannot carry: use integers, bool, char, enums, string, byte[], ReadOnlySpan<byte> (in only) or Endpoint, Notification, MemoryObject or Capability",
         "DotKernel.Ipc", DiagnosticSeverity.Error, isEnabledByDefault: true);
 
     public static readonly DiagnosticDescriptor NotStatus = new(
@@ -278,6 +279,7 @@ public sealed class IpcGenerator : IIncrementalGenerator
             "DotKernel.Ipc.Endpoint" => new Kind("Endpoint", 0, true),
             "DotKernel.Ipc.Notification" => new Kind("Notification", 0, true),
             "DotKernel.Ipc.MemoryObject" => new Kind("MemoryObject", 0, true),
+            "DotKernel.Ipc.Capability" => new Kind("AnyCapability", 0, true),
             _ => null,
         };
     }

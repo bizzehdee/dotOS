@@ -7,9 +7,10 @@ using DotKernel.User.Runtime;
 namespace DotKernel.Init
 {
     /// <summary>
-    /// Init (M6 #30, M8 #48, #49): the first user process. It starts the Name and Native API subsystems from the initrd the
-    /// kernel gave it, hands ApiNative a copy of the initrd, starts the sample app through ApiNative and waits for it,
-    /// then stops ApiNative and Name and ends; the kernel's boot ends with it. With the argument <c>crash</c> (the
+    /// Init (M6 #30, M8 #48, #49, M9 #56): the first user process. It starts the Name and Process subsystems from the
+    /// initrd the kernel gave it and hands Process a copy; everything else starts through Process. It starts ApiNative,
+    /// runs the sample app through it and waits for it, stops ApiNative, then starts Input, Time and Console (with
+    /// <c>subsystem-tests</c>, runs their tests), and stops them, Process and Name, and ends; the kernel's boot ends with it. With the argument <c>crash</c> (the
     /// <c>init-crash</c> test, #31) it dereferences null on purpose instead, which must end Init and leave the kernel
     /// running; with <c>name-tests</c> it also runs the Name subsystem's tests.
     /// </summary>
@@ -22,14 +23,27 @@ namespace DotKernel.Init
         private const ulong NameTestsDelegator = 4 | NameBadges.Delegator;
         private const ulong ApiNativeNameBadge = 5 | NameBadges.Delegator;
 
+        // Process badges (#56): each caller sees only the programs it started.
+        private const ulong ApiNativeProcessBadge = 2;
+        private const ulong SubsystemTestsProcessBadge = 3;
+
+        // A badge with no role (#56): a capability that may only read from a subsystem.
+        private const ulong NoRoleBadge = 1;
+
         // Name keeps a capability for each registered name: room for its limit of 256 and the calls in flight.
         private const ulong NameCapabilities = 512;
 
-        // ApiNative carves each app's quota from its own (#49): room for a few 16 MiB apps.
-        private const ulong ApiNativeMemoryBytes = 128UL * 1024 * 1024;
+        // Process carves every quota but Name's from its own (#56): ApiNative's, each app's, and the tests'.
+        private const ulong ProcessMemoryBytes = 256UL * 1024 * 1024;
+        private const ulong ProcessThreads = 256;
+        private const ulong ProcessCapabilities = 1024;
+        private const ulong ProcessCpuWeight = 640;
+
+        // ApiNative's own: apps' quotas come from Process now, so a waiting thread per app and a capability or two each.
+        private const ulong ApiNativeMemoryBytes = 32UL * 1024 * 1024;
         private const ulong ApiNativeThreads = 64;
-        private const ulong ApiNativeCapabilities = 512;
-        private const ulong ApiNativeCpuWeight = 512;
+        private const ulong ApiNativeCapabilities = 256;
+        private const ulong ApiNativeCpuWeight = 128;
 
         private const string SampleApp = "greeter-app";
         private const ulong AppEndedBit = 1;
@@ -58,10 +72,15 @@ namespace DotKernel.Init
             }
 
             var nameEndpoint = Endpoint.Create(out var created);
+            var processEndpoint = Endpoint.Create(out var createdProcess);
             var apiEndpoint = Endpoint.Create(out var createdApi);
-            if (created != Status.Ok || createdApi != Status.Ok)
+            var inputEndpoint = Endpoint.Create(out var createdInput);
+            var timeEndpoint = Endpoint.Create(out var createdTime);
+            var consoleEndpoint = Endpoint.Create(out var createdConsole);
+            if (created != Status.Ok || createdProcess != Status.Ok || createdApi != Status.Ok || createdInput != Status.Ok
+                || createdTime != Status.Ok || createdConsole != Status.Ok)
             {
-                Debug.Print("no endpoints for name and api-native");
+                Debug.Print("no endpoints for the subsystems");
                 return 1;
             }
 
@@ -72,13 +91,34 @@ namespace DotKernel.Init
                 return 1;
 
             var ok = true;
-            var api = StartApiNative(archive, apiEndpoint, nameEndpoint, out var apiNative);
-            if (api != null)
+            var process = StartProcess(archive, processEndpoint, out var processChild);
+            if (process != null)
             {
-                ok &= RunApp(api, SampleApp);
-                if (Arguments.Are("name-tests"))
-                    ok &= RunNameTests(archive, nameEndpoint) & ApiNativeRefusesNonPrograms(api);
-                ok &= Stop(apiEndpoint, apiNative);
+                var api = StartApiNative(process, apiEndpoint, nameEndpoint, processEndpoint, out var apiNative);
+                if (api != null)
+                {
+                    ok &= RunApp(api, SampleApp);
+                    if (Arguments.Are("name-tests"))
+                        ok &= RunNameTests(process, nameEndpoint) & ApiNativeRefusesNonPrograms(api);
+                    ok &= Stop(apiEndpoint, process, apiNative);
+                }
+                else
+                {
+                    ok = false;
+                }
+
+                // Input, Time and Console (#56); Console follows Input as a subscriber.
+                var input = StartService(process, "input", inputEndpoint, default);
+                var time = StartService(process, "time", timeEndpoint, default);
+                var console = StartService(process, "console", consoleEndpoint, inputEndpoint.ForSending(ServiceRoles.Subscriber, out _));
+                ok &= input != null && time != null && console != null;
+                if (ok && Arguments.Are("subsystem-tests"))
+                    ok &= RunSubsystemTests(process, processEndpoint, inputEndpoint, timeEndpoint, consoleEndpoint);
+                ok &= console != null && Stop(consoleEndpoint, process, console);
+                ok &= time != null && Stop(timeEndpoint, process, time);
+                ok &= input != null && Stop(inputEndpoint, process, input);
+
+                ok &= Stop(processEndpoint, processChild);
             }
             else
             {
@@ -89,42 +129,168 @@ namespace DotKernel.Init
             return ok ? 0 : 1;
         }
 
-        // ApiNative, with its own endpoint and a delegator's Name capability, then the programs it starts apps from: a copy
-        // of the initrd, moved to it. Null when any step fails.
-        private static NativeApiProxy StartApiNative(ProgramArchive archive, Endpoint apiEndpoint, Endpoint nameEndpoint, out ChildProcess apiNative)
+        // Process, with its endpoint and a quota to carve everyone else's from, then the programs: a copy of the initrd,
+        // moved to it. Null when any step fails.
+        private static ProcessServiceProxy StartProcess(ProgramArchive archive, Endpoint processEndpoint, out ChildProcess child)
+        {
+            var options = new ProgramOptions
+            {
+                MemoryBytes = ProcessMemoryBytes,
+                Threads = ProcessThreads,
+                Capabilities = ProcessCapabilities,
+                CpuWeight = ProcessCpuWeight,
+            };
+            options.Grant(processEndpoint, Rights.Receive);
+            child = Run(archive, "process", options);
+            if (child == null)
+                return null;
+
+            var process = new ProcessServiceProxy(processEndpoint.ForSending(IProcessService.InitBadge, out var made));
+            var programs = archive.CopyArchive(out var copied);
+            var status = made != Status.Ok ? made : copied != Status.Ok ? copied : process.UsePrograms(programs);
+            if (status == Status.Ok)
+                return process;
+            Debug.Print("process has no programs: " + Describe(status));
+            return null;
+        }
+
+        // A program started through Process, with `grants` and their rights; its id, or 0 when it could not start. Bit 1 of
+        // `ended` is signalled when it ends.
+        private static ulong Spawn(ProcessServiceProxy process, string program, ProgramOptions quota, Capability[] grants, Rights[] rights,
+            out Notification ended)
+        {
+            ended = Notification.Create(out var status);
+            ulong id = 0;
+            if (status == Status.Ok)
+            {
+                status = process.Prepare(program, quota.Arguments, quota.MemoryBytes, quota.Threads, quota.Capabilities, quota.CpuWeight,
+                    string.Empty, out var spawn);
+                for (var i = 0; status == Status.Ok && i < grants.Length; i++)
+                    status = process.Grant(spawn, grants[i], rights[i]);
+                var signaller = status == Status.Ok ? ended.ForSignalling(out status) : default;
+                if (status == Status.Ok)
+                    status = process.Run(spawn, signaller, out id);
+                else if (spawn != 0)
+                    process.Kill(spawn);
+            }
+
+            if (status == Status.Ok)
+            {
+                Debug.Print("started " + program);
+                return id;
+            }
+
+            Debug.Print("could not start " + program + ": " + Describe(status));
+            if (ended.IsValid)
+                ended.Close();
+            return 0;
+        }
+
+        // A subsystem through Process serving `endpoint` (a copy with Receive), with `extra` (Send) when given; null on failure.
+        private static ServiceRun StartService(ProcessServiceProxy process, string program, Endpoint endpoint, Endpoint extra)
+        {
+            var own = endpoint.Duplicate(Rights.Receive | Rights.Transfer, out var status);
+            if (status != Status.Ok)
+                return null;
+            var grants = extra.IsValid
+                ? new[] { new Capability(own.Handle), new Capability(extra.Handle) }
+                : new[] { new Capability(own.Handle) };
+            var rights = extra.IsValid ? new[] { Rights.Receive, Rights.Send } : new[] { Rights.Receive };
+            var id = Spawn(process, program, new ProgramOptions(), grants, rights, out var ended);
+            return id == 0 ? null : new ServiceRun(program, id, ended);
+        }
+
+        // The subsystem tests (#56), with Process, Input (every role), Time as a source and without a role, and Console
+        // as admin.
+        private static bool RunSubsystemTests(ProcessServiceProxy process, Endpoint processEndpoint, Endpoint input, Endpoint time, Endpoint console)
+        {
+            var grants = new[]
+            {
+                new Capability(processEndpoint.ForSending(SubsystemTestsProcessBadge, out var made).Handle),
+                new Capability(input.ForSending(ServiceRoles.Source | ServiceRoles.Subscriber | ServiceRoles.Admin, out var madeInput).Handle),
+                new Capability(time.ForSending(ServiceRoles.Source, out var madeTime).Handle),
+                new Capability(time.ForSending(NoRoleBadge, out var madePlain).Handle),
+                new Capability(console.ForSending(ServiceRoles.Admin, out var madeConsole).Handle),
+            };
+            if (made != Status.Ok || madeInput != Status.Ok || madeTime != Status.Ok || madePlain != Status.Ok || madeConsole != Status.Ok)
+            {
+                Debug.Print("no capabilities for subsystem-tests");
+                return false;
+            }
+
+            var id = Spawn(process, "subsystem-tests", new ProgramOptions(), grants,
+                new[] { Rights.Send, Rights.Send, Rights.Send, Rights.Send, Rights.Send }, out var ended);
+            return id != 0 && Ended(process, "subsystem-tests", id, ended);
+        }
+
+        // Waits for a program started through Process to end and says how; true when it exited with 0.
+        private static bool Ended(ProcessServiceProxy process, string program, ulong id, Notification ended)
+        {
+            ulong bits;
+            Status status;
+            do
+            {
+                status = ended.Wait(out bits);
+            }
+            while (status == Status.Ok && (bits & AppEndedBit) == 0);
+            ended.Close();
+            if (status == Status.Ok)
+            {
+                status = process.ExitStatus(id, out var code);
+                if (status == Status.Ok)
+                    status = Report(program, code);
+            }
+            if (status == Status.Ok)
+                return true;
+            if (status != Status.InvalidArgument)
+                Debug.Print("could not wait for " + program + ": " + Describe(status));
+            return false;
+        }
+
+        // "<program> exited with status <code>", or that it was killed; Ok only for 0.
+        private static Status Report(string program, ulong code)
+        {
+            if (code == ChildProcess.KilledExitCode)
+            {
+                Debug.Print(program + " was killed");
+                return Status.InvalidArgument;
+            }
+
+            Debug.Print(program + " exited with status " + code);
+            return code == 0 ? Status.Ok : Status.InvalidArgument;
+        }
+
+        // ApiNative through Process, with its own endpoint, a delegator's Name capability and a Process capability of its own.
+        // Null when any step fails.
+        private static NativeApiProxy StartApiNative(ProcessServiceProxy process, Endpoint apiEndpoint, Endpoint nameEndpoint,
+            Endpoint processEndpoint, out ServiceRun apiNative)
         {
             apiNative = null;
+            var own = apiEndpoint.Duplicate(ServerRights, out var duplicated);
             var delegator = nameEndpoint.ForSending(ApiNativeNameBadge, out var made);
-            if (made != Status.Ok)
+            var starter = processEndpoint.ForSending(ApiNativeProcessBadge, out var madeStarter);
+            if (duplicated != Status.Ok || made != Status.Ok || madeStarter != Status.Ok)
             {
-                Debug.Print("no Name capability for api-native");
+                Debug.Print("no capabilities for api-native");
                 return null;
             }
 
-            var options = new ProgramOptions
+            var quota = new ProgramOptions
             {
                 MemoryBytes = ApiNativeMemoryBytes,
                 Threads = ApiNativeThreads,
                 Capabilities = ApiNativeCapabilities,
                 CpuWeight = ApiNativeCpuWeight,
             };
-            options.Grant(apiEndpoint, ServerRights);
-            options.Grant(delegator, Rights.Send);
-            apiNative = Run(archive, "api-native", options);
-            delegator.Close();
-            if (apiNative == null)
+            var id = Spawn(process, "api-native", quota,
+                new[] { new Capability(own.Handle), new Capability(delegator.Handle), new Capability(starter.Handle) },
+                new[] { ServerRights, Rights.Send, Rights.Send }, out var ended);
+            if (id == 0)
                 return null;
 
+            apiNative = new ServiceRun("api-native", id, ended);
             var api = new NativeApiProxy(apiEndpoint.ForSending(INativeApi.InitBadge, out made));
-            var programs = archive.CopyArchive(out var copied);
-            var status = made != Status.Ok ? made : copied != Status.Ok ? copied : api.UsePrograms(programs);
-            if (status != Status.Ok)
-            {
-                Debug.Print("api-native has no programs: " + Describe(status));
-                return null;
-            }
-
-            return api;
+            return made == Status.Ok ? api : null;
         }
 
         // An app through ApiNative: started, waited for, and its status reported; true when it exited with 0.
@@ -191,32 +357,28 @@ namespace DotKernel.Init
             return Ended(service);
         }
 
-        private static bool RunNameTests(ProgramArchive archive, Endpoint nameEndpoint)
+        private static bool Stop(Endpoint endpoint, ProcessServiceProxy process, ServiceRun service)
+        {
+            endpoint.Revoke();
+            endpoint.Close();
+            return Ended(process, service.Name, service.Id, service.Ended);
+        }
+
+        private static bool RunNameTests(ProcessServiceProxy process, Endpoint nameEndpoint)
         {
             var a = nameEndpoint.ForSending(NameTestsBadgeA, out var madeA);
             var b = nameEndpoint.ForSending(NameTestsBadgeB, out var madeB);
-            if (madeA != Status.Ok || madeB != Status.Ok)
+            var delegator = nameEndpoint.ForSending(NameTestsDelegator, out var madeDelegator);
+            if (madeA != Status.Ok || madeB != Status.Ok || madeDelegator != Status.Ok)
             {
                 Debug.Print("no Name capabilities for name-tests");
                 return false;
             }
 
-            var delegator = nameEndpoint.ForSending(NameTestsDelegator, out var madeDelegator);
-            if (madeDelegator != Status.Ok)
-            {
-                Debug.Print("no delegator's Name capability for name-tests");
-                return false;
-            }
-
-            var options = new ProgramOptions();
-            options.Grant(a, Rights.Send);
-            options.Grant(b, Rights.Send);
-            options.Grant(delegator, Rights.Send);
-            var tests = Run(archive, "name-tests", options);
-            a.Close();
-            b.Close();
-            delegator.Close();
-            return tests != null && Ended(tests);
+            var id = Spawn(process, "name-tests", new ProgramOptions(),
+                new[] { new Capability(a.Handle), new Capability(b.Handle), new Capability(delegator.Handle) },
+                new[] { Rights.Send, Rights.Send, Rights.Send }, out var ended);
+            return id != 0 && Ended(process, "name-tests", id, ended);
         }
 
         // Starts a program, saying so; null when it could not be started.
@@ -258,6 +420,23 @@ namespace DotKernel.Init
         private sealed class Holder
         {
             public int Value = 1;
+        }
+
+        // A service started through Process: its name, its id there and what Process signals when it ends.
+        private sealed class ServiceRun
+        {
+            public ServiceRun(string name, ulong id, Notification ended)
+            {
+                Name = name;
+                Id = id;
+                Ended = ended;
+            }
+
+            public string Name { get; }
+
+            public ulong Id { get; }
+
+            public Notification Ended { get; }
         }
     }
 }

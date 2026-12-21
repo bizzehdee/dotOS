@@ -1,0 +1,143 @@
+using DotKernel.ConsoleSubsystem;
+using DotKernel.InputSubsystem;
+using DotKernel.Interfaces;
+using DotKernel.TimeSubsystem;
+using Xunit;
+
+namespace DotKernel.Tests.Host;
+
+/// <summary>
+/// The pure parts of the Input, Time and Console subsystems (#56): keymaps, keyboard state, repeat, pointer acceleration,
+/// the event queue, the wall clock and the line editor.
+/// </summary>
+public sealed class SubsystemLogicTests
+{
+    [Theory]
+    [InlineData("us", KeyCode.D2, Modifiers.Shift, '@')]
+    [InlineData("uk", KeyCode.D2, Modifiers.Shift, '"')]
+    [InlineData("us", KeyCode.D3, Modifiers.Shift, '#')]
+    [InlineData("uk", KeyCode.D3, Modifiers.Shift, '£')]
+    [InlineData("us", KeyCode.Apostrophe, Modifiers.Shift, '"')]
+    [InlineData("uk", KeyCode.Apostrophe, Modifiers.Shift, '@')]
+    [InlineData("us", KeyCode.Grave, Modifiers.Shift, '~')]
+    [InlineData("uk", KeyCode.Grave, Modifiers.Shift, '¬')]
+    [InlineData("uk", KeyCode.NonUsHash, Modifiers.None, '#')]
+    [InlineData("uk", KeyCode.NonUsHash, Modifiers.Shift, '~')]
+    [InlineData("us", KeyCode.Backslash, Modifiers.Shift, '|')]
+    [InlineData("uk", KeyCode.NonUsBackslash, Modifiers.Shift, '|')]
+    [InlineData("uk", KeyCode.D4, Modifiers.AltGr, '€')]
+    [InlineData("us", KeyCode.D4, Modifiers.AltGr, '\0')]
+    [InlineData("us", KeyCode.D0, Modifiers.Shift, ')')]
+    [InlineData("us", KeyCode.D9, Modifiers.None, '9')]
+    [InlineData("us", KeyCode.A, Modifiers.CapsLock, 'A')]
+    [InlineData("us", KeyCode.A, Modifiers.CapsLock | Modifiers.Shift, 'a')]
+    [InlineData("us", KeyCode.C, Modifiers.Control, '\u0003')]
+    [InlineData("us", KeyCode.D1, Modifiers.Control, '\0')]
+    [InlineData("us", KeyCode.A, Modifiers.Alt, '\0')]
+    [InlineData("us", KeyCode.Enter, Modifiers.None, '\n')]
+    [InlineData("us", KeyCode.F1, Modifiers.None, '\0')]
+    public void KeymapsGiveTheLayoutsCharacters(string keymap, KeyCode code, Modifiers modifiers, char expected) =>
+        Assert.Equal(expected, Keymaps.Character(keymap, code, modifiers));
+
+    [Fact]
+    public void ModifiersCountAcrossSourcesAndLocksToggleOnPress()
+    {
+        var keyboard = new Keyboard();
+        Assert.True(keyboard.Apply(KeyCode.LeftShift, true));
+        Assert.True(keyboard.Apply(KeyCode.RightShift, true));
+        keyboard.Apply(KeyCode.LeftShift, false);
+        Assert.Equal(Modifiers.Shift, keyboard.Modifiers);                 // the other Shift is still held
+        keyboard.Apply(KeyCode.RightShift, false);
+        keyboard.Apply(KeyCode.RightShift, false);                         // an extra up never goes below none
+        Assert.Equal(Modifiers.None, keyboard.Modifiers);
+
+        keyboard.Apply(KeyCode.CapsLock, true);
+        keyboard.Apply(KeyCode.CapsLock, false);
+        Assert.Equal(Modifiers.CapsLock, keyboard.Modifiers);
+        keyboard.Apply(KeyCode.CapsLock, true);
+        Assert.Equal(Modifiers.None, keyboard.Modifiers);
+
+        keyboard.Apply(KeyCode.RightAlt, true);
+        keyboard.Apply(KeyCode.LeftControl, true);
+        Assert.Equal(Modifiers.AltGr | Modifiers.Control, keyboard.Modifiers);
+        Assert.False(keyboard.Apply(KeyCode.A, true));
+    }
+
+    [Fact]
+    public void AHeldKeyRepeatsAfterTheDelayThenAtTheInterval()
+    {
+        var repeat = new RepeatSchedule();
+        repeat.Down(KeyCode.A, givesCharacter: true, now: 1_000);
+        Assert.False(repeat.TryTake(1_000 + RepeatSchedule.DelayNanoseconds - 1, out _));
+        Assert.True(repeat.TryTake(1_000 + RepeatSchedule.DelayNanoseconds, out var code));
+        Assert.Equal(KeyCode.A, code);
+        Assert.False(repeat.TryTake(1_000 + RepeatSchedule.DelayNanoseconds + 1, out _));
+        Assert.True(repeat.TryTake(1_000 + RepeatSchedule.DelayNanoseconds + RepeatSchedule.IntervalNanoseconds, out _));
+
+        // Far behind: one repeat, not a burst.
+        var late = 1_000 + RepeatSchedule.DelayNanoseconds + 50 * RepeatSchedule.IntervalNanoseconds;
+        Assert.True(repeat.TryTake(late, out _));
+        Assert.False(repeat.TryTake(late, out _));
+
+        repeat.Up(KeyCode.B);
+        Assert.NotEqual(0UL, repeat.Due);
+        repeat.Up(KeyCode.A);
+        Assert.Equal(0UL, repeat.Due);
+
+        repeat.Down(KeyCode.F1, givesCharacter: false, now: 0);
+        Assert.Equal(0UL, repeat.Due);
+    }
+
+    [Theory]
+    [InlineData(4, 4)]
+    [InlineData(5, 10)]
+    [InlineData(-4, -4)]
+    [InlineData(-6, -12)]
+    [InlineData(0, 0)]
+    public void PointerMotionDoublesPastTheThreshold(int delta, int expected) => Assert.Equal(expected, PointerAcceleration.Apply(delta));
+
+    [Fact]
+    public void AFullQueueDropsTheOldestAndCountsIt()
+    {
+        var queue = new EventQueue();
+        for (var i = 0; i < EventQueue.Capacity + 10; i++)
+            queue.Add(new InputEvent { Kind = InputEventKind.Wheel, X = i });
+        Assert.Equal(EventQueue.Capacity, queue.Count);
+        Assert.Equal(10UL, queue.Dropped);
+        Assert.True(queue.TryTake(out var oldest));
+        Assert.Equal(10, oldest.X);
+        while (queue.TryTake(out _))
+        {
+        }
+
+        Assert.False(queue.TryTake(out _));
+    }
+
+    [Fact]
+    public void TheWallClockFollowsMonotonicTimeOnceSet()
+    {
+        var clock = new WallClock();
+        Assert.False(clock.TryRead(5, out _));
+        Assert.False(clock.TrySet(3, 5));                                    // before boot: refused
+        Assert.True(clock.TrySet(1_000_000, 100));
+        Assert.True(clock.TryRead(150, out var now));
+        Assert.Equal(1_000_050UL, now);
+    }
+
+    [Fact]
+    public void TheLineEditorEditsAndEndsLines()
+    {
+        var editor = new LineEditor();
+        Assert.Null(editor.Feed('a'));
+        Assert.Null(editor.Feed('x'));
+        Assert.Null(editor.Feed('\b'));
+        Assert.Null(editor.Feed('\t'));                                     // other control characters are ignored
+        Assert.Null(editor.Feed('b'));
+        Assert.Equal("ab", editor.Feed('\n'));
+        Assert.Equal(string.Empty, editor.Feed('\n'));
+        Assert.Null(editor.Feed('\b'));                                     // nothing to remove
+        for (var i = 0; i < LineEditor.MaxLength + 5; i++)
+            editor.Feed('z');
+        Assert.Equal(LineEditor.MaxLength, editor.Feed('\n')!.Length);
+    }
+}

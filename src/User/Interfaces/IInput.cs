@@ -1,0 +1,59 @@
+using DotKernel.Abi;
+using DotKernel.Ipc;
+
+namespace DotKernel.Interfaces
+{
+    /// <summary>
+    /// The Input subsystem (#56, plan §9): sources (keyboard and pointer drivers) feed it raw events; it tracks modifiers and
+    /// locks, turns keys into characters through the keymap, repeats held keys, accelerates relative pointer motion, and
+    /// queues one merged stream for each subscriber (Console, and later Display). Calls need the role
+    /// (<see cref="ServiceRoles"/>) their group names.
+    /// </summary>
+    [IpcInterface(Protocol = Protocol)]
+    public interface IInput
+    {
+        public const ushort Protocol = 0x0004;
+
+        /// <summary>Source: a key went down or up.</summary>
+        [IpcMethod(1)]
+        Status Key(KeyCode code, bool down);
+
+        /// <summary>Source: relative pointer motion.</summary>
+        [IpcMethod(2)]
+        Status PointerMove(int dx, int dy);
+
+        /// <summary>Source: an absolute pointer position (a tablet, or QEMU's usb-tablet), passed on unchanged.</summary>
+        [IpcMethod(3)]
+        Status PointerAbsolute(int x, int y);
+
+        /// <summary>Source: pointer button <paramref name="button"/> went down or up.</summary>
+        [IpcMethod(4)]
+        Status Button(byte button, bool down);
+
+        [IpcMethod(5)]
+        Status Wheel(int dx, int dy);
+
+        /// <summary>Subscriber: a new queue of every later event; bit 1 of <paramref name="ready"/> is signalled when it fills.</summary>
+        [IpcMethod(6)]
+        Status Subscribe(Notification ready, out ulong subscription);
+
+        /// <summary>
+        /// Subscriber: the oldest queued event, taken; <see cref="Status.WouldBlock"/> when none. <paramref name="character"/>
+        /// is the key's character under the keymap and modifiers, or 0; x and y carry pointer and wheel values.
+        /// </summary>
+        [IpcMethod(7)]
+        Status Next(ulong subscription, out InputEventKind kind, out KeyCode code, out Modifiers modifiers, out char character,
+            out int x, out int y, out byte button);
+
+        /// <summary>Subscriber: how many events its full queue has dropped, oldest first.</summary>
+        [IpcMethod(8)]
+        Status Dropped(ulong subscription, out ulong count);
+
+        [IpcMethod(9)]
+        Status Unsubscribe(ulong subscription);
+
+        /// <summary>Admin: the keymap, <c>us</c> or <c>uk</c>.</summary>
+        [IpcMethod(10)]
+        Status SetKeymap(string name);
+    }
+}

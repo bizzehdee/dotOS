@@ -13,6 +13,16 @@ namespace DotKernel.Ipc
         }
 
         /// <summary>
+        /// A copy of this capability with at most <paramref name="rights"/> and no badge (#56: to hand a server its own
+        /// endpoint through another service).
+        /// </summary>
+        public Endpoint Duplicate(Rights rights, out Status status)
+        {
+            status = Syscalls.CapDuplicate(Handle, rights, 0, out var duplicate);
+            return new Endpoint(status == Status.Ok ? duplicate : 0);
+        }
+
+        /// <summary>
         /// A capability to send to this endpoint, marked with <paramref name="badge"/>, which the server sees with each call
         /// made through it (<see cref="IpcServer.CallerBadge"/>). It carries Send and Transfer, so it can be passed on.
         /// </summary>
@@ -64,6 +74,16 @@ namespace DotKernel.Ipc
 
         public Status Signal(ulong bits) => Syscalls.NotifySignal(Handle, bits);
 
+        /// <summary>
+        /// A capability that may only signal this notification, and be passed on (#56): what to give a service that reports
+        /// back, while this one keeps waiting.
+        /// </summary>
+        public Notification ForSignalling(out Status status)
+        {
+            status = Syscalls.CapDuplicate(Handle, Rights.Signal | Rights.Transfer, 0, out var duplicate);
+            return new Notification(status == Status.Ok ? duplicate : 0);
+        }
+
         /// <summary>Waits until a bit is set and takes every set bit.</summary>
         public Status Wait(out ulong bits) => Syscalls.NotifyWait(Handle, 0, out bits);
 
@@ -76,6 +96,11 @@ namespace DotKernel.Ipc
         /// <summary>Takes every set bit without waiting: <see cref="Status.WouldBlock"/> when none is set.</summary>
         public Status Poll(out ulong bits) => Syscalls.NotifyWait(Handle, 1, out bits);
 
+        public Status Close() => Syscalls.CapClose(Handle);
+    }
+
+    public readonly partial struct Capability
+    {
         public Status Close() => Syscalls.CapClose(Handle);
     }
 

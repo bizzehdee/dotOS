@@ -6,6 +6,7 @@ using DotKernel.Core.Debug;
 using DotKernel.Core.Hardware;
 using DotKernel.Core.Security;
 using DotKernel.Core.Threading;
+using Time = DotKernel.Core.Time;
 using DotKernel.Hal.Contracts;
 
 namespace DotKernel.Core.Syscalls
@@ -157,6 +158,15 @@ namespace DotKernel.Core.Syscalls
                     break;
                 case SyscallNumber.CapInfo:
                     status = CapInfo(HalSyscall.Argument(frame, 0), out value);
+                    break;
+                case SyscallNumber.ProcessKill:
+                    status = HasProcess(out var killer) ? ProcessCalls.Kill(killer, HalSyscall.Argument(frame, 0)) : Status.InvalidHandle;
+                    break;
+                case SyscallNumber.ClockGet:
+                    // The kernel clock's monotonic nanoseconds since boot (#56). No capability: a process can already time
+                    // itself with the CPU's counter, which every architecture here leaves readable in user mode.
+                    value = Time.Clock.Nanoseconds;
+                    status = Status.Ok;
                     break;
                 case SyscallNumber.RandomGet:
                     // 64 bits of the kernel's random numbers (#48): for a loader's ASLR and its children's start-up randomness.

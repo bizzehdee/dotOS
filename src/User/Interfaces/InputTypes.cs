@@ -1,0 +1,101 @@
+namespace DotKernel.Interfaces
+{
+    /// <summary>
+    /// A key (#56, plan §9), as its USB HID usage id on the keyboard page (HID Usage Tables 1.5, section 10, page 0x07), so
+    /// a USB keyboard's codes pass through and a PS/2 driver maps scan-code set 2 to these. Keymaps are written once,
+    /// against these codes.
+    /// </summary>
+    public enum KeyCode : ushort
+    {
+        None = 0,
+        A = 0x04, B, C, D, E, F, G, H, I, J, K, L, M, N, O, P, Q, R, S, T, U, V, W, X, Y, Z,
+        D1 = 0x1E, D2, D3, D4, D5, D6, D7, D8, D9, D0,
+        Enter = 0x28,
+        Escape = 0x29,
+        Backspace = 0x2A,
+        Tab = 0x2B,
+        Space = 0x2C,
+        Minus = 0x2D,
+        Equal = 0x2E,
+        LeftBracket = 0x2F,
+        RightBracket = 0x30,
+        Backslash = 0x31,
+
+        /// <summary>The key beside Enter on ISO keyboards: # and ~ on a UK one.</summary>
+        NonUsHash = 0x32,
+        Semicolon = 0x33,
+        Apostrophe = 0x34,
+        Grave = 0x35,
+        Comma = 0x36,
+        Period = 0x37,
+        Slash = 0x38,
+        CapsLock = 0x39,
+        F1 = 0x3A, F2, F3, F4, F5, F6, F7, F8, F9, F10, F11, F12,
+        Insert = 0x49,
+        Home = 0x4A,
+        PageUp = 0x4B,
+        Delete = 0x4C,
+        End = 0x4D,
+        PageDown = 0x4E,
+        Right = 0x4F,
+        Left = 0x50,
+        Down = 0x51,
+        Up = 0x52,
+        NumLock = 0x53,
+
+        /// <summary>The key beside left Shift on ISO keyboards: \ and | on a UK one.</summary>
+        NonUsBackslash = 0x64,
+        LeftControl = 0xE0,
+        LeftShift = 0xE1,
+        LeftAlt = 0xE2,
+        LeftGui = 0xE3,
+        RightControl = 0xE4,
+        RightShift = 0xE5,
+
+        /// <summary>Right Alt, which is AltGr on international layouts.</summary>
+        RightAlt = 0xE6,
+        RightGui = 0xE7,
+    }
+
+    /// <summary>Which modifiers are held, and which locks are on, when an event happens.</summary>
+    [System.Flags]
+    public enum Modifiers : ushort
+    {
+        None = 0,
+        Shift = 1 << 0,
+        Control = 1 << 1,
+        Alt = 1 << 2,
+        AltGr = 1 << 3,
+        Gui = 1 << 4,
+        CapsLock = 1 << 5,
+        NumLock = 1 << 6,
+    }
+
+    /// <summary>What an input event is (plan §9).</summary>
+    public enum InputEventKind : byte
+    {
+        None = 0,
+        KeyDown = 1,
+        KeyUp = 2,
+
+        /// <summary>A key held past the repeat delay, as typematic repeat makes it.</summary>
+        KeyRepeat = 3,
+        PointerMove = 4,
+        PointerAbsolute = 5,
+        Button = 6,
+        Wheel = 7,
+    }
+
+    /// <summary>
+    /// Roles on a subsystem's endpoint (#56), as badge bits Init sets on the capabilities it hands out: a source feeds the
+    /// subsystem (an input driver, a clock), a subscriber reads from it, an admin changes its settings.
+    /// </summary>
+    public static class ServiceRoles
+    {
+        public const ulong Source = 1UL << 40;
+        public const ulong Subscriber = 1UL << 41;
+        public const ulong Admin = 1UL << 42;
+
+        public static bool Has(ulong badge, ulong role) => (badge & role) != 0;
+    }
+}

@@ -1,0 +1,47 @@
+using DotKernel.Tests.Integration.Infrastructure;
+using Xunit;
+
+namespace DotKernel.Tests.Integration;
+
+/// <summary>
+/// The Process, Input, Time and Console subsystems (#56) on every architecture with 4 CPUs. Init starts Name and Process
+/// itself and everything else through Process: ApiNative and its sample app, then Input, Time and Console, then
+/// subsystem-tests with a capability to each. subsystem-tests starts, grants to, waits for and kills children through
+/// Process. It feeds Input as a source and reads it as a subscriber, sets and reads UTC through Time, and writes and reads
+/// lines through Console. Then Init stops every service and ends cleanly.
+/// </summary>
+public sealed class SubsystemTests
+{
+    public static TheoryData<string> Architectures => ["x64", "arm64", "riscv64"];
+
+    [Theory]
+    [MemberData(nameof(Architectures))]
+    public async Task ProcessInputTimeAndConsoleServeTheirClients(string arch)
+    {
+        _ = RepositoryLayout.KernelImage(arch);
+        await using var qemu = Qemu.StartTestImage(arch, qemuArguments: CapabilityTests.FourCpus, scenario: "subsystems");
+        var result = await qemu.WaitAsync(Qemu.BootTimeout, TestContext.Current.CancellationToken);
+        Assert.False(result.TimedOut, $"{arch} subsystems did not finish.\n{result.Transcript}");
+        var lines = SerialOutput.Lines(result.StandardOutput);
+
+        foreach (var service in new[] { "process", "api-native", "input", "time", "console", "subsystem-tests" })
+            Assert.True(SerialOutput.HasLine(lines, "user init: started " + service), $"{arch}: Init did not start {service}.\n{result.Transcript}");
+        foreach (var passed in new[]
+        {
+            "Process started, granted to, waited for and killed children, and refused the rest",
+            "Input gave US and UK characters, Caps Lock, repeat, acceleration and a bounded queue",
+            "Time kept monotonic time, and UTC once a source set it",
+            "Console wrote through the debug log and a device, and read a typed line",
+        })
+        {
+            Assert.True(SerialOutput.HasLine(lines, "user process: subsystem-tests: " + passed), $"{arch}: {passed} failed.\n{result.Transcript}");
+        }
+
+        Assert.True(SerialOutput.HasLine(lines, "user .*: console-test: hello through the debug log"), $"{arch}: Console's write did not reach the log.\n{result.Transcript}");
+        foreach (var service in new[] { "subsystem-tests", "console", "time", "input", "api-native", "process", "name" })
+            Assert.True(SerialOutput.HasLine(lines, $"user init: {service} exited with status 0"), $"{arch}: {service} did not end cleanly.\n{result.Transcript}");
+        Assert.True(SerialOutput.HasLine(lines, "init exited with status 0"), $"{arch}: Init did not exit cleanly.\n{result.Transcript}");
+        Assert.False(SerialOutput.HasLine(lines, "panic: .*"), $"{arch}: the kernel panicked.\n{result.Transcript}");
+        Assert.True(result.ExitCode == Qemu.SuccessExitCode, $"{arch}: expected exit {Qemu.SuccessExitCode}.\n{result.Transcript}");
+    }
+}

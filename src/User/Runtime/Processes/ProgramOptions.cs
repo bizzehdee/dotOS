@@ -68,6 +68,9 @@ namespace DotKernel.Processes
 
         public bool Grant(Hardware.DeviceGrant grant, Rights rights) => Add(grant.Handle, rights);
 
+        /// <summary>Any capability (#56: the Process subsystem passes on what its caller gives), with at most <paramref name="rights"/>.</summary>
+        public bool Grant(Capability capability, Rights rights) => Add(capability.Handle, rights);
+
         internal ulong GrantHandle(int index) => _grants[index];
 
         internal Rights GrantRights(int index) => _rights[index];

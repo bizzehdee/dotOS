@@ -38,6 +38,12 @@ namespace DotKernel.Processes
         public string Name { get; }
 
         /// <summary>
+        /// Ends the child as a fault would (#56): <see cref="Wait"/> then gives <see cref="KilledExitCode"/>. Nothing once it
+        /// has ended and been waited for.
+        /// </summary>
+        public Status Kill() => _hasEnded ? Status.Ok : Syscalls.ProcessKill(_process);
+
+        /// <summary>
         /// Waits until the child has ended, then gives back everything it held for it. <paramref name="exitCode"/> is its
         /// main thread's exit code, or <see cref="KilledExitCode"/> when the kernel killed it. Later calls return the same.
         /// </summary>

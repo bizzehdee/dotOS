@@ -1,0 +1,253 @@
+using DotKernel.Abi;
+using DotKernel.Interfaces;
+using DotKernel.Ipc;
+using DotKernel.Processes;
+using DotKernel.User.Runtime;
+
+namespace DotKernel.ProcessSubsystem
+{
+    /// <summary>
+    /// <see cref="IProcessService"/> (#56). Each start is an entry owned by its caller's badge: prepared, given its grants,
+    /// running (a thread waits for it and signals the caller), then ended until the caller reads how. An id names the
+    /// entry's slot and a generation, so an id outlives nothing it named. Every capability a refused call brought is closed.
+    /// </summary>
+    internal sealed class ProcessService : IProcessService
+    {
+        private const int MaxEntries = 64;
+        private const ulong EndedBit = 1;
+        private const int SlotBits = 16;
+
+        private static Lock s_lock;
+
+        private readonly Entry[] _entries = new Entry[MaxEntries];
+        private ProgramArchive _programs;
+        private ulong _generation;
+
+        public Status UsePrograms(MemoryObject programs)
+        {
+            if (IpcServer.CallerBadge != IProcessService.InitBadge || _programs != null)
+            {
+                programs.Close();
+                return _programs != null ? Status.AlreadyExists : Status.MissingRights;
+            }
+
+            _programs = ProgramArchive.Open(programs, out var status);
+            return status;
+        }
+
+        public Status Prepare(string name, string arguments, ulong memoryBytes, ulong threads, ulong capabilities, ulong cpuWeight,
+            string requiredSubsystem, out ulong spawn)
+        {
+            spawn = 0;
+            var owner = IpcServer.CallerBadge;
+            if (owner == 0)
+                return Status.MissingRights;
+            if (_programs == null)
+                return Status.InvalidArgument;
+            if (!_programs.Contains(name))
+                return Status.NotFound;
+            if (arguments.Length > ProgramOptions.MaxArgumentsLength)
+                return Status.InvalidArgument;
+
+            var options = new ProgramOptions
+            {
+                Arguments = arguments,
+                RequiredSubsystem = requiredSubsystem.Length == 0 ? null : requiredSubsystem,
+            };
+            if (memoryBytes != 0)
+                options.MemoryBytes = memoryBytes;
+            if (threads != 0)
+                options.Threads = threads;
+            if (capabilities != 0)
+                options.Capabilities = capabilities;
+            if (cpuWeight != 0)
+                options.CpuWeight = cpuWeight;
+
+            s_lock.Enter();
+            var slot = FreeSlot();
+            if (slot >= 0)
+            {
+                _generation++;
+                var id = (_generation << SlotBits) | (uint)(slot + 1);
+                _entries[slot] = new Entry(owner, id, name, options);
+                spawn = id;
+            }
+
+            s_lock.Exit();
+            return slot < 0 ? Status.QuotaExceeded : Status.Ok;
+        }
+
+        public Status Grant(ulong spawn, Capability capability, Rights rights)
+        {
+            s_lock.Enter();
+            var entry = Find(spawn);
+            var status = entry == null || entry.Child != null ? Status.InvalidArgument
+                : !entry.Options.Grant(capability, rights) ? Status.QuotaExceeded
+                : Status.Ok;
+            if (status == Status.Ok)
+                entry.Hold(capability);
+            s_lock.Exit();
+            if (status != Status.Ok)
+                capability.Close();
+            return status;
+        }
+
+        public Status Run(ulong spawn, Notification ended, out ulong process)
+        {
+            process = 0;
+            s_lock.Enter();
+            var entry = Find(spawn);
+            var taken = entry != null && entry.Child == null && !entry.Starting;
+            if (taken)
+                entry.Starting = true;
+            s_lock.Exit();
+            if (!taken)
+            {
+                ended.Close();
+                return Status.InvalidArgument;
+            }
+
+            // The loader gives the child its own copies of the grants; Process's go either way.
+            var status = _programs.Start(entry.Name, entry.Options, out var child, out var reason);
+            entry.CloseHeld();
+            if (status != Status.Ok)
+            {
+                Debug.Print("process: could not start " + entry.Name + ": " + reason);
+                s_lock.Enter();
+                Free(entry);
+                s_lock.Exit();
+                ended.Close();
+                return status;
+            }
+
+            s_lock.Enter();
+            entry.Child = child;
+            entry.Ended = ended;
+            s_lock.Exit();
+            Thread.Start(() => Watch(entry));
+            process = entry.Id;
+            return Status.Ok;
+        }
+
+        public Status ExitStatus(ulong process, out ulong code)
+        {
+            code = 0;
+            s_lock.Enter();
+            var entry = Find(process);
+            var status = entry == null || entry.Child == null ? Status.InvalidArgument
+                : !entry.Done ? Status.WouldBlock
+                : Status.Ok;
+            if (status == Status.Ok)
+            {
+                code = entry.Code;
+                Free(entry);
+            }
+
+            s_lock.Exit();
+            return status;
+        }
+
+        /// <summary>Ends a running program, or discards a prepared start and the capabilities granted to it.</summary>
+        public Status Kill(ulong process)
+        {
+            s_lock.Enter();
+            var entry = Find(process);
+            var child = entry?.Child;
+            var discard = entry != null && child == null && !entry.Starting;
+            if (discard)
+                Free(entry);
+            s_lock.Exit();
+            if (discard)
+            {
+                entry.CloseHeld();
+                return Status.Ok;
+            }
+
+            return child == null ? Status.InvalidArgument : child.Kill();
+        }
+
+        // A thread per started program: its end is recorded, then the caller's notification signalled and given back.
+        private static void Watch(Entry entry)
+        {
+            var status = entry.Child.Wait(out var code);
+            s_lock.Enter();
+            entry.Code = status == Status.Ok ? code : ChildProcess.KilledExitCode;
+            entry.Done = true;
+            var ended = entry.Ended;
+            s_lock.Exit();
+            ended.Signal(EndedBit);
+            ended.Close();
+        }
+
+        // Under the lock: the entry `id` names, if the caller owns it.
+        private Entry Find(ulong id)
+        {
+            var slot = (long)(id & ((1UL << SlotBits) - 1)) - 1;
+            if (slot < 0 || slot >= MaxEntries)
+                return null;
+            var entry = _entries[slot];
+            return entry != null && entry.Id == id && entry.Owner == IpcServer.CallerBadge ? entry : null;
+        }
+
+        private int FreeSlot()
+        {
+            for (var i = 0; i < MaxEntries; i++)
+            {
+                if (_entries[i] == null)
+                    return i;
+            }
+
+            return -1;
+        }
+
+        private void Free(Entry entry)
+        {
+            for (var i = 0; i < MaxEntries; i++)
+            {
+                if (_entries[i] == entry)
+                    _entries[i] = null;
+            }
+        }
+
+        private sealed class Entry
+        {
+            private readonly Capability[] _held = new Capability[ProgramOptions.MaxGrants];
+            private int _heldCount;
+
+            public Entry(ulong owner, ulong id, string name, ProgramOptions options)
+            {
+                Owner = owner;
+                Id = id;
+                Name = name;
+                Options = options;
+            }
+
+            public ulong Owner { get; }
+
+            public ulong Id { get; }
+
+            public string Name { get; }
+
+            public ProgramOptions Options { get; }
+
+            public bool Starting { get; set; }
+
+            public ChildProcess Child { get; set; }
+
+            public Notification Ended { get; set; }
+
+            public bool Done { get; set; }
+
+            public ulong Code { get; set; }
+
+            public void Hold(Capability capability) => _held[_heldCount++] = capability;
+
+            public void CloseHeld()
+            {
+                for (var i = 0; i < _heldCount; i++)
+                    _held[i].Close();
+                _heldCount = 0;
+            }
+        }
+    }
+}

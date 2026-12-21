@@ -7,10 +7,10 @@ using DotKernel.User.Runtime;
 namespace DotKernel.ApiNative
 {
     /// <summary>
-    /// <see cref="INativeApi"/> (#49). An app is started from the programs Init handed over, only when its image names the
+    /// <see cref="INativeApi"/> (#49). An app is started through the Process subsystem (#56), only when its image names the
     /// native subsystem, with two capabilities: its own endpoint to ApiNative, badged with its id, and a Name identity
-    /// Name minted for it, both Send only. A thread per app waits for it to end, records its exit code and signals Init.
-    /// Every capability a refused call brought is closed.
+    /// Name minted for it, both Send only. A thread per app waits for Process to signal its end, reads its exit code from
+    /// Process, records it and signals Init. Every capability a refused call brought is closed.
     /// </summary>
     internal sealed class NativeApiService : INativeApi
     {
@@ -25,36 +25,26 @@ namespace DotKernel.ApiNative
 
         private readonly Endpoint _endpoint;
         private readonly NameServiceProxy _names;
+        private readonly ProcessServiceProxy _process;
         private readonly AppTable _apps = new AppTable();
-        private ProgramArchive _programs;
 
         /// <param name="endpoint">ApiNative's own endpoint, with Duplicate, Send and Transfer, to badge each app's.</param>
         /// <param name="names">A Name capability whose badge is a delegator, to mint each app's identity.</param>
-        public NativeApiService(Endpoint endpoint, NameServiceProxy names)
+        /// <param name="process">A Process capability, to start apps through.</param>
+        public NativeApiService(Endpoint endpoint, NameServiceProxy names, ProcessServiceProxy process)
         {
             _endpoint = endpoint;
             _names = names;
-        }
-
-        public Status UsePrograms(MemoryObject programs)
-        {
-            if (IpcServer.CallerBadge != INativeApi.InitBadge || _programs != null)
-            {
-                programs.Close();
-                return _programs != null ? Status.AlreadyExists : Status.MissingRights;
-            }
-
-            _programs = ProgramArchive.Open(programs, out var status);
-            return status;
+            _process = process;
         }
 
         public Status StartApp(string name, string arguments, Notification ended, out ulong app)
         {
             app = 0;
-            if (IpcServer.CallerBadge != INativeApi.InitBadge || _programs == null)
+            if (IpcServer.CallerBadge != INativeApi.InitBadge)
             {
                 ended.Close();
-                return _programs == null ? Status.InvalidArgument : Status.MissingRights;
+                return Status.MissingRights;
             }
 
             s_lock.Enter();
@@ -66,7 +56,7 @@ namespace DotKernel.ApiNative
                 return Status.QuotaExceeded;
             }
 
-            var status = Start(name, arguments, badge, out var child);
+            var status = Start(name, arguments, badge, out var process, out var appEnded);
             if (status != Status.Ok)
             {
                 s_lock.Enter();
@@ -76,7 +66,7 @@ namespace DotKernel.ApiNative
                 return status;
             }
 
-            Thread.Start(() => Watch(child, slot, ended));
+            Thread.Start(() => Watch(process, appEnded, slot, ended));
             app = badge;
             return Status.Ok;
         }
@@ -100,41 +90,57 @@ namespace DotKernel.ApiNative
             return status;
         }
 
-        // The app's two capabilities, made here and closed once granted: the app's are children of what stays.
-        private Status Start(string name, string arguments, ulong badge, out ChildProcess child)
+        // The app's two capabilities, made here and moved to Process with the start: the app's are children of what stays.
+        // Process signals bit 1 of `appEnded`, made here, when the app ends.
+        private Status Start(string name, string arguments, ulong badge, out ulong process, out Notification appEnded)
         {
-            child = null;
-            var own = _endpoint.ForSending(badge, out var status);
+            process = 0;
+            appEnded = default;
+            var status = _process.Prepare(name, arguments, AppMemoryBytes, AppThreads, AppCapabilities, AppCpuWeight, SubsystemNote.Native, out var spawn);
             if (status != Status.Ok)
                 return status;
-            status = _names.NewIdentity(out var identity);
+            var own = _endpoint.ForSending(badge, out status);
+            if (status == Status.Ok)
+                status = _process.Grant(spawn, new Capability(own.Handle), Rights.Send);
             if (status == Status.Ok)
             {
-                var options = new ProgramOptions
-                {
-                    Arguments = arguments,
-                    RequiredSubsystem = SubsystemNote.Native,
-                    MemoryBytes = AppMemoryBytes,
-                    Threads = AppThreads,
-                    Capabilities = AppCapabilities,
-                    CpuWeight = AppCpuWeight,
-                };
-                options.Grant(own, Rights.Send);
-                options.Grant(identity, Rights.Send);
-                status = _programs.Start(name, options, out child, out var reason);
-                if (status != Status.Ok)
-                    Debug.Print("api-native: could not start " + name + ": " + reason);
-                identity.Close();
+                status = _names.NewIdentity(out var identity);
+                if (status == Status.Ok)
+                    status = _process.Grant(spawn, new Capability(identity.Handle), Rights.Send);
+            }
+            if (status == Status.Ok)
+                appEnded = Notification.Create(out status);
+            if (status == Status.Ok)
+            {
+                var watched = appEnded.ForSignalling(out status);
+                if (status == Status.Ok)
+                    status = _process.Run(spawn, watched, out process);
             }
 
-            own.Close();
+            if (status != Status.Ok)
+            {
+                _process.Kill(spawn);       // discards the prepared start and what it was given
+                if (appEnded.IsValid)
+                    appEnded.Close();
+                Debug.Print("api-native: could not start " + name + ": " + ((ulong)status).ToString());
+            }
+
             return status;
         }
 
-        // An app's waiter: its exit code into the table, then Init is told.
-        private void Watch(ChildProcess child, int slot, Notification ended)
+        // An app's waiter: Process says it ended, its exit code goes into the table, then Init is told.
+        private void Watch(ulong process, Notification appEnded, int slot, Notification ended)
         {
-            var code = child.Wait(out var exit) == Status.Ok ? exit : ChildProcess.KilledExitCode;
+            ulong bits;
+            Status status;
+            do
+            {
+                status = appEnded.Wait(out bits);
+            }
+            while (status == Status.Ok && (bits & EndedBit) == 0);
+            appEnded.Close();
+            if (status != Status.Ok || _process.ExitStatus(process, out var code) != Status.Ok)
+                code = ChildProcess.KilledExitCode;
             s_lock.Enter();
             _apps.MarkEnded(slot, code);
             s_lock.Exit();

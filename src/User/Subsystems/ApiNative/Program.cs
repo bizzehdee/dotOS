@@ -8,7 +8,7 @@ namespace DotKernel.ApiNative
     /// <summary>
     /// The Native API subsystem (#49): serves <see cref="INativeApi"/> on the endpoint Init gave it (its first grant:
     /// Receive, Send, Duplicate and Transfer, to badge each app's), with a delegator's Name capability (its second) to mint
-    /// app identities, until Init closes the endpoint.
+    /// app identities and a Process capability (its third, #56) to start apps through, until Init closes the endpoint.
     /// </summary>
     internal static class Program
     {
@@ -16,14 +16,16 @@ namespace DotKernel.ApiNative
         {
             var endpoint = new Endpoint(InitialHandles.Get(InitialHandles.FirstGrant));
             var names = new Endpoint(InitialHandles.Get(InitialHandles.FirstGrant + 1));
-            if (!endpoint.IsValid || !names.IsValid)
+            var process = new Endpoint(InitialHandles.Get(InitialHandles.FirstGrant + 2));
+            if (!endpoint.IsValid || !names.IsValid || !process.IsValid)
             {
-                Debug.Print("api-native: missing its endpoint or its Name capability");
+                Debug.Print("api-native: missing its endpoint, its Name capability or its Process capability");
                 return 1;
             }
 
             Debug.Print("api-native: serving");
-            var status = IpcServer.Serve(endpoint, new NativeApiDispatcher(new NativeApiService(endpoint, new NameServiceProxy(names))));
+            var service = new NativeApiService(endpoint, new NameServiceProxy(names), new ProcessServiceProxy(process));
+            var status = IpcServer.Serve(endpoint, new NativeApiDispatcher(service));
             Debug.Print("api-native: stopped");
             return status == Status.PeerDied || status == Status.InvalidHandle ? 0 : 1;
         }

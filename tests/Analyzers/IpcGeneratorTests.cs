@@ -57,6 +57,7 @@ public sealed class IpcGeneratorTests
                     [IpcMethod(3)] Status Handles(Endpoint endpoint, Notification notification, out MemoryObject memory);
                     [IpcMethod(4)] Status Refuse(ulong status);
                     [IpcMethod(5)] Status Keywords(int @event, out int @class);
+                    [IpcMethod(6)] Status Any(Capability capability, out Capability copy);
                 }
 
                 public sealed class Echo : IEcho
@@ -90,6 +91,12 @@ public sealed class IpcGeneratorTests
                         @class = -@event;
                         return Status.Ok;
                     }
+
+                    public Status Any(Capability capability, out Capability copy)
+                    {
+                        copy = new Capability(capability.Handle * 2);
+                        return Status.Ok;
+                    }
                 }
 
                 public static class Harness
@@ -105,6 +112,7 @@ public sealed class IpcGeneratorTests
                         results.Add(echo.Handles(new Endpoint(7), new Notification(11), out var memory) + " " + memory.Handle);
                         results.Add(echo.Refuse((ulong)Status.QuotaExceeded).ToString());
                         results.Add(echo.Keywords(9, out var @class) + " " + @class);
+                        results.Add(echo.Any(new Capability(13), out var copy) + " " + copy.Handle);
                         DotKernel.Ipc.IpcClient.RefuseRepliesWith = Status.InvalidHandle;
                         results.Add(echo.Handles(new Endpoint(7), new Notification(11), out var refused) + " " + refused.Handle);
                         DotKernel.Ipc.IpcClient.RefuseRepliesWith = Status.Ok;
@@ -139,6 +147,7 @@ public sealed class IpcGeneratorTests
             + "|Ok 18"
             + "|QuotaExceeded"
             + "|Ok -9"
+            + "|Ok 26"
             + "|InvalidHandle 0",
             result);
     }

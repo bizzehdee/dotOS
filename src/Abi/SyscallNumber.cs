@@ -89,7 +89,13 @@ namespace DotKernel.Abi
         // Assigned in M9 (#54).
         HardwareCreate = 75,
 
+        // Assigned in M9 (#56): monotonic nanoseconds, for the Time subsystem and any timing.
+        ClockGet = 76,
+
+        // Assigned in M9 (#56): ends another process, for the Process subsystem and supervisors.
+        ProcessKill = 77,
+
         /// <summary>One past the highest number: the size of the kernel's table.</summary>
-        Count = 76,
+        Count = 78,
     }
 }

@@ -221,6 +221,25 @@ namespace DotKernel.Core.Threading
             Scheduler.ExitCurrent(code);
         }
 
+        /// <summary>
+        /// ProcessKill(process) (#56, needs <see cref="Rights.Manage"/>): ends another process as a fault would, its exit
+        /// record <see cref="ProcessEnd.Killed"/> with <see cref="ProcessFaults.KilledExitCode"/>, unless it has ended already.
+        /// Its threads leave as from any kill (#40). The caller's own process is refused: that is ProcessExit.
+        /// </summary>
+        public static Status Kill(KernelThread self, ulong processHandle)
+        {
+            var status = self.Process.Capabilities.Lookup(processHandle, ObjectType.Process, Rights.Manage, out var target, out _, out _);
+            if (status != Status.Ok)
+                return status;
+            var process = (Process)target;
+            if (process == self.Process)
+                status = Status.InvalidArgument;
+            else
+                process.Kill(new ProcessExit(ProcessEnd.Killed, ProcessFaults.KilledExitCode, default));
+            target.Release();
+            return status;
+        }
+
         /// <summary>ProcessExitStatus(process): its exit code once it has ended (its main thread's, or ProcessExit's), <see cref="Status.WouldBlock"/> until then.</summary>
         public static Status ExitStatus(KernelThread self, ulong processHandle, out ulong code)
         {

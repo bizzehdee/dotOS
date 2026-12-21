@@ -5,8 +5,9 @@ namespace DotKernel.Interfaces
 {
     /// <summary>
     /// The Native API subsystem (#49, plan §2 "Application API layers"): it starts apps whose image names the native
-    /// subsystem, gives each its own endpoint to it and its own Name identity, and watches them end. Init calls with
-    /// <see cref="InitBadge"/>; each app calls with the badge ApiNative gave it, which is also its id.
+    /// subsystem, through the Process subsystem since #56, gives each its own endpoint to it and its own Name identity, and
+    /// watches them end. Init calls with <see cref="InitBadge"/>; each app calls with the badge ApiNative gave it, which is
+    /// also its id. Method 1 (UsePrograms, #49) went with #56: Process holds the programs.
     /// </summary>
     [IpcInterface(Protocol = Protocol)]
     public interface INativeApi
@@ -16,10 +17,6 @@ namespace DotKernel.Interfaces
 
         /// <summary>Init's badge on ApiNative's endpoint; apps' badges start at 2^32.</summary>
         public const ulong InitBadge = 1;
-
-        /// <summary>Init only: the archive of programs to start apps from, moved to ApiNative. Once only.</summary>
-        [IpcMethod(1)]
-        Status UsePrograms(MemoryObject programs);
 
         /// <summary>
         /// Init only: starts the program <paramref name="name"/> as an app with <paramref name="arguments"/>; bit 1 of

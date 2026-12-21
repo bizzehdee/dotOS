@@ -182,6 +182,12 @@ namespace DotKernel.User.Runtime
         /// <summary>64 bits of the kernel's random numbers (#48).</summary>
         public static Status RandomGet(out ulong value) => Call(SyscallNumber.RandomGet, out value);
 
+        /// <summary>The kernel clock's monotonic nanoseconds since boot (#56).</summary>
+        public static Status ClockGet(out ulong nanoseconds) => Call(SyscallNumber.ClockGet, out nanoseconds);
+
+        /// <summary>Ends another process (#56); needs Manage on it.</summary>
+        public static Status ProcessKill(ulong process) => Call(SyscallNumber.ProcessKill, process);
+
         // Exception ports (#41).
         public static Status ExceptionPortBind(ulong target, ulong endpoint) => Call(SyscallNumber.ExceptionPortBind, target, endpoint);
 
