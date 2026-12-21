@@ -139,6 +139,27 @@ public sealed class CryptoTests : IDisposable
         Assert.Equal("the record is not a signature record", DriverSignature.Failure(elfBytes, manifestBytes, "hello\n"u8, key));
     }
 
+    [Fact]
+    public void AnAppRecordMustNameTheProgramAndItsKind()
+    {
+        var keys = Path.Combine(_directory, "keys");
+        Signer.EnsureKey(keys);
+        var elf = Path.Combine(_directory, "app.elf");
+        var manifest = Path.Combine(_directory, "app.manifest");
+        File.WriteAllBytes(elf, RandomNumberGenerator.GetBytes(3000));
+        File.WriteAllText(manifest, "services = time\n");
+        var record = Encoding.UTF8.GetBytes(Signer.Sign(elf, "policy-app", "App", keys, manifest));
+        var key = P384PublicKey.FromPem(File.ReadAllText(Path.Combine(keys, Signer.PublicKeyFile)))!;
+        var elfBytes = File.ReadAllBytes(elf);
+        var manifestBytes = File.ReadAllBytes(manifest);
+
+        Assert.Null(DriverSignature.Failure(elfBytes, manifestBytes, record, key, "policy-app", "App"));
+        Assert.Equal("the record names another program", DriverSignature.Failure(elfBytes, manifestBytes, record, key, "greedy-app", "App"));
+        Assert.Equal("the record is for another kind of program", DriverSignature.Failure(elfBytes, manifestBytes, record, key, "policy-app", "Subsystem"));
+        Assert.Equal("the manifest does not match the record",
+            DriverSignature.Failure(elfBytes, "services = time, console\n"u8, record, key, "policy-app", "App"));
+    }
+
     private static byte[] Bytes(uint[] limbs)
     {
         var bytes = new byte[48];

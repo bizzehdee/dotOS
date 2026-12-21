@@ -53,7 +53,7 @@ dotnet build "$dk_repo_root/tests/RuntimeHelperProbe/RuntimeHelperProbe.csproj" 
 # The user programs every initrd carries (#30, #32): <name>=<project directory>. Each project's assembly is called
 # <name>, and so is the program in the initrd.
 # The in-tree sample app (#47) is one; DK_APPS (`dk image --app`) adds more, as "<name>=<project directory>" pairs.
-user_programs="init=src/User/Subsystems/Init test-driver=tests/UserPrograms/TestDriver edu-driver=tests/UserPrograms/EduDriver acpi-platform=src/User/Drivers/Bus/AcpiPlatform dt-platform=src/User/Drivers/Bus/DtPlatform pci=src/User/Drivers/Bus/Pci uart16550=src/User/Drivers/Misc/Uart16550 pl011=src/User/Drivers/Misc/Pl011 cmos-rtc=src/User/Drivers/Misc/CmosRtc pl031-rtc=src/User/Drivers/Misc/Pl031Rtc goldfish-rtc=src/User/Drivers/Misc/GoldfishRtc boot-framebuffer=src/User/Drivers/Display/BootFramebuffer ps2=src/User/Drivers/Input/Ps2 boot-clock=src/User/Drivers/Misc/BootClock name=src/User/Subsystems/Name process=src/User/Subsystems/Process device=src/User/Subsystems/Device device-tests=tests/UserPrograms/DeviceTests input=src/User/Subsystems/Input time=src/User/Subsystems/Time console=src/User/Subsystems/Console subsystem-tests=tests/UserPrograms/SubsystemTests api-native=src/User/Subsystems/ApiNative name-tests=tests/UserPrograms/NameTests greeter-app=samples/GreeterApp syscall-fuzzer=tests/UserPrograms/SyscallFuzzer kernel-tests=tests/UserPrograms/KernelTests hello-app=samples/HelloApp crash-app=tests/UserPrograms/CrashApp crash-app-plain=tests/UserPrograms/CrashAppPlain ${DK_APPS:-}"
+user_programs="init=src/User/Subsystems/Init test-driver=tests/UserPrograms/TestDriver edu-driver=tests/UserPrograms/EduDriver acpi-platform=src/User/Drivers/Bus/AcpiPlatform dt-platform=src/User/Drivers/Bus/DtPlatform pci=src/User/Drivers/Bus/Pci uart16550=src/User/Drivers/Misc/Uart16550 pl011=src/User/Drivers/Misc/Pl011 cmos-rtc=src/User/Drivers/Misc/CmosRtc pl031-rtc=src/User/Drivers/Misc/Pl031Rtc goldfish-rtc=src/User/Drivers/Misc/GoldfishRtc boot-framebuffer=src/User/Drivers/Display/BootFramebuffer ps2=src/User/Drivers/Input/Ps2 boot-clock=src/User/Drivers/Misc/BootClock name=src/User/Subsystems/Name process=src/User/Subsystems/Process device=src/User/Subsystems/Device device-tests=tests/UserPrograms/DeviceTests input=src/User/Subsystems/Input time=src/User/Subsystems/Time console=src/User/Subsystems/Console subsystem-tests=tests/UserPrograms/SubsystemTests api-native=src/User/Subsystems/ApiNative name-tests=tests/UserPrograms/NameTests greeter-app=samples/GreeterApp syscall-fuzzer=tests/UserPrograms/SyscallFuzzer kernel-tests=tests/UserPrograms/KernelTests hello-app=samples/HelloApp crash-app=tests/UserPrograms/CrashApp crash-app-plain=tests/UserPrograms/CrashAppPlain policy-app=tests/UserPrograms/PolicyApp greedy-app=tests/UserPrograms/GreedyApp tampered-app=tests/UserPrograms/TamperedApp ${DK_APPS:-}"
 # Each DK_APPS entry is checked here as well as by dk: the name becomes a file name and the directory a path.
 declare -A program_seen=()
 for program in $user_programs; do
@@ -75,15 +75,25 @@ program_dir() {
     esac
 }
 
+# Each program's kind, and for an app (#58, #59) what its manifest says: one msbuild call per program, which prints JSON.
 declare -A program_kinds=()
-declare -A program_restarts=()
+declare -A program_manifests=()
+app_property() { sed -n "s/.*\"$2\": \"\(.*\)\".*/\1/p" <<<"$1"; }
 for program in $user_programs; do
     dk_info "compiling ${program%%=*} to IL"
     dotnet build "$(program_dir "${program#*=}")" --nologo --verbosity quiet -c "$configuration" \
         || dk_die "C# build failed for ${program%%=*}"
-    program_kinds[${program%%=*}]=$(dotnet msbuild "$(program_dir "${program#*=}")" -nologo -getProperty:DotKernelKind)
+    properties=$(dotnet msbuild "$(program_dir "${program#*=}")" -nologo -getProperty:DotKernelKind -getProperty:DotKernelServices \
+        -getProperty:DotKernelMemoryMiB -getProperty:DotKernelThreads -getProperty:DotKernelCapabilities -getProperty:DotKernelRestart)
+    program_kinds[${program%%=*}]=$(app_property "$properties" DotKernelKind)
     if [ "${program_kinds[${program%%=*}]}" = "App" ]; then
-        program_restarts[${program%%=*}]=$(dotnet msbuild "$(program_dir "${program#*=}")" -nologo -getProperty:DotKernelRestart)
+        manifest=""
+        for pair in services:DotKernelServices memory_mib:DotKernelMemoryMiB threads:DotKernelThreads \
+            capabilities:DotKernelCapabilities restart:DotKernelRestart; do
+            value=$(app_property "$properties" "${pair#*:}")
+            [ -n "$value" ] && manifest+="${pair%%:*} = $value"$'\n'
+        done
+        program_manifests[${program%%=*}]=$manifest
     fi
 done
 
@@ -161,11 +171,16 @@ for arch in $arches; do
                 ;;
         esac
         initrd_files+=("$out_dir/$arch/user/$name")
-        # An app's manifest (#58): <name>.manifest beside it, for ApiNative, when the project sets DotKernelRestart.
+        # An app's manifest (#58, #59): <name>.manifest beside it, from its project's properties (empty for every default),
+        # which its signature covers, so Process can check both before ApiNative starts it.
         rm -f "$out_dir/$arch/user/$name.manifest"
-        if [ -n "${program_restarts[$name]:-}" ]; then
-            printf 'restart = %s\n' "${program_restarts[$name]}" > "$out_dir/$arch/user/$name.manifest"
+        if [ "${program_kinds[$name]}" = "App" ]; then
+            printf '%s' "${program_manifests[$name]}" > "$out_dir/$arch/user/$name.manifest"
             initrd_files+=("$out_dir/$arch/user/$name.manifest")
+            dotnet "$dk_sign" sign "$out_dir/$arch/user/$name" "$il" App "$name" --manifest "$out_dir/$arch/user/$name.manifest" \
+                || dk_die "signing $name failed"
+            initrd_files+=("$out_dir/$arch/user/$name.sig")
+            continue
         fi
         case "${program_kinds[$name]}" in
             Subsystem|App|Library)
@@ -180,6 +195,11 @@ for arch in $arches; do
     done
     if [ -f "$out_dir/$arch/user/dotkernel-build.pub" ]; then
         initrd_files+=("$out_dir/$arch/user/dotkernel-build.pub")
+    fi
+
+    # An app Process must refuse (#59): tampered-app's manifest widened after it was signed, to ask for every service.
+    if [ -f "$out_dir/$arch/user/tampered-app.manifest" ]; then
+        printf 'services = time, console, input\n' >> "$out_dir/$arch/user/tampered-app.manifest"
     fi
 
     # Packages the Device subsystem must refuse (#51), from the test driver: a manifest changed after signing, and

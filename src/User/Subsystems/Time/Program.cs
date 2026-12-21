@@ -10,6 +10,8 @@ namespace DotKernel.TimeSubsystem
     {
         private static int Main()
         {
+            // What Init gave it, for the least-privilege check (#59).
+            Debug.Print("time: holds " + InitialHandles.Describe());
             var endpoint = new Endpoint(InitialHandles.Get(InitialHandles.FirstGrant));
             if (!endpoint.IsValid)
             {

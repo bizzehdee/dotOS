@@ -14,6 +14,8 @@ namespace DotKernel.ApiNative
     {
         private static int Main()
         {
+            // What Init gave it, for the least-privilege check (#59).
+            Debug.Print("api-native: holds " + InitialHandles.Describe());
             var endpoint = new Endpoint(InitialHandles.Get(InitialHandles.FirstGrant));
             var names = new Endpoint(InitialHandles.Get(InitialHandles.FirstGrant + 1));
             var process = new Endpoint(InitialHandles.Get(InitialHandles.FirstGrant + 2));

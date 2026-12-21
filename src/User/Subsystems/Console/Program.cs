@@ -13,6 +13,8 @@ namespace DotKernel.ConsoleSubsystem
     {
         private static int Main()
         {
+            // What Init gave it, for the least-privilege check (#59).
+            Debug.Print("console: holds " + InitialHandles.Describe());
             var endpoint = new Endpoint(InitialHandles.Get(InitialHandles.FirstGrant));
             var input = new Endpoint(InitialHandles.Get(InitialHandles.FirstGrant + 1));
             var service = new ConsoleService();

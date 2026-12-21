@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- An app whose manifest asks for more memory than any app may have (#59): ApiNative's policy refuses it. Never runs. -->
+  <PropertyGroup>
+    <AssemblyName>greedy-app</AssemblyName>
+    <RootNamespace>DotKernel.Tests.CrashApp</RootNamespace>
+    <DotKernelKind>App</DotKernelKind>
+    <DotKernelMemoryMiB>1024</DotKernelMemoryMiB>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../CrashApp/Program.cs" Link="Program.cs" />
+  </ItemGroup>
+</Project>

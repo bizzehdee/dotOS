@@ -15,6 +15,8 @@ namespace DotKernel.DeviceSubsystem
     {
         private static int Main()
         {
+            // What Init gave it, for the least-privilege check (#59).
+            Debug.Print("device: holds " + InitialHandles.Describe());
             var endpoint = new Endpoint(InitialHandles.Get(InitialHandles.FirstGrant));
             var process = new Endpoint(InitialHandles.Get(InitialHandles.FirstGrant + 1));
             var root = new Hardware.HardwareRoot(InitialHandles.Get(InitialHandles.FirstGrant + 2));

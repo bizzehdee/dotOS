@@ -22,6 +22,7 @@ namespace DotKernel.ProcessSubsystem
 
         private readonly Entry[] _entries = new Entry[MaxEntries];
         private ProgramArchive _programs;
+        private AppSignatures _apps;
         private ulong _generation;
 
         public Status UsePrograms(MemoryObject programs)
@@ -33,6 +34,8 @@ namespace DotKernel.ProcessSubsystem
             }
 
             _programs = ProgramArchive.Open(programs, out var status);
+            if (_programs != null)
+                _apps = AppSignatures.Load(_programs);
             return status;
         }
 
@@ -49,6 +52,16 @@ namespace DotKernel.ProcessSubsystem
                 return Status.NotFound;
             if (arguments.Length > ProgramOptions.MaxArgumentsLength)
                 return Status.InvalidArgument;
+            // An app runs only as it was signed, with the manifest it was signed with (#59).
+            if (owner == IProcessService.ApiNativeBadge)
+            {
+                var refusal = _apps == null ? "no trusted key in the initrd" : _apps.Failure(name);
+                if (refusal != null)
+                {
+                    Debug.Print("process: refused to start " + name + ": " + refusal);
+                    return Status.MissingRights;
+                }
+            }
 
             var options = new ProgramOptions
             {
@@ -82,10 +95,12 @@ namespace DotKernel.ProcessSubsystem
         {
             s_lock.Enter();
             var entry = Find(spawn);
+            // An empty capability keeps its slot empty (#59).
+            var empty = !capability.IsValid;
             var status = entry == null || entry.Child != null ? Status.InvalidArgument
-                : !entry.Options.Grant(capability, rights) ? Status.QuotaExceeded
+                : !(empty ? entry.Options.GrantEmpty() : entry.Options.Grant(capability, rights)) ? Status.QuotaExceeded
                 : Status.Ok;
-            if (status == Status.Ok)
+            if (status == Status.Ok && !empty)
                 entry.Hold(capability);
             s_lock.Exit();
             if (status != Status.Ok)

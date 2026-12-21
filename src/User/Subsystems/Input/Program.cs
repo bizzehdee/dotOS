@@ -10,6 +10,8 @@ namespace DotKernel.InputSubsystem
     {
         private static int Main()
         {
+            // What Init gave it, for the least-privilege check (#59).
+            Debug.Print("input: holds " + InitialHandles.Describe());
             var endpoint = new Endpoint(InitialHandles.Get(InitialHandles.FirstGrant));
             var service = InputService.TryCreate();
             if (!endpoint.IsValid || service == null)

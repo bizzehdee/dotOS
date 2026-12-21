@@ -165,7 +165,13 @@ namespace DotKernel.Processes
             if (status == Status.Ok)
                 status = Grant(build.Process, build.Thread, Rights.All, out info->InitialHandles[StartInfo.ThreadHandle]);
             for (var i = 0; status == Status.Ok && i < options.GrantCount; i++)
-                status = Grant(build.Process, options.GrantHandle(i), options.GrantRights(i), out info->InitialHandles[3 + i]);
+            {
+                // An empty grant leaves an empty slot (#59): a service the program may not have, in its fixed place.
+                if (options.GrantHandle(i) == 0)
+                    info->InitialHandles[3 + i] = 0;
+                else
+                    status = Grant(build.Process, options.GrantHandle(i), options.GrantRights(i), out info->InitialHandles[3 + i]);
+            }
             if (status != Status.Ok)
                 return status;
 

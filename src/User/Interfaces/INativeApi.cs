@@ -32,5 +32,12 @@ namespace DotKernel.Interfaces
         /// <summary>Any app: its own program name.</summary>
         [IpcMethod(4)]
         Status WhoAmI(out string name);
+
+        /// <summary>
+        /// Init only, once (#59): ApiNative's capabilities to Time and Console (a client's) and Input (a subscriber's), each
+        /// with Duplicate, copies of which go to an app whose manifest declares the service.
+        /// </summary>
+        [IpcMethod(5)]
+        Status UseServices(Endpoint time, Endpoint console, Endpoint input);
     }
 }

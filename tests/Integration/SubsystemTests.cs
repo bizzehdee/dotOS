@@ -14,6 +14,18 @@ public sealed class SubsystemTests
 {
     public static TheoryData<string> Architectures => ["x64", "arm64", "riscv64"];
 
+    // What Init gives each subsystem (#59), in grant order: the list in docs/toolchain.md, "Least privilege".
+    private static readonly (string Service, string Holds)[] Grants =
+    [
+        ("name", "endpoint(receive,send,duplicate,transfer)"),
+        ("process", "endpoint(receive)"),
+        ("api-native", "endpoint(receive,send,duplicate,transfer) endpoint(send) endpoint(send)"),
+        ("input", "endpoint(receive)"),
+        ("time", "endpoint(receive)"),
+        ("console", "endpoint(receive) endpoint(send)"),
+        ("device", "endpoint(receive,send,duplicate,transfer) endpoint(send) hardware-root(manage,duplicate)"),
+    ];
+
     [Theory]
     [MemberData(nameof(Architectures))]
     public async Task ProcessInputTimeAndConsoleServeTheirClients(string arch)
@@ -38,6 +50,25 @@ public sealed class SubsystemTests
         }
 
         Assert.True(SerialOutput.HasLine(lines, "user .*: console-test: hello through the debug log"), $"{arch}: Console's write did not reach the log.\n{result.Transcript}");
+
+        // Least privilege (#59): each subsystem starts with exactly Init's list (docs/toolchain.md, "Least privilege"), and an
+        // app with only what its signed manifest declares and policy allows.
+        foreach (var (service, holds) in Grants)
+        {
+            Assert.True(lines.Contains($"user process: {service}: holds {holds}"),
+                $"{arch}: {service} did not start with exactly {holds}.\n{result.Transcript}");
+        }
+
+        foreach (var expected in new[]
+        {
+            "user process: policy-app: holds only what its manifest declares, and Time works",
+            "user process: api-native: greedy-app is refused by policy: it asks for 1024 MiB, over the 64 MiB an app may have",
+            "user process: process: refused to start tampered-app: the manifest does not match the record",
+            "user init: apps start with only what their signed manifest declares and policy allows",
+        })
+        {
+            Assert.True(SerialOutput.HasLine(lines, expected), $"{arch}: no line '{expected}'.\n{result.Transcript}");
+        }
         foreach (var service in new[] { "subsystem-tests", "console", "time", "input", "api-native", "process", "name" })
             Assert.True(SerialOutput.HasLine(lines, $"user init: {service} exited with status 0"), $"{arch}: {service} did not end cleanly.\n{result.Transcript}");
         Assert.True(SerialOutput.HasLine(lines, "init exited with status 0"), $"{arch}: Init did not exit cleanly.\n{result.Transcript}");

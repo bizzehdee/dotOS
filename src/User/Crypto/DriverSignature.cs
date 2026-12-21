@@ -15,6 +15,22 @@ namespace DotKernel.Crypto
         private const string AlgorithmLine = "algorithm ecdsa-p384-sha384";
         private const int MaxLines = 16;
 
+        /// <summary>
+        /// As <see cref="Failure(ReadOnlySpan{byte}, ReadOnlySpan{byte}, ReadOnlySpan{byte}, P384PublicKey)"/>, and the record must
+        /// name <paramref name="name"/> of kind <paramref name="kind"/> (#59: an app's record, so one signed program's record
+        /// cannot be put beside another).
+        /// </summary>
+        public static string? Failure(ReadOnlySpan<byte> elf, ReadOnlySpan<byte> manifest, ReadOnlySpan<byte> record, P384PublicKey key, string name, string kind)
+        {
+            var failure = Failure(elf, manifest, record, key);
+            if (failure != null)
+                return failure;
+            var lines = Lines(record);
+            if (lines![3] != "name " + name)
+                return "the record names another program";
+            return lines[4] != "kind " + kind ? "the record is for another kind of program" : null;
+        }
+
         /// <summary>Null when <paramref name="record"/> is a valid signature of the package by <paramref name="key"/>; otherwise why not.</summary>
         public static string? Failure(ReadOnlySpan<byte> elf, ReadOnlySpan<byte> manifest, ReadOnlySpan<byte> record, P384PublicKey key)
         {

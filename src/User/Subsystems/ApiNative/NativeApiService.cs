@@ -16,11 +16,9 @@ namespace DotKernel.ApiNative
     /// </summary>
     internal sealed class NativeApiService : INativeApi
     {
-        // Each app's quota, carved from ApiNative's.
-        private const ulong AppMemoryBytes = 16UL * 1024 * 1024;
-        private const ulong AppThreads = 16;
-        private const ulong AppCapabilities = 64;
+        // Each app's CPU weight, carved from ApiNative's; its memory, threads and capabilities come from its manifest (#59).
         private const ulong AppCpuWeight = 32;
+        private const ulong BytesPerMiB = 1024 * 1024;
         private const ulong EndedBit = 1;
         private const ulong RuntimeFailureExitCode = 255;
 
@@ -30,6 +28,7 @@ namespace DotKernel.ApiNative
         private readonly NameServiceProxy _names;
         private readonly ProcessServiceProxy _process;
         private readonly AppTable _apps = new AppTable();
+        private readonly Endpoint[] _services = new Endpoint[3];       // Time, Console, Input (#59)
 
         /// <param name="endpoint">ApiNative's own endpoint, with Duplicate, Send and Transfer, to badge each app's.</param>
         /// <param name="names">A Name capability whose badge is a delegator, to mint each app's identity.</param>
@@ -50,6 +49,7 @@ namespace DotKernel.ApiNative
                 return Status.MissingRights;
             }
 
+            // The manifest says what the app may hold; the policy bounds it (#59). Process checks it was signed with the app.
             var manifest = AppManifest.Default;
             var found = _process.Manifest(name, out var text);
             if (found == Status.Ok && !AppManifest.TryParse(text, out manifest, out var problem))
@@ -57,6 +57,14 @@ namespace DotKernel.ApiNative
                 Debug.Print("api-native: " + name + "'s manifest is refused: " + problem);
                 ended.Close();
                 return Status.InvalidArgument;
+            }
+
+            var refusal = AppPolicy.Refusal(manifest);
+            if (refusal != null)
+            {
+                Debug.Print("api-native: " + name + " is refused by policy: " + refusal);
+                ended.Close();
+                return Status.MissingRights;
             }
 
             s_lock.Enter();
@@ -68,7 +76,7 @@ namespace DotKernel.ApiNative
                 return Status.QuotaExceeded;
             }
 
-            var status = Start(name, arguments, badge, out var process, out var appEnded);
+            var status = Start(name, arguments, badge, manifest, out var process, out var appEnded);
             if (status != Status.Ok)
             {
                 s_lock.Enter();
@@ -78,7 +86,7 @@ namespace DotKernel.ApiNative
                 return status;
             }
 
-            var run = new AppRun(name, arguments, badge, manifest.Restart);
+            var run = new AppRun(name, arguments, badge, manifest);
             Thread.Start(() => Watch(run, process, appEnded, slot, ended));
             app = badge;
             return Status.Ok;
@@ -95,6 +103,22 @@ namespace DotKernel.ApiNative
             return status;
         }
 
+        public Status UseServices(Endpoint time, Endpoint console, Endpoint input)
+        {
+            if (IpcServer.CallerBadge != INativeApi.InitBadge || _services[0].IsValid)
+            {
+                time.Close();
+                console.Close();
+                input.Close();
+                return Status.MissingRights;
+            }
+
+            _services[0] = time;
+            _services[1] = console;
+            _services[2] = input;
+            return Status.Ok;
+        }
+
         public Status WhoAmI(out string name)
         {
             s_lock.Enter();
@@ -103,13 +127,15 @@ namespace DotKernel.ApiNative
             return status;
         }
 
-        // The app's two capabilities, made here and moved to Process with the start: the app's are children of what stays.
-        // Process signals bit 1 of `appEnded`, made here, when the app ends.
-        private Status Start(string name, string arguments, ulong badge, out ulong process, out Notification appEnded)
+        // The app's capabilities, made here and moved to Process with the start: the app's are children of what stays. Its
+        // ApiNative endpoint and Name identity, then Time, Console and Input, each only if its manifest declares it, or an
+        // empty slot (#59). Process signals bit 1 of `appEnded`, made here, when the app ends.
+        private Status Start(string name, string arguments, ulong badge, AppManifest manifest, out ulong process, out Notification appEnded)
         {
             process = 0;
             appEnded = default;
-            var status = _process.Prepare(name, arguments, AppMemoryBytes, AppThreads, AppCapabilities, AppCpuWeight, SubsystemNote.Native, out var spawn);
+            var status = _process.Prepare(name, arguments, manifest.MemoryMiB * BytesPerMiB, manifest.Threads, manifest.Capabilities, AppCpuWeight,
+                SubsystemNote.Native, out var spawn);
             if (status != Status.Ok)
                 return status;
             var own = _endpoint.ForSending(badge, out status);
@@ -121,6 +147,16 @@ namespace DotKernel.ApiNative
                 if (status == Status.Ok)
                     status = _process.Grant(spawn, new Capability(identity.Handle), Rights.Send);
             }
+            for (var i = 0; status == Status.Ok && i < _services.Length; i++)
+            {
+                var service = i == 0 ? AppServices.Time : i == 1 ? AppServices.Console : AppServices.Input;
+                var copy = default(Endpoint);
+                if ((manifest.Services & service) != 0 && _services[i].IsValid)
+                    copy = _services[i].Duplicate(Rights.Send | Rights.Transfer, out status);
+                if (status == Status.Ok)
+                    status = _process.Grant(spawn, new Capability(copy.Handle), Rights.Send);
+            }
+
             if (status == Status.Ok)
                 appEnded = Notification.Create(out status);
             if (status == Status.Ok)
@@ -150,7 +186,7 @@ namespace DotKernel.ApiNative
             {
                 code = WaitForEnd(process, appEnded);
                 var crashed = code == ChildProcess.KilledExitCode || code == RuntimeFailureExitCode;
-                if (!crashed || run.Restart != AppRestart.OnCrash)
+                if (!crashed || run.Manifest.Restart != AppRestart.OnCrash)
                 {
                     if (crashed)
                         Debug.Print("api-native: " + run.Name + " crashed; its manifest does not ask for a restart");
@@ -165,7 +201,7 @@ namespace DotKernel.ApiNative
 
                 Debug.Print("api-native: " + run.Name + " crashed; restarting it");
                 Thread.Sleep(delay);
-                if (Start(run.Name, run.Arguments, run.Badge, out process, out appEnded) != Status.Ok)
+                if (Start(run.Name, run.Arguments, run.Badge, run.Manifest, out process, out appEnded) != Status.Ok)
                     break;
             }
 
@@ -193,12 +229,12 @@ namespace DotKernel.ApiNative
         // What it takes to start an app again (#58).
         private sealed class AppRun
         {
-            public AppRun(string name, string arguments, ulong badge, AppRestart restart)
+            public AppRun(string name, string arguments, ulong badge, AppManifest manifest)
             {
                 Name = name;
                 Arguments = arguments;
                 Badge = badge;
-                Restart = restart;
+                Manifest = manifest;
             }
 
             public string Name { get; }
@@ -207,7 +243,7 @@ namespace DotKernel.ApiNative
 
             public ulong Badge { get; }
 
-            public AppRestart Restart { get; }
+            public AppManifest Manifest { get; }
 
             public RestartPolicy Policy { get; } = new RestartPolicy();
         }

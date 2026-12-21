@@ -17,6 +17,12 @@ namespace DotKernel.Interfaces
         /// <summary>Init's badge; only Init may hand over the programs.</summary>
         public const ulong InitBadge = 1;
 
+        /// <summary>
+        /// ApiNative's badge (#59): every program it starts is an app, whose signature, covering its ELF and its manifest,
+        /// Process verifies with the build key before the start.
+        /// </summary>
+        public const ulong ApiNativeBadge = 2;
+
         /// <summary>Init only: the archive of programs, moved to Process. Once only.</summary>
         [IpcMethod(1)]
         Status UsePrograms(MemoryObject programs);

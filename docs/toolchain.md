@@ -1171,6 +1171,64 @@ The registry also refuses anything another capability holds until that object's 
 
 edu starts a DMA on a 100 ms timer of QEMU's virtual clock, and reading its registers while that timer is pending kept it from firing (QEMU 10.2), so the test looks only every 300 ms. A second run, `hardware-withdrawn`, has one thread read edu's registers while the main thread closes their capability: the reader must fault, and the main thread must never see them still reachable. `APortIsReachableOnlyOnceGranted` boots `user-ioports` on x64: granted CMOS ports read from user mode; a port never granted faults; and ports whose capability is closed while another thread reads them fault before the closing thread runs on. Without the shootdown that reader kept its ports. `InterruptTests` checks that arm64 finds its ITS or GICv2m frame from ACPI and from the device tree. `HardwareRulesTests` (host) covers the classification, and `AcpiTableTests` the MADT's MSI-frame and ITS entries.
 
+## Least privilege
+
+**Who decides what a process holds** (#59, plan §3 P1; decided 2026-12-21). Nothing is inherited: a program holds only what its starter grants it as initial handles.
+- **Drivers:** Device grants what their signed `driver.manifest` declares (#51, #55).
+- **Apps:** ApiNative grants what their signed app manifest declares and its policy allows.
+- **Subsystems:** Init's code grants a fixed list, the list below.
+
+At start, each subsystem logs `<name>: holds …` (`InitialHandles.Describe`: each grant's type and rights in slot order, `-` for an empty slot). `SubsystemTests` checks every line against the list.
+
+| Subsystem | Holds, in slot order |
+|-----------|----------------------|
+| name | its endpoint (receive, send, duplicate, transfer) |
+| process | its endpoint (receive) |
+| api-native | its endpoint (receive, send, duplicate, transfer); Name as a delegator (send); Process with badge 2 (send) |
+| input | its endpoint (receive) |
+| time | its endpoint (receive) |
+| console | its endpoint (receive); Input as a subscriber (send) |
+| device | its endpoint (receive, send, duplicate, transfer); Process with badge 4 (send); the hardware root (manage, duplicate) |
+
+What arrives later by IPC is listed with each subsystem:
+- Process's initrd copy (`UsePrograms`);
+- Device's packages and services (`UsePackages`, `UseServices`);
+- ApiNative's services (`UseServices`, below).
+
+**The app manifest** (`<program>.manifest` beside the app in the initrd, `AppManifest`). `build.sh` writes one for **every** app from its project properties. Keys:
+
+| Key | Values | Default | Project property |
+|-----|--------|---------|------------------|
+| `services` | `time`, `console`, `input`, comma-separated | none | `DotKernelServices` |
+| `memory_mib` | 1–2^20 | 16 | `DotKernelMemoryMiB` |
+| `threads` | 1–2^20 | 16 | `DotKernelThreads` |
+| `capabilities` | 1–2^20 | 64 | `DotKernelCapabilities` |
+| `restart` | `never`, `on-crash` | `never` | `DotKernelRestart` |
+
+Any other key, an unknown service or a repeat is refused, so a typo never passes as a default.
+
+**The policy** (`AppPolicy`, built into ApiNative).
+- **Services:** an app may be granted only Time and Console (a client's capability) and Input (a subscriber's), besides its ApiNative endpoint and Name identity. The manifest cannot name a source or admin role, Device or Process.
+- **Quota:** at most 64 MiB, 32 threads and 256 capabilities.
+- **Refusal:** a manifest over the quota makes `StartApp` give `MissingRights`, logged as `api-native: <app> is refused by policy: …`.
+
+**Integrity.**
+- **Signing:** an app's signature covers its ELF and its manifest (`dk-sign sign … App <name> --manifest`), as a driver's does.
+- **Verifying:** when ApiNative (Process badge 2, `IProcessService.ApiNativeBadge`) asks Process to start a program, Process first verifies `<program>.sig` with `dotkernel-build.pub` in user mode (`AppSignatures`, `DotKernel.Crypto`). The record must name the program and kind `App` (`DriverSignature.Failure(…, name, kind)`) and match both files. Otherwise the start is refused with `MissingRights`, logged as `process: refused to start <app>: …`.
+
+**Delivery** (`INativeApi.UseServices(time, console, input)`, Init only, once). Init gives ApiNative capabilities with Duplicate, again after ApiNative restarts. An app's initial handles are:
+1. its ApiNative endpoint;
+2. its Name identity;
+3. Time, Console and Input, each a send-only copy if declared, or an empty slot.
+
+`ProgramOptions.GrantEmpty`, and the loader's acceptance of an empty grant, keep the later slots fixed. `NativeApi.Time`, `Console` and `Input` (`DotKernel.Api`) give a proxy, or `NotFound` for an empty slot.
+
+**Tests** (`subsystems` scenario, every architecture).
+- `policy-app` (`services = time`) checks from inside that it holds `endpoint(send) endpoint(send) endpoint(send) - -` and that Time works.
+- `greedy-app` (`memory_mib = 1024`) is refused by policy.
+- `tampered-app`, whose manifest `build.sh` widens after signing, is refused by Process.
+- Host: `AppManifestTests`, the crypto name and kind check (`CryptoTests`).
+
 ## Supervision
 
 **The tree** (#58, plan §3 P3; decided 2026-12-21).
@@ -1890,3 +1948,4 @@ None.
 | 2026-12-21 | Device subsystem; Syscalls; Driver SDK; Hardware access | Hot-plug (#57): `RemoveNode(node, surprise)` and `DeviceContext.RemoveChild`; `RemoveDevice(device, surprise)`; `EndpointShut` (78) and `Status.DeviceRemoved` (14); the SDK shuts a removed device's endpoints and wakes its interrupt waits; DMA memory and MSIs made through a grant are its children (`CapabilityTree.GrantUnder`); lowest-free device names; idle instances stop after 30 s; the fuzzer calls `EndpointShut`. |
 | 2026-12-21 | Device drivers; Process, Input, Time and Console | #142: `ITime.SeedUtc` (a weak source, ignored once a clock has set UTC) and `ITime.Source`; boot-clock seeds rather than sets, since edk2 on riscv64 reports a fixed date. |
 | 2026-12-21 | Supervision; Process, Input, Time and Console; Device subsystem; ApiNative and DotKernel.Api | The supervision tree (#58): `RestartPolicy` shared by Init, Device and ApiNative; Init's `Supervised` watchers, restarts on the same endpoint, `Revive`, `Refeed`, `EndAllOf`, `Manifest`; Console subscribes again and Input numbers subscriptions from its start; core loss (`InitExit.CoreLoss`) and `KernelStop.Restart` with `IHalPlatform.Reset` (FADT reset register or i8042, PSCI `SYSTEM_RESET`, SBI System Reset); app manifests with `restart`; arm64 assembly budget 653. |
+| 2026-12-21 | Least privilege; ApiNative and DotKernel.Api; Process, Input, Time and Console | Least privilege by manifest (#59): app manifests with `services`, `memory_mib`, `threads`, `capabilities`; `AppPolicy`; app signatures covering the manifest, verified by Process (`AppSignatures`); `INativeApi.UseServices`; fixed service slots with `GrantEmpty`; `NativeApi.Time`, `Console` and `Input`; `InitialHandles.Describe` and the subsystems' grant list. |

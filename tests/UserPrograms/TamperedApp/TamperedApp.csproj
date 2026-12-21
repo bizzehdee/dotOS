@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    An app signed with an empty manifest, which build.sh widens after signing to ask for every service (#59): Process finds
+    the manifest no longer matches the signature and refuses to start it. Never runs.
+  -->
+  <PropertyGroup>
+    <AssemblyName>tampered-app</AssemblyName>
+    <RootNamespace>DotKernel.Tests.CrashApp</RootNamespace>
+    <DotKernelKind>App</DotKernelKind>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../CrashApp/Program.cs" Link="Program.cs" />
+  </ItemGroup>
+</Project>

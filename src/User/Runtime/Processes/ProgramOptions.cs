@@ -71,6 +71,20 @@ namespace DotKernel.Processes
         /// <summary>Any capability (#56: the Process subsystem passes on what its caller gives), with at most <paramref name="rights"/>.</summary>
         public bool Grant(Capability capability, Rights rights) => Add(capability.Handle, rights);
 
+        /// <summary>
+        /// An empty initial handle (#59): keeps the next grants in their fixed slots when a program may not have this one, as
+        /// ApiNative does for an undeclared service. The program sees handle 0 there.
+        /// </summary>
+        public bool GrantEmpty()
+        {
+            if (GrantCount >= MaxGrants)
+                return false;
+            _grants[GrantCount] = 0;
+            _rights[GrantCount] = Rights.None;
+            GrantCount++;
+            return true;
+        }
+
         internal ulong GrantHandle(int index) => _grants[index];
 
         internal Rights GrantRights(int index) => _rights[index];

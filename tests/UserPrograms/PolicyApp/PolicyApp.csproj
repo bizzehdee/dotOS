@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    An app whose manifest declares only Time (#59): it checks from inside that it holds exactly its ApiNative endpoint, its
+    Name identity and Time, that Time works, and that Console and Input are not there.
+  -->
+  <PropertyGroup>
+    <AssemblyName>policy-app</AssemblyName>
+    <RootNamespace>DotKernel.Tests.PolicyApp</RootNamespace>
+    <DotKernelKind>App</DotKernelKind>
+    <DotKernelServices>time</DotKernelServices>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../src/User/Api/DotKernel.Api.csproj" />
+    <ProjectReference Include="../../../src/User/Interfaces/DotKernel.Interfaces.csproj" />
+  </ItemGroup>
+</Project>

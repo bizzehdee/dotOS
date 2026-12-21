@@ -3,7 +3,10 @@ using Xunit;
 
 namespace DotKernel.Tests.Host;
 
-/// <summary>An app's manifest (#58): <c>restart</c> only, in the drivers' <c>key = value</c> form; anything else is refused.</summary>
+/// <summary>
+/// An app's manifest (#58, #59) in the drivers' <c>key = value</c> form: <c>services</c>, its quota and <c>restart</c>;
+/// anything else is refused. And the policy that bounds it.
+/// </summary>
 public sealed class AppManifestTests
 {
     [Fact]
@@ -21,11 +24,41 @@ public sealed class AppManifestTests
     [Theory]
     [InlineData("restart = always", "a bad restart value")]
     [InlineData("restart = on-crash\nrestart = never", "appears twice")]
-    [InlineData("capabilities = all", "an unknown key")]
+    [InlineData("devices = all", "an unknown key")]
+    [InlineData("services = time, device", "an unknown service 'device'")]
+    [InlineData("services = time, time", "the service 'time' appears twice")]
+    [InlineData("memory_mib = 0", "a bad memory_mib value")]
+    [InlineData("threads = -1", "a bad threads value")]
+    [InlineData("capabilities = 12x", "a bad capabilities value")]
     [InlineData("restart", "is not 'key = value'")]
     public void AnythingElseIsRefused(string text, string expected)
     {
         Assert.False(AppManifest.TryParse(text, out _, out var error));
         Assert.Contains(expected, error);
+    }
+
+    [Fact]
+    public void ServicesAndQuotaAreReadAndDefaultToNoneAndTheUsualQuota()
+    {
+        Assert.True(AppManifest.TryParse("services = input, time\nmemory_mib = 32\nthreads = 8\ncapabilities = 128\n", out var manifest, out var error), error);
+        Assert.Equal(AppServices.Input | AppServices.Time, manifest.Services);
+        Assert.Equal((32UL, 8UL, 128UL), (manifest.MemoryMiB, manifest.Threads, manifest.Capabilities));
+        Assert.Equal(AppServices.None, AppManifest.Default.Services);
+        Assert.Equal((16UL, 16UL, 64UL), (AppManifest.Default.MemoryMiB, AppManifest.Default.Threads, AppManifest.Default.Capabilities));
+    }
+
+    [Theory]
+    [InlineData("memory_mib = 64", null)]
+    [InlineData("memory_mib = 65", "65 MiB")]
+    [InlineData("threads = 33", "33 threads")]
+    [InlineData("capabilities = 257", "257 capabilities")]
+    public void ThePolicyBoundsTheQuota(string text, string? refusal)
+    {
+        Assert.True(AppManifest.TryParse(text, out var manifest, out var error), error);
+        var reason = AppPolicy.Refusal(manifest);
+        if (refusal == null)
+            Assert.Null(reason);
+        else
+            Assert.Contains(refusal, reason);
     }
 }

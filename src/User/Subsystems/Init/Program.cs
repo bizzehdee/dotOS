@@ -119,12 +119,15 @@ namespace DotKernel.Init
                 Supervised apiWatch = null;
                 if (api != null)
                 {
+                    GiveAppServices(api, timeEndpoint, consoleEndpoint, inputEndpoint);
                     apiWatch = Supervised.Watch("api-native", process, apiNative, watched =>
                     {
                         process.EndAllOf(ApiNativeProcessBadge, out _);         // its apps went with their supervisor
-                        var restarted = StartApiNative(process, apiEndpoint, nameEndpoint, processEndpoint, out var run) != null;
+                        var restarted = StartApiNative(process, apiEndpoint, nameEndpoint, processEndpoint, out var run);
                         watched.Run = run;
-                        return restarted;
+                        if (restarted != null)
+                            GiveAppServices(restarted, timeEndpoint, consoleEndpoint, inputEndpoint);
+                        return restarted != null;
                     });
                     ok &= RunApp(api, SampleApp);
                     if (Arguments.Are("name-tests"))
@@ -147,7 +150,7 @@ namespace DotKernel.Init
                     () => Refeed(deviceEndpoint, FeedsConsole));
                 ok &= input != null && time != null && console != null;
                 if (ok && Arguments.Are("subsystem-tests"))
-                    ok &= RunSubsystemTests(process, processEndpoint, inputEndpoint, timeEndpoint, consoleEndpoint);
+                    ok &= RunSubsystemTests(process, processEndpoint, inputEndpoint, timeEndpoint, consoleEndpoint) & RunAppPolicyTests(api);
                 // Device (#51), with the driver packages; with device-tests, its tests.
                 // The platform's buses (#52) at every boot but the devices scenario, whose test bus carves edu itself.
                 var deviceTests = args.Length == 2 && args[0] == "device-tests";
@@ -211,6 +214,29 @@ namespace DotKernel.Init
                 watched.Run = start();
                 return watched.Run != null;
             }, restarted);
+        }
+
+        // #59: ApiNative's capabilities to the services an app may declare, with Duplicate to pass copies on.
+        private static void GiveAppServices(NativeApiProxy api, Endpoint time, Endpoint console, Endpoint input)
+        {
+            var status = api.UseServices(time.ForSharing(0, out var madeTime), console.ForSharing(0, out var madeConsole),
+                input.ForSharing(ServiceRoles.Subscriber, out var madeInput));
+            if (madeTime != Status.Ok || madeConsole != Status.Ok || madeInput != Status.Ok)
+                status = Status.InvalidHandle;
+            if (status != Status.Ok)
+                Debug.Print("api-native has no services to give apps: " + Describe(status));
+        }
+
+        // #59: an app holds only what its manifest declares and policy allows, and only as it was signed.
+        private static bool RunAppPolicyTests(NativeApiProxy api)
+        {
+            if (api == null)
+                return false;
+            var ok = RunApp(api, "policy-app", out var code) && code == 0;
+            ok &= Refuses(api, "greedy-app", Status.MissingRights) & Refuses(api, "tampered-app", Status.MissingRights);
+            if (ok)
+                Debug.Print("apps start with only what their signed manifest declares and policy allows");
+            return ok;
         }
 
         // #58: Device reloads the drivers that feed a restarted subsystem.
@@ -535,7 +561,8 @@ namespace DotKernel.Init
         private static bool ApiNativeRefusesNonPrograms(NativeApiProxy api)
         {
             var ok = true;
-            ok &= Refuses(api, "init.sig", Status.InvalidArgument);
+            // Not a signed app, so Process refuses it before the loader would (#59).
+            ok &= Refuses(api, "init.sig", Status.MissingRights);
             ok &= Refuses(api, "no-such-app", Status.NotFound);
             if (ok)
                 Debug.Print("api-native refused a member that is not a program and one that is missing");
