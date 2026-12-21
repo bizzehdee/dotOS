@@ -1107,6 +1107,7 @@ capabilities = mmio, irq
 | `Mmio` (1) | `a` physical base, `b` pages | `MmioRegion` (9) | `Read`; `Write` unless the range is ACPI reclaimable memory |
 | `IoPorts` (2) | `a` first port, `b` count | `IoPortRange` (8) | `Read`, `Write`. x64 only: `NotImplemented` elsewhere |
 | `Irq` (3) | `a` line, `b` 1 for level, `c` 1 for active-low | `IrqHandler` (7) | `Bind` |
+| `Device` (4, #53) | `a` requester id, `b` DMA pages, `c` MSIs (at most 32) | `DeviceGrant` (10) | `Manage` |
 
 `HardwareRegistry` checks every carving against fixed tables and returns `MissingRights` when it refuses. `HardwareRules` (pure, host-tested) classifies an MMIO range against the boot memory map:
 - refused: usable RAM, ACPI NVS, bad memory, boot-loader memory, the kernel and its modules, and malformed or wrapping ranges;
@@ -1118,9 +1119,9 @@ The registry also refuses anything another capability holds until that object's 
 **Using them.**
 - `MmioMap(region, address, flags)` (63, needs `Read`) maps the whole region at `address` in the caller's space: device memory, or write-combining with flags bit 0. Never executable; writable only with `Write`; mapped in one place at a time. `MmioRegion` derives from `MappedObject`, the base it shares with `MemoryObject` for an address space's list of mappings.
 - `IoPortGrant(range)` (62, needs `Read` and `Write`) opens the range's ports to the caller.
-- `DmaAlloc(root, pages, flags, info)` (64) makes physically contiguous zeroed memory, charged to the caller's quota, as a memory object with `Read`, `Write`, `Execute`, `Transfer` and `Revoke`. It writes the handle and physical address to `DmaInfo` (16 bytes). Flags bit 0 asks for memory below 4 GiB. The type `DmaRegion` (10) stays reserved.
+- `DmaAlloc(root, pages, flags, info)` (64) makes physically contiguous zeroed memory, charged to the caller's quota, as a memory object with `Read`, `Write`, `Execute`, `Transfer` and `Revoke`. It writes the handle and physical address to `DmaInfo` (16 bytes). Flags bit 0 asks for memory below 4 GiB. `root` may be a `DeviceGrant` instead (#53): the pages also count against the grant until the memory object goes, and past its allowance the call is `QuotaExceeded`.
 - `DmaSync(memory, offset, length, direction)` (65) does cache maintenance on contiguous memory before (`ToDevice`, 1) or after (`FromDevice`, 2) a device uses it: on arm64, `dc cvac` or `dc civac` over the lines, then `dsb sy`; on x64 and riscv64, a full barrier, since their DMA is coherent.
-- `MsiConfigure(root, deviceId, info)` (66) allocates an MSI for the device with PCI requester id `deviceId` and writes its `IrqHandler` handle, the address and the data to `MsiInfo` (24 bytes). The driver writes the address and data into the device's MSI capability and binds the handler like any other (`IrqBind`). An MSI is edge-triggered and never masked, so `IrqAck` does nothing for one. `NotImplemented` where the controller has none.
+- `MsiConfigure(root, deviceId, info)` (66) allocates an MSI for the device with PCI requester id `deviceId` (with a `DeviceGrant` for `root`, #53: the grant's device whatever `deviceId` says, and `QuotaExceeded` past its MSIs) and writes its `IrqHandler` handle, the address and the data to `MsiInfo` (24 bytes). The driver writes the address and data into the device's MSI capability and binds the handler like any other (`IrqBind`). An MSI is edge-triggered and never masked, so `IrqAck` does nothing for one. `NotImplemented` where the controller has none.
 
 **Capabilities are the authority, not the object.** A mapping or a port grant lasts while the capability it was made through stays in the table it was made from. `KernelObject.CapabilityRemoved` and `CapabilityMoved` receive the capability's record. When it is closed, revoked or transferred, the region unmaps through a TLB shootdown, and the ports close in that process. So Device takes a driver's registers and ports away by revoking its capability. `MmioMap` and `IoPortGrant` note the record (`CapabilityTree.Locate`, which gives it as an identity only), map or open, then check that the record is still at that handle in the caller's table. A close or move that raced with them is caught by whichever of the two runs second.
 
@@ -1145,6 +1146,8 @@ The registry also refuses anything another capability holds until that object's 
 - **GICv2m** (`Hal/Arm64/GicV2m.cs`). Found through the MADT (type 0xD) or `arm,gic-v2m-frame`, with the frame's SPIs from the firmware or `MSI_TYPER`.
 - **IMSIC.** Identities above the IPI's, up to `riscv,num-ids` (at most 2047), enabled in the allocating hart's file. No MSIs with the PLIC or APLIC direct delivery.
 
+**Device grants** (#53; decided 2026-12-21). A driver never holds the root. Whoever does (Device, #51) carves a `DeviceGrant` for each device: its requester id, how many DMA pages and how many MSIs its driver may hold at once. Only one grant per requester id exists at a time (`HardwareRegistry`). Memory and MSIs made through a grant count against it until they go (`MemoryObject.AttachGrant`, `IrqHandler`), with an atomic count in the grant. `CapInfo` reports a region's pages, and a port range's first port and count, so a driver needs no other description of what it was given.
+
 **Runtime.** `DotKernel.User.Runtime.Ports` reads and writes 8, 16 and 32-bit ports (`Runtime/X64/Ports.S`, two macros); on arm64 and riscv64 the same entry points branch to a runtime failure. `Syscalls` wraps every call above.
 
 **Tests.** `HardwareTests` (integration) boots the `hardware` scenario with QEMU's `edu` device (`dma_mask` widened to 64 bits) on x64, arm64 with GICv3 and with GICv2, and riscv64 with the IMSIC and with the PLIC. The kernel finds the PCI configuration window (MCFG, or `pci-host-ecam-generic`) and starts kernel-tests with the root. kernel-tests (`HardwareTests.cs`):
@@ -1155,6 +1158,44 @@ The registry also refuses anything another capability holds until that object's 
 - checks that closing the capability a mapping was made through unmaps it.
 
 edu starts a DMA on a 100 ms timer of QEMU's virtual clock, and reading its registers while that timer is pending kept it from firing (QEMU 10.2), so the test looks only every 300 ms. A second run, `hardware-withdrawn`, has one thread read edu's registers while the main thread closes their capability: the reader must fault, and the main thread must never see them still reachable. `APortIsReachableOnlyOnceGranted` boots `user-ioports` on x64: granted CMOS ports read from user mode; a port never granted faults; and ports whose capability is closed while another thread reads them fault before the closing thread runs on. Without the shootdown that reader kept its ports. `InterruptTests` checks that arm64 finds its ITS or GICv2m frame from ACPI and from the device tree. `HardwareRulesTests` (host) covers the classification, and `AcpiTableTests` the MADT's MSI-frame and ITS entries.
+
+## Driver SDK
+
+**Layers** (#53, plan §4, §8; decided 2026-12-21). Drivers are safe C#. Every pointer and every bounds check is in the trusted runtime (`src/User/Runtime/Hardware`). `DotKernel.Drivers` (`src/User/Sdk.Drivers`) wraps it safely.
+
+| Runtime (trusted) | SDK (safe) | What it gives a driver |
+|-|-|-|
+| `MmioRegion`, `IoPortRange`, `IrqHandler`, `DeviceGrant` | | Handle types, like `Endpoint`; `ProgramOptions.Grant` passes them to a child |
+| `RegisterWindow` | `MmioRegisterBlock` | Volatile 8, 16, 32 and 64-bit register access to a mapped region, uncached or write-combining |
+| `PortWindow` | `PortRegisterBlock` | 8, 16 and 32-bit access to an opened port range, offsets from its first port (x86) |
+| `DmaMemory` | `DmaBuffer` | `Span<byte>`, the physical address, `SyncForDevice` and `SyncForCpu` |
+| | `Irq` | A wired line or a grant's MSI on a notification of its own: `Wait()`, `Wait(milliseconds)` (`TimedOut`), `Acknowledge()` |
+| | `PciConfig` | Identity, the command register, BAR decoding, the capability walk, `EnableMsi` and `EnableMsiX` |
+
+`RegisterBlock` is abstract so §16's host implementations can stand in for hardware; `MmioRegisterBlock` and `PortRegisterBlock` are the two real ones.
+
+**Failures.** The user corlib has no exceptions to catch, so a driver's bug ends its process (`RuntimeFailure`, exit 255), as an unhandled exception ends a .NET one:
+- a register access outside its window, or a memory-mapped one not aligned to its width;
+- a port outside its range, or a 64-bit port access;
+- using a window or DMA memory after closing it.
+
+What the kernel or the hardware refuses comes back as a `Status`: `QuotaExceeded` past a grant's allowance, `NotImplemented` without MSIs or ports, `TimedOut` from a wait.
+
+**Addresses are never reused.** `RegisterWindow` and `DmaMemory` reserve their addresses from the page heap and never give them back. Closing gives up the capability, which unmaps the memory (#54). So a `Span<byte>` or an access that outlives `Close` faults, instead of reaching memory mapped there later. It costs only address space.
+
+**Gone devices** (§8.2). `RegisterBlock.IsGone` is true once the capability behind it is gone (`CapInfo` fails). `PciConfig.IsGone` adds the PCI check: a vendor id of all ones. A plain register block reads nothing to decide, since a read can have side effects on a device's registers.
+
+**Tests.** `PciConfigTests` (host) runs `PciConfig` against an in-memory function. `DriverSdkTests` (integration) boots `driver-sdk` on #54's five machines (x64, arm64 GICv3 and GICv2, riscv64 IMSIC and PLIC), with QEMU's edu device:
+- kernel-tests, started as Init is (initrd and root), plays Device. It carves edu's configuration page, its BAR0, a `DeviceGrant` of 4 DMA pages and 1 MSI, and on x64 the CMOS ports.
+- It starts `edu-driver` (`tests/UserPrograms/EduDriver`, safe, signed, boot-start) from the initrd's `drivers/edu-driver/driver.elf` with just those.
+- `edu-driver`, through `DotKernel.Drivers` alone, checks:
+  - edu's identity, liveness and factorial through `PciConfig` and `RegisterBlock`;
+  - an MSI that arrives three times, times out when quiet, and a second refused past the grant;
+  - a DMA round trip, a buffer refused past the grant's pages, and the pages coming back on `Close`;
+  - on x64, the CMOS through a `PortRegisterBlock`.
+- Then a read past BAR0, a misaligned read, and on x64 a port past the range must each end `edu-driver` with exit 255 before it prints that it carried on.
+
+`user-notify` checks `NotifyWait`'s timeout.
 
 ## User faults
 
@@ -1187,7 +1228,7 @@ edu starts a DMA on a 100 ms timer of QEMU's virtual clock, and reading its regi
 
 **Initial capabilities.** Every program the kernel starts (`UserProgram`) gets its own process, address space and main thread with every right, listed in `StartInfo` version 2 (`InitialHandleCount`, `InitialHandles`; offsets 200 and 208, checked by `AbiLayoutTests`). Init also gets a copy of the initrd as its fourth (#48), and the hardware root as its fifth (#54, [hardware access](#hardware-access)). When it ends, they are closed (`Process.CloseAllCapabilities`) and the process released.
 
-**Calls.** `CapInfo(handle)` returns the object's type in bits 0–7 and the rights in bits 8–31; for a memory object, its size in pages in bits 32–63 (#48), so whoever receives one can map it without guessing. New statuses, appended: `InvalidHandle` 5, `WrongType` 6, `MissingRights` 7, `QuotaExceeded` 8, `PeerDied` 9, `WouldBlock` 10.
+**Calls.** `CapInfo(handle)` returns the object's type in bits 0–7 and the rights in bits 8–31; for a memory object, its size in pages in bits 32–63 (#48), so whoever receives one can map it without guessing; the same for an MMIO region, and for an I/O port range its first port in bits 32–47 and its count less one in bits 48–63 (#53). New statuses, appended: `InvalidHandle` 5, `WrongType` 6, `MissingRights` 7, `QuotaExceeded` 8, `PeerDied` 9, `WouldBlock` 10.
 
 **Derivation and revocation** (#34, `CapabilityTree`, pure). Every capability made from another is its child, in whatever table it lands. One global lock guards the tree and is taken before any table's. `Grant` makes a root (an object's first capability, such as the initial ones). `Derive` makes a child with the parent's rights masked by those asked for, and a badge only if the parent has none; memory objects are move-only and refused (`WrongType`). `Move` takes a capability from one table to another, keeping its place (#37). `Close` removes one capability and moves its children up to its parent (or makes them roots), so revoking an ancestor still reaches them. `Revoke` removes every descendant from every table before the lock is released, so none can be used afterwards. It walks post-order along the parent links, without recursion, in time linear in the subtree: a 10,000-deep chain is a host test. `CloseAll` empties a table (`Process.CloseAllCapabilities`). Calls: `CapDuplicate(handle, rights, badge)` (needs `Duplicate`, returns the new handle), `CapClose(handle)`, `CapRevoke(handle)` (needs `Revoke`). Revocation across processes is tested with transfer (#35).
 
@@ -1199,7 +1240,7 @@ edu starts a DMA on a 100 ms timer of QEMU's virtual clock, and reading its regi
 
 **Rendezvous.** An `Endpoint` holds a queue of blocked senders and one of blocked receivers under its lock; each queued thread holds a reference. Senders block until a receiver arrives (no buffering), so a queue grows by at most one entry per blocked thread. Under the lock the kernel hands over the registers and badge, copies the buffer words from the sender's buffer to the receiver's through each one's own page tables, derives each capability into the receiver's table as a child of the sender's (so the sender can revoke it), and wakes whoever was blocked. Before anything is queued, `Prepare` checks the counts, the buffer and that every capability carries `Transfer`; a capability closed afterwards arrives as 0, as does one the receiver's full table cannot take. A slot holding 0 is empty: it passes `Prepare` and arrives as 0 (#124), so a method can leave a capability it returns unset. A receiver with no buffer gets the 4 register words and no capabilities. `Call` leaves the caller waiting; the receiver holds an implicit one-shot reply (`ReplyTo`), which `Reply` and `ReplyRecv` use and clear (`Reply` with none pending: `InvalidArgument`). Threads block through `Scheduler.Block` in a loop on their `IpcWaiting` state, never holding a lock.
 
-**Notifications** (#36). `NotificationCreate` (69) makes a notification: a 64-bit word and a queue of waiters under its lock; the capability has `Signal`, `Wait`, `Duplicate`, `Transfer` and `Revoke`. `NotifySignal(handle, bits)` (25, needs `Signal`) ORs `bits` and the capability's badge into the word, so a badged capability always identifies its signaller (as in seL4); with a waiter queued, the first waiter takes the whole word and wakes. `NotifyWait(handle)` (26, needs `Wait`) returns the word in the value register and clears it, waiting while it is 0. Signalling is safe from interrupt context.
+**Notifications** (#36). `NotificationCreate` (69) makes a notification: a 64-bit word and a queue of waiters under its lock; the capability has `Signal`, `Wait`, `Duplicate`, `Transfer` and `Revoke`. `NotifySignal(handle, bits)` (25, needs `Signal`) ORs `bits` and the capability's badge into the word, so a badged capability always identifies its signaller (as in seL4); with a waiter queued, the first waiter takes the whole word and wakes. `NotifyWait(handle, flags, timeout)` (26, needs `Wait`) returns the word in the value register and clears it, waiting while it is 0: not at all with flags bit 0 (`WouldBlock`), and at most `timeout` nanoseconds when it is not 0 (#53; then `TimedOut`, as `FutexWait`). Signalling is safe from interrupt context.
 
 **Non-blocking forms** (#36). Bit 11 of the info word, `MessageInfo.NonBlocking`, makes `Send`, `Call`, `Recv` and `ReplyRecv` return `WouldBlock` instead of waiting when no partner is ready (a `Call`'s wait for its reply still blocks), like seL4's NBSend and NBRecv; bit 0 of `NotifyWait`'s second argument does the same for a notification whose word is 0 (any other flag bit is `InvalidArgument`). Bits 12–15 of the info word are reserved. The syscall fuzzer sets them on exactly those calls, since a single-threaded process waiting on its own endpoint or notification would wait for ever.
 
@@ -1535,3 +1576,4 @@ None.
 | 2026-12-19 | Processes and threads | `ProcessReaper.WaitIdle` also waits for the killed list and an in-progress pass over it, so `user-kill-suspended`'s free-frame count no longer depends on when the reaper drops a killed process (#122). |
 | 2026-12-19 | Driver packages | `DotKernel.Drivers` attributes and `DriverManifest`; `dk-manifest`; DK2001–DK2004; `dk-sign --manifest`; driver packages in the initrd as `drivers/<name>/`; `DriverAbi` 1.0; the test driver and its tests (M9 #50). |
 | 2026-12-19 | Hardware access; Syscalls; Capabilities; IPC; Assembly and linking | The hardware root and `HardwareCreate` (75); `MmioMap`, `IoPortGrant`, `DmaAlloc`, `DmaSync` and `MsiConfigure`; `HardwareRegistry` and `HardwareRules`; mappings and port grants that last only while their capability stays put (`CapabilityMoved`, `CapabilityRemoved` with the record, `CapabilityTree.Locate`); the x86 I/O permission bitmap, closed everywhere through a shootdown; MSIs on the local APIC, GICv3 ITS, GICv2m and IMSIC; `PlatformAccess.AllocateFrames`; the runtime's `Ports`; budgets 669, 649 and 516; the `hardware` and `user-ioports` tests (M9 #54). |
+| 2026-12-21 | Driver SDK; Hardware access; IPC; Capabilities | `DotKernel.Drivers`' `RegisterBlock`, `MmioRegisterBlock`, `PortRegisterBlock`, `Irq`, `DmaBuffer` and `PciConfig` over the runtime's `RegisterWindow`, `PortWindow`, `DmaMemory` and hardware handle types; `DeviceGrant` (10) and `HardwareCreate`'s `Device` kind, taken by `DmaAlloc` and `MsiConfigure`; `NotifyWait`'s timeout; `CapInfo` for MMIO regions and port ranges; 8 and 16-bit `Volatile`; `edu-driver` and the `driver-sdk` tests (M9 #53). An I/O port range of all 65,536 ports keeps its count (#140). |

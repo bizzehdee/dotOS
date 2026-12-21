@@ -59,6 +59,15 @@ namespace DotKernel.Processes
 
         public bool Grant(Notification notification, Rights rights) => Add(notification.Handle, rights);
 
+        /// <summary>Hardware capabilities for a driver (#53), with at most <paramref name="rights"/>.</summary>
+        public bool Grant(Hardware.MmioRegion region, Rights rights) => Add(region.Handle, rights);
+
+        public bool Grant(Hardware.IoPortRange range, Rights rights) => Add(range.Handle, rights);
+
+        public bool Grant(Hardware.IrqHandler handler, Rights rights) => Add(handler.Handle, rights);
+
+        public bool Grant(Hardware.DeviceGrant grant, Rights rights) => Add(grant.Handle, rights);
+
         internal ulong GrantHandle(int index) => _grants[index];
 
         internal Rights GrantRights(int index) => _rights[index];

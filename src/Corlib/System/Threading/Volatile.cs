@@ -9,6 +9,18 @@ namespace System.Threading
     public static class Volatile
     {
         [Intrinsic]
+        public static byte Read(ref byte location) => Unsafe.As<byte, VolatileByte>(ref location).Value;
+
+        [Intrinsic]
+        public static ushort Read(ref ushort location) => Unsafe.As<ushort, VolatileUInt16>(ref location).Value;
+
+        [Intrinsic]
+        public static void Write(ref byte location, byte value) => Unsafe.As<byte, VolatileByte>(ref location).Value = value;
+
+        [Intrinsic]
+        public static void Write(ref ushort location, ushort value) => Unsafe.As<ushort, VolatileUInt16>(ref location).Value = value;
+
+        [Intrinsic]
         public static int Read(ref int location) => Unsafe.As<int, VolatileInt32>(ref location).Value;
 
         [Intrinsic]
@@ -31,6 +43,16 @@ namespace System.Threading
 
         [Intrinsic]
         public static void Write(ref ulong location, ulong value) => Unsafe.As<ulong, VolatileUIntPtr>(ref location).Value = (nuint)value;
+
+        private struct VolatileByte
+        {
+            public volatile byte Value;
+        }
+
+        private struct VolatileUInt16
+        {
+            public volatile ushort Value;
+        }
 
         private struct VolatileInt32
         {

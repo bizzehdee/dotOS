@@ -3,6 +3,7 @@ using DotKernel.Abi;
 using DotKernel.Core.Caps;
 using DotKernel.Core.Sync;
 using DotKernel.Core.Threading;
+using DotKernel.Core.Time;
 
 namespace DotKernel.Core.Ipc
 {
@@ -49,10 +50,12 @@ namespace DotKernel.Core.Ipc
         }
 
         /// <summary>
-        /// The word, cleared. While it is 0, waits for a signal when <paramref name="block"/>, and otherwise returns false; also
-        /// false, waiting no longer, once the thread's process is being killed (#40).
+        /// The word, cleared. While it is 0, waits for a signal when <paramref name="block"/>, until
+        /// <paramref name="deadline"/> on the kernel clock (0: for ever, #53), and otherwise gives
+        /// <see cref="Status.WouldBlock"/>. <see cref="Status.TimedOut"/> once the deadline passes; WouldBlock, waiting no
+        /// longer, once the thread's process is being killed (#40).
         /// </summary>
-        public bool TryWait(KernelThread self, bool block, out ulong word)
+        public Status Wait(KernelThread self, bool block, long deadline, out ulong word)
         {
             var state = SpinLock.Acquire(ref Lock);
             word = _word;
@@ -60,14 +63,14 @@ namespace DotKernel.Core.Ipc
             {
                 _word = 0;
                 SpinLock.Release(ref Lock, state);
-                return word != 0;
+                return word != 0 ? Status.Ok : Status.WouldBlock;
             }
 
             if (HalCpu.LoadAcquire(ref self.ExitRequested) != 0)
             {
                 // Its process is being killed (#40): no wait starts.
                 SpinLock.Release(ref Lock, state);
-                return false;
+                return Status.WouldBlock;
             }
 
             self.IpcWaiting = (int)IpcWait.Receiving;
@@ -77,15 +80,21 @@ namespace DotKernel.Core.Ipc
             while (HalCpu.LoadAcquire(ref self.IpcWaiting) != (int)IpcWait.None)
             {
                 if (HalCpu.LoadAcquire(ref self.ExitRequested) != 0 && TryCancel(self))
-                    return false;
-                Scheduler.Block();
+                    return Status.WouldBlock;
+                if (deadline != 0 && (long)Clock.Nanoseconds >= deadline && TryCancel(self))
+                    return Status.TimedOut;
+                if (deadline == 0)
+                    Scheduler.Block();
+                else
+                    Scheduler.BlockUntil(deadline);
             }
 
             word = self.Incoming.Badge;
-            return true;
+            return Status.Ok;
         }
 
-        // A waiter whose process is being killed (#40), woken by the reaper: off the queue, unless a signal took it first.
+        // A waiter whose process is being killed (#40), woken by the reaper, or whose timeout passed (#53): off the queue,
+        // unless a signal took it first.
         private bool TryCancel(KernelThread self)
         {
             var state = SpinLock.Acquire(ref Lock);

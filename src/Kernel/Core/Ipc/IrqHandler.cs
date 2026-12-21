@@ -29,6 +29,7 @@ namespace DotKernel.Core.Ipc
         private int _masked;
         private bool _carved;
         private bool _msi;
+        private Hardware.DeviceGrant _grant;        // an MSI counted against a device's grant (#53)
 
         [KernelAllocates]
         public IrqHandler(IrqLine line) => Line = line;
@@ -44,17 +45,32 @@ namespace DotKernel.Core.Ipc
 
         /// <summary>
         /// A handler for a new MSI (#54) for the device with requester id <paramref name="deviceId"/>, with the address and
-        /// data it must write; null where the controller has none to give.
+        /// data it must write; null, with <paramref name="refused"/> saying why, where the controller has none to give
+        /// (<see cref="Status.NotImplemented"/>) or <paramref name="grant"/>, when given, has no MSI left (#53,
+        /// <see cref="Status.QuotaExceeded"/>).
         /// </summary>
         [KernelAllocates]
-        public static IrqHandler TryCreateMsi(uint deviceId, out ulong address, out uint data)
+        public static IrqHandler TryCreateMsi(uint deviceId, Hardware.DeviceGrant grant, out ulong address, out uint data, out Status refused)
         {
+            address = 0;
+            data = 0;
+            refused = Status.QuotaExceeded;
+            if (grant != null && !grant.TryTakeMsi())
+                return null;
             var state = SpinLock.Acquire(ref s_msiLock);
             var allocated = HalIrq.TryAllocateMsi(deviceId, out var number, out address, out data);
             SpinLock.Release(ref s_msiLock, state);
             if (!allocated)
+            {
+                grant?.ReturnMsi();
+                refused = Status.NotImplemented;
                 return null;
-            return new IrqHandler(new IrqLine(number, IrqTrigger.Edge, IrqPolarity.ActiveHigh)) { _msi = true };
+            }
+
+            refused = Status.Ok;
+
+            grant?.AddReference();
+            return new IrqHandler(new IrqLine(number, IrqTrigger.Edge, IrqPolarity.ActiveHigh)) { _msi = true, _grant = grant };
         }
 
         public override ObjectType Type => ObjectType.IrqHandler;
@@ -141,6 +157,12 @@ namespace DotKernel.Core.Ipc
                 state = SpinLock.Acquire(ref s_msiLock);
                 HalIrq.FreeMsi(Line.Number);
                 SpinLock.Release(ref s_msiLock, state);
+            }
+
+            if (_grant != null)
+            {
+                _grant.ReturnMsi();
+                _grant.Release();
             }
             if (_carved)
                 Hardware.HardwareRegistry.ReleaseLine(Line.Number);

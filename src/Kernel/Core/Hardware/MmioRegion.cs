@@ -46,7 +46,7 @@ namespace DotKernel.Core.Hardware
         [KernelAllocates]
         public static MmioRegion TryCreate(ulong physicalBase, ulong pages)
         {
-            if (pages == 0 || pages > (1UL << 32))
+            if (pages == 0 || pages >= (1UL << 32))     // CapInfo reports the pages in 32 bits
                 return null;
             var verdict = HardwareRegistry.TryTakeMmio(physicalBase, pages * PageBytes);
             return verdict == MmioVerdict.Refused ? null : new MmioRegion(physicalBase, pages, verdict == MmioVerdict.ReadOnly);

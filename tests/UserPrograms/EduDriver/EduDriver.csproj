@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    A driver for QEMU's edu device written only against DotKernel.Drivers (M9 #53): RegisterBlock, PciConfig, Irq and
+    DmaBuffer over the capabilities its parent carved. kernel-tests starts it from the initrd in the driver-sdk scenario.
+    Safe C#, Driver kind, boot-start so it lands in the initrd as drivers/edu-driver/.
+  -->
+  <PropertyGroup>
+    <AssemblyName>edu-driver</AssemblyName>
+    <RootNamespace>DotKernel.Tests.EduDriver</RootNamespace>
+    <DotKernelKind>Driver</DotKernelKind>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../src/User/Sdk.Drivers/DotKernel.Drivers.csproj" />
+  </ItemGroup>
+</Project>

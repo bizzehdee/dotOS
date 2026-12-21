@@ -8,8 +8,9 @@ using DotKernel.Hal.Contracts;
 namespace DotKernel.Core.Hardware
 {
     /// <summary>
-    /// The hardware calls for drivers (#54, plan §7): HardwareCreate (75) carves MMIO regions, I/O port ranges and IRQ lines
-    /// from the hardware root; MmioMap (63), DmaAlloc (64), DmaSync (65), IoPortGrant (62) and MsiConfigure (66) use them.
+    /// The hardware calls for drivers (#54, plan §7): HardwareCreate (75) carves MMIO regions, I/O port ranges, IRQ lines
+    /// and device grants (#53) from the hardware root; MmioMap (63), DmaAlloc (64), DmaSync (65), IoPortGrant (62) and
+    /// MsiConfigure (66) use them. DmaAlloc and MsiConfigure take the root or a device's grant.
     /// Every carving is checked by <see cref="HardwareRegistry"/>; only a holder of the root carves.
     /// </summary>
     internal static unsafe class HardwareCalls
@@ -43,6 +44,12 @@ namespace DotKernel.Core.Hardware
                         return Status.NotImplemented;
                     carved = IoPortRange.TryCreate(a, b);
                     rights = CarvedRights | Rights.Read | Rights.Write;
+                    break;
+                case HardwareKind.Device:
+                    if (a > uint.MaxValue || c > DeviceGrantLimits.MaxMsis)
+                        return Status.InvalidArgument;
+                    carved = DeviceGrant.TryCreate((uint)a, b, c);
+                    rights = CarvedRights | Rights.Manage;
                     break;
                 case HardwareKind.Irq:
                     if (a > uint.MaxValue || b > 1 || c > 1)
@@ -98,24 +105,39 @@ namespace DotKernel.Core.Hardware
             if (status != Status.Ok)
                 return status;
             var table = self.Process.Capabilities;
-            status = table.Lookup(root, ObjectType.HardwareRoot, Rights.Manage, out var rootObject, out _, out _);
+            status = LookupAllowance(table, root, out var grant);
             if (status != Status.Ok)
                 return status;
-            rootObject.Release();
+            if (grant != null && !grant.TryTakePages(pages))
+            {
+                grant.Release();
+                return Status.QuotaExceeded;
+            }
 
             var quota = self.Process.Quota;
             var charge = Charges.MemoryObject(pages);
-            if (quota != null && !quota.TryCharge(charge, 0))
-                return Status.QuotaExceeded;
-            var memory = MemoryObject.TryCreateContiguous(self.Process.Id, pages, (flags & DmaFlags.Below4GiB) != 0);
+            var charged = quota == null || quota.TryCharge(charge, 0);
+            var memory = charged ? MemoryObject.TryCreateContiguous(self.Process.Id, pages, (flags & DmaFlags.Below4GiB) != 0) : null;
             if (memory == null)
             {
-                quota?.Refund(charge, 0);
+                if (charged)
+                    quota?.Refund(charge, 0);
+                if (grant != null)
+                {
+                    grant.ReturnPages(pages);
+                    grant.Release();
+                }
+
                 return Status.QuotaExceeded;
             }
 
             if (quota != null)
                 memory.AttachCharge(quota, charge, 0);
+            if (grant != null)
+            {
+                memory.AttachGrant(grant);
+                grant.Release();
+            }
             info.Physical = memory.PhysicalBase.Value;
             status = CapabilityTree.Grant(table, memory, MemoryRights, 0, out info.Handle);
             memory.Release();
@@ -165,6 +187,30 @@ namespace DotKernel.Core.Hardware
             return status;
         }
 
+        /// <summary>
+        /// The hardware root or a device's grant (#53), either with <see cref="Rights.Manage"/>: what DMA memory and MSIs are
+        /// made through. <paramref name="grant"/> is the grant, holding a reference the caller gives back, or null for the root.
+        /// </summary>
+        private static Status LookupAllowance(CapabilityTable table, ulong handle, out DeviceGrant grant)
+        {
+            grant = null;
+            var status = table.Lookup(handle, ObjectType.None, Rights.None, out var target, out var rights, out _);
+            if (status != Status.Ok)
+                return status;
+            if (target.Type != ObjectType.HardwareRoot && target.Type != ObjectType.DeviceGrant)
+                status = Status.WrongType;
+            else if ((rights & Rights.Manage) == 0)
+                status = Status.MissingRights;
+            if (status != Status.Ok || target.Type == ObjectType.HardwareRoot)
+            {
+                target.Release();
+                return status;
+            }
+
+            grant = (DeviceGrant)target;
+            return Status.Ok;
+        }
+
         private static bool StillThere(CapabilityTable table, ulong handle, Capability through) =>
             CapabilityTree.Locate(table, handle, out var now) == Status.Ok && now == through;
 
@@ -179,14 +225,15 @@ namespace DotKernel.Core.Hardware
             if (status != Status.Ok)
                 return status;
             var table = self.Process.Capabilities;
-            status = table.Lookup(root, ObjectType.HardwareRoot, Rights.Manage, out var rootObject, out _, out _);
+            status = LookupAllowance(table, root, out var grant);
             if (status != Status.Ok)
                 return status;
-            rootObject.Release();
 
-            var handler = IrqHandler.TryCreateMsi((uint)deviceId, out var address, out var data);
+            // A grant's MSIs are its own device's, whatever the caller names.
+            var handler = IrqHandler.TryCreateMsi(grant?.RequesterId ?? (uint)deviceId, grant, out var address, out var data, out var refused);
+            grant?.Release();
             if (handler == null)
-                return Status.NotImplemented;
+                return refused;
             info.Address = address;
             info.Data = data;
             status = CapabilityTree.Grant(table, handler, CarvedRights | Rights.Bind, 0, out info.Handle);

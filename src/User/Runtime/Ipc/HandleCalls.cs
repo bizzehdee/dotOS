@@ -67,6 +67,12 @@ namespace DotKernel.Ipc
         /// <summary>Waits until a bit is set and takes every set bit.</summary>
         public Status Wait(out ulong bits) => Syscalls.NotifyWait(Handle, 0, out bits);
 
+        /// <summary>
+        /// As <see cref="Wait(out ulong)"/>, waiting at most <paramref name="timeoutNanoseconds"/> (0: for ever, #53), then
+        /// <see cref="Status.TimedOut"/>.
+        /// </summary>
+        public Status Wait(ulong timeoutNanoseconds, out ulong bits) => Syscalls.NotifyWait(Handle, 0, timeoutNanoseconds, out bits);
+
         /// <summary>Takes every set bit without waiting: <see cref="Status.WouldBlock"/> when none is set.</summary>
         public Status Poll(out ulong bits) => Syscalls.NotifyWait(Handle, 1, out bits);
 

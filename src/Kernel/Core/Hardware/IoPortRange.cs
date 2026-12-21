@@ -21,7 +21,7 @@ namespace DotKernel.Core.Hardware
         private SpinLock _lock;
 
         [KernelAllocates]
-        private IoPortRange(ushort first, ushort count)
+        private IoPortRange(ushort first, uint count)
         {
             First = first;
             Count = count;
@@ -33,14 +33,15 @@ namespace DotKernel.Core.Hardware
 
         public ushort First { get; }
 
-        public ushort Count { get; }
+        /// <summary>1 to 65,536 (#140: a ushort could not hold every port).</summary>
+        public uint Count { get; }
 
         [KernelAllocates]
         public static IoPortRange TryCreate(ulong first, ulong count)
         {
             if (count == 0 || first + count > 0x1_0000 || !HardwareRegistry.TryTakePorts(first, count))
                 return null;
-            return new IoPortRange((ushort)first, (ushort)count);
+            return new IoPortRange((ushort)first, (uint)count);
         }
 
         /// <summary>

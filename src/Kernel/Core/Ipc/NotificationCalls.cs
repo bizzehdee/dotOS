@@ -1,6 +1,7 @@
 using DotKernel.Abi;
 using DotKernel.Core.Caps;
 using DotKernel.Core.Threading;
+using DotKernel.Core.Time;
 
 namespace DotKernel.Core.Ipc
 {
@@ -38,8 +39,12 @@ namespace DotKernel.Core.Ipc
             return Status.Ok;
         }
 
-        /// <summary>NotifyWait(handle, flags): bit 0 of <paramref name="flags"/> returns <see cref="Status.WouldBlock"/> instead of waiting.</summary>
-        public static Status Wait(KernelThread self, ulong handle, ulong flags, out ulong word)
+        /// <summary>
+        /// NotifyWait(handle, flags, timeout): bit 0 of <paramref name="flags"/> returns <see cref="Status.WouldBlock"/> instead
+        /// of waiting; otherwise it waits at most <paramref name="timeout"/> nanoseconds (0: for ever, #53), then gives
+        /// <see cref="Status.TimedOut"/>.
+        /// </summary>
+        public static Status Wait(KernelThread self, ulong handle, ulong flags, ulong timeout, out ulong word)
         {
             word = 0;
             if ((flags & ~WaitNonBlocking) != 0)
@@ -47,12 +52,16 @@ namespace DotKernel.Core.Ipc
             var status = self.Process.Capabilities.Lookup(handle, ObjectType.Notification, Rights.Wait, out var target, out _, out _);
             if (status != Status.Ok)
                 return status;
-            var waited = ((Notification)target).TryWait(self, (flags & WaitNonBlocking) == 0, out word);
+            var deadline = timeout == 0 ? 0 : (long)Clock.Nanoseconds + (long)(timeout < MaxTimeout ? timeout : MaxTimeout);
+            status = ((Notification)target).Wait(self, (flags & WaitNonBlocking) == 0, deadline, out word);
             target.Release();
-            return waited ? Status.Ok : Status.WouldBlock;
+            return status;
         }
 
         private const ulong WaitNonBlocking = 1;
+
+        // As FutexWait's: far beyond any clock reading, so the deadline cannot overflow.
+        private const ulong MaxTimeout = 1UL << 62;
 
         [KernelAllocates]
         public static Status Bind(KernelThread self, ulong irq, ulong notification, ulong bits)

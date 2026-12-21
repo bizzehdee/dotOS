@@ -257,7 +257,7 @@ namespace DotKernel.Tests.KernelTests
             Kernel.Call(SyscallNumber.HardwareCreate, out handle, root, (ulong)kind, a, b, c);
 
         // The region mapped at fresh addresses in the runtime's window; 0 when the kernel refused.
-        private static ulong MapHere(ulong region, ulong pages)
+        internal static ulong MapHere(ulong region, ulong pages)
         {
             var address = PageHeap.Reserve(pages);
             return address != 0 && Kernel.Call(SyscallNumber.MmioMap, out _, region, address, 0) == Status.Ok ? address : 0;
@@ -315,7 +315,7 @@ namespace DotKernel.Tests.KernelTests
 
         private static void Write64(ulong address, ulong value) => Volatile.Write(ref *(long*)address, (long)value);
 
-        private static bool TryHex(string text, out ulong value)
+        internal static bool TryHex(string text, out ulong value)
         {
             value = 0;
             if (text.Length == 0 || text.Length > 16)

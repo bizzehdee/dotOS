@@ -18,6 +18,7 @@ namespace DotKernel.Core.Mm
         private const ulong PageBytes = UserRange.PageBytes;
 
         private readonly PhysAddr[] _frames;
+        private Hardware.DeviceGrant _grant;        // DMA memory counted against a device's grant (#53)
         private SpinLock _lock;
         private bool _moving;
         private AddressSpace _mappedIn;
@@ -251,10 +252,23 @@ namespace DotKernel.Core.Mm
         }
 
         // The last reference, with no lock held (CapabilityTree releases after dropping its own).
+        /// <summary>Counts this memory against <paramref name="grant"/>, which has already taken its pages, until it goes (#53).</summary>
+        public void AttachGrant(Hardware.DeviceGrant grant)
+        {
+            grant.AddReference();
+            _grant = grant;
+        }
+
         protected override void Unreferenced()
         {
             Unmap();
             FreeFrames(Pages);
+            if (_grant != null)
+            {
+                _grant.ReturnPages(Pages);
+                _grant.Release();
+            }
+
             Kernel.Free(_frames);
             Kernel.Free(this);
         }

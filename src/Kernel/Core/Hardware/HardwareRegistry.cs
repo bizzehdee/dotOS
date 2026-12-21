@@ -22,6 +22,7 @@ namespace DotKernel.Core.Hardware
         private static Table s_mmio;
         private static Table s_ports;
         private static Table s_lines;
+        private static Table s_devices;
 
         /// <summary>Keeps the memory map's ranges and types. Before PhysicalMemory.ReclaimBootloaderMemory.</summary>
         public static void CaptureMemoryMap(MemoryMapResponse* map)
@@ -131,6 +132,19 @@ namespace DotKernel.Core.Hardware
         }
 
         public static void ReleaseLine(uint number) => Remove(ref s_lines, number);
+
+        /// <summary>Takes a requester id for a DeviceGrant (#53) unless another grant holds it.</summary>
+        public static bool TryTakeDevice(uint requesterId)
+        {
+            var state = SpinLock.Acquire(ref s_lock);
+            bool ok;
+            fixed (Table* taken = &s_devices)
+                ok = HardwareRules.IsFree(requesterId, 1, taken->Ranges, taken->Count) && Add(taken, MaxTaken, requesterId, 1, 0);
+            SpinLock.Release(ref s_lock, state);
+            return ok;
+        }
+
+        public static void ReleaseDevice(uint requesterId) => Remove(ref s_devices, requesterId);
 
         private static bool Add(Table* table, int capacity, ulong first, ulong length, ulong type)
         {

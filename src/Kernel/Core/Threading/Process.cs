@@ -304,7 +304,7 @@ namespace DotKernel.Core.Threading
         /// process's bitmap (<see cref="TlbShootdown.Serve"/>), so a thread spinning in user mode loses the ports too. No
         /// lock may be held.
         /// </summary>
-        public unsafe bool SetPortAccess(ushort first, ushort count, bool open)
+        public unsafe bool SetPortAccess(ushort first, uint count, bool open)
         {
             if (IoBitmap == null && open)
             {

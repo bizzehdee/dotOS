@@ -80,14 +80,18 @@ src/Corlib/System/String.cs | System.String.Replace(char, char) | unsafe, fixed 
 src/Corlib/System/String.cs | System.String.ToLowerInvariant() | unsafe, fixed 1, pointer types 1
 src/Corlib/System/String.cs | System.String.ToUpperInvariant() | unsafe, fixed 1, pointer types 1
 src/Corlib/System/String.cs | System.String.this[int] | Unsafe calls 1
+src/Corlib/System/Threading/Volatile.cs | System.Threading.Volatile.Read(byte) | Unsafe calls 1
 src/Corlib/System/Threading/Volatile.cs | System.Threading.Volatile.Read(int) | Unsafe calls 1
 src/Corlib/System/Threading/Volatile.cs | System.Threading.Volatile.Read(long) | Unsafe calls 1
 src/Corlib/System/Threading/Volatile.cs | System.Threading.Volatile.Read(uint) | Unsafe calls 1
 src/Corlib/System/Threading/Volatile.cs | System.Threading.Volatile.Read(ulong) | Unsafe calls 1
+src/Corlib/System/Threading/Volatile.cs | System.Threading.Volatile.Read(ushort) | Unsafe calls 1
+src/Corlib/System/Threading/Volatile.cs | System.Threading.Volatile.Write(byte, byte) | Unsafe calls 1
 src/Corlib/System/Threading/Volatile.cs | System.Threading.Volatile.Write(int, int) | Unsafe calls 1
 src/Corlib/System/Threading/Volatile.cs | System.Threading.Volatile.Write(long, long) | Unsafe calls 1
 src/Corlib/System/Threading/Volatile.cs | System.Threading.Volatile.Write(uint, uint) | Unsafe calls 1
 src/Corlib/System/Threading/Volatile.cs | System.Threading.Volatile.Write(ulong, ulong) | Unsafe calls 1
+src/Corlib/System/Threading/Volatile.cs | System.Threading.Volatile.Write(ushort, ushort) | Unsafe calls 1
 src/Corlib/System/ValueType.cs | System.ValueType.Data(object) | unsafe, pointer types 2, Unsafe calls 1
 src/Corlib/System/ValueType.cs | System.ValueType.Equals(object) | unsafe
 src/Corlib/System/ValueType.cs | System.ValueType.Field(byte*, MethodTable*) | unsafe, pointer types 3, Unsafe calls 1
@@ -236,6 +240,7 @@ src/Kernel/Core/Hardware/HardwareRegistry.cs | DotKernel.Core.Hardware.HardwareR
 src/Kernel/Core/Hardware/HardwareRegistry.cs | DotKernel.Core.Hardware.HardwareRegistry.ReserveKernelMmio(ulong, ulong) | fixed 1, pointer types 1, address-of 1
 src/Kernel/Core/Hardware/HardwareRegistry.cs | DotKernel.Core.Hardware.HardwareRegistry.ReserveKernelPorts(ulong, ulong) | fixed 1, pointer types 1, address-of 1
 src/Kernel/Core/Hardware/HardwareRegistry.cs | DotKernel.Core.Hardware.HardwareRegistry.Table.Ranges | fixed 1, pointer types 3
+src/Kernel/Core/Hardware/HardwareRegistry.cs | DotKernel.Core.Hardware.HardwareRegistry.TryTakeDevice(uint) | fixed 1, pointer types 1, address-of 1
 src/Kernel/Core/Hardware/HardwareRegistry.cs | DotKernel.Core.Hardware.HardwareRegistry.TryTakeLine(uint) | fixed 1, pointer types 1, address-of 1
 src/Kernel/Core/Hardware/HardwareRegistry.cs | DotKernel.Core.Hardware.HardwareRegistry.TryTakeMmio(ulong, ulong) | fixed 3, pointer types 3, address-of 3
 src/Kernel/Core/Hardware/HardwareRegistry.cs | DotKernel.Core.Hardware.HardwareRegistry.TryTakePorts(ulong, ulong) | fixed 2, pointer types 2, address-of 2
@@ -413,7 +418,7 @@ src/Kernel/Core/Threading/KernelThread.cs | DotKernel.Core.Threading.KernelThrea
 src/Kernel/Core/Threading/KernelThread.cs | DotKernel.Core.Threading.KernelThread.Start | function pointers 1
 src/Kernel/Core/Threading/KernelThread.cs | DotKernel.Core.Threading.KernelThread.UserFrame | pointer types 1
 src/Kernel/Core/Threading/Process.cs | DotKernel.Core.Threading.Process.IoBitmap | unsafe, pointer types 1
-src/Kernel/Core/Threading/Process.cs | DotKernel.Core.Threading.Process.SetPortAccess(ushort, ushort, bool) | unsafe, pointer types 1
+src/Kernel/Core/Threading/Process.cs | DotKernel.Core.Threading.Process.SetPortAccess(ushort, uint, bool) | unsafe, pointer types 1
 src/Kernel/Core/Threading/Process.cs | DotKernel.Core.Threading.Process.Unreferenced() | unsafe
 src/Kernel/Core/Threading/ProcessCalls.cs | DotKernel.Core.Threading.ProcessCalls | unsafe
 src/Kernel/Core/Threading/ProcessCalls.cs | DotKernel.Core.Threading.ProcessCalls.CreateProcess(KernelThread, ulong, ulong, ulong, ulong) | pointer types 3, address-of 1
@@ -911,6 +916,20 @@ src/User/Runtime/Gc/Roots.cs | DotKernel.User.Runtime.Gc.Roots.Initialise(byte*)
 src/User/Runtime/Gc/Roots.cs | DotKernel.User.Runtime.Gc.Roots.MarkImage(GcHeap*) | pointer types 4
 src/User/Runtime/Gc/Roots.cs | DotKernel.User.Runtime.Gc.Roots.s_frozen | pointer types 1
 src/User/Runtime/Gc/Roots.cs | DotKernel.User.Runtime.Gc.Roots.s_statics | pointer types 1
+src/User/Runtime/Hardware/DmaMemory.cs | DotKernel.Hardware.DmaMemory | unsafe
+src/User/Runtime/Hardware/DmaMemory.cs | DotKernel.Hardware.DmaMemory.Allocate(ulong, int, bool, Status) | address-of 1
+src/User/Runtime/Hardware/DmaMemory.cs | DotKernel.Hardware.DmaMemory.Span | pointer types 1
+src/User/Runtime/Hardware/HardwareHandles.cs | DotKernel.Hardware.DeviceGrant | unsafe
+src/User/Runtime/Hardware/HardwareHandles.cs | DotKernel.Hardware.DeviceGrant.CreateMsi(IrqHandler, ulong, uint) | address-of 1
+src/User/Runtime/Hardware/RegisterWindow.cs | DotKernel.Hardware.RegisterWindow | unsafe
+src/User/Runtime/Hardware/RegisterWindow.cs | DotKernel.Hardware.RegisterWindow.Read16(ulong) | pointer types 1
+src/User/Runtime/Hardware/RegisterWindow.cs | DotKernel.Hardware.RegisterWindow.Read32(ulong) | pointer types 1
+src/User/Runtime/Hardware/RegisterWindow.cs | DotKernel.Hardware.RegisterWindow.Read64(ulong) | pointer types 1
+src/User/Runtime/Hardware/RegisterWindow.cs | DotKernel.Hardware.RegisterWindow.Read8(ulong) | pointer types 1
+src/User/Runtime/Hardware/RegisterWindow.cs | DotKernel.Hardware.RegisterWindow.Write16(ulong, ushort) | pointer types 1
+src/User/Runtime/Hardware/RegisterWindow.cs | DotKernel.Hardware.RegisterWindow.Write32(ulong, uint) | pointer types 1
+src/User/Runtime/Hardware/RegisterWindow.cs | DotKernel.Hardware.RegisterWindow.Write64(ulong, ulong) | pointer types 1
+src/User/Runtime/Hardware/RegisterWindow.cs | DotKernel.Hardware.RegisterWindow.Write8(ulong, byte) | pointer types 1
 src/User/Runtime/ImageTls.cs | DotKernel.User.Runtime.ImageTls | unsafe
 src/User/Runtime/ImageTls.cs | DotKernel.User.Runtime.ImageTls.Fill(ulong) | pointer types 3
 src/User/Runtime/ImageTls.cs | DotKernel.User.Runtime.ImageTls.Initialise(ulong) | pointer types 12

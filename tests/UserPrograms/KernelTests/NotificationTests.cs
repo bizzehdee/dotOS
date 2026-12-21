@@ -28,9 +28,19 @@ namespace DotKernel.Tests.KernelTests
                 seen |= word;
             }
 
+            // A timed wait (#53): nothing pending times out, a pending bit is taken at once, and non-blocking still says so.
+            ok &= Kernel.Check(Kernel.Call(SyscallNumber.NotificationCreate, out var own) == Status.Ok, "notify-waiter: NotificationCreate failed");
+            ok &= Kernel.Check(Kernel.Call(SyscallNumber.NotifyWait, out _, own, 0, TimeoutNanoseconds) == Status.TimedOut,
+                "notify-waiter: a timed wait with nothing pending did not time out");
+            Kernel.Call(SyscallNumber.NotifySignal, out _, own, 4);
+            ok &= Kernel.Check(Kernel.Call(SyscallNumber.NotifyWait, out var pending, own, 0, TimeoutNanoseconds) == Status.Ok && pending == 4,
+                "notify-waiter: a timed wait missed a pending bit");
+            ok &= Kernel.Check(Kernel.Call(SyscallNumber.NotifyWait, out _, own, 1) == Status.WouldBlock, "notify-waiter: a non-blocking wait blocked");
             Debug.Print(ok ? "notify: every signal arrived with its badge" : "notify: failed");
             return ok ? 0 : 1;
         }
+
+        private const ulong TimeoutNanoseconds = 20_000_000;
 
         public static int Signaller()
         {

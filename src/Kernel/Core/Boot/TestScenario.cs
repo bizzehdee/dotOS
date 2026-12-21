@@ -348,6 +348,11 @@ namespace DotKernel.Core.Boot
                 KernelLog.WriteLine("test scenario: hardware");
                 HardwareScenarios.Hardware();
             }
+            else if (CommandLine.HasToken("dk.test-scenario=driver-sdk"))
+            {
+                KernelLog.WriteLine("test scenario: driver-sdk");
+                HardwareScenarios.DriverSdk();
+            }
             else if (CommandLine.HasToken("dk.test-scenario=user-ioports"))
             {
                 KernelLog.WriteLine("test scenario: user-ioports");

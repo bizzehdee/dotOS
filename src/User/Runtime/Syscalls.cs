@@ -115,6 +115,10 @@ namespace DotKernel.User.Runtime
         public static Status NotifyWait(ulong notification, ulong flags, out ulong bits) =>
             Call(SyscallNumber.NotifyWait, out bits, notification, flags);
 
+        /// <summary>As the other overload, waiting at most <paramref name="timeoutNanoseconds"/> (0: for ever, #53).</summary>
+        public static Status NotifyWait(ulong notification, ulong flags, ulong timeoutNanoseconds, out ulong bits) =>
+            Call(SyscallNumber.NotifyWait, out bits, notification, flags, timeoutNanoseconds);
+
         // Memory objects (#37, #115).
         public static Status MemCreate(ulong pages, out ulong memory) => Call(SyscallNumber.MemCreate, out memory, pages);
 

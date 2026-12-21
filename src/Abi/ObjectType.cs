@@ -18,7 +18,12 @@ namespace DotKernel.Abi
         /// <summary>x86 only.</summary>
         IoPortRange = 8,
         MmioRegion = 9,
-        DmaRegion = 10,
+
+        /// <summary>
+        /// One device's allowance (#53; reserved as DmaRegion until then): its requester id, and the DMA pages and MSIs its
+        /// driver may allocate for it without the hardware root.
+        /// </summary>
+        DeviceGrant = 10,
 
         /// <summary>The root of hardware authority (#54): what MMIO regions, I/O port ranges, IRQs, MSIs and DMA memory are carved from.</summary>
         HardwareRoot = 11,

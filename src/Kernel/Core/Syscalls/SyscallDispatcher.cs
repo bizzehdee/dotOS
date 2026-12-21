@@ -71,7 +71,7 @@ namespace DotKernel.Core.Syscalls
                     status = HasProcess(out var signaller) ? NotificationCalls.Signal(signaller, HalSyscall.Argument(frame, 0), HalSyscall.Argument(frame, 1)) : Status.InvalidHandle;
                     break;
                 case SyscallNumber.NotifyWait:
-                    status = HasProcess(out var waiter) ? NotificationCalls.Wait(waiter, HalSyscall.Argument(frame, 0), HalSyscall.Argument(frame, 1), out value) : Status.InvalidHandle;
+                    status = HasProcess(out var waiter) ? NotificationCalls.Wait(waiter, HalSyscall.Argument(frame, 0), HalSyscall.Argument(frame, 1), HalSyscall.Argument(frame, 2), out value) : Status.InvalidHandle;
                     break;
                 case SyscallNumber.IrqBind:
                     status = HasProcess(out var binder) ? NotificationCalls.Bind(binder, HalSyscall.Argument(frame, 0), HalSyscall.Argument(frame, 1), HalSyscall.Argument(frame, 2)) : Status.InvalidHandle;
@@ -284,8 +284,11 @@ namespace DotKernel.Core.Syscalls
             if (status != Status.Ok)
                 return status;
             value = (ulong)target.Type | ((ulong)rights << 8);
-            if (target is MemoryObject memory)
-                value |= memory.Pages << 32;
+            // Bits 32-63: a memory object's or MMIO region's pages; an I/O port range's first port (32-47) and count - 1 (48-63).
+            if (target is MappedObject mapped)
+                value |= mapped.Pages << 32;
+            else if (target is Hardware.IoPortRange ports)
+                value |= ((ulong)ports.First << 32) | ((ulong)(ports.Count - 1) << 48);
             target.Release();
             return Status.Ok;
         }

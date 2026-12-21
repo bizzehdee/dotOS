@@ -7,9 +7,10 @@ using Xunit;
 namespace DotKernel.Tests.Integration;
 
 /// <summary>
-/// The driver package format (#50) as build.sh produces it: the boot-start test driver lands in each architecture's
-/// initrd as drivers/test-driver/, with a manifest written from its attributes that parses, names that architecture and
-/// the current driver ABI, and a signature that binds the ELF and the manifest and verifies with the build key.
+/// The driver package format (#50) as build.sh produces it: the boot-start drivers (the test driver, and edu-driver from
+/// #53) land in each architecture's initrd as drivers/&lt;name&gt;/, each with a signature that binds the ELF and the
+/// manifest and verifies with the build key. The test driver's manifest, written from its attributes, parses and names
+/// that architecture and the current driver ABI.
 /// </summary>
 public sealed class DriverPackageTests : IDisposable
 {
@@ -40,8 +41,20 @@ public sealed class DriverPackageTests : IDisposable
             }
         }
 
+        string[] packages = ["edu-driver", "test-driver"];
+        var everyFile = packages.SelectMany(name => new[] { $"drivers/{name}/driver.elf", $"drivers/{name}/driver.elf.sig", $"drivers/{name}/driver.manifest" });
+        Assert.Equal(everyFile.ToArray(), members.Keys.Order(StringComparer.Ordinal).ToArray());
+
+        var publicKey = File.ReadAllText(Path.Combine(RepositoryLayout.OutDirectory, arch, "user", "dotkernel-build.pub"));
+        foreach (var name in packages)
+        {
+            var elf = members[$"drivers/{name}/driver.elf"];
+            var signature = File.ReadAllText(members[$"drivers/{name}/driver.elf.sig"]);
+            Assert.Null(Signer.VerificationFailure(elf, signature, publicKey, members[$"drivers/{name}/driver.manifest"]));
+            Assert.NotNull(Signer.VerificationFailure(elf, signature, publicKey));
+        }
+
         string[] expected = ["drivers/test-driver/driver.elf", "drivers/test-driver/driver.elf.sig", "drivers/test-driver/driver.manifest"];
-        Assert.Equal(expected, members.Keys.Order(StringComparer.Ordinal).ToArray());
 
         Assert.True(DriverManifest.TryParse(File.ReadAllText(members[expected[2]]), out var manifest, out var error), error);
         Assert.Equal("test-driver", manifest.Name);
@@ -49,10 +62,5 @@ public sealed class DriverPackageTests : IDisposable
         Assert.True(DriverAbi.Accepts(manifest.Abi), $"{arch}: ABI {manifest.Abi}");
         Assert.True(manifest.BootStart);
         Assert.Contains("dt:dotkernel,test-device", manifest.Matches);
-
-        var publicKey = File.ReadAllText(Path.Combine(RepositoryLayout.OutDirectory, arch, "user", "dotkernel-build.pub"));
-        var record = File.ReadAllText(members[expected[1]]);
-        Assert.Null(Signer.VerificationFailure(members[expected[0]], record, publicKey, members[expected[2]]));
-        Assert.NotNull(Signer.VerificationFailure(members[expected[0]], record, publicKey));
     }
 }

@@ -43,6 +43,28 @@ namespace DotKernel.Core.Boot
             KernelStop.Succeed();
         }
 
+        /// <summary>
+        /// The driver SDK (#53): kernel-tests started as Init is, with the initrd and the hardware root, plays the Device
+        /// subsystem and starts the safe edu-driver with edu's capabilities alone (tests/UserPrograms/KernelTests/DriverSdkTests.cs).
+        /// </summary>
+        [KernelAllocates]
+        public static void DriverSdk()
+        {
+            HalCpu.EnableInterrupts();
+            if (!TryFindEcam(out var ecam))
+                KernelStop.Fail("driver-sdk: no PCI configuration window (MCFG or pci-host-ecam-generic)");
+            var arguments = stackalloc byte[64];
+            var length = Append(arguments, 0, "driver-sdk ");
+            length = AppendHex(arguments, length, ecam);
+            length = Append(arguments, length, HalIrq.HasMsi ? " msi" : " no-msi");
+            if (!UserProgram.RunWithInitrd("kernel-tests", arguments, length, out var exit, out var error))
+                Fail("driver-sdk", error);
+            if (exit.End != ProcessEnd.Exited || exit.Code != 0)
+                KernelStop.Fail("kernel-tests failed");
+            KernelLog.WriteLine("driver-sdk: a safe driver drove edu through the driver SDK");
+            KernelStop.Succeed();
+        }
+
         [KernelAllocates]
         public static void IoPorts()
         {

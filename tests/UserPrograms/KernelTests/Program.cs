@@ -15,6 +15,8 @@ namespace DotKernel.Tests.KernelTests
                 return HardwareTests.Run(args);
             if (Arguments.Are("ioports"))
                 return IoPortTests.Run();
+            if (args.Length >= 1 && args[0] == "driver-sdk")
+                return DriverSdkTests.Run(args);
             if (args.Length >= 1 && args[0] == "hardware-withdrawn")
                 return HardwareTests.Withdrawn(args);
             if (Arguments.Are("ioports-denied"))

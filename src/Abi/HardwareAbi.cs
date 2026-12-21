@@ -15,6 +15,19 @@ namespace DotKernel.Abi
 
         /// <summary>a = the line's number, b = trigger (0 edge, 1 level), c = polarity (0 high, 1 low): an IrqHandler.</summary>
         Irq = 3,
+
+        /// <summary>
+        /// a = the device's PCI requester id, b = DMA pages it may hold at once, c = MSIs it may hold at once (at most
+        /// <see cref="DeviceGrantLimits.MaxMsis"/>): a DeviceGrant (#53).
+        /// </summary>
+        Device = 4,
+    }
+
+    /// <summary>Bounds on a DeviceGrant (#53).</summary>
+    internal static class DeviceGrantLimits
+    {
+        /// <summary>The events one device has in a GICv3 ITS translation table, the smallest MSI allowance of any controller.</summary>
+        public const ulong MaxMsis = 32;
     }
 
     /// <summary>Flags for <c>MmioMap</c> (#54).</summary>
