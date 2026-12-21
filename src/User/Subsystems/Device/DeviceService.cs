@@ -729,6 +729,13 @@ namespace DotKernel.DeviceSubsystem
             if (instance != null)
                 Guarded(instance, "RemoveDevice", () => instance.Control.RemoveDevice(node.Id, surprise));
             TakeBack(node);
+            // Its carvings close before it leaves the table (#143), so once its name is free the hardware is too.
+            for (var i = 0; i < node.Count; i++)
+            {
+                if (node.Resources[i].IsValid)
+                    node.Resources[i].Close();
+            }
+
             s_lock.Enter();
             for (var i = 0; i < MaxNodes; i++)
             {
@@ -739,11 +746,6 @@ namespace DotKernel.DeviceSubsystem
             if (instance != null && CountNodes(instance) == 0)
                 instance.IdleSince = Clock.MonotonicNanoseconds;
             s_lock.Exit();
-            for (var i = 0; i < node.Count; i++)
-            {
-                if (node.Resources[i].IsValid)
-                    node.Resources[i].Close();
-            }
 
             Debug.Print("device: removed node " + node.Id + (surprise ? " by surprise" : string.Empty));
         }

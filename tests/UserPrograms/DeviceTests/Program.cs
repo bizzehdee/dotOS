@@ -97,6 +97,8 @@ namespace DotKernel.Tests.DeviceTests
             ok &= Check(TryWorking(device, out var session), "edu-driver did not take edu back when it was reported again");
             ok &= Check(device.RemoveNode(surprising, true) == Status.Ok, "a surprise RemoveNode was refused");
             ok &= Check(session == null || Eventually(() => session.Factorial(3, out _) == Status.DeviceRemoved), "a session's call did not end with DeviceRemoved after a surprise removal");
+            // The session ends before Device has finished removing the node (#143): wait for its name to go too.
+            ok &= Check(Eventually(() => device.OpenSession(Device, out _) == Status.NotFound), "the surprise-removed device could still be opened");
             if (ok)
                 Debug.Print("device-tests: a surprise removal ended edu's session with DeviceRemoved");
 
@@ -104,6 +106,7 @@ namespace DotKernel.Tests.DeviceTests
             ok &= Check(TryWorking(device, out var second), "edu-driver did not take edu back the third time");
             ok &= Check(device.RemoveNode(orderly, false) == Status.Ok, "an orderly RemoveNode was refused");
             ok &= Check(second == null || Eventually(() => second.Factorial(3, out _) == Status.DeviceRemoved), "a session's call did not end with DeviceRemoved after an orderly removal");
+            ok &= Check(Eventually(() => device.OpenSession(Device, out _) == Status.NotFound), "the removed device could still be opened");
             if (ok)
                 Debug.Print("device-tests: an orderly removal ended edu's session with DeviceRemoved");
 
