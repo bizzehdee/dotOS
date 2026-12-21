@@ -9,8 +9,9 @@ namespace DotKernel.Tests.EduDriver
 {
     /// <summary>
     /// edu-driver as Device runs it (#51): for each edu device, it turns memory decoding and bus mastering on, maps BAR0,
-    /// checks the id register, and publishes an <see cref="IEduDevice"/> endpoint served on a thread of its own. Removing
-    /// the device closes that endpoint.
+    /// checks the id register, and publishes an <see cref="IEduDevice"/> endpoint served on a thread of its own. Where the
+    /// interrupt controller has MSIs, a thread waits on one of edu's, as a driver waits for its device (#57). Removing the
+    /// device closes that endpoint; it logs whether the removal was a surprise, and how the interrupt wait ended.
     /// </summary>
     internal sealed class EduInstance : IDriver
     {
@@ -23,6 +24,7 @@ namespace DotKernel.Tests.EduDriver
 
         private readonly ulong[] _ids = new ulong[MaxDevices];
         private readonly Endpoint[] _endpoints = new Endpoint[MaxDevices];
+        private readonly EduService[] _services = new EduService[MaxDevices];
 
         public Status Start()
         {
@@ -45,7 +47,26 @@ namespace DotKernel.Tests.EduDriver
             var endpoint = Endpoint.Create(out status);
             if (status != Status.Ok)
                 return status;
-            Thread.Start(() => IpcServer.Serve(endpoint, new EduDeviceDispatcher(new EduService(registers))));
+            var service = new EduService(registers);
+            Thread.Start(() => IpcServer.Serve(endpoint, new EduDeviceDispatcher(service)));
+            var id = device.Id;
+            if (device.MessageInterrupt(out var irq) == Status.Ok)
+            {
+                Thread.Start(() =>
+                {
+                    Debug.Print("edu-driver: device " + id + " waits on its interrupt");
+                    var waited = irq.Wait();
+                    while (waited == Status.Ok)
+                    {
+                        irq.Acknowledge();
+                        waited = irq.Wait();
+                    }
+
+                    Debug.Print("edu-driver: device " + id + "'s interrupt wait ended with " + (waited == Status.DeviceRemoved ? "DeviceRemoved" : ((ulong)waited).ToString()));
+                    irq.Close();
+                });
+            }
+
             s_lock.Enter();
             for (var i = 0; i < MaxDevices; i++)
             {
@@ -53,6 +74,7 @@ namespace DotKernel.Tests.EduDriver
                 {
                     _ids[i] = device.Id;
                     _endpoints[i] = endpoint;
+                    _services[i] = service;
                     break;
                 }
             }
@@ -62,27 +84,31 @@ namespace DotKernel.Tests.EduDriver
             return device.Publish(endpoint);
         }
 
-        public Status RemoveDevice(DeviceContext device)
+        // #57: the request in flight, if any, finishes first (EduService.Retire takes its lock), so nothing reads edu's
+        // registers once this returns and Device revokes them; later requests get DeviceRemoved without touching edu.
+        public Status RemoveDevice(DeviceContext device, bool surprise)
         {
             Endpoint endpoint = default;
+            EduService service = null;
             s_lock.Enter();
             for (var i = 0; i < MaxDevices; i++)
             {
                 if (_ids[i] == device.Id)
                 {
                     endpoint = _endpoints[i];
+                    service = _services[i];
                     _ids[i] = 0;
+                    _services[i] = null;
                 }
             }
 
             s_lock.Exit();
+            service?.Retire();
+            // The SDK has already shut it with DeviceRemoved (#57): closing, not revoking, leaves clients' sessions to say so.
             if (endpoint.IsValid)
-            {
-                endpoint.Revoke();
                 endpoint.Close();
-            }
 
-            Debug.Print("edu-driver: removed device " + device.Id);
+            Debug.Print("edu-driver: removed device " + device.Id + (surprise ? " by surprise" : " in order"));
             return Status.Ok;
         }
 
@@ -97,16 +123,35 @@ namespace DotKernel.Tests.EduDriver
         private sealed class EduService : IEduDevice
         {
             private readonly RegisterBlock _registers;
+            private Lock _lock;
+            private bool _removed;
 
             public EduService(RegisterBlock registers) => _registers = registers;
 
+            /// <summary>The device is going: waits for a request touching it to finish; none touch it afterwards.</summary>
+            public void Retire()
+            {
+                _lock.Enter();
+                _removed = true;
+                _lock.Exit();
+            }
+
             public Status Factorial(uint n, out uint result)
             {
+                result = 0;
+                _lock.Enter();
+                if (_removed)
+                {
+                    _lock.Exit();
+                    return Status.DeviceRemoved;
+                }
+
                 // edu's status bit clears before the result is in: wait for a value other than n (.learnings).
                 _registers.Write32(FactorialRegister, n);
                 for (var i = 0; i < FactorialLooks && _registers.Read32(FactorialRegister) == n && n > 2; i++)
                     Thread.Sleep(1);
                 result = _registers.Read32(FactorialRegister);
+                _lock.Exit();
                 return Status.Ok;
             }
 

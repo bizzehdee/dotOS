@@ -95,7 +95,10 @@ namespace DotKernel.Abi
         // Assigned in M9 (#56): ends another process, for the Process subsystem and supervisors.
         ProcessKill = 77,
 
+        // Assigned in M9 (#57): closes an endpoint with a reason, for a driver whose device was removed.
+        EndpointShut = 78,
+
         /// <summary>One past the highest number: the size of the kernel's table.</summary>
-        Count = 78,
+        Count = 79,
     }
 }

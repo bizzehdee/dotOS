@@ -46,5 +46,11 @@ namespace DotKernel.Abi
 
         /// <summary>The name or entry is taken by someone else (#48). Services only; no syscall returns it.</summary>
         AlreadyExists = 13,
+
+        /// <summary>
+        /// The device behind this endpoint was removed (#57): its server closed it with <c>EndpointShut</c>, as a driver does
+        /// for each endpoint it published once Device removes the device.
+        /// </summary>
+        DeviceRemoved = 14,
     }
 }

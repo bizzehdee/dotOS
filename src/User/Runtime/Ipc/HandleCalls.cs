@@ -71,6 +71,12 @@ namespace DotKernel.Ipc
         /// <summary>Removes every capability made from this one, in every process (#48: how Init stops a service). Needs Revoke.</summary>
         public Status Revoke() => Syscalls.CapRevoke(Handle);
 
+        /// <summary>
+        /// Closes the endpoint itself now (#57; needs Receive): every queued and later call on it, through any capability,
+        /// completes with <paramref name="reason"/>, <see cref="Status.DeviceRemoved"/> or <see cref="Status.PeerDied"/>.
+        /// </summary>
+        public Status Shut(Status reason) => Syscalls.EndpointShut(Handle, (ulong)reason);
+
         public Status Close() => Syscalls.CapClose(Handle);
     }
 

@@ -159,6 +159,9 @@ namespace DotKernel.Core.Syscalls
                 case SyscallNumber.CapInfo:
                     status = CapInfo(HalSyscall.Argument(frame, 0), out value);
                     break;
+                case SyscallNumber.EndpointShut:
+                    status = HasProcess(out var shutter) ? IpcCalls.EndpointShut(shutter, HalSyscall.Argument(frame, 0), HalSyscall.Argument(frame, 1)) : Status.InvalidHandle;
+                    break;
                 case SyscallNumber.ProcessKill:
                     status = HasProcess(out var killer) ? ProcessCalls.Kill(killer, HalSyscall.Argument(frame, 0)) : Status.InvalidHandle;
                     break;

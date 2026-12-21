@@ -1,3 +1,4 @@
+using System;
 #nullable enable
 
 using DotKernel.Drivers;
@@ -40,10 +41,20 @@ namespace DotKernel.DeviceSubsystem
         private const int CrashHistory = 8;
         private readonly ulong[] _crashes = new ulong[CrashHistory];
         private int _crashCount;
-        private int _ordinals;
 
-        /// <summary>The next number for a device it publishes: <c>&lt;driver&gt;.&lt;n&gt;</c> (#51).</summary>
-        public int NextOrdinal() => _ordinals++;
+        /// <summary>
+        /// The name for a device it publishes, <c>&lt;driver&gt;.&lt;n&gt;</c> (#51), with the lowest <c>n</c> no current device
+        /// has (#57): a device that goes and comes back gets the name it had, as at boot.
+        /// </summary>
+        public string NameFor(Func<string, bool> taken)
+        {
+            for (var n = 0; ; n++)
+            {
+                var name = Name + "." + n.ToString();
+                if (!taken(name))
+                    return name;
+            }
+        }
 
         /// <summary>Records a crash at <paramref name="now"/>; how many happened within <paramref name="window"/> of it, this one included.</summary>
         public int RecordCrash(ulong now, ulong window)

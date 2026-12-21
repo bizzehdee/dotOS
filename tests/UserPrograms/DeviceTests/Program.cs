@@ -22,6 +22,9 @@ namespace DotKernel.Tests.DeviceTests
         // Generous: a restart or reload waits out the old instance's end and a back-off, and the full suite runs many machines.
         private const ulong WaitNanoseconds = 30_000_000_000;
 
+        // Device stops an instance 30 s after its last device went (#57); this allows for a loaded machine.
+        private const ulong IdleStopNanoseconds = 60_000_000_000;
+
         private static int Main(string[] args)
         {
             var device = new DeviceManagerProxy(new Endpoint(InitialHandles.Get(InitialHandles.FirstGrant)));
@@ -63,12 +66,15 @@ namespace DotKernel.Tests.DeviceTests
                 Debug.Print("device-tests: Reload ended edu-driver and gave a new instance edu again");
 
             // Removing the node: the driver is told, its endpoint closes, its capabilities for edu are revoked.
-            ok &= Check(device.RemoveNode(node) == Status.Ok, "RemoveNode was refused");
+            ok &= Check(device.RemoveNode(node, false) == Status.Ok, "RemoveNode was refused");
             ok &= Check(Eventually(() => !Running(device, "edu-driver", out var left) || left == 0), "edu-driver kept edu after the node went");
             ok &= Check(reloaded == null || Eventually(() => reloaded.Factorial(3, out _) != Status.Ok), "a session reached edu after the node went");
             ok &= Check(Eventually(() => device.OpenSession(Device, out _) == Status.NotFound), "a removed device could still be opened");
             if (ok)
                 Debug.Print("device-tests: removing the node took edu away from edu-driver and its clients");
+
+            // Hot-plug (#57): edu comes and goes while the system runs, by surprise and in order.
+            ok &= HotPlug(device, root, ecam);
 
             // Unload, and what a caller without the admin role may not do.
             ok &= Check(device.Unload("edu-driver") == Status.Ok && Eventually(() => !Running(device, "edu-driver", out _)), "Unload did not end edu-driver");
@@ -81,6 +87,39 @@ namespace DotKernel.Tests.DeviceTests
             Debug.Print(ok ? "device-tests: passed" : "device-tests: failed");
             CurrentProcess.Exit(ok ? 0 : 1);
             return 1;
+        }
+
+        // #57: edu reported again, then removed by surprise with a session open (the session's calls end with
+        // DeviceRemoved), reported once more and removed in order; then edu-driver, left with no devices, stops by itself.
+        private static bool HotPlug(DeviceManagerProxy device, ulong root, ulong ecam)
+        {
+            var ok = Report(device, root, ecam, out var surprising);
+            ok &= Check(TryWorking(device, out var session), "edu-driver did not take edu back when it was reported again");
+            ok &= Check(device.RemoveNode(surprising, true) == Status.Ok, "a surprise RemoveNode was refused");
+            ok &= Check(session == null || Eventually(() => session.Factorial(3, out _) == Status.DeviceRemoved), "a session's call did not end with DeviceRemoved after a surprise removal");
+            if (ok)
+                Debug.Print("device-tests: a surprise removal ended edu's session with DeviceRemoved");
+
+            ok &= Report(device, root, ecam, out var orderly);
+            ok &= Check(TryWorking(device, out var second), "edu-driver did not take edu back the third time");
+            ok &= Check(device.RemoveNode(orderly, false) == Status.Ok, "an orderly RemoveNode was refused");
+            ok &= Check(second == null || Eventually(() => second.Factorial(3, out _) == Status.DeviceRemoved), "a session's call did not end with DeviceRemoved after an orderly removal");
+            if (ok)
+                Debug.Print("device-tests: an orderly removal ended edu's session with DeviceRemoved");
+
+            var deadline = Clock.MonotonicNanoseconds + IdleStopNanoseconds;
+            var stopped = false;
+            while (!stopped && Clock.MonotonicNanoseconds < deadline)
+            {
+                stopped = !Running(device, "edu-driver", out _);
+                if (!stopped)
+                    Thread.Sleep(250);
+            }
+
+            ok &= Check(stopped, "edu-driver kept running with no devices");
+            if (ok)
+                Debug.Print("device-tests: edu-driver stopped once it had no devices");
+            return ok;
         }
 
         // #52: no test bus. The platform driver, then Pci, reported edu; edu-driver drives it, and a session reaches it.
@@ -131,9 +170,14 @@ namespace DotKernel.Tests.DeviceTests
 
         private static bool Give(DeviceManagerProxy device, ulong node, ulong root, HardwareKind kind, ulong a, ulong b, ulong c, ResourceKind resource)
         {
+            // IPC gives Device a copy derived from this capability; closing ours leaves the copy, so once Device takes the
+            // device back the carving is free again (#57: edu is reported more than once).
             var carved = Syscalls.HardwareCreate(root, kind, a, b, c, out var handle);
-            return Check(carved == Status.Ok && device.AddResource(node, new Capability(handle), resource, 0) == Status.Ok,
-                "a resource could not be carved or given to Device");
+            var given = carved == Status.Ok ? device.AddResource(node, new Capability(handle), resource, 0) : carved;
+            if (carved == Status.Ok)
+                Syscalls.CapClose(handle);
+            return Check(given == Status.Ok, "resource " + ((ulong)resource).ToString() + " could not be carved (" + ((ulong)carved).ToString()
+                + ") or given to Device (" + ((ulong)given).ToString() + ")");
         }
 
         private static bool TryOpen(DeviceManagerProxy device, out EduDeviceProxy session)

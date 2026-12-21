@@ -61,6 +61,9 @@ public sealed class UserTests
         Assert.True(SerialOutput.HasLine(lines, "user kernel-tests: hello from user mode"), $"{arch}: DebugPrint printed nothing.\n{result.Transcript}");
         Assert.True(SerialOutput.HasLine(lines, "user kernel-tests: syscalls: statuses 0 1 1 2 4 4 4 3"),
             $"{arch}: a call returned the wrong status.\n{result.Transcript}");
+        // EndpointShut (#57, kernel-tests EndpointShutTests).
+        Assert.True(SerialOutput.HasLine(lines, "user kernel-tests: endpoint-shut: queued and later calls ended with the reason the server gave"),
+            $"{arch}: EndpointShut's reasons were wrong.\n{result.Transcript}");
         Assert.True(result.ExitCode == Qemu.SuccessExitCode, $"{arch}: expected exit {Qemu.SuccessExitCode}.\n{result.Transcript}");
     }
 

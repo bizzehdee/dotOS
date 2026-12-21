@@ -2,6 +2,7 @@ using DotKernel.Abi;
 using DotKernel.Hardware;
 using DotKernel.Interfaces;
 using DotKernel.Ipc;
+using DotKernel.User.Runtime;
 
 namespace DotKernel.Drivers
 {
@@ -19,6 +20,14 @@ namespace DotKernel.Drivers
         private readonly ulong[] _a = new ulong[MaxResources];
         private readonly ulong[] _b = new ulong[MaxResources];
         private readonly DeviceManagerProxy _manager;
+
+        // #57: what removal must reach before the driver hears of it: the interrupts handed out and the endpoints published.
+        private const int MaxTracked = 16;
+        private readonly Irq[] _irqs = new Irq[MaxTracked];
+        private readonly Endpoint[] _published = new Endpoint[MaxTracked];
+        private int _irqCount;
+        private int _publishedCount;
+        private Lock _trackLock;
         private int _count;
 
         internal DeviceContext(ulong id, DeviceManagerProxy manager)
@@ -78,7 +87,7 @@ namespace DotKernel.Drivers
         {
             irq = null;
             var handle = Take(ResourceKind.Irq, index);
-            return handle == 0 ? Status.NotFound : Irq.FromLine(new IrqHandler(handle), out irq);
+            return handle == 0 ? Status.NotFound : Track(Irq.FromLine(new IrqHandler(handle), out irq), irq);
         }
 
         /// <summary>A new MSI for the device, through its grant; <see cref="Status.NotImplemented"/> where there are none.</summary>
@@ -86,7 +95,7 @@ namespace DotKernel.Drivers
         {
             irq = null;
             var grant = Peek(ResourceKind.Grant, 0);
-            return grant == 0 ? Status.NotFound : Irq.FromMsi(new DeviceGrant(grant), out irq);
+            return grant == 0 ? Status.NotFound : Track(Irq.FromMsi(new DeviceGrant(grant), out irq), irq);
         }
 
         /// <summary>DMA memory for the device, counted against its grant.</summary>
@@ -105,7 +114,44 @@ namespace DotKernel.Drivers
         public Status Publish(Endpoint endpoint)
         {
             var shared = endpoint.Duplicate(Rights.Send | Rights.Duplicate | Rights.Transfer, out var status);
-            return status == Status.Ok ? _manager.Publish(Id, shared) : status;
+            if (status == Status.Ok)
+                status = _manager.Publish(Id, shared);
+            if (status != Status.Ok)
+                return status;
+            _trackLock.Enter();
+            if (_publishedCount < MaxTracked)
+                _published[_publishedCount++] = endpoint;
+            _trackLock.Exit();
+            return Status.Ok;
+        }
+
+        /// <summary>
+        /// Before <see cref="IDriver.RemoveDevice"/> (#57): every endpoint published for the device is shut, so its clients'
+        /// calls, queued and later, return <see cref="Status.DeviceRemoved"/> (a request already received can still be
+        /// answered), and every interrupt handed out for it is marked removed, so a thread waiting on one wakes with
+        /// <see cref="Status.DeviceRemoved"/>. Shutting first keeps the reason when the driver then closes the endpoint.
+        /// </summary>
+        internal void BeginRemoval()
+        {
+            _trackLock.Enter();
+            for (var i = 0; i < _publishedCount; i++)
+                _published[i].Shut(Status.DeviceRemoved);
+            for (var i = 0; i < _irqCount; i++)
+                _irqs[i].MarkRemoved();
+            _publishedCount = 0;
+            _irqCount = 0;
+            _trackLock.Exit();
+        }
+
+        private Status Track(Status status, Irq irq)
+        {
+            if (status != Status.Ok)
+                return status;
+            _trackLock.Enter();
+            if (_irqCount < MaxTracked)
+                _irqs[_irqCount++] = irq;
+            _trackLock.Exit();
+            return status;
         }
 
         /// <summary>
@@ -175,6 +221,12 @@ namespace DotKernel.Drivers
             console = handle == 0 ? null : new ConsoleProxy(new Endpoint(handle));
             return handle == 0 ? Status.NotFound : Status.Ok;
         }
+
+        /// <summary>
+        /// A child this bus driver reported (<see cref="ChildBuilder.Id"/>) is going (#57): it went by surprise, or it is
+        /// being removed in order. Device removes its children first, tells its driver, then revokes what it had.
+        /// </summary>
+        public Status RemoveChild(ulong child, bool surprise) => _manager.RemoveNode(child, surprise);
 
         /// <summary>Gives back a resource the driver is done with (#52), after closing whatever it made from it.</summary>
         public Status Release(ResourceKind kind, int index) => _manager.ReleaseResource(Id, kind, (byte)index);

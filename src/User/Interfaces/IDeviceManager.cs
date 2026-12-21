@@ -64,9 +64,13 @@ namespace DotKernel.Interfaces
         [IpcMethod(3)]
         Status CommitNode(ulong node);
 
-        /// <summary>Bus: the node is gone; its driver is told and every capability granted for it revoked.</summary>
+        /// <summary>
+        /// Bus, for a node it reported (a source's own, or a bus driver's child): the device is going (#57). Its children go
+        /// first, deepest first; then its driver is told (<see cref="IDriverControl.RemoveDevice"/>), then every capability
+        /// granted for it is revoked. <paramref name="surprise"/>: it has already gone, so the driver must not touch it.
+        /// </summary>
         [IpcMethod(4)]
-        Status RemoveNode(ulong node);
+        Status RemoveNode(ulong node, bool surprise);
 
         /// <summary>
         /// Admin: the <paramref name="index"/>th indexed driver, its version, whether an instance runs, and how many devices
@@ -167,9 +171,12 @@ namespace DotKernel.Interfaces
         [IpcMethod(3)]
         Status AddDevice(ulong device, string matchKey);
 
-        /// <summary>The device is going: quiesce it, end its sessions; its capabilities are revoked afterwards.</summary>
+        /// <summary>
+        /// The device is going (#57): quiesce it, or with <paramref name="surprise"/> fail what is outstanding without touching
+        /// it, and end its sessions; its capabilities are revoked afterwards.
+        /// </summary>
         [IpcMethod(4)]
-        Status RemoveDevice(ulong device);
+        Status RemoveDevice(ulong device, bool surprise);
 
         /// <summary>The instance is going: everything quiesced.</summary>
         [IpcMethod(5)]

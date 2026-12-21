@@ -30,7 +30,7 @@ namespace DotKernel.Drivers.Pl031Rtc
             return RealTimeClock.SetUtc(device, "pl031-rtc", seconds * 1_000_000_000UL);
         }
 
-        public Status RemoveDevice(DeviceContext device) => Status.Ok;
+        public Status RemoveDevice(DeviceContext device, bool surprise) => Status.Ok;
 
         public Status Stop() => Status.Ok;
 

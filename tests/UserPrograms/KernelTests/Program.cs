@@ -25,6 +25,8 @@ namespace DotKernel.Tests.KernelTests
                 return IoPortTests.Withdrawn();
             if (Arguments.Are("syscall-statuses"))
                 return SyscallStatusTests.Run();
+            if (Arguments.Are("endpoint-shut"))
+                return EndpointShutTests.Run();
             if (Arguments.Are("runtime alpha  beta"))
                 return RuntimeTests.Run(args);
             if (Arguments.Are("runtime-overflow"))

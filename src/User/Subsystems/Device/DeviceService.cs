@@ -21,6 +21,10 @@ namespace DotKernel.DeviceSubsystem
         private const int MaxNodes = 64;
         private const int MaxInstances = 16;
 
+        // #57: an instance with no devices is stopped after IdleNanoseconds; the worker looks every IdleCheckNanoseconds.
+        private const ulong IdleNanoseconds = 30_000_000_000;
+        private const ulong IdleCheckNanoseconds = 1_000_000_000;
+
         // Every driver instance's quota (#55), carved from Process's: drivers are small, and a service-sized default for each
         // would use Process's CPU weight up after a few of them.
         private const ulong DriverMemoryBytes = 8UL * 1024 * 1024;
@@ -115,11 +119,11 @@ namespace DotKernel.DeviceSubsystem
             return status;
         }
 
-        public Status RemoveNode(ulong node)
+        public Status RemoveNode(ulong node, bool surprise)
         {
             s_lock.Enter();
             var found = OwnedNode(node);
-            var status = found == null ? Status.InvalidArgument : Queue(WorkKind.Remove, found, null);
+            var status = found == null ? Status.InvalidArgument : Queue(surprise ? WorkKind.SurpriseRemove : WorkKind.Remove, found, null);
             s_lock.Exit();
             return status;
         }
@@ -174,7 +178,7 @@ namespace DotKernel.DeviceSubsystem
                 replaced = found.Published;
                 found.Published = endpoint;
                 if (found.Name.Length == 0)
-                    found.Name = found.Instance.Driver.Name + "." + found.Instance.Driver.NextOrdinal();
+                    found.Name = found.Instance.Driver.NameFor(NameTaken);
             }
 
             s_lock.Exit();
@@ -551,8 +555,11 @@ namespace DotKernel.DeviceSubsystem
         // The worker: every call into a driver happens here, one piece of work at a time.
         private void Worker()
         {
-            while (_workReady.Wait(out _) == Status.Ok)
+            while (true)
             {
+                var waited = _workReady.Wait(IdleCheckNanoseconds, out _);
+                if (waited != Status.Ok && waited != Status.TimedOut)
+                    return;
                 while (TryDequeue(out var work))
                 {
                     switch (work.Kind)
@@ -561,7 +568,10 @@ namespace DotKernel.DeviceSubsystem
                             Bind(work.Node);
                             break;
                         case WorkKind.Remove:
-                            Remove(work.Node);
+                            Remove(work.Node, surprise: false);
+                            break;
+                        case WorkKind.SurpriseRemove:
+                            Remove(work.Node, surprise: true);
                             break;
                         case WorkKind.Load:
                             EnsureRunning(work.Driver);
@@ -577,7 +587,52 @@ namespace DotKernel.DeviceSubsystem
                             break;
                     }
                 }
+
+                StopIdleInstances();
             }
+        }
+
+        // #57: an instance whose last device went IdleNanoseconds ago, with none since, is stopped.
+        private void StopIdleInstances()
+        {
+            var now = Clock.MonotonicNanoseconds;
+            for (var i = 0; i < MaxInstances; i++)
+            {
+                s_lock.Enter();
+                var instance = _instances[i];
+                var idle = instance != null && !instance.Stopping && instance.IdleSince != 0 && now - instance.IdleSince >= IdleNanoseconds
+                    && CountNodes(instance) == 0;
+                s_lock.Exit();
+                if (!idle)
+                    continue;
+                Debug.Print("device: stopping " + instance.Driver.Name + ", idle with no devices");
+                Unload(instance.Driver, keepWanted: false);
+            }
+        }
+
+        // Under the lock: whether a current node has the name.
+        private bool NameTaken(string name)
+        {
+            for (var i = 0; i < MaxNodes; i++)
+            {
+                if (_nodes[i] != null && _nodes[i].Name == name)
+                    return true;
+            }
+
+            return false;
+        }
+
+        // Under the lock.
+        private int CountNodes(Instance instance)
+        {
+            var count = 0;
+            for (var i = 0; i < MaxNodes; i++)
+            {
+                if (_nodes[i] != null && _nodes[i].Instance == instance)
+                    count++;
+            }
+
+            return count;
         }
 
         private void Bind(Node node)
@@ -634,6 +689,7 @@ namespace DotKernel.DeviceSubsystem
 
             s_lock.Enter();
             node.Instance = instance;
+            instance.IdleSince = 0;
             s_lock.Exit();
             var status = Guarded(instance, "AddDevice", () => instance.Control.AddDevice(node.Id, key));
             if (status == Status.Ok)
@@ -646,15 +702,17 @@ namespace DotKernel.DeviceSubsystem
             TakeBack(node);
         }
 
-        private void Remove(Node node)
+        // Children first, deepest first; then the driver is told; then what it had is revoked (#57: tell, then revoke, for a
+        // surprise too, since a vanished device's registers read all-ones rather than fault).
+        private void Remove(Node node, bool surprise)
         {
-            RemoveChildren(node);
+            RemoveChildren(node, surprise);
             s_lock.Enter();
             node.Removed = true;
             var instance = node.Instance;
             s_lock.Exit();
             if (instance != null)
-                Guarded(instance, "RemoveDevice", () => instance.Control.RemoveDevice(node.Id));
+                Guarded(instance, "RemoveDevice", () => instance.Control.RemoveDevice(node.Id, surprise));
             TakeBack(node);
             s_lock.Enter();
             for (var i = 0; i < MaxNodes; i++)
@@ -663,6 +721,8 @@ namespace DotKernel.DeviceSubsystem
                     _nodes[i] = null;
             }
 
+            if (instance != null && CountNodes(instance) == 0)
+                instance.IdleSince = Clock.MonotonicNanoseconds;
             s_lock.Exit();
             for (var i = 0; i < node.Count; i++)
             {
@@ -670,11 +730,11 @@ namespace DotKernel.DeviceSubsystem
                     node.Resources[i].Close();
             }
 
-            Debug.Print("device: removed node " + node.Id);
+            Debug.Print("device: removed node " + node.Id + (surprise ? " by surprise" : string.Empty));
         }
 
         // The nodes a bus driver reported under `node`, deepest first: they go with it, and a restarted bus reports them again.
-        private void RemoveChildren(Node node)
+        private void RemoveChildren(Node node, bool surprise)
         {
             s_lock.Enter();
             var count = 0;
@@ -687,13 +747,13 @@ namespace DotKernel.DeviceSubsystem
 
             s_lock.Exit();
             for (var i = 0; i < count; i++)
-                Remove(children[i]);
+                Remove(children[i], surprise);
         }
 
         // Every child of the node's resources goes from every table, and its published endpoint closes; the node stays.
         private void TakeBack(Node node)
         {
-            RemoveChildren(node);
+            RemoveChildren(node, surprise: false);
             for (var i = 0; i < node.Count; i++)
             {
                 if (node.Resources[i].IsValid)
@@ -752,7 +812,7 @@ namespace DotKernel.DeviceSubsystem
                 return null;
             }
 
-            var instance = new Instance(driver, number, process, ended, control);
+            var instance = new Instance(driver, number, process, ended, control) { IdleSince = Clock.MonotonicNanoseconds };
             s_lock.Enter();
             _instances[slot] = instance;
             s_lock.Exit();
@@ -822,7 +882,7 @@ namespace DotKernel.DeviceSubsystem
                 return;
             foreach (var node in NodesOf(instance))
             {
-                Guarded(instance, "RemoveDevice", () => instance.Control.RemoveDevice(node.Id));
+                Guarded(instance, "RemoveDevice", () => instance.Control.RemoveDevice(node.Id, false));
                 TakeBack(node);
             }
 
@@ -1047,6 +1107,7 @@ namespace DotKernel.DeviceSubsystem
         {
             Bind,
             Remove,
+            SurpriseRemove,
             Load,
             Unload,
             Reload,
@@ -1100,6 +1161,9 @@ namespace DotKernel.DeviceSubsystem
 
             /// <summary>Device is ending it: its end is not a crash.</summary>
             public bool Stopping { get; set; }
+
+            /// <summary>When it was last left with no devices (#57), on the monotonic clock; 0 while it has one.</summary>
+            public ulong IdleSince { get; set; }
 
             public bool HasEnded { get; set; }
         }

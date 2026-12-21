@@ -12,8 +12,8 @@ namespace DotKernel.Tests.SyscallFuzzer
     /// </summary>
     internal static unsafe class Program
     {
-        // Every status the ABI defines (Ok .. TimedOut); anything above is "other".
-        private const ulong StatusCount = (ulong)Status.TimedOut + 1;
+        // Every status the ABI defines (Ok .. DeviceRemoved, #57); anything above is "other".
+        private const ulong StatusCount = (ulong)Status.DeviceRemoved + 1;
 
         // The longest FutexWait it makes: a word it waits on is never woken (#41).
         private const ulong FutexTimeout = 1_000_000;
@@ -25,7 +25,7 @@ namespace DotKernel.Tests.SyscallFuzzer
         private static readonly ulong[] s_calls =
         [
             1, 2, 4, 5, 10, 11, 12, 13, 20, 21, 22, 23, 24, 25, 26, 30, 31, 32, 33, 34, 35,
-            40, 41, 43, 44, 45, 46, 50, 51, 55, 56, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72,
+            40, 41, 43, 44, 45, 46, 50, 51, 55, 56, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 78,
         ];
 
         private static int Main()

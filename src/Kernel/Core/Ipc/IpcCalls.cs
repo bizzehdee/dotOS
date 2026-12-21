@@ -33,6 +33,24 @@ namespace DotKernel.Core.Ipc
         /// </summary>
         internal static SpinLock ReplyLock;
 
+        /// <summary>
+        /// EndpointShut(endpoint, reason) (#57, needs <see cref="Rights.Receive"/>): closes the endpoint now, so its queued
+        /// threads and every later Send, Call and Recv complete with <paramref name="reason"/>, which must be
+        /// <see cref="Status.DeviceRemoved"/> or <see cref="Status.PeerDied"/>. Only its server can say why it closed.
+        /// </summary>
+        public static Status EndpointShut(KernelThread self, ulong handle, ulong reason)
+        {
+            if (reason != (ulong)Status.DeviceRemoved && reason != (ulong)Status.PeerDied)
+                return Status.InvalidArgument;
+            var status = self.Process.Capabilities.Lookup(handle, ObjectType.Endpoint, Rights.Receive, out var target, out _, out _);
+            if (status != Status.Ok)
+                return status;
+            var endpoint = (Endpoint)target;
+            endpoint.Shut((Status)reason);
+            endpoint.Release();
+            return Status.Ok;
+        }
+
         /// <summary>EndpointCreate: a new endpoint, its first capability in the caller's table.</summary>
         [KernelAllocates]
         public static Status EndpointCreate(KernelThread self, out ulong handle)
@@ -119,7 +137,7 @@ namespace DotKernel.Core.Ipc
             KernelThread dropped = null;
             var state = SpinLock.Acquire(ref endpoint.Lock);
             if (endpoint.Closed || ExitRequested(self))
-                self.IpcStatus = Status.PeerDied;       // nothing can receive, or this thread's process is being killed (#40)
+                self.IpcStatus = endpoint.Closed ? endpoint.CloseReason : Status.PeerDied;     // nothing can receive (#40, #57), or this thread's process is being killed
             else
                 receiver = Endpoint.Dequeue(ref endpoint.ReceiversHead, ref endpoint.ReceiversTail);
             if (receiver != null)
@@ -186,7 +204,7 @@ namespace DotKernel.Core.Ipc
             KernelThread sender = null;
             KernelThread dropped = null;
             if (endpoint.Closed || ExitRequested(self))
-                self.IpcStatus = Status.PeerDied;       // its Receive capabilities are gone, or this thread's process is being killed (#40)
+                self.IpcStatus = endpoint.Closed ? endpoint.CloseReason : Status.PeerDied;     // it is closed (#40, #57), or this thread's process is being killed
             else
                 sender = Endpoint.Dequeue(ref endpoint.SendersHead, ref endpoint.SendersTail);
             var wake = false;

@@ -40,6 +40,33 @@ namespace DotKernel.Core.Caps
         }
 
         /// <summary>
+        /// A new object's first capability, made a child of the capability <paramref name="parent"/> names in
+        /// <paramref name="table"/> (#57): what a device grant makes (DMA memory, MSIs) goes when the grant is revoked, as
+        /// plan §8.2's per-device capability trees require. Into the same table, taking a reference on the object.
+        /// </summary>
+        [KernelAllocates]
+        public static Status GrantUnder(CapabilityTable table, ulong parent, KernelObject target, Rights rights, out ulong handle)
+        {
+            handle = 0;
+            var capability = new Capability(target, rights, 0);
+            var state = SpinLock.Acquire(ref s_lock);
+            var status = table.Find(parent, out var above, alreadyLocked: false);
+            if (status == Status.Ok)
+                status = table.Insert(capability, out handle);
+            if (status == Status.Ok)
+            {
+                target.AddReference();
+                target.CapabilityAdded(rights);
+                Link(above, capability);
+            }
+
+            SpinLock.Release(ref s_lock, state);
+            if (status != Status.Ok)
+                Kernel.Free(capability);
+            return status;
+        }
+
+        /// <summary>
         /// A child of the capability <paramref name="handle"/> names in <paramref name="from"/>, which must carry
         /// <paramref name="required"/>: with its rights masked by <paramref name="rights"/> and, if it has none yet,
         /// <paramref name="badge"/>; into <paramref name="into"/>. Memory objects are move-only and are refused.

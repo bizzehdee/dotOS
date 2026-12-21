@@ -188,6 +188,8 @@ namespace DotKernel.User.Runtime
         /// <summary>Ends another process (#56); needs Manage on it.</summary>
         public static Status ProcessKill(ulong process) => Call(SyscallNumber.ProcessKill, process);
 
+        public static Status EndpointShut(ulong endpoint, ulong reason) => Call(SyscallNumber.EndpointShut, endpoint, reason);
+
         // Exception ports (#41).
         public static Status ExceptionPortBind(ulong target, ulong endpoint) => Call(SyscallNumber.ExceptionPortBind, target, endpoint);
 

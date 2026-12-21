@@ -160,6 +160,7 @@ namespace DotKernel.Core.Boot
 
             // The status of each refused call, checked in C# (#114).
             KernelTestScenarios.RunOne("syscall-statuses");
+            KernelTestScenarios.RunOne("endpoint-shut");          // EndpointShut's reasons (#57)
             KernelStop.Succeed();
         }
 

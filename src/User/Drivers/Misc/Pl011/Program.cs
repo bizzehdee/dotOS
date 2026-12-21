@@ -32,7 +32,7 @@ namespace DotKernel.Drivers.Pl011
             return status;
         }
 
-        public Status RemoveDevice(DeviceContext device) => Status.Ok;
+        public Status RemoveDevice(DeviceContext device, bool surprise) => Status.Ok;
 
         public Status Stop() => Status.Ok;
 

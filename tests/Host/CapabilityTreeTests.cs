@@ -37,6 +37,25 @@ public sealed class CapabilityTreeTests
     }
 
     [Fact]
+    public void WhatADeviceGrantMakesGoesWhenTheGrantIsRevoked()
+    {
+        var table = new CapabilityTable(4, 100);
+        var grant = new TestObject(ObjectType.DeviceGrant);
+        CapabilityTree.Grant(table, grant, Rights.All, 0, out var deviceCopy);
+        CapabilityTree.Derive(table, deviceCopy, Rights.Duplicate, Rights.All, 0, table, out var driverCopy);
+        var msi = new TestObject(ObjectType.IrqHandler);
+        Assert.Equal(Status.Ok, CapabilityTree.GrantUnder(table, driverCopy, msi, Rights.All, out var msiHandle));
+        Assert.Equal(Status.Ok, CapabilityTree.GrantUnder(table, driverCopy, new TestObject(ObjectType.MemoryObject), Rights.All, out var dma));
+        Assert.Equal(Status.InvalidHandle, CapabilityTree.GrantUnder(table, 0xDEAD, new TestObject(ObjectType.IrqHandler), Rights.All, out _));
+
+        Assert.Equal(Status.Ok, CapabilityTree.Revoke(table, deviceCopy));
+        Assert.True(Valid(table, deviceCopy));
+        Assert.False(Valid(table, driverCopy));
+        Assert.False(Valid(table, msiHandle));
+        Assert.False(Valid(table, dma));
+    }
+
+    [Fact]
     public void RevokeRemovesTheSubtreeInEveryTableAndKeepsTheRest()
     {
         var a = new CapabilityTable(4, 100);

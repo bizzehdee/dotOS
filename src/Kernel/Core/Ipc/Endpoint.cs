@@ -11,7 +11,8 @@ namespace DotKernel.Core.Ipc
     /// first in, first out, under the endpoint's lock. Senders block until a receiver arrives, so a queue holds at most one
     /// entry per blocked thread, which the thread quota bounds (#38). Each queued thread holds a reference. Once no
     /// capability with the Receive right is left (#40), nothing can ever receive from it: it closes, every queued thread
-    /// completes with <see cref="Status.PeerDied"/>, and so does every later Send, Call and Recv.
+    /// completes with <see cref="Status.PeerDied"/>, and so does every later Send, Call and Recv. A holder of the Receive
+    /// right may close it sooner with a reason (#57: <see cref="Shut"/>), which they then complete with instead.
     /// </summary>
     internal sealed class Endpoint : KernelObject
     {
@@ -35,8 +36,11 @@ namespace DotKernel.Core.Ipc
         // Capabilities to it that carry the Receive right (#40). It only falls: a new one is derived from one still counted.
         private int _receiveCapabilities;
 
-        /// <summary>Set under the lock once its last Receive capability has gone (#40); never cleared.</summary>
+        /// <summary>Set under the lock once its last Receive capability has gone (#40), or by <see cref="Shut"/>; never cleared.</summary>
         internal bool Closed;
+
+        /// <summary>What a call on it completes with once it is closed: <see cref="Status.PeerDied"/> unless <see cref="Shut"/> gave a reason.</summary>
+        internal Status CloseReason = Status.PeerDied;
 
         protected override void Unreferenced() => Kernel.Free(this);
 
@@ -49,7 +53,7 @@ namespace DotKernel.Core.Ipc
         public override void CapabilityRemoved(Capability capability)
         {
             if ((capability.Rights & Rights.Receive) != 0 && Interlocked.Add(ref _receiveCapabilities, -1) == 0)
-                Close();
+                Close(Status.PeerDied);
         }
 
         /// <summary>For a test scenario: whether a sender is queued.</summary>
@@ -64,28 +68,41 @@ namespace DotKernel.Core.Ipc
             }
         }
 
-        // Nothing can receive from it any more: it closes, and the queued threads complete with PeerDied. No lock held.
-        private void Close()
+        /// <summary>
+        /// Closes it now with <paramref name="reason"/> (#57): the queued threads, and every later Send, Call and Recv,
+        /// complete with it. Closing one already closed changes nothing.
+        /// </summary>
+        public void Shut(Status reason) => Close(reason);
+
+        // Nothing can receive from it any more: it closes, and the queued threads complete with the reason. No lock held.
+        private void Close(Status reason)
         {
             var state = SpinLock.Acquire(ref Lock);
+            if (Closed)
+            {
+                SpinLock.Release(ref Lock, state);
+                return;
+            }
+
             Closed = true;
+            CloseReason = reason;
             var senders = SendersHead;
             var receivers = ReceiversHead;
             SendersHead = SendersTail = null;
             ReceiversHead = ReceiversTail = null;
             SpinLock.Release(ref Lock, state);
-            Complete(senders);
-            Complete(receivers);
+            Complete(senders, reason);
+            Complete(receivers, reason);
         }
 
-        // Each thread of a queue taken off the endpoint: PeerDied, and the reference it held while queued.
-        private void Complete(KernelThread thread)
+        // Each thread of a queue taken off the endpoint: the reason, and the reference it held while queued.
+        private void Complete(KernelThread thread, Status reason)
         {
             while (thread != null)
             {
                 var next = thread.IpcNext;
                 thread.IpcNext = null;
-                thread.IpcStatus = Status.PeerDied;
+                thread.IpcStatus = reason;
                 Volatile.Write(ref thread.IpcWaiting, (int)IpcWait.None);
                 Scheduler.Wake(thread);
                 Release();

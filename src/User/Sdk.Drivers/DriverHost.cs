@@ -64,12 +64,15 @@ namespace DotKernel.Drivers
                 return _driver.AddDevice(context);
             }
 
-            public Status RemoveDevice(ulong device)
+            // #57: the device's endpoints are shut and its interrupt waits woken with DeviceRemoved, then the driver quiesces
+            // it (or, by surprise, fails what is outstanding without touching it).
+            public Status RemoveDevice(ulong device, bool surprise)
             {
                 var context = Find(device);
                 if (context == null)
                     return Status.InvalidArgument;
-                var status = _driver.RemoveDevice(context);
+                context.BeginRemoval();
+                var status = _driver.RemoveDevice(context, surprise);
                 for (var i = 0; i < MaxDevices; i++)
                 {
                     if (_devices[i] == context)

@@ -59,8 +59,17 @@ public sealed class DriverIndexTests
         Assert.Equal(1, driver.RecordCrash(1_000, 100));
         Assert.Equal(2, driver.RecordCrash(1_050, 100));
         Assert.Equal(2, driver.RecordCrash(1_140, 100));                          // the first is now outside the window
-        Assert.Equal(0, driver.NextOrdinal());
-        Assert.Equal(1, driver.NextOrdinal());
+    }
+
+    [Fact]
+    public void ADeviceGetsTheLowestNameNoCurrentDeviceHas()
+    {
+        var driver = Driver("edu", "0.1.0", "pci:1234:11e8");
+        var taken = new HashSet<string> { "edu.0", "edu.2" };
+        Assert.Equal("edu.1", driver.NameFor(taken.Contains));
+        taken.Add("edu.1");
+        Assert.Equal("edu.3", driver.NameFor(taken.Contains));
+        Assert.Equal("edu.0", driver.NameFor(_ => false));                        // once edu.0 has gone, it is given again
     }
 
     private static IndexedDriver Driver(string name, string version, string match) =>

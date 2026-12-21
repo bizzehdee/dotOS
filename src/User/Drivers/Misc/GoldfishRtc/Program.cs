@@ -32,7 +32,7 @@ namespace DotKernel.Drivers.GoldfishRtc
             return RealTimeClock.SetUtc(device, "goldfish-rtc", high << 32 | low);
         }
 
-        public Status RemoveDevice(DeviceContext device) => Status.Ok;
+        public Status RemoveDevice(DeviceContext device, bool surprise) => Status.Ok;
 
         public Status Stop() => Status.Ok;
 

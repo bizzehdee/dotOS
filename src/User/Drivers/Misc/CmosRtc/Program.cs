@@ -30,7 +30,7 @@ namespace DotKernel.Drivers.CmosRtc
             return RealTimeClock.SetUtc(device, "cmos-rtc", seconds * 1_000_000_000UL);
         }
 
-        public Status RemoveDevice(DeviceContext device) => Status.Ok;
+        public Status RemoveDevice(DeviceContext device, bool surprise) => Status.Ok;
 
         public Status Stop() => Status.Ok;
 

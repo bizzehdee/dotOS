@@ -17,13 +17,16 @@ public sealed class DeviceTests
 
     public static TheoryData<string> Architectures => ["x64", "arm64", "riscv64"];
 
+    // The boot timeout and the 30 s Device waits before stopping an idle instance (#57), with room for a loaded machine.
+    private static readonly TimeSpan Timeout = Qemu.BootTimeout + TimeSpan.FromSeconds(90);
+
     [Theory]
     [MemberData(nameof(Architectures))]
     public async Task DeviceBindsSignedDriversToDevicesAndKeepsThemRunning(string arch)
     {
         _ = RepositoryLayout.KernelImage(arch);
         await using var qemu = Qemu.StartTestImage(arch, qemuArguments: [.. CapabilityTests.FourCpus, .. Edu], scenario: "devices");
-        var result = await qemu.WaitAsync(Qemu.BootTimeout, TestContext.Current.CancellationToken);
+        var result = await qemu.WaitAsync(Timeout, TestContext.Current.CancellationToken);
         Assert.False(result.TimedOut, $"{arch} devices did not finish.\n{result.Transcript}");
         var lines = SerialOutput.Lines(result.StandardOutput);
 
@@ -39,6 +42,12 @@ public sealed class DeviceTests
             "user process: device-tests: Device restarted edu-driver after it crashed and gave it edu again",
             "user process: device-tests: Reload ended edu-driver and gave a new instance edu again",
             "user process: device-tests: removing the node took edu away from edu-driver and its clients",
+            "user process: edu-driver: removed device [0-9]+ by surprise",
+            "user process: device-tests: a surprise removal ended edu's session with DeviceRemoved",
+            "user process: edu-driver: removed device [0-9]+ in order",
+            "user process: device-tests: an orderly removal ended edu's session with DeviceRemoved",
+            "user process: device: stopping edu-driver, idle with no devices",
+            "user process: device-tests: edu-driver stopped once it had no devices",
             "user process: device-tests: Unload ended edu-driver, and Device refused callers without the role",
             "user init: device-tests exited with status 0",
             "user init: device exited with status 0",
@@ -46,6 +55,13 @@ public sealed class DeviceTests
         })
         {
             Assert.True(SerialOutput.HasLine(lines, expected), $"{arch}: no line '{expected}'.\n{result.Transcript}");
+        }
+
+        // Where the interrupt controller has MSIs, edu-driver waits on one; removal wakes it with DeviceRemoved (#57).
+        if (SerialOutput.HasLine(lines, "user process: edu-driver: device [0-9]+ waits on its interrupt"))
+        {
+            Assert.True(SerialOutput.HasLine(lines, "user process: edu-driver: device [0-9]+'s interrupt wait ended with DeviceRemoved"),
+                $"{arch}: removing edu did not wake its interrupt wait with DeviceRemoved.\n{result.Transcript}");
         }
 
         Assert.False(SerialOutput.HasLine(lines, "panic: .*"), $"{arch}: the kernel panicked.\n{result.Transcript}");

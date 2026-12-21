@@ -145,7 +145,10 @@ namespace DotKernel.Core.Hardware
                 grant.Release();
             }
             info.Physical = memory.PhysicalBase.Value;
-            status = CapabilityTree.Grant(table, memory, MemoryRights, 0, out info.Handle);
+            // Through a grant, the memory is the grant's child, so revoking the device's grant takes it too (#57).
+            status = grant != null
+                ? CapabilityTree.GrantUnder(table, root, memory, MemoryRights, out info.Handle)
+                : CapabilityTree.Grant(table, memory, MemoryRights, 0, out info.Handle);
             memory.Release();
             if (status == Status.Ok)
                 status = self.Space.CopyOut((byte*)&info, infoAddress, DmaInfo.Size);
@@ -237,12 +240,16 @@ namespace DotKernel.Core.Hardware
 
             // A grant's MSIs are its own device's, whatever the caller names.
             var handler = IrqHandler.TryCreateMsi(grant?.RequesterId ?? (uint)deviceId, grant, out var address, out var data, out var refused);
+            var viaGrant = grant != null;
             grant?.Release();
             if (handler == null)
                 return refused;
             info.Address = address;
             info.Data = data;
-            status = CapabilityTree.Grant(table, handler, CarvedRights | Rights.Bind, 0, out info.Handle);
+            // Through a grant, the MSI is the grant's child, so revoking the device's grant takes it too (#57).
+            status = viaGrant
+                ? CapabilityTree.GrantUnder(table, root, handler, CarvedRights | Rights.Bind, out info.Handle)
+                : CapabilityTree.Grant(table, handler, CarvedRights | Rights.Bind, 0, out info.Handle);
             handler.Release();
             if (status == Status.Ok)
                 status = self.Space.CopyOut((byte*)&info, infoAddress, MsiInfo.Size);

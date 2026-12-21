@@ -13,10 +13,12 @@ namespace DotKernel.Drivers
     public sealed class Irq
     {
         private const ulong Bit = 1;
+        private const ulong RemovedBit = 2;
         private const ulong NanosecondsPerMillisecond = 1_000_000;
 
         private readonly IrqHandler _handler;
         private readonly Notification _notification;
+        private volatile bool _removed;
 
         private Irq(IrqHandler handler, Notification notification, bool isMsi, ulong address, uint data)
         {
@@ -48,7 +50,10 @@ namespace DotKernel.Drivers
             return status == Status.Ok ? Make(handler, true, address, data, out irq) : status;
         }
 
-        /// <summary>Waits for the interrupt: <see cref="Status.Ok"/> when it came; anything else means the Irq is gone.</summary>
+        /// <summary>
+        /// Waits for the interrupt: <see cref="Status.Ok"/> when it came; <see cref="Status.DeviceRemoved"/> once its device is
+        /// being removed (#57), which wakes a thread already waiting; anything else means the Irq is gone.
+        /// </summary>
         public Status Wait() => Take(0);
 
         /// <summary>As <see cref="Wait()"/>, for at most <paramref name="milliseconds"/> (at least 1), then <see cref="Status.TimedOut"/>.</summary>
@@ -57,6 +62,16 @@ namespace DotKernel.Drivers
 
         /// <summary>After servicing the device: unmasks a wired line; nothing for an MSI.</summary>
         public Status Acknowledge() => _handler.Acknowledge();
+
+        /// <summary>
+        /// Its device is being removed (#57; the SDK calls this before <see cref="IDriver.RemoveDevice"/>): every wait, now
+        /// and later, returns <see cref="Status.DeviceRemoved"/>.
+        /// </summary>
+        internal void MarkRemoved()
+        {
+            _removed = true;
+            _notification.Signal(RemovedBit);
+        }
 
         /// <summary>Gives the interrupt up: the line is disabled, or the MSI freed.</summary>
         public void Close()
@@ -67,7 +82,11 @@ namespace DotKernel.Drivers
 
         private Status Take(ulong timeoutNanoseconds)
         {
+            if (_removed)
+                return Status.DeviceRemoved;
             var status = _notification.Wait(timeoutNanoseconds, out var bits);
+            if (_removed || (status == Status.Ok && (bits & RemovedBit) != 0))
+                return Status.DeviceRemoved;
             return status == Status.Ok && (bits & Bit) == 0 ? Status.WouldBlock : status;
         }
 

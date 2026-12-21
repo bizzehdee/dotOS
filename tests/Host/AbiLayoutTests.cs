@@ -45,6 +45,7 @@ public sealed class AbiLayoutTests
         Assert.Equal(11UL, (ulong)Status.TimedOut);
         Assert.Equal(12UL, (ulong)Status.NotFound);
         Assert.Equal(13UL, (ulong)Status.AlreadyExists);
+        Assert.Equal(14UL, (ulong)Status.DeviceRemoved);
     }
 
     [Fact]
