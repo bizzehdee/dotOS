@@ -103,6 +103,7 @@ public sealed class DriverAttributeAnalyzer : DiagnosticAnalyzer
             "MatchAcpiAttribute" => "acpi:",
             "MatchDeviceTreeAttribute" => "dt:",
             "MatchFileSystemAttribute" => "fs:",
+            "MatchBusAttribute" => "bus:",
             _ => null,
         };
         if (prefix == null || data.ConstructorArguments.Length != 1)

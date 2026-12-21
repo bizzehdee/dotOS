@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    The device-tree platform driver (plan §8, D11, M9 #52): reads the kernel's copy of the device tree and reports its
+    devices by their compatible strings, with their registers and interrupts, and PCI host bridges. Safe C#, Driver kind,
+    signed, boot-start.
+  -->
+  <PropertyGroup>
+    <AssemblyName>dt-platform</AssemblyName>
+    <RootNamespace>DotKernel.Drivers.DtPlatform</RootNamespace>
+    <DotKernelKind>Driver</DotKernelKind>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../Sdk.Drivers/DotKernel.Drivers.csproj" />
+  </ItemGroup>
+</Project>

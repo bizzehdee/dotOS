@@ -7,8 +7,9 @@ namespace DotKernel.DeviceSubsystem
     /// <summary>A driver package Device accepted (#51): signed, parsed, of this ABI and architecture.</summary>
     internal sealed class IndexedDriver
     {
-        public IndexedDriver(string name, string version, string[] matches, DriverResources allowed, string elf)
+        public IndexedDriver(string name, string version, string[] matches, DriverResources allowed, string elf, DriverKind kind = DriverKind.Device)
         {
+            Kind = kind;
             Name = name;
             Version = version;
             Matches = matches;
@@ -17,6 +18,9 @@ namespace DotKernel.DeviceSubsystem
         }
 
         public string Name { get; }
+
+        /// <summary>A bus driver (#52) also gets its node's firmware tables and bus range.</summary>
+        public DriverKind Kind { get; }
 
         public string Version { get; }
 

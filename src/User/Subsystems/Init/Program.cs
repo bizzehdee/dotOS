@@ -125,10 +125,16 @@ namespace DotKernel.Init
                 if (ok && Arguments.Are("subsystem-tests"))
                     ok &= RunSubsystemTests(process, processEndpoint, inputEndpoint, timeEndpoint, consoleEndpoint);
                 // Device (#51), with the driver packages; with device-tests, its tests.
+                // The platform's buses (#52) at every boot but the devices scenario, whose test bus carves edu itself.
                 var device = StartDevice(process, archive, deviceEndpoint, processEndpoint);
                 ok &= device != null;
-                if (ok && args.Length == 2 && args[0] == "device-tests")
+                var deviceTests = args.Length == 2 && args[0] == "device-tests";
+                if (ok && !deviceTests)
+                    StartPlatform(deviceEndpoint);
+                if (ok && deviceTests)
                     ok &= RunDeviceTests(process, deviceEndpoint, args[1]);
+                if (ok && args.Length == 1 && args[0] == "bus-tests")
+                    ok &= RunBusTests(process, deviceEndpoint);
                 ok &= device != null && Stop(deviceEndpoint, process, device);
                 ok &= console != null && Stop(consoleEndpoint, process, console);
                 ok &= time != null && Stop(timeEndpoint, process, time);
@@ -228,8 +234,16 @@ namespace DotKernel.Init
                 return null;
             }
 
+            var root = new Capability(InitialHandles.Get(InitialHandles.FirstGrant + 1)).Duplicate(Rights.Manage | Rights.Duplicate | Rights.Transfer, out var rooted);
+            if (rooted != Status.Ok)
+            {
+                Debug.Print("no hardware root for device");
+                return null;
+            }
+
             var id = Spawn(process, "device", new ProgramOptions { MemoryBytes = DeviceMemoryBytes, Capabilities = DeviceCapabilities },
-                new[] { new Capability(own.Handle), new Capability(starter.Handle) }, new[] { ServerRights, Rights.Send }, out var ended);
+                new[] { new Capability(own.Handle), new Capability(starter.Handle), root },
+                new[] { ServerRights, Rights.Send, Rights.Manage | Rights.Duplicate }, out var ended);
             if (id == 0)
                 return null;
             var run = new ServiceRun("device", id, ended);
@@ -239,6 +253,26 @@ namespace DotKernel.Init
             if (status != Status.Ok)
                 Debug.Print("device has no packages: " + Describe(status));
             return run;
+        }
+
+        // Device makes the platform's root node, which starts the platform driver and, through it, the buses (#52).
+        private static void StartPlatform(Endpoint deviceEndpoint)
+        {
+            var device = new DeviceManagerProxy(deviceEndpoint.ForSending(IDeviceManager.InitBadge, out var made));
+            var status = made != Status.Ok ? made : device.StartPlatform();
+            if (status != Status.Ok)
+                Debug.Print("device could not start the platform: " + Describe(status));
+        }
+
+        // The bus tests (#52): device-tests as a client only, with Device as an admin, finds edu through the platform's buses.
+        private static bool RunBusTests(ProcessServiceProxy process, Endpoint device)
+        {
+            var admin = device.ForSending(ServiceRoles.Admin, out var made);
+            if (made != Status.Ok)
+                return false;
+            var id = Spawn(process, "device-tests", new ProgramOptions { Arguments = "bus" }, new[] { new Capability(admin.Handle) },
+                new[] { Rights.Send }, out var ended);
+            return id != 0 && Ended(process, "device-tests", id, ended);
         }
 
         // The Device tests (#51), with Device as a source and admin, Device without a role, and the hardware root, which

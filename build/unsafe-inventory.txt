@@ -103,6 +103,7 @@ src/Kernel/Core/Boot/FirmwareCheck.cs | DotKernel.Core.Boot.FirmwareCheck.Requir
 src/Kernel/Core/Boot/FirmwareTables.cs | DotKernel.Core.Boot.FirmwareTables | unsafe
 src/Kernel/Core/Boot/FirmwareTables.cs | DotKernel.Core.Boot.FirmwareTables.Capture(Requests*) | fixed 1, pointer types 2, address-of 1
 src/Kernel/Core/Boot/FirmwareTables.cs | DotKernel.Core.Boot.FirmwareTables.CaptureDeviceTree(DtbResponse*) | pointer types 2
+src/Kernel/Core/Boot/FirmwareTables.cs | DotKernel.Core.Boot.FirmwareTables.TryGetDeviceTreeCopy(byte*, ulong) | pointer types 1
 src/Kernel/Core/Boot/FirmwareTables.cs | DotKernel.Core.Boot.FirmwareTables.TryOpenAcpi(AcpiTables, AcpiOpenFailure) | fixed 1, pointer types 1, address-of 1
 src/Kernel/Core/Boot/FirmwareTables.cs | DotKernel.Core.Boot.FirmwareTables.s_deviceTree | pointer types 1
 src/Kernel/Core/Boot/FrameStress.cs | DotKernel.Core.Boot.FrameStress | unsafe
@@ -230,6 +231,10 @@ src/Kernel/Core/Elf/ElfLoader.cs | DotKernel.Core.Elf.ElfLoader | unsafe
 src/Kernel/Core/Elf/ElfLoader.cs | DotKernel.Core.Elf.ElfLoader.Load(Process, byte*, ulong, ulong, ulong, byte*, int, UserStart) | pointer types 6, address-of 2
 src/Kernel/Core/Elf/ElfLoader.cs | DotKernel.Core.Elf.ElfLoader.LoadSegment(AddressSpace, byte*, ElfImage, int, ulong) | pointer types 1
 src/Kernel/Core/Elf/ElfLoader.cs | DotKernel.Core.Elf.ElfLoader.LoadTls(AddressSpace, byte*, ElfImage, ElfRules, ulong, ulong) | pointer types 2, address-of 1
+src/Kernel/Core/Hardware/FirmwareCopies.cs | DotKernel.Core.Hardware.FirmwareCopies | unsafe
+src/Kernel/Core/Hardware/FirmwareCopies.cs | DotKernel.Core.Hardware.FirmwareCopies.Fill(Process, byte*, ulong, ulong*, int, uint*) | pointer types 7
+src/Kernel/Core/Hardware/FirmwareCopies.cs | DotKernel.Core.Hardware.FirmwareCopies.TryCopy(ulong, Process) | pointer types 1
+src/Kernel/Core/Hardware/FirmwareCopies.cs | DotKernel.Core.Hardware.FirmwareCopies.TryDsdt(AcpiTables, byte*, uint, byte*, uint) | pointer types 2
 src/Kernel/Core/Hardware/HardwareCalls.cs | DotKernel.Core.Hardware.HardwareCalls | unsafe
 src/Kernel/Core/Hardware/HardwareCalls.cs | DotKernel.Core.Hardware.HardwareCalls.DmaAlloc(KernelThread, ulong, ulong, ulong, ulong) | pointer types 2, address-of 2
 src/Kernel/Core/Hardware/HardwareCalls.cs | DotKernel.Core.Hardware.HardwareCalls.MsiConfigure(KernelThread, ulong, ulong, ulong) | pointer types 2, address-of 2
@@ -517,6 +522,8 @@ src/Kernel/Hal/Common/Acpi/AcpiTables.cs | DotKernel.Hal.Acpi.AcpiTables | unsaf
 src/Kernel/Hal/Common/Acpi/AcpiTables.cs | DotKernel.Hal.Acpi.AcpiTables..ctor(PhysicalWindow, byte, bool, byte*, uint) | pointer types 1
 src/Kernel/Hal/Common/Acpi/AcpiTables.cs | DotKernel.Hal.Acpi.AcpiTables.SumsToZero(byte*, uint) | pointer types 1
 src/Kernel/Hal/Common/Acpi/AcpiTables.cs | DotKernel.Hal.Acpi.AcpiTables.TryFind(uint, byte*, uint) | pointer types 1
+src/Kernel/Hal/Common/Acpi/AcpiTables.cs | DotKernel.Hal.Acpi.AcpiTables.TryGetTable(int, byte*, uint) | pointer types 1
+src/Kernel/Hal/Common/Acpi/AcpiTables.cs | DotKernel.Hal.Acpi.AcpiTables.TryMapAt(ulong, byte*, uint) | pointer types 1
 src/Kernel/Hal/Common/Acpi/AcpiTables.cs | DotKernel.Hal.Acpi.AcpiTables.TryMapTable(PhysicalWindow, ulong, byte*, uint, bool) | pointer types 1
 src/Kernel/Hal/Common/Acpi/AcpiTables.cs | DotKernel.Hal.Acpi.AcpiTables._root | pointer types 1
 src/Kernel/Hal/Common/Acpi/Fadt.cs | DotKernel.Hal.Acpi.Fadt | unsafe
@@ -935,6 +942,8 @@ src/User/Runtime/ImageTls.cs | DotKernel.User.Runtime.ImageTls | unsafe
 src/User/Runtime/ImageTls.cs | DotKernel.User.Runtime.ImageTls.Fill(ulong) | pointer types 3
 src/User/Runtime/ImageTls.cs | DotKernel.User.Runtime.ImageTls.Initialise(ulong) | pointer types 12
 src/User/Runtime/InitialHandles.cs | DotKernel.User.Runtime.InitialHandles | unsafe
+src/User/Runtime/Ipc/HandleCalls.cs | DotKernel.Ipc.MemoryObject | unsafe
+src/User/Runtime/Ipc/HandleCalls.cs | DotKernel.Ipc.MemoryObject.ReadAll(Status) | pointer types 1
 src/User/Runtime/Ipc/IpcClient.cs | DotKernel.Ipc.IpcBuffers | unsafe
 src/User/Runtime/Ipc/IpcClient.cs | DotKernel.Ipc.IpcBuffers.Current() | pointer types 3
 src/User/Runtime/Ipc/IpcClient.cs | DotKernel.Ipc.IpcBuffers.Load(IpcWriter, ulong, IpcBuffer*, IpcRegisters) | pointer types 1

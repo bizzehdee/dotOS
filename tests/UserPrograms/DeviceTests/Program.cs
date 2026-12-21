@@ -26,6 +26,8 @@ namespace DotKernel.Tests.DeviceTests
         {
             var device = new DeviceManagerProxy(new Endpoint(InitialHandles.Get(InitialHandles.FirstGrant)));
             var plain = new DeviceManagerProxy(new Endpoint(InitialHandles.Get(InitialHandles.FirstGrant + 1)));
+            if (args.Length == 1 && args[0] == "bus")
+                return Buses(device);
             var root = InitialHandles.Get(InitialHandles.FirstGrant + 2);
             if (args.Length != 1 || !TryHex(args[0], out var ecam))
                 return Fail("bad arguments");
@@ -46,12 +48,14 @@ namespace DotKernel.Tests.DeviceTests
 
             // A crash: Device restarts the driver and gives it edu again; a new session works.
             ok &= Check(first.Crash() != Status.Ok, "a call that crashed the driver succeeded");
-            ok &= Check(TryWorking(device, out _), "the driver did not come back after its crash");
+            ok &= Check(TryWorking(device, out var afterCrash), "the driver did not come back after its crash");
             if (ok)
                 Debug.Print("device-tests: Device restarted edu-driver after it crashed and gave it edu again");
 
             // Reload: the old session ends, a new one works.
+            // Reload is queued: the old instance serves until it ends, so wait for its session to stop working first.
             ok &= Check(device.Reload("edu-driver") == Status.Ok, "Reload was refused");
+            ok &= Check(afterCrash == null || Eventually(() => afterCrash.Factorial(3, out _) != Status.Ok), "the old instance outlived Reload");
             ok &= Check(TryWorking(device, out var reloaded), "the driver did not come back after Reload");
             if (ok)
                 Debug.Print("device-tests: Reload ended edu-driver and gave a new instance edu again");
@@ -59,8 +63,8 @@ namespace DotKernel.Tests.DeviceTests
             // Removing the node: the driver is told, its endpoint closes, its capabilities for edu are revoked.
             ok &= Check(device.RemoveNode(node) == Status.Ok, "RemoveNode was refused");
             ok &= Check(Eventually(() => !Running(device, "edu-driver", out var left) || left == 0), "edu-driver kept edu after the node went");
-            ok &= Check(reloaded == null || reloaded.Factorial(3, out _) != Status.Ok, "a session reached edu after the node went");
-            ok &= Check(device.OpenSession(Device, out _) == Status.NotFound, "a removed device could still be opened");
+            ok &= Check(reloaded == null || Eventually(() => reloaded.Factorial(3, out _) != Status.Ok), "a session reached edu after the node went");
+            ok &= Check(Eventually(() => device.OpenSession(Device, out _) == Status.NotFound), "a removed device could still be opened");
             if (ok)
                 Debug.Print("device-tests: removing the node took edu away from edu-driver and its clients");
 
@@ -73,6 +77,18 @@ namespace DotKernel.Tests.DeviceTests
                 Debug.Print("device-tests: Unload ended edu-driver, and Device refused callers without the role");
 
             Debug.Print(ok ? "device-tests: passed" : "device-tests: failed");
+            CurrentProcess.Exit(ok ? 0 : 1);
+            return 1;
+        }
+
+        // #52: no test bus. The platform driver, then Pci, reported edu; edu-driver drives it, and a session reaches it.
+        private static int Buses(DeviceManagerProxy device)
+        {
+            var ok = Check(TryOpen(device, out var session), "edu-driver never published edu found through the buses");
+            ok &= Check(session != null && session.Factorial(5, out var result) == Status.Ok && result == 120, "edu's factorial through the session was wrong");
+            ok &= Check(Running(device, "pci", out var hosts) && hosts >= 1, "pci is not running with a host bridge");
+            ok &= Check((Running(device, "acpi-platform", out _) || Running(device, "dt-platform", out _)), "no platform driver is running");
+            Debug.Print(ok ? "device-tests: edu-driver drove edu, found through the platform driver and pci" : "device-tests: failed");
             CurrentProcess.Exit(ok ? 0 : 1);
             return 1;
         }

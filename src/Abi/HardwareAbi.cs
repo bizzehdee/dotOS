@@ -21,6 +21,12 @@ namespace DotKernel.Abi
         /// <see cref="DeviceGrantLimits.MaxMsis"/>): a DeviceGrant (#53).
         /// </summary>
         Device = 4,
+
+        /// <summary>
+        /// a = 1 for the ACPI tables, 2 for the device tree: a read-only memory object with the kernel's copy (#52), for a
+        /// platform driver.
+        /// </summary>
+        Firmware = 5,
     }
 
     /// <summary>Bounds on a DeviceGrant (#53).</summary>

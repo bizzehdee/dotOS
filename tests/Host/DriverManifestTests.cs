@@ -62,6 +62,8 @@ public sealed class DriverManifestTests
         { "match = dt:Arm,PL011", "a bad match key" },
         { "match = usb-class:03:01", "a bad match key" },
         { "match = firewire:12", "a bad match key" },
+        { "match = bus:Pci-Host", "a bad match key" },
+        { "match = bus:", "a bad match key" },
         { "match = pci:1af4:1042", "a repeated match key" },
         { "match = fs:fat32", "the wrong kind" },
         { "capabilities = mmio, root", "an unknown capability" },
@@ -69,6 +71,12 @@ public sealed class DriverManifestTests
         { "kind = device", "appears twice" },
         { "just text", "is not 'key = value'" },
     };
+
+    [Theory]
+    [InlineData("bus:pci-host")]
+    [InlineData("bus:platform-acpi")]
+    [InlineData("bus:platform-dt")]
+    public void BusKeysAreMatchKeys(string key) => Assert.True(DriverManifest.IsValidMatch(key));
 
     [Theory]
     [MemberData(nameof(Breakages))]

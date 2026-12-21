@@ -1,5 +1,6 @@
 using DotKernel.Abi;
 using DotKernel.Drivers;
+using DotKernel.Hardware;
 using DotKernel.Interfaces;
 using DotKernel.Ipc;
 using DotKernel.Processes;
@@ -29,6 +30,8 @@ namespace DotKernel.DeviceSubsystem
         private const ulong InstanceMask = 0xFFFF;
         private const ulong EndedBit = 1;
         private const ulong WorkBit = 1;
+        private const ulong DoneBit = 1;
+        private const ulong CallTimeoutNanoseconds = 10_000_000_000;
         private const Rights EndpointRights = Rights.Send | Rights.Duplicate | Rights.Transfer;
 
         private static Lock s_lock;
@@ -37,6 +40,7 @@ namespace DotKernel.DeviceSubsystem
         private bool _indexed;
         private readonly ProcessServiceProxy _process;
         private readonly Endpoint _self;
+        private readonly HardwareRoot _root;
         private readonly Node[] _nodes = new Node[MaxNodes];
         private readonly Instance[] _instances = new Instance[MaxInstances];
         private readonly Work[] _work = new Work[MaxWork];
@@ -47,9 +51,10 @@ namespace DotKernel.DeviceSubsystem
         private ulong _nextInstance;
         private ulong _nextSession;
 
-        public DeviceService(ProcessServiceProxy process, Endpoint self, Notification workReady)
+        public DeviceService(ProcessServiceProxy process, Endpoint self, Notification workReady, HardwareRoot root)
         {
             _process = process;
+            _root = root;
             _self = self;
             _workReady = workReady;
             Thread.Start(Worker);
@@ -80,7 +85,7 @@ namespace DotKernel.DeviceSubsystem
         {
             s_lock.Enter();
             var found = OwnedNode(node);
-            var status = found == null || found.Committed ? Status.InvalidArgument : found.Add(resource, kind, index) ? Status.Ok : Status.QuotaExceeded;
+            var status = found == null || found.Committed ? Status.InvalidArgument : found.Add(resource, kind, index, 0, 0) ? Status.Ok : Status.QuotaExceeded;
             s_lock.Exit();
             if (status != Status.Ok)
                 resource.Close();
@@ -234,6 +239,212 @@ namespace DotKernel.DeviceSubsystem
             }
         }
 
+        public Status StartPlatform()
+        {
+            if (IpcServer.CallerBadge != IDeviceManager.InitBadge || !_root.IsValid)
+                return Status.MissingRights;
+            // Which tables the machine has; each bind then moves a fresh copy to the driver, since a memory object cannot
+            // be shared (P4).
+            var key = "bus:platform-acpi";
+            ulong which = 1;
+            var status = _root.CopyFirmware(false, out var tables);
+            if (status != Status.Ok)
+            {
+                key = "bus:platform-dt";
+                which = 2;
+                status = _root.CopyFirmware(true, out tables);
+            }
+
+            if (status != Status.Ok)
+                return status;
+            tables.Close();
+            s_lock.Enter();
+            var slot = Free(_nodes);
+            Node node = null;
+            if (slot >= 0)
+            {
+                node = new Node(++_nextNode, 0, new[] { key }, 0) { Committed = true };
+                node.Add(default, ResourceKind.Firmware, 0, which, 0);
+                _nodes[slot] = node;
+                status = Queue(WorkKind.Bind, node, null);
+            }
+
+            s_lock.Exit();
+            if (node == null)
+                return Status.QuotaExceeded;
+
+            Debug.Print("device: platform node " + node.Id + " (" + key + ")");
+            return status;
+        }
+
+        public Status ReportChild(ulong parent, string matchKeys, out ulong child)
+        {
+            child = 0;
+            var badge = IpcServer.CallerBadge;
+            var keys = SplitLines(matchKeys);
+            if (keys.Length == 0)
+                return Status.InvalidArgument;
+            s_lock.Enter();
+            var status = BoundTo(parent, badge) == null ? Status.MissingRights : Status.Ok;
+            var slot = status == Status.Ok ? Free(_nodes) : -1;
+            if (status == Status.Ok && slot < 0)
+                status = Status.QuotaExceeded;
+            if (status == Status.Ok)
+            {
+                child = ++_nextNode;
+                _nodes[slot] = new Node(child, badge, keys, parent) { ReportedByDriver = true };
+            }
+
+            s_lock.Exit();
+            return status;
+        }
+
+        public Status DescribeResource(ulong child, ResourceKind kind, ulong a, ulong b, ulong c, byte index)
+        {
+            s_lock.Enter();
+            var node = OwnedNode(child);
+            var parent = node == null ? null : Find(node.Parent);
+            s_lock.Exit();
+            if (node == null || node.Committed || !node.ReportedByDriver)
+                return Status.InvalidArgument;
+
+            var refusal = CheckAgainstParent(parent, kind, a, b);
+            Capability carved = default;
+            var status = refusal != null ? Status.MissingRights : Carve(kind, a, b, c, out carved);
+            if (status != Status.Ok)
+            {
+                Debug.Print("device: refused a resource of node " + child + ": " + (refusal ?? ((ulong)status).ToString()));
+                return status;
+            }
+
+            s_lock.Enter();
+            var added = node.Add(carved, kind, index, a, b);
+            s_lock.Exit();
+            if (added)
+                return Status.Ok;
+            if (carved.IsValid)
+                carved.Close();
+            return Status.QuotaExceeded;
+        }
+
+        public Status CommitChild(ulong child)
+        {
+            s_lock.Enter();
+            var node = OwnedNode(child);
+            var status = node == null || node.Committed || !node.ReportedByDriver ? Status.InvalidArgument : Status.Ok;
+            if (status == Status.Ok)
+            {
+                node.Committed = true;
+                status = Queue(WorkKind.Bind, node, null);
+            }
+
+            s_lock.Exit();
+            return status;
+        }
+
+        public Status ReleaseResource(ulong device, ResourceKind kind, byte index)
+        {
+            s_lock.Enter();
+            var node = BoundTo(device, IpcServer.CallerBadge);
+            var at = -1;
+            for (var i = 0; node != null && i < node.Count; i++)
+            {
+                if (node.Kinds[i] == kind && node.Indexes[i] == index && node.Resources[i].IsValid)
+                    at = i;
+            }
+
+            var resource = at < 0 ? default : node.Resources[at];
+            if (at >= 0)
+                node.Resources[at] = default;          // its description stays, for its children's checks
+            s_lock.Exit();
+            if (at < 0)
+                return Status.InvalidArgument;
+            resource.Revoke();
+            resource.Close();
+            return Status.Ok;
+        }
+
+        // A bus driver's child resource, carved from the root.
+        private Status Carve(ResourceKind kind, ulong a, ulong b, ulong c, out Capability carved)
+        {
+            carved = default;
+            const ulong page = 4096;
+            Status status;
+            switch (kind)
+            {
+                case ResourceKind.Mmio:
+                case ResourceKind.PciConfig:
+                {
+                    var first = a & ~(page - 1);
+                    var pages = (a + b - first + page - 1) / page;
+                    if (b == 0)
+                        return Status.InvalidArgument;
+                    status = _root.CarveMmio(first, pages, out var region);
+                    carved = new Capability(region.Handle);
+                    return status;
+                }
+
+                case ResourceKind.IoPorts:
+                    status = _root.CarvePorts(a, b, out var ports);
+                    carved = new Capability(ports.Handle);
+                    return status;
+                case ResourceKind.Irq:
+                    if (a > uint.MaxValue)
+                        return Status.InvalidArgument;
+                    status = _root.CarveIrq((uint)a, b == 1, c == 1, out var line);
+                    carved = new Capability(line.Handle);
+                    return status;
+                case ResourceKind.Grant:
+                    if (a > uint.MaxValue)
+                        return Status.InvalidArgument;
+                    status = _root.CarveGrant((uint)a, b, c, out var grant);
+                    carved = new Capability(grant.Handle);
+                    return status;
+                case ResourceKind.BusRange:
+                    return a <= b && b <= 255 ? Status.Ok : Status.InvalidArgument;
+                default:
+                    return Status.InvalidArgument;
+            }
+        }
+
+        // Under a PCI host bridge (a parent with a bus range), a configuration page must lie in its ECAM window and a grant's
+        // requester id on its buses. Null when allowed; otherwise why not.
+        private static string CheckAgainstParent(Node parent, ResourceKind kind, ulong a, ulong b)
+        {
+            if (parent == null || !parent.TryDescription(ResourceKind.BusRange, out var firstBus, out var lastBus))
+                return null;
+            if (kind == ResourceKind.Grant && ((a >> 8) < firstBus || (a >> 8) > lastBus))
+                return "a requester id off its host bridge's buses";
+            if (kind == ResourceKind.PciConfig)
+            {
+                if (!parent.TryDescription(ResourceKind.Mmio, out var window, out var windowBytes))
+                    return "no ECAM window to check a configuration page against";
+                if (a < window || a + b > window + windowBytes || a + b < a)
+                    return "a configuration page outside its host bridge's ECAM window";
+            }
+
+            return null;
+        }
+
+        // Under the lock: the node `id` names, if the driver with `badge` has it.
+        private Node BoundTo(ulong id, ulong badge)
+        {
+            var node = Find(id);
+            return node != null && node.Instance != null && (badge & DriverBadge) != 0 && node.Instance.Number == (badge & InstanceMask) ? node : null;
+        }
+
+        // Under the lock.
+        private Node Find(ulong id)
+        {
+            for (var i = 0; i < MaxNodes; i++)
+            {
+                if (_nodes[i] != null && _nodes[i].Id == id)
+                    return _nodes[i];
+            }
+
+            return null;
+        }
+
         private Status Admin(WorkKind kind, string driver)
         {
             if (!ServiceRoles.Has(IpcServer.CallerBadge, ServiceRoles.Admin))
@@ -296,10 +507,24 @@ namespace DotKernel.DeviceSubsystem
             for (var i = 0; i < node.Count; i++)
             {
                 var kind = node.Kinds[i];
-                if (!Allowed(driver.Allowed, kind))
+                if (!Allowed(driver, kind))
                     continue;
-                var child = node.Resources[i].Duplicate(RightsFor(kind), out var made);
-                var given = made == Status.Ok ? instance.Control.GiveResource(node.Id, child, kind, node.Indexes[i]) : made;
+                var made = Status.Ok;
+                Capability child = default;
+                if (kind == ResourceKind.Firmware)
+                {
+                    made = _root.CopyFirmware(node.A[i] == 2, out var copy);
+                    child = new Capability(copy.Handle);
+                }
+                else if (node.Resources[i].IsValid)
+                {
+                    child = node.Resources[i].Duplicate(RightsFor(kind), out made);
+                }
+
+                var index = node.Indexes[i];
+                var a = node.A[i];
+                var b = node.B[i];
+                var given = made == Status.Ok ? Guarded(instance, "GiveResource", () => instance.Control.GiveResource(node.Id, child, kind, index, a, b)) : made;
                 if (given != Status.Ok)
                     Debug.Print("device: could not give " + driver.Name + " a resource of node " + node.Id + ": " + ((ulong)given).ToString());
             }
@@ -307,7 +532,7 @@ namespace DotKernel.DeviceSubsystem
             s_lock.Enter();
             node.Instance = instance;
             s_lock.Exit();
-            var status = instance.Control.AddDevice(node.Id, key);
+            var status = Guarded(instance, "AddDevice", () => instance.Control.AddDevice(node.Id, key));
             if (status == Status.Ok)
             {
                 Debug.Print("device: " + driver.Name + " added node " + node.Id + " (" + key + ")");
@@ -320,12 +545,13 @@ namespace DotKernel.DeviceSubsystem
 
         private void Remove(Node node)
         {
+            RemoveChildren(node);
             s_lock.Enter();
             node.Removed = true;
             var instance = node.Instance;
             s_lock.Exit();
             if (instance != null)
-                instance.Control.RemoveDevice(node.Id);
+                Guarded(instance, "RemoveDevice", () => instance.Control.RemoveDevice(node.Id));
             TakeBack(node);
             s_lock.Enter();
             for (var i = 0; i < MaxNodes; i++)
@@ -336,15 +562,41 @@ namespace DotKernel.DeviceSubsystem
 
             s_lock.Exit();
             for (var i = 0; i < node.Count; i++)
-                node.Resources[i].Close();
+            {
+                if (node.Resources[i].IsValid)
+                    node.Resources[i].Close();
+            }
+
             Debug.Print("device: removed node " + node.Id);
+        }
+
+        // The nodes a bus driver reported under `node`, deepest first: they go with it, and a restarted bus reports them again.
+        private void RemoveChildren(Node node)
+        {
+            s_lock.Enter();
+            var count = 0;
+            var children = new Node[MaxNodes];
+            for (var i = 0; i < MaxNodes; i++)
+            {
+                if (_nodes[i] != null && _nodes[i].Parent == node.Id && _nodes[i].ReportedByDriver)
+                    children[count++] = _nodes[i];
+            }
+
+            s_lock.Exit();
+            for (var i = 0; i < count; i++)
+                Remove(children[i]);
         }
 
         // Every child of the node's resources goes from every table, and its published endpoint closes; the node stays.
         private void TakeBack(Node node)
         {
+            RemoveChildren(node);
             for (var i = 0; i < node.Count; i++)
-                node.Resources[i].Revoke();
+            {
+                if (node.Resources[i].IsValid)
+                    node.Resources[i].Revoke();
+            }
+
             s_lock.Enter();
             var published = node.Published;
             node.Published = default;
@@ -402,9 +654,40 @@ namespace DotKernel.DeviceSubsystem
             _instances[slot] = instance;
             s_lock.Exit();
             Thread.Start(() => Watch(instance));
-            status = instance.Control.Start();
+            status = Guarded(instance, "Start", () => instance.Control.Start());
             Debug.Print("device: started " + driver.Name + " " + driver.Version + (status == Status.Ok ? string.Empty : " (Start failed)"));
             return instance;
+        }
+
+        // A call into a driver, on a thread of its own, waited for at most CallTimeout: a driver that does not answer (hung, or
+        // dying but not yet reaped) cannot stall the worker (plan §8.2: no thread waits for ever). A late driver is ended; its
+        // call then fails with the endpoint and the thread finishes. TimedOut when it did not answer in time.
+        private Status Guarded(Instance instance, string what, System.Func<Status> call)
+        {
+            var done = Notification.Create(out var made);
+            if (made != Status.Ok)
+                return call();
+            var outcome = new Outcome();
+            Thread.Start(() =>
+            {
+                outcome.Status = call();
+                done.Signal(DoneBit);
+            });
+            if (done.Wait(CallTimeoutNanoseconds, out _) == Status.Ok)
+            {
+                done.Close();
+                return outcome.Status;
+            }
+
+            // The thread still holds the notification: it is left to it rather than closed under it.
+            Debug.Print("device: " + instance.Driver.Name + " did not answer " + what + " in time; ending it");
+            _process.Kill(instance.Process);
+            return Status.TimedOut;
+        }
+
+        private sealed class Outcome
+        {
+            public Status Status { get; set; } = Status.TimedOut;
         }
 
         // An instance's watcher: when its process ends without Device asking, the worker restarts it.
@@ -436,13 +719,13 @@ namespace DotKernel.DeviceSubsystem
                 return;
             foreach (var node in NodesOf(instance))
             {
-                instance.Control.RemoveDevice(node.Id);
+                Guarded(instance, "RemoveDevice", () => instance.Control.RemoveDevice(node.Id));
                 TakeBack(node);
             }
 
             // A driver that already ended (it touched hardware it was just denied, or crashed) has nothing to stop.
             if (!instance.HasEnded)
-                instance.Control.Stop();
+                Guarded(instance, "Stop", () => instance.Control.Stop());
             End(instance);
             Debug.Print("device: unloaded " + driver.Name);
         }
@@ -607,12 +890,14 @@ namespace DotKernel.DeviceSubsystem
 
         // What a driver may be given: registers and configuration space with Mmio, ports with IoPorts, lines with Irq, and
         // the grant (DMA memory and MSIs) with Dma or Irq.
-        private static bool Allowed(DriverResources allowed, ResourceKind kind) => kind switch
+        // A bus driver also gets its node's firmware tables and bus range.
+        private static bool Allowed(IndexedDriver driver, ResourceKind kind) => kind switch
         {
-            ResourceKind.Mmio or ResourceKind.PciConfig => (allowed & DriverResources.Mmio) != 0,
-            ResourceKind.IoPorts => (allowed & DriverResources.IoPorts) != 0,
-            ResourceKind.Irq => (allowed & DriverResources.Irq) != 0,
-            ResourceKind.Grant => (allowed & (DriverResources.Dma | DriverResources.Irq)) != 0,
+            ResourceKind.Mmio or ResourceKind.PciConfig => (driver.Allowed & DriverResources.Mmio) != 0,
+            ResourceKind.IoPorts => (driver.Allowed & DriverResources.IoPorts) != 0,
+            ResourceKind.Irq => (driver.Allowed & DriverResources.Irq) != 0,
+            ResourceKind.Grant => (driver.Allowed & (DriverResources.Dma | DriverResources.Irq)) != 0,
+            ResourceKind.Firmware or ResourceKind.BusRange => driver.Kind == DriverKind.Bus,
             _ => false,
         };
 
@@ -620,6 +905,7 @@ namespace DotKernel.DeviceSubsystem
         {
             ResourceKind.Irq => Rights.Bind | Rights.Transfer,
             ResourceKind.Grant => Rights.Manage | Rights.Transfer,
+            ResourceKind.Firmware => Rights.Read | Rights.Transfer,
             _ => Rights.Read | Rights.Write | Rights.Transfer,
         };
 
@@ -740,6 +1026,14 @@ namespace DotKernel.DeviceSubsystem
 
             public byte[] Indexes { get; } = new byte[MaxResources];
 
+            /// <summary>Each resource's description (#52): a physical base and length, a first port and count, or a bus range.</summary>
+            public ulong[] A { get; } = new ulong[MaxResources];
+
+            public ulong[] B { get; } = new ulong[MaxResources];
+
+            /// <summary>Reported by a bus driver (#52): removed with its parent, and when its parent's driver is taken back.</summary>
+            public bool ReportedByDriver { get; set; }
+
             public int Count { get; private set; }
 
             public bool Committed { get; set; }
@@ -753,15 +1047,34 @@ namespace DotKernel.DeviceSubsystem
             /// <summary><c>&lt;driver&gt;.&lt;n&gt;</c> once first published; kept across restarts and reloads.</summary>
             public string Name { get; set; } = string.Empty;
 
-            public bool Add(Capability resource, ResourceKind kind, byte index)
+            public bool Add(Capability resource, ResourceKind kind, byte index, ulong a, ulong b)
             {
                 if (Count == MaxResources)
                     return false;
                 Resources[Count] = resource;
                 Kinds[Count] = kind;
                 Indexes[Count] = index;
+                A[Count] = a;
+                B[Count] = b;
                 Count++;
                 return true;
+            }
+
+            /// <summary>The first resource of <paramref name="kind"/>'s description, released or not.</summary>
+            public bool TryDescription(ResourceKind kind, out ulong a, out ulong b)
+            {
+                for (var i = 0; i < Count; i++)
+                {
+                    if (Kinds[i] == kind)
+                    {
+                        a = A[i];
+                        b = B[i];
+                        return true;
+                    }
+                }
+
+                a = b = 0;
+                return false;
             }
         }
     }

@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    The ACPI platform driver (plan §8, D11, M9 #52): reads the kernel's copy of the ACPI tables and reports the PCI host
+    bridges the MCFG names and, on x86, the fixed devices the FADT says exist. Safe C#, Driver kind, signed, boot-start.
+  -->
+  <PropertyGroup>
+    <AssemblyName>acpi-platform</AssemblyName>
+    <RootNamespace>DotKernel.Drivers.AcpiPlatform</RootNamespace>
+    <DotKernelKind>Driver</DotKernelKind>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../Sdk.Drivers/DotKernel.Drivers.csproj" />
+  </ItemGroup>
+</Project>

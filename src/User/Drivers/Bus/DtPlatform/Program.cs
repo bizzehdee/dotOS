@@ -1,0 +1,59 @@
+using DotKernel.Abi;
+using DotKernel.User.Runtime;
+
+namespace DotKernel.Drivers.DtPlatform
+{
+    /// <summary>
+    /// The device-tree platform driver (#52, plan D11). Device gives it the platform node with the kernel's copy of the
+    /// device tree; it reports each device <see cref="DtDevices"/> finds, with its registers and interrupts, and each PCI
+    /// host bridge with its ECAM window and bus range. A resource Device refuses (the kernel's own console or interrupt
+    /// controller) is logged and the device reported without it.
+    /// </summary>
+    [Driver("dt-platform", Version = "0.1.0", Kind = DriverKind.Bus)]
+    [MatchBus("platform-dt")]
+    [BootStart]
+    internal sealed class DtPlatform : IDriver
+    {
+        private static int Main() => DriverHost.Run(new DtPlatform());
+
+        public Status Start() => Status.Ok;
+
+        public Status AddDevice(DeviceContext device)
+        {
+            var status = device.Firmware(out var blob);
+            var tree = status == Status.Ok ? FdtReader.Open(blob) : null;
+            if (tree == null)
+            {
+                Debug.Print("dt-platform: no device tree");
+                return status == Status.Ok ? Status.InvalidArgument : status;
+            }
+
+            foreach (var found in DtDevices.Find(tree))
+            {
+                if (device.ReportChild(string.Join("\n", found.Keys.ToArray()), out var child) != Status.Ok)
+                {
+                    Debug.Print("dt-platform: could not report " + found.Path);
+                    continue;
+                }
+
+                var whole = true;
+                for (var i = 0; i < found.RegisterBases.Count; i++)
+                    whole &= child.Mmio(found.RegisterBases[i], found.RegisterSizes[i]) == Status.Ok;
+                for (var i = 0; i < found.Lines.Count; i++)
+                    whole &= child.Irq(found.Lines[i], found.Levels[i], found.ActiveLows[i]) == Status.Ok;
+                if (found.IsPciHost)
+                    whole &= child.BusRange(found.FirstBus, found.LastBus) == Status.Ok;
+                child.Commit();
+                Debug.Print("dt-platform: reported " + found.Path + " (" + found.Keys[0] + ")" + (whole ? string.Empty : ", without a resource Device refused"));
+            }
+
+            return Status.Ok;
+        }
+
+        public Status RemoveDevice(DeviceContext device) => Status.Ok;
+
+        public Status Stop() => Status.Ok;
+
+        public Status Suspend() => Status.Ok;
+    }
+}

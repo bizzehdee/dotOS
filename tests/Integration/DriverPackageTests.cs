@@ -42,10 +42,10 @@ public sealed class DriverPackageTests : IDisposable
         }
 
         // Every package, the Device subsystem's refusal fixtures (#51) among them, has its three files.
-        string[] packages = ["edu-driver", "fixture-abi", "fixture-arch", "fixture-tampered", "test-driver"];
+        string[] packages = ["acpi-platform", "dt-platform", "edu-driver", "fixture-abi", "fixture-arch", "fixture-tampered", "pci", "test-driver"];
         var everyFile = packages.SelectMany(name => new[] { $"drivers/{name}/driver.elf", $"drivers/{name}/driver.elf.sig", $"drivers/{name}/driver.manifest" });
         Assert.Equal(everyFile.ToArray(), members.Keys.Order(StringComparer.Ordinal).ToArray());
-        packages = ["edu-driver", "test-driver"];
+        packages = ["acpi-platform", "dt-platform", "edu-driver", "pci", "test-driver"];
 
         var publicKey = File.ReadAllText(Path.Combine(RepositoryLayout.OutDirectory, arch, "user", "dotkernel-build.pub"));
         foreach (var name in packages)

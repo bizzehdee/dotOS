@@ -1117,6 +1117,7 @@ capabilities = mmio, irq
 | `IoPorts` (2) | `a` first port, `b` count | `IoPortRange` (8) | `Read`, `Write`. x64 only: `NotImplemented` elsewhere |
 | `Irq` (3) | `a` line, `b` 1 for level, `c` 1 for active-low | `IrqHandler` (7) | `Bind` |
 | `Device` (4, #53) | `a` requester id, `b` DMA pages, `c` MSIs (at most 32) | `DeviceGrant` (10) | `Manage` |
+| `Firmware` (5, #52) | `a` 1 for the ACPI tables, 2 for the device tree | `MemoryObject` (3), the kernel's copy | `Read`; move-only, like any memory object |
 
 `HardwareRegistry` checks every carving against fixed tables and returns `MissingRights` when it refuses. `HardwareRules` (pure, host-tested) classifies an MMIO range against the boot memory map:
 - refused: usable RAM, ACPI NVS, bad memory, boot-loader memory, the kernel and its modules, and malformed or wrapping ranges;
@@ -1227,7 +1228,7 @@ edu starts a DMA on a 100 ms timer of QEMU's virtual clock, and reading its regi
 
 ## Device subsystem
 
-**Who holds what** (#51, plan §8, §8.1). Init starts Device through Process with its endpoint and a Process capability (badge 4), then moves it a copy of the initrd (`UsePackages`). That copy is a memory object, which is move-only, so it cannot be an initial grant. Device's quota: 64 MiB and 384 capabilities. Each run of pages its heap maps is a memory object, and so a capability, so reading the packages fills the default 64. Device holds no hardware root: buses give it each node's resources.
+**Who holds what** (#51, plan §8, §8.1). Init starts Device through Process with its endpoint, a Process capability (badge 4) and, since #52, the hardware root, then moves it a copy of the initrd (`UsePackages`). That copy is a memory object, which is move-only, so it cannot be an initial grant. Device's quota: 64 MiB and 384 capabilities. Each run of pages its heap maps is a memory object, and so a capability, so reading the packages fills the default 64. Device carves every resource a bus driver describes (#52); no driver holds the root.
 
 **The index** (`Packages`, `DriverIndex`). A `drivers/<name>/` package is indexed only if:
 - its signature record verifies with the build key, the `dotkernel-build.pub` that `build.sh` puts in the initrd;
@@ -1279,6 +1280,61 @@ Removing a node calls `RemoveDevice` and revokes every child (`Capability.Revoke
   - a caller without the role is refused.
 
 `DriverIndexTests` (host) covers match order, versions, names and the crash window. `InitLoaderTests` covers walking an archive's members (`TarArchive.TryNext`, `ProgramArchive.Names` and `Read`).
+
+## Bus drivers
+
+**The chain** (#52, plan §8, D11; decided 2026-12-21). At boot, Init calls `IDeviceManager.StartPlatform`. Device copies the firmware tables with the root and makes the root node `bus:platform-acpi` or `bus:platform-dt`, whose resource is the copy. That starts the platform driver, which reports the PCI host bridge (`bus:pci-host`) and the platform's devices; the bridge starts `pci`, which reports each function, and each binds to its driver. The `devices` scenario skips `StartPlatform`, because its test bus carves edu itself.
+- **Firmware copies.** `HardwareCreate(root, Firmware, which)` gives a read-only memory object (`FirmwareCopies`):
+  - for the ACPI tables, a directory (magic `DKACPI1\0`, a count, then an offset and length per table) followed by every valid RSDT/XSDT entry and the DSDT the FADT names;
+  - for the device tree, the kernel's copy of the blob.
+
+  A memory object cannot be shared (P4), so each bind of a platform node moves a fresh copy to the driver. `DeviceContext.Firmware` reads it (`MemoryObject.ReadAll`).
+- **Match keys.** `[MatchBus(name)]` gives `bus:<name>` (1–32 of a-z, 0-9 and '-'), for nodes that stand for a bus rather than a device. `dk-manifest`, the manifest parser and DK2003 know it.
+
+**Children and their resources.** A bus driver reports a child of a device it holds (`ReportChild`), describes each resource (`DescribeResource`: base and bytes, first port and count, line and trigger, requester id with DMA pages and MSIs, or a bus range), and commits it (`CommitChild`). Through the SDK this is `DeviceContext.ReportChild` and a `ChildBuilder`.
+- **Carving.** Device carves each resource with the root, so the registry's refusals apply: RAM, the kernel's own devices, and anything already taken.
+- **Checks under a host bridge.** A host bridge's bus range and ECAM window are kept as descriptions. A child's configuration page must lie in the window, and its requester id on the bus range.
+- **Refusals.** A refused resource is logged (`device: refused a resource of node n`) and the child is bound without it.
+- **Descriptions to drivers.** `GiveResource` carries each resource's description with it, so a driver knows the physical base behind a capability (`DeviceContext.TryDescribe`).
+- **Children go with their parent.** Removing a node, or taking back what its driver held, removes the children first; a restarted bus reports them again.
+- **Giving a range back.** `ReleaseResource` lets a driver give a range back: Device revokes and closes its carving and keeps the description.
+
+**`acpi-platform`** (`src/User/Drivers/Bus/AcpiPlatform`; `AcpiTableReader`).
+- A `bus:pci-host` (and `acpi:PNP0A08`) per MCFG window, with its ECAM window (bus *first* to *last*, 1 MiB a bus) and bus range.
+- On x64, from the FADT's IAPC_BOOT_ARCH flags:
+  - the CMOS RTC (`acpi:PNP0B00`: ports 0x70–0x71, line 8) unless bit 5 says there is none;
+  - the i8042 (`acpi:PNP0303`: ports 0x60 and 0x64, lines 1 and 12) with bit 1;
+  - COM1 (`acpi:PNP0501`: 0x3F8–0x3FF, line 4) with bit 0. QEMU's q35 does not set bit 0, so COM1 is not reported there.
+
+These are the PC's standard ports and lines; M10's AML interpreter will read the real ones.
+
+**`dt-platform`** (`src/User/Drivers/Bus/DtPlatform`; `FdtReader`, `DtDevices`).
+- **What it reports:** every enabled node with a `compatible`, under the root or a `simple-bus`, interrupt controllers excepted. Its keys are `dt:<compatible>`.
+- **Registers:** its `reg` ranges, carried up through each `simple-bus`'s `ranges`.
+- **Interrupts,** decoded by their controller:
+  - the GIC's three cells: SPI n is line 32 + n, PPI n is 16 + n;
+  - the APLIC's two;
+  - the PLIC's one, level high.
+- **PCI host bridges:** `pci-host-ecam-generic` is a `bus:pci-host` with its window and `bus-range`.
+
+Device carves in pages, so devices that share a page get only one carving: on arm64's `virt` the virtio-mmio slots sit 0x200 apart, and all but the first in a page are refused.
+
+**`pci`** (`src/User/Drivers/Bus/Pci`; `PciEnumerator`).
+- **Enumeration:** every device on every bus in range, and every function of a multi-function device. Bridges are found but not walked: bus numbering comes later.
+- **BAR sizing:** each type 0 BAR is sized by writing all ones with memory and I/O decoding off, then put back.
+- **Giving the window back:** once enumerated, pci closes its ECAM mapping and releases the window, so each function's configuration page can be carved on its own.
+- **What each function gets:**
+  - keys `pci:vvvv:dddd` and `pci-class` at three lengths;
+  - its configuration page;
+  - its memory BARs, and on x64 its I/O BARs;
+  - a grant for its requester id of 256 DMA pages and 8 MSIs.
+
+  Legacy INTx is not reported: routing it needs ACPI's _PRT or the device tree's `interrupt-map`. Drivers use MSIs.
+
+**Tests.** `BusTests` (integration) boots `buses` with edu on x64, on arm64 with ACPI and with the device tree, and on riscv64. The chain runs from the platform driver to pci to edu-driver, and `device-tests` (a client only) reaches edu through a session. On x64 the RTC and the i8042 are reported. `BusDriverTests` (host) covers:
+- the ACPI copy's MCFG and FADT, and malformed copies;
+- a device tree with translated registers, GIC and simple-bus interrupts, a disabled node and a host bridge, and an unterminated tree;
+- enumeration over a simulated ECAM: functions, multi-function devices, a bridge, and sizing 32-bit, 64-bit and I/O BARs, with the registers put back.
 
 ## Driver SDK
 
@@ -1700,3 +1756,4 @@ None.
 | 2026-12-21 | Driver SDK; Hardware access; IPC; Capabilities | `DotKernel.Drivers`' `RegisterBlock`, `MmioRegisterBlock`, `PortRegisterBlock`, `Irq`, `DmaBuffer` and `PciConfig` over the runtime's `RegisterWindow`, `PortWindow`, `DmaMemory` and hardware handle types; `DeviceGrant` (10) and `HardwareCreate`'s `Device` kind, taken by `DmaAlloc` and `MsiConfigure`; `NotifyWait`'s timeout; `CapInfo` for MMIO regions and port ranges; 8 and 16-bit `Volatile`; `edu-driver` and the `driver-sdk` tests (M9 #53). An I/O port range of all 65,536 ports keeps its count (#140). |
 | 2026-12-21 | Process, Input, Time and Console; Syscalls; ApiNative and DotKernel.Api; Name subsystem and the user-mode loader | The Process subsystem (`IProcessService`) starts every program after Name and itself; Input (`IInput`, keymaps US and UK, repeat, acceleration, subscriber queues), Time (`ITime`, UTC from a source) and Console (`IConsole`, `IConsoleDevice`, sessions); `ServiceRoles`; `ClockGet` (76) and `ProcessKill` (77); the generator's `Capability`; `Clock`, `CurrentProcess`, `ChildProcess.Kill`, `Endpoint.Duplicate`, `Notification.ForSignalling` and `ProgramOptions.Grant(Capability)`; ApiNative starts apps through Process and loses `UsePrograms`; the `subsystems` tests (M9 #56). |
 | 2026-12-21 | Driver signatures in user mode; Device subsystem; Driver SDK | `DotKernel.Crypto` (SHA-256, SHA-384, ECDSA P-384 verification, driver records); the Device subsystem (`IDeviceManager`, `IDriverControl`): the signed index, binding, sessions, crash restart, `Load`, `Unload`, `Reload`; `IDriver`, `DeviceContext` and `DriverHost`; `Platform.Architecture`, `Capability.Duplicate` and `Revoke`, `ProgramArchive.Names` and `Read`, `TarArchive.TryNext`; `edu-driver` as an `IDriver`; the refusal fixtures and the `devices` tests (M9 #51). |
+| 2026-12-21 | Bus drivers; Device subsystem; Hardware access; Driver SDK | `HardwareCreate`'s `Firmware` kind and `FirmwareCopies`; Device holds the root again: `StartPlatform`, `ReportChild`, `DescribeResource`, `CommitChild`, `ReleaseResource`, descriptions with each resource; `[MatchBus]` and `bus:` keys; `ChildBuilder`, `DeviceContext.Firmware`, `TryDescribe` and `Release`; `MemoryObject.ReadAll` and `HardwareRoot`; `acpi-platform`, `dt-platform` and `pci`; the `buses` tests (M9 #52). |

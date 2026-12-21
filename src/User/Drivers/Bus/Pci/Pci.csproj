@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    The PCI bus driver (plan §8, M9 #52): enumerates a host bridge's ECAM window and reports each function as a child
+    device with its configuration page, BARs and DMA/MSI grant. Safe C#, Driver kind, signed, boot-start.
+  -->
+  <PropertyGroup>
+    <AssemblyName>pci</AssemblyName>
+    <RootNamespace>DotKernel.Drivers.Pci</RootNamespace>
+    <DotKernelKind>Driver</DotKernelKind>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../Sdk.Drivers/DotKernel.Drivers.csproj" />
+    <ProjectReference Include="../../../Interfaces/DotKernel.Interfaces.csproj" />
+  </ItemGroup>
+</Project>

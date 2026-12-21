@@ -140,6 +140,9 @@ public static class ManifestReader
             case "MatchDeviceTreeAttribute":
                 manifest.Matches.Add("dt:" + (string?)fixedArguments[0].Value);
                 break;
+            case "MatchBusAttribute":
+                manifest.Matches.Add("bus:" + (string?)fixedArguments[0].Value);
+                break;
             case "MatchFileSystemAttribute":
                 manifest.Matches.Add("fs:" + (string?)fixedArguments[0].Value);
                 break;

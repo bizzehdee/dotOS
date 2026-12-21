@@ -22,6 +22,15 @@ namespace DotKernel.Interfaces
 
         /// <summary>The device's DeviceGrant: its DMA memory and MSIs.</summary>
         Grant = 5,
+
+        /// <summary>A read-only memory object with the firmware's tables: a platform node's (#52).</summary>
+        Firmware = 6,
+
+        /// <summary>
+        /// A PCI host bridge's bus numbers (a = first, b = last; #52): a description Device checks its children's
+        /// requester ids and configuration pages against, never a capability.
+        /// </summary>
+        BusRange = 7,
     }
 
     /// <summary>
@@ -90,6 +99,39 @@ namespace DotKernel.Interfaces
         /// </summary>
         [IpcMethod(11)]
         Status UsePackages(MemoryObject packages);
+
+        /// <summary>
+        /// Init only (#52): Device makes the platform's root node, <c>platform:acpi</c> or <c>platform:dt</c>, with the kernel's
+        /// copy of the firmware tables, and binds it to the platform driver.
+        /// </summary>
+        [IpcMethod(12)]
+        Status StartPlatform();
+
+        /// <summary>
+        /// A bus driver (#52): a child of its device <paramref name="parent"/>, with its match keys one per line; Device carves
+        /// each resource it then describes.
+        /// </summary>
+        [IpcMethod(13)]
+        Status ReportChild(ulong parent, string matchKeys, out ulong child);
+
+        /// <summary>
+        /// A bus driver: one of the child's resources, which Device checks and carves from the hardware root: Mmio and
+        /// PciConfig (a base, b bytes), IoPorts (a first, b count), Irq (a line, b 1 for level, c 1 for active-low), Grant (a
+        /// requester id, b DMA pages, c MSIs) or BusRange (a first, b last; a description only).
+        /// </summary>
+        [IpcMethod(14)]
+        Status DescribeResource(ulong child, ResourceKind kind, ulong a, ulong b, ulong c, byte index);
+
+        /// <summary>A bus driver: the child is complete and is bound to its driver.</summary>
+        [IpcMethod(15)]
+        Status CommitChild(ulong child);
+
+        /// <summary>
+        /// A driver: it is done with one of its device's resources, which Device revokes and gives back (#52: Pci gives
+        /// back its ECAM window once it has enumerated, so its children's configuration pages can be carved).
+        /// </summary>
+        [IpcMethod(16)]
+        Status ReleaseResource(ulong device, ResourceKind kind, byte index);
     }
 
     /// <summary>What Device calls on a driver instance (#51): served by <c>DotKernel.Drivers.DriverHost</c>.</summary>
@@ -102,9 +144,12 @@ namespace DotKernel.Interfaces
         [IpcMethod(1)]
         Status Start();
 
-        /// <summary>One of device <paramref name="device"/>'s resources, before <see cref="AddDevice"/>.</summary>
+        /// <summary>
+        /// One of device <paramref name="device"/>'s resources, before <see cref="AddDevice"/>, with what describes it: a
+        /// physical base and length in bytes, a first port and count, or a bus range (#52: then no capability).
+        /// </summary>
         [IpcMethod(2)]
-        Status GiveResource(ulong device, Capability resource, ResourceKind kind, byte index);
+        Status GiveResource(ulong device, Capability resource, ResourceKind kind, byte index, ulong a, ulong b);
 
         /// <summary>Device <paramref name="device"/>, matched by <paramref name="matchKey"/>, has every resource it will get.</summary>
         [IpcMethod(3)]

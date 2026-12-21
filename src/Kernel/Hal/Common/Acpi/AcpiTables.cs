@@ -113,6 +113,21 @@ namespace DotKernel.Hal.Acpi
             return false;
         }
 
+        /// <summary>The root table's <paramref name="index"/>th entry, when it can be read and passes its checks (#52).</summary>
+        public bool TryGetTable(int index, out byte* table, out uint length)
+        {
+            table = null;
+            length = 0;
+            if (index < 0 || index >= TableCount)
+                return false;
+            var entry = _root + HeaderLength + index * EntrySize;
+            var physical = Extended ? LittleEndian.ReadUInt64(entry) : LittleEndian.ReadUInt32(entry);
+            return TryMapTable(_window, physical, out table, out length, out _);
+        }
+
+        /// <summary>The table at <paramref name="physical"/> (the DSDT, which only the FADT names; #52), when it passes its checks.</summary>
+        public bool TryMapAt(ulong physical, out byte* table, out uint length) => TryMapTable(_window, physical, out table, out length, out _);
+
         private static bool TryMapTable(PhysicalWindow window, ulong physical, out byte* table, out uint length, out bool unreadable)
         {
             length = 0;

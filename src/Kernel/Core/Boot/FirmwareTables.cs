@@ -76,6 +76,14 @@ namespace DotKernel.Core.Boot
             }
         }
 
+        /// <summary>The kernel's own copy of the device tree blob, for a user-mode copy of it (#52).</summary>
+        public static bool TryGetDeviceTreeCopy(out byte* blob, out ulong size)
+        {
+            blob = s_deviceTree;
+            size = s_deviceTreeSize;
+            return blob != null;
+        }
+
         public static bool TryOpenDeviceTree(out FlattenedDeviceTree tree)
         {
             tree = default;

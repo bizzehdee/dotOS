@@ -154,6 +154,18 @@ namespace DotKernel.Drivers
         public string Compatible { get; }
     }
 
+    /// <summary>
+    /// Matches a node Device or a bus driver makes for a bus rather than a device (#52): <c>bus:platform-acpi</c>,
+    /// <c>bus:platform-dt</c>, <c>bus:pci-host</c>. The name is 1-32 of a-z, 0-9 and '-'.
+    /// </summary>
+    [AttributeUsage(AttributeTargets.Class, AllowMultiple = true, Inherited = false)]
+    public sealed class MatchBusAttribute : Attribute
+    {
+        public MatchBusAttribute(string name) => Name = name;
+
+        public string Name { get; }
+    }
+
     /// <summary>A filesystem driver's format, matched against volumes by the FileSystem subsystem: <c>fs:fat32</c>.</summary>
     [AttributeUsage(AttributeTargets.Class, AllowMultiple = true, Inherited = false)]
     public sealed class MatchFileSystemAttribute : Attribute

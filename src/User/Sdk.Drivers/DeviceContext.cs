@@ -16,6 +16,8 @@ namespace DotKernel.Drivers
         private readonly ulong[] _handles = new ulong[MaxResources];
         private readonly ResourceKind[] _kinds = new ResourceKind[MaxResources];
         private readonly byte[] _indexes = new byte[MaxResources];
+        private readonly ulong[] _a = new ulong[MaxResources];
+        private readonly ulong[] _b = new ulong[MaxResources];
         private readonly DeviceManagerProxy _manager;
         private int _count;
 
@@ -103,13 +105,62 @@ namespace DotKernel.Drivers
             return status == Status.Ok ? _manager.Publish(Id, shared) : status;
         }
 
-        internal bool Add(ulong handle, ResourceKind kind, byte index)
+        /// <summary>
+        /// What describes the <paramref name="index"/>th resource of <paramref name="kind"/> (#52): a physical base and length
+        /// in bytes, a first port and count, or a bus range; false when there is none.
+        /// </summary>
+        public bool TryDescribe(ResourceKind kind, int index, out ulong a, out ulong b)
+        {
+            for (var i = 0; i < _count; i++)
+            {
+                if (_kinds[i] == kind && _indexes[i] == index)
+                {
+                    a = _a[i];
+                    b = _b[i];
+                    return true;
+                }
+            }
+
+            a = b = 0;
+            return false;
+        }
+
+        /// <summary>A bus driver's platform node (#52): a copy of the firmware tables Device gave it.</summary>
+        public Status Firmware(out byte[] tables)
+        {
+            tables = null;
+            var handle = Take(ResourceKind.Firmware, 0);
+            if (handle == 0)
+                return Status.NotFound;
+            var memory = new MemoryObject(handle);
+            tables = memory.ReadAll(out var status);
+            memory.Close();
+            return status;
+        }
+
+        /// <summary>
+        /// A bus driver (#52): reports a child of this device, with its match keys; describe its resources on the builder,
+        /// then commit it. Device carves and checks every resource.
+        /// </summary>
+        public Status ReportChild(string matchKeys, out ChildBuilder child)
+        {
+            var status = _manager.ReportChild(Id, matchKeys, out var id);
+            child = status == Status.Ok ? new ChildBuilder(id, _manager) : null;
+            return status;
+        }
+
+        /// <summary>Gives back a resource the driver is done with (#52), after closing whatever it made from it.</summary>
+        public Status Release(ResourceKind kind, int index) => _manager.ReleaseResource(Id, kind, (byte)index);
+
+        internal bool Add(ulong handle, ResourceKind kind, byte index, ulong a, ulong b)
         {
             if (_count == MaxResources)
                 return false;
             _handles[_count] = handle;
             _kinds[_count] = kind;
             _indexes[_count] = index;
+            _a[_count] = a;
+            _b[_count] = b;
             _count++;
             return true;
         }

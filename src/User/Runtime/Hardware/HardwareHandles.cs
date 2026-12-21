@@ -93,4 +93,55 @@ namespace DotKernel.Hardware
 
         public Status Close() => Syscalls.CapClose(Handle);
     }
+
+    /// <summary>
+    /// The hardware root (#54, #52): what Device carves every device's resources from. Each call checks the carving
+    /// against the memory map, the kernel's own devices and earlier carvings (HardwareRegistry), and gives the reason when
+    /// it refuses.
+    /// </summary>
+    public readonly struct HardwareRoot
+    {
+        public HardwareRoot(ulong handle) => Handle = handle;
+
+        public ulong Handle { get; }
+
+        public bool IsValid => Handle != 0;
+
+        public Status CarveMmio(ulong physicalBase, ulong pages, out MmioRegion region)
+        {
+            var status = Syscalls.HardwareCreate(Handle, HardwareKind.Mmio, physicalBase, pages, 0, out var handle);
+            region = new MmioRegion(status == Status.Ok ? handle : 0);
+            return status;
+        }
+
+        public Status CarvePorts(ulong first, ulong count, out IoPortRange range)
+        {
+            var status = Syscalls.HardwareCreate(Handle, HardwareKind.IoPorts, first, count, 0, out var handle);
+            range = new IoPortRange(status == Status.Ok ? handle : 0);
+            return status;
+        }
+
+        /// <summary>A wired line: <paramref name="level"/> for level-triggered, <paramref name="activeLow"/> for active-low.</summary>
+        public Status CarveIrq(uint line, bool level, bool activeLow, out IrqHandler handler)
+        {
+            var status = Syscalls.HardwareCreate(Handle, HardwareKind.Irq, line, level ? 1UL : 0, activeLow ? 1UL : 0, out var handle);
+            handler = new IrqHandler(status == Status.Ok ? handle : 0);
+            return status;
+        }
+
+        public Status CarveGrant(uint requesterId, ulong dmaPages, ulong msis, out DeviceGrant grant)
+        {
+            var status = Syscalls.HardwareCreate(Handle, HardwareKind.Device, requesterId, dmaPages, msis, out var handle);
+            grant = new DeviceGrant(status == Status.Ok ? handle : 0);
+            return status;
+        }
+
+        /// <summary>The kernel's read-only copy of the ACPI tables (<paramref name="deviceTree"/> false) or the device tree.</summary>
+        public Status CopyFirmware(bool deviceTree, out Ipc.MemoryObject copy)
+        {
+            var status = Syscalls.HardwareCreate(Handle, HardwareKind.Firmware, deviceTree ? 2UL : 1UL, 0, 0, out var handle);
+            copy = new Ipc.MemoryObject(status == Status.Ok ? handle : 0);
+            return status;
+        }
+    }
 }

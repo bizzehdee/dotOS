@@ -114,8 +114,38 @@ namespace DotKernel.Ipc
         public Status Close() => Syscalls.CapClose(Handle);
     }
 
-    public readonly partial struct MemoryObject
+    public readonly unsafe partial struct MemoryObject
     {
+        /// <summary>
+        /// A copy of every byte of the object (#52: a platform driver reads the firmware tables), mapped read-only for the
+        /// copy and unmapped again; null, with the reason, when it cannot be mapped.
+        /// </summary>
+        public byte[] ReadAll(out Status status)
+        {
+            status = Syscalls.CapInfo(Handle, out var info);
+            var pages = info >> 32;
+            if (status == Status.Ok && ((info & 0xFF) != (ulong)ObjectType.MemoryObject || pages == 0 || pages > int.MaxValue / PageHeap.PageBytes))
+                status = Status.WrongType;
+            if (status != Status.Ok)
+                return null;
+            var address = PageHeap.Reserve(pages);
+            status = address == 0 ? Status.QuotaExceeded : Syscalls.MemMap(Handle, address, Rights.Read);
+            if (status != Status.Ok)
+            {
+                if (address != 0)
+                    PageHeap.Unreserve(address, pages);
+                return null;
+            }
+
+            var bytes = new byte[(int)(pages * PageHeap.PageBytes)];
+            var source = (byte*)address;
+            for (var i = 0; i < bytes.Length; i++)
+                bytes[i] = source[i];
+            Syscalls.MemUnmap(Handle);
+            PageHeap.Unreserve(address, pages);
+            return bytes;
+        }
+
         public Status Close() => Syscalls.CapClose(Handle);
     }
 }

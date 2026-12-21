@@ -115,7 +115,24 @@ namespace DotKernel.Drivers
                 return IsCompatible(match.Substring(3));
             if (match.StartsWith("fs:"))
                 return IsFileSystem(match.Substring(3));
+            if (match.StartsWith("bus:"))
+                return IsBusName(match.Substring(4));
             return false;
+        }
+
+        // #52: a bus node's name, 1-32 of a-z, 0-9 and '-'.
+        private static bool IsBusName(string name)
+        {
+            if (name.Length == 0 || name.Length > 32)
+                return false;
+            for (var i = 0; i < name.Length; i++)
+            {
+                var c = name[i];
+                if (!(c >= 'a' && c <= 'z') && !(c >= '0' && c <= '9') && c != '-')
+                    return false;
+            }
+
+            return true;
         }
 
         private static string Parse(string text, DriverManifest manifest)

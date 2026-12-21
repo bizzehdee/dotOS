@@ -1,0 +1,45 @@
+using DotKernel.Abi;
+using DotKernel.Interfaces;
+
+namespace DotKernel.Drivers
+{
+    /// <summary>
+    /// A child device a bus driver is reporting (#52): each call describes one resource, which Device checks and carves;
+    /// <see cref="Commit"/> hands the child to its driver. A refused resource gives its reason and the rest go on.
+    /// </summary>
+    public sealed class ChildBuilder
+    {
+        private readonly DeviceManagerProxy _manager;
+        private byte _mmio;
+        private byte _ports;
+        private byte _lines;
+
+        internal ChildBuilder(ulong id, DeviceManagerProxy manager)
+        {
+            Id = id;
+            _manager = manager;
+        }
+
+        public ulong Id { get; }
+
+        /// <summary>Registers at <paramref name="physicalBase"/>, <paramref name="bytes"/> long: the next MMIO resource.</summary>
+        public Status Mmio(ulong physicalBase, ulong bytes) => _manager.DescribeResource(Id, ResourceKind.Mmio, physicalBase, bytes, 0, _mmio++);
+
+        public Status Ports(ulong first, ulong count) => _manager.DescribeResource(Id, ResourceKind.IoPorts, first, count, 0, _ports++);
+
+        public Status Irq(uint line, bool level, bool activeLow) =>
+            _manager.DescribeResource(Id, ResourceKind.Irq, line, level ? 1UL : 0, activeLow ? 1UL : 0, _lines++);
+
+        /// <summary>A PCI function's 4 KiB configuration page.</summary>
+        public Status PciConfig(ulong physicalBase) => _manager.DescribeResource(Id, ResourceKind.PciConfig, physicalBase, 4096, 0, 0);
+
+        /// <summary>The device's DMA memory and MSIs: its PCI requester id, and how many pages and MSIs it may hold.</summary>
+        public Status Grant(uint requesterId, ulong dmaPages, ulong msis) =>
+            _manager.DescribeResource(Id, ResourceKind.Grant, requesterId, dmaPages, msis, 0);
+
+        /// <summary>A PCI host bridge's buses, which Device checks its children against.</summary>
+        public Status BusRange(uint first, uint last) => _manager.DescribeResource(Id, ResourceKind.BusRange, first, last, 0, 0);
+
+        public Status Commit() => _manager.CommitChild(Id);
+    }
+}

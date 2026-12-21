@@ -7,7 +7,8 @@ namespace DotKernel.DeviceSubsystem
 {
     /// <summary>
     /// The Device subsystem (#51). Its grants from Init: its endpoint (Receive, Send, Duplicate and Transfer, to badge each
-    /// driver instance's capability) and a Process capability. Init then hands it the driver packages
+    /// driver instance's capability), a Process capability, and the hardware root (#52), which it carves bus drivers'
+    /// children's resources from. Init then hands it the driver packages
     /// (<see cref="IDeviceManager.UsePackages"/>). It serves <see cref="IDeviceManager"/> until Init closes its endpoint.
     /// </summary>
     internal static class Program
@@ -16,6 +17,7 @@ namespace DotKernel.DeviceSubsystem
         {
             var endpoint = new Endpoint(InitialHandles.Get(InitialHandles.FirstGrant));
             var process = new Endpoint(InitialHandles.Get(InitialHandles.FirstGrant + 1));
+            var root = new Hardware.HardwareRoot(InitialHandles.Get(InitialHandles.FirstGrant + 2));
             var workReady = Notification.Create(out var created);
             if (!endpoint.IsValid || !process.IsValid || created != Status.Ok)
             {
@@ -24,7 +26,7 @@ namespace DotKernel.DeviceSubsystem
             }
 
             Debug.Print("device: serving");
-            var service = new DeviceService(new ProcessServiceProxy(process), endpoint, workReady);
+            var service = new DeviceService(new ProcessServiceProxy(process), endpoint, workReady, root);
             var status = IpcServer.Serve(endpoint, new DeviceManagerDispatcher(service));
             service.StopAll();
             Debug.Print("device: stopped");

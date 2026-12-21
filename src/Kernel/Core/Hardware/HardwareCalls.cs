@@ -51,6 +51,12 @@ namespace DotKernel.Core.Hardware
                     carved = DeviceGrant.TryCreate((uint)a, b, c);
                     rights = CarvedRights | Rights.Manage;
                     break;
+                case HardwareKind.Firmware:
+                    carved = FirmwareCopies.TryCopy(a, self.Process);
+                    if (carved == null)
+                        return Status.NotFound;
+                    rights = Rights.Read | Rights.Transfer;
+                    break;
                 case HardwareKind.Irq:
                     if (a > uint.MaxValue || b > 1 || c > 1)
                         return Status.InvalidArgument;

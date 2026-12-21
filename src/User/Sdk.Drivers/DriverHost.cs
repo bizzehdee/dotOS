@@ -46,10 +46,10 @@ namespace DotKernel.Drivers
 
             public Status Start() => _driver.Start();
 
-            public Status GiveResource(ulong device, Capability resource, ResourceKind kind, byte index)
+            public Status GiveResource(ulong device, Capability resource, ResourceKind kind, byte index, ulong a, ulong b)
             {
                 var context = Find(device) ?? Make(device);
-                if (context != null && context.Add(resource.Handle, kind, index))
+                if (context != null && context.Add(resource.Handle, kind, index, a, b))
                     return Status.Ok;
                 resource.Close();
                 return Status.QuotaExceeded;

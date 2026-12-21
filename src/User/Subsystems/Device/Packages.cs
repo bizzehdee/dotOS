@@ -67,7 +67,7 @@ namespace DotKernel.DeviceSubsystem
                 return "driver ABI " + parsed.Abi + " is not this system's";
             if (!parsed.Architectures.Contains(architecture))
                 return "it is not built for " + architecture;
-            driver = new IndexedDriver(parsed.Name, parsed.Version, parsed.Matches.ToArray(), parsed.Capabilities, elfName);
+            driver = new IndexedDriver(parsed.Name, parsed.Version, parsed.Matches.ToArray(), parsed.Capabilities, elfName, parsed.Kind);
             return null;
         }
 
