@@ -272,7 +272,13 @@ namespace DotKernel.Hal.DeviceTree
         }
 
         /// <summary>A direct child of <paramref name="parent"/> named <paramref name="name"/> or <c>name@…</c>.</summary>
-        public bool TryFindChild(DeviceTreeNode parent, string name, out DeviceTreeNode child)
+        public bool TryFindChild(DeviceTreeNode parent, string name, out DeviceTreeNode child) => TryFindChild(parent, name, exact: false, out child);
+
+        /// <summary>
+        /// As <see cref="TryFindChild(DeviceTreeNode, string, out DeviceTreeNode)"/>, but <paramref name="exact"/> compares the
+        /// whole name, unit address included (<c>serial@10000000</c>), as a path's components are written.
+        /// </summary>
+        public bool TryFindChild(DeviceTreeNode parent, string name, bool exact, out DeviceTreeNode child)
         {
             child = default;
             var offset = parent.BodyOffset;
@@ -284,7 +290,7 @@ namespace DotKernel.Hal.DeviceTree
                     case TokenBeginNode:
                         if (++depth > MaxDepth)
                             return false;
-                        if (depth == 1 && NameMatchesUnit(token.Name, token.NameLength, name))
+                        if (depth == 1 && (exact ? NameEquals(token.Name, token.NameLength, name) : NameMatchesUnit(token.Name, token.NameLength, name)))
                         {
                             child = new DeviceTreeNode(offset);
                             return true;

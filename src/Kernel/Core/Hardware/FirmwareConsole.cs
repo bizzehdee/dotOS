@@ -14,9 +14,13 @@ namespace DotKernel.Core.Hardware
         [KernelAllocates]
         public static void Reserve()
         {
-            if (!FirmwareTables.TryOpenDeviceTree(out var tree) || !tree.TryFindTopLevelNode("chosen", out var chosen)
-                || !tree.TryGetProperty(chosen, "stdout-path", out var value, out var length))
+            if (!FirmwareTables.TryOpenDeviceTree(out var tree))
                 return;
+            if (!tree.TryFindTopLevelNode("chosen", out var chosen) || !tree.TryGetProperty(chosen, "stdout-path", out var value, out var length))
+            {
+                Debug.KernelLog.WriteLine("firmware console: the device tree names none");
+                return;
+            }
             var path = stackalloc byte[MaxPath];
             var pathLength = Copy(value, length, path);
             if (pathLength > 0 && path[0] != '/')
@@ -29,7 +33,12 @@ namespace DotKernel.Core.Hardware
             }
 
             if (!TryResolve(tree, path, pathLength, out var node) || !tree.TryGetProperty(node, "compatible", out var compatible, out var compatibleLength))
+            {
+                Debug.KernelLog.Write("firmware console: ");
+                Debug.KernelLog.WriteAscii(path, pathLength);
+                Debug.KernelLog.WriteLine(" was not found");
                 return;
+            }
             var first = 0;
             while (first < (int)compatibleLength && compatible[first] != 0)
                 first++;
@@ -39,9 +48,14 @@ namespace DotKernel.Core.Hardware
                 if (candidate.BodyOffset == node.BodyOffset && tree.TryReadReg(candidate, 0, addressCells, sizeCells, out var address, out var size))
                 {
                     HardwareRegistry.ReserveKernelMmio(address, size);
+                    Debug.KernelLog.Write("firmware console: reserved ");
+                    Debug.KernelLog.WriteHex(address, 8);
+                    Debug.KernelLog.WriteLine();
                     return;
                 }
             }
+
+            Debug.KernelLog.WriteLine("firmware console: its node has no registers this kernel reads");
         }
 
         // "/soc/serial@10000000": the first component is a top-level node, each later one a child.
@@ -58,7 +72,8 @@ namespace DotKernel.Core.Hardware
                 if (i > start)
                 {
                     var component = Text(path, start, i - start);
-                    found = found ? tree.TryFindChild(node, component, out node) : tree.TryFindTopLevelNode(component, out node);
+                    // Whole names: a path's components carry their unit address (#144).
+                    found = found ? tree.TryFindChild(node, component, exact: true, out node) : tree.TryFindTopLevelNode(component, out node);
                     if (!found)
                         return false;
                 }
