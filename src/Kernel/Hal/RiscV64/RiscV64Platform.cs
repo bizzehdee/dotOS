@@ -77,5 +77,17 @@ namespace DotKernel.Hal.RiscV64
             Instructions.SemihostingExit(status == EmulatorExit.Success ? EmulatorExitSuccess : EmulatorExitFailure);
             RiscV64Cpu.Halt();
         }
+
+        // SBI System Reset (#58; SBI spec, "System Reset Extension": EID "SRST", function 0, a cold reboot for no stated
+        // reason). Returns only when the firmware has no such extension, and the caller halts.
+        public static void Reset(PlatformAccess* platform)
+        {
+            ulong result = 0;
+            Instructions.SbiCall(SbiSystemReset, 0, SbiColdReboot, SbiNoReason, &result);
+        }
+
+        private const ulong SbiSystemReset = 0x5352_5354;
+        private const ulong SbiColdReboot = 1;
+        private const ulong SbiNoReason = 0;
     }
 }

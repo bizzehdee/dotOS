@@ -1,3 +1,4 @@
+using DotKernel.Processes;
 using System;
 #nullable enable
 
@@ -38,9 +39,6 @@ namespace DotKernel.DeviceSubsystem
         /// <summary>Its ELF's member in the archive.</summary>
         public string Elf { get; }
 
-        private const int CrashHistory = 8;
-        private readonly ulong[] _crashes = new ulong[CrashHistory];
-        private int _crashCount;
 
         /// <summary>
         /// The name for a device it publishes, <c>&lt;driver&gt;.&lt;n&gt;</c> (#51), with the lowest <c>n</c> no current device
@@ -56,21 +54,8 @@ namespace DotKernel.DeviceSubsystem
             }
         }
 
-        /// <summary>Records a crash at <paramref name="now"/>; how many happened within <paramref name="window"/> of it, this one included.</summary>
-        public int RecordCrash(ulong now, ulong window)
-        {
-            _crashes[_crashCount % CrashHistory] = now;
-            _crashCount++;
-            var recent = 0;
-            var stored = _crashCount < CrashHistory ? _crashCount : CrashHistory;
-            for (var i = 0; i < stored; i++)
-            {
-                if (now - _crashes[i] <= window)
-                    recent++;
-            }
-
-            return recent;
-        }
+        /// <summary>When it is restarted after a crash (#58: the policy every supervisor shares).</summary>
+        public RestartPolicy Restarts { get; } = new RestartPolicy();
     }
 
     /// <summary>

@@ -25,7 +25,9 @@ namespace DotKernel.InputSubsystem
         private readonly Subscription[] _subscribers = new Subscription[MaxSubscribers];
         private readonly Notification _wake;
         private string _keymap = Keymaps.Us;
-        private ulong _generation;
+        // Starts from the boot time this instance started at, not 0 (#58): a restarted Input on the same endpoint must not
+        // give a new subscriber an id an old one still holds, since subscribers of one role share a badge.
+        private ulong _generation = Clock.MonotonicNanoseconds >> 10;
 
         private InputService(Notification wake) => _wake = wake;
 

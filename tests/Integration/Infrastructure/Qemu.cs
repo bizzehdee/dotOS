@@ -9,6 +9,12 @@ public static class Qemu
     /// <summary>The status QEMU exits with when the kernel stops a test boot on a failure (every architecture).</summary>
     public const int FailureExitCode = 35;
 
+    /// <summary>
+    /// The status QEMU exits with when the guest resets the machine (#58): run.sh passes <c>-no-reboot</c>, so a reset ends
+    /// QEMU as a clean shutdown would.
+    /// </summary>
+    public const int ResetExitCode = 0;
+
     public static readonly TimeSpan BootTimeout = TimeSpan.FromSeconds(120);
 
     /// <summary>

@@ -16,6 +16,18 @@ namespace DotKernel.Core
             Stop(EmulatorExit.Failure);
         }
 
+        /// <summary>
+        /// Restarts the machine (#58): Init died, or lost the core of the system. Prints "restarting the machine: <reason>";
+        /// if the platform cannot reset, it says so and stops with the failure status.
+        /// </summary>
+        public static unsafe void Restart(string reason)
+        {
+            KernelLog.Write("restarting the machine: ");
+            KernelLog.WriteLine(reason);
+            HalPlatform.Reset(Interrupts.InterruptStartup.Platform);
+            Fail("the machine could not be restarted");
+        }
+
         public static void Stop(EmulatorExit status)
         {
             if (TestMode.Enabled)

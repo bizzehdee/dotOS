@@ -283,6 +283,7 @@ src/Kernel/Core/Kernel.cs | DotKernel.Core.Kernel | unsafe
 src/Kernel/Core/Kernel.cs | DotKernel.Core.Kernel.Free(object) | Unsafe calls 1
 src/Kernel/Core/KernelMain.cs | DotKernel.Core.KernelMain | unsafe
 src/Kernel/Core/KernelMain.cs | DotKernel.Core.KernelMain.Run(Requests*, ImageLayout*) | pointer types 3, address-of 2
+src/Kernel/Core/KernelStop.cs | DotKernel.Core.KernelStop.Restart(string) | unsafe
 src/Kernel/Core/Mm/AddressSpace.cs | DotKernel.Core.Mm.AddressSpace | unsafe
 src/Kernel/Core/Mm/AddressSpace.cs | DotKernel.Core.Mm.AddressSpace.CopyIn(ulong, byte*, ulong) | pointer types 1
 src/Kernel/Core/Mm/AddressSpace.cs | DotKernel.Core.Mm.AddressSpace.CopyOut(byte*, ulong, ulong) | pointer types 1
@@ -478,6 +479,7 @@ src/Kernel/Hal/Arm64/Arm64Mmu.cs | DotKernel.Hal.Arm64.Arm64Mmu | unsafe
 src/Kernel/Hal/Arm64/Arm64Mmu.cs | DotKernel.Hal.Arm64.Arm64Mmu.DestroyUserHalf(PhysAddr, delegate*<ulong, ulong, void>) | function pointers 1
 src/Kernel/Hal/Arm64/Arm64Platform.cs | DotKernel.Hal.Arm64.Arm64Platform | unsafe
 src/Kernel/Hal/Arm64/Arm64Platform.cs | DotKernel.Hal.Arm64.Arm64Platform.ConsoleUseKernelTables(delegate*<PhysAddr, ulong, VirtAddr>) | function pointers 1
+src/Kernel/Hal/Arm64/Arm64Platform.cs | DotKernel.Hal.Arm64.Arm64Platform.Reset(PlatformAccess*) | pointer types 1
 src/Kernel/Hal/Arm64/Arm64Platform.cs | DotKernel.Hal.Arm64.Arm64Platform.TryFindConsoleInterrupt(PlatformAccess*, uint, bool) | pointer types 1
 src/Kernel/Hal/Arm64/Arm64Platform.cs | DotKernel.Hal.Arm64.Arm64Platform.TryStartSerialReceive(PlatformAccess*, IrqLine) | pointer types 1
 src/Kernel/Hal/Arm64/Arm64Smp.cs | DotKernel.Hal.Arm64.Arm64Smp | unsafe
@@ -534,7 +536,9 @@ src/Kernel/Hal/Common/Acpi/AcpiTables.cs | DotKernel.Hal.Acpi.AcpiTables.TryMapA
 src/Kernel/Hal/Common/Acpi/AcpiTables.cs | DotKernel.Hal.Acpi.AcpiTables.TryMapTable(PhysicalWindow, ulong, byte*, uint, bool) | pointer types 1
 src/Kernel/Hal/Common/Acpi/AcpiTables.cs | DotKernel.Hal.Acpi.AcpiTables._root | pointer types 1
 src/Kernel/Hal/Common/Acpi/Fadt.cs | DotKernel.Hal.Acpi.Fadt | unsafe
+src/Kernel/Hal/Common/Acpi/Fadt.cs | DotKernel.Hal.Acpi.Fadt.TryReadArmBootFlags(byte*, uint, ushort) | pointer types 1
 src/Kernel/Hal/Common/Acpi/Fadt.cs | DotKernel.Hal.Acpi.Fadt.TryReadPmTimer(byte*, uint, PmTimerBlock) | pointer types 1
+src/Kernel/Hal/Common/Acpi/Fadt.cs | DotKernel.Hal.Acpi.Fadt.TryReadReset(byte*, uint, GenericAddress, byte) | pointer types 1
 src/Kernel/Hal/Common/Acpi/GenericAddress.cs | DotKernel.Hal.Acpi.GenericAddress | unsafe
 src/Kernel/Hal/Common/Acpi/GenericAddress.cs | DotKernel.Hal.Acpi.GenericAddress..ctor(byte*) | pointer types 1
 src/Kernel/Hal/Common/Acpi/Gtdt.cs | DotKernel.Hal.Acpi.Gtdt | unsafe
@@ -683,6 +687,7 @@ src/Kernel/Hal/Contracts/IHalMmu.cs | DotKernel.Hal.Contracts.IHalMmu | unsafe
 src/Kernel/Hal/Contracts/IHalMmu.cs | DotKernel.Hal.Contracts.IHalMmu.DestroyUserHalf(PhysAddr, delegate*<ulong, ulong, void>) | function pointers 1
 src/Kernel/Hal/Contracts/IHalPlatform.cs | DotKernel.Hal.Contracts.IHalPlatform | unsafe
 src/Kernel/Hal/Contracts/IHalPlatform.cs | DotKernel.Hal.Contracts.IHalPlatform.ConsoleUseKernelTables(delegate*<PhysAddr, ulong, VirtAddr>) | function pointers 1
+src/Kernel/Hal/Contracts/IHalPlatform.cs | DotKernel.Hal.Contracts.IHalPlatform.Reset(PlatformAccess*) | pointer types 1
 src/Kernel/Hal/Contracts/IHalPlatform.cs | DotKernel.Hal.Contracts.IHalPlatform.TryStartSerialReceive(PlatformAccess*, IrqLine) | pointer types 1
 src/Kernel/Hal/Contracts/IHalSmp.cs | DotKernel.Hal.Contracts.IHalSmp | unsafe
 src/Kernel/Hal/Contracts/IHalSmp.cs | DotKernel.Hal.Contracts.IHalSmp.Initialise(Requests*) | pointer types 1
@@ -746,6 +751,7 @@ src/Kernel/Hal/RiscV64/RiscV64Mmu.cs | DotKernel.Hal.RiscV64.RiscV64Mmu | unsafe
 src/Kernel/Hal/RiscV64/RiscV64Mmu.cs | DotKernel.Hal.RiscV64.RiscV64Mmu.DestroyUserHalf(PhysAddr, delegate*<ulong, ulong, void>) | function pointers 1
 src/Kernel/Hal/RiscV64/RiscV64Platform.cs | DotKernel.Hal.RiscV64.RiscV64Platform | unsafe
 src/Kernel/Hal/RiscV64/RiscV64Platform.cs | DotKernel.Hal.RiscV64.RiscV64Platform.ConsoleUseKernelTables(delegate*<PhysAddr, ulong, VirtAddr>) | function pointers 1
+src/Kernel/Hal/RiscV64/RiscV64Platform.cs | DotKernel.Hal.RiscV64.RiscV64Platform.Reset(PlatformAccess*) | pointer types 1, address-of 1
 src/Kernel/Hal/RiscV64/RiscV64Platform.cs | DotKernel.Hal.RiscV64.RiscV64Platform.TryStartSerialReceive(PlatformAccess*, IrqLine) | pointer types 1
 src/Kernel/Hal/RiscV64/RiscV64Smp.cs | DotKernel.Hal.RiscV64.RiscV64Smp | unsafe
 src/Kernel/Hal/RiscV64/RiscV64Smp.cs | DotKernel.Hal.RiscV64.RiscV64Smp.Initialise(Requests*) | pointer types 8
@@ -828,6 +834,7 @@ src/Kernel/Hal/X64/X64Mmu.cs | DotKernel.Hal.X64.X64Mmu.DestroyUserHalf(PhysAddr
 src/Kernel/Hal/X64/X64Mmu.cs | DotKernel.Hal.X64.X64Mmu.Initialise(PageTableMemory) | address-of 3
 src/Kernel/Hal/X64/X64Platform.cs | DotKernel.Hal.X64.X64Platform | unsafe
 src/Kernel/Hal/X64/X64Platform.cs | DotKernel.Hal.X64.X64Platform.ConsoleUseKernelTables(delegate*<PhysAddr, ulong, VirtAddr>) | function pointers 1
+src/Kernel/Hal/X64/X64Platform.cs | DotKernel.Hal.X64.X64Platform.Reset(PlatformAccess*) | pointer types 2
 src/Kernel/Hal/X64/X64Platform.cs | DotKernel.Hal.X64.X64Platform.TryStartSerialReceive(PlatformAccess*, IrqLine) | pointer types 1
 src/Kernel/Hal/X64/X64Smp.cs | DotKernel.Hal.X64.X64Smp | unsafe
 src/Kernel/Hal/X64/X64Smp.cs | DotKernel.Hal.X64.X64Smp.Initialise(Requests*) | pointer types 8

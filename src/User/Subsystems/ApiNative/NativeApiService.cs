@@ -10,7 +10,9 @@ namespace DotKernel.ApiNative
     /// <see cref="INativeApi"/> (#49). An app is started through the Process subsystem (#56), only when its image names the
     /// native subsystem, with two capabilities: its own endpoint to ApiNative, badged with its id, and a Name identity
     /// Name minted for it, both Send only. A thread per app waits for Process to signal its end, reads its exit code from
-    /// Process, records it and signals Init. Every capability a refused call brought is closed.
+    /// Process, records it and signals Init. Every capability a refused call brought is closed. Since #58 it supervises: an
+    /// app whose manifest says <c>restart = on-crash</c> is started again after a crash (a fault, or the runtime's failure
+    /// code), under the supervisors' <see cref="RestartPolicy"/>, and Init hears only of its final end.
     /// </summary>
     internal sealed class NativeApiService : INativeApi
     {
@@ -20,6 +22,7 @@ namespace DotKernel.ApiNative
         private const ulong AppCapabilities = 64;
         private const ulong AppCpuWeight = 32;
         private const ulong EndedBit = 1;
+        private const ulong RuntimeFailureExitCode = 255;
 
         private static Lock s_lock;
 
@@ -47,6 +50,15 @@ namespace DotKernel.ApiNative
                 return Status.MissingRights;
             }
 
+            var manifest = AppManifest.Default;
+            var found = _process.Manifest(name, out var text);
+            if (found == Status.Ok && !AppManifest.TryParse(text, out manifest, out var problem))
+            {
+                Debug.Print("api-native: " + name + "'s manifest is refused: " + problem);
+                ended.Close();
+                return Status.InvalidArgument;
+            }
+
             s_lock.Enter();
             var slot = _apps.TryAdd(name, out var badge);
             s_lock.Exit();
@@ -66,7 +78,8 @@ namespace DotKernel.ApiNative
                 return status;
             }
 
-            Thread.Start(() => Watch(process, appEnded, slot, ended));
+            var run = new AppRun(name, arguments, badge, manifest.Restart);
+            Thread.Start(() => Watch(run, process, appEnded, slot, ended));
             app = badge;
             return Status.Ok;
         }
@@ -128,8 +141,43 @@ namespace DotKernel.ApiNative
             return status;
         }
 
-        // An app's waiter: Process says it ended, its exit code goes into the table, then Init is told.
-        private void Watch(ulong process, Notification appEnded, int slot, Notification ended)
+        // An app's waiter: Process says it ended; an app that asked to be restarted after a crash is started again (#58);
+        // once it ends for good, its exit code goes into the table, then Init is told.
+        private void Watch(AppRun run, ulong process, Notification appEnded, int slot, Notification ended)
+        {
+            ulong code;
+            while (true)
+            {
+                code = WaitForEnd(process, appEnded);
+                var crashed = code == ChildProcess.KilledExitCode || code == RuntimeFailureExitCode;
+                if (!crashed || run.Restart != AppRestart.OnCrash)
+                {
+                    if (crashed)
+                        Debug.Print("api-native: " + run.Name + " crashed; its manifest does not ask for a restart");
+                    break;
+                }
+
+                if (!run.Policy.ShouldRestart(Clock.MonotonicNanoseconds, out var delay, out var crashes))
+                {
+                    Debug.Print("api-native: " + run.Name + " crashed " + crashes + " times in a minute; not restarting it");
+                    break;
+                }
+
+                Debug.Print("api-native: " + run.Name + " crashed; restarting it");
+                Thread.Sleep(delay);
+                if (Start(run.Name, run.Arguments, run.Badge, out process, out appEnded) != Status.Ok)
+                    break;
+            }
+
+            s_lock.Enter();
+            _apps.MarkEnded(slot, code);
+            s_lock.Exit();
+            ended.Signal(EndedBit);
+            ended.Close();
+        }
+
+        // Waits for Process to say the app ended, then reads its exit code; the killed code when it cannot.
+        private ulong WaitForEnd(ulong process, Notification appEnded)
         {
             ulong bits;
             Status status;
@@ -139,13 +187,29 @@ namespace DotKernel.ApiNative
             }
             while (status == Status.Ok && (bits & EndedBit) == 0);
             appEnded.Close();
-            if (status != Status.Ok || _process.ExitStatus(process, out var code) != Status.Ok)
-                code = ChildProcess.KilledExitCode;
-            s_lock.Enter();
-            _apps.MarkEnded(slot, code);
-            s_lock.Exit();
-            ended.Signal(EndedBit);
-            ended.Close();
+            return status != Status.Ok || _process.ExitStatus(process, out var code) != Status.Ok ? ChildProcess.KilledExitCode : code;
+        }
+
+        // What it takes to start an app again (#58).
+        private sealed class AppRun
+        {
+            public AppRun(string name, string arguments, ulong badge, AppRestart restart)
+            {
+                Name = name;
+                Arguments = arguments;
+                Badge = badge;
+                Restart = restart;
+            }
+
+            public string Name { get; }
+
+            public string Arguments { get; }
+
+            public ulong Badge { get; }
+
+            public AppRestart Restart { get; }
+
+            public RestartPolicy Policy { get; } = new RestartPolicy();
         }
     }
 }

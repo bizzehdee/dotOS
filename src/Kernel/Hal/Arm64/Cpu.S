@@ -28,6 +28,22 @@ dk_mmio_write32:
     ret
     .size dk_mmio_write32, . - dk_mmio_write32
 
+/* ulong dk_psci_hvc(ulong function) and dk_psci_smc(ulong function): a PSCI call with no arguments (#58: SYSTEM_RESET),
+   through the hypervisor or the secure monitor; x0 holds the function and the result. */
+    .global dk_psci_hvc
+    .type dk_psci_hvc, @function
+dk_psci_hvc:
+    hvc #0
+    ret
+    .size dk_psci_hvc, . - dk_psci_hvc
+
+    .global dk_psci_smc
+    .type dk_psci_smc, @function
+dk_psci_smc:
+    smc #0
+    ret
+    .size dk_psci_smc, . - dk_psci_smc
+
 /* void dk_halt_forever(void): wait for interrupts (all masked) forever; never returns. */
     .global dk_halt_forever
     .type dk_halt_forever, @function

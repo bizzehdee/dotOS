@@ -138,11 +138,16 @@ namespace DotKernel.ConsoleSubsystem
             return Status.Ok;
         }
 
-        // Console's reader: each key's character to the foreground session, until Input goes away.
+        // Console's reader: each key's character to the foreground session. It looks every second even when not signalled:
+        // a restarted Input (#58) has forgotten the subscription, which Next then calls unknown (or a call the old Input
+        // had taken ends with PeerDied), and Console subscribes again on the same endpoint.
         private void Read(InputProxy input, Notification ready, ulong subscription)
         {
-            while (ready.Wait(out _) == Status.Ok)
+            while (true)
             {
+                var waited = ready.Wait(ResubscribeCheckNanoseconds, out _);
+                if (waited != Status.Ok && waited != Status.TimedOut)
+                    return;
                 Status status;
                 while ((status = input.Next(subscription, out var kind, out _, out _, out var character, out _, out _, out _)) == Status.Ok)
                 {
@@ -150,10 +155,18 @@ namespace DotKernel.ConsoleSubsystem
                         Typed(character);
                 }
 
-                if (status != Status.WouldBlock)
+                if (status == Status.WouldBlock)
+                    continue;
+                if (status != Status.InvalidArgument && status != Status.PeerDied)
                     return;
+                var signaller = ready.ForSignalling(out var made);
+                if (made != Status.Ok || input.Subscribe(signaller, out subscription) != Status.Ok)
+                    continue;
+                Debug.Print("console: subscribed to Input again");
             }
         }
+
+        private const ulong ResubscribeCheckNanoseconds = 1_000_000_000;
 
         private void Typed(char character)
         {

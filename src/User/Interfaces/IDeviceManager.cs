@@ -148,6 +148,14 @@ namespace DotKernel.Interfaces
         /// </summary>
         [IpcMethod(17)]
         Status UseServices(Endpoint input, Endpoint time, Endpoint console);
+
+        /// <summary>
+        /// Init only (#58): a subsystem drivers feed was restarted and lost what they gave it, so every running driver whose
+        /// manifest feeds one of <paramref name="feeds"/> (the SDK's <c>DriverFeeds</c> bits: 1 Input, 2 Time, 4 Console)
+        /// is reloaded and feeds it again.
+        /// </summary>
+        [IpcMethod(18)]
+        Status Refeed(uint feeds);
     }
 
     /// <summary>What Device calls on a driver instance (#51): served by <c>DotKernel.Drivers.DriverHost</c>.</summary>

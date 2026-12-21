@@ -1,3 +1,4 @@
+using DotKernel.Abi;
 using DotKernel.Core.Debug;
 using DotKernel.Core.Elf;
 using DotKernel.Core.Interrupts;
@@ -38,12 +39,20 @@ namespace DotKernel.Core.Boot
             {
                 KernelLog.Write("init was killed: ");
                 KernelLog.WriteLine(exit.Trap.Name);
+                KernelStop.Restart("init died");          // nothing supervises the supervisors (#58)
+            }
+            else if (exit.End == ProcessEnd.Killed)
+            {
+                KernelLog.WriteLine("init was killed");
+                KernelStop.Restart("init died");
             }
             else
             {
                 KernelLog.Write("init exited with status ");
                 KernelLog.WriteDecimal(exit.Code);
                 KernelLog.WriteLine();
+                if (exit.Code == InitExit.CoreLoss)
+                    KernelStop.Restart("init lost the core of the system");
             }
 
             var check = Scheduler.Create("after-init", &AfterInit, 0);

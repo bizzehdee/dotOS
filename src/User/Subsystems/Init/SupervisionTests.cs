@@ -1,0 +1,174 @@
+using System;
+using DotKernel.Abi;
+using DotKernel.Interfaces;
+using DotKernel.Ipc;
+using DotKernel.Processes;
+using DotKernel.User.Runtime;
+
+namespace DotKernel.Init
+{
+    /// <summary>
+    /// The supervision tests (#58, the supervision scenario). Init ends each subsystem as a crash would and checks it came back,
+    /// through a capability it made before the end, so clients need do nothing:
+    /// - Name registers and looks up;
+    /// - Input takes a subscription and a key, and Console, which subscribes again by itself, turns typed keys into a line;
+    /// - Console writes and reads a line;
+    /// - Time has UTC again from the clock drivers Device reloaded;
+    /// - Device runs the platform's drivers again;
+    /// - ApiNative starts an app.
+    /// Then: Time ended until it is given up on, with the others still working, and started again; crash-app restarted
+    /// until ApiNative gives up; crash-app-plain not restarted. The core-loss scenario ends Process instead.
+    /// </summary>
+    internal static class SupervisionTests
+    {
+        private const ulong NameBadge = 6;
+        private const ulong WaitNanoseconds = 30_000_000_000;
+        private const int MaxKills = 10;
+        private const ulong ReadyBit = 1;
+
+        public static bool Run(ProcessServiceProxy process, Supervised name, Supervised api, Supervised input, Supervised time, Supervised console,
+            Supervised device, Endpoint nameEndpoint, Endpoint apiEndpoint, Endpoint inputEndpoint, Endpoint timeEndpoint, Endpoint consoleEndpoint,
+            Endpoint deviceEndpoint)
+        {
+            // Every capability is made now, before any subsystem ends.
+            var names = new NameServiceProxy(nameEndpoint.ForSending(NameBadge, out _));
+            var source = new InputProxy(inputEndpoint.ForSending(ServiceRoles.Source, out _));
+            var subscriber = new InputProxy(inputEndpoint.ForSending(ServiceRoles.Subscriber, out _));
+            var clock = new TimeProxy(timeEndpoint.ForSending(0, out _));
+            var terminal = new ConsoleProxy(consoleEndpoint.ForSending(0, out _));
+            var devices = new DeviceManagerProxy(deviceEndpoint.ForSending(ServiceRoles.Admin, out _));
+            var apps = new NativeApiProxy(apiEndpoint.ForSending(INativeApi.InitBadge, out _));
+            var service = Endpoint.Create(out _);
+
+            var ok = Check(Restarted(name, () => names.Register("test.supervision", service.ForSending(0, out _)) == Status.Ok
+                && names.Lookup("test.supervision", out _) == Status.Ok), "Name", "registers and looks up");
+            ok &= Check(Restarted(input, () => KeyArrives(source, subscriber)), "Input", "takes a subscription and a key");
+            ok &= Check(Eventually(() => LineArrives(terminal, source)), "Console after Input's restart", "turns typed keys into a line");
+            ok &= Check(Restarted(console, () => terminal.Write("supervision: written after Console's restart\n") == Status.Ok
+                && LineArrives(terminal, source)), "Console", "writes and reads a line");
+            ok &= Check(Restarted(time, () => clock.UtcNow(out _) == Status.Ok), "Time", "has UTC again from the clock drivers");
+            ok &= Check(Restarted(device, () => Running(devices, "pci")), "Device", "runs the platform's drivers again");
+            ok &= Check(Restarted(api, () => Program.RunApp(apps, "greeter-app", out var code) && code == 0), "ApiNative", "starts an app");
+
+            ok &= GiveUp(time, source, subscriber, clock);
+            ok &= Program.RunApp(apps, "crash-app", out var crashed) && crashed == ChildProcess.KilledExitCode;
+            ok &= Program.RunApp(apps, "crash-app-plain", out var plain) && plain == ChildProcess.KilledExitCode;
+            Debug.Print(ok ? "supervision: passed" : "supervision: failed");
+            return ok;
+        }
+
+        /// <summary>The core-loss scenario: Process ends, and Init's watcher ends Init with the core-loss code.</summary>
+        public static void LoseProcess(Supervised process)
+        {
+            Debug.Print("supervision: ending process");
+            process.Kill();
+            while (true)
+                Thread.Sleep(1000);
+        }
+
+        // Time is ended until its supervisor gives up; the others keep working; then it is started again.
+        private static bool GiveUp(Supervised time, InputProxy source, InputProxy subscriber, TimeProxy clock)
+        {
+            for (var i = 0; i < MaxKills && !time.Failed; i++)
+            {
+                var before = time.Restarts;
+                time.Kill();
+                var deadline = Clock.MonotonicNanoseconds + WaitNanoseconds;
+                while (!time.Failed && time.Restarts == before && Clock.MonotonicNanoseconds < deadline)
+                    Thread.Sleep(10);
+            }
+
+            var ok = Check(time.Failed, "Time", "was given up on after repeated crashes");
+            ok &= Check(KeyArrives(source, subscriber), "Input with Time given up on", "still works");
+            ok &= Check(time.Revive() && Eventually(() => clock.UtcNow(out _) == Status.Ok), "Time", "was started again after it was given up on");
+            return ok;
+        }
+
+        // Ends the subsystem, waits for its restart, then for the check to pass.
+        private static bool Restarted(Supervised watched, Func<bool> works)
+        {
+            if (watched == null)
+                return false;
+            var before = watched.Restarts;
+            if (watched.Kill() != Status.Ok)
+                return false;
+            var deadline = Clock.MonotonicNanoseconds + WaitNanoseconds;
+            while (watched.Restarts == before && !watched.Failed && Clock.MonotonicNanoseconds < deadline)
+                Thread.Sleep(10);
+            return watched.Restarts > before && Eventually(works);
+        }
+
+        private static bool KeyArrives(InputProxy source, InputProxy subscriber)
+        {
+            var ready = Notification.Create(out var made);
+            if (made != Status.Ok || subscriber.Subscribe(ready.ForSignalling(out _), out var subscription) != Status.Ok)
+                return false;
+            source.Key(KeyCode.A, true);
+            source.Key(KeyCode.A, false);
+            var found = false;
+            var deadline = Clock.MonotonicNanoseconds + 2_000_000_000;
+            while (!found && Clock.MonotonicNanoseconds < deadline)
+            {
+                if (subscriber.Next(subscription, out var kind, out var code, out _, out _, out _, out _, out _) == Status.Ok)
+                    found = kind == InputEventKind.KeyDown && code == KeyCode.A;
+                else
+                    Thread.Sleep(10);
+            }
+
+            subscriber.Unsubscribe(subscription);
+            ready.Close();
+            return found;
+        }
+
+        // Console's foreground session gets "dk" from keys typed into Input.
+        private static bool LineArrives(ConsoleProxy terminal, InputProxy source)
+        {
+            var ready = Notification.Create(out var made);
+            if (made != Status.Ok || terminal.Open(ready.ForSignalling(out _), out var session) != Status.Ok)
+                return false;
+            foreach (var key in new[] { KeyCode.D, KeyCode.K, KeyCode.Enter })
+            {
+                source.Key(key, true);
+                source.Key(key, false);
+            }
+
+            var line = string.Empty;
+            var deadline = Clock.MonotonicNanoseconds + 2_000_000_000;
+            while (Clock.MonotonicNanoseconds < deadline && terminal.Read(session, out line) != Status.Ok)
+                ready.Wait(100_000_000, out _);
+            terminal.Close(session);
+            ready.Close();
+            return line == "dk";
+        }
+
+        private static bool Running(DeviceManagerProxy devices, string driver)
+        {
+            for (uint i = 0; devices.List(i, out var name, out _, out var running, out var count) == Status.Ok; i++)
+            {
+                if (name == driver)
+                    return running && count >= 1;
+            }
+
+            return false;
+        }
+
+        private static bool Eventually(Func<bool> condition)
+        {
+            var deadline = Clock.MonotonicNanoseconds + WaitNanoseconds;
+            while (Clock.MonotonicNanoseconds < deadline)
+            {
+                if (condition())
+                    return true;
+                Thread.Sleep(50);
+            }
+
+            return false;
+        }
+
+        private static bool Check(bool condition, string what, string works)
+        {
+            Debug.Print("supervision: " + what + (condition ? " " + works : ": failed, expected that it " + works));
+            return condition;
+        }
+    }
+}

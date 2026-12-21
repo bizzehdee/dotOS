@@ -20,6 +20,14 @@ namespace DotKernel.Hal.Arm64
         public static extern void HaltForever();
 
         [MethodImpl(MethodImplOptions.InternalCall)]
+        [RuntimeImport("dk_psci_hvc")]
+        public static extern ulong PsciHvc(ulong function);
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        [RuntimeImport("dk_psci_smc")]
+        public static extern ulong PsciSmc(ulong function);
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
         [RuntimeImport("dk_semihosting_exit")]
         public static extern void SemihostingExit(uint status);
 

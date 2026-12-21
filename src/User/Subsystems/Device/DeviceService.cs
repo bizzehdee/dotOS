@@ -32,10 +32,6 @@ namespace DotKernel.DeviceSubsystem
         private const ulong DriverCapabilities = 32;
         private const ulong DriverCpuWeight = 16;
         private const int MaxWork = 64;
-        private const int MaxCrashes = 5;
-        private const ulong CrashWindow = 60_000_000_000;
-        private const ulong FirstBackoffMilliseconds = 100;
-        private const ulong MaxBackoffMilliseconds = 5000;
         private const ulong StopWaitNanoseconds = 3_000_000_000;
         private const ulong DriverBadge = 1UL << 50;
         private const ulong InstanceMask = 0xFFFF;
@@ -158,6 +154,25 @@ namespace DotKernel.DeviceSubsystem
         public Status Unload(string driver) => Admin(WorkKind.Unload, driver);
 
         public Status Reload(string driver) => Admin(WorkKind.Reload, driver);
+
+        public Status Refeed(uint feeds)
+        {
+            if (IpcServer.CallerBadge != IDeviceManager.InitBadge)
+                return Status.MissingRights;
+            s_lock.Enter();
+            var queued = 0;
+            for (var i = 0; i < MaxInstances; i++)
+            {
+                var instance = _instances[i];
+                if (instance != null && !instance.Stopping && ((uint)instance.Driver.Feeds & feeds) != 0
+                    && Queue(WorkKind.Reload, null, instance.Driver) == Status.Ok)
+                    queued++;
+            }
+
+            s_lock.Exit();
+            Debug.Print("device: reloading " + queued + " drivers to feed a restarted subsystem");
+            return Status.Ok;
+        }
 
         public Status Publish(ulong device, Endpoint endpoint)
         {
@@ -914,17 +929,14 @@ namespace DotKernel.DeviceSubsystem
             foreach (var node in nodes)
                 TakeBack(node);
             End(instance);
-            var now = Clock.MonotonicNanoseconds;
-            var crashes = instance.Driver.RecordCrash(now, CrashWindow);
-            if (crashes > MaxCrashes)
+            if (!instance.Driver.Restarts.ShouldRestart(Clock.MonotonicNanoseconds, out var delay, out var crashes))
             {
                 Debug.Print("device: " + instance.Driver.Name + " crashed " + crashes + " times in a minute; not restarting it");
                 return;
             }
 
-            var backoff = FirstBackoffMilliseconds << (crashes - 1);
             Debug.Print("device: " + instance.Driver.Name + " ended unexpectedly; restarting it");
-            Thread.Sleep(backoff < MaxBackoffMilliseconds ? backoff : MaxBackoffMilliseconds);
+            Thread.Sleep(delay);
             if (EnsureRunning(instance.Driver) == null)
                 return;
             foreach (var node in nodes)

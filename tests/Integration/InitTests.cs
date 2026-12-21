@@ -44,7 +44,7 @@ public sealed class InitTests
 
     [Theory]
     [MemberData(nameof(Architectures))]
-    public async Task ACrashInInitDoesNotTakeDownTheKernel(string arch)
+    public async Task ACrashInInitRestartsTheMachine(string arch)
     {
         _ = RepositoryLayout.KernelImage(arch);
         await using var qemu = Qemu.StartTestImage(arch, qemuArguments: ["-smp", "4"], scenario: "init-crash");
@@ -58,9 +58,10 @@ public sealed class InitTests
         Assert.True(SerialOutput.HasLine(lines, "  access: read of 0x0{13}[0-9a-f]{3}, not mapped"),
             $"{arch}: the fault is not a read near null.\n{result.Transcript}");
         Assert.True(SerialOutput.HasLine(lines, "init was killed: .*"), $"{arch}: Init's end was not reported.\n{result.Transcript}");
-        Assert.True(SerialOutput.HasLine(lines, "kernel still running after init ended"), $"{arch}: the kernel stopped.\n{result.Transcript}");
+        // Nothing supervises Init (#58): the kernel restarts the machine, which ends QEMU under -no-reboot.
+        Assert.True(SerialOutput.HasLine(lines, "restarting the machine: init died"), $"{arch}: the kernel did not restart.\n{result.Transcript}");
         Assert.False(SerialOutput.HasLine(lines, "panic: .*"), $"{arch}: the kernel panicked.\n{result.Transcript}");
-        Assert.True(result.ExitCode == Qemu.SuccessExitCode, $"{arch}: expected exit {Qemu.SuccessExitCode}.\n{result.Transcript}");
+        Assert.True(result.ExitCode == Qemu.ResetExitCode, $"{arch}: expected QEMU to end through the reset ({Qemu.ResetExitCode}).\n{result.Transcript}");
     }
 
     [Theory]

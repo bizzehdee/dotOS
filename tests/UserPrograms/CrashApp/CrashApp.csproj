@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    An app that crashes at once (#58), for the supervision scenario. Its manifest asks ApiNative to restart it after a
+    crash (DotKernelRestart), so ApiNative restarts it until the supervisors' policy gives up.
+  -->
+  <PropertyGroup>
+    <AssemblyName>crash-app</AssemblyName>
+    <RootNamespace>DotKernel.Tests.CrashApp</RootNamespace>
+    <DotKernelKind>App</DotKernelKind>
+    <DotKernelRestart>on-crash</DotKernelRestart>
+  </PropertyGroup>
+</Project>

@@ -45,5 +45,19 @@ namespace DotKernel.Interfaces
         /// <summary>Ends <paramref name="process"/> as a fault would (its exit code is then the killed code), or discards a start that was prepared but not run.</summary>
         [IpcMethod(6)]
         Status Kill(ulong process);
+
+        /// <summary>
+        /// Init only (#58): ends every program started by the caller with badge <paramref name="owner"/>, as before restarting
+        /// a supervisor that died (Device's drivers, ApiNative's apps), and says how many.
+        /// </summary>
+        [IpcMethod(7)]
+        Status EndAllOf(ulong owner, out uint ended);
+
+        /// <summary>
+        /// The manifest beside program <paramref name="name"/> in the archive, <c>&lt;name&gt;.manifest</c> (#58), as text;
+        /// <see cref="Status.NotFound"/> without one.
+        /// </summary>
+        [IpcMethod(8)]
+        Status Manifest(string name, out string text);
     }
 }

@@ -1171,6 +1171,46 @@ The registry also refuses anything another capability holds until that object's 
 
 edu starts a DMA on a 100 ms timer of QEMU's virtual clock, and reading its registers while that timer is pending kept it from firing (QEMU 10.2), so the test looks only every 300 ms. A second run, `hardware-withdrawn`, has one thread read edu's registers while the main thread closes their capability: the reader must fault, and the main thread must never see them still reachable. `APortIsReachableOnlyOnceGranted` boots `user-ioports` on x64: granted CMOS ports read from user mode; a port never granted faults; and ports whose capability is closed while another thread reads them fault before the closing thread runs on. Without the shootdown that reader kept its ports. `InterruptTests` checks that arm64 finds its ITS or GICv2m frame from ACPI and from the device tree. `HardwareRulesTests` (host) covers the classification, and `AcpiTableTests` the MADT's MSI-frame and ITS entries.
 
+## Supervision
+
+**The tree** (#58, plan §3 P3; decided 2026-12-21).
+- **Init** supervises Name, Process, ApiNative, Input, Time, Console and Device.
+- **Device** supervises drivers (#51).
+- **ApiNative** supervises apps.
+
+All three use one policy, `RestartPolicy` (`DotKernel.Processes`): restart after 100 ms, doubling to 5 s, and give up after more than 5 crashes in a minute.
+
+**Init.** Each subsystem has a watcher thread (`Supervised`), the one thing that waits for its end.
+- **An end Init did not ask for** is logged (`<name> ended unexpectedly (killed)`). The subsystem is started again after the back-off on the endpoint Init created and still owns (`restarted <name>`). Clients' capabilities therefore stay valid. A call made while it is down waits for the new instance; only a call the dead instance had received ends with `PeerDied`.
+- **Giving up** is logged (`<name> ended 6 times in a minute; running without it`) and the system runs on. `Revive` starts a given-up subsystem again with a fresh policy.
+- **Stopping** sets a flag, revokes and closes the endpoint, then waits up to 30 s for the watcher to see the end.
+- **State is rebuilt, not kept:**
+  - Console's reader looks at its subscription every second, and subscribes again when a restarted Input no longer knows it.
+  - Input numbers subscriptions from its start time, so a new instance never reuses an id an old subscriber holds; subscribers of one role share a badge.
+  - After Time or Console restarts, Init calls `IDeviceManager.Refeed(feeds)` (Init only), and Device reloads every running driver whose manifest feeds it.
+  - Before Device restarts, Init has Process end Device's drivers (`EndAllOf`), which hold hardware a new Device must carve again. The new Device then gets the packages, the services and the platform again.
+  - ApiNative's apps are ended the same way before it restarts.
+
+**Core loss.** Process is never restarted: the programs it started outlive it, and a new Process could not take them back. Process ending, or Name being given up on, is core loss. Init logs `the core of the system is lost: <reason>; the machine must restart` and exits with `InitExit.CoreLoss` (3, `src/Abi/InitExit.cs`).
+- **The kernel restarts the machine** when Init exits so, or is killed or faulted (`restarting the machine: <reason>`), through `KernelStop.Restart` and `IHalPlatform.Reset`:
+  - x64: the FADT's reset register (q35: port 0xCF9, value 6), else the i8042's 0xFE;
+  - arm64: PSCI `SYSTEM_RESET` through HVC or SMC, as the device tree's `/psci` `method` or the FADT's `ARM_BOOT_ARCH` says (`dk_psci_hvc`, `dk_psci_smc`);
+  - riscv64: SBI System Reset, a cold reboot.
+
+  If the reset returns, the kernel stops with the failure status. `run.sh` passes `-no-reboot`, so under QEMU a reset ends the run with status 0 (`Qemu.ResetExitCode`).
+- **Until the shell arrives,** Init still ends its boot sequence and exits with 0 once a scenario finishes.
+
+**ApiNative.** An app's manifest is the `<program>.manifest` member beside it in the initrd.
+- **Format:** `key = value` with `;` or `#` comments; only `restart = never | on-crash`, anything else refused (`AppManifest`). `build.sh` writes it from the project property `DotKernelRestart`.
+- **Restarts:** an app that crashes (killed, or the runtime's failure code 255) is started again with the same arguments when its manifest says `on-crash`, under the policy. Init's notification fires only at its final end. A crash without the opt-in is logged and the app stays down.
+
+**Tests.**
+- **`SupervisionTests` (integration), every architecture:**
+  - `supervision`: Init ends each subsystem and checks it through a capability made before. It also gives Time up and revives it, and checks `crash-app` (restart on crash) and `crash-app-plain` (not restarted).
+  - `core-loss`: Init ends Process, and the machine restarts.
+- **`InitTests`:** a crashing Init now restarts the machine.
+- **Host:** `RestartPolicyTests` and `AppManifestTests`.
+
 ## Process, Input, Time and Console
 
 **Who starts programs** (#56, plan §2; decided 2026-12-21). Init starts Name and the Process subsystem from its initrd copy, and hands Process a copy (`UsePrograms`). Everything else starts through Process: ApiNative and its apps, Input, Time, Console and the tests. Device will too (#51). Init starts each service with a copy of its endpoint holding Receive (and Transfer, so it can travel through Process), and stops it by revoking and closing its own. The services end in reverse order. A service with helper threads ends itself with `CurrentProcess.Exit`: returning from `Main` ends only the main thread.
@@ -1183,6 +1223,8 @@ edu starts a DMA on a 100 ms timer of QEMU's virtual clock, and reading its regi
   - `Run(spawn, ended, out process)` starts it; the loader's refusals (a wrong subsystem note, not an ELF) come back as its status. A thread per child signals bit 1 of `ended` when it ends.
   - `ExitStatus(process, out code)` gives `WouldBlock` while it runs; the entry is forgotten once read.
   - `Kill(process)` ends a running child (`ProcessKill`), or discards a prepared start and its grants.
+  - `EndAllOf(owner, out ended)` (Init only, #58) ends every program started by the caller with that badge, as before Init restarts Device (its drivers) or ApiNative (its apps).
+  - `Manifest(name, out text)` (#58) gives `<name>.manifest` from the archive, or `NotFound`.
 - **Bookkeeping.** At most 64 entries.
 
 **Roles** (`ServiceRoles`). On Input, Time and Console, the badge bits Init sets choose what a capability may do: `Source` (bit 40, feeds the subsystem), `Subscriber` (bit 41, reads it), `Admin` (bit 42, changes its settings).
@@ -1847,3 +1889,4 @@ None.
 | 2026-12-21 | Device drivers; Device subsystem; Hardware access; Bus drivers; Driver SDK | The first device drivers (#55): `uart16550`, `pl011`, `cmos-rtc`, `pl031-rtc`, `goldfish-rtc`, `boot-clock`, `boot-framebuffer` (`IDisplayDevice`) and `ps2`; manifests' `feeds` and `UseServices`; the Limine framebuffer and date-at-boot requests and firmware copies 3 and 4; the firmware console UART reserved; driver quotas; the `drivers` scenario with a QMP harness. |
 | 2026-12-21 | Device subsystem; Syscalls; Driver SDK; Hardware access | Hot-plug (#57): `RemoveNode(node, surprise)` and `DeviceContext.RemoveChild`; `RemoveDevice(device, surprise)`; `EndpointShut` (78) and `Status.DeviceRemoved` (14); the SDK shuts a removed device's endpoints and wakes its interrupt waits; DMA memory and MSIs made through a grant are its children (`CapabilityTree.GrantUnder`); lowest-free device names; idle instances stop after 30 s; the fuzzer calls `EndpointShut`. |
 | 2026-12-21 | Device drivers; Process, Input, Time and Console | #142: `ITime.SeedUtc` (a weak source, ignored once a clock has set UTC) and `ITime.Source`; boot-clock seeds rather than sets, since edk2 on riscv64 reports a fixed date. |
+| 2026-12-21 | Supervision; Process, Input, Time and Console; Device subsystem; ApiNative and DotKernel.Api | The supervision tree (#58): `RestartPolicy` shared by Init, Device and ApiNative; Init's `Supervised` watchers, restarts on the same endpoint, `Revive`, `Refeed`, `EndAllOf`, `Manifest`; Console subscribes again and Input numbers subscriptions from its start; core loss (`InitExit.CoreLoss`) and `KernelStop.Restart` with `IHalPlatform.Reset` (FADT reset register or i8042, PSCI `SYSTEM_RESET`, SBI System Reset); app manifests with `restart`; arm64 assembly budget 653. |

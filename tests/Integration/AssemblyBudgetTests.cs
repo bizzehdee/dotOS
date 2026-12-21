@@ -20,11 +20,12 @@ public sealed partial class AssemblyBudgetTests
     // (kernel-tests SyscallStatusTests), leaving only its register check in assembly. Raised by #54 (2026-12-19) from 654,
     // 644 and 515: x64 drivers' port I/O (in and out, six stubs as two macros, user runtime Ports.S); arm64's cache
     // maintenance for DMA (dc cvac, dc civac, dsb sy and reading ctr_el0); and on arm64 and riscv64 the branch that sends
-    // a port I/O call to the runtime's failure path. C# can express none of them.
+    // a port I/O call to the runtime's failure path. C# can express none of them. Raised by #58 (2026-12-21) on arm64 from
+    // 649: the PSCI call that restarts the machine, through hvc or smc (two stubs, four lines), which C# cannot express.
     private static readonly Dictionary<string, int> Budgets = new()
     {
         ["X64"] = 669,
-        ["Arm64"] = 649,
+        ["Arm64"] = 653,
         ["RiscV64"] = 516,
         ["Common"] = 0,
     };

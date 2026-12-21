@@ -50,6 +50,34 @@ namespace DotKernel.Hal.Arm64
             Arm64Cpu.Halt();
         }
 
+        // PSCI SYSTEM_RESET (#58; Arm DEN 0022, function 0x8400_0009), through the conduit the device tree's /psci
+        // "method" or the FADT's ARM_BOOT_ARCH names. Without PSCI it returns and the caller halts.
+        public static void Reset(PlatformAccess* platform)
+        {
+            if (platform == null)
+                return;
+            var conduit = PsciConduit.None;
+            if (platform->HasDeviceTree && platform->DeviceTree.TryFindTopLevelNode("psci", out var psci)
+                && platform->DeviceTree.TryGetProperty(psci, "method", out var method, out var length) && length >= 3)
+                conduit = method[0] == (byte)'h' ? PsciConduit.Hvc : method[0] == (byte)'s' ? PsciConduit.Smc : PsciConduit.None;
+            else if (platform->HasAcpi && platform->Acpi.TryFind(Fadt.Signature, out var table, out var tableLength)
+                && Fadt.TryReadArmBootFlags(table, tableLength, out var flags) && (flags & Fadt.ArmPsciCompliant) != 0)
+                conduit = (flags & Fadt.ArmPsciUseHvc) != 0 ? PsciConduit.Hvc : PsciConduit.Smc;
+            if (conduit == PsciConduit.Hvc)
+                Instructions.PsciHvc(PsciSystemReset);
+            else if (conduit == PsciConduit.Smc)
+                Instructions.PsciSmc(PsciSystemReset);
+        }
+
+        private const ulong PsciSystemReset = 0x8400_0009;
+
+        private enum PsciConduit
+        {
+            None,
+            Hvc,
+            Smc,
+        }
+
         private static bool TryFindConsoleInterrupt(PlatformAccess* platform, out uint intid, out bool edge)
         {
             intid = 0;

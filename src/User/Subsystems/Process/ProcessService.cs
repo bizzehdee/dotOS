@@ -15,6 +15,7 @@ namespace DotKernel.ProcessSubsystem
     {
         private const int MaxEntries = 64;
         private const ulong EndedBit = 1;
+        private const int MaxManifestBytes = 4096;
         private const int SlotBits = 16;
 
         private static Lock s_lock;
@@ -164,6 +165,51 @@ namespace DotKernel.ProcessSubsystem
             }
 
             return child == null ? Status.InvalidArgument : child.Kill();
+        }
+
+        public Status EndAllOf(ulong owner, out uint ended)
+        {
+            ended = 0;
+            if (IpcServer.CallerBadge != IProcessService.InitBadge)
+                return Status.MissingRights;
+            var children = new ChildProcess[MaxEntries];
+            var count = 0;
+            s_lock.Enter();
+            for (var i = 0; i < MaxEntries; i++)
+            {
+                var entry = _entries[i];
+                if (entry != null && entry.Owner == owner && entry.Child != null && !entry.Done)
+                    children[count++] = entry.Child;
+            }
+
+            s_lock.Exit();
+            for (var i = 0; i < count; i++)
+            {
+                if (children[i].Kill() == Status.Ok)
+                    ended++;
+            }
+
+            return Status.Ok;
+        }
+
+        public Status Manifest(string name, out string text)
+        {
+            text = string.Empty;
+            if (IpcServer.CallerBadge == 0)
+                return Status.MissingRights;
+            if (_programs == null)
+                return Status.InvalidArgument;
+            var member = name + ".manifest";
+            if (!_programs.Contains(member))
+                return Status.NotFound;
+            var bytes = _programs.Read(member, MaxManifestBytes);
+            if (bytes == null)
+                return Status.InvalidArgument;
+            var chars = new char[bytes.Length];
+            for (var i = 0; i < bytes.Length; i++)
+                chars[i] = bytes[i] < 0x80 ? (char)bytes[i] : '?';
+            text = new string(chars);
+            return Status.Ok;
         }
 
         // A thread per started program: its end is recorded, then the caller's notification signalled and given back.

@@ -1,3 +1,4 @@
+using System;
 using DotKernel.Abi;
 using DotKernel.Interfaces;
 using DotKernel.Ipc;
@@ -57,6 +58,10 @@ namespace DotKernel.Init
         private const string SampleApp = "greeter-app";
         private const ulong AppEndedBit = 1;
 
+        // The SDK's DriverFeeds bits (#58: IDeviceManager.Refeed).
+        private const uint FeedsTime = 2;
+        private const uint FeedsConsole = 4;
+
         // What Name and ApiNative get on their own endpoints: Receive to serve, and Send, Duplicate and Transfer to badge
         // capabilities to themselves.
         private const Rights ServerRights = Rights.Receive | Rights.Send | Rights.Duplicate | Rights.Transfer;
@@ -94,41 +99,70 @@ namespace DotKernel.Init
                 return 1;
             }
 
-            var nameOptions = new ProgramOptions { Capabilities = NameCapabilities };
-            nameOptions.Grant(nameEndpoint, ServerRights);
-            var name = Run(archive, "name", nameOptions);
+            // Every subsystem is supervised (#58): restarted on the endpoint Init owns, so its clients keep their capabilities.
+            var name = Run(archive, "name", NameOptions(nameEndpoint));
             if (name == null)
                 return 1;
+            var nameWatch = Supervised.WatchChild("name", name, watched =>
+            {
+                watched.Child = Run(archive, "name", NameOptions(nameEndpoint));
+                return watched.Child != null;
+            }, core: true);
 
             var ok = true;
             var process = StartProcess(archive, processEndpoint, out var processChild);
             if (process != null)
             {
+                // Process is never restarted: the programs it started outlive it, and a new one could not take them back.
+                var processWatch = Supervised.WatchChild("process", processChild, null, core: true);
                 var api = StartApiNative(process, apiEndpoint, nameEndpoint, processEndpoint, out var apiNative);
+                Supervised apiWatch = null;
                 if (api != null)
                 {
+                    apiWatch = Supervised.Watch("api-native", process, apiNative, watched =>
+                    {
+                        process.EndAllOf(ApiNativeProcessBadge, out _);         // its apps went with their supervisor
+                        var restarted = StartApiNative(process, apiEndpoint, nameEndpoint, processEndpoint, out var run) != null;
+                        watched.Run = run;
+                        return restarted;
+                    });
                     ok &= RunApp(api, SampleApp);
                     if (Arguments.Are("name-tests"))
                         ok &= RunNameTests(process, nameEndpoint) & ApiNativeRefusesNonPrograms(api);
-                    ok &= Stop(apiEndpoint, process, apiNative);
                 }
                 else
                 {
                     ok = false;
                 }
 
-                // Input, Time and Console (#56); Console follows Input as a subscriber.
-                var input = StartService(process, "input", inputEndpoint, default);
-                var time = StartService(process, "time", timeEndpoint, default);
-                var console = StartService(process, "console", consoleEndpoint, inputEndpoint.ForSending(ServiceRoles.Subscriber, out _));
+                // Input, Time and Console (#56); Console follows Input as a subscriber. A restarted Time or Console has lost
+                // what drivers gave it, so Device reloads those drivers (#58).
+                var input = Supervise("input", process, StartService(process, "input", inputEndpoint, default),
+                    () => StartService(process, "input", inputEndpoint, default), null);
+                var time = Supervise("time", process, StartService(process, "time", timeEndpoint, default),
+                    () => StartService(process, "time", timeEndpoint, default), () => Refeed(deviceEndpoint, FeedsTime));
+                var console = Supervise("console", process,
+                    StartService(process, "console", consoleEndpoint, inputEndpoint.ForSending(ServiceRoles.Subscriber, out _)),
+                    () => StartService(process, "console", consoleEndpoint, inputEndpoint.ForSending(ServiceRoles.Subscriber, out _)),
+                    () => Refeed(deviceEndpoint, FeedsConsole));
                 ok &= input != null && time != null && console != null;
                 if (ok && Arguments.Are("subsystem-tests"))
                     ok &= RunSubsystemTests(process, processEndpoint, inputEndpoint, timeEndpoint, consoleEndpoint);
                 // Device (#51), with the driver packages; with device-tests, its tests.
                 // The platform's buses (#52) at every boot but the devices scenario, whose test bus carves edu itself.
-                var device = StartDevice(process, archive, deviceEndpoint, processEndpoint);
-                ok &= device != null;
                 var deviceTests = args.Length == 2 && args[0] == "device-tests";
+                var device = Supervise("device", process, StartDevice(process, archive, deviceEndpoint, processEndpoint), () =>
+                {
+                    // Its drivers went with their supervisor, and hold hardware a new Device must carve again.
+                    process.EndAllOf(DeviceProcessBadge, out _);
+                    return StartDevice(process, archive, deviceEndpoint, processEndpoint);
+                }, () =>
+                {
+                    GiveServices(deviceEndpoint, inputEndpoint, timeEndpoint, consoleEndpoint);
+                    if (!deviceTests)
+                        StartPlatform(deviceEndpoint);
+                });
+                ok &= device != null;
                 if (ok)
                     GiveServices(deviceEndpoint, inputEndpoint, timeEndpoint, consoleEndpoint);
                 if (ok && !deviceTests)
@@ -139,20 +173,53 @@ namespace DotKernel.Init
                     ok &= RunBusTests(process, deviceEndpoint);
                 if (ok && args.Length == 1 && args[0] == "driver-tests")
                     ok &= RunDriverTests(process, deviceEndpoint, consoleEndpoint, inputEndpoint, timeEndpoint);
-                ok &= device != null && Stop(deviceEndpoint, process, device);
-                ok &= console != null && Stop(consoleEndpoint, process, console);
-                ok &= time != null && Stop(timeEndpoint, process, time);
-                ok &= input != null && Stop(inputEndpoint, process, input);
-
-                ok &= Stop(processEndpoint, processChild);
+                if (ok && Arguments.Are("supervision-tests"))
+                    ok &= SupervisionTests.Run(process, nameWatch, apiWatch, input, time, console, device, nameEndpoint, apiEndpoint, inputEndpoint,
+                        timeEndpoint, consoleEndpoint, deviceEndpoint);
+                if (ok && Arguments.Are("core-loss"))
+                    SupervisionTests.LoseProcess(processWatch);
+                ok &= device != null && device.Stop(deviceEndpoint);
+                ok &= console != null && console.Stop(consoleEndpoint);
+                ok &= time != null && time.Stop(timeEndpoint);
+                ok &= input != null && input.Stop(inputEndpoint);
+                ok &= apiWatch != null && apiWatch.Stop(apiEndpoint);
+                ok &= processWatch.Stop(processEndpoint);
             }
             else
             {
                 ok = false;
             }
 
-            ok &= Stop(nameEndpoint, name);
+            ok &= nameWatch.Stop(nameEndpoint);
             return ok ? 0 : 1;
+        }
+
+        private static ProgramOptions NameOptions(Endpoint nameEndpoint)
+        {
+            var options = new ProgramOptions { Capabilities = NameCapabilities };
+            options.Grant(nameEndpoint, ServerRights);
+            return options;
+        }
+
+        // A service started through Process, supervised; null when it did not start.
+        private static Supervised Supervise(string name, ProcessServiceProxy process, ServiceRunInfo first, Func<ServiceRunInfo> start, Action restarted)
+        {
+            if (first == null)
+                return null;
+            return Supervised.Watch(name, process, first, watched =>
+            {
+                watched.Run = start();
+                return watched.Run != null;
+            }, restarted);
+        }
+
+        // #58: Device reloads the drivers that feed a restarted subsystem.
+        private static void Refeed(Endpoint deviceEndpoint, uint feeds)
+        {
+            var device = new DeviceManagerProxy(deviceEndpoint.ForSending(IDeviceManager.InitBadge, out var made));
+            var status = made == Status.Ok ? device.Refeed(feeds) : made;
+            if (status != Status.Ok)
+                Debug.Print("device could not reload the drivers that feed a restarted subsystem: " + Describe(status));
         }
 
         // Process, with its endpoint and a quota to carve everyone else's from, then the programs: a copy of the initrd,
@@ -213,7 +280,7 @@ namespace DotKernel.Init
         }
 
         // A subsystem through Process serving `endpoint` (a copy with Receive), with `extra` (Send) when given; null on failure.
-        private static ServiceRun StartService(ProcessServiceProxy process, string program, Endpoint endpoint, Endpoint extra)
+        private static ServiceRunInfo StartService(ProcessServiceProxy process, string program, Endpoint endpoint, Endpoint extra)
         {
             var own = endpoint.Duplicate(Rights.Receive | Rights.Transfer, out var status);
             if (status != Status.Ok)
@@ -223,12 +290,12 @@ namespace DotKernel.Init
                 : new[] { new Capability(own.Handle) };
             var rights = extra.IsValid ? new[] { Rights.Receive, Rights.Send } : new[] { Rights.Receive };
             var id = Spawn(process, program, new ProgramOptions(), grants, rights, out var ended);
-            return id == 0 ? null : new ServiceRun(program, id, ended);
+            return id == 0 ? null : new ServiceRunInfo(program, id, ended);
         }
 
         // Device through Process, with its endpoint and a Process capability, then the driver packages: a copy of the
         // initrd, moved to it. Null when any step fails.
-        private static ServiceRun StartDevice(ProcessServiceProxy process, ProgramArchive archive, Endpoint deviceEndpoint, Endpoint processEndpoint)
+        private static ServiceRunInfo StartDevice(ProcessServiceProxy process, ProgramArchive archive, Endpoint deviceEndpoint, Endpoint processEndpoint)
         {
             var own = deviceEndpoint.Duplicate(ServerRights, out var duplicated);
             var starter = processEndpoint.ForSending(DeviceProcessBadge, out var made);
@@ -250,7 +317,7 @@ namespace DotKernel.Init
                 new[] { ServerRights, Rights.Send, Rights.Manage | Rights.Duplicate }, out var ended);
             if (id == 0)
                 return null;
-            var run = new ServiceRun("device", id, ended);
+            var run = new ServiceRunInfo("device", id, ended);
             var device = new DeviceManagerProxy(deviceEndpoint.ForSending(IDeviceManager.InitBadge, out made));
             var packages = archive.CopyArchive(out var copied);
             var status = made != Status.Ok ? made : copied != Status.Ok ? copied : device.UsePackages(packages);
@@ -381,7 +448,7 @@ namespace DotKernel.Init
         }
 
         // "<program> exited with status <code>", or that it was killed; Ok only for 0.
-        private static Status Report(string program, ulong code)
+        internal static Status Report(string program, ulong code)
         {
             if (code == ChildProcess.KilledExitCode)
             {
@@ -396,7 +463,7 @@ namespace DotKernel.Init
         // ApiNative through Process, with its own endpoint, a delegator's Name capability and a Process capability of its own.
         // Null when any step fails.
         private static NativeApiProxy StartApiNative(ProcessServiceProxy process, Endpoint apiEndpoint, Endpoint nameEndpoint,
-            Endpoint processEndpoint, out ServiceRun apiNative)
+            Endpoint processEndpoint, out ServiceRunInfo apiNative)
         {
             apiNative = null;
             var own = apiEndpoint.Duplicate(ServerRights, out var duplicated);
@@ -421,14 +488,18 @@ namespace DotKernel.Init
             if (id == 0)
                 return null;
 
-            apiNative = new ServiceRun("api-native", id, ended);
+            apiNative = new ServiceRunInfo("api-native", id, ended);
             var api = new NativeApiProxy(apiEndpoint.ForSending(INativeApi.InitBadge, out made));
             return made == Status.Ok ? api : null;
         }
 
         // An app through ApiNative: started, waited for, and its status reported; true when it exited with 0.
-        private static bool RunApp(NativeApiProxy api, string app)
+        private static bool RunApp(NativeApiProxy api, string app) => RunApp(api, app, out var code) && code == 0;
+
+        // Starts an app through ApiNative and waits for its end; false when it could not be started or its status read.
+        internal static bool RunApp(NativeApiProxy api, string app, out ulong code)
         {
+            code = 0;
             var ended = Notification.Create(out var created);
             if (created != Status.Ok)
                 return false;
@@ -448,15 +519,15 @@ namespace DotKernel.Init
             }
             while (status == Status.Ok && (bits & AppEndedBit) == 0);
             ended.Close();
-            status = api.AppExitStatus(id, out var code);
+            status = api.AppExitStatus(id, out code);
             if (status != Status.Ok)
             {
                 Debug.Print("no exit status for " + app + ": " + Describe(status));
                 return false;
             }
 
-            Debug.Print(app + " exited with status " + code);
-            return code == 0;
+            Debug.Print(app + (code == ChildProcess.KilledExitCode ? " was killed" : " exited with status " + code));
+            return true;
         }
 
         // A test (#49): ApiNative starts only native programs, so a member that is not one, and a name the initrd does not
@@ -480,21 +551,6 @@ namespace DotKernel.Init
                 return true;
             Debug.Print("api-native gave " + Describe(status) + " for " + member);
             return false;
-        }
-
-        // A service stops when its endpoint closes: every capability made from Init's goes, then Init's own.
-        private static bool Stop(Endpoint endpoint, ChildProcess service)
-        {
-            endpoint.Revoke();
-            endpoint.Close();
-            return Ended(service);
-        }
-
-        private static bool Stop(Endpoint endpoint, ProcessServiceProxy process, ServiceRun service)
-        {
-            endpoint.Revoke();
-            endpoint.Close();
-            return Ended(process, service.Name, service.Id, service.Ended);
         }
 
         private static bool RunNameTests(ProcessServiceProxy process, Endpoint nameEndpoint)
@@ -553,23 +609,6 @@ namespace DotKernel.Init
         private sealed class Holder
         {
             public int Value = 1;
-        }
-
-        // A service started through Process: its name, its id there and what Process signals when it ends.
-        private sealed class ServiceRun
-        {
-            public ServiceRun(string name, ulong id, Notification ended)
-            {
-                Name = name;
-                Id = id;
-                Ended = ended;
-            }
-
-            public string Name { get; }
-
-            public ulong Id { get; }
-
-            public Notification Ended { get; }
         }
     }
 }

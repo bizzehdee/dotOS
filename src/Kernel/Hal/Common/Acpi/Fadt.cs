@@ -1,7 +1,7 @@
 namespace DotKernel.Hal.Acpi
 {
-    // The Fixed ACPI Description Table, for the power-management timer only (ACPI spec, "Fixed ACPI
-    // Description Table (FADT)" and "Power Management Timer").
+    // The Fixed ACPI Description Table, for the power-management timer, the reset register and the ARM boot flags (ACPI
+    // spec, "Fixed ACPI Description Table (FADT)", "Power Management Timer" and "Reset Register").
     internal static unsafe class Fadt
     {
         public const uint Signature = 0x5043_4146;     // "FACP"
@@ -13,6 +13,38 @@ namespace DotKernel.Hal.Acpi
         private const uint FlagTimerValueExtended = 1u << 8;      // TMR_VAL_EXT: the counter has 32 bits
         private const uint FlagHardwareReduced = 1u << 20;        // HW_REDUCED_ACPI: no fixed hardware
         private const byte PmTimerLength = 4;
+        private const int ResetRegisterOffset = 116;
+        private const int ResetValueOffset = 128;
+        private const int ArmBootFlagsOffset = 129;
+        private const uint FlagResetRegisterSupported = 1u << 10;   // RESET_REG_SUP
+
+        /// <summary>ARM_BOOT_ARCH bit 0: PSCI is implemented.</summary>
+        public const ushort ArmPsciCompliant = 1;
+
+        /// <summary>ARM_BOOT_ARCH bit 1: PSCI is called with HVC rather than SMC.</summary>
+        public const ushort ArmPsciUseHvc = 2;
+
+        /// <summary>The reset register and the value that resets the machine (#58), when the FADT says it has one.</summary>
+        public static bool TryReadReset(byte* table, uint length, out GenericAddress register, out byte value)
+        {
+            register = default;
+            value = 0;
+            if (length < ResetValueOffset + 1 || (LittleEndian.ReadUInt32(table + FlagsOffset) & FlagResetRegisterSupported) == 0)
+                return false;
+            register = new GenericAddress(table + ResetRegisterOffset);
+            value = table[ResetValueOffset];
+            return register.Address != 0 && register.Space is GenericAddress.SpaceSystemIo or GenericAddress.SpaceSystemMemory;
+        }
+
+        /// <summary>ARM_BOOT_ARCH (#58): how PSCI is reached on arm64; false when the FADT is too old to have it.</summary>
+        public static bool TryReadArmBootFlags(byte* table, uint length, out ushort flags)
+        {
+            flags = 0;
+            if (length < ArmBootFlagsOffset + 2)
+                return false;
+            flags = (ushort)(table[ArmBootFlagsOffset] | table[ArmBootFlagsOffset + 1] << 8);
+            return true;
+        }
 
         /// <summary>
         /// The PM timer, from X_PM_TMR_BLK when the FADT has it and it is set, else from PM_TMR_BLK.

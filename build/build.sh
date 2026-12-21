@@ -53,7 +53,7 @@ dotnet build "$dk_repo_root/tests/RuntimeHelperProbe/RuntimeHelperProbe.csproj" 
 # The user programs every initrd carries (#30, #32): <name>=<project directory>. Each project's assembly is called
 # <name>, and so is the program in the initrd.
 # The in-tree sample app (#47) is one; DK_APPS (`dk image --app`) adds more, as "<name>=<project directory>" pairs.
-user_programs="init=src/User/Subsystems/Init test-driver=tests/UserPrograms/TestDriver edu-driver=tests/UserPrograms/EduDriver acpi-platform=src/User/Drivers/Bus/AcpiPlatform dt-platform=src/User/Drivers/Bus/DtPlatform pci=src/User/Drivers/Bus/Pci uart16550=src/User/Drivers/Misc/Uart16550 pl011=src/User/Drivers/Misc/Pl011 cmos-rtc=src/User/Drivers/Misc/CmosRtc pl031-rtc=src/User/Drivers/Misc/Pl031Rtc goldfish-rtc=src/User/Drivers/Misc/GoldfishRtc boot-framebuffer=src/User/Drivers/Display/BootFramebuffer ps2=src/User/Drivers/Input/Ps2 boot-clock=src/User/Drivers/Misc/BootClock name=src/User/Subsystems/Name process=src/User/Subsystems/Process device=src/User/Subsystems/Device device-tests=tests/UserPrograms/DeviceTests input=src/User/Subsystems/Input time=src/User/Subsystems/Time console=src/User/Subsystems/Console subsystem-tests=tests/UserPrograms/SubsystemTests api-native=src/User/Subsystems/ApiNative name-tests=tests/UserPrograms/NameTests greeter-app=samples/GreeterApp syscall-fuzzer=tests/UserPrograms/SyscallFuzzer kernel-tests=tests/UserPrograms/KernelTests hello-app=samples/HelloApp ${DK_APPS:-}"
+user_programs="init=src/User/Subsystems/Init test-driver=tests/UserPrograms/TestDriver edu-driver=tests/UserPrograms/EduDriver acpi-platform=src/User/Drivers/Bus/AcpiPlatform dt-platform=src/User/Drivers/Bus/DtPlatform pci=src/User/Drivers/Bus/Pci uart16550=src/User/Drivers/Misc/Uart16550 pl011=src/User/Drivers/Misc/Pl011 cmos-rtc=src/User/Drivers/Misc/CmosRtc pl031-rtc=src/User/Drivers/Misc/Pl031Rtc goldfish-rtc=src/User/Drivers/Misc/GoldfishRtc boot-framebuffer=src/User/Drivers/Display/BootFramebuffer ps2=src/User/Drivers/Input/Ps2 boot-clock=src/User/Drivers/Misc/BootClock name=src/User/Subsystems/Name process=src/User/Subsystems/Process device=src/User/Subsystems/Device device-tests=tests/UserPrograms/DeviceTests input=src/User/Subsystems/Input time=src/User/Subsystems/Time console=src/User/Subsystems/Console subsystem-tests=tests/UserPrograms/SubsystemTests api-native=src/User/Subsystems/ApiNative name-tests=tests/UserPrograms/NameTests greeter-app=samples/GreeterApp syscall-fuzzer=tests/UserPrograms/SyscallFuzzer kernel-tests=tests/UserPrograms/KernelTests hello-app=samples/HelloApp crash-app=tests/UserPrograms/CrashApp crash-app-plain=tests/UserPrograms/CrashAppPlain ${DK_APPS:-}"
 # Each DK_APPS entry is checked here as well as by dk: the name becomes a file name and the directory a path.
 declare -A program_seen=()
 for program in $user_programs; do
@@ -76,11 +76,15 @@ program_dir() {
 }
 
 declare -A program_kinds=()
+declare -A program_restarts=()
 for program in $user_programs; do
     dk_info "compiling ${program%%=*} to IL"
     dotnet build "$(program_dir "${program#*=}")" --nologo --verbosity quiet -c "$configuration" \
         || dk_die "C# build failed for ${program%%=*}"
     program_kinds[${program%%=*}]=$(dotnet msbuild "$(program_dir "${program#*=}")" -nologo -getProperty:DotKernelKind)
+    if [ "${program_kinds[${program%%=*}]}" = "App" ]; then
+        program_restarts[${program%%=*}]=$(dotnet msbuild "$(program_dir "${program#*=}")" -nologo -getProperty:DotKernelRestart)
+    fi
 done
 
 # The signing tool (#45): every program of a safe kind is signed with the build key from the user's data directory, and
@@ -157,6 +161,12 @@ for arch in $arches; do
                 ;;
         esac
         initrd_files+=("$out_dir/$arch/user/$name")
+        # An app's manifest (#58): <name>.manifest beside it, for ApiNative, when the project sets DotKernelRestart.
+        rm -f "$out_dir/$arch/user/$name.manifest"
+        if [ -n "${program_restarts[$name]:-}" ]; then
+            printf 'restart = %s\n' "${program_restarts[$name]}" > "$out_dir/$arch/user/$name.manifest"
+            initrd_files+=("$out_dir/$arch/user/$name.manifest")
+        fi
         case "${program_kinds[$name]}" in
             Subsystem|App|Library)
                 dotnet "$dk_sign" sign "$out_dir/$arch/user/$name" "$il" \

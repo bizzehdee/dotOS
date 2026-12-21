@@ -1,3 +1,4 @@
+using DotKernel.Hal.Acpi;
 using DotKernel.Hal.Contracts;
 
 namespace DotKernel.Hal.X64
@@ -38,5 +39,29 @@ namespace DotKernel.Hal.X64
             Instructions.OutByte(DebugExitPort, status == EmulatorExit.Success ? DebugExitSuccess : DebugExitFailure);
             X64Cpu.Halt();
         }
+
+        // The FADT's reset register when it has one (q35: port 0xCF9, value 6), then the i8042's reset line.
+        public static void Reset(PlatformAccess* platform)
+        {
+            if (platform != null && platform->HasAcpi && platform->Acpi.TryFind(Fadt.Signature, out var table, out var length)
+                && Fadt.TryReadReset(table, length, out var register, out var value))
+            {
+                if (register.Space == GenericAddress.SpaceSystemIo && register.Address <= ushort.MaxValue)
+                    Instructions.OutByte((ushort)register.Address, value);
+                else if (register.Space == GenericAddress.SpaceSystemMemory)
+                    *(byte*)(platform->DirectMapOffset + register.Address) = value;
+            }
+
+            for (var i = 0; i < KeyboardWaitLimit && (Instructions.InByte(KeyboardStatusPort) & KeyboardInputFull) != 0; i++)
+            {
+            }
+
+            Instructions.OutByte(KeyboardStatusPort, KeyboardPulseReset);
+        }
+
+        private const ushort KeyboardStatusPort = 0x64;
+        private const byte KeyboardInputFull = 0x02;
+        private const byte KeyboardPulseReset = 0xFE;
+        private const int KeyboardWaitLimit = 100000;
     }
 }

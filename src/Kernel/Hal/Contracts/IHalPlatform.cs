@@ -31,5 +31,11 @@ namespace DotKernel.Hal.Contracts
         /// without QEMU's test device it only halts.
         /// </summary>
         static abstract void ExitEmulator(EmulatorExit status);
+
+        /// <summary>
+        /// Restarts the machine (#58) the platform's way, from the firmware tables in <paramref name="platform"/>; returns only
+        /// when it could not, and the caller halts. Under QEMU with <c>-no-reboot</c> the reset ends the run.
+        /// </summary>
+        static abstract void Reset(PlatformAccess* platform);
     }
 }

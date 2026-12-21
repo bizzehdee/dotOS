@@ -53,12 +53,11 @@ public sealed class DriverIndexTests
     }
 
     [Fact]
-    public void CrashesCountWithinTheWindowOnly()
+    public void ADriverRestartsUnderTheSharedPolicy()
     {
         var driver = Driver("edu", "0.1.0", "pci:1234:11e8");
-        Assert.Equal(1, driver.RecordCrash(1_000, 100));
-        Assert.Equal(2, driver.RecordCrash(1_050, 100));
-        Assert.Equal(2, driver.RecordCrash(1_140, 100));                          // the first is now outside the window
+        Assert.True(driver.Restarts.ShouldRestart(1_000, out var delay, out _));
+        Assert.Equal(100UL, delay);
     }
 
     [Fact]
