@@ -247,8 +247,19 @@ dk_info "building the ESP and disk images"
 dk_build_esp "$out_dir/esp" "$limine_dir" $kernel_arches
 dk_build_disk "$out_dir/esp" "" "$out_dir/disk.img"
 dk_build_disk "$out_dir/esp" "dk.test-exit" "$out_dir/disk-test.img"
+# Mostly waiting for the disk, one image at a time takes longer than everything before it: so several at once.
+image_jobs=0
 for scenario in $dk_test_scenarios; do
-    dk_build_disk "$out_dir/esp" "dk.test-exit dk.test-scenario=$scenario" "$out_dir/disk-test-$scenario.img"
+    if [ "$image_jobs" -eq 8 ]; then
+        wait -n || dk_die "building a disk image failed"
+        image_jobs=$((image_jobs - 1))
+    fi
+    dk_build_disk "$out_dir/esp" "dk.test-exit dk.test-scenario=$scenario" "$out_dir/disk-test-$scenario.img" &
+    image_jobs=$((image_jobs + 1))
+done
+while [ "$image_jobs" -gt 0 ]; do
+    wait -n || dk_die "building a disk image failed"
+    image_jobs=$((image_jobs - 1))
 done
 
 # run.sh runs this tool with --no-build. Compiling it here, once, keeps concurrent runs (the boot
