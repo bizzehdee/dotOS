@@ -3,6 +3,7 @@ using System;
 using DotKernel.Abi;
 using DotKernel.AcpiSubsystem.Aml;
 using DotKernel.Drivers.AcpiPlatform;
+using DotKernel.Hardware;
 using DotKernel.Interfaces;
 using DotKernel.Ipc;
 using DotKernel.User.Runtime;
@@ -14,10 +15,13 @@ namespace DotKernel.AcpiSubsystem
     {
         private static Lock s_lock;
 
+        private readonly FirmwareRegions _regions;
         private bool _given;
         private bool _ready;
         private uint _devices;
         private uint _problems;
+
+        public AcpiService(FirmwareRegions regions) => _regions = regions;
 
         public Status UseTables(MemoryObject tables)
         {
@@ -47,7 +51,7 @@ namespace DotKernel.AcpiSubsystem
         // The DSDT, which decides the integers' size, then the SSDTs, then the PSDTs of old firmware (ACPI 6.x, "Definition Blocks").
         private void Load(FirmwareTables tables)
         {
-            var host = new AcpiHost(tables);
+            var host = new AcpiHost(tables, _regions);
             var interpreter = new AmlInterpreter(host);
             var start = Clock.MonotonicNanoseconds;
             foreach (var signature in new[] { "DSDT", "SSDT", "PSDT" })

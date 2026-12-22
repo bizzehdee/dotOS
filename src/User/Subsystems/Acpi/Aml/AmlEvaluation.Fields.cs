@@ -61,7 +61,7 @@ namespace DotKernel.AcpiSubsystem.Aml
                         flags = (byte)((flags & ~AmlField.AccessMask) | ((byte)access & AmlField.AccessMask));
                         break;
                     case FieldConnection:
-                        // The serial or GPIO connection of what follows; #63 reads it.
+                        // The serial or GPIO connection of what follows: those regions have no handler yet.
                         frame.Position++;
                         if (frame.Position < frame.End && AmlPath.IsStart(frame.Code[frame.Position]) ? Path(frame) == null : Operand(frame) == null)
                             return false;
@@ -294,7 +294,10 @@ namespace DotKernel.AcpiSubsystem.Aml
                 return true;
             }
 
-            var error = _host.AccessRegion(region, offset, bytes, write, ref value);
+            var address = region.Start + offset;
+            if (region.Space == AmlSpace.PciConfig && !TryPciAddress(region, address, bytes, out address))
+                return false;
+            var error = _host.AccessRegion(region, address, bytes, write, ref value);
             return error == AmlError.None || Fail(error) != null;
         }
 

@@ -56,6 +56,7 @@ namespace DotKernel.User.Runtime
             ObjectType.DeviceGrant => "device-grant",
             ObjectType.HardwareRoot => "hardware-root",
             ObjectType.SerialConsole => "serial-console",
+            ObjectType.FirmwareRegions => "firmware-regions",
             _ => "kind-" + ((ulong)type).ToString(),
         };
 

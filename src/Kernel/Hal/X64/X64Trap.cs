@@ -189,6 +189,17 @@ namespace DotKernel.Hal.X64
                 ((TaskStateSegment*)table->Address[index])->Rsp0 = top;
         }
 
+        // The stubs have no frame, so returning from one takes only the return address.
+        public static bool TryLeaveDeviceAccess(TrapFrame* frame)
+        {
+            var f = (X64TrapFrame*)frame;
+            if (f->Rip < Instructions.MmioFirst() || f->Rip >= Instructions.MmioEnd())
+                return false;
+            f->Rip = *(ulong*)f->Rsp;
+            f->Rsp += sizeof(ulong);
+            return true;
+        }
+
         public static TrapInfo Decode(TrapFrame* trapFrame)
         {
             var frame = (X64TrapFrame*)trapFrame;

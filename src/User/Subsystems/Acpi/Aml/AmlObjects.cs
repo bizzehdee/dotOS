@@ -284,6 +284,11 @@ namespace DotKernel.AcpiSubsystem.Aml
 
         public ulong Length { get; set; }
 
+        /// <summary>For PCI configuration space: the function it is in (<see cref="AmlPci"/>), once <see cref="HasFunction"/> (#63).</summary>
+        public ulong Function { get; set; }
+
+        public bool HasFunction { get; set; }
+
         /// <summary>The code that says where it is, until that first runs.</summary>
         public AmlFrame? Pending { get; set; }
 

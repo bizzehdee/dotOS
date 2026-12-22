@@ -189,6 +189,31 @@ namespace DotKernel.Hal.Arm64
         // by branch target injection across contexts, with no help from software (Arm ARM D24.2.71).
         public static bool HasIoPorts => false;
 
+        public static ulong ReadDevice(ulong address, int bytes) => bytes switch
+        {
+            1 => Instructions.MmioRead8((nuint)address),
+            2 => Instructions.MmioRead16((nuint)address),
+            4 => Instructions.MmioRead32((nuint)address),
+            _ => Instructions.MmioRead64((nuint)address),
+        };
+
+        public static void WriteDevice(ulong address, int bytes, ulong value)
+        {
+            switch (bytes)
+            {
+                case 1: Instructions.MmioWrite8((nuint)address, (byte)value); break;
+                case 2: Instructions.MmioWrite16((nuint)address, (ushort)value); break;
+                case 4: Instructions.MmioWrite32((nuint)address, (uint)value); break;
+                default: Instructions.MmioWrite64((nuint)address, value); break;
+            }
+        }
+
+        public static uint ReadPort(ushort port, int bytes) => 0;
+
+        public static void WritePort(ushort port, int bytes, uint value)
+        {
+        }
+
         public static bool TryGetKernelPorts(int index, out ulong first, out ulong count)
         {
             first = 0;

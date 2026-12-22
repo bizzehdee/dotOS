@@ -170,16 +170,30 @@ dk_imsic_clear_bits:
 /* Reads stopei and claims the identity it shows, in one instruction; 0 when nothing is pending. */
     LEAF dk_imsic_claim, "csrrw a0, 0x15C, zero"
 
-/* Device registers: one access of exactly the width asked for, which the JIT can neither merge nor
-   reorder. uint dk_mmio_read32(ulong), void dk_mmio_write32(ulong, uint), byte dk_mmio_read8(ulong),
-   void dk_mmio_write8(ulong, byte). */
+/* Device registers: one access of exactly the width asked for, which the JIT can neither merge, split nor reorder.
+   uint dk_mmio_read32(ulong address), void dk_mmio_write32(ulong address, uint value), and so on. They stay together: a
+   fault in one of them, while firmware's code asked for the access (#63), is told by where it happened. */
+    LEAF dk_mmio_read8, "lbu a0, 0(a0)"
+
+    LEAF dk_mmio_read16, "lhu a0, 0(a0)"
+
     LEAF dk_mmio_read32, "lwu a0, 0(a0)"
+
+    LEAF dk_mmio_read64, "ld a0, 0(a0)"
+
+    LEAF dk_mmio_write8, "sb a1, 0(a0)"
+
+    LEAF dk_mmio_write16, "sh a1, 0(a0)"
 
     LEAF dk_mmio_write32, "sw a1, 0(a0)"
 
-    LEAF dk_mmio_read8, "lbu a0, 0(a0)"
+    LEAF dk_mmio_write64, "sd a1, 0(a0)"
+dk_mmio_stubs_end:
 
-    LEAF dk_mmio_write8, "sb a1, 0(a0)"
+/* ulong dk_mmio_first(void), ulong dk_mmio_end(void): where the stubs above start and end. */
+    LEAF dk_mmio_first, "lla a0, dk_mmio_read8"
+
+    LEAF dk_mmio_end, "lla a0, dk_mmio_stubs_end"
 
 /* ulong dk_ap_entry_address(void): where Limine sends the other harts (Entry.S). */
     LEAF dk_ap_entry_address, "lla a0, dk_ap_entry"

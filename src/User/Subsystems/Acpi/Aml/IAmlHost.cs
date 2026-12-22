@@ -16,8 +16,11 @@ namespace DotKernel.AcpiSubsystem.Aml
 
         void Stall(uint microseconds);
 
-        /// <summary>Reads or writes <paramref name="bytes"/> (1, 2, 4 or 8) at <paramref name="offset"/> in the region, already checked against its length.</summary>
-        AmlError AccessRegion(AmlRegion region, ulong offset, int bytes, bool write, ref ulong value);
+        /// <summary>
+        /// Reads or writes <paramref name="bytes"/> (1, 2, 4 or 8) at <paramref name="address"/> in the region's space, already
+        /// checked against its length. In PCI configuration space the address has the function too (<see cref="AmlPci"/>).
+        /// </summary>
+        AmlError AccessRegion(AmlRegion region, ulong address, int bytes, bool write, ref ulong value);
 
         /// <summary>The firmware table with these names (an empty one matches any), for <c>LoadTable</c> and <c>DataTableRegion</c>; null when there is none.</summary>
         byte[]? FindTable(string signature, string oemId, string oemTableId);

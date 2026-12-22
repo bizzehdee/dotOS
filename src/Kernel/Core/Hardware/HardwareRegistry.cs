@@ -98,6 +98,41 @@ namespace DotKernel.Core.Hardware
             return verdict;
         }
 
+        /// <summary>How firmware's code may reach the page at <paramref name="page"/> (#63).</summary>
+        public static FirmwarePage ClassifyFirmware(ulong page)
+        {
+            var state = SpinLock.Acquire(ref s_lock);
+            FirmwarePage verdict;
+            fixed (Table* map = &s_map)
+            fixed (Table* kernel = &s_kernelMmio)
+            fixed (Table* taken = &s_mmio)
+                verdict = HardwareRules.ClassifyFirmware(page, map->Ranges, map->Count, kernel->Ranges, kernel->Count, taken->Ranges, taken->Count);
+            SpinLock.Release(ref s_lock, state);
+            return verdict;
+        }
+
+        /// <summary>
+        /// Whether a page a PCI configuration window names is registers and not memory (#63). Drivers and the kernel may hold it:
+        /// configuration space is shared.
+        /// </summary>
+        public static bool IsConfigurationPage(ulong page)
+        {
+            fixed (Table* map = &s_map)
+                return HardwareRules.ClassifyFirmware(page, map->Ranges, map->Count, null, 0, null, 0) == FirmwarePage.Device;
+        }
+
+        /// <summary>Whether firmware's code may use these ports (#63): shared with drivers, but never the kernel's, POST codes excepted.</summary>
+        public static bool MayFirmwareUsePorts(ulong first, ulong count)
+        {
+            const ulong postCodes = 0x80;
+            if (first + count > 0x1_0000 || HardwareRules.IsProtectedPort(first, count))
+                return false;
+            if (first == postCodes && count == 1)
+                return true;
+            fixed (Table* kernel = &s_kernelPorts)
+                return HardwareRules.IsFree(first, count, kernel->Ranges, kernel->Count);
+        }
+
         public static void ReleaseMmio(ulong physicalBase) => Remove(ref s_mmio, physicalBase);
 
         /// <summary>Takes ports [first, first + count) unless the kernel or another range has any of them.</summary>

@@ -6,27 +6,30 @@
 
     .text
 
-/* uint dk_mmio_read32(nuint address): one 32-bit device load, never merged or reordered by the JIT. */
-    .global dk_mmio_read32
-    .type dk_mmio_read32, @function
-dk_mmio_read32:
-    stp x29, x30, [sp, #-16]!
-    mov x29, sp
-    ldr w0, [x0]
-    ldp x29, x30, [sp], #16
-    ret
-    .size dk_mmio_read32, . - dk_mmio_read32
+/* Device registers: one access of exactly the width asked for, which the JIT can neither merge, split nor reorder.
+   uint dk_mmio_read32(ulong address), void dk_mmio_write32(ulong address, uint value), and so on. They stay together: a
+   fault in one of them, while firmware's code asked for the access (#63), is told by where it happened. */
+    LEAF dk_mmio_read8, "ldrb w0, [x0]"
 
-/* void dk_mmio_write32(nuint address, uint value) */
-    .global dk_mmio_write32
-    .type dk_mmio_write32, @function
-dk_mmio_write32:
-    stp x29, x30, [sp, #-16]!
-    mov x29, sp
-    str w1, [x0]
-    ldp x29, x30, [sp], #16
-    ret
-    .size dk_mmio_write32, . - dk_mmio_write32
+    LEAF dk_mmio_read16, "ldrh w0, [x0]"
+
+    LEAF dk_mmio_read32, "ldr w0, [x0]"
+
+    LEAF dk_mmio_read64, "ldr x0, [x0]"
+
+    LEAF dk_mmio_write8, "strb w1, [x0]"
+
+    LEAF dk_mmio_write16, "strh w1, [x0]"
+
+    LEAF dk_mmio_write32, "str w1, [x0]"
+
+    LEAF dk_mmio_write64, "str x1, [x0]"
+dk_mmio_stubs_end:
+
+/* ulong dk_mmio_first(void), ulong dk_mmio_end(void): where the stubs above start and end. */
+    LEAF dk_mmio_first, "adr x0, dk_mmio_read8"
+
+    LEAF dk_mmio_end, "adr x0, dk_mmio_stubs_end"
 
 /* ulong dk_psci_hvc(ulong function) and dk_psci_smc(ulong function): a PSCI call with no arguments (#58: SYSTEM_RESET),
    through the hypervisor or the secure monitor; x0 holds the function and the result. */

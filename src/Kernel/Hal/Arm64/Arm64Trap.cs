@@ -61,6 +61,16 @@ namespace DotKernel.Hal.Arm64
         // SPSR.M[3:2] is the exception level the trap came from: 0 is EL0.
         public static bool FromUser(TrapFrame* frame) => (((Arm64TrapFrame*)frame)->Spsr & 0xC) == 0;
 
+        // The stubs have no frame, so returning from one takes only the return address.
+        public static bool TryLeaveDeviceAccess(TrapFrame* frame)
+        {
+            var f = (Arm64TrapFrame*)frame;
+            if (f->Elr < Instructions.MmioFirst() || f->Elr >= Instructions.MmioEnd())
+                return false;
+            f->Elr = f->X[30];
+            return true;
+        }
+
         public static TrapInfo Decode(TrapFrame* trapFrame)
         {
             var frame = (Arm64TrapFrame*)trapFrame;

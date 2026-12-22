@@ -196,5 +196,45 @@ namespace DotKernel.Hal.X64
         [MethodImpl(MethodImplOptions.InternalCall)]
         [RuntimeImport("dk_inl")]
         public static extern uint InDword(ushort port);
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        [RuntimeImport("dk_mmio_read8")]
+        public static extern byte MmioRead8(ulong address);
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        [RuntimeImport("dk_mmio_write8")]
+        public static extern void MmioWrite8(ulong address, byte value);
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        [RuntimeImport("dk_mmio_read16")]
+        public static extern ushort MmioRead16(ulong address);
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        [RuntimeImport("dk_mmio_write16")]
+        public static extern void MmioWrite16(ulong address, ushort value);
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        [RuntimeImport("dk_mmio_write64")]
+        public static extern void MmioWrite64(ulong address, ulong value);
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        [RuntimeImport("dk_mmio_first")]
+        public static extern ulong MmioFirst();
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        [RuntimeImport("dk_mmio_end")]
+        public static extern ulong MmioEnd();
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        [RuntimeImport("dk_inw")]
+        public static extern ushort InWord(ushort port);
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        [RuntimeImport("dk_outw")]
+        public static extern void OutWord(ushort port, ushort value);
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        [RuntimeImport("dk_outl")]
+        public static extern void OutDword(ushort port, uint value);
     }
 }

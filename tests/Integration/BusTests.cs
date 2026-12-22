@@ -53,11 +53,14 @@ public sealed class BusTests
 
         if (platform == "acpi-platform")
         {
-            expected.Add("user acpi: holds endpoint\\(receive\\)");
+            expected.Add("user acpi: holds endpoint\\(receive\\) firmware-regions\\(read,write\\)");
             expected.Add("user acpi: loaded [1-9][0-9]* tables, [1-9][0-9]* devices, [0-9]+ problems in [0-9]+ ms");
             expected.Add("user init: acpi exited with status 0");
-            Assert.DoesNotContain(lines, line => line.StartsWith("user acpi: skipped", StringComparison.Ordinal)
-                && !line.EndsWith(": no access to that kind of region", StringComparison.Ordinal));
+            // The kernel owns the HPET, so on q35 the _STA that reads it fails; every other method reaches its hardware (#63).
+            string[] failed = arch == "x64" ? [@"\_SB_.HPET._STA at offset"] : [];
+            Assert.Equal(failed.Length, lines.Count(line => line.StartsWith("user acpi: skipped", StringComparison.Ordinal)));
+            Assert.All(failed, where => Assert.Contains(lines, line => line.StartsWith("user acpi: skipped " + where, StringComparison.Ordinal)
+                && line.EndsWith(": the access was refused", StringComparison.Ordinal)));
         }
         else
         {

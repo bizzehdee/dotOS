@@ -7,29 +7,39 @@
 
     .text
 
-/* void dk_outb(ushort port, byte value) */
-    .global dk_outb
-    .type dk_outb, @function
-dk_outb:
-    .cfi_startproc
-    mov %edi, %edx
-    mov %esi, %eax
-    outb %al, %dx
-    ret
-    .cfi_endproc
-    .size dk_outb, . - dk_outb
-
-/* byte dk_inb(ushort port) */
-    .global dk_inb
-    .type dk_inb, @function
-dk_inb:
+/* uint dk_inb(ushort port), dk_inw and dk_inl; void dk_outb(ushort port, uint value), dk_outw and dk_outl. */
+    .macro PORT_IN name, register
+    .global \name
+    .type \name, @function
+\name:
     .cfi_startproc
     mov %edi, %edx
     xor %eax, %eax
-    inb %dx, %al
+    in %dx, \register
     ret
     .cfi_endproc
-    .size dk_inb, . - dk_inb
+    .size \name, . - \name
+    .endm
+
+    .macro PORT_OUT name, register
+    .global \name
+    .type \name, @function
+\name:
+    .cfi_startproc
+    mov %edi, %edx
+    mov %esi, %eax
+    out \register, %dx
+    ret
+    .cfi_endproc
+    .size \name, . - \name
+    .endm
+
+    PORT_IN dk_inb, %al
+    PORT_IN dk_inw, %ax
+    PORT_IN dk_inl, %eax
+    PORT_OUT dk_outb, %al
+    PORT_OUT dk_outw, %ax
+    PORT_OUT dk_outl, %eax
 
 /* void dk_halt_forever(void): interrupts off, then halt; never returns. */
     .global dk_halt_forever
@@ -340,26 +350,30 @@ dk_wait_for_interrupt:
     .cfi_endproc
     .size dk_wait_for_interrupt, . - dk_wait_for_interrupt
 
-/* Device register accesses: one access of exactly the width asked for, which the JIT can neither merge,
-   split nor reorder, as it might a plain pointer dereference.
-   uint dk_mmio_read32(ulong address), void dk_mmio_write32(ulong address, uint value),
-   ulong dk_mmio_read64(ulong address) */
-    LEAF_CFI dk_mmio_read32, "mov (%rdi), %eax"
+/* Device registers: one access of exactly the width asked for, which the JIT can neither merge, split nor reorder.
+   uint dk_mmio_read32(ulong address), void dk_mmio_write32(ulong address, uint value), and so on. They stay together: a
+   fault in one of them, while firmware's code asked for the access (#63), is told by where it happened. */
+    LEAF_CFI dk_mmio_read8, "movzbl (%rdi), %eax"
 
-    LEAF_CFI dk_mmio_write32, "mov %esi, (%rdi)"
+    LEAF_CFI dk_mmio_read16, "movzwl (%rdi), %eax"
+
+    LEAF_CFI dk_mmio_read32, "mov (%rdi), %eax"
 
     LEAF_CFI dk_mmio_read64, "mov (%rdi), %rax"
 
-/* uint dk_inl(ushort port) */
-    .global dk_inl
-    .type dk_inl, @function
-dk_inl:
-    .cfi_startproc
-    mov %edi, %edx
-    inl %dx, %eax
-    ret
-    .cfi_endproc
-    .size dk_inl, . - dk_inl
+    LEAF_CFI dk_mmio_write8, "mov %sil, (%rdi)"
+
+    LEAF_CFI dk_mmio_write16, "mov %si, (%rdi)"
+
+    LEAF_CFI dk_mmio_write32, "mov %esi, (%rdi)"
+
+    LEAF_CFI dk_mmio_write64, "mov %rsi, (%rdi)"
+dk_mmio_stubs_end:
+
+/* ulong dk_mmio_first(void), ulong dk_mmio_end(void): where the stubs above start and end. */
+    LEAF_CFI dk_mmio_first, "lea dk_mmio_read8(%rip), %rax"
+
+    LEAF_CFI dk_mmio_end, "lea dk_mmio_stubs_end(%rip), %rax"
 
 /* ulong dk_ap_entry_address(void): where Limine sends the other CPUs (Entry.S). */
     LEAF_CFI dk_ap_entry_address, "lea dk_ap_entry(%rip), %rax"

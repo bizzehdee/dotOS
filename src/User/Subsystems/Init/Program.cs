@@ -325,10 +325,11 @@ namespace DotKernel.Init
         private static bool TryCopyAcpiTables(out MemoryObject tables) =>
             new HardwareRoot(InitialHandles.Get(InitialHandles.FirstGrant + 1)).CopyFirmware(false, out tables) == Status.Ok;
 
-        // ACPI (#62): its endpoint, then the tables, moved to it. It gets no hardware.
+        // ACPI (#62): its endpoint and the kernel's checked access to what firmware's code names (#63), then the tables, moved to
+        // it. It holds no hardware.
         private static ServiceRunInfo StartAcpi(ProcessServiceProxy process, Endpoint acpiEndpoint, MemoryObject tables)
         {
-            var run = StartService(process, "acpi", acpiEndpoint);
+            var run = SpawnAcpi(process, acpiEndpoint);
             if (run == null)
             {
                 tables.Close();
@@ -344,6 +345,24 @@ namespace DotKernel.Init
             if (status != Status.Ok)
                 Debug.Print("acpi has no tables: " + Describe(status));
             return run;
+        }
+
+        private static ServiceRunInfo SpawnAcpi(ProcessServiceProxy process, Endpoint acpiEndpoint)
+        {
+            var own = acpiEndpoint.Duplicate(Rights.Receive | Rights.Transfer, out var status);
+            if (status != Status.Ok)
+                return null;
+            status = new HardwareRoot(InitialHandles.Get(InitialHandles.FirstGrant + 1)).CarveRegions(out var regions);
+            if (status != Status.Ok)
+            {
+                own.Close();
+                Debug.Print("the kernel gave acpi no access to regions: " + Describe(status));
+                return null;
+            }
+
+            var id = Spawn(process, "acpi", new ProgramOptions(), new[] { new Capability(own.Handle), new Capability(regions.Handle) },
+                new[] { Rights.Receive, Rights.Read | Rights.Write }, out var ended);
+            return id == 0 ? null : new ServiceRunInfo("acpi", id, ended);
         }
 
         // Log (#60): its endpoint to serve, and a read-only copy of the hardware root for the kernel's log ring.

@@ -68,6 +68,16 @@ namespace DotKernel.Hal.RiscV64
         // sstatus.SPP: the privilege the trap came from, 0 for U-mode.
         public static bool FromUser(TrapFrame* frame) => (((RiscV64TrapFrame*)frame)->Sstatus & (1UL << 8)) == 0;
 
+        // The stubs have no frame, so returning from one takes only the return address.
+        public static bool TryLeaveDeviceAccess(TrapFrame* frame)
+        {
+            var f = (RiscV64TrapFrame*)frame;
+            if (f->Sepc < Instructions.MmioFirst() || f->Sepc >= Instructions.MmioEnd())
+                return false;
+            f->Sepc = f->X[1];
+            return true;
+        }
+
         public static TrapInfo Decode(TrapFrame* trapFrame)
         {
             var frame = (RiscV64TrapFrame*)trapFrame;

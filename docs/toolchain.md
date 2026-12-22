@@ -703,6 +703,7 @@ Every other register, FP/SIMD included, comes back as the caller left it: the en
 - `ProcessRead(process, address, buffer, length)` (83, #61, needs `Manage`): copies up to 4 KiB (`DebugLimits.MaxReadBytes`) of the process's memory; `InvalidAddress` when any of it is not mapped readable. `Manage` already suspends threads and sets their registers, so this gives its holder no new power over the process.
 - `SerialRead(console, buffer, length, timeout)` (84, #149, needs a `SerialConsole` with `Read`): the bytes typed on the kernel's serial port, at most 512, waiting for the first at most `timeout` nanoseconds (0: for ever). The receive interrupt fills a 1 KiB ring; what does not fit is lost.
 - `SerialWrite(console, buffer, length)` (85, #149, needs `Write`): at most 512 bytes on the port, unchanged. They do not enter the kernel's log ring.
+- `FirmwareRegionAccess(regions, what, address, value)` (86, #63, needs a `FirmwareRegions` with `Read` or `Write`): one checked access for firmware's code ([firmware regions](#firmware-regions)). `what` holds the space (0 memory, 1 I/O ports, 2 PCI configuration), the bytes at bit 8 (1, 2, 4 or 8) and bit 16 to write.
 - `RandomGet()` (74, #48): 64 bits from `KernelRandom` (SipHash-2-4 keyed at boot, over a counter, cycle-counter jitter and hardware randomness where there is any). It needs no capability: the output reveals neither the key nor any other caller's values. The runtime's loader uses it for each child's ASLR and `StartInfo.Random`.
 
 **User memory** (`Core/Mm/UserCopy.cs`, `AddressSpace.CopyIn`/`CopyOut`). A copy checks the range against the user half, then translates each page through the caller's own tables under the address-space lock, requires a user page with Read (in) or Write (out), and copies through the direct map. The kernel never dereferences a user address, so SMAP and PAN stay on all the time and a bad pointer is `InvalidAddress`, never a fault. A copy out that fails part way has written the pages before the bad one.
@@ -1142,6 +1143,7 @@ capabilities = mmio, irq
 | `Irq` (3) | `a` line, `b` 1 for level, `c` 1 for active-low | `IrqHandler` (7) | `Bind` |
 | `Device` (4, #53) | `a` requester id, `b` DMA pages, `c` MSIs (at most 32) | `DeviceGrant` (10) | `Manage` |
 | `Firmware` (5, #52) | `a` 1 for the ACPI tables, 2 for the device tree, 3 the framebuffer's description, 4 the date at boot (#55) | `MemoryObject` (3), the kernel's copy | `Read`; move-only, like any memory object |
+| `Regions` (7, #63) | none | `FirmwareRegions` (13), any number of them | `Read`, `Write` |
 
 `HardwareRegistry` checks every carving against fixed tables and returns `MissingRights` when it refuses. `HardwareRules` (pure, host-tested) classifies an MMIO range against the boot memory map:
 - refused: usable RAM, ACPI NVS, bad memory, boot-loader memory, the kernel and its modules, and malformed or wrapping ranges;
@@ -1182,6 +1184,21 @@ The registry also refuses anything another capability holds until that object's 
 - **IMSIC.** Identities above the IPI's, up to `riscv,num-ids` (at most 2047), enabled in the allocating hart's file. No MSIs with the PLIC or APLIC direct delivery.
 
 **Device grants** (#53; decided 2026-12-21). A driver never holds the root. Whoever does (Device, #51) carves a `DeviceGrant` for each device: its requester id, how many DMA pages and how many MSIs its driver may hold at once. Only one grant per requester id exists at a time (`HardwareRegistry`). Memory and MSIs made through a grant count against it until they go (`MemoryObject.AttachGrant`, `IrqHandler`), with an atomic count in the grant. `CapInfo` reports a region's pages, and a port range's first port and count, so a driver needs no other description of what it was given.
+
+### Firmware regions
+
+ACPI's bytecode names the hardware it wants, often registers a driver holds too (#63; decided 2026-12-22). So the ACPI subsystem holds none of it. It holds a `FirmwareRegions`, and the kernel checks and does each access (`Core/Hardware/FirmwareRegions.cs`; the rules are in `HardwareRules`, host-tested).
+
+| Space | Allowed | Refused (`MissingRights`) |
+|-|-|-|
+| Memory | ACPI NVS, reserved ranges, addresses the memory map does not list; ACPI reclaimable memory for reading | usable RAM, boot-loader, kernel and bad memory, the framebuffer, the kernel's own registers, any page a capability holds |
+| I/O ports (x64) | every other port, shared with whoever holds it; port 0x80 for POST codes | the ports the kernel drives; legacy DMA, the PICs, the PITs, the clock and CMOS, and the PCI configuration ports (the list ACPICA protects) |
+| PCI configuration | any function in an MCFG window, shared with its driver | writes to the standard header (0x00 to 0x3F) except the interrupt line: it holds where the device is in memory, and its bus mastering |
+
+- **PCI addresses** are segment << 28, bus << 20, device << 15, function << 12, and the register. `NotFound` when no window has the bus. A memory address inside a window keeps the PCI rules.
+- **How the kernel reaches registers** (`Core/Mm/PhysicalAccess.cs`): each CPU has a page of kernel addresses after the device window. The register's page is mapped there uncached, for one access, with interrupts masked. Memory the firmware keeps is reached through the direct map, so that it is never mapped with two cache modes.
+- **An address nothing answers at** faults on arm64 and riscv64. Every register access of the kernel is a one-instruction stub (`dk_mmio_read32` and the like). While such an access runs for firmware's code, the trap dispatcher makes a fault inside a stub return to the stub's caller (`PhysicalAccess.TryAbandon`, `IHalTrap.TryLeaveDeviceAccess`), and the call gives `InvalidAddress`. The same fault in the kernel's own accesses still panics. An error that arm64 hardware reports only later (SError, possible after a write) is not caught and stops the kernel. QEMU's x64 reads such an address as 0.
+- **Known limit:** without an IOMMU, firmware's code can program a device's MSI or DMA registers and have the device write to memory.
 
 **Runtime.** `DotKernel.User.Runtime.Ports` reads and writes 8, 16 and 32-bit ports (`Runtime/X64/Ports.S`, two macros); on arm64 and riscv64 the same entry points branch to a runtime failure. `Syscalls` wraps every call above.
 
@@ -1428,9 +1445,9 @@ All three use one policy, `RestartPolicy` (`DotKernel.Processes`): restart after
 ## ACPI subsystem
 
 **`acpi`** (`src/User/Subsystems/Acpi`, `IAcpi` 0x000E; plan §15, #62) interprets the firmware's AML in a process of its own, in safe C#. Init starts it through Process and supervises it, on machines with ACPI tables only: `HardwareRoot.CopyFirmware` decides. So it runs on x64 and on arm64 with ACPI, not on riscv64 or with a device tree.
-- **What it holds:** its endpoint to receive on, and the kernel's read-only copy of the tables, which Init moves to it with `UseTables`. It has no hardware: an evaluation that reads an operation region fails until #63.
-- **Start-up.** `UseTables` returns at once. A thread with a 4 MiB stack loads the DSDT, the SSDTs and the PSDTs, then runs `\_INI`, `\_SB._INI`, and each present device's `_STA` and `_INI`. The boot does not wait for it, and nothing depends on it yet. `Summary` gives the device and problem counts, or `WouldBlock` until then. The log names each part that failed, at most 64 lines, with unprintable characters replaced.
-- **On QEMU:** x64 loads 36 devices, and 11 methods fail because they read a region. arm64 loads 47 devices without a problem. Both take under 40 ms.
+- **What it holds:** its endpoint to receive on, and the kernel's read-only copy of the tables, which Init moves to it with `UseTables`. It holds no hardware, only a `FirmwareRegions` for the kernel's checked accesses ([firmware regions](#firmware-regions)).
+- **Start-up.** `UseTables` returns at once. A thread with a 4 MiB stack loads the DSDT, the SSDTs and the PSDTs, then runs `\_INI`, `\_SB._INI`, `_REG` for PCI configuration space, and each present device's `_STA` and `_INI`. The boot does not wait for it, and nothing depends on it yet. `Summary` gives the device and problem counts, or `WouldBlock` until then. The log names each part that failed, at most 64 lines, with unprintable characters replaced.
+- **On QEMU:** x64 loads 36 devices. One method fails, the HPET's `_STA`, which reads the timer the kernel owns. arm64 loads 47 devices without a problem. Both take under 40 ms.
 
 **The interpreter** (`Acpi/Aml`) makes no system call; `IAmlHost` gives it time, sleep, region access, firmware tables, `Notify` and log lines. The host tests use a simulated one. It walks the bytecode by recursive descent, without a parse tree. The behaviour follows ACPICA 20260930 where the specification leaves room; the rules are in `research/index.md`.
 - **One evaluation at a time.** `Enter` and `Leave` are the gate; an evaluation lets go of it while it sleeps or waits for a mutex or event. A method in which two evaluations clash over a name becomes serialized, as in ACPICA.
@@ -1438,12 +1455,15 @@ All three use one policy, `RestartPolicy` (`DotKernel.Processes`): restart after
 - **`_OSI`** says yes to the Windows versions up to "Windows 2022" and to "Extended Address Space Descriptor", and no to anything else, "Linux" included.
 - **A table's own code** goes on after an error: the term that failed is passed over and reported, so one bad device does not cost the machine the rest. Loading stops where the end of the bad term cannot be known.
 - **Regions in a table's own code** are placed when first used.
+- **A `PCI_Config` region's function** (#63) is worked out at its first use, as in ACPICA: the host bridge's `_SEG` and `_BBN`, then the `_ADR` of each device on the way down, with the bus behind a bridge read from the bridge.
+- **Accesses** (`AmlRegionAccess`): one that is not aligned goes byte by byte. A refused memory or PCI access fails the evaluation. A refused port reads as 0 and drops what is written, as in ACPICA, since firmware writes debug codes in methods that matter. The log names each refusal.
+- **No handler yet:** EmbeddedController (#64), CMOS, SMBus, GPIO and serial-bus regions. The global lock is not shared with the firmware yet.
 - **`Load`** always loads under the root. `Unload` takes the name the `Load` stored its result to.
 - **Not there:** a method cannot be called in a table's own code before the table declares it, since its argument count is not known.
 
 **Containment.** Bytecode is not trusted. Errors are values (`AmlError`), never exceptions, and an evaluation that fails releases its mutexes and removes the names it made. `AmlLimits` holds the bounds: 255 nested calls, 2,048 nested terms, 30 s in one loop, 60 s in one evaluation, 2 s in one `Sleep`, 1 MiB in one string or buffer, 65,536 elements in one package, 4 MiB in one copy. The total memory is bounded only by the process's quota; past that the process ends and Init starts it again.
 
-**Tests.** `AmlTests` covers the opcodes on code the test assembles (`Asl`). `AmlContainmentTests` runs endless loops, deep nesting, cut tables and 20,000 randomly changed ones (seeded). `AmlTableFileTests` is opt-in: `DK_AML_TABLES=<directory>` loads real machines' tables, as `/sys/firmware/acpi/tables` has them. The `buses` and `supervision` scenarios check it in the system. ACPICA's own conformance suite needs `iasl` (`acpica-tools`) and does not run yet.
+**Tests.** `AmlTests` covers the opcodes on code the test assembles (`Asl`). `AmlContainmentTests` runs endless loops, deep nesting, cut tables and 20,000 randomly changed ones (seeded). `AmlTableFileTests` is opt-in: `DK_AML_TABLES=<directory>` loads real machines' tables, as `/sys/firmware/acpi/tables` has them. `AmlRegionTests` covers PCI addressing, `_REG` and how accesses are split. The `buses` and `supervision` scenarios check it in the system, and `hardware` checks the kernel's rules on every architecture. ACPICA's own conformance suite needs `iasl` (`acpica-tools`) and does not run yet.
 
 ## Driver signatures in user mode
 
@@ -2163,3 +2183,4 @@ None.
 | 2026-12-22 | Supervision | Init and ApiNative close the capabilities they make to start programs (#152); `CurrentProcess.CapabilitiesHeld`. |
 | 2026-12-22 | ACPI subsystem | The AML interpreter, its limits, and the `acpi` subsystem Init starts where there are ACPI tables (#62). |
 | 2026-12-22 | IPC | Only level-triggered lines are masked until `IrqAck`, so x64 no longer loses edges (#155). |
+| 2026-12-22 | Hardware access; ACPI subsystem; Syscalls | Firmware regions: the kernel checks and does each access of the firmware's code (`FirmwareRegionAccess`), PCI addressing, `_REG`; the assembly budgets are 681 x64, 659 arm64 and 523 riscv64 (#63). |

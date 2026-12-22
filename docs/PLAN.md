@@ -545,7 +545,7 @@ Security, memory safety and fault isolation (P1–P4) are not a phase: every mil
 
 ### M10: ACPI subsystem (AML interpreter)
 - [ ] **AML interpreter in safe C#** (§15): table loading (DSDT, SSDTs), the full ACPI namespace, method execution with all AML opcodes needed by real firmware (ACPI 6.x), mutexes and events, `_OSI` handling, timeouts on runaway methods. The AcpiPlatform bus driver from M9 becomes the ACPI subsystem's device-enumeration side.
-- [ ] **Operation regions** through capabilities: SystemIO, SystemMemory (only ACPI-reserved, NVS and MMIO ranges, never RAM owned by a process, P4), PCI config space, EmbeddedController, SMBus/GPIO later.
+- [x] **Operation regions** through capabilities: SystemIO, SystemMemory (only ACPI-reserved, NVS and MMIO ranges, never RAM owned by a process, P4), PCI config space, EmbeddedController, SMBus/GPIO later. Done (#63): the kernel checks and does each access for the ACPI subsystem; EmbeddedController regions come with their driver (#64).
 - [ ] **Embedded Controller** driver (ACPI EC) inside the subsystem, with its query events (`_Qxx`).
 - [ ] **Device enumeration from the namespace**: `_HID`/`_CID`/`_UID`, `_STA`, `_CRS` resources (I/O, memory, IRQs, GPIOs) reported to the Device subsystem as device nodes; `_PRT` interrupt routing for PCI INTx (MSI stays preferred); `_OSC` negotiation so the OS gets native control of PCIe hot-plug, ASPM and AER.
 - [ ] **Notifications and events:** SCI handling, GPEs, `Notify` delivery to the drivers of the affected devices; ACPI-based hot-plug (`_EJ0`, bus/device check notifications) and dock/undock feeding §8.2.
@@ -707,7 +707,7 @@ The kernel ABI is private: only the user runtime, system subsystems, drivers and
 | Synchronization | `FutexWait`, `FutexWake` |
 | Faults | `ExceptionPortBind`, `ExceptionReply` (resume with possibly modified state) |
 | Reserved for later API subsystems | `MemClone` (eager copy or copy-on-touch; never a shared mapping), `PagerBind` (user-mode pager for a memory object) |
-| Hardware (rights-checked) | `HardwareCreate` (carves from the hardware root), `IrqBind`, `IrqAck`, `IoPortGrant` (x86 only), `MmioMap`, `DmaAlloc`, `DmaSync`, `MsiConfigure` |
+| Hardware (rights-checked) | `HardwareCreate` (carves from the hardware root), `IrqBind`, `IrqAck`, `IoPortGrant` (x86 only), `MmioMap`, `DmaAlloc`, `DmaSync`, `MsiConfigure`, `FirmwareRegionAccess` |
 | Debug | `DebugPrint`, `DebugBreak` |
 
 The authoritative definitions live in `src/Abi`, shared by kernel and user images, so the numbers and struct layouts can't drift apart. **Syscall numbers are permanent:** once assigned, a number never changes and is never reused, and a new call takes the next number after the highest ever assigned (decided 2026-12-17, §21).
@@ -990,7 +990,7 @@ Power management is split between the kernel HAL (mechanisms) and a user-mode **
 - **Robustness:** method execution has timeouts and recursion limits; malformed AML is rejected without crashing the subsystem; `_OSI` answers mirror what firmware expects from mainstream OSes, so firmware takes its well-tested paths.
 
 **Security and containment (P1–P4)**
-- The ACPI subsystem gets read-only capabilities for the ACPI tables, I/O-port capabilities for the ranges the FADT and opregions declare, and MMIO capabilities for declared non-RAM ranges. **SystemMemory opregions are limited to ACPI-reserved, ACPI NVS and MMIO ranges, never RAM owned by a process** (P4); attempts outside are logged and refused.
+- The ACPI subsystem gets a read-only copy of the ACPI tables and one capability to ask the kernel for a checked access (`FirmwareRegions`, #63; decided 2026-12-22). It holds no ports and no MMIO, since firmware uses registers that drivers hold as well. **SystemMemory opregions are limited to ACPI-reserved, ACPI NVS and MMIO ranges, never RAM owned by a process** (P4); attempts outside are logged and refused.
 - It's a restartable subsystem: a crash re-runs initialization and re-enumerates devices without taking down the system (P3).
 
 **What it provides**
@@ -1110,7 +1110,7 @@ Almost everything the kernel uses is architectural and identical on both vendors
 | Device-tree and firmware variety on arm64/riscv64 boards. | Start with QEMU `virt`; one real board per architecture; quirks live in the DtPlatform driver and individual drivers, never in the kernel. |
 | Surprise removal in the middle of DMA or I/O (a USB stick pulled mid-write, a PCIe device yanked). | Revoke capabilities and stop bus mastering before tearing down IOMMU mappings; SDK request tracking fails every outstanding request; FAT clean bit left cleared so the volume is checked on next mount; hot-plug storm tests in CI. |
 | PCIe hot-add can run out of BAR address space if firmware reserved too little in bridge windows. | Use firmware-reserved hot-plug windows first; report "insufficient resources" for that slot instead of failing globally; bridge-window rebalancing later. |
-| ACPI firmware is often buggy, and AML is firmware code running with access to hardware. | The interpreter is safe C# in a user-mode subsystem; operation regions are limited by capability to declared, non-RAM ranges (P4); runaway methods time out; `_OSI` answers match what firmware expects from mainstream OSes; the ACPI subsystem restarts on crash. |
+| ACPI firmware is often buggy, and AML is firmware code running with access to hardware. | The interpreter is safe C# in a user-mode subsystem; the kernel checks each operation-region access and refuses RAM (P4); runaway methods time out; `_OSI` answers match what firmware expects from mainstream OSes; the ACPI subsystem restarts on crash. |
 | A fair, topology-aware SMP scheduler is complex, and concurrency bugs appear early once every CPU runs from M5. | Host-side scheduler model and property tests; lock-ordering assertions in debug builds; stress tests with many CPUs on every architecture; start with a simpler weighted-fair core and add hybrid/NUMA refinements after it's stable. |
 | The TCP/IP stack is large and parses hostile input. | Safe C# in a user-mode subsystem; fuzzing of every parser; interoperability tests against a host-side reference stack; restartable without affecting other apps. |
 | The AML interpreter is one of the largest single components, and real firmware exercises obscure corners of the spec. | Build it early (M10) so it matures with the rest of the OS; test on the host against the ACPICA AML test corpus and DSDT dumps from real machines; implement opcodes in order of real-world use. |
@@ -1316,3 +1316,4 @@ Almost everything the kernel uses is architectural and identical on both vendors
 | Serial typing and the trusted prompt (#149) | **The serial line may answer it, as a keyboard may** | The owner's choice, over keyboard only: a board without a keyboard could not answer otherwise. Whoever holds the serial line can therefore approve. |
 | The simulated virtio-blk device (#61) | **Host implementations of RegisterBlock, Irq and DmaBuffer in DotKernel.Sdk.Testing, a virtio-blk model (modern PCI transport, one queue, read, write, flush), and the SDK's virtqueue driven against it in host tests** | The owner's choice, over the model alone. |
 | Naming processes (#125) | **A creator names a process before its first thread (`ProcessSetName`, needs Manage); the runtime's loader names every program after its member, a driver after its package. The name appears everywhere the kernel names a process: its threads, `DebugPrint` lines (`user device: serving`) and fault reports; programs drop the name prefix they printed themselves** | The owner's choice, over names in fault reports only. |
+| Firmware's access to hardware (#63) | **The kernel checks and does each operation-region access, for the one holder of a `FirmwareRegions` capability** | The owner's choice, over giving the ACPI subsystem its own port and MMIO capabilities, or a mix. A range has one holder, and firmware shares registers with drivers: on q35 the interrupt-routing registers are in the chipset function's configuration page. |

@@ -278,5 +278,37 @@ namespace DotKernel.Hal.Arm64
         [MethodImpl(MethodImplOptions.InternalCall)]
         [RuntimeImport("dk_write_cntv_cval")]
         public static extern void WriteVirtualTimerCompare(ulong value);
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        [RuntimeImport("dk_mmio_read8")]
+        public static extern byte MmioRead8(nuint address);
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        [RuntimeImport("dk_mmio_write8")]
+        public static extern void MmioWrite8(nuint address, byte value);
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        [RuntimeImport("dk_mmio_read16")]
+        public static extern ushort MmioRead16(nuint address);
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        [RuntimeImport("dk_mmio_write16")]
+        public static extern void MmioWrite16(nuint address, ushort value);
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        [RuntimeImport("dk_mmio_read64")]
+        public static extern ulong MmioRead64(nuint address);
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        [RuntimeImport("dk_mmio_write64")]
+        public static extern void MmioWrite64(nuint address, ulong value);
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        [RuntimeImport("dk_mmio_first")]
+        public static extern ulong MmioFirst();
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        [RuntimeImport("dk_mmio_end")]
+        public static extern ulong MmioEnd();
     }
 }

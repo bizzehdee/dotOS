@@ -127,6 +127,18 @@ namespace DotKernel.Hal.Contracts
         /// </summary>
         static abstract void SetIoPermissions(byte* bitmap, ulong key);
 
+        /// <summary>One read of exactly 1, 2, 4 or 8 bytes, naturally aligned, at kernel address <paramref name="address"/> (#63).</summary>
+        static abstract ulong ReadDevice(ulong address, int bytes);
+
+        /// <summary>One write of exactly 1, 2, 4 or 8 bytes, naturally aligned, at kernel address <paramref name="address"/> (#63).</summary>
+        static abstract void WriteDevice(ulong address, int bytes, ulong value);
+
+        /// <summary>One read of 1, 2 or 4 bytes from an I/O port (#63); only where <see cref="HasIoPorts"/>.</summary>
+        static abstract uint ReadPort(ushort port, int bytes);
+
+        /// <summary>One write of 1, 2 or 4 bytes to an I/O port (#63); only where <see cref="HasIoPorts"/>.</summary>
+        static abstract void WritePort(ushort port, int bytes, uint value);
+
         /// <summary>
         /// Makes DMA memory at kernel address <paramref name="address"/> coherent with devices that do not snoop the caches
         /// (#54): cleaned before a device reads it (direction 1), invalidated after it wrote (2). An ordering barrier where DMA

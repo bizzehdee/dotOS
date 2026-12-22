@@ -195,6 +195,9 @@ namespace DotKernel.User.Runtime
 
         public static Status SerialWrite(ulong console, byte* buffer, ulong length) => Call(SyscallNumber.SerialWrite, console, (ulong)buffer, length);
 
+        public static Status FirmwareRegionAccess(ulong regions, ulong what, ulong address, ulong value, out ulong result) =>
+            Call(SyscallNumber.FirmwareRegionAccess, out result, regions, what, address, value);
+
         public static Status KernelLogRead(ulong root, KernelLogInfo* info) => Call(SyscallNumber.KernelLogRead, root, (ulong)info);
 
         public static Status ProcessExitRecord(ulong process, ExitRecordInfo* info) => Call(SyscallNumber.ProcessExitRecord, process, (ulong)info);

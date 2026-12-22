@@ -39,6 +39,12 @@ namespace DotKernel.Hal.Contracts
         static abstract void ResumePastBreakpoint(TrapFrame* frame);
 
         /// <summary>
+        /// When the trap came from inside an access of <see cref="IHalCpu.ReadDevice"/> or <see cref="IHalCpu.WriteDevice"/>, makes
+        /// the trap return to that access's caller (#63); what a read then gives means nothing. False for any other trap.
+        /// </summary>
+        static abstract bool TryLeaveDeviceAccess(TrapFrame* frame);
+
+        /// <summary>
         /// A user thread's registers (#41), from the frame its last trap from user mode saved. <paramref name="threadPointer"/>
         /// is the thread's saved TLS register, for an architecture that keeps it outside the frame.
         /// </summary>

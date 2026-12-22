@@ -178,5 +178,29 @@ namespace DotKernel.Hal.RiscV64
         [MethodImpl(MethodImplOptions.InternalCall)]
         [RuntimeImport("dk_mmio_write8")]
         public static extern void MmioWrite8(ulong address, byte value);
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        [RuntimeImport("dk_mmio_read16")]
+        public static extern ushort MmioRead16(ulong address);
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        [RuntimeImport("dk_mmio_write16")]
+        public static extern void MmioWrite16(ulong address, ushort value);
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        [RuntimeImport("dk_mmio_read64")]
+        public static extern ulong MmioRead64(ulong address);
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        [RuntimeImport("dk_mmio_write64")]
+        public static extern void MmioWrite64(ulong address, ulong value);
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        [RuntimeImport("dk_mmio_first")]
+        public static extern ulong MmioFirst();
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        [RuntimeImport("dk_mmio_end")]
+        public static extern ulong MmioEnd();
     }
 }

@@ -48,6 +48,16 @@ public sealed class HardwareTests
         Assert.True(SerialOutput.HasLine(lines, interrupts), $"{what}: MSIs were not as expected.\n{result.Transcript}");
         Assert.True(SerialOutput.HasLine(lines, "user kernel-tests: hardware: edu copied a pattern through DMA and back"),
             $"{what}: DMA failed.\n{result.Transcript}");
+        // What firmware's code may reach (#63). An address nobody answers at: QEMU's x64 gives all ones for one, the others a fault.
+        Assert.True(SerialOutput.HasLine(lines, "user kernel-tests: hardware: regions keep firmware's code from RAM, the kernel's registers and a driver's"),
+            $"{what}: a region reached what it must not.\n{result.Transcript}");
+        Assert.True(SerialOutput.HasLine(lines, arch == "x64"
+            ? "user kernel-tests: hardware: regions reach shared ports but not the kernel's or the legacy DMA's"
+            : "user kernel-tests: hardware: an address no device answers at gave an error"), $"{what}: ports, or a bad address.\n{result.Transcript}");
+        Assert.True(SerialOutput.HasLine(lines, arch == "riscv64"
+            ? "user kernel-tests: hardware: no MCFG, so no PCI configuration regions"
+            : "user kernel-tests: hardware: regions share edu's configuration space but not where it is in memory"),
+            $"{what}: PCI configuration regions.\n{result.Transcript}");
         Assert.True(SerialOutput.HasLine(lines,
             "user kernel-tests: hardware: RAM, kernel registers, a taken range and carving without the root were all refused"),
             $"{what}: a refusal failed.\n{result.Transcript}");

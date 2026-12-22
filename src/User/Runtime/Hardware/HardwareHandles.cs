@@ -95,6 +95,35 @@ namespace DotKernel.Hardware
     }
 
     /// <summary>
+    /// A capability to the hardware firmware's code names (#63): the kernel checks each access and does it. Nothing is mapped
+    /// and no port is opened.
+    /// </summary>
+    public readonly struct FirmwareRegions
+    {
+        public FirmwareRegions(ulong handle) => Handle = handle;
+
+        public ulong Handle { get; }
+
+        public bool IsValid => Handle != 0;
+
+        /// <summary>
+        /// Reads or writes <paramref name="bytes"/> (1, 2, 4 or 8, naturally aligned except for ports) at <paramref name="address"/>
+        /// in <paramref name="space"/>, ACPI's number for it: 0 memory, 1 I/O ports, 2 PCI configuration space.
+        /// <see cref="Status.MissingRights"/>: the kernel refuses it. <see cref="Status.InvalidAddress"/>: no device answers.
+        /// </summary>
+        public Status Access(byte space, ulong address, int bytes, bool write, ref ulong value)
+        {
+            var status = Syscalls.FirmwareRegionAccess(Handle, space | ((ulong)bytes << FirmwareAccess.BytesShift) | (write ? FirmwareAccess.Write : 0),
+                address, value, out var result);
+            if (status == Status.Ok && !write)
+                value = result;
+            return status;
+        }
+
+        public Status Close() => Syscalls.CapClose(Handle);
+    }
+
+    /// <summary>
     /// The hardware root (#54, #52): what Device carves every device's resources from. Each call checks the carving
     /// against the memory map, the kernel's own devices and earlier carvings (HardwareRegistry), and gives the reason when
     /// it refuses.
@@ -141,6 +170,14 @@ namespace DotKernel.Hardware
         {
             var status = Syscalls.HardwareCreate(Handle, HardwareKind.Serial, 0, 0, 0, out var handle);
             console = new SerialConsole(status == Status.Ok ? handle : 0);
+            return status;
+        }
+
+        /// <summary>Access to what the firmware's code names (#63), for the ACPI subsystem.</summary>
+        public Status CarveRegions(out FirmwareRegions regions)
+        {
+            var status = Syscalls.HardwareCreate(Handle, HardwareKind.Regions, 0, 0, 0, out var handle);
+            regions = new FirmwareRegions(status == Status.Ok ? handle : 0);
             return status;
         }
 

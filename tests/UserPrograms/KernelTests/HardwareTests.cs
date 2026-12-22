@@ -77,6 +77,7 @@ namespace DotKernel.Tests.KernelTests
 
             ok &= expectMsi ? Interrupts(root, function, edu, deviceId) : NoMsi(root);
             ok &= Dma(root, edu);
+            ok &= Regions(root, ecam, deviceId, bar, kernelMmio);
             ok &= Refusals(root, bar, kernelMmio, eduRegion);
             if (ok)
                 Debug.Print("hardware: MMIO, interrupts, DMA and every refusal checked");
@@ -175,6 +176,79 @@ namespace DotKernel.Tests.KernelTests
 
             return finished;
         }
+
+        // What firmware's code may reach through the kernel (#63), while this test holds the configuration window and edu's registers.
+        private static bool Regions(ulong root, ulong ecam, ulong deviceId, ulong bar, ulong kernelMmio)
+        {
+            const ulong nobody = 0x0B00_0000;       // nothing is there on QEMU's arm64 and riscv64 virt; RAM on x64
+            const uint eduId = (uint)EduDevice << 16 | EduVendor;
+            var memory = default(DmaInfo);
+            Kernel.Call(SyscallNumber.DmaAlloc, out _, root, 1, 0, (ulong)&memory);
+            var ok = Kernel.Check(Carve(root, HardwareKind.Regions, 0, 0, 0, out var regions) == Status.Ok, "hardware: no access to regions");
+            ok &= Kernel.Check(Region(regions, FirmwareSpace.Memory, memory.Physical, 4, false, 0, out _) == Status.MissingRights, "hardware: a region read RAM");
+            ok &= Kernel.Check(kernelMmio == 0 || Region(regions, FirmwareSpace.Memory, kernelMmio, 4, false, 0, out _) == Status.MissingRights, "hardware: a region read the kernel's registers");
+            ok &= Kernel.Check(Region(regions, FirmwareSpace.Memory, bar, 4, false, 0, out _) == Status.MissingRights, "hardware: a region read a driver's registers");
+            ok &= Kernel.Check(Region(regions, FirmwareSpace.Memory, bar + 2, 4, false, 0, out _) == Status.InvalidArgument, "hardware: a misaligned access was accepted");
+            ok &= Kernel.Check(Region(regions, FirmwareSpace.Memory, bar, 3, false, 0, out _) == Status.InvalidArgument, "hardware: an access of 3 bytes was accepted");
+            ok &= Kernel.Check(Region(regions, 3, 0, 1, false, 0, out _) == Status.InvalidArgument, "hardware: an unknown space was accepted");
+            if (ok)
+                Debug.Print("hardware: regions keep firmware's code from RAM, the kernel's registers and a driver's");
+
+            if (Region(regions, FirmwareSpace.Memory, nobody, 4, false, 0, out _) == Status.InvalidAddress
+                && Region(regions, FirmwareSpace.Memory, nobody, 2, true, 1, out _) == Status.InvalidAddress)
+                Debug.Print("hardware: an address no device answers at gave an error");
+
+            var function = deviceId << 12;
+            var found = Region(regions, FirmwareSpace.PciConfig, function, 4, false, 0, out var id);
+            if (found == Status.NotFound)
+                Debug.Print("hardware: no MCFG, so no PCI configuration regions");
+            else
+            {
+                var shared = Kernel.Check(found == Status.Ok && id == eduId, "hardware: a region did not read edu's configuration");
+                shared &= Kernel.Check(Region(regions, FirmwareSpace.PciConfig, function + 0x10, 4, true, 0, out _) == Status.MissingRights, "hardware: a region moved edu's registers");
+                shared &= Kernel.Check(Region(regions, FirmwareSpace.PciConfig, function + 0x04, 2, true, 0, out _) == Status.MissingRights, "hardware: a region wrote edu's command register");
+                shared &= Kernel.Check(Region(regions, FirmwareSpace.Memory, ecam + function + 0x10, 4, true, 0, out _) == Status.MissingRights, "hardware: a region moved edu's registers by their address");
+                shared &= Kernel.Check(Region(regions, FirmwareSpace.Memory, ecam + function, 4, false, 0, out id) == Status.Ok && id == eduId, "hardware: a region did not read edu's configuration by its address");
+                // Each access goes through a page mapped for it alone: one left over from the last would give the other's id.
+                Region(regions, FirmwareSpace.PciConfig, 0, 4, false, 0, out var bridge);
+                var fresh = bridge != eduId;
+                for (var i = 0; i < 1000 && fresh; i++)
+                    fresh = Region(regions, FirmwareSpace.PciConfig, 0, 4, false, 0, out var first) == Status.Ok && first == bridge
+                        && Region(regions, FirmwareSpace.PciConfig, function, 4, false, 0, out var second) == Status.Ok && second == eduId;
+                shared &= Kernel.Check(fresh, "hardware: a region read another page than it named");
+                Region(regions, FirmwareSpace.PciConfig, function + 0x3C, 1, false, 0, out var line);
+                shared &= Kernel.Check(Region(regions, FirmwareSpace.PciConfig, function + 0x3C, 1, true, 0x5A, out _) == Status.Ok
+                    && Region(regions, FirmwareSpace.PciConfig, function + 0x3C, 1, false, 0, out var written) == Status.Ok && written == 0x5A,
+                    "hardware: a region did not write edu's interrupt line");
+                Region(regions, FirmwareSpace.PciConfig, function + 0x3C, 1, true, line, out _);
+                shared &= Kernel.Check(Region(regions, FirmwareSpace.PciConfig, 0xFFFFUL << 28, 4, false, 0, out _) == Status.NotFound, "hardware: a region found a PCI segment that does not exist");
+                if (shared)
+                    Debug.Print("hardware: regions share edu's configuration space but not where it is in memory");
+                ok &= shared;
+            }
+
+            if (Region(regions, FirmwareSpace.Ports, 0x80, 1, true, 0x63, out _) != Status.NotImplemented)
+            {
+                var ports = Kernel.Check(Region(regions, FirmwareSpace.Ports, 0x80, 1, true, 0x63, out _) == Status.Ok, "hardware: a region wrote no POST code");
+                ports &= Kernel.Check(Region(regions, FirmwareSpace.Ports, 0x64, 1, false, 0, out _) == Status.Ok, "hardware: a region did not read the i8042's status");
+                foreach (var port in new ulong[] { 0x00, 0x20, 0x40, 0x70, 0xC0, 0x3F8, 0x4D0, 0xCF8, 0xCFC })
+                    ports &= Kernel.Check(Region(regions, FirmwareSpace.Ports, port, 1, false, 0, out _) == Status.MissingRights, "hardware: a region read a port it must not");
+                ports &= Kernel.Check(Region(regions, FirmwareSpace.Ports, 0x80, 4, true, 0, out _) == Status.MissingRights, "hardware: a region wrote the DMA page registers");
+                if (ports)
+                    Debug.Print("hardware: regions reach shared ports but not the kernel's or the legacy DMA's");
+                ok &= ports;
+            }
+
+            Kernel.Call(SyscallNumber.CapDuplicate, out var reader, regions, (ulong)Rights.Read);
+            ok &= Kernel.Check(Region(reader, FirmwareSpace.Memory, nobody, 4, true, 0, out _) == Status.MissingRights, "hardware: a region was written without the right");
+            Kernel.Call(SyscallNumber.CapClose, out _, reader);
+            Kernel.Call(SyscallNumber.CapClose, out _, regions);
+            Kernel.Call(SyscallNumber.CapClose, out _, memory.Handle);
+            return ok;
+        }
+
+        private static Status Region(ulong regions, ulong space, ulong address, ulong bytes, bool write, ulong value, out ulong read) =>
+            Kernel.Call(SyscallNumber.FirmwareRegionAccess, out read, regions, space | bytes << FirmwareAccess.BytesShift | (write ? FirmwareAccess.Write : 0), address, value);
 
         private static bool Refusals(ulong root, ulong bar, ulong kernelMmio, ulong eduRegion)
         {

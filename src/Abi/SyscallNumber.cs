@@ -113,7 +113,10 @@ namespace DotKernel.Abi
         SerialRead = 84,
         SerialWrite = 85,
 
+        // Assigned in M10 (#63): the ACPI subsystem's operation regions.
+        FirmwareRegionAccess = 86,
+
         /// <summary>One past the highest number: the size of the kernel's table.</summary>
-        Count = 86,
+        Count = 87,
     }
 }

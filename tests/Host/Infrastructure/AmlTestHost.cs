@@ -9,6 +9,9 @@ internal sealed class AmlTestHost : IAmlHost
 
     public byte[] Memory { get; } = new byte[4096];
 
+    /// <summary>Registers in PCI configuration space, by address; null: no access to it.</summary>
+    public Dictionary<ulong, ulong>? Pci { get; set; }
+
     public List<byte[]> Tables { get; } = [];
 
     public List<string> Accesses { get; } = [];
@@ -46,11 +49,18 @@ internal sealed class AmlTestHost : IAmlHost
 
     public void Stall(uint microseconds) => Now += microseconds * 1000UL;
 
-    public AmlError AccessRegion(AmlRegion region, ulong offset, int bytes, bool write, ref ulong value)
+    public AmlError AccessRegion(AmlRegion region, ulong at, int bytes, bool write, ref ulong value)
     {
+        if (region.Space == AmlSpace.PciConfig && Pci != null)
+        {
+            Accesses.Add($"{(write ? "w" : "r")}{bytes}@pci:{at:X}");
+            if (!write)
+                value = Pci.GetValueOrDefault(at);
+            return AmlError.None;
+        }
+
         if (region.Space != AmlSpace.SystemMemory)
             return AmlError.NoHandler;
-        var at = region.Start + offset;
         if (at + (ulong)bytes > (ulong)Memory.Length)
             return AmlError.Refused;
         Accesses.Add($"{(write ? "w" : "r")}{bytes}@{at:X}");

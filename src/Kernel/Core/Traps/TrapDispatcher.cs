@@ -67,6 +67,13 @@ namespace DotKernel.Core.Traps
                 return;
             }
 
+            // An access made for firmware's code found no device (#63): it says so and the kernel carries on.
+            if (!fromUser && PhysicalAccess.TryAbandon(frame))
+            {
+                *handling = 0;
+                return;
+            }
+
             // A fault in user mode goes to its exception port, whose handler may resume it (#41); otherwise it ends only its
             // process (#31), and the kernel carries on.
             if (fromUser)

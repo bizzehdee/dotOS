@@ -45,6 +45,62 @@ public sealed unsafe class HardwareRulesTests
     [Fact]
     public void ARangeThatTouchesRamAnywhereIsRefused() => Assert.Equal(MmioVerdict.Refused, Classify(0x7FE0_0000, 0x0020_0000));
 
+    private static FirmwarePage ClassifyFirmware(ulong page, MemoryRange[]? kernel = null, MemoryRange[]? taken = null)
+    {
+        fixed (MemoryRange* map = Map)
+        fixed (MemoryRange* k = kernel)
+        fixed (MemoryRange* t = taken)
+            return HardwareRules.ClassifyFirmware(page, map, Map.Length, k, kernel?.Length ?? 0, t, taken?.Length ?? 0);
+    }
+
+    [Fact]
+    public void FirmwaresCodeReachesItsOwnMemoryAndRegistersOnly()
+    {
+        Assert.Equal(FirmwarePage.Refused, ClassifyFirmware(0x0000_1000));          // usable RAM
+        Assert.Equal(FirmwarePage.Refused, ClassifyFirmware(0x0010_0000));          // the kernel
+        Assert.Equal(FirmwarePage.Refused, ClassifyFirmware(0x8000_0000));          // the framebuffer
+        Assert.Equal(FirmwarePage.ReadOnlyMemory, ClassifyFirmware(0x7FF0_0000));   // the ACPI tables
+        Assert.Equal(FirmwarePage.Memory, ClassifyFirmware(0x7FF1_0000));           // ACPI NVS
+        Assert.Equal(FirmwarePage.Device, ClassifyFirmware(0xFEC0_0000));           // reserved
+        Assert.Equal(FirmwarePage.Device, ClassifyFirmware(0xFE00_0000));           // an unlisted hole
+        Assert.Equal(FirmwarePage.Refused, ClassifyFirmware(1UL << 48));            // past what page tables hold
+        Assert.Equal(FirmwarePage.Refused, ClassifyFirmware(0xFE00_0800));          // not a page
+        // Right after RAM.
+        Assert.Equal(FirmwarePage.Device, ClassifyFirmware(0x0009_F000));
+        MemoryRange[] held = [new() { Base = 0xFE00_0000, Length = 0x2000 }];
+        Assert.Equal(FirmwarePage.Refused, ClassifyFirmware(0xFE00_1000, kernel: held));
+        Assert.Equal(FirmwarePage.Refused, ClassifyFirmware(0xFE00_1000, taken: held));
+        Assert.Equal(FirmwarePage.Device, ClassifyFirmware(0xFE00_2000, held, held));
+    }
+
+    [Theory]
+    [InlineData(0x0F, 1, true)]
+    [InlineData(0x10, 1, false)]
+    [InlineData(0x1F, 2, true)]         // reaches the PIC
+    [InlineData(0x62, 1, false)]        // the embedded controller
+    [InlineData(0x66, 1, false)]
+    [InlineData(0x72, 2, false)]        // the second bank of CMOS memory
+    [InlineData(0x80, 1, false)]
+    [InlineData(0x80, 4, true)]         // POST codes, but also the DMA page registers
+    [InlineData(0xB2, 1, false)]        // system management
+    [InlineData(0xDF, 1, true)]
+    [InlineData(0xCD8, 12, false)]      // QEMU's CPU hot-plug
+    [InlineData(0xCF9, 1, true)]
+    [InlineData(0xD00, 1, false)]
+    public void LegacyPortsAreKeptFromFirmwaresCode(ulong first, ulong count, bool isProtected) =>
+        Assert.Equal(isProtected, HardwareRules.IsProtectedPort(first, count));
+
+    [Theory]
+    [InlineData(0x04, 2, false)]        // command: bus mastering
+    [InlineData(0x10, 4, false)]        // where it is in memory
+    [InlineData(0x3C, 1, true)]         // the interrupt line
+    [InlineData(0x3C, 4, false)]
+    [InlineData(0x3D, 1, false)]
+    [InlineData(0x40, 4, true)]
+    [InlineData(0xFFC, 4, true)]
+    public void AFunctionsHeaderIsNotFirmwaresToWrite(ulong register, ulong bytes, bool allowed) =>
+        Assert.Equal(allowed, HardwareRules.MayWritePci(register, bytes));
+
     [Fact]
     public void TakenRangesAreNeverGivenTwice()
     {

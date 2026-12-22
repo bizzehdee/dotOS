@@ -1,4 +1,5 @@
 using DotKernel.Abi;
+using DotKernel.Hardware;
 using DotKernel.Interfaces;
 using DotKernel.Ipc;
 using DotKernel.User.Runtime;
@@ -10,7 +11,7 @@ namespace DotKernel.AcpiSubsystem
     {
         private static int Main()
         {
-            // What Init gave it, for the least-privilege check (#59): no hardware.
+            // What Init gave it, for the least-privilege check (#59): no hardware, only the kernel's checked access to it (#63).
             Debug.Print("holds " + InitialHandles.Describe());
             var endpoint = new Endpoint(InitialHandles.Get(InitialHandles.FirstGrant));
             if (!endpoint.IsValid)
@@ -19,8 +20,9 @@ namespace DotKernel.AcpiSubsystem
                 return 1;
             }
 
+            var regions = new FirmwareRegions(InitialHandles.Get(InitialHandles.FirstGrant + 1));
             Debug.Print("serving");
-            var status = IpcServer.Serve(endpoint, new AcpiDispatcher(new AcpiService()));
+            var status = IpcServer.Serve(endpoint, new AcpiDispatcher(new AcpiService(regions)));
             Debug.Print("stopped");
 
             // The firmware's methods may still run on their thread, so ending Main would not end the process.

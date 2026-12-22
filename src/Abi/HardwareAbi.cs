@@ -30,6 +30,32 @@ namespace DotKernel.Abi
 
         /// <summary>The serial port the kernel logs to (#149), once: a SerialConsole.</summary>
         Serial = 6,
+
+        /// <summary>A FirmwareRegions (#63): the ACPI subsystem's way to the hardware its firmware's code names.</summary>
+        Regions = 7,
+    }
+
+    /// <summary>The address spaces of <c>FirmwareRegionAccess</c> (#63), with ACPI's numbers.</summary>
+    internal static class FirmwareSpace
+    {
+        /// <summary>A physical address.</summary>
+        public const ulong Memory = 0;
+
+        /// <summary>An x86 I/O port.</summary>
+        public const ulong Ports = 1;
+
+        /// <summary>segment &lt;&lt; 28 | bus &lt;&lt; 20 | device &lt;&lt; 15 | function &lt;&lt; 12 | register.</summary>
+        public const ulong PciConfig = 2;
+    }
+
+    /// <summary>The second argument of <c>FirmwareRegionAccess</c> (#63): the space, how many bytes, and whether to write.</summary>
+    internal static class FirmwareAccess
+    {
+        public const ulong SpaceMask = 0xFF;
+        public const int BytesShift = 8;
+        public const ulong BytesMask = 0xFF;
+        public const ulong Write = 1 << 16;
+        public const ulong Known = SpaceMask | BytesMask << BytesShift | Write;
     }
 
     /// <summary>Bounds on a DeviceGrant (#53).</summary>

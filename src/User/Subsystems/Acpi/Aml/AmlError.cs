@@ -31,6 +31,7 @@ namespace DotKernel.AcpiSubsystem.Aml
         TooLarge,
         NoHandler,              // nothing gives access to that kind of region
         Refused,                // the host refused the access
+        NoAnswer,               // no device answered
     }
 
     internal static class AmlErrors
@@ -64,6 +65,7 @@ namespace DotKernel.AcpiSubsystem.Aml
             AmlError.Deadline => "it took too long",
             AmlError.TooLarge => "an object too large",
             AmlError.NoHandler => "no access to that kind of region",
+            AmlError.NoAnswer => "a register that no device answers at",
             _ => "the access was refused",
         };
     }

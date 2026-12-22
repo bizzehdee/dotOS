@@ -30,5 +30,8 @@ namespace DotKernel.Abi
 
         /// <summary>The serial port the kernel logs to (#149), carved once from the hardware root: read it and write to it.</summary>
         SerialConsole = 12,
+
+        /// <summary>Checked access to the memory, ports and PCI configuration space firmware's code names (#63), done by the kernel.</summary>
+        FirmwareRegions = 13,
     }
 }

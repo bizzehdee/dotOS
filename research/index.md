@@ -225,6 +225,11 @@ External sources the project relies on. Each entry says what the source is, whic
 - **Limits.** 30 s in one loop, 2 s in one `Sleep`, 255 nested calls, 255 µs in one `Stall`.
 - **`_OSI`** knows "Windows 2000" to "Windows 2022" with their service packs, and "Extended Address Space Descriptor".
 
+**Extract, for M10 operation regions (task #63):** what ACPICA 20260930 does, from `events/evrgnini.c`, `events/evregion.c`, `hardware/hwpci.c`, `hardware/hwvalid.c` and `namespace/nsinit.c`.
+- **PCI function of a region:** `_SEG` and `_BBN` of the nearest device above whose `_HID` or `_CID` is PNP0A03 or PNP0A08, both 0 by default. Then each device's `_ADR` from there down (high word device, low word function), devices without one passed over. Header type 1 or 2 (bits 6:0 of configuration byte 0x0E) means a bridge: the next device is on its secondary bus, byte 0x19.
+- **`_REG`** runs with (space, 1) after `\_INI` and `\_SB._INI` and before the devices' `_INI`. Never for memory, I/O ports or data tables, which are always accessible.
+- **Protected ports:** 0x00-0x0F, 0x20-0x21, 0x40-0x43, 0x48-0x4B, 0x70-0x71, 0x74-0x76, 0x81-0x83, 0x87, 0x89-0x8B, 0x8F-0x91, 0x93-0x94, 0x96-0x97, 0xA0-0xA1, 0xC0-0xDF, 0x4D0-0x4D1, 0xCF8-0xCFF. An access that touches one is done byte by byte without the protected ones, and succeeds; a skipped byte reads as 0.
+
 ## Serial Port Console Redirection (SPCR) and Debug Port (DBG2) tables
 
 - **What:** Microsoft's SPCR specification and the DBG2 specification (whose Table 3 defines SPCR's interface types), from the `MicrosoftDocs/windows-driver-docs` repository. The repository licenses its documentation under CC-BY-4.0 (`LICENSE` kept beside the files), so the copies are committed. The patent notice in the SPCR text is kept as published.

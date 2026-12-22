@@ -68,6 +68,12 @@ namespace DotKernel.Core.Hardware
                     carved = SerialConsole.TryCarve();
                     rights = CarvedRights | Rights.Read | Rights.Write;
                     break;
+                case HardwareKind.Regions:
+                    carved = FirmwareRegions.TryCreate();
+                    if (carved == null)
+                        return Status.QuotaExceeded;
+                    rights = CarvedRights | Rights.Read | Rights.Write;
+                    break;
                 default:
                     return Status.InvalidArgument;
             }

@@ -199,6 +199,31 @@ namespace DotKernel.Hal.RiscV64
         // RISC-V defines no architectural way for a hart to report speculative-execution weaknesses.
         public static bool HasIoPorts => false;
 
+        public static ulong ReadDevice(ulong address, int bytes) => bytes switch
+        {
+            1 => Instructions.MmioRead8(address),
+            2 => Instructions.MmioRead16(address),
+            4 => Instructions.MmioRead32(address),
+            _ => Instructions.MmioRead64(address),
+        };
+
+        public static void WriteDevice(ulong address, int bytes, ulong value)
+        {
+            switch (bytes)
+            {
+                case 1: Instructions.MmioWrite8(address, (byte)value); break;
+                case 2: Instructions.MmioWrite16(address, (ushort)value); break;
+                case 4: Instructions.MmioWrite32(address, (uint)value); break;
+                default: Instructions.MmioWrite64(address, value); break;
+            }
+        }
+
+        public static uint ReadPort(ushort port, int bytes) => 0;
+
+        public static void WritePort(ushort port, int bytes, uint value)
+        {
+        }
+
         public static bool TryGetKernelPorts(int index, out ulong first, out ulong count)
         {
             first = 0;

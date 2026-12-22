@@ -222,6 +222,42 @@ namespace DotKernel.Hal.X64
 
         public static bool HasIoPorts => true;
 
+        public static ulong ReadDevice(ulong address, int bytes) => bytes switch
+        {
+            1 => Instructions.MmioRead8(address),
+            2 => Instructions.MmioRead16(address),
+            4 => Instructions.MmioRead32(address),
+            _ => Instructions.MmioRead64(address),
+        };
+
+        public static void WriteDevice(ulong address, int bytes, ulong value)
+        {
+            switch (bytes)
+            {
+                case 1: Instructions.MmioWrite8(address, (byte)value); break;
+                case 2: Instructions.MmioWrite16(address, (ushort)value); break;
+                case 4: Instructions.MmioWrite32(address, (uint)value); break;
+                default: Instructions.MmioWrite64(address, value); break;
+            }
+        }
+
+        public static uint ReadPort(ushort port, int bytes) => bytes switch
+        {
+            1 => Instructions.InByte(port),
+            2 => Instructions.InWord(port),
+            _ => Instructions.InDword(port),
+        };
+
+        public static void WritePort(ushort port, int bytes, uint value)
+        {
+            switch (bytes)
+            {
+                case 1: Instructions.OutByte(port, (byte)value); break;
+                case 2: Instructions.OutWord(port, (ushort)value); break;
+                default: Instructions.OutDword(port, value); break;
+            }
+        }
+
         // The ports the kernel drives (#54): both legacy PICs, the PIT and its gate, the POST delay port, COM1, QEMU's debug
         // exit, and the ACPI PM timer when it is a port block.
         public static bool TryGetKernelPorts(int index, out ulong first, out ulong count)

@@ -24,11 +24,14 @@ public sealed partial class AssemblyBudgetTests
     // 649: the PSCI call that restarts the machine, through hvc or smc (two stubs, four lines), which C# cannot express.
     // Raised by #116 (2026-12-22) from 653 and 516: making written code visible to instruction fetch, arm64's dc cvau and
     // ic ialluis with their barriers and riscv64's fence.i, which C# cannot express.
+    // Raised by #63 (2026-12-22) on x64 from 669 and on riscv64 from 517: single register accesses of every width, which must
+    // be one known instruction so that a fault in it can be told, the bounds of those stubs, and x64's 16-bit and 32-bit port
+    // I/O. arm64 has the same stubs within its budget, since two old ones lost stack frames they did not need.
     private static readonly Dictionary<string, int> Budgets = new()
     {
-        ["X64"] = 669,
+        ["X64"] = 681,
         ["Arm64"] = 659,
-        ["RiscV64"] = 517,
+        ["RiscV64"] = 523,
         ["Common"] = 0,
     };
 

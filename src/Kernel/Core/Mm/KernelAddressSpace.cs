@@ -20,7 +20,10 @@ namespace DotKernel.Core.Mm
         // Where MapDevice puts device registers: 256 MiB below the top of the address space, above the
         // kernel image, and canonical in every page-table format.
         private const ulong DeviceWindowBase = 0xFFFF_FFFF_E000_0000;
-        private const ulong DeviceWindowSize = 256UL * 1024 * 1024;
+        private const ulong DeviceWindowSize = 254UL * 1024 * 1024;
+
+        /// <summary>The 2 MiB after the device window: a page for each CPU, for <see cref="PhysicalAccess"/> (#63).</summary>
+        public const ulong OwnPagesBase = DeviceWindowBase + DeviceWindowSize;
 
         private static ulong s_imagePages;
         private static ulong s_pages1G;
@@ -156,6 +159,21 @@ namespace DotKernel.Core.Mm
 
             SpinLock.Release(ref s_lock, state);
             TlbShootdown.Invalidate(start.Value, pages);
+        }
+
+        /// <summary>
+        /// Removes a page that only this CPU used, with interrupts masked throughout (#63): no other CPU's TLB can matter,
+        /// except where one instruction reaches them all anyway.
+        /// </summary>
+        public static void UnmapOwn(VirtAddr page)
+        {
+            var state = SpinLock.Acquire(ref s_lock);
+            HalMmu.Unmap(Root, page, PageSize.Size4K);
+            SpinLock.Release(ref s_lock, state);
+            if (HalMmu.InvalidatesEverywhere)
+                HalMmu.InvalidateEverywhere(page);
+            else
+                HalMmu.InvalidateLocal(page);
         }
 
         // .data and .bss, read-write, except the guards below the boot and emergency stacks, which stay

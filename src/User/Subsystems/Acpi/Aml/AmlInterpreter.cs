@@ -127,7 +127,7 @@ namespace DotKernel.AcpiSubsystem.Aml
         }
 
         /// <summary>
-        /// Runs the initialisation methods (ACPI 6.x, "_INI"): the root's, <c>\_SB</c>'s, then each device's that
+        /// Runs the initialisation methods (ACPI 6.x, "_INI"): the root's, <c>\_SB</c>'s, <c>_REG</c> for PCI configuration space, then each device's that
         /// <c>_STA</c> says is present, from the top down. Under one that is neither present nor working nothing is looked at.
         /// </summary>
         /// <returns>How many devices there are. Each method that fails is reported to the host.</returns>
@@ -137,6 +137,7 @@ namespace DotKernel.AcpiSubsystem.Aml
             var system = Names.Root.Find("_SB_")!;
             Run(Names.Root);
             Run(system);
+            Connect(AmlSpace.PciConfig);
 
             // A list rather than recursion, since firmware decides how deep the namespace is.
             var pending = new List<AmlNode>();
@@ -161,6 +162,41 @@ namespace DotKernel.AcpiSubsystem.Aml
             }
 
             return devices;
+        }
+
+        /// <summary>
+        /// Tells each device that has regions in <paramref name="space"/> that they can be used now, with its <c>_REG</c> (#63). Not
+        /// for memory and I/O ports, which are always there.
+        /// </summary>
+        public void Connect(AmlSpace space)
+        {
+            var pending = new List<AmlNode>();
+            AddChildren(Names.Root, pending);
+            while (pending.Count > 0)
+            {
+                var node = pending[pending.Count - 1];
+                pending.RemoveAt(pending.Count - 1);
+                if (node.IsRemoved || node.AliasOf != null)
+                    continue;
+                AddChildren(node, pending);
+                var connect = node.Find("_REG");
+                if (connect == null || !HasRegion(node, space))
+                    continue;
+                var result = Evaluate(connect, new AmlInteger((ulong)space), new AmlInteger(1));
+                if (result.Error != AmlError.None)
+                    _host.LoadProblem(result.Error, result.Where.Length == 0 ? connect.ToString() : result.Where);
+            }
+        }
+
+        private static bool HasRegion(AmlNode node, AmlSpace space)
+        {
+            for (var i = 0; i < node.ChildCount; i++)
+            {
+                if (node.Child(i).Object is AmlRegion region && region.Table == null && region.Space == space)
+                    return true;
+            }
+
+            return false;
         }
 
         internal AmlError TryAdd(byte[] data, out AmlTable? table)

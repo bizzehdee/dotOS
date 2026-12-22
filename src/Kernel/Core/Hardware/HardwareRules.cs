@@ -16,6 +16,21 @@ namespace DotKernel.Core.Hardware
         Refused = 2,
     }
 
+    /// <summary>How firmware's code may reach a page (#63).</summary>
+    internal enum FirmwarePage
+    {
+        Refused = 0,
+
+        /// <summary>Registers: through an uncached mapping.</summary>
+        Device = 1,
+
+        /// <summary>Memory the firmware keeps, which the direct map holds, cached.</summary>
+        Memory = 2,
+
+        /// <summary>The same, but the ACPI tables: never written.</summary>
+        ReadOnlyMemory = 3,
+    }
+
     /// <summary>
     /// The rules for carving hardware from the root (#54). MMIO: never usable RAM, bootloader or kernel memory, ACPI NVS
     /// or bad memory; ACPI-reclaimable memory read-only; framebuffers, reserved and unlisted addresses allowed; and never
@@ -31,6 +46,15 @@ namespace DotKernel.Core.Hardware
         private const ulong BadMemory = 4;
         private const ulong BootloaderReclaimable = 5;
         private const ulong ExecutableAndModules = 6;
+        private const ulong Framebuffer = 7;
+        private const ulong ReservedMapped = 8;
+
+        // What every architecture's page tables can point at.
+        private const ulong PhysicalLimit = 1UL << 48;
+
+        // The PCI registers firmware's code may write (#63): past the standard header, and in it the interrupt line's byte.
+        private const ulong PciHeaderBytes = 0x40;
+        private const ulong PciInterruptLine = 0x3C;
 
         public const ulong PageBytes = 4096;
 
@@ -80,6 +104,61 @@ namespace DotKernel.Core.Hardware
 
             return true;
         }
+
+        /// <summary>
+        /// Whether, and how, firmware's code may reach the page at <paramref name="page"/> (#63). Never RAM the system uses, a
+        /// framebuffer, or a page that the kernel drives or a capability holds. Unlike a driver it may use ACPI NVS, which is
+        /// the firmware's own.
+        /// </summary>
+        public static FirmwarePage ClassifyFirmware(ulong page, MemoryRange* map, int mapCount, MemoryRange* kernel, int kernelCount, MemoryRange* taken, int takenCount)
+        {
+            if (page % PageBytes != 0 || page >= PhysicalLimit || !IsFree(page, PageBytes, kernel, kernelCount) || !IsFree(page, PageBytes, taken, takenCount))
+                return FirmwarePage.Refused;
+            var verdict = FirmwarePage.Device;
+            for (var i = 0; i < mapCount; i++)
+            {
+                if (!Overlaps(page, PageBytes, map[i].Base, map[i].Length))
+                    continue;
+                switch (map[i].Type)
+                {
+                    case Usable:
+                    case BadMemory:
+                    case BootloaderReclaimable:
+                    case ExecutableAndModules:
+                    case Framebuffer:
+                        return FirmwarePage.Refused;
+                    case AcpiReclaimable:
+                        verdict = FirmwarePage.ReadOnlyMemory;
+                        break;
+                    case AcpiNvs:
+                    case ReservedMapped:
+                        if (verdict == FirmwarePage.Device)
+                            verdict = FirmwarePage.Memory;
+                        break;
+                }
+            }
+
+            return verdict;
+        }
+
+        /// <summary>
+        /// Whether firmware's code is kept from any of these x86 ports whoever holds them (#63), as ACPICA keeps it: legacy DMA,
+        /// which could write any memory, the PICs and their edge/level registers, the PITs, the clock and its CMOS memory, and
+        /// the PCI configuration ports, which would go round <see cref="MayWritePci"/>.
+        /// </summary>
+        public static bool IsProtectedPort(ulong first, ulong count) =>
+            Overlaps(first, count, 0x00, 0x10) || Overlaps(first, count, 0x20, 2) || Overlaps(first, count, 0x40, 4)
+            || Overlaps(first, count, 0x48, 4) || Overlaps(first, count, 0x70, 2) || Overlaps(first, count, 0x74, 3)
+            || Overlaps(first, count, 0x81, 3) || Overlaps(first, count, 0x87, 1) || Overlaps(first, count, 0x89, 3)
+            || Overlaps(first, count, 0x8F, 3) || Overlaps(first, count, 0x93, 2) || Overlaps(first, count, 0x96, 2)
+            || Overlaps(first, count, 0xA0, 2) || Overlaps(first, count, 0xC0, 0x20) || Overlaps(first, count, 0x4D0, 2)
+            || Overlaps(first, count, 0xCF8, 8);
+
+        /// <summary>
+        /// Whether firmware's code may write these bytes of a PCI function's configuration space (#63). Not the standard header:
+        /// it says where the device is in memory and whether it may write there.
+        /// </summary>
+        public static bool MayWritePci(ulong register, ulong bytes) => register >= PciHeaderBytes || (register == PciInterruptLine && bytes == 1);
 
         public static bool Overlaps(ulong a, ulong aLength, ulong b, ulong bLength) => a < b + bLength && b < a + aLength;
     }
