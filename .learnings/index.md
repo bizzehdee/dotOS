@@ -115,3 +115,4 @@
 - [jit-narrows-volatile-loads.md](jit-narrows-volatile-loads.md): a volatile 32-bit read can become an 8-bit one when inlined; read before adding or changing any device register accessor.
 - [clear-an-interrupt-before-draining.md](clear-an-interrupt-before-draining.md): a clear after the FIFO is empty can lose the next byte's interrupt for good; read before writing a receive interrupt handler.
 - [whole-instruction-cache-for-aliased-code.md](whole-instruction-cache-for-aliased-code.md): invalidating the address code was written at may leave stale lines at the address it runs at; read before mapping, loading or patching code.
+- [run-time-checks-must-leave-out-start-up.md](run-time-checks-must-leave-out-start-up.md): a process's start-up is its own run time and grows with the host's load; read before asserting on run times, or when a timing check fails only in the full suite.

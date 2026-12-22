@@ -1820,7 +1820,7 @@ Before #39, each round trip woke the other thread through the scheduler, usually
 - `SchedPolicyTests.SwappingTheRunningEntityChargesEachItsOwnTime` (host).
 - `IpcTests` on every architecture:
   - `ipc-pingpong` requires 90% of its hand-overs direct, and `ipc-pingpong-deferred` (every call through the deferred path, `Scheduler.ForceDeferredHandOver`) requires every call deferred and every reply right.
-  - `user-lend` (`-smp 2`): a client pinned to CPU 0 makes 40 calls that one server on CPU 1 forwards to another, which spins. The client starts 50 ms before the servers, so its first call is taken. The client's group must have at least 90% of the three groups' run time (observed 97.8–98.6%), and the direct, placed and taken paths must all be used.
+  - `user-lend` (`-smp 2`): a client pinned to CPU 0 makes 40 calls that one server on CPU 1 forwards to another, which spins. The client starts 50 ms before the servers, so its first call is taken. The groups' run times are measured from the tenth call on, since a server starts up in its own time, which a loaded host stretches (#139). The client's group must have at least 90% of the three groups' run time (observed 94.0–99.7% on a host overloaded on purpose), and the direct, placed and taken paths must all be used.
   - `user-lend-exit`: a server exits holding its caller's entity, which comes back to the caller, whose call ends with `PeerDied` (#40).
 
 ## Death handling
@@ -2136,3 +2136,4 @@ None.
 | 2026-12-22 | Shell; Supervision; Syscalls; Least privilege; Trusted prompt; Process, Input, Time and Console; Device subsystem | The shell and an Init that stays up (#149): `SerialRead` (84), `SerialWrite` (85) and the `SerialConsole` object; `IDeviceManager.NodeAt` and `Kill`; ordinary Console writes lose control characters; the first Enter settles the trusted prompt. |
 | 2026-12-22 | Device subsystem | Two devices on one driver instance and two clients on one device, shown with virtio consoles: the `sharing` scenario (#150). |
 | 2026-12-22 | User mode | Written code is made visible to instruction fetch on every CPU before it is mapped executable (#116). |
+| 2026-12-22 | Scheduling-context lending | `user-lend` measures from the tenth call on, leaving the servers' start-up out (#139). |

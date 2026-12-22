@@ -110,11 +110,16 @@ namespace DotKernel.Core.Boot
             Start("lend-server", endpoint, Rights.Receive | Rights.Send, 0, out var second, out var secondThread);
             Scheduler.SetAffinity(secondThread, 1UL << 1);
 
-            // Each client call and each forwarded one is a message; read the groups while every process is still alive.
+            // Each client call and each forwarded one is a message. The groups are read once calls are flowing and again at the
+            // end, while every process is still alive: a server starts up in its own time, which a loaded host stretches (#139).
+            WaitForMessages(endpoint, 2 * LendWarmUpCalls);
+            var clientStart = client.Group.RunTime;
+            var firstStart = first.Group.RunTime;
+            var secondStart = second.Group.RunTime;
             WaitForMessages(endpoint, 2 * LendCalls);
-            var clientTime = client.Group.RunTime;
-            var firstTime = first.Group.RunTime;
-            var secondTime = second.Group.RunTime;
+            var clientTime = client.Group.RunTime - clientStart;
+            var firstTime = first.Group.RunTime - firstStart;
+            var secondTime = second.Group.RunTime - secondStart;
             endpoint.Release();
             var clientExit = UserProgram.Wait(client, clientThread);
             var firstExit = UserProgram.Wait(first, firstThread);
@@ -356,12 +361,13 @@ namespace DotKernel.Core.Boot
 
         private static bool Clean(in ProcessExit exit) => exit.End == ProcessEnd.Exited && exit.Code == 0;
 
-        private const long LendCalls = 40;
+        private const long LendCalls = 40;                      // tests/UserPrograms/KernelTests/LendingTests.Calls
+        private const long LendWarmUpCalls = 10;
         private const int StormRounds = 120;
         private const long StormDelay = 10 * Millisecond;       // a client's threads are calling by then
         private const int StormSteps = 60;
         private const long StormStep = Millisecond / 7;         // so the kills meet the server at different points
-        private const long KillDelay = 50 * Millisecond;      // tests/UserPrograms/KernelTests/LendingTests.Calls
+        private const long KillDelay = 50 * Millisecond;
 
         // The scheduler's hand-over counters (#39), and their change over a window.
         private struct HandOvers
