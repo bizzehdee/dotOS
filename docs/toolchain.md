@@ -1325,9 +1325,10 @@ All three use one policy, `RestartPolicy` (`DotKernel.Processes`): restart after
 - **State is rebuilt, not kept:**
   - Console's reader looks at its subscription every second, and subscribes again when a restarted Input no longer knows it.
   - Input numbers subscriptions from its start time, so a new instance never reuses an id an old subscriber holds; subscribers of one role share a badge.
-  - After Time or Console restarts, Init calls `IDeviceManager.Refeed(feeds)` (Init only), and Device reloads every running driver whose manifest feeds it.
+  - After Time or Console restarts, Init calls `IDeviceManager.Refeed(feeds)` (Init only), and Device reloads the drivers whose manifests feed it ([Device subsystem](#device-subsystem)).
   - Before Device restarts, Init has Process end Device's drivers (`EndAllOf`), which hold hardware a new Device must carve again. The new Device then gets the packages, the services and the platform again.
   - ApiNative's apps are ended the same way before it restarts.
+- **Nothing is kept from a start** (#152). IPC sends copies, so whoever makes a capability only to send it closes its own after the call. `Spawn` in Init closes what it was given, ApiNative closes what it made for an app, and its Log writer and Config section once it ends for good. Before that, ApiNative ran out of its 256 capabilities after 44 app starts. `CurrentProcess.CapabilitiesHeld` counts a process's own, and `SupervisionTests` checks that neither 64 app starts nor a restart of each subsystem leaves any behind.
 
 **Core loss.** Process is never restarted: the programs it started outlive it, and a new Process could not take them back. Process ending, or Name being given up on, is core loss. Init logs `the core of the system is lost: <reason>; the machine must restart` and exits with `InitExit.CoreLoss` (3, `src/Abi/InitExit.cs`).
 - **The kernel restarts the machine** when Init exits so, or is killed or faulted (`restarting the machine: <reason>`), through `KernelStop.Restart` and `IHalPlatform.Reset`:
@@ -2139,3 +2140,4 @@ None.
 | 2026-12-22 | Scheduling-context lending | `user-lend` measures from the tenth call on, leaving the servers' start-up out (#139). |
 | 2026-12-22 | Device subsystem | Device closes the capabilities it makes to send, so a dead driver's control endpoint closes (#141). |
 | 2026-12-22 | Device subsystem | A reload offers a driver the devices it refused before (#153). |
+| 2026-12-22 | Supervision | Init and ApiNative close the capabilities they make to start programs (#152); `CurrentProcess.CapabilitiesHeld`. |

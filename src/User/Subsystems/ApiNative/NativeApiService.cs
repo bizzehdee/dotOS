@@ -169,7 +169,7 @@ namespace DotKernel.ApiNative
             return status;
         }
 
-        // The app's capabilities, made here and moved to Process with the start: the app's are children of what stays. Its
+        // The app's capabilities, made here for Process, which gets copies, so each one closes after its call (#152). Its
         // ApiNative endpoint and Name identity, then Time, Console and Input, each only if its manifest declares it, or an
         // empty slot (#59). Process signals bit 1 of `appEnded`, made here, when the app ends.
         private Status Start(string name, string arguments, ulong badge, AppManifest manifest, out ulong process, out Notification appEnded)
@@ -182,12 +182,12 @@ namespace DotKernel.ApiNative
                 return status;
             var own = _endpoint.ForSending(badge, out status);
             if (status == Status.Ok)
-                status = _process.Grant(spawn, new Capability(own.Handle), Rights.Send);
+                status = Give(spawn, own);
             if (status == Status.Ok)
             {
                 status = _names.NewIdentity(out var identity);
                 if (status == Status.Ok)
-                    status = _process.Grant(spawn, new Capability(identity.Handle), Rights.Send);
+                    status = Give(spawn, identity);
             }
             for (var i = 0; status == Status.Ok && i < _services.Length; i++)
             {
@@ -196,7 +196,7 @@ namespace DotKernel.ApiNative
                 if ((manifest.Services & service) != 0 && _services[i].IsValid)
                     copy = _services[i].Duplicate(Rights.Send | Rights.Transfer, out status);
                 if (status == Status.Ok)
-                    status = _process.Grant(spawn, new Capability(copy.Handle), Rights.Send);
+                    status = Give(spawn, copy);
             }
 
             if (status == Status.Ok)
@@ -205,7 +205,10 @@ namespace DotKernel.ApiNative
             {
                 var watched = appEnded.ForSignalling(out status);
                 if (status == Status.Ok)
+                {
                     status = _process.Run(spawn, watched, out process);
+                    watched.Close();
+                }
             }
 
             if (status != Status.Ok)
@@ -216,6 +219,15 @@ namespace DotKernel.ApiNative
                 Debug.Print("could not start " + name + ": " + ((ulong)status).ToString());
             }
 
+            return status;
+        }
+
+        // Grants Process a copy of `made`, or an empty slot, and closes it.
+        private Status Give(ulong spawn, Endpoint made)
+        {
+            var status = _process.Grant(spawn, new Capability(made.Handle), Rights.Send);
+            if (made.IsValid)
+                made.Close();
             return status;
         }
 
@@ -252,8 +264,14 @@ namespace DotKernel.ApiNative
             }
 
             s_lock.Enter();
+            _runs.Remove(run);
             _apps.MarkEnded(slot, code);
             s_lock.Exit();
+            // Minted for this app alone (#60); nobody can ask for them any more.
+            if (run.Writer.IsValid)
+                run.Writer.Close();
+            if (run.Section.IsValid)
+                run.Section.Close();
             ended.Signal(EndedBit);
             ended.Close();
         }

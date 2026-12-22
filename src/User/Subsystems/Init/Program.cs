@@ -140,26 +140,29 @@ namespace DotKernel.Init
                 if (log != null && config != null)
                 {
                     SystemLog.Use(logEndpoint, configEndpoint);
-                    process.UseLog(SystemLog.Writer("process", LogBadges.Auditor));
+                    var auditor = SystemLog.Writer("process", LogBadges.Auditor);
+                    process.UseLog(auditor);
+                    CloseSent(auditor);
                 }
-                var api = StartApiNative(process, apiEndpoint, nameEndpoint, processEndpoint, out var apiNative);
+                var apiNative = StartApiNative(process, apiEndpoint, nameEndpoint, processEndpoint);
+                var api = new NativeApiProxy(apiEndpoint.ForSending(INativeApi.InitBadge, out var madeApi));
                 Supervised apiWatch = null;
-                if (api != null)
+                if (apiNative != null && madeApi == Status.Ok)
                 {
                     GiveAppServices(api, timeEndpoint, consoleEndpoint, inputEndpoint);
                     GiveAppLogAndConfig(api);
                     apiWatch = Supervised.Watch("api-native", process, apiNative, watched =>
                     {
                         process.EndAllOf(ApiNativeProcessBadge, out _);         // its apps went with their supervisor
-                        var restarted = StartApiNative(process, apiEndpoint, nameEndpoint, processEndpoint, out var run);
-                        watched.Run = run;
-                        if (restarted != null)
+                        watched.Run = StartApiNative(process, apiEndpoint, nameEndpoint, processEndpoint);
+                        if (watched.Run != null)
                         {
-                            GiveAppServices(restarted, timeEndpoint, consoleEndpoint, inputEndpoint);
-                            GiveAppLogAndConfig(restarted);
+                            // The same endpoint, so the capability from the first start still reaches it.
+                            GiveAppServices(api, timeEndpoint, consoleEndpoint, inputEndpoint);
+                            GiveAppLogAndConfig(api);
                         }
 
-                        return restarted != null;
+                        return watched.Run != null;
                     });
                     ok &= RunApp(api, SampleApp);
                     if (Arguments.Are("name-tests"))
@@ -351,10 +354,22 @@ namespace DotKernel.Init
         // #60: ApiNative's Log writer (it mints apps' writers, asks for crash reports, audits) and Config delegator.
         private static void GiveAppLogAndConfig(NativeApiProxy api)
         {
-            var status = api.UseLogAndConfig(SystemLog.Writer("api-native", LogBadges.AppDelegator | LogBadges.Reporter | LogBadges.Auditor),
-                SystemLog.ConfigDelegator(LogBadges.AppDelegator));
+            var writer = SystemLog.Writer("api-native", LogBadges.AppDelegator | LogBadges.Reporter | LogBadges.Auditor);
+            var delegator = SystemLog.ConfigDelegator(LogBadges.AppDelegator);
+            var status = api.UseLogAndConfig(writer, delegator);
+            CloseSent(writer, delegator);
             if (status != Status.Ok)
                 Debug.Print("api-native has no Log or Config: " + Describe(status));
+        }
+
+        // What Init made only to send, once the call that sent it is over: the receiver has its own copy (#152).
+        private static void CloseSent(params Endpoint[] sent)
+        {
+            foreach (var endpoint in sent)
+            {
+                if (endpoint.IsValid)
+                    endpoint.Close();
+            }
         }
 
         private static ProgramOptions NameOptions(Endpoint nameEndpoint)
@@ -379,8 +394,11 @@ namespace DotKernel.Init
         // #59: ApiNative's capabilities to the services an app may declare, with Duplicate to pass copies on.
         private static void GiveAppServices(NativeApiProxy api, Endpoint time, Endpoint console, Endpoint input)
         {
-            var status = api.UseServices(time.ForSharing(0, out var madeTime), console.ForSharing(0, out var madeConsole),
-                input.ForSharing(ServiceRoles.Subscriber, out var madeInput));
+            var clock = time.ForSharing(0, out var madeTime);
+            var terminal = console.ForSharing(0, out var madeConsole);
+            var keys = input.ForSharing(ServiceRoles.Subscriber, out var madeInput);
+            var status = api.UseServices(clock, terminal, keys);
+            CloseSent(clock, terminal, keys);
             if (madeTime != Status.Ok || madeConsole != Status.Ok || madeInput != Status.Ok)
                 status = Status.InvalidHandle;
             if (status != Status.Ok)
@@ -402,8 +420,9 @@ namespace DotKernel.Init
         // #58: Device reloads the drivers that feed a restarted subsystem.
         private static void Refeed(Endpoint deviceEndpoint, uint feeds)
         {
-            var device = new DeviceManagerProxy(deviceEndpoint.ForSending(IDeviceManager.InitBadge, out var made));
-            var status = made == Status.Ok ? device.Refeed(feeds) : made;
+            var caller = deviceEndpoint.ForSending(IDeviceManager.InitBadge, out var made);
+            var status = made == Status.Ok ? new DeviceManagerProxy(caller).Refeed(feeds) : made;
+            CloseSent(caller);
             if (status != Status.Ok)
                 Debug.Print("device could not reload the drivers that feed a restarted subsystem: " + Describe(status));
         }
@@ -434,7 +453,7 @@ namespace DotKernel.Init
         }
 
         // A program started through Process, with `grants` and their rights; its id, or 0 when it could not start. Bit 1 of
-        // `ended` is signalled when it ends.
+        // `ended` is signalled when it ends. Process gets copies: the grants, made for this start, close here either way (#152).
         private static ulong Spawn(ProcessServiceProxy process, string program, ProgramOptions quota, Capability[] grants, Rights[] rights,
             out Notification ended)
         {
@@ -451,6 +470,14 @@ namespace DotKernel.Init
                     status = process.Run(spawn, signaller, out id);
                 else if (spawn != 0)
                     process.Kill(spawn);
+                if (signaller.IsValid)
+                    signaller.Close();
+            }
+
+            foreach (var grant in grants)
+            {
+                if (grant.IsValid)
+                    grant.Close();
             }
 
             if (status == Status.Ok)
@@ -524,9 +551,10 @@ namespace DotKernel.Init
             if (id == 0)
                 return null;
             var run = new ServiceRunInfo("device", id, ended);
-            var device = new DeviceManagerProxy(deviceEndpoint.ForSending(IDeviceManager.InitBadge, out made));
+            var caller = deviceEndpoint.ForSending(IDeviceManager.InitBadge, out made);
             var packages = archive.CopyArchive(out var copied);
-            var status = made != Status.Ok ? made : copied != Status.Ok ? copied : device.UsePackages(packages);
+            var status = made != Status.Ok ? made : copied != Status.Ok ? copied : new DeviceManagerProxy(caller).UsePackages(packages);
+            CloseSent(caller);
             if (status != Status.Ok)
                 Debug.Print("device has no packages: " + Describe(status));
             return run;
@@ -535,12 +563,15 @@ namespace DotKernel.Init
         // Device's capabilities to the subsystems drivers feed (#55): Input and Time as a source, Console as admin.
         private static void GiveServices(Endpoint deviceEndpoint, Endpoint input, Endpoint time, Endpoint console)
         {
-            var device = new DeviceManagerProxy(deviceEndpoint.ForSending(IDeviceManager.InitBadge, out var made));
+            var caller = deviceEndpoint.ForSending(IDeviceManager.InitBadge, out var made);
             var status = made;
             if (status == Status.Ok)
             {
-                status = device.UseServices(input.ForSharing(ServiceRoles.Source, out var madeInput), time.ForSharing(ServiceRoles.Source, out var madeTime),
-                    console.ForSharing(ServiceRoles.Admin, out var madeConsole));
+                var keys = input.ForSharing(ServiceRoles.Source, out var madeInput);
+                var clock = time.ForSharing(ServiceRoles.Source, out var madeTime);
+                var terminal = console.ForSharing(ServiceRoles.Admin, out var madeConsole);
+                status = new DeviceManagerProxy(caller).UseServices(keys, clock, terminal);
+                CloseSent(caller, keys, clock, terminal);
                 if (madeInput != Status.Ok || madeTime != Status.Ok || madeConsole != Status.Ok)
                     status = Status.InvalidHandle;
             }
@@ -552,8 +583,9 @@ namespace DotKernel.Init
         // Device makes the platform's root node, which starts the platform driver and, through it, the buses (#52).
         private static void StartPlatform(Endpoint deviceEndpoint)
         {
-            var device = new DeviceManagerProxy(deviceEndpoint.ForSending(IDeviceManager.InitBadge, out var made));
-            var status = made != Status.Ok ? made : device.StartPlatform();
+            var caller = deviceEndpoint.ForSending(IDeviceManager.InitBadge, out var made);
+            var status = made != Status.Ok ? made : new DeviceManagerProxy(caller).StartPlatform();
+            CloseSent(caller);
             if (status != Status.Ok)
                 Debug.Print("device could not start the platform: " + Describe(status));
         }
@@ -692,10 +724,8 @@ namespace DotKernel.Init
 
         // ApiNative through Process, with its own endpoint, a delegator's Name capability and a Process capability of its own.
         // Null when any step fails.
-        private static NativeApiProxy StartApiNative(ProcessServiceProxy process, Endpoint apiEndpoint, Endpoint nameEndpoint,
-            Endpoint processEndpoint, out ServiceRunInfo apiNative)
+        private static ServiceRunInfo StartApiNative(ProcessServiceProxy process, Endpoint apiEndpoint, Endpoint nameEndpoint, Endpoint processEndpoint)
         {
-            apiNative = null;
             var own = apiEndpoint.Duplicate(ServerRights, out var duplicated);
             var delegator = nameEndpoint.ForSending(ApiNativeNameBadge, out var made);
             var starter = processEndpoint.ForSending(ApiNativeProcessBadge, out var madeStarter);
@@ -715,12 +745,7 @@ namespace DotKernel.Init
             var id = Spawn(process, "api-native", quota,
                 new[] { new Capability(own.Handle), new Capability(delegator.Handle), new Capability(starter.Handle) },
                 new[] { ServerRights, Rights.Send, Rights.Send }, out var ended);
-            if (id == 0)
-                return null;
-
-            apiNative = new ServiceRunInfo("api-native", id, ended);
-            var api = new NativeApiProxy(apiEndpoint.ForSending(INativeApi.InitBadge, out made));
-            return made == Status.Ok ? api : null;
+            return id == 0 ? null : new ServiceRunInfo("api-native", id, ended);
         }
 
         // An app through ApiNative: started, waited for, and its status reported; true when it exited with 0.

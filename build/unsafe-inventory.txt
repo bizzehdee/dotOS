@@ -910,6 +910,7 @@ src/User/Runtime/CommandLine.cs | DotKernel.User.Runtime.CommandLine | unsafe
 src/User/Runtime/CommandLine.cs | DotKernel.User.Runtime.CommandLine.Split(byte*, int, byte*, byte**) | pointer types 4
 src/User/Runtime/CorlibSupport.cs | DotKernel.User.Runtime.CorlibSupport | unsafe
 src/User/Runtime/CorlibSupport.cs | DotKernel.User.Runtime.CorlibSupport.StringHashKey(ulong*) | pointer types 2
+src/User/Runtime/CurrentProcess.cs | DotKernel.User.Runtime.CurrentProcess.CapabilitiesHeld(ulong) | unsafe, address-of 1
 src/User/Runtime/Debug.cs | DotKernel.User.Runtime.Debug | unsafe
 src/User/Runtime/Debug.cs | DotKernel.User.Runtime.Debug.Print(byte*, int) | pointer types 1
 src/User/Runtime/Gc/Collector.cs | DotKernel.User.Runtime.Gc.Collector | unsafe

@@ -1,3 +1,5 @@
+using DotKernel.Abi;
+
 namespace DotKernel.User.Runtime
 {
     /// <summary>
@@ -9,5 +11,14 @@ namespace DotKernel.User.Runtime
     {
         /// <summary>Ends every thread of the process; its exit code is <paramref name="code"/>.</summary>
         public static void Exit(int code) => Syscalls.ProcessExit((ulong)(uint)code);
+
+        /// <summary>How many capabilities the process holds, of its quota (#152): a count that keeps growing is a leak.</summary>
+        public static unsafe Status CapabilitiesHeld(out ulong count)
+        {
+            QuotaInfo info;
+            var status = Syscalls.QuotaGet(0, &info);
+            count = status == Status.Ok ? info.CapabilitiesUsed : 0;
+            return status;
+        }
     }
 }

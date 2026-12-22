@@ -16,6 +16,7 @@ namespace DotKernel.Init
     /// - Time has UTC again from the clock drivers Device reloaded;
     /// - Device runs the platform's drivers again;
     /// - ApiNative starts an app.
+    /// Neither ApiNative's app starts nor Init's restarts may cost a capability for good (#152).
     /// Then: Time ended until it is given up on, with the others still working, and started again; crash-app restarted
     /// until ApiNative gives up; crash-app-plain not restarted. The core-loss scenario ends Process instead.
     /// </summary>
@@ -24,6 +25,7 @@ namespace DotKernel.Init
         private const ulong NameBadge = 6;
         private const ulong WaitNanoseconds = 30_000_000_000;
         private const int MaxKills = 10;
+        private const int AppStarts = 64;           // each leaked at least 5 of ApiNative's 256 capabilities (#152)
         private const ulong ReadyBit = 1;
 
         public static bool Run(ProcessServiceProxy process, Supervised name, Supervised api, Supervised input, Supervised time, Supervised console,
@@ -49,6 +51,11 @@ namespace DotKernel.Init
             ok &= Check(Restarted(time, () => clock.UtcNow(out _) == Status.Ok), "Time", "has UTC again from the clock drivers");
             ok &= Check(Restarted(device, () => Running(devices, "pci")), "Device", "runs the platform's drivers again");
             ok &= Check(Restarted(api, () => Program.RunApp(apps, "greeter-app", out var code) && code == 0), "ApiNative", "starts an app");
+
+            ok &= Check(StartsWithoutLeaks(apps), "ApiNative", "starts one app after another without keeping capabilities");
+            // Each has restarted once already, so what a first restart makes and keeps is there; Time goes last, for its give-up.
+            ok &= RestartsWithoutLeaks(input) & RestartsWithoutLeaks(console) & RestartsWithoutLeaks(device) & RestartsWithoutLeaks(api)
+                & RestartsWithoutLeaks(time);
 
             ok &= GiveUp(time, source, subscriber, clock);
             ok &= Program.RunApp(apps, "crash-app", out var crashed) && crashed == ChildProcess.KilledExitCode;
@@ -83,6 +90,33 @@ namespace DotKernel.Init
             ok &= Check(time.Revive() && Eventually(() => clock.UtcNow(out _) == Status.Ok), "Time", "was started again after it was given up on");
             return ok;
         }
+
+        // More starts than ApiNative's quota has room for if each one keeps what it sent (#152).
+        private static bool StartsWithoutLeaks(NativeApiProxy apps)
+        {
+            for (var i = 0; i < AppStarts; i++)
+            {
+                if (!Program.RunApp(apps, "greeter-app", out var code) || code != 0)
+                {
+                    Debug.Print("supervision: app start " + i.ToString() + " failed");
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        // Init holds as many capabilities after the restart, and what follows it, as before (#152).
+        private static bool RestartsWithoutLeaks(Supervised watched)
+        {
+            var before = CapabilitiesHeld();
+            var restarted = Restarted(watched, () => CapabilitiesHeld() <= before);
+            if (!restarted)
+                Debug.Print("supervision: Init holds " + CapabilitiesHeld().ToString() + " capabilities, and held " + before.ToString());
+            return Check(restarted, "Restarting " + watched.Name, "leaves Init no extra capabilities");
+        }
+
+        private static ulong CapabilitiesHeld() => CurrentProcess.CapabilitiesHeld(out var count) == Status.Ok ? count : ulong.MaxValue;
 
         // Ends the subsystem, waits for its restart, then for the check to pass.
         private static bool Restarted(Supervised watched, Func<bool> works)

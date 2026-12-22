@@ -18,8 +18,13 @@ The same mistake with an endpoint hides its owner's death (#141). Device duplica
 driver and kept its own. When the driver died a receiver was still possible, so the endpoint stayed open, and a call queued on
 it at that moment waited for ever. It showed in about 1 of 10 runs in which a driver faulted.
 
+A leak of this kind is also a limit on how often something can happen (#152). ApiNative kept 5 capabilities or more per app
+start, so with its quota of 256 it refused every app after the 44th, with `QuotaExceeded`.
+
 **Apply:**
 - Close what you sent once it is given.
+- For anything that starts, restarts or serves repeatedly, test that `CurrentProcess.CapabilitiesHeld` comes back to what it was,
+  or repeat it more often than the quota would allow if each round leaked one.
 - When a call to a dead process hangs instead of failing with `PeerDied`, look for another Receive capability to its endpoint,
   first of all in the process that made it.
 - Make anything created through a device's capability a child of it (`CapabilityTree.GrantUnder`).
