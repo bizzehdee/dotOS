@@ -157,6 +157,9 @@
       },
       "dotkernel.ipcgenerator": {
         "type": "Project"
+      },
+      "dotkernel.sdk.testing": {
+        "type": "Project"
       }
     }
   }

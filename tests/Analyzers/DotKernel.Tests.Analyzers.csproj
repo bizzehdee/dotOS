@@ -16,6 +16,7 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../tools/Analyzers/DotKernel.Analyzers.csproj" />
+    <ProjectReference Include="../../sdk/DotKernel.Sdk.Testing/DotKernel.Sdk.Testing.csproj" />
     <Compile Include="../../tools/Sign/Signer.cs" Link="Sign/Signer.cs" />
     <Compile Include="../../src/User/Crypto/*.cs" Link="Crypto/%(Filename)%(Extension)" />
     <Compile Include="../../tools/Dk/DkCommandLine.cs" Link="Dk/DkCommandLine.cs" />

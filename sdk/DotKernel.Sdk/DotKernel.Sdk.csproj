@@ -1,7 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!--
     Packs DotKernel.Sdk (#47): the MSBuild SDK's props and targets, the safe corlib surface and the runtime as compile
-    references, and the analyzers and IPC generator. build/pack.sh builds those first. Nothing is compiled here.
+    references, the subsystems' interfaces and the app API as libraries a program carries with it (#126), and the
+    analyzers and IPC generator. build/pack.sh builds those first. Nothing is compiled here.
   -->
   <PropertyGroup>
     <TargetFramework>netstandard2.0</TargetFramework>
@@ -18,6 +19,8 @@
     <None Include="Sdk/*" Pack="true" PackagePath="Sdk/" />
     <None Include="$(DkRoot)src/Corlib.Safe/bin/Release/net11.0/DotKernel.Corlib.dll" Pack="true" PackagePath="ref/" />
     <None Include="$(DkRoot)src/User/Runtime/bin/Release/net11.0/DotKernel.Runtime.dll" Pack="true" PackagePath="ref/" />
+    <None Include="$(DkRoot)src/User/Interfaces/bin/Release/net11.0/DotKernel.Interfaces.dll" Pack="true" PackagePath="libraries/" />
+    <None Include="$(DkRoot)src/User/Api/bin/Release/net11.0/DotKernel.Api.dll" Pack="true" PackagePath="libraries/" />
     <None Include="$(DkRoot)tools/Analyzers/bin/Release/netstandard2.0/DotKernel.Analyzers.dll" Pack="true" PackagePath="analyzers/" />
     <None Include="$(DkRoot)tools/IpcGenerator/bin/Release/netstandard2.0/DotKernel.IpcGenerator.dll" Pack="true" PackagePath="analyzers/" />
     <None Include="$(DkRoot)src/Analyzers/safe.globalconfig" Pack="true" PackagePath="analyzers/" />

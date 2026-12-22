@@ -5,8 +5,8 @@ namespace DkApp.Tests;
 public sealed class GreetingTests
 {
     [Fact]
-    public void GreetsWithoutArguments() => Assert.Equal("DkApp: hello", Greeting.For([]));
+    public void GreetsWithoutArguments() => Assert.Equal("hello", Greeting.For([]));
 
     [Fact]
-    public void GreetsEachArgument() => Assert.Equal("DkApp: hello, a, b", Greeting.For(["a", "b"]));
+    public void GreetsEachArgument() => Assert.Equal("hello, a, b", Greeting.For(["a", "b"]));
 }

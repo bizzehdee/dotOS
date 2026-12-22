@@ -1,0 +1,172 @@
+using System;
+using System.Threading;
+using DotKernel.Abi;
+using DotKernel.Api;
+using DotKernel.Interfaces;
+using DotKernel.Ipc;
+using DotKernel.Name;
+using DotKernel.User.Runtime;
+
+namespace DotKernel.Sdk.Testing
+{
+    /// <summary>
+    /// An app's surroundings in a host test (#126): <see cref="Start"/> serves the Name subsystem, over its real registry, and
+    /// the Native API in-process, and makes the calling test an app of the given name, so <see cref="Names"/> and
+    /// <see cref="NativeApi"/> work as they do in the system. Each test's app is its own: tests running at once do not see
+    /// each other's names.
+    /// </summary>
+    public sealed class HostApi : IDisposable
+    {
+        private const ulong FirstBadge = 1UL << 32;     // as ApiNative and Name give apps
+
+        private readonly Services _services;
+        private readonly Endpoint[] _slots = new Endpoint[InitialHandles.SlotCount];
+
+        private HostApi(Services services, string appName)
+        {
+            _services = services;
+            var badge = FirstBadge + (ulong)Interlocked.Increment(ref services.Apps);
+            _slots[NativeApi.ApiHandle] = HostIpc.Serve(new NativeApiDispatcher(new AppApi(appName)), badge);
+            _slots[NativeApi.NameHandle] = HostIpc.WithBadge(services.Name, badge);
+        }
+
+        /// <summary>Starts the services, with the calling test as app <paramref name="appName"/>.</summary>
+        public static HostApi Start(string appName)
+        {
+            var api = new HostApi(new Services(), appName);
+            api.Use();
+            return api;
+        }
+
+        /// <summary>
+        /// Another app of the same system, with an identity of its own: it sees the same names, and cannot replace or remove
+        /// this one's. The test goes on as the app it was until it calls <see cref="Use"/> on the other.
+        /// </summary>
+        public HostApi StartAnother(string appName) => new(_services, appName);
+
+        /// <summary>The calling test, and every task or thread it starts, is this app from now on.</summary>
+        public void Use() => InitialHandles.Use(_slots);
+
+        /// <summary>
+        /// Gives the app a service its manifest would declare, in its slot (<see cref="NativeApi.TimeHandle"/>,
+        /// <see cref="NativeApi.ConsoleHandle"/> or <see cref="NativeApi.InputHandle"/>); ungranted ones are NotFound.
+        /// </summary>
+        public void Grant(int slot, Endpoint service)
+        {
+            if (slot != NativeApi.TimeHandle && slot != NativeApi.ConsoleHandle && slot != NativeApi.InputHandle)
+                throw new ArgumentOutOfRangeException(nameof(slot));
+            _slots[slot] = service;
+        }
+
+        /// <summary>Ends this app's own capabilities: its later calls to Name and the Native API give PeerDied.</summary>
+        public void Dispose()
+        {
+            HostIpc.Stop(_slots[NativeApi.ApiHandle]);
+            HostIpc.Stop(_slots[NativeApi.NameHandle]);
+        }
+
+        private sealed class Services
+        {
+            public readonly Endpoint Name = HostIpc.Serve(new NameServiceDispatcher(new HostNameService()));
+            public long Apps;
+        }
+
+        /// <summary>Name over its real registry. Rights are not checked: a host endpoint carries none.</summary>
+        private sealed class HostNameService : INameService
+        {
+            private readonly object _lock = new();
+            private readonly NameRegistry _registry = new();
+
+            public Status Register(string name, Endpoint service)
+            {
+                if (!service.IsValid)
+                    return Status.InvalidHandle;
+                lock (_lock)
+                    return _registry.Register(name, IpcServer.CallerBadge, service.Handle, out _);
+            }
+
+            public Status Lookup(string name, out Endpoint service)
+            {
+                lock (_lock)
+                {
+                    var status = _registry.Lookup(name, out var handle);
+                    service = new Endpoint(status == Status.Ok ? handle : 0);
+                    return status;
+                }
+            }
+
+            public Status Unregister(string name)
+            {
+                lock (_lock)
+                    return _registry.Unregister(name, IpcServer.CallerBadge, out _);
+            }
+
+            public Status NewIdentity(out Endpoint identity)
+            {
+                identity = default;
+                return Status.MissingRights;        // an app is no delegator
+            }
+        }
+
+        /// <summary>What an app may ask ApiNative. Init's calls are refused, as they are to an app in the system.</summary>
+        private sealed class AppApi(string name) : INativeApi
+        {
+            public Status WhoAmI(out string me)
+            {
+                me = name;
+                return Status.Ok;
+            }
+
+            public Status StartApp(string program, string arguments, Notification ended, out ulong app)
+            {
+                app = 0;
+                return Status.MissingRights;
+            }
+
+            public Status AppExitStatus(ulong app, out ulong code)
+            {
+                code = 0;
+                return Status.MissingRights;
+            }
+
+            public Status UseServices(Endpoint time, Endpoint console, Endpoint input) => Status.MissingRights;
+
+            public Status UseLogAndConfig(Endpoint log, Endpoint config) => Status.MissingRights;
+
+            public Status Log(out Endpoint writer)
+            {
+                writer = default;
+                return Status.NotFound;
+            }
+
+            public Status Config(out Endpoint section)
+            {
+                section = default;
+                return Status.NotFound;
+            }
+        }
+    }
+}
+
+namespace DotKernel.User.Runtime
+{
+    /// <summary>
+    /// The app's initial handles on the host (#126), which <see cref="DotKernel.Sdk.Testing.HostApi"/> fills in. They follow
+    /// the test's execution context, so tests running at once each have their own.
+    /// </summary>
+    public static class InitialHandles
+    {
+        public const int FirstGrant = 3;
+        internal const int SlotCount = 8;
+
+        private static readonly AsyncLocal<Endpoint[]> s_slots = new();
+
+        public static ulong Get(int index)
+        {
+            var slots = s_slots.Value;
+            return slots == null || index < 0 || index >= slots.Length ? 0 : slots[index].Handle;
+        }
+
+        internal static void Use(Endpoint[] slots) => s_slots.Value = slots;
+    }
+}

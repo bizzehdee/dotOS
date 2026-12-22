@@ -4,6 +4,6 @@ namespace DkApp
     public static class Greeting
     {
         public static string For(string[] args) =>
-            args.Length == 0 ? "DkApp: hello" : "DkApp: hello, " + string.Join(", ", args);
+            args.Length == 0 ? "hello" : "hello, " + string.Join(", ", args);
     }
 }

@@ -11,6 +11,9 @@
   <ItemGroup>
     <Reference Include="$(DotKernelSdkRoot)ref/DotKernel.Corlib.dll" Private="false" />
     <Reference Include="$(DotKernelSdkRoot)ref/DotKernel.Runtime.dll" Private="false" />
+    <!-- Copied beside the program, unlike the two above (#126): build.sh compiles every assembly there in with it. -->
+    <Reference Include="$(DotKernelSdkRoot)libraries/DotKernel.Interfaces.dll" Private="true" />
+    <Reference Include="$(DotKernelSdkRoot)libraries/DotKernel.Api.dll" Private="true" Condition="'$(DotKernelKind)' == 'App' or '$(DotKernelKind)' == 'Library'" />
     <Analyzer Include="$(DotKernelSdkRoot)analyzers/DotKernel.Analyzers.dll" />
     <Analyzer Include="$(DotKernelSdkRoot)analyzers/DotKernel.IpcGenerator.dll" />
     <EditorConfigFiles Include="$(DotKernelSdkRoot)analyzers/safe.globalconfig" />

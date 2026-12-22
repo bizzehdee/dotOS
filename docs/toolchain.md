@@ -889,6 +889,7 @@ Host `GcTests` cover:
   - Over `Microsoft.NET.Sdk` it applies `src/Directory.Build.props`'s settings: no BCL, DotKernel's corlib.
   - It accepts the safe kinds only (`App`, `Library`, `Driver`, `Subsystem`), and sets `AllowUnsafeBlocks` to false after the project body, so a project cannot turn unsafe code back on.
   - It compiles against `ref/DotKernel.Corlib.dll` (the safe surface) and `ref/DotKernel.Runtime.dll`, with DK0007, the IPC generator and the safe analyzer config.
+  - Every project also references `DotKernel.Interfaces`, and an `App` or `Library` `DotKernel.Api` (#126), from the package's `libraries/`. They are copied beside the program, and `build.sh` compiles every assembly there in with it.
   - `dotnet build` gives IL. The native image comes from `dk image`; the plan's `-p:DkArch=all` inside MSBuild comes later.
 - **`DotKernel.Sdk.Testing`** (`sdk/DotKernel.Sdk.Testing`, net11.0) is the host IPC layer.
   - It is the runtime's own pure IPC files (wire format, writer and reader, handles, attributes, `Status`) compiled against the BCL.
@@ -896,8 +897,9 @@ Host `GcTests` cover:
   - `HostIpc.Serve(dispatcher, badge)`, `WithBadge` and `Stop` (after which calls give `PeerDied`), plus `IpcServer.CallerBadge`.
   - `Debug.Print` writes the console and keeps `Debug.Lines`.
   - It carries the IPC generator, so test projects get the proxies and dispatchers too.
+  - Since #126 it compiles `DotKernel.Interfaces`' and `DotKernel.Api`'s sources too, with a host `InitialHandles`. `HostApi.Start(appName)` serves Name (over the real `NameRegistry`, so its ownership rules hold) and the Native API in-process, so `Names` and `NativeApi.WhoAmI` work in a unit test. `StartAnother` gives a second app of the same system, `Use` switches the test to it, and `Grant` fills a service slot. The slots follow the test's execution context, so tests running at once stay apart. `NativeApi.Log` and `Config` give `NotFound` there.
 - **`DotKernel.Templates`** (`sdk/templates`) holds two templates:
-  - **`dk-app`:** an `App` with `Main`, its logic in `Greeting.cs`.
+  - **`dk-app`:** an `App` with `Main`, its logic in `Greeting.cs`, and a greeting service (`IGreeter`, `GreeterService`) it registers with Name, looks up and calls (#126); its host tests do the same through `HostApi`.
   - **`dk-library`:** a `Library` with an `[IpcInterface]` service.
 
   Each comes with a `<Name>.Tests` xUnit project that compiles the project's sources (an app's without `Program.cs`) against the BCL and `DotKernel.Sdk.Testing`. Each template also writes:
@@ -913,7 +915,7 @@ Host `GcTests` cover:
   Names must be letters, digits, `.`, `_` and `-`, and must not be an existing program. Directories must be full paths without spaces or `=`. `build.sh` checks the same again.
 
 **Packing** (`build/pack.sh`):
-- It builds what the SDK carries (`Corlib.Safe`, the runtime, the analyzers and the IPC generator).
+- It builds what the SDK carries (`Corlib.Safe`, the runtime, the interfaces, the app API, the analyzers and the IPC generator).
 - It copies the templates into a temporary directory, writing in the package version and the tests' xUnit version from `tests/Directory.Packages.props`.
 - It packs the four packages. The repository's `LICENSE` travels in each.
 
@@ -940,6 +942,7 @@ The tree's own projects keep `src/Directory.Build.targets` and never need the pa
   - checks the built assemblies reference DotKernel's corlib and not the BCL, and carry no `UnverifiableCodeAttribute`;
   - checks an `unsafe` method fails with CS0227 even with `AllowUnsafeBlocks` set in the project;
   - installs `dk` as a local tool, and checks the command it prints and a refusal.
+- `HostApiTests` (`tests/Analyzers`): Name's ownership between two apps, tests running at once, ungranted services, a disposed app.
 - `UserAppTests` boots `user-app` on every architecture.
 - `user-bcl` covers arrays as `IEnumerable<T>` and `IList<T>`, and `InterfaceResolutionTests` covers an array's own map.
 
@@ -2008,3 +2011,4 @@ None.
 | 2026-12-21 | Least privilege; ApiNative and DotKernel.Api; Process, Input, Time and Console | Least privilege by manifest (#59): app manifests with `services`, `memory_mib`, `threads`, `capabilities`; `AppPolicy`; app signatures covering the manifest, verified by Process (`AppSignatures`); `INativeApi.UseServices`; fixed service slots with `GrantEmpty`; `NativeApi.Time`, `Console` and `Input`; `InitialHandles.Describe` and the subsystems' grant list. |
 | 2026-12-21 | Log and Config; Trusted prompt; Syscalls; Least privilege; Supervision | The Log and Config subsystems and the text-mode trusted prompt (#60): supervisor-minted writers and sections (`LogBadges`), the hash-chained audit stream, crash reports from `ProcessExitRecord` (80), the kernel log ring and `KernelLogRead` (79), typed settings from manifests (`[Setting]`, `DotKernelSettings`), `IConsole.Prompt`; Process's pool 320 MiB. |
 | 2026-12-22 | Syscalls | Processes are named (#125): `ProcessSetName` (81); the loader names every program, and its lines read `user <name>: …`; programs dropped their own prefixes. |
+| 2026-12-22 | SDK, templates and dk | `DotKernel.Sdk` carries `DotKernel.Interfaces` and `DotKernel.Api`; `HostApi` in `DotKernel.Sdk.Testing`; the `dk-app` template registers a service (#126). |

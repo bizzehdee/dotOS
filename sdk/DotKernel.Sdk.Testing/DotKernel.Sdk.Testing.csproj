@@ -2,7 +2,8 @@
   <!--
     Host implementations of DotKernel's IPC layer (#47, plan §16): the runtime's own pure IPC code compiled against the
     ordinary BCL, with an in-process IpcClient and IpcServer, so an app's or a library's code, and its generated proxies
-    and dispatchers, run inside ordinary .NET unit tests.
+    and dispatchers, run inside ordinary .NET unit tests. Since #126 also the subsystems' interfaces and DotKernel.Api,
+    from the same sources, with HostApi serving Name (its real registry) and the Native API in-process.
   -->
   <PropertyGroup>
     <TargetFramework>net11.0</TargetFramework>
@@ -19,8 +20,11 @@
     <TargetsForTfmSpecificContentInPackage>$(TargetsForTfmSpecificContentInPackage);DkPackGenerator</TargetsForTfmSpecificContentInPackage>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="../../src/Abi/Status.cs" Link="Runtime/Status.cs" />
+    <Compile Include="../../src/Abi/Status.cs;../../src/Abi/Rights.cs" Link="Runtime/%(Filename)%(Extension)" />
     <Compile Include="../../src/User/Runtime/Ipc/IpcWire.cs;../../src/User/Runtime/Ipc/IpcMessage.cs;../../src/User/Runtime/Ipc/Handles.cs;../../src/User/Runtime/Ipc/Attributes.cs" Link="Runtime/Ipc/%(Filename)%(Extension)" />
+    <Compile Include="../../src/User/Interfaces/*.cs" Link="Interfaces/%(Filename)%(Extension)" />
+    <Compile Include="../../src/User/Api/*.cs" Link="Api/%(Filename)%(Extension)" />
+    <Compile Include="../../src/User/Subsystems/Name/NameRegistry.cs" Link="Name/%(Filename)%(Extension)" />
     <ProjectReference Include="../../tools/IpcGenerator/DotKernel.IpcGenerator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all" />
   </ItemGroup>
   <Target Name="DkPackGenerator">
