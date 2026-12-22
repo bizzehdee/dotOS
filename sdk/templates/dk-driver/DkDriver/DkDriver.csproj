@@ -1,0 +1,9 @@
+<Project Sdk="DotKernel.Sdk">
+  <!--
+    A DotKernel driver: safe C#. dk image (its app option, naming this directory) writes its driver.manifest from the
+    attributes in Program.cs, signs both and adds the package to the initrd, where the Device subsystem finds it.
+  -->
+  <PropertyGroup>
+    <DotKernelKind>Driver</DotKernelKind>
+  </PropertyGroup>
+</Project>

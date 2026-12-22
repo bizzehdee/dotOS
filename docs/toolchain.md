@@ -59,7 +59,7 @@ C# 15's `updated-memory-safety-rules` feature is not set: SDKs 11.0.100 and 11.0
 | `mformat`, `mcopy` (mtools) | Formatting the ESP and copying files into it, without mounting anything | 4.0.49 |
 | `curl`, `sha256sum` or `shasum` | Fetching and checking Limine | |
 | `qemu-system-x86_64`, `qemu-system-aarch64`, `qemu-system-riscv64` | `run.sh` (riscv64 also needs OpenSBI, which QEMU loads with `-bios default`, and edk2's `RISCV_VIRT_CODE.fd`) | QEMU 10.2.1, OpenSBI 1.8.1, edk2 2025.11 |
-| `gdb-multiarch`, or `gdb` for the host's own architecture | `debug.sh` and `GdbSourceSteppingTests` | 17.1 |
+| `gdb-multiarch`, or `gdb` for the host's own architecture | `debug.sh`, `GdbSourceSteppingTests`, `GdbServerTests` and `DebugTests` (which need `gdb-multiarch`) | 17.1 |
 | `llvm-objdump` | `RedZoneTests` | 21.1.8 |
 | `git`, `cmake`, `make`, `python3` | Building the [riscv64 JIT](#riscv64-jit), once per pin. Linux hosts only (WSL on Windows); x64 and arm64 builds do not need them | git 2.53, CMake 4.2.3, GNU Make 4.4, Python 3.14 |
 
@@ -689,6 +689,8 @@ Every other register, FP/SIMD included, comes back as the caller left it: the en
 - `KernelLogRead(root, info)` (79, #60, needs the hardware root with `Read`): copies the kernel's log ring (the last 64 KiB `KernelLog` wrote, `LogRing`, numbered by a running byte count) from `KernelLogInfo.Next` into the caller's buffer, skipping bytes already overwritten. `Start` and `Next` come back. Kernel lines carry kernel addresses, so only a holder Init chose may read them: Log, with a read-only copy of the root that cannot carve. Init's root now carries `Read` for that.
 - `ProcessExitRecord(process, info)` (80, #60, needs `Manage`): how a process ended (`ExitRecordInfo`: exited, faulted or killed; its code; for a fault the trap's name, pc and address), for a supervisor's crash report. `ChildProcess` reads it before closing its capability (`EndKind`, `TrapName`, `FaultPc`, `FaultAddress`); Process passes it on (`IProcessService.ExitRecord`).
 - `ProcessSetName(process, name, length)` (81, #125, needs `Manage`): 1–31 printable ASCII characters with no space, only before the process's first thread exists. Every thread made in it afterwards takes the name, so `DebugPrint` lines read `user <name>: …` and fault reports `process N (<name>) killed by a fault in thread <name>`. Before #125, every process made from user mode was called `process`. The runtime's loader names each program after its archive member (`ProgramLoader.DisplayName`), a driver package (`drivers/<name>/driver.elf`) after the package. Programs no longer print their own name before their messages.
+- `ProcessThread(process, after, info)` (82, #61, needs `Manage`): a capability to the running thread with the lowest number above `after`, and that number (`ProcessThreadInfo`); `NotFound` past the last. A process's threads are numbered from 1 and a number is never used again, so a walk misses none and repeats none while threads come and go.
+- `ProcessRead(process, address, buffer, length)` (83, #61, needs `Manage`): copies up to 4 KiB (`DebugLimits.MaxReadBytes`) of the process's memory; `InvalidAddress` when any of it is not mapped readable. `Manage` already suspends threads and sets their registers, so this gives its holder no new power over the process.
 - `RandomGet()` (74, #48): 64 bits from `KernelRandom` (SipHash-2-4 keyed at boot, over a counter, cycle-counter jitter and hardware randomness where there is any). It needs no capability: the output reveals neither the key nor any other caller's values. The runtime's loader uses it for each child's ASLR and `StartInfo.Random`.
 
 **User memory** (`Core/Mm/UserCopy.cs`, `AddressSpace.CopyIn`/`CopyOut`). A copy checks the range against the user half, then translates each page through the caller's own tables under the address-space lock, requires a user page with Read (in) or Write (out), and copies through the direct map. The kernel never dereferences a user address, so SMAP and PAN stay on all the time and a bad pointer is `InvalidAddress`, never a fault. A copy out that fails part way has written the pages before the bad one.
@@ -889,7 +891,7 @@ Host `GcTests` cover:
   - Over `Microsoft.NET.Sdk` it applies `src/Directory.Build.props`'s settings: no BCL, DotKernel's corlib.
   - It accepts the safe kinds only (`App`, `Library`, `Driver`, `Subsystem`), and sets `AllowUnsafeBlocks` to false after the project body, so a project cannot turn unsafe code back on.
   - It compiles against `ref/DotKernel.Corlib.dll` (the safe surface) and `ref/DotKernel.Runtime.dll`, with DK0007, the IPC generator and the safe analyzer config.
-  - Every project also references `DotKernel.Interfaces`, and an `App` or `Library` `DotKernel.Api` (#126), from the package's `libraries/`. They are copied beside the program, and `build.sh` compiles every assembly there in with it.
+  - Every project also references `DotKernel.Interfaces`, and an `App` or `Library` `DotKernel.Api` (#126), from the package's `libraries/`; a `Driver` references `DotKernel.Drivers` (#61). They are copied beside the program, and `build.sh` compiles every assembly there in with it.
   - `dotnet build` gives IL. The native image comes from `dk image`; the plan's `-p:DkArch=all` inside MSBuild comes later.
 - **`DotKernel.Sdk.Testing`** (`sdk/DotKernel.Sdk.Testing`, net11.0) is the host IPC layer.
   - It is the runtime's own pure IPC files (wire format, writer and reader, handles, attributes, `Status`) compiled against the BCL.
@@ -898,11 +900,14 @@ Host `GcTests` cover:
   - `Debug.Print` writes the console and keeps `Debug.Lines`.
   - It carries the IPC generator, so test projects get the proxies and dispatchers too.
   - Since #126 it compiles `DotKernel.Interfaces`' and `DotKernel.Api`'s sources too, with a host `InitialHandles`. `HostApi.Start(appName)` serves Name (over the real `NameRegistry`, so its ownership rules hold) and the Native API in-process, so `Names` and `NativeApi.WhoAmI` work in a unit test. `StartAnother` gives a second app of the same system, `Use` switches the test to it, and `Grant` fills a service slot. The slots follow the test's execution context, so tests running at once stay apart. `NativeApi.Log` and `Config` give `NotFound` there.
-- **`DotKernel.Templates`** (`sdk/templates`) holds two templates:
+  - Since #61 it also has the hardware doubles of [Driver SDK](#driver-sdk): `HostMemory`, `HostIrq`, `HostRegisterBlock` and a simulated virtio-blk.
+- **`DotKernel.Templates`** (`sdk/templates`) holds four templates:
   - **`dk-app`:** an `App` with `Main`, its logic in `Greeting.cs`, and a greeting service (`IGreeter`, `GreeterService`) it registers with Name, looks up and calls (#126); its host tests do the same through `HostApi`.
   - **`dk-library`:** a `Library` with an `[IpcInterface]` service.
+  - **`dk-driver`** (#61): a `Driver` for QEMU's `edu` device. `Program.cs` holds the attributes and the `IDriver`; `FactorialDevice.cs` the logic, which its host tests run against a `HostRegisterBlock`. The manifest's driver name is made from the project's, in lower case with dashes.
+  - **`dk-subsystem`** (#61): a `Subsystem` that serves an `[IpcInterface]` on its first capability and tells callers apart by badge. Nothing starts it by itself: Init decides which subsystems run and what they hold.
 
-  Each comes with a `<Name>.Tests` xUnit project that compiles the project's sources (an app's without `Program.cs`) against the BCL and `DotKernel.Sdk.Testing`. Each template also writes:
+  Each comes with a `<Name>.Tests` xUnit project that compiles the project's sources (without a program's `Program.cs`) against the BCL and `DotKernel.Sdk.Testing`. Each template also writes:
   - a `global.json` naming the SDK version and the Microsoft.Testing.Platform runner;
   - with `--Feed DIR`, a `nuget.config` naming the package source.
 
@@ -915,7 +920,7 @@ Host `GcTests` cover:
   Names must be letters, digits, `.`, `_` and `-`, and must not be an existing program. Directories must be full paths without spaces or `=`. `build.sh` checks the same again.
 
 **Packing** (`build/pack.sh`):
-- It builds what the SDK carries (`Corlib.Safe`, the runtime, the interfaces, the app API, the analyzers and the IPC generator).
+- It builds what the SDK carries (`Corlib.Safe`, the runtime, the interfaces, the app API, the driver framework, the analyzers and the IPC generator).
 - It copies the templates into a temporary directory, writing in the package version and the tests' xUnit version from `tests/Directory.Packages.props`.
 - It packs the four packages. The repository's `LICENSE` travels in each.
 
@@ -938,7 +943,7 @@ The tree's own projects keep `src/Directory.Build.targets` and never need the pa
   - that every XML file under `sdk/` and `samples/` parses (an option such as `--app` in an XML comment breaks MSBuild).
 - `SdkTests` (integration):
   - packs at a version of its own into a scratch source and restores into a scratch NuGet cache, reading the machine's cache as a source, so it needs no network and leaves the machine's NuGet state alone;
-  - installs the templates into a scratch template store, then creates, builds and tests both;
+  - installs the templates into a scratch template store, then creates, builds and tests all four;
   - checks the built assemblies reference DotKernel's corlib and not the BCL, and carry no `UnverifiableCodeAttribute`;
   - checks an `unsafe` method fails with CS0227 even with `AllowUnsafeBlocks` set in the project;
   - installs `dk` as a local tool, and checks the command it prints and a refusal.
@@ -1197,6 +1202,7 @@ At start, each subsystem logs `<name>: holds …` (`InitialHandles.Describe`: ea
 | time | its endpoint (receive) |
 | console | its endpoint (receive); Input as a subscriber (send); its Log writer `system.console` with the audit flag (send, #60) |
 | device | its endpoint (receive, send, duplicate, transfer); Process with badge 4 (send); the hardware root (manage, duplicate); its Log writer `system.device` (driver delegator, reporter, auditor) and a Config driver delegator (send, #60) |
+| debug | an endpoint it receives faults on (receive, send, duplicate, transfer); Process with badge 5 (send); Device without a role (send) (#61, the `debug` scenario only) |
 
 What arrives later by IPC is listed with each subsystem:
 - Process's initrd copy (`UsePrograms`);
@@ -1333,7 +1339,7 @@ All three use one policy, `RestartPolicy` (`DotKernel.Processes`): restart after
 
 **Who starts programs** (#56, plan §2; decided 2026-12-21). Init starts Name and the Process subsystem from its initrd copy, and hands Process a copy (`UsePrograms`). Everything else starts through Process: ApiNative and its apps, Input, Time, Console and the tests. Device will too (#51). Init starts each service with a copy of its endpoint holding Receive (and Transfer, so it can travel through Process), and stops it by revoking and closing its own. The services end in reverse order. A service with helper threads ends itself with `CurrentProcess.Exit`: returning from `Main` ends only the main thread.
 
-**Process** (`src/User/Subsystems/Process`, `IProcessService` 0x0003). Its quota (320 MiB and 2,048 capabilities since #60, 256 threads, CPU weight 896) is what every child's is carved from.
+**Process** (`src/User/Subsystems/Process`, `IProcessService` 0x0003). Its quota (320 MiB and 2,048 capabilities since #60, 512 threads since #61, CPU weight 896) is what every child's is carved from.
 - **Callers by badge.** Init is 1; ApiNative is 2; `subsystem-tests` is 3. Each sees only the starts its badge made, under ids that name a slot and a generation. Apps never get a Process capability.
 - **Calls.**
   - `Prepare(name, arguments, memory, threads, capabilities, weight, requiredSubsystem, out spawn)` gives `NotFound` for a missing program.
@@ -1343,6 +1349,7 @@ All three use one policy, `RestartPolicy` (`DotKernel.Processes`): restart after
   - `Kill(process)` ends a running child (`ProcessKill`), or discards a prepared start and its grants.
   - `EndAllOf(owner, out ended)` (Init only, #58) ends every program started by the caller with that badge, as before Init restarts Device (its drivers) or ApiNative (its apps).
   - `Manifest(name, out text)` (#58) gives `<name>.manifest` from the archive, or `NotFound`.
+  - `UsePrompt`, `EnableDebugging`, `DebugApp`, `DebugOpen` and `DebugClose` (#61): see [Debug subsystem](#debug-subsystem).
 - **Bookkeeping.** At most 64 entries.
 
 **Roles** (`ServiceRoles`). On Input, Time and Console, the badge bits Init sets choose what a capability may do: `Source` (bit 40, feeds the subsystem), `Subscriber` (bit 41, reads it), `Admin` (bit 42, changes its settings).
@@ -1592,11 +1599,17 @@ With each device, Device gives the driver a copy of exactly those capabilities (
 | `MmioRegion`, `IoPortRange`, `IrqHandler`, `DeviceGrant` | | Handle types, like `Endpoint`; `ProgramOptions.Grant` passes them to a child |
 | `RegisterWindow` | `MmioRegisterBlock` | Volatile 8, 16, 32 and 64-bit register access to a mapped region, uncached or write-combining |
 | `PortWindow` | `PortRegisterBlock` | 8, 16 and 32-bit access to an opened port range, offsets from its first port (x86) |
-| `DmaMemory` | `DmaBuffer` | `Span<byte>`, the physical address, `SyncForDevice` and `SyncForCpu` |
+| `DmaMemory` | `DmaBuffer` | `Span<byte>`, the physical address, `SyncForDevice` and `SyncForCpu`; since #61 aligned `Read16`/`Read32` and `Write16`/`Write32`/`Write64` for memory a device shares |
 | | `Irq` | A wired line or a grant's MSI on a notification of its own: `Wait()`, `Wait(milliseconds)` (`TimedOut`), `Acknowledge()` |
 | | `PciConfig` | Identity, the command register, BAR decoding, the capability walk, `EnableMsi` and `EnableMsiX` |
 
-`RegisterBlock` is abstract so §16's host implementations can stand in for hardware; `MmioRegisterBlock` and `PortRegisterBlock` are the two real ones.
+`RegisterBlock` is abstract so §16's host implementations can stand in for hardware; `MmioRegisterBlock` and `PortRegisterBlock` are the two real ones. Since #61 `Irq` and `DmaBuffer` are abstract too.
+
+**Host doubles** (#61, `DotKernel.Sdk.Testing`):
+- **`HostMemory`** stands for physical memory. `Allocate` gives a `DmaBuffer`; `At(address, length)` is the device's side, and throws outside any buffer. Addresses start above 4 GiB, so a driver that drops an address's top half is found out.
+- **`HostIrq`:** the test or the simulated device calls `Raise` or `Remove`.
+- **`HostRegisterBlock`:** plain storage; a simulated device overrides `Reading` and `Written`. `Gone` takes the device away.
+- **`SimulatedVirtioPci`** and **`SimulatedVirtioBlk`**: a modern virtio device and a disk with one queue (read, write, flush), with `VirtioFault` to misbehave on purpose.
 
 **Failures.** The user corlib has no exceptions to catch, so a driver's bug ends its process (`RuntimeFailure`, exit 255), as an unhandled exception ends a .NET one:
 - a register access outside its window, or a memory-mapped one not aligned to its width;
@@ -1620,6 +1633,58 @@ What the kernel or the hardware refuses comes back as a `Status`: `QuotaExceeded
 - Then a read past BAR0, a misaligned read, and on x64 a port past the range must each end `edu-driver` with exit 255 before it prints that it carried on.
 
 `user-notify` checks `NotifyWait`'s timeout.
+
+## Virtio
+
+**Scope** (#61; decided 2026-12-21, plan §21). The modern PCI transport and split queues of VIRTIO 1.2 (`research/index.md`), in the driver SDK, for the virtio-console driver now and M11's virtio-blk and virtio-net later.
+
+- **`VirtioPciDevice`:** `Open(DeviceContext, …)` finds the common, notify and device configuration through the vendor capabilities, in whichever BAR they name. `Negotiate` resets the device, requires `VERSION_1` and accepts only the wanted features it offers. Then `UseMsiX`, `EnableQueue`, `Start` and `Notify`.
+- **`Virtqueue`:** one split queue in one `DmaBuffer`. `Add` queues a chain, `Publish` shows it to the device, `TryTake` gives back a finished one.
+- **The device is not trusted.** The driver keeps its own copy of what it queued and never reads the descriptor table back. A used entry with an unknown or idle id, or one longer than the chain's writable part, breaks the queue (`IsBroken`): the driver then stops using it. The capability walk is bounded.
+
+**`virtio-console`** (`src/User/Drivers/Misc/VirtioConsole`, `pci:1af4:1043`, boot-start) drives one port, without `MULTIPORT`. It publishes `IByteStream` (0x000D): `Write` (at most 512 bytes a call), `Read` (`WouldBlock` when empty) and `Watch`, which signals a notification when bytes arrive. It uses an MSI where the platform has them, and polls otherwise. It is not a Console device: what arrives on it reaches only the client that opened it.
+
+**Tests.** `VirtioTests` and `VirtioConsoleTests` (`tests/Analyzers`) run the transport, the queue and the console port against the simulated devices, including misbehaving ones. The `debug` scenario runs them against QEMU's `virtio-serial-pci` on every architecture.
+
+## Debug subsystem
+
+**What it does** (#61, plan §2, §16; decided 2026-12-21 and 2026-12-22). `src/User/Subsystems/Debug` speaks GDB's remote protocol on the first virtio console, for one running app at a time.
+
+**Trying it.** Only the `debug` scenario starts it so far, because Init still ends after its boot sequence:
+
+```sh
+build/run.sh --arch x64 --scenario debug -- \
+    -chardev socket,id=dkgdb,host=127.0.0.1,port=4444,server=on,wait=off \
+    -device virtio-serial-pci,disable-legacy=on -device virtconsole,chardev=dkgdb
+gdb-multiarch -ex "target extended-remote 127.0.0.1:4444"
+```
+
+| In GDB | |
+|-|-|
+| `monitor enable` | Asks the owner for developer mode; repeat it for the answer |
+| `monitor apps` | The running apps, each with its id |
+| `attach <id>` | Attaches and stops the app |
+| `info threads`, `thread n`, `info registers`, `x/…` | Every thread stopped, its registers, memory |
+| `continue`, Ctrl-C, `detach` | A fault stops the app first. `continue` then passes the signal on, which ends the app; `signal 0` tries the instruction again |
+
+Not there: breakpoints, stepping, and writing registers or memory. GDB gets an error or "unsupported".
+
+**Who may debug.** Process holds every program's capability, so it enforces developer mode, not the Debug subsystem, which reads an untrusted line:
+- `EnableDebugging` asks the owner through the [trusted prompt](#trusted-prompt), on a thread of its own. It gives `WouldBlock` until the answer. The first answer stands until the machine restarts, and no answer is a no.
+- `DebugApp(index)` and `DebugOpen(process)` work only after a yes, only for badge 5, and only for apps, which are what ApiNative started. A subsystem or driver is `NotFound`. An app can be open once.
+- The answer, each open and each close go to the audit stream.
+- Badge 5 can start nothing.
+
+**How it stops an app** (`AppTarget`). It suspends threads until a whole walk with `ProcessThread` finds no new one, since a thread still running can start another. The app's exception port is Debug's own endpoint, and one thread receives there and holds a fault until GDB decides. The faulting thread is found by its pc and stack pointer, which the message carries.
+
+**When Debug itself ends** with an app open, the app could stay suspended for ever. So before Init restarts Debug, `EndAllOf` with Debug's badge ends every app it had open.
+
+**`GdbServer`** is pure, over `IDebugTarget`. `PacketReader` never holds more than 2 KiB of a packet. GDB leaving is not visible on the line, so a new `qSupported` stops a running app and turns acknowledgements back on. x64's x87 and SSE registers are described but given as unavailable; GDB refuses a description without the x87 ones.
+
+**Tests.**
+- `GdbServerTests` (`tests/Analyzers`): damaged packets, refusals, stops, faults, 20,000 random packets, and a real GDB per architecture against a made-up app.
+- `DebugTests` (integration): on every architecture a real GDB is refused, then attaches, reads threads, registers and memory, and sees the app's fault; an interrupt sent by hand; Debug killed with an app open. On x64 the prompt's answer is typed through QMP, and a second boot checks that a no is final. On arm64 and riscv64 Init types it, as they have no keyboard driver.
+- `kernel-tests debug-calls`: the two calls and their refusals.
 
 ## User faults
 
@@ -2015,3 +2080,4 @@ None.
 | 2026-12-22 | Syscalls | Processes are named (#125): `ProcessSetName` (81); the loader names every program, and its lines read `user <name>: …`; programs dropped their own prefixes. |
 | 2026-12-22 | SDK, templates and dk | `DotKernel.Sdk` carries `DotKernel.Interfaces` and `DotKernel.Api`; `HostApi` in `DotKernel.Sdk.Testing`; the `dk-app` template registers a service (#126). |
 | 2026-12-22 | Death handling | Whoever ends a thread's wait holds a reference on it until it has been woken; `user-kill-storm` (#145). |
+| 2026-12-22 | Virtio; Debug subsystem; Driver SDK; SDK, templates and dk; Syscalls; Least privilege; Process, Input, Time and Console | Driver tooling (#61): `VirtioPciDevice` and `Virtqueue`, `virtio-console` and `IByteStream`; the Debug subsystem and developer mode; `ProcessThread` (82) and `ProcessRead` (83); host hardware doubles and a simulated virtio-blk; the `dk-driver` and `dk-subsystem` templates; Process's threads 512. |

@@ -1,4 +1,5 @@
 using DotKernel.Abi;
+using DotKernel.Ipc;
 using DotKernel.User.Runtime;
 
 namespace DotKernel.Processes
@@ -42,6 +43,17 @@ namespace DotKernel.Processes
         /// has ended and been waited for.
         /// </summary>
         public Status Kill() => _hasEnded ? Status.Ok : Syscalls.ProcessKill(_process);
+
+        /// <summary>
+        /// A capability to the child for a debugger (#61): Manage, and Transfer to hand it over. The caller decides who may
+        /// have one. Once the child has ended there is none.
+        /// </summary>
+        public Capability ForDebugging(out Status status)
+        {
+            var handle = 0UL;
+            status = _hasEnded ? Status.PeerDied : Syscalls.CapDuplicate(_process, Rights.Manage | Rights.Transfer, 0, out handle);
+            return new Capability(status == Status.Ok ? handle : 0);
+        }
 
         /// <summary>
         /// Waits until the child has ended, then gives back everything it held for it. <paramref name="exitCode"/> is its

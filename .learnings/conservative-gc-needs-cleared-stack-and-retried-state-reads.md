@@ -2,7 +2,7 @@
 
 Established: 2026-12-18
 
-Three things the user-mode collector (#43) needed that the design did not show:
+Things the user-mode collector (#43) needed that the design did not show:
 
 - **Clear the stack below the collector.** Frames of calls that have returned leave object addresses in memory below the
   caller's sp. The collector's own frames are pushed over them and do not write every slot, so a scan of the collecting
@@ -13,6 +13,8 @@ Three things the user-mode collector (#43) needed that the design did not show:
   gives `WouldBlock`, because the thread is neither blocked nor stopped. A collector that skipped it freed objects held only
   by the main thread. The collector now retries the read until it succeeds. The only thread it may skip is one that has
   not yet taken its start delegate, because nothing is live on its stack and the delegate is a record root.
+- **A thread suspended before it first ran** gives `WouldBlock` for as long as it stays suspended: it has no saved user
+  frame. Retrying does not help; only running it does (#61, forced on arm64 6 of 6).
 - **The frozen-object region ends in padding.** ILC's section 206 is objects one after another, each an 8-byte header and
   its contents, then zero padding (8 bytes in the images seen), so a walk must stop at a zero MethodTable word.
 

@@ -61,7 +61,7 @@ namespace DotKernel.Drivers
         private const ushort StatusCapabilityList = 1 << 4;
         private const ushort NoVendor = 0xFFFF;
         private const int Type0Bars = 6;
-        private const int MaxCapabilities = 48;          // 192 bytes of capabilities at 4 bytes each at least
+        internal const int MaxCapabilities = 48;          // 192 bytes of capabilities at 4 bytes each at least
         private const ushort MsiEnable = 1 << 0;
         private const ushort Msi64Bit = 1 << 7;
         private const ushort MsiMultipleEnable = 7 << 4;
@@ -120,11 +120,19 @@ namespace DotKernel.Drivers
         }
 
         /// <summary>The offset of the first capability with <paramref name="id"/> in the list, or 0.</summary>
-        public ulong FindCapability(byte id)
+        public ulong FindCapability(byte id) =>
+            (Space.Read16(StatusRegister) & StatusCapabilityList) == 0 ? 0 : Find(CapabilitiesPointer, id);
+
+        /// <summary>
+        /// The next capability with <paramref name="id"/> after the one at <paramref name="capability"/>, or 0 (#61: virtio has
+        /// one for each structure). A caller that loops must count, since a device's list may too.
+        /// </summary>
+        public ulong NextCapability(ulong capability, byte id) => Find(capability + 1, id);
+
+        // From the capability the pointer at `pointer` names.
+        private ulong Find(ulong pointer, byte id)
         {
-            if ((Space.Read16(StatusRegister) & StatusCapabilityList) == 0)
-                return 0;
-            ulong at = Space.Read8(CapabilitiesPointer) & 0xFCu;
+            ulong at = Space.Read8(pointer) & 0xFCu;
             for (var hops = 0; at != 0 && hops < MaxCapabilities; hops++)
             {
                 if (Space.Read8(at) == id)

@@ -8,7 +8,7 @@ namespace DotKernel.Tests.Integration;
 /// <summary>
 /// The SDK (#47) as someone outside the tree uses it: the packages packed at a version of their own into a scratch
 /// package source, restored into a scratch NuGet cache (the machine's own cache is read, never written), the templates
-/// installed into a scratch template store, and both templates created, built and tested; then the dk tool installed as a
+/// installed into a scratch template store, and every template created, built and tested; then the dk tool installed as a
 /// local tool. Nothing here needs the network: every other package comes from the machine's NuGet cache.
 /// </summary>
 public sealed class SdkTests : IDisposable
@@ -51,9 +51,14 @@ public sealed class SdkTests : IDisposable
         await Succeed("dotnet", ["new", "install", Path.Combine(feed, $"DotKernel.Templates.{version}.nupkg"), "--debug:custom-hive", hive], work, environment);
         await Succeed("dotnet", ["new", "dk-app", "-n", "Hello", "--debug:custom-hive", hive], work, environment);
         await Succeed("dotnet", ["new", "dk-library", "-n", "Greetings", "--debug:custom-hive", hive], work, environment);
+        await Succeed("dotnet", ["new", "dk-driver", "-n", "Sample.Driver", "--debug:custom-hive", hive], work, environment);
+        await Succeed("dotnet", ["new", "dk-subsystem", "-n", "Tally", "--debug:custom-hive", hive], work, environment);
         Assert.Contains(version, await File.ReadAllTextAsync(Path.Combine(work, "Hello", "global.json"), token));
 
-        foreach (var (solution, project) in new[] { ("Hello", "Hello"), ("Greetings", "Greetings") })
+        // A driver's name in its manifest is lower case, digits and dashes, made from the project's.
+        Assert.Contains("[Driver(\"sample-driver\"", await File.ReadAllTextAsync(Path.Combine(work, "Sample.Driver", "Sample.Driver", "Program.cs"), token));
+
+        foreach (var (solution, project) in new[] { ("Hello", "Hello"), ("Greetings", "Greetings"), ("Sample.Driver", "Sample.Driver"), ("Tally", "Tally") })
         {
             var directory = Path.Combine(work, solution);
             await Succeed("dotnet", ["build", project, "-c", "Release"], directory, environment);

@@ -1,0 +1,9 @@
+<Project Sdk="DotKernel.Sdk">
+  <!--
+    A DotKernel subsystem: safe C#. dk image (its app option, naming this directory) compiles, signs and adds it to the
+    initrd; the system's Init decides which subsystems start and what each may use, so it must be told to start this one.
+  -->
+  <PropertyGroup>
+    <DotKernelKind>Subsystem</DotKernelKind>
+  </PropertyGroup>
+</Project>

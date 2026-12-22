@@ -1,0 +1,40 @@
+{
+  "$schema": "http://json.schemastore.org/template",
+  "author": "DotKernel",
+  "classifications": [ "DotKernel", "Driver" ],
+  "identity": "DotKernel.Templates.Driver",
+  "name": "DotKernel driver",
+  "description": "A DotKernel device driver, matched by its manifest, and a host test project that runs its logic against simulated registers.",
+  "shortName": "dk-driver",
+  "sourceName": "DkDriver",
+  "preferNameDirectory": true,
+  "tags": { "language": "C#", "type": "solution" },
+  "forms": {
+    "lower": { "identifier": "lowerCase" },
+    "dashes": { "identifier": "replace", "pattern": "[^a-z0-9]+", "replacement": "-" },
+    "driverName": { "identifier": "chain", "steps": [ "lower", "dashes" ] }
+  },
+  "symbols": {
+    "DriverName": {
+      "type": "derived",
+      "valueSource": "name",
+      "valueTransform": "driverName",
+      "replaces": "DK_DRIVER_NAME"
+    },
+    "SdkVersion": {
+      "type": "parameter",
+      "datatype": "string",
+      "description": "The DotKernel.Sdk and DotKernel.Sdk.Testing version to use.",
+      "defaultValue": "DK_PACKED_VERSION",
+      "replaces": "DK_SDK_VERSION"
+    },
+    "Feed": {
+      "type": "parameter",
+      "datatype": "string",
+      "description": "A package source holding the DotKernel packages (such as a checkout's out/packages), written into nuget.config.",
+      "defaultValue": "",
+      "replaces": "DK_FEED_PATH"
+    }
+  },
+  "sources": [ { "modifiers": [ { "condition": "(Feed == \"\")", "exclude": [ "nuget.config" ] } ] } ]
+}

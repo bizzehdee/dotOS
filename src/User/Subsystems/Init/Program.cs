@@ -38,14 +38,14 @@ namespace DotKernel.Init
         private const ulong DeviceCapabilities = 384;
 
         // A badge with no role (#56): a capability that may only read from a subsystem.
-        private const ulong NoRoleBadge = 1;
+        internal const ulong NoRoleBadge = 1;
 
         // Name keeps a capability for each registered name: room for its limit of 256 and the calls in flight.
         private const ulong NameCapabilities = 512;
 
         // Process carves every quota but Name's from its own (#56): ApiNative's, each app's, and the tests'.
         private const ulong ProcessMemoryBytes = 320UL * 1024 * 1024;
-        private const ulong ProcessThreads = 256;
+        private const ulong ProcessThreads = 512;
 
         // Log's and Config's (#60): 2048 events and the sections fit in far less than the 16 MiB default, and every MiB they
         // hold is one Process cannot give an app or a driver.
@@ -206,6 +206,8 @@ namespace DotKernel.Init
                         timeEndpoint, consoleEndpoint, deviceEndpoint);
                 if (ok && Arguments.Are("log-config-tests"))
                     ok &= LogConfigTests.Run(api, logEndpoint, inputEndpoint, consoleEndpoint);
+                if (ok && Arguments.Are("debug-tests"))
+                    ok &= DebugTests.Run(process, api, processEndpoint, consoleEndpoint, deviceEndpoint, inputEndpoint);
                 if (ok && Arguments.Are("core-loss"))
                     SupervisionTests.LoseProcess(processWatch);
                 ok &= device != null && device.Stop(deviceEndpoint);
@@ -246,13 +248,24 @@ namespace DotKernel.Init
             return id == 0 ? null : new ServiceRunInfo("log", id, ended);
         }
 
-        // A subsystem that badges capabilities to itself (#60: Config): its endpoint with Receive, Send, Duplicate and Transfer.
-        private static ServiceRunInfo StartServer(ProcessServiceProxy process, string program, Endpoint endpoint)
+        // A subsystem that badges capabilities to itself (#60: Config) or hands its endpoint to the kernel (#61: Debug): its
+        // endpoint with Receive, Send, Duplicate and Transfer, then each of `extras` (send only).
+        internal static ServiceRunInfo StartServer(ProcessServiceProxy process, string program, Endpoint endpoint, params Endpoint[] extras)
         {
             var own = endpoint.Duplicate(ServerRights, out var status);
             if (status != Status.Ok)
                 return null;
-            var id = Spawn(process, program, new ProgramOptions { MemoryBytes = LogMemoryBytes }, new[] { new Capability(own.Handle) }, new[] { ServerRights }, out var ended);
+            var grants = new Capability[extras.Length + 1];
+            var rights = new Rights[extras.Length + 1];
+            grants[0] = new Capability(own.Handle);
+            rights[0] = ServerRights;
+            for (var i = 0; i < extras.Length; i++)
+            {
+                grants[i + 1] = new Capability(extras[i].Handle);
+                rights[i + 1] = Rights.Send;
+            }
+
+            var id = Spawn(process, program, new ProgramOptions { MemoryBytes = LogMemoryBytes }, grants, rights, out var ended);
             return id == 0 ? null : new ServiceRunInfo(program, id, ended);
         }
 

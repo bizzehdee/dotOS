@@ -1,0 +1,29 @@
+{
+  "$schema": "http://json.schemastore.org/template",
+  "author": "DotKernel",
+  "classifications": [ "DotKernel", "Subsystem" ],
+  "identity": "DotKernel.Templates.Subsystem",
+  "name": "DotKernel subsystem",
+  "description": "A DotKernel subsystem that serves an IPC interface, and a host test project that calls it through the generated proxy.",
+  "shortName": "dk-subsystem",
+  "sourceName": "DkSubsystem",
+  "preferNameDirectory": true,
+  "tags": { "language": "C#", "type": "solution" },
+  "symbols": {
+    "SdkVersion": {
+      "type": "parameter",
+      "datatype": "string",
+      "description": "The DotKernel.Sdk and DotKernel.Sdk.Testing version to use.",
+      "defaultValue": "DK_PACKED_VERSION",
+      "replaces": "DK_SDK_VERSION"
+    },
+    "Feed": {
+      "type": "parameter",
+      "datatype": "string",
+      "description": "A package source holding the DotKernel packages (such as a checkout's out/packages), written into nuget.config.",
+      "defaultValue": "",
+      "replaces": "DK_FEED_PATH"
+    }
+  },
+  "sources": [ { "modifiers": [ { "condition": "(Feed == \"\")", "exclude": [ "nuget.config" ] } ] } ]
+}

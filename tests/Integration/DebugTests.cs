@@ -1,0 +1,188 @@
+using System.Net;
+using System.Net.Sockets;
+using System.Text;
+using DotKernel.Tests.Integration.Infrastructure;
+using Xunit;
+
+namespace DotKernel.Tests.Integration;
+
+/// <summary>
+/// The Debug subsystem (#61) with a real GDB on the guest's virtio console: nothing about any app before the owner has said
+/// yes at the trusted prompt, and nothing at all after a no; then attach, threads, registers, memory, stop, go on, and a
+/// fault reported before it ends the app. On x64 the owner's answer is typed on the machine's keyboard through QMP; on the
+/// others, which have no keyboard driver yet, Init types it.
+/// </summary>
+public sealed class DebugTests
+{
+    private const string Prompt = "Let a debugger on this machine's debug port read and stop apps until it restarts\\?";
+    private static readonly TimeSpan StepTimeout = TimeSpan.FromSeconds(120);
+
+    [Theory]
+    [InlineData("x64", "$rip", "$rsp")]
+    [InlineData("arm64", "$pc", "$sp")]
+    [InlineData("riscv64", "$pc", "$sp")]
+    public async Task GdbDebugsAnAppOnceTheOwnerAgrees(string arch, string pc, string sp)
+    {
+        _ = RepositoryLayout.KernelImage(arch);
+        var cancellation = TestContext.Current.CancellationToken;
+        var socket = Qmp.NewSocketPath();
+        var port = FreeLoopbackPort();
+        await using var qemu = Qemu.StartTestImage(arch, qemuArguments: [.. Console(port), .. Qmp.Arguments(socket)], scenario: "debug");
+        await using var qmp = await Qmp.ConnectAsync(socket, StepTimeout, cancellation);
+        Assert.True(await qemu.WaitForLineAsync("user debug: listening on virtio-console.0", StepTimeout, cancellation), $"{arch}: Debug never listened.");
+        Assert.True(await qemu.WaitForLineAsync("user debug-app: waiting for a debugger", StepTimeout, cancellation), $"{arch}: debug-app never started.");
+
+        // Before developer mode, and the question.
+        var before = await Gdb(port, ["monitor apps", "attach 1", "monitor enable", "monitor enable"], cancellation);
+        Assert.True(Count(before, "developer mode is off") == 1, $"{arch}: apps were listed too early.\n{before.Transcript}");
+        Assert.True(before.Transcript.Contains("ttaching to", StringComparison.Ordinal) && before.Transcript.Contains("failed", StringComparison.Ordinal),
+            $"{arch}: attaching was not refused.\n{before.Transcript}");
+        Assert.True(Count(before, "the owner is being asked") >= 1, $"{arch}: the owner was not asked.\n{before.Transcript}");
+        if (arch == "x64")
+            await qmp.TypeAsync(["y", "ret"], cancellation);
+        Assert.True(await qemu.WaitForLineAsync("user process: developer mode: on until restart", StepTimeout, cancellation), $"{arch}: developer mode never came on.");
+
+        var listed = await Gdb(port, ["monitor enable", "monitor apps"], cancellation);
+        var app = listed.Transcript.Split('\n').FirstOrDefault(line => line.TrimEnd().EndsWith("  debug-app", StringComparison.Ordinal))?.Trim().Split(' ')[0];
+        Assert.True(app is not null, $"{arch}: debug-app is not listed.\n{listed.Transcript}");
+        Assert.False(listed.Transcript.Contains("  process", StringComparison.Ordinal), $"{arch}: a subsystem is listed.\n{listed.Transcript}");
+
+        await InterruptARunningApp(port, ulong.Parse(app), arch, cancellation);
+
+        var gdb = await Gdb(port,
+        [
+            $"attach {app}",
+            "info threads",
+            $"printf \"thread 1 pc %lx sp %lx\\n\", (unsigned long){pc}, (unsigned long){sp}",
+            $"x/4xb {pc}",
+            $"x/2xg {sp}",
+            "x/xb 0",
+            "thread 2",
+            $"printf \"thread 2 pc %lx sp %lx\\n\", (unsigned long){pc}, (unsigned long){sp}",
+            "shell sleep 6",                                   // longer than debug-app takes for a pause
+            "continue",
+            $"x/4xb {pc}",
+            "continue",
+        ], cancellation);
+        var result = await qemu.WaitAsync(StepTimeout, cancellation);
+        var both = $"{gdb.Transcript}\n{result.Transcript}";
+
+        Assert.Matches(@"thread 1 pc [1-9a-f][0-9a-f]+ sp [1-9a-f][0-9a-f]+", gdb.StandardOutput);
+        Assert.Matches(@"thread 2 pc [1-9a-f][0-9a-f]+ sp [1-9a-f][0-9a-f]+", gdb.StandardOutput);
+        Assert.True(Count(gdb, "Cannot access memory at address 0x0") == 1, $"{arch}: only address 0 should be unreadable.\n{both}");
+        Assert.True(gdb.StandardOutput.Contains("received signal SIGSEGV", StringComparison.Ordinal), $"{arch}: the fault was not reported.\n{both}");
+        Assert.True(gdb.StandardOutput.Contains("Program terminated with signal SIGSEGV", StringComparison.Ordinal), $"{arch}: the app did not end by its fault.\n{both}");
+
+        Assert.False(result.TimedOut, $"{arch}: the debug scenario did not finish.\n{both}");
+        var lines = SerialOutput.Lines(result.StandardOutput);
+        foreach (var expected in new[]
+        {
+            "user debug-app: was stopped, and faults on purpose",
+            "user process: debugger opened app debug-app",
+            "user init: debug: debug-app ended by its fault",
+            "user init: debug: a lost debugger's app was ended, and nobody else may debug",
+            "user init: restarted debug",
+            "user debug: stopped",
+            "init exited with status 0",
+        })
+        {
+            Assert.True(SerialOutput.HasLine(lines, expected), $"{arch}: no line '{expected}'.\n{both}");
+        }
+
+        Assert.False(SerialOutput.HasLine(lines, "panic: .*"), $"{arch}: the kernel panicked.\n{both}");
+        Assert.True(result.ExitCode == Qemu.SuccessExitCode, $"{arch}: expected exit {Qemu.SuccessExitCode}.\n{both}");
+    }
+
+    // By hand, because a GDB in batch mode cannot interrupt: attach, let it run, stop it with the interrupt byte, and let go.
+    private static async Task InterruptARunningApp(int port, ulong app, string arch, CancellationToken cancellation)
+    {
+        using var client = new TcpClient();
+        await client.ConnectAsync(IPAddress.Loopback, port, cancellation);
+        var stream = client.GetStream();
+        async Task<string> Ask(string packet, string expected)
+        {
+            await stream.WriteAsync(packet == "\x03" ? [3] : Encoding.ASCII.GetBytes($"${packet}#{(byte)packet.Sum(c => c):x2}"), cancellation);
+            return await Until(expected);
+        }
+
+        async Task<string> Until(string expected)
+        {
+            using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
+            limit.CancelAfter(TimeSpan.FromSeconds(30));
+            var text = "";
+            var buffer = new byte[4096];
+            while (!text.Contains(expected, StringComparison.Ordinal))
+            {
+                int read;
+                try
+                {
+                    read = await stream.ReadAsync(buffer, limit.Token);
+                }
+                catch (OperationCanceledException) when (!cancellation.IsCancellationRequested)
+                {
+                    read = 0;
+                }
+
+                Assert.True(read > 0, $"{arch}: waited for '{expected}' and got '{text}'.");
+                text += Encoding.Latin1.GetString(buffer, 0, read);
+            }
+
+            return text;
+        }
+
+        await Ask("qSupported", "PacketSize=");
+        await Ask($"vAttach;{app:x}", "$T00thread:1;");
+        await Ask("c", "+");
+        await Task.Delay(500, cancellation);
+        await Ask("\x03", "$T02thread:1;");
+        await Ask("c", "+");
+        await Task.Delay(500, cancellation);
+        await Ask("\x03", "$T02thread:1;");
+        await Ask("D", "$OK");
+    }
+
+    /// <summary>A no stands until the machine restarts: asking again does not bring the prompt back.</summary>
+    [Fact]
+    public async Task ANoIsFinal()
+    {
+        _ = RepositoryLayout.KernelImage("x64");
+        var cancellation = TestContext.Current.CancellationToken;
+        var socket = Qmp.NewSocketPath();
+        var port = FreeLoopbackPort();
+        await using var qemu = Qemu.StartTestImage("x64", qemuArguments: [.. Console(port), .. Qmp.Arguments(socket)], scenario: "debug");
+        await using var qmp = await Qmp.ConnectAsync(socket, StepTimeout, cancellation);
+        Assert.True(await qemu.WaitForLineAsync("user debug-app: waiting for a debugger", StepTimeout, cancellation), "debug-app never started.");
+        var asked = await Gdb(port, ["monitor enable"], cancellation);
+        Assert.True(Count(asked, "the owner is being asked") == 1, asked.Transcript);
+        await qmp.TypeAsync(["n", "ret"], cancellation);
+        Assert.True(await qemu.WaitForLineAsync("user process: developer mode: refused", StepTimeout, cancellation), "the no was not taken.");
+
+        var after = await Gdb(port, ["monitor enable", "monitor enable", "monitor apps", "attach 1"], cancellation);
+        Assert.True(Count(after, "developer mode was refused") == 2, after.Transcript);
+        Assert.True(Count(after, "developer mode is off") == 1, after.Transcript);
+        Assert.DoesNotContain("debug-app", after.Transcript);
+        Assert.False(await qemu.WaitForLineAsync(".*" + Prompt + ".*" + Prompt + ".*", TimeSpan.FromSeconds(1), cancellation));
+    }
+
+    // A virtio console whose far end is a socket GDB connects to.
+    private static string[] Console(int port) =>
+    [
+        "-chardev", $"socket,id=dkgdb,host=127.0.0.1,port={port},server=on,wait=off",
+        "-device", "virtio-serial-pci,disable-legacy=on", "-device", "virtconsole,chardev=dkgdb",
+    ];
+
+    private static Task<ProcessResult> Gdb(int port, string[] commands, CancellationToken cancellation) =>
+        ExternalProcess.RunAsync("gdb-multiarch",
+            ["-q", "-nx", "-batch", "-ex", "set pagination off", "-ex", "set confirm off", "-ex", "set remotetimeout 30",
+                "-ex", $"target extended-remote 127.0.0.1:{port}", .. commands.SelectMany(command => new[] { "-ex", command })],
+            RepositoryLayout.RepositoryRoot, StepTimeout, cancellation);
+
+    private static int Count(ProcessResult result, string text) => result.Transcript.Split(text).Length - 1;
+
+    private static int FreeLoopbackPort()
+    {
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        return ((IPEndPoint)listener.LocalEndpoint).Port;
+    }
+}

@@ -72,6 +72,29 @@ namespace DotKernel.Hardware
             }
         }
 
+        /// <summary>
+        /// One aligned load or store (#61), as a ring's index shared with a device needs: never split, repeated or left out.
+        /// An offset outside the memory or not aligned to the width is a driver's bug and ends the process.
+        /// </summary>
+        public ushort Read16(int offset) => Volatile.Read(ref *(ushort*)At(offset, sizeof(ushort)));
+
+        public uint Read32(int offset) => Volatile.Read(ref *(uint*)At(offset, sizeof(uint)));
+
+        public void Write16(int offset, ushort value) => Volatile.Write(ref *(ushort*)At(offset, sizeof(ushort)), value);
+
+        public void Write32(int offset, uint value) => Volatile.Write(ref *(uint*)At(offset, sizeof(uint)), value);
+
+        public void Write64(int offset, ulong value) => Volatile.Write(ref *(ulong*)At(offset, sizeof(ulong)), value);
+
+        private byte* At(int offset, int width)
+        {
+            if (Volatile.Read(ref _handle) == 0)
+                RuntimeFailure.Now("DMA memory used after it was closed");
+            if (offset < 0 || offset > Length - width || (offset & (width - 1)) != 0)
+                RuntimeFailure.Now("a DMA access outside its memory, or not aligned to its width");
+            return (byte*)_address + offset;
+        }
+
         /// <summary>Cache maintenance before a device reads [offset, offset + length) (toDevice) or after it wrote it.</summary>
         public Status Sync(int offset, int length, bool toDevice)
         {

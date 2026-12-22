@@ -23,6 +23,13 @@ namespace DotKernel.Interfaces
         /// </summary>
         public const ulong ApiNativeBadge = 2;
 
+        /// <summary>
+        /// The Debug subsystem's badge (#61): it may start nothing, and see and open running apps only in developer mode.
+        /// Subsystems and drivers are never among them. Init's <see cref="EndAllOf"/> with it ends the apps it has open,
+        /// which a debugger that died would leave stopped for ever.
+        /// </summary>
+        public const ulong DebugBadge = 5;
+
         /// <summary>Init only: the archive of programs, moved to Process. Once only.</summary>
         [IpcMethod(1)]
         Status UsePrograms(MemoryObject programs);
@@ -80,5 +87,29 @@ namespace DotKernel.Interfaces
         /// </summary>
         [IpcMethod(10)]
         Status UseLog(Endpoint writer);
+
+        /// <summary>Init only, once (#61): Console with the prompt role, to ask the owner for developer mode with.</summary>
+        [IpcMethod(11)]
+        Status UsePrompt(Endpoint console);
+
+        /// <summary>
+        /// Debug only (#61): turns developer mode on, once the owner has said yes at the trusted prompt.
+        /// <see cref="Status.WouldBlock"/> while the prompt is up, <see cref="Status.MissingRights"/> once refused or
+        /// unanswered. Asked once: either answer stands until the machine restarts.
+        /// </summary>
+        [IpcMethod(12)]
+        Status EnableDebugging();
+
+        /// <summary>Debug only, in developer mode (#61): the <paramref name="index"/>th running app; <see cref="Status.NotFound"/> past the last.</summary>
+        [IpcMethod(13)]
+        Status DebugApp(uint index, out ulong process, out string name);
+
+        /// <summary>Debug only, in developer mode (#61): a capability to running app <paramref name="process"/>, with Manage. One at a time each.</summary>
+        [IpcMethod(14)]
+        Status DebugOpen(ulong process, out Capability handle);
+
+        /// <summary>Debug only (#61): it has let the app go, so a loss of Debug no longer ends it.</summary>
+        [IpcMethod(15)]
+        Status DebugClose(ulong process);
     }
 }

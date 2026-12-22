@@ -1,43 +1,53 @@
+#nullable enable
 using System;
 using DotKernel.Abi;
-using DotKernel.Hardware;
 
 namespace DotKernel.Drivers
 {
     /// <summary>
     /// Memory a device reads and writes by DMA (#53, plan §4, §20): physically contiguous, zeroed, counted against the
-    /// device's <see cref="DeviceGrant"/>. The CPU uses <see cref="Span"/>; the device uses <see cref="PhysicalAddress"/>.
-    /// Call <see cref="SyncForDevice()"/> after the CPU writes and before the device reads, and <see cref="SyncForCpu()"/>
-    /// after the device writes and before the CPU reads: no-ops where DMA is coherent, cache maintenance where not. After
-    /// <see cref="Close"/>, a Span kept from it faults rather than reaching other memory.
+    /// device's grant; or a host test's stand-in (#61). The CPU uses <see cref="Span"/>; the device uses
+    /// <see cref="PhysicalAddress"/>. Call <see cref="SyncForDevice()"/> after the CPU writes and before the device reads,
+    /// and <see cref="SyncForCpu()"/> after the device writes and before the CPU reads: no-ops where DMA is coherent, cache
+    /// maintenance where not. After <see cref="Close"/>, a Span kept from it faults rather than reaching other memory.
     /// </summary>
-    public sealed class DmaBuffer
+    public abstract partial class DmaBuffer
     {
-        private readonly DmaMemory _memory;
-
-        private DmaBuffer(DmaMemory memory) => _memory = memory;
-
-        public static Status Allocate(DeviceGrant grant, int length, out DmaBuffer buffer, bool below4GiB = false)
+        private protected DmaBuffer()
         {
-            var memory = DmaMemory.Allocate(grant.Handle, length, below4GiB, out var status);
-            buffer = memory == null ? null : new DmaBuffer(memory);
-            return status;
         }
 
-        public int Length => _memory.Length;
+        public abstract int Length { get; }
 
-        public ulong PhysicalAddress => _memory.PhysicalAddress;
+        public abstract ulong PhysicalAddress { get; }
 
-        public Span<byte> Span => _memory.Span;
+        public abstract Span<byte> Span { get; }
 
-        public Status SyncForDevice() => _memory.Sync(0, Length, toDevice: true);
+        /// <summary>
+        /// One load or store of a little-endian value the device shares (#61): never split, repeated or left out, as a
+        /// ring's index needs. The offset must be aligned to the width and inside the buffer: otherwise the process ends.
+        /// They order nothing by themselves: use <c>Interlocked.MemoryBarrier</c>.
+        /// </summary>
+        public abstract ushort Read16(int offset);
 
-        public Status SyncForDevice(int offset, int length) => _memory.Sync(offset, length, toDevice: true);
+        public abstract uint Read32(int offset);
 
-        public Status SyncForCpu() => _memory.Sync(0, Length, toDevice: false);
+        public abstract void Write16(int offset, ushort value);
 
-        public Status SyncForCpu(int offset, int length) => _memory.Sync(offset, length, toDevice: false);
+        public abstract void Write32(int offset, uint value);
 
-        public void Close() => _memory.Close();
+        public abstract void Write64(int offset, ulong value);
+
+        public Status SyncForDevice() => Sync(0, Length, true);
+
+        public Status SyncForDevice(int offset, int length) => Sync(offset, length, true);
+
+        public Status SyncForCpu() => Sync(0, Length, false);
+
+        public Status SyncForCpu(int offset, int length) => Sync(offset, length, false);
+
+        public abstract void Close();
+
+        private protected abstract Status Sync(int offset, int length, bool toDevice);
     }
 }

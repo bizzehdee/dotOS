@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Host tests: the driver's code compiled again against .NET, with DotKernel.Sdk.Testing in place of the kernel's IPC. -->
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../DkDriver/**/*.cs" Exclude="../DkDriver/bin/**;../DkDriver/obj/**;../DkDriver/Program.cs" Link="DkDriver/%(RecursiveDir)%(Filename)%(Extension)" />
+    <PackageReference Include="DotKernel.Sdk.Testing" Version="DK_SDK_VERSION" />
+    <PackageReference Include="xunit.v3" Version="DK_XUNIT_VERSION" />
+  </ItemGroup>
+</Project>

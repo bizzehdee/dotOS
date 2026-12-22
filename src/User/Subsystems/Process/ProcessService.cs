@@ -11,7 +11,7 @@ namespace DotKernel.ProcessSubsystem
     /// running (a thread waits for it and signals the caller), then ended until the caller reads how. An id names the
     /// entry's slot and a generation, so an id outlives nothing it named. Every capability a refused call brought is closed.
     /// </summary>
-    internal sealed class ProcessService : IProcessService
+    internal sealed partial class ProcessService : IProcessService
     {
         private const int MaxEntries = 64;
         private const ulong EndedBit = 1;
@@ -45,7 +45,7 @@ namespace DotKernel.ProcessSubsystem
         {
             spawn = 0;
             var owner = IpcServer.CallerBadge;
-            if (owner == 0)
+            if (owner == 0 || owner == IProcessService.DebugBadge)
                 return Status.MissingRights;
             if (_programs == null)
                 return Status.InvalidArgument;
@@ -195,7 +195,7 @@ namespace DotKernel.ProcessSubsystem
             for (var i = 0; i < MaxEntries; i++)
             {
                 var entry = _entries[i];
-                if (entry != null && entry.Owner == owner && entry.Child != null && !entry.Done)
+                if (entry != null && (entry.Owner == owner || (owner == IProcessService.DebugBadge && entry.Debugged)) && entry.Child != null && !entry.Done)
                     children[count++] = entry.Child;
             }
 
@@ -330,6 +330,9 @@ namespace DotKernel.ProcessSubsystem
             public Notification Ended { get; set; }
 
             public bool Done { get; set; }
+
+            /// <summary>The Debug subsystem has it open (#61).</summary>
+            public bool Debugged { get; set; }
 
             public ulong Code { get; set; }
 

@@ -27,6 +27,8 @@ namespace DotKernel.Tests.KernelTests
                 return SyscallStatusTests.Run();
             if (Arguments.Are("endpoint-shut"))
                 return EndpointShutTests.Run();
+            if (Arguments.Are("debug-calls"))
+                return DebugCallTests.Run();
             if (Arguments.Are("runtime alpha  beta"))
                 return RuntimeTests.Run(args);
             if (Arguments.Are("runtime-overflow"))

@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    The app the debug scenario debugs (#61): it notices that it was stopped for a while, and then faults on purpose.
+  -->
+  <PropertyGroup>
+    <AssemblyName>debug-app</AssemblyName>
+    <RootNamespace>DotKernel.Tests.DebugApp</RootNamespace>
+    <DotKernelKind>App</DotKernelKind>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../src/User/Api/DotKernel.Api.csproj" />
+    <ProjectReference Include="../../../src/User/Interfaces/DotKernel.Interfaces.csproj" />
+  </ItemGroup>
+</Project>

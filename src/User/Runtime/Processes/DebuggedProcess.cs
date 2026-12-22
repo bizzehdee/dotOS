@@ -1,0 +1,163 @@
+using System;
+using DotKernel.Abi;
+using DotKernel.Ipc;
+using DotKernel.User.Runtime;
+
+namespace DotKernel.Processes
+{
+    /// <summary>
+    /// Another process through a capability with Manage (#61), as the Debug subsystem uses one: its threads, its memory, and
+    /// where its faults go. The capability is the whole authority: there is no way here to get one.
+    /// </summary>
+    public sealed unsafe class DebuggedProcess
+    {
+        private readonly ulong _process;
+
+        /// <summary>Owns <paramref name="process"/> from then on.</summary>
+        public DebuggedProcess(Capability process) => _process = process.Handle;
+
+        /// <summary>
+        /// The running thread with the lowest number above <paramref name="after"/>; <see cref="Status.NotFound"/> past the
+        /// last. The caller closes it.
+        /// </summary>
+        public Status NextThread(ulong after, out DebuggedThread thread)
+        {
+            ProcessThreadInfo info;
+            var status = Syscalls.ProcessThread(_process, after, &info);
+            thread = status == Status.Ok ? new DebuggedThread(info.Handle, info.Number) : null;
+            return status;
+        }
+
+        /// <summary>Copies the process's memory at <paramref name="address"/>; not Ok when any of it is not mapped.</summary>
+        public Status Read(ulong address, Span<byte> destination)
+        {
+            if (destination.Length == 0)
+                return Status.Ok;
+            fixed (byte* start = &destination[0])
+            {
+                for (var done = 0; done < destination.Length; done += (int)DebugLimits.MaxReadBytes)
+                {
+                    var left = (ulong)(destination.Length - done);
+                    var status = Syscalls.ProcessRead(_process, address + (ulong)done, start + done, left < DebugLimits.MaxReadBytes ? left : DebugLimits.MaxReadBytes);
+                    if (status != Status.Ok)
+                        return status;
+                }
+            }
+
+            return Status.Ok;
+        }
+
+        /// <summary>Its faults go to <paramref name="port"/> from now on (<see cref="FaultPort"/>), in place of any port it had.</summary>
+        public Status SendFaultsTo(Endpoint port) => Syscalls.ExceptionPortBind(_process, port.Handle);
+
+        /// <summary>Its faults end it again.</summary>
+        public Status StopSendingFaults() => Syscalls.ExceptionPortBind(_process, 0);
+
+        /// <summary>Whether it has ended, and then with which code; a kill's or a fault's is <see cref="ChildProcess.KilledExitCode"/>.</summary>
+        public bool HasEnded(out ulong code) => Syscalls.ProcessExitStatus(_process, out code) != Status.WouldBlock;
+
+        public void Close() => Syscalls.CapClose(_process);
+    }
+
+    /// <summary>A thread of a <see cref="DebuggedProcess"/> (#61).</summary>
+    public sealed unsafe class DebuggedThread
+    {
+        /// <summary>The words <see cref="Registers"/> gives: 32 general registers in the architecture's numbering, pc, sp, flags, TLS.</summary>
+        public const int RegisterWords = ThreadRegisters.Words;
+
+        public const int ProgramCounter = ThreadRegisters.GeneralCount;
+        public const int StackPointer = ThreadRegisters.GeneralCount + 1;
+
+        private const int StateLooks = 100;
+
+        private readonly ulong _thread;
+
+        internal DebuggedThread(ulong thread, ulong number)
+        {
+            _thread = thread;
+            Number = number;
+        }
+
+        /// <summary>Its number in its process, never used again there.</summary>
+        public ulong Number { get; }
+
+        /// <summary>Stops it before it next runs its own code. Counted: each needs its own <see cref="Resume"/>.</summary>
+        public Status Suspend() => Syscalls.ThreadSuspend(_thread);
+
+        public Status Resume() => Syscalls.ThreadResume(_thread);
+
+        /// <summary>
+        /// Its registers while suspended or held in a fault; null otherwise, and for a thread suspended before it first ran,
+        /// which has none yet. A suspended thread whose wait has just ended is unreadable until it stops, so this looks again.
+        /// </summary>
+        public ulong[] Registers()
+        {
+            ThreadRegisters registers;
+            var status = Syscalls.ThreadGetState(_thread, &registers);
+            for (var i = 0; i < StateLooks && status == Status.WouldBlock; i++)
+            {
+                Thread.Sleep(1);
+                status = Syscalls.ThreadGetState(_thread, &registers);
+            }
+
+            if (status != Status.Ok)
+                return null;
+            var words = new ulong[RegisterWords];
+            for (var i = 0; i < RegisterWords; i++)
+                words[i] = ((ulong*)&registers)[i];
+            return words;
+        }
+
+        public void Close() => Syscalls.CapClose(_thread);
+    }
+
+    /// <summary>A fault a process sent to its port (#61).</summary>
+    public enum FaultKind
+    {
+        Memory = (int)ExceptionKind.MemoryFault,
+        Instruction = (int)ExceptionKind.InvalidInstruction,
+        Breakpoint = (int)ExceptionKind.Breakpoint,
+        Other = (int)ExceptionKind.Other,
+    }
+
+    /// <summary>
+    /// Receives faults (#61, over #41's exception ports). The thread that received one holds the faulting thread until the
+    /// same thread answers it.
+    /// </summary>
+    public static unsafe class FaultPort
+    {
+        /// <summary>Waits for a fault on <paramref name="port"/>, from its pc and stack pointer on; any other message is refused.</summary>
+        public static Status Receive(Endpoint port, out FaultKind kind, out ulong pc, out ulong stackPointer, out ulong address)
+        {
+            kind = FaultKind.Other;
+            pc = stackPointer = address = 0;
+            var buffer = IpcBuffers.Current();
+            if (buffer == null)
+                return Status.QuotaExceeded;
+            while (true)
+            {
+                IpcRegisters registers = default;
+                var status = Syscalls.Ipc(SyscallNumber.Recv, port.Handle, ref registers);
+                if (status != Status.Ok)
+                    return status;
+                if (MessageInfo.Label(registers.Info) == ExceptionMessage.Label && MessageInfo.Words(registers.Info) == ExceptionMessage.Words)
+                {
+                    kind = (FaultKind)registers.Word0;
+                    pc = registers.Word1;
+                    address = registers.Word2;
+                    stackPointer = buffer->Words[DebuggedThread.StackPointer];
+                    return Status.Ok;
+                }
+
+                for (var i = 0; i < MessageInfo.Capabilities(registers.Info); i++)
+                    Syscalls.CapClose(buffer->Capabilities[i]);
+                registers = default;
+                registers.Info = MessageInfo.Make((ulong)Status.NotImplemented, 0, 0);
+                Syscalls.Ipc(SyscallNumber.Reply, 0, ref registers);
+            }
+        }
+
+        /// <summary>Lets the thread try the instruction again, or (<paramref name="end"/>) ends its process as without a port.</summary>
+        public static Status Answer(bool end) => Syscalls.ExceptionReply(end ? ExceptionMessage.Kill : ExceptionMessage.Resume, null);
+    }
+}

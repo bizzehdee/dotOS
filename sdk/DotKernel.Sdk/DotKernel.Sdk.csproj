@@ -1,14 +1,14 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!--
     Packs DotKernel.Sdk (#47): the MSBuild SDK's props and targets, the safe corlib surface and the runtime as compile
-    references, the subsystems' interfaces and the app API as libraries a program carries with it (#126), and the
-    analyzers and IPC generator. build/pack.sh builds those first. Nothing is compiled here.
+    references, the subsystems' interfaces, the app API (#126) and the driver framework (#61) as libraries a program
+    carries with it, and the analyzers and IPC generator. build/pack.sh builds those first. Nothing is compiled here.
   -->
   <PropertyGroup>
     <TargetFramework>netstandard2.0</TargetFramework>
     <PackageId>DotKernel.Sdk</PackageId>
     <PackageType>MSBuildSdk</PackageType>
-    <Description>The MSBuild SDK for DotKernel apps and libraries: safe C# against DotKernel's corlib and runtime.</Description>
+    <Description>The MSBuild SDK for DotKernel apps, libraries, drivers and subsystems: safe C# against DotKernel's corlib and runtime.</Description>
     <IncludeBuildOutput>false</IncludeBuildOutput>
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
     <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
@@ -21,6 +21,7 @@
     <None Include="$(DkRoot)src/User/Runtime/bin/Release/net11.0/DotKernel.Runtime.dll" Pack="true" PackagePath="ref/" />
     <None Include="$(DkRoot)src/User/Interfaces/bin/Release/net11.0/DotKernel.Interfaces.dll" Pack="true" PackagePath="libraries/" />
     <None Include="$(DkRoot)src/User/Api/bin/Release/net11.0/DotKernel.Api.dll" Pack="true" PackagePath="libraries/" />
+    <None Include="$(DkRoot)src/User/Sdk.Drivers/bin/Release/net11.0/DotKernel.Drivers.dll" Pack="true" PackagePath="libraries/" />
     <None Include="$(DkRoot)tools/Analyzers/bin/Release/netstandard2.0/DotKernel.Analyzers.dll" Pack="true" PackagePath="analyzers/" />
     <None Include="$(DkRoot)tools/IpcGenerator/bin/Release/netstandard2.0/DotKernel.IpcGenerator.dll" Pack="true" PackagePath="analyzers/" />
     <None Include="$(DkRoot)src/Analyzers/safe.globalconfig" Pack="true" PackagePath="analyzers/" />

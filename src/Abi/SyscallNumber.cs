@@ -105,7 +105,11 @@ namespace DotKernel.Abi
         // Assigned in M9 (#125): a creator names the process it made, for the logs and fault reports.
         ProcessSetName = 81,
 
+        // Assigned in M9 (#61): a debugger finds a process's threads and reads its memory.
+        ProcessThread = 82,
+        ProcessRead = 83,
+
         /// <summary>One past the highest number: the size of the kernel's table.</summary>
-        Count = 82,
+        Count = 84,
     }
 }

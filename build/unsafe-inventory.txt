@@ -433,6 +433,8 @@ src/Kernel/Core/Syscalls/SyscallDispatcher.cs | DotKernel.Core.Syscalls.SyscallD
 src/Kernel/Core/Syscalls/SyscallDispatcher.cs | DotKernel.Core.Syscalls.SyscallDispatcher.Ipc(TrapFrame*, SyscallNumber) | pointer types 1
 src/Kernel/Core/Threading/CpuSched.cs | DotKernel.Core.Threading.CpuSched | unsafe
 src/Kernel/Core/Threading/CpuSched.cs | DotKernel.Core.Threading.CpuSched.Local | pointer types 1
+src/Kernel/Core/Threading/DebugCalls.cs | DotKernel.Core.Threading.DebugCalls | unsafe
+src/Kernel/Core/Threading/DebugCalls.cs | DotKernel.Core.Threading.DebugCalls.NextThread(KernelThread, ulong, ulong, ulong) | pointer types 1, address-of 1
 src/Kernel/Core/Threading/Futex.cs | DotKernel.Core.Threading.Futex | unsafe
 src/Kernel/Core/Threading/Futex.cs | DotKernel.Core.Threading.Futex.Wait(KernelThread, ulong, ulong, ulong) | pointer types 1, address-of 1
 src/Kernel/Core/Threading/KernelThread.cs | DotKernel.Core.Threading.KernelThread | unsafe
@@ -954,7 +956,13 @@ src/User/Runtime/Gc/Roots.cs | DotKernel.User.Runtime.Gc.Roots.s_frozen | pointe
 src/User/Runtime/Gc/Roots.cs | DotKernel.User.Runtime.Gc.Roots.s_statics | pointer types 1
 src/User/Runtime/Hardware/DmaMemory.cs | DotKernel.Hardware.DmaMemory | unsafe
 src/User/Runtime/Hardware/DmaMemory.cs | DotKernel.Hardware.DmaMemory.Allocate(ulong, int, bool, Status) | address-of 1
+src/User/Runtime/Hardware/DmaMemory.cs | DotKernel.Hardware.DmaMemory.At(int, int) | pointer types 2
+src/User/Runtime/Hardware/DmaMemory.cs | DotKernel.Hardware.DmaMemory.Read16(int) | pointer types 1
+src/User/Runtime/Hardware/DmaMemory.cs | DotKernel.Hardware.DmaMemory.Read32(int) | pointer types 1
 src/User/Runtime/Hardware/DmaMemory.cs | DotKernel.Hardware.DmaMemory.Span | pointer types 1
+src/User/Runtime/Hardware/DmaMemory.cs | DotKernel.Hardware.DmaMemory.Write16(int, ushort) | pointer types 1
+src/User/Runtime/Hardware/DmaMemory.cs | DotKernel.Hardware.DmaMemory.Write32(int, uint) | pointer types 1
+src/User/Runtime/Hardware/DmaMemory.cs | DotKernel.Hardware.DmaMemory.Write64(int, ulong) | pointer types 1
 src/User/Runtime/Hardware/HardwareHandles.cs | DotKernel.Hardware.DeviceGrant | unsafe
 src/User/Runtime/Hardware/HardwareHandles.cs | DotKernel.Hardware.DeviceGrant.CreateMsi(IrqHandler, ulong, uint) | address-of 1
 src/User/Runtime/Hardware/RegisterWindow.cs | DotKernel.Hardware.RegisterWindow | unsafe
@@ -996,6 +1004,12 @@ src/User/Runtime/PageHeap.cs | DotKernel.User.Runtime.PageHeap.Initialise(int, u
 src/User/Runtime/Platform.cs | DotKernel.User.Runtime.Platform | unsafe
 src/User/Runtime/Platform.cs | DotKernel.User.Runtime.Platform.Architecture | pointer types 1
 src/User/Runtime/Processes/ChildProcess.cs | DotKernel.Processes.ChildProcess.ReadRecord() | unsafe, address-of 1
+src/User/Runtime/Processes/DebuggedProcess.cs | DotKernel.Processes.DebuggedProcess | unsafe
+src/User/Runtime/Processes/DebuggedProcess.cs | DotKernel.Processes.DebuggedProcess.NextThread(ulong, DebuggedThread) | address-of 1
+src/User/Runtime/Processes/DebuggedProcess.cs | DotKernel.Processes.DebuggedProcess.Read(ulong, Span<byte>) | fixed 1, pointer types 1, address-of 1
+src/User/Runtime/Processes/DebuggedProcess.cs | DotKernel.Processes.DebuggedThread | unsafe
+src/User/Runtime/Processes/DebuggedProcess.cs | DotKernel.Processes.DebuggedThread.Registers() | pointer types 1, address-of 3
+src/User/Runtime/Processes/DebuggedProcess.cs | DotKernel.Processes.FaultPort | unsafe
 src/User/Runtime/Processes/ProgramArchive.cs | DotKernel.Processes.ProgramArchive | unsafe
 src/User/Runtime/Processes/ProgramArchive.cs | DotKernel.Processes.ProgramArchive..ctor(byte*, ulong) | pointer types 1
 src/User/Runtime/Processes/ProgramArchive.cs | DotKernel.Processes.ProgramArchive.CopyArchive(Status) | pointer types 1
@@ -1023,7 +1037,9 @@ src/User/Runtime/Syscalls.cs | DotKernel.User.Runtime.Syscalls.KernelLogRead(ulo
 src/User/Runtime/Syscalls.cs | DotKernel.User.Runtime.Syscalls.MsiConfigure(ulong, ulong, MsiInfo*) | pointer types 1
 src/User/Runtime/Syscalls.cs | DotKernel.User.Runtime.Syscalls.ProcessCreate(ulong*, ulong, ulong, ProcessQuota*) | pointer types 2
 src/User/Runtime/Syscalls.cs | DotKernel.User.Runtime.Syscalls.ProcessExitRecord(ulong, ExitRecordInfo*) | pointer types 1
+src/User/Runtime/Syscalls.cs | DotKernel.User.Runtime.Syscalls.ProcessRead(ulong, ulong, byte*, ulong) | pointer types 1
 src/User/Runtime/Syscalls.cs | DotKernel.User.Runtime.Syscalls.ProcessSetName(ulong, byte*, ulong) | pointer types 1
+src/User/Runtime/Syscalls.cs | DotKernel.User.Runtime.Syscalls.ProcessThread(ulong, ulong, ProcessThreadInfo*) | pointer types 1
 src/User/Runtime/Syscalls.cs | DotKernel.User.Runtime.Syscalls.QuotaGet(ulong, QuotaInfo*) | pointer types 1
 src/User/Runtime/Syscalls.cs | DotKernel.User.Runtime.Syscalls.Raw(ulong*) | pointer types 1
 src/User/Runtime/Syscalls.cs | DotKernel.User.Runtime.Syscalls.ThreadGetState(ulong, ThreadRegisters*) | pointer types 1

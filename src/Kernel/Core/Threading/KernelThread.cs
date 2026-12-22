@@ -125,6 +125,9 @@ namespace DotKernel.Core.Threading
 
         // Its process's list of threads, under the process's lock (#40), so that killing the process reaches every one.
         internal KernelThread ProcessNext;
+
+        /// <summary>Its number in its process (#61): 1 for the first thread, then counting up; 0 without a process.</summary>
+        internal ulong ProcessNumber;
         internal KernelThread ProcessPrevious;
 
         // Thread control (#41, ThreadControl), under its lock: the frame its last trap from user mode saved; how many

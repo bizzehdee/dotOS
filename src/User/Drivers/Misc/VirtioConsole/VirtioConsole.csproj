@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    A virtio console (plan §16, M9 #61): one port, over DotKernel.Drivers' virtio-pci transport. Safe C#, signed, boot-start.
+  -->
+  <PropertyGroup>
+    <AssemblyName>virtio-console</AssemblyName>
+    <RootNamespace>DotKernel.Drivers.VirtioConsole</RootNamespace>
+    <DotKernelKind>Driver</DotKernelKind>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../Sdk.Drivers/DotKernel.Drivers.csproj" />
+    <ProjectReference Include="../../../Interfaces/DotKernel.Interfaces.csproj" />
+  </ItemGroup>
+</Project>

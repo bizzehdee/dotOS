@@ -1,0 +1,92 @@
+using DotKernel.Abi;
+using DotKernel.Hardware;
+using DotKernel.Ipc;
+
+namespace DotKernel.Drivers
+{
+    /// <summary>The real interrupt, arriving on a notification of its own. Not compiled into host tests.</summary>
+    public abstract partial class Irq
+    {
+        private const ulong Bit = 1;
+        private const ulong RemovedBit = 2;
+        private const ulong NanosecondsPerMillisecond = 1_000_000;
+
+        /// <summary>A wired line: the Irq owns <paramref name="handler"/> from then on.</summary>
+        public static Status FromLine(IrqHandler handler, out Irq irq) => Make(handler, false, 0, 0, out irq);
+
+        /// <summary>
+        /// A new MSI for the device <paramref name="grant"/> covers; <see cref="Status.NotImplemented"/> where the interrupt
+        /// controller has none, <see cref="Status.QuotaExceeded"/> once the grant's MSIs are all taken.
+        /// </summary>
+        public static Status FromMsi(DeviceGrant grant, out Irq irq)
+        {
+            irq = null;
+            var status = grant.CreateMsi(out var handler, out var address, out var data);
+            return status == Status.Ok ? Make(handler, true, address, data, out irq) : status;
+        }
+
+        private static Status Make(IrqHandler handler, bool isMsi, ulong address, uint data, out Irq irq)
+        {
+            irq = null;
+            var notification = Notification.Create(out var status);
+            if (status != Status.Ok)
+            {
+                handler.Close();
+                return status;
+            }
+
+            status = handler.Bind(notification, Bit);
+            if (status != Status.Ok)
+            {
+                handler.Close();
+                notification.Close();
+                return status;
+            }
+
+            irq = new Bound(handler, notification, isMsi, address, data);
+            return Status.Ok;
+        }
+
+        private sealed class Bound : Irq
+        {
+            private readonly IrqHandler _handler;
+            private readonly Notification _notification;
+            private volatile bool _removed;
+
+            public Bound(IrqHandler handler, Notification notification, bool isMsi, ulong address, uint data) : base(isMsi, address, data)
+            {
+                _handler = handler;
+                _notification = notification;
+            }
+
+            public override Status Wait() => Take(0);
+
+            public override Status Wait(ulong milliseconds) =>
+                Take(milliseconds == 0 ? 1 : milliseconds > ulong.MaxValue / NanosecondsPerMillisecond ? ulong.MaxValue : milliseconds * NanosecondsPerMillisecond);
+
+            public override Status Acknowledge() => _handler.Acknowledge();
+
+            public override void Close()
+            {
+                _handler.Close();
+                _notification.Close();
+            }
+
+            internal override void MarkRemoved()
+            {
+                _removed = true;
+                _notification.Signal(RemovedBit);
+            }
+
+            private Status Take(ulong timeoutNanoseconds)
+            {
+                if (_removed)
+                    return Status.DeviceRemoved;
+                var status = _notification.Wait(timeoutNanoseconds, out var bits);
+                if (_removed || (status == Status.Ok && (bits & RemovedBit) != 0))
+                    return Status.DeviceRemoved;
+                return status == Status.Ok && (bits & Bit) == 0 ? Status.WouldBlock : status;
+            }
+        }
+    }
+}

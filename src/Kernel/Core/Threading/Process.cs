@@ -85,6 +85,7 @@ namespace DotKernel.Core.Threading
         private KernelThread _waiter;
         private bool _killed;
         private KernelThread _threads;
+        private ulong _lastThreadNumber;
         internal Process NextDead;
 
         // The reaper's list of processes being killed (#40).
@@ -104,6 +105,7 @@ namespace DotKernel.Core.Threading
             thread.Process = this;
             MainThread ??= thread;
             var state = SpinLock.Acquire(ref _lifeLock);
+            thread.ProcessNumber = ++_lastThreadNumber;
             thread.ProcessNext = _threads;
             if (_threads != null)
                 _threads.ProcessPrevious = thread;
@@ -191,6 +193,30 @@ namespace DotKernel.Core.Threading
             while (thread != null && !thread.TryAddReference())
                 thread = thread.ProcessNext;
             return thread;
+        }
+
+        /// <summary>
+        /// The thread with the lowest <see cref="KernelThread.ProcessNumber"/> above <paramref name="after"/> that has started
+        /// and not exited, with a reference taken, or null (#61: ProcessThread).
+        /// </summary>
+        internal KernelThread ReferenceThreadAfter(ulong after)
+        {
+            var state = SpinLock.Acquire(ref _lifeLock);
+            KernelThread found;
+            do
+            {
+                found = null;
+                for (var thread = _threads; thread != null; thread = thread.ProcessNext)
+                {
+                    // The newest is first, so the last match is the lowest.
+                    if (thread.ProcessNumber > after && thread.StartedFlag != 0 && thread.State != ThreadState.Exited && thread.References > 0)
+                        found = thread;
+                }
+            }
+            while (found != null && !found.TryAddReference());      // it went just now: look again without it
+
+            SpinLock.Release(ref _lifeLock, state);
+            return found;
         }
 
         /// <summary>

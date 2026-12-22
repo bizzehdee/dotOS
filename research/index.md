@@ -691,3 +691,21 @@ External sources the project relies on. Each entry says what the source is, whic
 - `/cpus`: `#address-cells` ≥ 1, `#size-cells` = 0; `cpu@<unit>` children. `cpu.yaml` allows `numa-node-id` on a `cpu` node.
 - `memory.yaml`: `/memory@<addr>` nodes with `device_type = "memory"`, `reg` (up to 1024 entries) and optional `numa-node-id` (u32, the node's unique token).
 - `/distance-map` (only one, in the root): `compatible = "numa-distance-map-v1"`, `distance-matrix` = list of `<from to distance>` u32 triples, distance ≥ 10, self = 10, others > 10, entries in ascending lexicographic order. "The distances are equal in either direction." Without the node a default matrix is used (the schema does not give it).
+
+## Virtual I/O Device (VIRTIO) Version 1.2, Committee Specification 01
+
+- **What:** OASIS "Virtual I/O Device (VIRTIO) Version 1.2", CS01, 1 July 2022. Its notices permit copying and distribution with the copyright notice and that section kept.
+- **Version:** 1.2 CS01. Retrieved 2026-12-22.
+- **Archived:** `research/sources/virtio-v1.2-cs01/virtio-v1.2-cs01.html.gz` (the HTML edition, compressed, unchanged)
+- **Origin:** `https://docs.oasis-open.org/virtio/virtio/v1.2/cs01/virtio-v1.2-cs01.html`
+
+**Extract, for the modern virtio-pci transport, the split virtqueue, virtio-console and the simulated virtio-blk (#61).** Structures are little-endian. The spec gives C structures, so offsets are derived from field order.
+- **Identity (4.1.2):** vendor `0x1AF4`; modern device id `0x1040` + virtio id (block 2: `0x1042`, console 3: `0x1043`); transitional console `0x1003`. Match any revision.
+- **PCI capability (4.1.4), id `0x09`:** `cfg_type` +3, `bar` +4, `offset` +8 (32), `length` +12 (32). Types: 1 common, 2 notify, 3 ISR, 4 device, 5 PCI access. Use the first of each type; ignore other types and BARs above 5. Notify adds `notify_off_multiplier` +16 (32); a queue's address is `offset + queue_notify_off × multiplier`.
+- **Common configuration (4.1.4.3):** `device_feature_select` 0, `device_feature` 4, `driver_feature_select` 8, `driver_feature` 12 (32 each); `config_msix_vector` 16, `num_queues` 18 (16); `device_status` 20, `config_generation` 21 (8); `queue_select` 22, `queue_size` 24, `queue_msix_vector` 26, `queue_enable` 28, `queue_notify_off` 30 (16); `queue_desc` 32, `queue_driver` 40, `queue_device` 48 (64).
+- **Status bits (2.1):** ACKNOWLEDGE 1, DRIVER 2, DRIVER_OK 4, FEATURES_OK 8, NEEDS_RESET 64, FAILED 128. A reset writes 0 and has finished when 0 is read back. Order (3.1.1): reset, ACKNOWLEDGE, DRIVER, features, FEATURES_OK and read it back, queues, DRIVER_OK. No notification before DRIVER_OK.
+- **Features (6):** INDIRECT_DESC 28, EVENT_IDX 29, VERSION_1 32 (must be accepted when offered), ACCESS_PLATFORM 33. A driver accepts only what is offered.
+- **Split queue (2.7):** descriptors 16·N, aligned 16: `addr` 0 (64), `len` 8 (32), `flags` 12, `next` 14 (16); flags NEXT 1, WRITE 2. Available 6 + 2·N, aligned 2: `flags` 0, `idx` 2, `ring` 4. Used 6 + 8·N, aligned 4: `flags` 0, `idx` 2, `ring` 4 of {`id` 32, `len` 32}. Indexes run free and wrap at 65536; the slot is `idx mod N`; N is a power of 2. Descriptors the device reads come before those it writes. Barrier before publishing `idx`.
+- **MSI-X (4.1.5.1.2):** write the table entry number and read it back; `0xFFFF` means none, or that it failed. Plain MSI is not described; the fallback is INTx.
+- **Console (5.3):** queue 0 receive, 1 transmit for port 0; queues 2 and 3 are control, only with MULTIPORT (feature 1).
+- **Block (5.2):** queue 0; `capacity` at configuration 0 (64), in 512-byte sectors; request header `type` 0 (32), reserved 4 (32), `sector` 8 (64), then data, then one status byte the device writes. Types IN 0, OUT 1, FLUSH 4; status OK 0, IOERR 1, UNSUPP 2; FLUSH is feature 9; a flush's sector is 0.

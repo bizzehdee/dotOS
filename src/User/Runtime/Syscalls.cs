@@ -196,6 +196,14 @@ namespace DotKernel.User.Runtime
 
         public static Status ProcessSetName(ulong process, byte* name, ulong length) => Call(SyscallNumber.ProcessSetName, process, (ulong)name, length);
 
+        // Debugging (#61).
+        /// <summary>The process's thread with the lowest number above <paramref name="after"/> (#61).</summary>
+        public static Status ProcessThread(ulong process, ulong after, ProcessThreadInfo* info) => Call(SyscallNumber.ProcessThread, process, after, (ulong)info);
+
+        /// <summary>Copies from another process's memory (#61), at most <see cref="DebugLimits.MaxReadBytes"/>.</summary>
+        public static Status ProcessRead(ulong process, ulong address, byte* buffer, ulong length) =>
+            Call(SyscallNumber.ProcessRead, process, address, (ulong)buffer, length);
+
         // Exception ports (#41).
         public static Status ExceptionPortBind(ulong target, ulong endpoint) => Call(SyscallNumber.ExceptionPortBind, target, endpoint);
 

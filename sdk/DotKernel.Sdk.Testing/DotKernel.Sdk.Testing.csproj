@@ -24,6 +24,7 @@
     <Compile Include="../../src/User/Runtime/Ipc/IpcWire.cs;../../src/User/Runtime/Ipc/IpcMessage.cs;../../src/User/Runtime/Ipc/Handles.cs;../../src/User/Runtime/Ipc/Attributes.cs" Link="Runtime/Ipc/%(Filename)%(Extension)" />
     <Compile Include="../../src/User/Interfaces/*.cs" Link="Interfaces/%(Filename)%(Extension)" />
     <Compile Include="../../src/User/Api/*.cs" Link="Api/%(Filename)%(Extension)" />
+    <Compile Include="../../src/User/Sdk.Drivers/RegisterBlock.cs;../../src/User/Sdk.Drivers/PciConfig.cs;../../src/User/Sdk.Drivers/DmaBuffer.cs;../../src/User/Sdk.Drivers/Irq.cs;../../src/User/Sdk.Drivers/Virtqueue.cs;../../src/User/Sdk.Drivers/VirtioPciDevice.cs" Link="Drivers/%(Filename)%(Extension)" />
     <Compile Include="../../src/User/Subsystems/Name/NameRegistry.cs" Link="Name/%(Filename)%(Extension)" />
     <ProjectReference Include="../../tools/IpcGenerator/DotKernel.IpcGenerator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all" />
   </ItemGroup>

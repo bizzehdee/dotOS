@@ -21,6 +21,10 @@
     <Compile Include="../../src/User/Crypto/*.cs" Link="Crypto/%(Filename)%(Extension)" />
     <Compile Include="../../tools/Dk/DkCommandLine.cs" Link="Dk/DkCommandLine.cs" />
     <!-- dk-manifest's reader (#50); the manifest model it uses comes from the analyzers' own copy. -->
+    <Compile Include="../../src/User/Drivers/Misc/VirtioConsole/VirtioConsolePort.cs" Link="VirtioConsole/VirtioConsolePort.cs" />
+    <!-- The Debug subsystem's protocol (#61), which GdbServerTests also runs real GDB against. -->
+    <Compile Include="../../src/User/Subsystems/Debug/GdbServer.cs;../../src/User/Subsystems/Debug/PacketReader.cs;../../src/User/Subsystems/Debug/RegisterLayout.cs;../../src/User/Subsystems/Debug/IDebugTarget.cs" Link="Debug/%(Filename)%(Extension)" />
+    <Compile Include="../Integration/Infrastructure/ExternalProcess.cs" Link="Infrastructure/ExternalProcess.cs" />
     <Compile Include="../../tools/DriverManifest/ManifestReader.cs" Link="DriverManifest/ManifestReader.cs" />
     <ProjectReference Include="../../tools/IpcGenerator/DotKernel.IpcGenerator.csproj" />
   </ItemGroup>
