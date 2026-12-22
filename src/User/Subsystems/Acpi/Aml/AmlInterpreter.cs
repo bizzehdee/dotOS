@@ -1,4 +1,5 @@
 #nullable enable
+using System;
 using System.Collections.Generic;
 
 namespace DotKernel.AcpiSubsystem.Aml
@@ -28,8 +29,11 @@ namespace DotKernel.AcpiSubsystem.Aml
     /// </summary>
     internal sealed class AmlInterpreter
     {
-        /// <summary>What <c>Revision</c> gives: this interpreter's version.</summary>
-        public const ulong Revision = 1;
+        /// <summary>
+        /// What <c>Revision</c> gives: ACPICA's release date in hexadecimal, as ACPICA does, for the release whose behaviour this
+        /// one follows. Firmware that looks at it expects a date.
+        /// </summary>
+        public const ulong Revision = 0x2026_0930;
 
         private const ulong StatusPresent = 1 << 0;
         private const ulong StatusFunctioning = 1 << 3;
@@ -59,6 +63,12 @@ namespace DotKernel.AcpiSubsystem.Aml
         public int IntegerBytes { get; private set; } = sizeof(ulong);
 
         public int TableCount => _tables.Count;
+
+        /// <summary>
+        /// Told of each term that failed, with where it was; whether a method goes on after it. ACPICA's test suite needs that.
+        /// The system leaves it null, and a failure ends the method's evaluation.
+        /// </summary>
+        public Func<AmlError, string, bool>? GoesOnAfter { get; set; }
 
         internal AmlMutex GlobalLock => (AmlMutex)Names.Root.Find("_GL_")!.Object!;
 
@@ -127,7 +137,7 @@ namespace DotKernel.AcpiSubsystem.Aml
         }
 
         /// <summary>
-        /// Runs the initialisation methods (ACPI 6.x, "_INI"): the root's, <c>\_SB</c>'s, <c>_REG</c> for PCI configuration space, then each device's that
+        /// Places the tables' regions, then runs the initialisation methods (ACPI 6.x, "_INI"): the root's, <c>\_SB</c>'s, <c>_REG</c> for PCI configuration space, then each device's that
         /// <c>_STA</c> says is present, from the top down. Under one that is neither present nor working nothing is looked at.
         /// </summary>
         /// <returns>How many devices there are. Each method that fails is reported to the host.</returns>
@@ -135,6 +145,7 @@ namespace DotKernel.AcpiSubsystem.Aml
         {
             var devices = 0;
             var system = Names.Root.Find("_SB_")!;
+            PlaceRegions();
             Run(Names.Root);
             Run(system);
             Connect(AmlSpace.PciConfig);
@@ -162,6 +173,30 @@ namespace DotKernel.AcpiSubsystem.Aml
             }
 
             return devices;
+        }
+
+        // As ACPICA, so that what a region's place is made from cannot change it later. One that fails is tried again when it is used.
+        private void PlaceRegions()
+        {
+            var pending = new List<AmlNode>();
+            AddChildren(Names.Root, pending);
+            while (pending.Count > 0)
+            {
+                var node = pending[pending.Count - 1];
+                pending.RemoveAt(pending.Count - 1);
+                if (node.IsRemoved || node.AliasOf != null)
+                    continue;
+                AddChildren(node, pending);
+                if (!(node.Object is AmlRegion { Pending: not null } region))
+                    continue;
+                _host.Enter();
+                var evaluation = new AmlEvaluation(this, _host);
+                evaluation.TryPlace(region);
+                evaluation.ReleaseAll();
+                _host.Leave();
+                if (evaluation.Error != AmlError.None)
+                    _host.LoadProblem(evaluation.Error, evaluation.Where.Length == 0 ? node.ToString() : evaluation.Where);
+            }
         }
 
         /// <summary>

@@ -69,7 +69,7 @@ namespace DotKernel.AcpiSubsystem.Aml
                 case AmlOp.CopyObject:
                     return CopyTerm(frame);
                 case AmlOp.RefOf:
-                    return SuperName(frame);
+                    return ReferenceTo(SuperName(frame));
                 case AmlOp.CondRefOf:
                     return ConditionalReference(frame);
                 case AmlOp.DerefOf:
@@ -125,6 +125,9 @@ namespace DotKernel.AcpiSubsystem.Aml
         {
             var target = SuperName(frame);
             var value = target == null ? null : Value(target);
+            // An argument passes the store on, so what it refers to is what is read.
+            if (target is AmlSlotReference { IsReferenceTo: false, Slot.IsArgument: true } && value is AmlReference)
+                value = Value(value);
             if (value == null)
                 return null;
             if (!AmlConvert.TryInteger(value, Width, isExplicit: false, out var number))
@@ -173,7 +176,7 @@ namespace DotKernel.AcpiSubsystem.Aml
                     break;
             }
 
-            return Deliver(frame, Integer(result));
+            return Deliver(frame, Integer(result), convert: !(opcode is AmlOp.FromBcd or AmlOp.ToBcd));
         }
 
         private AmlObject? Comparison(AmlFrame frame, int opcode)
@@ -229,7 +232,7 @@ namespace DotKernel.AcpiSubsystem.Aml
                 return Fail(AmlError.OperandType);
             // The same object comes back when nothing had to change; the result is a new one all the same.
             var fresh = ReferenceEquals(result, value) ? Copy(result) : result;
-            return fresh == null ? null : Deliver(frame, fresh);
+            return fresh == null ? null : Deliver(frame, fresh, convert: false);
         }
 
         // ToString: a buffer's bytes up to a terminator, at most `length`.
@@ -244,7 +247,7 @@ namespace DotKernel.AcpiSubsystem.Aml
             var length = 0;
             while (length < data.Length && (ulong)length < most && data[length] != 0)
                 length++;
-            return Deliver(frame, new AmlString(Part(data, 0, length)));
+            return Deliver(frame, new AmlString(Part(data, 0, length)), convert: false);
         }
 
         private AmlObject? Concatenate(AmlFrame frame)
@@ -294,7 +297,7 @@ namespace DotKernel.AcpiSubsystem.Aml
             if (!(left is AmlBuffer first) || !(right is AmlBuffer second))
                 return Fail(AmlError.OperandType);
             if (!TryEndTag(first.Data, out var firstLength) || !TryEndTag(second.Data, out var secondLength))
-                return Fail(AmlError.OperandValue);
+                return Fail(AmlError.NoEndTag);
             if (firstLength + secondLength + EndTagBytes > AmlLimits.BufferBytes)
                 return Fail(AmlError.TooLarge);
             // The checksum stays 0, which means there is none.
@@ -305,7 +308,7 @@ namespace DotKernel.AcpiSubsystem.Aml
             return Deliver(frame, new AmlBuffer(data));
         }
 
-        /// <summary>Where the end tag of a resource template is; an empty buffer counts as one that holds only that.</summary>
+        /// <summary>Where the end tag of a resource template is, with its checksum byte; an empty buffer counts as one that holds only that.</summary>
         internal static bool TryEndTag(byte[] data, out int at)
         {
             at = 0;
@@ -316,8 +319,11 @@ namespace DotKernel.AcpiSubsystem.Aml
                 var tag = data[at];
                 if ((tag & 0x80) == 0)
                 {
+                    // The types below 4 are reserved: the length may mean nothing either.
+                    if (tag >> 3 < 4)
+                        return false;
                     if ((tag & 0x78) == (EndTag & 0x78))
-                        return true;
+                        return at + 1 < data.Length;
                     at += 1 + (tag & 0x07);
                 }
                 else
@@ -431,6 +437,8 @@ namespace DotKernel.AcpiSubsystem.Aml
                     return new AmlInteger((ulong)buffer.Data.Length);
                 case AmlPackage package:
                     return new AmlInteger((ulong)package.Elements.Length);
+                case null:
+                    return Fail(AmlError.Uninitialized);
                 default:
                     return Fail(AmlError.OperandType);
             }
@@ -438,18 +446,29 @@ namespace DotKernel.AcpiSubsystem.Aml
 
         private AmlObject? ObjectType(AmlFrame frame)
         {
+            var isValue = frame.Position < frame.End && frame.Code[frame.Position] == AmlOp.DerefOf;
             var name = SuperName(frame);
             if (name == null)
                 return null;
-            if (name is AmlIndexReference { Container: not AmlPackage })
-                return new AmlInteger((ulong)AmlType.BufferField);
-            var type = Base(name)?.Type ?? AmlType.Uninitialized;
+            var found = Base(name);
+            // DerefOf reads a field.
+            if (isValue && found is AmlField field)
+                found = Unread(field);
+            var type = found is AmlIndexReference ? AmlType.BufferField : found?.Type ?? AmlType.Uninitialized;
             // \_SB and its like are scopes; the specification has no number for one.
             return new AmlInteger((ulong)(type == AmlType.Scope ? AmlType.Uninitialized : type));
         }
 
-        // The result goes to the target that follows, if any, and is the term's value.
-        private AmlObject? Deliver(AmlFrame frame, AmlObject result) => TryTarget(frame, out var target) && Store(result, target) ? result : null;
+        // What reading a field gives, with zeros for the contents.
+        private AmlObject Unread(AmlField field) =>
+            field.IsAlwaysBuffer || field.Bits > (uint)(Width * BitsPerByte)
+                ? new AmlBuffer(new byte[(field.Bits + BitsPerByte - 1) / BitsPerByte])
+                : AmlInteger.Zero;
+
+        // The result goes to the target that follows, if any, and is the term's value. The operators that convert give a name the
+        // result's type; for the others it keeps its own.
+        private AmlObject? Deliver(AmlFrame frame, AmlObject result, bool convert = true) =>
+            TryTarget(frame, out var target) && Store(result, target, convert) ? result : null;
 
         private static byte[] Joined(byte[] first, byte[] second)
         {

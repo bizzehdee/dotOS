@@ -1454,7 +1454,11 @@ All three use one policy, `RestartPolicy` (`DotKernel.Processes`): restart after
 - **Integers** have 32 bits when the DSDT's revision is below 2.
 - **`_OSI`** says yes to the Windows versions up to "Windows 2022" and to "Extended Address Space Descriptor", and no to anything else, "Linux" included.
 - **A table's own code** goes on after an error: the term that failed is passed over and reported, so one bad device does not cost the machine the rest. Loading stops where the end of the bad term cannot be known.
-- **Regions in a table's own code** are placed when first used.
+- **Regions in a table's own code** are placed when first used, and the rest before the first `_INI`, as in ACPICA: what a region's place is made from cannot move it later. A region may reach past the last address; an access there fails.
+- **References.** A name whose object has no value, such as a device, gives the object itself, which is not what `RefOf` gives: only `RefOf`'s result makes an argument pass a store on. `RefOf (Arg0)` refers to the argument, and `DerefOf` goes one step.
+- **Results.** `ToInteger` and the other converting operators, `FromBCD` and `ToBCD` give a named target the result's type. All other operators convert to the target's.
+- **A bank or index too large for its register** fails the access; cut to fit, it would select another register.
+- **Sync levels.** A serialized method puts the level back when it ends, even if it leaves a mutex taken, as ACPICA does. Firmware has such methods, and calls others before the release.
 - **A `PCI_Config` region's function** (#63) is worked out at its first use, as in ACPICA: the host bridge's `_SEG` and `_BBN`, then the `_ADR` of each device on the way down, with the bus behind a bridge read from the bridge.
 - **Accesses** (`AmlRegionAccess`): one that is not aligned goes byte by byte. A refused memory or PCI access fails the evaluation. A refused port reads as 0 and drops what is written, as in ACPICA, since firmware writes debug codes in methods that matter. The log names each refusal.
 - **No handler yet:** EmbeddedController (#64), CMOS, SMBus, GPIO and serial-bus regions. The global lock is not shared with the firmware yet.
@@ -1463,7 +1467,16 @@ All three use one policy, `RestartPolicy` (`DotKernel.Processes`): restart after
 
 **Containment.** Bytecode is not trusted. Errors are values (`AmlError`), never exceptions, and an evaluation that fails releases its mutexes and removes the names it made. `AmlLimits` holds the bounds: 255 nested calls, 2,048 nested terms, 30 s in one loop, 60 s in one evaluation, 2 s in one `Sleep`, 1 MiB in one string or buffer, 65,536 elements in one package, 4 MiB in one copy. The total memory is bounded only by the process's quota; past that the process ends and Init starts it again.
 
-**Tests.** `AmlTests` covers the opcodes on code the test assembles (`Asl`). `AmlContainmentTests` runs endless loops, deep nesting, cut tables and 20,000 randomly changed ones (seeded). `AmlTableFileTests` is opt-in: `DK_AML_TABLES=<directory>` loads real machines' tables, as `/sys/firmware/acpi/tables` has them. `AmlRegionTests` covers PCI addressing, `_REG` and how accesses are split. The `buses` and `supervision` scenarios check it in the system, and `hardware` checks the kernel's rules on every architecture. ACPICA's own conformance suite needs `iasl` (`acpica-tools`) and does not run yet.
+**Tests.** `AmlTests` covers the opcodes on code the test assembles (`Asl`). `AmlContainmentTests` runs endless loops, deep nesting, cut tables and 20,000 randomly changed ones (seeded). `AmlTableFileTests` is opt-in: `DK_AML_TABLES=<directory>` loads real machines' tables, as `/sys/firmware/acpi/tables` has them. `AmlRegionTests` covers PCI addressing, `_REG` and how accesses are split. The `buses` and `supervision` scenarios check it in the system, and `hardware` checks the kernel's rules on every architecture.
+
+**Conformance.** `AmlConformanceTests` runs ACPICA's own test suite and compares each result with ACPICA's. It is opt-in, since it needs `iasl` and `acpiexec` (package `acpica-tools`) and the suite's sources, which are not in the repository (`research/index.md` says where they are):
+
+```sh
+build/aml-conformance.sh <ACPICA source tree>/tests/aslts <directory>     # about a minute
+DK_AML_CONFORMANCE=<directory> dotnet test --project tests/Host -c Release
+```
+
+The script compiles every module that makes a table for 32-bit and 64-bit integers, with and without the compiler's optimizations, and records `acpiexec`'s output. The suite counts errors with a `\_ERR` method and goes on after them; `AmlInterpreter.GoesOnAfter` lets the test do that, and the subsystem leaves it null. On 2026-12-22 (suite 20260930, `acpiexec` 20251212) ACPICA passed 7,706 checks and this interpreter the same ones but for 84. Those are 18 different checks, most of them in several modules and modes; the test lists each with its reason (serial-bus devices that only `acpiexec` imitates, stores that ACPICA allows only with the interpreter slack Linux turns on, and the like). It fails on any other difference, and on a listed one that is gone. `report.txt` in the directory has the result, and `<module>.ours` what each module printed.
 
 ## Driver signatures in user mode
 
@@ -2184,3 +2197,4 @@ None.
 | 2026-12-22 | ACPI subsystem | The AML interpreter, its limits, and the `acpi` subsystem Init starts where there are ACPI tables (#62). |
 | 2026-12-22 | IPC | Only level-triggered lines are masked until `IrqAck`, so x64 no longer loses edges (#155). |
 | 2026-12-22 | Hardware access; ACPI subsystem; Syscalls | Firmware regions: the kernel checks and does each access of the firmware's code (`FirmwareRegionAccess`), PCI addressing, `_REG`; the assembly budgets are 681 x64, 659 arm64 and 523 riscv64 (#63). |
+| 2026-12-22 | ACPI subsystem | ACPICA's test suite as an opt-in conformance test, and what it corrected: references, result types, region placement, register limits, sync levels (#62). |

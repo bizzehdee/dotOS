@@ -21,7 +21,7 @@ namespace DotKernel.AcpiSubsystem.Aml
                 case AmlField field:
                     return ReadField(field);
                 default:
-                    return new AmlNodeReference(node);
+                    return new AmlNodeReference(node, isObject: true);
             }
         }
 
@@ -30,32 +30,17 @@ namespace DotKernel.AcpiSubsystem.Aml
         {
             switch (target)
             {
+                case AmlNodeReference { IsObject: true } itself:
+                    return itself.Node.Type is AmlType.Device or AmlType.ThermalZone ? itself : Fail(AmlError.OperandType);
                 case AmlNodeReference named:
                     return Read(named.Node);
                 case AmlSlotReference held:
-                    var end = Through(held);
-                    return end is AmlSlotReference last ? last.Slot.Value ?? Fail(AmlError.Uninitialized) : end == null ? null : Value(end);
+                    return held.Slot.Value ?? Fail(AmlError.Uninitialized);
                 case AmlIndexReference indexed:
                     return Indexed(indexed);
                 default:
                     return Fail(AmlError.OperandType);
             }
-        }
-
-        // An argument given by RefOf stands for what it refers to, when it is read and when it is stored to. The reference at
-        // the end: to a name, or to a local or argument with a value of its own.
-        private AmlObject? Through(AmlSlotReference reference)
-        {
-            for (var i = 0; i < MaxFollowed; i++)
-            {
-                if (!reference.Slot.IsArgument || !(reference.Slot.Value is AmlNodeReference or AmlSlotReference))
-                    return reference;
-                if (!(reference.Slot.Value is AmlSlotReference next))
-                    return reference.Slot.Value;
-                reference = next;
-            }
-
-            return Fail(AmlError.OperandValue);
         }
 
         private AmlObject? Indexed(AmlIndexReference reference)
@@ -79,17 +64,21 @@ namespace DotKernel.AcpiSubsystem.Aml
         {
             var element = package.Elements[index];
             if (!(element is AmlNamedElement named))
-                return element ?? Fail(AmlError.Uninitialized);
+                return element ?? Fail(AmlError.UninitializedElement);
             var node = _names.Find(named.Path, named.Scope);
             if (node == null)
                 return Fail(AmlError.NotFound);
             var value = Read(node);
+            // In a package the name of hardware is a reference, which DerefOf follows; of anything else, the object.
+            if (value is AmlNodeReference { IsObject: true } && node.Object is AmlScopeObject)
+                value = new AmlNodeReference(node);
             if (value is AmlInteger or AmlString or AmlBuffer or AmlPackage or AmlNodeReference && !(node.Object is AmlField))
                 package.Elements[index] = value;
             return value;
         }
 
-        // The object at the end of a chain of references, without reading fields: for SizeOf and ObjectType.
+        // The object at the end of a chain of references, without reading fields: for SizeOf and ObjectType. A byte of a buffer
+        // or string stays the reference to it.
         private AmlObject? Base(AmlObject? value)
         {
             for (var i = 0; i < MaxFollowed; i++)
@@ -106,7 +95,9 @@ namespace DotKernel.AcpiSubsystem.Aml
                         value = package.Elements[indexed.Index];
                         break;
                     case AmlNamedElement named:
+                        // A field in a package stands for its value.
                         value = _names.Find(named.Path, named.Scope)?.Object;
+                        value = value is AmlField field ? Unread(field) : value;
                         break;
                     default:
                         return value;
@@ -147,14 +138,16 @@ namespace DotKernel.AcpiSubsystem.Aml
                 case AmlOp.Debug:
                     return AmlDebug.Instance;
                 case AmlOp.RefOf:
-                    return SuperName(frame);
+                    return ReferenceTo(SuperName(frame));
                 case AmlOp.Index:
                     return Index(frame);
                 case AmlOp.DerefOf:
                     var operand = Operand(frame);
                     if (operand is AmlString text)
                         operand = Named(text, frame.Scope);
-                    // Where the reference leads: through an element that holds a reference itself.
+                    // Where the reference leads: through a local, an argument or an element that holds a reference itself.
+                    if (operand is AmlSlotReference { Slot: { Value: AmlReference and not AmlNodeReference { IsObject: true } } } held)
+                        operand = held.Slot.Value;
                     if (operand is AmlIndexReference { Container: AmlPackage package } indexed
                         && package.Elements[indexed.Index] is AmlReference or AmlNamedElement)
                         operand = Element(package, indexed.Index);
@@ -164,10 +157,17 @@ namespace DotKernel.AcpiSubsystem.Aml
             }
         }
 
-        // A name written in a string.
+        // What RefOf gives for a SuperName.
+        private static AmlObject? ReferenceTo(AmlObject? name) =>
+            name is AmlSlotReference held ? new AmlSlotReference(held.Slot, isReferenceTo: true) : name;
+
+        // A name written in a string, in letters of either case.
         private AmlObject? Named(AmlString text, AmlNode scope)
         {
-            var path = AmlPath.Parse(text.ToString());
+            var name = text.ToString().ToCharArray();
+            for (var i = 0; i < name.Length; i++)
+                name[i] = name[i] >= 'a' && name[i] <= 'z' ? (char)(name[i] - 'a' + 'A') : name[i];
+            var path = AmlPath.Parse(new string(name));
             if (path == null)
                 return Fail(AmlError.BadName);
             var node = _names.Find(path, scope);
@@ -189,7 +189,7 @@ namespace DotKernel.AcpiSubsystem.Aml
                 return null;
             if (name is AmlNothing)
                 return AmlInteger.Zero;
-            return Store(name, target) ? Truth(true) : null;
+            return Store(ReferenceTo(name)!, target) ? Truth(true) : null;
         }
 
         // A Target: null in `target` for none, which is one zero byte.
@@ -232,15 +232,19 @@ namespace DotKernel.AcpiSubsystem.Aml
                     _host.DebugOutput(Describe(value));
                     return true;
                 case AmlSlotReference held:
-                    // An argument that is a reference passes the store on; a local is simply replaced.
-                    var end = Through(held);
-                    if (end is AmlNodeReference beyond)
-                        return StoreNode(value, beyond.Node, convert: false, isCopy);
-                    if (!(end is AmlSlotReference last))
-                        return false;
+                    // An argument that holds what RefOf gave passes the store on, one step; anything else is simply replaced.
+                    var slot = held.Slot;
+                    if (slot.IsArgument && !held.IsReferenceTo)
+                    {
+                        if (slot.Value is AmlNodeReference { IsObject: false } beyond)
+                            return StoreNode(value, beyond.Node, convert: false, isCopy);
+                        if (slot.Value is AmlSlotReference next)
+                            slot = next.Slot;
+                    }
+
                     var copy = Copy(value);
                     if (copy != null)
-                        last.Slot.Value = copy;
+                        slot.Value = copy;
                     return copy != null;
                 case AmlIndexReference indexed:
                     return StoreElement(value, indexed);
@@ -291,7 +295,8 @@ namespace DotKernel.AcpiSubsystem.Aml
 
         private bool Replace(AmlNode node, AmlObject value)
         {
-            var copy = Copy(value);
+            // An object without a value, such as a region, gets a second name.
+            var copy = value is AmlNodeReference { IsObject: true } itself ? itself.Node.Object : Copy(value);
             if (copy != null)
                 node.Object = copy;
             return copy != null;

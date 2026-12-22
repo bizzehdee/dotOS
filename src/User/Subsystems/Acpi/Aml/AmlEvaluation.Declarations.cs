@@ -181,7 +181,8 @@ namespace DotKernel.AcpiSubsystem.Aml
             return node != null && RunBlock(frame, end, node) ? AmlNothing.Instance : null;
         }
 
-        // A table's own regions are placed when they are first used, since tables call what comes later to place them.
+        // A table's own regions are placed when they are first used, or once every table is loaded, since tables call what comes
+        // later to place them.
         private AmlObject? Region(AmlFrame frame)
         {
             var path = Path(frame);
@@ -211,14 +212,13 @@ namespace DotKernel.AcpiSubsystem.Aml
         {
             if (!TryIntegerOperand(frame, out var start) || !TryIntegerOperand(frame, out var length))
                 return false;
-            if (length != 0 && start > ulong.MaxValue - (length - 1))
-                return Fail(AmlError.RegionLimit) != null;
             region.Start = start;
             region.Length = length;
             return true;
         }
 
-        private bool TryPlace(AmlRegion region)
+        /// <summary>Works out where a table's region is, if that has not been done.</summary>
+        internal bool TryPlace(AmlRegion region)
         {
             var pending = region.Pending;
             if (pending == null)
@@ -262,7 +262,8 @@ namespace DotKernel.AcpiSubsystem.Aml
             var value = Operand(frame);
             if (value == null)
                 return false;
-            if (!(value is AmlString given))
+            var given = AmlConvert.ToText(value, Width);
+            if (given == null)
                 return Fail(AmlError.OperandType) != null;
             text = given.ToString();
             return true;
@@ -284,9 +285,10 @@ namespace DotKernel.AcpiSubsystem.Aml
             var terms = 0;
             if (frame.Position < frame.End && AmlPath.IsStart(frame.Code[frame.Position]))
             {
-                if (!TrySkipName(frame, out var node) || node == null)
+                // How many arguments an unknown name takes cannot be known. ACPICA, and so its test suite, takes it for none.
+                if (!TrySkipName(frame, out var node) || (node == null && _interpreter.GoesOnAfter == null))
                     return false;
-                terms = node.Object is AmlMethod method ? method.Arguments : 0;
+                terms = node?.Object is AmlMethod method ? method.Arguments : 0;
             }
             else
             {

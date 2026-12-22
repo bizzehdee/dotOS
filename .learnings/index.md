@@ -118,3 +118,4 @@
 - [run-time-checks-must-leave-out-start-up.md](run-time-checks-must-leave-out-start-up.md): a process's start-up is its own run time and grows with the host's load; read before asserting on run times, or when a timing check fails only in the full suite.
 - [aml-argument-counts-come-from-the-namespace.md](aml-argument-counts-come-from-the-namespace.md): an unknown name makes the AML after it unreadable; read before changing how the interpreter skips terms, orders tables or adds an opcode.
 - [x64-drops-edges-on-a-masked-input.md](x64-drops-edges-on-a-masked-input.md): an edge on a masked I/O APIC input is lost for good; read before masking a line, or when an x64 device goes silent.
+- [acpica-suite-needs-acpicas-own-results.md](acpica-suite-needs-acpicas-own-results.md): ACPICA fails a quarter of its own suite, and `iasl` refuses half of it by default; read before running, updating or trusting the AML conformance test.

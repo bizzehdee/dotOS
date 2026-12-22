@@ -111,16 +111,33 @@ namespace DotKernel.AcpiSubsystem.Aml
 
     internal sealed class AmlNodeReference : AmlReference
     {
-        public AmlNodeReference(AmlNode node) => Node = node;
+        public AmlNodeReference(AmlNode node, bool isObject = false)
+        {
+            Node = node;
+            IsObject = isObject;
+        }
 
         public AmlNode Node { get; }
+
+        /// <summary>
+        /// It stands for the object itself, such as a device given by its name, which has no value of its own. Unlike what
+        /// <c>RefOf</c> gives, it does not pass on a store to the argument that holds it.
+        /// </summary>
+        public bool IsObject { get; }
     }
 
     internal sealed class AmlSlotReference : AmlReference
     {
-        public AmlSlotReference(AmlSlot slot) => Slot = slot;
+        public AmlSlotReference(AmlSlot slot, bool isReferenceTo = false)
+        {
+            Slot = slot;
+            IsReferenceTo = isReferenceTo;
+        }
 
         public AmlSlot Slot { get; }
+
+        /// <summary>From <c>RefOf</c>: a store goes to the slot itself, even to an argument that holds a reference.</summary>
+        public bool IsReferenceTo { get; }
     }
 
     /// <summary>What <c>Index</c> makes: an element of a package, or a byte of a buffer or string.</summary>

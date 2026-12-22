@@ -146,7 +146,8 @@ public sealed class AmlTests
         Assert.Equal([0x22, 1, 0, 0x22, 2, 0, 0x79, 0], Buffer(Return(
             Op(AmlOp.ConcatenateTemplate, Bytes(0x22, 1, 0, 0x79, 0), Bytes(0x22, 2, 0, 0x79, 0), None))));
         Assert.Equal([0x79, 0], Buffer(Return(Op(AmlOp.ConcatenateTemplate, Bytes(), Bytes(), None))));
-        Assert.Equal(AmlError.OperandValue, Error(Return(Op(AmlOp.ConcatenateTemplate, Bytes(0x22, 1), Bytes(), None))));
+        foreach (byte[] bad in new byte[][] { [0x22, 1], [0x79], [0x22, 1, 0, 0x79], [0, 0, 0, 0x79, 0] })
+            Assert.Equal(AmlError.NoEndTag, Error(Return(Op(AmlOp.ConcatenateTemplate, Bytes(bad), Bytes(), None))));
     }
 
     [Theory]
@@ -200,11 +201,64 @@ public sealed class AmlTests
     }
 
     [Fact]
-    public void ReferencesInACircleFail()
+    public void AReferenceToItselfIsFollowedOnce()
     {
-        Assert.Equal(AmlError.OperandValue, Error(
-            [Method("LOOP", 1, Store(Op(AmlOp.RefOf, Arg(0)), Arg(0)), Store(One, Arg(0)))], N("LOOP"), One));
+        // As in ACPICA, the store goes one step on: back to the argument.
+        Assert.Equal(1UL, Integer(
+            [Method("LOOP", 1, Store(Op(AmlOp.RefOf, Arg(0)), Arg(0)), Store(One, Arg(0)), Return(Arg(0)))], Return(Join(N("LOOP"), Zero))));
+        Assert.Equal(0UL, Integer(Store(Op(AmlOp.RefOf, Local(0)), Local(0)), Return(Op(AmlOp.ObjectType, Local(0)))));
     }
+
+    [Fact]
+    public void AReferenceToAnArgumentIsToTheArgumentItself()
+    {
+        byte[][] body = [Store(Op(AmlOp.RefOf, Arg(0)), Local(0)), Return(Op(AmlOp.DerefOf, Op(AmlOp.DerefOf, Local(0))))];
+        Assert.Equal(5UL, Integer([Named("OBJ0", Int(5)), Method("READ", 1, body)], Return(Join(N("READ"), Op(AmlOp.RefOf, N("OBJ0"))))));
+        // RefOf(Arg0) as a target replaces what the argument holds; DerefOf(RefOf(Arg0)) is what that refers to.
+        Assert.Equal(5UL, Integer(
+            [Named("OBJ0", Int(5)), Method("SETA", 1, Store(Int(7), Op(AmlOp.RefOf, Arg(0))))],
+            N("SETA"), Op(AmlOp.RefOf, N("OBJ0")), Return(N("OBJ0"))));
+        Assert.Equal(7UL, Integer(
+            [Named("OBJ0", Int(5)), Method("SETA", 1, Store(Op(AmlOp.RefOf, Arg(0)), Local(0)), Store(Int(7), Op(AmlOp.DerefOf, Local(0))))],
+            N("SETA"), Op(AmlOp.RefOf, N("OBJ0")), Return(N("OBJ0"))));
+    }
+
+    [Fact]
+    public void AnObjectGivenByItsNameIsNotAReferenceToIt()
+    {
+        byte[][] declared = [Device("DEV0"), Op(AmlOp.Event, N("EVT0")), Method("SETA", 1, Store(Int(7), Arg(0)), Return(Arg(0)))];
+        foreach (var name in new[] { "DEV0", "EVT0" })
+        {
+            Assert.Equal(7UL, Integer(declared, Return(Join(N("SETA"), N(name)))));
+            Assert.Equal(AmlError.TargetType, Error(declared, Return(Join(N("SETA"), Op(AmlOp.RefOf, N(name))))));
+        }
+    }
+
+    [Fact]
+    public void CopyObjectGivesARegionAnotherName()
+    {
+        _host.Memory[0x20] = 9;
+        byte[][] declared =
+        [
+            Region("REG0", AmlSpace.SystemMemory, Int(0x20), Int(4)), Region("REG1", AmlSpace.SystemMemory, Zero, One), Named("PKG0", Package(N("REG0"))),
+        ];
+        foreach (var source in new[] { N("REG0"), Op(AmlOp.DerefOf, Op(AmlOp.Index, N("PKG0"), Zero, None)) })
+        {
+            Assert.Equal(9UL, Integer(
+                declared, Op(AmlOp.CopyObject, source, N("REG1")), Field("REG1", 0x01, Entry("FLD0", 8)), Return(N("FLD0"))));
+        }
+    }
+
+    [Theory]
+    [InlineData(AmlOp.ToInteger)]
+    [InlineData(AmlOp.FromBcd)]
+    [InlineData(AmlOp.ToBcd)]
+    public void AConvertingOperatorGivesItsTargetTheResultsType(int opcode) =>
+        Assert.Equal(1UL, Integer([Named("OBJ0", Str("x"))], Op(opcode, Int(3), N("OBJ0")), Return(Op(AmlOp.ObjectType, N("OBJ0")))));
+
+    [Fact]
+    public void OtherOperatorsConvertToTheirTargetsType() =>
+        Assert.Equal(2UL, Integer([Named("OBJ0", Str("1"))], Op(AmlOp.Increment, N("OBJ0")), Return(Op(AmlOp.ObjectType, N("OBJ0")))));
 
     // ---- Packages, references, SizeOf and ObjectType -------------------------------------------------------------------
 
@@ -237,7 +291,7 @@ public sealed class AmlTests
     {
         var package = Block(AmlOp.Package, [3], One);
         Assert.Equal(3UL, Integer(Store(package, Local(0)), Return(Op(AmlOp.SizeOf, Local(0)))));
-        Assert.Equal(AmlError.Uninitialized, Error(Return(Op(AmlOp.DerefOf, Op(AmlOp.Index, package, One, None)))));
+        Assert.Equal(AmlError.UninitializedElement, Error(Return(Op(AmlOp.DerefOf, Op(AmlOp.Index, package, One, None)))));
         Assert.Equal(4UL, Integer(Store(Block(AmlOp.VariablePackage, Op(AmlOp.Add, Int(3), One, None), One), Local(0)), Return(Op(AmlOp.SizeOf, Local(0)))));
     }
 
@@ -246,6 +300,7 @@ public sealed class AmlTests
     {
         Assert.Equal(5UL, Integer([Named("OBJ0", Int(5))], Return(Op(AmlOp.DerefOf, Str(@"\OBJ0")))));
         Assert.Equal(AmlError.NotFound, Error(Return(Op(AmlOp.DerefOf, Str("NONE")))));
+        Assert.Equal(5UL, Integer([Named("OBJ0", Int(5))], Return(Op(AmlOp.DerefOf, Str("obj0")))));
         Assert.Equal(AmlError.BadName, Error(Return(Op(AmlOp.DerefOf, Str("no!")))));
         Assert.Equal(AmlError.OperandType, Error(Return(Op(AmlOp.DerefOf, One))));
     }
@@ -280,6 +335,13 @@ public sealed class AmlTests
             Assert.Equal(type, Integer(declared, Return(Op(AmlOp.ObjectType, N(name)))));
         Assert.Equal(16UL, Integer(Return(Op(AmlOp.ObjectType, Debug))));
         Assert.Equal(0UL, Integer(Return(Op(AmlOp.ObjectType, Local(0)))));
+        Assert.Equal(AmlError.Uninitialized, Error(Op(AmlOp.SizeOf, Local(0))));
+        // A byte of a string or buffer is a buffer field, also through a local.
+        foreach (var source in new[] { Str("a"), Bytes(1) })
+            Assert.Equal(14UL, Integer(Store(Op(AmlOp.Index, source, Zero, None), Local(0)), Return(Op(AmlOp.ObjectType, Local(0)))));
+        // Read, a field is its value: through DerefOf, and in a package.
+        Assert.Equal(1UL, Integer(declared, Return(Op(AmlOp.ObjectType, Op(AmlOp.DerefOf, Op(AmlOp.RefOf, N("FLD0")))))));
+        Assert.Equal(1UL, Integer(declared, Return(Op(AmlOp.ObjectType, Op(AmlOp.Index, Package(N("FLD0")), Zero, None)))));
     }
 
     [Theory]
@@ -471,6 +533,21 @@ public sealed class AmlTests
     }
 
     [Fact]
+    public void ABankOrIndexThatItsRegisterCannotHoldIsRefused()
+    {
+        byte[][] declared =
+        [
+            Region("REG0", AmlSpace.SystemMemory, Int(0x10), Int(4)),
+            Field("REG0", 0x01, Entry("SEL0", 2), Skip(6), Entry("DAT0", 8)),
+            Block(AmlOp.IndexField, N("SEL0"), N("DAT0"), [0x01], Skip(32), Entry("IFD0", 8)),
+            Block(AmlOp.BankField, N("REG0"), N("SEL0"), Int(4), [0x01], Skip(24), Entry("BFD0", 8)),
+        ];
+        Assert.Equal(AmlError.RegisterLimit, Error(declared, Return(N("IFD0"))));
+        Assert.Equal(AmlError.RegisterLimit, Error(declared, Store(One, N("BFD0"))));
+        Assert.Empty(_host.Accesses);
+    }
+
+    [Fact]
     public void BufferFieldsWriteIntoTheirBuffer()
     {
         byte[][] declared =
@@ -501,6 +578,31 @@ public sealed class AmlTests
             ],
             [Named("LATE", Int(5))],
             Return(N("FLD0"))));
+    }
+
+    [Fact]
+    public void InitialisationPlacesTheRegions()
+    {
+        // What the place is made from changes afterwards; the region stays.
+        byte[][] declared =
+        [
+            Named("BASE", Int(0x20)), Region("REG0", AmlSpace.SystemMemory, N("BASE"), Int(4)), Field("REG0", 0x01, Entry("FLD0", 8)),
+            Method("_INI", 0, Store(Int(0x30), N("BASE"))), Method("MAIN", 0, Return(N("FLD0"))),
+        ];
+        _host.Memory[0x20] = 7;
+        var interpreter = new AmlInterpreter(_host);
+        Assert.Equal(AmlError.None, interpreter.Load(Table("DSDT", 2, "TEST", Join(declared))).Error);
+        interpreter.Initialize();
+        Assert.Equal(7UL, ((AmlInteger)interpreter.Evaluate("MAIN").Value!).Value);
+        Assert.Empty(_host.Problems);
+    }
+
+    [Fact]
+    public void ARegionPastTheLastAddressIsUsableUpToIt()
+    {
+        byte[][] declared = [Region("REG0", AmlSpace.SystemMemory, Int(ulong.MaxValue - 1), Int(4)), Field("REG0", 0x01, Skip(16), Entry("FLD0", 8))];
+        Assert.Equal(AmlError.RegionLimit, Error(declared, Return(N("FLD0"))));
+        Assert.Empty(_host.Accesses);
     }
 
     [Fact]
@@ -542,6 +644,9 @@ public sealed class AmlTests
         Assert.Equal(AmlError.MutexOrder, Error(declared, Acquire("MTX1"), Acquire("MTX2"), Release("MTX1")));
         Assert.Equal(AmlError.MutexNotAcquired, Error(declared, Release("MTX1")));
         Assert.Equal(AmlError.MutexOrder, Error(declared, Acquire("MTX2"), N("LOW0")));
+        // A serialized method that leaves a mutex taken puts the level back all the same, so that others can be called.
+        byte[][] helper = [.. declared, Serialized("TAKE", 0, 0, Acquire("MTX2"))];
+        Assert.Equal(1UL, Integer(helper, N("TAKE"), Return(N("LOW0"))));
     }
 
     [Fact]
@@ -598,6 +703,9 @@ public sealed class AmlTests
             Op(AmlOp.LoadTable, Str("OEM1"), Str(""), Str("EXTRA"), Str(@"\DEV0"), Str("OBJ1"), Int(9)),
             Return(N(@"\DEV0.GET1"))));
         Assert.Equal(0UL, Integer(Return(Op(AmlOp.LoadTable, Str("NONE"), Str(""), Str(""), Str(""), Str(""), Zero))));
+        // A name may be a buffer, which becomes text; that is no signature, but it can be an id that nothing has.
+        Assert.Equal(AmlError.BadTable, Error(Return(Op(AmlOp.LoadTable, Bytes(1, 2, 3, 4), Str(""), Str(""), Str(""), Str(""), Zero))));
+        Assert.Equal(0UL, Integer(Return(Op(AmlOp.LoadTable, Str("NONE"), Bytes(1), Str(""), Str(""), Str(""), Zero))));
     }
 
     [Fact]

@@ -77,7 +77,14 @@ namespace DotKernel.AcpiSubsystem.Aml
             _loops = loops;
             // Even after a failure: another evaluation may need the method.
             if (serialized)
+            {
                 Drop(method.Mutex);
+                // Also when the method leaves a mutex taken, as ACPICA: firmware takes mutexes in a method made for that, and
+                // the serialized methods it calls before the release have to be allowed.
+                if (method.Mutex.Depth == 0)
+                    _syncLevel = method.Mutex.PreviousLevel;
+            }
+
             return !ran ? null : frame.Result ?? AmlNothing.Instance;
         }
 
@@ -127,7 +134,7 @@ namespace DotKernel.AcpiSubsystem.Aml
                     continue;
                 if (Where.Length == 0)
                     Where = scope + " at offset " + start.ToString();
-                ok = frame.Method == null && TrySkip(frame, start, end);
+                ok = (frame.Method == null || _interpreter.GoesOnAfter != null) && TrySkip(frame, start, end);
             }
 
             if (ok)
@@ -146,9 +153,14 @@ namespace DotKernel.AcpiSubsystem.Aml
             frame.End = end;
             if (!TrySkipTerm(frame))
                 return false;
-            _host.LoadProblem(Error, Where);
+            var error = Error;
+            var where = Where;
             Error = AmlError.None;
             Where = string.Empty;
+            var goesOn = _interpreter.GoesOnAfter?.Invoke(error, where) ?? false;
+            if (frame.Method != null)
+                return goesOn || Fail(error) != null;
+            _host.LoadProblem(error, where);
             return true;
         }
 

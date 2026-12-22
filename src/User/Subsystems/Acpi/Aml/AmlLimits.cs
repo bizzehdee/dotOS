@@ -23,7 +23,7 @@ namespace DotKernel.AcpiSubsystem.Aml
         public const int ElementBytes = 16;
 
         /// <summary>How deep packages may hold packages, where they are walked.</summary>
-        public const int PackageDepth = 64;
+        public const int PackageDepth = 256;
 
         public const ulong LoopNanoseconds = 30_000_000_000;
 

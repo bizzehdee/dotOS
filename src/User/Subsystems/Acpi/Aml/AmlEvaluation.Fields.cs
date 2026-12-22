@@ -263,14 +263,14 @@ namespace DotKernel.AcpiSubsystem.Aml
                         value = data[(int)offset];
                     return true;
                 case AmlFieldKind.Index:
-                    if (IsLate() || !WriteField(field.Selector!, new AmlInteger(offset)))
+                    if (IsLate() || !TrySelect(field.Selector!, offset))
                         return false;
                     if (write)
                         return WriteField(field.Data!, new AmlInteger(datum));
                     var read = ReadField(field.Data!);
                     return read != null && AmlConvert.TryInteger(read, sizeof(ulong), isExplicit: false, out value);
                 case AmlFieldKind.Bank:
-                    if (IsLate() || !WriteField(field.Selector!, new AmlInteger(field.Bank)))
+                    if (IsLate() || !TrySelect(field.Selector!, field.Bank))
                         return false;
                     return TryRegion(field.Region!, offset, field.AccessBytes, write, ref value);
                 default:
@@ -278,11 +278,18 @@ namespace DotKernel.AcpiSubsystem.Aml
             }
         }
 
+        // Cut to fit, the number would select another register than the one meant.
+        private bool TrySelect(AmlField selector, ulong number) =>
+            selector.Bits < sizeof(ulong) * BitsPerByte && number >> (int)selector.Bits != 0
+                ? Fail(AmlError.RegisterLimit) != null
+                : WriteField(selector, new AmlInteger(number));
+
         private bool TryRegion(AmlRegion region, ulong offset, int bytes, bool write, ref ulong value)
         {
             if (!TryPlace(region))
                 return false;
-            if ((ulong)bytes > region.Length || offset > region.Length - (ulong)bytes)
+            // The region itself may reach past the last address.
+            if ((ulong)bytes > region.Length || offset > region.Length - (ulong)bytes || region.Start > ulong.MaxValue - offset - (ulong)(bytes - 1))
                 return Fail(AmlError.RegionLimit) != null;
             if (region.Table != null)
             {

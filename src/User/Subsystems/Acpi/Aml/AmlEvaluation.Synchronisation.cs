@@ -242,6 +242,8 @@ namespace DotKernel.AcpiSubsystem.Aml
             var parameter = Operand(frame);
             if (parameter == null)
                 return null;
+            if (names[0].Length != AmlPath.SegmentBytes)
+                return Fail(AmlError.BadTable);
             var data = _host.FindTable(names[0], names[1], names[2]);
             if (data == null)
                 return AmlInteger.Zero;

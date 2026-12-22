@@ -14,11 +14,14 @@ namespace DotKernel.AcpiSubsystem.Aml
         OperandType,
         OperandValue,
         TargetType,
-        Uninitialized,          // a local, argument or package element nothing was stored in
+        Uninitialized,          // a local or argument nothing was stored in
+        UninitializedElement,   // a package element nothing was stored in
         BufferLimit,
         PackageLimit,
         StringLimit,
         RegionLimit,
+        RegisterLimit,          // a bank or an index that its register cannot hold
+        NoEndTag,               // a resource template without its end
         DivideByZero,
         NumericOverflow,
         MutexOrder,
@@ -50,10 +53,13 @@ namespace DotKernel.AcpiSubsystem.Aml
             AmlError.OperandValue => "an operand out of range",
             AmlError.TargetType => "a target that cannot be stored to",
             AmlError.Uninitialized => "a value never set",
+            AmlError.UninitializedElement => "a package element never set",
             AmlError.BufferLimit => "past the end of a buffer",
             AmlError.PackageLimit => "past the end of a package",
             AmlError.StringLimit => "past the end of a string",
             AmlError.RegionLimit => "past the end of a region",
+            AmlError.RegisterLimit => "a bank or index too large for its register",
+            AmlError.NoEndTag => "a resource template without an end tag",
             AmlError.DivideByZero => "a division by zero",
             AmlError.NumericOverflow => "a number that does not fit",
             AmlError.MutexOrder => "a mutex out of order",
