@@ -166,6 +166,7 @@ External sources the project relies on. Each entry says what the source is, whic
 - **Version:** ACPICA release tag `20260930` (commit `e85aa3bebaae81ed1e6d163511ac7e1eafe732cf`). Its headers already carry ACPI 6.6 and 6.7 additions (RISC-V MADT types, GICv5). Retrieved 2026-12-17.
 - **Linked, not archived:** other projects' source code is read at the pinned origin below, not copied into the repository (`.agents/skills/research-provenance/SKILL.md`, local rule).
 - **Origin:** `https://github.com/acpica/acpica/tree/20260930/source/include`
+- **AML behaviour:** the interpreter's sources, `https://github.com/acpica/acpica/tree/20260930/source/components` (`dispatcher/`, `executer/`, `namespace/`, `tables/`, `utilities/`), read for #62 on 2026-12-22. The extract at the end of this entry gives behaviour only; no code was taken.
 - **Not archived: the ACPI specification itself.** `https://uefi.org/specs/ACPI/6.6/` and the 6.6 PDF answer HTTP 403 to non-browser clients, and no other official mirror was found. ACPICA's packed (`#pragma pack(1)`) structures are used instead as the primary source for layouts. Facts the headers do not state are marked "unverified" below.
 
 **Extract, for M4 ACPI parsing (x64 MADT/FADT/HPET, arm64 MADT/GTDT/SPCR):** all offsets are bytes from the start of the structure, all fields little-endian and unaligned (the structures are packed).
@@ -210,6 +211,19 @@ External sources the project relies on. Each entry says what the source is, whic
   - Type 7 RINTC Affinity (20, ACPI 6.6): reserved u16@2, ProximityDomain u32@4, AcpiProcessorUid u32@8, Flags u32@12 (bit 0 enabled), ClockDomain u32@16.
   - Entries with the enabled bit clear must be ignored (QEMU pads x86 SRATs with all-zero, disabled memory entries).
 - **SLIT** (`"SLIT"`, `actbl3.h`): header, LocalityCount u64@36, then LocalityCount² u8 entries from 44, row-major: entry[i·N + j] = relative distance from locality (proximity domain) i to j. 10 = local (QEMU, `hw/core/numa.c`: "the distance of a node to itself is always 10"; minimum 10). The meaning of 255 ("unreachable") is from the ACPI specification, which was not readable: unverified.
+
+**Extract, for M10 AML interpretation (task #62):** what ACPICA 20260930 does where the specification is open or firmware depends on it.
+- **To integer.** A string converts implicitly as hexadecimal, with or without `0x`; `ToInteger` reads decimal unless there is a `0x`. Both skip leading white space and stop at the first other character or when the integer is full. A buffer gives its first 4 or 8 bytes, little-endian; an empty one is an error.
+- **To string.** An integer converts implicitly to all its hexadecimal digits; `ToHexString` puts `0x` first, `ToDecimalString` leaves out leading zeros. A buffer becomes `0xNN` separated by spaces implicitly, by commas in `ToHexString`, and decimal with commas in `ToDecimalString`.
+- **To buffer.** An integer gives 4 or 8 bytes; a string its bytes and the terminator.
+- **Store.** A named integer, string or buffer converts the source to its own type; a buffer keeps its length (longer data is cut, shorter is followed by zeros) unless it was empty. A package takes only a package. Devices, events, mutexes, regions, processors, power resources and thermal zones cannot be stored to. `CopyObject` replaces the object, except a field. A store to an argument that holds a `RefOf` reference goes to what it refers to, without conversion; a store to a local replaces the reference.
+- **Concatenate.** The first operand's type decides; two integers make a buffer; an object without a value becomes text such as `[Device Object]`.
+- **Comparison.** The second operand converts to the first one's type; strings and buffers compare by bytes, then by length. `Match` puts the match value first, and a failed conversion is no match.
+- **Fields.** One wider than an integer, or made by `CreateField`, reads as a buffer. `AnyAcc` and buffer fields access bytes. A write that covers part of a unit reads it first, or fills it with ones or zeros, by the update rule.
+- **Mutexes.** Acquire needs a sync level at least the current one; release needs the mutex's level to equal the current one, and goes back to the level before the mutex taken last. All levels are per thread.
+- **`Load`** puts the table under the root, though the specification says otherwise, and gives Ones. `LoadTable` gives 0 when there is no such table.
+- **Limits.** 30 s in one loop, 2 s in one `Sleep`, 255 nested calls, 255 µs in one `Stall`.
+- **`_OSI`** knows "Windows 2000" to "Windows 2022" with their service packs, and "Extended Address Space Descriptor".
 
 ## Serial Port Console Redirection (SPCR) and Debug Port (DBG2) tables
 

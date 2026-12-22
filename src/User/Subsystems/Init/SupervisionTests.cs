@@ -15,7 +15,8 @@ namespace DotKernel.Init
     /// - Console writes and reads a line;
     /// - Time has UTC again from the clock drivers Device reloaded;
     /// - Device runs the platform's drivers again;
-    /// - ApiNative starts an app.
+    /// - ApiNative starts an app;
+    /// - ACPI, where the machine has it, loads the firmware's tables again (#62).
     /// Neither ApiNative's app starts nor Init's restarts may cost a capability for good (#152).
     /// Then: Time ended until it is given up on, with the others still working, and started again; crash-app restarted
     /// until ApiNative gives up; crash-app-plain not restarted. The core-loss scenario ends Process instead.
@@ -29,8 +30,8 @@ namespace DotKernel.Init
         private const ulong ReadyBit = 1;
 
         public static bool Run(ProcessServiceProxy process, Supervised name, Supervised api, Supervised input, Supervised time, Supervised console,
-            Supervised device, Endpoint nameEndpoint, Endpoint apiEndpoint, Endpoint inputEndpoint, Endpoint timeEndpoint, Endpoint consoleEndpoint,
-            Endpoint deviceEndpoint)
+            Supervised device, Supervised acpi, Endpoint nameEndpoint, Endpoint apiEndpoint, Endpoint inputEndpoint, Endpoint timeEndpoint, Endpoint consoleEndpoint,
+            Endpoint deviceEndpoint, Endpoint acpiEndpoint)
         {
             // Every capability is made now, before any subsystem ends.
             var names = new NameServiceProxy(nameEndpoint.ForSending(NameBadge, out _));
@@ -41,6 +42,7 @@ namespace DotKernel.Init
             var devices = new DeviceManagerProxy(deviceEndpoint.ForSending(ServiceRoles.Admin, out _));
             var apps = new NativeApiProxy(apiEndpoint.ForSending(INativeApi.InitBadge, out _));
             var service = Endpoint.Create(out _);
+            var firmware = new AcpiProxy(acpiEndpoint.ForSending(IAcpi.InitBadge, out _));
 
             var ok = Check(Restarted(name, () => names.Register("test.supervision", service.ForSending(0, out _)) == Status.Ok
                 && names.Lookup("test.supervision", out _) == Status.Ok), "Name", "registers and looks up");
@@ -51,6 +53,13 @@ namespace DotKernel.Init
             ok &= Check(Restarted(time, () => clock.UtcNow(out _) == Status.Ok), "Time", "has UTC again from the clock drivers");
             ok &= Check(Restarted(device, () => Running(devices, "pci")), "Device", "runs the platform's drivers again");
             ok &= Check(Restarted(api, () => Program.RunApp(apps, "greeter-app", out var code) && code == 0), "ApiNative", "starts an app");
+
+            // Not on a machine without ACPI tables (#62).
+            if (acpi != null)
+            {
+                ok &= Check(Restarted(acpi, () => firmware.Summary(out var found, out _) == Status.Ok && found > 0), "ACPI", "loads the firmware's tables again");
+                ok &= RestartsWithoutLeaks(acpi);
+            }
 
             ok &= Check(StartsWithoutLeaks(apps), "ApiNative", "starts one app after another without keeping capabilities");
             // Each has restarted once already, so what a first restart makes and keeps is there; Time goes last, for its give-up.

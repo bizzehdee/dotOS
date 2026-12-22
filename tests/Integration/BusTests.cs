@@ -8,7 +8,8 @@ namespace DotKernel.Tests.Integration;
 /// the kernel's copy of the firmware tables, which starts acpi-platform (x64, arm64) or dt-platform (riscv64, arm64 without
 /// ACPI). That reports the PCI host bridge, which starts pci, which enumerates the bus and reports edu, which edu-driver
 /// drives; device-tests, a client only, opens a session to it. On x64, acpi-platform also reports the CMOS RTC and the
-/// i8042 the FADT says exist.
+/// i8042 the FADT says exist. The ACPI subsystem (#62) runs beside them where there are ACPI tables, and only there: it
+/// loads the firmware's whole namespace, with no hardware, so that only what reads a region fails.
 /// </summary>
 public sealed class BusTests
 {
@@ -48,6 +49,19 @@ public sealed class BusTests
         {
             expected.Add("user acpi-platform: reported the CMOS RTC");
             expected.Add("user acpi-platform: reported the i8042");
+        }
+
+        if (platform == "acpi-platform")
+        {
+            expected.Add("user acpi: holds endpoint\\(receive\\)");
+            expected.Add("user acpi: loaded [1-9][0-9]* tables, [1-9][0-9]* devices, [0-9]+ problems in [0-9]+ ms");
+            expected.Add("user init: acpi exited with status 0");
+            Assert.DoesNotContain(lines, line => line.StartsWith("user acpi: skipped", StringComparison.Ordinal)
+                && !line.EndsWith(": no access to that kind of region", StringComparison.Ordinal));
+        }
+        else
+        {
+            Assert.DoesNotContain("user init: started acpi", lines);
         }
 
         foreach (var line in expected)

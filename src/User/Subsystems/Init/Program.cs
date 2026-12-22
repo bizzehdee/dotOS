@@ -102,9 +102,10 @@ namespace DotKernel.Init
             var deviceEndpoint = Endpoint.Create(out var createdDevice);
             var logEndpoint = Endpoint.Create(out var createdLog);
             var configEndpoint = Endpoint.Create(out var createdConfig);
+            var acpiEndpoint = Endpoint.Create(out var createdAcpi);
             if (created != Status.Ok || createdProcess != Status.Ok || createdApi != Status.Ok || createdInput != Status.Ok
                 || createdTime != Status.Ok || createdConsole != Status.Ok || createdDevice != Status.Ok || createdLog != Status.Ok
-                || createdConfig != Status.Ok)
+                || createdConfig != Status.Ok || createdAcpi != Status.Ok)
             {
                 Debug.Print("no endpoints for the subsystems");
                 return 1;
@@ -173,6 +174,12 @@ namespace DotKernel.Init
                     ok = false;
                 }
 
+                // ACPI (#62), where the machine has its tables. Nothing depends on it yet, so the boot does not wait for it.
+                var hasAcpi = TryCopyAcpiTables(out var acpiTables);
+                var acpi = hasAcpi ? Supervise("acpi", process, StartAcpi(process, acpiEndpoint, acpiTables),
+                    () => TryCopyAcpiTables(out var fresh) ? StartAcpi(process, acpiEndpoint, fresh) : null, null) : null;
+                ok &= acpi != null || !hasAcpi;
+
                 // Input, Time and Console (#56); Console follows Input as a subscriber. A restarted Time or Console has lost
                 // what drivers gave it, so Device reloads those drivers (#58).
                 var input = Supervise("input", process, StartService(process, "input", inputEndpoint, InputSection()),
@@ -216,8 +223,8 @@ namespace DotKernel.Init
                 if (ok && Arguments.Are("sharing-tests"))
                     ok &= RunSharingTests(process, deviceEndpoint);
                 if (ok && Arguments.Are("supervision-tests"))
-                    ok &= SupervisionTests.Run(process, nameWatch, apiWatch, input, time, console, device, nameEndpoint, apiEndpoint, inputEndpoint,
-                        timeEndpoint, consoleEndpoint, deviceEndpoint);
+                    ok &= SupervisionTests.Run(process, nameWatch, apiWatch, input, time, console, device, acpi, nameEndpoint, apiEndpoint, inputEndpoint,
+                        timeEndpoint, consoleEndpoint, deviceEndpoint, acpiEndpoint);
                 if (ok && Arguments.Are("log-config-tests"))
                     ok &= LogConfigTests.Run(api, logEndpoint, inputEndpoint, consoleEndpoint);
                 if (ok && Arguments.Are("debug-tests"))
@@ -230,6 +237,7 @@ namespace DotKernel.Init
                 ok &= console != null && console.Stop(consoleEndpoint);
                 ok &= time != null && time.Stop(timeEndpoint);
                 ok &= input != null && input.Stop(inputEndpoint);
+                ok &= acpi == null || acpi.Stop(acpiEndpoint);
                 ok &= apiWatch != null && apiWatch.Stop(apiEndpoint);
                 ok &= config != null && config.Stop(configEndpoint);
                 ok &= log != null && log.Stop(logEndpoint);
@@ -312,6 +320,31 @@ namespace DotKernel.Init
 
         // Input's Config section (#60): its keymap, US by default.
         private static Endpoint InputSection() => SystemLog.Section("input", "config.keymap = string us");
+
+        // The kernel's copy of the ACPI tables (#62); false on a machine without them.
+        private static bool TryCopyAcpiTables(out MemoryObject tables) =>
+            new HardwareRoot(InitialHandles.Get(InitialHandles.FirstGrant + 1)).CopyFirmware(false, out tables) == Status.Ok;
+
+        // ACPI (#62): its endpoint, then the tables, moved to it. It gets no hardware.
+        private static ServiceRunInfo StartAcpi(ProcessServiceProxy process, Endpoint acpiEndpoint, MemoryObject tables)
+        {
+            var run = StartService(process, "acpi", acpiEndpoint);
+            if (run == null)
+            {
+                tables.Close();
+                return null;
+            }
+
+            var caller = acpiEndpoint.ForSending(IAcpi.InitBadge, out var status);
+            if (status == Status.Ok)
+                status = new AcpiProxy(caller).UseTables(tables);
+            else
+                tables.Close();
+            CloseSent(caller);
+            if (status != Status.Ok)
+                Debug.Print("acpi has no tables: " + Describe(status));
+            return run;
+        }
 
         // Log (#60): its endpoint to serve, and a read-only copy of the hardware root for the kernel's log ring.
         private static ServiceRunInfo StartLog(ProcessServiceProxy process, Endpoint logEndpoint, Capability root)

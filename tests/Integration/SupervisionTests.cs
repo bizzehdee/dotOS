@@ -27,6 +27,12 @@ public sealed class SupervisionTests
         Assert.False(result.TimedOut, $"{arch} supervision did not finish.\n{result.Transcript}");
         var lines = SerialOutput.Lines(result.StandardOutput);
 
+        // riscv64 has no ACPI tables, so no ACPI subsystem (#62).
+        string[] acpi = arch == "riscv64" ? [] :
+        [
+            "user init: supervision: ACPI loads the firmware's tables again",
+            "user init: supervision: Restarting acpi leaves Init no extra capabilities",
+        ];
         foreach (var expected in new[]
         {
             "user init: name ended unexpectedly \\(killed\\)",
@@ -53,7 +59,7 @@ public sealed class SupervisionTests
             "user api-native: crash-app-plain crashed; its manifest does not ask for a restart",
             "user init: supervision: passed",
             "init exited with status 0",
-        })
+        }.Concat(acpi))
         {
             Assert.True(SerialOutput.HasLine(lines, expected), $"{arch}: no line '{expected}'.\n{result.Transcript}");
         }

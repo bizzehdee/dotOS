@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    The ACPI subsystem (plan §15, M10 #62): interprets the firmware's AML, in its own process, so that bytecode that is wrong
+    or hostile can only end this one. Started by Init through Process on machines with ACPI tables; safe C#, signed.
+  -->
+  <PropertyGroup>
+    <AssemblyName>acpi</AssemblyName>
+    <RootNamespace>DotKernel.AcpiSubsystem</RootNamespace>
+    <DotKernelKind>Subsystem</DotKernelKind>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../Interfaces/DotKernel.Interfaces.csproj" />
+  </ItemGroup>
+  <ItemGroup Label="The kernel's copy of the tables, as the ACPI platform driver reads it">
+    <Compile Include="../../Drivers/Bus/AcpiPlatform/AcpiTableReader.cs" Link="AcpiTableReader.cs" />
+  </ItemGroup>
+</Project>

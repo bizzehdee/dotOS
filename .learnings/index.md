@@ -116,4 +116,5 @@
 - [clear-an-interrupt-before-draining.md](clear-an-interrupt-before-draining.md): a clear after the FIFO is empty can lose the next byte's interrupt for good; read before writing a receive interrupt handler.
 - [whole-instruction-cache-for-aliased-code.md](whole-instruction-cache-for-aliased-code.md): invalidating the address code was written at may leave stale lines at the address it runs at; read before mapping, loading or patching code.
 - [run-time-checks-must-leave-out-start-up.md](run-time-checks-must-leave-out-start-up.md): a process's start-up is its own run time and grows with the host's load; read before asserting on run times, or when a timing check fails only in the full suite.
+- [aml-argument-counts-come-from-the-namespace.md](aml-argument-counts-come-from-the-namespace.md): an unknown name makes the AML after it unreadable; read before changing how the interpreter skips terms, orders tables or adds an opcode.
 - [x64-drops-edges-on-a-masked-input.md](x64-drops-edges-on-a-masked-input.md): an edge on a masked I/O APIC input is lost for good; read before masking a line, or when an x64 device goes silent.

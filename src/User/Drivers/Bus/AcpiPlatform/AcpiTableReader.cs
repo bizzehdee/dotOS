@@ -60,22 +60,29 @@ namespace DotKernel.Drivers.AcpiPlatform
             return count < 0 || (long)HeaderBytes + (long)count * EntryBytes > copy.Length ? null : new AcpiTableReader(copy, count);
         }
 
+        /// <summary>The entries, some of which <see cref="TryGet"/> may refuse.</summary>
+        public int Count => _count;
+
+        /// <summary>Entry <paramref name="index"/>'s offset and length in the copy; false when it lies outside it.</summary>
+        public bool TryGet(int index, out int offset, out int length)
+        {
+            var at = HeaderBytes + index * EntryBytes;
+            var start = U32(_copy, at);
+            var size = U32(_copy, at + 4);
+            var valid = size >= TableHeaderBytes && start <= (uint)_copy.Length && size <= (uint)_copy.Length - start;
+            offset = valid ? (int)start : 0;
+            length = valid ? (int)size : 0;
+            return valid;
+        }
+
         /// <summary>The first table with <paramref name="signature"/>: its offset and length in the copy.</summary>
         public bool TryFind(string signature, out int offset, out int length)
         {
             for (var i = 0; i < _count; i++)
             {
-                var at = HeaderBytes + i * EntryBytes;
-                var start = U32(_copy, at);
-                var size = U32(_copy, at + 4);
-                if (size < TableHeaderBytes || start > (uint)_copy.Length || size > (uint)_copy.Length - start)
-                    continue;
-                if (_copy[start] == signature[0] && _copy[start + 1] == signature[1] && _copy[start + 2] == signature[2] && _copy[start + 3] == signature[3])
-                {
-                    offset = (int)start;
-                    length = (int)size;
+                if (TryGet(i, out offset, out length) && _copy[offset] == signature[0] && _copy[offset + 1] == signature[1]
+                    && _copy[offset + 2] == signature[2] && _copy[offset + 3] == signature[3])
                     return true;
-                }
             }
 
             offset = length = 0;

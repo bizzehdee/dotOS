@@ -1425,6 +1425,26 @@ All three use one policy, `RestartPolicy` (`DotKernel.Processes`): restart after
 - `ShellTests` (analyzers) runs the commands against fakes, the tree with missing and circular parents, and dates against .NET's calendar. `SubsystemLogicTests` (host) covers `SerialKeys`.
 - No test answers the trusted prompt from the serial line.
 
+## ACPI subsystem
+
+**`acpi`** (`src/User/Subsystems/Acpi`, `IAcpi` 0x000E; plan §15, #62) interprets the firmware's AML in a process of its own, in safe C#. Init starts it through Process and supervises it, on machines with ACPI tables only: `HardwareRoot.CopyFirmware` decides. So it runs on x64 and on arm64 with ACPI, not on riscv64 or with a device tree.
+- **What it holds:** its endpoint to receive on, and the kernel's read-only copy of the tables, which Init moves to it with `UseTables`. It has no hardware: an evaluation that reads an operation region fails until #63.
+- **Start-up.** `UseTables` returns at once. A thread with a 4 MiB stack loads the DSDT, the SSDTs and the PSDTs, then runs `\_INI`, `\_SB._INI`, and each present device's `_STA` and `_INI`. The boot does not wait for it, and nothing depends on it yet. `Summary` gives the device and problem counts, or `WouldBlock` until then. The log names each part that failed, at most 64 lines, with unprintable characters replaced.
+- **On QEMU:** x64 loads 36 devices, and 11 methods fail because they read a region. arm64 loads 47 devices without a problem. Both take under 40 ms.
+
+**The interpreter** (`Acpi/Aml`) makes no system call; `IAmlHost` gives it time, sleep, region access, firmware tables, `Notify` and log lines. The host tests use a simulated one. It walks the bytecode by recursive descent, without a parse tree. The behaviour follows ACPICA 20260930 where the specification leaves room; the rules are in `research/index.md`.
+- **One evaluation at a time.** `Enter` and `Leave` are the gate; an evaluation lets go of it while it sleeps or waits for a mutex or event. A method in which two evaluations clash over a name becomes serialized, as in ACPICA.
+- **Integers** have 32 bits when the DSDT's revision is below 2.
+- **`_OSI`** says yes to the Windows versions up to "Windows 2022" and to "Extended Address Space Descriptor", and no to anything else, "Linux" included.
+- **A table's own code** goes on after an error: the term that failed is passed over and reported, so one bad device does not cost the machine the rest. Loading stops where the end of the bad term cannot be known.
+- **Regions in a table's own code** are placed when first used.
+- **`Load`** always loads under the root. `Unload` takes the name the `Load` stored its result to.
+- **Not there:** a method cannot be called in a table's own code before the table declares it, since its argument count is not known.
+
+**Containment.** Bytecode is not trusted. Errors are values (`AmlError`), never exceptions, and an evaluation that fails releases its mutexes and removes the names it made. `AmlLimits` holds the bounds: 255 nested calls, 2,048 nested terms, 30 s in one loop, 60 s in one evaluation, 2 s in one `Sleep`, 1 MiB in one string or buffer, 65,536 elements in one package, 4 MiB in one copy. The total memory is bounded only by the process's quota; past that the process ends and Init starts it again.
+
+**Tests.** `AmlTests` covers the opcodes on code the test assembles (`Asl`). `AmlContainmentTests` runs endless loops, deep nesting, cut tables and 20,000 randomly changed ones (seeded). `AmlTableFileTests` is opt-in: `DK_AML_TABLES=<directory>` loads real machines' tables, as `/sys/firmware/acpi/tables` has them. The `buses` and `supervision` scenarios check it in the system. ACPICA's own conformance suite needs `iasl` (`acpica-tools`) and does not run yet.
+
 ## Driver signatures in user mode
 
 **`DotKernel.Crypto`** (`src/User/Crypto`, #51; decided 2026-12-21). It is safe C#, kind Library, and does verification only: no private key is ever used on the target, so nothing needs constant time.
@@ -2141,4 +2161,5 @@ None.
 | 2026-12-22 | Device subsystem | Device closes the capabilities it makes to send, so a dead driver's control endpoint closes (#141). |
 | 2026-12-22 | Device subsystem | A reload offers a driver the devices it refused before (#153). |
 | 2026-12-22 | Supervision | Init and ApiNative close the capabilities they make to start programs (#152); `CurrentProcess.CapabilitiesHeld`. |
+| 2026-12-22 | ACPI subsystem | The AML interpreter, its limits, and the `acpi` subsystem Init starts where there are ACPI tables (#62). |
 | 2026-12-22 | IPC | Only level-triggered lines are masked until `IrqAck`, so x64 no longer loses edges (#155). |
