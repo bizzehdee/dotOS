@@ -108,3 +108,4 @@
 - [default-to-a-params-array-is-null.md](default-to-a-params-array-is-null.md): `F(default)` to a `params T[]` passes a null array, which faults a user process; read when adding a params parameter.
 - [apps-are-carved-from-process-not-apinative.md](apps-are-carved-from-process-not-apinative.md): every program started through Process takes its quota from Process's pool; read when a start gives `QuotaExceeded`.
 - [a-driver-instance-runs-out-of-capabilities-first.md](a-driver-instance-runs-out-of-capabilities-first.md): a driver's capability quota fills first, leaked copies and failed thread starts are silent, and a call to an unserved endpoint waits forever; read when a driver call never returns.
+- [a-list-can-hold-objects-with-no-references.md](a-list-can-hold-objects-with-no-references.md): an object that leaves a list as it is freed must be referenced with `TryAddReference`; read before walking a kernel object list.

@@ -165,8 +165,7 @@ namespace DotKernel.Core.Threading
         internal void EndWaits()
         {
             var state = SpinLock.Acquire(ref _lifeLock);
-            var thread = _threads;
-            thread?.AddReference();
+            var thread = FirstAlive(_threads);
             SpinLock.Release(ref _lifeLock, state);
             while (thread != null)
             {
@@ -178,12 +177,20 @@ namespace DotKernel.Core.Threading
                     Scheduler.Wake(thread);
 
                 state = SpinLock.Acquire(ref _lifeLock);
-                var next = thread.ProcessNext;
-                next?.AddReference();
+                var next = FirstAlive(thread.ProcessNext);
                 SpinLock.Release(ref _lifeLock, state);
                 thread.Release();
                 thread = next;
             }
+        }
+
+        // Under _lifeLock: `thread`, or the first after it on the list that is not being freed, with a reference taken. One
+        // whose last reference has just gone is still on the list until it forgets itself.
+        private static KernelThread FirstAlive(KernelThread thread)
+        {
+            while (thread != null && !thread.TryAddReference())
+                thread = thread.ProcessNext;
+            return thread;
         }
 
         /// <summary>

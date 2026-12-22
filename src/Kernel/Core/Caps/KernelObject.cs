@@ -27,6 +27,24 @@ namespace DotKernel.Core.Caps
 
         public void AddReference() => Interlocked.Add(ref _references, 1);
 
+        /// <summary>
+        /// A reference for a holder that has none to go by, such as one that found the object on a list it leaves only as it is
+        /// freed: false once the last reference has gone, when it must not be touched again.
+        /// </summary>
+        public bool TryAddReference()
+        {
+            var seen = HalCpu.LoadAcquire(ref _references);
+            while (seen > 0)
+            {
+                var before = Interlocked.CompareExchange(ref _references, seen + 1, seen);
+                if (before == seen)
+                    return true;
+                seen = before;
+            }
+
+            return false;
+        }
+
         /// <summary>Drops a reference; the last one calls <see cref="Unreferenced"/>.</summary>
         public void Release()
         {
