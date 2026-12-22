@@ -1498,6 +1498,12 @@ What else changed:
 
 `DriverIndexTests` (host) covers match order, versions, names and the crash window. `InitLoaderTests` covers walking an archive's members (`TarArchive.TryNext`, `ProgramArchive.Names` and `Read`).
 
+**Sharing** (#150). `SharingTests` (integration, the `sharing` scenario, every architecture) attaches two virtio consoles and holds the far end of each:
+- one `virtio-console` instance has both devices, and each device reaches only its own far end;
+- two client processes, each with its own session, write to `virtio-console.0` at once. Every line arrives whole and in order, and after one closes its session the other still writes and reads.
+
+A device counts as its driver's (`List`, `NodeAt`) from when it is bound. Its name appears later, when the driver publishes it, so a client waits for the name.
+
 ## Bus drivers
 
 **The chain** (#52, plan §8, D11; decided 2026-12-21). At boot, Init calls `IDeviceManager.StartPlatform`. Device copies the firmware tables with the root and makes the root node `bus:platform-acpi` or `bus:platform-dt`, whose resource is the copy. That starts the platform driver, which reports the PCI host bridge (`bus:pci-host`) and the platform's devices; the bridge starts `pci`, which reports each function, and each binds to its driver. The `devices` scenario skips `StartPlatform`, because its test bus carves edu itself.
@@ -2118,3 +2124,4 @@ None.
 | 2026-12-22 | Virtio; Debug subsystem; Driver SDK; SDK, templates and dk; Syscalls; Least privilege; Process, Input, Time and Console | Driver tooling (#61): `VirtioPciDevice` and `Virtqueue`, `virtio-console` and `IByteStream`; the Debug subsystem and developer mode; `ProcessThread` (82) and `ProcessRead` (83); host hardware doubles and a simulated virtio-blk; the `dk-driver` and `dk-subsystem` templates; Process's threads 512. |
 | 2026-12-22 | Driver SDK | Register reads keep their width: `RegisterWindow`'s are never inlined (#148). |
 | 2026-12-22 | Shell; Supervision; Syscalls; Least privilege; Trusted prompt; Process, Input, Time and Console; Device subsystem | The shell and an Init that stays up (#149): `SerialRead` (84), `SerialWrite` (85) and the `SerialConsole` object; `IDeviceManager.NodeAt` and `Kill`; ordinary Console writes lose control characters; the first Enter settles the trusted prompt. |
+| 2026-12-22 | Device subsystem | Two devices on one driver instance and two clients on one device, shown with virtio consoles: the `sharing` scenario (#150). |

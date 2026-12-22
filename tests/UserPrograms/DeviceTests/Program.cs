@@ -30,6 +30,12 @@ namespace DotKernel.Tests.DeviceTests
             var device = new DeviceManagerProxy(new Endpoint(InitialHandles.Get(InitialHandles.FirstGrant)));
             if (args.Length == 1 && args[0] == "drivers")
                 return DriverChecks.Run(device);
+            if (args.Length == 1 && args[0] == "sharing")
+                return SharingChecks.Devices(device);
+            if (args.Length == 1 && args[0] == "first")
+                return SharingChecks.First(device);
+            if (args.Length == 1 && args[0] == "second")
+                return SharingChecks.Second(device, new Notification(InitialHandles.Get(InitialHandles.FirstGrant + 1)));
             var plain = new DeviceManagerProxy(new Endpoint(InitialHandles.Get(InitialHandles.FirstGrant + 1)));
             if (args.Length == 1 && args[0] == "bus")
                 return Buses(device);

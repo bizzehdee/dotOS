@@ -540,7 +540,7 @@ Security, memory safety and fault isolation (P1–P4) are not a phase: every mil
 - [x] **Log** (in memory) and **Config** (defaults only until storage exists) subsystems (§14); the trusted prompt in text mode through Console.
 - [x] **Driver developer tooling** (§16): `dk-driver` and `dk-subsystem` templates, host implementations of `RegisterBlock`/`Irq`/`DmaBuffer`, a first simulated device (virtio-blk) for host tests, and the **Debug subsystem** (GDB remote protocol over virtio-serial) behind developer mode. Done (#61): the Debug subsystem inspects, stops and continues apps; breakpoints and stepping come later, and only the `debug` scenario starts it until Init has a steady state.
 - [x] **A shell on the console, and an Init that stays up** (#149): Console types and prints on the kernel's serial port on every architecture; the shell has `devices`, `time` and `drv list|load|unload|reload|kill`; a normal boot ends at its prompt and Init restarts what dies.
-- [ ] **Two devices, one driver instance; two clients, one device** (#150): shown on every architecture with two virtio devices of one kind.
+- [x] **Two devices, one driver instance; two clients, one device** (#150): shown on every architecture with two virtio devices of one kind.
 - **Exit:** on every architecture, a shell on the serial or framebuffer console lists the device tree with the driver bound to each node and shows the time. On x64 it also takes PS/2 keyboard input; after `kill` of the Ps2 driver, Device restarts it and the shell keeps working. With two virtio devices of the same kind attached, only one driver instance runs and serves both, and two clients use one device at the same time through separate sessions.
 
 ### M10: ACPI subsystem (AML interpreter)

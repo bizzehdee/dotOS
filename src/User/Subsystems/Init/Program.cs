@@ -34,6 +34,7 @@ namespace DotKernel.Init
 
         // device-tests' capability to Device without a role (#51); 1 is Init's own there.
         private const ulong DeviceTestsPlainBadge = 2;
+        private const ulong DeviceTestsOtherBadge = 3;
 
         // Device's own quota: room to read and hash each driver package while it indexes them. Each run of pages its heap
         // maps is a memory object, so a capability: indexing a few megabytes of packages fills the default 64.
@@ -209,6 +210,8 @@ namespace DotKernel.Init
                     ok &= RunBusTests(process, deviceEndpoint);
                 if (ok && args.Length == 1 && args[0] == "driver-tests")
                     ok &= RunDriverTests(process, deviceEndpoint, consoleEndpoint, inputEndpoint, timeEndpoint);
+                if (ok && Arguments.Are("sharing-tests"))
+                    ok &= RunSharingTests(process, deviceEndpoint);
                 if (ok && Arguments.Are("supervision-tests"))
                     ok &= SupervisionTests.Run(process, nameWatch, apiWatch, input, time, console, device, nameEndpoint, apiEndpoint, inputEndpoint,
                         timeEndpoint, consoleEndpoint, deviceEndpoint);
@@ -564,6 +567,30 @@ namespace DotKernel.Init
             var id = Spawn(process, "device-tests", new ProgramOptions { Arguments = "bus" }, new[] { new Capability(admin.Handle) },
                 new[] { Rights.Send }, out var ended);
             return id != 0 && Ended(process, "device-tests", id, ended);
+        }
+
+        // Two devices on one driver instance, then two client processes on one device (#150); the second hears of the first's end.
+        private static bool RunSharingTests(ProcessServiceProxy process, Endpoint device)
+        {
+            var admin = device.ForSending(ServiceRoles.Admin, out var madeAdmin);
+            var one = device.ForSending(DeviceTestsPlainBadge, out var madeOne);
+            var other = device.ForSending(DeviceTestsOtherBadge, out var madeOther);
+            var firstEnded = Notification.Create(out var created);
+            if (madeAdmin != Status.Ok || madeOne != Status.Ok || madeOther != Status.Ok || created != Status.Ok)
+                return false;
+            var told = new Capability(firstEnded.Handle).Duplicate(Rights.Wait | Rights.Transfer, out var copied);
+            var id = Spawn(process, "device-tests", new ProgramOptions { Arguments = "sharing" }, new[] { new Capability(admin.Handle) },
+                new[] { Rights.Send }, out var ended);
+            if (copied != Status.Ok || id == 0 || !Ended(process, "device-tests", id, ended))
+                return false;
+
+            var first = Spawn(process, "device-tests", new ProgramOptions { Arguments = "first" }, new[] { new Capability(one.Handle) },
+                new[] { Rights.Send }, out var endedFirst);
+            var second = Spawn(process, "device-tests", new ProgramOptions { Arguments = "second" }, new[] { new Capability(other.Handle), told },
+                new[] { Rights.Send, Rights.Wait }, out var endedSecond);
+            var ok = first != 0 && Ended(process, "device-tests", first, endedFirst);
+            firstEnded.Signal(AppEndedBit);
+            return second != 0 && Ended(process, "device-tests", second, endedSecond) && ok;
         }
 
         // The device drivers' tests (#55): Device as admin, Console, Input as a subscriber, and Time.
