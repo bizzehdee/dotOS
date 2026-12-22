@@ -55,6 +55,7 @@ namespace DotKernel.User.Runtime
             ObjectType.MmioRegion => "mmio",
             ObjectType.DeviceGrant => "device-grant",
             ObjectType.HardwareRoot => "hardware-root",
+            ObjectType.SerialConsole => "serial-console",
             _ => "kind-" + ((ulong)type).ToString(),
         };
 

@@ -1,0 +1,218 @@
+using DotKernel.Abi;
+using DotKernel.Interfaces;
+using DotKernel.Ipc;
+using DotKernel.ShellSubsystem;
+using Xunit;
+
+namespace DotKernel.Tests.Analyzers;
+
+/// <summary>The shell's commands (#149) against a fake Device and Time: what each asks for and what it prints.</summary>
+public sealed class ShellTests
+{
+    private const ulong December22 = 1_797_937_948_000_000_000;
+
+    private readonly FakeDevice _device = new();
+    private readonly FakeTime _time = new();
+    private readonly List<string> _lines = [];
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("  \t ")]
+    public void ABlankLineDoesNothing(string line) => Assert.Empty(Run(line));
+
+    [Fact]
+    public void ExitEndsTheShellAndNothingElseDoes()
+    {
+        Assert.False(new Commands(_device, _time, _lines.Add).Run(" exit "));
+        Assert.Equal(["nonsense: no such command; try help"], Run("nonsense"));
+        Assert.Contains(Run("help"), line => line.StartsWith("drv kill <driver>", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void TimeSaysTheDateAndWhereItCameFrom()
+    {
+        _time.Status = Status.WouldBlock;
+        Assert.Equal(["no clock has set the time yet"], Run("time"));
+        _time.Status = Status.Ok;
+        Assert.Equal(["2026-12-22 11:12:28 UTC"], Run("time"));
+        _time.From = UtcSource.Seed;
+        Assert.Equal(["2026-12-22 11:12:28 UTC (from the boot loader)"], Run("time"));
+        _time.Status = Status.PeerDied;
+        Assert.Equal(["time failed: status 9"], Run("time"));
+    }
+
+    [Fact]
+    public void DevicesPrintsTheTree()
+    {
+        _device.Nodes.Add((1, 0, "bus:platform-acpi", "acpi-platform", ""));
+        _device.Nodes.Add((3, 1, "bus:pci-host", "pci", ""));
+        _device.Nodes.Add((2, 0, "bus:boot-framebuffer", "boot-framebuffer", "boot-framebuffer.0"));
+        _device.Nodes.Add((4, 3, "pci:8086:29c0", "", ""));
+        Assert.Equal(
+        [
+            "bus:platform-acpi                 acpi-platform",
+            "  bus:pci-host                    pci",
+            "    pci:8086:29c0                 -",
+            "bus:boot-framebuffer              boot-framebuffer (boot-framebuffer.0)",
+        ], Run("devices"));
+        _device.Answer = Status.MissingRights;
+        Assert.Equal(["devices failed: status 7"], Run("devices"));
+    }
+
+    /// <summary>The nodes come from separate calls, so a parent can be missing, and nothing may loop or vanish.</summary>
+    [Fact]
+    public void ATreeWithMissingOrCircularParentsShowsEachNodeOnce()
+    {
+        DeviceNode[] nodes = [new(5, 99, "orphan", "", ""), new(6, 7, "a", "", ""), new(7, 6, "b", "", ""), new(8, 8, "self", "", "")];
+        var lines = DeviceTree.Lines(nodes);
+        Assert.Equal(["orphan", "a", "b", "self"], lines.Select(line => line.Trim().Split(' ')[0]));
+    }
+
+    [Theory]
+    [InlineData("load")]
+    [InlineData("unload")]
+    [InlineData("reload")]
+    [InlineData("kill")]
+    public void DrvAsksDevice(string verb)
+    {
+        Assert.Equal([$"asked Device to {verb} ps2"], Run($"drv  {verb}\tps2"));
+        Assert.Equal([$"{verb} ps2"], _device.Asked);
+        _device.Answer = Status.NotFound;
+        Assert.Equal(["no driver is called ps3"], Run($"drv {verb} ps3"));
+        _device.Answer = Status.MissingRights;
+        Assert.Equal([$"drv {verb} failed: status 7"], Run($"drv {verb} ps2"));
+    }
+
+    [Fact]
+    public void DrvSaysWhatIsWrong()
+    {
+        _device.Answer = Status.InvalidArgument;
+        Assert.Equal(["ps2 is not running"], Run("drv kill ps2"));
+        Assert.Equal(["drv eject: no such command; try help"], Run("drv eject ps2"));
+        foreach (var line in new[] { "drv", "drv load", "drv list now please" })
+            Assert.StartsWith("usage: drv list", Assert.Single(Run(line)));
+    }
+
+    [Fact]
+    public void DrvListSaysWhichRun()
+    {
+        _device.Drivers.Add(("pci", "0.1.0", true, 1));
+        _device.Drivers.Add(("pl011", "0.1.0", false, 0));
+        Assert.Equal(["pci 0.1.0 running, devices: 1", "pl011 0.1.0 stopped"], Run("drv list"));
+    }
+
+    /// <summary>The calendar against .NET's own, over leap years, century years and the ends of months.</summary>
+    [Fact]
+    public void DatesMatchTheCalendar()
+    {
+        var random = new Random(149);
+        var days = Enumerable.Range(0, 3000).Select(_ => (long)random.Next(0, 180_000))
+            .Concat([0, 58, 59, 60, 11_015, 11_016, 11_017, 47_540, 47_541]);
+        foreach (var day in days)
+        {
+            var time = DateTime.UnixEpoch.AddDays(day).AddSeconds(random.Next(0, 86400));
+            var nanoseconds = (ulong)(time - DateTime.UnixEpoch).TotalSeconds * 1_000_000_000 + 999_999_999;
+            Assert.Equal(time.ToString("yyyy-MM-dd HH:mm:ss 'UTC'", System.Globalization.CultureInfo.InvariantCulture), UtcText.Format(nanoseconds));
+        }
+    }
+
+    private List<string> Run(string line)
+    {
+        _lines.Clear();
+        Assert.True(new Commands(_device, _time, _lines.Add).Run(line));
+        return [.. _lines];
+    }
+
+    private sealed class FakeTime : ITime
+    {
+        public Status Status { get; set; }
+
+        public UtcSource From { get; set; } = UtcSource.Clock;
+
+        public Status UtcNow(out ulong unixNanoseconds)
+        {
+            unixNanoseconds = December22;
+            return Status;
+        }
+
+        public Status Source(out UtcSource source)
+        {
+            source = From;
+            return Status.Ok;
+        }
+
+        public Status Monotonic(out ulong nanoseconds) => throw new NotSupportedException();
+
+        public Status SetUtc(ulong unixNanoseconds) => throw new NotSupportedException();
+
+        public Status SeedUtc(ulong unixNanoseconds) => throw new NotSupportedException();
+    }
+
+    private sealed class FakeDevice : IDeviceManager
+    {
+        public List<(ulong Id, ulong Parent, string Key, string Driver, string Name)> Nodes { get; } = [];
+
+        public List<(string Name, string Version, bool Running, uint Devices)> Drivers { get; } = [];
+
+        public List<string> Asked { get; } = [];
+
+        public Status Answer { get; set; }
+
+        public Status NodeAt(uint index, out ulong node, out ulong parent, out string matchKey, out string driver, out string name)
+        {
+            var found = index < Nodes.Count;
+            (node, parent, matchKey, driver, name) = found ? Nodes[(int)index] : (0, 0, "", "", "");
+            return Answer != Status.Ok ? Answer : found ? Status.Ok : Status.NotFound;
+        }
+
+        public Status List(uint index, out string driver, out string version, out bool running, out uint devices)
+        {
+            var found = index < Drivers.Count;
+            (driver, version, running, devices) = found ? Drivers[(int)index] : ("", "", false, 0);
+            return found ? Status.Ok : Status.NotFound;
+        }
+
+        public Status Load(string driver) => Ask("load", driver);
+
+        public Status Unload(string driver) => Ask("unload", driver);
+
+        public Status Reload(string driver) => Ask("reload", driver);
+
+        public Status Kill(string driver) => Ask("kill", driver);
+
+        public Status BeginNode(string matchKeys, ulong parent, out ulong node) => throw new NotSupportedException();
+
+        public Status AddResource(ulong node, Capability resource, ResourceKind kind, byte index) => throw new NotSupportedException();
+
+        public Status CommitNode(ulong node) => throw new NotSupportedException();
+
+        public Status RemoveNode(ulong node, bool surprise) => throw new NotSupportedException();
+
+        public Status Publish(ulong device, Endpoint endpoint) => throw new NotSupportedException();
+
+        public Status OpenSession(string name, out Endpoint session) => throw new NotSupportedException();
+
+        public Status UsePackages(MemoryObject packages) => throw new NotSupportedException();
+
+        public Status StartPlatform() => throw new NotSupportedException();
+
+        public Status ReportChild(ulong parent, string matchKeys, out ulong child) => throw new NotSupportedException();
+
+        public Status DescribeResource(ulong child, ResourceKind kind, ulong a, ulong b, ulong c, byte index) => throw new NotSupportedException();
+
+        public Status CommitChild(ulong child) => throw new NotSupportedException();
+
+        public Status ReleaseResource(ulong device, ResourceKind kind, byte index) => throw new NotSupportedException();
+
+        public Status UseServices(Endpoint input, Endpoint time, Endpoint console) => throw new NotSupportedException();
+
+        public Status Refeed(uint feeds) => throw new NotSupportedException();
+
+        private Status Ask(string verb, string driver)
+        {
+            if (Answer == Status.Ok)
+                Asked.Add(verb + " " + driver);
+            return Answer;
+        }
+    }
+}

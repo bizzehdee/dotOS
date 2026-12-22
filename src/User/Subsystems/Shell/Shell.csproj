@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    The text shell (plan §2 "Console", M9 #149): the console's command line, with Device's admin role. Started and supervised
+    by Init in a normal boot; safe C#, signed.
+  -->
+  <PropertyGroup>
+    <AssemblyName>shell</AssemblyName>
+    <RootNamespace>DotKernel.ShellSubsystem</RootNamespace>
+    <DotKernelKind>Subsystem</DotKernelKind>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../Interfaces/DotKernel.Interfaces.csproj" />
+  </ItemGroup>
+</Project>

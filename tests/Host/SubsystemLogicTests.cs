@@ -147,13 +147,41 @@ public sealed class SubsystemLogicTests
         Assert.Null(editor.Feed('a'));
         Assert.Null(editor.Feed('x'));
         Assert.Null(editor.Feed('\b'));
+        Assert.True(editor.Changed);
         Assert.Null(editor.Feed('\t'));                                     // other control characters are ignored
+        Assert.False(editor.Changed);
         Assert.Null(editor.Feed('b'));
         Assert.Equal("ab", editor.Feed('\n'));
         Assert.Equal(string.Empty, editor.Feed('\n'));
-        Assert.Null(editor.Feed('\b'));                                     // nothing to remove
+        Assert.Null(editor.Feed('\b'));                                     // nothing to remove, so no echo to erase a prompt with
+        Assert.False(editor.Changed);
         for (var i = 0; i < LineEditor.MaxLength + 5; i++)
             editor.Feed('z');
+        Assert.False(editor.Changed);                                       // full
         Assert.Equal(LineEditor.MaxLength, editor.Feed('\n')!.Length);
+    }
+
+    /// <summary>What a serial terminal sends (#149), as the characters a keyboard would give.</summary>
+    [Theory]
+    [InlineData("time\r", "time\n")]
+    [InlineData("a\r\nb\n\nc", "a\nb\n\nc")]                  // CR LF is one Enter
+    [InlineData("\r\r", "\n\n")]
+    [InlineData("ab\u007Fc\b", "ab\bc\b")]
+    [InlineData("x\u001b[Ay", "xy")]                           // an arrow
+    [InlineData("x\u001b[15~y", "xy")]                         // a function key
+    [InlineData("x\u001bOPy", "xy")]
+    [InlineData("x\u001by1", "x1")]                            // Alt and y must not become a y
+    [InlineData("\u0003\t\0q\u00e9", "q")]                    // other control characters, and what is not ASCII
+    public void SerialBytesBecomeKeys(string sent, string typed)
+    {
+        var keys = new SerialKeys();
+        var got = new System.Text.StringBuilder();
+        foreach (var value in System.Text.Encoding.Latin1.GetBytes(sent))
+        {
+            if (keys.Feed(value, out var character))
+                got.Append(character);
+        }
+
+        Assert.Equal(typed, got.ToString());
     }
 }

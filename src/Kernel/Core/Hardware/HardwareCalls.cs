@@ -64,6 +64,10 @@ namespace DotKernel.Core.Hardware
                     carved = HalIrq.IsMsi(line.Number) ? null : IrqHandler.TryCarve(line);
                     rights = CarvedRights | Rights.Bind;
                     break;
+                case HardwareKind.Serial:
+                    carved = SerialConsole.TryCarve();
+                    rights = CarvedRights | Rights.Read | Rights.Write;
+                    break;
                 default:
                     return Status.InvalidArgument;
             }

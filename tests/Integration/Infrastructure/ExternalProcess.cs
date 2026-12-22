@@ -111,6 +111,39 @@ public sealed class ExternalProcess : IAsyncDisposable
         return finished == seen.Task;
     }
 
+    public bool HasExited => _process.HasExited;
+
+    /// <summary>Standard output so far.</summary>
+    public string OutputSoFar
+    {
+        get
+        {
+            lock (_outputLock)
+                return _standardOutput.ToString();
+        }
+    }
+
+    /// <summary>How many lines of standard output match <paramref name="pattern"/> as a whole.</summary>
+    public int CountLines(string pattern)
+    {
+        var regex = new Regex($"^{pattern}$");
+        return OutputSoFar.Split('\n').Count(line => regex.IsMatch(line.TrimEnd('\r')));
+    }
+
+    /// <summary>Waits until <paramref name="count"/> lines match, the process exits, or <paramref name="timeout"/> passes.</summary>
+    public async Task<bool> WaitForLinesAsync(string pattern, int count, TimeSpan timeout, CancellationToken cancellationToken)
+    {
+        var deadline = Stopwatch.StartNew();
+        while (CountLines(pattern) < count)
+        {
+            if (_process.HasExited || deadline.Elapsed > timeout)
+                return CountLines(pattern) >= count;
+            await Task.Delay(100, cancellationToken);
+        }
+
+        return true;
+    }
+
     /// <summary>Writes <paramref name="text"/> to the process's standard input, which must have been kept open.</summary>
     public async Task WriteInputAsync(string text)
     {

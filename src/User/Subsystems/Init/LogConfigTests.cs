@@ -77,25 +77,33 @@ namespace DotKernel.Init
             var ok = Check(reader.Open(ready.ForSignalling(out _), out var session) == Status.Ok, "no Console session");
             ok &= Check(reader.Prompt("refused?", out _) == Status.MissingRights, "a caller without the prompt role asked");
 
+            ok &= Check(Answer(asker, source, "Enable the test setting?", KeyCode.Y, KeyCode.Enter), "the prompt did not take the typed yes");
+            // The first Enter settles it (#149): what comes with it, as in a paste, cannot turn a no into a yes.
+            ok &= Check(!Answer(asker, source, "Refuse the test setting?", KeyCode.N, KeyCode.Enter, KeyCode.Y), "a key after the answer changed it");
+            ok &= Check(reader.Read(session, out _) == Status.WouldBlock, "a session saw the keys typed into the prompt");
+            reader.Close(session);
+            ok &= Check(reader.Write("log-config: marker \u001b[7mstripped\n") == Status.Ok, "Console refused a write");
+            return ok;
+        }
+
+        // Asks on a thread while the keys are typed; whether the answer came and was yes.
+        private static bool Answer(ConsoleProxy asker, InputProxy source, string question, params KeyCode[] keys)
+        {
             var answered = false;
             var yes = false;
             Thread.Start(() =>
             {
-                yes = asker.Prompt("Enable the test setting?", out var answer) == Status.Ok && answer;
+                yes = asker.Prompt(question, out var answer) == Status.Ok && answer;
                 answered = true;
             });
             Thread.Sleep(500);
-            foreach (var key in new[] { KeyCode.Y, KeyCode.Enter })
+            foreach (var key in keys)
             {
                 source.Key(key, true);
                 source.Key(key, false);
             }
 
-            ok &= Check(Eventually(() => answered) && yes, "the prompt did not take the typed yes");
-            ok &= Check(reader.Read(session, out _) == Status.WouldBlock, "a session saw the keys typed into the prompt");
-            reader.Close(session);
-            ok &= Check(reader.Write("log-config: marker \u001b[7mstripped\n") == Status.Ok, "Console refused a write");
-            return ok;
+            return Check(Eventually(() => answered), "the prompt was never answered") && yes;
         }
 
         private static bool Has(LogProxy log, string stream, string text)

@@ -14,6 +14,10 @@ namespace DotKernel.Core.Debug
         private static bool s_buffered;
         private static bool s_unbuffered;
 
+        // Console left an unfinished line on the port (WriteRaw): the next log line starts below it.
+        private static bool s_rawOpen;
+        private const int RawChunk = 16;
+
         /// <summary>From the per-CPU set-up on: lines are buffered per thread.</summary>
         public static void StartBuffering() => s_buffered = true;
 
@@ -108,6 +112,33 @@ namespace DotKernel.Core.Debug
         }
     
 
+        /// <summary>
+        /// The Console subsystem's bytes (#149, SerialWrite), as they are: on the port only, never in the log ring, since they
+        /// are what a person types and reads. A few at a time, so interrupts are not masked for long.
+        /// </summary>
+        public static void WriteRaw(byte* bytes, int length)
+        {
+            for (var at = 0; at < length;)
+            {
+                var end = length - at > RawChunk ? at + RawChunk : length;
+                var state = SpinLock.Acquire(ref s_console);
+                for (; at < end; at++)
+                    HalPlatform.ConsoleWrite(bytes[at]);
+                s_rawOpen = bytes[at - 1] != (byte)'\n';
+                SpinLock.Release(ref s_console, state);
+            }
+        }
+
+        // Under the console lock, or in a panic without it.
+        private static void EndRawLine()
+        {
+            if (!s_rawOpen)
+                return;
+            s_rawOpen = false;
+            HalPlatform.ConsoleWrite((byte)'\r');
+            HalPlatform.ConsoleWrite((byte)'\n');
+        }
+
         private static void Put(byte value)
         {
             if (!s_buffered)
@@ -138,6 +169,7 @@ namespace DotKernel.Core.Debug
         private static void Flush(LogLine* line)
         {
             SpinLock.AcquireMasked(ref s_console);
+            EndRawLine();
             for (var i = 0; i < line->Length; i++)
             {
                 LogRing.Append(line->Bytes[i]);
@@ -156,6 +188,7 @@ namespace DotKernel.Core.Debug
             {
                 if (SpinLock.TryAcquire(ref s_console, out var state))
                 {
+                    EndRawLine();
                     HalPlatform.ConsoleWrite(value);
                     SpinLock.Release(ref s_console, state);
                     return;

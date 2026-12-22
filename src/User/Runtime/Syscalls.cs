@@ -190,6 +190,11 @@ namespace DotKernel.User.Runtime
 
         public static Status EndpointShut(ulong endpoint, ulong reason) => Call(SyscallNumber.EndpointShut, endpoint, reason);
 
+        public static Status SerialRead(ulong console, byte* buffer, ulong length, ulong timeout, out ulong count) =>
+            Call(SyscallNumber.SerialRead, out count, console, (ulong)buffer, length, timeout);
+
+        public static Status SerialWrite(ulong console, byte* buffer, ulong length) => Call(SyscallNumber.SerialWrite, console, (ulong)buffer, length);
+
         public static Status KernelLogRead(ulong root, KernelLogInfo* info) => Call(SyscallNumber.KernelLogRead, root, (ulong)info);
 
         public static Status ProcessExitRecord(ulong process, ExitRecordInfo* info) => Call(SyscallNumber.ProcessExitRecord, process, (ulong)info);

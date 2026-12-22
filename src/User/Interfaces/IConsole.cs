@@ -13,6 +13,9 @@ namespace DotKernel.Interfaces
     {
         public const ushort Protocol = 0x0006;
 
+        /// <summary>The shell's badge (#149): opening a session with it replaces the one a crashed shell left open.</summary>
+        public const ulong ShellBadge = 2;
+
         [IpcMethod(1)]
         Status Write(string text);
 

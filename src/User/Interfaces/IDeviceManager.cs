@@ -157,6 +157,21 @@ namespace DotKernel.Interfaces
         /// </summary>
         [IpcMethod(18)]
         Status Refeed(uint feeds);
+
+        /// <summary>
+        /// Admin (#149): the <paramref name="index"/>th device node: its parent (0: none), its first match key, the driver bound to
+        /// it and the name it is published under (each empty without one); <see cref="Status.NotFound"/> past the last. Nodes
+        /// come and go, so a walk can miss one or see one twice.
+        /// </summary>
+        [IpcMethod(19)]
+        Status NodeAt(uint index, out ulong node, out ulong parent, out string matchKey, out string driver, out string name);
+
+        /// <summary>
+        /// Admin (#149): ends the driver's running instance as a crash would, so Device restarts it and binds its devices
+        /// again; <see cref="Status.InvalidArgument"/> when none runs.
+        /// </summary>
+        [IpcMethod(20)]
+        Status Kill(string driver);
     }
 
     /// <summary>What Device calls on a driver instance (#51): served by <c>DotKernel.Drivers.DriverHost</c>.</summary>

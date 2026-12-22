@@ -136,6 +136,14 @@ namespace DotKernel.Hardware
             return status;
         }
 
+        /// <summary>The serial port the kernel logs to (#149); given out once.</summary>
+        public Status CarveSerial(out SerialConsole console)
+        {
+            var status = Syscalls.HardwareCreate(Handle, HardwareKind.Serial, 0, 0, 0, out var handle);
+            console = new SerialConsole(status == Status.Ok ? handle : 0);
+            return status;
+        }
+
         /// <summary>The kernel's read-only copy of the ACPI tables (<paramref name="deviceTree"/> false) or the device tree.</summary>
         public Status CopyFirmware(bool deviceTree, out Ipc.MemoryObject copy) => CopyFirmware(deviceTree ? 2UL : 1UL, out copy);
 

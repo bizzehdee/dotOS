@@ -211,6 +211,7 @@ src/Kernel/Core/Debug/KernelLog.cs | DotKernel.Core.Debug.KernelLog | unsafe
 src/Kernel/Core/Debug/KernelLog.cs | DotKernel.Core.Debug.KernelLog.Flush(LogLine*) | pointer types 1
 src/Kernel/Core/Debug/KernelLog.cs | DotKernel.Core.Debug.KernelLog.Put(byte) | pointer types 1
 src/Kernel/Core/Debug/KernelLog.cs | DotKernel.Core.Debug.KernelLog.WriteAscii(byte*, int) | unsafe, pointer types 1
+src/Kernel/Core/Debug/KernelLog.cs | DotKernel.Core.Debug.KernelLog.WriteRaw(byte*, int) | pointer types 1
 src/Kernel/Core/Debug/KernelLogCalls.cs | DotKernel.Core.Debug.KernelLogCalls | unsafe
 src/Kernel/Core/Debug/KernelLogCalls.cs | DotKernel.Core.Debug.KernelLogCalls.Read(KernelThread, ulong, ulong) | pointer types 2, address-of 2
 src/Kernel/Core/Debug/KernelSymbols.cs | DotKernel.Core.Debug.KernelSymbols | unsafe
@@ -267,6 +268,9 @@ src/Kernel/Core/Hardware/HardwareRegistry.cs | DotKernel.Core.Hardware.HardwareR
 src/Kernel/Core/Hardware/HardwareRules.cs | DotKernel.Core.Hardware.HardwareRules | unsafe
 src/Kernel/Core/Hardware/HardwareRules.cs | DotKernel.Core.Hardware.HardwareRules.Classify(ulong, ulong, MemoryRange*, int, MemoryRange*, int) | pointer types 2
 src/Kernel/Core/Hardware/HardwareRules.cs | DotKernel.Core.Hardware.HardwareRules.IsFree(ulong, ulong, MemoryRange*, int) | pointer types 1
+src/Kernel/Core/Hardware/SerialConsole.cs | DotKernel.Core.Hardware.SerialConsole | unsafe
+src/Kernel/Core/Hardware/SerialConsole.cs | DotKernel.Core.Hardware.SerialConsole.Take(byte*, ulong) | pointer types 1
+src/Kernel/Core/Hardware/SerialConsole.cs | DotKernel.Core.Hardware.SerialConsole.TryCarve() | address-of 1
 src/Kernel/Core/Interrupts/InterruptDispatcher.cs | DotKernel.Core.Interrupts.InterruptDispatcher | unsafe
 src/Kernel/Core/Interrupts/InterruptDispatcher.cs | DotKernel.Core.Interrupts.InterruptDispatcher.Handle(TrapFrame*) | pointer types 1, function pointers 1
 src/Kernel/Core/Interrupts/InterruptDispatcher.cs | DotKernel.Core.Interrupts.InterruptDispatcher.TryRegister(IrqLine, delegate*<uint, void>) | function pointers 1
@@ -974,6 +978,8 @@ src/User/Runtime/Hardware/RegisterWindow.cs | DotKernel.Hardware.RegisterWindow.
 src/User/Runtime/Hardware/RegisterWindow.cs | DotKernel.Hardware.RegisterWindow.Write32(ulong, uint) | pointer types 1
 src/User/Runtime/Hardware/RegisterWindow.cs | DotKernel.Hardware.RegisterWindow.Write64(ulong, ulong) | pointer types 1
 src/User/Runtime/Hardware/RegisterWindow.cs | DotKernel.Hardware.RegisterWindow.Write8(ulong, byte) | pointer types 1
+src/User/Runtime/Hardware/SerialConsole.cs | DotKernel.Hardware.SerialConsole.Read(byte[], int) | unsafe, fixed 1, pointer types 1
+src/User/Runtime/Hardware/SerialConsole.cs | DotKernel.Hardware.SerialConsole.Write(byte[], int) | unsafe, fixed 1, pointer types 1
 src/User/Runtime/ImageTls.cs | DotKernel.User.Runtime.ImageTls | unsafe
 src/User/Runtime/ImageTls.cs | DotKernel.User.Runtime.ImageTls.Fill(ulong) | pointer types 3
 src/User/Runtime/ImageTls.cs | DotKernel.User.Runtime.ImageTls.Initialise(ulong) | pointer types 12
@@ -1042,6 +1048,8 @@ src/User/Runtime/Syscalls.cs | DotKernel.User.Runtime.Syscalls.ProcessSetName(ul
 src/User/Runtime/Syscalls.cs | DotKernel.User.Runtime.Syscalls.ProcessThread(ulong, ulong, ProcessThreadInfo*) | pointer types 1
 src/User/Runtime/Syscalls.cs | DotKernel.User.Runtime.Syscalls.QuotaGet(ulong, QuotaInfo*) | pointer types 1
 src/User/Runtime/Syscalls.cs | DotKernel.User.Runtime.Syscalls.Raw(ulong*) | pointer types 1
+src/User/Runtime/Syscalls.cs | DotKernel.User.Runtime.Syscalls.SerialRead(ulong, byte*, ulong, ulong, ulong) | pointer types 1
+src/User/Runtime/Syscalls.cs | DotKernel.User.Runtime.Syscalls.SerialWrite(ulong, byte*, ulong) | pointer types 1
 src/User/Runtime/Syscalls.cs | DotKernel.User.Runtime.Syscalls.ThreadGetState(ulong, ThreadRegisters*) | pointer types 1
 src/User/Runtime/Syscalls.cs | DotKernel.User.Runtime.Syscalls.ThreadSetState(ulong, ThreadRegisters*) | pointer types 1
 src/User/Runtime/Thread.cs | DotKernel.User.Runtime.Thread | unsafe

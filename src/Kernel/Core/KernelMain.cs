@@ -117,6 +117,8 @@ namespace DotKernel.Core
                 ? "log-config-tests"
                 : CommandLine.HasToken("dk.test-scenario=debug")
                 ? "debug-tests"
+                : CommandLine.HasToken("dk.test-scenario=shell")
+                ? "shell-tests"
                 : InitProcess.ArgumentsFor(CommandLine.HasToken("dk.test-scenario=init-crash"), CommandLine.HasToken("dk.test-scenario=name"),
                     CommandLine.HasToken("dk.test-scenario=subsystems")));
             KernelStop.Succeed();

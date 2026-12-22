@@ -1,0 +1,192 @@
+#nullable enable
+using System;
+using System.Collections.Generic;
+using DotKernel.Abi;
+using DotKernel.Interfaces;
+
+namespace DotKernel.ShellSubsystem
+{
+    /// <summary>
+    /// The shell's commands (#149): each takes the words typed and writes lines. Device does what <c>drv</c> asks on its own
+    /// thread after the call returns, so the shell says what was asked for, not that it is done. Tested on the host.
+    /// </summary>
+    internal sealed class Commands
+    {
+        // A walk of Device's lists ends here even if they grow while it runs.
+        private const uint MaxListed = 1024;
+
+        private readonly IDeviceManager _device;
+        private readonly ITime _time;
+        private readonly Action<string> _writeLine;
+
+        public Commands(IDeviceManager device, ITime time, Action<string> writeLine)
+        {
+            _device = device;
+            _time = time;
+            _writeLine = writeLine;
+        }
+
+        /// <summary>Runs one typed line; false when it asks the shell to end.</summary>
+        public bool Run(string line)
+        {
+            var words = Words(line);
+            if (words.Length == 0)
+                return true;
+            switch (words[0])
+            {
+                case "exit":
+                    return false;
+                case "help":
+                    Help();
+                    break;
+                case "devices":
+                    Devices();
+                    break;
+                case "time":
+                    Time();
+                    break;
+                case "drv":
+                    Driver(words);
+                    break;
+                default:
+                    _writeLine(words[0] + ": no such command; try help");
+                    break;
+            }
+
+            return true;
+        }
+
+        private static string[] Words(string line)
+        {
+            var words = new List<string>();
+            var start = -1;
+            for (var i = 0; i <= line.Length; i++)
+            {
+                var space = i == line.Length || line[i] == ' ' || line[i] == '\t';
+                if (!space && start < 0)
+                    start = i;
+                if (space && start >= 0)
+                {
+                    words.Add(line.Substring(start, i - start));
+                    start = -1;
+                }
+            }
+
+            return words.ToArray();
+        }
+
+        private void Help()
+        {
+            _writeLine("devices               the device tree, with each node's driver");
+            _writeLine("time                  the date and time");
+            _writeLine("drv list              the drivers, and which run");
+            _writeLine("drv load <driver>     start a driver");
+            _writeLine("drv unload <driver>   remove its devices and stop it");
+            _writeLine("drv reload <driver>   unload and load it, with the same devices");
+            _writeLine("drv kill <driver>     end it as a crash would; Device restarts it");
+            _writeLine("exit                  end this shell; a new one starts");
+        }
+
+        private void Devices()
+        {
+            var nodes = new List<DeviceNode>();
+            var status = Status.Ok;
+            for (uint i = 0; i < MaxListed; i++)
+            {
+                status = _device.NodeAt(i, out var id, out var parent, out var matchKey, out var driver, out var name);
+                if (status != Status.Ok)
+                    break;
+                nodes.Add(new DeviceNode(id, parent, matchKey, driver, name));
+            }
+
+            if (status != Status.Ok && status != Status.NotFound)
+            {
+                Failed("devices", status);
+                return;
+            }
+
+            var lines = DeviceTree.Lines(nodes);
+            for (var i = 0; i < lines.Length; i++)
+                _writeLine(lines[i]);
+        }
+
+        private void Time()
+        {
+            var status = _time.UtcNow(out var now);
+            if (status == Status.WouldBlock)
+                _writeLine("no clock has set the time yet");
+            else if (status != Status.Ok)
+                Failed("time", status);
+            else
+                _writeLine(UtcText.Format(now) + (_time.Source(out var source) == Status.Ok && source == UtcSource.Seed ? " (from the boot loader)" : string.Empty));
+        }
+
+        private void Driver(string[] words)
+        {
+            if (words.Length == 2 && words[1] == "list")
+            {
+                Drivers();
+                return;
+            }
+
+            if (words.Length != 3)
+            {
+                _writeLine("usage: drv list | drv load|unload|reload|kill <driver>");
+                return;
+            }
+
+            var driver = words[2];
+            Status status;
+            switch (words[1])
+            {
+                case "load":
+                    status = _device.Load(driver);
+                    break;
+                case "unload":
+                    status = _device.Unload(driver);
+                    break;
+                case "reload":
+                    status = _device.Reload(driver);
+                    break;
+                case "kill":
+                    status = _device.Kill(driver);
+                    if (status == Status.InvalidArgument)
+                    {
+                        _writeLine(driver + " is not running");
+                        return;
+                    }
+
+                    break;
+                default:
+                    _writeLine("drv " + words[1] + ": no such command; try help");
+                    return;
+            }
+
+            if (status == Status.NotFound)
+                _writeLine("no driver is called " + driver);
+            else if (status != Status.Ok)
+                Failed("drv " + words[1], status);
+            else
+                _writeLine("asked Device to " + words[1] + " " + driver);
+        }
+
+        private void Drivers()
+        {
+            for (uint i = 0; i < MaxListed; i++)
+            {
+                var status = _device.List(i, out var driver, out var version, out var running, out var devices);
+                if (status == Status.NotFound)
+                    return;
+                if (status != Status.Ok)
+                {
+                    Failed("drv list", status);
+                    return;
+                }
+
+                _writeLine(driver + " " + version + (running ? " running, devices: " + devices.ToString() : " stopped"));
+            }
+        }
+
+        private void Failed(string command, Status status) => _writeLine(command + " failed: status " + ((ulong)status).ToString());
+    }
+}

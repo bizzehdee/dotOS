@@ -13,9 +13,13 @@ namespace DotKernel.ConsoleSubsystem
         private readonly char[] _line = new char[MaxLength];
         private int _length;
 
+        /// <summary>Whether the last character fed changed the line or ended it, so it is worth echoing.</summary>
+        public bool Changed { get; private set; }
+
         /// <summary>Takes a typed character; the finished line when it was Enter, otherwise null.</summary>
         public string? Feed(char character)
         {
+            Changed = true;
             switch (character)
             {
                 case '\n':
@@ -25,10 +29,14 @@ namespace DotKernel.ConsoleSubsystem
                 case '\b':
                     if (_length > 0)
                         _length--;
+                    else
+                        Changed = false;
                     return null;
                 default:
                     if (character >= ' ' && character != '\u007F' && _length < MaxLength)
                         _line[_length++] = character;
+                    else
+                        Changed = false;
                     return null;
             }
         }

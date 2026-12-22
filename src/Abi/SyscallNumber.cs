@@ -109,7 +109,11 @@ namespace DotKernel.Abi
         ProcessThread = 82,
         ProcessRead = 83,
 
+        // Assigned in M9 (#149): Console types and prints on the serial port the kernel keeps.
+        SerialRead = 84,
+        SerialWrite = 85,
+
         /// <summary>One past the highest number: the size of the kernel's table.</summary>
-        Count = 84,
+        Count = 86,
     }
 }

@@ -1,5 +1,6 @@
 using System;
 using DotKernel.Abi;
+using DotKernel.Hardware;
 using DotKernel.Interfaces;
 using DotKernel.Ipc;
 using DotKernel.Processes;
@@ -11,7 +12,9 @@ namespace DotKernel.Init
     /// Init (M6 #30, M8 #48, #49, M9 #56): the first user process. It starts the Name and Process subsystems from the
     /// initrd the kernel gave it and hands Process a copy; everything else starts through Process. It starts ApiNative,
     /// runs the sample app through it and waits for it, stops ApiNative, then starts Input, Time and Console (with
-    /// <c>subsystem-tests</c>, runs their tests), and stops them, Process and Name, and ends; the kernel's boot ends with it. With the argument <c>crash</c> (the
+    /// <c>subsystem-tests</c>, runs their tests) and Device. In a normal boot, which gives it no argument, it then starts the
+    /// shell on the console and supervises everything for good (#149). In a test boot it stops them, Process and Name, and
+    /// ends; the kernel's boot ends with it. With the argument <c>crash</c> (the
     /// <c>init-crash</c> test, #31) it dereferences null on purpose instead, which must end Init and leave the kernel
     /// running; with <c>name-tests</c> it also runs the Name subsystem's tests.
     /// </summary>
@@ -116,6 +119,9 @@ namespace DotKernel.Init
                 return watched.Child != null;
             }, core: true);
 
+            // The kernel names every test boot (#149); without a name, or in the shell's own test, the system stays up.
+            var shellTests = Arguments.Are("shell-tests");
+            var stays = args.Length == 0 || shellTests;
             var ok = true;
             var process = StartProcess(archive, processEndpoint, out var processChild);
             if (process != null)
@@ -169,9 +175,11 @@ namespace DotKernel.Init
                     () => StartService(process, "input", inputEndpoint, InputSection()), null);
                 var time = Supervise("time", process, StartService(process, "time", timeEndpoint),
                     () => StartService(process, "time", timeEndpoint), () => Refeed(deviceEndpoint, FeedsTime));
+                // Only a system that stays up types on the kernel's serial port (#149).
+                var serial = stays ? CarveSerial() : default;
                 var console = Supervise("console", process,
-                    StartService(process, "console", consoleEndpoint, inputEndpoint.ForSending(ServiceRoles.Subscriber, out _), SystemLog.Writer("console", LogBadges.Auditor)),
-                    () => StartService(process, "console", consoleEndpoint, inputEndpoint.ForSending(ServiceRoles.Subscriber, out _), SystemLog.Writer("console", LogBadges.Auditor)),
+                    StartConsole(process, consoleEndpoint, inputEndpoint, serial),
+                    () => StartConsole(process, consoleEndpoint, inputEndpoint, serial),
                     () => Refeed(deviceEndpoint, FeedsConsole));
                 ok &= input != null && time != null && console != null;
                 if (ok && Arguments.Are("subsystem-tests"))
@@ -210,6 +218,8 @@ namespace DotKernel.Init
                     ok &= DebugTests.Run(process, api, processEndpoint, consoleEndpoint, deviceEndpoint, inputEndpoint);
                 if (ok && Arguments.Are("core-loss"))
                     SupervisionTests.LoseProcess(processWatch);
+                if (stays)
+                    StayUp(process, console, consoleEndpoint, deviceEndpoint, timeEndpoint, shellTests);
                 ok &= device != null && device.Stop(deviceEndpoint);
                 ok &= console != null && console.Stop(consoleEndpoint);
                 ok &= time != null && time.Stop(timeEndpoint);
@@ -227,6 +237,72 @@ namespace DotKernel.Init
             ok &= nameWatch.Stop(nameEndpoint);
             return ok ? 0 : 1;
         }
+
+        // The kernel's serial port (#149), which only Console gets; none when the kernel refuses.
+        private static SerialConsole CarveSerial()
+        {
+            var status = new HardwareRoot(InitialHandles.Get(InitialHandles.FirstGrant + 1)).CarveSerial(out var serial);
+            if (status != Status.Ok)
+                Debug.Print("the kernel gave no serial port: " + Describe(status));
+            return serial;
+        }
+
+        // Console: its endpoint, Input as a subscriber, its Log writer, and in a system that stays up the kernel's serial port.
+        private static ServiceRunInfo StartConsole(ProcessServiceProxy process, Endpoint consoleEndpoint, Endpoint inputEndpoint, SerialConsole serial)
+        {
+            var input = inputEndpoint.ForSending(ServiceRoles.Subscriber, out _);
+            var writer = SystemLog.Writer("console", LogBadges.Auditor);
+            if (!serial.IsValid)
+                return StartService(process, "console", consoleEndpoint, input, writer);
+            var own = consoleEndpoint.Duplicate(Rights.Receive | Rights.Transfer, out var status);
+            var port = new Capability(serial.Handle).Duplicate(Rights.Read | Rights.Write | Rights.Transfer, out var copied);
+            if (status != Status.Ok || copied != Status.Ok)
+                return null;
+            var id = Spawn(process, "console", new ProgramOptions(),
+                new[] { new Capability(own.Handle), new Capability(input.Handle), new Capability(writer.Handle), port },
+                new[] { Rights.Receive, Rights.Send, Rights.Send, Rights.Read | Rights.Write }, out var ended);
+            return id == 0 ? null : new ServiceRunInfo("console", id, ended);
+        }
+
+        // The shell (#149): Console with its own badge, Device as an admin, and Time.
+        private static ServiceRunInfo StartShell(ProcessServiceProxy process, Endpoint consoleEndpoint, Endpoint deviceEndpoint, Endpoint timeEndpoint)
+        {
+            var console = consoleEndpoint.ForSending(IConsole.ShellBadge, out var madeConsole);
+            var device = deviceEndpoint.ForSending(ServiceRoles.Admin, out var madeDevice);
+            var time = timeEndpoint.ForSending(NoRoleBadge, out var madeTime);
+            if (madeConsole != Status.Ok || madeDevice != Status.Ok || madeTime != Status.Ok)
+            {
+                Debug.Print("no capabilities for the shell");
+                return null;
+            }
+
+            var id = Spawn(process, "shell", new ProgramOptions(),
+                new[] { new Capability(console.Handle), new Capability(device.Handle), new Capability(time.Handle) },
+                new[] { Rights.Send, Rights.Send, Rights.Send }, out var ended);
+            return id == 0 ? null : new ServiceRunInfo("shell", id, ended);
+        }
+
+        // A normal boot's end state (#149): the shell runs, and the watchers restart whatever ends. Never returns: Init exits
+        // only when the core is lost (Supervised). A subsystem that did not start leaves the rest running.
+        private static void StayUp(ProcessServiceProxy process, Supervised console, Endpoint consoleEndpoint, Endpoint deviceEndpoint, Endpoint timeEndpoint,
+            bool testConsole)
+        {
+            var shell = Supervise("shell", process, StartShell(process, consoleEndpoint, deviceEndpoint, timeEndpoint),
+                () => StartShell(process, consoleEndpoint, deviceEndpoint, timeEndpoint), null);
+            if (shell != null)
+                shell.MayExit = true;
+            Debug.Print(shell != null ? "the system is up" : "the system is up, without a shell");
+
+            // The shell's test ends the shell twice, using it in between; then Console goes too, and the shell must find it again.
+            while (testConsole && shell != null && shell.Restarts < 2)
+                Thread.Sleep(50);
+            if (testConsole)
+                console?.Kill();
+            while (true)
+                Thread.Sleep(IdleMilliseconds);
+        }
+
+        private const ulong IdleMilliseconds = 60_000;
 
         // Input's Config section (#60): its keymap, US by default.
         private static Endpoint InputSection() => SystemLog.Section("input", "config.keymap = string us");

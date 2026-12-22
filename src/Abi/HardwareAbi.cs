@@ -27,6 +27,9 @@ namespace DotKernel.Abi
         /// platform driver.
         /// </summary>
         Firmware = 5,
+
+        /// <summary>The serial port the kernel logs to (#149), once: a SerialConsole.</summary>
+        Serial = 6,
     }
 
     /// <summary>Bounds on a DeviceGrant (#53).</summary>

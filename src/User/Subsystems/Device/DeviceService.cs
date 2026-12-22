@@ -156,6 +156,48 @@ namespace DotKernel.DeviceSubsystem
             return Status.Ok;
         }
 
+        public Status NodeAt(uint index, out ulong node, out ulong parent, out string matchKey, out string driver, out string name)
+        {
+            node = parent = 0;
+            matchKey = driver = name = string.Empty;
+            if (!ServiceRoles.Has(IpcServer.CallerBadge, ServiceRoles.Admin))
+                return Status.MissingRights;
+            s_lock.Enter();
+            Node found = null;
+            for (int i = 0, at = 0; i < MaxNodes && found == null; i++)
+            {
+                if (_nodes[i] != null && at++ == (int)index)
+                    found = _nodes[i];
+            }
+
+            if (found != null)
+            {
+                node = found.Id;
+                parent = found.Parent;
+                matchKey = found.Keys.Length == 0 ? string.Empty : found.Keys[0];
+                driver = found.Instance == null ? string.Empty : found.Instance.Driver.Name;
+                name = found.Name;
+            }
+
+            s_lock.Exit();
+            return found == null ? Status.NotFound : Status.Ok;
+        }
+
+        public Status Kill(string driver)
+        {
+            if (!ServiceRoles.Has(IpcServer.CallerBadge, ServiceRoles.Admin))
+                return Status.MissingRights;
+            var entry = _index.Find(driver);
+            if (entry == null)
+                return Status.NotFound;
+            s_lock.Enter();
+            var instance = RunningInstance(entry);
+            var process = instance == null || instance.Stopping || instance.HasEnded ? 0 : instance.Process;
+            s_lock.Exit();
+            // Its watcher sees the end, and the worker restarts it.
+            return process == 0 ? Status.InvalidArgument : _process.Kill(process);
+        }
+
         public Status Load(string driver) => Admin(WorkKind.Load, driver);
 
         public Status Unload(string driver) => Admin(WorkKind.Unload, driver);

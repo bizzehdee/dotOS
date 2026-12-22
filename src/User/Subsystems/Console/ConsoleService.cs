@@ -1,4 +1,5 @@
 using DotKernel.Abi;
+using DotKernel.Hardware;
 using DotKernel.Interfaces;
 using DotKernel.Ipc;
 using DotKernel.User.Runtime;
@@ -28,6 +29,8 @@ namespace DotKernel.ConsoleSubsystem
         private const ulong PromptTimeoutNanoseconds = 120_000_000_000;
 
         private readonly LogProxy _log;
+        private readonly SerialConsole _serial;
+        private const int SerialReadBytes = 64;
         private readonly System.Collections.Generic.List<string> _held = new System.Collections.Generic.List<string>();
         private ulong _generation;
         private ulong _order;
@@ -36,7 +39,14 @@ namespace DotKernel.ConsoleSubsystem
         private char _pending;
 
         /// <param name="log">Console's Log writer, with the audit flag, for the prompt's questions and answers; null without one.</param>
-        public ConsoleService(LogProxy log = null) => _log = log;
+        /// <param name="serial">The kernel's serial port (#149), written to like a device and typed on; invalid in a test boot.</param>
+        public ConsoleService(LogProxy log = null, SerialConsole serial = default)
+        {
+            _log = log;
+            _serial = serial;
+            if (serial.IsValid)
+                Thread.Start(ReadSerial);
+        }
 
         /// <summary>
         /// Starts reading <paramref name="input"/>'s events, Console's own subscription (Subscriber role); false when the
@@ -65,7 +75,7 @@ namespace DotKernel.ConsoleSubsystem
         {
             if (text == null)
                 return Status.InvalidArgument;
-            text = TrustedPrompt.Strip(text);
+            text = TrustedPrompt.Clean(text);
             s_lock.Enter();
             var held = _prompting;
             if (held)
@@ -125,9 +135,12 @@ namespace DotKernel.ConsoleSubsystem
                 WriteToDevices(text);
         }
 
-        // A key while the prompt is up: y or n, then Enter; Backspace clears. Nothing reaches a session.
+        // Under the lock: a key while the prompt is up: y or n, then Enter; Backspace clears. Nothing reaches a session. The
+        // first Enter settles it: a pasted "n, Enter, y" must not become a yes before Prompt looks.
         private void PromptKey(char character)
         {
+            if (_answered)
+                return;
             if (character == 'y' || character == 'n')
                 _pending = character;
             else if (character == '\b')
@@ -164,8 +177,18 @@ namespace DotKernel.ConsoleSubsystem
         public Status Open(Notification ready, out ulong session)
         {
             session = 0;
+            var owner = IpcServer.CallerBadge;
+            var left = default(Notification);
             s_lock.Enter();
             var slot = -1;
+            for (var i = 0; owner == IConsole.ShellBadge && i < MaxSessions; i++)
+            {
+                if (_sessions[i] == null || _sessions[i].Owner != owner)
+                    continue;
+                left = _sessions[i].Ready;      // a shell that crashed left it
+                _sessions[i] = null;
+            }
+
             for (var i = 0; i < MaxSessions && slot < 0; i++)
             {
                 if (_sessions[i] == null)
@@ -177,10 +200,12 @@ namespace DotKernel.ConsoleSubsystem
                 _generation++;
                 _order++;
                 session = (_generation << SlotBits) | (uint)(slot + 1);
-                _sessions[slot] = new Session(session, IpcServer.CallerBadge, ready, _order);
+                _sessions[slot] = new Session(session, owner, ready, _order);
             }
 
             s_lock.Exit();
+            if (left.IsValid)
+                left.Close();
             if (slot >= 0)
                 return Status.Ok;
             ready.Close();
@@ -238,31 +263,67 @@ namespace DotKernel.ConsoleSubsystem
             }
         }
 
+        // What is typed on the kernel's serial port (#149). The owner chose that it may answer the trusted prompt too.
+        private void ReadSerial()
+        {
+            var keys = new SerialKeys();
+            var bytes = new byte[SerialReadBytes];
+            while (_serial.Read(bytes, out var count) == Status.Ok)
+            {
+                for (var i = 0; i < count; i++)
+                {
+                    if (keys.Feed(bytes[i], out var character))
+                        Typed(character);
+                }
+            }
+        }
+
+        // As the UART drivers write: a newline as CR LF, and '?' for what is not ASCII.
+        private void WriteSerial(string text)
+        {
+            var bytes = new byte[text.Length * 2];
+            var count = 0;
+            for (var i = 0; i < text.Length; i++)
+            {
+                var c = text[i];
+                if (c == '\n')
+                    bytes[count++] = (byte)'\r';
+                bytes[count++] = c < 0x80 ? (byte)c : (byte)'?';
+            }
+
+            _serial.Write(bytes, count);
+        }
+
         private const ulong ResubscribeCheckNanoseconds = 1_000_000_000;
 
         private void Typed(char character)
         {
+            s_lock.Enter();
             if (_prompting)
             {
                 PromptKey(character);
+                s_lock.Exit();
                 return;
             }
 
-            s_lock.Enter();
             var foreground = Foreground();
             var line = foreground?.Editor.Feed(character);
             if (line != null)
                 foreground.Add(line);
+            var echo = foreground != null && foreground.Editor.Changed;
             var devices = Snapshot();
             s_lock.Exit();
+            // The echo first: what the reader answers comes after the line it answers.
+            if (devices != 0 && echo)
+                WriteToDevices(character == '\b' ? "\b \b" : character.ToString());
             if (line != null)
                 foreground.Ready.Signal(ReadyBit);
-            if (devices != 0 && foreground != null)
-                WriteToDevices(character == '\b' ? "\b \b" : character.ToString());
         }
 
         private void WriteToDevices(string text)
         {
+            if (_serial.IsValid)
+                WriteSerial(text);
             for (var i = 0; i < MaxDevices; i++)
             {
                 s_lock.Enter();
@@ -278,10 +339,10 @@ namespace DotKernel.ConsoleSubsystem
             }
         }
 
-        // Under the lock: how many devices are attached.
+        // Under the lock: how many devices are attached, the kernel's serial port among them.
         private int Snapshot()
         {
-            var count = 0;
+            var count = _serial.IsValid ? 1 : 0;
             for (var i = 0; i < MaxDevices; i++)
             {
                 if (_devices[i] != null)

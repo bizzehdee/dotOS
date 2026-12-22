@@ -27,5 +27,8 @@ namespace DotKernel.Abi
 
         /// <summary>The root of hardware authority (#54): what MMIO regions, I/O port ranges, IRQs, MSIs and DMA memory are carved from.</summary>
         HardwareRoot = 11,
+
+        /// <summary>The serial port the kernel logs to (#149), carved once from the hardware root: read it and write to it.</summary>
+        SerialConsole = 12,
     }
 }

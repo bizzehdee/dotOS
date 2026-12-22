@@ -46,6 +46,9 @@ namespace DotKernel.Init
         /// <summary>Its run when Init started it itself (Name, Process).</summary>
         public ChildProcess Child { get; set; }
 
+        /// <summary>Its program ends with status 0 when a person asks it to (#149, the shell): not a crash, so it starts again at once, however often.</summary>
+        public bool MayExit { get; set; }
+
         /// <summary>How many times it was restarted.</summary>
         public int Restarts { get; private set; }
 
@@ -123,6 +126,19 @@ namespace DotKernel.Init
                     _lastCode = code;
                     _done = true;
                     return;
+                }
+
+                if (MayExit && code == 0)
+                {
+                    if (!_restart(this))
+                    {
+                        GiveUp(Name + " could not be started again");
+                        return;
+                    }
+
+                    Restarts++;
+                    Debug.Print("restarted " + Name);
+                    continue;
                 }
 
                 Debug.Print(Name + " ended unexpectedly (" + Describe(code) + ")");

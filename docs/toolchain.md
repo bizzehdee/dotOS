@@ -691,6 +691,8 @@ Every other register, FP/SIMD included, comes back as the caller left it: the en
 - `ProcessSetName(process, name, length)` (81, #125, needs `Manage`): 1–31 printable ASCII characters with no space, only before the process's first thread exists. Every thread made in it afterwards takes the name, so `DebugPrint` lines read `user <name>: …` and fault reports `process N (<name>) killed by a fault in thread <name>`. Before #125, every process made from user mode was called `process`. The runtime's loader names each program after its archive member (`ProgramLoader.DisplayName`), a driver package (`drivers/<name>/driver.elf`) after the package. Programs no longer print their own name before their messages.
 - `ProcessThread(process, after, info)` (82, #61, needs `Manage`): a capability to the running thread with the lowest number above `after`, and that number (`ProcessThreadInfo`); `NotFound` past the last. A process's threads are numbered from 1 and a number is never used again, so a walk misses none and repeats none while threads come and go.
 - `ProcessRead(process, address, buffer, length)` (83, #61, needs `Manage`): copies up to 4 KiB (`DebugLimits.MaxReadBytes`) of the process's memory; `InvalidAddress` when any of it is not mapped readable. `Manage` already suspends threads and sets their registers, so this gives its holder no new power over the process.
+- `SerialRead(console, buffer, length, timeout)` (84, #149, needs a `SerialConsole` with `Read`): the bytes typed on the kernel's serial port, at most 512, waiting for the first at most `timeout` nanoseconds (0: for ever). The receive interrupt fills a 1 KiB ring; what does not fit is lost.
+- `SerialWrite(console, buffer, length)` (85, #149, needs `Write`): at most 512 bytes on the port, unchanged. They do not enter the kernel's log ring.
 - `RandomGet()` (74, #48): 64 bits from `KernelRandom` (SipHash-2-4 keyed at boot, over a counter, cycle-counter jitter and hardware randomness where there is any). It needs no capability: the output reveals neither the key nor any other caller's values. The runtime's loader uses it for each child's ASLR and `StartInfo.Random`.
 
 **User memory** (`Core/Mm/UserCopy.cs`, `AddressSpace.CopyIn`/`CopyOut`). A copy checks the range against the user half, then translates each page through the caller's own tables under the address-space lock, requires a user page with Read (in) or Write (out), and copies through the direct map. The kernel never dereferences a user address, so SMAP and PAN stay on all the time and a bad pointer is `InvalidAddress`, never a fault. A copy out that fails part way has written the pages before the bad one.
@@ -1200,7 +1202,8 @@ At start, each subsystem logs `<name>: holds …` (`InitialHandles.Describe`: ea
 | config | its endpoint (receive, send, duplicate, transfer) (#60) |
 | input | its endpoint (receive); its Config section `system.input` (send, #60) |
 | time | its endpoint (receive) |
-| console | its endpoint (receive); Input as a subscriber (send); its Log writer `system.console` with the audit flag (send, #60) |
+| console | its endpoint (receive); Input as a subscriber (send); its Log writer `system.console` with the audit flag (send, #60); in a system that stays up, the kernel's serial port (read, write, #149) |
+| shell | Console with badge 2 (send); Device as an admin (send); Time (send) (#149, only in a system that stays up) |
 | device | its endpoint (receive, send, duplicate, transfer); Process with badge 4 (send); the hardware root (manage, duplicate); its Log writer `system.device` (driver delegator, reporter, auditor) and a Config driver delegator (send, #60) |
 | debug | an endpoint it receives faults on (receive, send, duplicate, transfer); Process with badge 5 (send); Device without a role (send) (#61, the `debug` scenario only) |
 
@@ -1280,8 +1283,9 @@ Any other key, an unknown service or a repeat is refused, so a typo never passes
 ## Trusted prompt
 
 **In text mode** (#60, plan §14.1; decided 2026-12-21). `IConsole.Prompt(question, out yes)` needs the prompt role (`ServiceRoles.Prompt`, bit 43). Init holds one; no app is given one.
-- **The marker:** the prompt is framed by `TrustedPrompt.Frame`: inverse video (`ESC [7m`), `[ DotKernel trusted prompt ]`, normal video. Console strips the marker from every other write (`TrustedPrompt.Strip`, an ordinal search, repeated until none is left), so nothing else can draw it.
-- **While it is up:** other writes are held back and written after, and keys reach only the prompt: `y` or `n`, then Enter; Backspace clears. It gives up after 120 s, answering no.
+- **The marker:** the prompt is framed by `TrustedPrompt.Frame`: inverse video (`ESC [7m`), `[ DotKernel trusted prompt ]`, normal video. Other sequences also give inverse video or move the cursor, so Console takes every control character but newline and tab out of every other write (`TrustedPrompt.Clean`, #149), and nothing else can draw it.
+- **While it is up:** other writes are held back and written after, and keys reach only the prompt: `y` or `n`, then Enter; Backspace clears. The first Enter settles it, so the rest of a paste cannot change the answer (#149). It gives up after 120 s, answering no.
+- **Who can answer:** whoever types on a keyboard Input has, or on the kernel's serial port (#149, the owner's choice).
 - **Afterwards:** the question and answer go to the audit stream.
 
 **Tests.** `LogConfigTests` (integration, `log-config`, every architecture) and Init's `LogConfigTests` check:
@@ -1298,7 +1302,7 @@ Any other key, an unknown service or a repeat is refused, so a typo never passes
 ## Supervision
 
 **The tree** (#58, plan §3 P3; decided 2026-12-21).
-- **Init** supervises Name, Process, ApiNative, Input, Time, Console and Device.
+- **Init** supervises Name, Process, Log, Config, ApiNative, Input, Time, Console, Device and, in a normal boot, the shell (#149).
 - **Device** supervises drivers (#51).
 - **ApiNative** supervises apps.
 
@@ -1322,7 +1326,8 @@ All three use one policy, `RestartPolicy` (`DotKernel.Processes`): restart after
   - riscv64: SBI System Reset, a cold reboot.
 
   If the reset returns, the kernel stops with the failure status. `run.sh` passes `-no-reboot`, so under QEMU a reset ends the run with status 0 (`Qemu.ResetExitCode`).
-- **Until the shell arrives,** Init still ends its boot sequence and exits with 0 once a scenario finishes.
+- **A normal boot never ends** (#149). The kernel gives Init no argument, so after its start sequence Init starts the shell, logs `the system is up` and leaves the watchers to restart whatever ends. In a test boot (`dk.test-exit`) the kernel names the scenario, or gives `boot-test`, and Init stops everything and exits with 0. Only `shell-tests` stays up too.
+- **A program that may exit** (`Supervised.MayExit`: the shell) and ends with status 0 is started again at once, without a crash report and without counting towards giving up.
 
 **ApiNative.** An app's manifest is the `<program>.manifest` member beside it in the initrd.
 - **Format:** `key = value` with `;` or `#` comments; only `restart = never | on-crash`, anything else refused (`AppManifest`). `build.sh` writes it from the project property `DotKernelRestart`.
@@ -1369,9 +1374,10 @@ All three use one policy, `RestartPolicy` (`DotKernel.Processes`): restart after
 **Time** (`src/User/Subsystems/Time`, `ITime` 0x0005). `Monotonic` is `ClockGet`. `UtcNow` gives `WouldBlock` until a source calls `SetUtc` (a clock) or `SeedUtc` (a weak source such as the boot loader's date, ignored once a clock has set it, #142); `Source` says which. `WallClock` keeps UTC as an offset from monotonic time, so it never jumps unless set again, and refuses a time before boot. No time zones or SNTP yet (M11, M13).
 
 **Console** (`src/User/Subsystems/Console`, `IConsole` 0x0006).
-- **Output.** `Write(text)` goes to every device attached with `AttachDevice(endpoint)` (admin only, at most 4), each serving `IConsoleDevice` (0x0007). A device that fails is dropped. With none attached, text goes through `DebugPrint`, which reaches the serial line.
+- **Output.** `Write(text)` goes to every device attached with `AttachDevice(endpoint)` (admin only, at most 4), each serving `IConsoleDevice` (0x0007). A device that fails is dropped. With none attached, text goes through `DebugPrint`, which reaches the serial line. In a system that stays up, the kernel's serial port counts as attached (#149).
 - **Input.** Console subscribes to Input (Init gives it a Subscriber capability) and feeds each key's character to the foreground session's `LineEditor`: printable characters append, backspace removes, Enter ends the line, and a line stops at 256 characters. Typed characters are echoed to attached devices only, not to the debug-log fallback, which would print a line per key.
-- **Sessions.** `Open(ready, out session)` makes a session and puts it in the foreground (the last opened). `Read(session, out line)` takes a finished line, or gives `WouldBlock`; a session keeps 16 lines. `Close` ends it.
+- **Serial typing** (#149). A thread waits in `SerialConsole.Read` and feeds what `SerialKeys` makes of the bytes to the same place as a key: CR, LF or CR LF is Enter, BS or DEL is Backspace, escape sequences are dropped whole.
+- **Sessions.** `Open(ready, out session)` makes a session and puts it in the foreground (the last opened). `Read(session, out line)` takes a finished line, or gives `WouldBlock`; a session keeps 16 lines. `Close` ends it. The shell's badge (`IConsole.ShellBadge`) has one session: opening another replaces the one a crashed shell left.
 
 **Tests.** `SubsystemTests` (integration) boots the `subsystems` scenario on every architecture: Init with `subsystem-tests`, which gets Process, Input with every role, Time as a source and without a role, and Console as admin.
 - Process: starts itself as a child that signals a granted notification and exits with 3, kills a child that waits for ever, and is refused a missing program, a native program asked to run as posix, and a made-up id.
@@ -1380,6 +1386,33 @@ All three use one policy, `RestartPolicy` (`DotKernel.Processes`): restart after
 - Console: a write through the debug log and through a test device; keys typed as a source become the line `hi` for a new session, echoed to the device.
 
 `SubsystemLogicTests` (host) covers the keymaps, the keyboard state, repeat, acceleration, the queue, the wall clock and the line editor. The `name`, `NativeApiTests` and Init runs now go through Process unchanged.
+
+## Shell
+
+**What it is** (#149). `src/User/Subsystems/Shell`, safe C#, started by Init in a normal boot. `build/run.sh --arch <arch>` ends at its `dk> ` prompt in the terminal.
+
+| Command | What it does |
+|---------|--------------|
+| `help` | lists the commands |
+| `devices` | the device tree (`NodeAt`): each node's first match key, its driver or `-`, its published name |
+| `time` | UTC, with `(from the boot loader)` when no clock driver has set it |
+| `drv list` | the drivers, and which run |
+| `drv load`, `unload`, `reload <driver>` | asks Device; it acts after the call returns |
+| `drv kill <driver>` | ends the driver as a crash would; Device restarts it |
+| `exit` | ends the shell; Init starts a new one |
+
+**The serial port.** Init carves the port the kernel logs to from the hardware root (`HardwareCreate(root, Serial)`, once; object type `SerialConsole`) and gives it to Console alone. The receive interrupt is off until then, so a test boot never turns it on. The kernel keeps logging to the same port:
+- a log line that arrives in the middle of a written line starts on a new line, and can so split a prompt or an answer;
+- it does not draw the prompt again.
+
+**Who can use it.** There are no user accounts yet. Whoever is at the serial line or the keyboard can manage drivers and answer the trusted prompt. No app holds Device's admin role.
+
+**When Console restarts,** the shell sees within a second that its session is gone, and opens a new one.
+
+**Tests.**
+- `ShellTests` (integration, the `shell` scenario, every architecture) types on the serial line: each command, a driver killed and restarted, the shell ended twice, and Console killed. On x64 it also types on the PS/2 keyboard before and after `drv kill ps2`.
+- `ShellTests` (analyzers) runs the commands against fakes, the tree with missing and circular parents, and dates against .NET's calendar. `SubsystemLogicTests` (host) covers `SerialKeys`.
+- No test answers the trusted prompt from the serial line.
 
 ## Driver signatures in user mode
 
@@ -1409,7 +1442,7 @@ Each refusal is logged with its reason. Of the drivers whose match keys a node h
 
 **`IDeviceManager`** (0x0008). Calls need the role their group names (`ServiceRoles`).
 - **Buses** (source): `BeginNode(keys, parent)`, then `AddResource(node, Capability, kind, index)` for each resource, then `CommitNode`; later `RemoveNode(node, surprise)`, which a bus driver also calls for a child it reported (`DeviceContext.RemoveChild`). Kinds: `Mmio`, `PciConfig`, `IoPorts`, `Irq`, `Grant`.
-- **Admins:** `List(index)` gives name, version, whether it runs and its devices. `Load`, `Unload` and `Reload` are queued.
+- **Admins:** `List(index)` gives name, version, whether it runs and its devices. `Load`, `Unload` and `Reload` are queued. `NodeAt(index)` gives a node's id, parent, first match key, driver and published name, and `Kill(driver)` ends the running instance as a crash would, so the usual restart follows (#149).
 - **Drivers:** `Publish(device, endpoint)`, with the badge Device gave their instance (bit 50 and the instance's number).
 - **Clients:** `OpenSession(name)` gives a capability to the published endpoint badged for that session alone, then released from Device's table after the reply. Names are `<driver>.<n>` and survive restarts.
 
@@ -2084,3 +2117,4 @@ None.
 | 2026-12-22 | Death handling | Whoever ends a thread's wait holds a reference on it until it has been woken; `user-kill-storm` (#145). |
 | 2026-12-22 | Virtio; Debug subsystem; Driver SDK; SDK, templates and dk; Syscalls; Least privilege; Process, Input, Time and Console | Driver tooling (#61): `VirtioPciDevice` and `Virtqueue`, `virtio-console` and `IByteStream`; the Debug subsystem and developer mode; `ProcessThread` (82) and `ProcessRead` (83); host hardware doubles and a simulated virtio-blk; the `dk-driver` and `dk-subsystem` templates; Process's threads 512. |
 | 2026-12-22 | Driver SDK | Register reads keep their width: `RegisterWindow`'s are never inlined (#148). |
+| 2026-12-22 | Shell; Supervision; Syscalls; Least privilege; Trusted prompt; Process, Input, Time and Console; Device subsystem | The shell and an Init that stays up (#149): `SerialRead` (84), `SerialWrite` (85) and the `SerialConsole` object; `IDeviceManager.NodeAt` and `Kill`; ordinary Console writes lose control characters; the first Enter settles the trusted prompt. |

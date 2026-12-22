@@ -3,7 +3,7 @@ namespace DotKernel.ConsoleSubsystem
 {
     /// <summary>
     /// The trusted prompt's marker (#60, plan §14.1): inverse video (<c>ESC [7m</c>), which frames the prompt and which Console
-    /// strips from every other write, so nothing but the prompt can draw it. Pure: tested on the host.
+    /// takes out of every other write with <see cref="Clean"/>, so nothing but the prompt can draw it. Pure: tested on the host.
     /// </summary>
     internal static class TrustedPrompt
     {
@@ -26,6 +26,25 @@ namespace DotKernel.ConsoleSubsystem
             return text;
         }
 
+        /// <summary>
+        /// What an ordinary write may show (#149): <paramref name="text"/> without the marker, and without any control character
+        /// but newline and tab. Many sequences give inverse video or move the cursor (<c>ESC [0;7m</c>), so none gets through.
+        /// </summary>
+        public static string Clean(string text)
+        {
+            text = Strip(text);
+            var kept = new char[text.Length];
+            var count = 0;
+            for (var i = 0; i < text.Length; i++)
+            {
+                var c = text[i];
+                if (c == '\n' || c == '\t' || (c >= ' ' && c < '\u007F') || c > '\u009F')
+                    kept[count++] = c;
+            }
+
+            return count == text.Length ? text : new string(kept, 0, count);
+        }
+
         // Ordinal, by hand: a culture-aware IndexOf ignores control characters such as ESC and would match in the wrong place.
         private static int Find(string text)
         {
@@ -42,6 +61,6 @@ namespace DotKernel.ConsoleSubsystem
         }
 
         /// <summary>The prompt's line for <paramref name="question"/>, itself stripped of the marker.</summary>
-        public static string Line(string question) => Frame + " " + Strip(question) + " (y/n) ";
+        public static string Line(string question) => Frame + " " + Clean(question) + " (y/n) ";
     }
 }
