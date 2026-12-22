@@ -13,6 +13,7 @@ public sealed class ShellTests
 {
     private const string Utc = "(dk> )?20[0-9][0-9]-[01][0-9]-[0-3][0-9] [0-2][0-9]:[0-5][0-9]:[0-5][0-9] UTC.*";
     private const string Killed = "boot-clock";
+    private const int Pastes = 12;
     private static readonly TimeSpan StepTimeout = TimeSpan.FromSeconds(90);
     private static readonly TimeSpan AnswerTimeout = TimeSpan.FromSeconds(15);
 
@@ -36,6 +37,15 @@ public sealed class ShellTests
         await Ask(qemu, arch, "devices", " *bus:pci-host +pci");
         await Ask(qemu, arch, "devices", " *pci:[0-9a-f:]+ +-");
         await Ask(qemu, arch, "drv list", $"(dk> )?{Killed} [0-9.]+ running, devices: 1");
+
+        // Pasted text, longer than any UART's FIFO: receiving must survive it (#151).
+        for (var i = 0; i < Pastes; i++)
+        {
+            await qemu.WriteInputAsync(string.Concat(Enumerable.Repeat("pasted text that is long enough to fill the FIFO\r", 8)));
+            await Task.Delay(1000, cancellation);
+        }
+
+        await Ask(qemu, arch, "time", Utc);
 
         await Ask(qemu, arch, "drv kill " + Killed, $"user device: {Killed} ended unexpectedly; restarting it");
         await See(qemu, arch, $"user device: {Killed} added node .*", 2);

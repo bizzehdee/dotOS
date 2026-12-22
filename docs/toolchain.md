@@ -1410,7 +1410,7 @@ All three use one policy, `RestartPolicy` (`DotKernel.Processes`): restart after
 **When Console restarts,** the shell sees within a second that its session is gone, and opens a new one.
 
 **Tests.**
-- `ShellTests` (integration, the `shell` scenario, every architecture) types on the serial line: each command, a driver killed and restarted, the shell ended twice, and Console killed. On x64 it also types on the PS/2 keyboard before and after `drv kill ps2`.
+- `ShellTests` (integration, the `shell` scenario, every architecture) types on the serial line: each command, a driver killed and restarted, pasted text (#151), the shell ended twice, and Console killed. On x64 it also types on the PS/2 keyboard before and after `drv kill ps2`.
 - `ShellTests` (analyzers) runs the commands against fakes, the tree with missing and circular parents, and dates against .NET's calendar. `SubsystemLogicTests` (host) covers `SerialKeys`.
 - No test answers the trusted prompt from the serial line.
 

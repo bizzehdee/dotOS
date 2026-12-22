@@ -39,12 +39,12 @@ namespace DotKernel.Hal.Arm64
             Instructions.MmioWrite32(InterruptMask, Instructions.MmioRead32(InterruptMask) | InterruptReceive | InterruptReceiveTimeout);
         }
 
-        // Emptying the FIFO clears both receive interrupts; ICR makes sure.
+        // Emptying the FIFO clears both receive interrupts. Clearing them here through ICR too would lose the interrupt of a
+        // byte that arrives in between, and QEMU raises no other while that byte waits (#151).
         public static bool TryRead(out byte value)
         {
             if ((Instructions.MmioRead32(FlagRegister) & FlagReceiveFifoEmpty) != 0)
             {
-                Instructions.MmioWrite32(InterruptClear, InterruptReceive | InterruptReceiveTimeout);
                 value = 0;
                 return false;
             }

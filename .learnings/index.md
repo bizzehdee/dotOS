@@ -113,3 +113,4 @@
 - [a-list-can-hold-objects-with-no-references.md](a-list-can-hold-objects-with-no-references.md): an object that leaves a list as it is freed must be referenced with `TryAddReference`; read before walking a kernel object list.
 - [ending-a-wait-lets-the-thread-be-freed.md](ending-a-wait-lets-the-thread-be-freed.md): a thread whose wait you ended can exit and be freed before you wake it; read before writing any wait, wake or hand-over between threads.
 - [jit-narrows-volatile-loads.md](jit-narrows-volatile-loads.md): a volatile 32-bit read can become an 8-bit one when inlined; read before adding or changing any device register accessor.
+- [clear-an-interrupt-before-draining.md](clear-an-interrupt-before-draining.md): a clear after the FIFO is empty can lose the next byte's interrupt for good; read before writing a receive interrupt handler.
