@@ -309,6 +309,7 @@ src/Kernel/Core/Mm/FrameAllocator.cs | DotKernel.Core.Mm.FrameAllocator._owners 
 src/Kernel/Core/Mm/FrameBitmap.cs | DotKernel.Core.Mm.FrameBitmap | unsafe
 src/Kernel/Core/Mm/FrameBitmap.cs | DotKernel.Core.Mm.FrameBitmap..ctor(ulong*, ulong) | pointer types 1
 src/Kernel/Core/Mm/FrameBitmap.cs | DotKernel.Core.Mm.FrameBitmap._words | pointer types 1
+src/Kernel/Core/Mm/InstructionCache.cs | DotKernel.Core.Mm.InstructionCache | unsafe
 src/Kernel/Core/Mm/KernelAddressSpace.cs | DotKernel.Core.Mm.KernelAddressSpace | unsafe
 src/Kernel/Core/Mm/KernelAddressSpace.cs | DotKernel.Core.Mm.KernelAddressSpace.MapDirectMap(PhysAddr, MemoryMapResponse*) | pointer types 1
 src/Kernel/Core/Mm/KernelAddressSpace.cs | DotKernel.Core.Mm.KernelAddressSpace.MapDirectPass(PhysAddr, MemoryMapResponse*, bool, PageFlags) | pointer types 1

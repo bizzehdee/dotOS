@@ -22,6 +22,21 @@ namespace DotKernel.Core.Boot
             KernelStop.Succeed();
         }
 
+        // user-spawn (#115): and the kernel made every executable mapping's code visible to instruction fetch before it existed
+        // (#116): the program's one executable segment, its own page made executable, and each of its two children's.
+        public static void Spawn()
+        {
+            HalCpu.EnableInterrupts();
+            var before = Mm.InstructionCache.Synchronisations;
+            RunOne("spawn", 0, 0, 0);
+            if (Mm.InstructionCache.Synchronisations - before != SpawnCodeMappings)
+                KernelStop.Fail("user-spawn: an executable mapping was made without synchronising instruction fetch");
+            KernelLog.WriteLine("user-spawn: instruction fetch was synchronised for each executable mapping");
+            KernelStop.Succeed();
+        }
+
+        private const long SpawnCodeMappings = 4;
+
         // user-quota (#38): the quota test twice, under a small root quota, with as many free frames after the second
         // round as after the first; then another test in a fresh process, to show the rest of the system is unaffected.
         public static void Quota()

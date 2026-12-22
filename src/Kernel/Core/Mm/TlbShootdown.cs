@@ -8,7 +8,8 @@ namespace DotKernel.Core.Mm
 {
     /// <summary>
     /// Drops stale kernel TLB entries on every CPU after an unmap (#24), and every entry of one user ASID before
-    /// the ASID is reused (#29). arm64 broadcasts in hardware. On x64
+    /// the ASID is reused (#29). It also has every CPU synchronise its instruction fetches with written code (#116), which
+    /// takes the same request and wait on riscv64. arm64 broadcasts in hardware. On x64
     /// and riscv64 the requester sends each other CPU that uses the kernel's tables the shootdown IPI and waits
     /// until each has invalidated. Nobody waits here while holding another lock (a CPU spinning on that lock
     /// with interrupts masked could never answer), and a waiting CPU serves shootdowns sent to it, so two at
@@ -22,6 +23,7 @@ namespace DotKernel.Core.Mm
         private static ulong s_start;
         private static ulong s_pages;
         private static int s_asid = NoAsid;
+        private static bool s_instructions;
         private static int s_remaining;
 
         private const int NoAsid = -1;
@@ -43,7 +45,7 @@ namespace DotKernel.Core.Mm
 
             for (ulong i = 0; i < pages; i++)
                 HalMmu.InvalidateLocal(new VirtAddr(start + i * PageBytes));
-            Broadcast(start, pages, NoAsid);
+            Broadcast(start, pages, NoAsid, instructions: false);
         }
 
         /// <summary>
@@ -59,11 +61,22 @@ namespace DotKernel.Core.Mm
             }
 
             HalMmu.InvalidateAsidLocal(asid);
-            Broadcast(0, 0, asid);
+            Broadcast(0, 0, asid, instructions: false);
+        }
+
+        /// <summary>
+        /// Has every CPU, this one included, drop instructions it fetched before now (#116), and returns once all have. For
+        /// <see cref="InstructionCache"/>, once the code is cleaned. Called with no lock held.
+        /// </summary>
+        public static void SynchroniseInstructions()
+        {
+            HalMmu.SynchroniseInstructions();
+            if (!HalMmu.SynchronisesInstructionsEverywhere)
+                Broadcast(0, 0, NoAsid, instructions: true);
         }
 
         // Asks every other CPU that uses the kernel's tables to serve the request, and waits until all have.
-        private static void Broadcast(ulong start, ulong pages, int asid)
+        private static void Broadcast(ulong start, ulong pages, int asid, bool instructions)
         {
             if (!Cpus.Ready || Cpus.Count == 1)
                 return;
@@ -83,6 +96,7 @@ namespace DotKernel.Core.Mm
             s_start = start;
             s_pages = pages;
             s_asid = asid;
+            s_instructions = instructions;
             Volatile.Write(ref s_remaining, targets);
             Requests++;
             for (var i = 0; i < Cpus.Count; i++)
@@ -110,6 +124,8 @@ namespace DotKernel.Core.Mm
             var start = s_start;
             var pages = s_pages;
             var asid = s_asid;
+            if (s_instructions)
+                HalMmu.SynchroniseInstructions();
             if (asid != NoAsid)
                 HalMmu.InvalidateAsidLocal(asid);
             for (ulong i = 0; i < pages; i++)

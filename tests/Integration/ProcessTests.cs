@@ -28,6 +28,20 @@ public sealed class ProcessTests
     public async Task AChildKilledByAFaultIsReportedToItsSupervisor(string arch) =>
         await CapabilityTests.RunAsync(arch, "user-spawn", "spawn: a child killed by a fault was reported to its supervisor");
 
+    /// <summary>QEMU's caches are coherent, so what a real CPU needs (#116) shows only in the kernel's own count and its code.</summary>
+    [Theory]
+    [MemberData(nameof(Architectures))]
+    public async Task EveryExecutableMappingIsSynchronisedWithInstructionFetch(string arch)
+    {
+        _ = RepositoryLayout.KernelImage(arch);
+        await using var qemu = Qemu.StartTestImage(arch, qemuArguments: ["-smp", "4"], scenario: "user-spawn");
+        var result = await qemu.WaitAsync(Qemu.BootTimeout, TestContext.Current.CancellationToken);
+        Assert.False(result.TimedOut, $"{arch} user-spawn did not finish within {Qemu.BootTimeout}.\n{result.Transcript}");
+        Assert.True(SerialOutput.HasLine(SerialOutput.Lines(result.StandardOutput), "user-spawn: instruction fetch was synchronised for each executable mapping"),
+            $"{arch}: the kernel did not report it.\n{result.Transcript}");
+        Assert.True(result.ExitCode == Qemu.SuccessExitCode, $"{arch}: expected exit {Qemu.SuccessExitCode}.\n{result.Transcript}");
+    }
+
     /// <summary>
     /// The kernel, not kernel-tests, prints the scenario's last line, so it has no "user kernel-tests: " prefix and cannot
     /// go through <see cref="CapabilityTests.RunAsync"/>.

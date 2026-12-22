@@ -325,6 +325,8 @@ namespace DotKernel.Core.Boot
             var code = UserPage(space, CodeAddress);
             for (ulong i = 0; i < bytes; i++)
                 code[i] = ((byte*)layout->Start)[i];
+            if (!InstructionCache.Synchronise(space, new VirtAddr(CodeAddress), 1))
+                KernelStop.Fail("user: the test code is not mapped");
         }
 
         // The kernel's view of a user page, through the direct map.

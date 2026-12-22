@@ -136,6 +136,21 @@ namespace DotKernel.Hal.Arm64
 
         public static void InvalidateAsidEverywhere(int asid) => Instructions.InvalidateAsidEverywhere((ulong)asid << TtbrAsidShift);
 
+        // Arm ARM B2.2.5 (#116): clean each data cache line to the point of unification, then drop the instruction caches. The
+        // whole cache, not the address: the code is written through the direct map and fetched through a user address, and a
+        // VIPT instruction cache may keep a line per alias. CTR_EL0.IDC and DIC, which would allow less, may differ per CPU.
+        public static void CleanInstructions(ulong address, ulong bytes)
+        {
+            var line = Arm64Cpu.DataCacheLine;
+            var end = address + bytes;
+            for (var at = address & ~(line - 1); at < end; at += line)
+                Instructions.CleanDataCacheLineToUnification(at);
+        }
+
+        public static void SynchroniseInstructions() => Instructions.SynchroniseInstructionCaches();
+
+        public static bool SynchronisesInstructionsEverywhere => true;
+
         // TLBI ... IS reaches every CPU in the inner shareable domain.
         public static bool InvalidatesEverywhere => true;
 

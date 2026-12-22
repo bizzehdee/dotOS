@@ -130,6 +130,17 @@ namespace DotKernel.Hal.X64
 
         public static void InvalidateAsidEverywhere(int asid) => InvalidateAsidLocal(asid);
 
+        // Instruction fetch is coherent with stores, and a CPU serialises on its way to user mode (IRETQ, CR3 writes).
+        public static void CleanInstructions(ulong address, ulong bytes)
+        {
+        }
+
+        public static void SynchroniseInstructions()
+        {
+        }
+
+        public static bool SynchronisesInstructionsEverywhere => true;
+
         // The PAT is a per-CPU MSR (#24).
         public static void InitialiseCpu()
         {

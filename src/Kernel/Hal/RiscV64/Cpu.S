@@ -197,6 +197,9 @@ dk_imsic_clear_bits:
    another hart will read is visible before the device write (or SBI call) that tells it to look. */
     LEAF dk_fence_io, "fence iorw, iorw"
 
+/* void dk_fence_i(void): this hart's instruction fetches see every store it can see (#116); other harts need their own. */
+    LEAF dk_fence_i, "fence.i"
+
 /* void dk_satp_write(ulong value): satp, nothing else; the caller fences as it needs (#29). */
     LEAF dk_satp_write, "csrw satp, a0"
 

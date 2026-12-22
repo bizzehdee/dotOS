@@ -200,12 +200,14 @@ namespace DotKernel.Hal.Arm64
         {
         }
 
+        // The smallest data cache line in bytes: CTR_EL0.DminLine, log2 of 4-byte words.
+        internal static ulong DataCacheLine => 4UL << (int)((Instructions.ReadCtr() >> 16) & 0xF);
+
         // DMA to devices that do not snoop (#54, the Raspberry Pis): clean each line before a device reads, clean and
-        // invalidate after it wrote, by address through the direct map; then wait for completion. CTR_EL0.DminLine gives
-        // the smallest data cache line, log2 of 4-byte words.
+        // invalidate after it wrote, by address through the direct map; then wait for completion.
         public static void SyncDma(ulong address, ulong bytes, ulong direction)
         {
-            var line = 4UL << (int)((Instructions.ReadCtr() >> 16) & 0xF);
+            var line = DataCacheLine;
             var end = address + bytes;
             for (var at = address & ~(line - 1); at < end; at += line)
             {

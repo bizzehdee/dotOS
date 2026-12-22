@@ -73,6 +73,7 @@ namespace DotKernel.Tests.KernelTests
             ok &= Kernel.Check(Kernel.Call(SyscallNumber.MemCreate, out var code, 1) == Status.Ok, "spawn: MemCreate failed");
             var here = MapSomewhere(code, ReadWrite, 0);
             ok &= Kernel.Check(here != 0 && WriteExit((byte*)here), "spawn: no code for this architecture");
+            ok &= Kernel.Check(Kernel.Call(SyscallNumber.MemProtect, out _, code, ReadExecute) == Status.Ok, "spawn: MemProtect to executable failed");
             ok &= Kernel.Check(Kernel.Call(SyscallNumber.MemMap, out _, code, ChildCode, ReadExecute, space) == Status.InvalidArgument, "spawn: a mapped object was mapped again");
             ok &= Kernel.Check(Kernel.Call(SyscallNumber.MemUnmap, out _, code) == Status.Ok, "spawn: MemUnmap failed");
             ok &= Kernel.Check(Kernel.Call(SyscallNumber.MemMap, out _, code, ChildCode, ReadExecute, space) == Status.Ok, "spawn: mapping into the child failed");

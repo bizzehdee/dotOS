@@ -123,5 +123,12 @@ namespace DotKernel.Hal.RiscV64
         public static void InvalidateAsidLocal(int asid) => Instructions.FenceAsid((ulong)asid);
 
         public static void InvalidateAsidEverywhere(int asid) => InvalidateAsidLocal(asid);
+
+        // Zifencei (#116): the writing hart fences its stores, then every hart executes its own fence.i.
+        public static void CleanInstructions(ulong address, ulong bytes) => System.Threading.Interlocked.MemoryBarrier();
+
+        public static void SynchroniseInstructions() => Instructions.FenceInstructions();
+
+        public static bool SynchronisesInstructionsEverywhere => false;
     }
 }

@@ -79,6 +79,21 @@ dk_read_\name:
     LEAF dk_dcache_clean_invalidate, "dc civac, x0"
     LEAF dk_dsb_sy, "dsb sy"
 
+/* void dk_dcache_clean_pou(ulong address), void dk_icache_synchronise(void): makes written code visible to instruction
+   fetch (#116, Arm ARM B2.2.5). The first cleans one data cache line to the point of unification; the second waits for the
+   cleans, drops every instruction cache in the inner shareable domain, waits for that, and refetches here. */
+    LEAF dk_dcache_clean_pou, "dc cvau, x0"
+
+    .global dk_icache_synchronise
+    .type dk_icache_synchronise, @function
+dk_icache_synchronise:
+    dsb ish
+    ic ialluis
+    dsb ish
+    isb
+    ret
+    .size dk_icache_synchronise, . - dk_icache_synchronise
+
 /* void dk_write_sctlr(ulong value) */
     .global dk_write_sctlr
     .type dk_write_sctlr, @function

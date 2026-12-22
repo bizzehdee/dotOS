@@ -48,6 +48,14 @@ namespace DotKernel.Hal.Arm64
         public static extern void CleanInvalidateDataCacheLine(ulong address);
 
         [MethodImpl(MethodImplOptions.InternalCall)]
+        [RuntimeImport("dk_dcache_clean_pou")]
+        public static extern void CleanDataCacheLineToUnification(ulong address);
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        [RuntimeImport("dk_icache_synchronise")]
+        public static extern void SynchroniseInstructionCaches();
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
         [RuntimeImport("dk_dsb_sy")]
         public static extern void DataSynchronizationBarrierSystem();
 

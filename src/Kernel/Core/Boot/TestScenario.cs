@@ -311,7 +311,7 @@ namespace DotKernel.Core.Boot
             else if (CommandLine.HasToken("dk.test-scenario=user-spawn"))
             {
                 KernelLog.WriteLine("test scenario: user-spawn");
-                KernelTestScenarios.Run("spawn");
+                KernelTestScenarios.Spawn();
             }
             else if (CommandLine.HasToken("dk.test-scenario=user-exception"))
             {

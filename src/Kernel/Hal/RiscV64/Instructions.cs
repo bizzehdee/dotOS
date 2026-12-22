@@ -104,6 +104,10 @@ namespace DotKernel.Hal.RiscV64
         public static extern void ClearInterruptPending(ulong bits);
 
         [MethodImpl(MethodImplOptions.InternalCall)]
+        [RuntimeImport("dk_fence_i")]
+        public static extern void FenceInstructions();
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
         [RuntimeImport("dk_fence_io")]
         public static extern void FenceIo();
 

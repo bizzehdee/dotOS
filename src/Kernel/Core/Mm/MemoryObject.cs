@@ -20,7 +20,7 @@ namespace DotKernel.Core.Mm
         private readonly PhysAddr[] _frames;
         private Hardware.DeviceGrant _grant;        // DMA memory counted against a device's grant (#53)
         private SpinLock _lock;
-        private bool _moving;
+        private bool _moving;                       // between two owners, or being made executable: not mappable now
         private AddressSpace _mappedIn;
         private ulong _mappedAt;
 
@@ -112,6 +112,18 @@ namespace DotKernel.Core.Mm
             {
                 SpinLock.Release(ref _lock, state);
                 return Status.InvalidArgument;
+            }
+
+            if ((flags & PageFlags.Execute) != 0)
+            {
+                // What was written to it must be what every CPU fetches (#116). That waits for other CPUs, so without the lock:
+                // meanwhile it counts as moving, so nothing maps it writable or takes it away.
+                _moving = true;
+                SpinLock.Release(ref _lock, state);
+                InstructionCache.Synchronise(_frames);
+                state = SpinLock.Acquire(ref _lock);
+                _moving = false;
+                stale = _mappedIn;
             }
 
             // Another process's space pays for it from now on, if it can (#38).

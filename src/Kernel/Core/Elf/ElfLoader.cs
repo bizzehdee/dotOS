@@ -104,9 +104,13 @@ namespace DotKernel.Core.Elf
                     return ElfLoadError.OutOfMemory;
             }
 
-            return space.Fill(loadBase + virtualAddress, file + image.SegmentFileOffset(i), image.SegmentFileBytes(i))
-                ? ElfLoadError.None
-                : ElfLoadError.OutOfMemory;
+            if (!space.Fill(loadBase + virtualAddress, file + image.SegmentFileOffset(i), image.SegmentFileBytes(i)))
+                return ElfLoadError.OutOfMemory;
+
+            // Relocations only change writable segments, so this one's code is final (#116).
+            if (image.SegmentExecutable(i) && !InstructionCache.Synchronise(space, new VirtAddr(loadBase + first), (end - first) / PageBytes))
+                return ElfLoadError.OutOfMemory;
+            return ElfLoadError.None;
         }
 
         // The initial thread's TLS block, in pages of its own below the stack's guard page, laid out by the

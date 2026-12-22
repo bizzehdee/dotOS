@@ -94,5 +94,23 @@ namespace DotKernel.Hal.Contracts
 
         /// <summary>Drops every CPU's non-global entries tagged <paramref name="asid"/>. Only where <see cref="InvalidatesEverywhere"/>.</summary>
         static abstract void InvalidateAsidEverywhere(int asid);
+
+        /// <summary>
+        /// The first step of making code written at kernel address <paramref name="address"/> runnable (#116): its bytes reach
+        /// where instruction fetch reads them. <see cref="SynchroniseInstructions"/> follows.
+        /// </summary>
+        static abstract void CleanInstructions(ulong address, ulong bytes);
+
+        /// <summary>
+        /// The second step: drops instructions fetched before <see cref="CleanInstructions"/>, on every CPU where
+        /// <see cref="SynchronisesInstructionsEverywhere"/>, on this one alone otherwise.
+        /// </summary>
+        static abstract void SynchroniseInstructions();
+
+        /// <summary>
+        /// Whether one CPU synchronises them all (x64, whose fetch is coherent, and arm64, which broadcasts). Where it does
+        /// not (riscv64's <c>fence.i</c>), the kernel asks each CPU with an IPI.
+        /// </summary>
+        static abstract bool SynchronisesInstructionsEverywhere { get; }
     }
 }

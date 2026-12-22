@@ -114,3 +114,4 @@
 - [ending-a-wait-lets-the-thread-be-freed.md](ending-a-wait-lets-the-thread-be-freed.md): a thread whose wait you ended can exit and be freed before you wake it; read before writing any wait, wake or hand-over between threads.
 - [jit-narrows-volatile-loads.md](jit-narrows-volatile-loads.md): a volatile 32-bit read can become an 8-bit one when inlined; read before adding or changing any device register accessor.
 - [clear-an-interrupt-before-draining.md](clear-an-interrupt-before-draining.md): a clear after the FIFO is empty can lose the next byte's interrupt for good; read before writing a receive interrupt handler.
+- [whole-instruction-cache-for-aliased-code.md](whole-instruction-cache-for-aliased-code.md): invalidating the address code was written at may leave stale lines at the address it runs at; read before mapping, loading or patching code.
