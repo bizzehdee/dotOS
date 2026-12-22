@@ -169,7 +169,7 @@ namespace DotKernel.LogSubsystem
             return lines.Length == 0 ? text + "\n  (no lines logged)" : text;
         }
 
-        // 1-64 of a-z, 0-9, '-' and '.', starting with the prefix.
+        // 1-64 of the characters a program name may have (build.sh: letters, digits, '-', '_' and '.'), starting with the prefix.
         private static bool ValidName(string name, string prefix)
         {
             if (name.Length <= prefix.Length || name.Length > 64 || !name.StartsWith(prefix))
@@ -177,7 +177,7 @@ namespace DotKernel.LogSubsystem
             for (var i = 0; i < name.Length; i++)
             {
                 var c = name[i];
-                if (!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-' || c == '.'))
+                if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '_' || c == '.'))
                     return false;
             }
 

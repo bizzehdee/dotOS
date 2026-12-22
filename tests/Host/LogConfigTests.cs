@@ -45,6 +45,7 @@ public sealed class LogConfigTests
         Assert.Contains("only Init may give a writer flags", error);
         Assert.Equal(0UL, book.Mint(input, "system.other", 0, out error));                 // a writer is no delegator
         Assert.Equal(0UL, book.Mint(LogBadges.DriverDelegator, "driver.Bad Name", 0, out _));
+        Assert.Equal("app.My_App", book.WriterName(book.Mint(LogBadges.AppDelegator, "app.My_App", 0, out _)));   // what dk image allows
         Assert.Equal("driver.ps2", book.WriterName(book.Mint(LogBadges.DriverDelegator, "driver.ps2", 0, out _)));
 
         // A badge an earlier Log minted (numbers below this one's first) names no writer.
