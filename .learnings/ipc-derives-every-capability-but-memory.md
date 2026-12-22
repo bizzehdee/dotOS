@@ -14,7 +14,13 @@ MSI kept its grant, and so its requester id, alive after Device revoked the gran
 **Evidence:** #57. device-tests re-reported edu after removing it. First its own copy of the configuration window's carving
 blocked the window. Then, after it closed its copies, edu-driver's MSI held the grant: `resource 5 could not be carved (7)`.
 
+The same mistake with an endpoint hides its owner's death (#141). Device duplicated a Receive capability, sent it to a new
+driver and kept its own. When the driver died a receiver was still possible, so the endpoint stayed open, and a call queued on
+it at that moment waited for ever. It showed in about 1 of 10 runs in which a driver faulted.
+
 **Apply:**
 - Close what you sent once it is given.
+- When a call to a dead process hangs instead of failing with `PeerDied`, look for another Receive capability to its endpoint,
+  first of all in the process that made it.
 - Make anything created through a device's capability a child of it (`CapabilityTree.GrantUnder`).
 - When a carve fails with `MissingRights`, look for a copy or an object made through it that is still alive.

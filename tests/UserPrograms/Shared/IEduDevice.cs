@@ -21,5 +21,12 @@ namespace DotKernel.Tests.Shared
         /// <summary>Ends the driver with an unhandled failure, as a driver bug would.</summary>
         [IpcMethod(3)]
         Status Crash();
+
+        /// <summary>
+        /// Closes the driver's own capability to its control endpoint (#141). Nobody else may hold one that can receive, so the
+        /// endpoint closes and the driver ends.
+        /// </summary>
+        [IpcMethod(4)]
+        Status CloseControl();
     }
 }

@@ -63,10 +63,19 @@ namespace DotKernel.Tests.DeviceTests
             if (ok)
                 Debug.Print("Device restarted edu-driver after it crashed and gave it edu again");
 
+            // The driver alone can receive on its control endpoint (#141): when its capability goes the endpoint closes, which
+            // ends the driver, and Device starts another. A call from Device in that moment then fails instead of hanging.
+            // It may end before it can reply.
+            ok &= Check(afterCrash != null && afterCrash.CloseControl() is Status.Ok or Status.PeerDied, "edu-driver could not close its control endpoint");
+            ok &= Check(afterCrash == null || Eventually(() => afterCrash.Factorial(3, out _) != Status.Ok), "edu-driver's control endpoint stayed open without it");
+            ok &= Check(TryWorking(device, out var afterClose), "the driver did not come back after its control endpoint closed");
+            if (ok)
+                Debug.Print("edu-driver's control endpoint closed with its own capability");
+
             // Reload: the old session ends, a new one works.
             // Reload is queued: the old instance serves until it ends, so wait for its session to stop working first.
             ok &= Check(device.Reload("edu-driver") == Status.Ok, "Reload was refused");
-            ok &= Check(afterCrash == null || Eventually(() => afterCrash.Factorial(3, out _) != Status.Ok), "the old instance outlived Reload");
+            ok &= Check(afterClose == null || Eventually(() => afterClose.Factorial(3, out _) != Status.Ok), "the old instance outlived Reload");
             ok &= Check(TryWorking(device, out var reloaded), "the driver did not come back after Reload");
             if (ok)
                 Debug.Print("Reload ended edu-driver and gave a new instance edu again");

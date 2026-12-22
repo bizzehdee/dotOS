@@ -472,10 +472,21 @@ namespace DotKernel.DeviceSubsystem
                 return;
             var copy = own.Duplicate(Rights.Send | Rights.Transfer, out var status);
             if (status == Status.Ok)
-                status = Guarded(instance, "GiveResource", () => instance.Control.GiveResource(node.Id, new Capability(copy.Handle), ResourceKind.Service, index, 0, 0));
+                status = Give(instance, node, new Capability(copy.Handle), ResourceKind.Service, index, 0, 0);
             if (status != Status.Ok)
                 Debug.Print("could not give " + instance.Driver.Name + " its Log writer or Config section: " + ((ulong)status).ToString());
         }
+
+        // One resource to a driver. `made` was made to be sent: the driver has its own copy, still under the original that
+        // Device revokes, so this one closes with the call (#141), on the thread that makes it, however late it ends.
+        private Status Give(Instance instance, Node node, Capability made, ResourceKind kind, byte index, ulong a, ulong b) =>
+            Guarded(instance, "GiveResource", () =>
+            {
+                var status = instance.Control.GiveResource(node.Id, made, kind, index, a, b);
+                if (made.IsValid)
+                    made.Close();
+                return status;
+            });
 
         private static ulong U64(byte[] bytes, int at)
         {
@@ -783,7 +794,7 @@ namespace DotKernel.DeviceSubsystem
                 var index = node.Indexes[i];
                 var a = node.A[i];
                 var b = node.B[i];
-                var given = made == Status.Ok ? Guarded(instance, "GiveResource", () => instance.Control.GiveResource(node.Id, child, kind, index, a, b)) : made;
+                var given = made == Status.Ok ? Give(instance, node, child, kind, index, a, b) : made;
                 if (given != Status.Ok)
                     Debug.Print("could not give " + driver.Name + " a resource of node " + node.Id + ": " + ((ulong)given).ToString());
             }
@@ -801,7 +812,7 @@ namespace DotKernel.DeviceSubsystem
                     continue;
                 var copy = new Capability(_services[service].Handle).Duplicate(Rights.Send | Rights.Transfer, out var copied);
                 var index = service;
-                var given = copied == Status.Ok ? Guarded(instance, "GiveResource", () => instance.Control.GiveResource(node.Id, copy, ResourceKind.Service, index, 0, 0)) : copied;
+                var given = copied == Status.Ok ? Give(instance, node, copy, ResourceKind.Service, index, 0, 0) : copied;
                 if (given != Status.Ok)
                     Debug.Print("could not give " + driver.Name + " a subsystem capability: " + ((ulong)given).ToString());
             }
@@ -904,7 +915,8 @@ namespace DotKernel.DeviceSubsystem
                 return null;
 
             // The driver holds the control endpoint's only Receive capability, so its end closes the endpoint and fails any
-            // call Device is making on it (PeerDied) instead of leaving the worker waiting for a receiver.
+            // call Device is making on it (PeerDied) instead of leaving the worker waiting for a receiver. A call to Process
+            // sends a copy, so Device's own capabilities close here (#141).
             var created = Endpoint.Create(out var status);
             var driverSide = status == Status.Ok ? created.Duplicate(Rights.Receive | Rights.Transfer, out status) : default;
             var control = status == Status.Ok ? created.Duplicate(Rights.Send, out status) : default;
@@ -923,6 +935,12 @@ namespace DotKernel.DeviceSubsystem
             ulong process = 0;
             if (status == Status.Ok)
                 status = _process.Run(spawn, signaller, out process);
+            if (driverSide.IsValid)
+                driverSide.Close();
+            if (toDevice.IsValid)
+                toDevice.Close();
+            if (signaller.IsValid)
+                signaller.Close();
             if (status != Status.Ok)
             {
                 if (spawn != 0)

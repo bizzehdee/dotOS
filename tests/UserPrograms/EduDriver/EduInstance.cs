@@ -171,6 +171,12 @@ namespace DotKernel.Tests.EduDriver
                 Debug.Print("crashing on purpose");
                 throw new Exception();
             }
+
+            public Status CloseControl()
+            {
+                Debug.Print("closing its control endpoint");
+                return new Endpoint(InitialHandles.Get(InitialHandles.FirstGrant)).Close();
+            }
         }
     }
 }

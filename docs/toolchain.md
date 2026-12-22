@@ -1457,7 +1457,7 @@ Each refusal is logged with its reason. Of the drivers whose match keys a node h
 - **Clients:** `OpenSession(name)` gives a capability to the published endpoint badged for that session alone, then released from Device's table after the reply. Names are `<driver>.<n>` and survive restarts.
 
 **Binding.** Every call into a driver runs on Device's worker thread, never on its IPC thread: a driver publishes from inside `AddDevice`, so Device must stay free to answer it. For a node, the worker:
-1. starts the driver's one instance through Process if none runs. The instance gets only a control endpoint (Receive) and its badged Device capability, and its `Start` runs.
+1. starts the driver's one instance through Process if none runs. The instance gets only a control endpoint (Receive) and its badged Device capability, and its `Start` runs. Nobody else can receive on that endpoint, so it closes when the driver dies and a call Device is making fails with `PeerDied`. IPC sends copies, so Device closes its own of everything it makes to send, here and for each resource (#141).
 2. gives it a child of each of the node's resources its manifest's `capabilities` line allows:
    - registers and configuration space with `mmio`;
    - ports with `ioports`;
@@ -2137,3 +2137,4 @@ None.
 | 2026-12-22 | Device subsystem | Two devices on one driver instance and two clients on one device, shown with virtio consoles: the `sharing` scenario (#150). |
 | 2026-12-22 | User mode | Written code is made visible to instruction fetch on every CPU before it is mapped executable (#116). |
 | 2026-12-22 | Scheduling-context lending | `user-lend` measures from the tenth call on, leaving the servers' start-up out (#139). |
+| 2026-12-22 | Device subsystem | Device closes the capabilities it makes to send, so a dead driver's control endpoint closes (#141). |
