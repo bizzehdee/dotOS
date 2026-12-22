@@ -119,6 +119,19 @@ public sealed class CapabilityTableTests
         Assert.True(target.Gone);
     }
 
+    [Fact]
+    public void ASharedReferenceIsReleasedAndTheLastOneIsLeft()
+    {
+        var target = new TestObject(ObjectType.Thread);
+        target.AddReference();
+        Assert.True(target.TryReleaseShared());
+        Assert.False(target.TryReleaseShared());
+        Assert.Equal(1, target.References);
+        Assert.False(target.Gone);
+        target.Release();
+        Assert.True(target.Gone);
+    }
+
     private static Capability Cap(ObjectType type) => new(new TestObject(type), Rights.All, 0);
 
     private sealed class TestObject(ObjectType type) : KernelObject

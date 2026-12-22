@@ -63,6 +63,11 @@ namespace DotKernel.Core.Threading
                 Scheduler.Sleep(StopPollNanoseconds);       // its stop wakes this sooner
             }
 
+            // Never left behind: this thread may be freed before the target stops (#145).
+            state = SpinLock.Acquire(ref Lock);
+            if (target.SuspendWaiter == self)
+                target.SuspendWaiter = null;
+            SpinLock.Release(ref Lock, state);
             target.Release();
             return Status.Ok;
         }
@@ -154,11 +159,11 @@ namespace DotKernel.Core.Threading
                     var waiter = stop ? thread.SuspendWaiter : null;
                     if (stop)
                         thread.SuspendWaiter = null;
+                    if (waiter != null)
+                        Scheduler.WakeWithoutSwitch(waiter);        // under the lock: the waiter takes it before it leaves
                     SpinLock.Release(ref Lock, state);
                     if (!stop)
                         break;
-                    if (waiter != null)
-                        Scheduler.WakeWithoutSwitch(waiter);
                     Scheduler.Block();
                 }
             }

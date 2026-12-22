@@ -45,6 +45,24 @@ namespace DotKernel.Core.Caps
             return false;
         }
 
+        /// <summary>
+        /// Drops a reference unless it is the last: false when it is, and the caller still holds it. For code that may not free
+        /// the object where it runs.
+        /// </summary>
+        public bool TryReleaseShared()
+        {
+            var seen = HalCpu.LoadAcquire(ref _references);
+            while (seen > 1)
+            {
+                var before = Interlocked.CompareExchange(ref _references, seen - 1, seen);
+                if (before == seen)
+                    return true;
+                seen = before;
+            }
+
+            return false;
+        }
+
         /// <summary>Drops a reference; the last one calls <see cref="Unreferenced"/>.</summary>
         public void Release()
         {

@@ -83,6 +83,27 @@ public sealed partial class IpcTests
         Assert.False(SerialOutput.HasLine(lines, "user kernel-tests: death-client: .* returned"), $"{arch}: a killed thread ran on after its wait.");
     }
 
+    // #145: a caller killed between leaving the queue and lending its entity was freed while the server still used it.
+    // One CPU is what found it: the returned loan's owner takes the CPU from the server at just that point.
+    [Theory]
+    [InlineData("x64", "1")]
+    [InlineData("x64", "4")]
+    [InlineData("arm64", "1")]
+    [InlineData("arm64", "4")]
+    [InlineData("riscv64", "1")]
+    [InlineData("riscv64", "4")]
+    public async Task ClientsKilledInABusyServersQueueAreNeverUsedAfterTheyAreFreed(string arch, string cpus)
+    {
+        _ = RepositoryLayout.KernelImage(arch);
+        await using var qemu = Qemu.StartTestImage(arch, qemuArguments: ["-smp", cpus], scenario: "user-kill-storm");
+        var result = await qemu.WaitAsync(Qemu.BootTimeout, TestContext.Current.CancellationToken);
+        Assert.False(result.TimedOut, $"{arch} user-kill-storm did not finish within {Qemu.BootTimeout}.\n{result.Transcript}");
+        var lines = SerialOutput.Lines(result.StandardOutput);
+        Assert.True(SerialOutput.HasLine(lines, "user-kill-storm: every client killed in the server's queue ended, and the server carried on"),
+            $"{arch}: user-kill-storm failed.\n{result.Transcript}");
+        Assert.True(result.ExitCode == Qemu.SuccessExitCode, $"{arch}: expected exit {Qemu.SuccessExitCode}.\n{result.Transcript}");
+    }
+
     private static async Task<(IReadOnlyList<string> Lines, string Transcript)> RunPingPongAsync(string arch, string scenario)
     {
         _ = RepositoryLayout.KernelImage(arch);

@@ -109,3 +109,4 @@
 - [apps-are-carved-from-process-not-apinative.md](apps-are-carved-from-process-not-apinative.md): every program started through Process takes its quota from Process's pool; read when a start gives `QuotaExceeded`.
 - [a-driver-instance-runs-out-of-capabilities-first.md](a-driver-instance-runs-out-of-capabilities-first.md): a driver's capability quota fills first, leaked copies and failed thread starts are silent, and a call to an unserved endpoint waits forever; read when a driver call never returns.
 - [a-list-can-hold-objects-with-no-references.md](a-list-can-hold-objects-with-no-references.md): an object that leaves a list as it is freed must be referenced with `TryAddReference`; read before walking a kernel object list.
+- [ending-a-wait-lets-the-thread-be-freed.md](ending-a-wait-lets-the-thread-be-freed.md): a thread whose wait you ended can exit and be freed before you wake it; read before writing any wait, wake or hand-over between threads.

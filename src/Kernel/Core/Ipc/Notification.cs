@@ -37,6 +37,7 @@ namespace DotKernel.Core.Ipc
                 waiter.Incoming.Badge = _word | bits;
                 _word = 0;
                 Release();                              // the waiter's queued reference; the signaller holds another
+                waiter.AddReference();
                 Volatile.Write(ref waiter.IpcWaiting, (int)IpcWait.None);
             }
             else
@@ -46,7 +47,7 @@ namespace DotKernel.Core.Ipc
 
             SpinLock.Release(ref Lock, state);
             if (waiter != null)
-                Scheduler.Wake(waiter);
+                Scheduler.WakeAndRelease(waiter);
         }
 
         /// <summary>

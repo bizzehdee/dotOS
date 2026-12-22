@@ -154,6 +154,7 @@ namespace DotKernel.Core.Ipc
                 }
                 else
                 {
+                    receiver.AddReference();
                     Volatile.Write(ref receiver.IpcWaiting, (int)IpcWait.None);
                 }
             }
@@ -173,11 +174,11 @@ namespace DotKernel.Core.Ipc
 
             SpinLock.Release(ref endpoint.Lock, state);
             if (dropped != null)
-                Scheduler.Wake(dropped);
+                Scheduler.WakeAndRelease(dropped);
             if (receiver != null && call)
                 Lend(self, receiver);
             else if (receiver != null)
-                Scheduler.Wake(receiver);
+                Scheduler.WakeAndRelease(receiver);
             WaitWhileBlocked(self, endpoint);
             reply = self.Incoming;
             return self.IpcStatus;
@@ -216,6 +217,7 @@ namespace DotKernel.Core.Ipc
                 endpoint.Messages++;
                 endpoint.Release();                 // the sender's queued reference
                 sender.IpcStatus = Status.Ok;
+                sender.AddReference();              // off the queue, a killed one can run, exit and be freed (#145)
                 if (sender.IpcIsCall)
                 {
                     dropped = Pair(self, sender);
@@ -247,14 +249,15 @@ namespace DotKernel.Core.Ipc
             // caller left waiting, or to one whose reply this receive dropped (#40), which then runs.
             ReturnHeldLoan(self, block: queued);
             if (dropped != null)
-                Scheduler.Wake(dropped);
+                Scheduler.WakeAndRelease(dropped);
             if (wake)
-                Scheduler.Wake(sender);
+                Scheduler.WakeAndRelease(sender);
             if (caller != null)
             {
                 self.IpcWaiting = (int)IpcWait.AwaitingLoan;
                 if (Scheduler.TakeLoan(self, caller) != Scheduler.Loan.Deferred)
                     self.IpcWaiting = (int)IpcWait.None;
+                Scheduler.ReleaseAnywhere(caller);
             }
 
             WaitWhileBlocked(self, endpoint);
@@ -321,6 +324,7 @@ namespace DotKernel.Core.Ipc
             self.ReplyTo = null;
             self.ReplyAbandoned = false;
             var waiting = caller != null && caller.IpcWaiting == (int)IpcWait.AwaitingReply;
+            var wake = false;
             if (caller != null)
                 caller.ReplyFrom = null;
             if (waiting)
@@ -333,25 +337,28 @@ namespace DotKernel.Core.Ipc
                 }
 
                 caller.IpcStatus = Status.Ok;
+                wake = self.Lender != caller;
+                if (wake)
+                    caller.AddReference();
                 Volatile.Write(ref caller.IpcWaiting, (int)IpcWait.None);
             }
 
             SpinLock.Release(ref ReplyLock, state);
-            if (waiting && self.Lender == caller)
+            if (waiting && !wake)
             {
                 if (!thenReceive)
                     Scheduler.ReturnLoan(self, lenderRunnable: true, block: false);
             }
-            else if (waiting)
+            else if (wake)
             {
-                Scheduler.Wake(caller);     // its entity came back when this thread received again, or was recalled
+                Scheduler.WakeAndRelease(caller);     // its entity came back when this thread received again, or was recalled
             }
 
             return Status.Ok;
         }
 
         // Under the endpoint's lock: `server` will answer `caller`. A reply `server` still held is dropped: its caller completes
-        // with PeerDied (#40) and is returned, for the caller of this to wake once no lock is held.
+        // with PeerDied (#40) and is returned with a reference, for the caller of this to wake once no lock is held.
         private static KernelThread Pair(KernelThread server, KernelThread caller)
         {
             var state = SpinLock.Acquire(ref ReplyLock);
@@ -363,6 +370,7 @@ namespace DotKernel.Core.Ipc
                 if (previous.IpcWaiting == (int)IpcWait.AwaitingReply)
                 {
                     previous.IpcStatus = Status.PeerDied;
+                    previous.AddReference();
                     Volatile.Write(ref previous.IpcWaiting, (int)IpcWait.None);
                     dropped = previous;
                 }

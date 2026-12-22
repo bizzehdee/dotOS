@@ -278,6 +278,11 @@ namespace DotKernel.Core.Boot
                 KernelLog.WriteLine("test scenario: user-kill");
                 IpcScenarios.Kill();
             }
+            else if (CommandLine.HasToken("dk.test-scenario=user-kill-storm"))
+            {
+                KernelLog.WriteLine("test scenario: user-kill-storm");
+                IpcScenarios.KillStorm();
+            }
             else if (CommandLine.HasToken("dk.test-scenario=user-notify"))
             {
                 KernelLog.WriteLine("test scenario: user-notify");

@@ -138,7 +138,8 @@ namespace DotKernel.Core.Threading
         /// For a thread that received a Call from <paramref name="caller"/>: takes the caller's entity now if the caller has
         /// switched out (<see cref="Loan.Taken"/>); otherwise the caller lends it as it blocks (<see cref="KernelThread.LendTo"/>),
         /// and the receiver must wait for it and then <see cref="AdoptLoan"/> (<see cref="Loan.Deferred"/>). A caller completed by
-        /// a kill since the receive (#40) lends nothing (<see cref="Loan.Abandoned"/>).
+        /// a kill since the receive (#40) lends nothing (<see cref="Loan.Abandoned"/>); it may have exited since, so the receiver
+        /// holds a reference on it (#145).
         /// </summary>
         public static Loan TakeLoan(KernelThread self, KernelThread caller)
         {
@@ -294,16 +295,17 @@ namespace DotKernel.Core.Threading
         // From FinishSwitch, no lock held.
         private static void PublishLoan(SchedEntity loan, KernelThread lender, KernelThread borrower)
         {
+            borrower.AddReference();            // it may run, exit and be freed as soon as the loan is ready
             borrower.LoanPending = loan;
             borrower.LoanFrom = lender;
             Volatile.Write(ref borrower.LoanReady, 1);
             Interlocked.Add(ref s_deferredHandOvers, 1);
-            Wake(borrower, switchHere: false);
+            WakeAndRelease(borrower, switchHere: false);
         }
 
         // From Exit, lock held: an exiting thread ends the call it holds (#40). Its caller completes with PeerDied; an entity
         // the thread borrowed goes back to its lender, which the next thread on this CPU places (HandedOver), and a caller
-        // holding its own entity is woken there (Abandoned).
+        // holding its own entity is woken there (Abandoned, with a reference).
         private static void EndCallOnExit(CpuSched local, KernelThread current)
         {
             var lender = current.Lender;
@@ -331,6 +333,8 @@ namespace DotKernel.Core.Threading
                 completed = caller.IpcWaiting == (int)Ipc.IpcWait.AwaitingReply;
                 if (completed)
                 {
+                    if (caller != lender)
+                        caller.AddReference();
                     caller.IpcStatus = Abi.Status.PeerDied;
                     Volatile.Write(ref caller.IpcWaiting, (int)Ipc.IpcWait.None);
                 }

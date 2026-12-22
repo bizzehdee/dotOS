@@ -240,6 +240,33 @@ namespace DotKernel.Core.Boot
             KernelStop.Succeed();
         }
 
+        // user-kill-storm (#145): one server answers calls without a pause, so it returns a loan (and may lose its CPU) between
+        // taking a caller off the queue and taking that caller's entity. One client keeps it busy while others, their threads
+        // queued behind it, are killed at varying moments. On one CPU the returned loan's owner runs at once, in that gap. A killed caller the server still holds must not be freed under it.
+        public static void KillStorm()
+        {
+            HalCpu.EnableInterrupts();
+            var endpoint = new Endpoint();
+            Start("storm-server", endpoint, Rights.Receive, 0, out var server, out var serverThread);
+            Start("storm-client", endpoint, Rights.Send, 0, out var busy, out var busyThread);
+            for (var round = 0; round < StormRounds; round++)
+            {
+                Start("storm-client", endpoint, Rights.Send, 0, out var client, out var clientThread);
+                Scheduler.Sleep(StormDelay + (round % StormSteps * StormStep));
+                client.Kill(new ProcessExit(ProcessEnd.Killed, ProcessFaults.KilledExitCode, default));
+                if (UserProgram.Wait(client, clientThread).End != ProcessEnd.Killed)
+                    KernelStop.Fail("user-kill-storm: a client ended before it was killed");
+            }
+
+            busy.Kill(new ProcessExit(ProcessEnd.Killed, ProcessFaults.KilledExitCode, default));
+            server.Kill(new ProcessExit(ProcessEnd.Killed, ProcessFaults.KilledExitCode, default));
+            if (UserProgram.Wait(busy, busyThread).End != ProcessEnd.Killed || UserProgram.Wait(server, serverThread).End != ProcessEnd.Killed)
+                KernelStop.Fail("user-kill-storm: the server or the busy client ended before it was killed");
+            endpoint.Release();
+            KernelLog.WriteLine("user-kill-storm: every client killed in the server's queue ended, and the server carried on");
+            KernelStop.Succeed();
+        }
+
         // user-notify (#36): a waiter and a badged signaller sharing a notification.
         public static void Notifications()
         {
@@ -330,6 +357,10 @@ namespace DotKernel.Core.Boot
         private static bool Clean(in ProcessExit exit) => exit.End == ProcessEnd.Exited && exit.Code == 0;
 
         private const long LendCalls = 40;
+        private const int StormRounds = 120;
+        private const long StormDelay = 10 * Millisecond;       // a client's threads are calling by then
+        private const int StormSteps = 60;
+        private const long StormStep = Millisecond / 7;         // so the kills meet the server at different points
         private const long KillDelay = 50 * Millisecond;      // tests/UserPrograms/KernelTests/LendingTests.Calls
 
         // The scheduler's hand-over counters (#39), and their change over a window.

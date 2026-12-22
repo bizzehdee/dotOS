@@ -367,6 +367,26 @@ namespace DotKernel.Core.Threading
         /// </summary>
         public static void WakeWithoutSwitch(KernelThread thread) => Wake(thread, switchHere: false);
 
+        /// <summary>
+        /// Wakes a thread whose wait the caller ended, and drops the reference the caller took on it before that (#145). Once its
+        /// wait is over any other wake (the reaper's, when its process is killed) lets it run, exit and be freed before this one
+        /// reaches it, so whoever ends a wait must hold the thread. The reaper drops a last reference: freeing a thread can end
+        /// its process, which must not happen here.
+        /// </summary>
+        public static void WakeAndRelease(KernelThread thread, bool switchHere = true)
+        {
+            Wake(thread, switchHere);
+            ReleaseAnywhere(thread);
+        }
+
+        /// <summary>Drops a reference on <paramref name="thread"/>, through the reaper when it is the last.</summary>
+        public static void ReleaseAnywhere(KernelThread thread)
+        {
+            // Its own reference has gone when this is the last, so the reaper's list, which that one used, is free to hold it.
+            if (!thread.TryReleaseShared())
+                ProcessReaper.ReleaseLater(thread);
+        }
+
         // As Wake; without `switchHere`, a thread placed on this CPU only asks for a switch here (see Place).
         private static void Wake(KernelThread thread, bool switchHere)
         {
@@ -866,7 +886,7 @@ namespace DotKernel.Core.Threading
             if (handedOver != null)
                 Place(handedOver, switchHere: false);
             if (abandoned != null)
-                Wake(abandoned, switchHere: false);
+                WakeAndRelease(abandoned, switchHere: false);
             if (loanTo != null)
                 PublishLoan(loan, loanFrom, loanTo);
             if (exited == null)

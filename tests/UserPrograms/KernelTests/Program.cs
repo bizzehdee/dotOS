@@ -83,6 +83,10 @@ namespace DotKernel.Tests.KernelTests
                 return DeathTests.DeathServer();
             if (Arguments.Are("death-client"))
                 return DeathTests.DeathClient();
+            if (Arguments.Are("storm-server"))
+                return DeathTests.StormServer();
+            if (Arguments.Are("storm-client"))
+                return DeathTests.StormClient();
             if (Arguments.Are("exception"))
                 return ControlTests.Exception();
             if (Arguments.Are("suspend"))

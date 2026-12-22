@@ -103,8 +103,9 @@ namespace DotKernel.Core.Ipc
                 var next = thread.IpcNext;
                 thread.IpcNext = null;
                 thread.IpcStatus = reason;
+                thread.AddReference();
                 Volatile.Write(ref thread.IpcWaiting, (int)IpcWait.None);
-                Scheduler.Wake(thread);
+                Scheduler.WakeAndRelease(thread);
                 Release();
                 thread = next;
             }

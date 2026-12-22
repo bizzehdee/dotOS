@@ -17,6 +17,8 @@ namespace DotKernel.Tests.KernelTests
     /// <item><c>death-server</c> (two) and <c>death-client</c>: the client's threads wait every way a thread can, two of them
     /// inside calls the servers hold (one server blocked, one polling), until the kernel kills the client. Each server's reply
     /// then finds its caller gone.</item>
+    /// <item><c>storm-server</c> and <c>storm-client</c> (#145): the server answers every call and send at once; each client's
+    /// threads call and send without a pause until the kernel kills it.</item>
     /// </list>
     /// </summary>
     internal static unsafe class DeathTests
@@ -24,6 +26,7 @@ namespace DotKernel.Tests.KernelTests
         public const ulong Hold = 1;
         public const ulong Poll = 2;
         private const int Shared = 3;
+        private const int StormCallers = 4;
         private const int Extra = 4;
         private const ulong Pattern = 0xDEAD_0000_0000_0000;
         private const ulong NonBlocking = 1;
@@ -175,6 +178,44 @@ namespace DotKernel.Tests.KernelTests
         {
             Kernel.Call(SyscallNumber.NotifyWait, out _, notification);
             Debug.Print("death-client: a notification wait returned");
+            Kernel.Call(SyscallNumber.ThreadExit, out _, 1);
+        }
+
+        public static int StormServer()
+        {
+            var endpoint = Kernel.InitialHandle(Shared);
+            var status = Ipc.Receive(endpoint, out var message);
+            while (status == Status.Ok)
+                status = MessageInfo.Label(message.Info) == Poll ? Ipc.Receive(endpoint, out message)
+                    : Ipc.ReplyReceive(endpoint, MessageInfo.Make(Hold, 0, 0), 0, 0, 0, 0, out message);
+            Debug.Print("storm-server: a receive failed");
+            return 1;
+        }
+
+        public static int StormClient()
+        {
+            s_endpoint = Kernel.InitialHandle(Shared);
+            for (var i = 0; i < StormCallers; i++)
+            {
+                if (!TestThreads.Start((ulong)(delegate* unmanaged<ulong, void>)&StormCaller, Hold))
+                    return 1;
+            }
+
+            while (Ipc.Send(s_endpoint, MessageInfo.Make(Poll, 0, 0), 0, 0, 0, 0) == Status.Ok)
+            {
+            }
+
+            return 1;
+        }
+
+        [UnmanagedCallersOnly]
+        private static void StormCaller(ulong label)
+        {
+            while (Ipc.Call(s_endpoint, MessageInfo.Make(label, 0, 0), 0, 0, 0, 0, out _) == Status.Ok)
+            {
+            }
+
+            Debug.Print("storm-client: a call failed");
             Kernel.Call(SyscallNumber.ThreadExit, out _, 1);
         }
 
