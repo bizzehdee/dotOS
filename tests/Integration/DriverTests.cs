@@ -15,7 +15,7 @@ namespace DotKernel.Tests.Integration;
 /// </summary>
 public sealed class DriverTests
 {
-    private const string Prefix = "user process: device-tests: ";
+    private const string Prefix = "user device-tests: ";
     private static readonly TimeSpan StepTimeout = TimeSpan.FromSeconds(90);
     private static readonly TimeSpan ClockTolerance = TimeSpan.FromMinutes(5);
 
@@ -56,7 +56,7 @@ public sealed class DriverTests
             var result = await qemu.WaitAsync(Qemu.BootTimeout, cancellation);
             var lines = SerialOutput.Lines(result.StandardOutput);
             Assert.False(result.TimedOut, $"{arch}: the drivers scenario did not finish.\n{result.Transcript}");
-            Assert.True(SerialOutput.HasLine(lines, $"user process: {clock}: (set UTC to|seeded UTC with) [0-9]+ s"), $"{arch}: {clock} did not set UTC.\n{result.Transcript}");
+            Assert.True(SerialOutput.HasLine(lines, $"user {clock}: (set UTC to|seeded UTC with) [0-9]+ s"), $"{arch}: {clock} did not set UTC.\n{result.Transcript}");
             AssertClockNearHost(arch, lines, result.Transcript);
 
             Assert.True(drawn && screen is not null, $"{arch}: boot-framebuffer never drew its squares.\n{result.Transcript}");
@@ -67,8 +67,8 @@ public sealed class DriverTests
             if (arch == "x64")
             {
                 Assert.True(waiting, $"x64: device-tests never waited for input.\n{result.Transcript}");
-                Assert.Contains("device-tests: through the second UART", await File.ReadAllTextAsync(uartFile, cancellation));
-                Assert.True(SerialOutput.HasLine(lines, "user process: ps2: keyboard ready, mouse ready with id 4"), $"x64: ps2 did not find QEMU's five-button wheel mouse.\n{result.Transcript}");
+                Assert.Contains("through the second UART", await File.ReadAllTextAsync(uartFile, cancellation));
+                Assert.True(SerialOutput.HasLine(lines, "user ps2: keyboard ready, mouse ready with id 4"), $"x64: ps2 did not find QEMU's five-button wheel mouse.\n{result.Transcript}");
                 Assert.True(SerialOutput.HasLine(lines, Prefix + "the keyboard and mouse reached Console and Input through ps2"), $"x64: input did not arrive.\n{result.Transcript}");
             }
 

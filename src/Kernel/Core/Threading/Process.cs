@@ -36,7 +36,20 @@ namespace DotKernel.Core.Threading
 
         public uint Id { get; }
 
-        public string Name { get; }
+        /// <summary>
+        /// What the logs call it, and its threads: "process" until its creator names it (#125, <c>ProcessSetName</c>), which
+        /// it does before it makes any thread, so every thread made from then on carries the name.
+        /// </summary>
+        public string Name { get; private set; }
+
+        /// <summary>For ProcessSetName (#125): renames it while no thread of it exists; false once one does.</summary>
+        public bool TryRename(string name)
+        {
+            if (_threads != null)
+                return false;
+            Name = name;
+            return true;
+        }
 
         public AddressSpace Space { get; }
 

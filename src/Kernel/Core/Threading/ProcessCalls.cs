@@ -241,6 +241,39 @@ namespace DotKernel.Core.Threading
         }
 
         /// <summary>
+        /// ProcessSetName(process, name, length) (#125, needs <see cref="Rights.Manage"/>): 1 to <see cref="MaxNameLength"/>
+        /// printable ASCII characters, which the logs and fault reports then call the process and every thread made in it
+        /// afterwards. Only before its first thread exists (<see cref="Status.InvalidArgument"/> after), so a name never
+        /// changes under a running program.
+        /// </summary>
+        [KernelAllocates]
+        public static Status SetName(KernelThread self, ulong processHandle, ulong nameAddress, ulong length)
+        {
+            if (length == 0 || length > MaxNameLength)
+                return Status.InvalidArgument;
+            var bytes = stackalloc byte[MaxNameLength];
+            var status = self.Space.CopyIn(nameAddress, bytes, length);
+            if (status != Status.Ok)
+                return status;
+            var chars = new char[(int)length];
+            for (var i = 0; i < (int)length; i++)
+            {
+                if (bytes[i] < 0x21 || bytes[i] > 0x7E)
+                    return Status.InvalidArgument;
+                chars[i] = (char)bytes[i];
+            }
+
+            status = self.Process.Capabilities.Lookup(processHandle, ObjectType.Process, Rights.Manage, out var target, out _, out _);
+            if (status != Status.Ok)
+                return status;
+            var renamed = ((Process)target).TryRename(new string(chars));
+            target.Release();
+            return renamed ? Status.Ok : Status.InvalidArgument;
+        }
+
+        public const int MaxNameLength = 31;
+
+        /// <summary>
         /// ProcessExitRecord(process, info) (#60, needs <see cref="Rights.Manage"/>): how it ended, for its supervisor's crash
         /// report. A running process gives <see cref="Status.WouldBlock"/>.
         /// </summary>

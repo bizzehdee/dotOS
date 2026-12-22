@@ -59,7 +59,7 @@ namespace DotKernel.ProcessSubsystem
                 var refusal = _apps == null ? "no trusted key in the initrd" : _apps.Failure(name);
                 if (refusal != null)
                 {
-                    Debug.Print("process: refused to start " + name + ": " + refusal);
+                    Debug.Print("refused to start " + name + ": " + refusal);
                     _log?.Audit("refused to start app " + name + ": " + refusal);
                     return Status.MissingRights;
                 }
@@ -130,7 +130,7 @@ namespace DotKernel.ProcessSubsystem
             entry.CloseHeld();
             if (status != Status.Ok)
             {
-                Debug.Print("process: could not start " + entry.Name + ": " + reason);
+                Debug.Print("could not start " + entry.Name + ": " + reason);
                 s_lock.Enter();
                 Free(entry);
                 s_lock.Exit();

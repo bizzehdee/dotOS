@@ -40,7 +40,7 @@ namespace DotKernel.Tests.SubsystemTests
             ok &= Program.Check(device.Text.Contains("hix\b \b"), "typing was not echoed to the device");
             ok &= Program.Check(console.Close(session) == Status.Ok && console.Read(session, out _) == Status.InvalidArgument, "a session outlived Close");
             if (ok)
-                Debug.Print("subsystem-tests: Console wrote through the debug log and a device, and read a typed line");
+                Debug.Print("Console wrote through the debug log and a device, and read a typed line");
             return ok;
         }
 

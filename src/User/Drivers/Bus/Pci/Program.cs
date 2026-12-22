@@ -35,7 +35,7 @@ namespace DotKernel.Drivers.Pci
             var functions = PciEnumerator.Enumerate(window, (uint)first, (uint)last);
             ((MmioRegisterBlock)window).Close();
             device.Release(ResourceKind.Mmio, 0);
-            Debug.Print("pci: found " + functions.Count + " functions on buses " + first + "-" + last);
+            Debug.Print("found " + functions.Count + " functions on buses " + first + "-" + last);
 
             var x86 = Platform.Architecture == "x64";
             foreach (var function in functions)
@@ -55,7 +55,7 @@ namespace DotKernel.Drivers.Pci
 
                 whole &= child.Grant(function.RequesterId, DmaPages, Msis) == Status.Ok;
                 child.Commit();
-                Debug.Print("pci: reported " + function.Keys()[0] + " at " + function.Bus + ":" + function.Device + "." + function.Function
+                Debug.Print("reported " + function.Keys()[0] + " at " + function.Bus + ":" + function.Device + "." + function.Function
                     + (whole ? string.Empty : ", without a resource Device refused"));
             }
 

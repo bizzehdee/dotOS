@@ -162,6 +162,9 @@ namespace DotKernel.Core.Syscalls
                 case SyscallNumber.KernelLogRead:
                     status = HasProcess(out var logReader) ? Debug.KernelLogCalls.Read(logReader, HalSyscall.Argument(frame, 0), HalSyscall.Argument(frame, 1)) : Status.InvalidHandle;
                     break;
+                case SyscallNumber.ProcessSetName:
+                    status = HasProcess(out var namer) ? ProcessCalls.SetName(namer, HalSyscall.Argument(frame, 0), HalSyscall.Argument(frame, 1), HalSyscall.Argument(frame, 2)) : Status.InvalidHandle;
+                    break;
                 case SyscallNumber.ProcessExitRecord:
                     status = HasProcess(out var recordReader) ? ProcessCalls.ExitRecord(recordReader, HalSyscall.Argument(frame, 0), HalSyscall.Argument(frame, 1)) : Status.InvalidHandle;
                     break;

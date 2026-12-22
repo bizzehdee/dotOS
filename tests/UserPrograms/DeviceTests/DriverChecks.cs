@@ -33,7 +33,7 @@ namespace DotKernel.Tests.DeviceTests
             ok &= Program.Check(Program.Eventually(() => time.Source(out var source) == Status.Ok && source == expected), "Time's UTC never came from the expected source");
             ok &= Program.Check(time.UtcNow(out var now) == Status.Ok && now / 1_000_000_000UL > 1_600_000_000UL, "Time's UTC was not set");
             if (time.UtcNow(out var utc) == Status.Ok)
-                Debug.Print("device-tests: utc " + (utc / 1_000_000_000UL).ToString());
+                Debug.Print("utc " + (utc / 1_000_000_000UL).ToString());
 
             ok &= Framebuffer(device);
             if (x64)
@@ -41,7 +41,7 @@ namespace DotKernel.Tests.DeviceTests
             else
                 Thread.Sleep(ScreendumpHoldMilliseconds);        // nothing else holds the machine up while the harness takes its screendump
 
-            Debug.Print(ok ? "device-tests: drivers passed" : "device-tests: drivers failed");
+            Debug.Print(ok ? "drivers passed" : "drivers failed");
             CurrentProcess.Exit(ok ? 0 : 1);
             return 1;
         }
@@ -63,7 +63,7 @@ namespace DotKernel.Tests.DeviceTests
                 ok &= Program.Check(display.WriteRow(2 * Square, row, blue) == Status.Ok, "WriteRow was refused");
             ok &= Program.Check(display.Fill(width - 1, height - 1, 1000, 1000, 0) == Status.Ok, "a fill past the edge was not clipped");
             if (ok)
-                Debug.Print("device-tests: framebuffer " + width + "x" + height + ", " + bits + " bits per pixel, pitch " + pitch + ", squares drawn");
+                Debug.Print("framebuffer " + width + "x" + height + ", " + bits + " bits per pixel, pitch " + pitch + ", squares drawn");
             return ok;
         }
 
@@ -72,7 +72,7 @@ namespace DotKernel.Tests.DeviceTests
             var ok = Program.Check(Program.Eventually(() => Program.Running(device, "uart16550", out var ports) && ports == 1), "uart16550 is not running with the PCI serial port");
             // Give Console a moment past uart16550's AddDevice, which attaches it.
             Thread.Sleep(200);
-            ok &= Program.Check(console.Write("device-tests: through the second UART\n") == Status.Ok, "Console refused a write");
+            ok &= Program.Check(console.Write("through the second UART\n") == Status.Ok, "Console refused a write");
             return ok;
         }
 
@@ -86,7 +86,7 @@ namespace DotKernel.Tests.DeviceTests
             ok &= Program.Check(input.Subscribe(eventReady.ForSignalling(out _), out var subscription) == Status.Ok, "Input refused a subscription");
             if (!ok)
                 return false;
-            Debug.Print("device-tests: waiting for input");
+            Debug.Print("waiting for input");
 
             string line = null;
             bool moved = false, clicked = false, scrolled = false;
@@ -110,7 +110,7 @@ namespace DotKernel.Tests.DeviceTests
             ok &= Program.Check(clicked, "no left button arrived");
             ok &= Program.Check(scrolled, "no downward wheel step arrived");
             if (ok)
-                Debug.Print("device-tests: the keyboard and mouse reached Console and Input through ps2");
+                Debug.Print("the keyboard and mouse reached Console and Input through ps2");
             return ok;
         }
     }

@@ -27,7 +27,7 @@ namespace DotKernel.Drivers.Pl031Rtc
             if (status != Status.Ok)
                 return status;
             ulong seconds = registers.Read32(DataRegister);
-            return RealTimeClock.SetUtc(device, "pl031-rtc", seconds * 1_000_000_000UL);
+            return RealTimeClock.SetUtc(device, seconds * 1_000_000_000UL);
         }
 
         public Status RemoveDevice(DeviceContext device, bool surprise) => Status.Ok;

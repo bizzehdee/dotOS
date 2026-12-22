@@ -28,7 +28,7 @@ namespace DotKernel.Tests.EduDriver
 
         public Status Start()
         {
-            Debug.Print("edu-driver: started for Device");
+            Debug.Print("started for Device");
             return Status.Ok;
         }
 
@@ -50,7 +50,7 @@ namespace DotKernel.Tests.EduDriver
             var service = new EduService(registers);
             if (Thread.Start(() => IpcServer.Serve(endpoint, new EduDeviceDispatcher(service))) == null)
             {
-                Debug.Print("edu-driver: no thread to serve device " + device.Id);
+                Debug.Print("no thread to serve device " + device.Id);
                 endpoint.Close();
                 return Status.QuotaExceeded;
             }
@@ -59,7 +59,7 @@ namespace DotKernel.Tests.EduDriver
             {
                 Thread.Start(() =>
                 {
-                    Debug.Print("edu-driver: device " + id + " waits on its interrupt");
+                    Debug.Print("device " + id + " waits on its interrupt");
                     var waited = irq.Wait();
                     while (waited == Status.Ok)
                     {
@@ -67,7 +67,7 @@ namespace DotKernel.Tests.EduDriver
                         waited = irq.Wait();
                     }
 
-                    Debug.Print("edu-driver: device " + id + "'s interrupt wait ended with " + (waited == Status.DeviceRemoved ? "DeviceRemoved" : ((ulong)waited).ToString()));
+                    Debug.Print("device " + id + "'s interrupt wait ended with " + (waited == Status.DeviceRemoved ? "DeviceRemoved" : ((ulong)waited).ToString()));
                     irq.Close();
                 });
             }
@@ -85,7 +85,7 @@ namespace DotKernel.Tests.EduDriver
             }
 
             s_lock.Exit();
-            Debug.Print("edu-driver: drives device " + device.Id + " (" + device.MatchKey + ")");
+            Debug.Print("drives device " + device.Id + " (" + device.MatchKey + ")");
             return device.Publish(endpoint);
         }
 
@@ -113,13 +113,13 @@ namespace DotKernel.Tests.EduDriver
             if (endpoint.IsValid)
                 endpoint.Close();
 
-            Debug.Print("edu-driver: removed device " + device.Id + (surprise ? " by surprise" : " in order"));
+            Debug.Print("removed device " + device.Id + (surprise ? " by surprise" : " in order"));
             return Status.Ok;
         }
 
         public Status Stop()
         {
-            Debug.Print("edu-driver: stopping");
+            Debug.Print("stopping");
             return Status.Ok;
         }
 
@@ -168,7 +168,7 @@ namespace DotKernel.Tests.EduDriver
 
             public Status Crash()
             {
-                Debug.Print("edu-driver: crashing on purpose");
+                Debug.Print("crashing on purpose");
                 throw new Exception();
             }
         }

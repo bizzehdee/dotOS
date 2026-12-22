@@ -28,7 +28,7 @@ namespace DotKernel.Tests.TestDriver
     {
         private static int Main()
         {
-            Debug.Print("test-driver: started, driving nothing");
+            Debug.Print("started, driving nothing");
             return 0;
         }
     }

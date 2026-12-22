@@ -24,15 +24,15 @@ public sealed class LogConfigTests
 
         foreach (var expected in new[]
         {
-            "user process: log: holds endpoint\\(receive,send,duplicate,transfer\\) hardware-root\\(read\\)",
-            "user process: log-app: wrote through its own writer, and its settings and their changes came through",
-            "user process: log: refused to mint app.other: only a delegator may mint",
-            "user process: log: refused to mint system.evil: 'system.evil' is not a name under 'app.'",
-            "user process: log: refused to mint app.flagged: only Init may give a writer flags",
-            "user process: config: refused app.log-app.count: 'many' is not a int",
-            "user process: log: crash of app.crash-app-plain: .* at pc 0x[0-9a-f]{16}.*crash-app: starting, and crashing on purpose",
-            "user process: input: keymap uk",
-            "user process: log-config: marker stripped.?",
+            "user log: holds endpoint\\(receive,send,duplicate,transfer\\) hardware-root\\(read\\)",
+            "user log-app: wrote through its own writer, and its settings and their changes came through",
+            "user log: refused to mint app.other: only a delegator may mint",
+            "user log: refused to mint system.evil: 'system.evil' is not a name under 'app.'",
+            "user log: refused to mint app.flagged: only Init may give a writer flags",
+            "user config: refused app.log-app.count: 'many' is not a int",
+            "user log: crash of app.crash-app-plain: .* at pc 0x[0-9a-f]{16}.*starting, and crashing on purpose",
+            "user input: keymap uk",
+            "user console: log-config: marker stripped.?",
             "user init: log-config: passed",
             "init exited with status 0",
         })

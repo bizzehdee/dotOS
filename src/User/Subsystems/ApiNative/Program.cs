@@ -15,20 +15,20 @@ namespace DotKernel.ApiNative
         private static int Main()
         {
             // What Init gave it, for the least-privilege check (#59).
-            Debug.Print("api-native: holds " + InitialHandles.Describe());
+            Debug.Print("holds " + InitialHandles.Describe());
             var endpoint = new Endpoint(InitialHandles.Get(InitialHandles.FirstGrant));
             var names = new Endpoint(InitialHandles.Get(InitialHandles.FirstGrant + 1));
             var process = new Endpoint(InitialHandles.Get(InitialHandles.FirstGrant + 2));
             if (!endpoint.IsValid || !names.IsValid || !process.IsValid)
             {
-                Debug.Print("api-native: missing its endpoint, its Name capability or its Process capability");
+                Debug.Print("missing its endpoint, its Name capability or its Process capability");
                 return 1;
             }
 
-            Debug.Print("api-native: serving");
+            Debug.Print("serving");
             var service = new NativeApiService(endpoint, new NameServiceProxy(names), new ProcessServiceProxy(process));
             var status = IpcServer.Serve(endpoint, new NativeApiDispatcher(service));
-            Debug.Print("api-native: stopped");
+            Debug.Print("stopped");
             return status == Status.PeerDied || status == Status.InvalidHandle ? 0 : 1;
         }
     }

@@ -28,7 +28,7 @@ namespace DotKernel.Drivers.Pl011
             var port = new Pl011Port(registers);
             port.Initialise();
             status = SerialConsole.Attach(device, port.Write);
-            Debug.Print("pl011: device " + device.Id + (status == Status.Ok ? " serves Console" : " could not attach to Console: " + ((ulong)status).ToString()));
+            Debug.Print("device " + device.Id + (status == Status.Ok ? " serves Console" : " could not attach to Console: " + ((ulong)status).ToString()));
             return status;
         }
 

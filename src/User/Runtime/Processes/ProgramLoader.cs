@@ -53,7 +53,7 @@ namespace DotKernel.Processes
             }
 
             var build = new Build { Memory = new ulong[MaxObjects] };
-            var status = Make(file, image, rules, options, ref build, out reason);
+            var status = Make(name, file, image, rules, options, ref build, out reason);
             if (status == Status.Ok)
             {
                 child = new ChildProcess(name, build.Process, build.Thread, build.Ended, build.Memory, build.MemoryCount);
@@ -62,6 +62,37 @@ namespace DotKernel.Processes
 
             Discard(ref build);
             return status;
+        }
+
+        /// <summary>
+        /// What the logs call a program (#125): its member name's last part, and for a driver package
+        /// (<c>drivers/&lt;name&gt;/driver.elf</c>) the package's name; at most 31 characters, any space or control character as '-'.
+        /// </summary>
+        internal static string DisplayName(string member)
+        {
+            var name = member ?? string.Empty;
+            const string DriverElf = "/driver.elf";
+            if (name.EndsWith(DriverElf) && name.Length > DriverElf.Length)
+                name = name.Substring(0, name.Length - DriverElf.Length);
+            var slash = name.LastIndexOf('/');
+            if (slash >= 0)
+                name = name.Substring(slash + 1);
+            if (name.Length == 0)
+                name = "process";
+            if (name.Length > 31)
+                name = name.Substring(0, 31);
+            var chars = new char[name.Length];
+            for (var i = 0; i < chars.Length; i++)
+                chars[i] = name[i] > 0x20 && name[i] < 0x7F ? name[i] : '-';
+            return new string(chars);
+        }
+
+        private static Status SetName(ulong process, string name)
+        {
+            var bytes = stackalloc byte[name.Length];
+            for (var i = 0; i < name.Length; i++)
+                bytes[i] = (byte)name[i];
+            return Syscalls.ProcessSetName(process, bytes, (ulong)name.Length);
         }
 
         // What the caller had left when a child's quota could not be carved from it, against what the child asked for.
@@ -77,7 +108,7 @@ namespace DotKernel.Processes
         }
 
         // Everything but the start: a failure leaves what it made in `build` for Discard.
-        private static Status Make(byte* file, in ElfImage image, in ElfRules rules, ProgramOptions options, ref Build build, out string reason)
+        private static Status Make(string name, byte* file, in ElfImage image, in ElfRules rules, ProgramOptions options, ref Build build, out string reason)
         {
             reason = "a kernel call failed while building it";
             var bits = (int)Start.Info->AddressBits;
@@ -112,6 +143,12 @@ namespace DotKernel.Processes
                 return status;
             build.Process = handles[0];
             var space = handles[1];
+
+            // Its name in the logs and fault reports (#125), before any thread of it exists.
+            reason = "a kernel call failed while building it: its name";
+            status = SetName(build.Process, DisplayName(name));
+            if (status != Status.Ok)
+                return status;
 
             reason = "a kernel call failed while building it: its image";
             status = LoadImage(file, image, loadBase, space, ref build);

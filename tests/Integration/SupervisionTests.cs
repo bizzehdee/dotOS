@@ -42,9 +42,9 @@ public sealed class SupervisionTests
             "user init: supervision: Time was given up on after repeated crashes",
             "user init: supervision: Input with Time given up on still works",
             "user init: supervision: Time was started again after it was given up on",
-            "user process: api-native: crash-app crashed; restarting it",
-            "user process: api-native: crash-app crashed 6 times in a minute; not restarting it",
-            "user process: api-native: crash-app-plain crashed; its manifest does not ask for a restart",
+            "user api-native: crash-app crashed; restarting it",
+            "user api-native: crash-app crashed 6 times in a minute; not restarting it",
+            "user api-native: crash-app-plain crashed; its manifest does not ask for a restart",
             "user init: supervision: passed",
             "init exited with status 0",
         })

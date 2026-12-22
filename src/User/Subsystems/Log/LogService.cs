@@ -38,7 +38,7 @@ namespace DotKernel.LogSubsystem
             s_lock.Exit();
             if (badge == 0)
             {
-                Debug.Print("log: refused to mint " + name + ": " + error);
+                Debug.Print("refused to mint " + name + ": " + error);
                 return Status.MissingRights;
             }
 
@@ -70,7 +70,7 @@ namespace DotKernel.LogSubsystem
             var report = _book.CrashReport(component, fault);
             _book.Add(component, LogLevel.Crash, now, report);
             s_lock.Exit();
-            Debug.Print("log: " + report);
+            Debug.Print("" + report);
             return Status.Ok;
         }
 

@@ -27,7 +27,7 @@ namespace DotKernel.DeviceSubsystem
             var key = keyText == null ? null : P384PublicKey.FromPem(keyText);
             if (key == null)
             {
-                Debug.Print("device: no trusted key in the initrd: no driver can be loaded");
+                Debug.Print("no trusted key in the initrd: no driver can be loaded");
                 return index;
             }
 
@@ -41,8 +41,8 @@ namespace DotKernel.DeviceSubsystem
                 if (reason == null && !index.Add(driver))
                     reason = "the index is full, or another package has its name";
                 Debug.Print(reason == null
-                    ? "device: indexed " + driver.Name + " " + driver.Version
-                    : "device: refused " + package + ": " + reason);
+                    ? "indexed " + driver.Name + " " + driver.Version
+                    : "refused " + package + ": " + reason);
                 audit?.Invoke(reason == null ? "indexed driver " + driver.Name + " " + driver.Version : "refused driver package " + package + ": " + reason);
             }
 

@@ -32,10 +32,10 @@ namespace DotKernel.Init
             // log-app: its line under its own name, then a setting Init changes.
             var ended = Notification.Create(out _);
             var ok = Check(api.StartApp("log-app", string.Empty, ended, out var app) == Status.Ok, "log-app did not start");
-            ok &= Check(Eventually(() => Has(log, "app.log-app", "log-app: greeting is hello")), "log-app's line is not under app.log-app");
+            ok &= Check(Eventually(() => Has(log, "app.log-app", "greeting is hello")), "log-app's line is not under app.log-app");
             ok &= Check(config.SetFor("app.log-app", "greeting", "hi") == Status.Ok, "Init could not set log-app's greeting");
             ok &= Check(Ended(ended) && api.AppExitStatus(app, out var code) == Status.Ok && code == 0, "log-app failed");
-            ok &= Check(Has(log, "app.log-app", "log-app: greeting changed to hi"), "log-app did not see its greeting change");
+            ok &= Check(Has(log, "app.log-app", "greeting changed to hi"), "log-app did not see its greeting change");
             ok &= Check(config.SetFor("app.log-app", "count", "many") == Status.InvalidArgument, "a setting took a value of the wrong type");
 
             // Minting: a delegator only under its own prefix.
@@ -55,12 +55,12 @@ namespace DotKernel.Init
             // A crash report quoting the app's last line.
             ok &= Check(Program.RunApp(api, "crash-app-plain", out var crashed) && crashed == ChildProcess.KilledExitCode, "crash-app-plain did not crash");
             ok &= Check(Eventually(() => Has(log, "app.crash-app-plain", "crash of app.crash-app-plain: ")
-                && Has(log, "app.crash-app-plain", "crash-app: starting, and crashing on purpose")), "no crash report quoting crash-app-plain's last line");
+                && Has(log, "app.crash-app-plain", "starting, and crashing on purpose")), "no crash report quoting crash-app-plain's last line");
 
             // The kernel's own lines, and Input's keymap following its setting.
             ok &= Check(Eventually(() => Has(log, "kernel", "page tables: ")), "the kernel stream lacks the kernel's boot lines");
             ok &= Check(config.SetFor("system.input", "keymap", "uk") == Status.Ok
-                && Eventually(() => Has(log, "kernel", "user process: input: keymap uk")), "Input did not follow its keymap setting");
+                && Eventually(() => Has(log, "kernel", "user input: keymap uk")), "Input did not follow its keymap setting");
 
             Debug.Print(ok ? "log-config: passed" : "log-config: failed");
             return ok;

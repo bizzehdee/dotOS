@@ -57,7 +57,7 @@ namespace DotKernel.ApiNative
             var found = _process.Manifest(name, out var text);
             if (found == Status.Ok && !AppManifest.TryParse(text, out manifest, out var problem))
             {
-                Debug.Print("api-native: " + name + "'s manifest is refused: " + problem);
+                Debug.Print("" + name + "'s manifest is refused: " + problem);
                 ended.Close();
                 return Status.InvalidArgument;
             }
@@ -65,7 +65,7 @@ namespace DotKernel.ApiNative
             var refusal = AppPolicy.Refusal(manifest);
             if (refusal != null)
             {
-                Debug.Print("api-native: " + name + " is refused by policy: " + refusal);
+                Debug.Print("" + name + " is refused by policy: " + refusal);
                 _log?.Audit("refused app " + name + " by policy: " + refusal);
                 ended.Close();
                 return Status.MissingRights;
@@ -213,7 +213,7 @@ namespace DotKernel.ApiNative
                 _process.Kill(spawn);       // discards the prepared start and what it was given
                 if (appEnded.IsValid)
                     appEnded.Close();
-                Debug.Print("api-native: could not start " + name + ": " + ((ulong)status).ToString());
+                Debug.Print("could not start " + name + ": " + ((ulong)status).ToString());
             }
 
             return status;
@@ -235,17 +235,17 @@ namespace DotKernel.ApiNative
                 if (!crashed || run.Manifest.Restart != AppRestart.OnCrash)
                 {
                     if (crashed)
-                        Debug.Print("api-native: " + run.Name + " crashed; its manifest does not ask for a restart");
+                        Debug.Print("" + run.Name + " crashed; its manifest does not ask for a restart");
                     break;
                 }
 
                 if (!run.Policy.ShouldRestart(Clock.MonotonicNanoseconds, out var delay, out var crashes))
                 {
-                    Debug.Print("api-native: " + run.Name + " crashed " + crashes + " times in a minute; not restarting it");
+                    Debug.Print("" + run.Name + " crashed " + crashes + " times in a minute; not restarting it");
                     break;
                 }
 
-                Debug.Print("api-native: " + run.Name + " crashed; restarting it");
+                Debug.Print("" + run.Name + " crashed; restarting it");
                 Thread.Sleep(delay);
                 if (Start(run.Name, run.Arguments, run.Badge, run.Manifest, out process, out appEnded) != Status.Ok)
                     break;
@@ -300,7 +300,7 @@ namespace DotKernel.ApiNative
                 if (status == Status.Ok)
                     run.Section = section;
                 else
-                    Debug.Print("api-native: no Config section for " + run.Name + ": " + ((ulong)status).ToString());
+                    Debug.Print("no Config section for " + run.Name + ": " + ((ulong)status).ToString());
             }
         }
 

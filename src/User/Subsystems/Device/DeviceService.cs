@@ -177,7 +177,7 @@ namespace DotKernel.DeviceSubsystem
             }
 
             s_lock.Exit();
-            Debug.Print("device: reloading " + queued + " drivers to feed a restarted subsystem");
+            Debug.Print("reloading " + queued + " drivers to feed a restarted subsystem");
             return Status.Ok;
         }
 
@@ -212,7 +212,7 @@ namespace DotKernel.DeviceSubsystem
 
             if (replaced.IsValid)
                 replaced.Close();
-            Debug.Print("device: published " + found.Name);
+            Debug.Print("published " + found.Name);
             return Status.Ok;
         }
 
@@ -254,7 +254,7 @@ namespace DotKernel.DeviceSubsystem
             _index = index;
             _indexed = true;
             s_lock.Exit();
-            Debug.Print("device: " + index.Count + " drivers indexed");
+            Debug.Print("" + index.Count + " drivers indexed");
             return Status.Ok;
         }
 
@@ -323,7 +323,7 @@ namespace DotKernel.DeviceSubsystem
             if (node == null)
                 return Status.QuotaExceeded;
 
-            Debug.Print("device: platform node " + node.Id + " (" + key + ")");
+            Debug.Print("platform node " + node.Id + " (" + key + ")");
             StartFramebuffer();
             StartBootClock();
             return status;
@@ -346,7 +346,7 @@ namespace DotKernel.DeviceSubsystem
             var status = _root.CarveMmio(physical & ~(page - 1), (physical % page + size + page - 1) / page, out var region);
             if (status != Status.Ok)
             {
-                Debug.Print("device: the boot framebuffer could not be carved: " + ((ulong)status).ToString());
+                Debug.Print("the boot framebuffer could not be carved: " + ((ulong)status).ToString());
                 return;
             }
 
@@ -432,7 +432,7 @@ namespace DotKernel.DeviceSubsystem
             if (status == Status.Ok)
                 status = Guarded(instance, "GiveResource", () => instance.Control.GiveResource(node.Id, new Capability(copy.Handle), ResourceKind.Service, index, 0, 0));
             if (status != Status.Ok)
-                Debug.Print("device: could not give " + instance.Driver.Name + " its Log writer or Config section: " + ((ulong)status).ToString());
+                Debug.Print("could not give " + instance.Driver.Name + " its Log writer or Config section: " + ((ulong)status).ToString());
         }
 
         private static ulong U64(byte[] bytes, int at)
@@ -479,7 +479,7 @@ namespace DotKernel.DeviceSubsystem
             var status = refusal != null ? Status.MissingRights : Carve(kind, a, b, c, out carved);
             if (status != Status.Ok)
             {
-                Debug.Print("device: refused a resource of node " + child + ": " + (refusal ?? ((ulong)status).ToString()));
+                Debug.Print("refused a resource of node " + child + ": " + (refusal ?? ((ulong)status).ToString()));
                 return status;
             }
 
@@ -677,7 +677,7 @@ namespace DotKernel.DeviceSubsystem
                 s_lock.Exit();
                 if (!idle)
                     continue;
-                Debug.Print("device: stopping " + instance.Driver.Name + ", idle with no devices");
+                Debug.Print("stopping " + instance.Driver.Name + ", idle with no devices");
                 Unload(instance.Driver, keepWanted: false);
             }
         }
@@ -714,7 +714,7 @@ namespace DotKernel.DeviceSubsystem
             var driver = _index.Best(node.Keys, out var key);
             if (driver == null)
             {
-                Debug.Print("device: no driver for node " + node.Id + " (" + node.Keys[0] + ")");
+                Debug.Print("no driver for node " + node.Id + " (" + node.Keys[0] + ")");
                 return;
             }
 
@@ -743,7 +743,7 @@ namespace DotKernel.DeviceSubsystem
                 var b = node.B[i];
                 var given = made == Status.Ok ? Guarded(instance, "GiveResource", () => instance.Control.GiveResource(node.Id, child, kind, index, a, b)) : made;
                 if (given != Status.Ok)
-                    Debug.Print("device: could not give " + driver.Name + " a resource of node " + node.Id + ": " + ((ulong)given).ToString());
+                    Debug.Print("could not give " + driver.Name + " a resource of node " + node.Id + ": " + ((ulong)given).ToString());
             }
 
             // Its Log writer and Config section (#60), minted once per driver, as Service resources 3 and 4.
@@ -761,7 +761,7 @@ namespace DotKernel.DeviceSubsystem
                 var index = service;
                 var given = copied == Status.Ok ? Guarded(instance, "GiveResource", () => instance.Control.GiveResource(node.Id, copy, ResourceKind.Service, index, 0, 0)) : copied;
                 if (given != Status.Ok)
-                    Debug.Print("device: could not give " + driver.Name + " a subsystem capability: " + ((ulong)given).ToString());
+                    Debug.Print("could not give " + driver.Name + " a subsystem capability: " + ((ulong)given).ToString());
             }
 
             s_lock.Enter();
@@ -771,11 +771,11 @@ namespace DotKernel.DeviceSubsystem
             var status = Guarded(instance, "AddDevice", () => instance.Control.AddDevice(node.Id, key));
             if (status == Status.Ok)
             {
-                Debug.Print("device: " + driver.Name + " added node " + node.Id + " (" + key + ")");
+                Debug.Print("" + driver.Name + " added node " + node.Id + " (" + key + ")");
                 return;
             }
 
-            Debug.Print("device: " + driver.Name + " refused node " + node.Id + ": " + ((ulong)status).ToString());
+            Debug.Print("" + driver.Name + " refused node " + node.Id + ": " + ((ulong)status).ToString());
             TakeBack(node);
         }
 
@@ -809,7 +809,7 @@ namespace DotKernel.DeviceSubsystem
                 instance.IdleSince = Clock.MonotonicNanoseconds;
             s_lock.Exit();
 
-            Debug.Print("device: removed node " + node.Id + (surprise ? " by surprise" : string.Empty));
+            Debug.Print("removed node " + node.Id + (surprise ? " by surprise" : string.Empty));
         }
 
         // The nodes a bus driver reported under `node`, deepest first: they go with it, and a restarted bus reports them again.
@@ -885,7 +885,7 @@ namespace DotKernel.DeviceSubsystem
             {
                 if (spawn != 0)
                     _process.Kill(spawn);
-                Debug.Print("device: could not start " + driver.Name + ": " + ((ulong)status).ToString());
+                Debug.Print("could not start " + driver.Name + ": " + ((ulong)status).ToString());
                 if (control.IsValid)
                     control.Close();
                 return null;
@@ -897,7 +897,7 @@ namespace DotKernel.DeviceSubsystem
             s_lock.Exit();
             Thread.Start(() => Watch(instance));
             status = Guarded(instance, "Start", () => instance.Control.Start());
-            Debug.Print("device: started " + driver.Name + " " + driver.Version + (status == Status.Ok ? string.Empty : " (Start failed)"));
+            Debug.Print("started " + driver.Name + " " + driver.Version + (status == Status.Ok ? string.Empty : " (Start failed)"));
             _log?.Audit("loaded driver " + driver.Name + " " + driver.Version);
             return instance;
         }
@@ -923,7 +923,7 @@ namespace DotKernel.DeviceSubsystem
             }
 
             // The thread still holds the notification: it is left to it rather than closed under it.
-            Debug.Print("device: " + instance.Driver.Name + " did not answer " + what + " in time; ending it");
+            Debug.Print("" + instance.Driver.Name + " did not answer " + what + " in time; ending it");
             _process.Kill(instance.Process);
             return Status.TimedOut;
         }
@@ -974,7 +974,7 @@ namespace DotKernel.DeviceSubsystem
             if (!instance.HasEnded)
                 Guarded(instance, "Stop", () => instance.Control.Stop());
             End(instance);
-            Debug.Print("device: unloaded " + driver.Name);
+            Debug.Print("unloaded " + driver.Name);
         }
 
         private void Reload(IndexedDriver driver)
@@ -987,7 +987,7 @@ namespace DotKernel.DeviceSubsystem
             EnsureRunning(driver);
             foreach (var node in nodes)
                 Bind(node);
-            Debug.Print("device: reloaded " + driver.Name);
+            Debug.Print("reloaded " + driver.Name);
         }
 
         // A crashed instance: what it held is revoked; it starts again after a back-off and gets its devices back, unless it
@@ -1000,11 +1000,11 @@ namespace DotKernel.DeviceSubsystem
             End(instance);
             if (!instance.Driver.Restarts.ShouldRestart(Clock.MonotonicNanoseconds, out var delay, out var crashes))
             {
-                Debug.Print("device: " + instance.Driver.Name + " crashed " + crashes + " times in a minute; not restarting it");
+                Debug.Print("" + instance.Driver.Name + " crashed " + crashes + " times in a minute; not restarting it");
                 return;
             }
 
-            Debug.Print("device: " + instance.Driver.Name + " ended unexpectedly; restarting it");
+            Debug.Print("" + instance.Driver.Name + " ended unexpectedly; restarting it");
             // From a thread of its own: Device's worker must never wait on Log.
             var log = _log;
             var name = instance.Driver.Name;

@@ -27,11 +27,11 @@ namespace DotKernel.Drivers.BootClock
                 return status;
             if (!BootDate.TryUtcNow(description, Clock.MonotonicNanoseconds, out var utc))
             {
-                Debug.Print("boot-clock: the date at boot was not valid");
+                Debug.Print("the date at boot was not valid");
                 return Status.InvalidArgument;
             }
 
-            return RealTimeClock.SeedUtc(device, "boot-clock", utc);
+            return RealTimeClock.SeedUtc(device, utc);
         }
 
         public Status RemoveDevice(DeviceContext device, bool surprise) => Status.Ok;

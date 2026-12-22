@@ -37,7 +37,7 @@ namespace DotKernel.Drivers.Uart16550
             var port = new Uart16550Port(registers, 0);
             port.Initialise(ports ? PcDivisor : (ushort)0);
             status = SerialConsole.Attach(device, port.Write);
-            Debug.Print("uart16550: device " + device.Id + (status == Status.Ok ? " serves Console" : " could not attach to Console: " + ((ulong)status).ToString()));
+            Debug.Print("device " + device.Id + (status == Status.Ok ? " serves Console" : " could not attach to Console: " + ((ulong)status).ToString()));
             return status;
         }
 

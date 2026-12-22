@@ -11,21 +11,21 @@ namespace DotKernel.InputSubsystem
         private static int Main()
         {
             // What Init gave it, for the least-privilege check (#59).
-            Debug.Print("input: holds " + InitialHandles.Describe());
+            Debug.Print("holds " + InitialHandles.Describe());
             var endpoint = new Endpoint(InitialHandles.Get(InitialHandles.FirstGrant));
             var service = InputService.TryCreate();
             if (!endpoint.IsValid || service == null)
             {
-                Debug.Print("input: no endpoint to serve, or no notification for repeats");
+                Debug.Print("no endpoint to serve, or no notification for repeats");
                 return 1;
             }
 
             var section = InitialHandles.Get(InitialHandles.FirstGrant + 1);
             if (section != 0)
                 Thread.Start(() => FollowKeymap(service, new ConfigProxy(new Endpoint(section))));
-            Debug.Print("input: serving");
+            Debug.Print("serving");
             var status = IpcServer.Serve(endpoint, new InputDispatcher(service));
-            Debug.Print("input: stopped");
+            Debug.Print("stopped");
 
             // Its helper thread waits for ever, so ending Main would not end the process.
             CurrentProcess.Exit(status == Status.PeerDied || status == Status.InvalidHandle ? 0 : 1);
@@ -41,7 +41,7 @@ namespace DotKernel.InputSubsystem
             while (true)
             {
                 if (config.Get("keymap", out var keymap) == Status.Ok)
-                    Debug.Print(service.UseKeymap(keymap) ? "input: keymap " + keymap : "input: no keymap called " + keymap);
+                    Debug.Print(service.UseKeymap(keymap) ? "keymap " + keymap : "no keymap called " + keymap);
                 if (changed.Wait(out _) != Status.Ok)
                     return;
             }

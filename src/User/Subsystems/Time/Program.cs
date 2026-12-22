@@ -11,17 +11,17 @@ namespace DotKernel.TimeSubsystem
         private static int Main()
         {
             // What Init gave it, for the least-privilege check (#59).
-            Debug.Print("time: holds " + InitialHandles.Describe());
+            Debug.Print("holds " + InitialHandles.Describe());
             var endpoint = new Endpoint(InitialHandles.Get(InitialHandles.FirstGrant));
             if (!endpoint.IsValid)
             {
-                Debug.Print("time: no endpoint to serve");
+                Debug.Print("no endpoint to serve");
                 return 1;
             }
 
-            Debug.Print("time: serving");
+            Debug.Print("serving");
             var status = IpcServer.Serve(endpoint, new TimeDispatcher(new TimeService()));
-            Debug.Print("time: stopped");
+            Debug.Print("stopped");
             return status == Status.PeerDied || status == Status.InvalidHandle ? 0 : 1;
         }
     }

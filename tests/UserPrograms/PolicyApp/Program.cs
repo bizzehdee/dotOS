@@ -13,11 +13,11 @@ namespace DotKernel.Tests.PolicyApp
         public static int Main()
         {
             var holds = InitialHandles.Describe();
-            Debug.Print("policy-app: holds " + holds);
+            Debug.Print("holds " + holds);
             var ok = holds == "endpoint(send) endpoint(send) endpoint(send) - -";
             ok &= NativeApi.Time(out var time) == Status.Ok && time.Monotonic(out var now) == Status.Ok && now > 0;
             ok &= NativeApi.Console(out _) == Status.NotFound && NativeApi.Input(out _) == Status.NotFound;
-            Debug.Print(ok ? "policy-app: holds only what its manifest declares, and Time works" : "policy-app: failed");
+            Debug.Print(ok ? "holds only what its manifest declares, and Time works" : "failed");
             return ok ? 0 : 1;
         }
     }

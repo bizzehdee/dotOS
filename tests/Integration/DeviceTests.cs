@@ -32,23 +32,23 @@ public sealed class DeviceTests
 
         foreach (var expected in new[]
         {
-            "user process: device: indexed edu-driver 0.1.0",
-            "user process: device: indexed test-driver 0.1.0",
-            "user process: device: refused drivers/fixture-tampered: the manifest does not match the record",
-            "user process: device: refused drivers/fixture-abi: driver ABI 9.0 is not this system's",
-            $"user process: device: refused drivers/fixture-arch: it is not built for {arch}",
-            "user process: device: no driver for node 2 \\(pci:dead:beef\\)",
-            "user process: device-tests: edu-driver drove edu through Device, with a session per client",
-            "user process: device-tests: Device restarted edu-driver after it crashed and gave it edu again",
-            "user process: device-tests: Reload ended edu-driver and gave a new instance edu again",
-            "user process: device-tests: removing the node took edu away from edu-driver and its clients",
-            "user process: edu-driver: removed device [0-9]+ by surprise",
-            "user process: device-tests: a surprise removal ended edu's session with DeviceRemoved",
-            "user process: edu-driver: removed device [0-9]+ in order",
-            "user process: device-tests: an orderly removal ended edu's session with DeviceRemoved",
-            "user process: device: stopping edu-driver, idle with no devices",
-            "user process: device-tests: edu-driver stopped once it had no devices",
-            "user process: device-tests: Unload ended edu-driver, and Device refused callers without the role",
+            "user device: indexed edu-driver 0.1.0",
+            "user device: indexed test-driver 0.1.0",
+            "user device: refused drivers/fixture-tampered: the manifest does not match the record",
+            "user device: refused drivers/fixture-abi: driver ABI 9.0 is not this system's",
+            $"user device: refused drivers/fixture-arch: it is not built for {arch}",
+            "user device: no driver for node 2 \\(pci:dead:beef\\)",
+            "user device-tests: edu-driver drove edu through Device, with a session per client",
+            "user device-tests: Device restarted edu-driver after it crashed and gave it edu again",
+            "user device-tests: Reload ended edu-driver and gave a new instance edu again",
+            "user device-tests: removing the node took edu away from edu-driver and its clients",
+            "user edu-driver: removed device [0-9]+ by surprise",
+            "user device-tests: a surprise removal ended edu's session with DeviceRemoved",
+            "user edu-driver: removed device [0-9]+ in order",
+            "user device-tests: an orderly removal ended edu's session with DeviceRemoved",
+            "user device: stopping edu-driver, idle with no devices",
+            "user device-tests: edu-driver stopped once it had no devices",
+            "user device-tests: Unload ended edu-driver, and Device refused callers without the role",
             "user init: device-tests exited with status 0",
             "user init: device exited with status 0",
             "init exited with status 0",
@@ -58,9 +58,9 @@ public sealed class DeviceTests
         }
 
         // Where the interrupt controller has MSIs, edu-driver waits on one; removal wakes it with DeviceRemoved (#57).
-        if (SerialOutput.HasLine(lines, "user process: edu-driver: device [0-9]+ waits on its interrupt"))
+        if (SerialOutput.HasLine(lines, "user edu-driver: device [0-9]+ waits on its interrupt"))
         {
-            Assert.True(SerialOutput.HasLine(lines, "user process: edu-driver: device [0-9]+'s interrupt wait ended with DeviceRemoved"),
+            Assert.True(SerialOutput.HasLine(lines, "user edu-driver: device [0-9]+'s interrupt wait ended with DeviceRemoved"),
                 $"{arch}: removing edu did not wake its interrupt wait with DeviceRemoved.\n{result.Transcript}");
         }
 

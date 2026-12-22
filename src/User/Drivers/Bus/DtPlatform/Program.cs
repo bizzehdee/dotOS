@@ -25,19 +25,19 @@ namespace DotKernel.Drivers.DtPlatform
             var tree = status == Status.Ok ? FdtReader.Open(blob) : null;
             if (tree == null)
             {
-                Debug.Print("dt-platform: no device tree");
+                Debug.Print("no device tree");
                 return status == Status.Ok ? Status.InvalidArgument : status;
             }
 
             var disabled = new List<string>();
             var devices = DtDevices.Find(tree, disabled);
             foreach (var path in disabled)
-                Debug.Print("dt-platform: skipped " + path + ", which the firmware disabled");
+                Debug.Print("skipped " + path + ", which the firmware disabled");
             foreach (var found in devices)
             {
                 if (device.ReportChild(string.Join("\n", found.Keys.ToArray()), out var child) != Status.Ok)
                 {
-                    Debug.Print("dt-platform: could not report " + found.Path);
+                    Debug.Print("could not report " + found.Path);
                     continue;
                 }
 
@@ -49,7 +49,7 @@ namespace DotKernel.Drivers.DtPlatform
                 if (found.IsPciHost)
                     whole &= child.BusRange(found.FirstBus, found.LastBus) == Status.Ok;
                 child.Commit();
-                Debug.Print("dt-platform: reported " + found.Path + " (" + found.Keys[0] + ")" + (whole ? string.Empty : ", without a resource Device refused"));
+                Debug.Print("reported " + found.Path + " (" + found.Keys[0] + ")" + (whole ? string.Empty : ", without a resource Device refused"));
             }
 
             return Status.Ok;

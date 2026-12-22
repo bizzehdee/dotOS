@@ -14,20 +14,20 @@ namespace DotKernel.ConsoleSubsystem
         private static int Main()
         {
             // What Init gave it, for the least-privilege check (#59).
-            Debug.Print("console: holds " + InitialHandles.Describe());
+            Debug.Print("holds " + InitialHandles.Describe());
             var endpoint = new Endpoint(InitialHandles.Get(InitialHandles.FirstGrant));
             var input = new Endpoint(InitialHandles.Get(InitialHandles.FirstGrant + 1));
             var log = InitialHandles.Get(InitialHandles.FirstGrant + 2);
             var service = new ConsoleService(log == 0 ? null : new LogProxy(new Endpoint(log)));
             if (!endpoint.IsValid || !input.IsValid || !service.TryFollow(new InputProxy(input)))
             {
-                Debug.Print("console: no endpoint to serve, or Input could not be followed");
+                Debug.Print("no endpoint to serve, or Input could not be followed");
                 return 1;
             }
 
-            Debug.Print("console: serving");
+            Debug.Print("serving");
             var status = IpcServer.Serve(endpoint, new ConsoleDispatcher(service));
-            Debug.Print("console: stopped");
+            Debug.Print("stopped");
 
             // Its helper thread waits for ever, so ending Main would not end the process.
             CurrentProcess.Exit(status == Status.PeerDied || status == Status.InvalidHandle ? 0 : 1);

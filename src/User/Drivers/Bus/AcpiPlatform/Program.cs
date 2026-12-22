@@ -27,7 +27,7 @@ namespace DotKernel.Drivers.AcpiPlatform
             var tables = status == Status.Ok ? AcpiTableReader.Open(copy) : null;
             if (tables == null)
             {
-                Debug.Print("acpi-platform: no ACPI tables");
+                Debug.Print("no ACPI tables");
                 return status == Status.Ok ? Status.InvalidArgument : status;
             }
 
@@ -68,13 +68,13 @@ namespace DotKernel.Drivers.AcpiPlatform
         {
             if (device.ReportChild(keys, out var child) != Status.Ok)
             {
-                Debug.Print("acpi-platform: could not report " + what);
+                Debug.Print("could not report " + what);
                 return;
             }
 
             var whole = describe(child);
             child.Commit();
-            Debug.Print("acpi-platform: reported " + what + (whole ? string.Empty : ", without a resource Device refused"));
+            Debug.Print("reported " + what + (whole ? string.Empty : ", without a resource Device refused"));
         }
     }
 }

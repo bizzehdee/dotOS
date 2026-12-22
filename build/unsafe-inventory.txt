@@ -1005,7 +1005,7 @@ src/User/Runtime/Processes/ProgramLoader.cs | DotKernel.Processes.ProgramLoader 
 src/User/Runtime/Processes/ProgramLoader.cs | DotKernel.Processes.ProgramLoader.Copy(byte*, byte*, ulong) | pointer types 2
 src/User/Runtime/Processes/ProgramLoader.cs | DotKernel.Processes.ProgramLoader.Load(string, byte*, ulong, ProgramOptions, ChildProcess, string) | pointer types 2
 src/User/Runtime/Processes/ProgramLoader.cs | DotKernel.Processes.ProgramLoader.LoadImage(byte*, ElfImage, ulong, ulong, Build) | pointer types 3
-src/User/Runtime/Processes/ProgramLoader.cs | DotKernel.Processes.ProgramLoader.Make(byte*, ElfImage, ElfRules, ProgramOptions, Build, string) | pointer types 6, address-of 1
+src/User/Runtime/Processes/ProgramLoader.cs | DotKernel.Processes.ProgramLoader.Make(string, byte*, ElfImage, ElfRules, ProgramOptions, Build, string) | pointer types 6, address-of 1
 src/User/Runtime/Processes/ProgramLoader.cs | DotKernel.Processes.ProgramLoader.QuotaShortfall(ProgramOptions) | address-of 1
 src/User/Runtime/Start.cs | DotKernel.User.Runtime.Start | unsafe
 src/User/Runtime/Start.cs | DotKernel.User.Runtime.Start.Info | pointer types 1
@@ -1023,6 +1023,7 @@ src/User/Runtime/Syscalls.cs | DotKernel.User.Runtime.Syscalls.KernelLogRead(ulo
 src/User/Runtime/Syscalls.cs | DotKernel.User.Runtime.Syscalls.MsiConfigure(ulong, ulong, MsiInfo*) | pointer types 1
 src/User/Runtime/Syscalls.cs | DotKernel.User.Runtime.Syscalls.ProcessCreate(ulong*, ulong, ulong, ProcessQuota*) | pointer types 2
 src/User/Runtime/Syscalls.cs | DotKernel.User.Runtime.Syscalls.ProcessExitRecord(ulong, ExitRecordInfo*) | pointer types 1
+src/User/Runtime/Syscalls.cs | DotKernel.User.Runtime.Syscalls.ProcessSetName(ulong, byte*, ulong) | pointer types 1
 src/User/Runtime/Syscalls.cs | DotKernel.User.Runtime.Syscalls.QuotaGet(ulong, QuotaInfo*) | pointer types 1
 src/User/Runtime/Syscalls.cs | DotKernel.User.Runtime.Syscalls.Raw(ulong*) | pointer types 1
 src/User/Runtime/Syscalls.cs | DotKernel.User.Runtime.Syscalls.ThreadGetState(ulong, ThreadRegisters*) | pointer types 1

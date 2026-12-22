@@ -7,8 +7,8 @@ using DotKernel.User.Runtime;
 namespace DotKernel.Tests.LogApp
 {
     /// <summary>
-    /// Log and Config from inside an app (#60). It writes "log-app: greeting is hello" through its own writer, then waits up
-    /// to 30 s for Init to set its greeting, and writes "log-app: greeting changed to &lt;value&gt;". It also checks that its
+    /// Log and Config from inside an app (#60). It writes "greeting is hello" through its own writer, then waits up
+    /// to 30 s for Init to set its greeting, and writes "greeting changed to &lt;value&gt;". It also checks that its
     /// writer cannot mint and that a count that is no int is refused. Exits 0 when all of that holds.
     /// </summary>
     public static class Program
@@ -19,7 +19,7 @@ namespace DotKernel.Tests.LogApp
         {
             if (NativeApi.Log(out var log) != Status.Ok || NativeApi.Config(out var config) != Status.Ok)
             {
-                Debug.Print("log-app: no Log writer or Config section");
+                Debug.Print("no Log writer or Config section");
                 return 1;
             }
 
@@ -29,7 +29,7 @@ namespace DotKernel.Tests.LogApp
             ok &= log.Mint("app.other", 0, out _) == Status.MissingRights;
             var changed = Notification.Create(out _);
             ok &= config.Watch(changed.ForSignalling(out _)) == Status.Ok;
-            log.Write(LogLevel.Info, "log-app: greeting is " + greeting);
+            log.Write(LogLevel.Info, "greeting is " + greeting);
 
             var deadline = Clock.MonotonicNanoseconds + WaitNanoseconds;
             var now = greeting;
@@ -40,8 +40,8 @@ namespace DotKernel.Tests.LogApp
             }
 
             ok &= now != greeting;
-            log.Write(LogLevel.Info, "log-app: greeting changed to " + now);
-            Debug.Print(ok ? "log-app: wrote through its own writer, and its settings and their changes came through" : "log-app: failed");
+            log.Write(LogLevel.Info, "greeting changed to " + now);
+            Debug.Print(ok ? "wrote through its own writer, and its settings and their changes came through" : "failed");
             return ok ? 0 : 1;
         }
     }

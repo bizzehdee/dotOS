@@ -10,23 +10,23 @@ namespace DotKernel.Drivers
         /// Offers Time <paramref name="unixNanoseconds"/> from a weak source (#142), taken only while no clock has set UTC,
         /// and logs what happened.
         /// </summary>
-        public static Status SeedUtc(DeviceContext device, string driver, ulong unixNanoseconds)
+        public static Status SeedUtc(DeviceContext device, ulong unixNanoseconds)
         {
             var status = device.Time(out var time);
             if (status == Status.Ok)
                 status = time.SeedUtc(unixNanoseconds);
-            Debug.Print(driver + ": " + (status == Status.Ok ? "seeded UTC with " + (unixNanoseconds / 1_000_000_000UL).ToString() + " s"
+            Debug.Print((status == Status.Ok ? "seeded UTC with " + (unixNanoseconds / 1_000_000_000UL).ToString() + " s"
                 : status == Status.AlreadyExists ? "a clock already set UTC" : "could not seed UTC: " + ((ulong)status).ToString()));
             return status == Status.AlreadyExists ? Status.Ok : status;
         }
 
         /// <summary>Sets Time's UTC to <paramref name="unixNanoseconds"/> through the device's Time capability, and logs it.</summary>
-        public static Status SetUtc(DeviceContext device, string driver, ulong unixNanoseconds)
+        public static Status SetUtc(DeviceContext device, ulong unixNanoseconds)
         {
             var status = device.Time(out var time);
             if (status == Status.Ok)
                 status = time.SetUtc(unixNanoseconds);
-            Debug.Print(driver + ": " + (status == Status.Ok ? "set UTC to " + (unixNanoseconds / 1_000_000_000UL).ToString() + " s" : "could not set UTC: " + ((ulong)status).ToString()));
+            Debug.Print((status == Status.Ok ? "set UTC to " + (unixNanoseconds / 1_000_000_000UL).ToString() + " s" : "could not set UTC: " + ((ulong)status).ToString()));
             return status;
         }
     }

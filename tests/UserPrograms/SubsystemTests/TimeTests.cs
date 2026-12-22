@@ -22,7 +22,7 @@ namespace DotKernel.Tests.SubsystemTests
             Thread.Sleep(20);
             ok &= Program.Check(plain.UtcNow(out var later) == Status.Ok && later - set >= SleepNanoseconds, "UTC did not follow monotonic time");
             if (ok)
-                Debug.Print("subsystem-tests: Time kept monotonic time, and UTC once a source set it");
+                Debug.Print("Time kept monotonic time, and UTC once a source set it");
             return ok;
         }
     }

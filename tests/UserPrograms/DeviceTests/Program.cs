@@ -49,13 +49,13 @@ namespace DotKernel.Tests.DeviceTests
             ok &= Check(Indexed(device, "test-driver") && !Indexed(device, "fixture-tampered") && !Indexed(device, "fixture-abi") && !Indexed(device, "fixture-arch"),
                 "the index was not as expected");
             if (ok)
-                Debug.Print("device-tests: edu-driver drove edu through Device, with a session per client");
+                Debug.Print("edu-driver drove edu through Device, with a session per client");
 
             // A crash: Device restarts the driver and gives it edu again; a new session works.
             ok &= Check(first.Crash() != Status.Ok, "a call that crashed the driver succeeded");
             ok &= Check(TryWorking(device, out var afterCrash), "the driver did not come back after its crash");
             if (ok)
-                Debug.Print("device-tests: Device restarted edu-driver after it crashed and gave it edu again");
+                Debug.Print("Device restarted edu-driver after it crashed and gave it edu again");
 
             // Reload: the old session ends, a new one works.
             // Reload is queued: the old instance serves until it ends, so wait for its session to stop working first.
@@ -63,7 +63,7 @@ namespace DotKernel.Tests.DeviceTests
             ok &= Check(afterCrash == null || Eventually(() => afterCrash.Factorial(3, out _) != Status.Ok), "the old instance outlived Reload");
             ok &= Check(TryWorking(device, out var reloaded), "the driver did not come back after Reload");
             if (ok)
-                Debug.Print("device-tests: Reload ended edu-driver and gave a new instance edu again");
+                Debug.Print("Reload ended edu-driver and gave a new instance edu again");
 
             // Removing the node: the driver is told, its endpoint closes, its capabilities for edu are revoked.
             ok &= Check(device.RemoveNode(node, false) == Status.Ok, "RemoveNode was refused");
@@ -71,7 +71,7 @@ namespace DotKernel.Tests.DeviceTests
             ok &= Check(reloaded == null || Eventually(() => reloaded.Factorial(3, out _) != Status.Ok), "a session reached edu after the node went");
             ok &= Check(Eventually(() => device.OpenSession(Device, out _) == Status.NotFound), "a removed device could still be opened");
             if (ok)
-                Debug.Print("device-tests: removing the node took edu away from edu-driver and its clients");
+                Debug.Print("removing the node took edu away from edu-driver and its clients");
 
             // Hot-plug (#57): edu comes and goes while the system runs, by surprise and in order.
             ok &= HotPlug(device, root, ecam);
@@ -82,9 +82,9 @@ namespace DotKernel.Tests.DeviceTests
                 "a caller without the role loaded a driver or reported a node");
             ok &= Check(device.Load("no-such-driver") == Status.NotFound, "an unknown driver was loaded");
             if (ok)
-                Debug.Print("device-tests: Unload ended edu-driver, and Device refused callers without the role");
+                Debug.Print("Unload ended edu-driver, and Device refused callers without the role");
 
-            Debug.Print(ok ? "device-tests: passed" : "device-tests: failed");
+            Debug.Print(ok ? "passed" : "failed");
             CurrentProcess.Exit(ok ? 0 : 1);
             return 1;
         }
@@ -100,7 +100,7 @@ namespace DotKernel.Tests.DeviceTests
             // The session ends before Device has finished removing the node (#143): wait for its name to go too.
             ok &= Check(Eventually(() => device.OpenSession(Device, out _) == Status.NotFound), "the surprise-removed device could still be opened");
             if (ok)
-                Debug.Print("device-tests: a surprise removal ended edu's session with DeviceRemoved");
+                Debug.Print("a surprise removal ended edu's session with DeviceRemoved");
 
             ok &= Report(device, root, ecam, out var orderly);
             ok &= Check(TryWorking(device, out var second), "edu-driver did not take edu back the third time");
@@ -108,7 +108,7 @@ namespace DotKernel.Tests.DeviceTests
             ok &= Check(second == null || Eventually(() => second.Factorial(3, out _) == Status.DeviceRemoved), "a session's call did not end with DeviceRemoved after an orderly removal");
             ok &= Check(Eventually(() => device.OpenSession(Device, out _) == Status.NotFound), "the removed device could still be opened");
             if (ok)
-                Debug.Print("device-tests: an orderly removal ended edu's session with DeviceRemoved");
+                Debug.Print("an orderly removal ended edu's session with DeviceRemoved");
 
             var deadline = Clock.MonotonicNanoseconds + IdleStopNanoseconds;
             var stopped = false;
@@ -121,7 +121,7 @@ namespace DotKernel.Tests.DeviceTests
 
             ok &= Check(stopped, "edu-driver kept running with no devices");
             if (ok)
-                Debug.Print("device-tests: edu-driver stopped once it had no devices");
+                Debug.Print("edu-driver stopped once it had no devices");
             return ok;
         }
 
@@ -132,7 +132,7 @@ namespace DotKernel.Tests.DeviceTests
             ok &= Check(session != null && session.Factorial(5, out var result) == Status.Ok && result == 120, "edu's factorial through the session was wrong");
             ok &= Check(Running(device, "pci", out var hosts) && hosts >= 1, "pci is not running with a host bridge");
             ok &= Check((Running(device, "acpi-platform", out _) || Running(device, "dt-platform", out _)), "no platform driver is running");
-            Debug.Print(ok ? "device-tests: edu-driver drove edu, found through the platform driver and pci" : "device-tests: failed");
+            Debug.Print(ok ? "edu-driver drove edu, found through the platform driver and pci" : "failed");
             CurrentProcess.Exit(ok ? 0 : 1);
             return 1;
         }
@@ -279,13 +279,13 @@ namespace DotKernel.Tests.DeviceTests
         internal static bool Check(bool condition, string failure)
         {
             if (!condition)
-                Debug.Print("device-tests: " + failure);
+                Debug.Print("" + failure);
             return condition;
         }
 
         private static int Fail(string reason)
         {
-            Debug.Print("device-tests: " + reason);
+            Debug.Print("" + reason);
             return 1;
         }
     }

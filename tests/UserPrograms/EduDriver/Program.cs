@@ -64,17 +64,17 @@ namespace DotKernel.Tests.EduDriver
 
             if (mode == "outside")
             {
-                Debug.Print("edu-driver: reading past the end of BAR0");
+                Debug.Print("reading past the end of BAR0");
                 bar.Read32(bar.Length);
-                Debug.Print("edu-driver: carried on after reading past BAR0");
+                Debug.Print("carried on after reading past BAR0");
                 return 0;
             }
 
             if (mode == "misaligned")
             {
-                Debug.Print("edu-driver: reading a 32-bit register at offset 2");
+                Debug.Print("reading a 32-bit register at offset 2");
                 bar.Read32(2);
-                Debug.Print("edu-driver: carried on after a misaligned read");
+                Debug.Print("carried on after a misaligned read");
                 return 0;
             }
 
@@ -88,7 +88,7 @@ namespace DotKernel.Tests.EduDriver
             ok &= Ports();
             if (!ok)
                 return 1;
-            Debug.Print("edu-driver: drove edu through the driver SDK alone");
+            Debug.Print("drove edu through the driver SDK alone");
             return 0;
         }
 
@@ -105,7 +105,7 @@ namespace DotKernel.Tests.EduDriver
                 Thread.Sleep(1);
             ok &= Check(bar.Read32(FactorialRegister) == 120, "edu's factorial of 5 is not 120");
             if (ok)
-                Debug.Print("edu-driver: PciConfig and RegisterBlock reached edu");
+                Debug.Print("PciConfig and RegisterBlock reached edu");
             return ok;
         }
 
@@ -127,7 +127,7 @@ namespace DotKernel.Tests.EduDriver
             }
 
             if (ok)
-                Debug.Print("edu-driver: an MSI from the grant arrived three times, timed out when quiet, and a second was refused");
+                Debug.Print("an MSI from the grant arrived three times, timed out when quiet, and a second was refused");
             return ok;
         }
 
@@ -135,7 +135,7 @@ namespace DotKernel.Tests.EduDriver
         {
             var ok = Check(Irq.FromMsi(grant, out _) == Status.NotImplemented, "an MSI was given where the controller has none");
             if (ok)
-                Debug.Print("edu-driver: no MSIs on this interrupt controller, as expected");
+                Debug.Print("no MSIs on this interrupt controller, as expected");
             return ok;
         }
 
@@ -161,7 +161,7 @@ namespace DotKernel.Tests.EduDriver
             ok &= Check(DmaBuffer.Allocate(grant, 4 * PageBytes, out var whole) == Status.Ok, "a closed buffer's pages did not go back to the grant");
             whole?.Close();
             if (ok)
-                Debug.Print("edu-driver: a DmaBuffer went to edu and back, and the grant's DMA limit held");
+                Debug.Print("a DmaBuffer went to edu and back, and the grant's DMA limit held");
             return ok;
         }
 
@@ -194,7 +194,7 @@ namespace DotKernel.Tests.EduDriver
             ports.Write8(0, 0x0A);                          // CMOS status register A
             ok &= Check(ports.Read8(1) != 0xFF, "CMOS status register A read all ones");
             if (ok)
-                Debug.Print("edu-driver: a PortRegisterBlock read the CMOS");
+                Debug.Print("a PortRegisterBlock read the CMOS");
             return ok;
         }
 
@@ -202,22 +202,22 @@ namespace DotKernel.Tests.EduDriver
         {
             if (PortRegisterBlock.Open(new IoPortRange(InitialHandles.Get(6)), out var ports) != Status.Ok)
                 return Fail("the CMOS ports could not be opened");
-            Debug.Print("edu-driver: reading a port past the range");
+            Debug.Print("reading a port past the range");
             ports.Read8(2);
-            Debug.Print("edu-driver: carried on after reading past the port range");
+            Debug.Print("carried on after reading past the port range");
             return 0;
         }
 
         private static bool Check(bool condition, string failure)
         {
             if (!condition)
-                Debug.Print("edu-driver: " + failure);
+                Debug.Print("" + failure);
             return condition;
         }
 
         private static int Fail(string reason)
         {
-            Debug.Print("edu-driver: " + reason);
+            Debug.Print("" + reason);
             return 1;
         }
     }

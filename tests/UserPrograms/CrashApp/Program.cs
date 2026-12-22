@@ -15,10 +15,10 @@ namespace DotKernel.Tests.CrashApp
 
         public static int Main()
         {
-            Debug.Print("crash-app: starting, and crashing on purpose");
+            Debug.Print("starting, and crashing on purpose");
             // Its last line in Log too (#60), so its supervisor's crash report can quote it.
             if (NativeApi.Log(out var log) == Status.Ok)
-                log.Write(LogLevel.Info, "crash-app: starting, and crashing on purpose");
+                log.Write(LogLevel.Info, "starting, and crashing on purpose");
             return s_nothing.Value;
         }
 

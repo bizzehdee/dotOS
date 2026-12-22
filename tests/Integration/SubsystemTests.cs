@@ -48,7 +48,7 @@ public sealed class SubsystemTests
             "Console wrote through the debug log and a device, and read a typed line",
         })
         {
-            Assert.True(SerialOutput.HasLine(lines, "user process: subsystem-tests: " + passed), $"{arch}: {passed} failed.\n{result.Transcript}");
+            Assert.True(SerialOutput.HasLine(lines, "user subsystem-tests: " + passed), $"{arch}: {passed} failed.\n{result.Transcript}");
         }
 
         Assert.True(SerialOutput.HasLine(lines, "user .*: console-test: hello through the debug log"), $"{arch}: Console's write did not reach the log.\n{result.Transcript}");
@@ -57,15 +57,15 @@ public sealed class SubsystemTests
         // app with only what its signed manifest declares and policy allows.
         foreach (var (service, holds) in Grants)
         {
-            Assert.True(lines.Contains($"user process: {service}: holds {holds}"),
+            Assert.True(lines.Contains($"user {service}: holds {holds}"),
                 $"{arch}: {service} did not start with exactly {holds}.\n{result.Transcript}");
         }
 
         foreach (var expected in new[]
         {
-            "user process: policy-app: holds only what its manifest declares, and Time works",
-            "user process: api-native: greedy-app is refused by policy: it asks for 1024 MiB, over the 64 MiB an app may have",
-            "user process: process: refused to start tampered-app: the manifest does not match the record",
+            "user policy-app: holds only what its manifest declares, and Time works",
+            "user api-native: greedy-app is refused by policy: it asks for 1024 MiB, over the 64 MiB an app may have",
+            "user process: refused to start tampered-app: the manifest does not match the record",
             "user init: apps start with only what their signed manifest declares and policy allows",
         })
         {

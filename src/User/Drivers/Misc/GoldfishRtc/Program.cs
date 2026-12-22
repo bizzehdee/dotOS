@@ -29,7 +29,7 @@ namespace DotKernel.Drivers.GoldfishRtc
                 return status;
             ulong low = registers.Read32(TimeLow);
             ulong high = registers.Read32(TimeHigh);
-            return RealTimeClock.SetUtc(device, "goldfish-rtc", high << 32 | low);
+            return RealTimeClock.SetUtc(device, high << 32 | low);
         }
 
         public Status RemoveDevice(DeviceContext device, bool surprise) => Status.Ok;

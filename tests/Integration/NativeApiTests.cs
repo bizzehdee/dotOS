@@ -28,9 +28,9 @@ public sealed class NativeApiTests
         {
             "user init: started name",
             "user init: started api-native",
-            "user process: api-native: serving",
+            "user api-native: serving",
             "user init: started greeter-app through api-native",
-            "user process: greeter-app: hello, greeter-app, from sample.greeter through Name and a generated proxy",
+            "user greeter-app: hello, greeter-app, from sample.greeter through Name and a generated proxy",
             "user init: greeter-app exited with status 0",
             "user init: api-native exited with status 0",
             "user init: name exited with status 0",

@@ -64,7 +64,7 @@ namespace DotKernel.Tests.NameTests
             echo.Close();
             server.Join();
             if (ok)
-                Debug.Print("name-tests: names were registered, looked up, called, guarded and removed");
+                Debug.Print("names were registered, looked up, called, guarded and removed");
             return ok ? 0 : 1;
         }
 
@@ -127,7 +127,7 @@ namespace DotKernel.Tests.NameTests
         private static bool Check(bool condition, string failure)
         {
             if (!condition)
-                Debug.Print("name-tests: " + failure);
+                Debug.Print("" + failure);
             return condition;
         }
 

@@ -42,7 +42,7 @@ namespace DotKernel.Tests.SubsystemTests
             ok &= InputTests.Run(input);
             ok &= TimeTests.Run(time, plainTime);
             ok &= ConsoleTests.Run(console, input);
-            Debug.Print(ok ? "subsystem-tests: Process, Input, Time and Console all passed" : "subsystem-tests: failed");
+            Debug.Print(ok ? "Process, Input, Time and Console all passed" : "failed");
 
             // The test device's thread serves for ever: end the whole process.
             CurrentProcess.Exit(ok ? 0 : 1);
@@ -52,7 +52,7 @@ namespace DotKernel.Tests.SubsystemTests
         public static bool Check(bool condition, string failure)
         {
             if (!condition)
-                Debug.Print("subsystem-tests: " + failure);
+                Debug.Print("" + failure);
             return condition;
         }
 
@@ -97,7 +97,7 @@ namespace DotKernel.Tests.SubsystemTests
             ok &= Program.Check(process.ExitStatus(0x1_0001, out _) == Status.InvalidArgument, "another caller's or a made-up process was read");
             ok &= Program.Check(process.Kill(0x1_0001) == Status.InvalidArgument, "a made-up process was killed");
             if (ok)
-                Debug.Print("subsystem-tests: Process started, granted to, waited for and killed children, and refused the rest");
+                Debug.Print("Process started, granted to, waited for and killed children, and refused the rest");
             return ok;
         }
 

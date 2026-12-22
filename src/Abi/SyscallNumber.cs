@@ -102,7 +102,10 @@ namespace DotKernel.Abi
         KernelLogRead = 79,
         ProcessExitRecord = 80,
 
+        // Assigned in M9 (#125): a creator names the process it made, for the logs and fault reports.
+        ProcessSetName = 81,
+
         /// <summary>One past the highest number: the size of the kernel's table.</summary>
-        Count = 81,
+        Count = 82,
     }
 }

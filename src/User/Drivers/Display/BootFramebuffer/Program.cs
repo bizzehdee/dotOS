@@ -36,7 +36,7 @@ namespace DotKernel.Drivers.BootFramebuffer
                 return status;
             if (!FramebufferFormat.TryParse(description, regionBase, regionBytes, out var format, out var problem) || format == null)
             {
-                Debug.Print("boot-framebuffer: refused: " + problem);
+                Debug.Print("refused: " + problem);
                 return Status.InvalidArgument;
             }
 
@@ -50,7 +50,7 @@ namespace DotKernel.Drivers.BootFramebuffer
                 return status;
             Thread.Start(() => IpcServer.Serve(endpoint, new DisplayDeviceDispatcher(this)));
             status = device.Publish(endpoint);
-            Debug.Print("boot-framebuffer: " + format.Width + "x" + format.Height + ", " + format.BitsPerPixel + " bits per pixel, pitch " + format.Pitch
+            Debug.Print("" + format.Width + "x" + format.Height + ", " + format.BitsPerPixel + " bits per pixel, pitch " + format.Pitch
                 + (status == Status.Ok ? ", published" : ", not published"));
             return status;
         }

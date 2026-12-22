@@ -55,7 +55,7 @@ namespace DotKernel.Tests.SubsystemTests
             ok &= Program.Check(input.Unsubscribe(subscription) == Status.Ok && input.Next(subscription, out _, out _, out _, out _, out _, out _, out _) == Status.InvalidArgument,
                 "a subscription outlived Unsubscribe");
             if (ok)
-                Debug.Print("subsystem-tests: Input gave US and UK characters, Caps Lock, repeat, acceleration and a bounded queue");
+                Debug.Print("Input gave US and UK characters, Caps Lock, repeat, acceleration and a bounded queue");
             return ok;
         }
 

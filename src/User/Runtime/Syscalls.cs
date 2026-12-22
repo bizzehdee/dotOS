@@ -194,6 +194,8 @@ namespace DotKernel.User.Runtime
 
         public static Status ProcessExitRecord(ulong process, ExitRecordInfo* info) => Call(SyscallNumber.ProcessExitRecord, process, (ulong)info);
 
+        public static Status ProcessSetName(ulong process, byte* name, ulong length) => Call(SyscallNumber.ProcessSetName, process, (ulong)name, length);
+
         // Exception ports (#41).
         public static Status ExceptionPortBind(ulong target, ulong endpoint) => Call(SyscallNumber.ExceptionPortBind, target, endpoint);
 

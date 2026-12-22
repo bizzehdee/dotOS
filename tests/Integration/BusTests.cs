@@ -35,19 +35,19 @@ public sealed class BusTests
 
         var expected = new List<string>
         {
-            $"user process: device: started {platform} 0.1.0",
-            "user process: device: started pci 0.1.0",
-            "user process: pci: found [0-9]+ functions on buses [0-9]+-[0-9]+",
-            "user process: pci: reported pci:1234:11e8 at [0-9]+:[0-9]+\\.[0-9]+",
-            "user process: device: published edu-driver.0",
-            "user process: device-tests: edu-driver drove edu, found through the platform driver and pci",
+            $"user device: started {platform} 0.1.0",
+            "user device: started pci 0.1.0",
+            "user pci: found [0-9]+ functions on buses [0-9]+-[0-9]+",
+            "user pci: reported pci:1234:11e8 at [0-9]+:[0-9]+\\.[0-9]+",
+            "user device: published edu-driver.0",
+            "user device-tests: edu-driver drove edu, found through the platform driver and pci",
             "user init: device-tests exited with status 0",
             "init exited with status 0",
         };
         if (arch == "x64")
         {
-            expected.Add("user process: acpi-platform: reported the CMOS RTC");
-            expected.Add("user process: acpi-platform: reported the i8042");
+            expected.Add("user acpi-platform: reported the CMOS RTC");
+            expected.Add("user acpi-platform: reported the i8042");
         }
 
         foreach (var line in expected)

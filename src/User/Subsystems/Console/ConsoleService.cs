@@ -234,7 +234,7 @@ namespace DotKernel.ConsoleSubsystem
                 var signaller = ready.ForSignalling(out var made);
                 if (made != Status.Ok || input.Subscribe(signaller, out subscription) != Status.Ok)
                     continue;
-                Debug.Print("console: subscribed to Input again");
+                Debug.Print("subscribed to Input again");
             }
         }
 

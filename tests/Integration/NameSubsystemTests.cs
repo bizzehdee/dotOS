@@ -25,11 +25,11 @@ public sealed class NameSubsystemTests
         var lines = SerialOutput.Lines(result.StandardOutput);
 
         Assert.True(SerialOutput.HasLine(lines, "user init: started name"), $"{arch}: Init did not start Name.\n{result.Transcript}");
-        Assert.True(SerialOutput.HasLine(lines, "user process: name: serving"), $"{arch}: Name did not serve.\n{result.Transcript}");
-        Assert.True(SerialOutput.HasLine(lines, "user process: name-tests: names were registered, looked up, called, guarded and removed"),
+        Assert.True(SerialOutput.HasLine(lines, "user name: serving"), $"{arch}: Name did not serve.\n{result.Transcript}");
+        Assert.True(SerialOutput.HasLine(lines, "user name-tests: names were registered, looked up, called, guarded and removed"),
             $"{arch}: name-tests failed.\n{result.Transcript}");
         Assert.True(SerialOutput.HasLine(lines, "user init: name-tests exited with status 0"), $"{arch}: name-tests did not end cleanly.\n{result.Transcript}");
-        Assert.True(SerialOutput.HasLine(lines, "user process: name: stopped"), $"{arch}: Name did not stop.\n{result.Transcript}");
+        Assert.True(SerialOutput.HasLine(lines, "user name: stopped"), $"{arch}: Name did not stop.\n{result.Transcript}");
         Assert.True(SerialOutput.HasLine(lines, "user init: name exited with status 0"), $"{arch}: Name did not end cleanly.\n{result.Transcript}");
         Assert.True(SerialOutput.HasLine(lines, "init exited with status 0"), $"{arch}: Init did not exit cleanly.\n{result.Transcript}");
         Assert.False(SerialOutput.HasLine(lines, "panic: .*"), $"{arch}: the kernel panicked.\n{result.Transcript}");

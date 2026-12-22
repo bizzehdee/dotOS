@@ -14,17 +14,17 @@ namespace DotKernel.ProcessSubsystem
         private static int Main()
         {
             // What Init gave it, for the least-privilege check (#59).
-            Debug.Print("process: holds " + InitialHandles.Describe());
+            Debug.Print("holds " + InitialHandles.Describe());
             var endpoint = new Endpoint(InitialHandles.Get(InitialHandles.FirstGrant));
             if (!endpoint.IsValid)
             {
-                Debug.Print("process: no endpoint to serve");
+                Debug.Print("no endpoint to serve");
                 return 1;
             }
 
-            Debug.Print("process: serving");
+            Debug.Print("serving");
             var status = IpcServer.Serve(endpoint, new ProcessServiceDispatcher(new ProcessService()));
-            Debug.Print("process: stopped");
+            Debug.Print("stopped");
 
             // A watcher thread per running child would keep the process alive: end it as a whole.
             CurrentProcess.Exit(status == Status.PeerDied || status == Status.InvalidHandle ? 0 : 1);

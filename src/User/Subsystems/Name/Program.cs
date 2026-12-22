@@ -15,17 +15,17 @@ namespace DotKernel.Name
         private static int Main()
         {
             // What Init gave it, for the least-privilege check (#59).
-            Debug.Print("name: holds " + InitialHandles.Describe());
+            Debug.Print("holds " + InitialHandles.Describe());
             var endpoint = new Endpoint(InitialHandles.Get(InitialHandles.FirstGrant));
             if (!endpoint.IsValid)
             {
-                Debug.Print("name: no endpoint to serve");
+                Debug.Print("no endpoint to serve");
                 return 1;
             }
 
-            Debug.Print("name: serving");
+            Debug.Print("serving");
             var status = IpcServer.Serve(endpoint, new NameServiceDispatcher(new NameService(endpoint)));
-            Debug.Print("name: stopped");
+            Debug.Print("stopped");
 
             // Init stops Name by revoking its capability and closing the endpoint: the receive ends with PeerDied, or, if
             // the revocation came first, finds the handle gone.

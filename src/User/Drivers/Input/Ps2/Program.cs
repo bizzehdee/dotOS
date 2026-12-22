@@ -47,7 +47,7 @@ namespace DotKernel.Drivers.Ps2
             var controller = new I8042(data, control, () => Thread.Sleep(1));
             if (!controller.Initialise(out var problem))
             {
-                Debug.Print("ps2: " + problem);
+                Debug.Print("" + problem);
                 return Status.NotFound;
             }
 
@@ -59,7 +59,7 @@ namespace DotKernel.Drivers.Ps2
                 Thread.Start(() => Serve(mouseLine));
             controller.EnableInterrupts();
             Drain();
-            Debug.Print("ps2: keyboard " + (controller.KeyboardReady ? "ready" : "absent") + ", mouse "
+            Debug.Print("keyboard " + (controller.KeyboardReady ? "ready" : "absent") + ", mouse "
                 + (controller.MouseReady ? "ready with id " + controller.MouseId : "absent") + (controller.HasSecondPort ? string.Empty : " (one port)"));
             return Status.Ok;
         }

@@ -36,7 +36,7 @@ namespace DotKernel.ConfigSubsystem
             s_lock.Exit();
             if (number == 0)
             {
-                Debug.Print("config: refused a section for " + name + ": " + error);
+                Debug.Print("refused a section for " + name + ": " + error);
                 return Status.MissingRights;
             }
 
@@ -122,7 +122,7 @@ namespace DotKernel.ConfigSubsystem
             s_lock.Exit();
             if (!set)
             {
-                Debug.Print("config: refused " + section.Name + "." + key + ": " + error);
+                Debug.Print("refused " + section.Name + "." + key + ": " + error);
                 return Status.InvalidArgument;
             }
 

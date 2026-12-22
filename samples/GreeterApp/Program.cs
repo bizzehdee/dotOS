@@ -26,7 +26,7 @@ namespace DotKernel.Samples.GreeterApp
         {
             if (!NativeApi.IsAvailable || NativeApi.WhoAmI(out var me) != Status.Ok)
             {
-                Debug.Print("greeter-app: not started by the Native API subsystem");
+                Debug.Print("not started by the Native API subsystem");
                 return 1;
             }
 
@@ -45,7 +45,7 @@ namespace DotKernel.Samples.GreeterApp
             status = new GreeterProxy(found).Greet(me, out var greeting);
             if (status != Status.Ok)
                 return Fail("the call failed", status);
-            Debug.Print("greeter-app: " + greeting);
+            Debug.Print("" + greeting);
 
             status = Names.Unregister(ServiceName);
             endpoint.Close();
@@ -55,7 +55,7 @@ namespace DotKernel.Samples.GreeterApp
 
         private static int Fail(string what, Status status)
         {
-            Debug.Print("greeter-app: " + what + " (" + ((ulong)status).ToString() + ")");
+            Debug.Print("" + what + " (" + ((ulong)status).ToString() + ")");
             return 1;
         }
 

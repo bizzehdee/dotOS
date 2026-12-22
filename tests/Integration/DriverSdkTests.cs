@@ -39,18 +39,18 @@ public sealed class DriverSdkTests
         Assert.False(result.TimedOut, $"{what} driver-sdk did not finish.\n{result.Transcript}");
         var lines = SerialOutput.Lines(result.StandardOutput);
 
-        Assert.True(SerialOutput.HasLine(lines, "user process: edu-driver: PciConfig and RegisterBlock reached edu"),
+        Assert.True(SerialOutput.HasLine(lines, "user edu-driver: PciConfig and RegisterBlock reached edu"),
             $"{what}: the SDK did not reach edu.\n{result.Transcript}");
         var interrupts = msi == "msi"
-            ? "user process: edu-driver: an MSI from the grant arrived three times, timed out when quiet, and a second was refused"
-            : "user process: edu-driver: no MSIs on this interrupt controller, as expected";
+            ? "user edu-driver: an MSI from the grant arrived three times, timed out when quiet, and a second was refused"
+            : "user edu-driver: no MSIs on this interrupt controller, as expected";
         Assert.True(SerialOutput.HasLine(lines, interrupts), $"{what}: Irq was not as expected.\n{result.Transcript}");
-        Assert.True(SerialOutput.HasLine(lines, "user process: edu-driver: a DmaBuffer went to edu and back, and the grant's DMA limit held"),
+        Assert.True(SerialOutput.HasLine(lines, "user edu-driver: a DmaBuffer went to edu and back, and the grant's DMA limit held"),
             $"{what}: DmaBuffer failed.\n{result.Transcript}");
-        Assert.Equal(arch == "x64", SerialOutput.HasLine(lines, "user process: edu-driver: a PortRegisterBlock read the CMOS"));
+        Assert.Equal(arch == "x64", SerialOutput.HasLine(lines, "user edu-driver: a PortRegisterBlock read the CMOS"));
         Assert.True(SerialOutput.HasLine(lines, "user kernel-tests: driver-sdk: edu-driver drove edu, and every bad access ended it"),
             $"{what}: a bad access did not end the driver.\n{result.Transcript}");
-        Assert.False(SerialOutput.HasLine(lines, "user process: edu-driver: carried on .*"),
+        Assert.False(SerialOutput.HasLine(lines, "user edu-driver: carried on .*"),
             $"{what}: the driver carried on after a bad access.\n{result.Transcript}");
         Assert.False(SerialOutput.HasLine(lines, "panic: .*"), $"{what}: the kernel panicked.\n{result.Transcript}");
         Assert.True(result.ExitCode == Qemu.SuccessExitCode, $"{what}: expected exit {Qemu.SuccessExitCode}.\n{result.Transcript}");
