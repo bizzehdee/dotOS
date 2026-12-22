@@ -1611,6 +1611,8 @@ With each device, Device gives the driver a copy of exactly those capabilities (
 - **`HostRegisterBlock`:** plain storage; a simulated device overrides `Reading` and `Written`. `Gone` takes the device away.
 - **`SimulatedVirtioPci`** and **`SimulatedVirtioBlk`**: a modern virtio device and a disk with one queue (read, write, flush), with `VirtioFault` to misbehave on purpose.
 
+**Widths** (#148). `RegisterWindow`'s reads are never inlined. The JIT narrows a volatile load to the bytes its caller uses, and many devices answer only accesses of a register's full width. `RegisterWidthTests` disassembles a driver on every architecture to check it.
+
 **Failures.** The user corlib has no exceptions to catch, so a driver's bug ends its process (`RuntimeFailure`, exit 255), as an unhandled exception ends a .NET one:
 - a register access outside its window, or a memory-mapped one not aligned to its width;
 - a port outside its range, or a 64-bit port access;
@@ -2081,3 +2083,4 @@ None.
 | 2026-12-22 | SDK, templates and dk | `DotKernel.Sdk` carries `DotKernel.Interfaces` and `DotKernel.Api`; `HostApi` in `DotKernel.Sdk.Testing`; the `dk-app` template registers a service (#126). |
 | 2026-12-22 | Death handling | Whoever ends a thread's wait holds a reference on it until it has been woken; `user-kill-storm` (#145). |
 | 2026-12-22 | Virtio; Debug subsystem; Driver SDK; SDK, templates and dk; Syscalls; Least privilege; Process, Input, Time and Console | Driver tooling (#61): `VirtioPciDevice` and `Virtqueue`, `virtio-console` and `IByteStream`; the Debug subsystem and developer mode; `ProcessThread` (82) and `ProcessRead` (83); host hardware doubles and a simulated virtio-blk; the `dk-driver` and `dk-subsystem` templates; Process's threads 512. |
+| 2026-12-22 | Driver SDK | Register reads keep their width: `RegisterWindow`'s are never inlined (#148). |

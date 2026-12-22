@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Threading;
 using DotKernel.Abi;
 using DotKernel.Core.Rt;
@@ -66,12 +67,18 @@ namespace DotKernel.Hardware
             }
         }
 
+        // The reads are never inlined (#148): a caller that uses only a value's low byte would let the JIT read only that byte,
+        // volatile or not, and many devices answer only accesses of a register's full width. A call returns the whole value.
+        [MethodImpl(MethodImplOptions.NoInlining)]
         public byte Read8(ulong offset) => Volatile.Read(ref *(byte*)At(offset, 1));
 
+        [MethodImpl(MethodImplOptions.NoInlining)]
         public ushort Read16(ulong offset) => Volatile.Read(ref *(ushort*)At(offset, 2));
 
+        [MethodImpl(MethodImplOptions.NoInlining)]
         public uint Read32(ulong offset) => Volatile.Read(ref *(uint*)At(offset, 4));
 
+        [MethodImpl(MethodImplOptions.NoInlining)]
         public ulong Read64(ulong offset) => Volatile.Read(ref *(ulong*)At(offset, 8));
 
         public void Write8(ulong offset, byte value) => Volatile.Write(ref *(byte*)At(offset, 1), value);

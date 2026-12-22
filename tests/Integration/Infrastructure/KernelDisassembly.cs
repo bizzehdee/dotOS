@@ -3,7 +3,7 @@ using Xunit;
 
 namespace DotKernel.Tests.Integration.Infrastructure;
 
-/// <summary>One function's instructions in a built kernel, for the code-generation tests.</summary>
+/// <summary>One function's instructions in a built kernel or user program, for the code-generation tests.</summary>
 public static partial class KernelDisassembly
 {
     private static readonly TimeSpan ToolTimeout = TimeSpan.FromSeconds(60);
@@ -12,9 +12,11 @@ public static partial class KernelDisassembly
     /// The function's instructions, one per entry, with addresses dropped and whitespace collapsed. The whole image is
     /// disassembled: on riscv64, --disassemble-symbols stops at the first local .Lpcrel_hi label.
     /// </summary>
-    public static async Task<List<string>> DisassembleAsync(string arch, string symbol)
+    public static Task<List<string>> DisassembleAsync(string arch, string symbol) => DisassembleAsync(arch, RepositoryLayout.KernelImage(arch), symbol);
+
+    /// <summary>The same, in a user program's <paramref name="image"/>.</summary>
+    public static async Task<List<string>> DisassembleAsync(string arch, string image, string symbol)
     {
-        var image = RepositoryLayout.KernelImage(arch);
         var result = await ExternalProcess.RunAsync("llvm-objdump",
             ["-d", "--no-show-raw-insn", "--x86-asm-syntax=att", image],
             RepositoryLayout.RepositoryRoot, ToolTimeout, TestContext.Current.CancellationToken);
@@ -38,7 +40,7 @@ public static partial class KernelDisassembly
                 instructions.Add(string.Join(' ', instruction.Groups["text"].Value.Split([' ', '\t'], StringSplitOptions.RemoveEmptyEntries)));
         }
 
-        Assert.True(instructions.Count != 0, $"{arch}: {symbol} is not in the kernel (inlined, or renamed by ILC).");
+        Assert.True(instructions.Count != 0, $"{arch}: {symbol} is not in {Path.GetFileName(image)} (inlined, or renamed by ILC).");
         return instructions;
     }
 

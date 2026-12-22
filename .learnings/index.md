@@ -112,3 +112,4 @@
 - [gdb-insists-on-described-registers.md](gdb-insists-on-described-registers.md): GDB refuses an x64 target description without the x87 registers, and a stub cannot see GDB leave; read before changing the Debug subsystem's protocol.
 - [a-list-can-hold-objects-with-no-references.md](a-list-can-hold-objects-with-no-references.md): an object that leaves a list as it is freed must be referenced with `TryAddReference`; read before walking a kernel object list.
 - [ending-a-wait-lets-the-thread-be-freed.md](ending-a-wait-lets-the-thread-be-freed.md): a thread whose wait you ended can exit and be freed before you wake it; read before writing any wait, wake or hand-over between threads.
+- [jit-narrows-volatile-loads.md](jit-narrows-volatile-loads.md): a volatile 32-bit read can become an 8-bit one when inlined; read before adding or changing any device register accessor.
