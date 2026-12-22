@@ -7,9 +7,9 @@ using DotKernel.Hal.Contracts;
 namespace DotKernel.Core.Ipc
 {
     /// <summary>
-    /// One interrupt line delivered as a notification (#36). Bound (IrqBind), the line's interrupt masks the line and
-    /// signals the bound bits; the owner services its device and acknowledges (IrqAck), which unmasks it, so a
-    /// level-triggered device does not interrupt again for the same cause. The kernel creates these: in M9 the Device
+    /// One interrupt line delivered as a notification (#36). Bound (IrqBind), the line's interrupt signals the bound bits.
+    /// It also masks a level-triggered line, which the owner's acknowledge (IrqAck), after servicing its device, unmasks,
+    /// so that the device does not interrupt again for the same cause. The kernel creates these: in M9 the Device
     /// subsystem receives them; in M7 only kernel test scenarios hand them out. Its last reference disables the line.
     /// </summary>
     internal sealed unsafe class IrqHandler : KernelObject
@@ -184,8 +184,9 @@ namespace DotKernel.Core.Ipc
             ulong bits = 0;
             if (handler != null)
             {
-                // A level-triggered line stays masked until IrqAck; an MSI is edge-triggered and each one signals.
-                if (!handler._msi)
+                // A level-triggered line stays masked until IrqAck. An edge does not repeat, so its line stays enabled:
+                // the I/O APIC drops an edge that arrives while masked, and the device may never raise another (#155).
+                if (handler.Line.Trigger == IrqTrigger.Level)
                 {
                     HalIrq.Disable(number);
                     handler._masked = 1;

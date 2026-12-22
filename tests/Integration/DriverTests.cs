@@ -15,6 +15,7 @@ namespace DotKernel.Tests.Integration;
 /// </summary>
 public sealed class DriverTests
 {
+    private const int ExtraMoves = 2000;
     private const string Prefix = "user device-tests: ";
     private static readonly TimeSpan StepTimeout = TimeSpan.FromSeconds(90);
     private static readonly TimeSpan ClockTolerance = TimeSpan.FromMinutes(5);
@@ -49,6 +50,11 @@ public sealed class DriverTests
             {
                 await qmp.TypeAsync(["d", "k", "ret"], cancellation);
                 await qmp.MoveAsync(30, 20, cancellation);
+
+                // Many more, each an interrupt: one lost between the driver's last read and its acknowledge stops all
+                // input, and the click below then never arrives.
+                for (var i = 0; i < ExtraMoves; i++)
+                    await qmp.MoveAsync(i % 2 == 0 ? 1 : -1, 0, cancellation);
                 await qmp.ClickAsync("left", cancellation);
                 await qmp.ClickAsync("wheel-down", cancellation);
             }
