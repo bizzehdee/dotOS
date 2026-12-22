@@ -28,5 +28,12 @@ namespace DotKernel.Tests.Shared
         /// </summary>
         [IpcMethod(4)]
         Status CloseControl();
+
+        /// <summary>
+        /// Has the driver refuse this device the next time it is given it, even by another instance (#153): the mark is kept in
+        /// the device.
+        /// </summary>
+        [IpcMethod(5)]
+        Status RefuseNext();
     }
 }

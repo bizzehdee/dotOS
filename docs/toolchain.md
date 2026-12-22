@@ -1452,7 +1452,7 @@ Each refusal is logged with its reason. Of the drivers whose match keys a node h
 
 **`IDeviceManager`** (0x0008). Calls need the role their group names (`ServiceRoles`).
 - **Buses** (source): `BeginNode(keys, parent)`, then `AddResource(node, Capability, kind, index)` for each resource, then `CommitNode`; later `RemoveNode(node, surprise)`, which a bus driver also calls for a child it reported (`DeviceContext.RemoveChild`). Kinds: `Mmio`, `PciConfig`, `IoPorts`, `Irq`, `Grant`.
-- **Admins:** `List(index)` gives name, version, whether it runs and its devices. `Load`, `Unload` and `Reload` are queued. `NodeAt(index)` gives a node's id, parent, first match key, driver and published name, and `Kill(driver)` ends the running instance as a crash would, so the usual restart follows (#149).
+- **Admins:** `List(index)` gives name, version, whether it runs and its devices. `Load`, `Unload` and `Reload` are queued. `Reload` also offers the driver every device it is the best match for and nothing drives, so one it refused gets another try (#153). When a subsystem restarts, the drivers that feed it reload, even one that refused a device and has stopped since, but not one an admin unloaded. `NodeAt(index)` gives a node's id, parent, first match key, driver and published name, and `Kill(driver)` ends the running instance as a crash would, so the usual restart follows (#149).
 - **Drivers:** `Publish(device, endpoint)`, with the badge Device gave their instance (bit 50 and the instance's number).
 - **Clients:** `OpenSession(name)` gives a capability to the published endpoint badged for that session alone, then released from Device's table after the reply. Names are `<driver>.<n>` and survive restarts.
 
@@ -2138,3 +2138,4 @@ None.
 | 2026-12-22 | User mode | Written code is made visible to instruction fetch on every CPU before it is mapped executable (#116). |
 | 2026-12-22 | Scheduling-context lending | `user-lend` measures from the tenth call on, leaving the servers' start-up out (#139). |
 | 2026-12-22 | Device subsystem | Device closes the capabilities it makes to send, so a dead driver's control endpoint closes (#141). |
+| 2026-12-22 | Device subsystem | A reload offers a driver the devices it refused before (#153). |

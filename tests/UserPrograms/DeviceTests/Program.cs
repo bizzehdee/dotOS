@@ -80,6 +80,15 @@ namespace DotKernel.Tests.DeviceTests
             if (ok)
                 Debug.Print("Reload ended edu-driver and gave a new instance edu again");
 
+            // A device its driver refused once is offered to it again by the next Reload (#153).
+            ok &= Check(reloaded != null && reloaded.RefuseNext() == Status.Ok, "edu-driver could not be told to refuse edu");
+            ok &= Check(device.Reload("edu-driver") == Status.Ok, "the Reload that refuses edu was refused");
+            ok &= Check(reloaded == null || Eventually(() => reloaded.Factorial(3, out _) != Status.Ok), "the instance before the refusal outlived Reload");
+            ok &= Check(device.Reload("edu-driver") == Status.Ok, "the Reload after the refusal was refused");
+            ok &= Check(TryWorking(device, out reloaded), "edu-driver was not offered edu again after refusing it once");
+            if (ok)
+                Debug.Print("Reload offered edu-driver the device it had refused");
+
             // Removing the node: the driver is told, its endpoint closes, its capabilities for edu are revoked.
             ok &= Check(device.RemoveNode(node, false) == Status.Ok, "RemoveNode was refused");
             ok &= Check(Eventually(() => !Running(device, "edu-driver", out var left) || left == 0), "edu-driver kept edu after the node went");

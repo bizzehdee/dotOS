@@ -210,11 +210,12 @@ namespace DotKernel.DeviceSubsystem
                 return Status.MissingRights;
             s_lock.Enter();
             var queued = 0;
-            for (var i = 0; i < MaxInstances; i++)
+            for (var i = 0; i < _index.Count; i++)
             {
-                var instance = _instances[i];
-                if (instance != null && !instance.Stopping && ((uint)instance.Driver.Feeds & feeds) != 0
-                    && Queue(WorkKind.Reload, null, instance.Driver) == Status.Ok)
+                // One that refused a device may have stopped since, for want of any (#153).
+                var driver = _index.At(i);
+                if (((uint)driver.Feeds & feeds) != 0 && (RunningInstance(driver) != null || driver.RefusedDevice)
+                    && Queue(WorkKind.Reload, null, driver) == Status.Ok)
                     queued++;
             }
 
@@ -703,6 +704,7 @@ namespace DotKernel.DeviceSubsystem
                             break;
                         case WorkKind.Unload:
                             Unload(work.Driver, keepWanted: false);
+                            work.Driver.RefusedDevice = false;      // an admin's Unload: no restarted subsystem starts it again
                             break;
                         case WorkKind.Reload:
                             Reload(work.Driver);
@@ -830,6 +832,7 @@ namespace DotKernel.DeviceSubsystem
 
             Debug.Print("" + driver.Name + " refused node " + node.Id + ": " + ((ulong)status).ToString());
             TakeBack(node);
+            driver.RefusedDevice = true;
         }
 
         // Children first, deepest first; then the driver is told; then what it had is revoked (#57: tell, then revoke, for a
@@ -1039,15 +1042,33 @@ namespace DotKernel.DeviceSubsystem
 
         private void Reload(IndexedDriver driver)
         {
-            s_lock.Enter();
-            var instance = RunningInstance(driver);
-            s_lock.Exit();
-            var nodes = instance == null ? new Node[0] : NodesOf(instance);
             Unload(driver, keepWanted: true);
+            driver.RefusedDevice = false;
             EnsureRunning(driver);
-            foreach (var node in nodes)
+            // What the old instance had, and what it refused (#153): a refusal may have been about a subsystem that was away.
+            foreach (var node in UndrivenFor(driver))
                 Bind(node);
             Debug.Print("reloaded " + driver.Name);
+        }
+
+        // The committed nodes nothing drives and `driver` is the best match for.
+        private Node[] UndrivenFor(IndexedDriver driver)
+        {
+            var found = new Node[MaxNodes];
+            var count = 0;
+            s_lock.Enter();
+            for (var i = 0; i < MaxNodes; i++)
+            {
+                var node = _nodes[i];
+                if (node != null && node.Committed && !node.Removed && node.Instance == null && _index.Best(node.Keys, out _) == driver)
+                    found[count++] = node;
+            }
+
+            s_lock.Exit();
+            var nodes = new Node[count];
+            for (var i = 0; i < count; i++)
+                nodes[i] = found[i];
+            return nodes;
         }
 
         // A crashed instance: what it held is revoked; it starts again after a back-off and gets its devices back, unless it

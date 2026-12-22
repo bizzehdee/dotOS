@@ -17,6 +17,8 @@ namespace DotKernel.Tests.EduDriver
     {
         private const int MaxDevices = 8;
         private const ulong IdRegister = 0x00;
+        private const ulong LivenessRegister = 0x04;        // reads as the complement of what was written
+        private const uint RefuseMark = 0x5EF05EED;
         private const ulong FactorialRegister = 0x08;
         private const int FactorialLooks = 1000;
 
@@ -43,6 +45,12 @@ namespace DotKernel.Tests.EduDriver
                 return status;
             if ((registers.Read32(IdRegister) & 0xFF) != 0xED)
                 return Status.InvalidArgument;
+            if (registers.Read32(LivenessRegister) == ~RefuseMark)
+            {
+                registers.Write32(LivenessRegister, 0);
+                Debug.Print("refusing the device once, as asked");
+                return Status.InvalidArgument;
+            }
 
             var endpoint = Endpoint.Create(out status);
             if (status != Status.Ok)
@@ -170,6 +178,16 @@ namespace DotKernel.Tests.EduDriver
             {
                 Debug.Print("crashing on purpose");
                 throw new Exception();
+            }
+
+            public Status RefuseNext()
+            {
+                _lock.Enter();
+                var status = _removed ? Status.DeviceRemoved : Status.Ok;
+                if (status == Status.Ok)
+                    _registers.Write32(LivenessRegister, RefuseMark);
+                _lock.Exit();
+                return status;
             }
 
             public Status CloseControl()

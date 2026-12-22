@@ -8,7 +8,8 @@ namespace DotKernel.Tests.Integration;
 /// edu-driver and test-driver go in; fixtures whose manifest was changed after signing, or that name another ABI or
 /// architecture, are refused. device-tests, as a test bus, reports edu with its resources and a node no driver matches.
 /// Device starts edu-driver through Process and grants it edu. edu-driver publishes edu, and device-tests opens sessions
-/// and calls it. Then it has edu-driver crash, close its control endpoint (Device restarts it each time), then reloaded, the node removed and the driver unloaded,
+/// and calls it. Then it has edu-driver crash, close its control endpoint (Device restarts it each time) and refuse edu once
+/// (the next reload offers it again), then reloaded, the node removed and the driver unloaded,
 /// and checks that a caller without the role is refused.
 /// </summary>
 public sealed class DeviceTests
@@ -42,6 +43,8 @@ public sealed class DeviceTests
             "user device-tests: Device restarted edu-driver after it crashed and gave it edu again",
             "user device-tests: edu-driver's control endpoint closed with its own capability",
             "user device-tests: Reload ended edu-driver and gave a new instance edu again",
+            "user edu-driver: refusing the device once, as asked",
+            "user device-tests: Reload offered edu-driver the device it had refused",
             "user device-tests: removing the node took edu away from edu-driver and its clients",
             "user edu-driver: removed device [0-9]+ by surprise",
             "user device-tests: a surprise removal ended edu's session with DeviceRemoved",
