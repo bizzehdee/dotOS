@@ -70,6 +70,12 @@ namespace DotKernel.AcpiSubsystem.Aml
         /// </summary>
         public Func<AmlError, string, bool>? GoesOnAfter { get; set; }
 
+        /// <summary>
+        /// Where the Embedded Controller is (#64), once accesses of its space work. <see cref="Initialize"/> then connects that
+        /// space; the root when the controller has no device.
+        /// </summary>
+        public AmlNode? Controller { get; set; }
+
         internal AmlMutex GlobalLock => (AmlMutex)Names.Root.Find("_GL_")!.Object!;
 
         /// <summary>
@@ -149,6 +155,8 @@ namespace DotKernel.AcpiSubsystem.Aml
             Run(Names.Root);
             Run(system);
             Connect(AmlSpace.PciConfig);
+            if (Controller != null)
+                Connect(AmlSpace.EmbeddedController);
 
             // A list rather than recursion, since firmware decides how deep the namespace is.
             var pending = new List<AmlNode>();
@@ -215,7 +223,8 @@ namespace DotKernel.AcpiSubsystem.Aml
                     continue;
                 AddChildren(node, pending);
                 var connect = node.Find("_REG");
-                if (connect == null || !HasRegion(node, space))
+                // The controller itself may declare no region and still wait to be told, as ACPICA allows for.
+                if (connect == null || !(HasRegion(node, space) || (space == AmlSpace.EmbeddedController && node == Controller)))
                     continue;
                 var result = Evaluate(connect, new AmlInteger((ulong)space), new AmlInteger(1));
                 if (result.Error != AmlError.None)

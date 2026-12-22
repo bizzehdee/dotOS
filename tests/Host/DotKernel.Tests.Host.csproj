@@ -53,6 +53,7 @@
     <Compile Include="../../src/User/Subsystems/Time/WallClock.cs" Link="User/Subsystems/Time/%(Filename)%(Extension)" />
     <Compile Include="../../src/User/Subsystems/Console/LineEditor.cs;../../src/User/Subsystems/Console/SerialKeys.cs" Link="User/Subsystems/Console/%(Filename)%(Extension)" />
     <Compile Include="../../src/User/Subsystems/Acpi/Aml/*.cs" Link="User/Subsystems/Acpi/Aml/%(Filename)%(Extension)" />
+    <Compile Include="../../src/User/Subsystems/Acpi/EmbeddedControl/*.cs" Link="User/Subsystems/Acpi/EmbeddedControl/%(Filename)%(Extension)" />
     <Compile Include="../../src/User/Subsystems/Device/DriverIndex.cs" Link="User/Subsystems/Device/%(Filename)%(Extension)" />
     <Compile Include="../../src/User/Runtime/Processes/RestartPolicy.cs" Link="User/Runtime/Processes/%(Filename)%(Extension)" />
     <Compile Include="../../src/User/Drivers/Bus/AcpiPlatform/AcpiTableReader.cs;../../src/User/Drivers/Bus/DtPlatform/FdtReader.cs;../../src/User/Drivers/Bus/DtPlatform/DtDevices.cs;../../src/User/Drivers/Bus/Pci/PciEnumerator.cs" Link="User/Drivers/Bus/%(Filename)%(Extension)" />

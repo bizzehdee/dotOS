@@ -230,6 +230,12 @@ External sources the project relies on. Each entry says what the source is, whic
 - **Limits.** 30 s in one loop, 2 s in one `Sleep`, 255 nested calls, 255 µs in one `Stall`.
 - **`_OSI`** knows "Windows 2000" to "Windows 2022" with their service packs, and "Extended Address Space Descriptor".
 
+**Extract, for the Embedded Controller (task #64):** from `source/include/actbl1.h` and `components/events/evregion.c` at the same tag, and, for behaviour only, Linux v6.12 `drivers/acpi/ec.c` (`https://github.com/torvalds/linux/blob/v6.12/drivers/acpi/ec.c`), read on 2026-12-22. Linux is under the GPL; no code was taken.
+- **Registers.** Status: bit 0 a byte waits for the host, bit 1 the controller has not taken the last byte, bit 3 that byte is a command, bit 4 burst, bit 5 events pending. Commands: 0x80 read, 0x81 write, 0x82 and 0x83 burst on and off, 0x84 query. A query gives the event's number, 0 for none.
+- **`_CRS`** gives the data port first and the command/status port second. **ECDT:** after the header a generic address for command/status (offset 36), one for data (48), the UID u32@60, the GPE u8@64, and the device's path as text (65).
+- **Linux** waits 500 ms for one command, handles at most 16 queries at once, and starts the controller before the devices' `_INI`. Some machines' ECDT has wrong addresses.
+- **`_REG`.** ACPICA also runs it for a controller that declares no region of its own.
+
 **Extract, for M10 operation regions (task #63):** what ACPICA 20260930 does, from `events/evrgnini.c`, `events/evregion.c`, `hardware/hwpci.c`, `hardware/hwvalid.c` and `namespace/nsinit.c`.
 - **PCI function of a region:** `_SEG` and `_BBN` of the nearest device above whose `_HID` or `_CID` is PNP0A03 or PNP0A08, both 0 by default. Then each device's `_ADR` from there down (high word device, low word function), devices without one passed over. Header type 1 or 2 (bits 6:0 of configuration byte 0x0E) means a bridge: the next device is on its secondary bus, byte 0x19.
 - **`_REG`** runs with (space, 1) after `\_INI` and `\_SB._INI` and before the devices' `_INI`. Never for memory, I/O ports or data tables, which are always accessible.

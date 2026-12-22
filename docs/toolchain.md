@@ -1461,13 +1461,21 @@ All three use one policy, `RestartPolicy` (`DotKernel.Processes`): restart after
 - **Sync levels.** A serialized method puts the level back when it ends, even if it leaves a mutex taken, as ACPICA does. Firmware has such methods, and calls others before the release.
 - **A `PCI_Config` region's function** (#63) is worked out at its first use, as in ACPICA: the host bridge's `_SEG` and `_BBN`, then the `_ADR` of each device on the way down, with the bus behind a bridge read from the bridge.
 - **Accesses** (`AmlRegionAccess`): one that is not aligned goes byte by byte. A refused memory or PCI access fails the evaluation. A refused port reads as 0 and drops what is written, as in ACPICA, since firmware writes debug codes in methods that matter. The log names each refusal.
-- **No handler yet:** EmbeddedController (#64), CMOS, SMBus, GPIO and serial-bus regions. The global lock is not shared with the firmware yet.
+- **No handler yet:** CMOS, SMBus, GPIO and serial-bus regions. The global lock is not shared with the firmware yet.
 - **`Load`** always loads under the root. `Unload` takes the name the `Load` stored its result to.
 - **Not there:** a method cannot be called in a table's own code before the table declares it, since its argument count is not known.
 
+**The Embedded Controller** (#64, `Acpi/EmbeddedControl`), which laptops have for the battery, lid, keys and fans.
+- **Finding it.** The first present device with the id `PNP0C09` and two ports in its `_CRS` (data, then command/status); failing that, the ECDT table, whose registers may be in memory. A status register that reads 0xFF means that nothing is there. One controller is supported, and the log names any other.
+- **Start.** After the tables are loaded and before the first `_INI`. Then `_REG` runs for its space, also for the controller itself when it declares no region.
+- **Accesses** go a byte at a time through the kernel's checked accesses, with the interpreter's gate held, so commands never mix. Each step waits 500 ms at most, the first millisecond busy. A byte left over from a command that timed out is thrown away before the next one. After three time-outs in a row every access fails at once for 10 s.
+- **Events.** Twice a second the subsystem looks at the status, and while events are pending it asks for each and runs `_Qxx`, at most 16 in one go. #66 replaces the polling with the controller's interrupt.
+- **Not used:** a controller whose `_GLK` asks for the firmware's global lock, which is not shared until #66. Without the lock, the firmware's commands and ours could mix.
+- **Not there:** burst mode, SMBus through the controller, and the `GpioInt` controllers of hardware-reduced machines.
+
 **Containment.** Bytecode is not trusted. Errors are values (`AmlError`), never exceptions, and an evaluation that fails releases its mutexes and removes the names it made. `AmlLimits` holds the bounds: 255 nested calls, 2,048 nested terms, 30 s in one loop, 60 s in one evaluation, 2 s in one `Sleep`, 1 MiB in one string or buffer, 65,536 elements in one package, 4 MiB in one copy. The total memory is bounded only by the process's quota; past that the process ends and Init starts it again.
 
-**Tests.** `AmlTests` covers the opcodes on code the test assembles (`Asl`). `AmlContainmentTests` runs endless loops, deep nesting, cut tables and 20,000 randomly changed ones (seeded). `AmlTableFileTests` is opt-in: `DK_AML_TABLES=<directory>` loads real machines' tables, as `/sys/firmware/acpi/tables` has them. `AmlRegionTests` covers PCI addressing, `_REG` and how accesses are split. The `buses` and `supervision` scenarios check it in the system, and `hardware` checks the kernel's rules on every architecture.
+**Tests.** `AmlTests` covers the opcodes on code the test assembles (`Asl`). `AmlContainmentTests` runs endless loops, deep nesting, cut tables and 20,000 randomly changed ones (seeded). `AmlTableFileTests` is opt-in: `DK_AML_TABLES=<directory>` loads real machines' tables, as `/sys/firmware/acpi/tables` has them. `AmlRegionTests` covers PCI addressing, `_REG` and how accesses are split. `EmbeddedControllerTests` runs the controller's protocol, discovery, regions and events on a simulated controller; QEMU has none, so in the system only a controller that does not answer is tested. The `buses` and `supervision` scenarios check the subsystem in the system, and `hardware` checks the kernel's rules on every architecture.
 
 **Conformance.** `AmlConformanceTests` runs ACPICA's own test suite and compares each result with ACPICA's. It is opt-in, since it needs `iasl` and `acpiexec` (package `acpica-tools`) and the suite's sources, which are not in the repository (`research/index.md` says where they are):
 
@@ -2198,3 +2206,4 @@ None.
 | 2026-12-22 | IPC | Only level-triggered lines are masked until `IrqAck`, so x64 no longer loses edges (#155). |
 | 2026-12-22 | Hardware access; ACPI subsystem; Syscalls | Firmware regions: the kernel checks and does each access of the firmware's code (`FirmwareRegionAccess`), PCI addressing, `_REG`; the assembly budgets are 681 x64, 659 arm64 and 523 riscv64 (#63). |
 | 2026-12-22 | ACPI subsystem | ACPICA's test suite as an opt-in conformance test, and what it corrected: references, result types, region placement, register limits, sync levels (#62). |
+| 2026-12-22 | ACPI subsystem | The Embedded Controller: protocol, discovery, regions and polled query events (#64). |

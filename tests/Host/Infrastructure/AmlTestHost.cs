@@ -1,4 +1,5 @@
 using DotKernel.AcpiSubsystem.Aml;
+using DotKernel.AcpiSubsystem.EmbeddedControl;
 
 namespace DotKernel.Tests.Host.Infrastructure;
 
@@ -11,6 +12,9 @@ internal sealed class AmlTestHost : IAmlHost
 
     /// <summary>Registers in PCI configuration space, by address; null: no access to it.</summary>
     public Dictionary<ulong, ulong>? Pci { get; set; }
+
+    /// <summary>What Embedded Controller regions reach (#64); null: no access to them.</summary>
+    public EmbeddedController? Controller { get; set; }
 
     public List<byte[]> Tables { get; } = [];
 
@@ -59,6 +63,8 @@ internal sealed class AmlTestHost : IAmlHost
             return AmlError.None;
         }
 
+        if (region.Space == AmlSpace.EmbeddedController && Controller != null)
+            return Controller.Access(at, bytes, write, ref value);
         if (region.Space != AmlSpace.SystemMemory)
             return AmlError.NoHandler;
         if (at + (ulong)bytes > (ulong)Memory.Length)

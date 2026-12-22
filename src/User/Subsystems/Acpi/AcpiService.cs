@@ -2,6 +2,7 @@
 using System;
 using DotKernel.Abi;
 using DotKernel.AcpiSubsystem.Aml;
+using DotKernel.AcpiSubsystem.EmbeddedControl;
 using DotKernel.Drivers.AcpiPlatform;
 using DotKernel.Hardware;
 using DotKernel.Interfaces;
@@ -13,6 +14,9 @@ namespace DotKernel.AcpiSubsystem
     /// <summary><see cref="IAcpi"/> (#62): takes the tables, then loads and initialises them on a thread with the interpreter's stack.</summary>
     internal sealed class AcpiService : IAcpi
     {
+        // How often the controller is asked for events, until its interrupt is handled (#66).
+        private const uint EventMilliseconds = 500;
+
         private static Lock s_lock;
 
         private readonly FirmwareRegions _regions;
@@ -69,6 +73,7 @@ namespace DotKernel.AcpiSubsystem
                 }
             }
 
+            var events = StartController(tables, host, interpreter);
             var devices = interpreter.Initialize();
             const ulong nanosecondsPerMillisecond = 1_000_000;
             Debug.Print("loaded " + interpreter.TableCount.ToString() + " tables, " + devices.ToString() + " devices, "
@@ -78,6 +83,31 @@ namespace DotKernel.AcpiSubsystem
             _problems = (uint)host.Problems;
             _ready = true;
             s_lock.Exit();
+            while (events != null)
+            {
+                events.Handle();
+                Thread.Sleep(EventMilliseconds);
+            }
+        }
+
+        // Before the devices' own methods run, since they may use the controller. Null when it can give no events.
+        private static ControllerEvents? StartController(FirmwareTables tables, AcpiHost host, AmlInterpreter interpreter)
+        {
+            var location = new ControllerFinder(interpreter, host.Print).Find(tables.Find("ECDT", string.Empty, string.Empty));
+            if (location == null)
+                return null;
+            var name = location.Node == null ? "of the ECDT" : location.Node.ToString();
+            var controller = new EmbeddedController(new ControllerRegisters(host, location));
+            if (!controller.IsThere())
+            {
+                host.Print("the embedded controller " + name + " does not answer");
+                return null;
+            }
+
+            host.Print("using the embedded controller " + name);
+            host.Controller = controller;
+            interpreter.Controller = location.Node ?? interpreter.Names.Root;
+            return location.Node == null ? null : new ControllerEvents(interpreter, host, controller, location.Node);
         }
     }
 }

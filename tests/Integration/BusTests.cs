@@ -72,4 +72,50 @@ public sealed class BusTests
         Assert.False(SerialOutput.HasLine(lines, "panic: .*"), $"{what}: the kernel panicked.\n{result.Transcript}");
         Assert.True(result.ExitCode == Qemu.SuccessExitCode, $"{what}: expected exit {Qemu.SuccessExitCode}.\n{result.Transcript}");
     }
+
+    /// <summary>
+    /// Firmware that names an Embedded Controller where none answers (#64): the ACPI subsystem says so and goes on. QEMU has no
+    /// such controller, so a working one is tested on the host only.
+    /// </summary>
+    [Fact]
+    public async Task AnEmbeddedControllerThatIsNotThereIsNotWaitedFor()
+    {
+        _ = RepositoryLayout.KernelImage("x64");
+        var file = Path.Combine(Path.GetTempPath(), $"dk-ssdt-{Guid.NewGuid():N}.aml");
+        await File.WriteAllBytesAsync(file, ControllerTable(), TestContext.Current.CancellationToken);
+        try
+        {
+            await using var qemu = Qemu.StartTestImage("x64", qemuArguments: [.. CapabilityTests.FourCpus, .. Edu, "-acpitable", $"file={file}"], scenario: "buses");
+            var result = await qemu.WaitAsync(Qemu.BootTimeout, TestContext.Current.CancellationToken);
+            Assert.False(result.TimedOut, result.Transcript);
+            var lines = SerialOutput.Lines(result.StandardOutput);
+            Assert.Contains(@"user acpi: the embedded controller \DKEC does not answer", lines);
+            // The firmware's own table and this one; the one problem is the HPET's.
+            Assert.True(SerialOutput.HasLine(lines, "user acpi: loaded 2 tables, [1-9][0-9]* devices, 1 problems in [0-9]+ ms"), result.Transcript);
+            Assert.True(result.ExitCode == Qemu.SuccessExitCode, result.Transcript);
+        }
+        finally
+        {
+            File.Delete(file);
+        }
+    }
+
+    // SSDT { Device (\DKEC) { Name (_HID, EisaId ("PNP0C09"))  Name (_CRS, ResourceTemplate () { IO 0x62  IO 0x66 }) } }
+    private static byte[] ControllerTable()
+    {
+        byte[] resources = [0x47, 1, 0x62, 0, 0x62, 0, 0, 1, 0x47, 1, 0x66, 0, 0x66, 0, 0, 1, 0x79, 0];
+        byte[] body =
+        [
+            .. "\\DKEC"u8, 0x08, .. "_HID"u8, 0x0C, 0x41, 0xD0, 0x0C, 0x09,
+            0x08, .. "_CRS"u8, 0x11, (byte)(resources.Length + 3), 0x0A, (byte)resources.Length, .. resources,
+        ];
+        byte[] table =
+        [
+            .. "SSDT"u8, 0, 0, 0, 0, 2, 0, .. "DKTEST"u8, .. "DKTESTEC"u8, 1, 0, 0, 0, .. "DKDK"u8, 1, 0, 0, 0,
+            0x5B, 0x82, (byte)(body.Length + 1), .. body,
+        ];
+        table[4] = (byte)table.Length;
+        table[9] = (byte)-table.Sum(value => value);
+        return table;
+    }
 }

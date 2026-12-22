@@ -1,6 +1,7 @@
 #nullable enable
 using DotKernel.Abi;
 using DotKernel.AcpiSubsystem.Aml;
+using DotKernel.AcpiSubsystem.EmbeddedControl;
 using DotKernel.Hardware;
 using DotKernel.User.Runtime;
 
@@ -34,6 +35,9 @@ namespace DotKernel.AcpiSubsystem
 
         public int Problems { get; private set; }
 
+        /// <summary>What <c>EmbeddedControl</c> regions reach (#64); null while there is none.</summary>
+        public EmbeddedController? Controller { get; set; }
+
         public ulong Nanoseconds => Clock.MonotonicNanoseconds;
 
         public void Enter() => s_gate.Enter();
@@ -52,6 +56,8 @@ namespace DotKernel.AcpiSubsystem
 
         public AmlError AccessRegion(AmlRegion region, ulong address, int bytes, bool write, ref ulong value)
         {
+            if (region.Space == AmlSpace.EmbeddedController)
+                return Controller == null ? AmlError.NoHandler : Controller.Access(address, bytes, write, ref value);
             var error = AmlRegionAccess.Access(_access, region.Space, address, bytes, write, ref value, out var refused);
             if (refused)
                 Print("refused " + region.Node + (write ? " a write of " : " a read of ") + bytes.ToString() + " bytes at " + Hex(address));
@@ -73,7 +79,8 @@ namespace DotKernel.AcpiSubsystem
             Print("skipped " + where + ": " + AmlErrors.Describe(error));
         }
 
-        private AmlAccess Access(AmlSpace space, ulong address, int bytes, bool write, ref ulong value) =>
+        /// <summary>One access that does not come from a region: what is not allowed is refused, ports too.</summary>
+        public AmlAccess Access(AmlSpace space, ulong address, int bytes, bool write, ref ulong value) =>
             _regions.Access((byte)space, address, bytes, write, ref value) switch
             {
                 Status.Ok => AmlAccess.Done,
@@ -93,7 +100,7 @@ namespace DotKernel.AcpiSubsystem
             return "0x" + new string(text);
         }
 
-        private void Print(string text)
+        public void Print(string text)
         {
             if (_lines > MaxLines)
                 return;
