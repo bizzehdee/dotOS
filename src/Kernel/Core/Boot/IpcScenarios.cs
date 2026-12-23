@@ -272,6 +272,14 @@ namespace DotKernel.Core.Boot
             KernelStop.Succeed();
         }
 
+        // user-kill-lend (#157): the same, with the server stopping halfway through taking each caller's entity, where a kill
+        // used to put that entity in two run queues.
+        public static void KillLend()
+        {
+            Scheduler.BorrowPause = Millisecond / 5;
+            KillStorm();
+        }
+
         // user-notify (#36): a waiter and a badged signaller sharing a notification.
         public static void Notifications()
         {

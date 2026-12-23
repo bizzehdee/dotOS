@@ -1892,6 +1892,8 @@ Before #39, each round trip woke the other thread through the scheduler, usually
 - **Deferred.** The receiver hasn't switched out yet. The caller sets `LendTo` and parks its entity as it blocks. The next thread on its CPU publishes it (`LoanReady`) and wakes the receiver, which adopts it before it leaves its IPC wait (`IpcWait.AwaitingLoan`). A server's code never runs a call in its own time.
 - **Taken.** `Recv` finds a queued caller. If the caller has switched out, the receiver takes its entity at once. Otherwise it sets the caller's `LendTo` and waits for the publication.
 
+**Which lock guards an entity** (#157). `SchedEntity.Cpu` names the CPU whose lock guards the entity and the thread on it. Code that starts from a thread reads the entity's CPU, takes that lock and looks again. So `Cpu` changes only under the lock of the CPU it names, or while no other CPU can reach the entity. A server that takes an entity from another CPU names its own CPU in it first, a stolen entity is renamed while both locks are held, and placement on another CPU takes the old CPU's lock to rename it. A claimed receiver has no entity until the caller's arrives.
+
 **Tests.**
 - `SchedPolicyTests.SwappingTheRunningEntityChargesEachItsOwnTime` (host).
 - `IpcTests` on every architecture:
@@ -1920,6 +1922,7 @@ Before #39, each round trip woke the other thread through the scheduler, usually
   - `user-peer-died`: a client queues a `Call` carrying a memory object to a server that holds the only Receive capability and faults before it receives. The call ends with `PeerDied`; the client maps the object again and finds its contents; a later `Call` and `Send` fail at once. Then a server receives two calls without replying in between: the first ends with `PeerDied`, and the second is answered with the first's label.
   - `user-kill`, twice: a client's threads wait in `Recv`, in `NotifyWait`, queued in a `Call` carrying a memory object to an endpoint nothing receives on, and inside two calls two servers hold, one blocked in `NotifyWait` and one polling it. The kernel kills the client, which must end with no thread running on; both entities must be recalled and the servers left on their own with no lender; both servers' replies are dropped and their second `Reply` refused; the second round must end with as many free frames as the first. On x64, three runs recalled from blocked, queued and running holders.
   - `user-kill-storm` (#145), with one CPU and with four: 120 clients killed one after another while their threads are queued behind a server that always holds a loan. With one CPU, the kernel without the references panicked in 5 of 9 runs of 60 clients.
+  - `user-kill-lend` (#157, `-smp 4`): the same with `Scheduler.BorrowPause`, which stops the server for 0.2 ms halfway through taking each caller's entity. Without the rule above in `Borrow`, all six runs with four CPUs (two on each architecture) hung or panicked.
 - `ProcessTests.AChildKilledByAFaultIsReportedToItsSupervisor`: in `user-spawn`, a child whose only instruction is undefined is killed, its supervisor's notification fires, and `ProcessExitStatus` gives the killed code.
 
 ## API subsystem primitives
@@ -2223,3 +2226,4 @@ None.
 | 2026-12-22 | ACPI subsystem | The Embedded Controller: protocol, discovery, regions and polled query events (#64). |
 | 2026-12-23 | Device subsystem | Resources are carved when a driver is bound, so a reloaded or restarted pci finds its functions again (#156). |
 | 2026-12-23 | ACPI subsystem; Bus drivers; Device subsystem; IPC; Hardware access | Devices from the namespace, reported by the ACPI subsystem in place of acpi-platform; `_PRT` routes, shared level-triggered lines and wired interrupts for PCI; `_OSC` (#65). |
+| 2026-12-23 | Scheduling-context lending, Death handling | An entity changes its CPU only under the lock of the CPU it names; `user-kill-lend` (#157). |

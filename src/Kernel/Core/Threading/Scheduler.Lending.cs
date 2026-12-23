@@ -2,6 +2,7 @@ using System.Threading;
 using DotKernel.Core.Sched;
 using DotKernel.Core.Smp;
 using DotKernel.Core.Sync;
+using DotKernel.Hal.Contracts;
 
 namespace DotKernel.Core.Threading
 {
@@ -61,6 +62,12 @@ namespace DotKernel.Core.Threading
         public static bool ForceDeferredHandOver { get; set; }
 
         /// <summary>
+        /// For the <c>user-kill-lend</c> scenario only: how long <see cref="Borrow"/> stops between taking an entity and queueing
+        /// it, so that a kill meets it there (#157).
+        /// </summary>
+        public static long BorrowPause { get; set; }
+
+        /// <summary>
         /// For a caller that has just delivered a Call to <paramref name="receiver"/>, which it took off an endpoint's queue (so
         /// nothing else will wake it): whether the receiver has switched out, in which case it is now the caller's to run
         /// (<see cref="HandOver"/>). Otherwise the receiver is still on its way to block, and the call is deferred.
@@ -87,7 +94,10 @@ namespace DotKernel.Core.Threading
 
                 if (receiver.State == ThreadState.Blocked && sched.Current != receiver)
                 {
-                    receiver.State = ThreadState.Ready;     // on no queue: only the claimer makes it run
+                    // On no queue: only the claimer makes it run, on the entity it brings. Its own is out of reach until then,
+                    // since a wake that found it would hold the lock of a CPU the receiver no longer runs on (#157).
+                    receiver.State = ThreadState.Ready;
+                    receiver.Entity = null;
                     claimed = true;
                 }
 
@@ -229,6 +239,7 @@ namespace DotKernel.Core.Threading
             entity.Affinity = lender.Affinity;
             lender.Entity = entity;
             own.Cpu = local.Cpu;
+            Interlocked.MemoryBarrier();        // its CPU before the entity is found through the thread (#157), here and below
             self.Entity = own;
 
             if (block && lenderRunnable && !self.WakePending && (lender.Affinity & (1UL << local.Cpu)) != 0)
@@ -267,10 +278,16 @@ namespace DotKernel.Core.Threading
             var own = self.Entity;
             if (own.IsQueued)
                 local.Queue.Dequeue(own);
+
+            // Before anyone can find it through this thread (Recall, Wake), so that they take this CPU's lock (#157).
+            entity.Cpu = local.Cpu;
+            Interlocked.MemoryBarrier();
             entity.Runner = self;
             entity.Affinity = self.Affinity;
             self.Entity = entity;
             self.Lender = lender;
+            for (var until = Now + BorrowPause; Now < until;)
+                HalCpu.SpinWaitHint();
             local.Queue.Enqueue(entity, now);
             local.Queue.SetCurrent(entity, now);
 
@@ -319,6 +336,7 @@ namespace DotKernel.Core.Threading
                 lender.Entity = entity;
                 current.Lender = null;
                 current.OwnEntity.Cpu = local.Cpu;
+                Interlocked.MemoryBarrier();
                 current.Entity = current.OwnEntity;
             }
 
@@ -432,6 +450,7 @@ namespace DotKernel.Core.Threading
                 root = root.Lender;
             var entity = root.OwnEntity;
             var holder = (KernelThread)entity.Runner;
+            Interlocked.MemoryBarrier();        // the holder's CPU, not one from before it held the entity (#157: Borrow)
             var cpu = entity.Cpu;
             if (holder == caller || cpu < 0)
                 return false;
@@ -502,6 +521,7 @@ namespace DotKernel.Core.Threading
                 own.Cpu = sched.Cpu;
             }
 
+            Interlocked.MemoryBarrier();
             holder.Entity = own;
             for (var t = holder; t != caller;)
             {
@@ -512,6 +532,7 @@ namespace DotKernel.Core.Threading
                     // Blocked for its own reply, with no entity: its own comes back, off every queue.
                     t.OwnEntity.Affinity = t.Affinity;
                     t.OwnEntity.Cpu = sched.Cpu;
+                    Interlocked.MemoryBarrier();
                     t.Entity = t.OwnEntity;
                 }
 

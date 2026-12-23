@@ -104,6 +104,21 @@ public sealed partial class IpcTests
         Assert.True(result.ExitCode == Qemu.SuccessExitCode, $"{arch}: expected exit {Qemu.SuccessExitCode}.\n{result.Transcript}");
     }
 
+    // #157: a caller killed while its server was between taking its entity and queueing it left the entity in two run queues.
+    // The scenario holds the server there, so without the fix every run with four CPUs hangs or panics.
+    [Theory]
+    [InlineData("x64")]
+    [InlineData("arm64")]
+    [InlineData("riscv64")]
+    public async Task ACallerKilledWhileItsServerTakesItsEntityGetsItBackOnce(string arch)
+    {
+        _ = RepositoryLayout.KernelImage(arch);
+        await using var qemu = Qemu.StartTestImage(arch, qemuArguments: ["-smp", "4"], scenario: "user-kill-lend");
+        var result = await qemu.WaitAsync(Qemu.BootTimeout, TestContext.Current.CancellationToken);
+        Assert.False(result.TimedOut, $"{arch} user-kill-lend did not finish within {Qemu.BootTimeout}.\n{result.Transcript}");
+        Assert.True(result.ExitCode == Qemu.SuccessExitCode, $"{arch}: expected exit {Qemu.SuccessExitCode}.\n{result.Transcript}");
+    }
+
     private static async Task<(IReadOnlyList<string> Lines, string Transcript)> RunPingPongAsync(string arch, string scenario)
     {
         _ = RepositoryLayout.KernelImage(arch);

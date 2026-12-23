@@ -573,6 +573,15 @@ namespace DotKernel.Core.Threading
             var views = s_cpus[self].Views;
             FillViews(views, refresh: false);
             var target = Placement.Choose(thread.Entity, thread.Entity.Cpu, views);
+            var last = thread.Entity.Cpu;
+            if (last >= 0 && last != target)
+            {
+                // Under the lock of the CPU it leaves, so that a wake that holds that lock finishes with the thread first (#157).
+                SpinLock.AcquireMasked(ref s_cpus[last].Lock);
+                thread.Entity.Cpu = target;
+                SpinLock.ReleaseMasked(ref s_cpus[last].Lock);
+            }
+
             var sched = s_cpus[target];
             SpinLock.AcquireMasked(ref sched.Lock);
             var now = Now;
@@ -701,7 +710,11 @@ namespace DotKernel.Core.Threading
                 return null;
             var stolen = from.Queue.FindStealable(1UL << local.Cpu);
             if (stolen != null)
+            {
                 from.Queue.Dequeue(stolen);
+                stolen.Cpu = local.Cpu;         // while both locks are held (#157)
+            }
+
             SpinLock.Release(ref from.Lock, state);
             if (stolen == null)
                 return null;

@@ -45,7 +45,11 @@ namespace DotKernel.Core.Sched
         /// <summary>One bit per CPU it may run on.</summary>
         public ulong Affinity { get; set; } = AllCpus;
 
-        /// <summary>The CPU whose queue holds it, or where it last ran; -1 before it first runs.</summary>
+        /// <summary>
+        /// The CPU whose queue holds it, or where it last ran; -1 before it first runs. Whoever finds the entity takes the lock
+        /// of the CPU it names and looks again, so it changes only under that lock, or while no other CPU can reach the entity
+        /// (#157).
+        /// </summary>
         public int Cpu { get; internal set; } = -1;
 
         public bool IsQueued { get; internal set; }
