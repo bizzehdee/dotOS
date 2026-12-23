@@ -1592,7 +1592,8 @@ A device counts as its driver's (`List`, `NodeAt`) from when it is bound. Its na
 - **Refusals.** A refused resource is logged (`device: refused a resource of node n`) and the child is bound without it.
 - **Descriptions to drivers.** `GiveResource` carries each resource's description with it, so a driver knows the physical base behind a capability (`DeviceContext.TryDescribe`).
 - **Children go with their parent.** Removing a node, or taking back what its driver held, removes the children first; a restarted bus reports them again.
-- **Giving a range back.** `ReleaseResource` lets a driver give a range back: Device revokes and closes its carving and keeps the description.
+- **Giving a range back.** `ReleaseResource` lets a driver give a range back: Device revokes and closes its carving and keeps the description. The next time a driver is bound to the node, Device carves it again (#156), so a reloaded pci gets its window back.
+- **Without a driver.** A resource of a node that no driver matches is only described. It is carved when one is bound.
 
 **`acpi-platform`** (`src/User/Drivers/Bus/AcpiPlatform`; `AcpiTableReader`).
 - A `bus:pci-host` (and `acpi:PNP0A08`) per MCFG window, with its ECAM window (bus *first* to *last*, 1 MiB a bus) and bus range.
@@ -2207,3 +2208,4 @@ None.
 | 2026-12-22 | Hardware access; ACPI subsystem; Syscalls | Firmware regions: the kernel checks and does each access of the firmware's code (`FirmwareRegionAccess`), PCI addressing, `_REG`; the assembly budgets are 681 x64, 659 arm64 and 523 riscv64 (#63). |
 | 2026-12-22 | ACPI subsystem | ACPICA's test suite as an opt-in conformance test, and what it corrected: references, result types, region placement, register limits, sync levels (#62). |
 | 2026-12-22 | ACPI subsystem | The Embedded Controller: protocol, discovery, regions and polled query events (#64). |
+| 2026-12-23 | Device subsystem | Resources are carved when a driver is bound, so a reloaded or restarted pci finds its functions again (#156). |

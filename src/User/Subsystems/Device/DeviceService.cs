@@ -530,7 +530,8 @@ namespace DotKernel.DeviceSubsystem
 
             var refusal = CheckAgainstParent(parent, kind, a, b);
             Capability carved = default;
-            var status = refusal != null ? Status.MissingRights : Carve(kind, a, b, c, out carved);
+            // Without a driver for it the hardware stays free; Bind carves it if there is one later.
+            var status = refusal != null ? Status.MissingRights : _index.Best(node.Keys, out _) == null ? Status.Ok : Carve(kind, a, b, c, out carved);
             if (status != Status.Ok)
             {
                 Debug.Print("refused a resource of node " + child + ": " + (refusal ?? ((ulong)status).ToString()));
@@ -538,7 +539,7 @@ namespace DotKernel.DeviceSubsystem
             }
 
             s_lock.Enter();
-            var added = node.Add(carved, kind, index, a, b);
+            var added = node.Add(carved, kind, index, a, b, c);
             s_lock.Exit();
             if (added)
                 return Status.Ok;
@@ -762,6 +763,21 @@ namespace DotKernel.DeviceSubsystem
             return count;
         }
 
+        // What a node a bus driver reported describes but does not hold: its last driver gave it back, or it had none (#156).
+        private void CarveMissing(Node node)
+        {
+            for (var i = 0; node.ReportedByDriver && i < node.Count; i++)
+            {
+                if (node.Resources[i].IsValid || node.Kinds[i] == ResourceKind.BusRange)
+                    continue;
+                var status = Carve(node.Kinds[i], node.A[i], node.B[i], node.C[i], out var carved);
+                if (status == Status.Ok)
+                    node.Resources[i] = carved;
+                else
+                    Debug.Print("refused a resource of node " + node.Id + ": " + ((ulong)status).ToString());
+            }
+        }
+
         private void Bind(Node node)
         {
             if (node.Instance != null || node.Removed)
@@ -776,6 +792,7 @@ namespace DotKernel.DeviceSubsystem
             var instance = EnsureRunning(driver);
             if (instance == null)
                 return;
+            CarveMissing(node);
             for (var i = 0; i < node.Count; i++)
             {
                 var kind = node.Kinds[i];
@@ -1370,6 +1387,9 @@ namespace DotKernel.DeviceSubsystem
 
             public ulong[] B { get; } = new ulong[MaxResources];
 
+            /// <summary>What else <c>DescribeResource</c> said of it, to carve it again.</summary>
+            public ulong[] C { get; } = new ulong[MaxResources];
+
             /// <summary>Reported by a bus driver (#52): removed with its parent, and when its parent's driver is taken back.</summary>
             public bool ReportedByDriver { get; set; }
 
@@ -1386,7 +1406,7 @@ namespace DotKernel.DeviceSubsystem
             /// <summary><c>&lt;driver&gt;.&lt;n&gt;</c> once first published; kept across restarts and reloads.</summary>
             public string Name { get; set; } = string.Empty;
 
-            public bool Add(Capability resource, ResourceKind kind, byte index, ulong a, ulong b)
+            public bool Add(Capability resource, ResourceKind kind, byte index, ulong a, ulong b, ulong c = 0)
             {
                 if (Count == MaxResources)
                     return false;
@@ -1395,6 +1415,7 @@ namespace DotKernel.DeviceSubsystem
                 Indexes[Count] = index;
                 A[Count] = a;
                 B[Count] = b;
+                C[Count] = c;
                 Count++;
                 return true;
             }
