@@ -18,7 +18,9 @@ namespace DotKernel.DeviceSubsystem
     /// </summary>
     internal sealed class DeviceService : IDeviceManager
     {
-        private const int MaxNodes = 64;
+        // A PC's firmware can name a hundred devices (#65), most of which no driver wants.
+        private const int MaxNodes = 256;
+        private const int MaxRoutes = 1024;
         private const int MaxInstances = 16;
 
         // #57: an instance with no devices is stopped after IdleNanoseconds; the worker looks every IdleCheckNanoseconds.
@@ -32,7 +34,7 @@ namespace DotKernel.DeviceSubsystem
         private const ulong DriverThreads = 8;
         private const ulong DriverCapabilities = 64;
         private const ulong DriverCpuWeight = 16;
-        private const int MaxWork = 64;
+        private const int MaxWork = MaxNodes + 64;       // every node can be waiting to be bound
         private const ulong StopWaitNanoseconds = 3_000_000_000;
         private const ulong DriverBadge = 1UL << 50;
         private const ulong InstanceMask = 0xFFFF;
@@ -262,6 +264,9 @@ namespace DotKernel.DeviceSubsystem
         public Status OpenSession(string name, out Endpoint session)
         {
             session = default;
+            // Whoever runs the firmware's code reports devices and does not use them (#65).
+            if (ServiceRoles.Has(IpcServer.CallerBadge, ServiceRoles.Firmware))
+                return Status.MissingRights;
             s_lock.Enter();
             Node found = null;
             for (var i = 0; i < MaxNodes; i++)
@@ -336,18 +341,19 @@ namespace DotKernel.DeviceSubsystem
         {
             if (IpcServer.CallerBadge != IDeviceManager.InitBadge || !_root.IsValid)
                 return Status.MissingRights;
-            // Which tables the machine has; each bind then moves a fresh copy to the driver, since a memory object cannot
-            // be shared (P4).
-            var key = "bus:platform-acpi";
-            ulong which = 1;
-            var status = _root.CopyFirmware(false, out var tables);
-            if (status != Status.Ok)
+            StartFramebuffer();
+            StartBootClock();
+            // The ACPI subsystem reports the devices of a machine with ACPI tables (#65).
+            if (_root.CopyFirmware(false, out var tables) == Status.Ok)
             {
-                key = "bus:platform-dt";
-                which = 2;
-                status = _root.CopyFirmware(true, out tables);
+                tables.Close();
+                return Status.Ok;
             }
 
+            // Each bind moves a fresh copy to the driver, since a memory object cannot be shared (P4).
+            const string key = "bus:platform-dt";
+            const ulong deviceTree = 2;
+            var status = _root.CopyFirmware(true, out tables);
             if (status != Status.Ok)
                 return status;
             tables.Close();
@@ -357,7 +363,7 @@ namespace DotKernel.DeviceSubsystem
             if (slot >= 0)
             {
                 node = new Node(++_nextNode, 0, new[] { key }, 0) { Committed = true };
-                node.Add(default, ResourceKind.Firmware, 0, which, 0);
+                node.Add(default, ResourceKind.Firmware, 0, deviceTree, 0);
                 _nodes[slot] = node;
                 status = Queue(WorkKind.Bind, node, null);
             }
@@ -367,8 +373,6 @@ namespace DotKernel.DeviceSubsystem
                 return Status.QuotaExceeded;
 
             Debug.Print("platform node " + node.Id + " (" + key + ")");
-            StartFramebuffer();
-            StartBootClock();
             return status;
         }
 
@@ -505,7 +509,19 @@ namespace DotKernel.DeviceSubsystem
             if (keys.Length == 0)
                 return Status.InvalidArgument;
             s_lock.Enter();
-            var status = BoundTo(parent, badge) == null ? Status.MissingRights : Status.Ok;
+            var isFirmware = ServiceRoles.Has(badge, ServiceRoles.Firmware);
+            var known = isFirmware ? FindNamed(badge, keys[keys.Length - 1]) : null;
+            if (known != null && !known.Committed)
+            {
+                // The ACPI subsystem ended while it was describing this one, and starts over.
+                s_lock.Exit();
+                Remove(known, surprise: false);
+                s_lock.Enter();
+                known = null;
+            }
+
+            var status = known != null ? Status.AlreadyExists : isFirmware ? parent == 0 ? Status.Ok : Status.InvalidArgument
+                : BoundTo(parent, badge) == null ? Status.MissingRights : Status.Ok;
             var slot = status == Status.Ok ? Free(_nodes) : -1;
             if (status == Status.Ok && slot < 0)
                 status = Status.QuotaExceeded;
@@ -519,6 +535,31 @@ namespace DotKernel.DeviceSubsystem
             return status;
         }
 
+        // Under the lock: the firmware's device whose last key is `name`.
+        private Node FindNamed(ulong owner, string name)
+        {
+            for (var i = 0; i < MaxNodes; i++)
+            {
+                if (_nodes[i] != null && _nodes[i].Owner == owner && _nodes[i].Keys[_nodes[i].Keys.Length - 1] == name)
+                    return _nodes[i];
+            }
+
+            return null;
+        }
+
+        public Status RouteInterrupt(ulong node, uint source, uint line, bool level, bool activeLow)
+        {
+            if (!ServiceRoles.Has(IpcServer.CallerBadge, ServiceRoles.Firmware))
+                return Status.MissingRights;
+            s_lock.Enter();
+            var bridge = OwnedNode(node);
+            var status = bridge == null || bridge.Committed ? Status.InvalidArgument : bridge.Routes.Count >= MaxRoutes ? Status.QuotaExceeded : Status.Ok;
+            if (status == Status.Ok)
+                bridge.Routes.Add(new Route(source, line, level, activeLow));
+            s_lock.Exit();
+            return status;
+        }
+
         public Status DescribeResource(ulong child, ResourceKind kind, ulong a, ulong b, ulong c, byte index)
         {
             s_lock.Enter();
@@ -527,8 +568,22 @@ namespace DotKernel.DeviceSubsystem
             s_lock.Exit();
             if (node == null || node.Committed || !node.ReportedByDriver)
                 return Status.InvalidArgument;
+            var isRouted = kind == ResourceKind.PciInterrupt;
+            if (isRouted)
+            {
+                // The routes no longer change once the bridge has a driver, which is what asks.
+                Route route = null;
+                for (var i = 0; parent != null && i < parent.Routes.Count && route == null; i++)
+                    route = parent.Routes[i].Source == a ? parent.Routes[i] : null;
+                if (route == null)
+                    return Status.NotFound;
+                kind = ResourceKind.Irq;
+                a = route.Line;
+                b = route.IsLevel ? 1UL : 0;
+                c = (route.IsActiveLow ? IrqCarveFlags.ActiveLow : 0) | (route.IsLevel ? IrqCarveFlags.Shared : 0);
+            }
 
-            var refusal = CheckAgainstParent(parent, kind, a, b);
+            var refusal = CheckAgainstParent(parent, kind, a, b, isRouted);
             Capability carved = default;
             // Without a driver for it the hardware stays free; Bind carves it if there is one later.
             var status = refusal != null ? Status.MissingRights : _index.Best(node.Keys, out _) == null ? Status.Ok : Carve(kind, a, b, c, out carved);
@@ -612,7 +667,7 @@ namespace DotKernel.DeviceSubsystem
                 case ResourceKind.Irq:
                     if (a > uint.MaxValue)
                         return Status.InvalidArgument;
-                    status = _root.CarveIrq((uint)a, b == 1, c == 1, out var line);
+                    status = _root.CarveIrq((uint)a, b == 1, c, out var line);
                     carved = new Capability(line.Handle);
                     return status;
                 case ResourceKind.Grant:
@@ -629,13 +684,15 @@ namespace DotKernel.DeviceSubsystem
         }
 
         // Under a PCI host bridge (a parent with a bus range), a configuration page must lie in its ECAM window and a grant's
-        // requester id on its buses. Null when allowed; otherwise why not.
-        private static string CheckAgainstParent(Node parent, ResourceKind kind, ulong a, ulong b)
+        // requester id on its buses, and an interrupt line must be one that it routes. Null when allowed; otherwise why not.
+        private static string CheckAgainstParent(Node parent, ResourceKind kind, ulong a, ulong b, bool isRouted)
         {
             if (parent == null || !parent.TryDescription(ResourceKind.BusRange, out var firstBus, out var lastBus))
                 return null;
             if (kind == ResourceKind.Grant && ((a >> 8) < firstBus || (a >> 8) > lastBus))
                 return "a requester id off its host bridge's buses";
+            if (kind == ResourceKind.Irq && !isRouted)
+                return "an interrupt line that its host bridge does not route";
             if (kind == ResourceKind.PciConfig)
             {
                 if (!parent.TryDescription(ResourceKind.Mmio, out var window, out var windowBytes))
@@ -912,6 +969,7 @@ namespace DotKernel.DeviceSubsystem
                     node.Resources[i].Revoke();
             }
 
+            Silence(node);
             s_lock.Enter();
             var published = node.Published;
             node.Published = default;
@@ -919,6 +977,25 @@ namespace DotKernel.DeviceSubsystem
             s_lock.Exit();
             if (published.IsValid)
                 published.Close();
+        }
+
+        // A PCI function whose driver went may still hold its wired line, and nobody is left to serve it: the others on the line
+        // would be interrupted without end (#65).
+        private static void Silence(Node node)
+        {
+            var line = false;
+            for (var i = 0; i < node.Count; i++)
+                line |= node.Kinds[i] == ResourceKind.Irq;
+            for (var i = 0; line && i < node.Count; i++)
+            {
+                if (node.Kinds[i] != ResourceKind.PciConfig || !node.Resources[i].IsValid)
+                    continue;
+                var page = node.Resources[i].Duplicate(Rights.Read | Rights.Write, out var status);
+                if (status != Status.Ok || MmioRegisterBlock.Map(new MmioRegion(page.Handle), out var space) != Status.Ok)
+                    continue;
+                new PciConfig(space).Enable(PciCommand.InterruptDisable);
+                space.Close();
+            }
         }
 
         // The driver's one instance, started through Process with no hardware capabilities if it is not running.
@@ -1356,6 +1433,26 @@ namespace DotKernel.DeviceSubsystem
             public bool HasEnded { get; set; }
         }
 
+        /// <summary>Where a PCI device's interrupt pin arrives (#65).</summary>
+        private sealed class Route
+        {
+            public Route(uint source, uint line, bool isLevel, bool isActiveLow)
+            {
+                Source = source;
+                Line = line;
+                IsLevel = isLevel;
+                IsActiveLow = isActiveLow;
+            }
+
+            public uint Source { get; }
+
+            public uint Line { get; }
+
+            public bool IsLevel { get; }
+
+            public bool IsActiveLow { get; }
+        }
+
         private sealed class Node
         {
             private const int MaxResources = 16;
@@ -1375,6 +1472,9 @@ namespace DotKernel.DeviceSubsystem
             public string[] Keys { get; }
 
             public ulong Parent { get; }
+
+            /// <summary>A PCI host bridge's interrupt routes (#65).</summary>
+            public System.Collections.Generic.List<Route> Routes { get; } = new System.Collections.Generic.List<Route>();
 
             public Capability[] Resources { get; } = new Capability[MaxResources];
 

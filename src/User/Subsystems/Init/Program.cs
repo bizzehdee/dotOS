@@ -174,10 +174,18 @@ namespace DotKernel.Init
                     ok = false;
                 }
 
-                // ACPI (#62), where the machine has its tables. Nothing depends on it yet, so the boot does not wait for it.
+                // The platform's devices (#52, #65) at every boot but the devices scenario, whose test bus carves edu itself.
+                var deviceTests = args.Length == 2 && args[0] == "device-tests";
+
+                // ACPI (#62), where the machine has its tables: it reports the devices once it has loaded them, which the boot does
+                // not wait for.
                 var hasAcpi = TryCopyAcpiTables(out var acpiTables);
                 var acpi = hasAcpi ? Supervise("acpi", process, StartAcpi(process, acpiEndpoint, acpiTables),
-                    () => TryCopyAcpiTables(out var fresh) ? StartAcpi(process, acpiEndpoint, fresh) : null, null) : null;
+                    () => TryCopyAcpiTables(out var fresh) ? StartAcpi(process, acpiEndpoint, fresh) : null, () =>
+                    {
+                        if (!deviceTests)
+                            GiveDevices(acpiEndpoint, deviceEndpoint);
+                    }) : null;
                 ok &= acpi != null || !hasAcpi;
 
                 // Input, Time and Console (#56); Console follows Input as a subscriber. A restarted Time or Console has lost
@@ -196,8 +204,6 @@ namespace DotKernel.Init
                 if (ok && Arguments.Are("subsystem-tests"))
                     ok &= RunSubsystemTests(process, processEndpoint, inputEndpoint, timeEndpoint, consoleEndpoint) & RunAppPolicyTests(api);
                 // Device (#51), with the driver packages; with device-tests, its tests.
-                // The platform's buses (#52) at every boot but the devices scenario, whose test bus carves edu itself.
-                var deviceTests = args.Length == 2 && args[0] == "device-tests";
                 var device = Supervise("device", process, StartDevice(process, archive, deviceEndpoint, processEndpoint), () =>
                 {
                     // Its drivers went with their supervisor, and hold hardware a new Device must carve again.
@@ -208,12 +214,16 @@ namespace DotKernel.Init
                     GiveServices(deviceEndpoint, inputEndpoint, timeEndpoint, consoleEndpoint);
                     if (!deviceTests)
                         StartPlatform(deviceEndpoint);
+                    if (!deviceTests && acpi != null && !acpi.Failed)
+                        GiveDevices(acpiEndpoint, deviceEndpoint);
                 });
                 ok &= device != null;
                 if (ok)
                     GiveServices(deviceEndpoint, inputEndpoint, timeEndpoint, consoleEndpoint);
                 if (ok && !deviceTests)
                     StartPlatform(deviceEndpoint);
+                if (ok && !deviceTests && acpi != null)
+                    GiveDevices(acpiEndpoint, deviceEndpoint);
                 if (ok && deviceTests)
                     ok &= RunDeviceTests(process, deviceEndpoint, args[1]);
                 if (ok && args.Length == 1 && args[0] == "bus-tests")
@@ -345,6 +355,18 @@ namespace DotKernel.Init
             if (status != Status.Ok)
                 Debug.Print("acpi has no tables: " + Describe(status));
             return run;
+        }
+
+        // A capability to Device for ACPI (#65), with which it can report devices and nothing else.
+        private static void GiveDevices(Endpoint acpiEndpoint, Endpoint deviceEndpoint)
+        {
+            var devices = deviceEndpoint.ForSending(ServiceRoles.Firmware, out var status);
+            var caller = status == Status.Ok ? acpiEndpoint.ForSending(IAcpi.InitBadge, out status) : default;
+            if (status == Status.Ok)
+                status = new AcpiProxy(caller).UseDevices(devices);
+            CloseSent(caller, devices);
+            if (status != Status.Ok)
+                Debug.Print("acpi cannot report devices: " + Describe(status));
         }
 
         private static ServiceRunInfo SpawnAcpi(ProcessServiceProxy process, Endpoint acpiEndpoint)

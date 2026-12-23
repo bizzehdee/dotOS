@@ -82,7 +82,11 @@ namespace DotKernel.Drivers
             return status;
         }
 
-        /// <summary>The <paramref name="index"/>th wired interrupt line.</summary>
+        /// <summary>
+        /// The <paramref name="index"/>th wired interrupt line. A PCI function's (#65) is shared: the driver clears
+        /// <see cref="PciCommand.InterruptDisable"/> to use it, asks its device whether it interrupted, and acknowledges either
+        /// way, since the line waits for everyone on it.
+        /// </summary>
         public Status LineInterrupt(int index, out Irq irq)
         {
             irq = null;

@@ -92,6 +92,31 @@ namespace DotKernel.Core.Hardware
         }
 
         /// <summary>Whether a range of <paramref name="count"/> numbers from <paramref name="first"/> (ports, lines) is free of every taken one.</summary>
+        // How a line is held (#65): these bits, then the number of holders.
+        private const ulong LineShared = 1;
+        private const ulong LineActiveLow = 2;
+        private const ulong LineHolder = 4;
+
+        /// <summary>The use of a line by its first holder.</summary>
+        public static ulong LineUse(bool activeLow, bool shared) => LineHolder | (shared ? LineShared : 0) | (activeLow ? LineActiveLow : 0);
+
+        /// <summary>One more holder, if both sides share the line and agree on its polarity: the controller has one setting for it.</summary>
+        public static bool TryShareLine(ref ulong held, ulong asked)
+        {
+            const ulong way = LineShared | LineActiveLow;
+            if ((held & LineShared) == 0 || (held & way) != (asked & way))
+                return false;
+            held += LineHolder;
+            return true;
+        }
+
+        /// <summary>One holder fewer; false when that was the last.</summary>
+        public static bool LeaveLine(ref ulong held)
+        {
+            held -= LineHolder;
+            return held >= LineHolder;
+        }
+
         public static bool IsFree(ulong first, ulong count, MemoryRange* taken, int takenCount)
         {
             if (count == 0 || first + count < first)

@@ -44,13 +44,13 @@ public sealed class ShellTests
     [Fact]
     public void DevicesPrintsTheTree()
     {
-        _device.Nodes.Add((1, 0, "bus:platform-acpi", "acpi-platform", ""));
+        _device.Nodes.Add((1, 0, "bus:platform-dt", "dt-platform", ""));
         _device.Nodes.Add((3, 1, "bus:pci-host", "pci", ""));
         _device.Nodes.Add((2, 0, "bus:boot-framebuffer", "boot-framebuffer", "boot-framebuffer.0"));
         _device.Nodes.Add((4, 3, "pci:8086:29c0", "", ""));
         Assert.Equal(
         [
-            "bus:platform-acpi                 acpi-platform",
+            "bus:platform-dt                   dt-platform",
             "  bus:pci-host                    pci",
             "    pci:8086:29c0                 -",
             "bus:boot-framebuffer              boot-framebuffer (boot-framebuffer.0)",
@@ -181,6 +181,8 @@ public sealed class ShellTests
         public Status Kill(string driver) => Ask("kill", driver);
 
         public Status BeginNode(string matchKeys, ulong parent, out ulong node) => throw new NotSupportedException();
+
+        public Status RouteInterrupt(ulong node, uint source, uint line, bool level, bool activeLow) => throw new NotSupportedException();
 
         public Status AddResource(ulong node, Capability resource, ResourceKind kind, byte index) => throw new NotSupportedException();
 

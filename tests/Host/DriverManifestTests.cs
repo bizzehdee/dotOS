@@ -100,7 +100,6 @@ public sealed class DriverManifestTests
 
     [Theory]
     [InlineData("bus:pci-host")]
-    [InlineData("bus:platform-acpi")]
     [InlineData("bus:platform-dt")]
     public void BusKeysAreMatchKeys(string key) => Assert.True(DriverManifest.IsValidMatch(key));
 

@@ -13,7 +13,7 @@ namespace DotKernel.Abi
         /// <summary>a = first port, b = count (x86 only): an IoPortRange.</summary>
         IoPorts = 2,
 
-        /// <summary>a = the line's number, b = trigger (0 edge, 1 level), c = polarity (0 high, 1 low): an IrqHandler.</summary>
+        /// <summary>a = the line's number, b = trigger (0 edge, 1 level), c = <see cref="IrqCarveFlags"/>: an IrqHandler.</summary>
         Irq = 3,
 
         /// <summary>
@@ -70,6 +70,18 @@ namespace DotKernel.Abi
     {
         /// <summary>Write-combining (framebuffers) instead of device memory.</summary>
         public const ulong WriteCombining = 1;
+    }
+
+    /// <summary>How a wired line is carved (<see cref="HardwareKind.Irq"/>).</summary>
+    public static class IrqCarveFlags
+    {
+        public const ulong ActiveLow = 1;
+
+        /// <summary>
+        /// Others may carve the line too, with the same flags (#65). Level-triggered only: each holder is signalled, and the line
+        /// waits for all their acknowledgements.
+        /// </summary>
+        public const ulong Shared = 2;
     }
 
     /// <summary>Flags for <c>DmaAlloc</c> (#54).</summary>

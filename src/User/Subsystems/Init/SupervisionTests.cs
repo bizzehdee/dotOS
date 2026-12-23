@@ -59,6 +59,7 @@ namespace DotKernel.Init
             {
                 ok &= Check(Restarted(acpi, () => firmware.Summary(out var found, out _) == Status.Ok && found > 0), "ACPI", "loads the firmware's tables again");
                 ok &= RestartsWithoutLeaks(acpi);
+                ok &= Check(FirmwareOnlyReports(deviceEndpoint), "Device", "lets ACPI's capability report devices and nothing else");
             }
 
             ok &= Check(StartsWithoutLeaks(apps), "ApiNative", "starts one app after another without keeping capabilities");
@@ -70,6 +71,29 @@ namespace DotKernel.Init
             ok &= Program.RunApp(apps, "crash-app", out var crashed) && crashed == ChildProcess.KilledExitCode;
             ok &= Program.RunApp(apps, "crash-app-plain", out var plain) && plain == ChildProcess.KilledExitCode;
             Debug.Print(ok ? "supervision: passed" : "supervision: failed");
+            return ok;
+        }
+
+        // What a capability like ACPI's can do with Device (#65): a node of its own, and nothing with anyone else's.
+        private static bool FirmwareOnlyReports(Endpoint deviceEndpoint)
+        {
+            var caller = deviceEndpoint.ForSending(ServiceRoles.Firmware, out var made);
+            if (made != Status.Ok)
+                return false;
+            var devices = new DeviceManagerProxy(caller);
+            var ok = devices.OpenSession("edu-driver.0", out _) == Status.MissingRights
+                && devices.List(0, out _, out _, out _, out _) == Status.MissingRights
+                && devices.NodeAt(0, out _, out _, out _, out _, out _) == Status.MissingRights
+                && devices.Unload("pci") == Status.MissingRights
+                && devices.BeginNode("acpi:TEST0001", 0, out _) == Status.MissingRights
+                && devices.ReportChild(1, "acpi:TEST0001", out _) == Status.InvalidArgument
+                && devices.ReportChild(0, "acpi:TEST0001\nacpi-path:test", out var node) == Status.Ok
+                && devices.ReportChild(0, "acpi:TEST0001\nacpi-path:test", out node) == Status.Ok      // again, as it was never finished
+                && devices.CommitChild(node) == Status.Ok
+                && devices.ReportChild(0, "acpi:TEST0001\nacpi-path:test", out _) == Status.AlreadyExists
+                && devices.RouteInterrupt(node, 0, 16, true, true) == Status.InvalidArgument
+                && devices.RemoveNode(node, false) == Status.Ok;
+            caller.Close();
             return ok;
         }
 

@@ -5,7 +5,7 @@ using DotKernel.User.Runtime;
 namespace DotKernel.Drivers.Ps2
 {
     /// <summary>
-    /// The x86 i8042 and the PS/2 keyboard and mouse behind it (#55), reported by acpi-platform as PNP0303 with ports
+    /// The x86 i8042 and the PS/2 keyboard and mouse behind it (#55), reported by the ACPI subsystem as PNP0303 with ports
     /// 0x60 and 0x64 and lines 1 and 12. It brings the controller up (<see cref="I8042"/>), keeps the keyboard in scan
     /// code set 2 with translation off (<see cref="ScanCodeSet2"/>), detects the IntelliMouse wheel and five buttons
     /// (<see cref="MousePackets"/>), and feeds Input from a thread per line. Built for every architecture, it is only ever

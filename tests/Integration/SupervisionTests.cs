@@ -32,6 +32,7 @@ public sealed class SupervisionTests
         [
             "user init: supervision: ACPI loads the firmware's tables again",
             "user init: supervision: Restarting acpi leaves Init no extra capabilities",
+            "user init: supervision: Device lets ACPI's capability report devices and nothing else",
         ];
         foreach (var expected in new[]
         {

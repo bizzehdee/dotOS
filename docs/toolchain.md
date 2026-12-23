@@ -1140,7 +1140,7 @@ capabilities = mmio, irq
 |-|-|-|-|
 | `Mmio` (1) | `a` physical base, `b` pages | `MmioRegion` (9) | `Read`; `Write` unless the range is ACPI reclaimable memory |
 | `IoPorts` (2) | `a` first port, `b` count | `IoPortRange` (8) | `Read`, `Write`. x64 only: `NotImplemented` elsewhere |
-| `Irq` (3) | `a` line, `b` 1 for level, `c` 1 for active-low | `IrqHandler` (7) | `Bind` |
+| `Irq` (3) | `a` line, `b` 1 for level, `c` `IrqCarveFlags`: 1 active-low, 2 shared (#65), level-triggered lines only | `IrqHandler` (7) | `Bind` |
 | `Device` (4, #53) | `a` requester id, `b` DMA pages, `c` MSIs (at most 32) | `DeviceGrant` (10) | `Manage` |
 | `Firmware` (5, #52) | `a` 1 for the ACPI tables, 2 for the device tree, 3 the framebuffer's description, 4 the date at boot (#55) | `MemoryObject` (3), the kernel's copy | `Read`; move-only, like any memory object |
 | `Regions` (7, #63) | none | `FirmwareRegions` (13), any number of them | `Read`, `Write` |
@@ -1446,8 +1446,8 @@ All three use one policy, `RestartPolicy` (`DotKernel.Processes`): restart after
 
 **`acpi`** (`src/User/Subsystems/Acpi`, `IAcpi` 0x000E; plan §15, #62) interprets the firmware's AML in a process of its own, in safe C#. Init starts it through Process and supervises it, on machines with ACPI tables only: `HardwareRoot.CopyFirmware` decides. So it runs on x64 and on arm64 with ACPI, not on riscv64 or with a device tree.
 - **What it holds:** its endpoint to receive on, and the kernel's read-only copy of the tables, which Init moves to it with `UseTables`. It holds no hardware, only a `FirmwareRegions` for the kernel's checked accesses ([firmware regions](#firmware-regions)).
-- **Start-up.** `UseTables` returns at once. A thread with a 4 MiB stack loads the DSDT, the SSDTs and the PSDTs, then runs `\_INI`, `\_SB._INI`, `_REG` for PCI configuration space, and each present device's `_STA` and `_INI`. The boot does not wait for it, and nothing depends on it yet. `Summary` gives the device and problem counts, or `WouldBlock` until then. The log names each part that failed, at most 64 lines, with unprintable characters replaced.
-- **On QEMU:** x64 loads 36 devices. One method fails, the HPET's `_STA`, which reads the timer the kernel owns. arm64 loads 47 devices without a problem. Both take under 40 ms.
+- **Start-up.** `UseTables` returns at once. A thread with a 4 MiB stack loads the DSDT, the SSDTs and the PSDTs, then runs `\_INI`, `\_SB._INI`, `_REG` for PCI configuration space, and each present device's `_STA` and `_INI`. The boot does not wait for it. `Summary` gives the device and problem counts, or `WouldBlock` until then. The log names each part that failed, at most 64 lines, with unprintable characters replaced.
+- **On QEMU:** x64 loads 40 devices with 4 CPUs. One method fails, the HPET's `_STA`, which reads the timer the kernel owns. arm64 loads 51 without a problem. Both take under 40 ms.
 
 **The interpreter** (`Acpi/Aml`) makes no system call; `IAmlHost` gives it time, sleep, region access, firmware tables, `Notify` and log lines. The host tests use a simulated one. It walks the bytecode by recursive descent, without a parse tree. The behaviour follows ACPICA 20260930 where the specification leaves room; the rules are in `research/index.md`.
 - **One evaluation at a time.** `Enter` and `Leave` are the gate; an evaluation lets go of it while it sleeps or waits for a mutex or event. A method in which two evaluations clash over a name becomes serialized, as in ACPICA.
@@ -1473,9 +1473,21 @@ All three use one policy, `RestartPolicy` (`DotKernel.Processes`): restart after
 - **Not used:** a controller whose `_GLK` asks for the firmware's global lock, which is not shared until #66. Without the lock, the firmware's commands and ours could mix.
 - **Not there:** burst mode, SMBus through the controller, and the `GpioInt` controllers of hardware-reduced machines.
 
+**Devices** (#65, `Acpi/Devices`; decided 2026-12-23), once the `_INI` methods have run and, on x64, `_PIC(1)`:
+- **What is reported:** each device that is present and enabled and has an id. Its keys are `acpi:<id>` for the `_HID` and each `_CID`, `acpi-uid:<uid>`, and last `acpi-path:<path>`, by which Device knows it again.
+- **What is not:** interrupt links, processors, the HPET, the Embedded Controller, and motherboard resources (`PNP0C01`, `PNP0C02`), which only say that addresses are in use. A device whose registers are in use, such as the kernel's own serial port, is logged and dropped.
+- **Text from the firmware** loses every character but letters, digits and those of paths. Keys are lines, so a line break in a `_UID` could otherwise make a device a bus.
+- **Resources** come from `_CRS`: ports, memory and interrupts. ISA interrupts go through the MADT's overrides. Address ranges count only when the device consumes them. GPIO pins and serial buses are logged, as nothing drives their controllers yet.
+- **The PS/2 mouse** is a device of its own in the namespace; its interrupt joins the keyboard's node, since one driver serves the i8042.
+- **Host bridges** become `bus:pci-host`, with the MCFG's window for their segment and buses. If the namespace has none, the MCFG's windows are reported alone, so broken AML does not cost the machine its PCI devices.
+- **Interrupt routes** (`_PRT`) of the host bridge and the bridges below it. A route names a line or a link device. A link without a line is set to the last one it offers (`_PRS`, `_SRS`).
+- **`_OSC`:** hot-plug, PME, AER and the capability structure (ASPM) are asked for, first as a query. The log says what the firmware hands over. Nothing acts on these yet.
+- **Restarts.** A restarted ACPI subsystem reports everything again, and Device keeps what it has. When Device restarts, Init names it to the subsystem again (`UseDevices`).
+- **On QEMU:** x64 reports 8 devices and arm64 37, 32 of them virtio-mmio slots, each with 128 routes.
+
 **Containment.** Bytecode is not trusted. Errors are values (`AmlError`), never exceptions, and an evaluation that fails releases its mutexes and removes the names it made. `AmlLimits` holds the bounds: 255 nested calls, 2,048 nested terms, 30 s in one loop, 60 s in one evaluation, 2 s in one `Sleep`, 1 MiB in one string or buffer, 65,536 elements in one package, 4 MiB in one copy. The total memory is bounded only by the process's quota; past that the process ends and Init starts it again.
 
-**Tests.** `AmlTests` covers the opcodes on code the test assembles (`Asl`). `AmlContainmentTests` runs endless loops, deep nesting, cut tables and 20,000 randomly changed ones (seeded). `AmlTableFileTests` is opt-in: `DK_AML_TABLES=<directory>` loads real machines' tables, as `/sys/firmware/acpi/tables` has them. `AmlRegionTests` covers PCI addressing, `_REG` and how accesses are split. `EmbeddedControllerTests` runs the controller's protocol, discovery, regions and events on a simulated controller; QEMU has none, so in the system only a controller that does not answer is tested. The `buses` and `supervision` scenarios check the subsystem in the system, and `hardware` checks the kernel's rules on every architecture.
+**Tests.** `AmlTests` covers the opcodes on code the test assembles (`Asl`). `AmlContainmentTests` runs endless loops, deep nesting, cut tables and 20,000 randomly changed ones (seeded). `AmlTableFileTests` is opt-in: `DK_AML_TABLES=<directory>` loads real machines' tables, as `/sys/firmware/acpi/tables` has them. `AmlRegionTests` covers PCI addressing, `_REG` and how accesses are split. `AcpiDeviceTests` checks resources, devices, routes, links and `_OSC` on tables made in the test. `EmbeddedControllerTests` runs the controller's protocol, discovery, regions and events on a simulated controller; QEMU has none, so in the system only a controller that does not answer is tested. The `buses` and `supervision` scenarios check the subsystem in the system, and `hardware` checks the kernel's rules on every architecture.
 
 **Conformance.** `AmlConformanceTests` runs ACPICA's own test suite and compares each result with ACPICA's. It is opt-in, since it needs `iasl` and `acpiexec` (package `acpica-tools`) and the suite's sources, which are not in the repository (`research/index.md` says where they are):
 
@@ -1578,7 +1590,12 @@ A device counts as its driver's (`List`, `NodeAt`) from when it is bound. Its na
 
 ## Bus drivers
 
-**The chain** (#52, plan §8, D11; decided 2026-12-21). At boot, Init calls `IDeviceManager.StartPlatform`. Device copies the firmware tables with the root and makes the root node `bus:platform-acpi` or `bus:platform-dt`, whose resource is the copy. That starts the platform driver, which reports the PCI host bridge (`bus:pci-host`) and the platform's devices; the bridge starts `pci`, which reports each function, and each binds to its driver. The `devices` scenario skips `StartPlatform`, because its test bus carves edu itself.
+**The chain** (#52, #65, plan §8, D11; decided 2026-12-21 and 2026-12-23). At boot, Init calls `IDeviceManager.StartPlatform`.
+- **With ACPI tables** the [ACPI subsystem](#acpi-subsystem) reports the devices of the firmware's namespace to Device. Init gives it a capability with the role `Firmware`: it can report nodes and describe their resources, nothing else.
+- **Without them** Device makes the root node `bus:platform-dt`, whose resource is the kernel's copy of the device tree. That starts the platform driver, which reports the devices.
+- **Then**, either way, the PCI host bridge among them (`bus:pci-host`) starts `pci`, which reports each function, and each device binds to its driver. The `devices` scenario skips all this, because its test bus carves edu itself.
+
+Parts of it:
 - **Firmware copies.** `HardwareCreate(root, Firmware, which)` gives a read-only memory object (`FirmwareCopies`):
   - for the ACPI tables, a directory (magic `DKACPI1\0`, a count, then an offset and length per table) followed by every valid RSDT/XSDT entry and the DSDT the FADT names;
   - for the device tree, the kernel's copy of the blob.
@@ -1588,21 +1605,13 @@ A device counts as its driver's (`List`, `NodeAt`) from when it is bound. Its na
 
 **Children and their resources.** A bus driver reports a child of a device it holds (`ReportChild`), describes each resource (`DescribeResource`: base and bytes, first port and count, line and trigger, requester id with DMA pages and MSIs, or a bus range), and commits it (`CommitChild`). Through the SDK this is `DeviceContext.ReportChild` and a `ChildBuilder`.
 - **Carving.** Device carves each resource with the root, so the registry's refusals apply: RAM, the kernel's own devices, and anything already taken.
-- **Checks under a host bridge.** A host bridge's bus range and ECAM window are kept as descriptions. A child's configuration page must lie in the window, and its requester id on the bus range.
+- **Checks under a host bridge.** A host bridge's bus range and ECAM window are kept as descriptions. A child's configuration page must lie in the window, and its requester id on the bus range. It gets an interrupt line only through the bridge's routes (#65): `pci` names the bus, device and pin (`ChildBuilder.PciInterrupt`), and Device gives the line that the firmware routed it to (`RouteInterrupt`), shared.
+- **When a driver goes** (#65), Device turns the wired interrupt of its PCI function off, since the device may still hold a line that others use.
 - **Refusals.** A refused resource is logged (`device: refused a resource of node n`) and the child is bound without it.
 - **Descriptions to drivers.** `GiveResource` carries each resource's description with it, so a driver knows the physical base behind a capability (`DeviceContext.TryDescribe`).
 - **Children go with their parent.** Removing a node, or taking back what its driver held, removes the children first; a restarted bus reports them again.
 - **Giving a range back.** `ReleaseResource` lets a driver give a range back: Device revokes and closes its carving and keeps the description. The next time a driver is bound to the node, Device carves it again (#156), so a reloaded pci gets its window back.
 - **Without a driver.** A resource of a node that no driver matches is only described. It is carved when one is bound.
-
-**`acpi-platform`** (`src/User/Drivers/Bus/AcpiPlatform`; `AcpiTableReader`).
-- A `bus:pci-host` (and `acpi:PNP0A08`) per MCFG window, with its ECAM window (bus *first* to *last*, 1 MiB a bus) and bus range.
-- On x64, from the FADT's IAPC_BOOT_ARCH flags:
-  - the CMOS RTC (`acpi:PNP0B00`: ports 0x70–0x71, line 8) unless bit 5 says there is none;
-  - the i8042 (`acpi:PNP0303`: ports 0x60 and 0x64, lines 1 and 12) with bit 1;
-  - COM1 (`acpi:PNP0501`: 0x3F8–0x3FF, line 4) with bit 0. QEMU's q35 does not set bit 0, so COM1 is not reported there.
-
-These are the PC's standard ports and lines; M10's AML interpreter will read the real ones.
 
 **`dt-platform`** (`src/User/Drivers/Bus/DtPlatform`; `FdtReader`, `DtDevices`).
 - **What it reports:** every enabled node with a `compatible`, under the root or a `simple-bus`, interrupt controllers excepted. Its keys are `dt:<compatible>`. A node the firmware disabled is logged (`dt-platform: skipped …`), as edk2 disables arm64's PL031 and flash.
@@ -1625,7 +1634,9 @@ Device carves in pages, so devices that share a page get only one carving: on ar
   - its memory BARs, and on x64 its I/O BARs;
   - a grant for its requester id of 256 DMA pages and 8 MSIs.
 
-  Legacy INTx is not reported: routing it needs ACPI's _PRT or the device tree's `interrupt-map`. Drivers use MSIs.
+  - its wired interrupt line (#65), but only without MSI and MSI-X, and only where the firmware routes it: at the device, or at a bridge above it, whose pin its own becomes.
+- **Wired interrupts are off** in every function (command bit 10) until its driver turns its own on, so that none holds a shared line unserved.
+- **Device trees:** `interrupt-map` is not read yet, so there a function without MSIs has no interrupt.
 
 **Tests.** `BusTests` (integration) boots `buses` with edu on x64, on arm64 with ACPI and with the device tree, and on riscv64. The chain runs from the platform driver to pci to edu-driver, and `device-tests` (a client only) reaches edu through a session. On x64 the RTC and the i8042 are reported. `BusDriverTests` (host) covers:
 - the ACPI copy's MCFG and FADT, and malformed copies;
@@ -1848,6 +1859,8 @@ Not there: breakpoints, stepping, and writing registers or memory. GDB gets an e
 **Non-blocking forms** (#36). Bit 11 of the info word, `MessageInfo.NonBlocking`, makes `Send`, `Call`, `Recv` and `ReplyRecv` return `WouldBlock` instead of waiting when no partner is ready (a `Call`'s wait for its reply still blocks), like seL4's NBSend and NBRecv; bit 0 of `NotifyWait`'s second argument does the same for a notification whose word is 0 (any other flag bit is `InvalidArgument`). Bits 12–15 of the info word are reserved. The syscall fuzzer sets them on exactly those calls, since a single-threaded process waiting on its own endpoint or notification would wait for ever.
 
 **IRQs as notifications** (#36; decided 2026-12-17). An `IrqHandler` names one interrupt line; the kernel creates them: carved from the hardware root or made for an MSI (#54, [hardware access](#hardware-access)), and in M7 test scenarios. `IrqBind(irq, notification, bits)` (60, needs `Bind` and `Signal`) registers the line with `InterruptDispatcher` and binds it, replacing an earlier binding; from then on its interrupt counts and signals the bits. A level-triggered line is also masked (`HalIrq.Disable`), and `IrqAck(irq)` (61, needs `Bind`) unmasks it (`HalIrq.TryEnable`) after the owner has serviced its device, so the device does not interrupt again for the same cause. An edge-triggered line stays enabled, and `IrqAck` does nothing: the I/O APIC drops an edge that arrives while its input is masked (#155). Up to 16 handlers can be bound at once (a fixed table for the interrupt path). The last reference unregisters and disables the line.
+
+**Shared lines** (#65; decided 2026-12-23). PCI devices with wired interrupts share lines, so a level-triggered line can be carved more than once when every holder asks for sharing and for the same polarity. An interrupt signals all of them, since any of their devices may have raised it, and the line is unmasked once each has acknowledged it or its handler has gone. A driver that never acknowledges therefore blocks the others on its line until it is restarted. Edge-triggered lines are never shared.
 
 **Round trips** (`ipc-pingpong`, QEMU TCG, `-smp 4`, 2026-12-17), per `Call`/`ReplyRecv`:
 
@@ -2209,3 +2222,4 @@ None.
 | 2026-12-22 | ACPI subsystem | ACPICA's test suite as an opt-in conformance test, and what it corrected: references, result types, region placement, register limits, sync levels (#62). |
 | 2026-12-22 | ACPI subsystem | The Embedded Controller: protocol, discovery, regions and polled query events (#64). |
 | 2026-12-23 | Device subsystem | Resources are carved when a driver is bound, so a reloaded or restarted pci finds its functions again (#156). |
+| 2026-12-23 | ACPI subsystem; Bus drivers; Device subsystem; IPC; Hardware access | Devices from the namespace, reported by the ACPI subsystem in place of acpi-platform; `_PRT` routes, shared level-triggered lines and wired interrupts for PCI; `_OSC` (#65). |

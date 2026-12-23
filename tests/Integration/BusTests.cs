@@ -4,12 +4,11 @@ using Xunit;
 namespace DotKernel.Tests.Integration;
 
 /// <summary>
-/// The bus drivers (#52) with QEMU's edu device and 4 CPUs, with no test bus. Device makes the platform's root node from
-/// the kernel's copy of the firmware tables, which starts acpi-platform (x64, arm64) or dt-platform (riscv64, arm64 without
-/// ACPI). That reports the PCI host bridge, which starts pci, which enumerates the bus and reports edu, which edu-driver
-/// drives; device-tests, a client only, opens a session to it. On x64, acpi-platform also reports the CMOS RTC and the
-/// i8042 the FADT says exist. The ACPI subsystem (#62) runs beside them where there are ACPI tables, and only there: it
-/// loads the firmware's whole namespace, with no hardware, so that only what reads a region fails.
+/// The buses (#52) with QEMU's edu device and 4 CPUs, with no test bus. The ACPI subsystem (#62, #65) reports the devices of the
+/// firmware's namespace (x64, arm64); without ACPI tables (riscv64, arm64 with them off) it is not started, and dt-platform
+/// reports those of the device tree. The PCI host bridge among them starts pci, which enumerates the bus and reports edu,
+/// which edu-driver drives; device-tests, a client only, opens a session to it. On x64 the CMOS RTC and the i8042 get their
+/// drivers too.
 /// </summary>
 public sealed class BusTests
 {
@@ -17,8 +16,8 @@ public sealed class BusTests
 
     public static TheoryData<string, string, string[]> Machines => new()
     {
-        { "x64", "acpi-platform", [] },
-        { "arm64", "acpi-platform", [] },
+        { "x64", "acpi", [] },
+        { "arm64", "acpi", [] },
         { "arm64", "dt-platform", ["-machine", "virt,gic-version=3,acpi=off"] },
         { "riscv64", "dt-platform", [] },
     };
@@ -36,7 +35,6 @@ public sealed class BusTests
 
         var expected = new List<string>
         {
-            $"user device: started {platform} 0.1.0",
             "user device: started pci 0.1.0",
             "user pci: found [0-9]+ functions on buses [0-9]+-[0-9]+",
             "user pci: reported pci:1234:11e8 at [0-9]+:[0-9]+\\.[0-9]+",
@@ -47,12 +45,16 @@ public sealed class BusTests
         };
         if (arch == "x64")
         {
-            expected.Add("user acpi-platform: reported the CMOS RTC");
-            expected.Add("user acpi-platform: reported the i8042");
+            expected.Add("user device: cmos-rtc added node [0-9]+ \\(acpi:PNP0B00\\)");
+            expected.Add("user ps2: keyboard ready, mouse ready with id 4");
+            expected.Add(@"user acpi: \\_SB_\.PCI0\.SF8_\.COM1 is not reported: its registers are in use");
         }
 
-        if (platform == "acpi-platform")
+        if (platform == "acpi")
         {
+            // QEMU's q35 keeps hot-plug for its own ACPI code; arm64's virt has none.
+            expected.Add(@"user acpi: the firmware hands over of \\_SB_\.PCI0:" + (arch == "x64" ? string.Empty : " hot-plug") + " PME AER capability");
+            expected.Add("user acpi: reported [1-9][0-9]* devices");
             expected.Add("user acpi: holds endpoint\\(receive\\) firmware-regions\\(read,write\\)");
             expected.Add("user acpi: loaded [1-9][0-9]* tables, [1-9][0-9]* devices, [0-9]+ problems in [0-9]+ ms");
             expected.Add("user init: acpi exited with status 0");
@@ -64,6 +66,7 @@ public sealed class BusTests
         }
         else
         {
+            expected.Add($"user device: started {platform} 0.1.0");
             Assert.DoesNotContain("user init: started acpi", lines);
         }
 
@@ -97,6 +100,23 @@ public sealed class BusTests
         finally
         {
             File.Delete(file);
+        }
+    }
+
+    /// <summary>
+    /// Two cards that have only a wired interrupt, in slots that the firmware routes to one line (#65): every interrupt of each
+    /// arrives, also while the other card has none.
+    /// </summary>
+    [Fact]
+    public async Task TwoDevicesShareAnInterruptLine()
+    {
+        _ = RepositoryLayout.KernelImage("x64");
+        await using var qemu = Qemu.StartTestImage("x64", qemuArguments: [.. CapabilityTests.FourCpus, "-device", "pci-serial-2x,addr=0x4", "-device", "pci-serial-2x,addr=0x8"],
+            scenario: "shell", interactive: true);
+        foreach (var line in new[] { "got 200 interrupts on line 20", "got 400 interrupts on line 20", "let 100 interrupts of others pass" })
+        {
+            Assert.True(await qemu.WaitForLinesAsync("user intx-driver: device [0-9]+ " + line, 1, Qemu.BootTimeout, TestContext.Current.CancellationToken),
+                $"no line '{line}'.\n{qemu.OutputSoFar}");
         }
     }
 

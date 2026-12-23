@@ -209,7 +209,7 @@ namespace DotKernel.Drivers
     }
 
     /// <summary>
-    /// Matches a node Device or a bus driver makes for a bus rather than a device (#52): <c>bus:platform-acpi</c>,
+    /// Matches a node Device or a bus driver makes for a bus rather than a device (#52): <c>bus:platform-dt</c>,
     /// <c>bus:platform-dt</c>, <c>bus:pci-host</c>. The name is 1-32 of a-z, 0-9 and '-'.
     /// </summary>
     [AttributeUsage(AttributeTargets.Class, AllowMultiple = true, Inherited = false)]

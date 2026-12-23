@@ -4,7 +4,7 @@ using DotKernel.User.Runtime;
 
 namespace DotKernel.Drivers.CmosRtc
 {
-    /// <summary>The PC's CMOS real-time clock (#55), reported by acpi-platform as PNP0B00: sets Time's UTC from it.</summary>
+    /// <summary>The PC's CMOS real-time clock (#55), reported by the ACPI subsystem as PNP0B00: sets Time's UTC from it.</summary>
     [Driver("cmos-rtc", Version = "0.1.0")]
     [MatchAcpi("PNP0B00")]
     [BootStart]

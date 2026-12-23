@@ -1,7 +1,6 @@
 #nullable enable
 using System;
 using DotKernel.AcpiSubsystem.Aml;
-using DotKernel.Drivers.AcpiPlatform;
 
 namespace DotKernel.AcpiSubsystem
 {
@@ -18,6 +17,7 @@ namespace DotKernel.AcpiSubsystem
 
         public FirmwareTables(byte[] copy, AcpiTableReader reader)
         {
+            EcamWindows = reader.EcamWindows();
             _tables = new byte[]?[reader.Count];
             for (var i = 0; i < _tables.Length; i++)
             {
@@ -30,6 +30,9 @@ namespace DotKernel.AcpiSubsystem
         }
 
         public int Count => _tables.Length;
+
+        /// <summary>The MCFG's windows on PCI configuration space.</summary>
+        public EcamWindow[] EcamWindows { get; }
 
         /// <summary>Null for an entry that lies outside the copy.</summary>
         public byte[]? Get(int index) => _tables[index];

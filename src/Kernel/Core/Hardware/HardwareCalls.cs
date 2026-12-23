@@ -58,10 +58,13 @@ namespace DotKernel.Core.Hardware
                     rights = Rights.Read | Rights.Transfer;
                     break;
                 case HardwareKind.Irq:
-                    if (a > uint.MaxValue || b > 1 || c > 1)
+                    // An edge says nothing about who raised it and does not repeat, so only a level-triggered line is shared (#65).
+                    var shared = (c & IrqCarveFlags.Shared) != 0;
+                    if (a > uint.MaxValue || b > 1 || (c & ~(IrqCarveFlags.ActiveLow | IrqCarveFlags.Shared)) != 0 || (shared && b == 0))
                         return Status.InvalidArgument;
-                    var line = new IrqLine((uint)a, b == 1 ? IrqTrigger.Level : IrqTrigger.Edge, c == 1 ? IrqPolarity.ActiveLow : IrqPolarity.ActiveHigh);
-                    carved = HalIrq.IsMsi(line.Number) ? null : IrqHandler.TryCarve(line);
+                    var line = new IrqLine((uint)a, b == 1 ? IrqTrigger.Level : IrqTrigger.Edge,
+                        (c & IrqCarveFlags.ActiveLow) != 0 ? IrqPolarity.ActiveLow : IrqPolarity.ActiveHigh);
+                    carved = HalIrq.IsMsi(line.Number) ? null : IrqHandler.TryCarve(line, shared);
                     rights = CarvedRights | Rights.Bind;
                     break;
                 case HardwareKind.Serial:

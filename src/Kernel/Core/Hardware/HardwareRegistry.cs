@@ -153,20 +153,51 @@ namespace DotKernel.Core.Hardware
 
         public static void ReleasePorts(ulong first) => Remove(ref s_ports, first);
 
-        /// <summary>Takes a wired IRQ line unless the kernel has registered it or another handler holds it.</summary>
-        public static bool TryTakeLine(uint number)
+        /// <summary>
+        /// Takes a wired IRQ line unless the kernel has registered it, or another handler holds it and
+        /// <see cref="HardwareRules.TryShareLine"/> refuses to share it (#65).
+        /// </summary>
+        public static bool TryTakeLine(uint number, bool activeLow, bool shared)
         {
-            if (InterruptDispatcher.IsRegistered(number))
-                return false;
+            var use = HardwareRules.LineUse(activeLow, shared);
             var state = SpinLock.Acquire(ref s_lock);
-            bool ok;
+            var ok = false;
+            var held = false;
             fixed (Table* taken = &s_lines)
-                ok = HardwareRules.IsFree(number, 1, taken->Ranges, taken->Count) && Add(taken, MaxTaken, number, 1, 0);
+            {
+                for (var i = 0; i < taken->Count && !held; i++)
+                {
+                    held = taken->Ranges[i].Base == number;
+                    ok = held && HardwareRules.TryShareLine(ref taken->Ranges[i].Type, use);
+                }
+
+                // A line that no driver holds and yet has a handler is the kernel's.
+                if (!held)
+                    ok = !InterruptDispatcher.IsRegistered(number) && Add(taken, MaxTaken, number, 1, use);
+            }
+
             SpinLock.Release(ref s_lock, state);
             return ok;
         }
 
-        public static void ReleaseLine(uint number) => Remove(ref s_lines, number);
+        /// <summary>One holder of the line gives it up; the last frees it.</summary>
+        public static void ReleaseLine(uint number)
+        {
+            var state = SpinLock.Acquire(ref s_lock);
+            fixed (Table* taken = &s_lines)
+            {
+                for (var i = 0; i < taken->Count; i++)
+                {
+                    if (taken->Ranges[i].Base != number)
+                        continue;
+                    if (!HardwareRules.LeaveLine(ref taken->Ranges[i].Type))
+                        RemoveAt(taken, i);
+                    break;
+                }
+            }
+
+            SpinLock.Release(ref s_lock, state);
+        }
 
         /// <summary>Takes a requester id for a DeviceGrant (#53) unless another grant holds it.</summary>
         public static bool TryTakeDevice(uint requesterId)
@@ -202,13 +233,18 @@ namespace DotKernel.Core.Hardware
                 {
                     if (t->Ranges[i].Base != first)
                         continue;
-                    t->Count--;
-                    t->Ranges[i] = t->Ranges[t->Count];
+                    RemoveAt(t, i);
                     break;
                 }
             }
 
             SpinLock.Release(ref s_lock, state);
+        }
+
+        private static void RemoveAt(Table* table, int index)
+        {
+            table->Count--;
+            table->Ranges[index] = table->Ranges[table->Count];
         }
 
         // Ranges as MemoryRange triples (base, length, type) in fixed storage.

@@ -1,7 +1,7 @@
 using System.Buffers.Binary;
 using System.Text;
+using DotKernel.AcpiSubsystem;
 using DotKernel.Drivers;
-using DotKernel.Drivers.AcpiPlatform;
 using DotKernel.Drivers.DtPlatform;
 using DotKernel.Drivers.Pci;
 using Xunit;
@@ -15,7 +15,7 @@ namespace DotKernel.Tests.Host;
 public sealed class BusDriverTests
 {
     [Fact]
-    public void TheAcpiCopyGivesTheMcfgWindowsAndTheBootArchitecture()
+    public void TheAcpiCopyGivesTheMcfgWindows()
     {
         var mcfg = Table("MCFG", 44 + 2 * 16, t =>
         {
@@ -24,24 +24,20 @@ public sealed class BusDriverTests
             BinaryPrimitives.WriteUInt64LittleEndian(t.AsSpan(60), 0xC000_0000);
             t[68] = 1; t[70] = 0x10; t[71] = 0x1F;
         });
-        var fadt = Table("FACP", 120, t => BinaryPrimitives.WriteUInt16LittleEndian(t.AsSpan(109), AcpiTableReader.I8042 | AcpiTableReader.LegacyDevices));
-        var reader = AcpiTableReader.Open(Copy(mcfg, fadt))!;
+        var reader = AcpiTableReader.Open(Copy(Table("FACP", 120, _ => { }), mcfg))!;
 
         var windows = reader.EcamWindows();
         Assert.Equal(2, windows.Length);
         Assert.Equal((0xB000_0000UL, (ushort)0, (byte)0, (byte)0xFF), (windows[0].BaseAddress, windows[0].Segment, windows[0].FirstBus, windows[0].LastBus));
         Assert.Equal((0xC000_0000UL, (ushort)1, (byte)0x10, (byte)0x1F), (windows[1].BaseAddress, windows[1].Segment, windows[1].FirstBus, windows[1].LastBus));
-        Assert.True(reader.TryBootArchitecture(out var flags));
-        Assert.Equal(AcpiTableReader.I8042 | AcpiTableReader.LegacyDevices, flags);
     }
 
     [Fact]
-    public void AMalformedAcpiCopyIsRefusedAndAShortFadtHasNoFlags()
+    public void AMalformedAcpiCopyIsRefused()
     {
         Assert.Null(AcpiTableReader.Open(new byte[8]));
         Assert.Null(AcpiTableReader.Open(Encoding.ASCII.GetBytes("NOTACOPY________")));
         var reader = AcpiTableReader.Open(Copy(Table("FACP", 100, _ => { })))!;
-        Assert.False(reader.TryBootArchitecture(out _));
         Assert.Empty(reader.EcamWindows());
 
         var copy = Copy(Table("MCFG", 60, _ => { }));
@@ -113,7 +109,23 @@ public sealed class BusDriverTests
         Assert.True(found[4].IsBridge);
         Assert.Empty(found[4].Bars);
         Assert.Equal(0xFEA0_0000u, ecam.Read32(edu.Offset + 0x10) & ~0xFu);             // put back after sizing
-        Assert.Equal(0x0006, ecam.Read16(edu.Offset + 0x04));                           // decoding restored
+        Assert.Equal(0x0406, ecam.Read16(edu.Offset + 0x04));                           // decoding restored, its line turned off
+    }
+
+    [Fact]
+    public void AnInterruptPinIsRoutedAtTheDeviceAndThenAtEachBridge()
+    {
+        var root = new PciFunction { Bus = 0, Device = 3, IsBridge = true, SecondaryBus = 1 };
+        var next = new PciFunction { Bus = 1, Device = 2, IsBridge = true, SecondaryBus = 4 };
+        var device = new PciFunction { Bus = 4, Device = 5, InterruptPin = 2 };
+        var silent = new PciFunction { Bus = 4, Device = 6 };
+        List<PciFunction> all = [root, next, device, silent];
+        Assert.Equal([(4u, 5u, 1u), (1u, 2u, 2u), (0u, 3u, 0u)], PciEnumerator.Pins(all, device).Select(pin => (pin.Bus, pin.Device, pin.Pin)));
+        Assert.Empty(PciEnumerator.Pins(all, silent));
+        // Bridges that lead back to a bus passed already do not hold it up.
+        next.Bus = 5;
+        all.Add(new PciFunction { Bus = 4, Device = 1, IsBridge = true, SecondaryBus = 5 });
+        Assert.InRange(PciEnumerator.Pins(all, device).Count, 1, all.Count);
     }
 
     // A table with its signature and length, filled by `fill`.

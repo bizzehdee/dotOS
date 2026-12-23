@@ -131,6 +131,17 @@ namespace DotKernel.AcpiSubsystem.Aml
             return node == null ? new AmlResult(AmlError.NotFound, path, null) : Evaluate(node, arguments);
         }
 
+        /// <summary>The number of the PCI bus behind <paramref name="bridge"/>: a host bridge, or a bridge below one (#65).</summary>
+        public bool TryFindBus(AmlNode bridge, out ulong bus)
+        {
+            _host.Enter();
+            var evaluation = new AmlEvaluation(this, _host);
+            var isFound = evaluation.TryFindBus(bridge, out bus);
+            evaluation.ReleaseAll();
+            _host.Leave();
+            return isFound;
+        }
+
         /// <summary>The element, a name in it looked up.</summary>
         public AmlResult Element(AmlPackage package, int index)
         {

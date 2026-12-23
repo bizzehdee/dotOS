@@ -150,10 +150,13 @@ namespace DotKernel.Hardware
             return status;
         }
 
-        /// <summary>A wired line: <paramref name="level"/> for level-triggered, <paramref name="activeLow"/> for active-low.</summary>
-        public Status CarveIrq(uint line, bool level, bool activeLow, out IrqHandler handler)
+        /// <summary>
+        /// A wired line: <paramref name="level"/> for level-triggered, <paramref name="flags"/> of <see cref="IrqCarveFlags"/>. A
+        /// shared one can be carved again as long as every carving is shared (#65).
+        /// </summary>
+        public Status CarveIrq(uint line, bool level, ulong flags, out IrqHandler handler)
         {
-            var status = Syscalls.HardwareCreate(Handle, HardwareKind.Irq, line, level ? 1UL : 0, activeLow ? 1UL : 0, out var handle);
+            var status = Syscalls.HardwareCreate(Handle, HardwareKind.Irq, line, level ? 1UL : 0, flags, out var handle);
             handler = new IrqHandler(status == Status.Ok ? handle : 0);
             return status;
         }

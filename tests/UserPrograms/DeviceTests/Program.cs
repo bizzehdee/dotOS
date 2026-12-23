@@ -155,7 +155,6 @@ namespace DotKernel.Tests.DeviceTests
             var ok = Check(TryOpen(device, out var session), "edu-driver never published edu found through the buses");
             ok &= Check(session != null && session.Factorial(5, out var result) == Status.Ok && result == 120, "edu's factorial through the session was wrong");
             ok &= Check(Running(device, "pci", out var hosts) && hosts >= 1, "pci is not running with a host bridge");
-            ok &= Check((Running(device, "acpi-platform", out _) || Running(device, "dt-platform", out _)), "no platform driver is running");
             // Its host bridge comes back to a reloaded pci, which finds edu again (#156).
             ok &= Check(device.Reload("pci") == Status.Ok, "the Reload of pci was refused");
             ok &= Check(session == null || Eventually(() => session.Factorial(3, out _) != Status.Ok), "edu outlived the reload of its bus");

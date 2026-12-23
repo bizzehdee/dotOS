@@ -128,4 +128,21 @@ public sealed unsafe class HardwareRulesTests
             Assert.False(HardwareRules.IsFree(0x70, 0, t, taken.Length));
         }
     }
+
+    [Fact]
+    public void ALineIsSharedByThoseWhoAllAskForItInTheSameWay()
+    {
+        var held = HardwareRules.LineUse(activeLow: true, shared: true);
+        Assert.False(HardwareRules.TryShareLine(ref held, HardwareRules.LineUse(activeLow: false, shared: true)));
+        Assert.False(HardwareRules.TryShareLine(ref held, HardwareRules.LineUse(activeLow: true, shared: false)));
+        Assert.True(HardwareRules.TryShareLine(ref held, HardwareRules.LineUse(activeLow: true, shared: true)));
+        // Two holders, so the line is free only after both have left; how it is held does not change meanwhile.
+        Assert.True(HardwareRules.LeaveLine(ref held));
+        Assert.False(HardwareRules.TryShareLine(ref held, HardwareRules.LineUse(activeLow: false, shared: true)));
+        Assert.False(HardwareRules.LeaveLine(ref held));
+
+        var alone = HardwareRules.LineUse(activeLow: true, shared: false);
+        Assert.False(HardwareRules.TryShareLine(ref alone, HardwareRules.LineUse(activeLow: true, shared: true)));
+        Assert.False(HardwareRules.LeaveLine(ref alone));
+    }
 }

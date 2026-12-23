@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using DotKernel.AcpiSubsystem.Aml;
+using DotKernel.AcpiSubsystem.Devices;
 
 namespace DotKernel.AcpiSubsystem.EmbeddedControl
 {
@@ -12,14 +13,6 @@ namespace DotKernel.AcpiSubsystem.EmbeddedControl
     internal sealed class ControllerFinder
     {
         private const string Id = "PNP0C09";
-        private const ulong CompressedId = 0x090C_D041;     // the same, as EISAID makes it an integer
-        private const ulong Present = 1;
-
-        // Resource descriptors (ACPI 6.x, "Resource Data Types for ACPI").
-        private const byte PortDescriptor = 0x47;
-        private const byte FixedPortDescriptor = 0x4B;
-        private const byte LargeDescriptor = 0x80;
-        private const byte EndTagType = 0x78;
 
         // The ECDT (ACPI 6.x, "Embedded Controller Boot Resources Table"): two generic addresses, a UID, a GPE, a path.
         private const int EcdtControl = 36;
@@ -28,11 +21,13 @@ namespace DotKernel.AcpiSubsystem.EmbeddedControl
         private const int AddressInGeneric = 4;
 
         private readonly AmlInterpreter _interpreter;
+        private readonly DeviceReader _reader;
         private readonly Action<string> _log;
 
         public ControllerFinder(AmlInterpreter interpreter, Action<string> log)
         {
             _interpreter = interpreter;
+            _reader = new DeviceReader(interpreter);
             _log = log;
         }
 
@@ -52,7 +47,7 @@ namespace DotKernel.AcpiSubsystem.EmbeddedControl
                         pending.Add(node.Child(i));
                 }
 
-                if (node.Type != AmlType.Device || !IsController(node) || !IsPresent(node))
+                if (node.Type != AmlType.Device || !_reader.Ids(node).Contains(Id) || !IsPresent(node))
                     continue;
                 if (found != null)
                 {
@@ -69,36 +64,14 @@ namespace DotKernel.AcpiSubsystem.EmbeddedControl
             return found ?? (isRefused || ecdt == null ? null : FromTable(ecdt));
         }
 
-        private bool IsController(AmlNode node)
-        {
-            foreach (var name in new[] { "_HID", "_CID" })
-            {
-                var value = Evaluate(node, name);
-                if (IsId(value))
-                    return true;
-                if (!(value is AmlPackage package))
-                    continue;
-                foreach (var element in package.Elements)
-                {
-                    if (IsId(element))
-                        return true;
-                }
-            }
-
-            return false;
-        }
-
-        private static bool IsId(AmlObject? value) =>
-            value is AmlInteger number ? number.Value == CompressedId : value is AmlString text && text.ToString() == Id;
-
         // Where _STA fails the device counts as present: its registers tell.
-        private bool IsPresent(AmlNode node) => !(Evaluate(node, "_STA") is AmlInteger status) || (status.Value & Present) != 0;
+        private bool IsPresent(AmlNode node) => (_reader.Status(node, failed: DeviceReader.Present) & DeviceReader.Present) != 0;
 
         // The firmware's own code uses such a controller too, under a lock in memory that is not shared with it here yet (#66).
         private bool NeedsGlobalLock(AmlNode node)
         {
             // One that cannot be read counts as a yes.
-            if (node.Find("_GLK") == null || Evaluate(node, "_GLK") is AmlInteger { Value: 0 })
+            if (node.Find("_GLK") == null || _reader.Evaluate(node, "_GLK") is AmlInteger { Value: 0 })
                 return false;
             _log("the embedded controller " + node + " is not used: it needs the firmware's global lock");
             return true;
@@ -106,51 +79,12 @@ namespace DotKernel.AcpiSubsystem.EmbeddedControl
 
         private ControllerLocation? FromResources(AmlNode node)
         {
-            if (Evaluate(node, "_CRS") is AmlBuffer { Data: var data } && TryPorts(data, out var first, out var second))
-                return new ControllerLocation(node, AmlSpace.SystemIo, first, AmlSpace.SystemIo, second);
+            // The data register, then the command/status register.
+            var ports = _reader.Resources(node).Ports;
+            if (ports.Count >= 2)
+                return new ControllerLocation(node, AmlSpace.SystemIo, ports[0].First, AmlSpace.SystemIo, ports[1].First);
             _log("the embedded controller " + node + " has no two ports");
             return null;
-        }
-
-        // The first two port descriptors: the data register, then the command/status register.
-        private static bool TryPorts(byte[] data, out ulong first, out ulong second)
-        {
-            first = 0;
-            second = 0;
-            var found = 0;
-            for (var at = 0; at < data.Length && found < 2;)
-            {
-                var tag = data[at];
-                int length;
-                if ((tag & LargeDescriptor) == 0)
-                {
-                    if ((tag & EndTagType) == EndTagType)
-                        break;
-                    length = 1 + (tag & 0x07);
-                }
-                else
-                {
-                    if (at + 2 >= data.Length)
-                        break;
-                    length = 3 + (data[at + 1] | data[at + 2] << 8);
-                }
-
-                if (length > data.Length - at)
-                    break;
-                if (tag == PortDescriptor || tag == FixedPortDescriptor)
-                {
-                    var place = tag == PortDescriptor ? at + 2 : at + 1;
-                    var port = (ulong)(data[place] | data[place + 1] << 8);
-                    if (found++ == 0)
-                        first = port;
-                    else
-                        second = port;
-                }
-
-                at += length;
-            }
-
-            return found == 2;
         }
 
         private ControllerLocation? FromTable(byte[] table)
@@ -179,13 +113,6 @@ namespace DotKernel.AcpiSubsystem.EmbeddedControl
             space = (AmlSpace)table[at];
             address = AmlTables.ReadUInt32(table, at + AddressInGeneric) | (ulong)AmlTables.ReadUInt32(table, at + AddressInGeneric + 4) << 32;
             return address != 0 && space is (AmlSpace.SystemMemory or AmlSpace.SystemIo);
-        }
-
-        // Null when the device has no such object, or when it fails.
-        private AmlObject? Evaluate(AmlNode node, string name)
-        {
-            var child = node.Find(name);
-            return child == null ? null : _interpreter.Evaluate(child).Value;
         }
     }
 }

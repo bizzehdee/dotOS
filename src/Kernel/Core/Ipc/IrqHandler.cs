@@ -11,6 +11,8 @@ namespace DotKernel.Core.Ipc
     /// It also masks a level-triggered line, which the owner's acknowledge (IrqAck), after servicing its device, unmasks,
     /// so that the device does not interrupt again for the same cause. The kernel creates these: in M9 the Device
     /// subsystem receives them; in M7 only kernel test scenarios hand them out. Its last reference disables the line.
+    /// Handlers can share a level-triggered line (#65): each is signalled, since any of their devices may have raised it, and
+    /// the line is unmasked once each has acknowledged or gone.
     /// </summary>
     internal sealed unsafe class IrqHandler : KernelObject
     {
@@ -27,6 +29,7 @@ namespace DotKernel.Core.Ipc
         private ulong _bits;
         private bool _registered;
         private int _masked;
+        private bool _pending;                      // the interrupt being handled is still to be signalled
         private bool _carved;
         private bool _msi;
         private Hardware.DeviceGrant _grant;        // an MSI counted against a device's grant (#53)
@@ -34,11 +37,14 @@ namespace DotKernel.Core.Ipc
         [KernelAllocates]
         public IrqHandler(IrqLine line) => Line = line;
 
-        /// <summary>A handler for a wired line carved from the hardware root (#54); null when the kernel or another handler has it.</summary>
+        /// <summary>
+        /// A handler for a wired line carved from the hardware root (#54); null when the kernel or another handler has it, unless
+        /// both ask for a <paramref name="shared"/> line.
+        /// </summary>
         [KernelAllocates]
-        public static IrqHandler TryCarve(IrqLine line)
+        public static IrqHandler TryCarve(IrqLine line, bool shared)
         {
-            if (!Hardware.HardwareRegistry.TryTakeLine(line.Number))
+            if (!Hardware.HardwareRegistry.TryTakeLine(line.Number, line.Polarity == IrqPolarity.ActiveLow, shared))
                 return null;
             return new IrqHandler(line) { _carved = true };
         }
@@ -97,28 +103,47 @@ namespace DotKernel.Core.Ipc
                     slot = i;
             }
 
-            if (slot < 0)
+            // Under the lock, so that of two handlers that bind to one line at once only the first registers it.
+            var status = slot < 0 ? Status.QuotaExceeded
+                : _registered || FindOther(Line.Number) != null || InterruptDispatcher.TryRegister(Line, &OnInterrupt) ? Status.Ok
+                : Status.InvalidArgument;
+            Notification replaced = null;
+            if (status == Status.Ok)
             {
-                SpinLock.Release(ref s_lock, state);
-                return Status.QuotaExceeded;
-            }
-
-            notification.AddReference();
-            _notification?.Release();
-            _notification = notification;
-            _bits = bits;
-            s_bound[slot] = this;
-            var registered = _registered;
-            SpinLock.Release(ref s_lock, state);
-
-            if (!registered)
-            {
-                if (!InterruptDispatcher.TryRegister(Line, &OnInterrupt))
-                    return Status.InvalidArgument;
+                notification.AddReference();
+                replaced = _notification;
+                _notification = notification;
+                _bits = bits;
                 _registered = true;
+                s_bound[slot] = this;
             }
 
-            return Status.Ok;
+            SpinLock.Release(ref s_lock, state);
+            replaced?.Release();
+            return status;
+        }
+
+        // Under the lock: another bound handler of the line; with `masked`, one that has not acknowledged yet.
+        private IrqHandler FindOther(uint number, bool masked = false)
+        {
+            for (var i = 0; s_bound != null && i < MaxBound; i++)
+            {
+                var other = s_bound[i];
+                if (other != null && other != this && other.Line.Number == number && (!masked || other._masked != 0))
+                    return other;
+            }
+
+            return null;
+        }
+
+        // Under the lock: this handler no longer holds the line back.
+        private void Unmask()
+        {
+            if (_masked == 0)
+                return;
+            _masked = 0;
+            if (FindOther(Line.Number, masked: true) == null)
+                HalIrq.TryEnable(Line);
         }
 
         /// <summary>Unmasks the line after its owner serviced the device.</summary>
@@ -129,26 +154,25 @@ namespace DotKernel.Core.Ipc
             if (_msi)
                 return Status.Ok;       // an MSI is edge-triggered and never masked
             var state = SpinLock.Acquire(ref s_lock);
-            if (_masked != 0)
-            {
-                _masked = 0;
-                HalIrq.TryEnable(Line);
-            }
-
+            Unmask();
             SpinLock.Release(ref s_lock, state);
             return Status.Ok;
         }
 
         protected override void Unreferenced()
         {
-            if (_registered)
-                InterruptDispatcher.Unregister(Line.Number);
             var state = SpinLock.Acquire(ref s_lock);
             for (var i = 0; s_bound != null && i < MaxBound; i++)
             {
                 if (s_bound[i] == this)
                     s_bound[i] = null;
             }
+
+            // The others on the line go on; they no longer wait for this one's acknowledgement.
+            if (_registered && FindOther(Line.Number) == null)
+                InterruptDispatcher.Unregister(Line.Number);
+            else if (_registered)
+                Unmask();
 
             SpinLock.Release(ref s_lock, state);
             _notification?.Release();
@@ -173,17 +197,11 @@ namespace DotKernel.Core.Ipc
         private static void OnInterrupt(uint number)
         {
             var state = SpinLock.Acquire(ref s_lock);
-            IrqHandler handler = null;
             for (var i = 0; s_bound != null && i < MaxBound; i++)
             {
-                if (s_bound[i] != null && s_bound[i].Line.Number == number)
-                    handler = s_bound[i];
-            }
-
-            Notification notification = null;
-            ulong bits = 0;
-            if (handler != null)
-            {
+                var handler = s_bound[i];
+                if (handler == null || handler.Line.Number != number)
+                    continue;
                 // A level-triggered line stays masked until IrqAck. An edge does not repeat, so its line stays enabled:
                 // the I/O APIC drops an edge that arrives while masked, and the device may never raise another (#155).
                 if (handler.Line.Trigger == IrqTrigger.Level)
@@ -192,18 +210,27 @@ namespace DotKernel.Core.Ipc
                     handler._masked = 1;
                 }
 
+                handler._pending = true;
+            }
+
+            // Signalled one at a time without the lock; a handler that goes meanwhile takes its slot's pending signal with it.
+            for (var i = 0; s_bound != null && i < MaxBound; i++)
+            {
+                var handler = s_bound[i];
+                if (handler == null || !handler._pending || handler.Line.Number != number)
+                    continue;
+                handler._pending = false;
                 handler.Signals++;
-                notification = handler._notification;
-                bits = handler._bits;
+                var notification = handler._notification;
+                var bits = handler._bits;
                 notification.AddReference();
+                SpinLock.Release(ref s_lock, state);
+                notification.Signal(bits);
+                notification.Release();
+                state = SpinLock.Acquire(ref s_lock);
             }
 
             SpinLock.Release(ref s_lock, state);
-            if (notification != null)
-            {
-                notification.Signal(bits);
-                notification.Release();
-            }
         }
     }
 }

@@ -9,8 +9,8 @@ namespace DotKernel.Drivers.Pci
     /// and its bus range. It enumerates the window (<see cref="PciEnumerator"/>), gives the window back so each function's
     /// configuration page can be carved on its own, then reports each type 0 function with its keys (vendor and device,
     /// then its class at three lengths), its configuration page, its memory BARs (and on x86 its I/O BARs), and a grant
-    /// for its requester id of <see cref="DmaPages"/> DMA pages and <see cref="Msis"/> MSIs. Legacy INTx is not reported:
-    /// routing it needs ACPI's _PRT or the device tree's interrupt-map; drivers use MSIs.
+    /// for its requester id of <see cref="DmaPages"/> DMA pages and <see cref="Msis"/> MSIs. A function that cannot send MSIs
+    /// gets its wired line (#65), where the firmware routes it: ACPI's _PRT, not yet the device tree's interrupt-map.
     /// </summary>
     [Driver("pci", Version = "0.1.0", Kind = DriverKind.Bus)]
     [MatchBus("pci-host")]
@@ -54,12 +54,27 @@ namespace DotKernel.Drivers.Pci
                 }
 
                 whole &= child.Grant(function.RequesterId, DmaPages, Msis) == Status.Ok;
+                if (!function.HasMessages)
+                    whole &= Route(child, functions, function);
                 child.Commit();
                 Debug.Print("reported " + function.Keys()[0] + " at " + function.Bus + ":" + function.Device + "." + function.Function
                     + (whole ? string.Empty : ", without a resource Device refused"));
             }
 
             return Status.Ok;
+        }
+
+        // True also when it has no pin, or the firmware no route for it.
+        private static bool Route(ChildBuilder child, System.Collections.Generic.List<PciFunction> functions, PciFunction function)
+        {
+            foreach (var pin in PciEnumerator.Pins(functions, function))
+            {
+                var status = child.PciInterrupt(pin.Bus, pin.Device, pin.Pin);
+                if (status != Status.NotFound)
+                    return status == Status.Ok;
+            }
+
+            return true;
         }
 
         public Status RemoveDevice(DeviceContext device, bool surprise) => Status.Ok;

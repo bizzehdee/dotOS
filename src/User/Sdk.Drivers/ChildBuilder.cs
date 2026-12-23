@@ -30,6 +30,13 @@ namespace DotKernel.Drivers
         public Status Irq(uint line, bool level, bool activeLow) =>
             _manager.DescribeResource(Id, ResourceKind.Irq, line, level ? 1UL : 0, activeLow ? 1UL : 0, _lines++);
 
+        /// <summary>
+        /// The line where the interrupt pin <paramref name="pin"/> (0 for INTA) of a PCI device arrives (#65), shared with the other
+        /// devices on it: the next interrupt. <see cref="Status.NotFound"/> when the firmware did not say.
+        /// </summary>
+        public Status PciInterrupt(uint bus, uint device, uint pin) =>
+            _manager.DescribeResource(Id, ResourceKind.PciInterrupt, bus << 8 | device << 3 | pin, 0, 0, _lines);
+
         /// <summary>A PCI function's 4 KiB configuration page.</summary>
         public Status PciConfig(ulong physicalBase) => _manager.DescribeResource(Id, ResourceKind.PciConfig, physicalBase, 4096, 0, 0);
 

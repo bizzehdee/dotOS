@@ -48,6 +48,21 @@ namespace DotKernel.AcpiSubsystem.Aml
             return true;
         }
 
+        // The bus behind a bridge: a host bridge's own, or the one the hardware has under a bridge below it.
+        internal bool TryFindBus(AmlNode bridge, out ulong bus)
+        {
+            bus = 0;
+            if (!TryIsHostBridge(bridge, out var isHost))
+                return false;
+            if (isHost)
+                return TryChildNumber(bridge, "_BBN", out bus, out _) && bus <= AmlPci.MaxBus;
+            var place = new AmlRegion(AmlSpace.PciConfig) { Node = bridge };
+            if (!TryFindFunction(place, out var function))
+                return false;
+            bus = function >> 20 & AmlPci.MaxBus;
+            return TryPassBridge(place, function, ref bus);
+        }
+
         // The host bridge's _SEG and _BBN say where its buses start; then each device's _ADR on the way down, with the bus
         // number the hardware has under each bridge that is passed.
         private bool TryFindFunction(AmlRegion region, out ulong function)

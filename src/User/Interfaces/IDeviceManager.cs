@@ -37,6 +37,12 @@ namespace DotKernel.Interfaces
         /// and its own (#60): 3 its Log writer, 4 its Config section.
         /// </summary>
         Service = 8,
+
+        /// <summary>
+        /// A PCI function's wired interrupt (#65): only asked for, by bus &lt;&lt; 8 | device &lt;&lt; 3 | pin (0 for INTA). Device
+        /// gives an <see cref="Irq"/> for the line that the host bridge's routes name (<see cref="IDeviceManager.RouteInterrupt"/>).
+        /// </summary>
+        PciInterrupt = 9,
     }
 
     /// <summary>
@@ -97,7 +103,7 @@ namespace DotKernel.Interfaces
         Status Publish(ulong device, Endpoint endpoint);
 
         /// <summary>
-        /// Any client: a session to the published device named <paramref name="name"/> (<c>&lt;driver&gt;.&lt;n&gt;</c>), a
+        /// Any client but Firmware: a session to the published device named <paramref name="name"/> (<c>&lt;driver&gt;.&lt;n&gt;</c>), a
         /// capability badged for this session alone; <see cref="Status.WouldBlock"/> until the driver has published it.
         /// </summary>
         [IpcMethod(10)]
@@ -111,23 +117,27 @@ namespace DotKernel.Interfaces
         Status UsePackages(MemoryObject packages);
 
         /// <summary>
-        /// Init only (#52): Device makes the platform's root node, <c>platform:acpi</c> or <c>platform:dt</c>, with the kernel's
-        /// copy of the firmware tables, and binds it to the platform driver.
+        /// Init only (#52): Device starts the platform's nodes: the boot framebuffer, the boot clock and, on a machine without ACPI
+        /// tables, the root node <c>bus:platform-dt</c> with the kernel's copy of the device tree, for the platform driver. With
+        /// ACPI the ACPI subsystem reports the devices (#65).
         /// </summary>
         [IpcMethod(12)]
         Status StartPlatform();
 
         /// <summary>
         /// A bus driver (#52): a child of its device <paramref name="parent"/>, with its match keys one per line; Device carves
-        /// each resource it then describes.
+        /// each resource it then describes. Firmware (#65): a device under no other (0), whose last key names it for good;
+        /// <see cref="Status.AlreadyExists"/> when Device has it.
         /// </summary>
         [IpcMethod(13)]
         Status ReportChild(ulong parent, string matchKeys, out ulong child);
 
         /// <summary>
         /// A bus driver: one of the child's resources, which Device checks and carves from the hardware root: Mmio and
-        /// PciConfig (a base, b bytes), IoPorts (a first, b count), Irq (a line, b 1 for level, c 1 for active-low), Grant (a
-        /// requester id, b DMA pages, c MSIs) or BusRange (a first, b last; a description only).
+        /// PciConfig (a base, b bytes), IoPorts (a first, b count), Irq (a line, b 1 for level, c 1 for active-low, 2 for
+        /// shared), Grant (a requester id, b DMA pages, c MSIs), BusRange (a first, b last; a description only) or PciInterrupt (a
+        /// which pin; <see cref="Status.NotFound"/> when the host bridge has no route for it). Under a host bridge a line is only
+        /// had through its routes.
         /// </summary>
         [IpcMethod(14)]
         Status DescribeResource(ulong child, ResourceKind kind, ulong a, ulong b, ulong c, byte index);
@@ -172,6 +182,13 @@ namespace DotKernel.Interfaces
         /// </summary>
         [IpcMethod(20)]
         Status Kill(string driver);
+
+        /// <summary>
+        /// Firmware (#65), for a host bridge it is describing: the interrupt pin <paramref name="source"/> (as for
+        /// <see cref="ResourceKind.PciInterrupt"/>) arrives at <paramref name="line"/>.
+        /// </summary>
+        [IpcMethod(21)]
+        Status RouteInterrupt(ulong node, uint source, uint line, bool level, bool activeLow);
     }
 
     /// <summary>What Device calls on a driver instance (#51): served by <c>DotKernel.Drivers.DriverHost</c>.</summary>

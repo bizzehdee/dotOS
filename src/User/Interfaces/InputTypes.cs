@@ -99,6 +99,12 @@ namespace DotKernel.Interfaces
         /// <summary>Console (#60): ask the owner a question through the trusted prompt.</summary>
         public const ulong Prompt = 1UL << 43;
 
+        /// <summary>
+        /// Device (#65): the ACPI subsystem, which reports the firmware's devices and describes their resources, and may do nothing
+        /// else. Device carves and checks each one.
+        /// </summary>
+        public const ulong Firmware = 1UL << 44;
+
         public static bool Has(ulong badge, ulong role) => (badge & role) != 0;
     }
 }

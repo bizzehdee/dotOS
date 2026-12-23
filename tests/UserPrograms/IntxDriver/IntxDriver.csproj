@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    A driver for QEMU's two-port PCI serial card (#65), which has only a wired interrupt: two of them on one line show that
+    drivers can share it. Safe C#, Driver kind. Built per architecture by build/build.sh.
+  -->
+  <PropertyGroup>
+    <AssemblyName>intx-driver</AssemblyName>
+    <RootNamespace>DotKernel.Tests.IntxDriver</RootNamespace>
+    <DotKernelKind>Driver</DotKernelKind>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../src/User/Sdk.Drivers/DotKernel.Drivers.csproj" />
+    <ProjectReference Include="../../../src/User/Interfaces/DotKernel.Interfaces.csproj" />
+  </ItemGroup>
+</Project>

@@ -264,12 +264,14 @@ src/Kernel/Core/Hardware/HardwareRegistry.cs | DotKernel.Core.Hardware.HardwareR
 src/Kernel/Core/Hardware/HardwareRegistry.cs | DotKernel.Core.Hardware.HardwareRegistry.FirstKernelMmio | fixed 1, pointer types 1, address-of 1
 src/Kernel/Core/Hardware/HardwareRegistry.cs | DotKernel.Core.Hardware.HardwareRegistry.IsConfigurationPage(ulong) | fixed 1, pointer types 1, address-of 1
 src/Kernel/Core/Hardware/HardwareRegistry.cs | DotKernel.Core.Hardware.HardwareRegistry.MayFirmwareUsePorts(ulong, ulong) | fixed 1, pointer types 1, address-of 1
+src/Kernel/Core/Hardware/HardwareRegistry.cs | DotKernel.Core.Hardware.HardwareRegistry.ReleaseLine(uint) | fixed 1, pointer types 1, address-of 1
 src/Kernel/Core/Hardware/HardwareRegistry.cs | DotKernel.Core.Hardware.HardwareRegistry.Remove(Table, ulong) | fixed 1, pointer types 1, address-of 1
+src/Kernel/Core/Hardware/HardwareRegistry.cs | DotKernel.Core.Hardware.HardwareRegistry.RemoveAt(Table*, int) | pointer types 1
 src/Kernel/Core/Hardware/HardwareRegistry.cs | DotKernel.Core.Hardware.HardwareRegistry.ReserveKernelMmio(ulong, ulong) | fixed 1, pointer types 1, address-of 1
 src/Kernel/Core/Hardware/HardwareRegistry.cs | DotKernel.Core.Hardware.HardwareRegistry.ReserveKernelPorts(ulong, ulong) | fixed 1, pointer types 1, address-of 1
 src/Kernel/Core/Hardware/HardwareRegistry.cs | DotKernel.Core.Hardware.HardwareRegistry.Table.Ranges | fixed 1, pointer types 3
 src/Kernel/Core/Hardware/HardwareRegistry.cs | DotKernel.Core.Hardware.HardwareRegistry.TryTakeDevice(uint) | fixed 1, pointer types 1, address-of 1
-src/Kernel/Core/Hardware/HardwareRegistry.cs | DotKernel.Core.Hardware.HardwareRegistry.TryTakeLine(uint) | fixed 1, pointer types 1, address-of 1
+src/Kernel/Core/Hardware/HardwareRegistry.cs | DotKernel.Core.Hardware.HardwareRegistry.TryTakeLine(uint, bool, bool) | fixed 1, pointer types 1, address-of 1
 src/Kernel/Core/Hardware/HardwareRegistry.cs | DotKernel.Core.Hardware.HardwareRegistry.TryTakeMmio(ulong, ulong) | fixed 3, pointer types 3, address-of 3
 src/Kernel/Core/Hardware/HardwareRegistry.cs | DotKernel.Core.Hardware.HardwareRegistry.TryTakePorts(ulong, ulong) | fixed 2, pointer types 2, address-of 2
 src/Kernel/Core/Hardware/HardwareRules.cs | DotKernel.Core.Hardware.HardwareRules | unsafe

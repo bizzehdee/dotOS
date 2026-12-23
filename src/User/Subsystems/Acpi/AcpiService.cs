@@ -2,8 +2,8 @@
 using System;
 using DotKernel.Abi;
 using DotKernel.AcpiSubsystem.Aml;
+using DotKernel.AcpiSubsystem.Devices;
 using DotKernel.AcpiSubsystem.EmbeddedControl;
-using DotKernel.Drivers.AcpiPlatform;
 using DotKernel.Hardware;
 using DotKernel.Interfaces;
 using DotKernel.Ipc;
@@ -11,21 +11,44 @@ using DotKernel.User.Runtime;
 
 namespace DotKernel.AcpiSubsystem
 {
-    /// <summary><see cref="IAcpi"/> (#62): takes the tables, then loads and initialises them on a thread with the interpreter's stack.</summary>
+    /// <summary><see cref="IAcpi"/> (#62): takes the tables, then loads and initialises them on a thread with the interpreter's stack, which afterwards reports the devices (#65) and runs the events' methods.</summary>
     internal sealed class AcpiService : IAcpi
     {
         // How often the controller is asked for events, until its interrupt is handled (#66).
-        private const uint EventMilliseconds = 500;
+        private const ulong EventNanoseconds = 500_000_000;
+        private const ulong DevicesBit = 1;
 
         private static Lock s_lock;
 
         private readonly FirmwareRegions _regions;
+        private readonly Notification _wake;
+        private Endpoint _deviceManager;
         private bool _given;
         private bool _ready;
         private uint _devices;
         private uint _problems;
 
-        public AcpiService(FirmwareRegions regions) => _regions = regions;
+        public AcpiService(FirmwareRegions regions, Notification wake)
+        {
+            _regions = regions;
+            _wake = wake;
+        }
+
+        public Status UseDevices(Endpoint devices)
+        {
+            var refused = IpcServer.CallerBadge != IAcpi.InitBadge;
+            s_lock.Enter();
+            var unused = refused ? devices : _deviceManager;
+            if (!refused)
+                _deviceManager = devices;
+            s_lock.Exit();
+            if (unused.IsValid)
+                unused.Close();
+            if (refused)
+                return Status.MissingRights;
+            _wake.Signal(DevicesBit);
+            return Status.Ok;
+        }
 
         public Status UseTables(MemoryObject tables)
         {
@@ -83,11 +106,32 @@ namespace DotKernel.AcpiSubsystem
             _problems = (uint)host.Problems;
             _ready = true;
             s_lock.Exit();
-            while (events != null)
+            var found = FindDevices(tables, host, interpreter);
+            while (true)
             {
-                events.Handle();
-                Thread.Sleep(EventMilliseconds);
+                // Signalled for each Device that Init names, also one named before the devices were found.
+                var status = events == null ? _wake.Wait(out _) : _wake.Wait(EventNanoseconds, out _);
+                if (status == Status.Ok)
+                    Report(found, host);
+                else if (status != Status.TimedOut)
+                    return;
+                events?.Handle();
             }
+        }
+
+        private static System.Collections.Generic.List<FoundDevice> FindDevices(FirmwareTables tables, AcpiHost host, AmlInterpreter interpreter) =>
+            new DeviceFinder(interpreter, tables.Find("APIC", string.Empty, string.Empty), tables.EcamWindows, Platform.Architecture == "x64", host.Print).Find();
+
+        private void Report(System.Collections.Generic.List<FoundDevice> found, AcpiHost host)
+        {
+            s_lock.Enter();
+            var devices = _deviceManager;
+            _deviceManager = default;
+            s_lock.Exit();
+            if (!devices.IsValid)
+                return;
+            new DeviceReporter(new DeviceManagerProxy(devices), host.Print).Report(found);
+            devices.Close();
         }
 
         // Before the devices' own methods run, since they may use the controller. Null when it can give no events.
