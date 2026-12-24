@@ -770,4 +770,31 @@ External sources the project relies on. Each entry says what the source is, whic
 - **Split queue (2.7):** descriptors 16·N, aligned 16: `addr` 0 (64), `len` 8 (32), `flags` 12, `next` 14 (16); flags NEXT 1, WRITE 2. Available 6 + 2·N, aligned 2: `flags` 0, `idx` 2, `ring` 4. Used 6 + 8·N, aligned 4: `flags` 0, `idx` 2, `ring` 4 of {`id` 32, `len` 32}. Indexes run free and wrap at 65536; the slot is `idx mod N`; N is a power of 2. Descriptors the device reads come before those it writes. Barrier before publishing `idx`.
 - **MSI-X (4.1.5.1.2):** write the table entry number and read it back; `0xFFFF` means none, or that it failed. Plain MSI is not described; the fallback is INTx.
 - **Console (5.3):** queue 0 receive, 1 transmit for port 0; queues 2 and 3 are control, only with MULTIPORT (feature 1).
-- **Block (5.2):** queue 0; `capacity` at configuration 0 (64), in 512-byte sectors; request header `type` 0 (32), reserved 4 (32), `sector` 8 (64), then data, then one status byte the device writes. Types IN 0, OUT 1, FLUSH 4; status OK 0, IOERR 1, UNSUPP 2; FLUSH is feature 9; a flush's sector is 0.
+- **Block (5.2):** queue 0; `capacity` at configuration 0 (64), in 512-byte sectors; request header `type` 0 (32), reserved 4 (32), `sector` 8 (64), then data, then one status byte the device writes. Types IN 0, OUT 1, FLUSH 4; status OK 0, IOERR 1, UNSUPP 2; FLUSH is feature 9; a flush's sector is 0. For the driver (#70): SIZE_MAX is feature 1 (configuration 8, 32), RO feature 5, BLK_SIZE feature 6 (configuration 20, 32); sectors stay 512 bytes whatever the block size.
+
+## NVM Express Base Specification 1.4c
+
+- **What:** NVM Express Base Specification, Revision 1.4c (28 June 2021), for the `nvme` driver and the simulated controller (#70).
+- **Version:** 1.4c, ratified. Retrieved 2026-12-24.
+- **Archived:** `research/local/nvme-base-1.4c/` (not committed: its notice grants no licence to redistribute)
+- **Origin:** `https://nvmexpress.org/wp-content/uploads/NVM-Express-1_4c-2021.06.28-Ratified.pdf`
+
+**Extract:**
+- **Registers (3.1):** CAP 0 (64: MQES 15:0 less one, TO 31:24 in 500 ms, DSTRD 35:32, CSS 37 NVM, MPSMIN 51:48), VS 8, CC 0x14 (EN 0, MPS 10:7, SHN 15:14, IOSQES 19:16 = 6, IOCQES 23:20 = 4), CSTS 0x1C (RDY 0, CFS 1, SHST 3:2), AQA 0x24, ASQ 0x28, ACQ 0x30 (64). Doorbells from 0x1000: submission queue y at `2y`, completion at `2y + 1`, times `4 << DSTRD`.
+- **Command (4.2), 64 bytes:** opcode 0, id 2 (16), namespace 4 (32), PRP1 24, PRP2 32 (64), dwords 10 to 15 from 40. PRP2 is the second page, or a list of pages when there are more than two.
+- **Completion (4.6), 16 bytes:** submission head 8 (16), queue 10, command id 12, then phase (bit 0) and status (15:1). The phase starts at 1 and flips at each wrap.
+- **Admin commands:** 0x05 create completion queue, 0x01 create submission queue, 0x06 identify (CNS 0 namespace, 1 controller, 2 active list), 0x09 set features. NVM commands: 0 flush, 1 write, 2 read; the count is less one.
+- **Identify:** controller MDTS byte 77, namespaces 516 (32), volatile cache 525; namespace size 0 (64), current format 26, attributes 99 (bit 0 write-protected), formats from 128 (metadata size 15:0, block size as a power of 2 in 23:16).
+
+## AHCI and ATA, from the ICH9 datasheet, QEMU and Linux
+
+- **What:** Intel's AHCI 1.3.1 specification could not be downloaded (HTTP 403), nor a complete copy of ATA ACS-3. The `ahci` driver (#70) uses instead the ICH9 datasheet's §14.4 (archived above), and as references QEMU's `hw/ide/ahci-internal.h` (LGPL-2.1-or-later) and Linux's `include/linux/ata.h` (GPL-2.0-or-later).
+- **Version:** QEMU `v10.2.1`, Linux `v6.12`. Retrieved 2026-12-24.
+- **Linked, not archived:** other projects' source code is read at the pinned origin.
+- **Origin:** `https://github.com/qemu/qemu/blob/v10.2.1/hw/ide/ahci-internal.h`, `https://github.com/torvalds/linux/blob/v6.12/include/linux/ata.h`
+- **Not checked against the AHCI specification:** the firmware handoff (CAP2 0x24 bit 0; BOHC 0x28: firmware owns 0, system owns 1, busy 4) and the time limits (engines 500 ms, controller reset 1 s, link reset at least 1 ms, handoff 25 ms or 2 s). ICH9 has no handoff register. Check them if a real controller does not start (#137).
+
+**Extract:**
+- **Controller (BAR 5):** CAP 0 (S64A 31), GHC 4 (HR 0, IE 1, AE 31), IS 8, PI 0xC. Port n at `0x100 + 0x80 n`: CLB 0, FB 8 (64), IS 0x10, IE 0x14, CMD 0x18 (ST 0, SUD 1, POD 2, FRE 4, FR 14, CR 15), TFD 0x20 (ERR 0, DRQ 3, BSY 7), SIG 0x24 (ATA `0x0101`), SSTS 0x28 (DET 3:0, 3 = up), SCTL 0x2C, SERR 0x30, CI 0x38. SCTL's DET changes only while ST is 0.
+- **Command:** header dword 0 is the FIS length in dwords, write bit 6 and region count 31:16; then bytes moved, then the table's address. Table: FIS at 0, regions at 0x80 (address, reserved, bytes less one).
+- **ATA:** IDENTIFY 0xEC, READ DMA EXT 0x25, WRITE DMA EXT 0x35, FLUSH CACHE EXT 0xEA. IDENTIFY words: serial 10 to 19, model 27 to 46, 83 bit 10 48-bit addresses, 100 to 103 size, 106 with 117 and 118 the logical block size.

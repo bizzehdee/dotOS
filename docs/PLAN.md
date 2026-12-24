@@ -556,7 +556,7 @@ Security, memory safety and fault isolation (P1–P4) are not a phase: every mil
 - **Exit:** on QEMU q35 (x64) and QEMU `virt` with ACPI (arm64) the full namespace loads, devices are enumerated from it, the power button and a QEMU ACPI PCI hot-plug event are handled, and a battery that a firmware table added to QEMU describes is reported (QEMU 10.2.1 has no battery of its own; a real laptop's moved to M17 on 2026-12-24). The ACPI conformance tests from the ACPICA test suite's AML samples run on the host against the interpreter. Killing the ACPI subsystem restarts it without taking the system down; malformed AML can't crash anything but the ACPI subsystem.
 
 ### M11: Storage, FAT32 (full read/write) and loading drivers from disk
-- [ ] Block interface `IBlockDevice` and drivers: virtio-blk first (all architectures under QEMU), then NVMe and AHCI (real hardware).
+- [x] Block interface `IBlockDevice` and drivers: virtio-blk first (all architectures under QEMU), then NVMe and AHCI (real hardware). Done (#70): the three serve disks on all three architectures under QEMU; real controllers are M17's (#137). One request at a time per disk (per controller for NVMe), and only the Storage subsystem's role opens a disk.
 - [ ] **Storage subsystem**: GPT and MBR partition parsing, one block device per partition, and a write-back block cache with explicit `Flush`. Data moves between FileSystem, Storage and block drivers as transferred buffers (loans for reads), never shared mappings.
 - [ ] **Storage hot-plug** (§8.2): PCIe native hot-plug in the PCI bus driver (presence detect, link state, attention button, slot power, hot-plug MSI; BARs from firmware-reserved bridge windows); AHCI port hot-plug, with the Ahci driver reporting disks as child devices; NVMe namespace attach/detach events; automatic partition rescans and volume mount/unmount; the orderly "safe removal" flow and surprise-removal handling in Storage and FileSystem.
 - [ ] **IOMMU** (P1), before storage drivers do heavy DMA: drivers behind one `IIommu` interface (Intel VT-d and AMD-Vi, Arm SMMUv3, RISC-V IOMMU; QEMU offers `intel-iommu`, `amd-iommu`, `smmuv3` and `riscv-iommu-pci`). Each DMA-capable driver gets its own IOMMU domain covering only its `DmaRegion`s.
@@ -747,17 +747,19 @@ public sealed class VirtioBlkDriver : IDriver
 
 sealed class VirtioBlkDevice : IBlockDevice      // serves every client session for this one device
 {
-    public Status Read(ulong lba, uint count, PageBuffer buf) { ... }
-    public Status Write(ulong lba, uint count, PageBuffer buf) { ... }
-    public Status GetGeometry(out BlockGeometry g) { ... }
+    public Status GetGeometry(out ulong blocks, out uint blockBytes, out uint maxBlocks, out bool isReadOnly) { ... }
+    public Status Read(ulong block, uint count, MemoryObject buffer, out MemoryObject filled) { ... }
+    public Status Write(ulong block, uint count, MemoryObject buffer, out MemoryObject returned) { ... }
+    public Status Flush() { ... }
 }
 
-[IpcInterface(Protocol = 0x0101)]
+[IpcInterface(Protocol = 0x0014)]
 public interface IBlockDevice
 {
-    [IpcMethod(1)] Status Read(ulong lba, uint count, PageBuffer buf);
-    [IpcMethod(2)] Status Write(ulong lba, uint count, PageBuffer buf);
-    [IpcMethod(3)] Status GetGeometry(out BlockGeometry g);
+    [IpcMethod(1)] Status GetGeometry(out ulong blocks, out uint blockBytes, out uint maxBlocks, out bool isReadOnly);
+    [IpcMethod(2)] Status Read(ulong block, uint count, MemoryObject buffer, out MemoryObject filled);
+    [IpcMethod(3)] Status Write(ulong block, uint count, MemoryObject buffer, out MemoryObject returned);
+    [IpcMethod(4)] Status Flush();
 }
 ```
 
@@ -1326,3 +1328,5 @@ Almost everything the kernel uses is architectural and identical on both vendors
 | Critical temperature before M11 (#67) | **Fans on, log it and publish it; nothing powers off** | The owner's choice, over powering off at once. The orderly shutdown comes with M11, and the hardware's own protection applies until then |
 | arm64's event interrupts (#69) | **A small driver holds the Generic Event Device's interrupts and asks the ACPI subsystem to run the method** | The owner's choice, over the kernel giving the subsystem a line it asks for, or Device passing it one. The code that runs the firmware's bytecode holds no interrupt which that bytecode named. The cost: one more process between an event and its method |
 | M10's battery (2026-12-24) | **Reported from a firmware table that the test adds to QEMU; a real laptop's battery is checked in M17 (#137)** | The owner's choice. The exit asked for QEMU's `acpi-battery` or a real laptop, and QEMU 10.2.1 has no such device |
+| How disk data travels (#70) | **In a memory object that moves to the driver and back; the driver copies it once, to or from its own DMA memory** | Over giving the disk the caller's memory directly, which needs a kernel change and, until the IOMMU (#73), would let a device reach memory of other processes. The cost: one copy per request |
+| Who may open a disk (#70) | **Only a caller with Device's `Storage` role, which will be the Storage subsystem; not admins, the shell or the debugger** | A disk's blocks reach every file on it, whatever the filesystem allows (P3) |

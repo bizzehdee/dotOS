@@ -333,6 +333,12 @@ namespace DotKernel.Sdk.Testing
         /// <summary>VIRTIO_BLK_F_FLUSH.</summary>
         public const ulong FeatureFlush = 1UL << 9;
 
+        /// <summary>VIRTIO_BLK_F_RO: writes then fail; a test adds it to <see cref="SimulatedVirtioPci.Features"/>.</summary>
+        public const ulong FeatureReadOnly = 1UL << 5;
+
+        /// <summary>VIRTIO_BLK_F_BLK_SIZE, offered when the disk is made with a block size.</summary>
+        public const ulong FeatureBlockSize = 1UL << 6;
+
         public const int SectorBytes = 512;
         public const uint TypeIn = 0;
         public const uint TypeOut = 1;
@@ -344,8 +350,8 @@ namespace DotKernel.Sdk.Testing
         private const ushort VirtioId = 2;
         private const int HeaderBytes = 16;
 
-        public SimulatedVirtioBlk(HostMemory memory, int sectors, ushort queueSize = 64)
-            : base(memory, VirtioId, 1, queueSize, FeatureFlush, Capacity(sectors))
+        public SimulatedVirtioBlk(HostMemory memory, int sectors, ushort queueSize = 64, int blockBytes = 0)
+            : base(memory, VirtioId, 1, queueSize, FeatureFlush | (blockBytes == 0 ? 0 : FeatureBlockSize), Capacity(sectors, blockBytes))
         {
             Data = new byte[sectors * SectorBytes];
             Durable = new byte[sectors * SectorBytes];
@@ -358,8 +364,14 @@ namespace DotKernel.Sdk.Testing
         /// <summary>A sector whose reads and writes fail; -1 for none.</summary>
         public long BadSector { get; set; } = -1;
 
+        /// <summary>It takes requests and never finishes them.</summary>
+        public bool Hangs { get; set; }
+
         protected override bool Serve(int queue, IReadOnlyList<SimulatedSegment> segments, out int written)
         {
+            written = 0;
+            if (Hangs)
+                return false;
             var last = segments[^1];
             if (segments[0].DeviceWrites || segments[0].Length < HeaderBytes || !last.DeviceWrites)
                 throw new InvalidOperationException("a block request needs a header to read and a status byte to write");
@@ -389,7 +401,7 @@ namespace DotKernel.Sdk.Testing
                 bytes += segments[i].Length;
             var sectors = (ulong)Data.Length / SectorBytes;
             var count = (ulong)bytes / SectorBytes;
-            if (bytes == 0 || bytes % SectorBytes != 0 || sector > sectors || count > sectors - sector)
+            if (bytes == 0 || bytes % SectorBytes != 0 || (!read && (Accepted & FeatureReadOnly) != 0) || sector > sectors || count > sectors - sector)
                 return StatusError;
             if (BadSector >= 0 && (ulong)BadSector >= sector && (ulong)BadSector < sector + count)
                 return StatusError;
@@ -411,10 +423,11 @@ namespace DotKernel.Sdk.Testing
             return StatusOk;
         }
 
-        private static byte[] Capacity(int sectors)
+        private static byte[] Capacity(int sectors, int blockBytes)
         {
             var configuration = new byte[24];
             BinaryPrimitives.WriteUInt64LittleEndian(configuration, (ulong)sectors);
+            BinaryPrimitives.WriteUInt32LittleEndian(configuration.AsSpan(20), (uint)blockBytes);
             return configuration;
         }
     }

@@ -1373,7 +1373,7 @@ All three use one policy, `RestartPolicy` (`DotKernel.Processes`): restart after
 
 **Who starts programs** (#56, plan §2; decided 2026-12-21). Init starts Name and the Process subsystem from its initrd copy, and hands Process a copy (`UsePrograms`). Everything else starts through Process: ApiNative and its apps, Input, Time, Console and the tests. Device will too (#51). Init starts each service with a copy of its endpoint holding Receive (and Transfer, so it can travel through Process), and stops it by revoking and closing its own. The services end in reverse order. A service with helper threads ends itself with `CurrentProcess.Exit`: returning from `Main` ends only the main thread.
 
-**Process** (`src/User/Subsystems/Process`, `IProcessService` 0x0003). Its quota (320 MiB and 2,048 capabilities since #60, 512 threads since #61, CPU weight 896) is what every child's is carved from.
+**Process** (`src/User/Subsystems/Process`, `IProcessService` 0x0003). Its quota (320 MiB since #60, 2,560 capabilities and 640 threads since #70, CPU weight 896) is what every child's is carved from.
 - **Callers by badge.** Init is 1; ApiNative is 2; `subsystem-tests` is 3. Each sees only the starts its badge made, under ids that name a slot and a generation. Apps never get a Process capability.
 - **Calls.**
   - `Prepare(name, arguments, memory, threads, capabilities, weight, requiredSubsystem, out spawn)` gives `NotFound` for a missing program.
@@ -1555,7 +1555,7 @@ The script compiles every module that makes a table for 32-bit and 64-bit intege
 
 ## Device subsystem
 
-**Who holds what** (#51, plan §8, §8.1). Init starts Device through Process with its endpoint, a Process capability (badge 4) and, since #52, the hardware root, then moves it a copy of the initrd (`UsePackages`). That copy is a memory object, which is move-only, so it cannot be an initial grant. Device's quota: 64 MiB and 384 capabilities. Each run of pages its heap maps is a memory object, and so a capability, so reading the packages fills the default 64. Device carves every resource a bus driver describes (#52); no driver holds the root. Since #55, Init also gives it the subsystems drivers feed (`UseServices`), and besides the platform's root node `StartPlatform` makes `bus:boot-framebuffer` and `bus:boot-clock` from the kernel's firmware copies 3 and 4 (see Device drivers). Any driver bound to a node Device made gets that node's firmware copy; bus drivers cannot describe one.
+**Who holds what** (#51, plan §8, §8.1). Init starts Device through Process with its endpoint, a Process capability (badge 4) and, since #52, the hardware root, then moves it a copy of the initrd (`UsePackages`). That copy is a memory object, which is move-only, so it cannot be an initial grant. Device's quota: 64 MiB, 384 capabilities and, since #70, 48 threads. Each run of pages its heap maps is a memory object, and so a capability, so reading the packages fills the default 64. Device carves every resource a bus driver describes (#52); no driver holds the root. Since #55, Init also gives it the subsystems drivers feed (`UseServices`), and besides the platform's root node `StartPlatform` makes `bus:boot-framebuffer` and `bus:boot-clock` from the kernel's firmware copies 3 and 4 (see Device drivers). Any driver bound to a node Device made gets that node's firmware copy; bus drivers cannot describe one.
 
 **The index** (`Packages`, `DriverIndex`). A `drivers/<name>/` package is indexed only if:
 - its signature record verifies with the build key, the `dotkernel-build.pub` that `build.sh` puts in the initrd;
@@ -1704,7 +1704,7 @@ With each device, Device gives the driver a copy of exactly those capabilities (
 - `SerialConsole.Attach` serves `IConsoleDevice` on a thread and attaches it to Console;
 - `RealTimeClock.SetUtc` gives Time the time read.
 
-**Driver quotas.** Device starts every instance with 8 MiB, 8 threads, 64 capabilities (32 until #60) and CPU weight 16, carved from Process's pools. Init gives Process CPU weight 896 (of Init's 1024) and 2048 capabilities (#60). When a device is removed, the SDK closes every capability its context still holds (`DeviceContext.CloseAll`): the grant, the subsystems it feeds, and its Log writer and Config section, which Device does not revoke. With the service-sized default (weight 64), Process's weight ran out after three drivers. When a carve fails, the loader now says what was asked and what was left.
+**Driver quotas.** Device starts every instance with 8 MiB, 8 threads, 64 capabilities (32 until #60) and CPU weight 16, carved from Process's pools. Init gives Process CPU weight 896 (of Init's 1024) and 2560 capabilities (#70). When a device is removed, the SDK closes every capability its context still holds (`DeviceContext.CloseAll`): the grant, the subsystems it feeds, and its Log writer and Config section, which Device does not revoke. With the service-sized default (weight 64), Process's weight ran out after three drivers. When a carve fails, the loader now says what was asked and what was left.
 
 **UARTs.** The kernel keeps the UART it logs to, so the drivers drive the others.
 - On riscv64 the kernel also reserves the UART the device tree's `/chosen` `stdout-path` names (a path or an alias), where SBI's console writes (`FirmwareConsole`).
@@ -1780,6 +1780,17 @@ With each device, Device gives the driver a copy of exactly those capabilities (
   - mouse packets and resynchronisation;
   - the i8042's bring-up, mouse detection and a failed self-test.
 - **Manifest tests** cover `feeds`.
+
+**Disks** (#70, plan §8.0, §11). `virtio-blk` (`pci:1af4:1042` and the transitional `1001`), `nvme` (`pci-class:01:08:02`) and `ahci` (`pci-class:01:06:01`), in `src/User/Drivers/Block`, all boot-start, publish each disk as an `IBlockDevice` (0x0014): `GetGeometry`, `Read`, `Write`, `Flush`.
+- **Data** moves in a memory object that the driver gives back with the reply, whatever the outcome. The driver copies it (`PageBuffer`, in the runtime) to or from DMA memory of its own, so a device never learns the address of anyone else's memory. A request takes at most `maxBlocks`: 128 KiB for virtio-blk and NVMe, 64 KiB for AHCI, less if the device says so.
+- **Who may open one:** only a caller with `ServiceRoles.Storage`. Device refuses everyone else, admins included (`MissingRights`).
+- **One request at a time** for each disk, and for each NVMe controller. Interrupts are MSI or MSI-X; without them the driver polls every millisecond. Wired lines are not used.
+- **Controllers with several disks:** NVMe namespaces and AHCI ports are child devices (`bus:nvme-disk`, `bus:ahci-disk`) that Device gives back to the same instance. They are looked for on a thread, since a disk can take 30 s to spin up and `AddDevice` has 10 s.
+- **Failures.** Success is only what the device confirmed: a short read is `DeviceError`. A request without an answer ends after 30 s (a flush after 60 s) as `TimedOut`; the device is then reset before its memory is used again, and if that fails the disk gives `DeviceError` for good. After a link reset AHCI compares the disk's serial number, model and size, so another disk on the same port is never taken for the first.
+- **Not driven:** ATAPI, port multipliers, native command queueing, disks without 48-bit addresses, namespaces with metadata or blocks over 4 KiB, and IDE mode.
+- **Quotas:** a driver that provides `IBlockDevice` gets 24 threads and 192 capabilities, since each disk has a thread, an endpoint, a Log writer and a Config section. Memory stays 8 MiB; about 4 MiB is used with three disks.
+- **Bus mastering** is turned off by Device before it takes a PCI function's resources back. Between a driver's crash and that moment the device can still write to the DMA memory the driver had; the IOMMU (#73) closes that gap.
+- **Tests.** `tests/Analyzers/Block` runs the three against simulated devices, with commands that never finish, wrong completions, short reads, a disk swapped for another, and engines that do not stop. `BlockDeviceTests` boots the `storage` scenario on every architecture with six disks, one read-only and one with 4 KiB blocks: `device-tests` reads the host's pattern, writes, sends bad requests, makes 1,500 requests to each driver, then kills and reloads each driver. The host compares every byte of the image files afterwards.
 
 ## Driver SDK
 
@@ -2304,3 +2315,4 @@ None.
 | 2026-12-24 | ACPI subsystem | Sleep states and the methods around them, for the Power subsystem; a search for `\_S5` that runs no firmware code (#68). |
 | 2026-12-24 | ACPI subsystem; Device drivers | arm64's events: the Generic Event Device's interrupts through the driver `acpi-events` (#69). |
 | 2026-12-24 | Log and Config | A name keeps its writer's number, so starting apps no longer uses Log's room up (#154). |
+| 2026-12-24 | Device drivers | Disks: `IBlockDevice`, the drivers `virtio-blk`, `nvme` and `ahci`, the `Storage` role, and bus mastering turned off before a device's resources are taken back (#70). |

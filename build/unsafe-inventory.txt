@@ -1021,6 +1021,9 @@ src/User/Runtime/Ipc/IpcMessage.cs | DotKernel.Ipc.IpcReader.ReadString() | fixe
 src/User/Runtime/Ipc/IpcMessage.cs | DotKernel.Ipc.IpcWriter | unsafe
 src/User/Runtime/Ipc/IpcMessage.cs | DotKernel.Ipc.IpcWriter.WriteBytes(ReadOnlySpan<byte>) | fixed 1, pointer types 1, address-of 1
 src/User/Runtime/Ipc/IpcMessage.cs | DotKernel.Ipc.IpcWriter.WriteString(string) | fixed 1, pointer types 1, address-of 1
+src/User/Runtime/Ipc/PageBuffer.cs | DotKernel.Ipc.PageBuffer | unsafe
+src/User/Runtime/Ipc/PageBuffer.cs | DotKernel.Ipc.PageBuffer.Read(int, Span<byte>) | pointer types 1
+src/User/Runtime/Ipc/PageBuffer.cs | DotKernel.Ipc.PageBuffer.Write(int, ReadOnlySpan<byte>) | pointer types 1
 src/User/Runtime/KernelLogReader.cs | DotKernel.User.Runtime.KernelLogReader | unsafe
 src/User/Runtime/KernelLogReader.cs | DotKernel.User.Runtime.KernelLogReader.Read(byte[], int) | fixed 1, pointer types 1, address-of 1
 src/User/Runtime/Lock.cs | DotKernel.User.Runtime.Lock | unsafe

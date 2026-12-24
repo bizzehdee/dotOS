@@ -41,6 +41,9 @@ namespace DotKernel.Init
         private const ulong DeviceMemoryBytes = 64UL * 1024 * 1024;
         private const ulong DeviceCapabilities = 384;
 
+        // A watcher for each driver instance, of which it allows 32, and its own few (#70).
+        private const ulong DeviceThreads = 48;
+
         // A badge with no role (#56): a capability that may only read from a subsystem.
         internal const ulong NoRoleBadge = 1;
 
@@ -49,12 +52,12 @@ namespace DotKernel.Init
 
         // Process carves every quota but Name's from its own (#56): ApiNative's, each app's, and the tests'.
         private const ulong ProcessMemoryBytes = 320UL * 1024 * 1024;
-        private const ulong ProcessThreads = 512;
+        private const ulong ProcessThreads = 640;
 
         // Log's and Config's (#60): 2048 events and the sections fit in far less than the 16 MiB default, and every MiB they
         // hold is one Process cannot give an app or a driver.
         private const ulong LogMemoryBytes = 8UL * 1024 * 1024;
-        private const ulong ProcessCapabilities = 2048;
+        private const ulong ProcessCapabilities = 2560;
         private const ulong ProcessCpuWeight = 896;
 
         // ApiNative's own: apps' quotas come from Process now, so a waiting thread per app and a capability or two each.
@@ -233,6 +236,8 @@ namespace DotKernel.Init
                     ok &= RunDriverTests(process, deviceEndpoint, consoleEndpoint, inputEndpoint, timeEndpoint);
                 if (ok && Arguments.Are("sharing-tests"))
                     ok &= RunSharingTests(process, deviceEndpoint);
+                if (ok && Arguments.Are("storage-tests"))
+                    ok &= RunStorageTests(process, deviceEndpoint);
                 if (ok && Arguments.Are("supervision-tests"))
                     ok &= SupervisionTests.Run(process, nameWatch, apiWatch, input, time, console, device, acpi, nameEndpoint, apiEndpoint, inputEndpoint,
                         timeEndpoint, consoleEndpoint, deviceEndpoint, acpiEndpoint);
@@ -636,7 +641,7 @@ namespace DotKernel.Init
             // Its Log writer (it mints drivers' writers, asks for crash reports, audits) and Config delegator (#60).
             var writer = SystemLog.Writer("device", LogBadges.DriverDelegator | LogBadges.Reporter | LogBadges.Auditor);
             var sections = SystemLog.ConfigDelegator(LogBadges.DriverDelegator);
-            var id = Spawn(process, "device", new ProgramOptions { MemoryBytes = DeviceMemoryBytes, Capabilities = DeviceCapabilities },
+            var id = Spawn(process, "device", new ProgramOptions { MemoryBytes = DeviceMemoryBytes, Threads = DeviceThreads, Capabilities = DeviceCapabilities },
                 new[] { new Capability(own.Handle), new Capability(starter.Handle), root, new Capability(writer.Handle), new Capability(sections.Handle) },
                 new[] { ServerRights, Rights.Send, Rights.Manage | Rights.Duplicate, Rights.Send, Rights.Send }, out var ended);
             if (id == 0)
@@ -714,6 +719,20 @@ namespace DotKernel.Init
             var ok = first != 0 && Ended(process, "device-tests", first, endedFirst);
             firstEnded.Signal(AppEndedBit);
             return second != 0 && Ended(process, "device-tests", second, endedSecond) && ok;
+        }
+
+        // The disk drivers' tests (#70): Device as an admin, as Storage, and without a role.
+        private static bool RunStorageTests(ProcessServiceProxy process, Endpoint device)
+        {
+            var admin = device.ForSending(ServiceRoles.Admin, out var madeAdmin);
+            var storage = device.ForSending(ServiceRoles.Storage, out var madeStorage);
+            var plain = device.ForSending(DeviceTestsPlainBadge, out var madePlain);
+            if (madeAdmin != Status.Ok || madeStorage != Status.Ok || madePlain != Status.Ok)
+                return false;
+            var id = Spawn(process, "device-tests", new ProgramOptions { Arguments = "storage" },
+                new[] { new Capability(admin.Handle), new Capability(storage.Handle), new Capability(plain.Handle) },
+                new[] { Rights.Send, Rights.Send, Rights.Send }, out var ended);
+            return id != 0 && Ended(process, "device-tests", id, ended);
         }
 
         // The device drivers' tests (#55): Device as admin, Console, Input as a subscriber, and Time.

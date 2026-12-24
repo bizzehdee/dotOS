@@ -52,5 +52,8 @@ namespace DotKernel.Abi
         /// for each endpoint it published once Device removes the device.
         /// </summary>
         DeviceRemoved = 14,
+
+        /// <summary>The device reported that it could not do it, as a disk does for a bad sector (#70). Services only; no syscall returns it.</summary>
+        DeviceError = 15,
     }
 }

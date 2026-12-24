@@ -124,3 +124,4 @@
 - [qemu-hot-plug-depends-on-the-machine.md](qemu-hot-plug-depends-on-the-machine.md): q35 plugs cards in through ACPI, not natively, and never on `pcie.0`; read before testing hot-plug, or when a plugged card is not seen.
 - [devices-qemu-lacks-come-from-an-added-table.md](devices-qemu-lacks-come-from-an-added-table.md): how a test gives the guest a battery, lid or thermal zone, and what `iasl` does to the table; read before testing a driver for a firmware device.
 - [one-architecture-build-makes-a-disk-for-it-alone.md](one-architecture-build-makes-a-disk-for-it-alone.md): UEFI finds no boot device after a build of another architecture; read before building for some architectures only.
+- [a-call-can-succeed-without-its-capability.md](a-call-can-succeed-without-its-capability.md): a full capability table or memory quota turns a sent capability into 0 while the call gives `Ok`; read when a call through a fresh capability gives `InvalidHandle`.

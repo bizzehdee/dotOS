@@ -65,6 +65,9 @@ namespace DotKernel.Ipc
 
         public static ulong CallerBadge => s_callerBadge.Value;
 
+        /// <summary>As in the runtime, for a server's code; on the host nothing is left to close, since a reply's handles are the caller's.</summary>
+        public static bool ReleaseAfterReply(ulong handle) => true;
+
         internal static void SetCallerBadge(ulong badge) => s_callerBadge.Value = badge;
     }
 }

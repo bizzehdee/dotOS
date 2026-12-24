@@ -57,6 +57,24 @@ namespace DotKernel.Drivers
             return status;
         }
 
+        /// <summary>
+        /// The memory BAR <paramref name="bar"/> of the function whose configuration space is <paramref name="config"/>, mapped (#70).
+        /// Memory resources are numbered in BAR order, not by BAR, so it is found by its address. Once, as every resource.
+        /// </summary>
+        public Status MapBar(PciConfig config, int bar, out RegisterBlock block)
+        {
+            block = null;
+            if (!config.TryGetBar(bar, out var decoded) || decoded.IsIo)
+                return Status.NotFound;
+            for (var i = 0; i < _count; i++)
+            {
+                if (_kinds[i] == ResourceKind.Mmio && _a[i] == decoded.Address)
+                    return MapRegisters(_indexes[i], out block);
+            }
+
+            return Status.NotFound;
+        }
+
         /// <summary>The <paramref name="index"/>th I/O port range (x86), opened.</summary>
         public Status OpenPorts(int index, out RegisterBlock block)
         {

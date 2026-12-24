@@ -211,11 +211,15 @@ namespace DotKernel.Sdk.Testing
             var at = Check(offset, width);
             if (Gone)
                 return ulong.MaxValue;
-            Reading(at, width);
-            ulong value = 0;
-            for (var i = width - 1; i >= 0; i--)
-                value = value << 8 | _bytes[at + i];
-            return value;
+            // One access at a time, as a device sees them: a driver's threads may use it at once.
+            lock (_bytes)
+            {
+                Reading(at, width);
+                ulong value = 0;
+                for (var i = width - 1; i >= 0; i--)
+                    value = value << 8 | _bytes[at + i];
+                return value;
+            }
         }
 
         private void Write(ulong offset, int width, ulong value)
@@ -223,9 +227,12 @@ namespace DotKernel.Sdk.Testing
             var at = Check(offset, width);
             if (Gone)
                 return;
-            for (var i = 0; i < width; i++)
-                _bytes[at + i] = (byte)(value >> (8 * i));
-            Written(at, width);
+            lock (_bytes)
+            {
+                for (var i = 0; i < width; i++)
+                    _bytes[at + i] = (byte)(value >> (8 * i));
+                Written(at, width);
+            }
         }
 
         private int Check(ulong offset, int width)

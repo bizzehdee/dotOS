@@ -105,6 +105,12 @@ namespace DotKernel.Interfaces
         /// </summary>
         public const ulong Firmware = 1UL << 44;
 
+        /// <summary>
+        /// Device (#70): sessions to block devices, which reach every byte of a disk whatever the filesystem on it allows. Nobody
+        /// else gets one, an admin included.
+        /// </summary>
+        public const ulong Storage = 1UL << 45;
+
         public static bool Has(ulong badge, ulong role) => (badge & role) != 0;
     }
 }

@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    SATA disks behind an AHCI controller (plan §8, M11 #70). Safe C#, signed, boot-start.
+  -->
+  <PropertyGroup>
+    <AssemblyName>ahci</AssemblyName>
+    <RootNamespace>DotKernel.Drivers.Block.Ahci</RootNamespace>
+    <DotKernelKind>Driver</DotKernelKind>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../Shared/*.cs" Link="Shared/%(Filename)%(Extension)" />
+    <ProjectReference Include="../../../Sdk.Drivers/DotKernel.Drivers.csproj" />
+    <ProjectReference Include="../../../Interfaces/DotKernel.Interfaces.csproj" />
+  </ItemGroup>
+</Project>

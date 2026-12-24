@@ -72,6 +72,7 @@ namespace DotKernel.DeviceSubsystem
             driver = new IndexedDriver(parsed.Name, parsed.Version, parsed.Matches.ToArray(), parsed.Capabilities, elfName, parsed.Kind, parsed.Feeds)
             {
                 ManifestText = text,
+                ProvidesBlockDevices = parsed.Interfaces.Contains(nameof(DotKernel.Interfaces.IBlockDevice)),
             };
             return null;
         }

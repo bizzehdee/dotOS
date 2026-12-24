@@ -21,7 +21,7 @@ namespace DotKernel.DeviceSubsystem
         // A PC's firmware can name a hundred devices (#65), most of which no driver wants.
         private const int MaxNodes = 256;
         private const int MaxRoutes = 1024;
-        private const int MaxInstances = 16;
+        private const int MaxInstances = 32;
         private const ulong ConfigurationBytes = 4096;      // of a PCI function
         private const uint MostChecks = 3;                  // of a slot, for one event
 
@@ -36,6 +36,10 @@ namespace DotKernel.DeviceSubsystem
         private const ulong DriverThreads = 8;
         private const ulong DriverCapabilities = 64;
         private const ulong DriverCpuWeight = 16;
+
+        // A driver of disks (#70): a controller has several, each with a thread, an endpoint, a Log writer and a Config section.
+        private const ulong BlockDriverThreads = 24;
+        private const ulong BlockDriverCapabilities = 192;
         private const int MaxWork = MaxNodes + 64;       // every node can be waiting to be bound
         private const ulong StopWaitNanoseconds = 3_000_000_000;
         private const ulong DriverBadge = 1UL << 50;
@@ -278,7 +282,8 @@ namespace DotKernel.DeviceSubsystem
                     found = _nodes[i];
             }
 
-            var status = found == null ? Status.NotFound : !found.Published.IsValid ? Status.WouldBlock : Status.Ok;
+            var status = found == null ? Status.NotFound : !found.Published.IsValid ? Status.WouldBlock
+                : found.Instance.Driver.ProvidesBlockDevices && !ServiceRoles.Has(IpcServer.CallerBadge, ServiceRoles.Storage) ? Status.MissingRights : Status.Ok;
             if (status == Status.Ok)
                 session = found.Published.ForSending(++_nextSession, out status);
             s_lock.Exit();
@@ -1085,13 +1090,13 @@ namespace DotKernel.DeviceSubsystem
         private void TakeBack(Node node)
         {
             RemoveChildren(node, surprise: false);
+            Silence(node);
             for (var i = 0; i < node.Count; i++)
             {
                 if (node.Resources[i].IsValid)
                     node.Resources[i].Revoke();
             }
 
-            Silence(node);
             s_lock.Enter();
             var published = node.Published;
             node.Published = default;
@@ -1102,20 +1107,28 @@ namespace DotKernel.DeviceSubsystem
         }
 
         // A PCI function whose driver went may still hold its wired line, and nobody is left to serve it: the others on the line
-        // would be interrupted without end (#65).
+        // would be interrupted without end (#65). It may still be moving data too (#70), into DMA memory that the revocation frees
+        // and somebody else then gets.
         private static void Silence(Node node)
         {
             var line = false;
             for (var i = 0; i < node.Count; i++)
                 line |= node.Kinds[i] == ResourceKind.Irq;
-            for (var i = 0; line && i < node.Count; i++)
+            for (var i = 0; i < node.Count; i++)
             {
                 if (node.Kinds[i] != ResourceKind.PciConfig || !node.Resources[i].IsValid)
                     continue;
                 var page = node.Resources[i].Duplicate(Rights.Read | Rights.Write, out var status);
                 if (status != Status.Ok || MmioRegisterBlock.Map(new MmioRegion(page.Handle), out var space) != Status.Ok)
                     continue;
-                new PciConfig(space).Enable(PciCommand.InterruptDisable);
+                var function = new PciConfig(space);
+                if (!function.IsGone)
+                {
+                    function.Disable(PciCommand.BusMaster);
+                    if (line)
+                        function.Enable(PciCommand.InterruptDisable);
+                }
+
                 space.Close();
             }
         }
@@ -1144,7 +1157,11 @@ namespace DotKernel.DeviceSubsystem
             var toDevice = status == Status.Ok ? _self.ForSending(DriverBadge | number, out status) : default;
             ulong spawn = 0;
             if (status == Status.Ok)
-                status = _process.Prepare(driver.Elf, string.Empty, DriverMemoryBytes, DriverThreads, DriverCapabilities, DriverCpuWeight, SubsystemNote.Native, out spawn);
+            {
+                status = _process.Prepare(driver.Elf, string.Empty, DriverMemoryBytes, driver.ProvidesBlockDevices ? BlockDriverThreads : DriverThreads,
+                    driver.ProvidesBlockDevices ? BlockDriverCapabilities : DriverCapabilities, DriverCpuWeight, SubsystemNote.Native, out spawn);
+            }
+
             if (status == Status.Ok)
                 status = _process.Grant(spawn, new Capability(driverSide.Handle), Rights.Receive);
             if (status == Status.Ok)

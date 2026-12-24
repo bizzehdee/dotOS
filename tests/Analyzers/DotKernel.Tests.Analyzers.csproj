@@ -22,6 +22,8 @@
     <Compile Include="../../tools/Dk/DkCommandLine.cs" Link="Dk/DkCommandLine.cs" />
     <!-- dk-manifest's reader (#50); the manifest model it uses comes from the analyzers' own copy. -->
     <Compile Include="../../src/User/Drivers/Misc/VirtioConsole/VirtioConsolePort.cs" Link="VirtioConsole/VirtioConsolePort.cs" />
+    <!-- The disk drivers (#70), against simulated controllers. -->
+    <Compile Include="../../src/User/Drivers/Block/Shared/IDisk.cs;../../src/User/Drivers/Block/Shared/IDiskController.cs;../../src/User/Drivers/Block/Shared/CompletionWait.cs;../../src/User/Drivers/Block/Shared/BlockRequests.cs;../../src/User/Drivers/Block/VirtioBlk/VirtioDisk.cs;../../src/User/Drivers/Block/Nvme/NvmeController.cs;../../src/User/Drivers/Block/Nvme/NvmeDisk.cs;../../src/User/Drivers/Block/Nvme/NvmeQueue.cs;../../src/User/Drivers/Block/Ahci/AhciController.cs;../../src/User/Drivers/Block/Ahci/AhciPort.cs" Link="BlockDrivers/%(Filename)%(Extension)" />
     <!-- The shell's commands (#149), against fake subsystems. -->
     <Compile Include="../../src/User/Subsystems/Shell/Commands.cs;../../src/User/Subsystems/Shell/DeviceTree.cs;../../src/User/Subsystems/Shell/UtcText.cs;../../src/User/Subsystems/Shell/PowerReport.cs" Link="Shell/%(Filename)%(Extension)" />
     <!-- What the ACPI drivers make of the firmware's answers (#67), against a fake ACPI subsystem. -->

@@ -32,6 +32,8 @@ namespace DotKernel.Tests.DeviceTests
                 return DriverChecks.Run(device);
             if (args.Length == 1 && args[0] == "sharing")
                 return SharingChecks.Devices(device);
+            if (args.Length == 1 && args[0] == "storage")
+                return StorageChecks.Run(device);
             if (args.Length == 1 && args[0] == "first")
                 return SharingChecks.First(device);
             if (args.Length == 1 && args[0] == "second")
