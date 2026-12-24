@@ -36,6 +36,14 @@ namespace DotKernel.AcpiSubsystem
             return Access(command, write: true, ref written);
         }
 
+        public bool TryTakeLock() => !_location.NeedsLock || _host.TryTakeLock();
+
+        public void GiveLock()
+        {
+            if (_location.NeedsLock)
+                _host.GiveLock();
+        }
+
         public void Pause(ulong waited)
         {
             if (waited >= BusyNanoseconds)

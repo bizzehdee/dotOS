@@ -54,10 +54,11 @@
     <Compile Include="../../src/User/Subsystems/Console/LineEditor.cs;../../src/User/Subsystems/Console/SerialKeys.cs" Link="User/Subsystems/Console/%(Filename)%(Extension)" />
     <Compile Include="../../src/User/Subsystems/Acpi/Aml/*.cs" Link="User/Subsystems/Acpi/Aml/%(Filename)%(Extension)" />
     <Compile Include="../../src/User/Subsystems/Acpi/Devices/*.cs;../../src/User/Subsystems/Acpi/AcpiTableReader.cs" Link="User/Subsystems/Acpi/Devices/%(Filename)%(Extension)" />
+    <Compile Include="../../src/User/Subsystems/Acpi/Events/*.cs" Link="User/Subsystems/Acpi/Events/%(Filename)%(Extension)" />
     <Compile Include="../../src/User/Subsystems/Acpi/EmbeddedControl/*.cs" Link="User/Subsystems/Acpi/EmbeddedControl/%(Filename)%(Extension)" />
     <Compile Include="../../src/User/Subsystems/Device/DriverIndex.cs" Link="User/Subsystems/Device/%(Filename)%(Extension)" />
     <Compile Include="../../src/User/Runtime/Processes/RestartPolicy.cs" Link="User/Runtime/Processes/%(Filename)%(Extension)" />
-    <Compile Include="../../src/User/Drivers/Bus/DtPlatform/FdtReader.cs;../../src/User/Drivers/Bus/DtPlatform/DtDevices.cs;../../src/User/Drivers/Bus/Pci/PciEnumerator.cs" Link="User/Drivers/Bus/%(Filename)%(Extension)" />
+    <Compile Include="../../src/User/Drivers/Bus/DtPlatform/FdtReader.cs;../../src/User/Drivers/Bus/DtPlatform/DtDevices.cs;../../src/User/Drivers/Bus/Pci/PciEnumerator.cs;../../src/User/Drivers/Bus/Pci/PciSlots.cs" Link="User/Drivers/Bus/%(Filename)%(Extension)" />
     <Compile Include="../../src/User/Drivers/Misc/Uart16550/Uart16550Port.cs;../../src/User/Drivers/Misc/Pl011/Pl011Port.cs;../../src/User/Drivers/Misc/CmosRtc/CmosClock.cs;../../src/User/Drivers/Misc/BootClock/BootDate.cs;../../src/User/Drivers/Display/BootFramebuffer/FramebufferFormat.cs;../../src/User/Drivers/Display/BootFramebuffer/FramebufferPainter.cs;../../src/User/Drivers/Input/Ps2/ScanCodeSet2.cs;../../src/User/Drivers/Input/Ps2/MousePackets.cs;../../src/User/Drivers/Input/Ps2/I8042.cs" Link="User/Drivers/%(Filename)%(Extension)" />
     <Compile Include="../../src/User/Sdk.Drivers/DriverManifest.cs;../../src/User/Sdk.Drivers/DriverAttributes.cs;../../src/User/Sdk.Drivers/RegisterBlock.cs;../../src/User/Sdk.Drivers/PciConfig.cs" Link="User/Sdk.Drivers/%(Filename)%(Extension)" />
     <Compile Include="../../src/User/Runtime/Gc/GcDesc.cs;../../src/User/Runtime/Gc/SizeClasses.cs;../../src/User/Runtime/Gc/GcHeap.cs" Link="User/Runtime/Gc/%(Filename)%(Extension)" />

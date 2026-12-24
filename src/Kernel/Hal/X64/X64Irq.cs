@@ -96,6 +96,19 @@ namespace DotKernel.Hal.X64
                 flags.IsActiveLow(busDefault: false) ? IrqPolarity.ActiveLow : IrqPolarity.ActiveHigh);
         }
 
+        /// <summary>
+        /// The SCI (#66; ACPI 6.x, "SCI_INT" and "Interrupt Source Override Structure"): level-triggered and active low unless an
+        /// override of its ISA interrupt says otherwise.
+        /// </summary>
+        public static bool TryGetEventLine(uint interrupt, out IrqLine line)
+        {
+            var flags = new MpsIntiFlags(interrupt < IsaIrqs ? s_isa.Flags[interrupt] : (ushort)0);
+            line = new IrqLine(interrupt < IsaIrqs ? s_isa.Gsi[interrupt] : interrupt,
+                flags.IsLevelTriggered(busDefault: true) ? IrqTrigger.Level : IrqTrigger.Edge,
+                flags.IsActiveLow(busDefault: true) ? IrqPolarity.ActiveLow : IrqPolarity.ActiveHigh);
+            return true;
+        }
+
         // MSIs (#54) are numbered from MsiBase + their vector, above every GSI; each targets the boot CPU's LAPIC.
         private const uint MsiBase = 0x8000_0000;
         private const ulong MsiAddressBase = 0xFEE0_0000;

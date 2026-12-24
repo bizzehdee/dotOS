@@ -28,6 +28,9 @@ namespace DotKernel.AcpiSubsystem.Devices
         private readonly EcamWindow[] _windows;
         private readonly Action<string> _log;
 
+        // The host bridges read so far: they are set up once, not each time that the devices are read again.
+        private readonly List<FoundDevice> _bridges = new List<FoundDevice>();
+
         /// <param name="madt">The MADT; null without one.</param>
         /// <param name="windows">The MCFG's windows.</param>
         /// <param name="isPc">Whether the machine has I/O APICs, where PCI pins arrive active low.</param>
@@ -98,13 +101,19 @@ namespace DotKernel.AcpiSubsystem.Devices
             var resources = _reader.Resources(node);
             for (var i = 0; i < resources.Interrupts.Count; i++)
                 resources.Interrupts[i] = _isa.Map(resources.Interrupts[i]);
-            var device = new FoundDevice(node.ToString(), ids, DeviceText.Uid(_reader.Evaluate(node, "_UID")), resources);
+            var device = new FoundDevice(node.ToString(), ids, DeviceText.Uid(_reader.Evaluate(node, "_UID")), resources) { Node = node };
             var isExpress = ids.Contains(PciExpressHost);
             return isExpress || ids.Contains(PciHost) ? ReadBridge(node, device, isExpress) : device;
         }
 
         private FoundDevice? ReadBridge(AmlNode node, FoundDevice device, bool isExpress)
         {
+            foreach (var known in _bridges)
+            {
+                if (known.Node == node)
+                    return known;
+            }
+
             var segment = _reader.Number(node, "_SEG", 0);
             var first = _reader.Number(node, "_BBN", 0);
             var last = MostBus;
@@ -139,6 +148,7 @@ namespace DotKernel.AcpiSubsystem.Devices
             }
 
             device.Routes = _routes.Read(node);
+            _bridges.Add(device);
             return device;
         }
 

@@ -116,7 +116,10 @@ namespace DotKernel.Abi
         // Assigned in M10 (#63): the ACPI subsystem's operation regions.
         FirmwareRegionAccess = 86,
 
+        // Assigned in M10 (#66): the ACPI interrupt and the lock shared with the firmware.
+        FirmwareEvent = 87,
+
         /// <summary>One past the highest number: the size of the kernel's table.</summary>
-        Count = 87,
+        Count = 88,
     }
 }

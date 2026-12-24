@@ -4,6 +4,7 @@ using DotKernel.Abi;
 using DotKernel.AcpiSubsystem.Aml;
 using DotKernel.AcpiSubsystem.Devices;
 using DotKernel.AcpiSubsystem.EmbeddedControl;
+using DotKernel.AcpiSubsystem.Events;
 using DotKernel.Hardware;
 using DotKernel.Interfaces;
 using DotKernel.Ipc;
@@ -14,9 +15,10 @@ namespace DotKernel.AcpiSubsystem
     /// <summary><see cref="IAcpi"/> (#62): takes the tables, then loads and initialises them on a thread with the interpreter's stack, which afterwards reports the devices (#65) and runs the events' methods.</summary>
     internal sealed class AcpiService : IAcpi
     {
-        // How often the controller is asked for events, until its interrupt is handled (#66).
-        private const ulong EventNanoseconds = 500_000_000;
+        // How often a controller is asked for events that has no interrupt of its own.
+        private const ulong PollNanoseconds = 500_000_000;
         private const ulong DevicesBit = 1;
+        private const ulong InterruptBit = 2;
 
         private static Lock s_lock;
 
@@ -96,7 +98,7 @@ namespace DotKernel.AcpiSubsystem
                 }
             }
 
-            var events = StartController(tables, host, interpreter);
+            var controller = StartController(tables, host, interpreter, out var number);
             var devices = interpreter.Initialize();
             const ulong nanosecondsPerMillisecond = 1_000_000;
             Debug.Print("loaded " + interpreter.TableCount.ToString() + " tables, " + devices.ToString() + " devices, "
@@ -106,37 +108,110 @@ namespace DotKernel.AcpiSubsystem
             _problems = (uint)host.Problems;
             _ready = true;
             s_lock.Exit();
-            var found = FindDevices(tables, host, interpreter);
+            var hardware = FixedHardware.Read(tables.Find("FACP", string.Empty, string.Empty));
+            var finder = new DeviceFinder(interpreter, tables.Find("APIC", string.Empty, string.Empty), tables.EcamWindows, Platform.Architecture == "x64", host.Print);
+            var router = new NotificationRouter(interpreter, () => WithButtons(finder.Find(), hardware), host.Print);
+            var interrupt = StartEvents(hardware, host, interpreter);
+            var isPolled = controller != null && !(number is int own && host.Events != null && host.Events.TryAdd(own, controller.Handle));
+            HandleEvents(host, router, interrupt, isPolled ? controller : null);
+        }
+
+        private void HandleEvents(AcpiHost host, NotificationRouter router, IrqHandler interrupt, ControllerEvents? polled)
+        {
+            DeviceLink? devices = null;
             while (true)
             {
-                // Signalled for each Device that Init names, also one named before the devices were found.
-                var status = events == null ? _wake.Wait(out _) : _wake.Wait(EventNanoseconds, out _);
-                if (status == Status.Ok)
-                    Report(found, host);
-                else if (status != Status.TimedOut)
+                var status = polled == null ? _wake.Wait(out var bits) : _wake.Wait(PollNanoseconds, out bits);
+                if (status != Status.Ok && status != Status.TimedOut)
                     return;
-                events?.Handle();
+                if (status == Status.Ok && (bits & InterruptBit) != 0)
+                {
+                    // Others may be on the line, so it does not wait for the methods.
+                    host.Events!.Collect();
+                    interrupt.Acknowledge();
+                    host.Events.Run();
+                }
+
+                // Signalled for each Device that Init names, also one named before the devices were found.
+                if (status == Status.Ok && (bits & DevicesBit) != 0 && TakeDevices(host) is DeviceLink link)
+                {
+                    devices?.Close();
+                    devices = link;
+                    devices.Report(router.Found);
+                }
+
+                polled?.Handle();
+                while (devices != null && TryTakeNotice(host, out var notice))
+                    router.Route(notice, devices);
             }
         }
 
-        private static System.Collections.Generic.List<FoundDevice> FindDevices(FirmwareTables tables, AcpiHost host, AmlInterpreter interpreter) =>
-            new DeviceFinder(interpreter, tables.Find("APIC", string.Empty, string.Empty), tables.EcamWindows, Platform.Architecture == "x64", host.Print).Find();
+        private static bool TryTakeNotice(AcpiHost host, out Notice notice)
+        {
+            host.Enter();
+            var isTaken = host.Notifications.TryTake(out notice);
+            host.Leave();
+            return isTaken;
+        }
 
-        private void Report(System.Collections.Generic.List<FoundDevice> found, AcpiHost host)
+        private DeviceLink? TakeDevices(AcpiHost host)
         {
             s_lock.Enter();
             var devices = _deviceManager;
             _deviceManager = default;
             s_lock.Exit();
-            if (!devices.IsValid)
-                return;
-            new DeviceReporter(new DeviceManagerProxy(devices), host.Print).Report(found);
-            devices.Close();
+            return devices.IsValid ? new DeviceLink(devices, host) : null;
+        }
+
+        // The buttons that are no devices of the namespace (#66), with the ids of those that are.
+        private static System.Collections.Generic.List<FoundDevice> WithButtons(System.Collections.Generic.List<FoundDevice> found, FixedHardware? hardware)
+        {
+            if (hardware is { HasPowerButton: true })
+                found.Add(Button(PowerButton, "PNP0C0C"));
+            if (hardware is { HasSleepButton: true })
+                found.Add(Button(SleepButton, "PNP0C0E"));
+            return found;
+        }
+
+        private const string PowerButton = "fixed-power-button";
+        private const string SleepButton = "fixed-sleep-button";
+
+        private static FoundDevice Button(string name, string id) =>
+            new FoundDevice(name, new System.Collections.Generic.List<string> { id }, null, new Resources()) { Bus = name };
+
+        // The interrupt; not valid on a machine whose events come another way, or do not come.
+        private IrqHandler StartEvents(FixedHardware? hardware, AcpiHost host, AmlInterpreter interpreter)
+        {
+            if (hardware == null)
+                return default;
+            var status = _regions.Interrupt(out var interrupt);
+            if (status != Status.Ok)
+            {
+                host.Print("no ACPI interrupt: " + ((ulong)status).ToString());
+                return default;
+            }
+
+            var events = new PlatformEvents(interpreter, host, host.Access, hardware, host.Print)
+            {
+                Pressed = isPower => host.Notifications.Add(new Notice(null, "acpi-path:" + (isPower ? PowerButton : SleepButton), NotificationRouter.Pressed)),
+            };
+            if (!events.TryStart())
+            {
+                host.Print("the firmware does not hand over the ACPI hardware");
+                interrupt.Close();
+                return default;
+            }
+
+            host.Events = events;
+            status = interrupt.Bind(_wake, InterruptBit);
+            host.Print(status == Status.Ok ? "handles " + events.Count.ToString() + " events of the platform" : "no ACPI interrupt: " + ((ulong)status).ToString());
+            return interrupt;
         }
 
         // Before the devices' own methods run, since they may use the controller. Null when it can give no events.
-        private static ControllerEvents? StartController(FirmwareTables tables, AcpiHost host, AmlInterpreter interpreter)
+        private static ControllerEvents? StartController(FirmwareTables tables, AcpiHost host, AmlInterpreter interpreter, out int? number)
         {
+            number = null;
             var location = new ControllerFinder(interpreter, host.Print).Find(tables.Find("ECDT", string.Empty, string.Empty));
             if (location == null)
                 return null;
@@ -149,6 +224,7 @@ namespace DotKernel.AcpiSubsystem
             }
 
             host.Print("using the embedded controller " + name);
+            number = location.Event;
             host.Controller = controller;
             interpreter.Controller = location.Node ?? interpreter.Names.Root;
             return location.Node == null ? null : new ControllerEvents(interpreter, host, controller, location.Node);

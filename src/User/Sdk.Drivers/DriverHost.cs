@@ -87,6 +87,15 @@ namespace DotKernel.Drivers
 
             public Status Suspend() => _driver.Suspend();
 
+            public Status Notify(ulong device, uint value) =>
+                !(_driver is INotifiedDriver notified) ? Status.NotImplemented : Find(device) is { } context ? notified.Notify(context, value) : Status.InvalidArgument;
+
+            public Status CheckSlot(ulong device, uint bus, uint slot) =>
+                !(_driver is ISlotDriver slots) ? Status.NotImplemented : Find(device) is { } context ? slots.CheckSlot(context, bus, slot) : Status.InvalidArgument;
+
+            public Status EjectSlot(ulong device, uint bus, uint slot) =>
+                !(_driver is ISlotDriver slots) ? Status.NotImplemented : Find(device) is { } context ? slots.EjectSlot(context, bus, slot) : Status.InvalidArgument;
+
             private DeviceContext Find(ulong device)
             {
                 for (var i = 0; i < MaxDevices; i++)

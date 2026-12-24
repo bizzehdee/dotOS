@@ -93,8 +93,8 @@ namespace DotKernel.AcpiSubsystem.Aml
         {
             for (var i = _held.Count - 1; i >= 0; i--)
             {
-                _held[i].Owner = null;
                 _held[i].Depth = 0;
+                Free(_held[i]);
             }
 
             _held.Clear();

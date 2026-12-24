@@ -22,6 +22,8 @@ namespace DotKernel.DeviceSubsystem
         private const int MaxNodes = 256;
         private const int MaxRoutes = 1024;
         private const int MaxInstances = 16;
+        private const ulong ConfigurationBytes = 4096;      // of a PCI function
+        private const uint MostChecks = 3;                  // of a slot, for one event
 
         // #57: an instance with no devices is stopped after IdleNanoseconds; the worker looks every IdleCheckNanoseconds.
         private const ulong IdleNanoseconds = 30_000_000_000;
@@ -723,6 +725,59 @@ namespace DotKernel.DeviceSubsystem
             return null;
         }
 
+        public Status NotifyDevice(string name, uint value) => QueueEvent(WorkKind.Notify, name, 0, 0, value, default);
+
+        public Status CheckSlot(string bridge, uint bus, uint slot) => QueueEvent(WorkKind.CheckSlot, bridge, bus, slot, 0, default);
+
+        public Status EjectSlot(string bridge, uint bus, uint slot, Notification done) => QueueEvent(WorkKind.EjectSlot, bridge, bus, slot, 0, done);
+
+        public Status EjectDevice(string name, bool surprise, Notification done) =>
+            QueueEvent(surprise ? WorkKind.SurpriseRemove : WorkKind.Remove, name, 0, 0, 0, done);
+
+        // What the firmware says of a device it reported (#66). `done` is signalled when it is dealt with, and closed.
+        private Status QueueEvent(WorkKind kind, string name, uint bus, uint slot, uint value, Notification done)
+        {
+            var badge = IpcServer.CallerBadge;
+            s_lock.Enter();
+            var node = ServiceRoles.Has(badge, ServiceRoles.Firmware) ? FindNamed(badge, name) : null;
+            var status = !ServiceRoles.Has(badge, ServiceRoles.Firmware) ? Status.MissingRights : node == null ? Status.NotFound
+                : Queue(new Work(kind, node, null, null) { Bus = bus, Slot = slot, Value = value, Done = done });
+            s_lock.Exit();
+            if (status != Status.Ok && done.IsValid)
+                done.Close();
+            return status;
+        }
+
+        public Status OpenConfiguration(ulong device, uint requesterId, out Capability page)
+        {
+            page = default;
+            s_lock.Enter();
+            var bridge = BoundTo(device, IpcServer.CallerBadge);
+            ulong first = 0, last = 0, window = 0, bytes = 0;
+            var isBridge = bridge != null && bridge.TryDescription(ResourceKind.BusRange, out first, out last)
+                && bridge.TryDescription(ResourceKind.Mmio, out window, out bytes);
+            var bus = requesterId >> 8;
+            var at = window + ((ulong)(requesterId & 0xFFFF) - (first << 8)) * ConfigurationBytes;
+            var status = !isBridge ? Status.MissingRights
+                : bus < first || bus > last || at < window || at + ConfigurationBytes > window + bytes ? Status.InvalidArgument : Status.NotFound;
+            // A child that has the page shares it: carving it twice is refused.
+            for (var i = 0; status == Status.NotFound && i < MaxNodes; i++)
+            {
+                for (var r = 0; _nodes[i] != null && _nodes[i].Parent == device && r < _nodes[i].Count; r++)
+                {
+                    if (_nodes[i].Kinds[r] == ResourceKind.PciConfig && _nodes[i].A[r] == at && _nodes[i].Resources[r].IsValid)
+                        page = _nodes[i].Resources[r].Duplicate(RightsFor(ResourceKind.PciConfig), out status);
+                }
+            }
+
+            s_lock.Exit();
+            if (status == Status.NotFound)
+                status = Carve(ResourceKind.PciConfig, at, ConfigurationBytes, 0, out page);
+            if (status == Status.Ok)
+                IpcServer.ReleaseAfterReply(page.Handle);
+            return status;
+        }
+
         private Status Admin(WorkKind kind, string driver)
         {
             if (!ServiceRoles.Has(IpcServer.CallerBadge, ServiceRoles.Admin))
@@ -752,10 +807,22 @@ namespace DotKernel.DeviceSubsystem
                             Bind(work.Node);
                             break;
                         case WorkKind.Remove:
-                            Remove(work.Node, surprise: false);
-                            break;
                         case WorkKind.SurpriseRemove:
-                            Remove(work.Node, surprise: true);
+                            if (!work.Node.Removed)
+                                Remove(work.Node, work.Kind == WorkKind.SurpriseRemove);
+                            Finish(work, isDone: true);
+                            break;
+                        case WorkKind.Notify:
+                            Notify(work.Node, work.Value);
+                            break;
+                        case WorkKind.CheckSlot:
+                            CheckSlot(work);
+                            break;
+                        case WorkKind.EjectSlot:
+                            EjectSlot(work);
+                            break;
+                        case WorkKind.Ejected:
+                            Finish(work, isDone: true);
                             break;
                         case WorkKind.Load:
                             EnsureRunning(work.Driver);
@@ -775,6 +842,60 @@ namespace DotKernel.DeviceSubsystem
 
                 StopIdleInstances();
             }
+        }
+
+        private static void Finish(Work work, bool isDone)
+        {
+            if (!work.Done.IsValid)
+                return;
+            work.Done.Signal(isDone ? IDeviceManager.EjectedBit : IDeviceManager.NotEjectedBit);
+            work.Done.Close();
+        }
+
+        private void Notify(Node node, uint value)
+        {
+            var instance = node.Removed ? null : node.Instance;
+            if (instance == null)
+                return;
+            var status = Guarded(instance, "Notify", () => instance.Control.Notify(node.Id, value));
+            if (status != Status.Ok)
+                Debug.Print("" + instance.Driver.Name + " did not take a notification of node " + node.Id + ": " + ((ulong)status).ToString());
+        }
+
+        private void CheckSlot(Work work)
+        {
+            var instance = work.Node.Removed ? null : work.Node.Instance;
+            // A bridge without a driver has no devices; one that starts looks at every slot.
+            if (instance == null)
+                return;
+            var status = Guarded(instance, "CheckSlot", () => instance.Control.CheckSlot(work.Node.Id, work.Bus, work.Slot));
+            if (status == Status.WouldBlock && work.Value < MostChecks)
+            {
+                // Behind the removals that the driver just asked for.
+                s_lock.Enter();
+                status = Queue(new Work(WorkKind.CheckSlot, work.Node, null, null) { Bus = work.Bus, Slot = work.Slot, Value = work.Value + 1 });
+                s_lock.Exit();
+            }
+
+            if (status != Status.Ok)
+                Debug.Print("" + instance.Driver.Name + " did not look at slot " + work.Bus + ":" + work.Slot + ": " + ((ulong)status).ToString());
+        }
+
+        private void EjectSlot(Work work)
+        {
+            var instance = work.Node.Removed ? null : work.Node.Instance;
+            // Without a driver the bridge has no devices left.
+            var status = instance == null ? Status.Ok : Guarded(instance, "EjectSlot", () => instance.Control.EjectSlot(work.Node.Id, work.Bus, work.Slot));
+            if (status == Status.Ok)
+            {
+                // Behind the removals that the driver just asked for.
+                s_lock.Enter();
+                status = Queue(new Work(WorkKind.Ejected, work.Node, null, null) { Done = work.Done });
+                s_lock.Exit();
+            }
+
+            if (status != Status.Ok)
+                Finish(work, isDone: false);
         }
 
         // #57: an instance whose last device went IdleNanoseconds ago, with none since, is stopped.
@@ -1265,11 +1386,14 @@ namespace DotKernel.DeviceSubsystem
         }
 
         // Under the lock.
-        private Status Queue(WorkKind kind, Node node, IndexedDriver driver, Instance instance = null)
+        private Status Queue(WorkKind kind, Node node, IndexedDriver driver, Instance instance = null) => Queue(new Work(kind, node, driver, instance));
+
+        // Under the lock.
+        private Status Queue(Work work)
         {
             if (_workCount == MaxWork)
                 return Status.QuotaExceeded;
-            _work[(_workHead + _workCount) % MaxWork] = new Work(kind, node, driver, instance);
+            _work[(_workHead + _workCount) % MaxWork] = work;
             _workCount++;
             _workReady.Signal(WorkBit);
             return Status.Ok;
@@ -1374,6 +1498,10 @@ namespace DotKernel.DeviceSubsystem
             Unload,
             Reload,
             Restart,
+            Notify,
+            CheckSlot,
+            EjectSlot,
+            Ejected,
         }
 
         private sealed class Work
@@ -1393,6 +1521,16 @@ namespace DotKernel.DeviceSubsystem
             public IndexedDriver Driver { get; }
 
             public Instance Instance { get; }
+
+            /// <summary>For the firmware's events (#66): the slot, and the value notified, or how often the slot was looked at.</summary>
+            public uint Bus { get; set; }
+
+            public uint Slot { get; set; }
+
+            public uint Value { get; set; }
+
+            /// <summary>Who waits for it; not valid when nobody does.</summary>
+            public Notification Done { get; set; }
         }
 
         // A driver's running instance: its process, the notification Process signals at its end, and its control endpoint.

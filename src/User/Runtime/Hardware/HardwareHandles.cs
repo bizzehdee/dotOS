@@ -120,6 +120,28 @@ namespace DotKernel.Hardware
             return status;
         }
 
+        /// <summary>The ACPI interrupt (#66); <see cref="Status.NotImplemented"/> on a machine without one.</summary>
+        public Status Interrupt(out IrqHandler handler)
+        {
+            var status = Syscalls.FirmwareEvent(Handle, FirmwareEventOperation.Interrupt, out var handle);
+            handler = new IrqHandler(status == Status.Ok ? handle : 0);
+            return status;
+        }
+
+        /// <summary>
+        /// Tries to take the lock shared with the firmware (#66): <see cref="Status.WouldBlock"/> while the firmware has it,
+        /// <see cref="Status.NotImplemented"/> on a machine without one.
+        /// </summary>
+        public Status TryTakeLock() => Syscalls.FirmwareEvent(Handle, FirmwareEventOperation.TakeLock, out _);
+
+        /// <summary>Gives it back; <paramref name="isAwaited"/> when the firmware must be told.</summary>
+        public Status GiveLock(out bool isAwaited)
+        {
+            var status = Syscalls.FirmwareEvent(Handle, FirmwareEventOperation.GiveLock, out var awaited);
+            isAwaited = status == Status.Ok && awaited != 0;
+            return status;
+        }
+
         public Status Close() => Syscalls.CapClose(Handle);
     }
 

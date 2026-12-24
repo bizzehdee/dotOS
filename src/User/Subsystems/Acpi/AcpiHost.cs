@@ -2,6 +2,7 @@
 using DotKernel.Abi;
 using DotKernel.AcpiSubsystem.Aml;
 using DotKernel.AcpiSubsystem.EmbeddedControl;
+using DotKernel.AcpiSubsystem.Events;
 using DotKernel.Hardware;
 using DotKernel.User.Runtime;
 
@@ -13,8 +14,9 @@ namespace DotKernel.AcpiSubsystem
     /// </summary>
     internal sealed class AcpiHost : IAmlHost
     {
-        // Firmware decides what is logged and how often; past these the log says no more.
+        // Firmware decides what is logged and how often; past these the log says no more until the next minute.
         private const int MaxLines = 64;
+        private const ulong MinuteNanoseconds = 60_000_000_000;
         private const int MaxText = 120;
 
         private const ulong NanosecondsPerMicrosecond = 1000;
@@ -25,6 +27,8 @@ namespace DotKernel.AcpiSubsystem
         private readonly FirmwareRegions _regions;
         private readonly AmlAccessor _access;
         private int _lines;
+        private ulong _linesSince;
+        private int _lockDepth;
 
         public AcpiHost(FirmwareTables tables, FirmwareRegions regions)
         {
@@ -37,6 +41,12 @@ namespace DotKernel.AcpiSubsystem
 
         /// <summary>What <c>EmbeddedControl</c> regions reach (#64); null while there is none.</summary>
         public EmbeddedController? Controller { get; set; }
+
+        /// <summary>What waits to be dealt with (#66).</summary>
+        public Notifications Notifications { get; } = new Notifications();
+
+        /// <summary>What reaches the platform's events (#66); null on a machine without them.</summary>
+        public PlatformEvents? Events { get; set; }
 
         public ulong Nanoseconds => Clock.MonotonicNanoseconds;
 
@@ -66,7 +76,23 @@ namespace DotKernel.AcpiSubsystem
 
         public byte[]? FindTable(string signature, string oemId, string oemTableId) => _tables.Find(signature, oemId, oemTableId);
 
-        public void Notify(AmlNode node, ulong value) => Print("notify " + node + " " + value.ToString());
+        public void Notify(AmlNode node, ulong value) => Notifications.Add(new Notice(node, string.Empty, value));
+
+        // Under the gate, so one count serves the interpreter and the controller: to the firmware both are the system.
+        public bool TryTakeLock()
+        {
+            // Without a lock there is no one to share it with.
+            if (_lockDepth == 0 && _regions.TryTakeLock() is not (Status.Ok or Status.NotImplemented))
+                return false;
+            _lockDepth++;
+            return true;
+        }
+
+        public void GiveLock()
+        {
+            if (--_lockDepth == 0 && _regions.GiveLock(out var isAwaited) == Status.Ok && isAwaited)
+                Events?.TellLockGiven();
+        }
 
         public void Fatal(byte type, uint code, ulong argument) =>
             Print("the firmware reports a fatal error: type " + type.ToString() + ", code " + code.ToString() + ", argument " + argument.ToString());
@@ -102,9 +128,16 @@ namespace DotKernel.AcpiSubsystem
 
         public void Print(string text)
         {
+            var now = Nanoseconds;
+            if (now - _linesSince >= MinuteNanoseconds)
+            {
+                _linesSince = now;
+                _lines = 0;
+            }
+
             if (_lines > MaxLines)
                 return;
-            Debug.Print(_lines++ == MaxLines ? "more is not logged" : Printable(text));
+            Debug.Print(_lines++ == MaxLines ? "more is not logged this minute" : Printable(text));
         }
 
         // Firmware's strings may hold anything, and the log goes to a terminal.

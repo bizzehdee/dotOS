@@ -189,6 +189,12 @@ public sealed partial class AmlConformanceTests
         {
         }
 
+        public bool TryTakeLock() => true;
+
+        public void GiveLock()
+        {
+        }
+
         public void Sleep(uint milliseconds) => _slept += milliseconds * 1_000_000UL;
 
         public void Stall(uint microseconds) => _slept += microseconds * 1_000UL + StallOverhead;

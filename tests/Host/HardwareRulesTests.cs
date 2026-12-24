@@ -145,4 +145,26 @@ public sealed unsafe class HardwareRulesTests
         Assert.False(HardwareRules.TryShareLine(ref alone, HardwareRules.LineUse(activeLow: true, shared: true)));
         Assert.False(HardwareRules.LeaveLine(ref alone));
     }
+
+    // ACPI 6.x, "Global Lock": bit 0 says that someone waits, bit 1 that it is taken.
+    [Theory]
+    [InlineData(0u, 2u, true)]
+    [InlineData(1u, 2u, true)]
+    [InlineData(2u, 3u, false)]
+    [InlineData(3u, 3u, false)]
+    [InlineData(0xABCD_0000u, 0xABCD_0002u, true)]
+    public void TheGlobalLockIsTakenOrWaitedFor(uint word, uint after, bool isTaken)
+    {
+        Assert.Equal(after, HardwareRules.TakeLock(word, out var taken));
+        Assert.Equal(isTaken, taken);
+    }
+
+    [Fact]
+    public void GivingTheGlobalLockBackTellsWhetherSomeoneWaits()
+    {
+        Assert.Equal(0u, HardwareRules.GiveLock(2, out var isAwaited));
+        Assert.False(isAwaited);
+        Assert.Equal(0xABCD_0000u, HardwareRules.GiveLock(0xABCD_0003, out isAwaited));
+        Assert.True(isAwaited);
+    }
 }

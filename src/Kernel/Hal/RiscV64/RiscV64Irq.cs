@@ -279,6 +279,13 @@ namespace DotKernel.Hal.RiscV64
         /// <summary>MSIs need the IMSIC (AIA): with the PLIC or direct APLIC delivery there are none.</summary>
         public static bool HasMsi => s_controller == Controller.AplicMsi && s_ipiIdentity != 0;
 
+        // ACPI here is hardware-reduced: its events come from devices of their own.
+        public static bool TryGetEventLine(uint interrupt, out IrqLine line)
+        {
+            line = default;
+            return false;
+        }
+
         public static bool IsMsi(uint number) => number > MsiBase + s_ipiIdentity && number < MsiBase + MaxIdentities && s_ipiIdentity != 0;
 
         /// <summary>

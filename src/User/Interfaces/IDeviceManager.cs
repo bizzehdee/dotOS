@@ -59,6 +59,10 @@ namespace DotKernel.Interfaces
         /// <summary>Init's badge: only Init may hand over the packages.</summary>
         public const ulong InitBadge = 1;
 
+        /// <summary>What an eject signals (#66): nobody uses the device any more, or it could not be had back.</summary>
+        public const ulong EjectedBit = 1;
+        public const ulong NotEjectedBit = 2;
+
         /// <summary>Bus (source): starts a node with its match keys, one per line (<c>pci:1234:11e8</c>…), under <paramref name="parent"/> (0: none).</summary>
         [IpcMethod(1)]
         Status BeginNode(string matchKeys, ulong parent, out ulong node);
@@ -189,6 +193,35 @@ namespace DotKernel.Interfaces
         /// </summary>
         [IpcMethod(21)]
         Status RouteInterrupt(ulong node, uint source, uint line, bool level, bool activeLow);
+
+        /// <summary>
+        /// Firmware (#66): its device <paramref name="name"/> (its last key) has notified <paramref name="value"/>, which goes to the
+        /// driver. <see cref="Status.NotFound"/> when Device does not have it; without a driver it is dropped.
+        /// </summary>
+        [IpcMethod(22)]
+        Status NotifyDevice(string name, uint value);
+
+        /// <summary>Firmware (#66): something came or went in a slot of its PCI host bridge <paramref name="bridge"/>, whose driver looks.</summary>
+        [IpcMethod(23)]
+        Status CheckSlot(string bridge, uint bus, uint slot);
+
+        /// <summary>
+        /// Firmware (#66): what is in the slot is to be ejected. Its drivers are told and lose it; then <paramref name="done"/> gets
+        /// <see cref="EjectedBit"/> or <see cref="NotEjectedBit"/>.
+        /// </summary>
+        [IpcMethod(24)]
+        Status EjectSlot(string bridge, uint bus, uint slot, Notification done);
+
+        /// <summary>Firmware (#66): the same for a device it reported itself; <paramref name="surprise"/> when it has gone already.</summary>
+        [IpcMethod(25)]
+        Status EjectDevice(string name, bool surprise, Notification done);
+
+        /// <summary>
+        /// A PCI host bridge's driver (#66), once it gave the window back: the configuration page of one function on its buses, also
+        /// while a child of the bridge has it. It is to be closed before the function is reported.
+        /// </summary>
+        [IpcMethod(26)]
+        Status OpenConfiguration(ulong device, uint requesterId, out Capability page);
     }
 
     /// <summary>What Device calls on a driver instance (#51): served by <c>DotKernel.Drivers.DriverHost</c>.</summary>
@@ -225,5 +258,20 @@ namespace DotKernel.Interfaces
 
         [IpcMethod(6)]
         Status Suspend();
+
+        /// <summary>The firmware notified <paramref name="value"/> on the device (#66); <see cref="Status.NotImplemented"/> from a driver that takes none.</summary>
+        [IpcMethod(7)]
+        Status Notify(ulong device, uint value);
+
+        /// <summary>
+        /// The device is a PCI host bridge (#66): report what came in the slot and remove what went. <see cref="Status.WouldBlock"/>
+        /// when it is to be asked again once the removals are done.
+        /// </summary>
+        [IpcMethod(8)]
+        Status CheckSlot(ulong device, uint bus, uint slot);
+
+        /// <summary>The same bridge (#66): remove everything in the slot, which is still there.</summary>
+        [IpcMethod(9)]
+        Status EjectSlot(ulong device, uint bus, uint slot);
     }
 }

@@ -93,7 +93,8 @@ namespace DotKernel.AcpiSubsystem.Aml
             if (!ignoreLevel && mutex.SyncLevel < _syncLevel)
                 return Fail(AmlError.MutexOrder) != null;
             var start = _host.Nanoseconds;
-            while (mutex.Owner != null && mutex.Owner != this)
+            // The global lock is also the firmware's (#66).
+            while (mutex.Owner != this && (mutex.Owner != null || (mutex == _interpreter.GlobalLock && !_host.TryTakeLock())))
             {
                 if (IsLate())
                     return false;
@@ -138,8 +139,15 @@ namespace DotKernel.AcpiSubsystem.Aml
                 _syncLevel = mutex.PreviousLevel;
             else
                 _held[at + 1].PreviousLevel = mutex.PreviousLevel;
-            mutex.Owner = null;
+            Free(mutex);
             _held.RemoveAt(at);
+        }
+
+        private void Free(AmlMutex mutex)
+        {
+            mutex.Owner = null;
+            if (mutex == _interpreter.GlobalLock)
+                _host.GiveLock();
         }
 
         private AmlObject? Wait(AmlFrame frame)

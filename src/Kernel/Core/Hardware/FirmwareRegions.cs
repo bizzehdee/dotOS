@@ -1,9 +1,12 @@
+using System.Threading;
 using DotKernel.Abi;
 using DotKernel.Core.Boot;
 using DotKernel.Core.Caps;
+using DotKernel.Core.Ipc;
 using DotKernel.Core.Mm;
 using DotKernel.Core.Sync;
 using DotKernel.Core.Threading;
+using DotKernel.Hal.Acpi;
 using DotKernel.Hal.Contracts;
 
 namespace DotKernel.Core.Hardware
@@ -27,6 +30,14 @@ namespace DotKernel.Core.Hardware
         private static int s_windowCount;
         private static Windows s_windows;
 
+        // What the FADT says of events (#66): the SCI, and where the FACS has the lock shared with the firmware; 0 without.
+        private static bool s_hasLine;
+        private static IrqLine s_line;
+        private static ulong s_lockAddress;
+
+        // The one that holds the global lock, which goes back when it ends.
+        private static FirmwareRegions s_lockHolder;
+
         [KernelAllocates]
         private FirmwareRegions()
         {
@@ -42,6 +53,7 @@ namespace DotKernel.Core.Hardware
             if (!s_prepared && PhysicalAccess.TryPrepare())
             {
                 FindWindows();
+                FindEvents();
                 s_prepared = true;
             }
 
@@ -88,6 +100,123 @@ namespace DotKernel.Core.Hardware
 
             result = status == Status.Ok && !write ? value : 0;
             return status;
+        }
+
+        /// <summary>
+        /// FirmwareEvent(regions, <see cref="FirmwareEventOperation"/>) (#66): the ACPI interrupt, or the global lock. The kernel takes
+        /// the line and the lock's address from the firmware's tables, so the caller can name no other.
+        /// <see cref="Status.NotImplemented"/> where the platform has none.
+        /// </summary>
+        [KernelAllocates]
+        public static Status Event(KernelThread self, ulong handle, ulong operation, out ulong result)
+        {
+            result = 0;
+            var table = self.Process.Capabilities;
+            var status = table.Lookup(handle, ObjectType.FirmwareRegions, Rights.Write, out var target, out _, out _);
+            if (status != Status.Ok)
+                return status;
+            switch (operation)
+            {
+                case FirmwareEventOperation.Interrupt:
+                    status = Interrupt(table, out result);
+                    break;
+                case FirmwareEventOperation.TakeLock:
+                    status = TakeLock((FirmwareRegions)target);
+                    break;
+                case FirmwareEventOperation.GiveLock:
+                    status = GiveLock((FirmwareRegions)target, out var isAwaited);
+                    result = isAwaited ? 1UL : 0;
+                    break;
+                default:
+                    status = Status.InvalidArgument;
+                    break;
+            }
+
+            target.Release();
+            return status;
+        }
+
+        [KernelAllocates]
+        private static Status Interrupt(CapabilityTable table, out ulong handle)
+        {
+            handle = 0;
+            if (!s_hasLine)
+                return Status.NotImplemented;
+            // PCI devices may be on the line as well.
+            var handler = IrqHandler.TryCarve(s_line, shared: s_line.Trigger == IrqTrigger.Level);
+            if (handler == null)
+                return Status.MissingRights;
+            var status = CapabilityTree.Grant(table, handler, Rights.Bind, 0, out handle);
+            handler.Release();
+            return status;
+        }
+
+        private static Status TakeLock(FirmwareRegions self)
+        {
+            if (s_lockAddress == 0)
+                return Status.NotImplemented;
+            var state = SpinLock.Acquire(ref s_lock);
+            var status = s_lockHolder == null ? Status.Ok : Status.AlreadyExists;
+            if (status == Status.Ok)
+            {
+                if (Change(give: false))
+                    s_lockHolder = self;
+                else
+                    status = Status.WouldBlock;
+            }
+
+            SpinLock.Release(ref s_lock, state);
+            return status;
+        }
+
+        private static Status GiveLock(FirmwareRegions self, out bool isAwaited)
+        {
+            var state = SpinLock.Acquire(ref s_lock);
+            var isHeld = s_lockHolder == self;
+            isAwaited = isHeld && Change(give: true);
+            if (isHeld)
+                s_lockHolder = null;
+            SpinLock.Release(ref s_lock, state);
+            return isHeld ? Status.Ok : Status.InvalidArgument;
+        }
+
+        // Firmware changes the word at any time, from system management mode or another processor.
+        private static bool Change(bool give)
+        {
+            ref var word = ref *(int*)PhysicalMemory.Map(new PhysAddr(s_lockAddress));
+            while (true)
+            {
+                var seen = HalCpu.LoadAcquire(ref word);
+                bool result;
+                var next = give ? HardwareRules.GiveLock((uint)seen, out result) : HardwareRules.TakeLock((uint)seen, out result);
+                if (Interlocked.CompareExchange(ref word, (int)next, seen) == seen)
+                    return result;
+            }
+        }
+
+        protected override void Unreferenced()
+        {
+            GiveLock(this, out _);
+            Kernel.Free(this);
+        }
+
+        private static void FindEvents()
+        {
+            const uint signature = 0x5343_4146;     // "FACS"
+            const uint lengthOffset = 4;
+            const uint lockOffset = 16;
+            if (!FirmwareTables.TryOpenAcpi(out var tables, out _) || !tables.TryFind(Fadt.Signature, out var table, out var length))
+                return;
+            s_hasLine = Fadt.TryReadEventInterrupt(table, length, out var interrupt) && HalIrq.TryGetEventLine(interrupt, out s_line);
+
+            // Only in memory that is the firmware's, which the direct map holds. The table is 64-byte aligned, so in one page.
+            var facs = Fadt.ReadFacs(table, length);
+            if (!s_hasLine || facs == 0 || facs % 64 != 0
+                || HardwareRegistry.ClassifyFirmware(facs & ~(HardwareRules.PageBytes - 1)) != FirmwarePage.Memory)
+                return;
+            var at = (uint*)PhysicalMemory.Map(new PhysAddr(facs));
+            if (at[0] == signature && at[lengthOffset / sizeof(uint)] >= lockOffset + sizeof(uint))
+                s_lockAddress = facs + lockOffset;
         }
 
         private static Status Memory(ulong address, ulong bytes, bool write, ref ulong value)

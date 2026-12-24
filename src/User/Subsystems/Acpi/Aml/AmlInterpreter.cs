@@ -142,6 +142,17 @@ namespace DotKernel.AcpiSubsystem.Aml
             return isFound;
         }
 
+        /// <summary>The PCI function that <paramref name="node"/> describes (#66), as <see cref="AmlPci.Function"/> makes it.</summary>
+        public bool TryFindFunction(AmlNode node, out ulong function)
+        {
+            _host.Enter();
+            var evaluation = new AmlEvaluation(this, _host);
+            var isFound = evaluation.TryFindFunction(node, out function);
+            evaluation.ReleaseAll();
+            _host.Leave();
+            return isFound;
+        }
+
         /// <summary>The element, a name in it looked up.</summary>
         public AmlResult Element(AmlPackage package, int index)
         {

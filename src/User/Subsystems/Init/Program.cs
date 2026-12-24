@@ -242,7 +242,7 @@ namespace DotKernel.Init
                 if (ok && Arguments.Are("core-loss"))
                     SupervisionTests.LoseProcess(processWatch);
                 if (stays)
-                    StayUp(process, console, consoleEndpoint, deviceEndpoint, timeEndpoint, shellTests);
+                    StayUp(process, console, acpi, consoleEndpoint, deviceEndpoint, timeEndpoint, shellTests);
                 ok &= device != null && device.Stop(deviceEndpoint);
                 ok &= console != null && console.Stop(consoleEndpoint);
                 ok &= time != null && time.Stop(timeEndpoint);
@@ -308,8 +308,8 @@ namespace DotKernel.Init
 
         // A normal boot's end state (#149): the shell runs, and the watchers restart whatever ends. Never returns: Init exits
         // only when the core is lost (Supervised). A subsystem that did not start leaves the rest running.
-        private static void StayUp(ProcessServiceProxy process, Supervised console, Endpoint consoleEndpoint, Endpoint deviceEndpoint, Endpoint timeEndpoint,
-            bool testConsole)
+        private static void StayUp(ProcessServiceProxy process, Supervised console, Supervised acpi, Endpoint consoleEndpoint, Endpoint deviceEndpoint,
+            Endpoint timeEndpoint, bool isTest)
         {
             var shell = Supervise("shell", process, StartShell(process, consoleEndpoint, deviceEndpoint, timeEndpoint),
                 () => StartShell(process, consoleEndpoint, deviceEndpoint, timeEndpoint), null);
@@ -317,11 +317,16 @@ namespace DotKernel.Init
                 shell.MayExit = true;
             Debug.Print(shell != null ? "the system is up" : "the system is up, without a shell");
 
-            // The shell's test ends the shell twice, using it in between; then Console goes too, and the shell must find it again.
-            while (testConsole && shell != null && shell.Restarts < 2)
+            // The shell's test ends the shell twice, using it in between; then Console goes too, and the shell must find it again;
+            // and ACPI, whose events must go on (#66).
+            while (isTest && shell != null && shell.Restarts < 2)
                 Thread.Sleep(50);
-            if (testConsole)
+            if (isTest)
+            {
                 console?.Kill();
+                acpi?.Kill();
+            }
+
             while (true)
                 Thread.Sleep(IdleMilliseconds);
         }

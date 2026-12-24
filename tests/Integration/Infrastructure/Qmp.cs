@@ -62,6 +62,24 @@ public sealed class Qmp : IAsyncDisposable
         }
     }
 
+    /// <summary>Presses the machine's power button once.</summary>
+    public Task PowerButtonAsync(CancellationToken cancellationToken) => ExecuteAsync("system_powerdown", null, cancellationToken);
+
+    /// <summary>Plugs a <paramref name="driver"/> device into <paramref name="bus"/> while the machine runs.</summary>
+    public Task PlugInAsync(string driver, string id, string bus, CancellationToken cancellationToken) =>
+        ExecuteAsync("device_add", new JsonObject { ["driver"] = driver, ["id"] = id, ["bus"] = bus }, cancellationToken);
+
+    /// <summary>Asks the system to let go of a device, which QEMU then takes out.</summary>
+    public Task AskToUnplugAsync(string id, CancellationToken cancellationToken) =>
+        ExecuteAsync("device_del", new JsonObject { ["id"] = id }, cancellationToken);
+
+    /// <summary>Whether the machine still has the device.</summary>
+    public async Task<bool> HasDeviceAsync(string id, CancellationToken cancellationToken)
+    {
+        var devices = await ExecuteAsync("qom-list", new JsonObject { ["path"] = "/machine/peripheral" }, cancellationToken);
+        return devices!.AsArray().Any(device => (string?)device!["name"] == id);
+    }
+
     /// <summary>Relative pointer motion, y growing downwards.</summary>
     public Task MoveAsync(int dx, int dy, CancellationToken cancellationToken) =>
         SendEventsAsync([Event("rel", new JsonObject { ["axis"] = "x", ["value"] = dx }), Event("rel", new JsonObject { ["axis"] = "y", ["value"] = dy })], cancellationToken);

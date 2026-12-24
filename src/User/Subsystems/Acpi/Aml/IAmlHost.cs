@@ -27,6 +27,14 @@ namespace DotKernel.AcpiSubsystem.Aml
 
         void Notify(AmlNode node, ulong value);
 
+        /// <summary>
+        /// Takes the lock that <c>\_GL</c> shares with the firmware (#66); false while the firmware has it. Each success is followed by
+        /// one <see cref="GiveLock"/>.
+        /// </summary>
+        bool TryTakeLock();
+
+        void GiveLock();
+
         void Fatal(byte type, uint code, ulong argument);
 
         /// <summary>What the code stores to <c>Debug</c>.</summary>

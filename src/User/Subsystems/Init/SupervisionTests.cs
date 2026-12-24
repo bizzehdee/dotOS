@@ -92,9 +92,36 @@ namespace DotKernel.Init
                 && devices.CommitChild(node) == Status.Ok
                 && devices.ReportChild(0, "acpi:TEST0001\nacpi-path:test", out _) == Status.AlreadyExists
                 && devices.RouteInterrupt(node, 0, 16, true, true) == Status.InvalidArgument
-                && devices.RemoveNode(node, false) == Status.Ok;
+                // Its events (#66) are for its own devices, and go by their names.
+                && devices.NotifyDevice("acpi-path:test", 0x80) == Status.Ok
+                && devices.NotifyDevice("bus:boot-clock", 0x80) == Status.NotFound
+                && devices.CheckSlot("bus:boot-clock", 0, 0) == Status.NotFound
+                && devices.OpenConfiguration(node, 0, out _) == Status.MissingRights
+                && Eject(devices, "bus:boot-clock") == Status.NotFound
+                && Eject(devices, "acpi-path:test") == Status.Ok
+                && devices.NotifyDevice("acpi-path:test", 0x80) == Status.NotFound;
             caller.Close();
+            var admin = deviceEndpoint.ForSending(ServiceRoles.Admin, out made);
+            ok &= made == Status.Ok && new DeviceManagerProxy(admin).NotifyDevice("acpi-path:test", 0x80) == Status.MissingRights;
+            admin.Close();
             return ok;
+        }
+
+        // Ok once Device says that nobody has it any more.
+        private static Status Eject(DeviceManagerProxy devices, string name)
+        {
+            const ulong timeout = 20_000_000_000;
+            var done = Notification.Create(out var status);
+            if (status != Status.Ok)
+                return status;
+            var theirs = done.ForSignalling(out status);
+            if (status == Status.Ok)
+                status = devices.EjectDevice(name, false, theirs);
+            theirs.Close();
+            if (status == Status.Ok)
+                status = done.Wait(timeout, out var answer) != Status.Ok ? Status.TimedOut : answer == IDeviceManager.EjectedBit ? Status.Ok : Status.InvalidArgument;
+            done.Close();
+            return status;
         }
 
         /// <summary>The core-loss scenario: Process ends, and Init's watcher ends Init with the core-loss code.</summary>

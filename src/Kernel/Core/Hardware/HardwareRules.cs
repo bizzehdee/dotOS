@@ -185,6 +185,24 @@ namespace DotKernel.Core.Hardware
         /// </summary>
         public static bool MayWritePci(ulong register, ulong bytes) => register >= PciHeaderBytes || (register == PciInterruptLine && bytes == 1);
 
+        // The global lock's word in the FACS (#66; ACPI 6.x, "Global Lock"): someone waits for it, and it is taken.
+        private const uint LockPending = 1;
+        private const uint LockOwned = 2;
+
+        /// <summary>The word after an attempt to take the lock: taken, and marked as waited for if it was taken already.</summary>
+        public static uint TakeLock(uint word, out bool taken)
+        {
+            taken = (word & LockOwned) == 0;
+            return (word & ~LockPending) | LockOwned | (taken ? 0 : LockPending);
+        }
+
+        /// <summary>The word once the lock is given back; whether the other side waits for it.</summary>
+        public static uint GiveLock(uint word, out bool isAwaited)
+        {
+            isAwaited = (word & LockPending) != 0;
+            return word & ~(LockPending | LockOwned);
+        }
+
         public static bool Overlaps(ulong a, ulong aLength, ulong b, ulong bLength) => a < b + bLength && b < a + aLength;
     }
 }

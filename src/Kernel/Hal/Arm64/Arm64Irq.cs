@@ -206,6 +206,13 @@ namespace DotKernel.Hal.Arm64
         // MSIs (#54): a GICv2m frame's SPIs on GICv2, the ITS's LPIs on GICv3; neither with neither.
         public static bool HasMsi => s_msi != MsiController.None;
 
+        // ACPI here is hardware-reduced: its events come from devices of their own.
+        public static bool TryGetEventLine(uint interrupt, out IrqLine line)
+        {
+            line = default;
+            return false;
+        }
+
         public static bool IsMsi(uint number) => GicV2m.IsMsi(number) || GicIts.IsMsi(number);
 
         public static bool TryAllocateMsi(uint deviceId, out uint number, out ulong address, out uint data)

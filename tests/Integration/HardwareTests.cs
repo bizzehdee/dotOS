@@ -58,6 +58,10 @@ public sealed class HardwareTests
             ? "user kernel-tests: hardware: no MCFG, so no PCI configuration regions"
             : "user kernel-tests: hardware: regions share edu's configuration space but not where it is in memory"),
             $"{what}: PCI configuration regions.\n{result.Transcript}");
+        // Only x64 has the interrupt (#66).
+        Assert.True(SerialOutput.HasLine(lines, arch == "x64"
+            ? "user kernel-tests: hardware: the ACPI interrupt and the global lock can be had"
+            : "user kernel-tests: hardware: no ACPI interrupt here"), $"{what}: the ACPI interrupt.\n{result.Transcript}");
         Assert.True(SerialOutput.HasLine(lines,
             "user kernel-tests: hardware: RAM, kernel registers, a taken range and carving without the root were all refused"),
             $"{what}: a refusal failed.\n{result.Transcript}");

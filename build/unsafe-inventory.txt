@@ -251,6 +251,8 @@ src/Kernel/Core/Hardware/FirmwareCopies.cs | DotKernel.Core.Hardware.FirmwareCop
 src/Kernel/Core/Hardware/FirmwareCopies.cs | DotKernel.Core.Hardware.FirmwareCopies.TryCopy(ulong, Process) | pointer types 1
 src/Kernel/Core/Hardware/FirmwareCopies.cs | DotKernel.Core.Hardware.FirmwareCopies.TryDsdt(AcpiTables, byte*, uint, byte*, uint) | pointer types 2
 src/Kernel/Core/Hardware/FirmwareRegions.cs | DotKernel.Core.Hardware.FirmwareRegions | unsafe
+src/Kernel/Core/Hardware/FirmwareRegions.cs | DotKernel.Core.Hardware.FirmwareRegions.Change(bool) | pointer types 1
+src/Kernel/Core/Hardware/FirmwareRegions.cs | DotKernel.Core.Hardware.FirmwareRegions.FindEvents() | pointer types 1
 src/Kernel/Core/Hardware/FirmwareRegions.cs | DotKernel.Core.Hardware.FirmwareRegions.FindWindows() | fixed 1, pointer types 3, address-of 1
 src/Kernel/Core/Hardware/FirmwareRegions.cs | DotKernel.Core.Hardware.FirmwareRegions.IsInWindow(ulong) | fixed 1, pointer types 1, address-of 1
 src/Kernel/Core/Hardware/FirmwareRegions.cs | DotKernel.Core.Hardware.FirmwareRegions.TryFindFunction(ulong, ulong) | fixed 1, pointer types 1, address-of 1
@@ -565,7 +567,9 @@ src/Kernel/Hal/Common/Acpi/AcpiTables.cs | DotKernel.Hal.Acpi.AcpiTables.TryMapA
 src/Kernel/Hal/Common/Acpi/AcpiTables.cs | DotKernel.Hal.Acpi.AcpiTables.TryMapTable(PhysicalWindow, ulong, byte*, uint, bool) | pointer types 1
 src/Kernel/Hal/Common/Acpi/AcpiTables.cs | DotKernel.Hal.Acpi.AcpiTables._root | pointer types 1
 src/Kernel/Hal/Common/Acpi/Fadt.cs | DotKernel.Hal.Acpi.Fadt | unsafe
+src/Kernel/Hal/Common/Acpi/Fadt.cs | DotKernel.Hal.Acpi.Fadt.ReadFacs(byte*, uint) | pointer types 1
 src/Kernel/Hal/Common/Acpi/Fadt.cs | DotKernel.Hal.Acpi.Fadt.TryReadArmBootFlags(byte*, uint, ushort) | pointer types 1
+src/Kernel/Hal/Common/Acpi/Fadt.cs | DotKernel.Hal.Acpi.Fadt.TryReadEventInterrupt(byte*, uint, uint) | pointer types 1
 src/Kernel/Hal/Common/Acpi/Fadt.cs | DotKernel.Hal.Acpi.Fadt.TryReadPmTimer(byte*, uint, PmTimerBlock) | pointer types 1
 src/Kernel/Hal/Common/Acpi/Fadt.cs | DotKernel.Hal.Acpi.Fadt.TryReadReset(byte*, uint, GenericAddress, byte) | pointer types 1
 src/Kernel/Hal/Common/Acpi/GenericAddress.cs | DotKernel.Hal.Acpi.GenericAddress | unsafe

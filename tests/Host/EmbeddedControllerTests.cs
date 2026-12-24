@@ -157,14 +157,40 @@ public sealed class EmbeddedControllerTests
     }
 
     [Fact]
-    public void OneThatNeedsTheFirmwaresLockIsNotUsed()
+    public void OneThatTheFirmwareUsesTooNeedsTheLock()
     {
-        Assert.Null(Find(Ecdt(@"\EC0_"), Controller("EC0_", Named("_GLK", One))));
-        Assert.Contains("global lock", Assert.Single(_log), StringComparison.Ordinal);
-        // Nor when its _GLK cannot be read, or when only the ECDT gives its registers.
-        Assert.Null(Find(null, Controller("EC0_", Method("_GLK", 0, Return(N("GONE"))))));
-        Assert.Null(Find(Ecdt(@"\EC0_"), Device("EC0_", Named("_GLK", One))));
-        Assert.NotNull(Find(null, Controller("EC0_", Named("_GLK", Zero))));
+        Assert.True(Find(null, Controller("EC0_", Named("_GLK", One)))!.NeedsLock);
+        // Also when its _GLK cannot be read, or when only the ECDT gives its registers.
+        Assert.True(Find(null, Controller("EC0_", Method("_GLK", 0, Return(N("GONE")))))!.NeedsLock);
+        Assert.True(Find(Ecdt(@"\EC0_"), Device("EC0_", Named("_GLK", One)))!.NeedsLock);
+        Assert.False(Find(null, Controller("EC0_", Named("_GLK", Zero)))!.NeedsLock);
+        Assert.False(Find(null, Controller("EC0_"))!.NeedsLock);
+    }
+
+    [Fact]
+    public void ACommandWaitsForTheFirmwaresLockAndGivesUp()
+    {
+        _hardware.Memory[1] = 7;
+        _hardware.LockedUntil = Second / 5;
+        Assert.Equal(AmlError.None, Read(1, out var value));
+        Assert.Equal((7UL, 0), (value, _hardware.LocksHeld));
+        _hardware.LockedUntil = ulong.MaxValue;
+        Assert.Equal(AmlError.NoAnswer, Read(1, out _));
+        _hardware.Events.Enqueue(1);
+        Assert.False(_controller.TryQuery(out _));
+        Assert.Equal(0, _hardware.LocksHeld);
+        Assert.True(_hardware.Now < 2 * Second, $"{_hardware.Now} ns");
+    }
+
+    [Fact]
+    public void ItsEventHasTheNumberThatTheFirmwareSays()
+    {
+        Assert.Equal(0x17, Find(null, Controller("EC0_", Named("_GPE", Int(0x17))))!.Event);
+        Assert.Null(Find(null, Controller("EC0_"))!.Event);
+        Assert.Null(Find(null, Controller("EC0_", Named("_GPE", Package(Zero, One))))!.Event);
+        var ecdt = Ecdt("NONE");
+        ecdt[64] = 0x23;
+        Assert.Equal(0x23, Find(ecdt)!.Event);
     }
 
     [Fact]

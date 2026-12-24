@@ -24,6 +24,29 @@ namespace DotKernel.Hal.Acpi
         /// <summary>ARM_BOOT_ARCH bit 1: PSCI is called with HVC rather than SMC.</summary>
         public const ushort ArmPsciUseHvc = 2;
 
+        private const int FirmwareControlOffset = 36;
+        private const int EventInterruptOffset = 46;
+        private const int ExtendedFirmwareControlOffset = 132;
+
+        /// <summary>SCI_INT (#66), the interrupt the platform's events raise; false on a hardware-reduced platform, which has none.</summary>
+        public static bool TryReadEventInterrupt(byte* table, uint length, out uint interrupt)
+        {
+            interrupt = 0;
+            if (length < FlagsOffset + 4 || (LittleEndian.ReadUInt32(table + FlagsOffset) & FlagHardwareReduced) != 0)
+                return false;
+            interrupt = (uint)(table[EventInterruptOffset] | table[EventInterruptOffset + 1] << 8);
+            return interrupt != 0;
+        }
+
+        /// <summary>The FACS's physical address (#66), from X_FIRMWARE_CTRL when it is set; 0 without one.</summary>
+        public static ulong ReadFacs(byte* table, uint length)
+        {
+            ulong address = 0;
+            if (length >= ExtendedFirmwareControlOffset + 8)
+                address = LittleEndian.ReadUInt32(table + ExtendedFirmwareControlOffset) | (ulong)LittleEndian.ReadUInt32(table + ExtendedFirmwareControlOffset + 4) << 32;
+            return address != 0 || length < FirmwareControlOffset + 4 ? address : LittleEndian.ReadUInt32(table + FirmwareControlOffset);
+        }
+
         /// <summary>The reset register and the value that resets the machine (#58), when the FADT says it has one.</summary>
         public static bool TryReadReset(byte* table, uint length, out GenericAddress register, out byte value)
         {

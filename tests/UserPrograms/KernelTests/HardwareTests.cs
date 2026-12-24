@@ -239,13 +239,43 @@ namespace DotKernel.Tests.KernelTests
                 ok &= ports;
             }
 
+            ok &= Events(regions);
             Kernel.Call(SyscallNumber.CapDuplicate, out var reader, regions, (ulong)Rights.Read);
+            ok &= Kernel.Check(Event(reader, FirmwareEventOperation.Interrupt, out _) == Status.MissingRights, "hardware: the ACPI interrupt was given without the right");
             ok &= Kernel.Check(Region(reader, FirmwareSpace.Memory, nobody, 4, true, 0, out _) == Status.MissingRights, "hardware: a region was written without the right");
             Kernel.Call(SyscallNumber.CapClose, out _, reader);
             Kernel.Call(SyscallNumber.CapClose, out _, regions);
             Kernel.Call(SyscallNumber.CapClose, out _, memory.Handle);
             return ok;
         }
+
+        // The ACPI interrupt and the lock shared with the firmware (#66): there on x64 only, and the caller names neither.
+        private static bool Events(ulong regions)
+        {
+            var status = Event(regions, FirmwareEventOperation.Interrupt, out var line);
+            var ok = Kernel.Check(Event(regions, 0, out _) == Status.InvalidArgument && Event(regions, 4, out _) == Status.InvalidArgument, "hardware: an unknown event call was accepted");
+            if (status == Status.NotImplemented)
+            {
+                ok &= Kernel.Check(Event(regions, FirmwareEventOperation.TakeLock, out _) == Status.NotImplemented, "hardware: a global lock without an ACPI interrupt");
+                if (ok)
+                    Debug.Print("hardware: no ACPI interrupt here");
+                return ok;
+            }
+
+            Kernel.Call(SyscallNumber.NotificationCreate, out var notification);
+            ok &= Kernel.Check(status == Status.Ok && Kernel.Call(SyscallNumber.IrqBind, out _, line, notification, 1) == Status.Ok, "hardware: the ACPI interrupt cannot be had");
+            ok &= Kernel.Check(Event(regions, FirmwareEventOperation.GiveLock, out _) == Status.InvalidArgument, "hardware: a lock was given back that nobody had");
+            ok &= Kernel.Check(Event(regions, FirmwareEventOperation.TakeLock, out _) == Status.Ok, "hardware: the global lock could not be taken");
+            ok &= Kernel.Check(Event(regions, FirmwareEventOperation.TakeLock, out _) == Status.AlreadyExists, "hardware: the global lock was taken twice");
+            ok &= Kernel.Check(Event(regions, FirmwareEventOperation.GiveLock, out var isAwaited) == Status.Ok && isAwaited == 0, "hardware: the global lock could not be given back");
+            Kernel.Call(SyscallNumber.CapClose, out _, line);
+            Kernel.Call(SyscallNumber.CapClose, out _, notification);
+            if (ok)
+                Debug.Print("hardware: the ACPI interrupt and the global lock can be had");
+            return ok;
+        }
+
+        private static Status Event(ulong regions, ulong operation, out ulong result) => Kernel.Call(SyscallNumber.FirmwareEvent, out result, regions, operation);
 
         private static Status Region(ulong regions, ulong space, ulong address, ulong bytes, bool write, ulong value, out ulong read) =>
             Kernel.Call(SyscallNumber.FirmwareRegionAccess, out read, regions, space | bytes << FirmwareAccess.BytesShift | (write ? FirmwareAccess.Write : 0), address, value);

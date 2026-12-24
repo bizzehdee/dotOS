@@ -704,6 +704,7 @@ Every other register, FP/SIMD included, comes back as the caller left it: the en
 - `SerialRead(console, buffer, length, timeout)` (84, #149, needs a `SerialConsole` with `Read`): the bytes typed on the kernel's serial port, at most 512, waiting for the first at most `timeout` nanoseconds (0: for ever). The receive interrupt fills a 1 KiB ring; what does not fit is lost.
 - `SerialWrite(console, buffer, length)` (85, #149, needs `Write`): at most 512 bytes on the port, unchanged. They do not enter the kernel's log ring.
 - `FirmwareRegionAccess(regions, what, address, value)` (86, #63, needs a `FirmwareRegions` with `Read` or `Write`): one checked access for firmware's code ([firmware regions](#firmware-regions)). `what` holds the space (0 memory, 1 I/O ports, 2 PCI configuration), the bytes at bit 8 (1, 2, 4 or 8) and bit 16 to write.
+- `FirmwareEvent(regions, operation)` (87, #66, needs a `FirmwareRegions` with `Write`): 1 gives the `IrqHandler` of the ACPI interrupt, 2 takes the lock shared with the firmware (`WouldBlock` while the firmware has it, `AlreadyExists` while another holder has), 3 gives it back and says whether the firmware waits for it. `NotImplemented` on a machine without them.
 - `RandomGet()` (74, #48): 64 bits from `KernelRandom` (SipHash-2-4 keyed at boot, over a counter, cycle-counter jitter and hardware randomness where there is any). It needs no capability: the output reveals neither the key nor any other caller's values. The runtime's loader uses it for each child's ASLR and `StartInfo.Random`.
 
 **User memory** (`Core/Mm/UserCopy.cs`, `AddressSpace.CopyIn`/`CopyOut`). A copy checks the range against the user half, then translates each page through the caller's own tables under the address-space lock, requires a user page with Read (in) or Write (out), and copies through the direct map. The kernel never dereferences a user address, so SMAP and PAN stay on all the time and a bad pointer is `InvalidAddress`, never a fault. A copy out that fails part way has written the pages before the bad one.
@@ -1461,7 +1462,7 @@ All three use one policy, `RestartPolicy` (`DotKernel.Processes`): restart after
 - **Sync levels.** A serialized method puts the level back when it ends, even if it leaves a mutex taken, as ACPICA does. Firmware has such methods, and calls others before the release.
 - **A `PCI_Config` region's function** (#63) is worked out at its first use, as in ACPICA: the host bridge's `_SEG` and `_BBN`, then the `_ADR` of each device on the way down, with the bus behind a bridge read from the bridge.
 - **Accesses** (`AmlRegionAccess`): one that is not aligned goes byte by byte. A refused memory or PCI access fails the evaluation. A refused port reads as 0 and drops what is written, as in ACPICA, since firmware writes debug codes in methods that matter. The log names each refusal.
-- **No handler yet:** CMOS, SMBus, GPIO and serial-bus regions. The global lock is not shared with the firmware yet.
+- **No handler yet:** CMOS, SMBus, GPIO and serial-bus regions.
 - **`Load`** always loads under the root. `Unload` takes the name the `Load` stored its result to.
 - **Not there:** a method cannot be called in a table's own code before the table declares it, since its argument count is not known.
 
@@ -1469,8 +1470,8 @@ All three use one policy, `RestartPolicy` (`DotKernel.Processes`): restart after
 - **Finding it.** The first present device with the id `PNP0C09` and two ports in its `_CRS` (data, then command/status); failing that, the ECDT table, whose registers may be in memory. A status register that reads 0xFF means that nothing is there. One controller is supported, and the log names any other.
 - **Start.** After the tables are loaded and before the first `_INI`. Then `_REG` runs for its space, also for the controller itself when it declares no region.
 - **Accesses** go a byte at a time through the kernel's checked accesses, with the interpreter's gate held, so commands never mix. Each step waits 500 ms at most, the first millisecond busy. A byte left over from a command that timed out is thrown away before the next one. After three time-outs in a row every access fails at once for 10 s.
-- **Events.** Twice a second the subsystem looks at the status, and while events are pending it asks for each and runs `_Qxx`, at most 16 in one go. #66 replaces the polling with the controller's interrupt.
-- **Not used:** a controller whose `_GLK` asks for the firmware's global lock, which is not shared until #66. Without the lock, the firmware's commands and ours could mix.
+- **Events.** The controller's `_GPE` (or the ECDT) names the platform event that says it has some. The subsystem then asks for each and runs `_Qxx`, at most 16 in one go. A controller without such an event is asked twice a second.
+- **The global lock** (#66). A controller whose `_GLK` asks for it, or whose `_GLK` cannot be read, gets each command under the lock, so the firmware's commands and ours do not mix. A command waits 500 ms for it at most.
 - **Not there:** burst mode, SMBus through the controller, and the `GpioInt` controllers of hardware-reduced machines.
 
 **Devices** (#65, `Acpi/Devices`; decided 2026-12-23), once the `_INI` methods have run and, on x64, `_PIC(1)`:
@@ -1484,6 +1485,20 @@ All three use one policy, `RestartPolicy` (`DotKernel.Processes`): restart after
 - **`_OSC`:** hot-plug, PME, AER and the capability structure (ASPM) are asked for, first as a query. The log says what the firmware hands over. Nothing acts on these yet.
 - **Restarts.** A restarted ACPI subsystem reports everything again, and Device keeps what it has. When Device restarts, Init names it to the subsystem again (`UseDevices`).
 - **On QEMU:** x64 reports 8 devices and arm64 37, 32 of them virtio-mmio slots, each with 128 routes.
+
+**Events** (#66, `Acpi/Events`; decided 2026-12-24). They need the ACPI interrupt, so they are on x64 only. The Generic Event Device of arm64 is #69's.
+- **The interrupt.** The kernel gives the subsystem the line that the FADT's `SCI_INT` names, after the MADT's override, and no other (`FirmwareRegions.Interrupt`). Without an override it is level-triggered and active low. It is shared, as PCI devices may be on it.
+- **Order.** The subsystem notes what is pending and turns those events off, acknowledges the line, and only then runs methods, so a slow one does not hold up the others on the line. An edge (`_Exx`) is cleared before its method and a level (`_Lxx`) after it. Then the event is on again.
+- **Which are on:** those with a method in `\_GPE`, and the Embedded Controller's. One that a `_PRW` names is for waking the machine and stays off, unless its device is a button or a lid. One that comes more than 1,000 times in a second is turned off and logged.
+- **Fixed buttons.** Where the FADT says that the power or sleep button is a bit of the fixed registers, the subsystem reports a device `bus:fixed-power-button` or `bus:fixed-sleep-button`, with the id that a button device has (`acpi:PNP0C0C`, `acpi:PNP0C0E`). A press is notification 0x80, as from a button device.
+- **Notifications** are kept while methods run, at most 256, and dealt with afterwards:
+  - 0 and 1 (something came or went): for a PCI device, the host bridge's driver looks at the slot, or at every slot below for 0. For any other, the namespace is read again: Device hears of new devices and loses those that went. A dock is first told that the system takes it (`_DCK`).
+  - 3 (eject): Device takes the device from its driver first, with what is below it and what names it in `_EJD`. Then `_DCK(0)`, `_LCK(0)` and `_EJ0(1)` run. If Device does not answer in 60 s, `_EJ0` does not run.
+  - Any other goes to the device's driver.
+  - `_OST` tells the firmware how 0, 1 and 3 went.
+- **The global lock.** `\_GL`, and fields with the lock rule, also take the lock in the FACS. The kernel changes its word atomically and finds it itself. A holder that ends gives it back.
+- **Restarts.** Pending events stay in the registers, so a restarted subsystem gets them, except a press of a fixed button. It goes by the devices' names, so it need not know Device's numbers.
+- **On QEMU:** q35 has two events, for PCI and CPU hot-plug, and a fixed power button.
 
 **Containment.** Bytecode is not trusted. Errors are values (`AmlError`), never exceptions, and an evaluation that fails releases its mutexes and removes the names it made. `AmlLimits` holds the bounds: 255 nested calls, 2,048 nested terms, 30 s in one loop, 60 s in one evaluation, 2 s in one `Sleep`, 1 MiB in one string or buffer, 65,536 elements in one package, 4 MiB in one copy. The total memory is bounded only by the process's quota; past that the process ends and Init starts it again.
 
@@ -1528,6 +1543,7 @@ Each refusal is logged with its reason. Of the drivers whose match keys a node h
 - **Buses** (source): `BeginNode(keys, parent)`, then `AddResource(node, Capability, kind, index)` for each resource, then `CommitNode`; later `RemoveNode(node, surprise)`, which a bus driver also calls for a child it reported (`DeviceContext.RemoveChild`). Kinds: `Mmio`, `PciConfig`, `IoPorts`, `Irq`, `Grant`.
 - **Admins:** `List(index)` gives name, version, whether it runs and its devices. `Load`, `Unload` and `Reload` are queued. `Reload` also offers the driver every device it is the best match for and nothing drives, so one it refused gets another try (#153). When a subsystem restarts, the drivers that feed it reload, even one that refused a device and has stopped since, but not one an admin unloaded. `NodeAt(index)` gives a node's id, parent, first match key, driver and published name, and `Kill(driver)` ends the running instance as a crash would, so the usual restart follows (#149).
 - **Drivers:** `Publish(device, endpoint)`, with the badge Device gave their instance (bit 50 and the instance's number).
+- **Firmware** (#66), for devices it reported, by their last key: `NotifyDevice(name, value)`, `CheckSlot(bridge, bus, slot)`, and `EjectSlot` and `EjectDevice`, which signal a notification once nobody uses the device any more. All go through the worker, so they keep their order.
 - **Clients:** `OpenSession(name)` gives a capability to the published endpoint badged for that session alone, then released from Device's table after the reply. Names are `<driver>.<n>` and survive restarts.
 
 **Binding.** Every call into a driver runs on Device's worker thread, never on its IPC thread: a driver publishes from inside `AddDevice`, so Device must stay free to answer it. For a node, the worker:
@@ -1638,6 +1654,12 @@ Device carves in pages, so devices that share a page get only one carving: on ar
 - **Wired interrupts are off** in every function (command bit 10) until its driver turns its own on, so that none holds a shared line unserved.
 - **Device trees:** `interrupt-map` is not read yet, so there a function without MSIs has no interrupt.
 
+**Hot-plug** (#66, `PciSlots`). The firmware says when to look at a slot, or to empty it; native hot-plug is M11's.
+- **Looking.** Device lends the driver one function's configuration page at a time (`OpenConfiguration`), also while a child has it. What went is removed by surprise. A card that replaced another is taken on a second look, after the removal, since it may need the old one's addresses.
+- **Addresses.** A new function's memory BARs get free addresses in its bridge's windows, which the firmware reserved at boot: the largest first, each in pages of its own, and prefetchable ones in the prefetchable window when they fit. The bridges above are then told to pass memory on. A card without room is logged and not used.
+- **Emptying.** Every function in the slot goes, and what is behind a bridge in it, in order: the driver hears of it before it loses the device.
+- **Not there:** I/O BARs of new cards, bridges plugged in, and cards on the host bridge's own bus.
+
 **Tests.** `BusTests` (integration) boots `buses` with edu on x64, on arm64 with ACPI and with the device tree, and on riscv64. The chain runs from the platform driver to pci to edu-driver, and `device-tests` (a client only) reaches edu through a session. On x64 the RTC and the i8042 are reported. `BusDriverTests` (host) covers:
 - the ACPI copy's MCFG and FADT, and malformed copies;
 - a device tree with translated registers, GIC and simple-bus interrupts, a disabled node and a host bridge, and an unterminated tree;
@@ -1725,6 +1747,8 @@ With each device, Device gives the driver a copy of exactly those capabilities (
 | `DmaMemory` | `DmaBuffer` | `Span<byte>`, the physical address, `SyncForDevice` and `SyncForCpu`; since #61 aligned `Read16`/`Read32` and `Write16`/`Write32`/`Write64` for memory a device shares |
 | | `Irq` | A wired line or a grant's MSI on a notification of its own: `Wait()`, `Wait(milliseconds)` (`TimedOut`), `Acknowledge()` |
 | | `PciConfig` | Identity, the command register, BAR decoding, the capability walk, `EnableMsi` and `EnableMsiX` |
+
+A driver may also implement `INotifiedDriver` (the firmware's notifications, #66), and a PCI host bridge's `ISlotDriver`. Device gets `NotImplemented` from one that does not.
 
 `RegisterBlock` is abstract so §16's host implementations can stand in for hardware; `MmioRegisterBlock` and `PortRegisterBlock` are the two real ones. Since #61 `Irq` and `DmaBuffer` are abstract too.
 
@@ -2227,3 +2251,4 @@ None.
 | 2026-12-23 | Device subsystem | Resources are carved when a driver is bound, so a reloaded or restarted pci finds its functions again (#156). |
 | 2026-12-23 | ACPI subsystem; Bus drivers; Device subsystem; IPC; Hardware access | Devices from the namespace, reported by the ACPI subsystem in place of acpi-platform; `_PRT` routes, shared level-triggered lines and wired interrupts for PCI; `_OSC` (#65). |
 | 2026-12-23 | Scheduling-context lending, Death handling | An entity changes its CPU only under the lock of the CPU it names; `user-kill-lend` (#157). |
+| 2026-12-24 | ACPI subsystem; Bus drivers; Device subsystem; Driver SDK; Syscalls | The platform's events: the ACPI interrupt, fixed buttons, general-purpose events, the global lock, `Notify`, docks, and PCI hot-plug through the firmware (`FirmwareEvent`, 87) (#66). |

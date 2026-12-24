@@ -27,4 +27,24 @@ namespace DotKernel.Drivers
 
         Status Suspend();
     }
+
+    /// <summary>A driver that also takes the firmware's notifications for its devices (#66).</summary>
+    public interface INotifiedDriver
+    {
+        /// <summary>The value's meaning is the device's own from 0x80 on, such as 0x80 for a button's press (ACPI 6.x, "Device Object Notifications").</summary>
+        Status Notify(DeviceContext device, uint value);
+    }
+
+    /// <summary>A PCI host bridge's driver whose cards can come and go (#66).</summary>
+    public interface ISlotDriver
+    {
+        /// <summary>
+        /// Report what came in the slot and remove what went. <see cref="DotKernel.Abi.Status.WouldBlock"/> to be asked again once
+        /// the removals are done.
+        /// </summary>
+        Status CheckSlot(DeviceContext bridge, uint bus, uint slot);
+
+        /// <summary>Remove everything in the slot, which is still there.</summary>
+        Status EjectSlot(DeviceContext bridge, uint bus, uint slot);
+    }
 }

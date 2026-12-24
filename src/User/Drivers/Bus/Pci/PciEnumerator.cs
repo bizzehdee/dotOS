@@ -7,8 +7,10 @@ namespace DotKernel.Drivers.Pci
     /// <summary>A memory or I/O BAR: where the firmware put it, and how big it is.</summary>
     internal readonly struct PciRange
     {
-        public PciRange(int index, ulong address, ulong size, bool isIo)
+        public PciRange(int index, ulong address, ulong size, bool isIo, bool is64Bit = false, bool isPrefetchable = false)
         {
+            Is64Bit = is64Bit;
+            IsPrefetchable = isPrefetchable;
             Index = index;
             Address = address;
             Size = size;
@@ -22,6 +24,26 @@ namespace DotKernel.Drivers.Pci
         public ulong Size { get; }
 
         public bool IsIo { get; }
+
+        public bool Is64Bit { get; }
+
+        public bool IsPrefetchable { get; }
+    }
+
+    /// <summary>Addresses a bridge passes on (#66), first to last; empty when it passes none.</summary>
+    internal readonly struct PciWindow
+    {
+        public PciWindow(ulong first, ulong last)
+        {
+            First = first;
+            Last = last;
+        }
+
+        public ulong First { get; }
+
+        public ulong Last { get; }
+
+        public bool Exists => First != 0 && Last > First;
     }
 
     /// <summary>One PCI function found on a bus.</summary>
@@ -43,6 +65,17 @@ namespace DotKernel.Drivers.Pci
 
         /// <summary>A bridge's: the bus behind it.</summary>
         public uint SecondaryBus { get; set; }
+
+        /// <summary>A bridge's: the memory that it passes on to the bus behind it (#66), and the part for prefetchable memory.</summary>
+        public PciWindow Memory { get; set; }
+
+        public PciWindow Prefetchable { get; set; }
+
+        /// <summary>BARs that the function has but the firmware gave no address (#66).</summary>
+        public List<PciRange> Unassigned { get; } = new List<PciRange>();
+
+        /// <summary>Device's number for it once it is reported; 0 before.</summary>
+        public ulong Child { get; set; }
 
         /// <summary>The interrupt pin it uses, 1 for INTA; 0 for none.</summary>
         public uint InterruptPin { get; set; }
@@ -107,6 +140,7 @@ namespace DotKernel.Drivers.Pci
     /// </summary>
     internal static class PciEnumerator
     {
+        private const uint NoVendor = 0xFFFF;
         private const ulong Command = 0x04;
         private const ushort DecodeBits = 0x3;
         private const ulong FirstBar = 0x10;
@@ -159,36 +193,58 @@ namespace DotKernel.Drivers.Pci
                     for (uint function = 0; function < 8; function++)
                     {
                         var at = (ulong)(bus - firstBus) << 20 | (ulong)device << 15 | (ulong)function << 12;
-                        var id = window.Read32(at);
-                        if ((id & 0xFFFF) == 0xFFFF)
-                        {
-                            if (function == 0)
-                                break;
-                            continue;
-                        }
-
-                        var header = window.Read8(at + 0x0E);
-                        var found = new PciFunction
-                        {
-                            Bus = bus, Device = device, Function = function, Vendor = (ushort)id, DeviceId = (ushort)(id >> 16),
-                            ClassCode = window.Read32(at + 0x08) >> 8, IsBridge = (header & 0x7F) == 1,
-                        };
-                        if ((header & 0x7F) == 0)
-                            SizeBars(window, at, found);
-                        if (found.IsBridge)
-                            found.SecondaryBus = window.Read8(at + SecondaryBus);
-                        var pin = window.Read8(at + InterruptPin);
-                        found.InterruptPin = pin <= LastPin ? pin : 0u;
-                        found.HasMessages = HasMessages(window, at);
-                        window.Write16(at + Command, (ushort)(window.Read16(at + Command) | InterruptDisable));
-                        functions.Add(found);
-                        if (function == 0 && (header & 0x80) == 0)
+                        var found = Read(window, at, bus, device, function, out var isMultiple);
+                        if (found != null)
+                            functions.Add(found);
+                        if (function == 0 && !isMultiple)
                             break;
                     }
                 }
             }
 
             return functions;
+        }
+
+        /// <summary>
+        /// The function whose configuration space is at <paramref name="at"/>, null when there is none, and whether its device has
+        /// more than one.
+        /// </summary>
+        public static PciFunction? Read(RegisterBlock window, ulong at, uint bus, uint device, uint function, out bool isMultiple)
+        {
+            isMultiple = false;
+            var id = window.Read32(at);
+            if ((id & 0xFFFF) == NoVendor)
+                return null;
+            var header = window.Read8(at + 0x0E);
+            isMultiple = (header & 0x80) != 0;
+            var found = new PciFunction
+            {
+                Bus = bus, Device = device, Function = function, Vendor = (ushort)id, DeviceId = (ushort)(id >> 16),
+                ClassCode = window.Read32(at + 0x08) >> 8, IsBridge = (header & 0x7F) == 1,
+            };
+            if ((header & 0x7F) == 0)
+                SizeBars(window, at, found);
+            if (found.IsBridge)
+                ReadBridge(window, at, found);
+            var pin = window.Read8(at + InterruptPin);
+            found.InterruptPin = pin <= LastPin ? pin : 0u;
+            found.HasMessages = HasMessages(window, at);
+            window.Write16(at + Command, (ushort)(window.Read16(at + Command) | InterruptDisable));
+            return found;
+        }
+
+        // PCI-to-PCI Bridge Architecture Specification 1.2, section 3.2.5: each window in units of 1 MiB, the prefetchable one with
+        // upper halves when its lowest bits say so.
+        private static void ReadBridge(RegisterBlock window, ulong at, PciFunction bridge)
+        {
+            const uint units = 0xFFF0;
+            const ulong rest = 0xF_FFFF;
+            bridge.SecondaryBus = window.Read8(at + SecondaryBus);
+            bridge.Memory = new PciWindow((ulong)(window.Read16(at + 0x20) & units) << 16, (ulong)(window.Read16(at + 0x22) & units) << 16 | rest);
+            var first = window.Read16(at + 0x24);
+            var isWide = (first & 0xF) == 1;
+            bridge.Prefetchable = new PciWindow((ulong)(first & units) << 16 | (isWide ? (ulong)window.Read32(at + 0x28) << 32 : 0),
+                (ulong)(window.Read16(at + 0x26) & units) << 16 | rest | (isWide ? (ulong)window.Read32(at + 0x2C) << 32 : 0));
         }
 
         private static bool HasMessages(RegisterBlock window, ulong at)
@@ -246,8 +302,8 @@ namespace DotKernel.Drivers.Pci
                 }
 
                 var size = ~sizeMask + 1;
-                if (address != 0 && size != 0)
-                    function.Bars.Add(new PciRange(index, address, size, false));
+                if (size != 0)
+                    (address != 0 ? function.Bars : function.Unassigned).Add(new PciRange(index, address, size, false, is64, (original & 8) != 0));
                 if (is64)
                     index++;
             }

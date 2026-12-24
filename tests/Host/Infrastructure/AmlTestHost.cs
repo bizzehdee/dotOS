@@ -36,11 +36,32 @@ internal sealed class AmlTestHost : IAmlHost
     public ulong Now { get; private set; }
 
     // Time passes as it is looked at, so that a loop that waits for a timeout ends.
-    public ulong Nanoseconds => Now += NanosecondsPerLook;
+    public ulong Nanoseconds => Now += IsStopped ? 0 : NanosecondsPerLook;
+
+    /// <summary>Looking at the time takes none.</summary>
+    public bool IsStopped { get; set; }
 
     public void Enter() => Entered++;
 
     public void Leave() => Entered--;
+
+    /// <summary>How often the firmware still has the global lock when it is asked for (#66).</summary>
+    public int LockedFor { get; set; }
+
+    public int LocksHeld { get; private set; }
+
+    public int LocksTaken { get; private set; }
+
+    public bool TryTakeLock()
+    {
+        if (LockedFor-- > 0)
+            return false;
+        LocksTaken++;
+        LocksHeld++;
+        return true;
+    }
+
+    public void GiveLock() => LocksHeld--;
 
     public void Sleep(uint milliseconds)
     {

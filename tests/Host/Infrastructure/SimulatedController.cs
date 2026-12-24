@@ -39,6 +39,21 @@ internal sealed class SimulatedController : IControllerRegisters
 
     public void Pause(ulong waited) => Now += waited < LongPause ? Look : LongPause;
 
+    /// <summary>Until when the firmware has the lock (#66).</summary>
+    public ulong LockedUntil { get; set; }
+
+    public int LocksHeld { get; private set; }
+
+    public bool TryTakeLock()
+    {
+        if (Now < LockedUntil)
+            return false;
+        LocksHeld++;
+        return true;
+    }
+
+    public void GiveLock() => LocksHeld--;
+
     public void Advance(ulong nanoseconds) => Now += nanoseconds;
 
     /// <summary>Puts a byte in the output buffer that nothing asked for.</summary>
@@ -68,6 +83,7 @@ internal sealed class SimulatedController : IControllerRegisters
             return !IsRefused;
         Assert(Now >= _busyUntil, "wrote before the last byte was taken");
         Arrive();
+        Assert(LocksHeld == 1, "sent without the lock");
         Sent.Add((command ? "c" : "d") + value.ToString("X2"));
         _busyUntil = Now + TakeTime;
         if (command)

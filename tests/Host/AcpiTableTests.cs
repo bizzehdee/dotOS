@@ -298,6 +298,23 @@ public sealed unsafe class AcpiTableTests
     }
 
     [Fact]
+    public void TheFadtNamesTheEventInterruptAndTheFacs()
+    {
+        var body = FadtBody(port: 0x608, length: 4, flags: 0, extendedSpace: 1, extendedAddress: 0);
+        (body[36 - 36], body[46 - 36], body[47 - 36]) = (0x40, 9, 1);
+        using var image = new AcpiImage();
+        var fadt = image.At(image.Place(AcpiImage.Table("FACP", body)));
+        Assert.True(Fadt.TryReadEventInterrupt(fadt, 276, out var interrupt));
+        Assert.Equal(0x109u, interrupt);
+        Assert.Equal(0x40UL, Fadt.ReadFacs(fadt, 276));
+        body[136 - 36] = 2;                                                 // X_FIRMWARE_CTRL's upper half
+        Assert.Equal(0x2_0000_0000UL, Fadt.ReadFacs(image.At(image.Place(AcpiImage.Table("FACP", body))), 276));
+        Assert.False(Fadt.TryReadEventInterrupt(fadt, 100, out _));         // before the flags
+        body[112 - 36 + 2] = 1 << 4;                                        // hardware-reduced
+        Assert.False(Fadt.TryReadEventInterrupt(image.At(image.Place(AcpiImage.Table("FACP", body))), 276, out _));
+    }
+
+    [Fact]
     public void MpsIntiFlagsThatConformTakeTheBusDefault()
     {
         var conforming = new MpsIntiFlags(0);

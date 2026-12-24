@@ -62,17 +62,43 @@ namespace DotKernel.AcpiSubsystem.EmbeddedControl
         {
             number = 0;
             return !IsResting() && _registers.TryRead(status: true, out var status) && status != NothingThere && (status & EventPending) != 0
-                && Finish(TryBegin(QueryCommand) && TryReceive(out number)) && number != 0;
+                && TryAskEvent(out number) && number != 0;
         }
 
         private bool TryCommand(byte command, byte address, bool write, ref byte value)
         {
             if (IsResting())
                 return false;
-            if (!TryBegin(command) || !TrySend(address))
+            if (!TryLock())
                 return Finish(false);
             // A write is over once its byte is taken; otherwise the next command could overtake it.
-            return Finish(write ? TrySend(value) && TryWait(InputFull, 0) : TryReceive(out value));
+            var done = TryBegin(command) && TrySend(address) && (write ? TrySend(value) && TryWait(InputFull, 0) : TryReceive(out value));
+            _registers.GiveLock();
+            return Finish(done);
+        }
+
+        private bool TryAskEvent(out byte number)
+        {
+            number = 0;
+            if (!TryLock())
+                return Finish(false);
+            var done = TryBegin(QueryCommand) && TryReceive(out number);
+            _registers.GiveLock();
+            return Finish(done);
+        }
+
+        private bool TryLock()
+        {
+            var start = _registers.Nanoseconds;
+            while (!_registers.TryTakeLock())
+            {
+                var waited = _registers.Nanoseconds - start;
+                if (waited >= StepNanoseconds)
+                    return false;
+                _registers.Pause(waited);
+            }
+
+            return true;
         }
 
         private bool IsResting() => _timeouts >= MostTimeouts && _registers.Nanoseconds < _restsUntil;

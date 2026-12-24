@@ -58,6 +58,19 @@ namespace DotKernel.Abi
         public const ulong Known = SpaceMask | BytesMask << BytesShift | Write;
     }
 
+    /// <summary>What <c>FirmwareEvent</c> (#66) does with a FirmwareRegions.</summary>
+    internal static class FirmwareEventOperation
+    {
+        /// <summary>The IrqHandler of the ACPI interrupt, the SCI.</summary>
+        public const ulong Interrupt = 1;
+
+        /// <summary>Takes the global lock; <c>WouldBlock</c> while the firmware has it, which is then asked to say when it is free.</summary>
+        public const ulong TakeLock = 2;
+
+        /// <summary>Gives the global lock back; the result is 1 when the firmware waits for it and must be told.</summary>
+        public const ulong GiveLock = 3;
+    }
+
     /// <summary>Bounds on a DeviceGrant (#53).</summary>
     internal static class DeviceGrantLimits
     {

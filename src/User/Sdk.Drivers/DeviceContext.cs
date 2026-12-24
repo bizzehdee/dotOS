@@ -248,6 +248,17 @@ namespace DotKernel.Drivers
         /// </summary>
         public Status RemoveChild(ulong child, bool surprise) => _manager.RemoveNode(child, surprise);
 
+        /// <summary>
+        /// A PCI host bridge's driver, after it released the window (#66): the configuration space of one function behind it. Close
+        /// it before reporting the function.
+        /// </summary>
+        public Status OpenConfiguration(uint requesterId, out MmioRegisterBlock page)
+        {
+            page = null;
+            var status = _manager.OpenConfiguration(Id, requesterId, out var region);
+            return status == Status.Ok ? MmioRegisterBlock.Map(new MmioRegion(region.Handle), out page) : status;
+        }
+
         /// <summary>Gives back a resource the driver is done with (#52), after closing whatever it made from it.</summary>
         public Status Release(ResourceKind kind, int index) => _manager.ReleaseResource(Id, kind, (byte)index);
 

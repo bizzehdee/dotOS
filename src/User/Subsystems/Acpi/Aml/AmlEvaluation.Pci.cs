@@ -63,6 +63,9 @@ namespace DotKernel.AcpiSubsystem.Aml
             return TryPassBridge(place, function, ref bus);
         }
 
+        // Where `node`, a device below a host bridge, is on PCI.
+        internal bool TryFindFunction(AmlNode node, out ulong function) => TryFindFunction(new AmlRegion(AmlSpace.PciConfig) { Node = node }, out function);
+
         // The host bridge's _SEG and _BBN say where its buses start; then each device's _ADR on the way down, with the bus
         // number the hardware has under each bridge that is passed.
         private bool TryFindFunction(AmlRegion region, out ulong function)

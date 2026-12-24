@@ -210,6 +210,16 @@ public sealed class ShellTests
 
         public Status Refeed(uint feeds) => throw new NotSupportedException();
 
+        public Status NotifyDevice(string name, uint value) => throw new NotSupportedException();
+
+        public Status CheckSlot(string bridge, uint bus, uint slot) => throw new NotSupportedException();
+
+        public Status EjectSlot(string bridge, uint bus, uint slot, Notification done) => throw new NotSupportedException();
+
+        public Status EjectDevice(string name, bool surprise, Notification done) => throw new NotSupportedException();
+
+        public Status OpenConfiguration(ulong device, uint requesterId, out Capability page) => throw new NotSupportedException();
+
         private Status Ask(string verb, string driver)
         {
             if (Answer == Status.Ok)

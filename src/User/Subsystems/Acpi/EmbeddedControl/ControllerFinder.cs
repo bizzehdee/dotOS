@@ -17,6 +17,7 @@ namespace DotKernel.AcpiSubsystem.EmbeddedControl
         // The ECDT (ACPI 6.x, "Embedded Controller Boot Resources Table"): two generic addresses, a UID, a GPE, a path.
         private const int EcdtControl = 36;
         private const int EcdtData = 48;
+        private const int EcdtEvent = 64;
         private const int EcdtPath = 65;
         private const int AddressInGeneric = 4;
 
@@ -35,7 +36,6 @@ namespace DotKernel.AcpiSubsystem.EmbeddedControl
         public ControllerLocation? Find(byte[]? ecdt)
         {
             ControllerLocation? found = null;
-            var isRefused = false;
             var pending = new List<AmlNode> { _interpreter.Names.Root };
             // From the first to the last, level by level.
             for (var at = 0; at < pending.Count; at++)
@@ -55,34 +55,27 @@ namespace DotKernel.AcpiSubsystem.EmbeddedControl
                     continue;
                 }
 
-                if (NeedsGlobalLock(node))
-                    isRefused = true;
-                else
-                    found = FromResources(node);
+                found = FromResources(node);
             }
 
-            return found ?? (isRefused || ecdt == null ? null : FromTable(ecdt));
+            return found ?? (ecdt == null ? null : FromTable(ecdt));
         }
 
         // Where _STA fails the device counts as present: its registers tell.
         private bool IsPresent(AmlNode node) => (_reader.Status(node, failed: DeviceReader.Present) & DeviceReader.Present) != 0;
 
-        // The firmware's own code uses such a controller too, under a lock in memory that is not shared with it here yet (#66).
-        private bool NeedsGlobalLock(AmlNode node)
-        {
-            // One that cannot be read counts as a yes.
-            if (node.Find("_GLK") == null || _reader.Evaluate(node, "_GLK") is AmlInteger { Value: 0 })
-                return false;
-            _log("the embedded controller " + node + " is not used: it needs the firmware's global lock");
-            return true;
-        }
+        // The firmware's own code uses such a controller too. A _GLK that cannot be read counts as a yes.
+        private bool NeedsLock(AmlNode node) => node.Find("_GLK") != null && !(_reader.Evaluate(node, "_GLK") is AmlInteger { Value: 0 });
+
+        // An event of a block of its own, which is a package, is not one that is handled.
+        private int? EventOf(AmlNode node) => _reader.Evaluate(node, "_GPE") is AmlInteger { Value: <= byte.MaxValue } number ? (int)number.Value : null;
 
         private ControllerLocation? FromResources(AmlNode node)
         {
             // The data register, then the command/status register.
             var ports = _reader.Resources(node).Ports;
             if (ports.Count >= 2)
-                return new ControllerLocation(node, AmlSpace.SystemIo, ports[0].First, AmlSpace.SystemIo, ports[1].First);
+                return new ControllerLocation(node, AmlSpace.SystemIo, ports[0].First, AmlSpace.SystemIo, ports[1].First, EventOf(node), NeedsLock(node));
             _log("the embedded controller " + node + " has no two ports");
             return null;
         }
@@ -103,9 +96,9 @@ namespace DotKernel.AcpiSubsystem.EmbeddedControl
             for (var i = 0; i < path.Length; i++)
                 path[i] = (char)table[EcdtPath + i];
             var node = path.Length == 0 ? null : _interpreter.Find(new string(path));
-            if (node != null && (!IsPresent(node) || NeedsGlobalLock(node)))
+            if (node != null && !IsPresent(node))
                 return null;
-            return new ControllerLocation(node, dataSpace, data, controlSpace, control);
+            return new ControllerLocation(node, dataSpace, data, controlSpace, control, table[EcdtEvent], node != null && NeedsLock(node));
         }
 
         private static bool TryAddress(byte[] table, int at, out AmlSpace space, out ulong address)

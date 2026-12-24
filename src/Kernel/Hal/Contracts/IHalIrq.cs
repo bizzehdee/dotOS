@@ -53,6 +53,12 @@ namespace DotKernel.Hal.Contracts
         /// <summary>Whether this controller can deliver MSIs at all (#54): riscv64 needs the IMSIC, x64 has them always.</summary>
         static abstract bool HasMsi { get; }
 
+        /// <summary>
+        /// Where the FADT's SCI_INT <paramref name="interrupt"/> arrives, and how (#66); false where the platform has no such
+        /// interrupt.
+        /// </summary>
+        static abstract bool TryGetEventLine(uint interrupt, out IrqLine line);
+
         /// <summary>Gives back an MSI <see cref="TryAllocateMsi"/> made.</summary>
         static abstract void FreeMsi(uint number);
 

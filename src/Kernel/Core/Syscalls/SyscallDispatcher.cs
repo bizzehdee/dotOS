@@ -168,6 +168,9 @@ namespace DotKernel.Core.Syscalls
                 case SyscallNumber.FirmwareRegionAccess:
                     status = HasProcess(out var firmware) ? Hardware.FirmwareRegions.Access(firmware, HalSyscall.Argument(frame, 0), HalSyscall.Argument(frame, 1), HalSyscall.Argument(frame, 2), HalSyscall.Argument(frame, 3), out value) : Status.InvalidHandle;
                     break;
+                case SyscallNumber.FirmwareEvent:
+                    status = HasProcess(out var eventOwner) ? Hardware.FirmwareRegions.Event(eventOwner, HalSyscall.Argument(frame, 0), HalSyscall.Argument(frame, 1), out value) : Status.InvalidHandle;
+                    break;
                 case SyscallNumber.KernelLogRead:
                     status = HasProcess(out var logReader) ? Debug.KernelLogCalls.Read(logReader, HalSyscall.Argument(frame, 0), HalSyscall.Argument(frame, 1)) : Status.InvalidHandle;
                     break;

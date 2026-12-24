@@ -12,6 +12,14 @@ namespace DotKernel.AcpiSubsystem.EmbeddedControl
         /// <summary>Writes the command register, or the data register.</summary>
         bool TryWrite(bool command, byte value);
 
+        /// <summary>
+        /// Before a command, where the firmware uses the controller too (#66): false while it does. Each success is followed by one
+        /// <see cref="GiveLock"/>.
+        /// </summary>
+        bool TryTakeLock();
+
+        void GiveLock();
+
         /// <summary>Lets time pass between two looks at the status, <paramref name="waited"/> nanoseconds after the first.</summary>
         void Pause(ulong waited);
     }

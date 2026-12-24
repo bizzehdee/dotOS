@@ -121,3 +121,4 @@
 - [x64-drops-edges-on-a-masked-input.md](x64-drops-edges-on-a-masked-input.md): an edge on a masked I/O APIC input is lost for good; read before masking a line, or when an x64 device goes silent.
 - [acpica-suite-needs-acpicas-own-results.md](acpica-suite-needs-acpicas-own-results.md): ACPICA fails a quarter of its own suite, and `iasl` refuses half of it by default; read before running, updating or trusting the AML conformance test.
 - [an-object-that-names-its-own-lock.md](an-object-that-names-its-own-lock.md): changing which lock guards an object needs the old lock; read before touching `SchedEntity.Cpu`, or when the kernel hangs, reports a stack overflow or resumes an exited thread under load.
+- [qemu-hot-plug-depends-on-the-machine.md](qemu-hot-plug-depends-on-the-machine.md): q35 plugs cards in through ACPI, not natively, and never on `pcie.0`; read before testing hot-plug, or when a plugged card is not seen.

@@ -24,7 +24,7 @@ public sealed class SyscallNumberTests
         ("IrqBind", 60), ("IrqAck", 61), ("IoPortGrant", 62), ("MmioMap", 63), ("DmaAlloc", 64), ("DmaSync", 65), ("MsiConfigure", 66),
         ("EndpointCreate", 67), ("IpcBufferSet", 68), ("NotificationCreate", 69),
         ("CapGrant", 70), ("ProcessExitStatus", 71), ("QuotaGet", 72),
-        ("ProcessExit", 73), ("RandomGet", 74), ("HardwareCreate", 75), ("ClockGet", 76), ("ProcessKill", 77), ("EndpointShut", 78), ("KernelLogRead", 79), ("ProcessExitRecord", 80), ("ProcessSetName", 81), ("ProcessThread", 82), ("ProcessRead", 83), ("SerialRead", 84), ("SerialWrite", 85), ("FirmwareRegionAccess", 86),
+        ("ProcessExit", 73), ("RandomGet", 74), ("HardwareCreate", 75), ("ClockGet", 76), ("ProcessKill", 77), ("EndpointShut", 78), ("KernelLogRead", 79), ("ProcessExitRecord", 80), ("ProcessSetName", 81), ("ProcessThread", 82), ("ProcessRead", 83), ("SerialRead", 84), ("SerialWrite", 85), ("FirmwareRegionAccess", 86), ("FirmwareEvent", 87),
     ];
 
     private static IEnumerable<(string Name, ulong Number)> Calls =>
