@@ -273,6 +273,10 @@ public sealed class ShellTests
 
         public Status OpenConfiguration(ulong device, uint requesterId, out Capability page) => throw new NotSupportedException();
 
+        public Status NextBlockDevice(ulong after, out string name, out ulong publication) => throw new NotSupportedException();
+
+        public Status WatchBlockDevices(Notification changed) => throw new NotSupportedException();
+
         private Status Ask(string verb, string driver)
         {
             if (Answer == Status.Ok)

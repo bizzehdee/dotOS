@@ -4,7 +4,7 @@ using DotKernel.Ipc;
 namespace DotKernel.Interfaces
 {
     /// <summary>
-    /// A disk (#70, plan §8.0, §11): numbered blocks of one size, read and written in runs. The data travels in a memory object of
+    /// A disk (#70, plan §8.0, §11), or a volume of one (#71): numbered blocks of one size, read and written in runs. The data travels in a memory object of
     /// the caller's, which moves to the driver with the request and back with the reply, whatever the outcome; it is lost only when
     /// the driver dies with it (<see cref="Status.PeerDied"/>) or it was not one the driver can use. Memory the driver cannot pay for
     /// never leaves the caller: the request is <see cref="Status.InvalidHandle"/>, and what comes back is not valid. Only a caller
@@ -42,5 +42,12 @@ namespace DotKernel.Interfaces
         /// <summary>Every write that had succeeded before this call is on the medium when it returns Ok.</summary>
         [IpcMethod(4)]
         Status Flush();
+
+        /// <summary>
+        /// Every write that had succeeded before this call reaches the medium before any that comes after it (#71). It says nothing of
+        /// when; so it is cheap where writes are cached. A disk's driver, which has no other means, does a <see cref="Flush"/>.
+        /// </summary>
+        [IpcMethod(5)]
+        Status Barrier();
     }
 }

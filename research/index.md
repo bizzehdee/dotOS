@@ -798,3 +798,14 @@ External sources the project relies on. Each entry says what the source is, whic
 - **Controller (BAR 5):** CAP 0 (S64A 31), GHC 4 (HR 0, IE 1, AE 31), IS 8, PI 0xC. Port n at `0x100 + 0x80 n`: CLB 0, FB 8 (64), IS 0x10, IE 0x14, CMD 0x18 (ST 0, SUD 1, POD 2, FRE 4, FR 14, CR 15), TFD 0x20 (ERR 0, DRQ 3, BSY 7), SIG 0x24 (ATA `0x0101`), SSTS 0x28 (DET 3:0, 3 = up), SCTL 0x2C, SERR 0x30, CI 0x38. SCTL's DET changes only while ST is 0.
 - **Command:** header dword 0 is the FIS length in dwords, write bit 6 and region count 31:16; then bytes moved, then the table's address. Table: FIS at 0, regions at 0x80 (address, reserved, bytes less one).
 - **ATA:** IDENTIFY 0xEC, READ DMA EXT 0x25, WRITE DMA EXT 0x35, FLUSH CACHE EXT 0xEA. IDENTIFY words: serial 10 to 19, model 27 to 46, 83 bit 10 48-bit addresses, 100 to 103 size, 106 with 117 and 118 the logical block size.
+
+## GUID partition table and MBR, from Linux and partitioning tools
+
+- **What:** the layout of GPT and MBR partition tables for the Storage subsystem (#71). The UEFI specification could not be read: uefi.org refuses automated downloads (HTTP 403). Instead: Linux's `block/partitions/efi.h` (GPL-2.0-or-later) and `include/linux/msdos_partition.h` (GPL-2.0), and disks made with sgdisk, sfdisk (util-linux 2.41.3) and mformat, on which the reader is tested (`tests/Analyzers/Storage/Fixtures`).
+- **Version:** Linux `v6.12`. Retrieved 2026-12-24.
+- **Linked, not archived:** other projects' source code is read at the pinned origin.
+- **Origin:** `https://github.com/torvalds/linux/blob/v6.12/block/partitions/efi.h`, `https://github.com/torvalds/linux/blob/v6.12/include/linux/msdos_partition.h`
+
+**Extract:**
+- **GPT header** (block 1, copy in the last block), little-endian: signature `EFI PART` 0, revision `0x00010000` 8, header size 12, header CRC-32 16 (counted as 0), own block 24, other copy 32, first and last usable 40 and 48, disk GUID 56, entries' block 72, count 80, entry size 84, entries' CRC-32 88. **Entry:** type GUID 0 (zero: unused), unique GUID 16, first and last block 32 and 40 (inclusive), attributes 48, name 56 (36 UTF-16 units).
+- **MBR** (block 0): disk signature 440, four entries of 16 bytes at 446 (status 0, type 4, first block 8, blocks 12), `55 AA` at 510. Type `EE` marks a GPT; `05`, `0F` and `85` an extended partition. Each logical partition has a table of its own: entry 0 counts from that table, entry 1 (the next table) from the extended partition's start.

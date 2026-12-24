@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    The Storage subsystem (plan §2, §11, M11 #71): partitions as block devices of their own, and a write-back cache for each disk.
+    Started by Init through Process; safe C#, signed.
+  -->
+  <PropertyGroup>
+    <AssemblyName>storage</AssemblyName>
+    <RootNamespace>DotKernel.StorageSubsystem</RootNamespace>
+    <DotKernelKind>Subsystem</DotKernelKind>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../Interfaces/DotKernel.Interfaces.csproj" />
+  </ItemGroup>
+</Project>

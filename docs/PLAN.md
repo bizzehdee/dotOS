@@ -557,7 +557,7 @@ Security, memory safety and fault isolation (P1–P4) are not a phase: every mil
 
 ### M11: Storage, FAT32 (full read/write) and loading drivers from disk
 - [x] Block interface `IBlockDevice` and drivers: virtio-blk first (all architectures under QEMU), then NVMe and AHCI (real hardware). Done (#70): the three serve disks on all three architectures under QEMU; real controllers are M17's (#137). One request at a time per disk (per controller for NVMe), and only the Storage subsystem's role opens a disk.
-- [ ] **Storage subsystem**: GPT and MBR partition parsing, one block device per partition, and a write-back block cache with explicit `Flush`. Data moves between FileSystem, Storage and block drivers as transferred buffers (loans for reads), never shared mappings.
+- [x] **Storage subsystem**: GPT and MBR partition parsing, one block device per partition, and a write-back block cache with explicit `Flush`. Data moves between FileSystem, Storage and block drivers as transferred buffers (loans for reads), never shared mappings. Done (#71): `IStorage` lists volumes and opens them for the FileSystem's role alone; the cache keeps the order that `Barrier` asks for, and forgets no change that the disk has not confirmed. What was not flushed when a disk's driver dies is lost and logged.
 - [ ] **Storage hot-plug** (§8.2): PCIe native hot-plug in the PCI bus driver (presence detect, link state, attention button, slot power, hot-plug MSI; BARs from firmware-reserved bridge windows); AHCI port hot-plug, with the Ahci driver reporting disks as child devices; NVMe namespace attach/detach events; automatic partition rescans and volume mount/unmount; the orderly "safe removal" flow and surprise-removal handling in Storage and FileSystem.
 - [ ] **IOMMU** (P1), before storage drivers do heavy DMA: drivers behind one `IIommu` interface (Intel VT-d and AMD-Vi, Arm SMMUv3, RISC-V IOMMU; QEMU offers `intel-iommu`, `amd-iommu`, `smmuv3` and `riscv-iommu-pci`). Each DMA-capable driver gets its own IOMMU domain covering only its `DmaRegion`s.
 - [ ] **Scoped filesystem access** (P1): apps get directory capabilities (their own data directory by default), never the whole volume.
@@ -760,6 +760,7 @@ public interface IBlockDevice
     [IpcMethod(2)] Status Read(ulong block, uint count, MemoryObject buffer, out MemoryObject filled);
     [IpcMethod(3)] Status Write(ulong block, uint count, MemoryObject buffer, out MemoryObject returned);
     [IpcMethod(4)] Status Flush();
+    [IpcMethod(5)] Status Barrier();        // order without waiting (#71)
 }
 ```
 
@@ -1330,3 +1331,5 @@ Almost everything the kernel uses is architectural and identical on both vendors
 | M10's battery (2026-12-24) | **Reported from a firmware table that the test adds to QEMU; a real laptop's battery is checked in M17 (#137)** | The owner's choice. The exit asked for QEMU's `acpi-battery` or a real laptop, and QEMU 10.2.1 has no such device |
 | How disk data travels (#70) | **In a memory object that moves to the driver and back; the driver copies it once, to or from its own DMA memory** | Over giving the disk the caller's memory directly, which needs a kernel change and, until the IOMMU (#73), would let a device reach memory of other processes. The cost: one copy per request |
 | Who may open a disk (#70) | **Only a caller with Device's `Storage` role, which will be the Storage subsystem; not admins, the shell or the debugger** | A disk's blocks reach every file on it, whatever the filesystem allows (P3) |
+| Write order for filesystems (#71) | **`IBlockDevice.Barrier()`: what was written before it reaches the medium before what is written after it** | Over a `Flush` for each step of §11's order, which would empty the cache each time. A disk's own driver does a flush for it |
+| Damaged partition tables (#71) | **The GPT's second copy is used and nothing is repaired; a table with any contradiction is refused whole** | Storage never writes a table, so it cannot make damage worse. The disk's bytes are untrusted |

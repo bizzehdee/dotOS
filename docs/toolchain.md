@@ -1373,7 +1373,7 @@ All three use one policy, `RestartPolicy` (`DotKernel.Processes`): restart after
 
 **Who starts programs** (#56, plan §2; decided 2026-12-21). Init starts Name and the Process subsystem from its initrd copy, and hands Process a copy (`UsePrograms`). Everything else starts through Process: ApiNative and its apps, Input, Time, Console and the tests. Device will too (#51). Init starts each service with a copy of its endpoint holding Receive (and Transfer, so it can travel through Process), and stops it by revoking and closing its own. The services end in reverse order. A service with helper threads ends itself with `CurrentProcess.Exit`: returning from `Main` ends only the main thread.
 
-**Process** (`src/User/Subsystems/Process`, `IProcessService` 0x0003). Its quota (320 MiB since #60, 2,560 capabilities and 640 threads since #70, CPU weight 896) is what every child's is carved from.
+**Process** (`src/User/Subsystems/Process`, `IProcessService` 0x0003). Its quota (384 MiB and 2,816 capabilities and 672 threads since #71, CPU weight 896) is what every child's is carved from.
 - **Callers by badge.** Init is 1; ApiNative is 2; `subsystem-tests` is 3. Each sees only the starts its badge made, under ids that name a slot and a generation. Apps never get a Process capability.
 - **Calls.**
   - `Prepare(name, arguments, memory, threads, capabilities, weight, requiredSubsystem, out spawn)` gives `NotFound` for a missing program.
@@ -1631,6 +1631,30 @@ What else changed:
 
 A device counts as its driver's (`List`, `NodeAt`) from when it is bound. Its name appears later, when the driver publishes it, so a client waits for the name.
 
+## Storage subsystem
+
+**Role** (#71, plan §8.2, §11; `src/User/Subsystems/Storage`). `storage` finds the volumes on every disk and serves each through a write-back cache. Init starts it after Device, supervises it, and stops it before Device. It holds its endpoint (Receive), Device with the `Storage` role, and its Config section, and nothing else. Quota: 64 MiB, 24 threads, 256 capabilities and CPU weight 16, a driver's: a call runs in its caller's time, and the default of 64 left Process too little to start a program beside the drivers. At most 16 disks.
+
+**`IStorage`** (0x0015).
+- `NextVolume(after)`: the next volume, with its name (`<disk>.p<n>`, 0 for a whole disk), type, id, label, place and size. For the `Storage` and `Admin` roles.
+- `OpenVolume(name)`: a session that speaks `IBlockDevice`. For the `Storage` role alone. The session's badge says which volume it has; each place is counted from the volume's start and checked against its end.
+- `WatchVolumes(notification)`: signalled when volumes come or go.
+
+**Following the disks.** Device's `NextBlockDevice(after)` and `WatchBlockDevices(notification)` are for the `Storage` role. Both walks go by a number that only grows, also across a restart, and not by an index: when something disappears during a walk by index, the next one is skipped, and Storage would take a disk that is still there for gone. Storage also asks again every 5 s, for a Device that was restarted. Each disk has a thread that reads its table and then serves it, so a slow disk holds up no other.
+
+**Partition tables** (`Partitions/`, pure).
+- GPT: signature, revision, both checksums, the header's own place, and entries within the usable blocks. If the first copy fails, the one in the last block is used and the log says so. At most 1,024 entries and 256 KiB.
+- MBR: four entries and a chain of logical ones, which only goes forward and stays in the extended partition.
+- No table: a FAT, exFAT or NTFS boot sector makes the whole disk volume 0.
+- Anything that contradicts itself or the disk, or two volumes that overlap, refuses the table whole. Nothing is ever written to one. Control characters in labels become `?`.
+
+**The cache** (`Cache/BlockCache`, pure): 2 MiB for each disk in units of 4 KiB, each with a valid and a dirty bit per block, so a write neither reads nor rewrites its neighbours.
+- **Order:** `Barrier` ends an epoch. An epoch is written and flushed before the next is begun. A unit changed in an earlier epoch is on the medium before it changes again.
+- **Failure:** a change is forgotten only when the disk has confirmed a flush after writing it. Until a later try succeeds, `Write` and `Barrier` give `DeviceError`, and `Flush` tries again.
+- **When:** on `Flush`; when half of the units are changed; `write-back-seconds` (Config, 5) after the oldest change; and when Storage stops. When a driver or its disk goes, what was not written is lost, and the log says how much at most.
+
+**Tests.** `BlockCacheTests` (host) runs random requests on a disk with a volatile cache, and after every write and flush checks what a power cut could leave against every barrier and flush. Five deliberate faults in the cache are each caught by it. `PartitionTableTests` reads disks made by `sgdisk`, `sfdisk` and `mformat`, damaged ones, and 9,000 random damages. `VolumeTests` (the `volumes` scenario, every architecture) runs on six disks that `sfdisk` made, kills each driver and Storage itself, and compares every byte of the files: after 10 s without a flush, and at the end. UEFI firmware repairs a damaged GPT at boot, so that disk is read-only.
+
 ## Bus drivers
 
 **The chain** (#52, #65, plan §8, D11; decided 2026-12-21 and 2026-12-23). At boot, Init calls `IDeviceManager.StartPlatform`.
@@ -1704,7 +1728,7 @@ With each device, Device gives the driver a copy of exactly those capabilities (
 - `SerialConsole.Attach` serves `IConsoleDevice` on a thread and attaches it to Console;
 - `RealTimeClock.SetUtc` gives Time the time read.
 
-**Driver quotas.** Device starts every instance with 8 MiB, 8 threads, 64 capabilities (32 until #60) and CPU weight 16, carved from Process's pools. Init gives Process CPU weight 896 (of Init's 1024) and 2560 capabilities (#70). When a device is removed, the SDK closes every capability its context still holds (`DeviceContext.CloseAll`): the grant, the subsystems it feeds, and its Log writer and Config section, which Device does not revoke. With the service-sized default (weight 64), Process's weight ran out after three drivers. When a carve fails, the loader now says what was asked and what was left.
+**Driver quotas.** Device starts every instance with 8 MiB, 8 threads, 64 capabilities (32 until #60) and CPU weight 16, carved from Process's pools. Init gives Process CPU weight 896 (of Init's 1024) and 2816 capabilities (#71). When a device is removed, the SDK closes every capability its context still holds (`DeviceContext.CloseAll`): the grant, the subsystems it feeds, and its Log writer and Config section, which Device does not revoke. With the service-sized default (weight 64), Process's weight ran out after three drivers. When a carve fails, the loader now says what was asked and what was left.
 
 **UARTs.** The kernel keeps the UART it logs to, so the drivers drive the others.
 - On riscv64 the kernel also reserves the UART the device tree's `/chosen` `stdout-path` names (a path or an alias), where SBI's console writes (`FirmwareConsole`).
@@ -1781,7 +1805,7 @@ With each device, Device gives the driver a copy of exactly those capabilities (
   - the i8042's bring-up, mouse detection and a failed self-test.
 - **Manifest tests** cover `feeds`.
 
-**Disks** (#70, plan §8.0, §11). `virtio-blk` (`pci:1af4:1042` and the transitional `1001`), `nvme` (`pci-class:01:08:02`) and `ahci` (`pci-class:01:06:01`), in `src/User/Drivers/Block`, all boot-start, publish each disk as an `IBlockDevice` (0x0014): `GetGeometry`, `Read`, `Write`, `Flush`.
+**Disks** (#70, plan §8.0, §11). `virtio-blk` (`pci:1af4:1042` and the transitional `1001`), `nvme` (`pci-class:01:08:02`) and `ahci` (`pci-class:01:06:01`), in `src/User/Drivers/Block`, all boot-start, publish each disk as an `IBlockDevice` (0x0014): `GetGeometry`, `Read`, `Write`, `Flush`, and `Barrier` (#71), which here is a flush.
 - **Data** moves in a memory object that the driver gives back with the reply, whatever the outcome. The driver copies it (`PageBuffer`, in the runtime) to or from DMA memory of its own, so a device never learns the address of anyone else's memory. A request takes at most `maxBlocks`: 128 KiB for virtio-blk and NVMe, 64 KiB for AHCI, less if the device says so.
 - **Who may open one:** only a caller with `ServiceRoles.Storage`. Device refuses everyone else, admins included (`MissingRights`).
 - **One request at a time** for each disk, and for each NVMe controller. Interrupts are MSI or MSI-X; without them the driver polls every millisecond. Wired lines are not used.
@@ -2317,3 +2341,4 @@ None.
 | 2026-12-24 | Log and Config | A name keeps its writer's number, so starting apps no longer uses Log's room up (#154). |
 | 2026-12-24 | Device drivers | Disks: `IBlockDevice`, the drivers `virtio-blk`, `nvme` and `ahci`, the `Storage` role, and bus mastering turned off before a device's resources are taken back (#70). |
 | 2026-12-24 | Kernel heap; Capabilities | A capability table that grows no longer frees its old arrays under a lock, which could hang every CPU (#158). |
+| 2026-12-24 | Storage subsystem; Device subsystem | Partitions, the write-back cache with barriers, `IStorage`, and how Storage follows the disks (#71). |

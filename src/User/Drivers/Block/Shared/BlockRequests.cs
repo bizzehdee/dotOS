@@ -46,6 +46,8 @@ namespace DotKernel.Drivers.Block
             return status;
         }
 
+        public Status Barrier() => Flush();
+
         private Status Move(ulong block, uint count, MemoryObject buffer, bool isWrite, out MemoryObject returned)
         {
             returned = default;

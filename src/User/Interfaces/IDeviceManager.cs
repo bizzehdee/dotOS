@@ -69,6 +69,9 @@ namespace DotKernel.Interfaces
         public const ulong EjectedBit = 1;
         public const ulong NotEjectedBit = 2;
 
+        /// <summary>What <see cref="WatchBlockDevices"/> signals (#71).</summary>
+        public const ulong BlockDevicesChangedBit = 1;
+
         /// <summary>Bus (source): starts a node with its match keys, one per line (<c>pci:1234:11e8</c>…), under <paramref name="parent"/> (0: none).</summary>
         [IpcMethod(1)]
         Status BeginNode(string matchKeys, ulong parent, out ulong node);
@@ -228,6 +231,21 @@ namespace DotKernel.Interfaces
         /// </summary>
         [IpcMethod(26)]
         Status OpenConfiguration(ulong device, uint requesterId, out Capability page);
+
+        /// <summary>
+        /// Storage (#71): the block device, for <see cref="OpenSession"/>, that was published first after <paramref name="after"/> (0 to
+        /// begin). Each publication has a greater number than any before, also across Device's own restarts; so a disk whose driver was
+        /// restarted can be told from the one before, and a walk never misses one that stays. <see cref="Status.NotFound"/> past the last.
+        /// </summary>
+        [IpcMethod(27)]
+        Status NextBlockDevice(ulong after, out string name, out ulong publication);
+
+        /// <summary>
+        /// Storage (#71): bit 1 of <paramref name="changed"/>, instead of any earlier caller's, is signalled whenever a block device is
+        /// published or goes, and at once.
+        /// </summary>
+        [IpcMethod(28)]
+        Status WatchBlockDevices(Notification changed);
     }
 
     /// <summary>What Device calls on a driver instance (#51): served by <c>DotKernel.Drivers.DriverHost</c>.</summary>

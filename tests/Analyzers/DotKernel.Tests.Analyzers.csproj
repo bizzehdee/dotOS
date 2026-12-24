@@ -24,6 +24,9 @@
     <Compile Include="../../src/User/Drivers/Misc/VirtioConsole/VirtioConsolePort.cs" Link="VirtioConsole/VirtioConsolePort.cs" />
     <!-- The disk drivers (#70), against simulated controllers. -->
     <Compile Include="../../src/User/Drivers/Block/Shared/IDisk.cs;../../src/User/Drivers/Block/Shared/IDiskController.cs;../../src/User/Drivers/Block/Shared/CompletionWait.cs;../../src/User/Drivers/Block/Shared/BlockRequests.cs;../../src/User/Drivers/Block/VirtioBlk/VirtioDisk.cs;../../src/User/Drivers/Block/Nvme/NvmeController.cs;../../src/User/Drivers/Block/Nvme/NvmeDisk.cs;../../src/User/Drivers/Block/Nvme/NvmeQueue.cs;../../src/User/Drivers/Block/Ahci/AhciController.cs;../../src/User/Drivers/Block/Ahci/AhciPort.cs" Link="BlockDrivers/%(Filename)%(Extension)" />
+    <!-- The Storage subsystem's partition tables and cache (#71), and disks that partitioning tools made. -->
+    <Compile Include="../../src/User/Subsystems/Storage/Cache/*.cs;../../src/User/Subsystems/Storage/Partitions/*.cs;../../src/User/Subsystems/Storage/Disks/IDiskLink.cs;../../src/User/Subsystems/Storage/Disks/VolumeRequests.cs" Link="StorageSubsystem/%(Filename)%(Extension)" />
+    <Content Include="Storage/Fixtures/*.gz" CopyToOutputDirectory="PreserveNewest" />
     <!-- The shell's commands (#149), against fake subsystems. -->
     <Compile Include="../../src/User/Subsystems/Shell/Commands.cs;../../src/User/Subsystems/Shell/DeviceTree.cs;../../src/User/Subsystems/Shell/UtcText.cs;../../src/User/Subsystems/Shell/PowerReport.cs" Link="Shell/%(Filename)%(Extension)" />
     <!-- What the ACPI drivers make of the firmware's answers (#67), against a fake ACPI subsystem. -->

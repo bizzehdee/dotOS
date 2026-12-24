@@ -70,6 +70,8 @@ namespace DotKernel.DeviceSubsystem
         private ulong _nextNode;
         private ulong _nextInstance;
         private ulong _nextSession;
+        private ulong _lastPublication;
+        private Notification _blockWatcher;      // Storage's (#71)
 
         public DeviceService(ProcessServiceProxy process, Endpoint self, Notification workReady, HardwareRoot root, LogProxy log = null,
             ConfigProxy config = null)
@@ -251,8 +253,14 @@ namespace DotKernel.DeviceSubsystem
             {
                 replaced = found.Published;
                 found.Published = endpoint;
+                // The time, so that a restarted Device goes on from there.
+                var now = Clock.MonotonicNanoseconds;
+                _lastPublication = now > _lastPublication ? now : _lastPublication + 1;
+                found.Publication = _lastPublication;
                 if (found.Name.Length == 0)
                     found.Name = found.Instance.Driver.NameFor(NameTaken);
+                if (found.Instance.Driver.ProvidesBlockDevices)
+                    TellStorage();
             }
 
             s_lock.Exit();
@@ -292,6 +300,57 @@ namespace DotKernel.DeviceSubsystem
             if (status == Status.Ok)
                 IpcServer.ReleaseAfterReply(session.Handle);
             return status;
+        }
+
+        public Status NextBlockDevice(ulong after, out string name, out ulong publication)
+        {
+            name = string.Empty;
+            publication = 0;
+            if (!ServiceRoles.Has(IpcServer.CallerBadge, ServiceRoles.Storage))
+                return Status.MissingRights;
+            s_lock.Enter();
+            Node found = null;
+            foreach (var node in _nodes)
+            {
+                if (IsBlockDevice(node) && node.Publication > after && (found == null || node.Publication < found.Publication))
+                    found = node;
+            }
+
+            if (found != null)
+            {
+                name = found.Name;
+                publication = found.Publication;
+            }
+
+            s_lock.Exit();
+            return found == null ? Status.NotFound : Status.Ok;
+        }
+
+        public Status WatchBlockDevices(Notification changed)
+        {
+            if (!ServiceRoles.Has(IpcServer.CallerBadge, ServiceRoles.Storage))
+            {
+                changed.Close();
+                return Status.MissingRights;
+            }
+
+            s_lock.Enter();
+            var replaced = _blockWatcher;
+            _blockWatcher = changed;
+            TellStorage();
+            s_lock.Exit();
+            if (replaced.IsValid)
+                replaced.Close();
+            return Status.Ok;
+        }
+
+        private static bool IsBlockDevice(Node node) => node != null && node.Published.IsValid && node.Instance != null && node.Instance.Driver.ProvidesBlockDevices;
+
+        // With the lock held.
+        private void TellStorage()
+        {
+            if (_blockWatcher.IsValid)
+                _blockWatcher.Signal(IDeviceManager.BlockDevicesChangedBit);
         }
 
         public Status UsePackages(MemoryObject packages)
@@ -1099,7 +1158,10 @@ namespace DotKernel.DeviceSubsystem
 
             s_lock.Enter();
             var published = node.Published;
+            var wasDisk = IsBlockDevice(node);
             node.Published = default;
+            if (wasDisk)
+                TellStorage();
             node.Instance = null;
             s_lock.Exit();
             if (published.IsValid)
@@ -1660,6 +1722,9 @@ namespace DotKernel.DeviceSubsystem
             public Instance Instance { get; set; }
 
             public Endpoint Published { get; set; }
+
+            /// <summary>When it was published last (#71), which tells one publication from the next.</summary>
+            public ulong Publication { get; set; }
 
             /// <summary><c>&lt;driver&gt;.&lt;n&gt;</c> once first published; kept across restarts and reloads.</summary>
             public string Name { get; set; } = string.Empty;

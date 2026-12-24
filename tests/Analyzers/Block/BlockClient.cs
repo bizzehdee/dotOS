@@ -63,6 +63,7 @@ internal sealed class BlockClient
             }
         }
 
+        Assert.Equal(Status.Ok, _device.Barrier());
         Assert.Equal(Status.Ok, Flush());
         var one = new byte[BlockBytes];
         Assert.Equal(Status.InvalidArgument, Read(Blocks, 1, out _));

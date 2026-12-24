@@ -44,6 +44,15 @@ namespace DotKernel.Init
         // A watcher for each driver instance, of which it allows 32, and its own few (#70).
         private const ulong DeviceThreads = 48;
 
+        // Storage's (#71): 2 MiB of cache for each of 16 disks, with room for the collector, and a thread for each.
+        private const ulong StorageMemoryBytes = 64UL * 1024 * 1024;
+        private const ulong StorageThreads = 24;
+        private const ulong StorageCapabilities = 256;
+
+        // As a driver's: a call runs in its caller's time, so this pays only for finding disks and writing back. Process has a fixed
+        // amount for everything, and the default would take as much as four drivers.
+        private const ulong StorageCpuWeight = 16;
+
         // A badge with no role (#56): a capability that may only read from a subsystem.
         internal const ulong NoRoleBadge = 1;
 
@@ -51,13 +60,13 @@ namespace DotKernel.Init
         private const ulong NameCapabilities = 512;
 
         // Process carves every quota but Name's from its own (#56): ApiNative's, each app's, and the tests'.
-        private const ulong ProcessMemoryBytes = 320UL * 1024 * 1024;
-        private const ulong ProcessThreads = 640;
+        private const ulong ProcessMemoryBytes = 384UL * 1024 * 1024;
+        private const ulong ProcessThreads = 672;
 
         // Log's and Config's (#60): 2048 events and the sections fit in far less than the 16 MiB default, and every MiB they
         // hold is one Process cannot give an app or a driver.
         private const ulong LogMemoryBytes = 8UL * 1024 * 1024;
-        private const ulong ProcessCapabilities = 2560;
+        private const ulong ProcessCapabilities = 2816;
         private const ulong ProcessCpuWeight = 896;
 
         // ApiNative's own: apps' quotas come from Process now, so a waiting thread per app and a capability or two each.
@@ -106,10 +115,12 @@ namespace DotKernel.Init
             var logEndpoint = Endpoint.Create(out var createdLog);
             var configEndpoint = Endpoint.Create(out var createdConfig);
             var acpiEndpoint = Endpoint.Create(out var createdAcpi);
+            var storageEndpoint = Endpoint.Create(out var createdStorage);
             var driverEndpoint = Endpoint.Create(out var createdDriver);       // where drivers ask ACPI (#67)
             if (created != Status.Ok || createdProcess != Status.Ok || createdApi != Status.Ok || createdInput != Status.Ok
                 || createdTime != Status.Ok || createdConsole != Status.Ok || createdDevice != Status.Ok || createdLog != Status.Ok
-                || createdConfig != Status.Ok || createdAcpi != Status.Ok || createdDriver != Status.Ok)
+                || createdConfig != Status.Ok || createdAcpi != Status.Ok || createdDriver != Status.Ok
+                || createdStorage != Status.Ok)
             {
                 Debug.Print("no endpoints for the subsystems");
                 return 1;
@@ -228,6 +239,10 @@ namespace DotKernel.Init
                     StartPlatform(deviceEndpoint);
                 if (ok && !deviceTests && acpi != null)
                     GiveDevices(acpiEndpoint, deviceEndpoint);
+                // Storage (#71) finds the disks by itself, whenever they come and whenever Device restarts.
+                var storage = device == null ? null : Supervise("storage", process, StartStorage(process, storageEndpoint, deviceEndpoint),
+                    () => StartStorage(process, storageEndpoint, deviceEndpoint), null);
+                ok &= storage != null;
                 if (ok && deviceTests)
                     ok &= RunDeviceTests(process, deviceEndpoint, args[1]);
                 if (ok && args.Length == 1 && args[0] == "bus-tests")
@@ -238,6 +253,8 @@ namespace DotKernel.Init
                     ok &= RunSharingTests(process, deviceEndpoint);
                 if (ok && Arguments.Are("storage-tests"))
                     ok &= RunStorageTests(process, deviceEndpoint);
+                if (ok && args.Length == 1 && args[0] == "volume-tests")
+                    ok &= RunVolumeTests(process, storage, storageEndpoint, deviceEndpoint);
                 if (ok && Arguments.Are("supervision-tests"))
                     ok &= SupervisionTests.Run(process, nameWatch, apiWatch, input, time, console, device, acpi, nameEndpoint, apiEndpoint, inputEndpoint,
                         timeEndpoint, consoleEndpoint, deviceEndpoint, acpiEndpoint);
@@ -249,6 +266,8 @@ namespace DotKernel.Init
                     SupervisionTests.LoseProcess(processWatch);
                 if (stays)
                     StayUp(process, console, acpi, consoleEndpoint, deviceEndpoint, timeEndpoint, shellTests);
+                // Before the disks' drivers go: it writes what it still has.
+                ok &= storage != null && storage.Stop(storageEndpoint);
                 ok &= device != null && device.Stop(deviceEndpoint);
                 ok &= console != null && console.Stop(consoleEndpoint);
                 ok &= time != null && time.Stop(timeEndpoint);
@@ -590,7 +609,10 @@ namespace DotKernel.Init
 
         // A subsystem through Process serving `endpoint` (a copy with Receive), with `extra` (Send) when given; null on failure.
         // A service through Process: its endpoint to receive on, then each extra capability (send only) that is valid.
-        private static ServiceRunInfo StartService(ProcessServiceProxy process, string program, Endpoint endpoint, params Endpoint[] extras)
+        private static ServiceRunInfo StartService(ProcessServiceProxy process, string program, Endpoint endpoint, params Endpoint[] extras) =>
+            StartService(process, program, new ProgramOptions(), endpoint, extras);
+
+        private static ServiceRunInfo StartService(ProcessServiceProxy process, string program, ProgramOptions quota, Endpoint endpoint, params Endpoint[] extras)
         {
             var own = endpoint.Duplicate(Rights.Receive | Rights.Transfer, out var status);
             if (status != Status.Ok)
@@ -615,8 +637,18 @@ namespace DotKernel.Init
                 rights[at++] = Rights.Send;
             }
 
-            var id = Spawn(process, program, new ProgramOptions(), grants, rights, out var ended);
+            var id = Spawn(process, program, quota, grants, rights, out var ended);
             return id == 0 ? null : new ServiceRunInfo(program, id, ended);
+        }
+
+        // Storage (#71): its endpoint, Device with the one role that opens disks, and its Config section.
+        private static ServiceRunInfo StartStorage(ProcessServiceProxy process, Endpoint storageEndpoint, Endpoint deviceEndpoint)
+        {
+            var disks = deviceEndpoint.ForSending(ServiceRoles.Storage, out var made);
+            if (made != Status.Ok)
+                return null;
+            return StartService(process, "storage", new ProgramOptions { MemoryBytes = StorageMemoryBytes, Threads = StorageThreads, Capabilities = StorageCapabilities, CpuWeight = StorageCpuWeight },
+                storageEndpoint, disks, SystemLog.Section("storage", "config.write-back-seconds = int 5"));
         }
 
         // Device through Process, with its endpoint and a Process capability, then the driver packages: a copy of the
@@ -733,6 +765,31 @@ namespace DotKernel.Init
                 new[] { new Capability(admin.Handle), new Capability(storage.Handle), new Capability(plain.Handle) },
                 new[] { Rights.Send, Rights.Send, Rights.Send }, out var ended);
             return id != 0 && Ended(process, "device-tests", id, ended);
+        }
+
+        // The Storage subsystem's tests (#71), with Storage as a filesystem would have it, as an admin and without a role, and Device as an
+        // admin to end drivers. Then Storage ends as in a crash, and the tests go on with the one that follows; what they leave unflushed
+        // at the very end is Storage's to write when it stops.
+        private static bool RunVolumeTests(ProcessServiceProxy process, Supervised storage, Endpoint storageEndpoint, Endpoint device)
+        {
+            foreach (var part in new[] { "volumes", "volumes-again" })
+            {
+                var opener = storageEndpoint.ForSending(ServiceRoles.Storage, out var madeOpener);
+                var lister = storageEndpoint.ForSending(ServiceRoles.Admin, out var madeLister);
+                var plain = storageEndpoint.ForSending(NoRoleBadge, out var madePlain);
+                var admin = device.ForSending(ServiceRoles.Admin, out var madeAdmin);
+                if (madeOpener != Status.Ok || madeLister != Status.Ok || madePlain != Status.Ok || madeAdmin != Status.Ok)
+                    return false;
+                var id = Spawn(process, "volume-tests", new ProgramOptions { Arguments = part },
+                    new[] { new Capability(opener.Handle), new Capability(lister.Handle), new Capability(plain.Handle), new Capability(admin.Handle) },
+                    new[] { Rights.Send, Rights.Send, Rights.Send, Rights.Send }, out var ended);
+                if (id == 0 || !Ended(process, "volume-tests", id, ended))
+                    return false;
+                if (part == "volumes" && storage.Kill() != Status.Ok)
+                    return false;
+            }
+
+            return true;
         }
 
         // The device drivers' tests (#55): Device as admin, Console, Input as a subscriber, and Time.
