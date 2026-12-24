@@ -239,7 +239,7 @@ namespace DotKernel.Drivers
                     return string.Empty;
                 case "capabilities":
                     var items = new List<string>();
-                    var problem = List(value, items, IsResource, 4, "an unknown capability");
+                    var problem = List(value, items, IsResource, 5, "an unknown capability");
                     if (problem.Length != 0)
                         return problem;
                     manifest.Capabilities = DriverResources.None;
@@ -320,6 +320,8 @@ namespace DotKernel.Drivers
                 items.Add("dma");
             if ((resources & DriverResources.IoPorts) != 0)
                 items.Add("ioports");
+            if ((resources & DriverResources.Firmware) != 0)
+                items.Add("firmware");
             return string.Join(", ", items.ToArray());
         }
 
@@ -337,10 +339,11 @@ namespace DotKernel.Drivers
             return string.Join(", ", items.ToArray());
         }
 
-        private static bool IsResource(string item) => item == "mmio" || item == "irq" || item == "dma" || item == "ioports";
+        private static bool IsResource(string item) => item == "mmio" || item == "irq" || item == "dma" || item == "ioports" || item == "firmware";
 
         private static DriverResources Resource(string item) =>
-            item == "mmio" ? DriverResources.Mmio : item == "irq" ? DriverResources.Irq : item == "dma" ? DriverResources.Dma : DriverResources.IoPorts;
+            item == "mmio" ? DriverResources.Mmio : item == "irq" ? DriverResources.Irq : item == "dma" ? DriverResources.Dma
+            : item == "ioports" ? DriverResources.IoPorts : DriverResources.Firmware;
 
         private static bool KnownArchitecture(string item)
         {

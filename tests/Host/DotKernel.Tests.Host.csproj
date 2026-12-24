@@ -48,7 +48,7 @@
     <Compile Include="../../src/User/Interfaces/ServiceName.cs;../../src/User/Interfaces/NameBadges.cs" Link="User/Interfaces/%(Filename)%(Extension)" />
     <Compile Include="../../src/User/Subsystems/Name/NameRegistry.cs;../../src/User/Subsystems/Name/NameIdentities.cs" Link="User/Subsystems/Name/%(Filename)%(Extension)" />
     <Compile Include="../../src/User/Subsystems/ApiNative/AppTable.cs;../../src/User/Subsystems/ApiNative/AppManifest.cs" Link="User/Subsystems/ApiNative/%(Filename)%(Extension)" />
-    <Compile Include="../../src/User/Interfaces/InputTypes.cs" Link="User/Interfaces/%(Filename)%(Extension)" />
+    <Compile Include="../../src/User/Interfaces/InputTypes.cs;../../src/User/Interfaces/AcpiObjects.cs" Link="User/Interfaces/%(Filename)%(Extension)" />
     <Compile Include="../../src/User/Subsystems/Input/Keymaps.cs;../../src/User/Subsystems/Input/Keyboard.cs;../../src/User/Subsystems/Input/RepeatSchedule.cs;../../src/User/Subsystems/Input/PointerAcceleration.cs;../../src/User/Subsystems/Input/EventQueue.cs" Link="User/Subsystems/Input/%(Filename)%(Extension)" />
     <Compile Include="../../src/User/Subsystems/Time/WallClock.cs" Link="User/Subsystems/Time/%(Filename)%(Extension)" />
     <Compile Include="../../src/User/Subsystems/Console/LineEditor.cs;../../src/User/Subsystems/Console/SerialKeys.cs" Link="User/Subsystems/Console/%(Filename)%(Extension)" />

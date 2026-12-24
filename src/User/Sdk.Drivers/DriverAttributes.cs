@@ -26,6 +26,9 @@ namespace DotKernel.Drivers
         Irq = 2,
         Dma = 4,
         IoPorts = 8,
+
+        /// <summary>What the firmware's code says of the device (#67, <see cref="DeviceContext.FirmwareObjects"/>).</summary>
+        Firmware = 16,
     }
 
     /// <summary>

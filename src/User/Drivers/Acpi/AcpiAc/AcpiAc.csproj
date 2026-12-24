@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    AC adapters (plan §15, M10 #67). Safe C#, signed, boot-start.
+  -->
+  <PropertyGroup>
+    <AssemblyName>acpi-ac</AssemblyName>
+    <RootNamespace>DotKernel.Drivers.Acpi</RootNamespace>
+    <DotKernelKind>Driver</DotKernelKind>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../Shared/*.cs" Link="Shared/%(Filename)%(Extension)" />
+    <ProjectReference Include="../../../Sdk.Drivers/DotKernel.Drivers.csproj" />
+    <ProjectReference Include="../../../Interfaces/DotKernel.Interfaces.csproj" />
+  </ItemGroup>
+</Project>

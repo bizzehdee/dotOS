@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using DotKernel.Abi;
 using DotKernel.Interfaces;
+using DotKernel.Ipc;
 
 namespace DotKernel.ShellSubsystem
 {
@@ -18,9 +19,12 @@ namespace DotKernel.ShellSubsystem
         private readonly IDeviceManager _device;
         private readonly ITime _time;
         private readonly Action<string> _writeLine;
+        private readonly Action<Endpoint> _close;
 
-        public Commands(IDeviceManager device, ITime time, Action<string> writeLine)
+        /// <param name="close">Ends a session with a device.</param>
+        public Commands(IDeviceManager device, ITime time, Action<string> writeLine, Action<Endpoint> close)
         {
+            _close = close;
             _device = device;
             _time = time;
             _writeLine = writeLine;
@@ -41,6 +45,9 @@ namespace DotKernel.ShellSubsystem
                     break;
                 case "devices":
                     Devices();
+                    break;
+                case "power":
+                    Power();
                     break;
                 case "time":
                     Time();
@@ -78,6 +85,7 @@ namespace DotKernel.ShellSubsystem
         private void Help()
         {
             _writeLine("devices               the device tree, with each node's driver");
+            _writeLine("power                 batteries, adapters, buttons, lids and temperatures");
             _writeLine("time                  the date and time");
             _writeLine("drv list              the drivers, and which run");
             _writeLine("drv load <driver>     start a driver");
@@ -89,7 +97,37 @@ namespace DotKernel.ShellSubsystem
 
         private void Devices()
         {
-            var nodes = new List<DeviceNode>();
+            if (!TryNodes("devices", out var nodes))
+                return;
+            var lines = DeviceTree.Lines(nodes);
+            for (var i = 0; i < lines.Length; i++)
+                _writeLine(lines[i]);
+        }
+
+        // What the drivers of such devices publish (#67).
+        private void Power()
+        {
+            if (!TryNodes("power", out var nodes))
+                return;
+            var isAny = false;
+            foreach (var node in nodes)
+            {
+                var report = node.Name.Length == 0 ? null : PowerReport.For(node.Driver);
+                // One that has gone since is passed over.
+                if (report == null || _device.OpenSession(node.Name, out var session) != Status.Ok)
+                    continue;
+                _writeLine(node.Name + ": " + report(session));
+                _close(session);
+                isAny = true;
+            }
+
+            if (!isAny)
+                _writeLine("the firmware describes no battery, adapter, button, lid or thermal zone");
+        }
+
+        private bool TryNodes(string command, out List<DeviceNode> nodes)
+        {
+            nodes = new List<DeviceNode>();
             var status = Status.Ok;
             for (uint i = 0; i < MaxListed; i++)
             {
@@ -99,15 +137,10 @@ namespace DotKernel.ShellSubsystem
                 nodes.Add(new DeviceNode(id, parent, matchKey, driver, name));
             }
 
-            if (status != Status.Ok && status != Status.NotFound)
-            {
-                Failed("devices", status);
-                return;
-            }
-
-            var lines = DeviceTree.Lines(nodes);
-            for (var i = 0; i < lines.Length; i++)
-                _writeLine(lines[i]);
+            if (status == Status.Ok || status == Status.NotFound)
+                return true;
+            Failed(command, status);
+            return false;
         }
 
         private void Time()

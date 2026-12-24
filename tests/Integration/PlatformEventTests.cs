@@ -10,7 +10,7 @@ namespace DotKernel.Tests.Integration;
 /// </summary>
 public sealed class PlatformEventTests
 {
-    private const string Pressed = "user button-driver: the power button notified 128";
+    private const string Pressed = "user acpi-button: the power button was pressed";
     private const string Driven = "user edu-driver: drives device [0-9]+ \\(pci:1234:11e8\\)";
     private const string Port = "rp0";
     private const string Card = "card0";
@@ -28,7 +28,7 @@ public sealed class PlatformEventTests
 
         await See(qemu, "user init: the system is up", 1);
         await See(qemu, "user acpi: handles [1-9][0-9]* events of the platform", 1);
-        await See(qemu, "user device: button-driver added node .*", 1);
+        await See(qemu, "user device: acpi-button added node .*", 1);
         await PressAndPlug(qemu, qmp, 0, cancellation);
 
         // The shell's test mode restarts Console, then ACPI, once the shell has ended twice.

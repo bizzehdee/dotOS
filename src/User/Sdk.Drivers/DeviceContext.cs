@@ -202,6 +202,17 @@ namespace DotKernel.Drivers
             return status;
         }
 
+        /// <summary>
+        /// What the firmware's code says of the device (#67), when the manifest's <c>capabilities</c> name it. It stays usable when the
+        /// ACPI subsystem is restarted. Not to be called from <see cref="IDriver"/>'s own methods, which Device waits for.
+        /// </summary>
+        public Status FirmwareObjects(out AcpiDeviceProxy firmware)
+        {
+            var handle = Peek(ResourceKind.FirmwareObjects, 0);
+            firmware = handle == 0 ? null : new AcpiDeviceProxy(new Endpoint(handle));
+            return handle == 0 ? Status.NotFound : Status.Ok;
+        }
+
         /// <summary>Input, as a source (#55): when the manifest's <c>feeds</c> names input.</summary>
         public Status Input(out InputProxy input)
         {

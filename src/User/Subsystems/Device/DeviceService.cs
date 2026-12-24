@@ -104,7 +104,8 @@ namespace DotKernel.DeviceSubsystem
         {
             s_lock.Enter();
             var found = OwnedNode(node);
-            var status = found == null || found.Committed ? Status.InvalidArgument : found.Add(resource, kind, index, 0, 0) ? Status.Ok : Status.QuotaExceeded;
+            var status = ServiceRoles.Has(IpcServer.CallerBadge, ServiceRoles.Firmware) && kind != ResourceKind.FirmwareObjects ? Status.MissingRights
+                : found == null || found.Committed ? Status.InvalidArgument : found.Add(resource, kind, index, 0, 0) ? Status.Ok : Status.QuotaExceeded;
             s_lock.Exit();
             if (status != Status.Ok)
                 resource.Close();
@@ -946,7 +947,7 @@ namespace DotKernel.DeviceSubsystem
         {
             for (var i = 0; node.ReportedByDriver && i < node.Count; i++)
             {
-                if (node.Resources[i].IsValid || node.Kinds[i] == ResourceKind.BusRange)
+                if (node.Resources[i].IsValid || node.Kinds[i] is ResourceKind.BusRange or ResourceKind.FirmwareObjects)
                     continue;
                 var status = Carve(node.Kinds[i], node.A[i], node.B[i], node.C[i], out var carved);
                 if (status == Status.Ok)
@@ -1447,6 +1448,7 @@ namespace DotKernel.DeviceSubsystem
             ResourceKind.Irq => (driver.Allowed & DriverResources.Irq) != 0,
             ResourceKind.Grant => (driver.Allowed & (DriverResources.Dma | DriverResources.Irq)) != 0,
             ResourceKind.BusRange => driver.Kind == DriverKind.Bus,
+            ResourceKind.FirmwareObjects => (driver.Allowed & DriverResources.Firmware) != 0,
             ResourceKind.Firmware => true,         // only nodes Device makes itself carry one: Carve refuses the kind
             _ => false,
         };
@@ -1456,6 +1458,7 @@ namespace DotKernel.DeviceSubsystem
             ResourceKind.Irq => Rights.Bind | Rights.Transfer,
             ResourceKind.Grant => Rights.Manage | Rights.Transfer,
             ResourceKind.Firmware => Rights.Read | Rights.Transfer,
+            ResourceKind.FirmwareObjects => Rights.Send | Rights.Transfer,
             _ => Rights.Read | Rights.Write | Rights.Transfer,
         };
 

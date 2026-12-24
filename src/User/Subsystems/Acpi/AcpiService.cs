@@ -19,21 +19,33 @@ namespace DotKernel.AcpiSubsystem
         private const ulong PollNanoseconds = 500_000_000;
         private const ulong DevicesBit = 1;
         private const ulong InterruptBit = 2;
+        private const ulong RequestBit = 4;
 
         private static Lock s_lock;
 
         private readonly FirmwareRegions _regions;
         private readonly Notification _wake;
+        private readonly DriverRequests _requests;
         private Endpoint _deviceManager;
         private bool _given;
         private bool _ready;
         private uint _devices;
         private uint _problems;
 
-        public AcpiService(FirmwareRegions regions, Notification wake)
+        private AcpiService(FirmwareRegions regions, Notification wake, DriverRequests requests)
         {
+            _requests = requests;
             _regions = regions;
             _wake = wake;
+        }
+
+        /// <summary>Null when there is no room for it.</summary>
+        /// <param name="drivers">Where the devices' drivers ask (#67).</param>
+        public static AcpiService? Create(FirmwareRegions regions, Endpoint drivers)
+        {
+            var wake = Notification.Create(out var status);
+            var requests = status == Status.Ok ? DriverRequests.Serve(drivers, wake, RequestBit) : null;
+            return requests == null ? null : new AcpiService(regions, wake, requests);
         }
 
         public Status UseDevices(Endpoint devices)
@@ -113,6 +125,7 @@ namespace DotKernel.AcpiSubsystem
             var router = new NotificationRouter(interpreter, () => WithButtons(finder.Find(), hardware), host.Print);
             var interrupt = StartEvents(hardware, host, interpreter);
             var isPolled = controller != null && !(number is int own && host.Events != null && host.Events.TryAdd(own, controller.Handle));
+            _requests.Start(interpreter, host.Print);
             HandleEvents(host, router, interrupt, isPolled ? controller : null);
         }
 
@@ -140,6 +153,8 @@ namespace DotKernel.AcpiSubsystem
                     devices.Report(router.Found);
                 }
 
+                if (status == Status.Ok && (bits & RequestBit) != 0)
+                    _requests.Run(router.Found);
                 polled?.Handle();
                 while (devices != null && TryTakeNotice(host, out var notice))
                     router.Route(notice, devices);
@@ -160,7 +175,7 @@ namespace DotKernel.AcpiSubsystem
             var devices = _deviceManager;
             _deviceManager = default;
             s_lock.Exit();
-            return devices.IsValid ? new DeviceLink(devices, host) : null;
+            return devices.IsValid ? new DeviceLink(devices, host, _requests) : null;
         }
 
         // The buttons that are no devices of the namespace (#66), with the ids of those that are.

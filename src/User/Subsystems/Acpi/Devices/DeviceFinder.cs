@@ -6,7 +6,8 @@ using DotKernel.AcpiSubsystem.Aml;
 namespace DotKernel.AcpiSubsystem.Devices
 {
     /// <summary>
-    /// The devices of the namespace (#65), once it is initialised: those that are present and enabled and have an id. What the kernel or
+    /// The devices of the namespace (#65), once it is initialised: those that are present and enabled and have an id, and the thermal
+    /// zones (#67), which are no devices there but have a driver here. What the kernel or
     /// this subsystem drives is left out, and so are motherboard resources, which only say that addresses are in use.
     /// </summary>
     internal sealed class DeviceFinder
@@ -15,6 +16,7 @@ namespace DotKernel.AcpiSubsystem.Devices
         private const string PciHost = "PNP0A03";
         private const string KeyboardPrefix = "PNP03";
         private const string MousePrefix = "PNP0F";
+        private const string ThermalZone = "thermal-zone";
         private const ulong BusBytes = 1UL << 20;
         private const ulong MostBus = 0xFF;
 
@@ -67,6 +69,10 @@ namespace DotKernel.AcpiSubsystem.Devices
                     if (device != null)
                         found.Add(device);
                     hasBridge |= device?.Window != null;
+                }
+                else if (node.Type == AmlType.ThermalZone)
+                {
+                    found.Add(new FoundDevice(node.ToString(), new List<string>(), null, new Resources()) { Node = node, Bus = ThermalZone });
                 }
 
                 for (var i = 0; i < node.ChildCount; i++)

@@ -32,7 +32,7 @@ namespace DotKernel.ShellSubsystem
             }
 
             var terminal = new ConsoleProxy(console);
-            var commands = new Commands(new DeviceManagerProxy(device), new TimeProxy(time), line => terminal.Write(line + "\n"));
+            var commands = new Commands(new DeviceManagerProxy(device), new TimeProxy(time), line => terminal.Write(line + "\n"), session => session.Close());
             while (true)
             {
                 var session = Open(terminal, ready);

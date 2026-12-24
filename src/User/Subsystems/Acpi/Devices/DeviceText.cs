@@ -36,6 +36,17 @@ namespace DotKernel.AcpiSubsystem.Devices
             _ => null,
         };
 
+        /// <summary>Text to show a person, such as a battery's model: printable ASCII, without the spaces it is filled up with.</summary>
+        public static string Shown(AmlObject? value)
+        {
+            if (!(value is AmlString { Data: var data }))
+                return string.Empty;
+            var text = new char[data.Length < MostCharacters ? data.Length : MostCharacters];
+            for (var i = 0; i < text.Length; i++)
+                text[i] = data[i] is >= (byte)' ' and <= (byte)'~' ? (char)data[i] : '?';
+            return new string(text).Trim();
+        }
+
         /// <summary>The text with every character but letters, digits and those of paths replaced.</summary>
         public static string Safe(byte[] data, int at, int length)
         {

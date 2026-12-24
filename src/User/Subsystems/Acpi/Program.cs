@@ -21,15 +21,15 @@ namespace DotKernel.AcpiSubsystem
             }
 
             var regions = new FirmwareRegions(InitialHandles.Get(InitialHandles.FirstGrant + 1));
-            var wake = Notification.Create(out var made);
-            if (made != Status.Ok)
+            var service = AcpiService.Create(regions, new Endpoint(InitialHandles.Get(InitialHandles.FirstGrant + 2)));
+            if (service == null)
             {
-                Debug.Print("no notification");
+                Debug.Print("no notification or thread");
                 return 1;
             }
 
             Debug.Print("serving");
-            var status = IpcServer.Serve(endpoint, new AcpiDispatcher(new AcpiService(regions, wake)));
+            var status = IpcServer.Serve(endpoint, new AcpiDispatcher(service));
             Debug.Print("stopped");
 
             // The firmware's methods may still run on their thread, so ending Main would not end the process.

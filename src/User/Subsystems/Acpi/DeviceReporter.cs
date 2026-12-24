@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using DotKernel.Abi;
 using DotKernel.AcpiSubsystem.Devices;
 using DotKernel.Interfaces;
+using DotKernel.Ipc;
 
 namespace DotKernel.AcpiSubsystem
 {
@@ -13,10 +14,13 @@ namespace DotKernel.AcpiSubsystem
         private const ulong BusBytes = 1UL << 20;
 
         private readonly DeviceManagerProxy _devices;
+        private readonly Func<FoundDevice, Endpoint> _lend;
         private readonly Action<string> _log;
 
-        public DeviceReporter(DeviceManagerProxy devices, Action<string> log)
+        /// <param name="lend">The handle for a device's driver (#67); not valid when it needs none.</param>
+        public DeviceReporter(DeviceManagerProxy devices, Func<FoundDevice, Endpoint> lend, Action<string> log)
         {
+            _lend = lend;
             _devices = devices;
             _log = log;
         }
@@ -44,12 +48,25 @@ namespace DotKernel.AcpiSubsystem
                 }
                 else
                 {
+                    Lend(node, device);
                     _devices.CommitChild(node);
                     reported++;
                 }
             }
 
             _log("reported " + reported.ToString() + " devices" + (known == 0 ? string.Empty : "; Device had " + known.ToString() + " already"));
+        }
+
+        private void Lend(ulong node, FoundDevice device)
+        {
+            var handle = _lend(device);
+            if (!handle.IsValid)
+                return;
+            // Device has a copy of its own.
+            var status = _devices.AddResource(node, new Capability(handle.Handle), ResourceKind.FirmwareObjects, 0);
+            handle.Close();
+            if (status != Status.Ok)
+                _log("Device did not take the handle of " + device.Path + ": " + ((ulong)status).ToString());
         }
 
         // False when it cannot have its registers, without which a driver can do nothing. Device logs what it refuses.

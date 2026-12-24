@@ -17,9 +17,11 @@ namespace DotKernel.AcpiSubsystem
         private readonly Endpoint _endpoint;
         private readonly DeviceManagerProxy _devices;
         private readonly AcpiHost _host;
+        private readonly DriverRequests _requests;
 
-        public DeviceLink(Endpoint endpoint, AcpiHost host)
+        public DeviceLink(Endpoint endpoint, AcpiHost host, DriverRequests requests)
         {
+            _requests = requests;
             _endpoint = endpoint;
             _devices = new DeviceManagerProxy(endpoint);
             _host = host;
@@ -27,7 +29,7 @@ namespace DotKernel.AcpiSubsystem
 
         public void Close() => _endpoint.Close();
 
-        public void Report(List<FoundDevice> found) => new DeviceReporter(_devices, _host.Print).Report(found);
+        public void Report(List<FoundDevice> found) => new DeviceReporter(_devices, _requests.Lend, _host.Print).Report(found);
 
         public void Notify(string name, ulong value) => Check(_devices.NotifyDevice(name, (uint)value), name);
 

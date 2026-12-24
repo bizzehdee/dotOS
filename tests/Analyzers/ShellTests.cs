@@ -1,6 +1,8 @@
 using DotKernel.Abi;
+using DotKernel.Drivers.Acpi;
 using DotKernel.Interfaces;
 using DotKernel.Ipc;
+using DotKernel.Sdk.Testing;
 using DotKernel.ShellSubsystem;
 using Xunit;
 
@@ -14,6 +16,7 @@ public sealed class ShellTests
     private readonly FakeDevice _device = new();
     private readonly FakeTime _time = new();
     private readonly List<string> _lines = [];
+    private readonly List<Endpoint> _closed = [];
 
     [Theory]
     [InlineData("")]
@@ -23,7 +26,7 @@ public sealed class ShellTests
     [Fact]
     public void ExitEndsTheShellAndNothingElseDoes()
     {
-        Assert.False(new Commands(_device, _time, _lines.Add).Run(" exit "));
+        Assert.False(new Commands(_device, _time, _lines.Add, _closed.Add).Run(" exit "));
         Assert.Equal(["nonsense: no such command; try help"], Run("nonsense"));
         Assert.Contains(Run("help"), line => line.StartsWith("drv kill <driver>", StringComparison.Ordinal));
     }
@@ -101,6 +104,54 @@ public sealed class ShellTests
         Assert.Equal(["pci 0.1.0 running, devices: 1", "pl011 0.1.0 stopped"], Run("drv list"));
     }
 
+    /// <summary>Through the real drivers' readings and the generated proxies, each session closed again.</summary>
+    [Fact]
+    public void PowerShowsWhatTheDriversPublish()
+    {
+        Assert.Equal(["the firmware describes no battery, adapter, button, lid or thermal zone"], Run("power"));
+        var firmware = new FakeFirmware
+        {
+            [AcpiValue.AcOnline] = 1,
+            [AcpiValue.LidOpen] = 0,
+            [AcpiValue.Temperature] = 3182,
+            [AcpiValue.CriticalLimit] = 3732,
+            Battery = (1, 12_000, 40_050, 11_400),
+        };
+        var unread = new AcAdapter(9, firmware);
+        WatchedDevice[] devices = [new Battery(1, firmware), new AcAdapter(2, firmware), new Button(3, ButtonKind.Lid, firmware), new Button(4, ButtonKind.Power, null),
+            new ThermalZone(5, firmware)];
+        foreach (var device in devices)
+            device.Refresh();
+        devices[3].Notified(0x80);
+        string[] drivers = ["acpi-battery", "acpi-ac", "acpi-button", "acpi-button", "acpi-thermal", "acpi-ac"];
+        foreach (var (device, driver) in devices.Append(unread).Zip(drivers))
+        {
+            var name = $"{driver}.{device.Id}";
+            _device.Nodes.Add((device.Id, 0, "acpi:X", driver, name));
+            _device.Sessions[name] = HostIpc.Serve(device.Dispatcher);
+        }
+
+        _device.Nodes.Add((10, 0, "pci:8086:29c0", "", ""));
+        _device.Nodes.Add((11, 0, "bus:boot-clock", "boot-clock", "boot-clock.0"));
+        _device.Nodes.Add((12, 0, "acpi:GONE", "acpi-ac", "acpi-ac.12"));
+        Assert.Equal(
+        [
+            "acpi-battery.1: 80%, 40.0 of 50.0 Wh, discharging at 12.0 W, 11.4 V, 37 cycles, Maker Model",
+            "acpi-ac.2: plugged in",
+            "acpi-button.3: lid closed",
+            "acpi-button.4: power button, pressed 1 time",
+            "acpi-thermal.5: 45.0 C, fan levels on: 0, limits: critical 100.0 C",
+            "acpi-ac.9: not read yet",
+        ], Run("power"));
+        Assert.Equal(6, _closed.Count);
+        firmware.Battery = (6, uint.MaxValue, uint.MaxValue, uint.MaxValue);
+        devices[0].Refresh();
+        Assert.Contains("acpi-battery.1: charge unknown, charging, almost empty, 37 cycles, Maker Model", Run("power"));
+        firmware[AcpiValue.Status] = 0x0F;
+        devices[0].Refresh();
+        Assert.Contains("acpi-battery.1: no battery", Run("power"));
+    }
+
     /// <summary>The calendar against .NET's own, over leap years, century years and the ends of months.</summary>
     [Fact]
     public void DatesMatchTheCalendar()
@@ -119,7 +170,7 @@ public sealed class ShellTests
     private List<string> Run(string line)
     {
         _lines.Clear();
-        Assert.True(new Commands(_device, _time, _lines.Add).Run(line));
+        Assert.True(new Commands(_device, _time, _lines.Add, _closed.Add).Run(line));
         return [.. _lines];
     }
 
@@ -192,7 +243,9 @@ public sealed class ShellTests
 
         public Status Publish(ulong device, Endpoint endpoint) => throw new NotSupportedException();
 
-        public Status OpenSession(string name, out Endpoint session) => throw new NotSupportedException();
+        public Dictionary<string, Endpoint> Sessions { get; } = [];
+
+        public Status OpenSession(string name, out Endpoint session) => Sessions.TryGetValue(name, out session) ? Status.Ok : Status.NotFound;
 
         public Status UsePackages(MemoryObject packages) => throw new NotSupportedException();
 

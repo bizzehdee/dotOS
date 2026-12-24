@@ -128,6 +128,20 @@ public sealed class DriverManifestTests
         Assert.Equal($"no '{key}'", error);
     }
 
+    /// <summary>Every kind of access is read back as it was written.</summary>
+    [Theory]
+    [InlineData(DriverResources.Firmware, "firmware")]
+    [InlineData(DriverResources.Mmio | DriverResources.Irq | DriverResources.Dma | DriverResources.IoPorts | DriverResources.Firmware, "mmio, irq, dma, ioports, firmware")]
+    public void CapabilitiesAreWrittenAndReadBack(DriverResources resources, string text)
+    {
+        var manifest = new DriverManifest { Name = "d", Version = "1.0.0", Abi = "1.0", Capabilities = resources };
+        manifest.Architectures.Add("x64");
+        manifest.Matches.Add("acpi:PNP0C0A");
+        Assert.Contains($"capabilities = {text}\n", manifest.Write());
+        Assert.True(DriverManifest.TryParse(manifest.Write(), out var read, out var error), error);
+        Assert.Equal(resources, read.Capabilities);
+    }
+
     [Fact]
     public void RequiresAMatchKeyAndBoundsTheText()
     {

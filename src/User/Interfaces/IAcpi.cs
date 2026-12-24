@@ -5,8 +5,8 @@ namespace DotKernel.Interfaces
 {
     /// <summary>
     /// The ACPI subsystem (M10 #62, plan §15): the firmware's tables, their AML loaded into a namespace, whose devices it
-    /// reports to Device (#65). It holds no hardware; Init calls with <see cref="InitBadge"/> and nobody else has a capability
-    /// yet.
+    /// reports to Device (#65). It holds no hardware; Init calls with <see cref="InitBadge"/> and nobody else has a
+    /// capability; drivers ask on another endpoint (<see cref="IAcpiDevice"/>).
     /// </summary>
     [IpcInterface(Protocol = Protocol)]
     public interface IAcpi

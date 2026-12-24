@@ -248,6 +248,13 @@ External sources the project relies on. Each entry says what the source is, whic
 - **FACS:** signature "FACS", length u32@4, global lock u32@16: bit 0 someone waits, bit 1 owned.
 - **QEMU q35** (seen in its tables, 10.2.1): interrupt 9, GPE0 at port 0x620, no GPE1, a fixed power button. A card plugged in or asked to go behind a root port raises GPE 1, whose method notifies the slot's device with 1 or 3.
 
+**Extract, for batteries and thermal zones (task #67):** the results' types from `source/include/acpredef.h` at the same tag, and, for the order of the fields only, Linux v6.12 `drivers/acpi/battery.c` and `include/acpi/battery.h` (`https://github.com/torvalds/linux/blob/v6.12/drivers/acpi/battery.c`), read on 2026-12-24. Linux is under the GPL, so nothing of it is copied.
+- **`_BST`:** four integers: state, rate, remaining capacity, voltage.
+- **`_BIF`:** nine integers (power unit, design capacity, last full capacity, technology, design voltage, warning, low, two granularities), then four strings (model, serial number, type, maker).
+- **`_BIX`:** sixteen integers (revision, then the first seven of `_BIF`, cycles, accuracy, the longest and shortest sampling times, the longest and shortest averaging intervals, two granularities), then the same strings. Revision 1 adds a 21st element.
+- **Notifications of a battery:** 0x80 its state, 0x81 its description, 0x82 its threshold.
+- **`_ALx`** is a package of references, of any length; `_ACx`, `_LID`, `_PSR` and `_TZP` are integers.
+
 **Extract, for M10 operation regions (task #63):** what ACPICA 20260930 does, from `events/evrgnini.c`, `events/evregion.c`, `hardware/hwpci.c`, `hardware/hwvalid.c` and `namespace/nsinit.c`.
 - **PCI function of a region:** `_SEG` and `_BBN` of the nearest device above whose `_HID` or `_CID` is PNP0A03 or PNP0A08, both 0 by default. Then each device's `_ADR` from there down (high word device, low word function), devices without one passed over. Header type 1 or 2 (bits 6:0 of configuration byte 0x0E) means a bridge: the next device is on its secondary bus, byte 0x19.
 - **`_REG`** runs with (space, 1) after `\_INI` and `\_SB._INI` and before the devices' `_INI`. Never for memory, I/O ports or data tables, which are always accessible.

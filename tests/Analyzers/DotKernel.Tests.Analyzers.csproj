@@ -23,7 +23,9 @@
     <!-- dk-manifest's reader (#50); the manifest model it uses comes from the analyzers' own copy. -->
     <Compile Include="../../src/User/Drivers/Misc/VirtioConsole/VirtioConsolePort.cs" Link="VirtioConsole/VirtioConsolePort.cs" />
     <!-- The shell's commands (#149), against fake subsystems. -->
-    <Compile Include="../../src/User/Subsystems/Shell/Commands.cs;../../src/User/Subsystems/Shell/DeviceTree.cs;../../src/User/Subsystems/Shell/UtcText.cs" Link="Shell/%(Filename)%(Extension)" />
+    <Compile Include="../../src/User/Subsystems/Shell/Commands.cs;../../src/User/Subsystems/Shell/DeviceTree.cs;../../src/User/Subsystems/Shell/UtcText.cs;../../src/User/Subsystems/Shell/PowerReport.cs" Link="Shell/%(Filename)%(Extension)" />
+    <!-- What the ACPI drivers make of the firmware's answers (#67), against a fake ACPI subsystem. -->
+    <Compile Include="../../src/User/Drivers/Acpi/Shared/WatchedDevice.cs;../../src/User/Drivers/Acpi/AcpiButton/Button.cs;../../src/User/Drivers/Acpi/AcpiBattery/Battery.cs;../../src/User/Drivers/Acpi/AcpiAc/AcAdapter.cs;../../src/User/Drivers/Acpi/AcpiThermal/ThermalZone.cs" Link="AcpiDrivers/%(Filename)%(Extension)" />
     <!-- The Debug subsystem's protocol (#61), which GdbServerTests also runs real GDB against. -->
     <Compile Include="../../src/User/Subsystems/Debug/GdbServer.cs;../../src/User/Subsystems/Debug/PacketReader.cs;../../src/User/Subsystems/Debug/RegisterLayout.cs;../../src/User/Subsystems/Debug/IDebugTarget.cs" Link="Debug/%(Filename)%(Extension)" />
     <Compile Include="../Integration/Infrastructure/ExternalProcess.cs" Link="Infrastructure/ExternalProcess.cs" />

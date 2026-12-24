@@ -43,6 +43,12 @@ namespace DotKernel.Interfaces
         /// gives an <see cref="Irq"/> for the line that the host bridge's routes name (<see cref="IDeviceManager.RouteInterrupt"/>).
         /// </summary>
         PciInterrupt = 9,
+
+        /// <summary>
+        /// What the firmware's own code says of the device (#67): an endpoint of the ACPI subsystem's, <see cref="IAcpiDevice"/>, for
+        /// this device alone. The one kind a <see cref="ServiceRoles.Firmware"/> caller may add.
+        /// </summary>
+        FirmwareObjects = 10,
     }
 
     /// <summary>
@@ -67,7 +73,7 @@ namespace DotKernel.Interfaces
         [IpcMethod(1)]
         Status BeginNode(string matchKeys, ulong parent, out ulong node);
 
-        /// <summary>Bus: one of the node's resources, the <paramref name="index"/>th of its kind.</summary>
+        /// <summary>Bus, and Firmware for <see cref="ResourceKind.FirmwareObjects"/>: one of the node's resources, the <paramref name="index"/>th of its kind.</summary>
         [IpcMethod(2)]
         Status AddResource(ulong node, Capability resource, ResourceKind kind, byte index);
 

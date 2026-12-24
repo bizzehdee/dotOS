@@ -43,6 +43,16 @@ namespace DotKernel.Ipc
         }
 
         /// <summary>
+        /// As <see cref="ForSharing"/>, and with Revoke (#67): for a holder that hands copies on and takes them back, as Device does
+        /// with a driver's resources. Needs Revoke on this one.
+        /// </summary>
+        public Endpoint ForLending(ulong badge, out Status status)
+        {
+            status = Syscalls.CapDuplicate(Handle, Rights.Send | Rights.Transfer | Rights.Duplicate | Rights.Revoke, badge, out var duplicate);
+            return new Endpoint(status == Status.Ok ? duplicate : 0);
+        }
+
+        /// <summary>
         /// The rights this capability carries (#48); <see cref="Status.WrongType"/> when the handle names something other
         /// than an endpoint.
         /// </summary>

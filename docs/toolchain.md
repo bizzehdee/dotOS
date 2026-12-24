@@ -1424,6 +1424,7 @@ All three use one policy, `RestartPolicy` (`DotKernel.Processes`): restart after
 |---------|--------------|
 | `help` | lists the commands |
 | `devices` | the device tree (`NodeAt`): each node's first match key, its driver or `-`, its published name |
+| `power` | what the ACPI drivers publish (#67): batteries, adapters, buttons, lids, thermal zones |
 | `time` | UTC, with `(from the boot loader)` when no clock driver has set it |
 | `drv list` | the drivers, and which run |
 | `drv load`, `unload`, `reload <driver>` | asks Device; it acts after the call returns |
@@ -1446,7 +1447,7 @@ All three use one policy, `RestartPolicy` (`DotKernel.Processes`): restart after
 ## ACPI subsystem
 
 **`acpi`** (`src/User/Subsystems/Acpi`, `IAcpi` 0x000E; plan §15, #62) interprets the firmware's AML in a process of its own, in safe C#. Init starts it through Process and supervises it, on machines with ACPI tables only: `HardwareRoot.CopyFirmware` decides. So it runs on x64 and on arm64 with ACPI, not on riscv64 or with a device tree.
-- **What it holds:** its endpoint to receive on, and the kernel's read-only copy of the tables, which Init moves to it with `UseTables`. It holds no hardware, only a `FirmwareRegions` for the kernel's checked accesses ([firmware regions](#firmware-regions)).
+- **What it holds:** its endpoint to receive on, a second one where devices' drivers ask (#67), and the kernel's read-only copy of the tables, which Init moves to it with `UseTables`. It holds no hardware, only a `FirmwareRegions` for the kernel's checked accesses ([firmware regions](#firmware-regions)).
 - **Start-up.** `UseTables` returns at once. A thread with a 4 MiB stack loads the DSDT, the SSDTs and the PSDTs, then runs `\_INI`, `\_SB._INI`, `_REG` for PCI configuration space, and each present device's `_STA` and `_INI`. The boot does not wait for it. `Summary` gives the device and problem counts, or `WouldBlock` until then. The log names each part that failed, at most 64 lines, with unprintable characters replaced.
 - **On QEMU:** x64 loads 40 devices with 4 CPUs. One method fails, the HPET's `_STA`, which reads the timer the kernel owns. arm64 loads 51 without a problem. Both take under 40 ms.
 
@@ -1500,9 +1501,19 @@ All three use one policy, `RestartPolicy` (`DotKernel.Processes`): restart after
 - **Restarts.** Pending events stay in the registers, so a restarted subsystem gets them, except a press of a fixed button. It goes by the devices' names, so it need not know Device's numbers.
 - **On QEMU:** q35 has two events, for PCI and CPU hot-plug, and a fixed power button.
 
+**What drivers may ask** (#67, `DriverRequests`, `Acpi/Devices/DeviceObjects`, `Fans`; decided 2026-12-24). A device with a `_BST`, `_PSR`, `_LID` or `_TMP` gets a handle for its driver, `IAcpiDevice` (0x000F). Device passes it on and revokes it with the device's other resources.
+- **One device.** The handle's badge is a hash of the device's path. It means the same device after the subsystem was restarted, so drivers keep their handles. Two devices with the same hash get no answer at all.
+- **A fixed list:** `_STA`, `_PSR`, `_LID`, `_TMP`, `_CRT`, `_HOT`, `_PSV`, `_AC0`–`_AC9`, `_TZP`, a battery's `_BST` and `_BIX` or `_BIF`, and the fans of `_AL0`–`_AL9`. No other object can be named, and none that takes an argument.
+- **An endpoint of its own,** which Init makes and keeps. A driver's handle cannot reach the methods that are Init's.
+- **One thread runs the firmware's code.** A request waits for its turn, behind events. Before the firmware is initialised the answer is `WouldBlock`.
+- **A battery's serial number** is not passed on: it identifies the machine, and nothing needs it.
+- **Fans** run while any thermal zone wants them at any level. Turning one on runs `_ON` of each power resource in its `_PR0`, then its `_PS0`; turning it off runs `_PS3`, then `_OFF`. A resource that any other device names is left on, unless that device is a fan known to be off.
+- **Thermal zones** are not devices in the namespace. They are reported as `bus:thermal-zone`.
+- **Limit:** once Init has given the subsystem up after repeated crashes, a request waits for ever, so the last readings stay.
+
 **Containment.** Bytecode is not trusted. Errors are values (`AmlError`), never exceptions, and an evaluation that fails releases its mutexes and removes the names it made. `AmlLimits` holds the bounds: 255 nested calls, 2,048 nested terms, 30 s in one loop, 60 s in one evaluation, 2 s in one `Sleep`, 1 MiB in one string or buffer, 65,536 elements in one package, 4 MiB in one copy. The total memory is bounded only by the process's quota; past that the process ends and Init starts it again.
 
-**Tests.** `AmlTests` covers the opcodes on code the test assembles (`Asl`). `AmlContainmentTests` runs endless loops, deep nesting, cut tables and 20,000 randomly changed ones (seeded). `AmlTableFileTests` is opt-in: `DK_AML_TABLES=<directory>` loads real machines' tables, as `/sys/firmware/acpi/tables` has them. `AmlRegionTests` covers PCI addressing, `_REG` and how accesses are split. `AcpiDeviceTests` checks resources, devices, routes, links and `_OSC` on tables made in the test. `EmbeddedControllerTests` runs the controller's protocol, discovery, regions and events on a simulated controller; QEMU has none, so in the system only a controller that does not answer is tested. The `buses` and `supervision` scenarios check the subsystem in the system, and `hardware` checks the kernel's rules on every architecture.
+**Tests.** `AmlTests` covers the opcodes on code the test assembles (`Asl`). `AmlContainmentTests` runs endless loops, deep nesting, cut tables and 20,000 randomly changed ones (seeded). `AmlTableFileTests` is opt-in: `DK_AML_TABLES=<directory>` loads real machines' tables, as `/sys/firmware/acpi/tables` has them. `AmlRegionTests` covers PCI addressing, `_REG` and how accesses are split. `AcpiDeviceTests` checks resources, devices, routes, links and `_OSC` on tables made in the test. `AcpiObjectTests` checks what a driver may ask, battery packages good and bad, and fans that share power resources. `EmbeddedControllerTests` runs the controller's protocol, discovery, regions and events on a simulated controller; QEMU has none, so in the system only a controller that does not answer is tested. The `buses` and `supervision` scenarios check the subsystem in the system, and `hardware` checks the kernel's rules on every architecture.
 
 **Conformance.** `AmlConformanceTests` runs ACPICA's own test suite and compares each result with ACPICA's. It is opt-in, since it needs `iasl` and `acpiexec` (package `acpica-tools`) and the suite's sources, which are not in the repository (`research/index.md` says where they are):
 
@@ -1540,7 +1551,7 @@ The script compiles every module that makes a table for 32-bit and 64-bit intege
 Each refusal is logged with its reason. Of the drivers whose match keys a node has, the most specific wins: an exact device, ACPI or device-tree id (10) beats a class, which counts its fields. Then the newest version wins, then the name. The trust is only as strong as the initrd's, until secure boot; it becomes a real barrier once drivers come from `/System/Drivers` (M11).
 
 **`IDeviceManager`** (0x0008). Calls need the role their group names (`ServiceRoles`).
-- **Buses** (source): `BeginNode(keys, parent)`, then `AddResource(node, Capability, kind, index)` for each resource, then `CommitNode`; later `RemoveNode(node, surprise)`, which a bus driver also calls for a child it reported (`DeviceContext.RemoveChild`). Kinds: `Mmio`, `PciConfig`, `IoPorts`, `Irq`, `Grant`.
+- **Buses** (source): `BeginNode(keys, parent)`, then `AddResource(node, Capability, kind, index)` for each resource, then `CommitNode`; later `RemoveNode(node, surprise)`, which a bus driver also calls for a child it reported (`DeviceContext.RemoveChild`). Kinds: `Mmio`, `PciConfig`, `IoPorts`, `Irq`, `Grant`, and `FirmwareObjects` (#67), the only one the ACPI subsystem may add.
 - **Admins:** `List(index)` gives name, version, whether it runs and its devices. `Load`, `Unload` and `Reload` are queued. `Reload` also offers the driver every device it is the best match for and nothing drives, so one it refused gets another try (#153). When a subsystem restarts, the drivers that feed it reload, even one that refused a device and has stopped since, but not one an admin unloaded. `NodeAt(index)` gives a node's id, parent, first match key, driver and published name, and `Kill(driver)` ends the running instance as a crash would, so the usual restart follows (#149).
 - **Drivers:** `Publish(device, endpoint)`, with the badge Device gave their instance (bit 50 and the instance's number).
 - **Firmware** (#66), for devices it reported, by their last key: `NotifyDevice(name, value)`, `CheckSlot(bridge, bus, slot)`, and `EjectSlot` and `EjectDevice`, which signal a notification once nobody uses the device any more. All go through the worker, so they keep their order.
@@ -1552,7 +1563,8 @@ Each refusal is logged with its reason. Of the drivers whose match keys a node h
    - registers and configuration space with `mmio`;
    - ports with `ioports`;
    - lines with `irq`;
-   - the grant with `dma` or `irq`.
+   - the grant with `dma` or `irq`;
+   - the handle to the ACPI subsystem with `firmware` (#67).
 3. calls `AddDevice`.
 
 Removing a node calls `RemoveDevice` and revokes every child (`Capability.Revoke`). With #54's rules, that unmaps the driver's registers and closes its ports at once.
@@ -1717,7 +1729,21 @@ With each device, Device gives the driver a copy of exactly those capabilities (
 - **Mouse:** reset, then the IntelliMouse knocks. Sample rates 200, 100, 80 give id 3 (a wheel), then 200, 200, 80 give id 4 (five buttons); QEMU's mouse answers 4. Packets are 3 or 4 bytes, kept in step by bit 3 of the first byte. y is turned to grow downwards, and a positive wheel step scrolls down.
 - **Interrupts:** a thread per line (1 and 12). Both lines share the data port, so whichever thread wakes drains every byte under a lock and routes it by the status register's second-port bit. `IInput` now documents the button numbers (0 left, 1 right, 2 middle, 3 and 4 the side buttons) and the wheel's sign.
 
+**Buttons, batteries, adapters and thermal zones** (`src/User/Drivers/Acpi`, #67). They have no hardware of their own: each asks the ACPI subsystem through its handle.
+- **`Shared/WatchedDriver`** is what the four have in common. One thread refreshes each device after a notification and when its time has come. Another one per device serves its interface with the last reading, so no client waits for firmware code. While the ACPI subsystem restarts, the last reading stays and the driver asks again each second.
+- **`acpi-button`** (`acpi:PNP0C0C`, `PNP0C0E`, `PNP0C0D`, and the fixed buttons; `IButton`): counts presses, and reads a lid. Nothing acts on a press yet.
+- **`acpi-battery`** (`acpi:PNP0C0A`; `IBattery`): state every 30 s and when notified. The description (capacities, cycles, model) is read again when the firmware says it changed (0x81) or a battery was put in.
+- **`acpi-ac`** (`acpi:ACPI0003`; `IAcAdapter`): plugged in or not.
+- **`acpi-thermal`** (`bus:thermal-zone`; `IThermalZone`): reads the temperature and every limit each time, since the firmware may move them: every `_TZP`, between 1 and 60 s, or every 10 s without one.
+  - The fans of a level run while the temperature is at or above its `_ACx`.
+  - If the temperature, or a level's limit, cannot be read or makes no sense (below -50 °C or above 200 °C), those fans run.
+  - The passive, hot and critical limits are logged and published. Nothing slows the processors (M15) or shuts down (M11) yet.
+  - Fans stay as they are while the driver is stopped or restarts.
+- **Threads.** With 8 threads a driver can publish six devices. A thermal zone past that is not published, and its fans are still controlled.
+- **Not there:** fans with speeds (`_FSL`, `_FPS`), battery alarms (`_BTP`), charge limits, and telling clients of changes without being asked, which comes with the Power subsystem (M11).
+
 **Tests.**
+- **`AcpiDriverTests` (analyzers)** runs each driver's logic against a fake ACPI subsystem: limits, sensors that fail, a battery that leaves, and a restart of the subsystem. **`PowerDriverTests` (integration, x64)** gives QEMU a firmware table with a battery, an adapter, a lid, a thermal zone and a fan that change every eight seconds. It checks each driver, the `power` command, and all of it again after a driver and the ACPI subsystem were killed. No such device was tried on a real machine.
 - **`DriverTests` (integration)** boots the `drivers` scenario on x64, arm64 (device tree) and riscv64, with QMP on a Unix socket (`Infrastructure/Qmp`):
   - the clock driver set UTC within 5 minutes of the host's;
   - a screendump shows the red, green and blue squares device-tests drew through `IDisplayDevice`;
@@ -1747,6 +1773,8 @@ With each device, Device gives the driver a copy of exactly those capabilities (
 | `DmaMemory` | `DmaBuffer` | `Span<byte>`, the physical address, `SyncForDevice` and `SyncForCpu`; since #61 aligned `Read16`/`Read32` and `Write16`/`Write32`/`Write64` for memory a device shares |
 | | `Irq` | A wired line or a grant's MSI on a notification of its own: `Wait()`, `Wait(milliseconds)` (`TimedOut`), `Acknowledge()` |
 | | `PciConfig` | Identity, the command register, BAR decoding, the capability walk, `EnableMsi` and `EnableMsiX` |
+
+`DeviceContext.FirmwareObjects` (#67) gives a driver with `[Requires(DriverResources.Firmware)]` its handle to the ACPI subsystem. A call runs firmware code and can take seconds, so it is not made from `IDriver`'s methods, which Device waits for 10 s at most.
 
 A driver may also implement `INotifiedDriver` (the firmware's notifications, #66), and a PCI host bridge's `ISlotDriver`. Device gets `NotImplemented` from one that does not.
 
@@ -2252,3 +2280,4 @@ None.
 | 2026-12-23 | ACPI subsystem; Bus drivers; Device subsystem; IPC; Hardware access | Devices from the namespace, reported by the ACPI subsystem in place of acpi-platform; `_PRT` routes, shared level-triggered lines and wired interrupts for PCI; `_OSC` (#65). |
 | 2026-12-23 | Scheduling-context lending, Death handling | An entity changes its CPU only under the lock of the CPU it names; `user-kill-lend` (#157). |
 | 2026-12-24 | ACPI subsystem; Bus drivers; Device subsystem; Driver SDK; Syscalls | The platform's events: the ACPI interrupt, fixed buttons, general-purpose events, the global lock, `Notify`, docks, and PCI hot-plug through the firmware (`FirmwareEvent`, 87) (#66). |
+| 2026-12-24 | ACPI subsystem; Device drivers; Device subsystem; Driver SDK; Shell | Button, battery, AC adapter and thermal drivers; the handle through which a driver asks the firmware about its own device; the shell's `power` (#67). |

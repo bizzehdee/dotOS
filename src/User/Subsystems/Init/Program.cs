@@ -103,9 +103,10 @@ namespace DotKernel.Init
             var logEndpoint = Endpoint.Create(out var createdLog);
             var configEndpoint = Endpoint.Create(out var createdConfig);
             var acpiEndpoint = Endpoint.Create(out var createdAcpi);
+            var driverEndpoint = Endpoint.Create(out var createdDriver);       // where drivers ask ACPI (#67)
             if (created != Status.Ok || createdProcess != Status.Ok || createdApi != Status.Ok || createdInput != Status.Ok
                 || createdTime != Status.Ok || createdConsole != Status.Ok || createdDevice != Status.Ok || createdLog != Status.Ok
-                || createdConfig != Status.Ok || createdAcpi != Status.Ok)
+                || createdConfig != Status.Ok || createdAcpi != Status.Ok || createdDriver != Status.Ok)
             {
                 Debug.Print("no endpoints for the subsystems");
                 return 1;
@@ -180,8 +181,8 @@ namespace DotKernel.Init
                 // ACPI (#62), where the machine has its tables: it reports the devices once it has loaded them, which the boot does
                 // not wait for.
                 var hasAcpi = TryCopyAcpiTables(out var acpiTables);
-                var acpi = hasAcpi ? Supervise("acpi", process, StartAcpi(process, acpiEndpoint, acpiTables),
-                    () => TryCopyAcpiTables(out var fresh) ? StartAcpi(process, acpiEndpoint, fresh) : null, () =>
+                var acpi = hasAcpi ? Supervise("acpi", process, StartAcpi(process, acpiEndpoint, driverEndpoint, acpiTables),
+                    () => TryCopyAcpiTables(out var fresh) ? StartAcpi(process, acpiEndpoint, driverEndpoint, fresh) : null, () =>
                     {
                         if (!deviceTests)
                             GiveDevices(acpiEndpoint, deviceEndpoint);
@@ -342,9 +343,9 @@ namespace DotKernel.Init
 
         // ACPI (#62): its endpoint and the kernel's checked access to what firmware's code names (#63), then the tables, moved to
         // it. It holds no hardware.
-        private static ServiceRunInfo StartAcpi(ProcessServiceProxy process, Endpoint acpiEndpoint, MemoryObject tables)
+        private static ServiceRunInfo StartAcpi(ProcessServiceProxy process, Endpoint acpiEndpoint, Endpoint driverEndpoint, MemoryObject tables)
         {
-            var run = SpawnAcpi(process, acpiEndpoint);
+            var run = SpawnAcpi(process, acpiEndpoint, driverEndpoint);
             if (run == null)
             {
                 tables.Close();
@@ -374,7 +375,7 @@ namespace DotKernel.Init
                 Debug.Print("acpi cannot report devices: " + Describe(status));
         }
 
-        private static ServiceRunInfo SpawnAcpi(ProcessServiceProxy process, Endpoint acpiEndpoint)
+        private static ServiceRunInfo SpawnAcpi(ProcessServiceProxy process, Endpoint acpiEndpoint, Endpoint driverEndpoint)
         {
             var own = acpiEndpoint.Duplicate(Rights.Receive | Rights.Transfer, out var status);
             if (status != Status.Ok)
@@ -387,8 +388,19 @@ namespace DotKernel.Init
                 return null;
             }
 
-            var id = Spawn(process, "acpi", new ProgramOptions(), new[] { new Capability(own.Handle), new Capability(regions.Handle) },
-                new[] { Rights.Receive, Rights.Read | Rights.Write }, out var ended);
+            // It makes a handle for each device's driver, which Device takes back with the device.
+            const Rights lending = ServerRights | Rights.Revoke;
+            var drivers = driverEndpoint.Duplicate(lending, out status);
+            if (status != Status.Ok)
+            {
+                own.Close();
+                regions.Close();
+                return null;
+            }
+
+            var id = Spawn(process, "acpi", new ProgramOptions(),
+                new[] { new Capability(own.Handle), new Capability(regions.Handle), new Capability(drivers.Handle) },
+                new[] { Rights.Receive, Rights.Read | Rights.Write, lending }, out var ended);
             return id == 0 ? null : new ServiceRunInfo("acpi", id, ended);
         }
 

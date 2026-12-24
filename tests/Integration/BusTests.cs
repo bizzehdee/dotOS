@@ -55,7 +55,7 @@ public sealed class BusTests
             // QEMU's q35 keeps hot-plug for its own ACPI code; arm64's virt has none.
             expected.Add(@"user acpi: the firmware hands over of \\_SB_\.PCI0:" + (arch == "x64" ? string.Empty : " hot-plug") + " PME AER capability");
             expected.Add("user acpi: reported [1-9][0-9]* devices");
-            expected.Add("user acpi: holds endpoint\\(receive\\) firmware-regions\\(read,write\\)");
+            expected.Add("user acpi: holds endpoint\\(receive\\) firmware-regions\\(read,write\\) endpoint\\(receive,send,duplicate,transfer,revoke\\)");
             expected.Add("user acpi: loaded [1-9][0-9]* tables, [1-9][0-9]* devices, [0-9]+ problems in [0-9]+ ms");
             expected.Add("user init: acpi exited with status 0");
             // The kernel owns the HPET, so on q35 the _STA that reads it fails; every other method reaches its hardware (#63).
