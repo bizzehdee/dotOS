@@ -59,6 +59,7 @@ namespace DotKernel.Init
             {
                 ok &= Check(Restarted(acpi, () => firmware.Summary(out var found, out _) == Status.Ok && found > 0), "ACPI", "loads the firmware's tables again");
                 ok &= RestartsWithoutLeaks(acpi);
+                ok &= Check(Eventually(() => SleepIsForPower(acpiEndpoint)), "ACPI", "tells Power, and nobody else, about sleep");
                 ok &= Check(FirmwareOnlyReports(deviceEndpoint), "Device", "lets ACPI's capability report devices and nothing else");
             }
 
@@ -71,6 +72,32 @@ namespace DotKernel.Init
             ok &= Program.RunApp(apps, "crash-app", out var crashed) && crashed == ChildProcess.KilledExitCode;
             ok &= Program.RunApp(apps, "crash-app-plain", out var plain) && plain == ChildProcess.KilledExitCode;
             Debug.Print(ok ? "supervision: passed" : "supervision: failed");
+            return ok;
+        }
+
+        // Power's badge gets the states and may run the methods around them, and nothing that is Init's (#68). Neither sleeps the machine.
+        private static bool SleepIsForPower(Endpoint acpiEndpoint)
+        {
+            const byte saveToMemory = 3;
+            const byte powerOff = 5;
+            const byte none = 6;
+            const ulong nobody = 3;
+            var power = acpiEndpoint.ForSending(IAcpi.PowerBadge, out _);
+            var other = acpiEndpoint.ForSending(nobody, out _);
+            var asPower = new AcpiProxy(power);
+            var asOther = new AcpiProxy(other);
+            // arm64's tables have no sleep states: PSCI does it there.
+            var offered = Platform.Architecture == "x64" ? Status.Ok : Status.NotFound;
+            var ok = asPower.SleepType(powerOff, out _, out _) == offered
+                && asPower.PrepareForSleep(saveToMemory) == offered
+                && asPower.Woke(saveToMemory) == offered
+                && asPower.SleepType(none, out _, out _) == Status.InvalidArgument
+                && asPower.UseDevices(other) == Status.MissingRights
+                && asOther.SleepType(powerOff, out _, out _) == Status.MissingRights
+                && asOther.PrepareForSleep(powerOff) == Status.MissingRights
+                && asOther.Woke(powerOff) == Status.MissingRights;
+            power.Close();
+            other.Close();
             return ok;
         }
 

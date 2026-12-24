@@ -5,6 +5,7 @@ using DotKernel.AcpiSubsystem.Aml;
 using DotKernel.AcpiSubsystem.Devices;
 using DotKernel.AcpiSubsystem.EmbeddedControl;
 using DotKernel.AcpiSubsystem.Events;
+using DotKernel.AcpiSubsystem.Sleep;
 using DotKernel.Hardware;
 using DotKernel.Interfaces;
 using DotKernel.Ipc;
@@ -25,16 +26,19 @@ namespace DotKernel.AcpiSubsystem
 
         private readonly FirmwareRegions _regions;
         private readonly Notification _wake;
-        private readonly DriverRequests _requests;
+        private readonly FirmwareRequests _requests;
+        private readonly DriverRequests _drivers;
+        private volatile SleepStates? _sleep;
         private Endpoint _deviceManager;
         private bool _given;
         private bool _ready;
         private uint _devices;
         private uint _problems;
 
-        private AcpiService(FirmwareRegions regions, Notification wake, DriverRequests requests)
+        private AcpiService(FirmwareRegions regions, Notification wake, FirmwareRequests requests, DriverRequests drivers)
         {
             _requests = requests;
+            _drivers = drivers;
             _regions = regions;
             _wake = wake;
         }
@@ -44,8 +48,9 @@ namespace DotKernel.AcpiSubsystem
         public static AcpiService? Create(FirmwareRegions regions, Endpoint drivers)
         {
             var wake = Notification.Create(out var status);
-            var requests = status == Status.Ok ? DriverRequests.Serve(drivers, wake, RequestBit) : null;
-            return requests == null ? null : new AcpiService(regions, wake, requests);
+            var requests = status == Status.Ok ? FirmwareRequests.Create(wake, RequestBit) : null;
+            var served = requests == null ? null : DriverRequests.Serve(drivers, requests);
+            return served == null ? null : new AcpiService(regions, wake, requests!, served);
         }
 
         public Status UseDevices(Endpoint devices)
@@ -89,11 +94,32 @@ namespace DotKernel.AcpiSubsystem
             return ready ? Status.Ok : Status.WouldBlock;
         }
 
+        public Status SleepType(byte state, out byte typeA, out byte typeB)
+        {
+            typeA = typeB = 0;
+            if (!MaySleep)
+                return Status.MissingRights;
+            var sleep = _sleep;
+            if (sleep == null)
+                return Status.WouldBlock;
+            var status = sleep.Type(state, out var type);
+            typeA = type.A;
+            typeB = type.B;
+            return status;
+        }
+
+        public Status PrepareForSleep(byte state) => MaySleep ? _requests.Ask(() => _sleep!.Prepare(state)) : Status.MissingRights;
+
+        public Status Woke(byte state) => MaySleep ? _requests.Ask(() => _sleep!.Woke(state)) : Status.MissingRights;
+
+        private static bool MaySleep => IpcServer.CallerBadge is IAcpi.InitBadge or IAcpi.PowerBadge;
+
         // The DSDT, which decides the integers' size, then the SSDTs, then the PSDTs of old firmware (ACPI 6.x, "Definition Blocks").
         private void Load(FirmwareTables tables)
         {
             var host = new AcpiHost(tables, _regions);
             var interpreter = new AmlInterpreter(host);
+            var blocks = new System.Collections.Generic.List<byte[]>();
             var start = Clock.MonotonicNanoseconds;
             foreach (var signature in new[] { "DSDT", "SSDT", "PSDT" })
             {
@@ -102,6 +128,7 @@ namespace DotKernel.AcpiSubsystem
                     var table = tables.Get(i);
                     if (table == null || !tables.Is(i, signature) || (signature != "DSDT" && interpreter.TableCount == 0))
                         continue;
+                    blocks.Add(table);
                     var loaded = interpreter.Load(table);
                     if (loaded.Error != AmlError.None)
                         host.LoadProblem(loaded.Error, loaded.Where.Length == 0 ? signature : loaded.Where);
@@ -115,6 +142,7 @@ namespace DotKernel.AcpiSubsystem
             const ulong nanosecondsPerMillisecond = 1_000_000;
             Debug.Print("loaded " + interpreter.TableCount.ToString() + " tables, " + devices.ToString() + " devices, "
                 + host.Problems.ToString() + " problems in " + ((Clock.MonotonicNanoseconds - start) / nanosecondsPerMillisecond).ToString() + " ms");
+            _sleep = new SleepStates(interpreter, blocks, host.Print);
             s_lock.Enter();
             _devices = (uint)devices;
             _problems = (uint)host.Problems;
@@ -125,7 +153,8 @@ namespace DotKernel.AcpiSubsystem
             var router = new NotificationRouter(interpreter, () => WithButtons(finder.Find(), hardware), host.Print);
             var interrupt = StartEvents(hardware, host, interpreter);
             var isPolled = controller != null && !(number is int own && host.Events != null && host.Events.TryAdd(own, controller.Handle));
-            _requests.Start(interpreter, host.Print);
+            _drivers.Use(interpreter, () => router.Found, host.Print);
+            _requests.Start();
             HandleEvents(host, router, interrupt, isPolled ? controller : null);
         }
 
@@ -154,7 +183,7 @@ namespace DotKernel.AcpiSubsystem
                 }
 
                 if (status == Status.Ok && (bits & RequestBit) != 0)
-                    _requests.Run(router.Found);
+                    _requests.Run();
                 polled?.Handle();
                 while (devices != null && TryTakeNotice(host, out var notice))
                     router.Route(notice, devices);
@@ -175,7 +204,7 @@ namespace DotKernel.AcpiSubsystem
             var devices = _deviceManager;
             _deviceManager = default;
             s_lock.Exit();
-            return devices.IsValid ? new DeviceLink(devices, host, _requests) : null;
+            return devices.IsValid ? new DeviceLink(devices, host, _drivers) : null;
         }
 
         // The buttons that are no devices of the namespace (#66), with the ids of those that are.

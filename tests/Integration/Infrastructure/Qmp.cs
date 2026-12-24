@@ -65,6 +65,10 @@ public sealed class Qmp : IAsyncDisposable
     /// <summary>Presses the machine's power button once.</summary>
     public Task PowerButtonAsync(CancellationToken cancellationToken) => ExecuteAsync("system_powerdown", null, cancellationToken);
 
+    /// <summary>Writes a 16-bit I/O port as the machine's processor would.</summary>
+    public Task WritePortAsync(ushort port, ushort value, CancellationToken cancellationToken) =>
+        ExecuteAsync("human-monitor-command", new JsonObject { ["command-line"] = $"o/w 0x{port:x} 0x{value:x}" }, cancellationToken);
+
     /// <summary>Plugs a <paramref name="driver"/> device into <paramref name="bus"/> while the machine runs.</summary>
     public Task PlugInAsync(string driver, string id, string bus, CancellationToken cancellationToken) =>
         ExecuteAsync("device_add", new JsonObject { ["driver"] = driver, ["id"] = id, ["bus"] = bus }, cancellationToken);

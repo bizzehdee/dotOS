@@ -12,47 +12,36 @@ namespace DotKernel.AcpiSubsystem
 {
     /// <summary>
     /// <see cref="IAcpiDevice"/> (#67), on an endpoint of its own. The caller's badge says which device it may ask about. One thread serves
-    /// the endpoint; each request runs on the thread that runs the firmware's code, since only that one may walk the namespace.
+    /// the endpoint, and the firmware's thread runs each request.
     /// </summary>
     internal sealed class DriverRequests : IAcpiDevice
     {
-        private const ulong DoneBit = 1;
-
         private readonly Endpoint _endpoint;
-        private readonly Notification _wake;
-        private readonly ulong _wakeBit;
-        private readonly Notification _done;
-        private volatile bool _isReady;
-        private Func<AmlNode, Status>? _request;
-        private ulong _badge;
-        private Status _status;
+        private readonly FirmwareRequests _requests;
         private DeviceObjects? _objects;
         private Fans? _fans;
+        private Func<List<FoundDevice>>? _found;
 
-        private DriverRequests(Endpoint endpoint, Notification wake, ulong wakeBit, Notification done)
+        private DriverRequests(Endpoint endpoint, FirmwareRequests requests)
         {
             _endpoint = endpoint;
-            _wake = wake;
-            _wakeBit = wakeBit;
-            _done = done;
+            _requests = requests;
         }
 
         /// <summary>Null when there is no room for it.</summary>
-        public static DriverRequests? Serve(Endpoint endpoint, Notification wake, ulong wakeBit)
+        public static DriverRequests? Serve(Endpoint endpoint, FirmwareRequests requests)
         {
-            var done = Notification.Create(out var status);
-            if (status != Status.Ok)
-                return null;
-            var requests = new DriverRequests(endpoint, wake, wakeBit, done);
-            return Thread.Start(() => IpcServer.Serve(endpoint, new AcpiDeviceDispatcher(requests))) == null ? null : requests;
+            var served = new DriverRequests(endpoint, requests);
+            return Thread.Start(() => IpcServer.Serve(endpoint, new AcpiDeviceDispatcher(served))) == null ? null : served;
         }
 
-        /// <summary>The firmware is initialised, so requests can be answered from here on.</summary>
-        public void Start(AmlInterpreter interpreter, Action<string> log)
+        /// <summary>Before the requests start.</summary>
+        /// <param name="found">The devices as they are now; asked on the firmware's thread.</param>
+        public void Use(AmlInterpreter interpreter, Func<List<FoundDevice>> found, Action<string> log)
         {
             _objects = new DeviceObjects(interpreter);
             _fans = new Fans(interpreter, log);
-            _isReady = true;
+            _found = found;
         }
 
         /// <summary>A handle for the device's driver; not valid for a device that offers nothing.</summary>
@@ -61,18 +50,6 @@ namespace DotKernel.AcpiSubsystem
             if (device.Node == null || !DeviceObjects.Has(device.Node))
                 return default;
             return _endpoint.ForLending(device.Badge, out _);
-        }
-
-        /// <summary>On the firmware's thread: the request that waits, if any.</summary>
-        public void Run(List<FoundDevice> found)
-        {
-            var request = _request;
-            if (request == null)
-                return;
-            _request = null;
-            var node = FoundDevice.WithBadge(found, _badge)?.Node;
-            _status = node == null || node.IsRemoved ? Status.DeviceRemoved : request(node);
-            _done.Signal(DoneBit);
         }
 
         public Status Read(AcpiValue what, byte index, out ulong value)
@@ -116,13 +93,12 @@ namespace DotKernel.AcpiSubsystem
 
         private Status Ask(Func<AmlNode, Status> request)
         {
-            if (!_isReady)
-                return Status.WouldBlock;
-            _badge = IpcServer.CallerBadge;
-            _request = request;
-            _wake.Signal(_wakeBit);
-            var waited = _done.Wait(out _);
-            return waited == Status.Ok ? _status : waited;
+            var badge = IpcServer.CallerBadge;
+            return _requests.Ask(() =>
+            {
+                var node = FoundDevice.WithBadge(_found!(), badge)?.Node;
+                return node == null || node.IsRemoved ? Status.DeviceRemoved : request(node);
+            });
         }
     }
 }

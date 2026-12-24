@@ -255,6 +255,12 @@ External sources the project relies on. Each entry says what the source is, whic
 - **Notifications of a battery:** 0x80 its state, 0x81 its description, 0x82 its threshold.
 - **`_ALx`** is a package of references, of any length; `_ACx`, `_LID`, `_PSR` and `_TZP` are integers.
 
+**Extract, for sleep states (task #68):** what ACPICA 20260930 does, from `source/components/hardware/hwxface.c`, `hwxfsleep.c` and `hwsleep.c` at the same tag, read on 2026-12-24.
+- **`\_Sx`:** a package. With one integer, its low byte is for PM1a and the next byte for PM1b; with more, the first two integers.
+- **Before a sleep:** `_PTS` with the state, whose failure stops the sleep; then `\_SI._SST` with 3 for S1 to S3, 4 for S4 and 0 for S5, whose failure does not count.
+- **After it:** `_SST(2)`, the platform's events on again, `_WAK` with the state, `_SST(1)`.
+- **QEMU 10.2.1:** q35 has S3 1/1, S4 2/2, S5 0/0 and no `_PTS` or `_WAK`; its PM1a control register is port 0x604. arm64 `virt` has no `\_Sx`.
+
 **Extract, for M10 operation regions (task #63):** what ACPICA 20260930 does, from `events/evrgnini.c`, `events/evregion.c`, `hardware/hwpci.c`, `hardware/hwvalid.c` and `namespace/nsinit.c`.
 - **PCI function of a region:** `_SEG` and `_BBN` of the nearest device above whose `_HID` or `_CID` is PNP0A03 or PNP0A08, both 0 by default. Then each device's `_ADR` from there down (high word device, low word function), devices without one passed over. Header type 1 or 2 (bits 6:0 of configuration byte 0x0E) means a bridge: the next device is on its secondary bus, byte 0x19.
 - **`_REG`** runs with (space, 1) after `\_INI` and `\_SB._INI` and before the devices' `_INI`. Never for memory, I/O ports or data tables, which are always accessible.
