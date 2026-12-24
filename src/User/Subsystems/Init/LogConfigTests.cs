@@ -43,6 +43,8 @@ namespace DotKernel.Init
             ok &= Check(appDelegator.Mint("system.evil", 0, out _) == Status.MissingRights, "an app delegator minted outside app.");
             ok &= Check(appDelegator.Mint("app.flagged", LogBadges.Auditor, out _) == Status.MissingRights, "an app delegator gave a writer a flag");
 
+            ok &= Check(OneNameNeedsOneWriter(appDelegator, log), "one app's writers used up Log's room");
+
             // Audit: refusals, then the prompt, then the chain.
             ok &= Check(api.StartApp("tampered-app", string.Empty, Notification.Create(out _), out _) == Status.MissingRights, "tampered-app started");
             ok &= Check(api.StartApp("greedy-app", string.Empty, Notification.Create(out _), out _) == Status.MissingRights, "greedy-app started");
@@ -64,6 +66,24 @@ namespace DotKernel.Init
 
             Debug.Print(ok ? "log-config: passed" : "log-config: failed");
             return ok;
+        }
+
+        // As many writers as an app started that often gets (#154), more than Log has names for.
+        private static bool OneNameNeedsOneWriter(LogProxy delegator, LogProxy log)
+        {
+            const int starts = 1100;
+            const string name = "app.often-started";
+            for (var i = 1; i <= starts; i++)
+            {
+                if (delegator.Mint(name, 0, out var writer) != Status.Ok)
+                    return false;
+                var isWritten = i < starts || new LogProxy(writer).Write(LogLevel.Info, "the last start") == Status.Ok;
+                writer.Close();
+                if (!isWritten)
+                    return false;
+            }
+
+            return Has(log, name, "the last start");
         }
 
         // The prompt, asked on a thread while Init types y and Enter; a session opened first must get none of it. Then a write

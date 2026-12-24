@@ -115,10 +115,15 @@ namespace DotKernel.LogSubsystem
                 return Refuse("'" + name + "' is not a name under '" + prefix + "'", out error);
             if ((flags & ~LogBadges.Flags) != 0 || (flags != 0 && prefix != "system."))
                 return Refuse("only Init may give a writer flags", out error);
-            if (_writerCount == MaxWriters - 1)
+            // One slot a name (#154), however often its app starts: the slot is only the name, and the flags are in each badge.
+            var slot = 1;
+            while (slot <= _writerCount && _writers[slot] != name)
+                slot++;
+            if (slot == MaxWriters)
                 return Refuse("no room for another writer", out error);
-            _writers[++_writerCount] = name;
-            return (_firstWriter + (ulong)(uint)_writerCount) | flags;
+            if (slot > _writerCount)
+                _writers[_writerCount = slot] = name;
+            return (_firstWriter + (ulong)(uint)slot) | flags;
         }
 
         /// <summary>The writer's name for <paramref name="badge"/>; null when it is no writer.</summary>

@@ -30,6 +30,31 @@ public sealed class LogConfigTests
         Assert.Null(book.Read((ulong)LogBook.Capacity + 10));
     }
 
+    /// <summary>An app started again and again (#154) keeps to one slot, and what a badge allows stays the badge's own.</summary>
+    [Fact]
+    public void ANameKeepsItsWriter()
+    {
+        var book = new LogBook(firstWriter: 1000);
+        var plain = book.Mint(Init, "system.input", 0, out _);
+        for (var i = 0; i < 3 * LogBook.MaxWriters; i++)
+            Assert.NotEqual(0UL, book.Mint(LogBadges.AppDelegator, "app.x", 0, out _));
+        var auditor = book.Mint(Init, "system.input", LogBadges.Auditor, out _);
+        Assert.Equal(("system.input", "system.input"), (book.WriterName(plain), book.WriterName(auditor)));
+        Assert.True(LogBadges.Has(auditor, LogBadges.Auditor));
+        Assert.False(LogBadges.Has(plain, LogBadges.Auditor));
+        Assert.Equal(plain, book.Mint(Init, "system.input", 0, out _));
+        // Knowing the name does not get anyone its writer.
+        Assert.Equal(0UL, book.Mint(LogBadges.AppDelegator, "system.input", 0, out _));
+        Assert.Equal(0UL, book.Mint(LogBadges.AppDelegator, "app.x", LogBadges.Reader, out _));
+
+        // Different names run out, but those that Log has still work.
+        var names = 2;
+        while (book.Mint(LogBadges.AppDelegator, "app.n" + names, 0, out _) != 0)
+            names++;
+        Assert.Equal(LogBook.MaxWriters - 1, names);
+        Assert.Equal("app.x", book.WriterName(book.Mint(LogBadges.AppDelegator, "app.x", 0, out _)));
+    }
+
     [Fact]
     public void DelegatorsMintOnlyUnderTheirPrefixAndOnlyInitGivesFlags()
     {

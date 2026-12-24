@@ -1281,7 +1281,7 @@ Any other key, an unknown service or a repeat is refused, so a typo never passes
 - ApiNative mints `app.<name>`;
 - Device mints `driver.<name>`.
 
-`LogBadges` puts the roles in badge bits: system, app and driver delegator, reporter, auditor and reader. A minted writer's badge is Log's own number, plus any flags Init (the system delegator alone) gave it. A restarted Log or Config numbers from its start time, so a badge an earlier instance minted names nothing.
+`LogBadges` puts the roles in badge bits: system, app and driver delegator, reporter, auditor and reader. A minted writer's badge is Log's own number, plus any flags Init (the system delegator alone) gave it. The number stands for the name, so an app has the same one each time it starts (#154), and Log has room for 1,023 names. A restarted Log or Config numbers from its start time, so a badge an earlier instance minted names nothing.
 - **Subsystems:** Init grants them at start. Process starts before Log, so it gets its writer by `IProcessService.UseLog`.
 - **Apps:** `NativeApi.Log` and `NativeApi.Config` ask ApiNative (`INativeApi.Log`, `Config`). ApiNative gets its delegators by `UseLogAndConfig`.
 - **Drivers:** `DeviceContext.Log` and `Config` (`ResourceKind.Service` 3 and 4) are minted once per driver and kept across restarts.
@@ -2303,3 +2303,4 @@ None.
 | 2026-12-24 | ACPI subsystem; Device drivers; Device subsystem; Driver SDK; Shell | Button, battery, AC adapter and thermal drivers; the handle through which a driver asks the firmware about its own device; the shell's `power` (#67). |
 | 2026-12-24 | ACPI subsystem | Sleep states and the methods around them, for the Power subsystem; a search for `\_S5` that runs no firmware code (#68). |
 | 2026-12-24 | ACPI subsystem; Device drivers | arm64's events: the Generic Event Device's interrupts through the driver `acpi-events` (#69). |
+| 2026-12-24 | Log and Config | A name keeps its writer's number, so starting apps no longer uses Log's room up (#154). |
