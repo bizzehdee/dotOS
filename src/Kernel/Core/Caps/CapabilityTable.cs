@@ -25,6 +25,7 @@ namespace DotKernel.Core.Caps
         private uint[] _nextFree;
         private uint _freeHead;
         private uint _used;
+        private Outgrown _outgrown;
 
         [KernelAllocates]
         public CapabilityTable(uint initialSlots, uint limit)
@@ -156,9 +157,36 @@ namespace DotKernel.Core.Caps
 
         public uint Capacity => (uint)_slots.Length;
 
+        /// <summary>Whether growth left arrays to free; for tests.</summary>
+        public bool HasOutgrown => _outgrown != null;
+
+        /// <summary>
+        /// Frees the arrays that growth replaced (#158). Called with no lock held: large ones are unmapped, which waits for the other
+        /// CPUs, and one that waits for a lock held here could not answer.
+        /// </summary>
+        public void FreeOutgrown()
+        {
+            if (_outgrown == null)
+                return;                     // or just not seen yet, and then the next close does it
+            var state = SpinLock.Acquire(ref _lock);
+            var outgrown = _outgrown;
+            _outgrown = null;
+            SpinLock.Release(ref _lock, state);
+            while (outgrown != null)
+            {
+                var next = outgrown.Next;
+                Kernel.Free(outgrown.Slots);
+                Kernel.Free(outgrown.Generations);
+                Kernel.Free(outgrown.NextFree);
+                Kernel.Free(outgrown);
+                outgrown = next;
+            }
+        }
+
         /// <summary>Frees the table and its arrays, once it holds no capability (its process is gone).</summary>
         public void Free()
         {
+            FreeOutgrown();
             Kernel.Free(_slots);
             Kernel.Free(_generations);
             Kernel.Free(_nextFree);
@@ -193,9 +221,9 @@ namespace DotKernel.Core.Caps
                 nextFree[i] = _nextFree[i];
             }
 
-            Kernel.Free(_slots);
-            Kernel.Free(_generations);
-            Kernel.Free(_nextFree);
+            // Not freed here, under this table's lock, the derivation tree's and perhaps an endpoint's: the next close does it. As sizes
+            // double, all that waits is smaller than what is in use.
+            _outgrown = new Outgrown { Slots = _slots, Generations = _generations, NextFree = _nextFree, Next = _outgrown };
             _slots = slots;
             _generations = generations;
             _nextFree = nextFree;
@@ -210,6 +238,14 @@ namespace DotKernel.Core.Caps
                 _nextFree[i - 1] = _freeHead;
                 _freeHead = i - 1;
             }
+        }
+
+        private sealed class Outgrown
+        {
+            public Capability[] Slots;
+            public ulong[] Generations;
+            public uint[] NextFree;
+            public Outgrown Next;
         }
     }
 }

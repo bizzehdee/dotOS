@@ -158,6 +158,7 @@ namespace DotKernel.Core.Caps
                 CloseLocked(capability);
             SpinLock.Release(ref s_lock, state);
             ReleaseRemoved();
+            table.FreeOutgrown();
             return status;
         }
 

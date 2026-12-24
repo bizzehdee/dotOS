@@ -88,6 +88,20 @@ public sealed class CapabilityTableTests
         Assert.Equal(Status.Ok, table.Insert(Cap(ObjectType.Endpoint), out _));
     }
 
+    /// <summary>Growth runs under spinlocks, where freeing a large array could wait for ever (#158): a close, which holds none, does it.</summary>
+    [Fact]
+    public void TheArraysItOutgrewAreFreedByTheNextClose()
+    {
+        var table = new CapabilityTable(4, 100);
+        ulong handle = 0;
+        while (!table.HasOutgrown)
+            Assert.Equal(Status.Ok, CapabilityTree.Grant(table, new TestObject(ObjectType.Endpoint), Rights.Send, 0, out handle));
+        Assert.Equal(Status.Ok, CapabilityTree.Grant(table, new TestObject(ObjectType.Endpoint), Rights.Send, 0, out _));
+        Assert.True(table.HasOutgrown);
+        Assert.Equal(Status.Ok, CapabilityTree.Close(table, handle));
+        Assert.False(table.HasOutgrown);
+    }
+
     [Fact]
     public void FreedSlotsAreReusedBeforeTheTableGrows()
     {

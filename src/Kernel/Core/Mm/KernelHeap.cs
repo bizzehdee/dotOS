@@ -1,4 +1,5 @@
 using DotKernel.Core.Debug;
+using DotKernel.Core.Smp;
 using DotKernel.Core.Sync;
 using DotKernel.Hal.Contracts;
 
@@ -214,6 +215,11 @@ namespace DotKernel.Core.Mm
         // its addresses given back only after that, so nothing maps them again while a CPU still caches them.
         private static void FreeLarge(ulong block)
         {
+            // Under a spinlock interrupts are masked, and a CPU waiting for that lock could never drop its TLB entries: the system would
+            // hang, but only when two CPUs met there (#158). So this stops every time, on every machine.
+            if (Cpus.Ready && !HalCpu.InterruptsEnabled)
+                Panic.Now("freed a large object with interrupts masked");
+
             var start = block - LargeHeaderBytes;
             var index = (start - WindowBase) / PageBytes;
             var state = SpinLock.Acquire(ref s_lock);

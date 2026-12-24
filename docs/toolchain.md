@@ -293,7 +293,7 @@ frames: 260495 free of 260503 (1017 MiB), 0 bytes reclaimable later
 
 ## Kernel heap
 
-Every `new` in the kernel goes to `Core/Mm/KernelHeap.cs`, through the allocation helpers ILC calls (`Core/Rt/Allocation.cs`: `RhpNewFast`, `RhpNewArrayFast`, `RhpNewPtrArrayFast`). There is no GC (plan D4): `Kernel.Free(obj)` gives an object back.
+Every `new` in the kernel goes to `Core/Mm/KernelHeap.cs`, through the allocation helpers ILC calls (`Core/Rt/Allocation.cs`: `RhpNewFast`, `RhpNewArrayFast`, `RhpNewPtrArrayFast`). There is no GC (plan D4): `Kernel.Free(obj)` gives an object back. Freeing one larger than a slot waits for every CPU to drop its pages, so it panics when interrupts are masked, as they are under a spinlock (#158).
 
 ```
 heap: ready, large-object window 4 GiB
@@ -1921,7 +1921,7 @@ Not there: breakpoints, stepping, and writing registers or memory. GDB gets an e
 
 **Lifetimes.** A kernel object counts its references: one for its creator, one per capability naming it, one per lookup in progress. The last `Release` calls the type's `Unreferenced`, which frees it. `Scheduler.Join` now gives up the creator's reference instead of freeing the thread, so a thread or process a capability still names stays allocated.
 
-**Tables and handles** (`CapabilityTable`, pure). Each process has one: slots that grow by doubling up to a limit (4096, the capability quota from #38), handed out from a free list. A handle is `generation << 24 | index`. Index 0 is never a slot, so 0 is never a valid handle, and a slot's generation changes every time it is freed, so a handle that outlived its capability returns `InvalidHandle` instead of reaching the slot's next occupant. `Lookup(handle, type, rights)` returns `InvalidHandle`, `WrongType` or `MissingRights`, or copies the rights and badge and takes a reference on the object under the table's lock, so a concurrent close cannot free it under the caller. `Capability` also records its table and slot and its place in the derivation tree (#34).
+**Tables and handles** (`CapabilityTable`, pure). Each process has one: slots that grow by doubling up to a limit (4096, the capability quota from #38), handed out from a free list. A handle is `generation << 24 | index`. Index 0 is never a slot, so 0 is never a valid handle, and a slot's generation changes every time it is freed, so a handle that outlived its capability returns `InvalidHandle` instead of reaching the slot's next occupant. `Lookup(handle, type, rights)` returns `InvalidHandle`, `WrongType` or `MissingRights`, or copies the rights and badge and takes a reference on the object under the table's lock, so a concurrent close cannot free it under the caller. `Capability` also records its table and slot and its place in the derivation tree (#34). A table grows under locks, so the arrays it replaces are only put aside; the next close in that table frees them, with no lock held (#158).
 
 **Initial capabilities.** Every program the kernel starts (`UserProgram`) gets its own process, address space and main thread with every right, listed in `StartInfo` version 2 (`InitialHandleCount`, `InitialHandles`; offsets 200 and 208, checked by `AbiLayoutTests`). Init also gets a copy of the initrd as its fourth (#48), and the hardware root as its fifth (#54, [hardware access](#hardware-access)). When it ends, they are closed (`Process.CloseAllCapabilities`) and the process released.
 
@@ -2316,3 +2316,4 @@ None.
 | 2026-12-24 | ACPI subsystem; Device drivers | arm64's events: the Generic Event Device's interrupts through the driver `acpi-events` (#69). |
 | 2026-12-24 | Log and Config | A name keeps its writer's number, so starting apps no longer uses Log's room up (#154). |
 | 2026-12-24 | Device drivers | Disks: `IBlockDevice`, the drivers `virtio-blk`, `nvme` and `ahci`, the `Storage` role, and bus mastering turned off before a device's resources are taken back (#70). |
+| 2026-12-24 | Kernel heap; Capabilities | A capability table that grows no longer frees its old arrays under a lock, which could hang every CPU (#158). |

@@ -75,6 +75,7 @@ namespace DotKernel.Core.Boot
             else if (CommandLine.HasToken("dk.test-scenario=heap-stress"))
             {
                 KernelLog.WriteLine("test scenario: heap-stress");
+                HalCpu.EnableInterrupts();      // freeing a large object waits for the other CPUs (#158)
                 HeapScenarios.Stress();
             }
             else if (CommandLine.HasToken("dk.test-scenario=heap-overrun"))
