@@ -254,7 +254,9 @@ namespace DotKernel.Init
                 if (ok && Arguments.Are("storage-tests"))
                     ok &= RunStorageTests(process, deviceEndpoint);
                 if (ok && args.Length == 1 && args[0] == "volume-tests")
-                    ok &= RunVolumeTests(process, storage, storageEndpoint, deviceEndpoint);
+                    ok &= RunVolumeTests(process, storage, storageEndpoint, deviceEndpoint, "volumes", "volumes-again");
+                if (ok && Arguments.Are("hot-plug-tests"))
+                    ok &= RunVolumeTests(process, storage, storageEndpoint, deviceEndpoint, "hot-plug");
                 if (ok && Arguments.Are("supervision-tests"))
                     ok &= SupervisionTests.Run(process, nameWatch, apiWatch, input, time, console, device, acpi, nameEndpoint, apiEndpoint, inputEndpoint,
                         timeEndpoint, consoleEndpoint, deviceEndpoint, acpiEndpoint);
@@ -769,10 +771,10 @@ namespace DotKernel.Init
 
         // The Storage subsystem's tests (#71), with Storage as a filesystem would have it, as an admin and without a role, and Device as an
         // admin to end drivers. Then Storage ends as in a crash, and the tests go on with the one that follows; what they leave unflushed
-        // at the very end is Storage's to write when it stops.
-        private static bool RunVolumeTests(ProcessServiceProxy process, Supervised storage, Endpoint storageEndpoint, Endpoint device)
+        // at the very end is Storage's to write when it stops. Also the tests with disks that come and go (#72).
+        private static bool RunVolumeTests(ProcessServiceProxy process, Supervised storage, Endpoint storageEndpoint, Endpoint device, params string[] parts)
         {
-            foreach (var part in new[] { "volumes", "volumes-again" })
+            foreach (var part in parts)
             {
                 var opener = storageEndpoint.ForSending(ServiceRoles.Storage, out var madeOpener);
                 var lister = storageEndpoint.ForSending(ServiceRoles.Admin, out var madeLister);

@@ -7,11 +7,11 @@ using DotKernel.User.Runtime;
 namespace DotKernel.Drivers.Block.Ahci
 {
     /// <summary>
-    /// One port of an AHCI controller and the ATA disk on it (#70; ICH9 datasheet §14.4.3): one command at a time, in slot 0. After
-    /// a failed command the port is stopped, reset if it has to be, and started again. A disk that was unplugged, or that is another
-    /// one after a reset, is gone for good: its clients' blocks are not the new one's.
+    /// One port of an AHCI controller, for the ATA disk on it (#70; ICH9 datasheet §14.4.3): one command at a time, in slot 0. After
+    /// a failed command the port is stopped, reset if it has to be, and started again. Once the link changed, or another disk answers
+    /// after a reset, <see cref="HasChanged"/> stays true and no request reaches the port until <see cref="Open"/> finds a disk anew (#72).
     /// </summary>
-    internal sealed class AhciPort : IDisk
+    internal sealed class AhciPort
     {
         public const ulong FirstPortAt = 0x100;
         public const ulong PortBytes = 0x80;
@@ -35,6 +35,8 @@ namespace DotKernel.Drivers.Block.Ahci
         private const uint ReceiveEnabled = 1 << 4;
         private const uint ReceiveRunning = 1 << 14;
         private const uint ListRunning = 1 << 15;
+        private const uint IsHotPlugPort = 1 << 18;
+        private const uint IsExternalPort = 1 << 21;
 
         private const uint EventDone = 1 << 0 | 1 << 1 | 1 << 3;                // a register, PIO setup or set-device-bits FIS
         private const uint EventUnplugged = 1 << 22 | 1 << 6;                   // PhyRdy changed, connection changed
@@ -61,6 +63,7 @@ namespace DotKernel.Drivers.Block.Ahci
         private const byte ReadCommand = 0x25;
         private const byte WriteCommand = 0x35;
         private const byte FlushCommand = 0xEA;
+        private const byte StandbyCommand = 0xE0;
         private const byte UseLba = 0x40;
         private const int IdentifyBytes = 512;
         private const ulong MostSectors = 1UL << 48;
@@ -70,6 +73,9 @@ namespace DotKernel.Drivers.Block.Ahci
         private const int LinkMilliseconds = 1_000;
         private const int SpinUpMilliseconds = 30_000;
 
+        // With the engines' stop less than Device waits for a driver.
+        private const int StandbyMilliseconds = 5_000;
+
         private readonly RegisterBlock _registers;
         private readonly ulong _base;
         private readonly DmaBuffer _control;
@@ -78,8 +84,9 @@ namespace DotKernel.Drivers.Block.Ahci
         private Lock _eventLock = new Lock();
         private uint _events;
         private DmaBuffer? _data;
-        private byte[]? _identity;
+        private AhciDisk? _disk;
         private bool _isDead;
+        private bool _isResetting;                      // under _eventLock: the link's changes are this driver's own
 
         public AhciPort(int number, RegisterBlock registers, DmaBuffer control, CompletionWait wait)
         {
@@ -88,7 +95,7 @@ namespace DotKernel.Drivers.Block.Ahci
             _base = FirstPortAt + (ulong)number * PortBytes;
             _control = control;
             _wait = wait;
-            _isOver = () => TakeEvents(EventFailed | EventUnplugged) != 0 || (Get(IssuedAt) & 1) == 0;
+            _isOver = () => TakeEvents(EventFailed | EventUnplugged) != 0 || (Get(IssuedAt) & 1) == 0 || IsCancelled;
         }
 
         public static int ControlMemoryBytes => ControlBytes;
@@ -97,14 +104,6 @@ namespace DotKernel.Drivers.Block.Ahci
 
         public int Number { get; }
 
-        public ulong Blocks { get; private set; }
-
-        public uint BlockBytes { get; private set; }
-
-        public uint MaxBlocks => DataBytes / BlockBytes;
-
-        public bool IsReadOnly => false;
-
         public DmaBuffer Data => _data!;
 
         public Gate Gate { get; } = new Gate();
@@ -112,7 +111,23 @@ namespace DotKernel.Drivers.Block.Ahci
         /// <summary>Whether a device answers on the port's link.</summary>
         public bool IsLinkUp => (Get(LinkStatusAt) & LinkDetection) == LinkUp;
 
-        public void Cancel() => _wait.Cancel();
+        /// <summary>Whether the platform lets a disk be taken off this port, as it says itself.</summary>
+        public bool IsForHotPlug => (Get(CommandAt) & (IsHotPlugPort | IsExternalPort)) != 0;
+
+        /// <summary>Whether the link went down or came up, other than by a reset, since a disk was last looked for.</summary>
+        public bool HasChanged
+        {
+            get
+            {
+                TakeEvents(0);
+                _eventLock.Enter();
+                var hasChanged = !_isResetting && (_events & EventUnplugged) != 0;
+                _eventLock.Exit();
+                return hasChanged;
+            }
+        }
+
+        private bool IsCancelled => _disk is { IsCancelled: true };
 
         /// <summary>
         /// Notes and clears the port's events, so that the controller can interrupt again; from its interrupt's thread and from the
@@ -123,6 +138,9 @@ namespace DotKernel.Drivers.Block.Ahci
         /// <summary>Stops the port and resets its link, without waiting for a device to answer: the first half of bringing it up.</summary>
         public void BeginReset()
         {
+            _eventLock.Enter();
+            _isResetting = true;
+            _eventLock.Exit();
             _isDead = !StopEngines();
             if (_isDead)
                 return;
@@ -136,22 +154,57 @@ namespace DotKernel.Drivers.Block.Ahci
 
         /// <summary>
         /// The second half, for a port whose link is up: waits for the disk to be ready and asks what it is, with the memory for its
-        /// data. <see cref="Status.NotImplemented"/> for what is no ATA disk, or one without 48-bit addresses.
+        /// data. <see cref="Status.NotImplemented"/> for what is no ATA disk, or one without 48-bit addresses. Nothing may use the disk
+        /// that was here before.
         /// </summary>
-        public Status Open(DmaBuffer data)
+        public Status Open(DmaBuffer data, out AhciDisk? disk)
         {
+            disk = null;
+            _disk = null;
             _data = data;
+            byte[]? identity = null;
             var status = Begin();
             if (status == Status.Ok)
-                status = Identify(out _identity);
-            return status == Status.Ok ? ReadGeometry(_identity!) : status;
+                status = Identify(out identity);
+            if (status == Status.Ok)
+                status = ReadGeometry(identity!, out disk);
+            if (status != Status.Ok)
+            {
+                StopList();
+                Set(EventsEnabledAt, EventUnplugged);
+            }
+
+            _disk = disk;
+            return status;
         }
 
-        public Status Read(ulong block, uint count) => Transfer(ReadCommand, block, count);
+        /// <summary>For a port on which nothing answered: the second half too, and from then on it says when something is plugged in.</summary>
+        public void LeaveEmpty()
+        {
+            ClearErrors();
+            Set(EventsEnabledAt, EventUnplugged);
+        }
 
-        public Status Write(ulong block, uint count) => Transfer(WriteCommand, block, count);
+        /// <summary>
+        /// Puts the disk, which nothing uses any more, in standby and stops the port (#72). The link stays up: it is what says that the
+        /// disk was taken out.
+        /// </summary>
+        public void Rest()
+        {
+            Gate.Enter();
+            _disk = null;
+            if (!_isDead && !HasChanged && Issue(StandbyCommand, 0, 0, 0, false, StandbyMilliseconds) != Status.Ok)
+                Debug.Print("the disk on port " + Number + " did not confirm that it is in standby");
+            Set(EventsEnabledAt, EventUnplugged);
+            _isDead |= !StopList();
+            Gate.Exit();
+        }
 
-        public Status Flush() => Run(FlushCommand, 0, 0, 0, false, DiskLimits.FlushMilliseconds);
+        public Status Read(AhciDisk disk, ulong block, uint count) => Transfer(disk, ReadCommand, block, count);
+
+        public Status Write(AhciDisk disk, ulong block, uint count) => Transfer(disk, WriteCommand, block, count);
+
+        public Status Flush(AhciDisk disk) => Run(disk, FlushCommand, 0, 0, 0, false, DiskLimits.FlushMilliseconds);
 
         /// <summary>For a controller that is still there: the port uses none of the driver's memory after this; false when it would not stop.</summary>
         public bool Stop()
@@ -160,13 +213,13 @@ namespace DotKernel.Drivers.Block.Ahci
             return StopEngines();
         }
 
-        private Status Transfer(byte command, ulong block, uint count)
+        private Status Transfer(AhciDisk disk, byte command, ulong block, uint count)
         {
-            var bytes = (int)(count * BlockBytes);
+            var bytes = (int)(count * disk.BlockBytes);
             var isWrite = command == WriteCommand;
             if (isWrite)
                 Data.SyncForDevice(0, bytes);
-            var status = Run(command, block, count, bytes, isWrite, DiskLimits.RequestMilliseconds);
+            var status = Run(disk, command, block, count, bytes, isWrite, DiskLimits.RequestMilliseconds);
             if (status != Status.Ok || isWrite)
                 return status;
             // What it did not write is from an earlier request.
@@ -177,18 +230,18 @@ namespace DotKernel.Drivers.Block.Ahci
             return Status.Ok;
         }
 
-        private Status Run(byte command, ulong block, uint count, int bytes, bool isWrite, int milliseconds)
+        private Status Run(AhciDisk disk, byte command, ulong block, uint count, int bytes, bool isWrite, int milliseconds)
         {
-            if (_isDead)
-                return Status.DeviceError;
-            if (WasUnplugged())
+            if (_disk != disk)
                 return Status.DeviceRemoved;
+            if (_isDead)
+                return HasChanged ? Status.DeviceRemoved : Status.DeviceError;
             var status = Issue(command, block, count, bytes, isWrite, milliseconds);
             if (status is Status.Ok or Status.DeviceRemoved)
                 return status;
-            if (WasUnplugged())
+            if (HasChanged)
                 return Status.DeviceRemoved;
-            Recover();
+            Recover(disk);
             return status;
         }
 
@@ -214,15 +267,20 @@ namespace DotKernel.Drivers.Block.Ahci
 
             _control.SyncForDevice();
             Interlocked.MemoryBarrier();            // the command before it is issued
+            // As late as can be: a disk that takes this one's place from here on would get the command.
+            if (HasChanged)
+                return Status.DeviceRemoved;
             Set(IssuedAt, 1);
             var status = _wait.Until(_isOver, milliseconds);
             if (status != Status.Ok)
                 return status;
+            if (IsCancelled)
+                return Status.DeviceRemoved;
             return (Get(IssuedAt) & 1) != 0 || TakeEvents(EventFailed) != 0 || (Get(TaskFileAt) & TaskError) != 0 ? Status.DeviceError : Status.Ok;
         }
 
         // Stop, clear what went wrong, reset the link if the disk is stuck, start.
-        private void Recover()
+        private void Recover(AhciDisk disk)
         {
             var isStuck = !StopList();
             if (isStuck || (Get(TaskFileAt) & TaskBusy) != 0)
@@ -231,8 +289,13 @@ namespace DotKernel.Drivers.Block.Ahci
                 BeginReset();
                 if (_isDead)
                     return;
-                if (!_wait.Poll(() => IsLinkUp, LinkMilliseconds) || Begin() != Status.Ok || Identify(out var identity) != Status.Ok || !IsSameDisk(identity!))
-                    _isDead = true;
+                var isLinkUp = _wait.Poll(() => IsLinkUp || IsCancelled, LinkMilliseconds) && IsLinkUp;
+                byte[]? identity = null;
+                var isBack = Begin() == Status.Ok && Identify(out identity) == Status.Ok;
+                _isDead = !isBack;
+                // It went during the reset, whose own changes of the link hide that.
+                if (!isLinkUp || (isBack && !IsSameDisk(identity!, disk.Identity)))
+                    NoteChange();
                 return;
             }
 
@@ -244,12 +307,19 @@ namespace DotKernel.Drivers.Block.Ahci
         private Status Begin()
         {
             if (_isDead)
+            {
+                ClearErrors();
                 return Status.DeviceError;
-            if (!_wait.Poll(() => (Get(TaskFileAt) & (TaskBusy | TaskError)) == 0, SpinUpMilliseconds))
-                return _wait.IsCancelled ? Status.DeviceRemoved : Status.TimedOut;
+            }
+
+            var isReady = IsLinkUp && _wait.Poll(() => (Get(TaskFileAt) & (TaskBusy | TaskError)) == 0 || !IsLinkUp || IsCancelled, SpinUpMilliseconds)
+                && IsLinkUp && !IsCancelled;
+            // Before it says what it is, so that a change from here on is known to be one.
+            ClearErrors();
+            if (!isReady)
+                return _wait.IsCancelled || IsCancelled || !IsLinkUp ? Status.DeviceRemoved : Status.TimedOut;
             if (Get(SignatureAt) != AtaSignature)
                 return Status.NotImplemented;
-            ClearErrors();
             Set(EventsEnabledAt, EventDone | EventFailed | EventUnplugged);
             Set(CommandAt, Get(CommandAt) | Started);
             return Status.Ok;
@@ -268,8 +338,9 @@ namespace DotKernel.Drivers.Block.Ahci
             return Status.Ok;
         }
 
-        private Status ReadGeometry(byte[] identity)
+        private Status ReadGeometry(byte[] identity, out AhciDisk? disk)
         {
+            disk = null;
             const int commandSets = 83;
             const int sectors = 100;
             const int sectorSize = 106;
@@ -291,18 +362,17 @@ namespace DotKernel.Drivers.Block.Ahci
 
             if (count == 0 || count > MostSectors || !DiskLimits.IsBlockSize(bytes))
                 return Status.NotImplemented;
-            Blocks = count;
-            BlockBytes = bytes;
+            disk = new AhciDisk(this, identity, count, bytes);
             return Status.Ok;
         }
 
         // Its serial number, model and size.
-        private bool IsSameDisk(byte[] identity)
+        private static bool IsSameDisk(byte[] identity, byte[] known)
         {
             for (var word = 0; word < IdentifyBytes / 2; word++)
             {
                 var matters = word is (>= 10 and < 20) or (>= 27 and < 47) or (>= 100 and < 104) or 106 or 117 or 118;
-                if (matters && Word(identity, word) != Word(_identity!, word))
+                if (matters && Word(identity, word) != Word(known, word))
                     return false;
             }
 
@@ -311,14 +381,11 @@ namespace DotKernel.Drivers.Block.Ahci
 
         private static uint Word(byte[] identity, int word) => identity[word * 2] | (uint)identity[word * 2 + 1] << 8;
 
-        private bool WasUnplugged()
+        private void NoteChange()
         {
-            if (TakeEvents(EventUnplugged) == 0)
-                return false;
-            Debug.Print("the disk on port " + Number + " was unplugged");
-            _isDead = true;
-            _wait.Cancel();
-            return true;
+            _eventLock.Enter();
+            _events |= EventUnplugged;
+            _eventLock.Exit();
         }
 
         // Moves what the port reported to _events, and gives and forgets those of `wanted`; the unplugged ones are kept.
@@ -341,9 +408,11 @@ namespace DotKernel.Drivers.Block.Ahci
             return taken;
         }
 
+        // Also the end of a reset.
         private void ClearErrors()
         {
             _eventLock.Enter();
+            _isResetting = false;
             Set(LinkErrorsAt, uint.MaxValue);
             Set(EventsAt, uint.MaxValue);
             _events = 0;

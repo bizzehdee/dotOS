@@ -795,9 +795,9 @@ External sources the project relies on. Each entry says what the source is, whic
 - **Not checked against the AHCI specification:** the firmware handoff (CAP2 0x24 bit 0; BOHC 0x28: firmware owns 0, system owns 1, busy 4) and the time limits (engines 500 ms, controller reset 1 s, link reset at least 1 ms, handoff 25 ms or 2 s). ICH9 has no handoff register. Check them if a real controller does not start (#137).
 
 **Extract:**
-- **Controller (BAR 5):** CAP 0 (S64A 31), GHC 4 (HR 0, IE 1, AE 31), IS 8, PI 0xC. Port n at `0x100 + 0x80 n`: CLB 0, FB 8 (64), IS 0x10, IE 0x14, CMD 0x18 (ST 0, SUD 1, POD 2, FRE 4, FR 14, CR 15), TFD 0x20 (ERR 0, DRQ 3, BSY 7), SIG 0x24 (ATA `0x0101`), SSTS 0x28 (DET 3:0, 3 = up), SCTL 0x2C, SERR 0x30, CI 0x38. SCTL's DET changes only while ST is 0.
+- **Controller (BAR 5):** CAP 0 (S64A 31), GHC 4 (HR 0, IE 1, AE 31), IS 8, PI 0xC. Port n at `0x100 + 0x80 n`: CLB 0, FB 8 (64), IS 0x10, IE 0x14, CMD 0x18 (ST 0, SUD 1, POD 2, FRE 4, FR 14, CR 15; the platform's word that a disk can be taken off the port: hot-plug 18, external 21), TFD 0x20 (ERR 0, DRQ 3, BSY 7), SIG 0x24 (ATA `0x0101`), SSTS 0x28 (DET 3:0, 3 = up), SCTL 0x2C, SERR 0x30, CI 0x38. SCTL's DET changes only while ST is 0.
 - **Command:** header dword 0 is the FIS length in dwords, write bit 6 and region count 31:16; then bytes moved, then the table's address. Table: FIS at 0, regions at 0x80 (address, reserved, bytes less one).
-- **ATA:** IDENTIFY 0xEC, READ DMA EXT 0x25, WRITE DMA EXT 0x35, FLUSH CACHE EXT 0xEA. IDENTIFY words: serial 10 to 19, model 27 to 46, 83 bit 10 48-bit addresses, 100 to 103 size, 106 with 117 and 118 the logical block size.
+- **ATA:** IDENTIFY 0xEC, READ DMA EXT 0x25, WRITE DMA EXT 0x35, FLUSH CACHE EXT 0xEA, STANDBY IMMEDIATE 0xE0 (#72). IDENTIFY words: serial 10 to 19, model 27 to 46, 83 bit 10 48-bit addresses, 100 to 103 size, 106 with 117 and 118 the logical block size.
 
 ## GUID partition table and MBR, from Linux and partitioning tools
 

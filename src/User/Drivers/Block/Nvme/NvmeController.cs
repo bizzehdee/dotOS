@@ -10,7 +10,8 @@ namespace DotKernel.Drivers.Block.Nvme
     /// <summary>
     /// An NVMe controller (#70; NVMe 1.4) with the admin queue and one pair of I/O queues, which its namespaces share, one command
     /// at a time. A command that never ends, or a completion that makes no sense, has the controller reset and set up again: only
-    /// then is the memory it was given the driver's again.
+    /// then is the memory it was given the driver's again. Namespaces can come, go and change (#72): the controller's event is looked for
+    /// each second and before every request, so that none reaches a namespace that took another's place.
     /// </summary>
     internal sealed class NvmeController : IDiskController
     {
@@ -36,9 +37,21 @@ namespace DotKernel.Drivers.Block.Nvme
 
         private const byte CreateSubmissionQueue = 0x01;
         private const byte CreateCompletionQueue = 0x05;
+        private const byte GetLogPage = 0x02;
         private const byte Identify = 0x06;
+        private const byte AsynchronousEvent = 0x0C;
         private const byte SetFeatures = 0x09;
         private const uint NumberOfQueues = 7;
+
+        // Events (§5.2, §5.14.1.4, §5.21.1.11): the same bit says that it can report changed namespaces, and that it is to.
+        private const uint EventConfiguration = 0x0B;
+        private const uint NamespaceNotices = 1 << 8;
+        private const uint EventKindMask = 0xFF07;              // its type, and what it is about
+        private const uint NamespacesChanged = 2;               // a notice, the first
+        private const uint ChangedNamespaces = 4 | (PageBytes / 4 - 1) << 16;
+        private const uint AllNamespaces = uint.MaxValue;
+        private const int LookMilliseconds = 1_000;
+
         private const uint IdentifyNamespace = 0;
         private const uint IdentifyController = 1;
         private const uint IdentifyActive = 2;
@@ -58,13 +71,21 @@ namespace DotKernel.Drivers.Block.Nvme
 
         private readonly RegisterBlock _registers;
         private readonly CompletionWait _wait;
+        private readonly CompletionWait _watch = new CompletionWait(null);     // the interrupt is for whoever has a request
         private readonly bool _interrupts;
         private readonly DmaBuffer _list;               // the addresses of the data's pages after the first
+        private readonly DmaBuffer _info;               // what admin commands answer: Data can hold a request's blocks
         private readonly NvmeQueue _admin;
         private readonly NvmeQueue _io;
         private readonly int _readyMilliseconds;
         private readonly Func<bool> _adminDone;
         private readonly Func<bool> _ioDone;
+        private readonly NvmeDisk?[] _disks = new NvmeDisk?[MaxNamespaces];
+        private readonly List<IDisk> _gone = new List<IDisk>();
+        private readonly List<IDisk> _found = new List<IDisk>();
+        private uint _spaces;
+        private bool _hasEvents;
+        private bool _mustLook;                         // it was reset, and what it would have reported is lost
         private NvmeDisk? _current;                     // whose request the I/O queue has
         private bool _isComplete;
         private bool _isDead;
@@ -79,6 +100,7 @@ namespace DotKernel.Drivers.Block.Nvme
             _io = new NvmeQueue(memory[2], memory[3], registers, DoorbellsAt + 2 * stride, DoorbellsAt + 3 * stride, size);
             _list = memory[4];
             Data = memory[5];
+            _info = memory[6];
             for (var page = 1; page < DataBytes / PageBytes; page++)
                 _list.Write64((page - 1) * 8, Data.PhysicalAddress + (ulong)(page * PageBytes));
             _list.SyncForDevice();
@@ -116,10 +138,10 @@ namespace DotKernel.Drivers.Block.Nvme
             if (registers.Length < DoorbellsAt + 4 * stride)
                 return Status.InvalidArgument;
             var size = entries < QueueSize ? entries : QueueSize;
-            var memory = new DmaBuffer[6];
+            var memory = new DmaBuffer[7];
             for (var i = 0; i < memory.Length; i++)
             {
-                var bytes = i == 5 ? DataBytes : i == 4 ? PageBytes : i % 2 == 0 ? NvmeQueue.SubmissionBytes(size) : NvmeQueue.CompletionQueueBytes(size);
+                var bytes = i == 5 ? DataBytes : i is 4 or 6 ? PageBytes : i % 2 == 0 ? NvmeQueue.SubmissionBytes(size) : NvmeQueue.CompletionQueueBytes(size);
                 var allocated = allocate(bytes);
                 if (allocated == null)
                     return Status.QuotaExceeded;
@@ -139,7 +161,42 @@ namespace DotKernel.Drivers.Block.Nvme
             return status;
         }
 
-        public void Cancel() => _wait.Cancel();
+        public Status WaitForChanges(List<IDisk> gone, List<IDisk> found)
+        {
+            while (!_wait.IsCancelled)
+            {
+                Gate.Enter();
+                var hasEvents = _hasEvents;
+                if (hasEvents)
+                    Refresh();
+                // Those that went first: another can have the same number.
+                var ready = _gone.Count != 0 ? _gone : _found;
+                foreach (var disk in ready)
+                    (ready == _gone ? gone : found).Add(disk);
+                ready.Clear();
+                Gate.Exit();
+                if (gone.Count + found.Count != 0)
+                    return Status.Ok;
+                if (!hasEvents)
+                    return Status.NotImplemented;
+                _watch.Idle(LookMilliseconds);
+            }
+
+            return Status.DeviceRemoved;
+        }
+
+        /// <summary>None: what comes out is the whole controller.</summary>
+        public int SlotOf(IDisk disk) => -1;
+
+        public void PowerOff(IDisk disk)
+        {
+        }
+
+        public void Cancel()
+        {
+            _wait.Cancel();
+            _watch.Cancel();
+        }
 
         /// <summary>Tells it that it will lose power, so it writes its cache out, then stops it (§7.6.2).</summary>
         public void Stop(bool surprise)
@@ -162,6 +219,9 @@ namespace DotKernel.Drivers.Block.Nvme
         /// <summary>Under <see cref="Gate"/>: moves <paramref name="bytes"/> of <see cref="Data"/>.</summary>
         public Status Transfer(NvmeDisk disk, ulong block, uint count, uint bytes, bool isWrite)
         {
+            var looked = Refresh(disk);
+            if (looked != Status.Ok)
+                return looked;
             _current = disk;
             Data.SyncForDevice(0, (int)bytes);
             var status = Execute(_io, _ioDone, new NvmeCommand
@@ -182,6 +242,9 @@ namespace DotKernel.Drivers.Block.Nvme
         /// <summary>Under <see cref="Gate"/>.</summary>
         public Status Flush(NvmeDisk disk)
         {
+            var looked = Refresh(disk);
+            if (looked != Status.Ok)
+                return looked;
             _current = disk;
             return !HasVolatileCache ? Status.Ok : Execute(_io, _ioDone, new NvmeCommand { Opcode = FlushCommand, Namespace = disk.Id }, DiskLimits.FlushMilliseconds);
         }
@@ -193,19 +256,96 @@ namespace DotKernel.Drivers.Block.Nvme
                 status = Ask(IdentifyController, 0);
             if (status != Status.Ok)
                 return status;
-            var data = Data.Span;
+            var data = _info.Span;
             var most = data[77];                        // as a power of 2, in pages; 0 for no limit
             if (most != 0 && most < 5)
                 MaxBytes = (uint)PageBytes << most;
             HasVolatileCache = (data[525] & 1) != 0;
-            var spaces = Data.Read32(516);
+            _spaces = _info.Read32(516);
+            // Two commands at once, with a place to spare in the queue.
+            _hasEvents = (_info.Read32(92) & NamespaceNotices) != 0 && _admin.Size > 2;
+            if (_hasEvents)
+                Listen(isNew: true);
+            status = Look(new uint[0]);
+            foreach (var disk in _found)
+                disks.Add(disk);
+            _found.Clear();
+            return status;
+        }
 
+        // Under the gate, before a request for `disk` too: does what the controller asks for since the last time.
+        private Status Refresh(NvmeDisk? disk = null)
+        {
+            _admin.CollectEvent();
+            if (_isAbandoned || (_admin.IsBroken && !_isDead))
+                BringUp();
+            if (_hasEvents && !_isDead)
+            {
+                if (!_admin.IsListening && !_mustLook)
+                {
+                    // Others are only about its health; it reports none of their kind again until their log is read.
+                    _mustLook = _admin.EventFailure == 0 && (_admin.Event & EventKindMask) == NamespacesChanged;
+                    _hasEvents = _admin.EventFailure == 0;
+                    if (!_hasEvents)
+                        Debug.Print("the controller reports no events any more");
+                    else if (!_mustLook)
+                        Listen(isNew: false);
+                }
+
+                var status = _mustLook ? LookAgain() : Status.Ok;
+                if (status != Status.Ok)
+                    return status;
+            }
+
+            return disk is { IsGone: true } ? Status.DeviceRemoved : Status.Ok;
+        }
+
+        private Status LookAgain()
+        {
+            // Reading the list allows the next event, so what happens from here on is reported again.
+            _info.Span.Slice(0, PageBytes).Clear();
+            _info.SyncForDevice();
+            var status = Execute(_admin, _adminDone, new NvmeCommand { Opcode = GetLogPage, Namespace = AllNamespaces, Data = _info.PhysicalAddress, Dword10 = ChangedNamespaces },
+                AdminMilliseconds);
+            if (status != Status.Ok)
+                return status;
+            _info.SyncForCpu();
+            var count = 0;
+            while (count < PageBytes / 4 && _info.Read32(count * 4) != 0)
+                count++;
+            var changed = new uint[count];
+            for (var i = 0; i < count; i++)
+                changed[i] = _info.Read32(i * 4);
+            if (!_admin.IsListening)
+                Listen(isNew: false);
+            status = Look(changed);
+            _mustLook &= status != Status.Ok;
+            return status;
+        }
+
+        // Has the controller report changed namespaces; a new or reset one must be told that it is to.
+        private void Listen(bool isNew)
+        {
+            if (isNew)
+            {
+                var status = Execute(_admin, _adminDone, new NvmeCommand { Opcode = SetFeatures, Dword10 = EventConfiguration, Dword11 = NamespaceNotices }, AdminMilliseconds,
+                    recover: false);
+                _hasEvents = status == Status.Ok;
+            }
+
+            if (_hasEvents)
+                _admin.Listen(new NvmeCommand { Opcode = AsynchronousEvent });
+        }
+
+        // Compares the namespaces there are with those that are served.
+        private Status Look(uint[] changed)
+        {
             var active = new uint[MaxNamespaces];
             var count = 0;
-            status = Ask(IdentifyActive, 0);
+            var status = Ask(IdentifyActive, 0);
             if (status == Status.Ok)
             {
-                for (var i = 0; i < PageBytes / 4 && Data.Read32(i * 4) != 0; i++)
+                for (var i = 0; i < PageBytes / 4 && _info.Read32(i * 4) != 0; i++)
                 {
                     if (count == MaxNamespaces)
                     {
@@ -213,13 +353,13 @@ namespace DotKernel.Drivers.Block.Nvme
                         break;
                     }
 
-                    active[count++] = Data.Read32(i * 4);
+                    active[count++] = _info.Read32(i * 4);
                 }
             }
-            else if (status == Status.DeviceError && !_isDead)
+            else if (IsRefusal(status))
             {
                 // Before version 1.1 there was no list, and namespaces were numbered from 1.
-                for (uint i = 1; i <= spaces && count < MaxNamespaces; i++)
+                for (uint i = 1; i <= _spaces && count < MaxNamespaces; i++)
                     active[count++] = i;
             }
             else
@@ -227,18 +367,65 @@ namespace DotKernel.Drivers.Block.Nvme
                 return status;
             }
 
+            foreach (var known in _disks)
+            {
+                if (known != null && !Has(active, known.Id))
+                    Drop(known);
+            }
+
             for (var i = 0; i < count; i++)
             {
                 status = Ask(IdentifyNamespace, active[i]);
-                if (status == Status.DeviceRemoved)
+                if (status != Status.Ok && !IsRefusal(status))
                     return status;
-                if (status == Status.Ok && NvmeDisk.TryRead(this, active[i], out var disk))
-                    disks.Add(disk!);
-                else
+                NvmeDisk? disk = null;
+                if (status != Status.Ok || !NvmeDisk.TryRead(this, active[i], _info, out disk))
                     Debug.Print("namespace " + active[i] + " has a format this does not drive");
+                NvmeDisk? known = null;
+                foreach (var candidate in _disks)
+                    known = candidate != null && candidate.Id == active[i] ? candidate : known;
+                // The list holds 1,024; with more, it says only that they are more.
+                if (known != null && disk != null && known.IsStill(disk, Has(changed, active[i]) || Has(changed, AllNamespaces)))
+                    continue;
+                if (known != null)
+                    Drop(known);
+                if (disk == null)
+                    continue;
+                for (var place = 0; place < MaxNamespaces; place++)
+                {
+                    if (_disks[place] != null)
+                        continue;
+                    _disks[place] = disk;
+                    _found.Add(disk);
+                    break;
+                }
             }
 
             return Status.Ok;
+        }
+
+        // The controller answered the last admin command, with an error; not that it failed itself and was reset.
+        private bool IsRefusal(Status status) => status == Status.DeviceError && !_isDead && _admin.Failure != 0;
+
+        private void Drop(NvmeDisk disk)
+        {
+            disk.IsGone = true;
+            for (var i = 0; i < MaxNamespaces; i++)
+                _disks[i] = _disks[i] == disk ? null : _disks[i];
+            // One that was found and not reported yet needs no removal.
+            if (!_found.Remove(disk))
+                _gone.Add(disk);
+        }
+
+        private static bool Has(uint[] list, uint space)
+        {
+            foreach (var one in list)
+            {
+                if (one == space)
+                    return true;
+            }
+
+            return false;
         }
 
         // Resets the controller and makes its queues (§7.6.1).
@@ -282,6 +469,12 @@ namespace DotKernel.Drivers.Block.Nvme
             }
 
             _isDead = status != Status.Ok;
+            if (!_isDead && _hasEvents)
+            {
+                Listen(isNew: true);
+                _mustLook = true;
+            }
+
             return status;
         }
 
@@ -297,13 +490,13 @@ namespace DotKernel.Drivers.Block.Nvme
             return _wait.IsCancelled ? Status.DeviceRemoved : Status.TimedOut;
         }
 
-        // An identify structure into the first page of Data.
+        // An identify structure into _info.
         private Status Ask(uint what, uint space)
         {
-            Data.Span.Slice(0, PageBytes).Clear();
-            Data.SyncForDevice(0, PageBytes);
-            var status = Execute(_admin, _adminDone, new NvmeCommand { Opcode = Identify, Namespace = space, Data = Data.PhysicalAddress, Dword10 = what }, AdminMilliseconds);
-            Data.SyncForCpu(0, PageBytes);
+            _info.Span.Slice(0, PageBytes).Clear();
+            _info.SyncForDevice();
+            var status = Execute(_admin, _adminDone, new NvmeCommand { Opcode = Identify, Namespace = space, Data = _info.PhysicalAddress, Dword10 = what }, AdminMilliseconds);
+            _info.SyncForCpu();
             return status;
         }
 

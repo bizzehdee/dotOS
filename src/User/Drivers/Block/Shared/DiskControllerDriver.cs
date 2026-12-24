@@ -7,9 +7,9 @@ namespace DotKernel.Drivers.Block
     /// <summary>
     /// What the drivers of controllers with several disks share (#70, plan §8.2): the controller is one device, and each disk found
     /// behind it is reported as its child with a match key of the driver's own, so that it comes back to this instance as a device
-    /// with a name and sessions of its own.
+    /// with a name and sessions of its own. Disks can come and go while it runs (#72).
     /// </summary>
-    internal abstract class DiskControllerDriver : IDriver
+    internal abstract class DiskControllerDriver : IDriver, ISlotDriver
     {
         private readonly List<Attached> _controllers = new List<Attached>();
         private Lock _lock;             // around the lists: disks are found on another thread
@@ -65,8 +65,8 @@ namespace DotKernel.Drivers.Block
             if (controller != null)
                 _controllers.Remove(controller);
             _lock.Exit();
-            // A disk stays in the list: the controller still has it, and it is not to be reported twice.
-            disk?.Server?.Stop();
+            // A disk stays in the list: the controller still has it, and its slot may be about to lose its power.
+            disk?.Stop();
             controller?.Stop(surprise);
             return Status.Ok;
         }
@@ -84,23 +84,100 @@ namespace DotKernel.Drivers.Block
 
         public Status Suspend() => Status.Ok;
 
+        /// <summary>Nothing to do: the controller says by itself what came and went.</summary>
+        public Status CheckSlot(DeviceContext controller, uint bus, uint slot) => Status.Ok;
+
+        public Status EjectSlot(DeviceContext controller, uint bus, uint slot)
+        {
+            var disk = InSlot(controller, slot, false, out _);
+            return disk == null ? Status.Ok : controller.RemoveChild(disk.Id, surprise: false);
+        }
+
+        public Status EjectEnded(DeviceContext controller, uint bus, uint slot, bool isEmpty)
+        {
+            // Not one that was plugged in meanwhile: that one is in use.
+            var disk = InSlot(controller, slot, true, out var attached);
+            if (!isEmpty || disk == null)
+                return Status.Ok;
+            _lock.Enter();
+            attached.Disks.Remove(disk);
+            _lock.Exit();
+            attached.Controller.PowerOff(disk.Drive);
+            return Status.Ok;
+        }
+
+        private Disk InSlot(DeviceContext controller, uint slot, bool isStopped, out Attached owner)
+        {
+            Disk found = null;
+            owner = null;
+            _lock.Enter();
+            foreach (var attached in _controllers)
+            {
+                if (attached.Device.Id != controller.Id)
+                    continue;
+                owner = attached;
+                foreach (var disk in attached.Disks)
+                    found = disk.IsStopped == isStopped && attached.Controller.SlotOf(disk.Drive) == (int)slot ? disk : found;
+            }
+
+            _lock.Exit();
+            return found;
+        }
+
         private void Find(Attached attached)
         {
+            var gone = new List<IDisk>();
             var disks = new List<IDisk>();
             var status = attached.Controller.FindDisks(disks);
             if (status != Status.Ok)
                 Debug.Print("device " + attached.Device.Id + ": the controller does not work: " + ((ulong)status).ToString());
             else
                 Debug.Print("device " + attached.Device.Id + ": " + disks.Count + (disks.Count == 1 ? " disk" : " disks"));
-            foreach (var disk in disks)
+            while (status == Status.Ok)
             {
-                if (attached.Device.ReportChild(DiskKey, out var child) != Status.Ok)
-                    return;             // the controller is being removed
-                _lock.Enter();
-                attached.Disks.Add(new Disk(child.Id, disk));
-                _lock.Exit();
-                child.Commit();
+                foreach (var disk in gone)
+                    Remove(attached, disk);
+                foreach (var disk in disks)
+                {
+                    if (!Report(attached, disk))
+                        return;             // the controller is being removed
+                }
+
+                gone.Clear();
+                disks.Clear();
+                status = attached.Controller.WaitForChanges(gone, disks);
             }
+        }
+
+        private bool Report(Attached attached, IDisk disk)
+        {
+            if (attached.Device.ReportChild(DiskKey, out var child) != Status.Ok)
+                return false;
+            var slot = attached.Controller.SlotOf(disk);
+            if (slot >= 0)
+                child.Slot(0, (uint)slot, canEject: true);
+            _lock.Enter();
+            attached.Disks.Add(new Disk(child.Id, disk));
+            _lock.Exit();
+            child.Commit();
+            return true;
+        }
+
+        // Once this returns nothing uses it, whether or not Device had handed it over yet.
+        private void Remove(Attached attached, IDisk drive)
+        {
+            Disk gone = null;
+            _lock.Enter();
+            foreach (var disk in attached.Disks)
+                gone = disk.Drive == drive ? disk : gone;
+            if (gone != null)
+                attached.Disks.Remove(gone);
+            _lock.Exit();
+            if (gone == null)
+                return;                 // ejected
+            gone.Stop();
+            Debug.Print("device " + gone.Id + " is gone");
+            attached.Device.RemoveChild(gone.Id, surprise: true);
         }
 
         private Status AddDisk(DeviceContext device)
@@ -115,11 +192,7 @@ namespace DotKernel.Drivers.Block
 
             _lock.Exit();
             // Anyone who may report a child can use the key: only the disks this instance reported are known here.
-            if (found == null)
-                return Status.NotFound;
-            var status = DiskServer.Start(device, found.Drive, out var server);
-            found.Server = server;
-            return status;
+            return found == null ? Status.NotFound : found.Start(device);
         }
 
         private sealed class Attached
@@ -147,7 +220,7 @@ namespace DotKernel.Drivers.Block
                 Controller.Cancel();
                 Finder.Join();
                 foreach (var disk in Disks)
-                    disk.Server?.Stop();
+                    disk.Stop();
                 Controller.Stop(surprise);
                 _irq?.Close();
             }
@@ -155,6 +228,9 @@ namespace DotKernel.Drivers.Block
 
         private sealed class Disk
         {
+            private Lock _lock;         // a disk can go while Device hands it over
+            private DiskServer _server;
+
             public Disk(ulong id, IDisk drive)
             {
                 Id = id;
@@ -166,7 +242,24 @@ namespace DotKernel.Drivers.Block
 
             public IDisk Drive { get; }
 
-            public DiskServer Server { get; set; }
+            public bool IsStopped { get; private set; }
+
+            public Status Start(DeviceContext device)
+            {
+                _lock.Enter();
+                var status = IsStopped ? Status.DeviceRemoved : DiskServer.Start(device, Drive, out _server);
+                _lock.Exit();
+                return status;
+            }
+
+            /// <summary>For good: once this returns, no request touches the disk or its memory.</summary>
+            public void Stop()
+            {
+                _lock.Enter();
+                IsStopped = true;
+                _server?.Stop();
+                _lock.Exit();
+            }
         }
     }
 }

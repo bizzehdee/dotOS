@@ -14,6 +14,9 @@ internal enum AhciFault
     /// <summary>Says a read is done having moved half of it.</summary>
     ShortRead,
 
+    /// <summary>Its link comes up, and it stays busy.</summary>
+    NeverReady,
+
     /// <summary>The port's engines never stop.</summary>
     NeverStops,
 }
@@ -34,6 +37,11 @@ internal sealed class SimulatedAtaDisk(int blocks, int blockBytes = 512, string 
     public long BadBlock { get; set; } = -1;
 
     public AhciFault Fault { get; set; }
+
+    /// <summary>It was told to spin down.</summary>
+    public bool IsInStandby { get; private set; }
+
+    public void SpinDown() => IsInStandby = true;
 
     /// <summary>The 512 bytes of IDENTIFY DEVICE.</summary>
     public byte[] Identity()
@@ -108,14 +116,30 @@ internal sealed class SimulatedAhci : HostRegisterBlock
     }
 
     /// <summary>Pulls the disk of <paramref name="port"/> out, and puts another in, or none.</summary>
-    public void Replace(int port, SimulatedAtaDisk? disk)
+    public void Replace(int port, SimulatedAtaDisk? disk) => Act(() =>
     {
         _disks[port] = disk;
         var at = PortsAt + port * PortBytes;
         this[at + 0x28] = disk is null ? 0u : 0x123;
-        this[at + 0x30] |= 1 << 16;
+        if (disk is not null)
+            Greet(at, disk);
+        _linkErrors[port] |= 1 << 16;
+        this[at + 0x30] = _linkErrors[port];
         Raise(port, PhyChanged);
-    }
+    });
+
+    /// <summary>The disk of <paramref name="port"/>, which was busy since its link came up, is ready.</summary>
+    public void BecomeReady(int port) => Act(() =>
+    {
+        _disks[port]!.Fault = AhciFault.None;
+        Greet(PortsAt + port * PortBytes, _disks[port]!);
+    });
+
+    /// <summary>The ports that the platform says disks can be taken off, a bit each.</summary>
+    public uint HotPlugPorts { get; init; }
+
+    /// <summary>The port takes commands.</summary>
+    public bool IsListRunning(int port) => (this[PortsAt + port * PortBytes + 0x18] & 0x8000) != 0;
 
     public bool IsRunning(int port) => (this[PortsAt + port * PortBytes + 0x18] & 0xC000) != 0;
 
@@ -223,7 +247,10 @@ internal sealed class SimulatedAhci : HostRegisterBlock
 
         var running = ((value & 1) != 0 || (stuck && (value & 1 << 15) != 0) ? 1u << 15 : 0) | ((value & 0x10) != 0 ? 1u << 14 : 0);
         this[at + 0x18] = value & ~0xC000u | running;
+        ShowHotPlug(port, at);
     }
+
+    private void ShowHotPlug(int port, int at) => this[at + 0x18] = this[at + 0x18] & ~(1u << 18) | (HotPlugPorts >> port & 1) << 18;
 
     private void ControlLink(int port, int at, uint value)
     {
@@ -241,10 +268,16 @@ internal sealed class SimulatedAhci : HostRegisterBlock
         if (_disks[port] is not { } disk || this[at + 0x28] != 0)
             return;
         this[at + 0x28] = 0x123;
-        this[at + 0x20] = 0x150;                    // ready, with the diagnostic code of a reset in the error byte
-        this[at + 0x24] = disk.Signature;
+        Greet(at, disk);
         _linkErrors[port] |= 1 << 26 | 1 << 16;
         Raise(port, PhyChanged | 1);
+    }
+
+    // What a disk sends once its link is up: ready, with the diagnostic code of a reset in the error byte, unless it never is.
+    private void Greet(int at, SimulatedAtaDisk disk)
+    {
+        this[at + 0x20] = disk.Fault == AhciFault.NeverReady ? 0x80u : 0x150;
+        this[at + 0x24] = disk.Signature;
     }
 
     private void Execute(int port, int at)
@@ -273,6 +306,11 @@ internal sealed class SimulatedAhci : HostRegisterBlock
         {
             case 0xEC:
                 moved = Move(table, regions, disk.Identity(), false);
+                break;
+            case 0xE0:
+                Require(regions == 0, "a standby with data");
+                disk.Data.CopyTo(disk.Durable, 0);
+                disk.SpinDown();
                 break;
             case 0xEA:
                 Require(regions == 0, "a flush with data");

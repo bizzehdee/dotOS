@@ -73,6 +73,35 @@ public sealed class Qmp : IAsyncDisposable
     public Task PlugInAsync(string driver, string id, string bus, CancellationToken cancellationToken) =>
         ExecuteAsync("device_add", new JsonObject { ["driver"] = driver, ["id"] = id, ["bus"] = bus }, cancellationToken);
 
+    /// <summary>
+    /// The same for a disk whose data is in the file <paramref name="path"/>. The first write to its sector <paramref name="failsOnceAt"/> fails.
+    /// </summary>
+    public async Task PlugInDiskAsync(string driver, string id, string bus, string path, int? failsOnceAt, CancellationToken cancellationToken)
+    {
+        // Opened anew each time: QEMU 10.2.1 keeps an NVMe drive's block device after the drive was unplugged, and its lock on the file.
+        var node = $"dk{Guid.NewGuid():N}"[..20];
+        var file = new JsonObject { ["driver"] = "file", ["filename"] = path, ["locking"] = "off" };
+        if (failsOnceAt is { } sector)
+        {
+            var error = new JsonObject { ["event"] = "none", ["iotype"] = "write", ["sector"] = sector, ["once"] = true };
+            file = new JsonObject { ["driver"] = "blkdebug", ["image"] = file, ["inject-error"] = new JsonArray(error) };
+        }
+
+        await ExecuteAsync("blockdev-add", new JsonObject { ["driver"] = "raw", ["node-name"] = node, ["file"] = file }, cancellationToken);
+        var arguments = new JsonObject { ["driver"] = driver, ["id"] = id, ["bus"] = bus, ["drive"] = node };
+        if (driver == "nvme")
+            arguments["serial"] = id;
+        await ExecuteAsync("device_add", arguments, cancellationToken);
+    }
+
+    /// <summary>Where the machine's PCI configuration space is in its physical memory.</summary>
+    public async Task<ulong> ConfigurationSpaceAsync(CancellationToken cancellationToken)
+    {
+        var tree = (string?)await ExecuteAsync("human-monitor-command", new JsonObject { ["command-line"] = "info mtree -f" }, cancellationToken) ?? "";
+        var line = tree.Split('\n').First(line => line.Contains("pcie-mmcfg-mmio", StringComparison.Ordinal)).Trim();
+        return Convert.ToUInt64(line[..line.IndexOf('-', StringComparison.Ordinal)], 16);
+    }
+
     /// <summary>Asks the system to let go of a device, which QEMU then takes out.</summary>
     public Task AskToUnplugAsync(string id, CancellationToken cancellationToken) =>
         ExecuteAsync("device_del", new JsonObject { ["id"] = id }, cancellationToken);

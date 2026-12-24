@@ -26,9 +26,12 @@ public enum NvmeFault
     NoActiveList,
 }
 
-internal sealed class SimulatedNamespace(uint id, int blocks, int shift = 9, int metadata = 0)
+internal sealed class SimulatedNamespace(uint id, int blocks, int shift = 9, int metadata = 0, ulong unique = 0)
 {
     public uint Id { get; } = id;
+
+    /// <summary>Its EUI64; 0 for none.</summary>
+    public ulong Unique { get; } = unique;
 
     public int BlockBytes { get; } = 1 << shift;
 
@@ -55,7 +58,11 @@ internal sealed class SimulatedNvme : HostRegisterBlock
     private const int DoorbellsAt = 0x1000;
 
     private readonly HostMemory _memory;
-    private readonly SimulatedNamespace[] _namespaces;
+    private readonly HashSet<uint> _changed = [];
+    private SimulatedNamespace[] _namespaces;
+    private ushort? _listener;                  // the event command it holds
+    private bool _notices;
+    private bool _isMasked;                     // until the log is read
     private readonly Dictionary<int, Completions> _completions = [];
     private readonly Dictionary<int, Submissions> _submissions = [];
 
@@ -75,6 +82,9 @@ internal sealed class SimulatedNvme : HostRegisterBlock
     /// <summary>The most a command moves, as a power of 2 in pages; 0 for no limit.</summary>
     public byte MaxTransfer { get; init; } = 5;
 
+    /// <summary>It can say that its namespaces changed.</summary>
+    public bool HasEvents { get; init; }
+
     public bool HasVolatileCache { get; init; } = true;
 
     /// <summary>Commands it took from the I/O queue.</summary>
@@ -82,8 +92,46 @@ internal sealed class SimulatedNvme : HostRegisterBlock
 
     public int Starts { get; private set; }
 
+    /// <summary>Called when it is enabled; what changes there is never reported.</summary>
+    public Action? Starting { get; set; }
+
     /// <summary>It was told to shut down before it was stopped.</summary>
     public bool WasShutDown { get; private set; }
+
+    /// <summary>From now on it has these namespaces; the log names every one that is not the same object as before.</summary>
+    public void Change(params SimulatedNamespace[] namespaces) => Act(() =>
+    {
+        _changed.UnionWith(_namespaces.Except(namespaces).Concat(namespaces.Except(_namespaces)).Select(n => n.Id));
+        _namespaces = namespaces;
+        Report();
+    });
+
+    /// <summary>Says that one changed without telling how, as when its use did.</summary>
+    public void Touch(uint id) => Act(() =>
+    {
+        _changed.Add(id);
+        Report();
+    });
+
+    /// <summary>Completes the event command with <paramref name="result"/>.</summary>
+    public void ReportOther(uint result) => Act(() => Complete(result));
+
+    private void Report()
+    {
+        if (_notices && !_isMasked && _changed.Count != 0 && _listener is not null)
+        {
+            _isMasked = true;
+            Complete(2 | 4 << 16);
+        }
+    }
+
+    private void Complete(uint result)
+    {
+        Require(_listener is not null, "no event command");
+        var id = _listener!.Value;
+        _listener = null;
+        Complete(0, _submissions[0], id, 0, result);
+    }
 
     public bool IsEnabled => (Configuration & 1) != 0;
 
@@ -121,6 +169,9 @@ internal sealed class SimulatedNvme : HostRegisterBlock
             status = 0;
             _completions.Clear();
             _submissions.Clear();
+            _listener = null;
+            _notices = _isMasked = false;
+            _changed.Clear();
             return;
         }
 
@@ -142,6 +193,8 @@ internal sealed class SimulatedNvme : HostRegisterBlock
         }
 
         Starts++;
+        Starting?.Invoke();
+        _changed.Clear();
         Require((Configuration >> 16 & 0xF) == 6 && (Configuration >> 20 & 0xF) == 4 && (Configuration >> 7 & 0xF) == 0, "the wrong entry or page sizes");
         var sizes = BinaryPrimitives.ReadUInt32LittleEndian(Bytes[0x24..]);
         _submissions[0] = new Submissions(Address(0x28), (int)(sizes & 0xFFF) + 1, 0);
@@ -167,20 +220,28 @@ internal sealed class SimulatedNvme : HostRegisterBlock
                 IoCommands++;
             if (Fault == NvmeFault.Hangs || (Fault == NvmeFault.IoHangs && queue != 0))
                 continue;
-            var status = queue == 0 ? Administer(command) : Transfer(command);
             var id = BinaryPrimitives.ReadUInt16LittleEndian(command.AsSpan(2));
+            if (queue == 0 && command[0] == 0x0C)
+            {
+                Require(_listener is null && HasEvents, "an event command too many");
+                _listener = id;
+                Report();
+                continue;
+            }
+
+            var status = queue == 0 ? Administer(command) : Transfer(command);
             if (Fault == NvmeFault.WrongCommand && queue != 0)
                 id += 100;
             Complete(queue, submissions, id, status);
         }
     }
 
-    private void Complete(int queue, Submissions submissions, ushort id, uint status)
+    private void Complete(int queue, Submissions submissions, ushort id, uint status, uint result = 0)
     {
         var completions = _completions[submissions.Completions];
         Require((completions.Tail + 1) % completions.Size != completions.Head, "a full completion queue: the driver does not ring its doorbell");
         var entry = _memory.At(completions.Address + (ulong)completions.Tail * 16, 16);
-        BinaryPrimitives.WriteUInt32LittleEndian(entry, 0);
+        BinaryPrimitives.WriteUInt32LittleEndian(entry, result);
         BinaryPrimitives.WriteUInt32LittleEndian(entry[8..], (uint)submissions.Head | (uint)queue << 16);
         BinaryPrimitives.WriteUInt32LittleEndian(entry[12..], id | (completions.Phase ? 1u << 16 : 0) | status << 17);
         completions.Tail++;
@@ -213,7 +274,24 @@ internal sealed class SimulatedNvme : HostRegisterBlock
                 _submissions[1] = new Submissions(data, size, 1);
                 return 0;
             case 0x09:
+                if ((ten & 0xFF) == 0x0B && HasEvents)
+                {
+                    Require(eleven == 1 << 8, "events that it does not handle");
+                    _notices = true;
+                    return 0;
+                }
+
                 return (ten & 0xFF) == 7 ? 0 : invalidField;
+            case 0x02:
+                Require(HasEvents && ten == (4 | 1023 << 16) && BinaryPrimitives.ReadUInt32LittleEndian(command.AsSpan(4)) == uint.MaxValue, "a bad Get Log Page");
+                var log = _memory.At(data, 4096);
+                log.Clear();
+                var at = 0;
+                foreach (var id in _changed.Order())
+                    BinaryPrimitives.WriteUInt32LittleEndian(log[(4 * at++)..], id);
+                _changed.Clear();
+                _isMasked = false;
+                return 0;
             case 0x06:
                 return Identify(ten & 0xFF, BinaryPrimitives.ReadUInt32LittleEndian(command.AsSpan(4)), _memory.At(data, 4096)) ? 0 : invalidField;
             default:
@@ -228,6 +306,7 @@ internal sealed class SimulatedNvme : HostRegisterBlock
         {
             case 1:
                 data[77] = MaxTransfer;
+                data[93] = HasEvents ? (byte)1 : (byte)0;
                 BinaryPrimitives.WriteUInt32LittleEndian(data[516..], (uint)_namespaces.Length);
                 data[525] = HasVolatileCache ? (byte)1 : (byte)0;
                 return true;
@@ -243,6 +322,7 @@ internal sealed class SimulatedNvme : HostRegisterBlock
                 data[25] = 1;
                 data[26] = 1;                           // the second format, so a driver that takes the first is found out
                 data[99] = space.IsReadOnly ? (byte)1 : (byte)0;
+                BinaryPrimitives.WriteUInt64BigEndian(data[120..], space.Unique);
                 BinaryPrimitives.WriteUInt32LittleEndian(data[128..], 7u << 16);
                 BinaryPrimitives.WriteUInt32LittleEndian(data[132..], (uint)space.Metadata | (uint)space.Shift << 16);
                 return true;

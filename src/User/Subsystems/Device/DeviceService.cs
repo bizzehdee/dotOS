@@ -825,8 +825,8 @@ namespace DotKernel.DeviceSubsystem
 
             if (status == Status.Ok)
                 status = node == null ? Status.NotFound : Status.NotImplemented;
-            // The outermost slot: what comes out is the whole card, or the shelf with the card in it.
-            for (; node != null; node = Find(node.Parent))
+            // The nearest that comes out: a disk on its own port and not its controller's card, but the card for a disk that is fixed to it.
+            for (; node != null && status != Status.Ok; node = Find(node.Parent))
             {
                 for (var i = 0; i < node.Count; i++)
                 {

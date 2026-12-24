@@ -8,7 +8,8 @@ namespace DotKernel.Tests.VolumeTests
     /// <summary>
     /// The Storage subsystem in the guest (#71). Initial handles: 3 Storage as a filesystem has it, 4 Storage as an admin, 5 Storage
     /// without a role, 6 Device as an admin. "volumes" checks everything and ends with every change flushed; Init then kills Storage, and
-    /// "volumes-again" finds it all there and leaves changes for the interval and for Storage's end. The host checks the files.
+    /// "volumes-again" finds it all there and leaves changes for the interval and for Storage's end. The host checks the files. "hot-plug"
+    /// is <see cref="HotPlug"/>.
     /// </summary>
     internal static class Program
     {
@@ -47,6 +48,8 @@ namespace DotKernel.Tests.VolumeTests
             s_lister = new StorageProxy(new Endpoint(InitialHandles.Get(InitialHandles.FirstGrant + 1)));
             var plain = new StorageProxy(new Endpoint(InitialHandles.Get(InitialHandles.FirstGrant + 2)));
             s_devices = new DeviceManagerProxy(new Endpoint(InitialHandles.Get(InitialHandles.FirstGrant + 3)));
+            if (args.Length == 1 && args[0] == "hot-plug")
+                return new HotPlug(s_storage, s_devices).Run() ? 0 : 1;
             var isAgain = args.Length == 1 && args[0] == "volumes-again";
 
             if (!Check(Eventually(AllAreThere), "not every volume was found"))

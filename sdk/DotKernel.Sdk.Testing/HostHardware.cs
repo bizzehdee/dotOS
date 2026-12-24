@@ -196,6 +196,13 @@ namespace DotKernel.Sdk.Testing
 
         public override void Write64(ulong offset, ulong value) => Write(offset, 8, value);
 
+        /// <summary>For what the device does of its own accord, such as to announce an event: none of the driver's accesses falls into it.</summary>
+        public void Act(Action change)
+        {
+            lock (_bytes)
+                change();
+        }
+
         /// <summary>Before the driver reads: put in <see cref="Bytes"/> what it is to find.</summary>
         protected virtual void Reading(int offset, int width)
         {

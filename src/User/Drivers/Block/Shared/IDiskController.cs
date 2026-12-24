@@ -12,6 +12,20 @@ namespace DotKernel.Drivers.Block
         /// </summary>
         Status FindDisks(List<IDisk> disks);
 
+        /// <summary>
+        /// On the same thread afterwards (#72): waits until disks went, which are then in <paramref name="gone"/>, or came, in
+        /// <paramref name="found"/>. Calling it again says that nothing uses those that went any more: only then does the controller
+        /// give their memory to what took their place. <see cref="Status.NotImplemented"/> when its disks never change,
+        /// <see cref="Status.DeviceRemoved"/> once cancelled.
+        /// </summary>
+        Status WaitForChanges(List<IDisk> gone, List<IDisk> found);
+
+        /// <summary>The number of the slot that <paramref name="disk"/> can be taken out of by itself (#72), or -1.</summary>
+        int SlotOf(IDisk disk);
+
+        /// <summary>Has a disk that nobody uses any more get ready to be taken out (#72); it is not used again until it was.</summary>
+        void PowerOff(IDisk disk);
+
         /// <summary>Ends whatever waits for the controller, and has it wait no more. Needs no lock.</summary>
         void Cancel();
 

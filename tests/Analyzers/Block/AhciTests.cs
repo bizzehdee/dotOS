@@ -108,6 +108,35 @@ public sealed class AhciTests
         Assert.Equal(Filled(3), back);
     }
 
+    /// <summary>The link goes down and up in a reset too, and a disk can take long after it: it is not to be taken for another.</summary>
+    [Fact]
+    public async Task ADiskThatIsSlowAfterAResetIsStillTheSame()
+    {
+        var disk = new SimulatedAtaDisk(64);
+        using var machine = new Machine(true, true, disk);
+        var cancellation = TestContext.Current.CancellationToken;
+        List<IDisk> gone = [], found = [];
+        var watcher = Task.Run(() => machine.Controller.WaitForChanges(gone, found), cancellation);
+        var isReset = false;
+        machine.Device.LinkIsReset = () =>
+        {
+            disk.Fault = AhciFault.NeverReady;
+            isReset = true;
+        };
+        disk.Fault = AhciFault.Hangs;
+        var request = Task.Run(() => machine.Disks[0].Read(1, 1, out _), cancellation);
+        while (!Volatile.Read(ref isReset))
+            await Task.Delay(1, cancellation);
+        await Task.Delay(200, cancellation);
+        machine.Device.BecomeReady(0);
+        Assert.Equal(Status.TimedOut, await request.WaitAsync(TimeSpan.FromSeconds(10), cancellation));
+        Assert.Equal(Status.Ok, machine.Disks[0].Read(1, 1, out _));
+        Assert.False(watcher.IsCompleted);
+        machine.Controller.Cancel();
+        Assert.Equal(Status.DeviceRemoved, await watcher.WaitAsync(TimeSpan.FromSeconds(10), cancellation));
+        Assert.Empty(gone.Concat(found));
+    }
+
     /// <summary>A client's blocks are never read from, or written to, a disk that took the other's place.</summary>
     [Theory]
     [InlineData(false)]
@@ -131,6 +160,205 @@ public sealed class AhciTests
         Assert.NotEqual(Status.Ok, machine.Disks[0].Write(0, Filled(1)));
         Assert.NotEqual(Status.Ok, machine.Disks[0].Read(0, 1, out _));
         Assert.All(second.Data, b => Assert.Equal(0, b));
+
+        // And it is found as a disk of its own.
+        var (gone, found) = machine.NextChange();
+        Assert.Equal([machine.Found[0]], gone);
+        Assert.Empty(found);
+        machine.Disks[0].Requests.Stop();
+        (gone, found) = machine.NextChange();
+        Assert.Empty(gone);
+        Assert.Equal(Status.Ok, new BlockClient(Assert.Single(found)).Write(0, Filled(9)));
+        Assert.Equal(Filled(9), second.Data[..512]);
+        Assert.Equal(Status.DeviceRemoved, machine.Found[0].Write(1, 1));
+        Assert.Equal(Status.DeviceRemoved, machine.Found[0].Flush());
+        Assert.All(second.Data[512..], b => Assert.Equal(0, b));
+        Assert.All(first.Data, b => Assert.Equal(0, b));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ADiskIsFoundWhenItIsPluggedInAndGoesWhenItIsPulledOut(bool interrupts)
+    {
+        var other = new SimulatedAtaDisk(512);
+        using var machine = new Machine(interrupts, false, null, other);
+        for (var round = 0; round < 3; round++)
+        {
+            var disk = new SimulatedAtaDisk(256);
+            machine.Device.Replace(0, disk);
+            var (gone, found) = machine.NextChange();
+            Assert.Empty(gone);
+            var client = new BlockClient(Assert.Single(found));
+            client.CheckBasics();
+            machine.Disks[0].CheckBasics();
+            machine.Device.Replace(0, null);
+            Assert.Equal(Status.DeviceRemoved, client.Read(0, 1, out _));
+            (gone, _) = machine.NextChange();
+            Assert.Equal(found, gone);
+            client.Requests.Stop();
+        }
+
+        machine.Disks[0].CheckBasics();
+    }
+
+    /// <summary>What is no disk is left alone, and the one that takes its place is not.</summary>
+    [Fact]
+    public void ADiskInThePlaceOfSomethingElseIsFound()
+    {
+        using var machine = new Machine(new SimulatedAtaDisk(64) { Signature = 0xEB14_0101 });
+        Assert.Empty(machine.Disks);
+        machine.Device.Replace(0, new SimulatedAtaDisk(64) { HasLongAddresses = false });
+        machine.Device.Replace(0, new SimulatedAtaDisk(64));
+        Assert.Single(machine.NextChange().Found);
+    }
+
+    /// <summary>Nobody waits the half minute that a disk may take to spin up for one that is out already.</summary>
+    [Fact]
+    public async Task ADiskPulledOutWhileItSpinsUpHoldsNothingUp()
+    {
+        using var machine = new Machine(true, false, null, null);
+        var cancellation = TestContext.Current.CancellationToken;
+        var resets = machine.Device.LinkResets;
+        machine.Device.Replace(0, new SimulatedAtaDisk(64) { Fault = AhciFault.NeverReady });
+        var change = Task.Run(machine.NextChange, cancellation);
+        while (machine.Device.LinkResets == resets)
+            await Task.Delay(1, cancellation);
+        await Task.Delay(50, cancellation);
+        machine.Device.Replace(1, new SimulatedAtaDisk(64));
+        machine.Device.Replace(0, null);
+        Assert.Single((await change.WaitAsync(TimeSpan.FromSeconds(10), cancellation)).Found);
+    }
+
+    /// <summary>The same disk is not found again while it stays in; whatever is plugged in later is.</summary>
+    [Fact]
+    public async Task AnEjectedDiskRestsUntilItIsTakenOut()
+    {
+        var disk = new SimulatedAtaDisk(64);
+        using var machine = new Machine(true, false, disk, new SimulatedAtaDisk(64));
+        Assert.Equal([0, -1], machine.Found.Select(machine.Controller.SlotOf));
+        Assert.Equal(Status.Ok, machine.Disks[0].Write(0, Filled(1)));
+        machine.Disks[0].Requests.Stop();
+        machine.Controller.PowerOff(machine.Found[0]);
+        Assert.True(disk.IsInStandby);
+        Assert.Equal(disk.Data, disk.Durable);
+        Assert.False(machine.Device.IsListRunning(0));
+        Assert.Equal(-1, machine.Controller.SlotOf(machine.Found[0]));
+
+        var change = Task.Run(machine.NextChange, TestContext.Current.CancellationToken);
+        await Task.Delay(1500, TestContext.Current.CancellationToken);      // longer than it takes to look again
+        Assert.False(change.IsCompleted);
+        machine.Device.Replace(0, null);
+        machine.Device.Replace(0, disk);
+        var (gone, found) = await change;
+        Assert.Empty(gone);
+        Assert.Equal(Status.Ok, new BlockClient(Assert.Single(found)).Read(0, 1, out var back));
+        Assert.Equal(Filled(1), back);
+    }
+
+    [Fact]
+    public async Task ARequestUnderWayEndsWhenItsDiskIsPulledOut()
+    {
+        var slow = new SimulatedAtaDisk(64);
+        using var machine = new Machine(slow, new SimulatedAtaDisk(512));
+        slow.Fault = AhciFault.Hangs;
+        var cancellation = TestContext.Current.CancellationToken;
+        var before = machine.Device.Commands;
+        var request = Task.Run(() => machine.Disks[0].Write(0, Filled(1)), cancellation);
+        while (machine.Device.Commands == before)
+            await Task.Delay(1, cancellation);
+        machine.Device.Replace(0, null);
+        Assert.Equal(Status.DeviceRemoved, await request.WaitAsync(TimeSpan.FromSeconds(10), cancellation));
+        Assert.Equal([machine.Found[0]], machine.NextChange().Gone);
+        machine.Disks[1].CheckBasics();
+    }
+
+    /// <summary>
+    /// Disks come, go, are swapped and ejected on three ports in any order while each is written to. Every write says who made it, so
+    /// none may be on a disk that its client was not given.
+    /// </summary>
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(4)]
+    public async Task DisksComeAndGoInAnyOrder(int seed)
+    {
+        const int ports = 3;
+        const int swapMilliseconds = 30;
+        var cancellation = TestContext.Current.CancellationToken;
+        var random = new Random(seed);
+        var made = new List<SimulatedAtaDisk>();
+        using var machine = new Machine(true, false, new SimulatedAtaDisk?[ports]);
+        var served = new Dictionary<IDisk, (BlockClient Client, Task Writer)>();
+        byte next = 0;
+        var isDone = false;
+        var watcher = Task.Run(async () =>
+        {
+            while (!isDone)
+            {
+                var (gone, found) = machine.NextChange();
+                foreach (var disk in gone)
+                {
+                    if (!served.Remove(disk, out var old))
+                        continue;
+                    old.Client.Requests.Stop();
+                    await old.Writer;
+                }
+
+                foreach (var disk in found)
+                {
+                    var client = new BlockClient(disk);
+                    var mark = ++next;
+                    served[disk] = (client, Task.Run(() =>
+                    {
+                        while (client.Write((ulong)(mark % 60), Filled(mark)) == Status.Ok)
+                            Thread.Yield();
+                    }, cancellation));
+                }
+            }
+        }, cancellation);
+
+        for (var step = 0; step < 60; step++)
+        {
+            SimulatedAtaDisk? disk = null;
+            if (random.Next(3) != 0)
+                made.Add(disk = new SimulatedAtaDisk(64, serial: "DK-" + step));
+            // Out, and in a moment later: nobody swaps a disk between the driver's last look and its command.
+            var port = random.Next(ports);
+            machine.Device.Replace(port, null);
+            await Task.Delay(swapMilliseconds, cancellation);
+            if (disk is not null)
+                machine.Device.Replace(port, disk);
+            await Task.Delay(random.Next(12), cancellation);
+        }
+
+        // Whatever happened, each port ends up with the disk that is in it.
+        var last = Enumerable.Range(0, ports).Select(port => new SimulatedAtaDisk(64, serial: "LAST-" + port)).ToArray();
+        for (var port = 0; port < ports; port++)
+            machine.Device.Replace(port, null);
+        await Task.Delay(swapMilliseconds, cancellation);
+        for (var port = 0; port < ports; port++)
+            machine.Device.Replace(port, last[port]);
+        var deadline = Environment.TickCount64 + 20_000;
+        while (!last.All(disk => disk.Data.Any(b => b != 0)) && Environment.TickCount64 < deadline && !watcher.IsCompleted)
+            await Task.Delay(5, cancellation);
+        if (watcher.IsCompleted)
+            await watcher;          // says why
+        Assert.All(last, disk => Assert.Contains(disk.Data, b => b != 0));
+        isDone = true;
+        machine.Device.Replace(0, null);
+        await watcher.WaitAsync(TimeSpan.FromSeconds(20), cancellation);
+        foreach (var (client, writer) in served.Values)
+        {
+            client.Requests.Stop();
+            await writer;
+        }
+
+        // Each client's mark is on one disk at most, and each disk has at most one client's.
+        var marks = made.Concat(last).Select(disk => disk.Data.Where(b => b != 0).Distinct().ToArray()).ToArray();
+        Assert.All(marks, one => Assert.True(one.Length <= 1));
+        Assert.Equal(marks.Sum(one => one.Length), marks.SelectMany(one => one).Distinct().Count());
     }
 
     /// <summary>The other port goes on while one waits for its disk.</summary>
@@ -188,12 +416,12 @@ public sealed class AhciTests
         public Machine(bool interrupts, bool impatient, params SimulatedAtaDisk?[] disks)
         {
             var memory = new HostMemory();
-            Device = new SimulatedAhci(memory, disks);
-            _alerts = [.. disks.Select(_ => new HostIrq())];
+            Device = new SimulatedAhci(memory, disks) { HotPlugPorts = 1 };
+            _alerts = [.. disks.Select(_ => new HostIrq()), new HostIrq()];
             // An impatient wait takes no time; the simulated controller has finished by then, or never will.
             Assert.Equal(Status.Ok, AhciController.Open(Device, (bytes, _) => memory.Allocate(bytes),
-                port => impatient ? BlockClient.Impatient() : new CompletionWait(interrupts ? _alerts[port].Wait : null),
-                port => _alerts[port].Raise(), interrupts, out var controller));
+                port => impatient ? BlockClient.Impatient() : new CompletionWait(interrupts ? Alert(port).Wait : null),
+                port => Alert(port).Raise(), interrupts, out var controller));
             Controller = controller!;
             if (interrupts)
             {
@@ -207,8 +435,21 @@ public sealed class AhciTests
 
             var found = new List<IDisk>();
             Assert.Equal(Status.Ok, Controller.FindDisks(found));
+            Found = [.. found];
             Disks = [.. found.Select(disk => new BlockClient(disk))];
         }
+
+        public IDisk[] Found { get; }
+
+        public (List<IDisk> Gone, List<IDisk> Found) NextChange()
+        {
+            var gone = new List<IDisk>();
+            var found = new List<IDisk>();
+            Assert.Equal(Status.Ok, Controller.WaitForChanges(gone, found));
+            return (gone, found);
+        }
+
+        private HostIrq Alert(int port) => port == AhciController.Watcher ? _alerts[^1] : _alerts[port];
 
         public SimulatedAhci Device { get; }
 

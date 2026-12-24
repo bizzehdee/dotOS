@@ -55,6 +55,20 @@ namespace DotKernel.Drivers.Block
             }
         }
 
+        /// <summary>
+        /// Between two looks at something that rarely changes: until the next interrupt, at most <paramref name="milliseconds"/>; false
+        /// once it is cancelled or the interrupt is gone.
+        /// </summary>
+        public bool Idle(int milliseconds)
+        {
+            var status = Status.Ok;
+            if (_interrupt != null && !_cancelled)
+                status = _interrupt((ulong)milliseconds);
+            for (var i = 0; _interrupt == null && i < milliseconds && !_cancelled; i += SliceMilliseconds)
+                Thread.Sleep(SliceMilliseconds);
+            return !_cancelled && status is (Status.Ok or Status.TimedOut or Status.WouldBlock);
+        }
+
         /// <summary>For what no interrupt announces, such as a reset; ends early, with false, when cancelled.</summary>
         public bool Poll(Func<bool> isDone, int milliseconds) => Poll(isDone, milliseconds, () => _cancelled);
 

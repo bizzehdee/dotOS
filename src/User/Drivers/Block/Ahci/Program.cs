@@ -67,6 +67,12 @@ namespace DotKernel.Drivers.Block.Ahci
 
             public Status FindDisks(System.Collections.Generic.List<IDisk> disks) => _controller.FindDisks(disks);
 
+            public Status WaitForChanges(System.Collections.Generic.List<IDisk> gone, System.Collections.Generic.List<IDisk> found) => _controller.WaitForChanges(gone, found);
+
+            public int SlotOf(IDisk disk) => _controller.SlotOf(disk);
+
+            public void PowerOff(IDisk disk) => _controller.PowerOff(disk);
+
             public void Cancel() => _controller.Cancel();
 
             // The listener reads registers, so it ends before they go.
@@ -91,14 +97,13 @@ namespace DotKernel.Drivers.Block.Ahci
             }
         }
 
-        /// <summary>A notification for each port, which its request waits on.</summary>
+        /// <summary>A notification for each port, which its request waits on, and one for the controller's watcher.</summary>
         private sealed class PortAlerts
         {
-            private const int MaxPorts = 32;
             private const ulong Bit = 1;
             private const ulong NanosecondsPerMillisecond = 1_000_000;
 
-            private readonly Notification[] _ports = new Notification[MaxPorts];
+            private readonly Notification[] _ports = new Notification[AhciController.Watcher + 1];
 
             /// <summary>Null when no notification can be made: the port then polls.</summary>
             public System.Func<ulong, Status> WaitFor(int port)

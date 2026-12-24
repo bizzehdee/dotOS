@@ -162,6 +162,206 @@ public sealed class NvmeTests
         Assert.Equal(Status.NotImplemented, NvmeController.Open(device, memory.Allocate, BlockClient.Impatient(), true, out _));
     }
 
+    /// <summary>Added, deleted and resized while another is used.</summary>
+    [Fact]
+    public void NamespacesComeGoAndChange()
+    {
+        var stays = new SimulatedNamespace(1, 64, unique: 1);
+        var (device, controller, first) = StartWatched(stays, new SimulatedNamespace(2, 64, unique: 2));
+        var client = new BlockClient(first[0]);
+        Assert.Equal(Status.Ok, client.Write(0, Filled(1)));
+
+        device.Change(stays, new SimulatedNamespace(2, 512, unique: 2), new SimulatedNamespace(5, 32, unique: 5));
+        Assert.Equal(Status.Ok, client.Write(1, Filled(1)));
+        var (gone, found) = Next(controller);
+        Assert.Equal([first[1]], gone);
+        Assert.Empty(found);
+        (gone, found) = Next(controller);
+        Assert.Empty(gone);
+        Assert.Equal([512UL, 32UL], found.Select(d => d.Blocks));
+        new BlockClient(found[0]).CheckBasics();
+
+        device.Change(stays);
+        Assert.Equal(found, Next(controller).Gone);
+        Assert.Equal(Status.Ok, client.Read(1, 1, out var back));
+        Assert.Equal(Filled(1), back);
+        Assert.Equal(1, device.Starts);
+    }
+
+    /// <summary>
+    /// Another namespace with the same number and size: the next request already must not reach it, though nobody has looked yet. The
+    /// same holds when the controller was reset in between and forgot to say so.
+    /// </summary>
+    [Theory]
+    [InlineData(0, 0, false)]
+    [InlineData(1, 2, false)]
+    [InlineData(1, 2, true)]
+    public void ANamespaceMadeAgainIsNotTakenForTheFirst(ulong before, ulong after, bool duringAReset)
+    {
+        var (device, controller, first) = StartWatched(BlockClient.Impatient(), new SimulatedNamespace(1, 64, unique: before));
+        var client = new BlockClient(first[0]);
+        Assert.Equal(Status.Ok, client.Write(0, Filled(1)));
+        var second = new SimulatedNamespace(1, 64, unique: after);
+        if (duringAReset)
+        {
+            device.Starting = () => device.Change(second);
+            device.Fault = NvmeFault.IoHangs;
+            Assert.Equal(Status.TimedOut, client.Read(0, 1, out _));
+            device.Fault = NvmeFault.None;
+        }
+        else
+        {
+            device.Change(second);
+        }
+
+        Assert.Equal(Status.DeviceRemoved, client.Write(0, Filled(1)));
+        Assert.Equal(Status.DeviceRemoved, client.Read(0, 1, out _));
+        Assert.Equal(Status.DeviceRemoved, client.Flush());
+        Assert.All(second.Data, b => Assert.Equal(0, b));
+        Assert.Equal(first, Next(controller).Gone);
+        Assert.Equal(Status.Ok, new BlockClient(Assert.Single(Next(controller).Found)).Write(0, Filled(2)));
+        Assert.Equal(Filled(2), second.Data[..512]);
+    }
+
+    /// <summary>With a unique identifier it is known to be the same one; and other events are none of the driver's.</summary>
+    [Fact]
+    public void WhatDoesNotMatterChangesNothing()
+    {
+        var (device, controller, first) = StartWatched(new SimulatedNamespace(1, 64, unique: 1));
+        var client = new BlockClient(first[0]);
+        for (byte i = 1; i < 40; i++)
+        {
+            if (i % 2 == 0)
+                device.Touch(1);
+            else
+                device.ReportOther(1 << 8 | 1);
+            Assert.Equal(Status.Ok, client.Write(0, Filled(i)));
+        }
+
+        controller.Cancel();
+        List<IDisk> gone = [], found = [];
+        Assert.Equal(Status.DeviceRemoved, controller.WaitForChanges(gone, found));
+        Assert.Empty(gone.Concat(found));
+        Assert.Equal(1, device.Starts);
+    }
+
+    [Fact]
+    public void AControllerWithoutEventsIsNotWatched()
+    {
+        var memory = new HostMemory();
+        var device = new SimulatedNvme(memory, new SimulatedNamespace(1, 64));
+        Assert.Equal(Status.Ok, NvmeController.Open(device, memory.Allocate, new CompletionWait(device.Interrupt.Wait), true, out var controller));
+        Assert.Equal(Status.Ok, controller!.FindDisks([]));
+        Assert.Equal(Status.NotImplemented, controller.WaitForChanges([], []));
+    }
+
+    /// <summary>In any order while each is written to: no write reaches a namespace that its client was not given.</summary>
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(4)]
+    public async Task NamespacesComeAndGoInAnyOrder(int seed)
+    {
+        var cancellation = TestContext.Current.CancellationToken;
+        var random = new Random(seed);
+        var (device, controller, _) = StartWatched();
+        var made = new List<SimulatedNamespace>();
+        var current = new SimulatedNamespace?[4];
+        var served = new Dictionary<IDisk, (BlockClient Client, Task Writer)>();
+        byte next = 0;
+        var isDone = false;
+        var watcher = Task.Run(async () =>
+        {
+            while (!isDone)
+            {
+                var (gone, found) = Next(controller);
+                foreach (var disk in gone)
+                {
+                    Assert.True(served.Remove(disk, out var old));
+                    old.Client.Requests.Stop();
+                    await old.Writer;
+                }
+
+                foreach (var disk in found)
+                {
+                    var client = new BlockClient(disk);
+                    var mark = ++next;
+                    served[disk] = (client, Task.Run(() =>
+                    {
+                        // Refused by the controller itself when it went a moment ago.
+                        while (client.Write(mark % 60u, Filled(mark)) is Status.Ok or Status.DeviceError)
+                            Thread.Yield();
+                    }, cancellation));
+                }
+            }
+        }, cancellation);
+
+        void Put(int place, SimulatedNamespace? space)
+        {
+            current[place] = space;
+            if (space is not null)
+                made.Add(space);
+            device.Change([.. current.OfType<SimulatedNamespace>()]);
+        }
+
+        for (var step = 0; step < 40; step++)
+        {
+            var place = random.Next(current.Length);
+            // One is deleted before another gets its number, as the controller requires; its writer is still at it.
+            Put(place, null);
+            await Task.Delay(20, cancellation);     // nor is it made between the driver's last look and its command
+            if (random.Next(3) != 0)
+                Put(place, new SimulatedNamespace((uint)place + 1, 64));
+            await Task.Delay(random.Next(80), cancellation);
+        }
+
+        var last = Enumerable.Range(0, current.Length).Select(place => new SimulatedNamespace((uint)place + 1, 64)).ToArray();
+        for (var place = 0; place < current.Length; place++)
+            Put(place, null);
+        await Task.Delay(20, cancellation);
+        for (var place = 0; place < current.Length; place++)
+            Put(place, last[place]);
+        var deadline = Environment.TickCount64 + 20_000;
+        while (!last.All(space => space.Data.Any(b => b != 0)) && Environment.TickCount64 < deadline && !watcher.IsCompleted)
+            await Task.Delay(5, cancellation);
+        if (watcher.IsCompleted)
+            await watcher;          // says why
+        Assert.All(last, space => Assert.Contains(space.Data, b => b != 0));
+        isDone = true;
+        device.Change();
+        await watcher.WaitAsync(TimeSpan.FromSeconds(20), cancellation);
+        foreach (var (client, writer) in served.Values)
+        {
+            client.Requests.Stop();
+            await writer;
+        }
+
+        var marks = made.Select(space => space.Data.Where(b => b != 0).Distinct().ToArray()).ToArray();
+        Assert.All(marks, one => Assert.True(one.Length <= 1));
+        Assert.Equal(marks.Sum(one => one.Length), marks.SelectMany(one => one).Distinct().Count());
+        Assert.Equal(1, device.Starts);
+    }
+
+    private static (List<IDisk> Gone, List<IDisk> Found) Next(NvmeController controller)
+    {
+        List<IDisk> gone = [], found = [];
+        Assert.Equal(Status.Ok, controller.WaitForChanges(gone, found));
+        return (gone, found);
+    }
+
+    private static (SimulatedNvme, NvmeController, List<IDisk>) StartWatched(params SimulatedNamespace[] namespaces) => StartWatched(null, namespaces);
+
+    private static (SimulatedNvme, NvmeController, List<IDisk>) StartWatched(CompletionWait? wait, params SimulatedNamespace[] namespaces)
+    {
+        var memory = new HostMemory();
+        var device = new SimulatedNvme(memory, namespaces) { HasEvents = true };
+        Assert.Equal(Status.Ok, NvmeController.Open(device, memory.Allocate, wait ?? new CompletionWait(device.Interrupt.Wait), true, out var controller));
+        var disks = new List<IDisk>();
+        Assert.Equal(Status.Ok, controller!.FindDisks(disks));
+        return (device, controller, disks);
+    }
+
     private static byte[] Filled(byte value) => [.. Enumerable.Repeat(value, 512)];
 
     private static (SimulatedNvme, BlockClient[]) Start(HostMemory memory, params SimulatedNamespace[] namespaces) =>

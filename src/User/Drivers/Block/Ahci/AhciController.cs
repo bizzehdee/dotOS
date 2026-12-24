@@ -8,11 +8,15 @@ namespace DotKernel.Drivers.Block.Ahci
 {
     /// <summary>
     /// An AHCI controller (#70; ICH9 datasheet §14.4.1): takes it from the firmware, resets it, and brings every port up that has an
-    /// ATA disk. Ports work side by side. No port multipliers, no native queueing.
+    /// ATA disk, then watches them all for disks that come and go (#72). Ports work side by side. No port multipliers, no native queueing.
     /// </summary>
     internal sealed class AhciController : IDiskController
     {
+        /// <summary>The number, besides the ports', of the wait that ends when a disk comes or goes.</summary>
+        public const int Watcher = MaxPorts;
+
         private const int MaxPorts = 32;
+        private const int LookMilliseconds = 1_000;     // for an interrupt that was lost, or where there are none
 
         private const ulong CapabilitiesAt = 0x00;
         private const ulong ControlAt = 0x04;
@@ -40,7 +44,10 @@ namespace DotKernel.Drivers.Block.Ahci
         private readonly Func<int, CompletionWait> _waitFor;
         private readonly Action<int> _wake;
         private readonly bool _interrupts;
-        private readonly AhciPort?[] _ports = new AhciPort?[MaxPorts];
+        private readonly Slot?[] _slots = new Slot?[MaxPorts];
+        private readonly CompletionWait _watch;
+        private Lock _lock = new Lock();                // around the slots' states: disks are ejected on another thread
+        private bool _isBelow4GiB;
         private readonly CompletionWait _start = new CompletionWait(null);
         private readonly CompletionWait?[] _waits = new CompletionWait?[MaxPorts];
 
@@ -51,12 +58,30 @@ namespace DotKernel.Drivers.Block.Ahci
             _waitFor = waitFor;
             _wake = wake;
             _interrupts = interrupts;
+            _watch = waitFor(Watcher);
+        }
+
+        private enum SlotState
+        {
+            Empty,
+
+            /// <summary>Has a disk that is served.</summary>
+            InUse,
+
+            /// <summary>Its disk went, and may still be in use here.</summary>
+            Gone,
+
+            /// <summary>Has something that is not used until it was taken out: no disk for this driver, or an ejected one.</summary>
+            Resting,
+
+            /// <summary>Another thread is putting its disk to rest.</summary>
+            Leaving,
         }
 
         /// <param name="registers">Its BAR 5.</param>
         /// <param name="allocate">DMA memory of so many bytes, below 4 GiB when true; null when there is none.</param>
-        /// <param name="waitFor">What a request on a port waits on; <paramref name="wake"/> ends it.</param>
-        /// <param name="wake">Called with a port's number for each interrupt of it.</param>
+        /// <param name="waitFor">What a request on a port waits on, or the <see cref="Watcher"/>; <paramref name="wake"/> ends it.</param>
+        /// <param name="wake">Called with a port's number for each interrupt of it, and with <see cref="Watcher"/>.</param>
         /// <param name="interrupts">Whether the controller's interrupt reaches <see cref="OnInterrupt"/>.</param>
         public static Status Open(RegisterBlock registers, Func<int, bool, DmaBuffer?> allocate, Func<int, CompletionWait> waitFor, Action<int> wake, bool interrupts,
             out AhciController? controller)
@@ -80,18 +105,19 @@ namespace DotKernel.Drivers.Block.Ahci
                 return _start.IsCancelled ? Status.DeviceRemoved : Status.TimedOut;
             _registers.Write32(ControlAt, _registers.Read32(ControlAt) | AhciOn);
 
-            var isBelow4GiB = (_registers.Read32(CapabilitiesAt) & Has64BitAddresses) == 0;
+            _isBelow4GiB = (_registers.Read32(CapabilitiesAt) & Has64BitAddresses) == 0;
             var implemented = _registers.Read32(PortsAt);
             for (var i = 0; i < MaxPorts; i++)
             {
                 if ((implemented >> i & 1) == 0 || AhciPort.FirstPortAt + (ulong)(i + 1) * AhciPort.PortBytes > _registers.Length)
                     continue;
-                var control = _allocate(AhciPort.ControlMemoryBytes, isBelow4GiB);
+                var control = _allocate(AhciPort.ControlMemoryBytes, _isBelow4GiB);
                 if (control == null)
                     return Status.QuotaExceeded;
                 _waits[i] = _waitFor(i);
-                _ports[i] = new AhciPort(i, _registers, control, _waits[i]!);
-                _ports[i]!.BeginReset();
+                var port = new AhciPort(i, _registers, control, _waits[i]!);
+                port.BeginReset();
+                _slots[i] = new Slot(port);
             }
 
             _registers.Write32(InterruptsAt, uint.MaxValue);
@@ -100,21 +126,82 @@ namespace DotKernel.Drivers.Block.Ahci
 
             // Their links all come up in the same second, and their disks spin up side by side.
             _start.Poll(AllLinksUp, LinkMilliseconds);
-            foreach (var port in _ports)
+            foreach (var slot in _slots)
             {
-                if (port == null || !port.IsLinkUp)
-                    continue;
                 if (_start.IsCancelled)
                     return Status.DeviceRemoved;
-                var data = _allocate(AhciPort.DataMemoryBytes, isBelow4GiB);
-                var status = data == null ? Status.QuotaExceeded : port.Open(data);
-                if (status == Status.Ok)
-                    disks.Add(port);
-                else
-                    Debug.Print("port " + port.Number + " has no disk this drives: " + ((ulong)status).ToString());
+                if (slot != null)
+                    Fill(slot, disks);
             }
 
             return Status.Ok;
+        }
+
+        public Status WaitForChanges(List<IDisk> gone, List<IDisk> found)
+        {
+            foreach (var slot in _slots)
+            {
+                if (slot is { State: SlotState.Gone })
+                    slot.State = SlotState.Empty;       // the caller has let go of its disk
+            }
+
+            while (!_start.IsCancelled)
+            {
+                _lock.Enter();
+                foreach (var slot in _slots)
+                {
+                    if (slot == null || slot.State is not (SlotState.InUse or SlotState.Resting) || !slot.Port.HasChanged)
+                        continue;
+                    if (slot.State == SlotState.InUse)
+                        gone.Add(slot.Disk!);
+                    slot.State = slot.State == SlotState.InUse ? SlotState.Gone : SlotState.Empty;
+                    slot.Disk = null;
+                }
+
+                _lock.Exit();
+                if (gone.Count != 0)
+                    return Status.Ok;
+                foreach (var slot in _slots)
+                {
+                    if (slot is not { State: SlotState.Empty } || !slot.Port.IsLinkUp)
+                        continue;
+                    slot.Port.BeginReset();
+                    _start.Poll(() => slot.Port.IsLinkUp, LinkMilliseconds);
+                    Fill(slot, found);
+                }
+
+                if (found.Count != 0)
+                    return Status.Ok;
+                if (!_watch.Idle(LookMilliseconds))
+                    break;
+            }
+
+            return Status.DeviceRemoved;
+        }
+
+        /// <summary>Its port, when the platform says that disks can be taken off it.</summary>
+        public int SlotOf(IDisk disk)
+        {
+            _lock.Enter();
+            var number = Find(disk) is { } slot && slot.Port.IsForHotPlug ? slot.Port.Number : -1;
+            _lock.Exit();
+            return number;
+        }
+
+        public void PowerOff(IDisk disk)
+        {
+            _lock.Enter();
+            var slot = Find(disk);
+            if (slot != null)
+                slot.State = SlotState.Leaving;
+            _lock.Exit();
+            if (slot == null)
+                return;                 // it went already
+            slot.Port.Rest();
+            _lock.Enter();
+            slot.Disk = null;
+            slot.State = SlotState.Resting;
+            _lock.Exit();
         }
 
         /// <summary>After each interrupt, on whichever thread waits for it: clears its causes and wakes the ports it was for.</summary>
@@ -127,8 +214,11 @@ namespace DotKernel.Drivers.Block.Ahci
             {
                 if ((pending >> i & 1) == 0)
                     continue;
-                _ports[i]?.CollectEvents();
+                var port = _slots[i]?.Port;
+                port?.CollectEvents();
                 _wake(i);
+                if (port is { HasChanged: true })
+                    _wake(Watcher);
             }
 
             // The ports' own causes first, or it is pending again at once.
@@ -140,6 +230,8 @@ namespace DotKernel.Drivers.Block.Ahci
             _start.Cancel();
             foreach (var wait in _waits)
                 wait?.Cancel();
+            _watch.Cancel();
+            _wake(Watcher);
         }
 
         public void Stop(bool surprise)
@@ -148,8 +240,8 @@ namespace DotKernel.Drivers.Block.Ahci
                 return;
             _registers.Write32(ControlAt, _registers.Read32(ControlAt) & ~InterruptsOn);
             var isStopped = true;
-            foreach (var port in _ports)
-                isStopped &= port == null || port.Stop();
+            foreach (var slot in _slots)
+                isStopped &= slot == null || slot.Port.Stop();
             if (isStopped)
                 return;
             // A port that will not let go of the memory: the whole controller then.
@@ -160,13 +252,51 @@ namespace DotKernel.Drivers.Block.Ahci
 
         private bool AllLinksUp()
         {
-            foreach (var port in _ports)
+            foreach (var slot in _slots)
             {
-                if (port != null && !port.IsLinkUp)
+                if (slot != null && !slot.Port.IsLinkUp)
                     return false;
             }
 
             return true;
+        }
+
+        // After its port's link was reset: finds out what is there, if anything.
+        private void Fill(Slot slot, List<IDisk> disks)
+        {
+            var port = slot.Port;
+            if (!port.IsLinkUp)
+            {
+                port.LeaveEmpty();
+                return;
+            }
+
+            slot.Data ??= _allocate(AhciPort.DataMemoryBytes, _isBelow4GiB);
+            AhciDisk? disk = null;
+            var status = slot.Data == null ? Status.QuotaExceeded : port.Open(slot.Data, out disk);
+            if (slot.Data == null)
+                port.LeaveEmpty();
+            if (status != Status.Ok)
+                Debug.Print("port " + port.Number + " has no disk this drives: " + ((ulong)status).ToString());
+            _lock.Enter();
+            slot.Disk = disk;
+            // One that went while it was looked at left an empty port, whose change this already forgot.
+            slot.State = disk != null ? SlotState.InUse : port.IsLinkUp ? SlotState.Resting : SlotState.Empty;
+            _lock.Exit();
+            if (disk != null)
+                disks.Add(disk);
+        }
+
+        // Under the lock.
+        private Slot? Find(IDisk disk)
+        {
+            foreach (var slot in _slots)
+            {
+                if (slot is { State: SlotState.InUse } && slot.Disk == disk)
+                    return slot;
+            }
+
+            return null;
         }
 
         // Firmware lets go at once, or says that it is still busy and gets longer.
@@ -179,6 +309,19 @@ namespace DotKernel.Drivers.Block.Ahci
                 return;
             if ((_registers.Read32(HandoffAt) & FirmwareBusy) != 0)
                 _start.Poll(() => (_registers.Read32(HandoffAt) & FirmwareOwns) == 0, HandoffBusyMilliseconds);
+        }
+
+        private sealed class Slot
+        {
+            public Slot(AhciPort port) => Port = port;
+
+            public AhciPort Port { get; }
+
+            public DmaBuffer? Data { get; set; }
+
+            public AhciDisk? Disk { get; set; }
+
+            public SlotState State { get; set; }
         }
     }
 }

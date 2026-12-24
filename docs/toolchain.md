@@ -1429,6 +1429,7 @@ All three use one policy, `RestartPolicy` (`DotKernel.Processes`): restart after
 | `drv list` | the drivers, and which run |
 | `drv load`, `unload`, `reload <driver>` | asks Device; it acts after the call returns |
 | `drv kill <driver>` | ends the driver as a crash would; Device restarts it |
+| `drv eject <device>` | has a device, by its name in `devices`, made ready to be taken out (#72); waits, and says whether it can be |
 | `exit` | ends the shell; Init starts a new one |
 
 **The serial port.** Init carves the port the kernel logs to from the hardware root (`HardwareCreate(root, Serial)`, once; object type `SerialConsole`) and gives it to Console alone. The receive interrupt is off until then, so a test boot never turns it on. The kernel keeps logging to the same port:
@@ -1483,7 +1484,7 @@ All three use one policy, `RestartPolicy` (`DotKernel.Processes`): restart after
 - **The PS/2 mouse** is a device of its own in the namespace; its interrupt joins the keyboard's node, since one driver serves the i8042.
 - **Host bridges** become `bus:pci-host`, with the MCFG's window for their segment and buses. If the namespace has none, the MCFG's windows are reported alone, so broken AML does not cost the machine its PCI devices.
 - **Interrupt routes** (`_PRT`) of the host bridge and the bridges below it. A route names a line or a link device. A link without a line is set to the last one it offers (`_PRS`, `_SRS`).
-- **`_OSC`:** hot-plug, PME, AER and the capability structure (ASPM) are asked for, first as a query. The log says what the firmware hands over. Nothing acts on these yet.
+- **`_OSC`:** hot-plug, PME, AER and the capability structure (ASPM) are asked for, first as a query. The log says what the firmware hands over. Hot-plug decides who deals with the slots (#72); nothing acts on the others yet.
 - **Restarts.** A restarted ACPI subsystem reports everything again, and Device keeps what it has. When Device restarts, Init names it to the subsystem again (`UseDevices`).
 - **On QEMU:** x64 reports 8 devices and arm64 37, 32 of them virtio-mmio slots, each with 128 routes.
 
@@ -1717,14 +1718,14 @@ Device carves in pages, so devices that share a page get only one carving: on ar
 - **A card that comes** gets power, its link has 1 s to come up, and it has 100 ms to settle. Then Device has `pci` look at the slot (`SlotEvent`), behind any removals under way.
 - **A card that goes**, or whose presence or link changes at all while it is in use, is gone: it may be another card by now. The slot loses its power for at least 1 s, and what was in it is removed by surprise, without reading it.
 - **The button** asks for an ejection. There are no five seconds in which a second press cancels it.
-- **Tests.** `PciePortTests` (host) runs a simulated port with a slow controller, bounces, swaps, and 500 random sequences.
+- **Tests.** `PciePortTests` (host) runs a simulated port with a slow controller, bounces, swaps, and 500 random sequences. `AhciTests` and `NvmeTests` (`tests/Analyzers/Block`) have disks and namespaces come, go and change in random order while each is written to, and check that no write is on a disk its client was not given. `HotPlugTests` boots the `hot-plug` scenario with native slots on every architecture and with the firmware's on x64. A virtio-blk disk and an NVMe drive are plugged in, taken out by the button, by an administrator and (native) by surprise during writes, and plugged in again, while another disk stays in use. The host compares every byte after each orderly removal. Once, the disk refuses a write, and has to stay. The firmware's slots have no surprise removal in the test: QEMU tells the guest nothing (#159).
 
 **Orderly removal** (#72, plan §8.2). An administrator (`IDeviceManager.Eject`; `drv eject` in the shell), the firmware and a slot's button all take one path, in Device.
 1. Every disk in the slot is marked as leaving. Storage sees it in `NextBlockDevice`, writes its cache out, takes no more writes, ends the volumes, and answers with `ReleaseBlockDevice`. Device's worker goes on with other work meanwhile.
 2. When Storage cannot write everything, or takes longer than 30 s, everything stays in use and whoever asked is told.
 3. The slot's functions are removed in order, and then the driver hears `EjectEnded` and takes the power off.
 
-A function says which slots it sits in (`ResourceKind.Slot`), and whether its bus driver can empty them. An administrator's ejection takes the outermost that it can, with everything in it. Where the firmware owns the slots, only the firmware starts one.
+A function says which slots it sits in (`ResourceKind.Slot`), and whether its bus driver can empty them. An administrator's ejection takes the nearest thing that comes out: a disk by itself where its port allows that, otherwise its controller's card with every disk on it. Where the firmware owns the slots, only the firmware starts one.
 
 **Tests.** `BusTests` (integration) boots `buses` with edu on x64, on arm64 with ACPI and with the device tree, and on riscv64. The chain runs from the platform driver to pci to edu-driver, and `device-tests` (a client only) reaches edu through a session. On x64 the RTC and the i8042 are reported. `BusDriverTests` (host) covers:
 - the ACPI copy's MCFG and FADT, and malformed copies;
@@ -1826,6 +1827,11 @@ With each device, Device gives the driver a copy of exactly those capabilities (
 - **One request at a time** for each disk, and for each NVMe controller. Interrupts are MSI or MSI-X; without them the driver polls every millisecond. Wired lines are not used.
 - **Controllers with several disks:** NVMe namespaces and AHCI ports are child devices (`bus:nvme-disk`, `bus:ahci-disk`) that Device gives back to the same instance. They are looked for on a thread, since a disk can take 30 s to spin up and `AddDevice` has 10 s.
 - **Failures.** Success is only what the device confirmed: a short read is `DeviceError`. A request without an answer ends after 30 s (a flush after 60 s) as `TimedOut`; the device is then reset before its memory is used again, and if that fails the disk gives `DeviceError` for good. After a link reset AHCI compares the disk's serial number, model and size, so another disk on the same port is never taken for the first.
+- **Disks that come and go** (#72). A controller's thread goes on after the first look: `WaitForChanges` gives the disks that went, and once nothing uses those, the ones that came. A disk that comes back is a new disk; sessions to the old one stay dead (`DeviceRemoved`).
+  - **AHCI** watches every port by its interrupt and once a second. Any change of the link that was not the driver's own reset means that the disk went. An ejected disk is put in standby and its port stopped, but the link stays up, since the link is what tells that the disk was taken out. It can be ejected by itself only from a port that the platform marks for hot-plug (PxCMD bits 18 and 21).
+  - **NVMe** has the controller report changed namespaces (an Asynchronous Event Request), where it can. The driver looks for that event once a second and before every request. A namespace that the controller lists as changed is kept only if its size, format and unique identifier are the same; without an identifier it counts as another one.
+  - **What remains:** the last look and the command are two steps. A disk that went *and* was replaced between them would get the command. No swap by hand is that fast, but a thread can be held up there, and no source that could be read says whether an AHCI controller would hold the command back.
+  - **Not in a guest:** QEMU 10.2.1 hot-plugs neither SATA disks nor single namespaces, so both ran only against the simulated controllers. Real ones are #137's.
 - **Not driven:** ATAPI, port multipliers, native command queueing, disks without 48-bit addresses, namespaces with metadata or blocks over 4 KiB, and IDE mode.
 - **Quotas:** a driver that provides `IBlockDevice` gets 24 threads and 192 capabilities, since each disk has a thread, an endpoint, a Log writer and a Config section. Memory stays 8 MiB; about 4 MiB is used with three disks.
 - **Bus mastering** is turned off by Device before it takes a PCI function's resources back. Between a driver's crash and that moment the device can still write to the DMA memory the driver had; the IOMMU (#73) closes that gap.
@@ -2358,3 +2364,4 @@ None.
 | 2026-12-24 | Kernel heap; Capabilities | A capability table that grows no longer frees its old arrays under a lock, which could hang every CPU (#158). |
 | 2026-12-24 | Storage subsystem; Device subsystem | Partitions, the write-back cache with barriers, `IStorage`, and how Storage follows the disks (#71). |
 | 2026-12-24 | Bus drivers; Device subsystem; Storage subsystem | Native PCIe hot-plug, and one path for orderly removal that has Storage let go of its disks first (#72). |
+| 2026-12-24 | Device drivers; Bus drivers; Shell | AHCI disks and NVMe namespaces come and go; an ejection takes the nearest thing that comes out; the `hot-plug` scenario (#72). |
