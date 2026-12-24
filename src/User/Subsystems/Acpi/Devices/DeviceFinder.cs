@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using DotKernel.AcpiSubsystem.Aml;
+using DotKernel.AcpiSubsystem.Events;
 
 namespace DotKernel.AcpiSubsystem.Devices
 {
@@ -105,9 +106,10 @@ namespace DotKernel.AcpiSubsystem.Devices
             }
 
             var resources = _reader.Resources(node);
+            var events = ids.Contains(EventDevice.Id) ? EventDevice.Read(node, resources.Interrupts) : null;
             for (var i = 0; i < resources.Interrupts.Count; i++)
                 resources.Interrupts[i] = _isa.Map(resources.Interrupts[i]);
-            var device = new FoundDevice(node.ToString(), ids, DeviceText.Uid(_reader.Evaluate(node, "_UID")), resources) { Node = node };
+            var device = new FoundDevice(node.ToString(), ids, DeviceText.Uid(_reader.Evaluate(node, "_UID")), resources) { Node = node, Events = events };
             var isExpress = ids.Contains(PciExpressHost);
             return isExpress || ids.Contains(PciHost) ? ReadBridge(node, device, isExpress) : device;
         }

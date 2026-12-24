@@ -123,3 +123,4 @@
 - [an-object-that-names-its-own-lock.md](an-object-that-names-its-own-lock.md): changing which lock guards an object needs the old lock; read before touching `SchedEntity.Cpu`, or when the kernel hangs, reports a stack overflow or resumes an exited thread under load.
 - [qemu-hot-plug-depends-on-the-machine.md](qemu-hot-plug-depends-on-the-machine.md): q35 plugs cards in through ACPI, not natively, and never on `pcie.0`; read before testing hot-plug, or when a plugged card is not seen.
 - [devices-qemu-lacks-come-from-an-added-table.md](devices-qemu-lacks-come-from-an-added-table.md): how a test gives the guest a battery, lid or thermal zone, and what `iasl` does to the table; read before testing a driver for a firmware device.
+- [one-architecture-build-makes-a-disk-for-it-alone.md](one-architecture-build-makes-a-disk-for-it-alone.md): UEFI finds no boot device after a build of another architecture; read before building for some architectures only.

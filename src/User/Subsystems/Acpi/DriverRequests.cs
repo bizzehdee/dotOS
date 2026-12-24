@@ -18,6 +18,8 @@ namespace DotKernel.AcpiSubsystem
     {
         private readonly Endpoint _endpoint;
         private readonly FirmwareRequests _requests;
+        private AmlInterpreter? _interpreter;
+        private Action<string>? _log;
         private DeviceObjects? _objects;
         private Fans? _fans;
         private Func<List<FoundDevice>>? _found;
@@ -39,6 +41,8 @@ namespace DotKernel.AcpiSubsystem
         /// <param name="found">The devices as they are now; asked on the firmware's thread.</param>
         public void Use(AmlInterpreter interpreter, Func<List<FoundDevice>> found, Action<string> log)
         {
+            _interpreter = interpreter;
+            _log = log;
             _objects = new DeviceObjects(interpreter);
             _fans = new Fans(interpreter, log);
             _found = found;
@@ -47,7 +51,7 @@ namespace DotKernel.AcpiSubsystem
         /// <summary>A handle for the device's driver; not valid for a device that offers nothing.</summary>
         public Endpoint Lend(FoundDevice device)
         {
-            if (device.Node == null || !DeviceObjects.Has(device.Node))
+            if (device.Node == null || (device.Events == null && !DeviceObjects.Has(device.Node)))
                 return default;
             return _endpoint.ForLending(device.Badge, out _);
         }
@@ -91,13 +95,26 @@ namespace DotKernel.AcpiSubsystem
 
         public Status WantFans(byte level, bool on) => Ask(node => _fans!.Want(node, level, on));
 
-        private Status Ask(Func<AmlNode, Status> request)
+        public Status HandleEvent(byte interrupt) => AskDevice(device =>
+        {
+            AmlResult result = default;
+            if (device.Events?.TryRun(_interpreter!, interrupt, out result) != true)
+                return Status.NotFound;
+            if (result.Error == AmlError.None)
+                return Status.Ok;
+            _log!("an event of " + device.Path + " failed: " + AmlErrors.Describe(result.Error));
+            return Status.WrongType;
+        });
+
+        private Status Ask(Func<AmlNode, Status> request) => AskDevice(device => request(device.Node!));
+
+        private Status AskDevice(Func<FoundDevice, Status> request)
         {
             var badge = IpcServer.CallerBadge;
             return _requests.Ask(() =>
             {
-                var node = FoundDevice.WithBadge(_found!(), badge)?.Node;
-                return node == null || node.IsRemoved ? Status.DeviceRemoved : request(node);
+                var device = FoundDevice.WithBadge(_found!(), badge);
+                return device?.Node == null || device.Node.IsRemoved ? Status.DeviceRemoved : request(device);
             });
         }
     }

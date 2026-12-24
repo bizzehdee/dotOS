@@ -96,7 +96,8 @@ Targets: **x86_64 (AMD and Intel), arm64 (AArch64) and riscv64**, all through a 
 │              Time · Power · ACPI (AML) · Config · Log · Package · Console    │
 │ Drivers:     bus:      DtPlatform · PCI · xHCI · UsbHub (ACPI devices come   │
 │                        from the ACPI subsystem)                              │
-│              acpi:     AcpiButton · AcpiBattery · AcpiAc · AcpiThermal       │
+│              acpi:     AcpiButton · AcpiBattery · AcpiAc · AcpiThermal ·     │
+│                        AcpiEvents                                            │
 │  (loadable)  storage:  VirtioBlk · Nvme · Ahci · UsbStorage                  │
 │              fs:       Fat32 · RamFs                                         │
 │              input:    Ps2 (x86) · UsbHid                                    │
@@ -123,7 +124,7 @@ Targets: **x86_64 (AMD and Intel), arm64 (AArch64) and riscv64**, all through a 
 | Name | Service registry: name → endpoint capability | — |
 | Process | Spawning processes from ELF files, arguments, exit codes, waiting | — |
 | Device | The device tree, driver matching, **loading/unloading drivers from disk**, restarting crashed drivers | Bus drivers (DtPlatform, PCI, xHCI, UsbHub) and the ACPI subsystem report child devices to it |
-| ACPI | AML interpreter, ACPI namespace, device enumeration (`_HID`, `_CRS`), `_PRT` routing, SCI/GPE events, Embedded Controller, sleep states (§15). Runs on ACPI machines only | AcpiButton, AcpiBattery, AcpiAc, AcpiThermal |
+| ACPI | AML interpreter, ACPI namespace, device enumeration (`_HID`, `_CRS`), `_PRT` routing, SCI/GPE events, Embedded Controller, sleep states (§15). Runs on ACPI machines only | AcpiButton, AcpiBattery, AcpiAc, AcpiThermal, AcpiEvents |
 | Storage | Block devices, partitions (GPT/MBR), block cache | VirtioBlk, Nvme, Ahci, UsbStorage |
 | FileSystem | VFS: mount table, paths, file handles; picks a filesystem driver per volume | Fat32, RamFs |
 | Input | Merged keyboard/pointer event stream, keymaps | Ps2, UsbHid |
@@ -403,7 +404,7 @@ dotkernel/
         (ApiPosix/, ApiDotNet/ reserved for later API subsystems)
       Drivers/               every driver builds to /System/Drivers/<Name>/{driver.manifest, <arch>/driver.elf}
         Bus/        DtPlatform/  Pci/  Xhci/  UsbHub/
-        Acpi/       AcpiButton/  AcpiBattery/  AcpiAc/  AcpiThermal/
+        Acpi/       AcpiButton/  AcpiBattery/  AcpiAc/  AcpiThermal/  AcpiEvents/
         Storage/    VirtioBlk/  Nvme/  Ahci/  UsbStorage/ (bulk-only + SCSI)
         Fs/         Fat32/ (full read/write, LFN)  RamFs/
         Input/      Ps2/ (x86 i8042: keyboard + mouse)  UsbHid/ (boot protocol + report descriptors)
@@ -551,7 +552,7 @@ Security, memory safety and fault isolation (P1–P4) are not a phase: every mil
 - [x] **Notifications and events:** SCI handling, GPEs, `Notify` delivery to the drivers of the affected devices; ACPI-based hot-plug (`_EJ0`, bus/device check notifications) and dock/undock feeding §8.2. Done (#66) on x64: the kernel gives the ACPI subsystem the SCI and no other interrupt, notifications go through Device, and the PCI driver gives a new card addresses. arm64's Generic Event Device comes with #69.
 - [x] **Drivers on top:** AcpiButton (power, sleep, lid), AcpiBattery and AcpiAc (`_BIF`/`_BIX`/`_BST`, `_PSR`), AcpiThermal (thermal zones: `_TMP`, `_PSV`, `_CRT`, active cooling/fans), AcpiVideo backlight later. Done (#67): each reads its device through a handle that reaches nothing else, and publishes what it read; the shell's `power` shows it. Acting on it is the Power subsystem's (M11, M15). Tested on firmware tables made for the test, not on a real laptop.
 - [x] `\_S5`, `\_S3` and other sleep-state objects evaluated for the Power subsystem (the orderly shutdown sequence itself arrives with storage in M11; a static `\_S5` table scan stays as a fallback when the ACPI subsystem isn't running). Done (#68): the values, `_PTS`, `_WAK` and `_SST` through `IAcpi`, for a badge that only the Power subsystem will hold. The scan is user-mode code without the interpreter.
-- [ ] On arm64 ACPI systems (servers, QEMU `virt` with ACPI) the same subsystem runs; on DT systems it isn't started.
+- [x] On arm64 ACPI systems (servers, QEMU `virt` with ACPI) the same subsystem runs; on DT systems it isn't started. Done (#69): the driver AcpiEvents holds the interrupts of the Generic Event Device, which stands in for the SCI. The power button and firmware hot-plug work on QEMU; no arm64 server was tried.
 - **Exit:** on QEMU q35 (x64) and QEMU `virt` with ACPI (arm64) the full namespace loads, devices are enumerated from it, the power button and a QEMU ACPI PCI hot-plug event are handled, and the battery of QEMU's `acpi-battery` (or a real laptop) is reported. The ACPI conformance tests from the ACPICA test suite's AML samples run on the host against the interpreter. Killing the ACPI subsystem restarts it without taking the system down; malformed AML can't crash anything but the ACPI subsystem.
 
 ### M11: Storage, FAT32 (full read/write) and loading drivers from disk
@@ -997,7 +998,7 @@ Power management is split between the kernel HAL (mechanisms) and a user-mode **
 - **Device enumeration:** namespace devices with `_HID`/`_CID`/`_UID`, `_STA` and `_CRS` resources become device nodes in the Device subsystem (it replaces the static-table AcpiPlatform bus driver from M9).
 - **Interrupt routing:** `_PRT` for PCI INTx (MSI/MSI-X remains preferred), `_PRS`/`_SRS` link devices.
 - **Native control negotiation:** `_OSC` so DotKernel owns PCIe hot-plug, ASPM, PME and AER.
-- **Events:** the SCI interrupt, fixed events (power/sleep button), GPEs (`_Lxx`/`_Exx`), Embedded Controller queries (`_Qxx`), and `Notify` delivery to the drivers of the affected devices.
+- **Events:** the SCI interrupt, or on arm64 the Generic Event Device's; fixed events (power/sleep button), GPEs (`_Lxx`/`_Exx`), Embedded Controller queries (`_Qxx`), and `Notify` delivery to the drivers of the affected devices.
 - **Hot-plug:** ACPI bus/device-check and eject (`_EJ0`) notifications, docks, feeding the device tree (§8.2).
 - **Power:** sleep-state objects and methods (`\_S3`, `\_S5`, `_PTS`, `_WAK`) for the Power subsystem; device power states (`_PSx`, `_PRx`).
 - **Drivers on top:** AcpiButton (power, sleep, lid), AcpiBattery and AcpiAc, AcpiThermal (thermal zones and fans), later AcpiVideo (backlight).
@@ -1323,3 +1324,4 @@ Almost everything the kernel uses is architectural and identical on both vendors
 | The firmware's notifications (#66) | **ACPI tells Device, which passes them to the driver it bound** | The owner's choice, over drivers asking ACPI for them. Device already knows who drives what, and drivers need no capability to the ACPI subsystem for it |
 | How drivers ask the firmware (#67) | **A handle per device from the ACPI subsystem, passed on and taken back by Device, that reaches only that device and a fixed list of standard objects** | The owner's choice, over a handle for any method of the device, or the ACPI subsystem reading for the drivers. A driver cannot run firmware code that nobody has looked at. The cost: an object that is not on the list needs a change to the ACPI subsystem |
 | Critical temperature before M11 (#67) | **Fans on, log it and publish it; nothing powers off** | The owner's choice, over powering off at once. The orderly shutdown comes with M11, and the hardware's own protection applies until then |
+| arm64's event interrupts (#69) | **A small driver holds the Generic Event Device's interrupts and asks the ACPI subsystem to run the method** | The owner's choice, over the kernel giving the subsystem a line it asks for, or Device passing it one. The code that runs the firmware's bytecode holds no interrupt which that bytecode named. The cost: one more process between an event and its method |

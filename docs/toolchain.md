@@ -1487,7 +1487,7 @@ All three use one policy, `RestartPolicy` (`DotKernel.Processes`): restart after
 - **Restarts.** A restarted ACPI subsystem reports everything again, and Device keeps what it has. When Device restarts, Init names it to the subsystem again (`UseDevices`).
 - **On QEMU:** x64 reports 8 devices and arm64 37, 32 of them virtio-mmio slots, each with 128 routes.
 
-**Events** (#66, `Acpi/Events`; decided 2026-12-24). They need the ACPI interrupt, so they are on x64 only. The Generic Event Device of arm64 is #69's.
+**Events** (#66, `Acpi/Events`; decided 2026-12-24). What follows is for machines with the ACPI interrupt; those without it have event devices (below).
 - **The interrupt.** The kernel gives the subsystem the line that the FADT's `SCI_INT` names, after the MADT's override, and no other (`FirmwareRegions.Interrupt`). Without an override it is level-triggered and active low. It is shared, as PCI devices may be on it.
 - **Order.** The subsystem notes what is pending and turns those events off, acknowledges the line, and only then runs methods, so a slow one does not hold up the others on the line. An edge (`_Exx`) is cleared before its method and a level (`_Lxx`) after it. Then the event is on again.
 - **Which are on:** those with a method in `\_GPE`, and the Embedded Controller's. One that a `_PRW` names is for waking the machine and stays off, unless its device is a button or a lid. One that comes more than 1,000 times in a second is turned off and logged.
@@ -1501,7 +1501,14 @@ All three use one policy, `RestartPolicy` (`DotKernel.Processes`): restart after
 - **Restarts.** Pending events stay in the registers, so a restarted subsystem gets them, except a press of a fixed button. It goes by the devices' names, so it need not know Device's numbers.
 - **On QEMU:** q35 has two events, for PCI and CPU hot-plug, and a fixed power button.
 
-**What drivers may ask** (#67, `DriverRequests`, `Acpi/Devices/DeviceObjects`, `Fans`; decided 2026-12-24). A device with a `_BST`, `_PSR`, `_LID` or `_TMP` gets a handle for its driver, `IAcpiDevice` (0x000F). Device passes it on and revokes it with the device's other resources.
+**Event devices** (#69, `EventDevice`; decided 2026-12-24). arm64 machines have no ACPI interrupt. Instead the namespace has a Generic Event Device (`ACPI0013`), whose interrupts only the firmware's code names.
+- **The driver `acpi-events` holds the interrupts,** which Device gives it with the usual checks. So the ACPI subsystem holds no interrupt that firmware code named, and the kernel has no rule for it.
+- **`IAcpiDevice.HandleEvent(interrupt)`** says which of the device's interrupts came, by its index. The subsystem takes the line from the device's `_CRS` and picks the method: `_Exx` (edge) or `_Lxx` (level) for a line up to 255, otherwise `_EVT` with the line. The driver names neither.
+- What the method notifies goes the same way as on x64: buttons, hot-plug and the rest.
+- **On QEMU's `virt`:** interrupt 41, `_EVT`, a power button. Cards are plugged in natively, unless QEMU is started with `-global acpi-ged.acpi-pci-hotplug-with-bridge-support=on`, which leaves it to the firmware's code.
+- **Not there:** events that GPIO pins signal (`_AEI`), which need GPIO drivers.
+
+**What drivers may ask** (#67, `DriverRequests`, `Acpi/Devices/DeviceObjects`, `Fans`; decided 2026-12-24). A device with a `_BST`, `_PSR`, `_LID` or `_TMP`, or an event device, gets a handle for its driver, `IAcpiDevice` (0x000F). Device passes it on and revokes it with the device's other resources.
 - **One device.** The handle's badge is a hash of the device's path. It means the same device after the subsystem was restarted, so drivers keep their handles. Two devices with the same hash get no answer at all.
 - **A fixed list:** `_STA`, `_PSR`, `_LID`, `_TMP`, `_CRT`, `_HOT`, `_PSV`, `_AC0`–`_AC9`, `_TZP`, a battery's `_BST` and `_BIX` or `_BIF`, and the fans of `_AL0`–`_AL9`. No other object can be named, and none that takes an argument.
 - **An endpoint of its own,** which Init makes and keeps. A driver's handle cannot reach the methods that are Init's.
@@ -1530,7 +1537,7 @@ build/aml-conformance.sh <ACPICA source tree>/tests/aslts <directory>     # abou
 DK_AML_CONFORMANCE=<directory> dotnet test --project tests/Host -c Release
 ```
 
-The script compiles every module that makes a table for 32-bit and 64-bit integers, with and without the compiler's optimizations, and records `acpiexec`'s output. The suite counts errors with a `\_ERR` method and goes on after them; `AmlInterpreter.GoesOnAfter` lets the test do that, and the subsystem leaves it null. On 2026-12-22 (suite 20260930, `acpiexec` 20251212) ACPICA passed 7,706 checks and this interpreter the same ones but for 84. Those are 18 different checks, most of them in several modules and modes; the test lists each with its reason (serial-bus devices that only `acpiexec` imitates, stores that ACPICA allows only with the interpreter slack Linux turns on, and the like). It fails on any other difference, and on a listed one that is gone. `report.txt` in the directory has the result, and `<module>.ours` what each module printed.
+The script compiles every module that makes a table for 32-bit and 64-bit integers, with and without the compiler's optimizations, and records `acpiexec`'s output. The suite counts errors with a `\_ERR` method and goes on after them; `AmlInterpreter.GoesOnAfter` lets the test do that, and the subsystem leaves it null. On 2026-12-22, and again on 2026-12-24 after #69 (suite 20260930, `acpiexec` 20251212), ACPICA passed 7,706 checks and this interpreter the same ones but for 84. Those are 18 different checks, most of them in several modules and modes; the test lists each with its reason (serial-bus devices that only `acpiexec` imitates, stores that ACPICA allows only with the interpreter slack Linux turns on, and the like). It fails on any other difference, and on a listed one that is gone. `report.txt` in the directory has the result, and `<module>.ours` what each module printed.
 
 ## Driver signatures in user mode
 
@@ -1747,10 +1754,15 @@ With each device, Device gives the driver a copy of exactly those capabilities (
   - If the temperature, or a level's limit, cannot be read or makes no sense (below -50 °C or above 200 °C), those fans run.
   - The passive, hot and critical limits are logged and published. Nothing slows the processors (M15) or shuts down (M11) yet.
   - Fans stay as they are while the driver is stopped or restarts.
+- **`acpi-events`** (`acpi:ACPI0013`, #69) is not one of the four and publishes nothing. It has a thread per interrupt of an event device, which asks the ACPI subsystem to run the firmware's method and then acknowledges.
+  - A level-triggered line stays masked until its method has run.
+  - While the ACPI subsystem restarts it asks again each second, so an event waits rather than being lost.
+  - An interrupt without a method, or with more than 1,000 events in a second, is given up and logged.
 - **Threads.** With 8 threads a driver can publish six devices. A thermal zone past that is not published, and its fans are still controlled.
 - **Not there:** fans with speeds (`_FSL`, `_FPS`), battery alarms (`_BTP`), charge limits, and telling clients of changes without being asked, which comes with the Power subsystem (M11).
 
 **Tests.**
+- **`EventLineTests` (analyzers)** runs `acpi-events`' logic: order, a restart, a storm, removal. `EventDeviceTests` (host) covers which method a line gets, and `PlatformEventTests` presses the power button and plugs a card in on x64 and arm64, also after the ACPI subsystem was killed.
 - **`AcpiDriverTests` (analyzers)** runs each driver's logic against a fake ACPI subsystem: limits, sensors that fail, a battery that leaves, and a restart of the subsystem. **`PowerDriverTests` (integration, x64)** gives QEMU a firmware table with a battery, an adapter, a lid, a thermal zone and a fan that change every eight seconds. It checks each driver, the `power` command, and all of it again after a driver and the ACPI subsystem were killed. No such device was tried on a real machine.
 - **`DriverTests` (integration)** boots the `drivers` scenario on x64, arm64 (device tree) and riscv64, with QMP on a Unix socket (`Infrastructure/Qmp`):
   - the clock driver set UTC within 5 minutes of the host's;
@@ -2290,3 +2302,4 @@ None.
 | 2026-12-24 | ACPI subsystem; Bus drivers; Device subsystem; Driver SDK; Syscalls | The platform's events: the ACPI interrupt, fixed buttons, general-purpose events, the global lock, `Notify`, docks, and PCI hot-plug through the firmware (`FirmwareEvent`, 87) (#66). |
 | 2026-12-24 | ACPI subsystem; Device drivers; Device subsystem; Driver SDK; Shell | Button, battery, AC adapter and thermal drivers; the handle through which a driver asks the firmware about its own device; the shell's `power` (#67). |
 | 2026-12-24 | ACPI subsystem | Sleep states and the methods around them, for the Power subsystem; a search for `\_S5` that runs no firmware code (#68). |
+| 2026-12-24 | ACPI subsystem; Device drivers | arm64's events: the Generic Event Device's interrupts through the driver `acpi-events` (#69). |

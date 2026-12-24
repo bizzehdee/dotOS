@@ -5,7 +5,7 @@ namespace DotKernel.Tests.Integration;
 
 /// <summary>
 /// The firmware's events (#66) on QEMU's q35, which has the ACPI interrupt, a fixed power button and hot-plug through the firmware's
-/// methods: a press reaches a driver, and a card plugged in behind a root port gets addresses and its driver, is ejected, and is
+/// methods, and on arm64's virt (#69), where an event device takes the place of the first two: a press reaches a driver, and a card plugged in behind a root port gets addresses and its driver, is ejected, and is
 /// plugged in again, before and after the ACPI subsystem was killed.
 /// </summary>
 public sealed class PlatformEventTests
@@ -16,18 +16,26 @@ public sealed class PlatformEventTests
     private const string Card = "card0";
     private static readonly TimeSpan StepTimeout = TimeSpan.FromSeconds(90);
 
-    [Fact]
-    public async Task ThePowerButtonAndHotPlugWorkAlsoAfterARestart()
+    // virt plugs cards in natively unless it is told to leave that to the firmware's code.
+    public static TheoryData<string, string[], string> Machines() => new()
     {
-        _ = RepositoryLayout.KernelImage("x64");
+        { "x64", [], "user acpi: handles [1-9][0-9]* events of the platform" },
+        { "arm64", ["-global", "acpi-ged.acpi-pci-hotplug-with-bridge-support=on"], "user acpi-events: handles 1 interrupts of device [0-9]+" },
+    };
+
+    [Theory]
+    [MemberData(nameof(Machines))]
+    public async Task ThePowerButtonAndHotPlugWorkAlsoAfterARestart(string arch, string[] machine, string handles)
+    {
+        _ = RepositoryLayout.KernelImage(arch);
         var cancellation = TestContext.Current.CancellationToken;
         var socket = Qmp.NewSocketPath();
-        await using var qemu = Qemu.StartTestImage("x64", qemuArguments: [.. CapabilityTests.FourCpus, "-device", $"pcie-root-port,id={Port},chassis=1,slot=1", .. Qmp.Arguments(socket)],
+        await using var qemu = Qemu.StartTestImage(arch, qemuArguments: [.. CapabilityTests.FourCpus, .. machine, "-device", $"pcie-root-port,id={Port},chassis=1,slot=1", .. Qmp.Arguments(socket)],
             scenario: "shell", interactive: true);
         await using var qmp = await Qmp.ConnectAsync(socket, StepTimeout, cancellation);
 
         await See(qemu, "user init: the system is up", 1);
-        await See(qemu, "user acpi: handles [1-9][0-9]* events of the platform", 1);
+        await See(qemu, handles, 1);
         await See(qemu, "user device: acpi-button added node .*", 1);
         await PressAndPlug(qemu, qmp, 0, cancellation);
 

@@ -261,6 +261,10 @@ External sources the project relies on. Each entry says what the source is, whic
 - **After it:** `_SST(2)`, the platform's events on again, `_WAK` with the state, `_SST(1)`.
 - **QEMU 10.2.1:** q35 has S3 1/1, S4 2/2, S5 0/0 and no `_PTS` or `_WAK`; its PM1a control register is port 0x604. arm64 `virt` has no `\_Sx`.
 
+**Extract, for event devices (task #69):** behaviour only, from Linux v6.12 `drivers/acpi/evged.c` (`https://github.com/torvalds/linux/blob/v6.12/drivers/acpi/evged.c`), read on 2026-12-24. It is under the GPL, and nothing of it is copied.
+- For each interrupt of `ACPI0013`'s `_CRS` up to number 255, the method `_Exx` (edge) or `_Lxx` (level) if there is one, otherwise `_EVT` with the number as its argument. The line stays masked while the method runs.
+- **QEMU 10.2.1 `virt`:** interrupt 0x29, edge, active high; `_EVT` reads a selector at 0x0908_0000 in which bit 1 is the power button.
+
 **Extract, for M10 operation regions (task #63):** what ACPICA 20260930 does, from `events/evrgnini.c`, `events/evregion.c`, `hardware/hwpci.c`, `hardware/hwvalid.c` and `namespace/nsinit.c`.
 - **PCI function of a region:** `_SEG` and `_BBN` of the nearest device above whose `_HID` or `_CID` is PNP0A03 or PNP0A08, both 0 by default. Then each device's `_ADR` from there down (high word device, low word function), devices without one passed over. Header type 1 or 2 (bits 6:0 of configuration byte 0x0E) means a bridge: the next device is on its secondary bus, byte 0x19.
 - **`_REG`** runs with (space, 1) after `\_INI` and `\_SB._INI` and before the devices' `_INI`. Never for memory, I/O ports or data tables, which are always accessible.

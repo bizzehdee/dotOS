@@ -1,6 +1,7 @@
 #nullable enable
 using System.Collections.Generic;
 using DotKernel.AcpiSubsystem.Aml;
+using DotKernel.AcpiSubsystem.Events;
 
 namespace DotKernel.AcpiSubsystem.Devices
 {
@@ -49,6 +50,9 @@ namespace DotKernel.AcpiSubsystem.Devices
         public EcamWindow? Window { get; set; }
 
         public List<PciRoute> Routes { get; set; } = new List<PciRoute>();
+
+        /// <summary>The methods behind an event device's interrupts (#69); null for any other device.</summary>
+        public EventDevice? Events { get; set; }
 
         /// <summary>The device a handle is for; null when none is, or two would be, as a handle must never reach another device.</summary>
         public static FoundDevice? WithBadge(List<FoundDevice> found, ulong badge)

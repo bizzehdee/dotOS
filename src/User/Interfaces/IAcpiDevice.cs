@@ -33,5 +33,13 @@ namespace DotKernel.Interfaces
         /// </summary>
         [IpcMethod(4)]
         Status WantFans(byte level, bool on);
+
+        /// <summary>
+        /// An event device's (#69) interrupt came: runs the method that the firmware has for it. The driver names no method and no line.
+        /// <see cref="Status.NotFound"/> when the device is no event device, or the interrupt has no method.
+        /// </summary>
+        /// <param name="interrupt">Which of the device's interrupts, counted as its resources are.</param>
+        [IpcMethod(5)]
+        Status HandleEvent(byte interrupt);
     }
 }

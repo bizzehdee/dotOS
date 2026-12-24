@@ -18,6 +18,9 @@ internal sealed class FakeFirmware : IAcpiDevice
 
     public int Described { get; private set; }
 
+    /// <summary>What an event's method does (#69).</summary>
+    public Func<byte, Status> Event { get; set; } = _ => Status.NotFound;
+
     public Dictionary<byte, bool> Fans { get; } = [];
 
     public ulong this[AcpiValue what, byte index = 0]
@@ -44,6 +47,8 @@ internal sealed class FakeFirmware : IAcpiDevice
         (unit, design, full, warning, low, cycles, model, type, maker) = (0, 60_000, 50_000, 5_000, 2_000, 37, "Model", "LION", "Maker");
         return Answer;
     }
+
+    public Status HandleEvent(byte interrupt) => Event(interrupt);
 
     public Status WantFans(byte level, bool on)
     {
