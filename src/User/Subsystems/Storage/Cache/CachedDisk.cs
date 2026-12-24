@@ -14,6 +14,7 @@ namespace DotKernel.StorageSubsystem
         private readonly Func<ulong> _now;
         private readonly Action _changed;
         private Lock _lock = new Lock();
+        private bool _isReleased;
 
         /// <param name="disk">The disk, which nobody else writes to.</param>
         /// <param name="units">How many 4 KiB units its cache holds.</param>
@@ -36,7 +37,7 @@ namespace DotKernel.StorageSubsystem
         public Status Read(ulong block, uint count, PageBuffer into)
         {
             _lock.Enter();
-            var status = _cache.Read(block, count, into);
+            var status = _isReleased ? Status.DeviceRemoved : _cache.Read(block, count, into);
             _lock.Exit();
             return status;
         }
@@ -45,7 +46,7 @@ namespace DotKernel.StorageSubsystem
         {
             _lock.Enter();
             var had = _cache.HasChanges;
-            var status = _cache.Write(block, count, from, _now());
+            var status = _isReleased ? Status.DeviceRemoved : _cache.Write(block, count, from, _now());
             var isNew = !had && _cache.HasChanges;
             _lock.Exit();
             if (isNew)
@@ -56,7 +57,7 @@ namespace DotKernel.StorageSubsystem
         public Status Barrier()
         {
             _lock.Enter();
-            var status = _cache.Barrier();
+            var status = _isReleased ? Status.DeviceRemoved : _cache.Barrier();
             _lock.Exit();
             return status;
         }
@@ -64,7 +65,20 @@ namespace DotKernel.StorageSubsystem
         public Status Flush()
         {
             _lock.Enter();
-            var status = _cache.Flush(_now());
+            var status = _isReleased ? Status.DeviceRemoved : _cache.Flush(_now());
+            _lock.Exit();
+            return status;
+        }
+
+        /// <summary>
+        /// The disk is to be taken out (#72): writes everything back, and no write can come after that. When it fails, the disk goes on
+        /// as before.
+        /// </summary>
+        public Status Release()
+        {
+            _lock.Enter();
+            var status = _isReleased ? Status.Ok : _cache.Flush(_now());
+            _isReleased = status == Status.Ok;
             _lock.Exit();
             return status;
         }

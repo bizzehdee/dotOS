@@ -20,10 +20,13 @@ namespace DotKernel.ShellSubsystem
         private readonly ITime _time;
         private readonly Action<string> _writeLine;
         private readonly Action<Endpoint> _close;
+        private readonly Func<string, Status> _eject;
 
         /// <param name="close">Ends a session with a device.</param>
-        public Commands(IDeviceManager device, ITime time, Action<string> writeLine, Action<Endpoint> close)
+        /// <param name="eject">Has Device eject the device of that name, and waits for the end (<see cref="Ejection"/>).</param>
+        public Commands(IDeviceManager device, ITime time, Action<string> writeLine, Action<Endpoint> close, Func<string, Status> eject)
         {
+            _eject = eject;
             _close = close;
             _device = device;
             _time = time;
@@ -92,6 +95,7 @@ namespace DotKernel.ShellSubsystem
             _writeLine("drv unload <driver>   remove its devices and stop it");
             _writeLine("drv reload <driver>   unload and load it, with the same devices");
             _writeLine("drv kill <driver>     end it as a crash would; Device restarts it");
+            _writeLine("drv eject <device>    make a device safe to take out, by its name in devices");
             _writeLine("exit                  end this shell; a new one starts");
         }
 
@@ -164,11 +168,17 @@ namespace DotKernel.ShellSubsystem
 
             if (words.Length != 3)
             {
-                _writeLine("usage: drv list | drv load|unload|reload|kill <driver>");
+                _writeLine("usage: drv list | drv load|unload|reload|kill <driver> | drv eject <device>");
                 return;
             }
 
             var driver = words[2];
+            if (words[1] == "eject")
+            {
+                Eject(driver);
+                return;
+            }
+
             Status status;
             switch (words[1])
             {
@@ -201,6 +211,20 @@ namespace DotKernel.ShellSubsystem
                 Failed("drv " + words[1], status);
             else
                 _writeLine("asked Device to " + words[1] + " " + driver);
+        }
+
+        // Unlike the others this waits: the answer is what somebody needs before they pull it out.
+        private void Eject(string device)
+        {
+            var status = _eject(device);
+            _writeLine(status switch
+            {
+                Status.Ok => device + " can be taken out now",
+                Status.NotFound => "no device is called " + device,
+                Status.NotImplemented => device + " cannot be taken out while the system runs",
+                Status.WouldBlock => device + " is still in use and stays; what was written to it may not be on it",
+                _ => "drv eject failed: status " + ((ulong)status).ToString(),
+            });
         }
 
         private void Drivers()

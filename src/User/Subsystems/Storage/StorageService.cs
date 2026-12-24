@@ -166,33 +166,69 @@ namespace DotKernel.StorageSubsystem
         {
             var names = new List<string>();
             var publications = new List<ulong>();
+            var leaving = new List<bool>();
             Status status;
             ulong last = 0;
-            while ((status = _devices.NextBlockDevice(last, out var name, out var publication)) == Status.Ok)
+            while ((status = _devices.NextBlockDevice(last, out var name, out var publication, out var isLeaving)) == Status.Ok)
             {
                 last = publication;
                 names.Add(name);
                 publications.Add(publication);
+                leaving.Add(isLeaving);
             }
 
             if (status != Status.NotFound)
                 return;                                     // Device is restarting: nothing is known
             foreach (var disk in Disks())
             {
-                if (publications.Contains(disk.Publication))
-                    continue;
-                _lock.Enter();
-                _disks.Remove(disk);
-                _lock.Exit();
-                disk.End();
-                TellWatchers();
+                if (!publications.Contains(disk.Publication))
+                    Remove(disk);
             }
 
             for (var i = 0; i < names.Count; i++)
             {
-                if (!Has(publications[i]))
-                    Add(names[i], publications[i]);
+                var disk = Find(publications[i]);
+                if (!leaving[i])
+                {
+                    if (disk == null)
+                        Add(names[i], publications[i]);
+                    else
+                        disk.IsLeaving = false;
+                }
+                else if (disk == null)
+                {
+                    _devices.ReleaseBlockDevice(publications[i], Status.Ok);
+                }
+                else if (!disk.IsLeaving)
+                {
+                    // Writing it out can take long, and other disks come and go meanwhile.
+                    disk.IsLeaving = true;
+                    if (Thread.Start(() => Release(disk)) == null)
+                        Release(disk);
+                }
             }
+        }
+
+        private void Release(DiskService disk)
+        {
+            var status = disk.Release();
+            if (status == Status.Ok)
+                Remove(disk);
+            else
+                Debug.Print(disk.Name + " cannot be taken out, as it could not be flushed: " + ((ulong)status).ToString());
+            _devices.ReleaseBlockDevice(disk.Publication, status);
+        }
+
+        // Once, whether it went by itself or was let go.
+        private void Remove(DiskService disk)
+        {
+            _lock.Enter();
+            var wasThere = _disks.Remove(disk);
+            _lock.Exit();
+            if (!wasThere)
+                return;
+            disk.End();
+            TellWatchers();
         }
 
         private void Add(string name, ulong publication)
@@ -219,15 +255,15 @@ namespace DotKernel.StorageSubsystem
             _lock.Exit();
         }
 
-        private bool Has(ulong publication)
+        private DiskService? Find(ulong publication)
         {
             foreach (var disk in Disks())
             {
                 if (disk.Publication == publication)
-                    return true;
+                    return disk;
             }
 
-            return false;
+            return null;
         }
 
         // Sleeps while no disk has changes, and then looks each second.

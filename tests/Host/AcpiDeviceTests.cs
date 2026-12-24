@@ -237,7 +237,8 @@ public sealed class AcpiDeviceTests
 
     private string Control(params byte[][] method)
     {
-        Find(null, OneWindow, true, Named("ASKS", Zero), Bridge(Method("_OSC", 4, method)));
+        var found = Find(null, OneWindow, true, Named("ASKS", Zero), Bridge(Method("_OSC", 4, method)));
+        Assert.Equal(_log[0].Contains(" hot-plug", StringComparison.Ordinal), Assert.Single(found).HasNativeHotPlug);
         return _log[0][(_log[0].IndexOf(':') + 1)..];
     }
 
@@ -253,6 +254,9 @@ public sealed class AcpiDeviceTests
         Assert.Equal(" PME AER capability", Control(method));
         Assert.Equal(0x13UL, ((AmlInteger)_interpreter!.Evaluate(@"\ASKS").Value!).Value);
     }
+
+    [Fact]
+    public void TheSystemOwnsTheSlotsThatTheFirmwareHandsOver() => Assert.Equal(" hot-plug PME AER capability", Control(Return(Arg(3))));
 
     [Theory]
     [InlineData(0UL, 0x0FUL)]        // no capability control: the rest is of no use

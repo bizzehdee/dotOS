@@ -35,7 +35,7 @@ namespace DotKernel.Drivers
         Status Notify(DeviceContext device, uint value);
     }
 
-    /// <summary>A PCI host bridge's driver whose cards can come and go (#66).</summary>
+    /// <summary>The driver of a PCI host bridge (#66), or of a controller (#72), whose cards or disks can come and go.</summary>
     public interface ISlotDriver
     {
         /// <summary>
@@ -46,5 +46,11 @@ namespace DotKernel.Drivers
 
         /// <summary>Remove everything in the slot, which is still there.</summary>
         Status EjectSlot(DeviceContext bridge, uint bus, uint slot);
+
+        /// <summary>
+        /// The ejection has ended (#72): with <paramref name="isEmpty"/> nobody uses what is in the slot, and it can lose its power;
+        /// otherwise everything stays as it was.
+        /// </summary>
+        Status EjectEnded(DeviceContext bridge, uint bus, uint slot, bool isEmpty);
     }
 }

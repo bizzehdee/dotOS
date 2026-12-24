@@ -25,6 +25,21 @@ namespace DotKernel.Drivers
             return status == Status.Ok ? Make(handler, true, address, data, out irq) : status;
         }
 
+        /// <summary>The same, arriving as <paramref name="bits"/> of a notification that stays the caller's (#72).</summary>
+        public static Status FromMsi(DeviceGrant grant, Notification notification, ulong bits, out Irq irq)
+        {
+            irq = null;
+            var status = grant.CreateMsi(out var handler, out var address, out var data);
+            if (status != Status.Ok)
+                return status;
+            status = handler.Bind(notification, bits);
+            if (status == Status.Ok)
+                irq = new Bound(handler, default, true, address, data);
+            else
+                handler.Close();
+            return status;
+        }
+
         private static Status Make(IrqHandler handler, bool isMsi, ulong address, uint data, out Irq irq)
         {
             irq = null;
@@ -50,7 +65,7 @@ namespace DotKernel.Drivers
         private sealed class Bound : Irq
         {
             private readonly IrqHandler _handler;
-            private readonly Notification _notification;
+            private readonly Notification _notification;     // not valid when it arrives on the driver's
             private volatile bool _removed;
 
             public Bound(IrqHandler handler, Notification notification, bool isMsi, ulong address, uint data) : base(isMsi, address, data)
@@ -69,19 +84,23 @@ namespace DotKernel.Drivers
             public override void Close()
             {
                 _handler.Close();
-                _notification.Close();
+                if (_notification.IsValid)
+                    _notification.Close();
             }
 
             internal override void MarkRemoved()
             {
                 _removed = true;
-                _notification.Signal(RemovedBit);
+                if (_notification.IsValid)
+                    _notification.Signal(RemovedBit);
             }
 
             private Status Take(ulong timeoutNanoseconds)
             {
                 if (_removed)
                     return Status.DeviceRemoved;
+                if (!_notification.IsValid)
+                    return Status.InvalidHandle;
                 var status = _notification.Wait(timeoutNanoseconds, out var bits);
                 if (_removed || (status == Status.Ok && (bits & RemovedBit) != 0))
                     return Status.DeviceRemoved;

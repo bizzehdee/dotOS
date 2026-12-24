@@ -71,6 +71,9 @@ namespace DotKernel.Drivers.Pci
 
         public PciWindow Prefetchable { get; set; }
 
+        /// <summary>A PCI Express bridge's (#72): where its capability is when the port has a hot-plug slot behind it; otherwise 0.</summary>
+        public ulong HotPlugAt { get; set; }
+
         /// <summary>BARs that the function has but the firmware gave no address (#66).</summary>
         public List<PciRange> Unassigned { get; } = new List<PciRange>();
 
@@ -145,6 +148,7 @@ namespace DotKernel.Drivers.Pci
         private const ushort DecodeBits = 0x3;
         private const ulong FirstBar = 0x10;
         private const int Type0Bars = 6;
+        private const int Type1Bars = 2;
         private const ulong Status = 0x06;
         private const ushort HasCapabilities = 1 << 4;
         private const ushort InterruptDisable = 1 << 10;
@@ -223,12 +227,15 @@ namespace DotKernel.Drivers.Pci
                 ClassCode = window.Read32(at + 0x08) >> 8, IsBridge = (header & 0x7F) == 1,
             };
             if ((header & 0x7F) == 0)
-                SizeBars(window, at, found);
+                SizeBars(window, at, found, Type0Bars);
             if (found.IsBridge)
                 ReadBridge(window, at, found);
+            // Other bridges are left alone: while its BARs are sized a bridge passes nothing on, and the framebuffer may be behind it.
+            if (found.HotPlugAt != 0)
+                SizeBars(window, at, found, Type1Bars);
             var pin = window.Read8(at + InterruptPin);
             found.InterruptPin = pin <= LastPin ? pin : 0u;
-            found.HasMessages = HasMessages(window, at);
+            found.HasMessages = FindCapability(window, at, Msi, MsiX) != 0;
             window.Write16(at + Command, (ushort)(window.Read16(at + Command) | InterruptDisable));
             return found;
         }
@@ -240,6 +247,9 @@ namespace DotKernel.Drivers.Pci
             const uint units = 0xFFF0;
             const ulong rest = 0xF_FFFF;
             bridge.SecondaryBus = window.Read8(at + SecondaryBus);
+            var express = FindCapability(window, at, PciePort.Capability, PciePort.Capability);
+            if (express != 0 && PciePort.HasHotPlugSlot(window, at + express))
+                bridge.HotPlugAt = express;
             bridge.Memory = new PciWindow((ulong)(window.Read16(at + 0x20) & units) << 16, (ulong)(window.Read16(at + 0x22) & units) << 16 | rest);
             var first = window.Read16(at + 0x24);
             var isWide = (first & 0xF) == 1;
@@ -247,26 +257,28 @@ namespace DotKernel.Drivers.Pci
                 (ulong)(window.Read16(at + 0x26) & units) << 16 | rest | (isWide ? (ulong)window.Read32(at + 0x2C) << 32 : 0));
         }
 
-        private static bool HasMessages(RegisterBlock window, ulong at)
+        // From the function's start; 0 when it has neither.
+        private static ulong FindCapability(RegisterBlock window, ulong at, byte one, byte other)
         {
             if ((window.Read16(at + Status) & HasCapabilities) == 0)
-                return false;
+                return 0;
             ulong capability = window.Read8(at + FirstCapability) & 0xFCu;
             for (var i = 0; capability != 0 && i < MostCapabilities; i++)
             {
-                if (window.Read8(at + capability) is Msi or MsiX)
-                    return true;
+                var id = window.Read8(at + capability);
+                if (id == one || id == other)
+                    return capability;
                 capability = window.Read8(at + capability + 1) & 0xFCu;
             }
 
-            return false;
+            return 0;
         }
 
-        private static void SizeBars(RegisterBlock window, ulong at, PciFunction function)
+        private static void SizeBars(RegisterBlock window, ulong at, PciFunction function, int bars)
         {
             var command = window.Read16(at + Command);
             window.Write16(at + Command, (ushort)(command & ~DecodeBits));
-            for (var index = 0; index < Type0Bars; index++)
+            for (var index = 0; index < bars; index++)
             {
                 var register = at + FirstBar + 4 * (ulong)index;
                 var original = window.Read32(register);
@@ -286,7 +298,7 @@ namespace DotKernel.Drivers.Pci
                 var is64 = ((original >> 1) & 3) == 2;
                 ulong address = original & ~0xFu;
                 ulong sizeMask = mask & ~0xFu;
-                if (is64 && index + 1 < Type0Bars)
+                if (is64 && index + 1 < bars)
                 {
                     var high = at + FirstBar + 4 * (ulong)(index + 1);
                     var originalHigh = window.Read32(high);

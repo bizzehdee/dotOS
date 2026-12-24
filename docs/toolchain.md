@@ -1705,11 +1705,26 @@ Device carves in pages, so devices that share a page get only one carving: on ar
 - **Wired interrupts are off** in every function (command bit 10) until its driver turns its own on, so that none holds a shared line unserved.
 - **Device trees:** `interrupt-map` is not read yet, so there a function without MSIs has no interrupt.
 
-**Hot-plug** (#66, `PciSlots`). The firmware says when to look at a slot, or to empty it; native hot-plug is M11's.
+**Hot-plug** (#66, `PciSlots`). Somebody says when to look at a slot, or to empty it: the firmware, or the slot's own port (below).
 - **Looking.** Device lends the driver one function's configuration page at a time (`OpenConfiguration`), also while a child has it. What went is removed by surprise. A card that replaced another is taken on a second look, after the removal, since it may need the old one's addresses.
 - **Addresses.** A new function's memory BARs get free addresses in its bridge's windows, which the firmware reserved at boot: the largest first, each in pages of its own, and prefetchable ones in the prefetchable window when they fit. The bridges above are then told to pass memory on. A card without room is logged and not used.
 - **Emptying.** Every function in the slot goes, and what is behind a bridge in it, in order: the driver hears of it before it loses the device.
 - **Not there:** I/O BARs of new cards, bridges plugged in, and cards on the host bridge's own bus.
+- **A gap** (#159): the kernel maps a configuration page only once at a time. So under the firmware's hot-plug, a card that vanished cannot be looked at while its driver has its page mapped.
+
+**Native hot-plug** (#72, `PciePort`, `HotPlugPorts`). The system deals with the slots itself where `_OSC` handed them over, or where there is a device tree (`ResourceKind.NativeHotPlug` on the host bridge). Elsewhere the firmware does, so that no slot has two masters.
+- **Ports.** `pci` reports each port with a hot-plug slot as a device of its own (`bus:pcie-port`), which comes back to it with the port's configuration page and one MSI. One thread serves them all, through one notification with a bit for each. Without MSIs it looks once a second.
+- **A card that comes** gets power, its link has 1 s to come up, and it has 100 ms to settle. Then Device has `pci` look at the slot (`SlotEvent`), behind any removals under way.
+- **A card that goes**, or whose presence or link changes at all while it is in use, is gone: it may be another card by now. The slot loses its power for at least 1 s, and what was in it is removed by surprise, without reading it.
+- **The button** asks for an ejection. There are no five seconds in which a second press cancels it.
+- **Tests.** `PciePortTests` (host) runs a simulated port with a slow controller, bounces, swaps, and 500 random sequences.
+
+**Orderly removal** (#72, plan §8.2). An administrator (`IDeviceManager.Eject`; `drv eject` in the shell), the firmware and a slot's button all take one path, in Device.
+1. Every disk in the slot is marked as leaving. Storage sees it in `NextBlockDevice`, writes its cache out, takes no more writes, ends the volumes, and answers with `ReleaseBlockDevice`. Device's worker goes on with other work meanwhile.
+2. When Storage cannot write everything, or takes longer than 30 s, everything stays in use and whoever asked is told.
+3. The slot's functions are removed in order, and then the driver hears `EjectEnded` and takes the power off.
+
+A function says which slots it sits in (`ResourceKind.Slot`), and whether its bus driver can empty them. An administrator's ejection takes the outermost that it can, with everything in it. Where the firmware owns the slots, only the firmware starts one.
 
 **Tests.** `BusTests` (integration) boots `buses` with edu on x64, on arm64 with ACPI and with the device tree, and on riscv64. The chain runs from the platform driver to pci to edu-driver, and `device-tests` (a client only) reaches edu through a session. On x64 the RTC and the i8042 are reported. `BusDriverTests` (host) covers:
 - the ACPI copy's MCFG and FADT, and malformed copies;
@@ -2342,3 +2357,4 @@ None.
 | 2026-12-24 | Device drivers | Disks: `IBlockDevice`, the drivers `virtio-blk`, `nvme` and `ahci`, the `Storage` role, and bus mastering turned off before a device's resources are taken back (#70). |
 | 2026-12-24 | Kernel heap; Capabilities | A capability table that grows no longer frees its old arrays under a lock, which could hang every CPU (#158). |
 | 2026-12-24 | Storage subsystem; Device subsystem | Partitions, the write-back cache with barriers, `IStorage`, and how Storage follows the disks (#71). |
+| 2026-12-24 | Bus drivers; Device subsystem; Storage subsystem | Native PCIe hot-plug, and one path for orderly removal that has Storage let go of its disks first (#72). |

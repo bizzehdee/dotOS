@@ -47,7 +47,12 @@ namespace DotKernel.Drivers.DtPlatform
                 for (var i = 0; i < found.Lines.Count; i++)
                     whole &= child.Irq(found.Lines[i], found.Levels[i], found.ActiveLows[i]) == Status.Ok;
                 if (found.IsPciHost)
+                {
+                    // No firmware runs that could deal with its slots.
                     whole &= child.BusRange(found.FirstBus, found.LastBus) == Status.Ok;
+                    whole &= child.NativeHotPlug() == Status.Ok;
+                }
+
                 child.Commit();
                 Debug.Print("reported " + found.Path + " (" + found.Keys[0] + ")" + (whole ? string.Empty : ", without a resource Device refused"));
             }

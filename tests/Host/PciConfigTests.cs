@@ -61,7 +61,11 @@ public sealed class PciConfigTests
         Assert.False(config.TryGetBar(6, out _));
         Assert.False(config.TryGetBar(-1, out _));
 
-        space.Write8(0x0E, 0x01);                    // a bridge's header has other registers there
+        space.Write8(0x0E, 0x01);                    // a bridge has two, and other registers after them
+        Assert.True(config.TryGetBar(0, out _));
+        Assert.True(config.TryGetBar(1, out _));
+        Assert.False(config.TryGetBar(2, out _));
+        space.Write8(0x0E, 0x02);
         Assert.False(config.TryGetBar(0, out _));
     }
 

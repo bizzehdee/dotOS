@@ -82,6 +82,12 @@ namespace DotKernel.StorageSubsystem
 
         public Status Flush() => _disk?.Flush() ?? Status.Ok;
 
+        /// <summary>Whether Device was, or is about to be, told that the disk can be taken out, or why it cannot (#72).</summary>
+        public bool IsLeaving { get; set; }
+
+        /// <summary>See <see cref="CachedDisk.Release"/>; a disk that is still being read has nothing to write.</summary>
+        public Status Release() => _disk?.Release() ?? Status.Ok;
+
         /// <summary>Whether it has changes left to come back for.</summary>
         public bool WriteBackIfDue(ulong age)
         {

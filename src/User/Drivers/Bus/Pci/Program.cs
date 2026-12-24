@@ -11,19 +11,24 @@ namespace DotKernel.Drivers.Pci
     /// then its class at three lengths), its configuration page, its memory BARs (and on x86 its I/O BARs), and a grant
     /// for its requester id of <see cref="DmaPages"/> DMA pages and <see cref="Msis"/> MSIs. A function that cannot send MSIs
     /// gets its wired line (#65), where the firmware routes it: ACPI's _PRT, not yet the device tree's interrupt-map.
-    /// The firmware says when a slot is to be looked at or emptied (#66, <see cref="PciSlots"/>).
+    /// The firmware says when a slot is to be looked at or emptied (#66, <see cref="PciSlots"/>), or, where the system owns the slots, the
+    /// ports do (#72): each is reported as a device of its own, which comes back to this driver (<see cref="HotPlugPorts"/>).
     /// </summary>
     [Driver("pci", Version = "0.1.0", Kind = DriverKind.Bus)]
     [MatchBus("pci-host")]
+    [MatchBus("pcie-port")]
     [BootStart]
-    [Requires(DriverResources.Mmio)]
+    [Requires(DriverResources.Mmio | DriverResources.Irq)]
     internal sealed class PciBus : IDriver, ISlotDriver
     {
         private const ulong DmaPages = 256;
         private const ulong Msis = 8;
         private const uint LastSlot = 31;
+        private const string PortKey = "bus:pcie-port";
 
+        // Changed by Device's calls alone, which come one at a time.
         private readonly System.Collections.Generic.List<HostBridge> _bridges = new System.Collections.Generic.List<HostBridge>();
+        private readonly HotPlugPorts _ports = new HotPlugPorts();
 
         private static int Main() => DriverHost.Run(new PciBus());
 
@@ -31,6 +36,8 @@ namespace DotKernel.Drivers.Pci
 
         public Status AddDevice(DeviceContext device)
         {
+            if (device.MatchKey == PortKey)
+                return AddPort(device);
             if (!device.TryDescribe(ResourceKind.Mmio, 0, out var ecam, out var bytes) || !device.TryDescribe(ResourceKind.BusRange, 0, out var first, out var last))
                 return Status.NotFound;
             var status = device.MapRegisters(0, out var window);
@@ -41,12 +48,17 @@ namespace DotKernel.Drivers.Pci
             device.Release(ResourceKind.Mmio, 0);
             Debug.Print("found " + functions.Count + " functions on buses " + first + "-" + last);
 
-            var bridge = new HostBridge(device, ecam, (uint)first, (uint)last, functions);
+            var bridge = new HostBridge(device, ecam, (uint)first, (uint)last, functions, _ports);
             _bridges.Add(bridge);
             foreach (var function in functions)
             {
                 if (function.IsBridge)
+                {
+                    if (bridge.IsNative && function.HotPlugAt != 0)
+                        ReportPort(bridge, function);
                     continue;
+                }
+
                 // A card that was plugged in while nobody looked.
                 if (function.Unassigned.Count != 0)
                     Place(bridge, function);
@@ -54,6 +66,35 @@ namespace DotKernel.Drivers.Pci
             }
 
             return Status.Ok;
+        }
+
+        // It needs no DMA memory, and one interrupt.
+        private static void ReportPort(HostBridge bridge, PciFunction port)
+        {
+            if (bridge.Device.ReportChild(PortKey, out var child) != Status.Ok)
+                return;
+            port.Child = child.Id;
+            var whole = child.PciConfig(bridge.Ecam + port.Offset(bridge.FirstBus)) == Status.Ok;
+            foreach (var bar in port.Bars)
+                whole &= bar.IsIo || child.Mmio(bar.Address, bar.Size) == Status.Ok;
+            whole &= child.Grant(port.RequesterId, 0, 1) == Status.Ok;
+            child.Commit();
+            Debug.Print("reported the hot-plug port at " + port.Bus + ":" + port.Device + "." + port.Function + (whole ? string.Empty : ", without a resource Device refused"));
+        }
+
+        private Status AddPort(DeviceContext device)
+        {
+            foreach (var bridge in _bridges)
+            {
+                foreach (var function in bridge.Slots.Functions)
+                {
+                    if (function.Child == device.Id)
+                        return _ports.Add(device, bridge.Device, function);
+                }
+            }
+
+            // Anyone who may report a child can use the key.
+            return Status.NotFound;
         }
 
         // One that cannot be placed is reported without what it lacks, as its driver may do without.
@@ -79,6 +120,15 @@ namespace DotKernel.Drivers.Pci
                     whole &= child.Ports(bar.Address, bar.Size) == Status.Ok;
             }
 
+            // Every slot it sits in: its own, and that of each card with a bridge that it is behind.
+            var at = function;
+            for (var hops = 0; at != null && hops <= bridge.Slots.Functions.Count; hops++)
+            {
+                var above = bridge.Slots.BridgeOf(at.Bus);
+                whole &= child.Slot(at.Bus, at.Device, bridge.IsNative && above != null && above.HotPlugAt != 0) == Status.Ok;
+                at = above;
+            }
+
             whole &= child.Grant(function.RequesterId, DmaPages, Msis) == Status.Ok;
             if (!function.HasMessages)
                 whole &= Route(child, bridge.Slots.Functions, function);
@@ -92,6 +142,12 @@ namespace DotKernel.Drivers.Pci
             var bridge = Find(device);
             if (bridge == null || bus < bridge.FirstBus || bus > bridge.LastBus || slot > LastSlot)
                 return Status.InvalidArgument;
+            if (slot == 0 && _ports.HasGone(device, bus))
+            {
+                Remove(device, bridge.Slots.Take(bus, slot), surprise: true);
+                return Status.WouldBlock;       // and look again once they are gone
+            }
+
             var isRead = bridge.Slots.TryCheck(bus, slot, out var gone, out var added);
             Remove(device, gone, surprise: true);
             foreach (var function in added)
@@ -105,6 +161,12 @@ namespace DotKernel.Drivers.Pci
             if (bridge == null || slot > LastSlot)
                 return Status.InvalidArgument;
             return Remove(device, bridge.Slots.Take(bus, slot), surprise: false);
+        }
+
+        public Status EjectEnded(DeviceContext device, uint bus, uint slot, bool isEmpty)
+        {
+            _ports.EjectEnded(device, bus, isEmpty);
+            return Status.Ok;
         }
 
         private static Status Remove(DeviceContext device, System.Collections.Generic.List<PciFunction> functions, bool surprise)
@@ -148,23 +210,35 @@ namespace DotKernel.Drivers.Pci
 
         public Status RemoveDevice(DeviceContext device, bool surprise)
         {
-            _bridges.Remove(Find(device));
+            if (device.MatchKey == PortKey)
+                _ports.Remove(device, surprise);
+            else
+                _bridges.Remove(Find(device));
             return Status.Ok;
         }
 
-        public Status Stop() => Status.Ok;
+        public Status Stop()
+        {
+            _ports.Stop();
+            return Status.Ok;
+        }
 
         public Status Suspend() => Status.Ok;
 
         private sealed class HostBridge
         {
-            public HostBridge(DeviceContext device, ulong ecam, uint firstBus, uint lastBus, System.Collections.Generic.List<PciFunction> functions)
+            private readonly HotPlugPorts _ports;
+
+            public HostBridge(DeviceContext device, ulong ecam, uint firstBus, uint lastBus, System.Collections.Generic.List<PciFunction> functions,
+                HotPlugPorts ports)
             {
+                _ports = ports;
                 Device = device;
                 Ecam = ecam;
                 FirstBus = firstBus;
                 LastBus = lastBus;
-                Slots = new PciSlots(functions, Open, page => ((MmioRegisterBlock)page).Close(), Debug.Print);
+                IsNative = device.TryDescribe(ResourceKind.NativeHotPlug, 0, out _, out _);
+                Slots = new PciSlots(functions, Open, Close, Debug.Print);
             }
 
             public DeviceContext Device { get; }
@@ -175,9 +249,20 @@ namespace DotKernel.Drivers.Pci
 
             public uint LastBus { get; }
 
+            /// <summary>Whether the system deals with its hot-plug slots, and not the firmware (#72).</summary>
+            public bool IsNative { get; }
+
             public PciSlots Slots { get; }
 
-            private RegisterBlock Open(uint requesterId) => Device.OpenConfiguration(requesterId, out var page) == Status.Ok ? page : null;
+            private RegisterBlock Open(uint requesterId) =>
+                _ports.SpaceOf(Device, requesterId) ?? (Device.OpenConfiguration(requesterId, out var page) == Status.Ok ? page : null);
+
+            // A port's own stays mapped.
+            private void Close(RegisterBlock page)
+            {
+                if (!_ports.Owns(page))
+                    ((MmioRegisterBlock)page).Close();
+            }
         }
     }
 }

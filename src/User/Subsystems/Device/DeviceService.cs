@@ -48,6 +48,9 @@ namespace DotKernel.DeviceSubsystem
         private const ulong WorkBit = 1;
         private const ulong DoneBit = 1;
         private const ulong CallTimeoutNanoseconds = 10_000_000_000;
+
+        // #72: how long Storage has to write a slot's disks out; less than the ACPI subsystem waits for an ejection.
+        private const ulong ReleaseNanoseconds = 30_000_000_000;
         private const Rights EndpointRights = Rights.Send | Rights.Duplicate | Rights.Transfer;
 
         private static Lock s_lock;
@@ -72,6 +75,8 @@ namespace DotKernel.DeviceSubsystem
         private ulong _nextSession;
         private ulong _lastPublication;
         private Notification _blockWatcher;      // Storage's (#71)
+        private Work _asked;                     // the ejection that Eject is about to queue, under the lock
+        private readonly System.Collections.Generic.List<Work> _ejections = new System.Collections.Generic.List<Work>();   // the worker's
 
         public DeviceService(ProcessServiceProxy process, Endpoint self, Notification workReady, HardwareRoot root, LogProxy log = null,
             ConfigProxy config = null)
@@ -302,10 +307,11 @@ namespace DotKernel.DeviceSubsystem
             return status;
         }
 
-        public Status NextBlockDevice(ulong after, out string name, out ulong publication)
+        public Status NextBlockDevice(ulong after, out string name, out ulong publication, out bool isLeaving)
         {
             name = string.Empty;
             publication = 0;
+            isLeaving = false;
             if (!ServiceRoles.Has(IpcServer.CallerBadge, ServiceRoles.Storage))
                 return Status.MissingRights;
             s_lock.Enter();
@@ -320,6 +326,7 @@ namespace DotKernel.DeviceSubsystem
             {
                 name = found.Name;
                 publication = found.Publication;
+                isLeaving = found.Leaving != Leaving.No;
             }
 
             s_lock.Exit();
@@ -745,6 +752,9 @@ namespace DotKernel.DeviceSubsystem
                     return status;
                 case ResourceKind.BusRange:
                     return a <= b && b <= 255 ? Status.Ok : Status.InvalidArgument;
+                case ResourceKind.NativeHotPlug:
+                case ResourceKind.Slot:
+                    return Status.Ok;
                 default:
                     return Status.InvalidArgument;
             }
@@ -791,6 +801,49 @@ namespace DotKernel.DeviceSubsystem
         }
 
         public Status NotifyDevice(string name, uint value) => QueueEvent(WorkKind.Notify, name, 0, 0, value, default);
+
+        public Status SlotEvent(ulong device, uint bus, uint slot, bool eject)
+        {
+            s_lock.Enter();
+            var node = BoundTo(device, IpcServer.CallerBadge);
+            var status = node == null ? Status.MissingRights
+                : Queue(new Work(eject ? WorkKind.EjectSlot : WorkKind.CheckSlot, node, null, null) { Bus = bus, Slot = slot });
+            s_lock.Exit();
+            return status;
+        }
+
+        public Status Eject(string name, Notification done)
+        {
+            var status = ServiceRoles.Has(IpcServer.CallerBadge, ServiceRoles.Admin) ? Status.Ok : Status.MissingRights;
+            s_lock.Enter();
+            Node node = null;
+            for (var i = 0; status == Status.Ok && i < MaxNodes; i++)
+            {
+                if (_nodes[i] != null && _nodes[i].Name == name)
+                    node = _nodes[i];
+            }
+
+            if (status == Status.Ok)
+                status = node == null ? Status.NotFound : Status.NotImplemented;
+            // The outermost slot: what comes out is the whole card, or the shelf with the card in it.
+            for (; node != null; node = Find(node.Parent))
+            {
+                for (var i = 0; i < node.Count; i++)
+                {
+                    if (node.Kinds[i] != ResourceKind.Slot || node.B[i] == 0 || !(Find(node.Parent) is { } owner))
+                        continue;
+                    status = Status.Ok;
+                    _asked = new Work(WorkKind.EjectSlot, owner, null, null) { Bus = (uint)(node.A[i] >> 8), Slot = (uint)(node.A[i] & 0xFF), Done = done };
+                }
+            }
+
+            if (status == Status.Ok)
+                status = Queue(_asked);
+            s_lock.Exit();
+            if (status != Status.Ok && done.IsValid)
+                done.Close();
+            return status;
+        }
 
         public Status CheckSlot(string bridge, uint bus, uint slot) => QueueEvent(WorkKind.CheckSlot, bridge, bus, slot, 0, default);
 
@@ -884,10 +937,10 @@ namespace DotKernel.DeviceSubsystem
                             CheckSlot(work);
                             break;
                         case WorkKind.EjectSlot:
-                            EjectSlot(work);
+                            BeginEjection(work);
                             break;
                         case WorkKind.Ejected:
-                            Finish(work, isDone: true);
+                            EndEjection(work, isEmpty: true);
                             break;
                         case WorkKind.Load:
                             EnsureRunning(work.Driver);
@@ -905,6 +958,7 @@ namespace DotKernel.DeviceSubsystem
                     }
                 }
 
+                AdvanceEjections();
                 StopIdleInstances();
             }
         }
@@ -946,6 +1000,122 @@ namespace DotKernel.DeviceSubsystem
                 Debug.Print("" + instance.Driver.Name + " did not look at slot " + work.Bus + ":" + work.Slot + ": " + ((ulong)status).ToString());
         }
 
+        // Storage lets go of the slot's disks first (#72): everything goes on meanwhile, and Storage's answers wake the worker.
+        private void BeginEjection(Work work)
+        {
+            foreach (var other in _ejections)
+            {
+                if (other.Node != work.Node || other.Bus != work.Bus || other.Slot != work.Slot)
+                    continue;
+                Finish(work, isDone: false);
+                return;
+            }
+
+            work.Deadline = Clock.MonotonicNanoseconds + ReleaseNanoseconds;
+            _ejections.Add(work);
+        }
+
+        private void AdvanceEjections()
+        {
+            for (var i = _ejections.Count - 1; i >= 0; i--)
+            {
+                var work = _ejections[i];
+                var isRefused = false;
+                var isWaiting = false;
+                s_lock.Enter();
+                // Afresh each time: disks go by surprise, and one that a driver has just published is there too.
+                foreach (var node in _nodes)
+                {
+                    if (!IsBlockDevice(node) || !_blockWatcher.IsValid || !IsInSlot(node, work))
+                        continue;
+                    if (node.Leaving == Leaving.No)
+                    {
+                        node.Leaving = Leaving.Asked;
+                        TellStorage();
+                    }
+
+                    isRefused |= node.Leaving == Leaving.Refused;
+                    isWaiting |= node.Leaving == Leaving.Asked;
+                }
+
+                s_lock.Exit();
+                if (isWaiting && !isRefused && Clock.MonotonicNanoseconds >= work.Deadline)
+                {
+                    Debug.Print("Storage did not let go of slot " + work.Bus + ":" + work.Slot + " in time");
+                    isRefused = true;
+                }
+
+                if (isWaiting && !isRefused)
+                    continue;
+                _ejections.RemoveAt(i);
+                if (isRefused)
+                    EndEjection(work, isEmpty: false);
+                else
+                    EjectSlot(work);
+            }
+        }
+
+        // Under the lock: whether the node, or one above it, sits in the slot.
+        private bool IsInSlot(Node node, Work work)
+        {
+            for (var at = node; at != null; at = Find(at.Parent))
+            {
+                for (var i = 0; at.Parent == work.Node.Id && i < at.Count; i++)
+                {
+                    if (at.Kinds[i] == ResourceKind.Slot && at.A[i] == (work.Bus << 8 | work.Slot))
+                        return true;
+                }
+            }
+
+            return false;
+        }
+
+        // The driver takes the power off the slot, or has it as before; Storage takes what stays back.
+        private void EndEjection(Work work, bool isEmpty)
+        {
+            s_lock.Enter();
+            var isKept = false;
+            for (var i = 0; !isEmpty && i < MaxNodes; i++)
+            {
+                if (_nodes[i] == null || _nodes[i].Leaving == Leaving.No || !IsInSlot(_nodes[i], work))
+                    continue;
+                _nodes[i].Leaving = Leaving.No;
+                isKept = true;
+            }
+
+            if (isKept)
+                TellStorage();
+            s_lock.Exit();
+            var instance = work.Node.Removed ? null : work.Node.Instance;
+            if (instance != null)
+            {
+                var status = Guarded(instance, "EjectEnded", () => instance.Control.EjectEnded(work.Node.Id, work.Bus, work.Slot, isEmpty));
+                if (status != Status.Ok)
+                    Debug.Print("" + instance.Driver.Name + " did not finish the ejection of slot " + work.Bus + ":" + work.Slot + ": " + ((ulong)status).ToString());
+            }
+
+            Finish(work, isEmpty);
+        }
+
+        public Status ReleaseBlockDevice(ulong publication, Status status)
+        {
+            if (!ServiceRoles.Has(IpcServer.CallerBadge, ServiceRoles.Storage))
+                return Status.MissingRights;
+            s_lock.Enter();
+            var isKnown = false;
+            foreach (var node in _nodes)
+            {
+                if (!IsBlockDevice(node) || node.Publication != publication || node.Leaving != Leaving.Asked)
+                    continue;
+                node.Leaving = status == Status.Ok ? Leaving.Released : Leaving.Refused;
+                isKnown = true;
+            }
+
+            _workReady.Signal(WorkBit);
+            s_lock.Exit();
+            return isKnown ? Status.Ok : Status.NotFound;
+        }
+
         private void EjectSlot(Work work)
         {
             var instance = work.Node.Removed ? null : work.Node.Instance;
@@ -955,12 +1125,12 @@ namespace DotKernel.DeviceSubsystem
             {
                 // Behind the removals that the driver just asked for.
                 s_lock.Enter();
-                status = Queue(new Work(WorkKind.Ejected, work.Node, null, null) { Done = work.Done });
+                status = Queue(new Work(WorkKind.Ejected, work.Node, null, null) { Bus = work.Bus, Slot = work.Slot, Done = work.Done });
                 s_lock.Exit();
             }
 
             if (status != Status.Ok)
-                Finish(work, isDone: false);
+                EndEjection(work, isEmpty: false);
         }
 
         // #57: an instance whose last device went IdleNanoseconds ago, with none since, is stopped.
@@ -1011,7 +1181,7 @@ namespace DotKernel.DeviceSubsystem
         {
             for (var i = 0; node.ReportedByDriver && i < node.Count; i++)
             {
-                if (node.Resources[i].IsValid || node.Kinds[i] is ResourceKind.BusRange or ResourceKind.FirmwareObjects)
+                if (node.Resources[i].IsValid || node.Kinds[i] is ResourceKind.BusRange or ResourceKind.NativeHotPlug or ResourceKind.Slot or ResourceKind.FirmwareObjects)
                     continue;
                 var status = Carve(node.Kinds[i], node.A[i], node.B[i], node.C[i], out var carved);
                 if (status == Status.Ok)
@@ -1160,6 +1330,7 @@ namespace DotKernel.DeviceSubsystem
             var published = node.Published;
             var wasDisk = IsBlockDevice(node);
             node.Published = default;
+            node.Leaving = Leaving.No;
             if (wasDisk)
                 TellStorage();
             node.Instance = null;
@@ -1519,14 +1690,14 @@ namespace DotKernel.DeviceSubsystem
 
         // What a driver may be given: registers and configuration space with Mmio, ports with IoPorts, lines with Irq, and
         // the grant (DMA memory and MSIs) with Dma or Irq.
-        // A bus driver also gets its node's bus range, and any driver the firmware data of a node Device made (#52, #55).
+        // A bus driver also gets its node's bus range and who deals with its slots, and any driver the firmware data of a node Device made (#52, #55).
         private static bool Allowed(IndexedDriver driver, ResourceKind kind) => kind switch
         {
             ResourceKind.Mmio or ResourceKind.PciConfig => (driver.Allowed & DriverResources.Mmio) != 0,
             ResourceKind.IoPorts => (driver.Allowed & DriverResources.IoPorts) != 0,
             ResourceKind.Irq => (driver.Allowed & DriverResources.Irq) != 0,
             ResourceKind.Grant => (driver.Allowed & (DriverResources.Dma | DriverResources.Irq)) != 0,
-            ResourceKind.BusRange => driver.Kind == DriverKind.Bus,
+            ResourceKind.BusRange or ResourceKind.NativeHotPlug => driver.Kind == DriverKind.Bus,
             ResourceKind.FirmwareObjects => (driver.Allowed & DriverResources.Firmware) != 0,
             ResourceKind.Firmware => true,         // only nodes Device makes itself carry one: Carve refuses the kind
             _ => false,
@@ -1613,6 +1784,18 @@ namespace DotKernel.DeviceSubsystem
 
             /// <summary>Who waits for it; not valid when nobody does.</summary>
             public Notification Done { get; set; }
+
+            /// <summary>An ejection's (#72): until when Storage may take to let go.</summary>
+            public ulong Deadline { get; set; }
+        }
+
+        /// <summary>Whether a disk is to be taken out (#72), and what Storage said.</summary>
+        private enum Leaving
+        {
+            No,
+            Asked,
+            Released,
+            Refused,
         }
 
         // A driver's running instance: its process, the notification Process signals at its end, and its control endpoint.
@@ -1722,6 +1905,8 @@ namespace DotKernel.DeviceSubsystem
             public Instance Instance { get; set; }
 
             public Endpoint Published { get; set; }
+
+            public Leaving Leaving { get; set; }
 
             /// <summary>When it was published last (#71), which tells one publication from the next.</summary>
             public ulong Publication { get; set; }

@@ -17,6 +17,28 @@ public sealed class ShellTests
     private readonly FakeTime _time = new();
     private readonly List<string> _lines = [];
     private readonly List<Endpoint> _closed = [];
+    private readonly List<string> _ejected = [];
+    private Status _ejection;
+
+    private Status Eject(string device)
+    {
+        _ejected.Add(device);
+        return _ejection;
+    }
+
+    [Theory]
+    [InlineData(Status.Ok, "nvme.0 can be taken out now")]
+    [InlineData(Status.NotFound, "no device is called nvme.0")]
+    [InlineData(Status.NotImplemented, "nvme.0 cannot be taken out while the system runs")]
+    [InlineData(Status.WouldBlock, "nvme.0 is still in use and stays; what was written to it may not be on it")]
+    [InlineData(Status.TimedOut, "drv eject failed: status 11")]
+    public void EjectSaysWhetherTheDeviceCanBeTakenOut(Status status, string line)
+    {
+        _ejection = status;
+        Assert.Equal([line], Run("drv eject nvme.0"));
+        Assert.Equal(["nvme.0"], _ejected);
+        Assert.StartsWith("usage:", Assert.Single(Run("drv eject")));
+    }
 
     [Theory]
     [InlineData("")]
@@ -26,7 +48,7 @@ public sealed class ShellTests
     [Fact]
     public void ExitEndsTheShellAndNothingElseDoes()
     {
-        Assert.False(new Commands(_device, _time, _lines.Add, _closed.Add).Run(" exit "));
+        Assert.False(new Commands(_device, _time, _lines.Add, _closed.Add, Eject).Run(" exit "));
         Assert.Equal(["nonsense: no such command; try help"], Run("nonsense"));
         Assert.Contains(Run("help"), line => line.StartsWith("drv kill <driver>", StringComparison.Ordinal));
     }
@@ -91,7 +113,7 @@ public sealed class ShellTests
     {
         _device.Answer = Status.InvalidArgument;
         Assert.Equal(["ps2 is not running"], Run("drv kill ps2"));
-        Assert.Equal(["drv eject: no such command; try help"], Run("drv eject ps2"));
+        Assert.Equal(["drv swap: no such command; try help"], Run("drv swap ps2"));
         foreach (var line in new[] { "drv", "drv load", "drv list now please" })
             Assert.StartsWith("usage: drv list", Assert.Single(Run(line)));
     }
@@ -170,7 +192,7 @@ public sealed class ShellTests
     private List<string> Run(string line)
     {
         _lines.Clear();
-        Assert.True(new Commands(_device, _time, _lines.Add, _closed.Add).Run(line));
+        Assert.True(new Commands(_device, _time, _lines.Add, _closed.Add, Eject).Run(line));
         return [.. _lines];
     }
 
@@ -273,7 +295,13 @@ public sealed class ShellTests
 
         public Status OpenConfiguration(ulong device, uint requesterId, out Capability page) => throw new NotSupportedException();
 
-        public Status NextBlockDevice(ulong after, out string name, out ulong publication) => throw new NotSupportedException();
+        public Status NextBlockDevice(ulong after, out string name, out ulong publication, out bool isLeaving) => throw new NotSupportedException();
+
+        public Status ReleaseBlockDevice(ulong publication, Status status) => throw new NotSupportedException();
+
+        public Status Eject(string name, Notification done) => throw new NotSupportedException();
+
+        public Status SlotEvent(ulong device, uint bus, uint slot, bool eject) => throw new NotSupportedException();
 
         public Status WatchBlockDevices(Notification changed) => throw new NotSupportedException();
 

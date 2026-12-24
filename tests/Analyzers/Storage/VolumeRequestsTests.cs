@@ -94,6 +94,41 @@ public sealed class VolumeRequestsTests
         Assert.Equal(0, Cached.UnwrittenKiB());
     }
 
+    /// <summary>A disk that is to be taken out (#72) has everything, and takes nothing more that would then be lost.</summary>
+    [Fact]
+    public void AReleasedDiskHasEverythingAndTakesNoMore()
+    {
+        var volume = Open(1);
+        Assert.Equal(Status.Ok, Write(volume, 0, 8));
+        Assert.Equal(Status.Ok, Cached.Release());
+        Assert.Empty(_disk.Unsafe);
+        Assert.Equal(0xAB, _disk.Medium[400 * 512]);
+        Assert.Equal(0, Cached.UnwrittenKiB());
+        Assert.Equal(Status.DeviceRemoved, Write(volume, 0, 8));
+        Assert.Equal(Status.DeviceRemoved, Read(volume, 0, 8));
+        Assert.Equal(Status.DeviceRemoved, volume.Barrier());
+        Assert.Equal(Status.DeviceRemoved, volume.Flush());
+        Assert.Equal(Status.Ok, Cached.WriteBackIfDue(0, out var hasChanges));
+        Assert.False(hasChanges);
+        Assert.Equal(Status.Ok, Cached.Release());
+    }
+
+    [Fact]
+    public void ADiskThatCannotBeFlushedStaysInUse()
+    {
+        var volume = Open(1);
+        Assert.Equal(Status.Ok, Write(volume, 0, 8));
+        _disk.Fails = _ => Status.DeviceError;
+        Assert.Equal(Status.DeviceError, Cached.Release());
+        Assert.NotEqual(0, Cached.UnwrittenKiB());
+        Assert.Equal(Status.Ok, Read(volume, 0, 8));
+        _disk.Fails = _ => Status.Ok;
+        Assert.Equal(Status.Ok, volume.Flush());
+        Assert.Equal(Status.Ok, Write(volume, 8, 8));
+        Assert.Equal(Status.Ok, Cached.Release());
+        Assert.Equal(0xAB, _disk.Medium[408 * 512]);
+    }
+
     private BlockDeviceProxy Open(int index) => new(HostIpc.Serve(new BlockDeviceDispatcher(_requests), VolumeRequests.BadgeFor(index)));
 
     private static Status Read(BlockDeviceProxy volume, ulong block, uint count) => Move(volume, block, count, false);

@@ -228,7 +228,7 @@ namespace DotKernel.Drivers.Pci
             return true;
         }
 
-        private PciFunction? BridgeOf(uint bus)
+        public PciFunction? BridgeOf(uint bus)
         {
             foreach (var function in Functions)
             {

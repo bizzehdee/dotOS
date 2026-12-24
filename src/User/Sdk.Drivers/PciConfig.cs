@@ -61,6 +61,7 @@ namespace DotKernel.Drivers
         private const ushort StatusCapabilityList = 1 << 4;
         private const ushort NoVendor = 0xFFFF;
         private const int Type0Bars = 6;
+        private const int Type1Bars = 2;
         internal const int MaxCapabilities = 48;          // 192 bytes of capabilities at 4 bytes each at least
         private const ushort MsiEnable = 1 << 0;
         private const ushort Msi64Bit = 1 << 7;
@@ -92,13 +93,15 @@ namespace DotKernel.Drivers
         public void Disable(PciCommand flags) => Space.Write16(CommandRegister, (ushort)(Space.Read16(CommandRegister) & ~(ushort)flags));
 
         /// <summary>
-        /// BAR <paramref name="index"/> (0 to 5) of a type 0 function, decoded; false for an unimplemented BAR, the upper half
-        /// of a 64-bit one, a bridge's header, or an index out of range.
+        /// BAR <paramref name="index"/> (0 to 5, or 0 and 1 of a bridge), decoded; false for an unimplemented BAR, the upper half of a
+        /// 64-bit one, or an index out of range.
         /// </summary>
         public bool TryGetBar(int index, out PciBar bar)
         {
             bar = default;
-            if (index < 0 || index >= Type0Bars || (Space.Read8(HeaderTypeRegister) & 0x7F) != 0 || IsUpperHalf(index))
+            var header = Space.Read8(HeaderTypeRegister) & 0x7F;
+            var bars = header == 0 ? Type0Bars : header == 1 ? Type1Bars : 0;
+            if (index < 0 || index >= bars || IsUpperHalf(index))
                 return false;
             var low = Space.Read32(FirstBar + 4 * (ulong)index);
             if (low == 0)
@@ -110,7 +113,7 @@ namespace DotKernel.Drivers
             }
 
             var is64 = ((low >> 1) & 3) == 2;
-            if (is64 && index == Type0Bars - 1)
+            if (is64 && index == bars - 1)
                 return false;
             var address = (ulong)(low & ~0xFu);
             if (is64)

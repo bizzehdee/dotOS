@@ -49,6 +49,9 @@ namespace DotKernel.AcpiSubsystem.Devices
         /// <summary>A PCI host bridge's configuration space, for its own buses only; null for any other device.</summary>
         public EcamWindow? Window { get; set; }
 
+        /// <summary>Whether the firmware handed the hot-plug slots behind this host bridge over (#72).</summary>
+        public bool HasNativeHotPlug { get; set; }
+
         public List<PciRoute> Routes { get; set; } = new List<PciRoute>();
 
         /// <summary>The methods behind an event device's interrupts (#69); null for any other device.</summary>

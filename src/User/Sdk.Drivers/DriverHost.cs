@@ -96,6 +96,9 @@ namespace DotKernel.Drivers
             public Status EjectSlot(ulong device, uint bus, uint slot) =>
                 !(_driver is ISlotDriver slots) ? Status.NotImplemented : Find(device) is { } context ? slots.EjectSlot(context, bus, slot) : Status.InvalidArgument;
 
+            public Status EjectEnded(ulong device, uint bus, uint slot, bool isEmpty) =>
+                !(_driver is ISlotDriver slots) ? Status.NotImplemented : Find(device) is { } context ? slots.EjectEnded(context, bus, slot, isEmpty) : Status.InvalidArgument;
+
             private DeviceContext Find(ulong device)
             {
                 for (var i = 0; i < MaxDevices; i++)

@@ -49,6 +49,18 @@ namespace DotKernel.Interfaces
         /// this device alone. The one kind a <see cref="ServiceRoles.Firmware"/> caller may add.
         /// </summary>
         FirmwareObjects = 10,
+
+        /// <summary>
+        /// The system itself deals with the hot-plug slots behind this PCI host bridge (#72), as the firmware handed them over or there
+        /// is none that would: a description, never a capability. Without it the firmware says what comes and goes.
+        /// </summary>
+        NativeHotPlug = 11,
+
+        /// <summary>
+        /// A slot or port of its parent that the device sits in (#72), from the innermost: a bus &lt;&lt; 8 | slot, b 1 when the parent's
+        /// driver can empty it for a user: a description, never a capability.
+        /// </summary>
+        Slot = 12,
     }
 
     /// <summary>
@@ -148,7 +160,7 @@ namespace DotKernel.Interfaces
         /// <summary>
         /// A bus driver: one of the child's resources, which Device checks and carves from the hardware root: Mmio and
         /// PciConfig (a base, b bytes), IoPorts (a first, b count), Irq (a line, b 1 for level, c 1 for active-low, 2 for
-        /// shared), Grant (a requester id, b DMA pages, c MSIs), BusRange (a first, b last; a description only) or PciInterrupt (a
+        /// shared), Grant (a requester id, b DMA pages, c MSIs), BusRange (a first, b last; a description only), NativeHotPlug and Slot (descriptions only) or PciInterrupt (a
         /// which pin; <see cref="Status.NotFound"/> when the host bridge has no route for it). Under a host bridge a line is only
         /// had through its routes.
         /// </summary>
@@ -235,10 +247,11 @@ namespace DotKernel.Interfaces
         /// <summary>
         /// Storage (#71): the block device, for <see cref="OpenSession"/>, that was published first after <paramref name="after"/> (0 to
         /// begin). Each publication has a greater number than any before, also across Device's own restarts; so a disk whose driver was
-        /// restarted can be told from the one before, and a walk never misses one that stays. <see cref="Status.NotFound"/> past the last.
+        /// restarted can be told from the one before, and a walk never misses one that stays. <paramref name="isLeaving"/> (#72): it is to
+        /// be taken out, which waits for <see cref="ReleaseBlockDevice"/>. <see cref="Status.NotFound"/> past the last.
         /// </summary>
         [IpcMethod(27)]
-        Status NextBlockDevice(ulong after, out string name, out ulong publication);
+        Status NextBlockDevice(ulong after, out string name, out ulong publication, out bool isLeaving);
 
         /// <summary>
         /// Storage (#71): bit 1 of <paramref name="changed"/>, instead of any earlier caller's, is signalled whenever a block device is
@@ -246,6 +259,29 @@ namespace DotKernel.Interfaces
         /// </summary>
         [IpcMethod(28)]
         Status WatchBlockDevices(Notification changed);
+
+        /// <summary>
+        /// Storage (#72), about a device that is leaving: nothing of it is unwritten and nobody uses it (<see cref="Status.Ok"/>), or it has
+        /// to stay for the reason <paramref name="status"/>, and then everything in its slot does.
+        /// </summary>
+        [IpcMethod(29)]
+        Status ReleaseBlockDevice(ulong publication, Status status);
+
+        /// <summary>
+        /// Admin (#72): the slot or port with the published device <paramref name="name"/> is to be emptied, with everything in it. Storage
+        /// lets go of its disks first; then <paramref name="done"/> gets <see cref="EjectedBit"/>, or <see cref="NotEjectedBit"/> when it
+        /// stays. <see cref="Status.NotImplemented"/> when the device cannot be taken out while the system runs.
+        /// </summary>
+        [IpcMethod(30)]
+        Status Eject(string name, Notification done);
+
+        /// <summary>
+        /// A driver (#72), for a slot of its own <paramref name="device"/>: something came or went, so it is asked to look
+        /// (<see cref="IDriverControl.CheckSlot"/>) behind the removals under way; or, with <paramref name="eject"/>, somebody at the
+        /// machine wants it emptied, and <see cref="IDriverControl.EjectEnded"/> says how that went.
+        /// </summary>
+        [IpcMethod(31)]
+        Status SlotEvent(ulong device, uint bus, uint slot, bool eject);
     }
 
     /// <summary>What Device calls on a driver instance (#51): served by <c>DotKernel.Drivers.DriverHost</c>.</summary>
@@ -297,5 +333,12 @@ namespace DotKernel.Interfaces
         /// <summary>The same bridge (#66): remove everything in the slot, which is still there.</summary>
         [IpcMethod(9)]
         Status EjectSlot(ulong device, uint bus, uint slot);
+
+        /// <summary>
+        /// An ejection of the slot ended (#72): with <paramref name="isEmpty"/> nobody uses what is in it, so that it can lose its power;
+        /// otherwise everything stays as it was.
+        /// </summary>
+        [IpcMethod(10)]
+        Status EjectEnded(ulong device, uint bus, uint slot, bool isEmpty);
     }
 }

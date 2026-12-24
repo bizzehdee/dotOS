@@ -120,6 +120,17 @@ namespace DotKernel.Drivers
             return grant == 0 ? Status.NotFound : Track(Irq.FromMsi(new DeviceGrant(grant), out irq), irq);
         }
 
+        /// <summary>
+        /// The same, arriving as <paramref name="bits"/> of the driver's own <paramref name="notification"/> (#72), so that one thread can
+        /// wait for several devices; it is not to be waited for by itself.
+        /// </summary>
+        public Status MessageInterrupt(Notification notification, ulong bits, out Irq irq)
+        {
+            irq = null;
+            var grant = Peek(ResourceKind.Grant, 0);
+            return grant == 0 ? Status.NotFound : Irq.FromMsi(new DeviceGrant(grant), notification, bits, out irq);
+        }
+
         /// <summary>DMA memory for the device, counted against its grant.</summary>
         public Status AllocateDma(int bytes, out DmaBuffer buffer, bool below4GiB = false)
         {
@@ -276,6 +287,12 @@ namespace DotKernel.Drivers
         /// being removed in order. Device removes its children first, tells its driver, then revokes what it had.
         /// </summary>
         public Status RemoveChild(ulong child, bool surprise) => _manager.RemoveNode(child, surprise);
+
+        /// <summary>
+        /// An <see cref="ISlotDriver"/>'s slot of this device (#72): something came or went in it, so Device asks the driver to look, or
+        /// with <paramref name="eject"/> to empty it, once those who use what is in it have let go.
+        /// </summary>
+        public Status SlotEvent(uint bus, uint slot, bool eject) => _manager.SlotEvent(Id, bus, slot, eject);
 
         /// <summary>
         /// A PCI host bridge's driver, after it released the window (#66): the configuration space of one function behind it. Close

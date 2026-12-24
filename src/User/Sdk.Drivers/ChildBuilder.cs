@@ -13,6 +13,7 @@ namespace DotKernel.Drivers
         private byte _mmio;
         private byte _ports;
         private byte _lines;
+        private byte _slots;
 
         internal ChildBuilder(ulong id, DeviceManagerProxy manager)
         {
@@ -46,6 +47,15 @@ namespace DotKernel.Drivers
 
         /// <summary>A PCI host bridge's buses, which Device checks its children against.</summary>
         public Status BusRange(uint first, uint last) => _manager.DescribeResource(Id, ResourceKind.BusRange, first, last, 0, 0);
+
+        /// <summary>A PCI host bridge whose hot-plug slots the system deals with, and not the firmware (#72).</summary>
+        public Status NativeHotPlug() => _manager.DescribeResource(Id, ResourceKind.NativeHotPlug, 0, 0, 0, 0);
+
+        /// <summary>
+        /// A slot or port that the child sits in (#72), from the innermost; <paramref name="canEject"/> when this driver empties it for a user
+        /// (<see cref="ISlotDriver"/>).
+        /// </summary>
+        public Status Slot(uint bus, uint slot, bool canEject) => _manager.DescribeResource(Id, ResourceKind.Slot, bus << 8 | slot, canEject ? 1UL : 0, 0, _slots++);
 
         public Status Commit() => _manager.CommitChild(Id);
     }

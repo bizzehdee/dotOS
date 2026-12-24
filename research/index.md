@@ -809,3 +809,14 @@ External sources the project relies on. Each entry says what the source is, whic
 **Extract:**
 - **GPT header** (block 1, copy in the last block), little-endian: signature `EFI PART` 0, revision `0x00010000` 8, header size 12, header CRC-32 16 (counted as 0), own block 24, other copy 32, first and last usable 40 and 48, disk GUID 56, entries' block 72, count 80, entry size 84, entries' CRC-32 88. **Entry:** type GUID 0 (zero: unused), unique GUID 16, first and last block 32 and 40 (inclusive), attributes 48, name 56 (36 UTF-16 units).
 - **MBR** (block 0): disk signature 440, four entries of 16 bytes at 446 (status 0, type 4, first block 8, blocks 12), `55 AA` at 510. Type `EE` marks a GPT; `05`, `0F` and `85` an extended partition. Each logical partition has a table of its own: entry 0 counts from that table, entry 1 (the next table) from the extended partition's start.
+
+## PCI Express hot-plug slots, from the ICH9 datasheet
+
+- **What:** the slot registers of a PCI Express root port, for `pci`'s native hot-plug (#72). The PCI Express Base Specification is only for members of the PCI-SIG, so it was not read.
+- **Source:** the ICH9 datasheet above (316972-004), sections 20.1.24 to 20.1.33. Its ports have no power controller. What a power controller does (slot control bit 10, 1 for off) was observed on QEMU 10.2.1's `pcie-root-port`.
+
+**Extract,** from the start of the PCI Express capability (id `0x10`):
+- **Flags** 02h: bit 8, a slot is behind the port. **Link capabilities** 0Ch: bit 20, the port reports whether the link is active. **Link status** 12h: bit 13, it is.
+- **Slot capabilities** 14h: bit 0 attention button, 1 power controller, 6 hot-plug capable.
+- **Slot control** 18h: interrupts for the button 0, presence 3, command completed 4, all of hot-plug 5, link changes 12; power indicator 9:8 (1 on, 2 blinks, 3 off).
+- **Slot status** 1Ah, cleared by writing 1: button pressed 0, presence changed 3, command completed 4, link changed 8; read only: a card is present 6. A new command may be written once the last one has completed.

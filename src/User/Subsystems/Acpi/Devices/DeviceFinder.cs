@@ -151,6 +151,7 @@ namespace DotKernel.AcpiSubsystem.Devices
             if (isExpress)
             {
                 var control = PcieControl.Take(_reader, node);
+                device.HasNativeHotPlug = (control & PcieControl.HotPlug) != 0;
                 _log("the firmware hands over of " + device.Path + ":" + Name(control, PcieControl.HotPlug, " hot-plug") + Name(control, PcieControl.Pme, " PME")
                     + Name(control, PcieControl.Aer, " AER") + Name(control, PcieControl.Capability, " capability") + (control == 0 ? " nothing" : string.Empty));
             }

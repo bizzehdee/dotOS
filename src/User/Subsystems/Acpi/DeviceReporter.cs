@@ -78,6 +78,8 @@ namespace DotKernel.AcpiSubsystem
             {
                 has &= Describe(node, ResourceKind.Mmio, window.BaseAddress + window.FirstBus * BusBytes, (ulong)(window.LastBus - window.FirstBus + 1) * BusBytes, 0, 0);
                 has &= Describe(node, ResourceKind.BusRange, window.FirstBus, window.LastBus, 0, 0);
+                if (device.HasNativeHotPlug)
+                    has &= Describe(node, ResourceKind.NativeHotPlug, 0, 0, 0, 0);
                 foreach (var route in device.Routes)
                 {
                     _devices.RouteInterrupt(node, route.Bus << 8 | route.Device << 3 | route.Pin, route.Interrupt.Line, route.Interrupt.IsLevel,
