@@ -231,4 +231,16 @@ namespace DotKernel.Drivers
 
         public string Format { get; }
     }
+
+    /// <summary>
+    /// The partition type of the volumes a filesystem driver takes (#75), for a format that the FileSystem subsystem does not recognise
+    /// itself: <c>fs-type:0fc63daf-8483-4772-8e79-3d69d8477de4</c> with a GPT, <c>fs-type:83</c> with an MBR; in lower case.
+    /// </summary>
+    [AttributeUsage(AttributeTargets.Class, AllowMultiple = true, Inherited = false)]
+    public sealed class MatchVolumeTypeAttribute : Attribute
+    {
+        public MatchVolumeTypeAttribute(string type) => Type = type;
+
+        public string Type { get; }
+    }
 }

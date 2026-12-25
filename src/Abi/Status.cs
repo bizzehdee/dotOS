@@ -55,5 +55,11 @@ namespace DotKernel.Abi
 
         /// <summary>The device reported that it could not do it, as a disk does for a bad sector (#70). Services only; no syscall returns it.</summary>
         DeviceError = 15,
+
+        /// <summary>The volume has no room left (#75). Services only; no syscall returns it.</summary>
+        NoSpace = 16,
+
+        /// <summary>The directory still holds something, so it cannot be removed (#75). Services only; no syscall returns it.</summary>
+        NotEmpty = 17,
     }
 }

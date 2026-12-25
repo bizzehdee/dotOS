@@ -1,4 +1,3 @@
-using System.Buffers.Binary;
 using DotKernel.Tests.Integration.Infrastructure;
 using Xunit;
 
@@ -21,11 +20,6 @@ public sealed class HotPlugTests
     private const int EjectedAt = 56;
     private const int RefusedAt = 72;
     private const int FewBlocks = 3;
-
-    // Of a PCI Express capability: the slot's registers (research/index.md).
-    private const byte ExpressCapability = 0x10;
-    private const int SlotControl = 0x18;
-    private const int PowerAndIndicatorsOff = 0x3 << 6 | 0x3 << 8 | 1 << 10;
 
     private const int FirstSlot = 0x10;
     private static readonly string[] Names = ["virtio", "nvme"];
@@ -100,7 +94,7 @@ public sealed class HotPlugTests
                     await PlugInAsync(i, 3);
                     await SeeAsync($"{name}: pull it out now", 1);
                     await Task.Delay(300, cancellation);        // with writes under way
-                    await PullOutAsync(i);
+                    await PcieSlot.PullOutAsync(qmp, memorySocket, FirstSlot + i, cancellation);
                     await SeeAsync($"{name} was pulled out", 1);
                     Assert.False(await qmp.HasDeviceAsync(name, cancellation), qemu.OutputSoFar);
                 }
@@ -137,24 +131,6 @@ public sealed class HotPlugTests
                 var actual = await File.ReadAllBytesAsync(PathOf(directory.FullName, name), cancellation);
                 var at = expected.AsSpan().CommonPrefixLength(actual);
                 Assert.True(at == expected.Length, $"{arch}: {name} differs at sector {at / Sector}.\n{qemu.OutputSoFar}");
-            }
-
-            // QEMU lets go of a card at once when its slot loses its power; the system did not do that, so it is taken by surprise.
-            async Task PullOutAsync(int index)
-            {
-                var port = await qmp.ConfigurationSpaceAsync(cancellation) + ((ulong)(FirstSlot + index) << 15);
-                await using var memory = await PhysicalMemory.ConnectAsync(memorySocket, cancellation);
-                var at = (await memory.ReadAsync(port + 0x34, 1, cancellation))[0];
-                while ((await memory.ReadAsync(port + at, 1, cancellation))[0] != ExpressCapability)
-                {
-                    at = (await memory.ReadAsync(port + at + 1, 1, cancellation))[0];
-                    Assert.NotEqual(0, at);
-                }
-
-                var control = BinaryPrimitives.ReadUInt16LittleEndian(await memory.ReadAsync(port + at + SlotControl, 2, cancellation));
-                var off = new byte[2];
-                BinaryPrimitives.WriteUInt16LittleEndian(off, (ushort)(control | PowerAndIndicatorsOff));
-                await memory.WriteAsync(port + at + SlotControl, off, cancellation);
             }
         }
         finally

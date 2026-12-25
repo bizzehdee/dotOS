@@ -127,3 +127,4 @@
 - [a-call-can-succeed-without-its-capability.md](a-call-can-succeed-without-its-capability.md): a full capability table or memory quota turns a sent capability into 0 while the call gives `Ok`; read when a call through a fresh capability gives `InvalidHandle`.
 - [a-large-kernel-free-waits-for-every-cpu.md](a-large-kernel-free-waits-for-every-cpu.md): why `Kernel.Free` under a spinlock can hang every CPU, and how to see it; read before freeing in the kernel under a lock, or when a guest stops in silence.
 - [firmware-repairs-a-damaged-gpt.md](firmware-repairs-a-damaged-gpt.md): edk2 mends partition tables at boot; read before testing with a damaged disk.
+- [a-failed-call-leaves-its-memory-with-the-sender.md](a-failed-call-leaves-its-memory-with-the-sender.md): a call that gives `PeerDied` did not move its memory object, and each retry loses one more; read when writing a client that sends buffers, or when memory runs out after a peer died.

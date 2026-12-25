@@ -37,7 +37,7 @@ namespace DotKernel.DeviceSubsystem
         private const ulong DriverCapabilities = 64;
         private const ulong DriverCpuWeight = 16;
 
-        // A driver of disks (#70): a controller has several, each with a thread, an endpoint, a Log writer and a Config section.
+        // A driver of disks (#70) or volumes (#75): it has several, each with a thread, an endpoint, a Log writer and a Config section.
         private const ulong BlockDriverThreads = 24;
         private const ulong BlockDriverCapabilities = 192;
         private const int MaxWork = MaxNodes + 64;       // every node can be waiting to be bound
@@ -75,6 +75,7 @@ namespace DotKernel.DeviceSubsystem
         private ulong _nextSession;
         private ulong _lastPublication;
         private Notification _blockWatcher;      // Storage's (#71)
+        private Notification _volumeWatcher;     // FileSystem's (#75)
         private Work _asked;                     // the ejection that Eject is about to queue, under the lock
         private readonly System.Collections.Generic.List<Work> _ejections = new System.Collections.Generic.List<Work>();   // the worker's
 
@@ -115,7 +116,9 @@ namespace DotKernel.DeviceSubsystem
         {
             s_lock.Enter();
             var found = OwnedNode(node);
-            var status = ServiceRoles.Has(IpcServer.CallerBadge, ServiceRoles.Firmware) && kind != ResourceKind.FirmwareObjects ? Status.MissingRights
+            var badge = IpcServer.CallerBadge;
+            var status = (ServiceRoles.Has(badge, ServiceRoles.Firmware) && kind != ResourceKind.FirmwareObjects)
+                || ServiceRoles.Has(badge, ServiceRoles.FileSystem) != (kind == ResourceKind.Volume) ? Status.MissingRights
                 : found == null || found.Committed ? Status.InvalidArgument : found.Add(resource, kind, index, 0, 0) ? Status.Ok : Status.QuotaExceeded;
             s_lock.Exit();
             if (status != Status.Ok)
@@ -264,8 +267,7 @@ namespace DotKernel.DeviceSubsystem
                 found.Publication = _lastPublication;
                 if (found.Name.Length == 0)
                     found.Name = found.Instance.Driver.NameFor(NameTaken);
-                if (found.Instance.Driver.ProvidesBlockDevices)
-                    TellStorage();
+                TellWatcher(found.Instance.Driver.ClientRole);
             }
 
             s_lock.Exit();
@@ -296,7 +298,7 @@ namespace DotKernel.DeviceSubsystem
             }
 
             var status = found == null ? Status.NotFound : !found.Published.IsValid ? Status.WouldBlock
-                : found.Instance.Driver.ProvidesBlockDevices && !ServiceRoles.Has(IpcServer.CallerBadge, ServiceRoles.Storage) ? Status.MissingRights : Status.Ok;
+                : found.Instance.Driver.ClientRole is var role && role != 0 && !ServiceRoles.Has(IpcServer.CallerBadge, role) ? Status.MissingRights : Status.Ok;
             if (status == Status.Ok)
                 session = found.Published.ForSending(++_nextSession, out status);
             s_lock.Exit();
@@ -307,25 +309,27 @@ namespace DotKernel.DeviceSubsystem
             return status;
         }
 
-        public Status NextBlockDevice(ulong after, out string name, out ulong publication, out bool isLeaving)
+        public Status NextPublished(ulong after, out string name, out ulong publication, out ulong node, out bool isLeaving)
         {
             name = string.Empty;
-            publication = 0;
+            publication = node = 0;
             isLeaving = false;
-            if (!ServiceRoles.Has(IpcServer.CallerBadge, ServiceRoles.Storage))
+            var role = FollowerRole(IpcServer.CallerBadge);
+            if (role == 0)
                 return Status.MissingRights;
             s_lock.Enter();
             Node found = null;
-            foreach (var node in _nodes)
+            foreach (var each in _nodes)
             {
-                if (IsBlockDevice(node) && node.Publication > after && (found == null || node.Publication < found.Publication))
-                    found = node;
+                if (IsPublishedFor(each, role) && each.Publication > after && (found == null || each.Publication < found.Publication))
+                    found = each;
             }
 
             if (found != null)
             {
                 name = found.Name;
                 publication = found.Publication;
+                node = found.Id;
                 isLeaving = found.Leaving != Leaving.No;
             }
 
@@ -333,31 +337,71 @@ namespace DotKernel.DeviceSubsystem
             return found == null ? Status.NotFound : Status.Ok;
         }
 
-        public Status WatchBlockDevices(Notification changed)
+        public Status WatchPublished(Notification changed)
         {
-            if (!ServiceRoles.Has(IpcServer.CallerBadge, ServiceRoles.Storage))
+            var role = FollowerRole(IpcServer.CallerBadge);
+            if (role == 0)
             {
                 changed.Close();
                 return Status.MissingRights;
             }
 
             s_lock.Enter();
-            var replaced = _blockWatcher;
-            _blockWatcher = changed;
-            TellStorage();
+            var replaced = role == ServiceRoles.Storage ? _blockWatcher : _volumeWatcher;
+            if (role == ServiceRoles.Storage)
+                _blockWatcher = changed;
+            else
+                _volumeWatcher = changed;
+            TellWatcher(role);
             s_lock.Exit();
             if (replaced.IsValid)
                 replaced.Close();
             return Status.Ok;
         }
 
-        private static bool IsBlockDevice(Node node) => node != null && node.Published.IsValid && node.Instance != null && node.Instance.Driver.ProvidesBlockDevices;
+        // The one of the two roles that follow published devices which the caller has; 0 for neither.
+        private static ulong FollowerRole(ulong badge) => ServiceRoles.Has(badge, ServiceRoles.Storage) ? ServiceRoles.Storage
+            : ServiceRoles.Has(badge, ServiceRoles.FileSystem) ? ServiceRoles.FileSystem : 0;
+
+        private static bool IsPublishedFor(Node node, ulong role) =>
+            node != null && node.Published.IsValid && node.Instance != null && node.Instance.Driver.ClientRole == role;
+
+        private static bool IsBlockDevice(Node node) => IsPublishedFor(node, ServiceRoles.Storage);
 
         // With the lock held.
-        private void TellStorage()
+        private void TellWatcher(ulong role)
         {
-            if (_blockWatcher.IsValid)
-                _blockWatcher.Signal(IDeviceManager.BlockDevicesChangedBit);
+            var watcher = role == ServiceRoles.Storage ? _blockWatcher : role == ServiceRoles.FileSystem ? _volumeWatcher : default;
+            if (watcher.IsValid)
+                watcher.Signal(IDeviceManager.PublishedChangedBit);
+        }
+
+        public Status RemoveAll(Notification done)
+        {
+            var badge = IpcServer.CallerBadge;
+            if (!ServiceRoles.Has(badge, ServiceRoles.FileSystem))
+            {
+                done.Close();
+                return Status.MissingRights;
+            }
+
+            var status = Status.Ok;
+            var last = -1;
+            s_lock.Enter();
+            for (var i = 0; i < MaxNodes; i++)
+                last = _nodes[i] != null && _nodes[i].Owner == badge ? i : last;
+            for (var i = 0; i <= last && status == Status.Ok; i++)
+            {
+                if (_nodes[i] != null && _nodes[i].Owner == badge)
+                    status = Queue(new Work(WorkKind.Remove, _nodes[i], null, null) { Done = i == last ? done : default });
+            }
+
+            s_lock.Exit();
+            if (last < 0)
+                done.Signal(IDeviceManager.EjectedBit);
+            if (last < 0 || status != Status.Ok)
+                done.Close();
+            return status;
         }
 
         public Status UsePackages(MemoryObject packages)
@@ -582,19 +626,23 @@ namespace DotKernel.DeviceSubsystem
             var keys = SplitLines(matchKeys);
             if (keys.Length == 0)
                 return Status.InvalidArgument;
+            var isFileSystem = ServiceRoles.Has(badge, ServiceRoles.FileSystem);
+            if (isFileSystem && !AreVolumeKeys(keys))
+                return Status.MissingRights;
             s_lock.Enter();
-            var isFirmware = ServiceRoles.Has(badge, ServiceRoles.Firmware);
-            var known = isFirmware ? FindNamed(badge, keys[keys.Length - 1]) : null;
+            // These two report what is under no other device, and name it.
+            var isNamed = isFileSystem || ServiceRoles.Has(badge, ServiceRoles.Firmware);
+            var known = isNamed ? FindNamed(badge, keys[keys.Length - 1]) : null;
             if (known != null && !known.Committed)
             {
-                // The ACPI subsystem ended while it was describing this one, and starts over.
+                // Its reporter ended while it was describing this one, and starts over.
                 s_lock.Exit();
                 Remove(known, surprise: false);
                 s_lock.Enter();
                 known = null;
             }
 
-            var status = known != null ? Status.AlreadyExists : isFirmware ? parent == 0 ? Status.Ok : Status.InvalidArgument
+            var status = known != null ? Status.AlreadyExists : isNamed ? parent == 0 ? Status.Ok : Status.InvalidArgument
                 : BoundTo(parent, badge) == null ? Status.MissingRights : Status.Ok;
             var slot = status == Status.Ok ? Free(_nodes) : -1;
             if (status == Status.Ok && slot < 0)
@@ -609,7 +657,19 @@ namespace DotKernel.DeviceSubsystem
             return status;
         }
 
-        // Under the lock: the firmware's device whose last key is `name`.
+        // Those of a filesystem driver, and the volume's name last: FileSystem gives no other driver anything.
+        private static bool AreVolumeKeys(string[] keys)
+        {
+            for (var i = 0; i < keys.Length - 1; i++)
+            {
+                if (!keys[i].StartsWith("fs:") && !keys[i].StartsWith("fs-type:"))
+                    return false;
+            }
+
+            return keys[keys.Length - 1].StartsWith("volume:");
+        }
+
+        // Under the lock: the reporter's device whose last key is `name`.
         private Node FindNamed(ulong owner, string name)
         {
             for (var i = 0; i < MaxNodes; i++)
@@ -1031,7 +1091,7 @@ namespace DotKernel.DeviceSubsystem
                     if (node.Leaving == Leaving.No)
                     {
                         node.Leaving = Leaving.Asked;
-                        TellStorage();
+                        TellWatcher(ServiceRoles.Storage);
                     }
 
                     isRefused |= node.Leaving == Leaving.Refused;
@@ -1084,7 +1144,7 @@ namespace DotKernel.DeviceSubsystem
             }
 
             if (isKept)
-                TellStorage();
+                TellWatcher(ServiceRoles.Storage);
             s_lock.Exit();
             var instance = work.Node.Removed ? null : work.Node.Instance;
             if (instance != null)
@@ -1181,7 +1241,7 @@ namespace DotKernel.DeviceSubsystem
         {
             for (var i = 0; node.ReportedByDriver && i < node.Count; i++)
             {
-                if (node.Resources[i].IsValid || node.Kinds[i] is ResourceKind.BusRange or ResourceKind.NativeHotPlug or ResourceKind.Slot or ResourceKind.FirmwareObjects)
+                if (node.Resources[i].IsValid || node.Kinds[i] is ResourceKind.BusRange or ResourceKind.NativeHotPlug or ResourceKind.Slot or ResourceKind.FirmwareObjects or ResourceKind.Volume)
                     continue;
                 var status = Carve(node.Kinds[i], node.A[i], node.B[i], node.C[i], out var carved);
                 if (status == Status.Ok)
@@ -1328,11 +1388,10 @@ namespace DotKernel.DeviceSubsystem
 
             s_lock.Enter();
             var published = node.Published;
-            var wasDisk = IsBlockDevice(node);
+            var follower = published.IsValid && node.Instance != null ? node.Instance.Driver.ClientRole : 0;
             node.Published = default;
             node.Leaving = Leaving.No;
-            if (wasDisk)
-                TellStorage();
+            TellWatcher(follower);
             node.Instance = null;
             s_lock.Exit();
             if (published.IsValid)
@@ -1391,8 +1450,8 @@ namespace DotKernel.DeviceSubsystem
             ulong spawn = 0;
             if (status == Status.Ok)
             {
-                status = _process.Prepare(driver.Elf, string.Empty, DriverMemoryBytes, driver.ProvidesBlockDevices ? BlockDriverThreads : DriverThreads,
-                    driver.ProvidesBlockDevices ? BlockDriverCapabilities : DriverCapabilities, DriverCpuWeight, SubsystemNote.Native, out spawn);
+                status = _process.Prepare(driver.Elf, string.Empty, DriverMemoryBytes, driver.ClientRole != 0 ? BlockDriverThreads : DriverThreads,
+                    driver.ClientRole != 0 ? BlockDriverCapabilities : DriverCapabilities, DriverCpuWeight, SubsystemNote.Native, out spawn);
             }
 
             if (status == Status.Ok)
@@ -1699,6 +1758,7 @@ namespace DotKernel.DeviceSubsystem
             ResourceKind.Grant => (driver.Allowed & (DriverResources.Dma | DriverResources.Irq)) != 0,
             ResourceKind.BusRange or ResourceKind.NativeHotPlug => driver.Kind == DriverKind.Bus,
             ResourceKind.FirmwareObjects => (driver.Allowed & DriverResources.Firmware) != 0,
+            ResourceKind.Volume => driver.Kind == DriverKind.FileSystem,
             ResourceKind.Firmware => true,         // only nodes Device makes itself carry one: Carve refuses the kind
             _ => false,
         };
@@ -1708,7 +1768,7 @@ namespace DotKernel.DeviceSubsystem
             ResourceKind.Irq => Rights.Bind | Rights.Transfer,
             ResourceKind.Grant => Rights.Manage | Rights.Transfer,
             ResourceKind.Firmware => Rights.Read | Rights.Transfer,
-            ResourceKind.FirmwareObjects => Rights.Send | Rights.Transfer,
+            ResourceKind.FirmwareObjects or ResourceKind.Volume => Rights.Send | Rights.Transfer,
             _ => Rights.Read | Rights.Write | Rights.Transfer,
         };
 

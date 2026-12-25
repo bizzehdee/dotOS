@@ -1116,7 +1116,7 @@ capabilities = mmio, irq
   - each other key appears once, and unknown keys are refused;
   - `name`, `version`, `abi`, `kind` and `arch` are required, and so is at least one match key;
   - filesystem drivers match only `fs:` keys, and others never;
-  - each value is checked against its grammar (`pci:vvvv:dddd`, `pci-class:cc:ss:pp`, `usb:vvvv:pppp`, `usb-class:cc:ss:pp`, `acpi:` 7–8 of A–Z and 0–9, `dt:` 1–64 of a–z, 0–9 and `,._+-`, `fs:` 1–16 of a–z and 0–9);
+  - each value is checked against its grammar (`pci:vvvv:dddd`, `pci-class:cc:ss:pp`, `usb:vvvv:pppp`, `usb-class:cc:ss:pp`, `acpi:` 7–8 of A–Z and 0–9, `dt:` 1–64 of a–z, 0–9 and `,._+-`, `fs:` 1–16 of a–z and 0–9, `fs-type:` a partition type, a GUID or two hexadecimal digits in lower case);
   - at most 16 KiB of text and 64 match keys.
 - **Same rules everywhere.** `dk-manifest` writes nothing it would refuse to read. Compile time checks the same rules: DK2001 for a bad name or version, DK2002 for a malformed match value, DK2003 for a second `[Driver]` class, DK2004 for a `[Driver]` class outside a Driver-kind project.
 
@@ -1373,7 +1373,7 @@ All three use one policy, `RestartPolicy` (`DotKernel.Processes`): restart after
 
 **Who starts programs** (#56, plan §2; decided 2026-12-21). Init starts Name and the Process subsystem from its initrd copy, and hands Process a copy (`UsePrograms`). Everything else starts through Process: ApiNative and its apps, Input, Time, Console and the tests. Device will too (#51). Init starts each service with a copy of its endpoint holding Receive (and Transfer, so it can travel through Process), and stops it by revoking and closing its own. The services end in reverse order. A service with helper threads ends itself with `CurrentProcess.Exit`: returning from `Main` ends only the main thread.
 
-**Process** (`src/User/Subsystems/Process`, `IProcessService` 0x0003). Its quota (384 MiB and 2,816 capabilities and 672 threads since #71, CPU weight 896) is what every child's is carved from.
+**Process** (`src/User/Subsystems/Process`, `IProcessService` 0x0003). Its quota (all the memory Init has but 64 MiB, and 3,328 capabilities, since #75; 672 threads; CPU weight 896) is what every child's is carved from.
 - **Callers by badge.** Init is 1; ApiNative is 2; `subsystem-tests` is 3. Each sees only the starts its badge made, under ids that name a slot and a generation. Apps never get a Process capability.
 - **Calls.**
   - `Prepare(name, arguments, memory, threads, capabilities, weight, requiredSubsystem, out spawn)` gives `NotFound` for a missing program.
@@ -1569,6 +1569,7 @@ Each refusal is logged with its reason. Of the drivers whose match keys a node h
 **`IDeviceManager`** (0x0008). Calls need the role their group names (`ServiceRoles`).
 - **Buses** (source): `BeginNode(keys, parent)`, then `AddResource(node, Capability, kind, index)` for each resource, then `CommitNode`; later `RemoveNode(node, surprise)`, which a bus driver also calls for a child it reported (`DeviceContext.RemoveChild`). Kinds: `Mmio`, `PciConfig`, `IoPorts`, `Irq`, `Grant`, and `FirmwareObjects` (#67), the only one the ACPI subsystem may add.
 - **Admins:** `List(index)` gives name, version, whether it runs and its devices. `Load`, `Unload` and `Reload` are queued. `Reload` also offers the driver every device it is the best match for and nothing drives, so one it refused gets another try (#153). When a subsystem restarts, the drivers that feed it reload, even one that refused a device and has stopped since, but not one an admin unloaded. `NodeAt(index)` gives a node's id, parent, first match key, driver and published name, and `Kill(driver)` ends the running instance as a crash would, so the usual restart follows (#149).
+- **FileSystem** (#75): `ReportChild` with only `fs:`, `fs-type:` and a last `volume:` key, `AddResource` with only a `Volume`, `RemoveNode` for its own nodes, and `RemoveAll(notification)`, which signals when every driver has finished with them. A `Volume` goes only to a driver of the filesystem kind.
 - **Drivers:** `Publish(device, endpoint)`, with the badge Device gave their instance (bit 50 and the instance's number).
 - **Firmware** (#66), for devices it reported, by their last key: `NotifyDevice(name, value)`, `CheckSlot(bridge, bus, slot)`, and `EjectSlot` and `EjectDevice`, which signal a notification once nobody uses the device any more. All go through the worker, so they keep their order.
 - **Clients:** `OpenSession(name)` gives a capability to the published endpoint badged for that session alone, then released from Device's table after the reply. Names are `<driver>.<n>` and survive restarts.
@@ -1641,7 +1642,7 @@ A device counts as its driver's (`List`, `NodeAt`) from when it is bound. Its na
 - `OpenVolume(name)`: a session that speaks `IBlockDevice`. For the `Storage` role alone. The session's badge says which volume it has; each place is counted from the volume's start and checked against its end.
 - `WatchVolumes(notification)`: signalled when volumes come or go.
 
-**Following the disks.** Device's `NextBlockDevice(after)` and `WatchBlockDevices(notification)` are for the `Storage` role. Both walks go by a number that only grows, also across a restart, and not by an index: when something disappears during a walk by index, the next one is skipped, and Storage would take a disk that is still there for gone. Storage also asks again every 5 s, for a Device that was restarted. Each disk has a thread that reads its table and then serves it, so a slow disk holds up no other.
+**Following the disks.** Device's `NextPublished(after)` and `WatchPublished(notification)` give each caller what is for its role: disks for `Storage`, and volumes for `FileSystem` (#75). Both walks go by a number that only grows, also across a restart, and not by an index: when something disappears during a walk by index, the next one is skipped, and Storage would take a disk that is still there for gone. Storage also asks again every 5 s, for a Device that was restarted. Each disk has a thread that reads its table and then serves it, so a slow disk holds up no other.
 
 **Partition tables** (`Partitions/`, pure).
 - GPT: signature, revision, both checksums, the header's own place, and entries within the usable blocks. If the first copy fails, the one in the last block is used and the log says so. At most 1,024 entries and 256 KiB.
@@ -1655,6 +1656,29 @@ A device counts as its driver's (`List`, `NodeAt`) from when it is bound. Its na
 - **When:** on `Flush`; when half of the units are changed; `write-back-seconds` (Config, 5) after the oldest change; and when Storage stops. When a driver or its disk goes, what was not written is lost, and the log says how much at most.
 
 **Tests.** `BlockCacheTests` (host) runs random requests on a disk with a volatile cache, and after every write and flush checks what a power cut could leave against every barrier and flush. Five deliberate faults in the cache are each caught by it. `PartitionTableTests` reads disks made by `sgdisk`, `sfdisk` and `mformat`, damaged ones, and 9,000 random damages. `VolumeTests` (the `volumes` scenario, every architecture) runs on six disks that `sfdisk` made, kills each driver and Storage itself, and compares every byte of the files: after 10 s without a flush, and at the end. UEFI firmware repairs a damaged GPT at boot, so that disk is read-only.
+
+## FileSystem subsystem
+
+**Role** (#75, plan §8.1, §11; `src/User/Subsystems/FileSystem`). `filesystem` mounts every volume that a filesystem driver knows, at `/Volumes/<volume name>`, and serves the files. Init starts it after Storage, supervises it, and stops it before Storage. It holds its endpoint, Storage and Device with the one role for it on each, and Time. Quota: 32 MiB, 80 threads, 256 capabilities, CPU weight 16. At most 16 volumes. No filesystem ships yet (Fat32 and RamFs are #76), so only the tests' driver mounts anything.
+
+**`IFileSystem`** (0x0017), and `OpenedDirectory` and `OpenedFile`, which clients use.
+- **A capability is the only way in.** A session is one open file or directory, with the right to read, to write or both. Every path starts there. `..` is refused, not resolved, so no path leads out. A session opened through another has at most its rights, and ends with it. Only an admin's capability is `/` itself; one without a role gets `MissingRights`.
+- **Requests:** `Open`, `MakeDirectory`, `Remove`, `Rename` (within a volume; it never replaces), `Stat`, `ReadDirectory`, `Read`, `Write` (also at the end, in one step), `SetLength`, `Flush`, `Close`, and for admins `NextVolume`.
+- **Badges** are never used twice, also not after a restart, so an old capability never reaches another's file. At most 1,024 sessions, 256 for one holder.
+- **Data** travels in memory objects that move to the driver and back, at most 1 MiB each.
+
+**`IFileSystemDriver`** (0x0016) is what a driver publishes for each volume. It knows nodes, not paths: `Lookup` and `Create` give a node held until `Release`. FileSystem follows paths one name at a time, checks rights, and gives the time. Names are at most 255 characters and paths 256.
+
+**Finding a driver** (the owner's choice, 2026-12-25). FileSystem reads a new volume's first 512 bytes through Storage, and reports it to Device with the keys `fs:<format>` and `fs-type:<partition type>` and a session to the volume. Device starts, supervises and restarts the driver as any other. Storage's session is a capability that Device can take back, so a driver loses the volume when its node goes.
+
+**When something goes.**
+- **A slow driver:** at most 3 calls are in one driver at a time. The next gets `WouldBlock`, and the client library tries again. FileSystem has 3 threads for each volume and 4 more, so a hung volume holds up no other.
+- **A driver that dies:** what was open on its volume ends with `PeerDied`; the volume is mounted again when Device has restarted the driver.
+- **A disk that goes:** what was open ends with `DeviceRemoved`.
+- **FileSystem, Storage or Device restarts:** every volume is taken from its driver and mounted afresh. Clients open their files again. What was flushed is there.
+- **The end:** FileSystem flushes every volume, then has Device take them from their drivers (`RemoveAll`), and waits for that.
+
+**Tests.** `MountTableTests` and `FileRequestsTests` (host, `tests/Analyzers/FileSystem`) run paths, rights, sessions, mounts and failures against `MemoryTree`, a filesystem in memory. `FileSystemTests` (the `files` scenario, every architecture) uses the same tree in a driver, `test-fs`, with one volume on virtio-blk and one on NVMe. `file-tests` runs every request, the refusals, 1,500 rounds with a steady capability count, and a slow volume beside a quick one. It has the filesystem driver, a disk's driver, FileSystem, Storage and Device killed, and the NVMe drive pulled out with a file open and plugged in again. An image built for one architecture boots only there: build `all` before running the test for each.
 
 ## Bus drivers
 
@@ -1721,7 +1745,7 @@ Device carves in pages, so devices that share a page get only one carving: on ar
 - **Tests.** `PciePortTests` (host) runs a simulated port with a slow controller, bounces, swaps, and 500 random sequences. `AhciTests` and `NvmeTests` (`tests/Analyzers/Block`) have disks and namespaces come, go and change in random order while each is written to, and check that no write is on a disk its client was not given. `HotPlugTests` boots the `hot-plug` scenario with native slots on every architecture and with the firmware's on x64. A virtio-blk disk and an NVMe drive are plugged in, taken out by the button, by an administrator and (native) by surprise during writes, and plugged in again, while another disk stays in use. The host compares every byte after each orderly removal. Once, the disk refuses a write, and has to stay. The firmware's slots have no surprise removal in the test: QEMU tells the guest nothing (#159).
 
 **Orderly removal** (#72, plan §8.2). An administrator (`IDeviceManager.Eject`; `drv eject` in the shell), the firmware and a slot's button all take one path, in Device.
-1. Every disk in the slot is marked as leaving. Storage sees it in `NextBlockDevice`, writes its cache out, takes no more writes, ends the volumes, and answers with `ReleaseBlockDevice`. Device's worker goes on with other work meanwhile.
+1. Every disk in the slot is marked as leaving. Storage sees it in `NextPublished`, writes its cache out, takes no more writes, ends the volumes, and answers with `ReleaseBlockDevice`. Device's worker goes on with other work meanwhile.
 2. When Storage cannot write everything, or takes longer than 30 s, everything stays in use and whoever asked is told.
 3. The slot's functions are removed in order, and then the driver hears `EjectEnded` and takes the power off.
 
@@ -1744,7 +1768,7 @@ With each device, Device gives the driver a copy of exactly those capabilities (
 - `SerialConsole.Attach` serves `IConsoleDevice` on a thread and attaches it to Console;
 - `RealTimeClock.SetUtc` gives Time the time read.
 
-**Driver quotas.** Device starts every instance with 8 MiB, 8 threads, 64 capabilities (32 until #60) and CPU weight 16, carved from Process's pools. Init gives Process CPU weight 896 (of Init's 1024) and 2816 capabilities (#71). When a device is removed, the SDK closes every capability its context still holds (`DeviceContext.CloseAll`): the grant, the subsystems it feeds, and its Log writer and Config section, which Device does not revoke. With the service-sized default (weight 64), Process's weight ran out after three drivers. When a carve fails, the loader now says what was asked and what was left.
+**Driver quotas.** Device starts every instance with 8 MiB, 8 threads, 64 capabilities (32 until #60) and CPU weight 16, carved from Process's pools. Init gives Process CPU weight 896 (of Init's 1024) and 3,328 capabilities (#75). When a device is removed, the SDK closes every capability its context still holds (`DeviceContext.CloseAll`): the grant, the subsystems it feeds, and its Log writer and Config section, which Device does not revoke. With the service-sized default (weight 64), Process's weight ran out after three drivers. When a carve fails, the loader now says what was asked and what was left.
 
 **UARTs.** The kernel keeps the UART it logs to, so the drivers drive the others.
 - On riscv64 the kernel also reserves the UART the device tree's `/chosen` `stdout-path` names (a path or an alias), where SBI's console writes (`FirmwareConsole`).
@@ -2366,3 +2390,4 @@ None.
 | 2026-12-24 | Bus drivers; Device subsystem; Storage subsystem | Native PCIe hot-plug, and one path for orderly removal that has Storage let go of its disks first (#72). |
 | 2026-12-24 | Device drivers; Bus drivers; Shell | AHCI disks and NVMe namespaces come and go; an ejection takes the nearest thing that comes out; the `hot-plug` scenario (#72). |
 | 2026-12-25 | User runtime, initrd and Init | A thread, a page buffer and a first IPC call collect garbage before they are refused memory (#160). |
+| 2026-12-25 | FileSystem subsystem; Device subsystem; Storage subsystem; Process | Volumes mounted through drivers that Device runs, and files reached by capability; Process's memory follows the machine's (#75). |

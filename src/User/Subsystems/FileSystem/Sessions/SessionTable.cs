@@ -1,0 +1,138 @@
+#nullable enable
+using System;
+using System.Collections.Generic;
+using DotKernel.Abi;
+using DotKernel.Interfaces;
+using DotKernel.User.Runtime;
+
+namespace DotKernel.FileSystemSubsystem
+{
+    /// <summary>
+    /// The sessions there are (#75), by the badge of their capability. A badge is never used twice, also not by a FileSystem that follows
+    /// this one, so an old capability never reaches another's file.
+    /// </summary>
+    internal sealed class SessionTable
+    {
+        public const int MaxSessions = 1024;
+        public const int MaxForHolder = 256;
+
+        // Tells a session's badge from one that was given out from outside, whose bits are roles.
+        private const ulong SessionBit = 1UL << 63;
+
+        private readonly Dictionary<ulong, Session> _sessions = new Dictionary<ulong, Session>();
+        private readonly Func<ulong> _clock;
+        private Lock _lock = new Lock();
+        private ulong _last;
+
+        /// <param name="clock">Nanoseconds since the machine started.</param>
+        public SessionTable(Func<ulong> clock) => _clock = clock;
+
+        public int Count
+        {
+            get
+            {
+                _lock.Enter();
+                var count = _sessions.Count;
+                _lock.Exit();
+                return count;
+            }
+        }
+
+        /// <summary>
+        /// The session of whoever calls with <paramref name="badge"/>, which stays until <see cref="Leave"/>: an admin's own is <c>/</c>.
+        /// <see cref="Status.PeerDied"/> for one that was closed or is not of this FileSystem, <see cref="Status.MissingRights"/> for a badge
+        /// without a role.
+        /// </summary>
+        public Status Enter(ulong badge, out Session? session)
+        {
+            session = null;
+            if ((badge & SessionBit) == 0)
+            {
+                if (!ServiceRoles.Has(badge, ServiceRoles.Admin))
+                    return Status.MissingRights;
+                session = new Session(badge, badge, null, FileRights.Read | FileRights.Write);
+                return Status.Ok;
+            }
+
+            _lock.Enter();
+            if (_sessions.TryGetValue(badge, out session))
+                session.Users++;
+            _lock.Exit();
+            return session != null ? Status.Ok : Status.PeerDied;
+        }
+
+        public void Leave(Session session)
+        {
+            if ((session.Badge & SessionBit) == 0)
+                return;
+            _lock.Enter();
+            session.Users--;
+            var isOver = session.IsClosed && session.Users == 0;
+            _lock.Exit();
+            if (isOver)
+                session.Volume?.Release(session.Node);
+        }
+
+        /// <summary>
+        /// A new session opened through <paramref name="parent"/>, not yet to anything and in use by the caller, who sets it and leaves it,
+        /// or closes it; null when there are too many, or the parent was closed.
+        /// </summary>
+        public Session? Add(Session parent, FileRights rights)
+        {
+            var isRoot = (parent.Badge & SessionBit) == 0;
+            Session? session = null;
+            _lock.Enter();
+            var held = 0;
+            foreach (var each in _sessions.Values)
+                held += each.Holder == parent.Holder ? 1 : 0;
+            if (held < MaxForHolder && _sessions.Count < MaxSessions && !parent.IsClosed)
+            {
+                var now = _clock();
+                _last = now > _last ? now : _last + 1;
+                session = new Session(SessionBit | _last, parent.Holder, isRoot ? null : parent, rights) { Users = 1 };
+                _sessions.Add(session.Badge, session);
+            }
+
+            _lock.Exit();
+            return session;
+        }
+
+        /// <summary>
+        /// Ends <paramref name="session"/> and all that were opened through it; for a holder's own, everything of that holder's. A node that a
+        /// call is still using goes when that call leaves.
+        /// </summary>
+        public void Close(Session session)
+        {
+            var isRoot = (session.Badge & SessionBit) == 0;
+            var idle = new List<Session>();
+            _lock.Enter();
+            var all = new List<Session>();
+            foreach (var each in _sessions.Values)
+                all.Add(each);
+            foreach (var each in all)
+            {
+                if (isRoot ? each.Holder != session.Holder : !IsFrom(each, session))
+                    continue;
+                _sessions.Remove(each.Badge);
+                each.IsClosed = true;
+                if (each.Users == 0)
+                    idle.Add(each);
+            }
+
+            _lock.Exit();
+            foreach (var each in idle)
+                each.Volume?.Release(each.Node);
+        }
+
+        private static bool IsFrom(Session session, Session ancestor)
+        {
+            for (Session? at = session; at != null; at = at.Parent)
+            {
+                if (at == ancestor)
+                    return true;
+            }
+
+            return false;
+        }
+    }
+}

@@ -38,7 +38,7 @@ namespace DotKernel.StorageSubsystem
 
         public string Name { get; }
 
-        /// <summary>Which of the disk's publications this is (<see cref="IDeviceManager.NextBlockDevice"/>).</summary>
+        /// <summary>Which of the disk's publications this is (<see cref="IDeviceManager.NextPublished"/>).</summary>
         public ulong Publication { get; }
 
         /// <summary>The number of its first volume (<see cref="IStorage.NextVolume"/>); the others follow. Known before any is given.</summary>
@@ -70,12 +70,12 @@ namespace DotKernel.StorageSubsystem
 
         public string NameOf(Volume volume) => Name + ".p" + volume.Number;
 
-        /// <summary>A session to the volume at <paramref name="index"/>, for a reply.</summary>
+        /// <summary>A session to the volume at <paramref name="index"/>, for a reply; one that FileSystem can lend its driver through Device (#75).</summary>
         public Endpoint Open(int index, out Status status)
         {
             _lock.Enter();
             status = _isGone ? Status.DeviceRemoved : Status.Ok;
-            var session = _isGone ? default : _endpoint.ForSending(VolumeRequests.BadgeFor(index), out status);
+            var session = _isGone ? default : _endpoint.ForLending(VolumeRequests.BadgeFor(index), out status);
             _lock.Exit();
             return session;
         }

@@ -61,6 +61,12 @@ namespace DotKernel.Interfaces
         /// driver can empty it for a user: a description, never a capability.
         /// </summary>
         Slot = 12,
+
+        /// <summary>
+        /// A session to a volume (#75), <see cref="IBlockDevice"/>, for its filesystem's driver. The one kind a
+        /// <see cref="ServiceRoles.FileSystem"/> caller may add.
+        /// </summary>
+        Volume = 13,
     }
 
     /// <summary>
@@ -81,14 +87,14 @@ namespace DotKernel.Interfaces
         public const ulong EjectedBit = 1;
         public const ulong NotEjectedBit = 2;
 
-        /// <summary>What <see cref="WatchBlockDevices"/> signals (#71).</summary>
-        public const ulong BlockDevicesChangedBit = 1;
+        /// <summary>What <see cref="WatchPublished"/> signals (#71).</summary>
+        public const ulong PublishedChangedBit = 1;
 
         /// <summary>Bus (source): starts a node with its match keys, one per line (<c>pci:1234:11e8</c>…), under <paramref name="parent"/> (0: none).</summary>
         [IpcMethod(1)]
         Status BeginNode(string matchKeys, ulong parent, out ulong node);
 
-        /// <summary>Bus, and Firmware for <see cref="ResourceKind.FirmwareObjects"/>: one of the node's resources, the <paramref name="index"/>th of its kind.</summary>
+        /// <summary>Bus, Firmware for <see cref="ResourceKind.FirmwareObjects"/> and FileSystem for <see cref="ResourceKind.Volume"/>: one of the node's resources, the <paramref name="index"/>th of its kind.</summary>
         [IpcMethod(2)]
         Status AddResource(ulong node, Capability resource, ResourceKind kind, byte index);
 
@@ -97,7 +103,7 @@ namespace DotKernel.Interfaces
         Status CommitNode(ulong node);
 
         /// <summary>
-        /// Bus, for a node it reported (a source's own, or a bus driver's child): the device is going (#57). Its children go
+        /// Bus, for a node it reported (a source's own, a bus driver's child, or FileSystem's volume): the device is going (#57). Its children go
         /// first, deepest first; then its driver is told (<see cref="IDriverControl.RemoveDevice"/>), then every capability
         /// granted for it is revoked. <paramref name="surprise"/>: it has already gone, so the driver must not touch it.
         /// </summary>
@@ -152,7 +158,8 @@ namespace DotKernel.Interfaces
         /// <summary>
         /// A bus driver (#52): a child of its device <paramref name="parent"/>, with its match keys one per line; Device carves
         /// each resource it then describes. Firmware (#65): a device under no other (0), whose last key names it for good;
-        /// <see cref="Status.AlreadyExists"/> when Device has it.
+        /// <see cref="Status.AlreadyExists"/> when Device has it. FileSystem (#75): the same for a volume, whose keys are those of a
+        /// filesystem driver and last <c>volume:&lt;name&gt;</c>.
         /// </summary>
         [IpcMethod(13)]
         Status ReportChild(ulong parent, string matchKeys, out ulong child);
@@ -245,20 +252,21 @@ namespace DotKernel.Interfaces
         Status OpenConfiguration(ulong device, uint requesterId, out Capability page);
 
         /// <summary>
-        /// Storage (#71): the block device, for <see cref="OpenSession"/>, that was published first after <paramref name="after"/> (0 to
-        /// begin). Each publication has a greater number than any before, also across Device's own restarts; so a disk whose driver was
-        /// restarted can be told from the one before, and a walk never misses one that stays. <paramref name="isLeaving"/> (#72): it is to
-        /// be taken out, which waits for <see cref="ReleaseBlockDevice"/>. <see cref="Status.NotFound"/> past the last.
+        /// Storage (#71), of the block devices, and FileSystem (#75), of the volumes its drivers have ready: the one, for
+        /// <see cref="OpenSession"/>, that was published first after <paramref name="after"/> (0 to begin), and which
+        /// <paramref name="node"/> it is. Each publication has a greater number than any before, also across Device's own restarts; so one
+        /// whose driver was restarted can be told from the one before, and a walk never misses one that stays. <paramref name="isLeaving"/>
+        /// (#72): it is to be taken out, which waits for <see cref="ReleaseBlockDevice"/>. <see cref="Status.NotFound"/> past the last.
         /// </summary>
         [IpcMethod(27)]
-        Status NextBlockDevice(ulong after, out string name, out ulong publication, out bool isLeaving);
+        Status NextPublished(ulong after, out string name, out ulong publication, out ulong node, out bool isLeaving);
 
         /// <summary>
-        /// Storage (#71): bit 1 of <paramref name="changed"/>, instead of any earlier caller's, is signalled whenever a block device is
+        /// The same two: bit 1 of <paramref name="changed"/>, instead of any earlier one from that role, is signalled whenever one of these is
         /// published or goes, and at once.
         /// </summary>
         [IpcMethod(28)]
-        Status WatchBlockDevices(Notification changed);
+        Status WatchPublished(Notification changed);
 
         /// <summary>
         /// Storage (#72), about a device that is leaving: nothing of it is unwritten and nobody uses it (<see cref="Status.Ok"/>), or it has
@@ -282,6 +290,13 @@ namespace DotKernel.Interfaces
         /// </summary>
         [IpcMethod(31)]
         Status SlotEvent(ulong device, uint bus, uint slot, bool eject);
+
+        /// <summary>
+        /// FileSystem (#75), when it starts or stops: every volume that was reported through this badge goes, its driver finishing with it
+        /// first; then <paramref name="done"/> gets <see cref="EjectedBit"/>.
+        /// </summary>
+        [IpcMethod(32)]
+        Status RemoveAll(Notification done);
     }
 
     /// <summary>What Device calls on a driver instance (#51): served by <c>DotKernel.Drivers.DriverHost</c>.</summary>

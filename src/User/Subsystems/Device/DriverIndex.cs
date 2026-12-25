@@ -42,6 +42,9 @@ namespace DotKernel.DeviceSubsystem
         /// <summary>It drives disks (#70): only a caller with <c>ServiceRoles.Storage</c> gets a session to its devices.</summary>
         public bool ProvidesBlockDevices { get; set; }
 
+        /// <summary>The role that a caller needs for a session to its devices (#70, #75); 0 when any will do.</summary>
+        public ulong ClientRole => ProvidesBlockDevices ? DotKernel.Interfaces.ServiceRoles.Storage : Kind == DriverKind.FileSystem ? DotKernel.Interfaces.ServiceRoles.FileSystem : 0;
+
         /// <summary>
         /// The name for a device it publishes, <c>&lt;driver&gt;.&lt;n&gt;</c> (#51), with the lowest <c>n</c> no current device
         /// has (#57): a device that goes and comes back gets the name it had, as at boot.
@@ -143,7 +146,8 @@ namespace DotKernel.DeviceSubsystem
                 return fields;
             }
 
-            return 10;
+            // What a partition table says of a volume, against what is on it (#75).
+            return key.StartsWith("fs-type:") ? 5 : 10;
         }
 
         /// <summary>Major, minor and patch compared as numbers; a malformed version is older than any well-formed one.</summary>

@@ -242,6 +242,17 @@ namespace DotKernel.Drivers
             return handle == 0 ? Status.NotFound : Status.Ok;
         }
 
+        /// <summary>
+        /// The volume that a filesystem driver is to serve (#75), which publishes an <see cref="IFileSystemDriver"/> for it. Reading what is
+        /// on it can take longer than Device waits for <see cref="IDriver"/>'s methods: do that on a thread of its own, and publish then.
+        /// </summary>
+        public Status Volume(out BlockDeviceProxy volume)
+        {
+            var handle = Peek(ResourceKind.Volume, 0);
+            volume = handle == 0 ? null : new BlockDeviceProxy(new Endpoint(handle));
+            return handle == 0 ? Status.NotFound : Status.Ok;
+        }
+
         /// <summary>Input, as a source (#55): when the manifest's <c>feeds</c> names input.</summary>
         public Status Input(out InputProxy input)
         {

@@ -78,6 +78,14 @@ public sealed class ManifestReaderTests : IDisposable
         Assert.Contains(expected, error);
     }
 
+    [Fact]
+    public void AFileSystemDriverNamesItsFormatsAndPartitionTypes()
+    {
+        var driver = Compile("using DotKernel.Drivers; [Driver(\"d\", Kind = DriverKind.FileSystem)] [MatchFileSystem(\"fat32\")] [MatchVolumeType(\"0c\")] sealed class D { }");
+        Assert.True(ManifestReader.TryRead(driver, ["x64"], out var manifest, out var error), error);
+        Assert.Contains("match = fs:fat32\nmatch = fs-type:0c\n", manifest.Write());
+    }
+
     // The driver compiled to a DLL beside the test, against the driver attributes' own source.
     private string Compile(string code)
     {

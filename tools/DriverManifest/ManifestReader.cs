@@ -160,6 +160,9 @@ public static class ManifestReader
             case "MatchFileSystemAttribute":
                 manifest.Matches.Add("fs:" + (string?)fixedArguments[0].Value);
                 break;
+            case "MatchVolumeTypeAttribute":
+                manifest.Matches.Add("fs-type:" + (string?)fixedArguments[0].Value);
+                break;
         }
     }
 

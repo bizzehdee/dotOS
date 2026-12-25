@@ -128,6 +128,8 @@ namespace DotKernel.Drivers
                 return IsCompatible(match.Substring(3));
             if (match.StartsWith("fs:"))
                 return IsFileSystem(match.Substring(3));
+            if (match.StartsWith("fs-type:"))
+                return IsPartitionType(match.Substring(8));
             if (match.StartsWith("bus:"))
                 return IsBusName(match.Substring(4));
             return false;
@@ -291,7 +293,7 @@ namespace DotKernel.Drivers
                 return "no architecture";
             for (var i = 0; i < manifest.Matches.Count; i++)
             {
-                var isFileSystem = manifest.Matches[i].StartsWith("fs:");
+                var isFileSystem = manifest.Matches[i].StartsWith("fs:") || manifest.Matches[i].StartsWith("fs-type:");
                 if (isFileSystem != (manifest.Kind == DriverKind.FileSystem))
                     return "a match key of the wrong kind for a " + KindText(manifest.Kind) + " driver";
             }
@@ -448,6 +450,22 @@ namespace DotKernel.Drivers
             for (var i = 0; i < text.Length; i++)
             {
                 if (!IsLowerOrDigit(text[i]))
+                    return false;
+            }
+
+            return true;
+        }
+
+        // #75: a GPT partition type's GUID, or an MBR one's two hex digits; lower case.
+        private static bool IsPartitionType(string text)
+        {
+            if (text.Length != 2 && text.Length != 36)
+                return false;
+            for (var i = 0; i < text.Length; i++)
+            {
+                var c = text[i];
+                var isDash = i == 8 || i == 13 || i == 18 || i == 23;
+                if (isDash ? c != '-' : !((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f')))
                     return false;
             }
 

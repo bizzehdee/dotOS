@@ -39,6 +39,7 @@ public sealed class DriverAttributeAnalyzerTests
     [InlineData("[MatchDeviceTree(\"Arm,PL011\")]")]
     [InlineData("[MatchDeviceTree(\"\")]")]
     [InlineData("[MatchFileSystem(\"FAT32\")]")]
+    [InlineData("[MatchVolumeType(\"0C\")]")]
     public void AMalformedMatchIsDk2002(string match) =>
         Assert.Equal("DK2002", Assert.Single(Analyze("Driver", "using DotKernel.Drivers; [Driver(\"x\")] " + match + " sealed class D { }")).Id);
 

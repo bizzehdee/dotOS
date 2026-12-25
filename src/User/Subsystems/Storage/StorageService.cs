@@ -152,7 +152,7 @@ namespace DotKernel.StorageSubsystem
                 var signaller = _disksChanged.ForSignalling(out var status);
                 if (status == Status.Ok)
                 {
-                    _devices.WatchBlockDevices(signaller);
+                    _devices.WatchPublished(signaller);
                     signaller.Close();
                 }
 
@@ -169,7 +169,7 @@ namespace DotKernel.StorageSubsystem
             var leaving = new List<bool>();
             Status status;
             ulong last = 0;
-            while ((status = _devices.NextBlockDevice(last, out var name, out var publication, out var isLeaving)) == Status.Ok)
+            while ((status = _devices.NextPublished(last, out var name, out var publication, out _, out var isLeaving)) == Status.Ok)
             {
                 last = publication;
                 names.Add(name);

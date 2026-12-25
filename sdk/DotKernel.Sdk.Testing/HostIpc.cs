@@ -72,6 +72,19 @@ namespace DotKernel.Ipc
     }
 }
 
+namespace DotKernel.Ipc
+{
+    public readonly partial struct Endpoint
+    {
+        /// <summary>Gives up this capability, on the host (#75): calls through it give PeerDied, those through others go on.</summary>
+        public Status Close()
+        {
+            DotKernel.Sdk.Testing.HostIpc.Stop(this);
+            return Status.Ok;
+        }
+    }
+}
+
 namespace DotKernel.Sdk.Testing
 {
     using DotKernel.Ipc;

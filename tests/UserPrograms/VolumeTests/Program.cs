@@ -138,7 +138,7 @@ namespace DotKernel.Tests.VolumeTests
                 && s_lister.NextVolume(0, out _, out _, out _, out _, out _, out _, out _, out _, out _) == Status.Ok
                 && s_storage.OpenVolume("nothing.p1", out _) == Status.NotFound
                 // The disks themselves are Storage's alone.
-                && s_devices.NextBlockDevice(0, out _, out _, out _) == Status.MissingRights;
+                && s_devices.NextPublished(0, out _, out _, out _, out _) == Status.MissingRights;
         }
 
         // This program's heap may grow, and each run of its pages is a capability; a leak would be one or more for each request.

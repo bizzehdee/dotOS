@@ -295,7 +295,7 @@ public sealed class ShellTests
 
         public Status OpenConfiguration(ulong device, uint requesterId, out Capability page) => throw new NotSupportedException();
 
-        public Status NextBlockDevice(ulong after, out string name, out ulong publication, out bool isLeaving) => throw new NotSupportedException();
+        public Status NextPublished(ulong after, out string name, out ulong publication, out ulong node, out bool isLeaving) => throw new NotSupportedException();
 
         public Status ReleaseBlockDevice(ulong publication, Status status) => throw new NotSupportedException();
 
@@ -303,7 +303,9 @@ public sealed class ShellTests
 
         public Status SlotEvent(ulong device, uint bus, uint slot, bool eject) => throw new NotSupportedException();
 
-        public Status WatchBlockDevices(Notification changed) => throw new NotSupportedException();
+        public Status RemoveAll(Notification done) => throw new NotSupportedException();
+
+        public Status WatchPublished(Notification changed) => throw new NotSupportedException();
 
         private Status Ask(string verb, string driver)
         {

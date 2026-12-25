@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    A filesystem driver for the tests of the FileSystem subsystem (M11 #75): it keeps its files in memory and writes them all to its volume
+    when it is flushed. It takes partitions of a type of its own, which only FileSystemTests makes. Safe C#, Driver kind.
+  -->
+  <PropertyGroup>
+    <AssemblyName>test-fs</AssemblyName>
+    <RootNamespace>DotKernel.Tests.TestFileSystem</RootNamespace>
+    <DotKernelKind>Driver</DotKernelKind>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../src/User/Sdk.Drivers/DotKernel.Drivers.csproj" />
+    <ProjectReference Include="../../../src/User/Interfaces/DotKernel.Interfaces.csproj" />
+  </ItemGroup>
+</Project>

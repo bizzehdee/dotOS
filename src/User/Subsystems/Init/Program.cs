@@ -53,6 +53,13 @@ namespace DotKernel.Init
         // amount for everything, and the default would take as much as four drivers.
         private const ulong StorageCpuWeight = 16;
 
+        // FileSystem's (#75): its threads for up to 16 volumes (VolumeFollower, MountedVolume), and a capability or two for each of 1024
+        // sessions while they are given out.
+        private const ulong FileSystemMemoryBytes = 32UL * 1024 * 1024;
+        private const ulong FileSystemThreads = 80;
+        private const ulong FileSystemCapabilities = 256;
+        private const ulong FileSystemCpuWeight = 16;           // as Storage's
+
         // A badge with no role (#56): a capability that may only read from a subsystem.
         internal const ulong NoRoleBadge = 1;
 
@@ -60,13 +67,15 @@ namespace DotKernel.Init
         private const ulong NameCapabilities = 512;
 
         // Process carves every quota but Name's from its own (#56): ApiNative's, each app's, and the tests'.
-        private const ulong ProcessMemoryBytes = 384UL * 1024 * 1024;
+        // Its memory is all that the machine has for programs, but for Init's own: room for a copy of the initrd, for a Device that is started
+        // again (#75).
+        private const ulong InitMemoryBytes = 64UL * 1024 * 1024;
         private const ulong ProcessThreads = 672;
 
         // Log's and Config's (#60): 2048 events and the sections fit in far less than the 16 MiB default, and every MiB they
         // hold is one Process cannot give an app or a driver.
         private const ulong LogMemoryBytes = 8UL * 1024 * 1024;
-        private const ulong ProcessCapabilities = 2816;
+        private const ulong ProcessCapabilities = 3328;
         private const ulong ProcessCpuWeight = 896;
 
         // ApiNative's own: apps' quotas come from Process now, so a waiting thread per app and a capability or two each.
@@ -116,11 +125,12 @@ namespace DotKernel.Init
             var configEndpoint = Endpoint.Create(out var createdConfig);
             var acpiEndpoint = Endpoint.Create(out var createdAcpi);
             var storageEndpoint = Endpoint.Create(out var createdStorage);
+            var filesEndpoint = Endpoint.Create(out var createdFiles);
             var driverEndpoint = Endpoint.Create(out var createdDriver);       // where drivers ask ACPI (#67)
             if (created != Status.Ok || createdProcess != Status.Ok || createdApi != Status.Ok || createdInput != Status.Ok
                 || createdTime != Status.Ok || createdConsole != Status.Ok || createdDevice != Status.Ok || createdLog != Status.Ok
                 || createdConfig != Status.Ok || createdAcpi != Status.Ok || createdDriver != Status.Ok
-                || createdStorage != Status.Ok)
+                || createdStorage != Status.Ok || createdFiles != Status.Ok)
             {
                 Debug.Print("no endpoints for the subsystems");
                 return 1;
@@ -243,6 +253,10 @@ namespace DotKernel.Init
                 var storage = device == null ? null : Supervise("storage", process, StartStorage(process, storageEndpoint, deviceEndpoint),
                     () => StartStorage(process, storageEndpoint, deviceEndpoint), null);
                 ok &= storage != null;
+                // FileSystem (#75) follows the volumes as Storage follows the disks.
+                var files = storage == null ? null : Supervise("filesystem", process, StartFileSystem(process, filesEndpoint, storageEndpoint, deviceEndpoint, timeEndpoint),
+                    () => StartFileSystem(process, filesEndpoint, storageEndpoint, deviceEndpoint, timeEndpoint), null);
+                ok &= files != null;
                 if (ok && deviceTests)
                     ok &= RunDeviceTests(process, deviceEndpoint, args[1]);
                 if (ok && args.Length == 1 && args[0] == "bus-tests")
@@ -257,6 +271,8 @@ namespace DotKernel.Init
                     ok &= RunVolumeTests(process, storage, storageEndpoint, deviceEndpoint, "volumes", "volumes-again");
                 if (ok && Arguments.Are("hot-plug-tests"))
                     ok &= RunVolumeTests(process, storage, storageEndpoint, deviceEndpoint, "hot-plug");
+                if (ok && Arguments.Are("file-tests"))
+                    ok &= RunFileTests(process, files, storage, device, filesEndpoint, deviceEndpoint);
                 if (ok && Arguments.Are("supervision-tests"))
                     ok &= SupervisionTests.Run(process, nameWatch, apiWatch, input, time, console, device, acpi, nameEndpoint, apiEndpoint, inputEndpoint,
                         timeEndpoint, consoleEndpoint, deviceEndpoint, acpiEndpoint);
@@ -268,7 +284,8 @@ namespace DotKernel.Init
                     SupervisionTests.LoseProcess(processWatch);
                 if (stays)
                     StayUp(process, console, acpi, consoleEndpoint, deviceEndpoint, timeEndpoint, shellTests);
-                // Before the disks' drivers go: it writes what it still has.
+                // Each before what it writes to: the filesystems' drivers, then the disks'.
+                ok &= files != null && files.Stop(filesEndpoint);
                 ok &= storage != null && storage.Stop(storageEndpoint);
                 ok &= device != null && device.Stop(deviceEndpoint);
                 ok &= console != null && console.Stop(consoleEndpoint);
@@ -548,9 +565,16 @@ namespace DotKernel.Init
         // moved to it. Null when any step fails.
         private static ProcessServiceProxy StartProcess(ProgramArchive archive, Endpoint processEndpoint, out ChildProcess child)
         {
+            child = null;
+            if (CurrentProcess.MemoryLeft(out var memory) != Status.Ok || memory <= InitMemoryBytes)
+            {
+                Debug.Print("no memory for process and what it starts: " + memory / (1024 * 1024) + " MiB");
+                return null;
+            }
+
             var options = new ProgramOptions
             {
-                MemoryBytes = ProcessMemoryBytes,
+                MemoryBytes = memory - InitMemoryBytes,
                 Threads = ProcessThreads,
                 Capabilities = ProcessCapabilities,
                 CpuWeight = ProcessCpuWeight,
@@ -651,6 +675,32 @@ namespace DotKernel.Init
                 return null;
             return StartService(process, "storage", new ProgramOptions { MemoryBytes = StorageMemoryBytes, Threads = StorageThreads, Capabilities = StorageCapabilities, CpuWeight = StorageCpuWeight },
                 storageEndpoint, disks, SystemLog.Section("storage", "config.write-back-seconds = int 5"));
+        }
+
+        // FileSystem (#75): its endpoint, to make sessions with too, Storage and Device with the roles that are its own, and Time.
+        private static ServiceRunInfo StartFileSystem(ProcessServiceProxy process, Endpoint filesEndpoint, Endpoint storageEndpoint, Endpoint deviceEndpoint, Endpoint timeEndpoint)
+        {
+            var own = filesEndpoint.Duplicate(ServerRights, out var duplicated);
+            var volumes = storageEndpoint.ForSending(ServiceRoles.Storage, out var madeVolumes);
+            var drivers = deviceEndpoint.ForSending(ServiceRoles.FileSystem, out var madeDrivers);
+            var time = timeEndpoint.ForSending(NoRoleBadge, out var madeTime);
+            if (duplicated != Status.Ok || madeVolumes != Status.Ok || madeDrivers != Status.Ok || madeTime != Status.Ok)
+            {
+                Debug.Print("no capabilities for filesystem");
+                return null;
+            }
+
+            var quota = new ProgramOptions
+            {
+                MemoryBytes = FileSystemMemoryBytes,
+                Threads = FileSystemThreads,
+                Capabilities = FileSystemCapabilities,
+                CpuWeight = FileSystemCpuWeight,
+            };
+            var id = Spawn(process, "filesystem", quota,
+                new[] { new Capability(own.Handle), new Capability(volumes.Handle), new Capability(drivers.Handle), new Capability(time.Handle) },
+                new[] { ServerRights, Rights.Send, Rights.Send, Rights.Send }, out var ended);
+            return id == 0 ? null : new ServiceRunInfo("filesystem", id, ended);
         }
 
         // Device through Process, with its endpoint and a Process capability, then the driver packages: a copy of the
@@ -788,6 +838,30 @@ namespace DotKernel.Init
                 if (id == 0 || !Ended(process, "volume-tests", id, ended))
                     return false;
                 if (part == "volumes" && storage.Kill() != Status.Ok)
+                    return false;
+            }
+
+            return true;
+        }
+
+        // FileSystem's tests (#75), with FileSystem as an admin and without a role, and Device as an admin to end drivers. After the first part
+        // FileSystem ends as in a crash, after the second Storage, and after the third Device; what the last leaves unflushed is written when they stop.
+        private static bool RunFileTests(ProcessServiceProxy process, Supervised files, Supervised storage, Supervised device, Endpoint filesEndpoint, Endpoint deviceEndpoint)
+        {
+            foreach (var part in new[] { "files", "after-filesystem", "after-storage", "after-device" })
+            {
+                var top = filesEndpoint.ForSending(ServiceRoles.Admin, out var madeTop);
+                var plain = filesEndpoint.ForSending(NoRoleBadge, out var madePlain);
+                var admin = deviceEndpoint.ForSending(ServiceRoles.Admin, out var madeAdmin);
+                if (madeTop != Status.Ok || madePlain != Status.Ok || madeAdmin != Status.Ok)
+                    return false;
+                var id = Spawn(process, "file-tests", new ProgramOptions { Arguments = part },
+                    new[] { new Capability(top.Handle), new Capability(plain.Handle), new Capability(admin.Handle) },
+                    new[] { Rights.Send, Rights.Send, Rights.Send }, out var ended);
+                if (id == 0 || !Ended(process, "file-tests", id, ended))
+                    return false;
+                if ((part == "files" && files.Kill() != Status.Ok) || (part == "after-filesystem" && storage.Kill() != Status.Ok)
+                    || (part == "after-storage" && device.Kill() != Status.Ok))
                     return false;
             }
 

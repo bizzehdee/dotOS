@@ -111,6 +111,12 @@ namespace DotKernel.Interfaces
         /// </summary>
         public const ulong Storage = 1UL << 45;
 
+        /// <summary>
+        /// Device (#75): the FileSystem subsystem, which reports volumes for filesystem drivers to take, and nothing else, and is the only
+        /// one to get sessions to those drivers, which reach every file of a volume.
+        /// </summary>
+        public const ulong FileSystem = 1UL << 46;
+
         public static bool Has(ulong badge, ulong role) => (badge & role) != 0;
     }
 }

@@ -165,7 +165,20 @@ public sealed class DriverManifestTests
         Assert.True(DriverManifest.TryParse(text, out var manifest, out var error), error);
         Assert.Equal(DriverKind.FileSystem, manifest.Kind);
         Assert.False(DriverManifest.TryParse(text + "match = pci:1af4:1042\n", out _, out _));
+        Assert.True(DriverManifest.TryParse(text + "match = fs-type:0c\n", out _, out error), error);
+        Assert.False(DriverManifest.TryParse(Valid + "\nmatch = fs-type:0c\n", out _, out _));
     }
+
+    /// <summary>A partition's type (#75): a GUID or two digits, in the one spelling FileSystem reports.</summary>
+    [Theory]
+    [InlineData("fs-type:0fc63daf-8483-4772-8e79-3d69d8477de4", true)]
+    [InlineData("fs-type:83", true)]
+    [InlineData("fs-type:0FC63DAF-8483-4772-8E79-3D69D8477DE4", false)]
+    [InlineData("fs-type:0fc63daf08483-4772-8e79-3d69d8477de4", false)]
+    [InlineData("fs-type:0fc63daf-8483-4772-8e79-3d69d8477de", false)]
+    [InlineData("fs-type:8g", false)]
+    [InlineData("fs-type:", false)]
+    public void PartitionTypesAreMatchKeys(string key, bool isValid) => Assert.Equal(isValid, DriverManifest.IsValidMatch(key));
 
     [Theory]
     [InlineData("1.0", true)]

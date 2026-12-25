@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    The FileSystem subsystem (plan §2, §5, M11 #75): one tree of names over every volume, with a capability for each open file. Started by
+    Init through Process; safe C#, signed.
+  -->
+  <PropertyGroup>
+    <AssemblyName>filesystem</AssemblyName>
+    <RootNamespace>DotKernel.FileSystemSubsystem</RootNamespace>
+    <DotKernelKind>Subsystem</DotKernelKind>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../Interfaces/DotKernel.Interfaces.csproj" />
+  </ItemGroup>
+</Project>

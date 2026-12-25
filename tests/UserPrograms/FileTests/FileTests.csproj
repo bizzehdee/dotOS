@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    The FileSystem subsystem's tests in the guest (M11 #75): a client of the volumes that FileSystemTests (tests/Integration) made for
+    test-fs. Init runs it with the file-tests argument. Test kind.
+  -->
+  <PropertyGroup>
+    <AssemblyName>file-tests</AssemblyName>
+    <RootNamespace>DotKernel.Tests.FileTests</RootNamespace>
+    <DotKernelKind>Test</DotKernelKind>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../src/User/Interfaces/DotKernel.Interfaces.csproj" />
+  </ItemGroup>
+</Project>
