@@ -51,6 +51,8 @@ namespace DotKernel.Tests.KernelTests
                 return BclTests.ExitWithCode();
             if (Arguments.Are("gc"))
                 return GcTests.Run();
+            if (Arguments.Are("gc-short"))
+                return GcTests.RunShort();
             if (Arguments.Are("gc-stress"))
                 return GcTests.Stress();
             if (Arguments.Are("caps"))

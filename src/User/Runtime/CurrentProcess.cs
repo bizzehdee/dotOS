@@ -20,5 +20,14 @@ namespace DotKernel.User.Runtime
             count = status == Status.Ok ? info.CapabilitiesUsed : 0;
             return status;
         }
+
+        /// <summary>How much more memory the process may use, or give to those it starts (#75).</summary>
+        public static unsafe Status MemoryLeft(out ulong bytes)
+        {
+            QuotaInfo info;
+            var status = Syscalls.QuotaGet(0, &info);
+            bytes = status == Status.Ok ? info.MemoryLimit - info.MemoryUsed : 0;
+            return status;
+        }
     }
 }

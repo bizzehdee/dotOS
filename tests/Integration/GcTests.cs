@@ -20,6 +20,7 @@ public sealed class GcTests
         var (lines, result) = await RunAsync(arch, "user-gc", Qemu.BootTimeout);
         Assert.Equal(2, lines.Count(line => line.Contains(
             "user kernel-tests: gc: every kind of root kept its objects, and unreachable small and large objects were freed", StringComparison.Ordinal)));
+        Assert.True(SerialOutput.HasLine(lines, "user kernel-tests: gc: garbage made room for a page buffer and a thread"), $"{arch}: no room was made.\n{result.Transcript}");
         Assert.True(SerialOutput.HasLine(lines, "user-gc: free frames equal after both rounds"), $"{arch}: user-gc did not report success.\n{result.Transcript}");
     }
 

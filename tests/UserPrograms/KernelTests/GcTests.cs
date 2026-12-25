@@ -3,6 +3,7 @@ using System.Runtime.CompilerServices;
 using System.Threading;
 using DotKernel.Abi;
 using DotKernel.Core.Rt;
+using DotKernel.Ipc;
 using DotKernel.User.Runtime;
 
 namespace DotKernel.Tests.KernelTests
@@ -18,6 +19,7 @@ namespace DotKernel.Tests.KernelTests
         private const int Workers = 4;
         private const int KeptSlots = 32;
         private const ulong Megabyte = 1024 * 1024;
+        private const int ShortBytes = 200 * 1024;          // less than a thread's stack
 
         private static Node s_static;
         private static object[] s_array = new object[2];
@@ -42,6 +44,60 @@ namespace DotKernel.Tests.KernelTests
             if (ok)
                 Debug.Print("gc: every kind of root kept its objects, and unreachable small and large objects were freed");
             return ok ? 0 : 1;
+        }
+
+        /// <summary>
+        /// With little memory (#160): garbage makes room for a page buffer, a thread and that thread's first IPC call, each of which would be
+        /// refused without a collection.
+        /// </summary>
+        public static int RunShort()
+        {
+            var ok = Kernel.Check(MakesRoom(() =>
+            {
+                var buffer = PageBuffer.Allocate(ShortBytes / PageBuffer.PageBytes, out var status);
+                buffer?.Close();
+                return status == Status.Ok;
+            }), "gc: garbage left no room for a page buffer");
+            ok &= Kernel.Check(MakesRoom(() =>
+            {
+                var called = false;
+                var thread = Thread.Start(() =>
+                {
+                    // Nobody serves it, so the call fails, but only after the thread has its buffer.
+                    var closed = Endpoint.Create(out _);
+                    closed.Shut(Status.PeerDied);
+                    IpcWriter request = default;
+                    called = IpcClient.Call(closed, 0, ref request, out _) is var status && status != Status.Ok && status != Status.QuotaExceeded;
+                    closed.Close();
+                });
+                thread?.Join();
+                return called;
+            }), "gc: garbage left no room for a thread");
+            if (ok)
+                Debug.Print("gc: garbage made room for a page buffer and a thread");
+            return ok ? 0 : 1;
+        }
+
+        // Drops arrays when what is left besides them is too little for `use`.
+        private static bool MakesRoom(Func<bool> use)
+        {
+            Allocation.Collect();
+            CurrentProcess.MemoryLeft(out var left);
+            Drop(left);
+            var collections = Allocation.Statistics().Collections;
+            CurrentProcess.MemoryLeft(out left);
+            var isShort = Kernel.Check(left < ShortBytes, "gc: the arrays did not use the memory up");
+            var isUsed = use();
+            return isShort && isUsed && Kernel.Check(Allocation.Statistics().Collections > collections, "gc: there was no collection");
+        }
+
+        // In a method of its own, so that nothing on the stack keeps them.
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static void Drop(ulong left)
+        {
+            for (; left > ShortBytes; CurrentProcess.MemoryLeft(out left))
+                s_array[0] = new byte[ShortBytes / 2];
+            s_array[0] = null;
         }
 
         // A list held only by a thread blocked in the kernel (in its registers or on its stack), one held by a static, one

@@ -1,4 +1,5 @@
 using DotKernel.Abi;
+using DotKernel.Core.Rt;
 using DotKernel.User.Runtime;
 
 namespace DotKernel.Ipc
@@ -169,6 +170,12 @@ namespace DotKernel.Ipc
             if (record->IpcBuffer != 0)
                 return (IpcBuffer*)record->IpcBuffer;
             var page = PageHeap.Allocate(1);
+            if (page == 0)
+            {
+                Allocation.Collect();
+                page = PageHeap.Allocate(1);
+            }
+
             if (page == 0)
                 return null;
             if (Syscalls.IpcBufferSet(page) != Status.Ok)

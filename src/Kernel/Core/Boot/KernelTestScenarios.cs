@@ -94,6 +94,8 @@ namespace DotKernel.Core.Boot
                     KernelStop.Fail("user-gc: frames leaked");
             }
 
+            // With less than the collector waits for by itself (#160).
+            RunOne("gc-short", 5UL * 1024 * 1024, 0, 0);
             KernelLog.WriteLine("user-gc: free frames equal after both rounds");
             KernelStop.Succeed();
         }

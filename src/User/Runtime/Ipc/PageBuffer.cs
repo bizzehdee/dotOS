@@ -1,5 +1,6 @@
 using System;
 using DotKernel.Abi;
+using DotKernel.Core.Rt;
 using DotKernel.User.Runtime;
 
 namespace DotKernel.Ipc
@@ -35,6 +36,13 @@ namespace DotKernel.Ipc
         {
             ulong handle = 0;
             status = pages <= 0 ? Status.InvalidArgument : Syscalls.MemCreate((ulong)pages, out handle);
+            if (status == Status.QuotaExceeded)
+            {
+                // What the heap no longer uses counts too (#160).
+                Allocation.Collect();
+                status = Syscalls.MemCreate((ulong)pages, out handle);
+            }
+
             if (status != Status.Ok)
                 return null;
             var memory = new MemoryObject(handle);
@@ -58,6 +66,12 @@ namespace DotKernel.Ipc
                 return null;
             var address = PageHeap.Reserve(pages);
             status = address == 0 ? Status.QuotaExceeded : Syscalls.MemMap(memory.Handle, address, Rights.Read | Rights.Write);
+            if (address != 0 && status == Status.QuotaExceeded)
+            {
+                Allocation.Collect();
+                status = Syscalls.MemMap(memory.Handle, address, Rights.Read | Rights.Write);
+            }
+
             if (status == Status.Ok)
                 return new PageBuffer(memory, address, (int)pages * PageBytes);
             if (address != 0)

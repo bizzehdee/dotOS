@@ -750,7 +750,7 @@ Every other register, FP/SIMD included, comes back as the caller left it: the en
   - **Large objects** (more than 8 KiB) get page-heap allocations of their own.
   - **Lookup:** a sorted index of segments finds the object holding any address, interior addresses included, as conservative roots need.
   - **Allocation** (`Allocation.cs`) takes a block, zeroes it and sets the MethodTable (and length) under one lock, so the collector, which holds the same lock, never sees a half-made object.
-- **Trigger:** 4 MiB allocated since the last collection, or as many bytes as were live after it, whichever is more. A refused page-heap allocation also collects once before giving up.
+- **Trigger:** 4 MiB allocated since the last collection, or as many bytes as were live after it, whichever is more. A refused page-heap allocation also collects once before giving up. So do `Thread.Start`, `PageBuffer.Allocate` and `Open`, and a thread's first IPC call (#160): what the heap no longer uses counts against the quota as much as the rest.
 - **References in objects** (`GcDesc`): read from the GCDesc ILC puts before each MethodTable. Positive series hold (size, offset) pairs; the negative, repeating form, used for arrays of structs holding references, has items of two 32-bit half-words on a 64-bit target.
 - **Stopping the world** (`Collector`). The allocating thread collects:
   1. It zeroes 8 KiB of stack below itself. Stale addresses left by returned frames otherwise sat in the collector's own unwritten slots and kept dead objects alive.
@@ -2365,3 +2365,4 @@ None.
 | 2026-12-24 | Storage subsystem; Device subsystem | Partitions, the write-back cache with barriers, `IStorage`, and how Storage follows the disks (#71). |
 | 2026-12-24 | Bus drivers; Device subsystem; Storage subsystem | Native PCIe hot-plug, and one path for orderly removal that has Storage let go of its disks first (#72). |
 | 2026-12-24 | Device drivers; Bus drivers; Shell | AHCI disks and NVMe namespaces come and go; an ejection takes the nearest thing that comes out; the `hot-plug` scenario (#72). |
+| 2026-12-25 | User runtime, initrd and Init | A thread, a page buffer and a first IPC call collect garbage before they are refused memory (#160). |

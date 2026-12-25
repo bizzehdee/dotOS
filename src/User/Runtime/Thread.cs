@@ -42,12 +42,21 @@ namespace DotKernel.User.Runtime
 
         /// <summary>
         /// Starts <paramref name="start"/> on a new thread with a stack of at least <paramref name="stackBytes"/>; null
-        /// when memory, the quota or the kernel refuses.
+        /// when memory, the quota or the kernel refuses, also after a collection (#160).
         /// </summary>
         public static Thread Start(Action start, ulong stackBytes = DefaultStackBytes)
         {
             if (start == null)
                 return null;
+            var thread = TryStart(start, stackBytes);
+            if (thread != null)
+                return thread;
+            Allocation.Collect();
+            return TryStart(start, stackBytes);
+        }
+
+        private static Thread TryStart(Action start, ulong stackBytes)
+        {
             ThreadRecords.ReapFinished();
 
             var layout = ImageTls.Layout;
