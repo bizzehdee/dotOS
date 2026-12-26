@@ -27,9 +27,10 @@ public sealed partial class AssemblyBudgetTests
     // Raised by #63 (2026-12-22) on x64 from 669 and on riscv64 from 517: single register accesses of every width, which must
     // be one known instruction so that a fault in it can be told, the bounds of those stubs, and x64's 16-bit and 32-bit port
     // I/O. arm64 has the same stubs within its budget, since two old ones lost stack frames they did not need.
+    // Raised by #73 (2026-12-26) on x64 from 681: clflush, for IOMMUs that do not look in the CPU's caches, which C# cannot express.
     private static readonly Dictionary<string, int> Budgets = new()
     {
-        ["X64"] = 681,
+        ["X64"] = 682,
         ["Arm64"] = 659,
         ["RiscV64"] = 523,
         ["Common"] = 0,

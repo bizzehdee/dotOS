@@ -1999,6 +1999,7 @@ With each device, Device gives the driver a copy of exactly those capabilities (
 - An MSI is a write like any other, so its page is opened as device memory.
 - For some causes, such as a device without an entry, it does not say which address: the log then says "was refused an access".
 - Not covered: an SMMU described by a device tree, one with stage 2 only, and one whose tables have fixed addresses. The log says so.
+- Not covered either, and not logged: a table that gives all devices of a root complex one stream. All but the first are then refused.
 
 **In QEMU.** `run.sh --iommu` gives the machine one. A virtio device goes past it unless it has `iommu_platform=on`; the SDK then accepts `VIRTIO_F_ACCESS_PLATFORM`.
 
@@ -2559,3 +2560,4 @@ None.
 | 2026-12-26 | IOMMU; Device drivers | A device behind a RISC-V IOMMU reaches only its driver's DMA memory; `run.sh --iommu` (#73). |
 | 2026-12-26 | IOMMU | The same behind Intel's VT-d; memory that the firmware reserved for a device stays open to it (#73). |
 | 2026-12-26 | IOMMU | The same behind Arm's SMMUv3 (#73). |
+| 2026-12-26 | Assembly and linking; IOMMU | The x64 assembly budget is 682, for `clflush`; a limit of the SMMUv3 driver (#73). |
