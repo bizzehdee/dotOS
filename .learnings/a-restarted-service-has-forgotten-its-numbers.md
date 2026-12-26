@@ -10,5 +10,9 @@ own side does not change at the restart, waits for ever.
 passed for a day, because on a fast machine it was done before the old driver had ended. When FileSystem reported the volume again at
 once, the new Device had no driver packages yet, and that had to be handled as well.
 
-**Apply:** number things so that no two instances agree, and let a client ask whether its number still means something. In a test of a
+#164: after a restart of Device, Storage and FileSystem each find out by looking every 5 s. When FileSystem was first, it mounted volumes on
+Storage's old disks. Storage's cache answered every read, so the volumes looked well, and the first write failed.
+
+**Apply:** a service that passes on what another gave it asks that one first whether it is still there; an answer from a cache proves nothing.
+Number things so that no two instances agree, and let a client ask whether its number still means something. In a test of a
 restart, compare with the time of the kill, so that what is left of the old instance cannot pass.

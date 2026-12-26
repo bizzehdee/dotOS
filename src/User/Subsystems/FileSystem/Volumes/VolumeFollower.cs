@@ -292,7 +292,12 @@ namespace DotKernel.FileSystemSubsystem
         {
             var status = _storage.OpenVolume(volume.Name, out var session);
             if (status != Status.Ok)
-                return;                                     // it went again, and that is told as well
+            {
+                // It went again, and that is told as well; until then it is listed, and is tried again.
+                Thread.Sleep(TryAgainNanoseconds / Milliseconds);
+                return;
+            }
+
             var start = new byte[VolumeFormat.Bytes];
             status = ReadStart(new BlockDeviceProxy(session), volume.BlockBytes, start);
             var isLost = false;

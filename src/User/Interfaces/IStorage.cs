@@ -34,7 +34,10 @@ namespace DotKernel.Interfaces
         Status NextVolume(ulong after, out ulong number, out string name, out string type, out string id, out string label, out ulong firstBlock, out ulong blocks,
             out uint blockBytes, out bool isReadOnly);
 
-        /// <summary>Storage: a session to the volume, which speaks <see cref="IBlockDevice"/> and reaches that volume alone.</summary>
+        /// <summary>
+        /// Storage: a session to the volume, which speaks <see cref="IBlockDevice"/> and reaches that volume alone.
+        /// <see cref="Status.DeviceRemoved"/> when its disk has no driver any more (#164), also while the volume is still listed: it goes soon.
+        /// </summary>
         [IpcMethod(2)]
         Status OpenVolume(string name, out Endpoint session);
 

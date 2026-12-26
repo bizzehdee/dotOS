@@ -1642,7 +1642,7 @@ A device counts as its driver's (`List`, `NodeAt`) from when it is bound. Its na
 
 **`IStorage`** (0x0015).
 - `NextVolume(after)`: the next volume, with its name (`<disk>.p<n>`, 0 for a whole disk), type, id, label, place and size. For the `Storage` and `Admin` roles.
-- `OpenVolume(name)`: a session that speaks `IBlockDevice`. For the `Storage` role alone. The session's badge says which volume it has; each place is counted from the volume's start and checked against its end.
+- `OpenVolume(name)`: a session that speaks `IBlockDevice`. For the `Storage` role alone. The session's badge says which volume it has; each place is counted from the volume's start and checked against its end. Storage first asks Device whether the disk is still published, and gives `DeviceRemoved` when it is not: after a restart of Device, Storage may not have noticed yet, and its cache would go on answering for a disk without a driver (#164). It then asks the new Device to tell it of changes, and looks again.
 - `WatchVolumes(notification)`: signalled when volumes come or go.
 - `UseInitrd(archive)`: for Init alone. The archive becomes the disk `initrd` with one read-only volume, `initrd.p0` (#76). Init gives it again when Storage has restarted.
 
@@ -1659,7 +1659,7 @@ A device counts as its driver's (`List`, `NodeAt`) from when it is bound. Its na
 - **Failure:** a change is forgotten only when the disk has confirmed a flush after writing it. Until a later try succeeds, `Write` and `Barrier` give `DeviceError`, and `Flush` tries again.
 - **When:** on `Flush`; when half of the units are changed; `write-back-seconds` (Config, 5) after the oldest change; and when Storage stops. When a driver or its disk goes, what was not written is lost, and the log says how much at most.
 
-**Tests.** `BlockCacheTests` (host) runs random requests on a disk with a volatile cache, and after every write and flush checks what a power cut could leave against every barrier and flush. Five deliberate faults in the cache are each caught by it. `PartitionTableTests` reads disks made by `sgdisk`, `sfdisk` and `mformat`, damaged ones, and 9,000 random damages. `VolumeTests` (the `volumes` scenario, every architecture) runs on six disks that `sfdisk` made, kills each driver and Storage itself, and compares every byte of the files: after 10 s without a flush, and at the end. UEFI firmware repairs a damaged GPT at boot, so that disk is read-only.
+**Tests.** `BlockCacheTests` (host) runs random requests on a disk with a volatile cache, and after every write and flush checks what a power cut could leave against every barrier and flush. Five deliberate faults in the cache are each caught by it. `PartitionTableTests` reads disks made by `sgdisk`, `sfdisk` and `mformat`, damaged ones, and 9,000 random damages. `VolumeTests` (the `volumes` scenario, every architecture) runs on six disks that `sfdisk` made, kills each driver, Storage itself and Device, and compares every byte of the files: after 10 s without a flush, and at the end. UEFI firmware repairs a damaged GPT at boot, so that disk is read-only.
 
 ## FileSystem subsystem
 
@@ -2428,3 +2428,4 @@ None.
 | 2026-12-26 | Device subsystem; FileSystem subsystem | A volume that outlives Device is reported to the new one, whose nodes have numbers of their own (#161). |
 | 2026-12-26 | Multiprocessor start-up | A TLB shootdown request is taken and served with interrupts masked, and a stress test for it (#162). |
 | 2026-12-26 | Least privilege | An app is known to ApiNative, with its Log writer and Config section, before it runs (#163). |
+| 2026-12-26 | Storage subsystem | No volume is opened on a disk that Device does not publish (#164). |

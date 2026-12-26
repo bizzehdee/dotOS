@@ -16,6 +16,7 @@ namespace DotKernel.StorageSubsystem
         private const int MaxDisks = 16;
         private const int MaxWatchers = 8;
         private const ulong ChangesBit = 2;
+        private const ulong UnknownBit = 1UL << 63;        // on _disksChanged: Device does not know a disk that is here
         private const ulong ConfigBit = 1;                  // Config's own choice
         private const ulong NanosecondsPerSecond = 1_000_000_000;
 
@@ -95,6 +96,13 @@ namespace DotKernel.StorageSubsystem
                 {
                     if (disk.NameOf(volume) != name)
                         continue;
+                    if (!IsPublished(disk))
+                    {
+                        // Its driver has gone and nobody said so: Device was restarted (#164). The cache would still answer.
+                        _disksChanged.Signal(UnknownBit);
+                        return Status.DeviceRemoved;
+                    }
+
                     session = disk.Open(i, out var status);
                     if (status == Status.Ok)
                         IpcServer.ReleaseAfterReply(session.Handle);
@@ -192,8 +200,8 @@ namespace DotKernel.StorageSubsystem
                     signaller.Close();
                 }
 
-                // Asking to be told signals at once, so a wait that ends leads to one look.
-                while (_disksChanged.Wait(LookAgainNanoseconds, out _) == Status.Ok)
+                // Asking to be told signals at once, so a wait that ends leads to one look. A new Device has to be asked first.
+                while (_disksChanged.Wait(LookAgainNanoseconds, out var bits) == Status.Ok && (bits & UnknownBit) == 0)
                     Look();
             }
         }
@@ -290,6 +298,9 @@ namespace DotKernel.StorageSubsystem
             _disks.Add(disk);
             _lock.Exit();
         }
+
+        private bool IsPublished(DiskService disk) => disk.IsInMemory
+            || (_devices.NextPublished(disk.Publication - 1, out _, out var publication, out _, out _) == Status.Ok && publication == disk.Publication);
 
         private DiskService? Find(ulong publication)
         {

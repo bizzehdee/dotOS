@@ -50,6 +50,8 @@ namespace DotKernel.Tests.VolumeTests
             s_devices = new DeviceManagerProxy(new Endpoint(InitialHandles.Get(InitialHandles.FirstGrant + 3)));
             if (args.Length == 1 && args[0] == "hot-plug")
                 return new HotPlug(s_storage, s_devices).Run() ? 0 : 1;
+            if (args.Length == 2 && args[0] == "volumes-device")
+                return OnlyWhatHasADriver(ulong.Parse(args[1])) ? 0 : 1;
             var isAgain = args.Length == 1 && args[0] == "volumes-again";
 
             if (!Check(Eventually(AllAreThere), "not every volume was found"))
@@ -58,6 +60,8 @@ namespace DotKernel.Tests.VolumeTests
                 return 1;
             }
 
+            if (args.Length == 1 && args[0] == "volumes-there")
+                return 0;
             var ok = isAgain ? Again() : First(plain);
             return ok ? 0 : 1;
         }
@@ -218,6 +222,34 @@ namespace DotKernel.Tests.VolumeTests
             }
 
             return false;
+        }
+
+        // Device was killed just now (#164), and every disk's driver with it. Storage may list the volumes from before a moment longer, but must
+        // open none of them.
+        private static bool OnlyWhatHasADriver(ulong killedAt)
+        {
+            var isStale = false;
+            var ok = Eventually(() =>
+            {
+                var old = 0;
+                for (ulong last = 0; s_lister.NextVolume(last, out last, out var name, out _, out _, out _, out _, out _, out _, out _) == Status.Ok;)
+                {
+                    if (last > killedAt || name.StartsWith("initrd"))
+                        continue;
+                    old++;
+                    if (s_storage.OpenVolume(name, out var session) != Status.Ok)
+                        continue;
+                    session.Close();
+                    // Its name may be another's by now, and that one was opened.
+                    isStale |= s_lister.NextVolume(last - 1, out var number, out _, out _, out _, out _, out _, out _, out _, out _) == Status.Ok && number == last;
+                }
+
+                return isStale || (old == 0 && AllAreThere());
+            });
+            ok = Check(ok, "the volumes did not come back with Device") && Check(!isStale, "a volume was opened whose disk has no driver");
+            if (ok)
+                Debug.Print("no volume was opened while its disk had no driver");
+            return ok;
         }
 
         private static bool AllAreThere()

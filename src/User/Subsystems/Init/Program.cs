@@ -268,9 +268,9 @@ namespace DotKernel.Init
                 if (ok && Arguments.Are("storage-tests"))
                     ok &= RunStorageTests(process, deviceEndpoint);
                 if (ok && args.Length == 1 && args[0] == "volume-tests")
-                    ok &= RunVolumeTests(process, storage, storageEndpoint, deviceEndpoint, "volumes", "volumes-again");
+                    ok &= RunVolumeTests(process, storage, device, storageEndpoint, deviceEndpoint, "volumes", "volumes-there", "volumes-device", "volumes-again");
                 if (ok && Arguments.Are("hot-plug-tests"))
-                    ok &= RunVolumeTests(process, storage, storageEndpoint, deviceEndpoint, "hot-plug");
+                    ok &= RunVolumeTests(process, storage, device, storageEndpoint, deviceEndpoint, "hot-plug");
                 if (ok && Arguments.Are("file-tests"))
                     ok &= RunFileTests(process, files, storage, device, filesEndpoint, deviceEndpoint, "files", "after-filesystem", "after-storage", "after-device");
                 if (ok && Arguments.Are("fat-tests"))
@@ -845,22 +845,26 @@ namespace DotKernel.Init
         // The Storage subsystem's tests (#71), with Storage as a filesystem would have it, as an admin and without a role, and Device as an
         // admin to end drivers. Then Storage ends as in a crash, and the tests go on with the one that follows; what they leave unflushed
         // at the very end is Storage's to write when it stops. Also the tests with disks that come and go (#72).
-        private static bool RunVolumeTests(ProcessServiceProxy process, Supervised storage, Endpoint storageEndpoint, Endpoint device, params string[] parts)
+        private static bool RunVolumeTests(ProcessServiceProxy process, Supervised storage, Supervised device, Endpoint storageEndpoint, Endpoint deviceEndpoint, params string[] parts)
         {
+            var killedAt = 0UL;
             foreach (var part in parts)
             {
                 var opener = storageEndpoint.ForSending(ServiceRoles.Storage, out var madeOpener);
                 var lister = storageEndpoint.ForSending(ServiceRoles.Admin, out var madeLister);
                 var plain = storageEndpoint.ForSending(NoRoleBadge, out var madePlain);
-                var admin = device.ForSending(ServiceRoles.Admin, out var madeAdmin);
+                var admin = deviceEndpoint.ForSending(ServiceRoles.Admin, out var madeAdmin);
                 if (madeOpener != Status.Ok || madeLister != Status.Ok || madePlain != Status.Ok || madeAdmin != Status.Ok)
                     return false;
-                var id = Spawn(process, "volume-tests", new ProgramOptions { Arguments = part },
+                var id = Spawn(process, "volume-tests", new ProgramOptions { Arguments = part == "volumes-device" ? part + " " + killedAt.ToString() : part },
                     new[] { new Capability(opener.Handle), new Capability(lister.Handle), new Capability(plain.Handle), new Capability(admin.Handle) },
                     new[] { Rights.Send, Rights.Send, Rights.Send, Rights.Send }, out var ended);
                 if (id == 0 || !Ended(process, "volume-tests", id, ended))
                     return false;
+                killedAt = Clock.MonotonicNanoseconds;
                 if (part == "volumes" && storage.Kill() != Status.Ok)
+                    return false;
+                if (part == "volumes-there" && device.Kill() != Status.Ok)
                     return false;
             }
 

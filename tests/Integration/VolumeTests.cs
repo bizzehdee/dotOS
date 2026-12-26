@@ -83,6 +83,7 @@ public sealed class VolumeTests
                 "user storage: virtio-blk\\.\\d has a damaged GPT; using the copy at its end",
                 "user volume-tests: every volume was found, read and written within its bounds",
                 "user volume-tests: volumes went and came back with their disk's driver",
+                "user volume-tests: no volume was opened while its disk had no driver",
                 "user volume-tests: a restarted Storage found everything again",
                 "init exited with status 0",
             })
