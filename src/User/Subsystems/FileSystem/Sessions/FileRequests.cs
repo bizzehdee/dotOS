@@ -147,10 +147,10 @@ namespace DotKernel.FileSystemSubsystem
             var status = Enter(FileRights.None, out var from);
             if (status != Status.Ok)
                 return status;
-            if (from!.Volume != null)
+            if (from!.Path.Length == 0)
+                status = FlushAll();                            // also when a volume is mounted there
+            else if (from.Volume != null)
                 status = Within(from.Volume, () => from.Volume.Driver.Flush());
-            else if (from.Path.Length == 0)
-                status = FlushAll();
             _sessions.Leave(from);
             return status;
         }

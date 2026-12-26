@@ -17,7 +17,7 @@ How DotKernel images are built: the tools and versions pinned, and the exact fla
 | Command | Does |
 |---|---|
 | `build/build.sh --arch x64\|arm64\|riscv64\|all` | `all` means every active architecture: x64, arm64 and riscv64 (riscv64 with the [riscv64 JIT](#riscv64-jit)). For each it compiles the C# to IL, then the IL to `out/<arch>/obj/kernel.o`, assembles the entry stubs and links `out/<arch>/kernel.elf`. Also compiles the runtime helper probe to `out/<arch>/probe/probe.o` (see [Runtime helpers](#runtime-helpers)). Then fetches Limine, builds `out/disk.img`, `out/disk-test.img` and one `out/disk-test-<scenario>.img` per [test scenario](#traps) from every kernel built, so an image boots only the architectures of the last build, and compiles `build/tools/FindFirmware.cs` for `run.sh`. |
-| `build/run.sh --arch x64\|arm64\|riscv64 [--test \| --scenario NAME] [--gdb-port N] [-- <QEMU arguments>]` | Boots `out/disk.img` (or `out/disk-test.img` with `--test`, `out/disk-test-NAME.img` with `--scenario NAME`) under QEMU with the serial port on the terminal, and exits with QEMU's status. See [Running under QEMU](#running-under-qemu). |
+| `build/run.sh --arch x64\|arm64\|riscv64 [--test \| --scenario NAME \| --image FILE] [--gdb-port N] [-- <QEMU arguments>]` | Boots `out/disk.img` (or `FILE` with `--image`, which alone keeps what the system writes, `out/disk-test.img` with `--test`, `out/disk-test-NAME.img` with `--scenario NAME`) under QEMU with the serial port on the terminal, and exits with QEMU's status. See [Running under QEMU](#running-under-qemu). |
 | `build/debug.sh --arch x64\|arm64\|riscv64 [--test] [--gdb-port N]` | Starts `run.sh` paused with the gdbstub on `127.0.0.1:N` (default 1234), then attaches GDB with the kernel's symbols. See [Source-level debugging](#source-level-debugging). |
 | `build/pack.sh [--version V] [--output DIR]` | Packs `DotKernel.Sdk`, `DotKernel.Sdk.Testing`, `DotKernel.Templates` and `DotKernel.Dk` at one version (default: `sdk/Directory.Build.props`) into a local package source (default `out/packages`). See [SDK, templates and dk](#sdk-templates-and-dk). |
 | `dotnet dk image\|run …` | The `dk` tool, installed as a local tool from that source: `dk image [--arch A] [--app PROJECT_DIR]…` runs `build.sh` with each app added to the initrd; `dk run --arch A [--smp N] [--scenario NAME]` runs `run.sh`. `--print` shows the command instead. |
@@ -716,7 +716,7 @@ Every other register, FP/SIMD included, comes back as the caller left it: the en
 **Init** (#30, `src/User/Subsystems/Init`) is safe C#: its `Main` prints `hello from user mode` through `Debug.Print`; with the argument `crash` it reads a field through a null reference instead (#31). Since #48 it then starts the Name subsystem from the initrd and stops it before returning 0 (see [Name subsystem and the user-mode loader](#name-subsystem-and-the-user-mode-loader)). It imports `src/User/Runtime/DotKernel.User.Runtime.props`, the user runtime (first cut decided 2026-12-17, extended in #42), which compiles into every user program:
 
 - **Entry** (`Start.cs`). `_start` (`Runtime/<Arch>/Start.S`) copies 8 of the kernel's random bytes into `__security_cookie`, before any guarded function runs, and calls `dk_user_start`. That:
-  1. checks the `StartInfo` (version 3);
+  1. checks the `StartInfo` (version 4);
   2. reads the image's TLS template (`ImageTls`);
   3. sets up the page heap and the main thread's record;
   4. runs `RuntimeStartup` over the program's own `__ReadyToRunHeader`;
@@ -975,7 +975,7 @@ The tree's own projects keep `src/Directory.Build.targets` and never need the pa
   - `RandomGet` places the image and the stack.
   - `ProcessCreate` uses the options' quota and an end notification. A child's CPU weight is carved from its creator's, so the default is 64 of Init's 1024.
   - **Image:** each segment's pages become memory objects, one per run with one protection (up to three per segment: before, inside and after RELRO). They are mapped read-write in one reserved range laid out like the image, filled, relocated, unmapped, and mapped into the child with their final protection.
-  - **Stack and TLS:** a 256 KiB stack above an unmapped guard page and the TLS block below the guard, both read-write. `StartInfo` version 3 sits at the stack's top, with two more `RandomGet` values.
+  - **Stack and TLS:** a 256 KiB stack above an unmapped guard page and the TLS block below the guard, both read-write. `StartInfo` version 4 sits at the stack's top, with two more `RandomGet` values.
   - **Initial handles:** slot 0 is the child's process and slot 2 its main thread, then up to 5 grants (`ProgramOptions.Grant`, with at most the rights given, and without Transfer by default). Slot 1 is 0: `ProcessCreate` gives no Transfer right on the address space, and a process maps into its own space with 0.
   - **Then** `ThreadCreate` and `ThreadStart`.
   - **On failure** everything made is closed and `reason` gives the loader's words. The capabilities derived into the child are revoked first: a child that never ran but holds its own thread's capability would otherwise keep itself alive for ever.
@@ -1662,7 +1662,7 @@ A device counts as its driver's (`List`, `NodeAt`) from when it is bound. Its na
 
 ## FileSystem subsystem
 
-**Role** (#75, plan §8.1, §11; `src/User/Subsystems/FileSystem`). `filesystem` mounts every volume that a filesystem driver knows, at `/Volumes/<volume name>`, and serves the files. Init starts it after Storage, supervises it, and stops it before Storage. It holds its endpoint, Storage and Device with the one role for it on each, and Time. Quota: 32 MiB, 80 threads, 256 capabilities, CPU weight 16. At most 16 volumes. The drivers that ship are in [Filesystem drivers](#filesystem-drivers).
+**Role** (#75, plan §8.1, §11; `src/User/Subsystems/FileSystem`). `filesystem` mounts every volume that a filesystem driver knows, the system's at `/` and any other at `/Volumes/<volume name>`, and serves the files. Init starts it after Storage, supervises it, and stops it before Storage. It holds its endpoint, Storage and Device with the one role for it on each, and Time. Quota: 32 MiB, 80 threads, 256 capabilities, CPU weight 16. At most 16 volumes. The drivers that ship are in [Filesystem drivers](#filesystem-drivers).
 
 **`IFileSystem`** (0x0017), and `OpenedDirectory` and `OpenedFile`, which clients use.
 - **A capability is the only way in.** A session is one open file or directory, with the right to read, to write or both. Every path starts there. `..` is refused, not resolved, so no path leads out. A session opened through another has at most its rights, and ends with it. Only an admin's capability is `/` itself; one without a role gets `MissingRights`.
@@ -1674,6 +1674,12 @@ A device counts as its driver's (`List`, `NodeAt`) from when it is bound. Its na
 
 **Finding a driver** (the owner's choice, 2026-12-25). FileSystem reads a new volume's first 512 bytes through Storage, and reports it to Device with the keys `fs:<format>` and `fs-type:<partition type>` and a session to the volume. Device starts, supervises and restarts the driver as any other. Storage's session is a capability that Device can take back, so a driver loses the volume when its node goes.
 
+**The system volume** (#77; the owner's choice, 2026-12-26) is the partition that Limine loaded the kernel from.
+- **Which one:** Limine's record of the kernel file has the partition's unique GUID (`gpt_part_uuid`). The kernel keeps it (`Core/Boot/BootVolume.cs`) and gives it to Init in `StartInfo`, and Init gives it to FileSystem as its argument. It is unknown when the kernel did not come from a GPT disk; then nothing is mounted at `/`, and the log says so.
+- **Two with the same GUID:** the one found first is the system's while it stays, and the other is in `/Volumes`. FileSystem cannot tell a copy of the system disk from the original.
+- **Its directories** `/System`, `/Apps`, `/Data` and `/Home` are made when missing and flushed, before the volume is mounted (`SystemLayout`). What is there stays. When one cannot be made, the log says so and the volume is mounted without it.
+- **`/Volumes`** exists in FileSystem alone, and hides a directory of that name on the system volume.
+
 **When something goes.**
 - **A slow driver:** at most 3 calls are in one driver at a time. The next gets `WouldBlock`, and the client library tries again. FileSystem has 3 threads for each volume and 4 more, so a hung volume holds up no other.
 - **A driver that dies:** what was open on its volume ends with `PeerDied`; the volume is mounted again when Device has restarted the driver.
@@ -1681,7 +1687,9 @@ A device counts as its driver's (`List`, `NodeAt`) from when it is bound. Its na
 - **FileSystem, Storage or Device restarts:** every volume is taken from its driver and mounted afresh. Clients open their files again. What was flushed is there.
 - **The end:** FileSystem flushes every volume, then has Device take them from their drivers (`RemoveAll`), and waits for that.
 
-**Tests.** `MountTableTests` and `FileRequestsTests` (host, `tests/Analyzers/FileSystem`) run paths, rights, sessions, mounts and failures against `MemoryTree`, a filesystem in memory. `FileSystemTests` (the `files` scenario, every architecture) uses the same tree in a driver, `test-fs`, with one volume on virtio-blk and one on NVMe. `file-tests` runs every request, the refusals, 1,500 rounds with a steady capability count, and a slow volume beside a quick one. It has the filesystem driver, a disk's driver, FileSystem, Storage and Device killed, and the NVMe drive pulled out with a file open and plugged in again. An image built for one architecture boots only there: build `all` before running the test for each.
+**Tests.** `SystemLayoutTests` (host) covers the system volume's directories. `SystemVolumeTests` (the `system` scenario, every architecture) boots a copy of the disk image twice, with `run.sh --image`, beside a disk that has an EFI partition too: `/` is the right one, also after FileSystem, Storage and Device were killed, what the first boot wrote is there in the second, and `fsck.fat` finds nothing wrong.
+
+`MountTableTests` and `FileRequestsTests` (host, `tests/Analyzers/FileSystem`) run paths, rights, sessions, mounts and failures against `MemoryTree`, a filesystem in memory. `FileSystemTests` (the `files` scenario, every architecture) uses the same tree in a driver, `test-fs`, with one volume on virtio-blk and one on NVMe. `file-tests` runs every request, the refusals, 1,500 rounds with a steady capability count, and a slow volume beside a quick one. It has the filesystem driver, a disk's driver, FileSystem, Storage and Device killed, and the NVMe drive pulled out with a file open and plugged in again. An image built for one architecture boots only there: build `all` before running the test for each.
 
 ## Filesystem drivers
 
@@ -2015,7 +2023,7 @@ Not there: breakpoints, stepping, and writing registers or memory. GDB gets an e
 
 **Tables and handles** (`CapabilityTable`, pure). Each process has one: slots that grow by doubling up to a limit (4096, the capability quota from #38), handed out from a free list. A handle is `generation << 24 | index`. Index 0 is never a slot, so 0 is never a valid handle, and a slot's generation changes every time it is freed, so a handle that outlived its capability returns `InvalidHandle` instead of reaching the slot's next occupant. `Lookup(handle, type, rights)` returns `InvalidHandle`, `WrongType` or `MissingRights`, or copies the rights and badge and takes a reference on the object under the table's lock, so a concurrent close cannot free it under the caller. `Capability` also records its table and slot and its place in the derivation tree (#34). A table grows under locks, so the arrays it replaces are only put aside; the next close in that table frees them, with no lock held (#158).
 
-**Initial capabilities.** Every program the kernel starts (`UserProgram`) gets its own process, address space and main thread with every right, listed in `StartInfo` version 2 (`InitialHandleCount`, `InitialHandles`; offsets 200 and 208, checked by `AbiLayoutTests`). Init also gets a copy of the initrd as its fourth (#48), and the hardware root as its fifth (#54, [hardware access](#hardware-access)). When it ends, they are closed (`Process.CloseAllCapabilities`) and the process released.
+**Initial capabilities.** Every program the kernel starts (`UserProgram`) gets its own process, address space and main thread with every right, listed in `StartInfo` version 2 (`InitialHandleCount`, `InitialHandles`; offsets 200 and 208, checked by `AbiLayoutTests`). Init also gets a copy of the initrd as its fourth (#48), the hardware root as its fifth (#54, [hardware access](#hardware-access)), and in version 4 the GUID of the partition the kernel came from (#77, offset 280). When it ends, they are closed (`Process.CloseAllCapabilities`) and the process released.
 
 **Calls.** `CapInfo(handle)` returns the object's type in bits 0–7 and the rights in bits 8–31; for a memory object, its size in pages in bits 32–63 (#48), so whoever receives one can map it without guessing; the same for an MMIO region, and for an I/O port range its first port in bits 32–47 and its count less one in bits 48–63 (#53). New statuses, appended: `InvalidHandle` 5, `WrongType` 6, `MissingRights` 7, `QuotaExceeded` 8, `PeerDied` 9, `WouldBlock` 10.
 
@@ -2415,3 +2423,4 @@ None.
 | 2026-12-25 | User runtime, initrd and Init | A thread, a page buffer and a first IPC call collect garbage before they are refused memory (#160). |
 | 2026-12-25 | FileSystem subsystem; Device subsystem; Storage subsystem; Process | Volumes mounted through drivers that Device runs, and files reached by capability; Process's memory follows the machine's (#75). |
 | 2026-12-26 | Filesystem drivers; Storage subsystem; Device subsystem; FileSystem subsystem | FAT32 volumes read and written, the initrd as a volume, and a driver process for each volume (#76). |
+| 2026-12-26 | FileSystem subsystem; User runtime, initrd and Init; build scripts | The volume the system was started from is mounted at `/`, with its four directories; `StartInfo` version 4; `run.sh --image` (#77). |

@@ -98,6 +98,8 @@ src/Corlib/System/ValueType.cs | System.ValueType.Equals(object) | unsafe
 src/Corlib/System/ValueType.cs | System.ValueType.Field(byte*, MethodTable*) | unsafe, pointer types 3, Unsafe calls 1
 src/Corlib/System/ValueType.cs | System.ValueType.GetHashCode() | unsafe
 src/Corlib/System/ValueType.cs | System.ValueType.__GetFieldHelper(int, MethodTable*) | unsafe, pointer types 1
+src/Kernel/Core/Boot/BootVolume.cs | DotKernel.Core.Boot.BootVolume | unsafe
+src/Kernel/Core/Boot/BootVolume.cs | DotKernel.Core.Boot.BootVolume.Capture(ExecutableFileResponse*) | pointer types 3
 src/Kernel/Core/Boot/CacheModes.cs | DotKernel.Core.Boot.CacheModes | unsafe
 src/Kernel/Core/Boot/FirmwareCheck.cs | DotKernel.Core.Boot.FirmwareCheck | unsafe
 src/Kernel/Core/Boot/FirmwareCheck.cs | DotKernel.Core.Boot.FirmwareCheck.Require(FirmwareTypeResponse*) | pointer types 1
@@ -183,7 +185,7 @@ src/Kernel/Core/Boot/UserProgram.cs | DotKernel.Core.Boot.UserProgram.Run(string
 src/Kernel/Core/Boot/UserProgram.cs | DotKernel.Core.Boot.UserProgram.RunWithInitrd(string, byte*, int, ProcessExit, ElfLoadError) | pointer types 1
 src/Kernel/Core/Boot/UserProgram.cs | DotKernel.Core.Boot.UserProgram.Start(string, byte*, int, Caps.KernelObject, Rights, ulong, Caps.KernelObject, Rights, Process, Threading.KernelThread, ElfLoadError) | pointer types 1
 src/Kernel/Core/Boot/UserProgram.cs | DotKernel.Core.Boot.UserProgram.Start(string, byte*, int, Caps.KernelObject, Rights, ulong, Caps.KernelObject, Rights, ulong, ulong, uint, Process, Threading.KernelThread, ElfLoadError) | pointer types 1
-src/Kernel/Core/Boot/UserProgram.cs | DotKernel.Core.Boot.UserProgram.Start(string, byte*, int, Caps.KernelObject, Rights, ulong, Caps.KernelObject, Rights, ulong, ulong, uint, bool, Process, Threading.KernelThread, ElfLoadError) | pointer types 1
+src/Kernel/Core/Boot/UserProgram.cs | DotKernel.Core.Boot.UserProgram.Start(string, byte*, int, Caps.KernelObject, Rights, ulong, Caps.KernelObject, Rights, ulong, ulong, uint, bool, Process, Threading.KernelThread, ElfLoadError) | pointer types 2, address-of 1
 src/Kernel/Core/Boot/UserProgram.cs | DotKernel.Core.Boot.UserProgram.Start(string, byte*, int, Caps.KernelObject, Rights, ulong, Process, Threading.KernelThread, ElfLoadError) | pointer types 1
 src/Kernel/Core/Boot/UserScenarios.cs | DotKernel.Core.Boot.UserScenarios | unsafe
 src/Kernel/Core/Boot/UserScenarios.cs | DotKernel.Core.Boot.UserScenarios.Layout() | pointer types 1
@@ -927,6 +929,7 @@ src/User/Runtime/AllocationTable.cs | DotKernel.User.Runtime.AllocationTable.Ini
 src/User/Runtime/AllocationTable.cs | DotKernel.User.Runtime.AllocationTable.MoveStorage(PageAllocation*, int) | pointer types 1
 src/User/Runtime/AllocationTable.cs | DotKernel.User.Runtime.AllocationTable._entries | pointer types 1
 src/User/Runtime/Arguments.cs | DotKernel.User.Runtime.Arguments | unsafe
+src/User/Runtime/BootVolume.cs | DotKernel.User.Runtime.BootVolume | unsafe
 src/User/Runtime/CommandLine.cs | DotKernel.User.Runtime.CommandLine | unsafe
 src/User/Runtime/CommandLine.cs | DotKernel.User.Runtime.CommandLine.Split(byte*, int, byte*, byte**) | pointer types 4
 src/User/Runtime/CorlibSupport.cs | DotKernel.User.Runtime.CorlibSupport | unsafe

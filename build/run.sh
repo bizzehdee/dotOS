@@ -2,10 +2,11 @@
 # Boots a built disk image under QEMU with UEFI firmware; the serial console is this terminal.
 # QEMU's exit status is passed through: 33 means the kernel ended QEMU after a successful test boot.
 #
-# usage: run.sh --arch x64|arm64|riscv64 [--test | --scenario NAME] [--gdb-port N] [-- extra QEMU arguments]
+# usage: run.sh --arch x64|arm64|riscv64 [--test | --scenario NAME | --image FILE] [--gdb-port N] [-- extra QEMU arguments]
 #   --test          boot out/disk-test.img, whose command line makes the kernel end QEMU
 #   --scenario NAME boot out/disk-test-NAME.img, which also makes the kernel run test scenario NAME
 #                   (build/lib/image.sh lists them)
+#   --image FILE    boot this disk image, and keep what the system writes to it: a copy, for one run at a time
 #   --gdb-port N  start QEMU's gdbstub on 127.0.0.1:N and wait for a debugger before running
 #
 # Firmware comes from QEMU's firmware descriptors (build/tools/FindFirmware.cs). DK_FIRMWARE_CODE and
@@ -17,11 +18,13 @@ dk_repo_root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 . "$dk_repo_root/build/lib/arch.sh"
 
 usage() {
-    printf 'usage: %s --arch x64|arm64|riscv64 [--test | --scenario NAME] [--gdb-port N] [-- extra QEMU arguments]\n' "$(basename "$0")"
+    printf 'usage: %s --arch x64|arm64|riscv64 [--test | --scenario NAME | --image FILE] [--gdb-port N] [-- extra QEMU arguments]\n' "$(basename "$0")"
 }
 
 arch=""
 image_name="disk.img"
+image=""
+snapshot=on
 gdb_port=""
 extra=()
 while [ $# -gt 0 ]; do
@@ -37,6 +40,7 @@ while [ $# -gt 0 ]; do
             image_name="disk-test-$2.img"
             shift 2
             ;;
+        --image) [ $# -ge 2 ] || dk_die "--image needs a file"; image="$2"; snapshot=off; shift 2 ;;
         --gdb-port) [ $# -ge 2 ] || dk_die "--gdb-port needs a value"; gdb_port="$2"; shift 2 ;;
         --) shift; extra=("$@"); break ;;
         -h|--help) usage; exit 0 ;;
@@ -54,7 +58,8 @@ case "$gdb_port" in
 esac
 
 out_dir="$dk_repo_root/out"
-image="$out_dir/$image_name"
+image="${image:-$out_dir/$image_name}"
+case "$image" in *,*) dk_die "QEMU takes no comma in an image's path" ;; esac
 [ -f "$image" ] || dk_die "$image is missing; run build/build.sh --arch $arch first"
 dk_require_tool "$qemu" "QEMU"
 
@@ -84,8 +89,8 @@ args=(
     -m 1G
     -drive "if=pflash,format=$firmware_format,readonly=on,file=$firmware_code"
     -drive "if=pflash,format=$firmware_format,file=$firmware_vars"
-    # snapshot=on: writes go to a temporary overlay, so concurrent runs can share the image.
-    -drive "format=raw,file=$image,snapshot=on"
+    # snapshot=on: writes go to a temporary overlay, so concurrent runs can share the image (not with --image).
+    -drive "format=raw,file=$image,snapshot=$snapshot"
     -serial stdio
     -display none
     -no-reboot

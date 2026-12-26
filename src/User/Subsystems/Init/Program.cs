@@ -275,6 +275,8 @@ namespace DotKernel.Init
                     ok &= RunFileTests(process, files, storage, device, filesEndpoint, deviceEndpoint, "files", "after-filesystem", "after-storage", "after-device");
                 if (ok && Arguments.Are("fat-tests"))
                     ok &= RunFileTests(process, files, storage, device, filesEndpoint, deviceEndpoint, "fat");
+                if (ok && Arguments.Are("system-tests"))
+                    ok &= RunFileTests(process, files, storage, device, filesEndpoint, deviceEndpoint, "system 1", "system 2", "system 3", "system 4");
                 if (ok && Arguments.Are("supervision-tests"))
                     ok &= SupervisionTests.Run(process, nameWatch, apiWatch, input, time, console, device, acpi, nameEndpoint, apiEndpoint, inputEndpoint,
                         timeEndpoint, consoleEndpoint, deviceEndpoint, acpiEndpoint);
@@ -709,6 +711,7 @@ namespace DotKernel.Init
 
             var quota = new ProgramOptions
             {
+                Arguments = BootVolume.Id,                  // which one belongs at / (#77)
                 MemoryBytes = FileSystemMemoryBytes,
                 Threads = FileSystemThreads,
                 Capabilities = FileSystemCapabilities,
@@ -863,12 +866,13 @@ namespace DotKernel.Init
 
         // FileSystem's tests (#75), with FileSystem as an admin and without a role, and Device as an admin to end drivers. After the first part
         // FileSystem ends as in a crash, after the second Storage, and after the third Device; what the last leaves unflushed is written when they stop.
-        // Also those of the filesystems themselves (#76).
+        // Also those of the filesystems themselves (#76) and of the system volume (#77).
         private static bool RunFileTests(ProcessServiceProxy process, Supervised files, Supervised storage, Supervised device, Endpoint filesEndpoint, Endpoint deviceEndpoint,
             params string[] parts)
         {
-            foreach (var part in parts)
+            for (var i = 0; i < parts.Length; i++)
             {
+                var part = parts[i];
                 var top = filesEndpoint.ForSending(ServiceRoles.Admin, out var madeTop);
                 var plain = filesEndpoint.ForSending(NoRoleBadge, out var madePlain);
                 var admin = deviceEndpoint.ForSending(ServiceRoles.Admin, out var madeAdmin);
@@ -879,8 +883,7 @@ namespace DotKernel.Init
                     new[] { Rights.Send, Rights.Send, Rights.Send }, out var ended);
                 if (id == 0 || !Ended(process, "file-tests", id, ended))
                     return false;
-                if ((part == "files" && files.Kill() != Status.Ok) || (part == "after-filesystem" && storage.Kill() != Status.Ok)
-                    || (part == "after-storage" && device.Kill() != Status.Ok))
+                if (i + 1 < parts.Length && (i == 0 ? files : i == 1 ? storage : device).Kill() != Status.Ok)
                     return false;
             }
 

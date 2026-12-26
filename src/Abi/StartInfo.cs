@@ -13,7 +13,7 @@ namespace DotKernel.Abi
         /// <summary>"DKSTART\0" as a little-endian word.</summary>
         public const ulong ExpectedMagic = 0x0054_5241_5453_4B44;
 
-        public const ulong CurrentVersion = 3;
+        public const ulong CurrentVersion = 4;
 
         /// <summary>The longest argument string the kernel passes.</summary>
         public const int ArgumentsCapacity = 128;
@@ -26,10 +26,11 @@ namespace DotKernel.Abi
         public const int AddressSpaceHandle = 1;
         public const int ThreadHandle = 2;
 
-        /// <summary>Byte offsets of the version 2 fields, for writing them into a process's memory (tests/Host checks them).</summary>
+        /// <summary>Byte offsets of later fields, for writing them into a process's memory (tests/Host checks them).</summary>
         public const int InitialHandleCountOffset = 200;
         public const int InitialHandlesOffset = 208;
         public const int AddressBitsOffset = 272;
+        public const int BootVolumeOffset = 280;
 
         public ulong Magic;
         public ulong Version;
@@ -62,5 +63,8 @@ namespace DotKernel.Abi
         /// <c>UserLayout.RuntimeWindowLow</c> to <c>UserLayout.RuntimeWindowHigh</c> it gives, where the kernel places nothing.
         /// </summary>
         public ulong AddressBits;
+
+        /// <summary>Version 4 (#77): the partition the kernel was loaded from, for Init alone; all zeros for others, and when it is unknown.</summary>
+        public BootVolumeId BootVolume;
     }
 }

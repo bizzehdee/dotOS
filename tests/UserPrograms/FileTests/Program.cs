@@ -38,6 +38,8 @@ namespace DotKernel.Tests.FileTests
             s_devices = new DeviceManagerProxy(new Endpoint(InitialHandles.Get(InitialHandles.FirstGrant + 2)));
             if (args[0] == "fat")
                 return Fat.Run(s_top, s_admin, s_devices) ? 0 : 1;
+            if (args[0] == "system")
+                return SystemVolume.Run(s_top, s_admin, args[1]) ? 0 : 1;
             string virtio = null, nvme = null;
             if (!Check(Eventually(() => (virtio = Find("virtio-blk")) != null && (nvme = Find("nvme")) != null), "the volumes were not mounted"))
                 return 1;

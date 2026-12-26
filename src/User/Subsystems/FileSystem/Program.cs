@@ -8,7 +8,7 @@ namespace DotKernel.FileSystemSubsystem
 {
     /// <summary>
     /// The FileSystem subsystem (#75): serves <see cref="IFileSystem"/> on the endpoint Init gave it until Init closes it. Its other grants
-    /// are Storage and Device, each with the one role for it, and Time.
+    /// are Storage and Device, each with the one role for it, and Time. Its argument is the system volume's id (#77), or nothing.
     /// </summary>
     internal static class Program
     {
@@ -19,7 +19,7 @@ namespace DotKernel.FileSystemSubsystem
         private static Lock s_lock;
         private static int s_threads;
 
-        private static int Main()
+        private static int Main(string[] args)
         {
             // What Init gave it, for the least-privilege check (#59).
             Debug.Print("holds " + InitialHandles.Describe());
@@ -31,13 +31,15 @@ namespace DotKernel.FileSystemSubsystem
             var requests = new FileRequests(mounts, new SessionTable(() => Clock.MonotonicNanoseconds), endpoint.ForSending, clock.Now);
             var dispatcher = new FileSystemDispatcher(requests);
             var follower = !endpoint.IsValid || !storage.IsValid || !devices.IsValid || !EnsureThreads(endpoint, dispatcher, 0) ? null
-                : VolumeFollower.Start(storage, devices, mounts, () => EnsureThreads(endpoint, dispatcher, mounts.All().Length));
+                : VolumeFollower.Start(storage, devices, mounts, args.Length == 0 ? string.Empty : args[0], clock.Now, () => EnsureThreads(endpoint, dispatcher, mounts.All().Length));
             if (follower == null)
             {
                 Debug.Print("no endpoint to serve, no Storage or Device, or no threads");
                 return 1;
             }
 
+            if (args.Length == 0)
+                Debug.Print("nobody knows which volume the system was started from: none is mounted at /");
             Debug.Print("serving");
             var status = IpcServer.Serve(endpoint, dispatcher);
             var flushed = requests.FlushAll();

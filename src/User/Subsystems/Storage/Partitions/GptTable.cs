@@ -1,6 +1,7 @@
 #nullable enable
 using System.Collections.Generic;
 using System.Text;
+using DotKernel.User.Runtime;
 using DotKernel.Abi;
 
 namespace DotKernel.StorageSubsystem
@@ -100,9 +101,9 @@ namespace DotKernel.StorageSubsystem
                 var last = PartitionTable.Read64(table, at + LastBlockAt);
                 if (first > last || first < firstUsable || last > lastUsable)
                     return Status.Ok;
-                var type = Guid(table, at);
+                var type = GuidText.Of(table, at);
                 var isReadOnly = type == BasicData && (PartitionTable.Read64(table, at + AttributesAt) >> ReadOnlyBit & 1) != 0;
-                volumes.Add(new Volume(i + 1, first, last - first + 1, type, Guid(table, at + UniqueAt), Label(table, at + LabelAt), isReadOnly));
+                volumes.Add(new Volume(i + 1, first, last - first + 1, type, GuidText.Of(table, at + UniqueAt), Label(table, at + LabelAt), isReadOnly));
             }
 
             isGood = true;
@@ -130,23 +131,6 @@ namespace DotKernel.StorageSubsystem
         }
 
         private static bool IsEmpty(byte[] table, int at) => PartitionTable.Read64(table, at) == 0 && PartitionTable.Read64(table, at + 8) == 0;
-
-        // The first three groups are stored with their low byte first, the rest as written.
-        private static string Guid(byte[] bytes, int at)
-        {
-            const string places = "3210-54-76-89-ABCDEF";
-            var text = new StringBuilder();
-            for (var i = 0; i < places.Length; i++)
-            {
-                var place = places[i];
-                if (place == '-')
-                    text.Append('-');
-                else
-                    Hex.Append(text, bytes[at + (place >= 'A' ? place - 'A' + 10 : place - '0')]);
-            }
-
-            return text.ToString();
-        }
 
         private static string Label(byte[] bytes, int at)
         {

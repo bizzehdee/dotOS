@@ -40,6 +40,7 @@ namespace DotKernel.Core
             KernelStacks.Describe(layout);
             HalTrap.Initialise(layout, requests, &KernelStacks.Containing);
             KernelSymbols.Load(requests->ExecutableFile.Response);
+            BootVolume.Capture(requests->ExecutableFile.Response);
             StackCheck.Require(layout);
             FirmwareCheck.Require(requests->FirmwareType.Response);
 
@@ -131,6 +132,8 @@ namespace DotKernel.Core
                 ? "file-tests"
                 : CommandLine.HasToken("dk.test-scenario=fat")
                 ? "fat-tests"
+                : CommandLine.HasToken("dk.test-scenario=system")
+                ? "system-tests"
                 : InitProcess.ArgumentsFor(CommandLine.HasToken("dk.test-scenario=init-crash"), CommandLine.HasToken("dk.test-scenario=name"),
                     CommandLine.HasToken("dk.test-scenario=subsystems")));
             KernelStop.Succeed();

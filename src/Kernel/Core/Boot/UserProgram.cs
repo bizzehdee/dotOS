@@ -57,7 +57,7 @@ namespace DotKernel.Core.Boot
         /// <summary>
         /// Init's start (#48): as <see cref="Run(string, byte*, int, out ProcessExit, out ElfLoadError)"/>, and a copy of the
         /// initrd, which Init loads programs from, as its fourth initial handle, with Read only; and the hardware root (#54)
-        /// as its fifth.
+        /// as its fifth. Its start information names the partition the kernel came from (#77).
         /// </summary>
         [KernelAllocates]
         public static bool RunWithInitrd(string name, byte* arguments, int argumentsLength, out ProcessExit exit, out ElfLoadError error)
@@ -139,6 +139,12 @@ namespace DotKernel.Core.Boot
             process.Adopt(thread);
             var granted = GrantInitialCapabilities(process, thread, start.Argument, grant, rights, badge, extra, extraRights);
             initrd?.Release();
+            if (granted && giveInitrd)
+            {
+                var volume = BootVolume.Id;
+                granted = process.Space.Fill(start.Argument + StartInfo.BootVolumeOffset, (byte*)&volume, (ulong)sizeof(BootVolumeId));
+            }
+
             if (!granted)
             {
                 thread.Release();

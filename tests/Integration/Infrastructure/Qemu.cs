@@ -22,14 +22,18 @@ public static class Qemu
     /// when a scenario is given. With a port, QEMU waits for GDB on 127.0.0.1:port.
     /// <paramref name="qemuArguments"/> go to QEMU after run.sh's own; a later <c>-cpu</c> replaces run.sh's.
     /// With <paramref name="interactive"/>, standard input stays open: what the test writes to it reaches
-    /// the guest's serial port.
+    /// the guest's serial port. An <paramref name="image"/> is booted instead of a built one, and keeps what the guest writes.
     /// </summary>
     public static ExternalProcess StartTestImage(
         string arch, int? gdbPort = null, IEnumerable<string>? qemuArguments = null, string? scenario = null,
-        bool interactive = false)
+        bool interactive = false, string? image = null)
     {
         List<string> arguments = [RepositoryLayout.RunScript, "--arch", arch];
-        if (scenario is null)
+        if (image is not null)
+        {
+            arguments.AddRange(["--image", image]);
+        }
+        else if (scenario is null)
         {
             _ = RepositoryLayout.TestDiskImage;
             arguments.Add("--test");

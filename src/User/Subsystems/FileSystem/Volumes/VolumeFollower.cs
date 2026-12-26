@@ -13,7 +13,7 @@ namespace DotKernel.FileSystemSubsystem
     /// </summary>
     internal sealed class VolumeFollower
     {
-        /// <summary>More are left alone: each takes some of FileSystem's threads.</summary>
+        /// <summary>More are left alone, but for the system's: each takes some of FileSystem's threads.</summary>
         public const int MaxVolumes = 16;
 
         private const ulong StorageBit = IStorage.VolumesChangedBit;
@@ -33,6 +33,8 @@ namespace DotKernel.FileSystemSubsystem
         private readonly StorageProxy _storage;
         private readonly DeviceManagerProxy _devices;
         private readonly MountTable _mounts;
+        private readonly string _systemId;
+        private readonly System.Func<ulong> _time;
         private readonly System.Action _mounted;
         private readonly Notification _changed;
         private readonly Notification _published;
@@ -42,11 +44,13 @@ namespace DotKernel.FileSystemSubsystem
         private bool _isStopping;
         private ulong _refused;
 
-        private VolumeFollower(Endpoint storage, Endpoint devices, MountTable mounts, System.Action mounted, Notification changed, Notification published)
+        private VolumeFollower(Endpoint storage, Endpoint devices, MountTable mounts, string systemId, System.Func<ulong> time, System.Action mounted, Notification changed, Notification published)
         {
             _storage = new StorageProxy(storage);
             _devices = new DeviceManagerProxy(devices);
             _mounts = mounts;
+            _systemId = systemId;
+            _time = time;
             _mounted = mounted;
             _changed = changed;
             _published = published;
@@ -55,15 +59,17 @@ namespace DotKernel.FileSystemSubsystem
         /// <param name="storage">Storage, with the role that opens volumes.</param>
         /// <param name="devices">Device, with FileSystem's role.</param>
         /// <param name="mounts">What this fills.</param>
+        /// <param name="systemId">The id of the volume that belongs at <c>/</c> (#77); empty for none.</param>
+        /// <param name="time">Nanoseconds since 1970 in UTC, or 0.</param>
         /// <param name="mounted">Called after each volume that is mounted.</param>
         /// <returns>Null when the kernel gives it too little to run.</returns>
-        public static VolumeFollower? Start(Endpoint storage, Endpoint devices, MountTable mounts, System.Action mounted)
+        public static VolumeFollower? Start(Endpoint storage, Endpoint devices, MountTable mounts, string systemId, System.Func<ulong> time, System.Action mounted)
         {
             var changed = Notification.Create(out var made);
             var published = Notification.Create(out var madeOther);
             if (made != Status.Ok || madeOther != Status.Ok)
                 return null;
-            var follower = new VolumeFollower(storage, devices, mounts, mounted, changed, published);
+            var follower = new VolumeFollower(storage, devices, mounts, systemId, time, mounted, changed, published);
             return Thread.Start(follower.Run) != null && Thread.Start(follower.PassOn) != null ? follower : null;
         }
 
@@ -151,8 +157,8 @@ namespace DotKernel.FileSystemSubsystem
             var found = new List<Followed>();
             Status status;
             ulong last = 0;
-            while ((status = _storage.NextVolume(last, out last, out var name, out var type, out _, out _, out _, out _, out var blockBytes, out _)) == Status.Ok)
-                found.Add(new Followed(last, name, type, blockBytes));
+            while ((status = _storage.NextVolume(last, out last, out var name, out var type, out var id, out _, out _, out _, out var blockBytes, out _)) == Status.Ok)
+                found.Add(new Followed(last, name, type, id, blockBytes));
             if (status != Status.NotFound)
                 return true;                                // Storage is restarting: nothing is known
 
@@ -176,7 +182,9 @@ namespace DotKernel.FileSystemSubsystem
             {
                 if (_volumes.Exists(known => known.Number == volume.Number))
                     continue;
-                if (_volumes.Count == MaxVolumes)
+                // The first that has the id is the system's for as long as it stays, so that a copy which comes later cannot take its place.
+                volume.IsSystem = _systemId.Length != 0 && volume.Id == _systemId && !_volumes.Exists(known => known.IsSystem);
+                if (_volumes.Count >= MaxVolumes && !volume.IsSystem)
                 {
                     if (volume.Number > _refused)
                         Debug.Print("no room for " + volume.Name + ": there are " + MaxVolumes + " volumes");
@@ -341,11 +349,17 @@ namespace DotKernel.FileSystemSubsystem
             var status = _devices.OpenSession(publication.Name, out var session);
             if (status != Status.Ok)
                 return;                                     // it went again, and that is told as well
-            var path = new string[2];
-            path[0] = MountTable.VolumesDirectory;
-            path[1] = volume.Name;
+            var path = new string[volume.IsSystem ? 0 : 2];
+            if (!volume.IsSystem)
+            {
+                path[0] = MountTable.VolumesDirectory;
+                path[1] = volume.Name;
+            }
+
             var mounted = new MountedVolume(TakeNumber(), path, session);
             status = mounted.Describe();
+            if (status == Status.Ok && volume.IsSystem)
+                SystemLayout.Make(mounted, _time());        // which says what it could not do
             _lock.Enter();
             // Once for each publication, also when it does not work.
             volume.Publication = publication.Number;
@@ -392,11 +406,12 @@ namespace DotKernel.FileSystemSubsystem
         /// <summary>A volume of Storage's.</summary>
         private sealed class Followed
         {
-            public Followed(ulong number, string name, string type, uint blockBytes)
+            public Followed(ulong number, string name, string type, string id, uint blockBytes)
             {
                 Number = number;
                 Name = name;
                 Type = type;
+                Id = id;
                 BlockBytes = blockBytes;
             }
 
@@ -407,7 +422,13 @@ namespace DotKernel.FileSystemSubsystem
 
             public string Type { get; }
 
+            /// <summary>The partition's own, as the disk says it.</summary>
+            public string Id { get; }
+
             public uint BlockBytes { get; }
+
+            /// <summary>It belongs at <c>/</c> (#77).</summary>
+            public bool IsSystem { get; set; }
 
             public FollowStep Step { get; set; }
 
