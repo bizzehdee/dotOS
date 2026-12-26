@@ -2427,3 +2427,4 @@ None.
 | 2026-12-26 | FileSystem subsystem; User runtime, initrd and Init; build scripts | The volume the system was started from is mounted at `/`, with its four directories; `StartInfo` version 4; `run.sh --image` (#77). |
 | 2026-12-26 | Device subsystem; FileSystem subsystem | A volume that outlives Device is reported to the new one, whose nodes have numbers of their own (#161). |
 | 2026-12-26 | Multiprocessor start-up | A TLB shootdown request is taken and served with interrupts masked, and a stress test for it (#162). |
+| 2026-12-26 | Least privilege | An app is known to ApiNative, with its Log writer and Config section, before it runs (#163). |

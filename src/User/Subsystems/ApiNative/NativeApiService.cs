@@ -80,21 +80,26 @@ namespace DotKernel.ApiNative
                 return Status.QuotaExceeded;
             }
 
-            var status = Start(name, arguments, badge, manifest, out var process, out var appEnded);
+            // Before it runs, since it may ask for any of this at once (#163).
+            var run = new AppRun(name, arguments, badge, manifest);
+            var status = Start(run, () =>
+            {
+                MintLogAndConfig(run);
+                s_lock.Enter();
+                _runs.Add(run);
+                s_lock.Exit();
+            }, out var process, out var appEnded);
             if (status != Status.Ok)
             {
                 s_lock.Enter();
+                _runs.Remove(run);
                 _apps.Remove(slot);
                 s_lock.Exit();
+                CloseLogAndConfig(run);
                 ended.Close();
                 return status;
             }
 
-            var run = new AppRun(name, arguments, badge, manifest);
-            MintLogAndConfig(run);
-            s_lock.Enter();
-            _runs.Add(run);
-            s_lock.Exit();
             Thread.Start(() => Watch(run, process, appEnded, slot, ended));
             app = badge;
             return Status.Ok;
@@ -172,15 +177,17 @@ namespace DotKernel.ApiNative
         // The app's capabilities, made here for Process, which gets copies, so each one closes after its call (#152). Its
         // ApiNative endpoint and Name identity, then Time, Console and Input, each only if its manifest declares it, or an
         // empty slot (#59). Process signals bit 1 of `appEnded`, made here, when the app ends.
-        private Status Start(string name, string arguments, ulong badge, AppManifest manifest, out ulong process, out Notification appEnded)
+        private Status Start(AppRun run, System.Action beforeItRuns, out ulong process, out Notification appEnded)
         {
+            var name = run.Name;
+            var manifest = run.Manifest;
             process = 0;
             appEnded = default;
-            var status = _process.Prepare(name, arguments, manifest.MemoryMiB * BytesPerMiB, manifest.Threads, manifest.Capabilities, AppCpuWeight,
+            var status = _process.Prepare(name, run.Arguments, manifest.MemoryMiB * BytesPerMiB, manifest.Threads, manifest.Capabilities, AppCpuWeight,
                 SubsystemNote.Native, out var spawn);
             if (status != Status.Ok)
                 return status;
-            var own = _endpoint.ForSending(badge, out status);
+            var own = _endpoint.ForSending(run.Badge, out status);
             if (status == Status.Ok)
                 status = Give(spawn, own);
             if (status == Status.Ok)
@@ -206,6 +213,7 @@ namespace DotKernel.ApiNative
                 var watched = appEnded.ForSignalling(out status);
                 if (status == Status.Ok)
                 {
+                    beforeItRuns?.Invoke();
                     status = _process.Run(spawn, watched, out process);
                     watched.Close();
                 }
@@ -259,7 +267,7 @@ namespace DotKernel.ApiNative
 
                 Debug.Print("" + run.Name + " crashed; restarting it");
                 Thread.Sleep(delay);
-                if (Start(run.Name, run.Arguments, run.Badge, run.Manifest, out process, out appEnded) != Status.Ok)
+                if (Start(run, null, out process, out appEnded) != Status.Ok)
                     break;
             }
 
@@ -267,11 +275,7 @@ namespace DotKernel.ApiNative
             _runs.Remove(run);
             _apps.MarkEnded(slot, code);
             s_lock.Exit();
-            // Minted for this app alone (#60); nobody can ask for them any more.
-            if (run.Writer.IsValid)
-                run.Writer.Close();
-            if (run.Section.IsValid)
-                run.Section.Close();
+            CloseLogAndConfig(run);
             ended.Signal(EndedBit);
             ended.Close();
         }
@@ -320,6 +324,15 @@ namespace DotKernel.ApiNative
                 else
                     Debug.Print("no Config section for " + run.Name + ": " + ((ulong)status).ToString());
             }
+        }
+
+        // Minted for this app alone (#60), once nobody can ask for them any more.
+        private static void CloseLogAndConfig(AppRun run)
+        {
+            if (run.Writer.IsValid)
+                run.Writer.Close();
+            if (run.Section.IsValid)
+                run.Section.Close();
         }
 
         private AppRun RunOf(ulong badge)
