@@ -887,7 +887,17 @@ External sources the project relies on. Each entry says what the source is, whic
 - **Version:** issue D.a, 2020-08-31. There are later ones; what this project uses is in 3.0. Retrieved 2026-12-26.
 - **Archived locally only:** `research/local/arm-smmuv3-ihi0070d.a/smmuv3.pdf`.
 - **Origin:** `https://documentation-service.arm.com/static/5f901081f86e16515cdc0919`.
-- **Extract:** written with the driver (#73).
+
+**Extract, for the kernel's IOMMU driver (#73).** Non-secure, stage 1 only; chapters 3 to 7.
+- **Registers** (offset): IDR0 `0x00`, IDR1 `0x04`, IDR5 `0x14`, CR0 `0x20` and its acknowledgement `0x24`, CR1 `0x28`, CR2 `0x2C`, GBPA `0x44`, IRQ_CTRL `0x50` and `0x54`, GERROR `0x60`, GERRORN `0x64`, STRTAB_BASE `0x80`, its CFG `0x88`, CMDQ base `0x90`, producer `0x98`, consumer `0x9C`, EVENTQ base `0xA0`, IRQ_CFG0 `0xB0`; the event queue's producer and consumer are on the second 64 KiB page, `0x100A8` and `0x100AC`.
+- **IDR0:** stage 2 0, stage 1 1, 64-bit tables 3, coherent 4, ATS 10, MSIs 13, table byte order 22:21, two-level stream table 28:27. **IDR1:** stream bits 5:0, log2 of the event queue 20:16 and command queue 25:21, attributes can be overridden 27, fixed queue and table addresses 29 and 30. **IDR5:** output size 2:0, 4 KiB pages 4.
+- **CR0:** on 0, event queue 2, command queue 3, check translated requests 4. A change has happened when the acknowledgement shows it. **GBPA:** abort 20, update 31: what happens to devices while the SMMU is off.
+- **Start:** GBPA to abort, off, tables and queues, command queue on, invalidate all (`CFGI_ALL`, `TLBI_NSNH_ALL`, `SYNC`), event queue on, SMMU on.
+- **Stream table:** a first-level entry has the span 4:0 (log2 of the entries plus 1) and the address 51:6. An entry of 64 bytes: valid 0, configuration 3:1 (5 is stage 1), context descriptor 51:6; second word: how the descriptor is read 7:2, shareability 45:44 (1 as it came).
+- **Context descriptor** of 64 bytes: T0SZ 5:0, how tables are read 13:8, no second table base 30, valid 31, output size 34:32, 64-bit 41, record 45, abort 46, own numbers 47, address space 63:48; second word the table base, fourth the memory types as in MAIR.
+- **Commands** of 16 bytes: `CFGI_STE` 3 (stream 63:32), `CFGI_ALL` 4 (31 in the second word), `TLBI_NH_ASID` `0x11` (address space 63:48), `TLBI_NSNH_ALL` `0x30`, `SYNC` `0x46`. When the consumer is past a `SYNC`, all before it is done, and what devices had under way through it is over. An error stops the queue: GERROR 0 differs from GERRORN 0.
+- **Event** of 32 bytes: number 7:0, stream 63:32; in the second word bit 35 is a read; the address is the third word, for `0x10` translation, `0x11` address size, `0x12` access flag and `0x13` permission. Unknown stream `0x02`, bad stream entry `0x04`.
+- **Interrupts** from wires are edge-triggered.
 
 ## Arm IO Remapping Table, DEN 0049E.f
 
@@ -895,4 +905,9 @@ External sources the project relies on. Each entry says what the source is, whic
 - **Version:** issue E.f, 2024. Retrieved 2026-12-26.
 - **Archived locally only:** `research/local/arm-iort-den0049e.f/iort.pdf`.
 - **Origin:** `https://documentation-service.arm.com/static/664381bb38084307512b9c43`.
-- **Extract:** written with the driver (#73).
+
+**Extract, for the kernel's IOMMU driver (#73).**
+- **Header:** number of nodes 36, offset of the first 40. **Node:** type 0, length 1 (two bytes), number of mappings 8, their offset in the node 12.
+- **SMMUv3** (type 4): registers 16, flags 24 (bit 0: coherent, whatever IDR0 says), interrupts for events 44 and errors 52, 0 for none.
+- **PCI root complex** (type 2): segment 28. **Reserved memory** (type 6): number of ranges 20, their offset 24; a range has its address at 0 and length at 8, and takes 20 bytes. Its mappings' outputs are the streams.
+- **Mapping** of 20 bytes: first input 0, count less one 4, first output 8, offset of the node it leads to 12, flags 16. A device's id goes through the root complex's mapping to an SMMU, or straight to an ITS when it is behind none.

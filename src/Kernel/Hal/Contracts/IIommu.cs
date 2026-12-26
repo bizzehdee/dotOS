@@ -60,12 +60,26 @@ namespace DotKernel.Hal.Contracts
         public IommuFault(uint requesterId, ulong address, bool isWrite, uint cause)
         {
             RequesterId = requesterId;
+            HasAddress = true;
             Address = address;
             IsWrite = isWrite;
             Cause = cause;
         }
 
+        /// <summary>Of a device that nothing is known of but this.</summary>
+        public IommuFault(uint requesterId, uint cause)
+        {
+            RequesterId = requesterId;
+            HasAddress = false;
+            Address = 0;
+            IsWrite = false;
+            Cause = cause;
+        }
+
         public uint RequesterId { get; }
+
+        /// <summary>Whether <see cref="Address"/> and <see cref="IsWrite"/> say anything.</summary>
+        public bool HasAddress { get; }
 
         public ulong Address { get; }
 
@@ -76,6 +90,6 @@ namespace DotKernel.Hal.Contracts
 
         /// <summary>The same device at the same page for the same reason.</summary>
         public bool IsLike(in IommuFault other) =>
-            RequesterId == other.RequesterId && Address >> 12 == other.Address >> 12 && IsWrite == other.IsWrite && Cause == other.Cause;
+            RequesterId == other.RequesterId && HasAddress == other.HasAddress && Address >> 12 == other.Address >> 12 && IsWrite == other.IsWrite && Cause == other.Cause;
     }
 }

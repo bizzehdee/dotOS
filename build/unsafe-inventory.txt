@@ -571,6 +571,17 @@ src/Kernel/Hal/Arm64/Instructions.cs | DotKernel.Hal.Arm64.Instructions.ReadRndr
 src/Kernel/Hal/Arm64/Instructions.cs | DotKernel.Hal.Arm64.Instructions.SetCpuLocal(CpuLocal*) | pointer types 1
 src/Kernel/Hal/Arm64/QemuTestRegister.cs | DotKernel.Hal.QemuTestRegister | unsafe
 src/Kernel/Hal/Arm64/QemuTestRegister.cs | DotKernel.Hal.QemuTestRegister.Read(ulong) | pointer types 1
+src/Kernel/Hal/Arm64/SmmuIommu.cs | DotKernel.Hal.Arm64.SmmuIommu | unsafe
+src/Kernel/Hal/Arm64/SmmuIommu.cs | DotKernel.Hal.Arm64.SmmuIommu..ctor(PlatformAccess*, ulong, Iort, uint, uint, bool, uint, uint, uint) | pointer types 1
+src/Kernel/Hal/Arm64/SmmuIommu.cs | DotKernel.Hal.Arm64.SmmuIommu.Cleaner | function pointers 1, address-of 1
+src/Kernel/Hal/Arm64/SmmuIommu.cs | DotKernel.Hal.Arm64.SmmuIommu.TryFindEntry(uint, bool, ulong*) | pointer types 2
+src/Kernel/Hal/Arm64/SmmuIommu.cs | DotKernel.Hal.Arm64.SmmuIommu.TryStart(PlatformAccess*, ulong, Iort, uint, uint, bool, string) | pointer types 1
+src/Kernel/Hal/Arm64/SmmuIommu.cs | DotKernel.Hal.Arm64.SmmuIommu.TryTurnOn(bool) | pointer types 4
+src/Kernel/Hal/Arm64/SmmuIommu.cs | DotKernel.Hal.Arm64.SmmuIommu._commands | pointer types 1
+src/Kernel/Hal/Arm64/SmmuIommu.cs | DotKernel.Hal.Arm64.SmmuIommu._contexts | pointer types 1
+src/Kernel/Hal/Arm64/SmmuIommu.cs | DotKernel.Hal.Arm64.SmmuIommu._events | pointer types 1
+src/Kernel/Hal/Arm64/SmmuIommu.cs | DotKernel.Hal.Arm64.SmmuIommu._platform | pointer types 1
+src/Kernel/Hal/Arm64/SmmuIommu.cs | DotKernel.Hal.Arm64.SmmuIommu._streams | pointer types 1
 src/Kernel/Hal/Common/Acpi/AcpiTables.cs | DotKernel.Hal.Acpi.AcpiTables | unsafe
 src/Kernel/Hal/Common/Acpi/AcpiTables.cs | DotKernel.Hal.Acpi.AcpiTables..ctor(PhysicalWindow, byte, bool, byte*, uint) | pointer types 1
 src/Kernel/Hal/Common/Acpi/AcpiTables.cs | DotKernel.Hal.Acpi.AcpiTables.SumsToZero(byte*, uint) | pointer types 1
@@ -602,6 +613,11 @@ src/Kernel/Hal/Common/Acpi/Gtdt.cs | DotKernel.Hal.Acpi.Gtdt | unsafe
 src/Kernel/Hal/Common/Acpi/Gtdt.cs | DotKernel.Hal.Acpi.Gtdt.TryReadVirtualTimer(byte*, uint, bool, uint, bool) | pointer types 1
 src/Kernel/Hal/Common/Acpi/HpetTable.cs | DotKernel.Hal.Acpi.HpetTable | unsafe
 src/Kernel/Hal/Common/Acpi/HpetTable.cs | DotKernel.Hal.Acpi.HpetTable.TryReadBase(byte*, uint, ulong) | pointer types 1
+src/Kernel/Hal/Common/Acpi/Iort.cs | DotKernel.Hal.Acpi.Iort | unsafe
+src/Kernel/Hal/Common/Acpi/Iort.cs | DotKernel.Hal.Acpi.Iort..ctor(byte*, uint) | pointer types 1
+src/Kernel/Hal/Common/Acpi/Iort.cs | DotKernel.Hal.Acpi.Iort.IsListWhole(byte*, uint, uint, uint, uint) | pointer types 1
+src/Kernel/Hal/Common/Acpi/Iort.cs | DotKernel.Hal.Acpi.Iort.TryRead(byte*, uint, Iort) | pointer types 1
+src/Kernel/Hal/Common/Acpi/Iort.cs | DotKernel.Hal.Acpi.Iort._table | pointer types 1
 src/Kernel/Hal/Common/Acpi/LittleEndian.cs | DotKernel.Hal.Acpi.LittleEndian | unsafe
 src/Kernel/Hal/Common/Acpi/LittleEndian.cs | DotKernel.Hal.Acpi.LittleEndian.ReadUInt16(byte*) | pointer types 1
 src/Kernel/Hal/Common/Acpi/LittleEndian.cs | DotKernel.Hal.Acpi.LittleEndian.ReadUInt32(byte*) | pointer types 1

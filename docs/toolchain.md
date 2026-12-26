@@ -1994,13 +1994,19 @@ With each device, Device gives the driver a copy of exactly those capabilities (
 - MSIs do not go through the page tables, so a device can raise any interrupt.
 - Not covered: PCI segments other than 0, and devices behind a PCIe-to-PCI bridge, whose requests carry the bridge's id and are refused.
 
+**Arm SMMUv3** (`SmmuIommu`). Found in the ACPI table `IORT`, whose root complex says which stream a PCI device is. It uses stage 1 only, with page tables in the CPU's own format, one context descriptor for each domain, and a stream table that grows by one PCI bus at a time.
+- It refuses everything from the start, also while it is off. Addresses that a device says it translated itself are checked like all others.
+- An MSI is a write like any other, so its page is opened as device memory.
+- For some causes, such as a device without an entry, it does not say which address: the log then says "was refused an access".
+- Not covered: an SMMU described by a device tree, one with stage 2 only, and one whose tables have fixed addresses. The log says so.
+
 **In QEMU.** `run.sh --iommu` gives the machine one. A virtio device goes past it unless it has `iommu_platform=on`; the SDK then accepts `VIRTIO_F_ACCESS_PLATFORM`.
 
 **Tests.**
 - `DmaDomainTests` (host) runs domains against an IOMMU in memory that keeps everything until it is flushed. It covers the order of closing and freeing, no memory at each step, and an IOMMU that does not answer.
 - `RiscVIommuTests` (host) checks each word against the specification's figures, and damaged `iommu-map`s.
-- `VtdTests` (host) does the same for VT-d, and reads damaged `DMAR`s.
-- `DmaTests` boots the `dma` scenario: `edu` tries foreign memory, a page that was given back, and copies without a grant. VT-d is also tried with tables of three levels and in caching mode. No guest has memory that the firmware reserved: that is tested on the host only.
+- `VtdTests` and `SmmuTests` (host) do the same for VT-d and the SMMUv3, and read damaged `DMAR`s and `IORT`s.
+- `DmaTests` boots the `dma` scenario: `edu` tries foreign memory, a page that was given back, and copies without a grant. VT-d is also tried with tables of three levels and in caching mode. No guest has memory that the firmware reserved: that is tested on the host only. QEMU's IOMMUs look in the CPU's caches, so flushing entries from them has not been run against hardware that needs it.
 - `BlockDeviceTests`, `VolumeTests`, `HotPlugTests` and `DriverSdkTests` also run with an IOMMU.
 
 ## Driver SDK
@@ -2552,3 +2558,4 @@ None.
 | 2026-12-27 | Storage subsystem | `volume-tests` has a badge of its own, so that it does not lose its watch to FileSystem (#171). |
 | 2026-12-26 | IOMMU; Device drivers | A device behind a RISC-V IOMMU reaches only its driver's DMA memory; `run.sh --iommu` (#73). |
 | 2026-12-26 | IOMMU | The same behind Intel's VT-d; memory that the firmware reserved for a device stays open to it (#73). |
+| 2026-12-26 | IOMMU | The same behind Arm's SMMUv3 (#73). |

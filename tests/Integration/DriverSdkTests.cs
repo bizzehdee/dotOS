@@ -27,6 +27,8 @@ public sealed class DriverSdkTests
         { "riscv64", "IMSIC", ["-machine", "virt,aia=aplic-imsic"], "msi", false },
         { "riscv64", "PLIC", [], "no-msi", false },
         { "x64", "local APIC", [], "msi", true },
+        { "arm64", "GICv3 ITS", [], "msi", true },
+        { "arm64", "GICv2m", ["-machine", "virt,gic-version=2"], "msi", true },
         { "riscv64", "IMSIC", ["-machine", "virt,aia=aplic-imsic"], "msi", true },
         { "riscv64", "PLIC", [], "no-msi", true },
     };
