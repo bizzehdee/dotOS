@@ -42,9 +42,12 @@ namespace DotKernel.FileSystemSubsystem
                 Debug.Print("nobody knows which volume the system was started from: none is mounted at /");
             Debug.Print("serving");
             var status = IpcServer.Serve(endpoint, dispatcher);
+            // These two lines tell where it was when it does not end (#165).
+            Debug.Print("flushing every volume");
             var flushed = requests.FlushAll();
             if (flushed != Status.Ok)
                 Debug.Print("not everything could be flushed: " + ((ulong)flushed).ToString());
+            Debug.Print("taking the volumes from their drivers");
             follower.Stop();
             Debug.Print("stopped");
 

@@ -1694,7 +1694,7 @@ A device counts as its driver's (`List`, `NodeAt`) from when it is bound. Its na
 - **A driver that dies:** what was open on its volume ends with `PeerDied`; the volume is mounted again when Device has restarted the driver.
 - **A disk that goes:** what was open ends with `DeviceRemoved`.
 - **FileSystem, Storage or Device restarts:** every volume is taken from its driver and mounted afresh. A new Device knows nothing of what was reported to the old one: FileSystem asks it (`HasNode`) about each volume that has no driver ready, and reports it again (#161). Clients open their files again. What was flushed is there.
-- **The end:** FileSystem flushes every volume, then has Device take them from their drivers (`RemoveAll`), and waits for that.
+- **The end:** FileSystem flushes every volume, then has Device take them from their drivers (`RemoveAll`), and waits for that. It logs a line before each of the two (#165).
 
 **Tests.** `AppDataTests` and `AppDirectoryTests` (host) cover apps' directories: ways out, limits, what ends with an app, and names. In the `system` scenario `data-app` adds a byte to its file in each of ten runs over two boots, tries twelve paths out of its directory beside a file that is there, and runs again after each kill, ApiNative's too.
 
@@ -2440,3 +2440,4 @@ None.
 | 2026-12-26 | Least privilege | An app is known to ApiNative, with its Log writer and Config section, before it runs (#163). |
 | 2026-12-26 | Storage subsystem | No volume is opened on a disk that Device does not publish (#164). |
 | 2026-12-26 | FileSystem subsystem; Least privilege | Each app has its own directory `/Data/<app>`, and no other files (#74). |
+| 2026-12-26 | FileSystem subsystem | FileSystem logs each step of its end (#165). |
