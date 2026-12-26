@@ -843,3 +843,47 @@ External sources the project relies on. Each entry says what the source is, whic
 - **Origin:** `https://www.rfc-editor.org/rfc/rfc4231.txt`.
 
 **Extract, for `DotKernel.Crypto` (#108):** all seven cases for the three hashes that it has, in `tests/UserPrograms/Shared/CryptoVectors.cs`. Case 5 gives only the first 16 bytes of each tag. Cases 6 and 7 have a key of 131 bytes, longer than any block, which is hashed first.
+
+## RISC-V IOMMU Architecture Specification, 2026-02-22
+
+- **What:** the ratified specification of the RISC-V IOMMU, version 1.0.1 with its 1.0 extensions. CC BY 4.0, RISC-V International.
+- **Version:** release `20260222`. Retrieved 2026-12-26.
+- **Archived:** `research/sources/riscv-iommu-20260222/riscv-iommu.pdf`.
+- **Origin:** `https://github.com/riscv-non-isa/riscv-iommu/releases/tag/20260222`.
+
+**Extract, for the kernel's IOMMU driver (#73).** Bit numbers are inclusive; memory structures are little-endian unless `fctl.BE`.
+- **Registers** (offset, bytes): `capabilities` 0/8, `fctl` 8/4, `ddtp` 16/8, `cqb` 24/8, `cqh` 32/4, `cqt` 36/4, `fqb` 40/8, `fqh` 48/4, `fqt` 52/4, `cqcsr` 72/4, `fqcsr` 76/4, `ipsr` 84/4, `icvec` 760/8, `msi_cfg_tbl` 768. A 32-bit register is accessed with 32 bits only.
+- **`capabilities`:** version 7:0 (`0x10` is 1.0), Sv39 9, Sv48 10, Sv39x4 17, Sv48x4 18, MSI_FLAT 22, AMO_HWAD 24, ATS 25, END 27, IGS 29:28 (0 MSI, 1 wired, 2 both), physical address bits 37:32.
+- **`ddtp`:** mode 3:0 (0 off, 1 bare, 2 to 4 one to three levels), busy 4, PPN 53:10. Off refuses everything. A change from one level count to another goes through off or bare. A mode that is not supported does not read back. When the mode becomes off, all that was in flight has ended.
+- **Directory:** a non-leaf entry has V at 0 and the PPN at 53:10. The leaf entry (device context) has 32 bytes, or 64 when MSI_FLAT. The device id's lowest 7 bits (6 when MSI_FLAT) choose the context, the next 9 the entry above, and the rest the root's.
+- **Device context:** words `tc` (V 0, EN_ATS 1, DTF 4, PDTV 5), `iohgatp`, `ta` (PSCID 31:12), `fsc` (mode 63:60: 0 bare, 8 Sv39, 9 Sv48; PPN 43:0); with MSI_FLAT also `msiptp` (0 is off), mask, pattern, and a reserved word.
+- **First stage:** the CPU's own page-table format. A request without a process id counts as user mode, so a page needs U, and A and D have to be set already.
+- **Commands** are 16 bytes: opcode 6:0, function 9:7. `IOTINVAL.VMA` (1, 0): AV 10, PSCID 31:12, PSCV 32, GV 33, address 63:12 at bits 125:74. `IOFENCE.C` (2, 0): AV 10, PR 12, PW 13, data 63:32, address 63:2 at bits 125:64. `IODIR.INVAL_DDT` (3, 0): DV 33, DID 63:40.
+- **`cqb`, `fqb`:** log2 of the size less one 4:0, PPN 53:10. **`cqcsr`, `fqcsr`:** enable 0, interrupt enable 1, memory fault 8, on 16, busy 17; `cqcsr` also time-out 9 and illegal command 10; `fqcsr` overflow 9. The three error bits stop the queue until 1 is written to them.
+- **Fault record** of 32 bytes: cause 11:0, transaction type 39:34, device 63:40, address in the third word. Causes: 5 and 7 access faults, 13 and 15 page faults, 256 all refused, 258 no device context.
+- **Taking memory back:** clear the entry, `IOTINVAL.VMA`, then `IOFENCE.C` with PR and PW. `cqh` past the fence says that all of it is done, and that what the device had read or written before is too.
+- **QEMU 10.2.1:** `-machine virt,iommu-sys=on` puts it at `0x3010000` as `riscv,iommu`, with wired interrupts; `-device riscv-iommu-pci` makes it a PCI function, `riscv,pci-iommu`. In both the PCI host's `iommu-map` (first id, phandle, first device id, count) says who is behind it. Firmware and the kernel boot with either while nobody sets it up.
+
+## Intel Virtualization Technology for Directed I/O, revision 5.20
+
+- **What:** the specification of VT-d, and of the ACPI table `DMAR`.
+- **Version:** April 2026, revision 5.20, order number D51397-019. Retrieved 2026-12-26.
+- **Archived locally only:** `research/local/intel-vtd-d51397-019/vtd.pdf` (Intel's terms do not allow copies to be passed on).
+- **Origin:** `https://cdrdv2-public.intel.com/919688/D51397-019-vt-directed-io-spec.pdf`.
+- **Extract:** written with the driver (#73).
+
+## Arm System Memory Management Unit version 3, IHI 0070 D.a
+
+- **What:** the specification of the SMMUv3, versions 3.0 to 3.3.
+- **Version:** issue D.a, 2020-08-31. There are later ones; what this project uses is in 3.0. Retrieved 2026-12-26.
+- **Archived locally only:** `research/local/arm-smmuv3-ihi0070d.a/smmuv3.pdf`.
+- **Origin:** `https://documentation-service.arm.com/static/5f901081f86e16515cdc0919`.
+- **Extract:** written with the driver (#73).
+
+## Arm IO Remapping Table, DEN 0049E.f
+
+- **What:** the ACPI table `IORT`, which says which devices are behind which SMMU.
+- **Version:** issue E.f, 2024. Retrieved 2026-12-26.
+- **Archived locally only:** `research/local/arm-iort-den0049e.f/iort.pdf`.
+- **Origin:** `https://documentation-service.arm.com/static/664381bb38084307512b9c43`.
+- **Extract:** written with the driver (#73).
