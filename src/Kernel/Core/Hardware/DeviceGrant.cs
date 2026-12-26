@@ -15,6 +15,7 @@ namespace DotKernel.Core.Hardware
     {
         private long _pagesHeld;
         private long _msisHeld;
+        private DmaDomain _domain;          // null when the device is behind no IOMMU
 
         [KernelAllocates]
         private DeviceGrant(uint requesterId, ulong dmaPages, ulong msis)
@@ -35,7 +36,31 @@ namespace DotKernel.Core.Hardware
         /// <summary>A grant for <paramref name="requesterId"/>, or null when another grant holds it.</summary>
         [KernelAllocates]
         public static DeviceGrant TryCreate(uint requesterId, ulong dmaPages, ulong msis) =>
-            HardwareRegistry.TryTakeDevice(requesterId) ? new DeviceGrant(requesterId, dmaPages, msis) : null;
+            HardwareRegistry.TryTakeDevice(requesterId) ? Confine(new DeviceGrant(requesterId, dmaPages, msis)) : null;
+
+        // Never without its domain when it should have one: then nobody gets the grant.
+        [KernelAllocates]
+        private static DeviceGrant Confine(DeviceGrant grant)
+        {
+            grant._domain = Iommus.TryCreateDomain(grant.RequesterId, out var isConfined);
+            if (!isConfined || grant._domain != null)
+                return grant;
+            grant.Release();
+            return null;
+        }
+
+        /// <summary>Opens new DMA memory to the device (#73); false when there is no memory left to do so.</summary>
+        public bool TryOpen(PhysAddr first, ulong pages) => _domain == null || Iommus.TryOpen(_domain, first, pages);
+
+        /// <summary>Closes it. Only after this may it be anybody else's.</summary>
+        public void Close(PhysAddr first, ulong pages)
+        {
+            if (_domain != null)
+                Iommus.Close(_domain, first, pages);
+        }
+
+        /// <summary>Lets the device write its MSIs to <paramref name="address"/>.</summary>
+        public bool TryOpenForMsis(ulong address) => _domain == null || Iommus.TryOpenForMsis(_domain, address);
 
         /// <summary>Counts <paramref name="pages"/> more DMA pages against the grant; false, counting nothing, past its allowance.</summary>
         public bool TryTakePages(ulong pages) => TryTake(ref _pagesHeld, pages, DmaPages);
@@ -62,6 +87,8 @@ namespace DotKernel.Core.Hardware
 
         protected override void Unreferenced()
         {
+            if (_domain != null)
+                Iommus.End(_domain);
             HardwareRegistry.ReleaseDevice(RequesterId);
             Kernel.Free(this);
         }

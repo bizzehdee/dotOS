@@ -16,10 +16,10 @@ namespace DotKernel.Tests.KernelTests
         private const ushort EduVendor = 0x1234;
         private const ushort EduDevice = 0x11E8;
         private const ulong PageBytes = 4096;
-        private const ulong BusPages = 256;                 // 32 devices x 8 functions x 4 KiB
-        private const ulong EduBarPages = 256;              // 1 MiB
+        internal const ulong BusPages = 256;                 // 32 devices x 8 functions x 4 KiB
+        internal const ulong EduBarPages = 256;              // 1 MiB
         private const ulong ReadWrite = (ulong)(Rights.Read | Rights.Write);
-        private const ulong EduBuffer = 0x40000;            // edu's DMA buffer, in its own address space
+        internal const ulong EduBuffer = 0x40000;            // edu's DMA buffer, in its own address space
         // edu runs a DMA on a timer 100 ms of QEMU's virtual clock after the command, and reading its registers while the
         // timer is pending keeps it from firing (seen on QEMU 10.2): so look only every 300 ms, at most ten times.
         private const int DmaLooks = 10;
@@ -154,7 +154,7 @@ namespace DotKernel.Tests.KernelTests
         }
 
         // edu's DMA engine: source, destination, count, then the command (bit 0 start, bit 1 device to RAM).
-        private static bool RunDma(ulong edu, ulong source, ulong destination, uint command)
+        internal static bool RunDma(ulong edu, ulong source, ulong destination, uint command)
         {
             Write64(edu + 0x80, source);
             Write64(edu + 0x88, destination);
@@ -357,7 +357,7 @@ namespace DotKernel.Tests.KernelTests
             }
         }
 
-        private static Status Carve(ulong root, HardwareKind kind, ulong a, ulong b, ulong c, out ulong handle) =>
+        internal static Status Carve(ulong root, HardwareKind kind, ulong a, ulong b, ulong c, out ulong handle) =>
             Kernel.Call(SyscallNumber.HardwareCreate, out handle, root, (ulong)kind, a, b, c);
 
         // The region mapped at fresh addresses in the runtime's window; 0 when the kernel refused.
@@ -367,13 +367,13 @@ namespace DotKernel.Tests.KernelTests
             return address != 0 && Kernel.Call(SyscallNumber.MmioMap, out _, region, address, 0) == Status.Ok ? address : 0;
         }
 
-        private static ulong MapMemory(ulong memory)
+        internal static ulong MapMemory(ulong memory)
         {
             var address = PageHeap.Reserve(1);
             return address != 0 && Kernel.Call(SyscallNumber.MemMap, out _, memory, address, ReadWrite) == Status.Ok ? address : 0;
         }
 
-        private static bool TryFindEdu(ulong config, out ulong function, out ulong deviceId)
+        internal static bool TryFindEdu(ulong config, out ulong function, out ulong deviceId)
         {
             for (ulong device = 0; device < 32; device++)
             {
@@ -411,9 +411,9 @@ namespace DotKernel.Tests.KernelTests
             return 0;
         }
 
-        private static uint Read32(ulong address) => Volatile.Read(ref *(uint*)address);
+        internal static uint Read32(ulong address) => Volatile.Read(ref *(uint*)address);
 
-        private static void Write32(ulong address, uint value) => Volatile.Write(ref *(uint*)address, value);
+        internal static void Write32(ulong address, uint value) => Volatile.Write(ref *(uint*)address, value);
 
         private static ulong Read64(ulong address) => Volatile.Read(ref *(long*)address) is var v ? (ulong)v : 0;
 

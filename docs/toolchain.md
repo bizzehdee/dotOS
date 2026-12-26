@@ -17,7 +17,7 @@ How DotKernel images are built: the tools and versions pinned, and the exact fla
 | Command | Does |
 |---|---|
 | `build/build.sh --arch x64\|arm64\|riscv64\|all` | `all` means every active architecture: x64, arm64 and riscv64 (riscv64 with the [riscv64 JIT](#riscv64-jit)). For each it compiles the C# to IL, then the IL to `out/<arch>/obj/kernel.o`, assembles the entry stubs and links `out/<arch>/kernel.elf`. Also compiles the runtime helper probe to `out/<arch>/probe/probe.o` (see [Runtime helpers](#runtime-helpers)). Then fetches Limine, builds `out/disk.img`, `out/disk-test.img` and one `out/disk-test-<scenario>.img` per [test scenario](#traps) from every kernel built, so an image boots only the architectures of the last build, and compiles `build/tools/FindFirmware.cs` for `run.sh`. |
-| `build/run.sh --arch x64\|arm64\|riscv64 [--test \| --scenario NAME \| --image FILE] [--gdb-port N] [--deploy-port N] [-- <QEMU arguments>]` | Boots `out/disk.img` (or `FILE` with `--image`, which alone keeps what the system writes, `out/disk-test.img` with `--test`, `out/disk-test-NAME.img` with `--scenario NAME`) under QEMU with the serial port on the terminal, and exits with QEMU's status. See [Running under QEMU](#running-under-qemu). |
+| `build/run.sh --arch x64\|arm64\|riscv64 [--test \| --scenario NAME \| --image FILE] [--iommu] [--gdb-port N] [--deploy-port N] [-- <QEMU arguments>]` | Boots `out/disk.img` (or `FILE` with `--image`, which alone keeps what the system writes, `out/disk-test.img` with `--test`, `out/disk-test-NAME.img` with `--scenario NAME`) under QEMU with the serial port on the terminal, and exits with QEMU's status. See [Running under QEMU](#running-under-qemu). |
 | `build/debug.sh --arch x64\|arm64\|riscv64 [--test] [--gdb-port N]` | Starts `run.sh` paused with the gdbstub on `127.0.0.1:N` (default 1234), then attaches GDB with the kernel's symbols. See [Source-level debugging](#source-level-debugging). |
 | `build/pack.sh [--version V] [--output DIR]` | Packs `DotKernel.Sdk`, `DotKernel.Sdk.Testing`, `DotKernel.Templates` and `DotKernel.Dk` at one version (default: `sdk/Directory.Build.props`) into a local package source (default `out/packages`). See [SDK, templates and dk](#sdk-templates-and-dk). |
 | `dotnet dk image\|run\|deploy …` | The `dk` tool, installed as a local tool from that source: `dk image [--arch A] [--app PROJECT_DIR]…` runs `build.sh` with each app added to the initrd; `dk run --arch A [--smp N] [--scenario NAME] [--deploy-port N]` runs `run.sh`; `dk deploy PACKAGE [--port N]` installs a package in a machine that runs ([Packages](#packages)). `--print` shows the command instead. |
@@ -1969,9 +1969,31 @@ With each device, Device gives the driver a copy of exactly those capabilities (
   - **Not in a guest:** QEMU 10.2.1 hot-plugs neither SATA disks nor single namespaces, so both ran only against the simulated controllers. Real ones are #137's.
 - **Not driven:** ATAPI, port multipliers, native command queueing, disks without 48-bit addresses, namespaces with metadata or blocks over 4 KiB, and IDE mode.
 - **Quotas:** a driver that provides `IBlockDevice` gets 24 threads and 192 capabilities, since each disk has a thread, an endpoint, a Log writer and a Config section. Memory stays 8 MiB; about 4 MiB is used with three disks.
-- **Bus mastering** is turned off by Device before it takes a PCI function's resources back, and for each function a bus reports that one of its drivers will take: after Device itself died, a device may still have the queues of the driver that was killed with it (#169). A bus reports all it has before the first of them gets a driver. The drivers turn it on only once they have reset the device. Between a driver's crash and Device's turning it off the device can still reach the DMA memory the driver had; the IOMMU (#73) closes that gap.
+- **Bus mastering** is turned off by Device before it takes a PCI function's resources back, and for each function a bus reports that one of its drivers will take: after Device itself died, a device may still have the queues of the driver that was killed with it (#169). A bus reports all it has before the first of them gets a driver. The drivers turn it on only once they have reset the device. Between a driver's crash and that moment the device can still write to the DMA memory the driver had; the IOMMU (#73) closes that gap where there is one: a disk whose driver is killed in the middle of a request is refused the rest.
   - QEMU shows it: killing Device while its disks are busy often gives `virtio: zero sized buffers are not allowed`, a disk reading the queue of its killed driver in memory that was cleared since.
 - **Tests.** `tests/Analyzers/Block` runs the three against simulated devices, with commands that never finish, wrong completions, short reads, a disk swapped for another, and engines that do not stop. `BlockDeviceTests` boots the `storage` scenario on every architecture with six disks, one read-only and one with 4 KiB blocks: `device-tests` reads the host's pattern, writes, sends bad requests, makes 1,500 requests to each driver, then kills and reloads each driver. The host compares every byte of the image files afterwards.
+
+## IOMMU
+
+**What a device reaches** (#73, plan P1). On a machine with an IOMMU, a device reaches the DMA memory that its own `DeviceGrant` gave out, and nothing else. The kernel programs the IOMMU (the owner's choice), so no process has to be trusted with it.
+- **Start.** `Iommus.Start` runs once interrupts work and before any process does. It turns on every IOMMU that the firmware's tables name, and each refuses everything. A machine without one, or with one that cannot be used, boots as before, with a warning in the log.
+- **Domains.** A `DeviceGrant` has a `DmaDomain`: page tables of its own, made when its first memory is. An IOMMU address is the physical address, so drivers change nothing.
+- **Opening.** `DmaAlloc` opens the zeroed pages before the driver learns where they are. If there is no memory for the tables, nothing is opened and the call gives `QuotaExceeded`.
+- **Closing.** When DMA memory has no users left, its pages are closed, and the IOMMU has confirmed it, before the frames are freed. That covers a driver that was killed, and Device too. Page tables wait for the same confirmation.
+- **No answer.** An IOMMU that does not answer stops the kernel: memory that a device may still write to could not be given to anyone.
+- **MSIs.** Where an IOMMU treats an MSI as any other write, the page it goes to is opened when the grant's first MSI is made. A device can therefore raise any interrupt in that page: interrupts are not remapped.
+- **Refused accesses** are logged with the device, address and cause. One line stands for a run of equal ones, and after 32 lines or 65,536 faults the interrupt is turned off, so that a device cannot keep a CPU busy. The accesses are still refused.
+- **Memory from the hardware root** belongs to no device, so none behind an IOMMU reaches it. Only tests make any.
+
+**RISC-V** (`RiscVIommu`). Found in the device tree as `riscv,iommu`; the PCI host's `iommu-map` says which devices are behind it. It uses first-stage tables in Sv48 or Sv39, a directory of up to three levels, and two queues of one page each. The form that is a PCI device (`riscv,pci-iommu`) is not supported, and the log says so.
+
+**In QEMU.** `run.sh --iommu` gives the machine one. A virtio device goes past it unless it has `iommu_platform=on`; the SDK then accepts `VIRTIO_F_ACCESS_PLATFORM`.
+
+**Tests.**
+- `DmaDomainTests` (host) runs domains against an IOMMU in memory that keeps everything until it is flushed. It covers the order of closing and freeing, no memory at each step, and an IOMMU that does not answer.
+- `RiscVIommuTests` (host) checks each word against the specification's figures, and damaged `iommu-map`s.
+- `DmaTests` boots the `dma` scenario: `edu` tries foreign memory, a page that was given back, and copies without a grant.
+- `BlockDeviceTests`, `VolumeTests`, `HotPlugTests` and `DriverSdkTests` also run with an IOMMU.
 
 ## Driver SDK
 
@@ -2520,3 +2542,4 @@ None.
 | 2026-12-27 | Supervision; Process, Input, Time and Console | The programs of a supervisor that died give back their places in Process (#168). |
 | 2026-12-27 | Packages; Shell; Least privilege; Process, Input, Time and Console; Quotas; the build scripts and `dk` | The Package subsystem and the `.dkpkg` format; installed apps; the shell's `pkg` and `run`; `dk deploy` and the Deploy subsystem; up to nine grants at a start; the root quota has 8,192 capabilities (#78). |
 | 2026-12-27 | Storage subsystem | `volume-tests` has a badge of its own, so that it does not lose its watch to FileSystem (#171). |
+| 2026-12-26 | IOMMU; Device drivers | A device behind a RISC-V IOMMU reaches only its driver's DMA memory; `run.sh --iommu` (#73). |

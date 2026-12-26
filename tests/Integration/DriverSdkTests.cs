@@ -19,23 +19,25 @@ public sealed class DriverSdkTests
 {
     private static readonly string[] Edu = ["-device", "edu,dma_mask=0xffffffffffffffff"];
 
-    public static TheoryData<string, string, string[], string> Machines => new()
+    public static TheoryData<string, string, string[], string, bool> Machines => new()
     {
-        { "x64", "local APIC", [], "msi" },
-        { "arm64", "GICv3 ITS", [], "msi" },
-        { "arm64", "GICv2m", ["-machine", "virt,gic-version=2"], "msi" },
-        { "riscv64", "IMSIC", ["-machine", "virt,aia=aplic-imsic"], "msi" },
-        { "riscv64", "PLIC", [], "no-msi" },
+        { "x64", "local APIC", [], "msi", false },
+        { "arm64", "GICv3 ITS", [], "msi", false },
+        { "arm64", "GICv2m", ["-machine", "virt,gic-version=2"], "msi", false },
+        { "riscv64", "IMSIC", ["-machine", "virt,aia=aplic-imsic"], "msi", false },
+        { "riscv64", "PLIC", [], "no-msi", false },
+        { "riscv64", "IMSIC", ["-machine", "virt,aia=aplic-imsic"], "msi", true },
+        { "riscv64", "PLIC", [], "no-msi", true },
     };
 
     [Theory]
     [MemberData(nameof(Machines))]
-    public async Task ASafeDriverDrivesItsDeviceThroughTheSdk(string arch, string controller, string[] machine, string msi)
+    public async Task ASafeDriverDrivesItsDeviceThroughTheSdk(string arch, string controller, string[] machine, string msi, bool iommu)
     {
         _ = RepositoryLayout.KernelImage(arch);
-        await using var qemu = Qemu.StartTestImage(arch, qemuArguments: [.. CapabilityTests.FourCpus, .. machine, .. Edu], scenario: "driver-sdk");
+        await using var qemu = Qemu.StartTestImage(arch, qemuArguments: [.. CapabilityTests.FourCpus, .. machine, .. Edu], scenario: "driver-sdk", iommu: iommu);
         var result = await qemu.WaitAsync(Qemu.BootTimeout, TestContext.Current.CancellationToken);
-        var what = $"{arch} ({controller})";
+        var what = $"{arch} ({controller}{(iommu ? ", IOMMU" : "")})";
         Assert.False(result.TimedOut, $"{what} driver-sdk did not finish.\n{result.Transcript}");
         var lines = SerialOutput.Lines(result.StandardOutput);
 
@@ -53,6 +55,7 @@ public sealed class DriverSdkTests
         Assert.False(SerialOutput.HasLine(lines, "user edu-driver: carried on .*"),
             $"{what}: the driver carried on after a bad access.\n{result.Transcript}");
         Assert.False(SerialOutput.HasLine(lines, "panic: .*"), $"{what}: the kernel panicked.\n{result.Transcript}");
+        Iommu.AssertQuiet(what, iommu, result.StandardOutput);
         Assert.True(result.ExitCode == Qemu.SuccessExitCode, $"{what}: expected exit {Qemu.SuccessExitCode}.\n{result.Transcript}");
     }
 }

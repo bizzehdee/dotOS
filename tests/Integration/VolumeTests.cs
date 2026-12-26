@@ -51,11 +51,11 @@ public sealed class VolumeTests
         new("whole", 512, null, [(0, 5000)]),
     ];
 
-    public static TheoryData<string> Architectures => ["x64", "arm64", "riscv64"];
+    public static TheoryData<string, bool> Machines => Iommu.WithAndWithout;
 
     [Theory]
-    [MemberData(nameof(Architectures))]
-    public async Task VolumesAreFoundUsedAndKept(string arch)
+    [MemberData(nameof(Machines))]
+    public async Task VolumesAreFoundUsedAndKept(string arch, bool iommu)
     {
         _ = RepositoryLayout.KernelImage(arch);
         var cancellation = TestContext.Current.CancellationToken;
@@ -66,7 +66,7 @@ public sealed class VolumeTests
             var before = new Dictionary<string, byte[]>();
             foreach (var disk in Disks)
                 before[disk.Name] = await disk.MakeAsync(directory.FullName, cancellation);
-            await using var qemu = Qemu.StartTestImage(arch, qemuArguments: [.. CapabilityTests.FourCpus, .. Devices(directory.FullName).SelectMany(pair => pair.Split('|'))], scenario: "volumes");
+            await using var qemu = Qemu.StartTestImage(arch, qemuArguments: [.. CapabilityTests.FourCpus, .. Devices(directory.FullName, iommu).SelectMany(pair => pair.Split('|'))], scenario: "volumes", iommu: iommu);
 
             // Written 10 s before and never flushed by anyone.
             var hasPassed = await qemu.WaitForLineAsync("user volume-tests: the interval has passed", Qemu.BootTimeout, cancellation);
@@ -91,6 +91,7 @@ public sealed class VolumeTests
                 Assert.True(SerialOutput.HasLine(lines, expected), $"{arch}: no line '{expected}'.\n{result.Transcript}");
             }
 
+            Iommu.AssertQuiet(arch, iommu, result.StandardOutput, until: "every volume was found, read and written within its bounds");
             Assert.True(result.ExitCode == Qemu.SuccessExitCode, $"{arch}: expected exit {Qemu.SuccessExitCode}.\n{result.Transcript}");
             foreach (var disk in Disks)
                 await CheckAsync(disk, LeftAt, true);
@@ -118,7 +119,7 @@ public sealed class VolumeTests
         }
     }
 
-    private static IEnumerable<string> Devices(string directory)
+    private static IEnumerable<string> Devices(string directory, bool iommu)
     {
         foreach (var disk in Disks)
             yield return $"-drive|if=none,id=dk{disk.Name},format=raw,file={disk.PathIn(directory)}{(disk.Volumes.Length == 0 ? ",readonly=on" : "")}";
@@ -134,7 +135,7 @@ public sealed class VolumeTests
             "ide-hd,bus=dkahci.1,drive=dkwhole",
         })
         {
-            yield return "-device|" + device;
+            yield return "-device|" + Iommu.Device(device, iommu);
         }
     }
 

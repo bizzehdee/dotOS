@@ -264,7 +264,7 @@ namespace DotKernel.Core.Mm
         }
 
         // The last reference, with no lock held (CapabilityTree releases after dropping its own).
-        /// <summary>Counts this memory against <paramref name="grant"/>, which has already taken its pages, until it goes (#53).</summary>
+        /// <summary>Counts this memory against <paramref name="grant"/>, which has already taken its pages and opened them, until it goes (#53).</summary>
         public void AttachGrant(Hardware.DeviceGrant grant)
         {
             grant.AddReference();
@@ -274,6 +274,7 @@ namespace DotKernel.Core.Mm
         protected override void Unreferenced()
         {
             Unmap();
+            _grant?.Close(PhysicalBase, Pages);         // before anybody else gets the frames (#73)
             FreeFrames(Pages);
             if (_grant != null)
             {

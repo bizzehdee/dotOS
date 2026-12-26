@@ -66,6 +66,15 @@ namespace DotKernel.Core.Ipc
             var state = SpinLock.Acquire(ref s_msiLock);
             var allocated = HalIrq.TryAllocateMsi(deviceId, out var number, out address, out data);
             SpinLock.Release(ref s_msiLock, state);
+            if (allocated && grant != null && !grant.TryOpenForMsis(address))
+            {
+                state = SpinLock.Acquire(ref s_msiLock);
+                HalIrq.FreeMsi(number);
+                SpinLock.Release(ref s_msiLock, state);
+                grant.ReturnMsi();
+                return null;
+            }
+
             if (!allocated)
             {
                 grant?.ReturnMsi();

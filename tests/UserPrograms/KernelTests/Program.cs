@@ -13,6 +13,8 @@ namespace DotKernel.Tests.KernelTests
         {
             if (args.Length >= 1 && args[0] == "hardware")
                 return HardwareTests.Run(args);
+            if (args.Length == 2 && args[0] == "dma")
+                return DmaTests.Run(args);
             if (Arguments.Are("ioports"))
                 return IoPortTests.Run();
             if (args.Length >= 1 && args[0] == "driver-sdk")

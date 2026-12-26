@@ -154,9 +154,20 @@ namespace DotKernel.Core.Hardware
                 memory.AttachCharge(quota, charge, 0);
             if (grant != null)
             {
-                memory.AttachGrant(grant);
+                // The memory is zeroed already, and from here on the device reaches it (#73).
+                var isOpen = grant.TryOpen(memory.PhysicalBase, pages);
+                if (isOpen)
+                    memory.AttachGrant(grant);
+                else
+                    grant.ReturnPages(pages);
                 grant.Release();
+                if (!isOpen)
+                {
+                    memory.Release();
+                    return Status.QuotaExceeded;
+                }
             }
+
             info.Physical = memory.PhysicalBase.Value;
             // Through a grant, the memory is the grant's child, so revoking the device's grant takes it too (#57).
             status = grant != null

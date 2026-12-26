@@ -8,3 +8,4 @@ global using HalTimer = DotKernel.Hal.Arm64.Arm64Timer;
 global using HalContext = DotKernel.Hal.Arm64.Arm64Context;
 global using HalSmp = DotKernel.Hal.Arm64.Arm64Smp;
 global using HalSyscall = DotKernel.Hal.Arm64.Arm64Syscall;
+global using HalIommu = DotKernel.Hal.Arm64.Arm64Iommu;

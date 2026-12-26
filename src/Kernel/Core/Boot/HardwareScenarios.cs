@@ -43,6 +43,21 @@ namespace DotKernel.Core.Boot
             KernelStop.Succeed();
         }
 
+        /// <summary>What a device behind an IOMMU reaches (#73): kernel-tests has edu try memory that is not its driver's.</summary>
+        [KernelAllocates]
+        public static void Dma()
+        {
+            HalCpu.EnableInterrupts();
+            if (!TryFindEcam(out var ecam))
+                KernelStop.Fail("dma: no PCI configuration window (MCFG or pci-host-ecam-generic)");
+            var arguments = stackalloc byte[32];
+            var length = Append(arguments, 0, "dma ");
+            length = AppendHex(arguments, length, ecam);
+            Run(arguments, length, "dma");
+            KernelLog.WriteLine("dma: the device reached its driver's memory only");
+            KernelStop.Succeed();
+        }
+
         /// <summary>
         /// The driver SDK (#53): kernel-tests started as Init is, with the initrd and the hardware root, plays the Device
         /// subsystem and starts the safe edu-driver with edu's capabilities alone (tests/UserPrograms/KernelTests/DriverSdkTests.cs).

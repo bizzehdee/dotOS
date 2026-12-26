@@ -76,7 +76,7 @@ public sealed class Qmp : IAsyncDisposable
     /// <summary>
     /// The same for a disk whose data is in the file <paramref name="path"/>. The first write to its sector <paramref name="failsOnceAt"/> fails.
     /// </summary>
-    public async Task PlugInDiskAsync(string driver, string id, string bus, string path, int? failsOnceAt, CancellationToken cancellationToken)
+    public async Task PlugInDiskAsync(string driver, string id, string bus, string path, int? failsOnceAt, bool iommu, CancellationToken cancellationToken)
     {
         // Opened anew each time: QEMU 10.2.1 keeps an NVMe drive's block device after the drive was unplugged, and its lock on the file.
         var node = $"dk{Guid.NewGuid():N}"[..20];
@@ -91,6 +91,8 @@ public sealed class Qmp : IAsyncDisposable
         var arguments = new JsonObject { ["driver"] = driver, ["id"] = id, ["bus"] = bus, ["drive"] = node };
         if (driver == "nvme")
             arguments["serial"] = id;
+        else if (iommu)
+            arguments["iommu_platform"] = true;
         await ExecuteAsync("device_add", arguments, cancellationToken);
     }
 

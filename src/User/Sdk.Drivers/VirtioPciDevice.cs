@@ -33,6 +33,12 @@ namespace DotKernel.Drivers
         /// <summary>VIRTIO_F_VERSION_1: every modern device; always negotiated.</summary>
         public const ulong FeatureVersion1 = 1UL << 32;
 
+        /// <summary>
+        /// VIRTIO_F_ACCESS_PLATFORM: the device goes through the IOMMU as any other does (#73). Always accepted when offered, since an
+        /// address from the SDK is the one that the device is to use; a device that does not offer it is not held back by an IOMMU.
+        /// </summary>
+        public const ulong FeatureAccessPlatform = 1UL << 33;
+
         /// <summary>The MSI-X vector for no interrupt (§4.1.5.1.2).</summary>
         public const ushort NoVector = 0xFFFF;
 
@@ -125,9 +131,9 @@ namespace DotKernel.Drivers
         }
 
         /// <summary>
-        /// Resets the device and agrees on features (§3.1.1): VERSION_1 and whatever of <paramref name="wanted"/> it offers,
+        /// Resets the device and agrees on features (§3.1.1): VERSION_1, ACCESS_PLATFORM and whatever of <paramref name="wanted"/> it offers,
         /// in <paramref name="accepted"/>. <see cref="Status.NotImplemented"/> without VERSION_1, or when the device refuses
-        /// the set, as one behind a translating IOMMU does: ACCESS_PLATFORM is not accepted.
+        /// the set.
         /// </summary>
         public Status Negotiate(ulong wanted, out ulong accepted)
         {
@@ -145,7 +151,7 @@ namespace DotKernel.Drivers
             offered |= (ulong)common.Read32(_common.At + DeviceFeature) << 32;
             if ((offered & FeatureVersion1) == 0)
                 return Fail(Status.NotImplemented);
-            var chosen = offered & (wanted | FeatureVersion1);
+            var chosen = offered & (wanted | FeatureVersion1 | FeatureAccessPlatform);
             common.Write32(_common.At + DriverFeatureSelect, 0);
             common.Write32(_common.At + DriverFeature, (uint)chosen);
             common.Write32(_common.At + DriverFeatureSelect, 1);

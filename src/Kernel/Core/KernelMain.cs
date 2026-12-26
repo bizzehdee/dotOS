@@ -19,7 +19,7 @@ namespace DotKernel.Core
         [UnmanagedCallersOnly(EntryPoint = "kmain")]
         private static void Run(Requests* requests, ImageLayout* layout)
         {
-            HalCheck.Verify<HalCpu, HalTrap, HalPlatform, HalMmu, HalIrq, HalTimer, HalContext, HalSmp, HalSyscall>();
+            HalCheck.Verify<HalCpu, HalTrap, HalPlatform, HalMmu, HalIrq, HalTimer, HalContext, HalSmp, HalSyscall, HalIommu>();
             HalPlatform.ConsoleInitialise();
 
             // Before any code that reads a GC static base or makes an interface call.
@@ -103,6 +103,7 @@ namespace DotKernel.Core
             PhysicalMemory.WriteReport();
             Hardware.HardwareRegistry.ReserveHalPorts();       // before any process may carve hardware (#54)
             Hardware.FirmwareConsole.Reserve();                // the firmware's console UART stays the kernel's (#55)
+            Hardware.Iommus.Start();                           // before any process may have a device do DMA (#73)
             TestScenario.RunIfRequested(layout);
             InitProcess.Run(CommandLine.HasToken("dk.test-scenario=devices")
                 ? HardwareScenarios.DeviceTestArguments()

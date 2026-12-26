@@ -2,11 +2,12 @@
 # Boots a built disk image under QEMU with UEFI firmware; the serial console is this terminal.
 # QEMU's exit status is passed through: 33 means the kernel ended QEMU after a successful test boot.
 #
-# usage: run.sh --arch x64|arm64|riscv64 [--test | --scenario NAME | --image FILE] [--gdb-port N] [--deploy-port N] [-- extra QEMU arguments]
+# usage: run.sh --arch x64|arm64|riscv64 [--test | --scenario NAME | --image FILE] [--iommu] [--gdb-port N] [--deploy-port N] [-- extra QEMU arguments]
 #   --test          boot out/disk-test.img, whose command line makes the kernel end QEMU
 #   --scenario NAME boot out/disk-test-NAME.img, which also makes the kernel run test scenario NAME
 #                   (build/lib/image.sh lists them)
 #   --image FILE    boot this disk image, and keep what the system writes to it: a copy, for one run at a time
+#   --iommu       give the machine its IOMMU: Intel's on x64, an SMMUv3 on arm64, the RISC-V one on riscv64
 #   --gdb-port N  start QEMU's gdbstub on 127.0.0.1:N and wait for a debugger before running
 #   --deploy-port N  give the machine the line that `dk deploy --port N` sends packages on, on 127.0.0.1:N
 #
@@ -19,7 +20,7 @@ dk_repo_root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 . "$dk_repo_root/build/lib/arch.sh"
 
 usage() {
-    printf 'usage: %s --arch x64|arm64|riscv64 [--test | --scenario NAME | --image FILE] [--gdb-port N] [--deploy-port N] [-- extra QEMU arguments]\n' "$(basename "$0")"
+    printf 'usage: %s --arch x64|arm64|riscv64 [--test | --scenario NAME | --image FILE] [--iommu] [--gdb-port N] [--deploy-port N] [-- extra QEMU arguments]\n' "$(basename "$0")"
 }
 
 arch=""
@@ -28,6 +29,7 @@ image=""
 snapshot=on
 gdb_port=""
 deploy_port=""
+iommu=0
 extra=()
 while [ $# -gt 0 ]; do
     case "$1" in
@@ -43,6 +45,7 @@ while [ $# -gt 0 ]; do
             shift 2
             ;;
         --image) [ $# -ge 2 ] || dk_die "--image needs a file"; image="$2"; snapshot=off; shift 2 ;;
+        --iommu) iommu=1; shift ;;
         --gdb-port) [ $# -ge 2 ] || dk_die "--gdb-port needs a value"; gdb_port="$2"; shift 2 ;;
         --deploy-port) [ $# -ge 2 ] || dk_die "--deploy-port needs a value"; deploy_port="$2"; shift 2 ;;
         --) shift; extra=("$@"); break ;;
@@ -109,8 +112,19 @@ args=(
 case "$arch" in
     x64) args+=(-machine q35 -cpu max -device isa-debug-exit,iobase=0xf4,iosize=0x04) ;;
     arm64) args+=(-machine virt,gic-version=3 -cpu cortex-a72 -device ramfb -semihosting) ;;
-    riscv64) args+=(-machine virt,acpi=off -cpu rv64 -bios default -device ramfb -semihosting) ;;
+    riscv64)
+        args+=(-machine virt,acpi=off -cpu rv64 -bios default -semihosting)
+        # QEMU 10.2.1 leaves the IOMMU out of the device tree when the machine has a ramfb.
+        [ "$iommu" = 1 ] || args+=(-device ramfb) ;;
 esac
+if [ "$iommu" = 1 ]; then
+    case "$arch" in
+        x64) args+=(-device intel-iommu) ;;
+        arm64) args+=(-machine iommu=smmuv3) ;;
+        # QEMU's refuses everything from the start, and edk2 does not know it and could read no disk: let it start open.
+        riscv64) args+=(-machine iommu-sys=on -global riscv-iommu.off=off) ;;
+    esac
+fi
 if [ -n "$gdb_port" ]; then
     # Loopback only: QEMU's -s shorthand would listen on every interface.
     args+=(-S -gdb "tcp:127.0.0.1:$gdb_port")

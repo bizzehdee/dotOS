@@ -25,17 +25,20 @@ public sealed class HotPlugTests
     private static readonly string[] Names = ["virtio", "nvme"];
     private static readonly string[] Drivers = ["virtio-blk-pci", "nvme"];
 
-    public static TheoryData<string, bool> Machines => new()
+    public static TheoryData<string, bool, bool> Machines
     {
-        { "x64", true },
-        { "x64", false },
-        { "arm64", true },
-        { "riscv64", true },
-    };
+        get
+        {
+            var machines = new TheoryData<string, bool, bool> { { "x64", false, false } };
+            foreach (var row in Iommu.WithAndWithout)
+                machines.Add(row.Data.Item1, true, row.Data.Item2);
+            return machines;
+        }
+    }
 
     [Theory]
     [MemberData(nameof(Machines))]
-    public async Task DisksAreUsedAsTheyComeAndGo(string arch, bool isNative)
+    public async Task DisksAreUsedAsTheyComeAndGo(string arch, bool isNative, bool iommu)
     {
         _ = RepositoryLayout.KernelImage(arch);
         var cancellation = TestContext.Current.CancellationToken;
@@ -53,9 +56,9 @@ public sealed class HotPlugTests
             [
                 .. CapabilityTests.FourCpus, .. owner, .. Qmp.Arguments(socket), .. PhysicalMemory.Arguments(memorySocket),
                 "-blockdev", $"driver=raw,node-name=dksteady,file.driver=file,file.filename={PathOf(directory.FullName, "steady")}",
-                "-device", "virtio-blk-pci,drive=dksteady,disable-legacy=on",
+                "-device", Iommu.Device("virtio-blk-pci,drive=dksteady,disable-legacy=on", iommu),
                 .. Names.SelectMany((name, i) => new[] { "-device", $"pcie-root-port,id=slot-{name},chassis={i + 1},slot={i + 1},addr=0x{FirstSlot + i:x}" }),
-            ], scenario: "hot-plug");
+            ], scenario: "hot-plug", iommu: iommu);
             await using var qmp = await Qmp.ConnectAsync(socket, Qemu.BootTimeout, cancellation);
 
             for (var i = 0; i < Names.Length; i++)
@@ -106,6 +109,7 @@ public sealed class HotPlugTests
             var result = await qemu.WaitAsync(Qemu.BootTimeout, cancellation);
             Assert.False(result.TimedOut, $"{arch}: the hot-plug scenario did not finish.\n{result.Transcript}");
             Assert.True(SerialOutput.HasLine(SerialOutput.Lines(result.StandardOutput), "init exited with status 0"), result.Transcript);
+            Iommu.AssertQuiet(arch, iommu, result.StandardOutput);
             Assert.True(result.ExitCode == Qemu.SuccessExitCode, $"{arch}: expected exit {Qemu.SuccessExitCode}.\n{result.Transcript}");
 
             async Task SeeAsync(string text, int count) =>
@@ -116,7 +120,7 @@ public sealed class HotPlugTests
                 await SeeAsync($"{Names[index]}: plug it in now", count);
                 // The system says that it is done with a disk a moment before the slot loses its power, which is when QEMU takes it out.
                 await GoneAsync(Names[index]);
-                await qmp.PlugInDiskAsync(Drivers[index], Names[index], $"slot-{Names[index]}", PathOf(directory.FullName, Names[index]), failsOnceAt, cancellation);
+                await qmp.PlugInDiskAsync(Drivers[index], Names[index], $"slot-{Names[index]}", PathOf(directory.FullName, Names[index]), failsOnceAt, iommu, cancellation);
             }
 
             async Task GoneAsync(string name)

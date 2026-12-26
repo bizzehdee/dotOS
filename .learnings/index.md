@@ -134,3 +134,5 @@
 - [a-restarted-service-has-forgotten-its-numbers.md](a-restarted-service-has-forgotten-its-numbers.md): a client that keeps a number of a restarted service waits for ever or gets something else; read when a subsystem or its clients keep numbers across a restart, or when testing one.
 - [removing-an-app-can-bring-an-old-version-back.md](removing-an-app-can-bring-an-old-version-back.md): with the newer of two copies gone the older one counts again; read before removing something that `TwoCopies` names, or adding a multi-step change on disk.
 - [a-server-can-be-answered-and-still-asleep.md](a-server-can-be-answered-and-still-asleep.md): an answered caller runs only when the loan comes back, and how such a lost wake was found with gdb; read before changing lending, recall or replies, or when a guest hangs without an error.
+
+- [qemu-hides-an-iommu-in-several-ways.md](qemu-hides-an-iommu-in-several-ways.md): a missing device tree node, firmware that hangs and virtio devices that go past it; read before testing with an IOMMU.

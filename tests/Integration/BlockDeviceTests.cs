@@ -18,11 +18,11 @@ public sealed class BlockDeviceTests
     // Each disk's block size and the most bytes its driver moves at once.
     private static readonly (int BlockBytes, int Most)[] Disks = [(512, 131072), (512, 131072), (512, 131072), (4096, 131072), (512, 65536), (512, 65536)];
 
-    public static TheoryData<string> Architectures => ["x64", "arm64", "riscv64"];
+    public static TheoryData<string, bool> Machines => Iommu.WithAndWithout;
 
     [Theory]
-    [MemberData(nameof(Architectures))]
-    public async Task EveryKindOfDiskIsReadAndWritten(string arch)
+    [MemberData(nameof(Machines))]
+    public async Task EveryKindOfDiskIsReadAndWritten(string arch, bool iommu)
     {
         _ = RepositoryLayout.KernelImage(arch);
         // In the build's own directory: a system's temporary one can be in memory.
@@ -32,7 +32,7 @@ public sealed class BlockDeviceTests
             var files = Enumerable.Range(0, Disks.Length).Select(i => Path.Combine(directory.FullName, $"disk{i + 1}.img")).ToArray();
             for (var i = 0; i < files.Length; i++)
                 await File.WriteAllBytesAsync(files[i], Contents(i + 1), TestContext.Current.CancellationToken);
-            await using var qemu = Qemu.StartTestImage(arch, qemuArguments: [.. CapabilityTests.FourCpus, .. Devices(files)], scenario: "storage");
+            await using var qemu = Qemu.StartTestImage(arch, qemuArguments: [.. CapabilityTests.FourCpus, .. Devices(files, iommu)], scenario: "storage", iommu: iommu);
             var result = await qemu.WaitAsync(Qemu.BootTimeout, TestContext.Current.CancellationToken);
 
             Assert.False(result.TimedOut, $"{arch}: the storage scenario did not finish.\n{result.Transcript}");
@@ -47,6 +47,7 @@ public sealed class BlockDeviceTests
                 Assert.True(SerialOutput.HasLine(lines, expected), $"{arch}: no line '{expected}'.\n{result.Transcript}");
             }
 
+            Iommu.AssertQuiet(arch, iommu, result.StandardOutput, until: "every disk was read and written, and refused what it should");
             Assert.True(result.ExitCode == Qemu.SuccessExitCode, $"{arch}: expected exit {Qemu.SuccessExitCode}.\n{result.Transcript}");
             for (var i = 0; i < files.Length; i++)
             {
@@ -65,7 +66,7 @@ public sealed class BlockDeviceTests
     }
 
     // Two virtio disks, the second read-only; two namespaces of an NVMe controller; two disks on an AHCI controller.
-    private static string[] Devices(string[] files)
+    private static string[] Devices(string[] files, bool iommu)
     {
         List<string> arguments = [];
         for (var i = 0; i < files.Length; i++)
@@ -82,7 +83,7 @@ public sealed class BlockDeviceTests
             "ide-hd,bus=dkahci.3,drive=dkdisk6",
         })
         {
-            arguments.AddRange(["-device", device]);
+            arguments.AddRange(["-device", Iommu.Device(device, iommu)]);
         }
 
         return [.. arguments];

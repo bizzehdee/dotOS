@@ -359,6 +359,11 @@ namespace DotKernel.Core.Boot
                 KernelLog.WriteLine("test scenario: user-app");
                 KernelTestScenarios.App();
             }
+            else if (CommandLine.HasToken("dk.test-scenario=dma"))
+            {
+                KernelLog.WriteLine("test scenario: dma");
+                HardwareScenarios.Dma();
+            }
             else if (CommandLine.HasToken("dk.test-scenario=hardware"))
             {
                 KernelLog.WriteLine("test scenario: hardware");
