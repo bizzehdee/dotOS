@@ -90,6 +90,10 @@ internal sealed class ModelDisk(byte[] medium, int blockBytes = 512, uint maxBlo
         return status;
     }
 
+    public void Close()
+    {
+    }
+
     public Status Flush()
     {
         Flushes++;

@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    FAT32 volumes (plan §8.1, §11, M11 #76), read and written. Safe C#, signed, boot-start. One process for each volume: what is on a disk
+    is untrusted.
+  -->
+  <PropertyGroup>
+    <AssemblyName>fat32</AssemblyName>
+    <RootNamespace>DotKernel.Drivers.Fs.Fat32</RootNamespace>
+    <DotKernelKind>Driver</DotKernelKind>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../Shared/*.cs" Link="Shared/%(Filename)%(Extension)" />
+    <ProjectReference Include="../../../Sdk.Drivers/DotKernel.Drivers.csproj" />
+    <ProjectReference Include="../../../Interfaces/DotKernel.Interfaces.csproj" />
+  </ItemGroup>
+</Project>

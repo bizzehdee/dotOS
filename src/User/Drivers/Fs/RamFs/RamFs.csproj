@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    The initrd's files, read-only (plan §8.1, M11 #76): a ustar archive that Storage has in memory. Safe C#, signed, boot-start.
+  -->
+  <PropertyGroup>
+    <AssemblyName>ram-fs</AssemblyName>
+    <RootNamespace>DotKernel.Drivers.Fs.RamFs</RootNamespace>
+    <DotKernelKind>Driver</DotKernelKind>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../Shared/*.cs" Link="Shared/%(Filename)%(Extension)" />
+    <ProjectReference Include="../../../Sdk.Drivers/DotKernel.Drivers.csproj" />
+    <ProjectReference Include="../../../Interfaces/DotKernel.Interfaces.csproj" />
+  </ItemGroup>
+</Project>

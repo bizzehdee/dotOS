@@ -36,6 +36,8 @@ namespace DotKernel.Tests.FileTests
             s_admin = new FileSystemProxy(top);
             var plain = new Endpoint(InitialHandles.Get(InitialHandles.FirstGrant + 1));
             s_devices = new DeviceManagerProxy(new Endpoint(InitialHandles.Get(InitialHandles.FirstGrant + 2)));
+            if (args[0] == "fat")
+                return Fat.Run(s_top, s_admin, s_devices) ? 0 : 1;
             string virtio = null, nvme = null;
             if (!Check(Eventually(() => (virtio = Find("virtio-blk")) != null && (nvme = Find("nvme")) != null), "the volumes were not mounted"))
                 return 1;
@@ -63,7 +65,8 @@ namespace DotKernel.Tests.FileTests
         {
             // A driver whose Storage has died goes on with what it has in memory until FileSystem has looked, but it can store nothing.
             var ok = Check(Eventually(() => s_top.OpenDirectory(volume, FileRights.Read, out var top) == Status.Ok && Flushes(top)), volume + " cannot be flushed")
-                && Check(IsKept(volume), volume + " lost what was flushed");
+                && Check(IsKept(volume), volume + " lost what was flushed")
+                && Check(Eventually(() => s_top.Stat("/Volumes/initrd.p0/init", out var init) == Status.Ok && init.Length != 0), "the initrd's files are not there");
             if (part == "after-device")
                 ok &= Check(Put(volume + "/left", "left until the end on a volume"), volume + " takes nothing more");       // and never flushed
             return ok;
@@ -257,7 +260,7 @@ namespace DotKernel.Tests.FileTests
             return text;
         }
 
-        private static byte[] Pattern(int length, int seed)
+        internal static byte[] Pattern(int length, int seed)
         {
             var bytes = new byte[length];
             for (var i = 0; i < length; i++)
@@ -265,7 +268,7 @@ namespace DotKernel.Tests.FileTests
             return bytes;
         }
 
-        private static bool Same(byte[] a, byte[] b, int length)
+        internal static bool Same(byte[] a, byte[] b, int length)
         {
             for (var i = 0; i < length; i++)
             {
@@ -276,10 +279,10 @@ namespace DotKernel.Tests.FileTests
             return true;
         }
 
-        private static bool Is(Status status, Status expected = Status.Ok, [CallerLineNumber] int line = 0) =>
+        internal static bool Is(Status status, Status expected = Status.Ok, [CallerLineNumber] int line = 0) =>
             Check(status == expected, "line " + line + ": status " + ((ulong)status).ToString() + " instead of " + ((ulong)expected).ToString());
 
-        private static bool Eventually(Func<bool> condition)
+        internal static bool Eventually(Func<bool> condition)
         {
             var deadline = Clock.MonotonicNanoseconds + WaitNanoseconds;
             while (Clock.MonotonicNanoseconds < deadline)
@@ -292,7 +295,7 @@ namespace DotKernel.Tests.FileTests
             return false;
         }
 
-        private static bool Check(bool condition, string failure)
+        internal static bool Check(bool condition, string failure)
         {
             if (!condition)
                 Debug.Print(failure);

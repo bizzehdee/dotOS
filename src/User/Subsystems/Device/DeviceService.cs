@@ -21,7 +21,7 @@ namespace DotKernel.DeviceSubsystem
         // A PC's firmware can name a hundred devices (#65), most of which no driver wants.
         private const int MaxNodes = 256;
         private const int MaxRoutes = 1024;
-        private const int MaxInstances = 32;
+        private const int MaxInstances = 48;
         private const ulong ConfigurationBytes = 4096;      // of a PCI function
         private const uint MostChecks = 3;                  // of a slot, for one event
 
@@ -40,6 +40,10 @@ namespace DotKernel.DeviceSubsystem
         // A driver of disks (#70) or volumes (#75): it has several, each with a thread, an endpoint, a Log writer and a Config section.
         private const ulong BlockDriverThreads = 24;
         private const ulong BlockDriverCapabilities = 192;
+
+        // The driver of one volume (#76). It has objects of many sizes, and the heap has 256 KiB, and a capability, for each size there is.
+        private const ulong VolumeDriverMemoryBytes = 16UL * 1024 * 1024;
+        private const ulong VolumeDriverCapabilities = 128;
         private const int MaxWork = MaxNodes + 64;       // every node can be waiting to be bound
         private const ulong StopWaitNanoseconds = 3_000_000_000;
         private const ulong DriverBadge = 1UL << 50;
@@ -163,11 +167,10 @@ namespace DotKernel.DeviceSubsystem
             driver = entry.Name;
             version = entry.Version;
             s_lock.Enter();
-            var instance = RunningInstance(entry);
-            running = instance != null;
-            for (var i = 0; instance != null && i < MaxNodes; i++)
+            running = RunningInstance(entry) != null;
+            for (var i = 0; running && i < MaxNodes; i++)
             {
-                if (_nodes[i] != null && _nodes[i].Instance == instance)
+                if (_nodes[i] != null && _nodes[i].Instance != null && _nodes[i].Instance.Driver == entry && !_nodes[i].Instance.Stopping)
                     devices++;
             }
 
@@ -1006,7 +1009,7 @@ namespace DotKernel.DeviceSubsystem
                             EnsureRunning(work.Driver);
                             break;
                         case WorkKind.Unload:
-                            Unload(work.Driver, keepWanted: false);
+                            Unload(work.Driver);
                             work.Driver.RefusedDevice = false;      // an admin's Unload: no restarted subsystem starts it again
                             break;
                         case WorkKind.Reload:
@@ -1207,7 +1210,7 @@ namespace DotKernel.DeviceSubsystem
                 if (!idle)
                     continue;
                 Debug.Print("stopping " + instance.Driver.Name + ", idle with no devices");
-                Unload(instance.Driver, keepWanted: false);
+                Unload(instance);
             }
         }
 
@@ -1425,11 +1428,12 @@ namespace DotKernel.DeviceSubsystem
             }
         }
 
-        // The driver's one instance, started through Process with no hardware capabilities if it is not running.
+        // The driver's instance, started through Process with no hardware capabilities if it is not running; for one that has an instance for
+        // each device (#76), one without any.
         private Instance EnsureRunning(IndexedDriver driver)
         {
             s_lock.Enter();
-            var running = RunningInstance(driver);
+            var running = RunningInstance(driver, isFree: driver.IsPerDevice);
             var slot = running == null ? Free(_instances) : -1;
             var number = running == null ? ++_nextInstance & InstanceMask : 0;
             s_lock.Exit();
@@ -1446,12 +1450,14 @@ namespace DotKernel.DeviceSubsystem
             var control = status == Status.Ok ? created.Duplicate(Rights.Send, out status) : default;
             if (created.IsValid)
                 created.Close();
+            var hasMany = driver.ClientRole != 0 && !driver.IsPerDevice;
+            var isOfVolume = driver.Kind == DriverKind.FileSystem && driver.IsPerDevice;
             var toDevice = status == Status.Ok ? _self.ForSending(DriverBadge | number, out status) : default;
             ulong spawn = 0;
             if (status == Status.Ok)
             {
-                status = _process.Prepare(driver.Elf, string.Empty, DriverMemoryBytes, driver.ClientRole != 0 ? BlockDriverThreads : DriverThreads,
-                    driver.ClientRole != 0 ? BlockDriverCapabilities : DriverCapabilities, DriverCpuWeight, SubsystemNote.Native, out spawn);
+                status = _process.Prepare(driver.Elf, string.Empty, isOfVolume ? VolumeDriverMemoryBytes : DriverMemoryBytes, hasMany ? BlockDriverThreads : DriverThreads,
+                    hasMany ? BlockDriverCapabilities : isOfVolume ? VolumeDriverCapabilities : DriverCapabilities, DriverCpuWeight, SubsystemNote.Native, out spawn);
             }
 
             if (status == Status.Ok)
@@ -1543,15 +1549,24 @@ namespace DotKernel.DeviceSubsystem
             s_lock.Exit();
         }
 
-        private void Unload(IndexedDriver driver, bool keepWanted)
+        private void Unload(IndexedDriver driver)
+        {
+            while (true)
+            {
+                s_lock.Enter();
+                var instance = RunningInstance(driver);
+                s_lock.Exit();
+                if (instance == null)
+                    return;
+                Unload(instance);
+            }
+        }
+
+        private void Unload(Instance instance)
         {
             s_lock.Enter();
-            var instance = RunningInstance(driver);
-            if (instance != null)
-                instance.Stopping = true;
+            instance.Stopping = true;
             s_lock.Exit();
-            if (instance == null)
-                return;
             foreach (var node in NodesOf(instance))
             {
                 Guarded(instance, "RemoveDevice", () => instance.Control.RemoveDevice(node.Id, false));
@@ -1562,12 +1577,12 @@ namespace DotKernel.DeviceSubsystem
             if (!instance.HasEnded)
                 Guarded(instance, "Stop", () => instance.Control.Stop());
             End(instance);
-            Debug.Print("unloaded " + driver.Name);
+            Debug.Print("unloaded " + instance.Driver.Name);
         }
 
         private void Reload(IndexedDriver driver)
         {
-            Unload(driver, keepWanted: true);
+            Unload(driver);
             driver.RefusedDevice = false;
             EnsureRunning(driver);
             // What the old instance had, and what it refused (#153): a refusal may have been about a subsystem that was away.
@@ -1604,7 +1619,7 @@ namespace DotKernel.DeviceSubsystem
             foreach (var node in nodes)
                 TakeBack(node);
             End(instance);
-            if (!instance.Driver.Restarts.ShouldRestart(Clock.MonotonicNanoseconds, out var delay, out var crashes))
+            if (!instance.Restarts.ShouldRestart(Clock.MonotonicNanoseconds, out var delay, out var crashes))
             {
                 Debug.Print("" + instance.Driver.Name + " crashed " + crashes + " times in a minute; not restarting it");
                 return;
@@ -1618,8 +1633,10 @@ namespace DotKernel.DeviceSubsystem
             if (log != null)
                 Thread.Start(() => log.CrashReport("driver." + name, fault));
             Thread.Sleep(delay);
-            if (EnsureRunning(instance.Driver) == null)
+            var next = EnsureRunning(instance.Driver);
+            if (next == null)
                 return;
+            next.Restarts = instance.Restarts;
             foreach (var node in nodes)
                 Bind(node);
         }
@@ -1672,11 +1689,12 @@ namespace DotKernel.DeviceSubsystem
         }
 
         // Under the lock.
-        private Instance RunningInstance(IndexedDriver driver)
+        private Instance RunningInstance(IndexedDriver driver, bool isFree = false)
         {
             for (var i = 0; i < MaxInstances; i++)
             {
-                if (_instances[i] != null && _instances[i].Driver == driver && !_instances[i].Stopping)
+                if (_instances[i] != null && _instances[i].Driver == driver && !_instances[i].Stopping
+                    && (!isFree || (!_instances[i].HasEnded && CountNodes(_instances[i]) == 0)))
                     return _instances[i];
             }
 
@@ -1869,6 +1887,7 @@ namespace DotKernel.DeviceSubsystem
                 Ended = ended;
                 ControlEndpoint = control;
                 Control = new DriverControlProxy(control);
+                Restarts = driver.IsPerDevice ? new RestartPolicy() : driver.Restarts;
             }
 
             public IndexedDriver Driver { get; }
@@ -1883,6 +1902,9 @@ namespace DotKernel.DeviceSubsystem
             public Endpoint ControlEndpoint { get; }
 
             public DriverControlProxy Control { get; }
+
+            /// <summary>Its driver's, or for an instance of one device its own (#76), so that one device's crashes stop no other from coming back.</summary>
+            public RestartPolicy Restarts { get; set; }
 
             /// <summary>Device is ending it: its end is not a crash.</summary>
             public bool Stopping { get; set; }

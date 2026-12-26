@@ -561,8 +561,8 @@ Security, memory safety and fault isolation (P1–P4) are not a phase: every mil
 - [ ] **Storage hot-plug** (§8.2): PCIe native hot-plug in the PCI bus driver (presence detect, link state, attention button, slot power, hot-plug MSI; BARs from firmware-reserved bridge windows); AHCI port hot-plug, with the Ahci driver reporting disks as child devices; NVMe namespace attach/detach events; automatic partition rescans and volume mount/unmount; the orderly "safe removal" flow and surprise-removal handling in Storage and FileSystem. In progress (#72): everything up to Storage works; mounting and FileSystem's part wait for that subsystem (#75).
 - [ ] **IOMMU** (P1), before storage drivers do heavy DMA: drivers behind one `IIommu` interface (Intel VT-d and AMD-Vi, Arm SMMUv3, RISC-V IOMMU; QEMU offers `intel-iommu`, `amd-iommu`, `smmuv3` and `riscv-iommu-pci`). Each DMA-capable driver gets its own IOMMU domain covering only its `DmaRegion`s.
 - [ ] **Scoped filesystem access** (P1): apps get directory capabilities (their own data directory by default), never the whole volume.
-- [x] **FileSystem subsystem (VFS)**: mount table, path resolution, file handles, a POSIX-like file API (`Open/Read/Write/Seek/Truncate/Stat/ReadDir/Mkdir/Rename/Unlink/Flush`), and matching filesystem drivers to volumes through `IFileSystemDriver`. Done (#75): volumes are mounted at `/Volumes/<name>`, and Device runs their drivers. No filesystem ships before Fat32 (#76).
-- [ ] **Fat32 filesystem driver**, full design in §11. RamFs driver for the initrd.
+- [x] **FileSystem subsystem (VFS)**: mount table, path resolution, file handles, a POSIX-like file API (`Open/Read/Write/Seek/Truncate/Stat/ReadDir/Mkdir/Rename/Unlink/Flush`), and matching filesystem drivers to volumes through `IFileSystemDriver`. Done (#75): volumes are mounted at `/Volumes/<name>`, and Device runs their drivers.
+- [x] **Fat32 filesystem driver**, full design in §11. RamFs driver for the initrd. Done (#76): both work on all three architectures under QEMU, checked with dosfstools and mtools. A checker for damaged volumes, and exchanging files with Windows itself, are still to come.
 - [ ] Mount the system volume (the ESP by default) at `/`, and a data disk; create the standard layout (`/System`, `/Apps`, `/Data`, `/Home`, §14.1).
 - [ ] **Crypto primitives** in the SDK (safe C#, constant-time where it matters): SHA-256, SHA-512, HMAC and Ed25519 signature verification, checked against the published test vectors. They verify driver and package signatures in this milestone; the rest of the crypto library and TLS follow in M13 (§12).
 - [ ] **Persistent Config and Log** (crash-safe A/B writes, log rotation, crash reports, hash-chained audit log) and the **Package subsystem** (`.dkpkg` install/update/uninstall with rollback, from local files and USB sticks); `dk deploy` into a running VM (§14, §16).
@@ -903,13 +903,15 @@ capabilities= mmio, irq, dma          ; the most this driver may ever be granted
 - **Delete:** mark the entries `0xE5` and free the cluster chain. **Rename/move:** write the new entries first, then remove the old ones; for directories, also fix up `..`.
 - **Truncate/extend:** shrink or grow chains, zero-fill newly allocated space that a read could expose, and update the size in the directory entry.
 - **Timestamps:** creation (with 10 ms resolution), modification, and access date, taken from the Time subsystem.
-- **Clean-shutdown bit:** clear the "clean" bit in FAT[1] at mount and set it again on unmount/flush, so other OSes run a check after a crash.
+- **Clean-shutdown bit:** clear the "clean" bit in FAT[1] before the first change (not at mount, so that reading writes nothing; #76) and set it again on unmount/flush, so other OSes run a check after a crash. A volume that was not clean when it was mounted stays marked.
 
 **Crash tolerance (FAT has no journal, so ordering matters):**
 1. Allocate: write the FAT entries first (marking clusters used, then linking them).
 2. Write file data.
 3. Update the directory entry (size, first cluster, timestamps) last.
 4. On delete, clear the directory entry before freeing clusters.
+
+The driver does this for many operations at once (#76): it keeps changes to directories and the FAT in memory and writes them as one group, in that order with a barrier between the steps, on a flush, when there are many, or after a second. A cluster that was freed is not used again before its group is written, and an entry with its long name stays within one sector.
 
 The worst case after a crash is then lost (orphaned) clusters, which `fsck` reclaims, rather than cross-linked files. The write-back cache follows these write barriers, and flushes on `Flush`, unmount, shutdown, and after a configurable interval (default 5 s).
 
@@ -1335,4 +1337,7 @@ Almost everything the kernel uses is architectural and identical on both vendors
 | Taking a disk out in order (#72) | **One path in Device for the user, the firmware and a slot's button: Storage writes its cache out first, and if that fails the disk stays** | Over cutting the power regardless, which loses what was written. A disk that must leave anyway can still be pulled out |
 | A disk that comes back (#72) | **It is a new disk: old sessions stay dead, and unwritten changes are never written to it** | Over keeping the cache for its return: it may have been changed elsewhere, or be another one |
 | Who runs filesystem drivers (#75) | **Device, as every other driver; FileSystem reports each volume to it with a session that Device can take back** | The owner's choice, over FileSystem loading them itself. There is one place that checks signatures, restarts drivers and revokes what they had |
+| How the initrd becomes files (#76) | **Init gives Storage a copy of the archive, which Storage lists as the read-only volume `initrd.p0`; the `ram-fs` driver shows its files** | The owner's choice, over a RAM drive that can be written, or leaving it until something needs it. Drivers and restarts work as for disks. The cost: a copy of the archive, about 16 MB |
+| How many volumes a filesystem driver has (#76) | **One: each volume gets a process of its own (`instances = per-device`), with 16 MiB** | Over one process for all of them. What is on a disk is untrusted, and a volume that brings its driver down takes no other with it. The cost: memory for each volume |
+| The order of writes on FAT32 (#76) | **Changes to directories and the FAT are written in groups, ordered by barriers** | Over ordering each operation by itself: Storage has to write to the disk whenever a block changes again after a barrier, so that would cost several flushes per write. The cost: up to a second's changes more are lost with the power |
 | Damaged partition tables (#71) | **The GPT's second copy is used and nothing is repaired; a table with any contradiction is refused whole** | Storage never writes a table, so it cannot make damage worse. The disk's bytes are untrusted |

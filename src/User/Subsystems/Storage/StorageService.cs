@@ -134,6 +134,42 @@ namespace DotKernel.StorageSubsystem
             return status;
         }
 
+        public Status UseInitrd(MemoryObject archive)
+        {
+            if (IpcServer.CallerBadge != IStorage.InitBadge)
+            {
+                archive.Close();
+                return Status.MissingRights;
+            }
+
+            foreach (var each in Disks())
+            {
+                if (!each.IsInMemory)
+                    continue;
+                archive.Close();
+                return Status.AlreadyExists;
+            }
+
+            var pages = PageBuffer.Open(archive, out var status);
+            if (pages == null)
+            {
+                archive.Close();
+                return status;
+            }
+
+            var disk = DiskService.Start(IStorage.InitrdDisk, pages, TakeNumbers, TellWatchers);
+            if (disk == null)
+            {
+                pages.Close();
+                return Status.QuotaExceeded;
+            }
+
+            _lock.Enter();
+            _disks.Add(disk);
+            _lock.Exit();
+            return Status.Ok;
+        }
+
         /// <summary>Storage is stopping: everything that was written goes to its disk.</summary>
         public void FlushAll()
         {
@@ -181,7 +217,7 @@ namespace DotKernel.StorageSubsystem
                 return;                                     // Device is restarting: nothing is known
             foreach (var disk in Disks())
             {
-                if (!publications.Contains(disk.Publication))
+                if (!disk.IsInMemory && !publications.Contains(disk.Publication))
                     Remove(disk);
             }
 

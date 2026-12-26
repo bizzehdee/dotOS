@@ -31,5 +31,7 @@ namespace DotKernel.StorageSubsystem
         Status Take(int offset, Span<byte> into);
 
         Status Put(int offset, ReadOnlySpan<byte> from);
+
+        void Close();
     }
 }

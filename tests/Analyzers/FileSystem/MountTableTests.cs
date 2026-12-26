@@ -119,6 +119,11 @@ public sealed class MountTableTests
         Assert.Equal("", VolumeFormat.Keys(sector.AsSpan(0, 511), ""));
         Assert.Equal("", VolumeFormat.Keys([], ""));
         Assert.Equal("fs-type:83\n", VolumeFormat.Keys(new byte[512], "83"));
+        var archive = new byte[512];
+        "ustar\000"u8.CopyTo(archive.AsSpan(257));
+        Assert.Equal("fs:ustar\n", VolumeFormat.Keys(archive, ""));
+        archive[262] = (byte)' ';
+        Assert.Equal("", VolumeFormat.Keys(archive, ""));
         foreach (var at in new[] { 17, 22, 82, 510 })
         {
             var other = Fat32();

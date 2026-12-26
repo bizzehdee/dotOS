@@ -58,6 +58,9 @@ namespace DotKernel.Processes
             return new ProgramArchive((byte*)address, pages * PageBytes);
         }
 
+        /// <summary>Its size, in whole pages.</summary>
+        public ulong Bytes => _length;
+
         /// <summary>
         /// A copy of the whole archive in a new memory object of this process's, unmapped, so it can be moved to another
         /// process in a message (#49: Init hands ApiNative its programs this way). Invalid when the memory cannot be had;

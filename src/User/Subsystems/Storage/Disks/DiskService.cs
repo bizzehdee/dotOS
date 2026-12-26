@@ -15,7 +15,7 @@ namespace DotKernel.StorageSubsystem
     {
         private const int CacheUnits = 512;                 // 2 MiB, of which half can be changes
 
-        private readonly Endpoint _session;
+        private readonly System.Func<Opened> _open;
         private readonly System.Func<int, ulong> _takeNumbers;
         private readonly System.Action _volumesChanged;
         private readonly System.Action _hasChanges;
@@ -25,12 +25,12 @@ namespace DotKernel.StorageSubsystem
         private CachedDisk? _disk;
         private bool _isGone;
 
-        private DiskService(string name, ulong publication, Endpoint session, System.Func<int, ulong> takeNumbers, System.Action volumesChanged,
+        private DiskService(string name, ulong publication, System.Func<Opened> open, System.Func<int, ulong> takeNumbers, System.Action volumesChanged,
             System.Action hasChanges)
         {
             Name = name;
             Publication = publication;
-            _session = session;
+            _open = open;
             _takeNumbers = takeNumbers;
             _volumesChanged = volumesChanged;
             _hasChanges = hasChanges;
@@ -41,6 +41,9 @@ namespace DotKernel.StorageSubsystem
         /// <summary>Which of the disk's publications this is (<see cref="IDeviceManager.NextPublished"/>).</summary>
         public ulong Publication { get; }
 
+        /// <summary>It has no driver, so nobody publishes it.</summary>
+        public bool IsInMemory => Publication == 0;
+
         /// <summary>The number of its first volume (<see cref="IStorage.NextVolume"/>); the others follow. Known before any is given.</summary>
         public ulong FirstNumber { get; private set; }
 
@@ -48,11 +51,18 @@ namespace DotKernel.StorageSubsystem
         public static DiskService? Start(string name, ulong publication, Endpoint session, System.Func<int, ulong> takeNumbers, System.Action volumesChanged,
             System.Action hasChanges)
         {
-            var service = new DiskService(name, publication, session, takeNumbers, volumesChanged, hasChanges);
+            var service = new DiskService(name, publication, () => new Opened(DriverDisk.Open(session, out var link), link), takeNumbers, volumesChanged, hasChanges);
             if (Thread.Start(service.Run) != null)
                 return service;
             session.Close();
             return null;
+        }
+
+        /// <summary>One in memory (#76), with one volume and no driver. Takes <paramref name="memory"/> over; null when there is no thread for it.</summary>
+        public static DiskService? Start(string name, PageBuffer memory, System.Func<int, ulong> takeNumbers, System.Action volumesChanged)
+        {
+            var service = new DiskService(name, 0, () => new Opened(Status.Ok, new MemoryDisk(memory)), takeNumbers, volumesChanged, () => { });
+            return Thread.Start(service.Run) != null ? service : null;
         }
 
         /// <summary>The <paramref name="index"/>th volume, once the disk is read; null past the last.</summary>
@@ -120,10 +130,16 @@ namespace DotKernel.StorageSubsystem
 
         private void Run()
         {
-            var status = DriverDisk.Open(_session, out var link);
+            var opened = _open();
+            var link = opened.Link;
+            var status = opened.Status;
             if (status == Status.Ok)
             {
-                status = PartitionTable.Read(link!, _volumes, out var scheme);
+                var scheme = PartitionScheme.WholeDisk;
+                if (IsInMemory)
+                    _volumes.Add(new Volume(0, 0, link!.Blocks, string.Empty, string.Empty, string.Empty, true));
+                else
+                    status = PartitionTable.Read(link!, _volumes, out scheme);
                 if (status == Status.Ok)
                     status = Serve(link!, scheme);
                 link!.Close();
@@ -134,7 +150,7 @@ namespace DotKernel.StorageSubsystem
         }
 
         // Until the endpoint is shut.
-        private Status Serve(DriverDisk link, PartitionScheme scheme)
+        private Status Serve(IDiskLink link, PartitionScheme scheme)
         {
             Describe(scheme);
             if (_volumes.Count == 0)
@@ -179,6 +195,18 @@ namespace DotKernel.StorageSubsystem
             {
                 Debug.Print(NameOf(volume) + ": " + volume.Blocks + " blocks at " + volume.FirstBlock + (volume.Type.Length == 0 ? string.Empty : ", type " + volume.Type)
                     + (volume.Label.Length == 0 ? string.Empty : ", '" + volume.Label + "'") + (volume.IsReadOnly ? ", read-only" : string.Empty));
+            }
+        }
+
+        private readonly struct Opened
+        {
+            public readonly Status Status;
+            public readonly IDiskLink? Link;
+
+            public Opened(Status status, IDiskLink? link)
+            {
+                Status = status;
+                Link = link;
             }
         }
     }

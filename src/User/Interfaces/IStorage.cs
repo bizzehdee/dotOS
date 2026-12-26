@@ -13,6 +13,12 @@ namespace DotKernel.Interfaces
     {
         public const ushort Protocol = 0x0015;
 
+        /// <summary>Init's badge; only Init may hand over the initrd (#76).</summary>
+        public const ulong InitBadge = 2;
+
+        /// <summary>The disk of <see cref="UseInitrd"/>, whose one volume is <c>initrd.p0</c>.</summary>
+        public const string InitrdDisk = "initrd";
+
         /// <summary>What <see cref="WatchVolumes"/> signals.</summary>
         public const ulong VolumesChangedBit = 1;
 
@@ -38,5 +44,12 @@ namespace DotKernel.Interfaces
         /// </summary>
         [IpcMethod(3)]
         Status WatchVolumes(Notification changed);
+
+        /// <summary>
+        /// Init only, once: a copy of the initrd (#76), moved to Storage, which has it as a read-only disk. <see cref="Status.QuotaExceeded"/>
+        /// when there is no memory to map it.
+        /// </summary>
+        [IpcMethod(4)]
+        Status UseInitrd(MemoryObject archive);
     }
 }

@@ -1627,6 +1627,8 @@ What else changed:
 
 `DriverIndexTests` (host) covers match order, versions, names and the crash window. `InitLoaderTests` covers walking an archive's members (`TarArchive.TryNext`, `ProgramArchive.Names` and `Read`).
 
+**One instance for each device** (#76). With `instances = per-device` in its manifest a driver gets a process for each device, or one that has none left. Each has a restart count of its own, so one device's crashes do not stop the others from coming back. `Load` and `Reload` start one instance, and more as devices are bound; `Unload` ends all of them; `Kill` ends one. A filesystem driver of this kind has 16 MiB, 8 threads and 128 capabilities.
+
 **Sharing** (#150). `SharingTests` (integration, the `sharing` scenario, every architecture) attaches two virtio consoles and holds the far end of each:
 - one `virtio-console` instance has both devices, and each device reaches only its own far end;
 - two client processes, each with its own session, write to `virtio-console.0` at once. Every line arrives whole and in order, and after one closes its session the other still writes and reads.
@@ -1635,12 +1637,13 @@ A device counts as its driver's (`List`, `NodeAt`) from when it is bound. Its na
 
 ## Storage subsystem
 
-**Role** (#71, plan §8.2, §11; `src/User/Subsystems/Storage`). `storage` finds the volumes on every disk and serves each through a write-back cache. Init starts it after Device, supervises it, and stops it before Device. It holds its endpoint (Receive), Device with the `Storage` role, and its Config section, and nothing else. Quota: 64 MiB, 24 threads, 256 capabilities and CPU weight 16, a driver's: a call runs in its caller's time, and the default of 64 left Process too little to start a program beside the drivers. At most 16 disks.
+**Role** (#71, plan §8.2, §11; `src/User/Subsystems/Storage`). `storage` finds the volumes on every disk and serves each through a write-back cache. Init starts it after Device, supervises it, and stops it before Device. It holds its endpoint (Receive), Device with the `Storage` role, and its Config section, and nothing else. Quota: 64 MiB and the size of the initrd, 24 threads, 256 capabilities and CPU weight 16, a driver's: a call runs in its caller's time, and the default of 64 left Process too little to start a program beside the drivers. At most 16 disks.
 
 **`IStorage`** (0x0015).
 - `NextVolume(after)`: the next volume, with its name (`<disk>.p<n>`, 0 for a whole disk), type, id, label, place and size. For the `Storage` and `Admin` roles.
 - `OpenVolume(name)`: a session that speaks `IBlockDevice`. For the `Storage` role alone. The session's badge says which volume it has; each place is counted from the volume's start and checked against its end.
 - `WatchVolumes(notification)`: signalled when volumes come or go.
+- `UseInitrd(archive)`: for Init alone. The archive becomes the disk `initrd` with one read-only volume, `initrd.p0` (#76). Init gives it again when Storage has restarted.
 
 **Following the disks.** Device's `NextPublished(after)` and `WatchPublished(notification)` give each caller what is for its role: disks for `Storage`, and volumes for `FileSystem` (#75). Both walks go by a number that only grows, also across a restart, and not by an index: when something disappears during a walk by index, the next one is skipped, and Storage would take a disk that is still there for gone. Storage also asks again every 5 s, for a Device that was restarted. Each disk has a thread that reads its table and then serves it, so a slow disk holds up no other.
 
@@ -1659,7 +1662,7 @@ A device counts as its driver's (`List`, `NodeAt`) from when it is bound. Its na
 
 ## FileSystem subsystem
 
-**Role** (#75, plan §8.1, §11; `src/User/Subsystems/FileSystem`). `filesystem` mounts every volume that a filesystem driver knows, at `/Volumes/<volume name>`, and serves the files. Init starts it after Storage, supervises it, and stops it before Storage. It holds its endpoint, Storage and Device with the one role for it on each, and Time. Quota: 32 MiB, 80 threads, 256 capabilities, CPU weight 16. At most 16 volumes. No filesystem ships yet (Fat32 and RamFs are #76), so only the tests' driver mounts anything.
+**Role** (#75, plan §8.1, §11; `src/User/Subsystems/FileSystem`). `filesystem` mounts every volume that a filesystem driver knows, at `/Volumes/<volume name>`, and serves the files. Init starts it after Storage, supervises it, and stops it before Storage. It holds its endpoint, Storage and Device with the one role for it on each, and Time. Quota: 32 MiB, 80 threads, 256 capabilities, CPU weight 16. At most 16 volumes. The drivers that ship are in [Filesystem drivers](#filesystem-drivers).
 
 **`IFileSystem`** (0x0017), and `OpenedDirectory` and `OpenedFile`, which clients use.
 - **A capability is the only way in.** A session is one open file or directory, with the right to read, to write or both. Every path starts there. `..` is refused, not resolved, so no path leads out. A session opened through another has at most its rights, and ends with it. Only an admin's capability is `/` itself; one without a role gets `MissingRights`.
@@ -1679,6 +1682,26 @@ A device counts as its driver's (`List`, `NodeAt`) from when it is bound. Its na
 - **The end:** FileSystem flushes every volume, then has Device take them from their drivers (`RemoveAll`), and waits for that.
 
 **Tests.** `MountTableTests` and `FileRequestsTests` (host, `tests/Analyzers/FileSystem`) run paths, rights, sessions, mounts and failures against `MemoryTree`, a filesystem in memory. `FileSystemTests` (the `files` scenario, every architecture) uses the same tree in a driver, `test-fs`, with one volume on virtio-blk and one on NVMe. `file-tests` runs every request, the refusals, 1,500 rounds with a steady capability count, and a slow volume beside a quick one. It has the filesystem driver, a disk's driver, FileSystem, Storage and Device killed, and the NVMe drive pulled out with a file open and plugged in again. An image built for one architecture boots only there: build `all` before running the test for each.
+
+## Filesystem drivers
+
+`fat32` and `ram-fs` (#76, plan §11; `src/User/Drivers/Fs`), both boot-start, with a process for each volume. `Fs/Shared` has what they share: a volume as bytes (`VolumeBytes`), and a thread that serves it and one that hands changes on after a second (`VolumeServer`).
+
+**`fat32`** reads and writes FAT32 volumes with sectors of 512 to 4,096 bytes and clusters up to 128 KiB. FAT12, FAT16 and exFAT are refused.
+- **What is on the disk is untrusted.** The boot sector must describe places on the volume that do not overlap. Every link and first cluster is checked where it is used, and chains and directories are bounded. When something is wrong, the request gives `DeviceError`, the log says so, and the volume is read-only from then on.
+- **Names:** long ones up to 255 characters, found without regard to case (Latin, Greek and Cyrillic), also by their short name. Short names are read in code page 437. The characters that Windows refuses, and a dot or space at the end, give `InvalidArgument`. A file with the read-only attribute cannot be changed or removed (`MissingRights`).
+- **Times** are UTC, in steps of two seconds. The access date is set when a file is written, not when it is read.
+- **Order of writes.** File contents go to Storage at once. Changes to directories and the FAT stay in memory and are written as a group: clusters taken; links to them; directories; chains cut off; clusters freed. A barrier stands before each. A cluster that was freed is given out again only after that.
+- **After a loss of power** at worst some clusters belong to nobody, a chain goes on behind its file's end, the two FATs differ, or a file that was being moved is there under both names. A name of more than 195 characters does not fit in one sector, so such a file may be left with only its short name.
+- **The clean bit** is cleared before the first change and set by a flush, once no removed file is open. A volume that was not clean when mounted is used, its free clusters are counted again, and it stays marked. Nothing here repairs a volume: use `fsck.fat` or `chkdsk`.
+- **Making a file longer** writes zeros to all of it, so a very large `SetLength` takes long, and holds up that volume.
+
+**`ram-fs`** shows a ustar archive read-only: the initrd at `/Volumes/initrd.p0`. An archive with a bad path, header or size is refused whole. Links and devices in it are left out.
+
+**Tests** (they need `mkfs.fat`, `fsck.fat` and mtools on `PATH`).
+- `FatVolumeTests` (`tests/Analyzers/FileSystem/Fat`): random requests give the same as `MemoryTree` on eight geometries, and `fsck.fat -n` is content afterwards; Linux's files read back, and the other way round; a full volume; an I/O error at any request; 1,600 damaged volumes. `ModelVolume` keeps apart what a loss of power could leave at each moment, and each such volume is checked by `fsck.fat` and read again. Thirteen deliberate faults in the driver were each caught.
+- `ArchiveVolumeTests`: archives from tar, hostile paths and 3,000 damaged archives.
+- `FatTests` (the `fat` scenario, every architecture): two volumes that Linux made and filled, on virtio-blk and NVMe. One driver is killed; at the end both volumes are clean and every byte is as expected. The initrd's `init` has the build's checksum.
 
 ## Bus drivers
 
@@ -2391,3 +2414,4 @@ None.
 | 2026-12-24 | Device drivers; Bus drivers; Shell | AHCI disks and NVMe namespaces come and go; an ejection takes the nearest thing that comes out; the `hot-plug` scenario (#72). |
 | 2026-12-25 | User runtime, initrd and Init | A thread, a page buffer and a first IPC call collect garbage before they are refused memory (#160). |
 | 2026-12-25 | FileSystem subsystem; Device subsystem; Storage subsystem; Process | Volumes mounted through drivers that Device runs, and files reached by capability; Process's memory follows the machine's (#75). |
+| 2026-12-26 | Filesystem drivers; Storage subsystem; Device subsystem; FileSystem subsystem | FAT32 volumes read and written, the initrd as a volume, and a driver process for each volume (#76). |

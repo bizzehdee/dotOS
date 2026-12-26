@@ -128,3 +128,5 @@
 - [a-large-kernel-free-waits-for-every-cpu.md](a-large-kernel-free-waits-for-every-cpu.md): why `Kernel.Free` under a spinlock can hang every CPU, and how to see it; read before freeing in the kernel under a lock, or when a guest stops in silence.
 - [firmware-repairs-a-damaged-gpt.md](firmware-repairs-a-damaged-gpt.md): edk2 mends partition tables at boot; read before testing with a damaged disk.
 - [a-failed-call-leaves-its-memory-with-the-sender.md](a-failed-call-leaves-its-memory-with-the-sender.md): a call that gives `PeerDied` did not move its memory object, and each retry loses one more; read when writing a client that sends buffers, or when memory runs out after a peer died.
+- [each-object-size-takes-256-kib-of-heap.md](each-object-size-takes-256-kib-of-heap.md): a program with little data can run out of memory because its objects have many sizes; read when a small-quota program ends with "out of memory", or its capabilities creep up.
+- [host-tests-keep-what-they-serve.md](host-tests-keep-what-they-serve.md): fakes served through `HostIpc` stay in memory until stopped; read before making fake devices in a loop in a host test.

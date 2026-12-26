@@ -250,8 +250,8 @@ namespace DotKernel.Init
                 if (ok && !deviceTests && acpi != null)
                     GiveDevices(acpiEndpoint, deviceEndpoint);
                 // Storage (#71) finds the disks by itself, whenever they come and whenever Device restarts.
-                var storage = device == null ? null : Supervise("storage", process, StartStorage(process, storageEndpoint, deviceEndpoint),
-                    () => StartStorage(process, storageEndpoint, deviceEndpoint), null);
+                var storage = device == null ? null : Supervise("storage", process, StartStorage(process, archive, storageEndpoint, deviceEndpoint),
+                    () => StartStorage(process, archive, storageEndpoint, deviceEndpoint), null);
                 ok &= storage != null;
                 // FileSystem (#75) follows the volumes as Storage follows the disks.
                 var files = storage == null ? null : Supervise("filesystem", process, StartFileSystem(process, filesEndpoint, storageEndpoint, deviceEndpoint, timeEndpoint),
@@ -272,7 +272,9 @@ namespace DotKernel.Init
                 if (ok && Arguments.Are("hot-plug-tests"))
                     ok &= RunVolumeTests(process, storage, storageEndpoint, deviceEndpoint, "hot-plug");
                 if (ok && Arguments.Are("file-tests"))
-                    ok &= RunFileTests(process, files, storage, device, filesEndpoint, deviceEndpoint);
+                    ok &= RunFileTests(process, files, storage, device, filesEndpoint, deviceEndpoint, "files", "after-filesystem", "after-storage", "after-device");
+                if (ok && Arguments.Are("fat-tests"))
+                    ok &= RunFileTests(process, files, storage, device, filesEndpoint, deviceEndpoint, "fat");
                 if (ok && Arguments.Are("supervision-tests"))
                     ok &= SupervisionTests.Run(process, nameWatch, apiWatch, input, time, console, device, acpi, nameEndpoint, apiEndpoint, inputEndpoint,
                         timeEndpoint, consoleEndpoint, deviceEndpoint, acpiEndpoint);
@@ -667,14 +669,29 @@ namespace DotKernel.Init
             return id == 0 ? null : new ServiceRunInfo(program, id, ended);
         }
 
-        // Storage (#71): its endpoint, Device with the one role that opens disks, and its Config section.
-        private static ServiceRunInfo StartStorage(ProcessServiceProxy process, Endpoint storageEndpoint, Endpoint deviceEndpoint)
+        // Storage (#71): its endpoint, Device with the one role that opens disks, and its Config section; then a copy of the initrd (#76),
+        // which FileSystem shows. The system does without that copy.
+        private static ServiceRunInfo StartStorage(ProcessServiceProxy process, ProgramArchive archive, Endpoint storageEndpoint, Endpoint deviceEndpoint)
         {
             var disks = deviceEndpoint.ForSending(ServiceRoles.Storage, out var made);
             if (made != Status.Ok)
                 return null;
-            return StartService(process, "storage", new ProgramOptions { MemoryBytes = StorageMemoryBytes, Threads = StorageThreads, Capabilities = StorageCapabilities, CpuWeight = StorageCpuWeight },
+            var run = StartService(process, "storage", new ProgramOptions { MemoryBytes = StorageMemoryBytes + archive.Bytes, Threads = StorageThreads, Capabilities = StorageCapabilities, CpuWeight = StorageCpuWeight },
                 storageEndpoint, disks, SystemLog.Section("storage", "config.write-back-seconds = int 5"));
+            if (run == null)
+                return null;
+            var caller = storageEndpoint.ForSending(IStorage.InitBadge, out made);
+            var copy = made == Status.Ok ? archive.CopyArchive(out made) : default;
+            if (made == Status.Ok)
+                made = new StorageProxy(caller).UseInitrd(copy);
+            CloseSent(caller);
+            if (made != Status.Ok)
+            {
+                copy.Close();                               // a call that failed left it here
+                Debug.Print("storage has no initrd: " + Describe(made));
+            }
+
+            return run;
         }
 
         // FileSystem (#75): its endpoint, to make sessions with too, Storage and Device with the roles that are its own, and Time.
@@ -846,9 +863,11 @@ namespace DotKernel.Init
 
         // FileSystem's tests (#75), with FileSystem as an admin and without a role, and Device as an admin to end drivers. After the first part
         // FileSystem ends as in a crash, after the second Storage, and after the third Device; what the last leaves unflushed is written when they stop.
-        private static bool RunFileTests(ProcessServiceProxy process, Supervised files, Supervised storage, Supervised device, Endpoint filesEndpoint, Endpoint deviceEndpoint)
+        // Also those of the filesystems themselves (#76).
+        private static bool RunFileTests(ProcessServiceProxy process, Supervised files, Supervised storage, Supervised device, Endpoint filesEndpoint, Endpoint deviceEndpoint,
+            params string[] parts)
         {
-            foreach (var part in new[] { "files", "after-filesystem", "after-storage", "after-device" })
+            foreach (var part in parts)
             {
                 var top = filesEndpoint.ForSending(ServiceRoles.Admin, out var madeTop);
                 var plain = filesEndpoint.ForSending(NoRoleBadge, out var madePlain);

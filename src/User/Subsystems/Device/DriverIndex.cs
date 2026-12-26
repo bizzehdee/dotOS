@@ -39,6 +39,9 @@ namespace DotKernel.DeviceSubsystem
         /// <summary>Its ELF's member in the archive.</summary>
         public string Elf { get; }
 
+        /// <summary>Each device has an instance of its own (#76): what brings one down leaves the others.</summary>
+        public bool IsPerDevice { get; set; }
+
         /// <summary>It drives disks (#70): only a caller with <c>ServiceRoles.Storage</c> gets a session to its devices.</summary>
         public bool ProvidesBlockDevices { get; set; }
 

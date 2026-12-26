@@ -820,3 +820,17 @@ External sources the project relies on. Each entry says what the source is, whic
 - **Slot capabilities** 14h: bit 0 attention button, 1 power controller, 6 hot-plug capable.
 - **Slot control** 18h: interrupts for the button 0, presence 3, command completed 4, all of hot-plug 5, link changes 12; power indicator 9:8 (1 on, 2 blinks, 3 off).
 - **Slot status** 1Ah, cleared by writing 1: button pressed 0, presence changed 3, command completed 4, link changed 8; read only: a card is present 6. A new command may be written once the last one has completed.
+
+## FAT32, from Linux and dosfstools
+
+- **What:** the layout of FAT32 and its long names, for the `fat32` driver (#76). Microsoft's FAT32 specification was not read: no copy of Microsoft's own was found, and its licence binds whoever downloads it. Instead: Linux's `include/uapi/linux/msdos_fs.h` (GPL-2.0 with the syscall note) and `Documentation/filesystems/vfat.rst` (GPL-2.0), and volumes made and checked by dosfstools 4.2 and mtools 4.0.49, on which the driver is tested (`tests/Analyzers/FileSystem/Fat`).
+- **Version:** Linux `v6.12`. Retrieved 2026-12-26.
+- **Linked, not archived:** other projects' source code is read at the pinned origin.
+- **Origin:** `https://github.com/torvalds/linux/blob/v6.12/include/uapi/linux/msdos_fs.h`, `https://github.com/torvalds/linux/blob/v6.12/Documentation/filesystems/vfat.rst`
+
+**Extract:**
+- **Boot sector:** bytes per sector 11, sectors per cluster 13, reserved sectors 14, FATs 16, root entries 17 (0 on FAT32), sectors 19 or 32, FAT size 22 (0 on FAT32) or 36, flags 40 (bit 7: only the FAT in the low four bits is used), version 42, root cluster 44, FSInfo sector 48, state 65 (Linux sets bit 0 while mounted), label 71 when 66 is `0x29`.
+- **FSInfo:** `0x41615252` at 0, `0x61417272` at 484, free clusters 488, last cluster given out 492.
+- **FAT:** 28 bits an entry; 0 free, `0x0FFFFFF7` bad, from `0x0FFFFFF8` the end. In entry 1, bit 27 says that the volume was unmounted.
+- **Entry** of 32 bytes: name 0 (`E5` free, 0 nothing follows, 5 for `E5`), attributes 11, case bits 12 (8 the base, 16 the extension is in lower case, also its accented letters), created 13 to 17, accessed 18, first cluster 20 and 26, changed 22, size 28.
+- **Long name:** parts of 13 UTF-16 units before the short entry, the last first (`0x40`), attributes 15, the short name's checksum at 13. It ends with 0, then `FFFF`.
