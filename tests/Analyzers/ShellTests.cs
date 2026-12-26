@@ -261,6 +261,8 @@ public sealed class ShellTests
 
         public Status CommitNode(ulong node) => throw new NotSupportedException();
 
+        public Status HasNode(ulong node) => Status.NotImplemented;
+
         public Status RemoveNode(ulong node, bool surprise) => throw new NotSupportedException();
 
         public Status Publish(ulong device, Endpoint endpoint) => throw new NotSupportedException();

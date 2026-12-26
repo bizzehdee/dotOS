@@ -43,7 +43,8 @@ namespace DotKernel.Tests.FileTests
             string virtio = null, nvme = null;
             if (!Check(Eventually(() => (virtio = Find("virtio-blk")) != null && (nvme = Find("nvme")) != null), "the volumes were not mounted"))
                 return 1;
-            var ok = args[0] == "files" ? First(plain, virtio, nvme) : Again(virtio, args[0]) & Again(nvme, args[0]);
+            var ok = args[0] == "files" ? First(plain, virtio, nvme)
+                : Check(CameBack(ulong.Parse(args[1])), "not every volume came back") && (Again(virtio, args[0]) & Again(nvme, args[0]));
             if (ok)
                 Debug.Print(args[0] + ": everything was as it should be");
             return ok ? 0 : 1;
@@ -62,6 +63,21 @@ namespace DotKernel.Tests.FileTests
             ok = ok && Check(SurvivesDriver(ref virtio, "virtio-blk", Status.DeviceRemoved), "a volume did not come back with its disk's driver");
             return ok && Check(ComesAndGoes(nvme, virtio), "a volume did not come back with its disk");
         }
+
+        // A volume's number is when it was mounted: each of these again since something was killed (#161).
+        private static bool CameBack(ulong killedAt) => Eventually(() =>
+        {
+            var isBack = true;
+            foreach (var name in new[] { "virtio-blk", "nvme", "initrd" })
+            {
+                var found = false;
+                for (ulong last = 0; s_admin.NextVolume(last, out last, out var path, out _, out _, out _, out _, out _) == Status.Ok;)
+                    found |= last > killedAt && path.StartsWith(Volumes + name);
+                isBack &= found;
+            }
+
+            return isBack;
+        });
 
         private static bool Again(string volume, string part)
         {

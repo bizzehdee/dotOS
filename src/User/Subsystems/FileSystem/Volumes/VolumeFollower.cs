@@ -221,6 +221,17 @@ namespace DotKernel.FileSystemSubsystem
                 return false;
             // Its driver died, or was taken away; or it is there for the first time, or again.
             Unmount(volume, Status.PeerDied);
+            // A new Device has none of the old one's nodes (#161). A disk's volumes come again by themselves; one that never left has to be
+            // reported again.
+            if (now == null && _devices.HasNode(node) == Status.NotFound)
+            {
+                _lock.Enter();
+                volume.Node = 0;
+                volume.Step = FollowStep.Found;
+                _lock.Exit();
+                return true;
+            }
+
             return now != null && !Begin(volume, () => Mount(volume, now));
         }
 
@@ -284,6 +295,7 @@ namespace DotKernel.FileSystemSubsystem
                 return;                                     // it went again, and that is told as well
             var start = new byte[VolumeFormat.Bytes];
             status = ReadStart(new BlockDeviceProxy(session), volume.BlockBytes, start);
+            var isLost = false;
             var keys = status == Status.Ok ? VolumeFormat.Keys(start, volume.Type) : string.Empty;
             ulong node = 0;
             if (status != Status.Ok || keys.Length == 0)
@@ -297,14 +309,16 @@ namespace DotKernel.FileSystemSubsystem
                     status = _devices.AddResource(node, new Capability(session.Handle), ResourceKind.Volume, 0);
                 if (status == Status.Ok)
                     status = _devices.CommitChild(node);
-                if (status != Status.Ok && status != Status.AlreadyExists)
+                // Device was restarted meanwhile.
+                isLost = status == Status.PeerDied || (status != Status.Ok && node != 0 && _devices.HasNode(node) == Status.NotFound);
+                if (status != Status.Ok && status != Status.AlreadyExists && !isLost)
                     Debug.Print("Device does not take " + volume.Name + ": " + ((ulong)status).ToString());
             }
 
             session.Close();
-            if (status == Status.AlreadyExists)
+            if (status == Status.AlreadyExists || isLost)
             {
-                // The one before it has not quite gone; it stays as it was found, and is tried again.
+                // The one before it has not quite gone, or Device knows nothing of it; it stays as it was found, and is tried again.
                 Thread.Sleep(TryAgainNanoseconds / Milliseconds);
                 return;
             }

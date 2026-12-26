@@ -13,7 +13,7 @@ namespace DotKernel.DeviceSubsystem
     /// </summary>
     internal static class Program
     {
-        private static int Main()
+        private static int Main(string[] args)
         {
             // What Init gave it, for the least-privilege check (#59).
             Debug.Print("holds " + InitialHandles.Describe());
@@ -27,10 +27,13 @@ namespace DotKernel.DeviceSubsystem
                 return 1;
             }
 
+            // How many Devices there were before this one (#161).
+            if (args.Length == 0 || !ulong.TryParse(args[0], out var before))
+                before = 0;
             Debug.Print("serving");
             var log = InitialHandles.Get(InitialHandles.FirstGrant + 3);
             var config = InitialHandles.Get(InitialHandles.FirstGrant + 4);
-            var service = new DeviceService(new ProcessServiceProxy(process), endpoint, workReady, root,
+            var service = new DeviceService(new ProcessServiceProxy(process), endpoint, workReady, root, before,
                 log == 0 ? null : new LogProxy(new Endpoint(log)), config == 0 ? null : new ConfigProxy(new Endpoint(config)));
             var status = IpcServer.Serve(endpoint, new DeviceManagerDispatcher(service));
             service.StopAll();

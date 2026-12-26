@@ -723,6 +723,9 @@ namespace DotKernel.Init
             return id == 0 ? null : new ServiceRunInfo("filesystem", id, ended);
         }
 
+        // How many Devices were started: each is told, so that it numbers its nodes as no other did (#161).
+        private static ulong s_devices;
+
         // Device through Process, with its endpoint and a Process capability, then the driver packages: a copy of the
         // initrd, moved to it. Null when any step fails.
         private static ServiceRunInfo StartDevice(ProcessServiceProxy process, ProgramArchive archive, Endpoint deviceEndpoint, Endpoint processEndpoint)
@@ -745,7 +748,7 @@ namespace DotKernel.Init
             // Its Log writer (it mints drivers' writers, asks for crash reports, audits) and Config delegator (#60).
             var writer = SystemLog.Writer("device", LogBadges.DriverDelegator | LogBadges.Reporter | LogBadges.Auditor);
             var sections = SystemLog.ConfigDelegator(LogBadges.DriverDelegator);
-            var id = Spawn(process, "device", new ProgramOptions { MemoryBytes = DeviceMemoryBytes, Threads = DeviceThreads, Capabilities = DeviceCapabilities },
+            var id = Spawn(process, "device", new ProgramOptions { Arguments = s_devices++.ToString(), MemoryBytes = DeviceMemoryBytes, Threads = DeviceThreads, Capabilities = DeviceCapabilities },
                 new[] { new Capability(own.Handle), new Capability(starter.Handle), root, new Capability(writer.Handle), new Capability(sections.Handle) },
                 new[] { ServerRights, Rights.Send, Rights.Manage | Rights.Duplicate, Rights.Send, Rights.Send }, out var ended);
             if (id == 0)
@@ -870,9 +873,11 @@ namespace DotKernel.Init
         private static bool RunFileTests(ProcessServiceProxy process, Supervised files, Supervised storage, Supervised device, Endpoint filesEndpoint, Endpoint deviceEndpoint,
             params string[] parts)
         {
+            var killedAt = 0UL;
             for (var i = 0; i < parts.Length; i++)
             {
-                var part = parts[i];
+                // With when something was last killed, to tell what came back after that.
+                var part = parts[i] + " " + killedAt.ToString();
                 var top = filesEndpoint.ForSending(ServiceRoles.Admin, out var madeTop);
                 var plain = filesEndpoint.ForSending(NoRoleBadge, out var madePlain);
                 var admin = deviceEndpoint.ForSending(ServiceRoles.Admin, out var madeAdmin);
@@ -883,6 +888,7 @@ namespace DotKernel.Init
                     new[] { Rights.Send, Rights.Send, Rights.Send }, out var ended);
                 if (id == 0 || !Ended(process, "file-tests", id, ended))
                     return false;
+                killedAt = Clock.MonotonicNanoseconds;
                 if (i + 1 < parts.Length && (i == 0 ? files : i == 1 ? storage : device).Kill() != Status.Ok)
                     return false;
             }

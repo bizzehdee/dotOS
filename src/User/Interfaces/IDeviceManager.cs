@@ -297,6 +297,13 @@ namespace DotKernel.Interfaces
         /// </summary>
         [IpcMethod(32)]
         Status RemoveAll(Notification done);
+
+        /// <summary>
+        /// Whether <paramref name="node"/> is one the caller reported and that is still here: <see cref="Status.NotFound"/> when it was removed,
+        /// or was an earlier Device's (#161). No two Devices give the same number.
+        /// </summary>
+        [IpcMethod(33)]
+        Status HasNode(ulong node);
     }
 
     /// <summary>What Device calls on a driver instance (#51): served by <c>DotKernel.Drivers.DriverHost</c>.</summary>

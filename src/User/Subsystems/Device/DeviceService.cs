@@ -48,6 +48,9 @@ namespace DotKernel.DeviceSubsystem
         private const ulong StopWaitNanoseconds = 3_000_000_000;
         private const ulong DriverBadge = 1UL << 50;
         private const ulong InstanceMask = 0xFFFF;
+
+        // More nodes than one Device ever makes.
+        private const ulong NodesForOne = 1_000_000;
         private const ulong EndedBit = 1;
         private const ulong WorkBit = 1;
         private const ulong DoneBit = 1;
@@ -83,7 +86,8 @@ namespace DotKernel.DeviceSubsystem
         private Work _asked;                     // the ejection that Eject is about to queue, under the lock
         private readonly System.Collections.Generic.List<Work> _ejections = new System.Collections.Generic.List<Work>();   // the worker's
 
-        public DeviceService(ProcessServiceProxy process, Endpoint self, Notification workReady, HardwareRoot root, LogProxy log = null,
+        /// <param name="before">How many Devices there were before this one: a node's number is never one of theirs (#161).</param>
+        public DeviceService(ProcessServiceProxy process, Endpoint self, Notification workReady, HardwareRoot root, ulong before, LogProxy log = null,
             ConfigProxy config = null)
         {
             _log = log;
@@ -92,6 +96,7 @@ namespace DotKernel.DeviceSubsystem
             _root = root;
             _self = self;
             _workReady = workReady;
+            _nextNode = before * NodesForOne;
             Thread.Start(Worker);
         }
 
@@ -152,6 +157,14 @@ namespace DotKernel.DeviceSubsystem
             var status = found == null ? Status.InvalidArgument : Queue(surprise ? WorkKind.SurpriseRemove : WorkKind.Remove, found, null);
             s_lock.Exit();
             return status;
+        }
+
+        public Status HasNode(ulong node)
+        {
+            s_lock.Enter();
+            var found = OwnedNode(node);
+            s_lock.Exit();
+            return found == null ? Status.NotFound : Status.Ok;
         }
 
         public Status List(uint index, out string driver, out string version, out bool running, out uint devices)
@@ -422,6 +435,13 @@ namespace DotKernel.DeviceSubsystem
             s_lock.Enter();
             _index = index;
             _indexed = true;
+            // What was reported before there was any driver, by a FileSystem that outlived the Device before this one (#161).
+            for (var i = 0; i < MaxNodes; i++)
+            {
+                if (_nodes[i] != null && _nodes[i].Committed && _nodes[i].Instance == null)
+                    Queue(WorkKind.Bind, _nodes[i], null);
+            }
+
             s_lock.Exit();
             Debug.Print("" + index.Count + " drivers indexed");
             return Status.Ok;
