@@ -209,7 +209,7 @@ namespace DotKernel.Init
         private static ulong CapabilitiesHeld() => CurrentProcess.CapabilitiesHeld(out var count) == Status.Ok ? count : ulong.MaxValue;
 
         // Ends the subsystem, waits for its restart, then for the check to pass.
-        private static bool Restarted(Supervised watched, Func<bool> works)
+        internal static bool Restarted(Supervised watched, Func<bool> works)
         {
             if (watched == null)
                 return false;

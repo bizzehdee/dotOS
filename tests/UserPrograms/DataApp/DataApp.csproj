@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- An app that keeps a file in its own directory (#74), counts its runs there, and tries to get out of it. Its manifest declares nothing. -->
+  <PropertyGroup>
+    <AssemblyName>data-app</AssemblyName>
+    <RootNamespace>DotKernel.Tests.DataApp</RootNamespace>
+    <DotKernelKind>App</DotKernelKind>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../src/User/Api/DotKernel.Api.csproj" />
+    <ProjectReference Include="../../../src/User/Interfaces/DotKernel.Interfaces.csproj" />
+  </ItemGroup>
+</Project>

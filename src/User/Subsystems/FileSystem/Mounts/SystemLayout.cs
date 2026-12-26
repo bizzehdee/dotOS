@@ -8,7 +8,10 @@ namespace DotKernel.FileSystemSubsystem
     /// <summary>The directories that the system volume always has (#77, plan §14.1).</summary>
     internal static class SystemLayout
     {
-        private static readonly string[] s_directories = { "System", "Apps", "Data", "Home" };
+        /// <summary>Where each app has its own directory (#74).</summary>
+        public const string Data = "Data";
+
+        private static readonly string[] s_directories = { "System", "Apps", Data, "Home" };
 
         /// <summary>
         /// Makes those that are missing and flushes them; before the volume is mounted, so nobody finds it without them. What is there stays

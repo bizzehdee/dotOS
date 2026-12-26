@@ -12,6 +12,8 @@ namespace DotKernel.ApiNative
     /// </summary>
     internal static class Program
     {
+        private const ulong StackBytes = 128 * 1024;
+
         private static int Main()
         {
             // What Init gave it, for the least-privilege check (#59).
@@ -27,9 +29,21 @@ namespace DotKernel.ApiNative
 
             Debug.Print("serving");
             var service = new NativeApiService(endpoint, new NameServiceProxy(names), new ProcessServiceProxy(process));
-            var status = IpcServer.Serve(endpoint, new NativeApiDispatcher(service));
+            var dispatcher = new NativeApiDispatcher(service);
+            // One for each app that may wait for the disk (#74), besides this one.
+            for (var i = 0; i < AppTable.MaxApps; i++)
+            {
+                if (Thread.Start(() => IpcServer.Serve(endpoint, dispatcher), StackBytes) == null)
+                {
+                    Debug.Print("there are only " + (i + 1) + " threads to serve with");
+                    break;
+                }
+            }
+
+            var status = IpcServer.Serve(endpoint, dispatcher);
             Debug.Print("stopped");
-            return status == Status.PeerDied || status == Status.InvalidHandle ? 0 : 1;
+            CurrentProcess.Exit(status == Status.PeerDied || status == Status.InvalidHandle ? 0 : 1);
+            return 1;
         }
     }
 }

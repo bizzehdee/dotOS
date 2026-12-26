@@ -117,6 +117,12 @@ namespace DotKernel.Interfaces
         /// </summary>
         public const ulong FileSystem = 1UL << 46;
 
+        /// <summary>
+        /// FileSystem (#74): the directory <c>/Data</c>, as an admin's is <c>/</c>, and nothing outside it: for ApiNative, which gives each app
+        /// its own directory there.
+        /// </summary>
+        public const ulong AppData = 1UL << 47;
+
         public static bool Has(ulong badge, ulong role) => (badge & role) != 0;
     }
 }

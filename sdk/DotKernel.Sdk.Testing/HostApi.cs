@@ -133,6 +133,14 @@ namespace DotKernel.Sdk.Testing
 
             public Status UseLogAndConfig(Endpoint log, Endpoint config) => Status.MissingRights;
 
+            public Status UseFiles(Endpoint files) => Status.MissingRights;
+
+            public Status Data(out Endpoint session)
+            {
+                session = default;
+                return Status.NotFound;
+            }
+
             public Status Log(out Endpoint writer)
             {
                 writer = default;

@@ -1238,7 +1238,7 @@ At start, each subsystem logs `<name>: holds …` (`InitialHandles.Describe`: ea
 What arrives later by IPC is listed with each subsystem:
 - Process's initrd copy (`UsePrograms`);
 - Device's packages and services (`UsePackages`, `UseServices`);
-- ApiNative's services (`UseServices`, below).
+- ApiNative's services (`UseServices`, below), and FileSystem as `/Data` for apps' own directories (`UseFiles`, #74).
 
 **The app manifest** (`<program>.manifest` beside the app in the initrd, `AppManifest`). `build.sh` writes one for **every** app from its project properties. Keys:
 
@@ -1666,9 +1666,9 @@ A device counts as its driver's (`List`, `NodeAt`) from when it is bound. Its na
 **Role** (#75, plan §8.1, §11; `src/User/Subsystems/FileSystem`). `filesystem` mounts every volume that a filesystem driver knows, the system's at `/` and any other at `/Volumes/<volume name>`, and serves the files. Init starts it after Storage, supervises it, and stops it before Storage. It holds its endpoint, Storage and Device with the one role for it on each, and Time. Quota: 32 MiB, 80 threads, 256 capabilities, CPU weight 16. At most 16 volumes. The drivers that ship are in [Filesystem drivers](#filesystem-drivers).
 
 **`IFileSystem`** (0x0017), and `OpenedDirectory` and `OpenedFile`, which clients use.
-- **A capability is the only way in.** A session is one open file or directory, with the right to read, to write or both. Every path starts there. `..` is refused, not resolved, so no path leads out. A session opened through another has at most its rights, and ends with it. Only an admin's capability is `/` itself; one without a role gets `MissingRights`.
+- **A capability is the only way in.** A session is one open file or directory, with the right to read, to write or both. Every path starts there. `..` is refused, not resolved, so no path leads out. A session opened through another has at most its rights, and ends with it. Only an admin's capability is `/` itself, and ApiNative's is `/Data` (`ServiceRoles.AppData`, #74); one without a role gets `MissingRights`. Nobody can remove or rename the directory that their own capability is.
 - **Requests:** `Open`, `MakeDirectory`, `Remove`, `Rename` (within a volume; it never replaces), `Stat`, `ReadDirectory`, `Read`, `Write` (also at the end, in one step), `SetLength`, `Flush`, `Close`, and for admins `NextVolume`.
-- **Badges** are never used twice, also not after a restart, so an old capability never reaches another's file. At most 1,024 sessions, 256 for one holder.
+- **Badges** are never used twice, also not after a restart, so an old capability never reaches another's file. At most 1,024 sessions, 256 for one admin and 48 for one app.
 - **Data** travels in memory objects that move to the driver and back, at most 1 MiB each.
 
 **`IFileSystemDriver`** (0x0016) is what a driver publishes for each volume. It knows nodes, not paths: `Lookup` and `Create` give a node held until `Release`. FileSystem follows paths one name at a time, checks rights, and gives the time. Names are at most 255 characters and paths 256.
@@ -1681,6 +1681,14 @@ A device counts as its driver's (`List`, `NodeAt`) from when it is bound. Its na
 - **Its directories** `/System`, `/Apps`, `/Data` and `/Home` are made when missing and flushed, before the volume is mounted (`SystemLayout`). What is there stays. When one cannot be made, the log says so and the volume is mounted without it.
 - **`/Volumes`** exists in FileSystem alone, and hides a directory of that name on the system volume.
 
+**An app's own directory** (#74, plan §3 P1) is `/Data/<app>`, and the only files an app can reach. No line in its manifest is needed.
+- **Getting it:** `NativeApi.Data` asks ApiNative, which makes the directory when it is missing and gives the app a session to it, to read and write. ApiNative itself reaches `/Data` and nothing else, and neither it nor an app can list the volumes. `NotFound` means that there is no system volume.
+- **Names:** FAT ignores case and has short names such as `GREETE~1`. An app gets a directory only if its name has nothing but small letters, digits, `-`, `_` and `.`, with no `.` at either end (`AppDirectory`), so its name can mean no other app's directory.
+- **Limits:** what an app opens counts for that app alone, at most 48 sessions with the one that ApiNative keeps. How much of the disk it may fill is not limited.
+- **The end:** ApiNative keeps a session for each app that asked, and every session the app gets is opened through that one. When the app ends, also by a crash, ApiNative closes it, and with it everything the app had open. The files stay.
+- **After a restart** of the driver, Storage, Device or FileSystem, the app asks again and gets the same directory. A new ApiNative closes what the old one had open for its apps.
+- **In a unit test,** `HostApi` has no files: `Data` gives `NotFound`.
+
 **When something goes.**
 - **A slow driver:** at most 3 calls are in one driver at a time. The next gets `WouldBlock`, and the client library tries again. FileSystem has 3 threads for each volume and 4 more, so a hung volume holds up no other.
 - **A driver that dies:** what was open on its volume ends with `PeerDied`; the volume is mounted again when Device has restarted the driver.
@@ -1688,7 +1696,9 @@ A device counts as its driver's (`List`, `NodeAt`) from when it is bound. Its na
 - **FileSystem, Storage or Device restarts:** every volume is taken from its driver and mounted afresh. A new Device knows nothing of what was reported to the old one: FileSystem asks it (`HasNode`) about each volume that has no driver ready, and reports it again (#161). Clients open their files again. What was flushed is there.
 - **The end:** FileSystem flushes every volume, then has Device take them from their drivers (`RemoveAll`), and waits for that.
 
-**Tests.** `SystemLayoutTests` (host) covers the system volume's directories. `SystemVolumeTests` (the `system` scenario, every architecture) boots a copy of the disk image twice, with `run.sh --image`, beside a disk that has an EFI partition too: `/` is the right one, also after FileSystem, Storage and Device were killed, what the first boot wrote is there in the second, and `fsck.fat` finds nothing wrong.
+**Tests.** `AppDataTests` and `AppDirectoryTests` (host) cover apps' directories: ways out, limits, what ends with an app, and names. In the `system` scenario `data-app` adds a byte to its file in each of ten runs over two boots, tries twelve paths out of its directory beside a file that is there, and runs again after each kill, ApiNative's too.
+
+`SystemLayoutTests` (host) covers the system volume's directories. `SystemVolumeTests` (the `system` scenario, every architecture) boots a copy of the disk image twice, with `run.sh --image`, beside a disk that has an EFI partition too: `/` is the right one, also after FileSystem, Storage and Device were killed, what the first boot wrote is there in the second, and `fsck.fat` finds nothing wrong.
 
 `MountTableTests` and `FileRequestsTests` (host, `tests/Analyzers/FileSystem`) run paths, rights, sessions, mounts and failures against `MemoryTree`, a filesystem in memory. `FileSystemTests` (the `files` scenario, every architecture) uses the same tree in a driver, `test-fs`, with one volume on virtio-blk and one on NVMe. `file-tests` runs every request, the refusals, 1,500 rounds with a steady capability count, and a slow volume beside a quick one. It has the filesystem driver, a disk's driver, FileSystem, Storage and Device killed, and the NVMe drive pulled out with a file open and plugged in again. An image built for one architecture boots only there: build `all` before running the test for each.
 
@@ -2429,3 +2439,4 @@ None.
 | 2026-12-26 | Multiprocessor start-up | A TLB shootdown request is taken and served with interrupts masked, and a stress test for it (#162). |
 | 2026-12-26 | Least privilege | An app is known to ApiNative, with its Log writer and Config section, before it runs (#163). |
 | 2026-12-26 | Storage subsystem | No volume is opened on a disk that Device does not publish (#164). |
+| 2026-12-26 | FileSystem subsystem; Least privilege | Each app has its own directory `/Data/<app>`, and no other files (#74). |

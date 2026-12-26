@@ -6,9 +6,10 @@ namespace DotKernel.FileSystemSubsystem
     /// <summary>One open file or directory (#75), and whose it is.</summary>
     internal sealed class Session
     {
-        public Session(ulong badge, ulong holder, Session? parent, FileRights rights)
+        public Session(ulong badge, ulong root, ulong holder, Session? parent, FileRights rights)
         {
             Badge = badge;
+            Root = root;
             Holder = holder;
             Parent = parent;
             Rights = rights;
@@ -17,7 +18,10 @@ namespace DotKernel.FileSystemSubsystem
         /// <summary>The badge of its capability.</summary>
         public ulong Badge { get; }
 
-        /// <summary>The badge that was given out from outside, through which it was opened in the end; it counts against that one's limit.</summary>
+        /// <summary>The badge that was given out from outside, through which it was opened in the end; its own for that one.</summary>
+        public ulong Root { get; }
+
+        /// <summary>Whose limit it counts against: the <see cref="Root"/>, or for an app's (#74) the directory that the app was given.</summary>
         public ulong Holder { get; }
 
         /// <summary>The session it was opened through; null for the holder's own.</summary>

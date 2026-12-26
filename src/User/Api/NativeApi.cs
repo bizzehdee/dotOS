@@ -60,6 +60,18 @@ namespace DotKernel.Api
             return status;
         }
 
+        /// <summary>
+        /// The app's own directory (#74), to read and write; paths in it start there and cannot leave it. <see cref="Status.NotFound"/> while
+        /// there is no system volume. After <see cref="Status.PeerDied"/> or <see cref="Status.DeviceRemoved"/> from something in it, ask again.
+        /// </summary>
+        public static Status Data(out OpenedDirectory directory)
+        {
+            Endpoint session = default;
+            var status = FileCalls.UntilNotBusy(() => Api.Data(out session));
+            directory = status == Status.Ok ? new OpenedDirectory(session) : null;
+            return status;
+        }
+
         private static NativeApiProxy Api => new NativeApiProxy(new Endpoint(InitialHandles.Get(ApiHandle)));
 
         /// <summary>The program name ApiNative started this app as.</summary>

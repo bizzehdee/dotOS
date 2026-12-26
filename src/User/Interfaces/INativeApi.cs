@@ -54,5 +54,21 @@ namespace DotKernel.Interfaces
         /// <summary>App: its own Config section, with the settings its manifest declares (#60).</summary>
         [IpcMethod(8)]
         Status Config(out Endpoint section);
+
+        /// <summary>
+        /// Init only, once (#74): ApiNative's capability to FileSystem with <see cref="ServiceRoles.AppData"/>. What an earlier ApiNative had
+        /// open for its apps is closed when one first asks for its directory.
+        /// </summary>
+        [IpcMethod(9)]
+        Status UseFiles(Endpoint files);
+
+        /// <summary>
+        /// App: a session (<see cref="IFileSystem"/>) to its own directory <c>/Data/&lt;name&gt;</c>, made when it is missing, to read and write
+        /// (#74). Each call gives one of its own; all count against the app's limit, and end with the app. <see cref="Status.NotFound"/> while there is
+        /// no system volume, <see cref="Status.WouldBlock"/> when it is busy: try again shortly; <see cref="Status.InvalidArgument"/> when the
+        /// app's name is none for a directory.
+        /// </summary>
+        [IpcMethod(10)]
+        Status Data(out Endpoint session);
     }
 }

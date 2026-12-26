@@ -6,7 +6,7 @@ namespace DotKernel.Tests.Integration;
 
 /// <summary>
 /// The system volume (#77): a copy of the disk image, which keeps what is written, is booted twice beside a disk that also has an EFI
-/// partition. file-tests (tests/UserPrograms/FileTests, SystemVolume) checks what is where; then fsck.fat and mtools look at both.
+/// partition. file-tests (tests/UserPrograms/FileTests, SystemVolume) checks what is where, and data-app (#74) keeps a file in its own directory; then fsck.fat and mtools look at both.
 /// </summary>
 public sealed class SystemVolumeTests
 {
@@ -45,15 +45,17 @@ public sealed class SystemVolumeTests
                 transcripts += result.Transcript;
                 Assert.False(result.TimedOut, $"{arch}: the system scenario did not finish.\n{result.Transcript}");
                 var lines = SerialOutput.Lines(result.StandardOutput);
-                foreach (var expected in new[]
-                {
+                var before = boot == "first" ? 0 : 5;
+                foreach (var expected in (string[])
+                [
+                    .. Enumerable.Range(before + 1, 5).Select(run => $"user data-app: run {run}: kept its file and stayed in its directory"),
                     "user filesystem: \\S+\\.p1 is mounted at /, fat32 'DOTKERNEL'",
                     $"user file-tests: system 1: everything was as it should be in the {boot} boot",
                     "user file-tests: system 2: everything was as it should be in the same or a later boot",
                     "user file-tests: system 3: everything was as it should be in the same or a later boot",
                     "user file-tests: system 4: everything was as it should be in the same or a later boot",
                     "init exited with status 0",
-                })
+                ])
                 {
                     Assert.True(SerialOutput.HasLine(lines, expected), $"{arch}: no line '{expected}'.\n{result.Transcript}");
                 }
@@ -62,6 +64,9 @@ public sealed class SystemVolumeTests
             }
 
             await CheckAsync(system, SystemSectors, transcripts, "/Home/kept between boots.txt", "/Data/last.txt");
+            var runs = Path.Combine(directory, "runs.txt");
+            await RunAsync("mcopy", "-i", system + ".fat", "::/Data/data-app/runs.txt", runs);
+            Assert.Equal("xxxxxxxxxx", await File.ReadAllTextAsync(runs, cancellation));
             await CheckAsync(decoy, DecoySectors, transcripts, "/data.txt");
         }
         finally

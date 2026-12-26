@@ -14,22 +14,20 @@ namespace DotKernel.Tests.FileTests
         private const string Kept = "/Home/kept between boots.txt";
         private const string Text = "written in the first boot";
 
-        public static bool Run(OpenedDirectory top, FileSystemProxy admin, string part)
+        public static bool Run(OpenedDirectory top, FileSystemProxy admin, string part, ulong killedAt)
         {
             string decoy = null, system = null;
-            var ok = Program.Check(Program.Eventually(() => (system = Find(admin, "DOTKERNEL")) != null && (decoy = Find(admin, "DECOY")) != null
+            // Those from before something was killed go on for a moment: only what was mounted after that has come back (#161).
+            var ok = Program.Check(Program.Eventually(() => (system = Find(admin, "DOTKERNEL", killedAt)) != null && (decoy = Find(admin, "DECOY", killedAt)) != null
                 && top.Stat("/Home", out _) == Status.Ok && top.Stat(decoy, out _) == Status.Ok), "the volumes were not mounted");
             var isFirst = ok && part == "1" && top.Stat(Kept, out _) == Status.NotFound;
             if (isFirst)
-                ok = Program.Check(Put(top, Kept) && Put(top, decoy + "/data.txt") && Program.Is(top.Flush()), "nothing could be written");
-            // A driver whose Storage has died answers from memory until FileSystem has looked, but no file can be read: once one can, the volumes
-            // are back.
-            ok = ok && Program.Check(Program.Eventually(() => IsKept(top, Kept) && (decoy = Find(admin, "DECOY")) != null && IsKept(top, decoy + "/data.txt")),
+                ok = Program.Check(Put(top, Kept) && Put(top, decoy + "/data.txt") && Program.Is(top.MakeDirectory("/Data/other")) && Put(top, "/Data/other/secret.txt") && Program.Is(top.Flush()), "nothing could be written");
+            ok = ok && Program.Check(Program.Eventually(() => IsKept(top, Kept) && IsKept(top, decoy + "/data.txt")),
                 "what was written is not there");
             if (!ok)
                 return false;
 
-            system = Find(admin, "DOTKERNEL");
             ok = Program.Check(system == "/", "the system volume is at " + system)
                 && Program.Check(decoy.AsSpan().StartsWith("/Volumes/".AsSpan()), "the other EFI partition is at " + decoy);
             foreach (var name in new[] { "System", "Apps", "Data", "Home" })
@@ -40,6 +38,9 @@ namespace DotKernel.Tests.FileTests
 
             ok = ok && Program.Check(Has(top, "/", "Volumes") && Has(top, "/", "EFI") && Has(top, "/", "boot"), "/ lacks something")
                 && Program.Check(top.Stat("/EFI/BOOT/limine.conf", out var config) == Status.Ok && config.Length != 0, "the boot files are not there");
+            // What data-app wrote before this (#74): nothing yet, or a byte for each of its runs.
+            ok = ok && Program.Check((top.Stat("/Data/data-app/runs.txt", out var runs) == Status.Ok) == !isFirst && (isFirst || runs.Length >= ulong.Parse(part) - 1),
+                "data-app's file is not where it belongs");
             // Nobody flushes this one.
             if (isFirst)
                 ok = ok && Program.Check(Put(top, "/Data/last.txt"), "/ takes nothing more");
@@ -48,11 +49,12 @@ namespace DotKernel.Tests.FileTests
             return ok;
         }
 
-        private static string Find(FileSystemProxy admin, string wanted)
+        // A volume's number is when it was mounted.
+        private static string Find(FileSystemProxy admin, string wanted, ulong since)
         {
             for (ulong last = 0; admin.NextVolume(last, out last, out var path, out _, out var label, out _, out _, out _) == Status.Ok;)
             {
-                if (label == wanted)
+                if (label == wanted && last > since)
                     return path;
             }
 

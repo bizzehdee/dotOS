@@ -31,6 +31,9 @@ namespace DotKernel.ApiNative
         private readonly Endpoint[] _services = new Endpoint[3];       // Time, Console, Input (#59)
         private readonly System.Collections.Generic.List<AppRun> _runs = new System.Collections.Generic.List<AppRun>();
         private LogProxy _log;                                          // ApiNative's own writer: app delegator, reporter, auditor (#60)
+        private Endpoint _files;                                        // FileSystem, as /Data (#74)
+        private bool _isCleaning;                                       // what an earlier ApiNative had open is being closed
+        private bool _isClean;
         private ConfigProxy _config;                                    // with the app delegator's bit (#60)
 
         /// <param name="endpoint">ApiNative's own endpoint, with Duplicate, Send and Transfer, to badge each app's.</param>
@@ -146,6 +149,118 @@ namespace DotKernel.ApiNative
             return Status.Ok;
         }
 
+        public Status UseFiles(Endpoint files)
+        {
+            if (IpcServer.CallerBadge != INativeApi.InitBadge || _files.IsValid)
+            {
+                files.Close();
+                return Status.MissingRights;
+            }
+
+            _files = files;
+            return Status.Ok;
+        }
+
+        public Status Data(out Endpoint session)
+        {
+            session = default;
+            s_lock.Enter();
+            var run = RunOf(IpcServer.CallerBadge);
+            // One call for each app at a time, so that a slow disk keeps no more threads than there are apps.
+            var isBusy = run != null && (run.IsOpening || _isCleaning);
+            var isFirst = run != null && !isBusy && !_isClean && _files.IsValid;
+            if (run != null && !isBusy)
+                run.IsOpening = true;
+            _isCleaning |= isFirst;
+            var life = run == null ? 0 : run.Life;
+            // This call's alone until it is over, so that the app's end does not close it meanwhile.
+            var held = default(Endpoint);
+            if (run != null && !isBusy)
+            {
+                held = run.Files;
+                run.Files = default;
+            }
+
+            s_lock.Exit();
+            if (run == null || isBusy)
+                return run == null ? Status.MissingRights : Status.WouldBlock;
+
+            if (isFirst)
+            {
+                // Not when Init gives the capability: that is before it starts FileSystem.
+                new FileSystemProxy(_files).Close();
+                s_lock.Enter();
+                _isClean = true;
+                _isCleaning = false;
+                s_lock.Exit();
+            }
+
+            var status = !_files.IsValid ? Status.NotFound : AppDirectory.IsName(run.Name) ? OpenData(run.Name, ref held, out session) : Status.InvalidArgument;
+            s_lock.Enter();
+            // The app may have ended meanwhile, and nobody closed this for it.
+            var isOver = run.Life != life;
+            if (!isOver)
+                run.Files = held;
+            run.IsOpening = false;
+            s_lock.Exit();
+            if (isOver)
+            {
+                EndFiles(held);
+                status = status == Status.Ok ? Status.PeerDied : status;
+            }
+
+            // The app has its own copy once the reply has gone.
+            if (session.IsValid)
+                IpcServer.ReleaseAfterReply(session.Handle);
+            if (status != Status.Ok)
+                session = default;
+            return status;
+        }
+
+        // A session for the app, opened through the one that is kept for it, so that all count for it and end with it. The kept one is made anew
+        // when it was lost with its driver or FileSystem.
+        private Status OpenData(string app, ref Endpoint held, out Endpoint session)
+        {
+            const FileRights all = FileRights.Read | FileRights.Write;
+            session = default;
+            if (held.IsValid)
+            {
+                var again = new FileSystemProxy(held).Open(string.Empty, all, FileCreation.Never, out session, out _);
+                if (again != Status.PeerDied && again != Status.DeviceRemoved)
+                    return again;
+                EndFiles(held);
+                held = default;
+            }
+
+            var data = new FileSystemProxy(_files);
+            var status = data.Open(app, all, FileCreation.Never, out var opened, out var isDirectory);
+            if (status == Status.NotFound)
+            {
+                status = data.MakeDirectory(app);
+                if (status == Status.Ok || status == Status.AlreadyExists)
+                    status = data.Open(app, all, FileCreation.Never, out opened, out isDirectory);
+            }
+
+            if (status == Status.Ok && !isDirectory)
+                status = Status.WrongType;
+            if (status == Status.Ok)
+                status = new FileSystemProxy(opened).Open(string.Empty, all, FileCreation.Never, out session, out _);
+            if (status == Status.Ok)
+                held = opened;
+            else
+                EndFiles(opened);
+            return status;
+        }
+
+        // With it goes everything that was opened through it, whoever has it by now.
+        private static void EndFiles(Endpoint session)
+        {
+            if (!session.IsValid)
+                return;
+            new FileSystemProxy(session).Close();
+            session.Close();
+        }
+
         public Status Log(out Endpoint writer) => Pass(run => run.Writer, out writer);
 
         public Status Config(out Endpoint section) => Pass(run => run.Section, out section);
@@ -247,6 +362,14 @@ namespace DotKernel.ApiNative
             while (true)
             {
                 code = WaitForEnd(process, appEnded, out var fault);
+                s_lock.Enter();
+                var files = run.Files;
+                run.Files = default;
+                run.Life++;
+                s_lock.Exit();
+                // From a thread of its own: supervision must not wait for a disk.
+                if (files.IsValid && Thread.Start(() => EndFiles(files)) == null)
+                    EndFiles(files);
                 var crashed = code == ChildProcess.KilledExitCode || code == RuntimeFailureExitCode;
                 // From a thread of its own: supervision must never wait on Log.
                 var log = _log;
@@ -369,6 +492,15 @@ namespace DotKernel.ApiNative
             public Endpoint Writer { get; set; }
 
             public Endpoint Section { get; set; }
+
+            /// <summary>A session to its directory (#74), kept here once it asked for one, except while <see cref="IsOpening"/>; under the lock, as the next two.</summary>
+            public Endpoint Files { get; set; }
+
+            /// <summary>A call has taken <see cref="Files"/> and will put it back.</summary>
+            public bool IsOpening { get; set; }
+
+            /// <summary>How often it ended, so that a session opened for one that has gone is not kept.</summary>
+            public int Life { get; set; }
 
             public RestartPolicy Policy { get; } = new RestartPolicy();
         }

@@ -177,6 +177,7 @@ namespace DotKernel.Init
                 {
                     GiveAppServices(api, timeEndpoint, consoleEndpoint, inputEndpoint);
                     GiveAppLogAndConfig(api);
+                    GiveAppFiles(api, filesEndpoint);
                     apiWatch = Supervised.Watch("api-native", process, apiNative, watched =>
                     {
                         process.EndAllOf(ApiNativeProcessBadge, out _);         // its apps went with their supervisor
@@ -186,6 +187,7 @@ namespace DotKernel.Init
                             // The same endpoint, so the capability from the first start still reaches it.
                             GiveAppServices(api, timeEndpoint, consoleEndpoint, inputEndpoint);
                             GiveAppLogAndConfig(api);
+                            GiveAppFiles(api, filesEndpoint);
                         }
 
                         return watched.Run != null;
@@ -272,11 +274,12 @@ namespace DotKernel.Init
                 if (ok && Arguments.Are("hot-plug-tests"))
                     ok &= RunVolumeTests(process, storage, device, storageEndpoint, deviceEndpoint, "hot-plug");
                 if (ok && Arguments.Are("file-tests"))
-                    ok &= RunFileTests(process, files, storage, device, filesEndpoint, deviceEndpoint, "files", "after-filesystem", "after-storage", "after-device");
+                    ok &= RunFileTests(process, files, storage, device, filesEndpoint, deviceEndpoint, null, "files", "after-filesystem", "after-storage", "after-device");
                 if (ok && Arguments.Are("fat-tests"))
-                    ok &= RunFileTests(process, files, storage, device, filesEndpoint, deviceEndpoint, "fat");
+                    ok &= RunFileTests(process, files, storage, device, filesEndpoint, deviceEndpoint, null, "fat");
                 if (ok && Arguments.Are("system-tests"))
-                    ok &= RunFileTests(process, files, storage, device, filesEndpoint, deviceEndpoint, "system 1", "system 2", "system 3", "system 4");
+                    ok &= RunFileTests(process, files, storage, device, filesEndpoint, deviceEndpoint, api, "system 1", "system 2", "system 3", "system 4")
+                        && SupervisionTests.Restarted(apiWatch, () => RunApp(api, "data-app"));        // a new ApiNative gives it the same directory (#74)
                 if (ok && Arguments.Are("supervision-tests"))
                     ok &= SupervisionTests.Run(process, nameWatch, apiWatch, input, time, console, device, acpi, nameEndpoint, apiEndpoint, inputEndpoint,
                         timeEndpoint, consoleEndpoint, deviceEndpoint, acpiEndpoint);
@@ -498,6 +501,17 @@ namespace DotKernel.Init
             CloseSent(writer, delegator);
             if (status != Status.Ok)
                 Debug.Print("api-native has no Log or Config: " + Describe(status));
+        }
+
+        // #74: ApiNative's capability to /Data, where each app has its own directory.
+        private static void GiveAppFiles(NativeApiProxy api, Endpoint files)
+        {
+            var data = files.ForSharing(ServiceRoles.AppData, out var status);
+            if (status == Status.Ok)
+                status = api.UseFiles(data);
+            CloseSent(data);
+            if (status != Status.Ok)
+                Debug.Print("api-native has no files to give apps: " + Describe(status));
         }
 
         // What Init made only to send, once the call that sent it is over: the receiver has its own copy (#152).
@@ -875,7 +889,7 @@ namespace DotKernel.Init
         // FileSystem ends as in a crash, after the second Storage, and after the third Device; what the last leaves unflushed is written when they stop.
         // Also those of the filesystems themselves (#76) and of the system volume (#77).
         private static bool RunFileTests(ProcessServiceProxy process, Supervised files, Supervised storage, Supervised device, Endpoint filesEndpoint, Endpoint deviceEndpoint,
-            params string[] parts)
+            NativeApiProxy api, params string[] parts)
         {
             var killedAt = 0UL;
             for (var i = 0; i < parts.Length; i++)
@@ -891,6 +905,9 @@ namespace DotKernel.Init
                     new[] { new Capability(top.Handle), new Capability(plain.Handle), new Capability(admin.Handle) },
                     new[] { Rights.Send, Rights.Send, Rights.Send }, out var ended);
                 if (id == 0 || !Ended(process, "file-tests", id, ended))
+                    return false;
+                // An app with a directory of its own (#74).
+                if (api != null && !RunApp(api, "data-app"))
                     return false;
                 killedAt = Clock.MonotonicNanoseconds;
                 if (i + 1 < parts.Length && (i == 0 ? files : i == 1 ? storage : device).Kill() != Status.Ok)

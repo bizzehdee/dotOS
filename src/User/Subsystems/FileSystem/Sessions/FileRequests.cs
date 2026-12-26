@@ -149,8 +149,8 @@ namespace DotKernel.FileSystemSubsystem
                 return status;
             if (from!.Path.Length == 0)
                 status = FlushAll();                            // also when a volume is mounted there
-            else if (from.Volume != null)
-                status = Within(from.Volume, () => from.Volume.Driver.Flush());
+            else if ((status = Locate(from, string.Empty, out var place)) == Status.Ok && place.Volume != null)
+                status = Within(place.Volume, () => place.Volume.Driver.Flush());
             _sessions.Leave(from);
             return status;
         }
@@ -189,8 +189,7 @@ namespace DotKernel.FileSystemSubsystem
             var status = Enter(FileRights.None, out var caller);
             if (status != Status.Ok)
                 return status;
-            // A session, which can be passed on, is nobody's role.
-            var isAdmin = caller!.Badge == caller.Holder;
+            var isAdmin = SessionTable.IsAdmin(caller!.Badge);
             _sessions.Leave(caller);
             if (!isAdmin)
                 return Status.MissingRights;
@@ -266,7 +265,7 @@ namespace DotKernel.FileSystemSubsystem
                 return Status.NotFound;
             // What this session is on already may have gone, and another be mounted in its place.
             place = from.Volume != null && volume.Path.Length <= from.Path.Length ? new Place(full, from.Volume, from.Node, names)
-                : new Place(full, volume, IFileSystemDriver.RootNode, FilePath.Skip(full, volume.Path.Length));
+                : new Place(full, volume, IFileSystemDriver.RootNode, FilePath.Skip(full, volume.Path.Length), isStart: names.Length == 0);
             return Status.Ok;
         }
 
@@ -365,7 +364,7 @@ namespace DotKernel.FileSystemSubsystem
                 return status;
             status = Locate(from!, path, out var place);
             // The directory itself, a volume's top, or one that is no volume's.
-            if (status == Status.Ok && place.Names.Length == 0)
+            if (status == Status.Ok && (place.Names.Length == 0 || place.IsStart))
                 status = forCreation ? Status.AlreadyExists : Status.MissingRights;
             if (status == Status.Ok)
             {
@@ -386,9 +385,9 @@ namespace DotKernel.FileSystemSubsystem
 
         private static Status Rename(Place old, Place place)
         {
-            if (old.Names.Length == 0)
+            if (old.Names.Length == 0 || old.IsStart)
                 return Status.MissingRights;
-            if (place.Names.Length == 0)
+            if (place.Names.Length == 0 || place.IsStart)
                 return Status.AlreadyExists;
             if (old.Volume != place.Volume)
                 return Status.InvalidArgument;
@@ -494,8 +493,9 @@ namespace DotKernel.FileSystemSubsystem
         /// <summary>A path on its way: the names that are left to follow from a node of a volume, or a directory that only leads to volumes.</summary>
         private readonly struct Place
         {
-            public Place(string[] path, MountedVolume? volume, ulong node, string[] names)
+            public Place(string[] path, MountedVolume? volume, ulong node, string[] names, bool isStart = false)
             {
+                IsStart = isStart;
                 Path = path;
                 Volume = volume;
                 Node = node;
@@ -510,6 +510,9 @@ namespace DotKernel.FileSystemSubsystem
             public ulong Node { get; }
 
             public string[] Names { get; }
+
+            /// <summary>It is the directory that the caller has, which nobody may remove or rename through itself, also where names lead to it (#74).</summary>
+            public bool IsStart { get; }
         }
     }
 }

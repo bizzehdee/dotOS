@@ -16,6 +16,9 @@ namespace DotKernel.FileSystemSubsystem
         public const int MaxSessions = 1024;
         public const int MaxForHolder = 256;
 
+        /// <summary>For each app (#74): as many as ApiNative has apps leave an admin's share free.</summary>
+        public const int MaxForApp = 48;
+
         // Tells a session's badge from one that was given out from outside, whose bits are roles.
         private const ulong SessionBit = 1UL << 63;
 
@@ -39,7 +42,8 @@ namespace DotKernel.FileSystemSubsystem
         }
 
         /// <summary>
-        /// The session of whoever calls with <paramref name="badge"/>, which stays until <see cref="Leave"/>: an admin's own is <c>/</c>.
+        /// The session of whoever calls with <paramref name="badge"/>, which stays until <see cref="Leave"/>: an admin's own is <c>/</c>, and with
+        /// <see cref="ServiceRoles.AppData"/> it is <c>/Data</c>.
         /// <see cref="Status.PeerDied"/> for one that was closed or is not of this FileSystem, <see cref="Status.MissingRights"/> for a badge
         /// without a role.
         /// </summary>
@@ -48,9 +52,12 @@ namespace DotKernel.FileSystemSubsystem
             session = null;
             if ((badge & SessionBit) == 0)
             {
-                if (!ServiceRoles.Has(badge, ServiceRoles.Admin))
+                var isAdmin = IsAdmin(badge);
+                if (!isAdmin && !ServiceRoles.Has(badge, ServiceRoles.AppData))
                     return Status.MissingRights;
-                session = new Session(badge, badge, null, FileRights.Read | FileRights.Write);
+                session = new Session(badge, badge, badge, null, FileRights.Read | FileRights.Write);
+                if (!isAdmin)
+                    session.Set(new[] { SystemLayout.Data }, null, 0, isDirectory: true);
                 return Status.Ok;
             }
 
@@ -60,6 +67,9 @@ namespace DotKernel.FileSystemSubsystem
             _lock.Exit();
             return session != null ? Status.Ok : Status.PeerDied;
         }
+
+        /// <summary>Whether a badge is an admin's own. A session's is not, whatever its bits are: it can be passed on.</summary>
+        public static bool IsAdmin(ulong badge) => (badge & SessionBit) == 0 && ServiceRoles.Has(badge, ServiceRoles.Admin);
 
         public void Leave(Session session)
         {
@@ -80,16 +90,20 @@ namespace DotKernel.FileSystemSubsystem
         public Session? Add(Session parent, FileRights rights)
         {
             var isRoot = (parent.Badge & SessionBit) == 0;
+            var isForApp = !IsAdmin(parent.Root);
+            // What is opened with the badge for all apps is one app's directory, and what is opened through that counts for it.
+            var isAppsOwn = isRoot && isForApp;
             Session? session = null;
             _lock.Enter();
             var held = 0;
             foreach (var each in _sessions.Values)
-                held += each.Holder == parent.Holder ? 1 : 0;
-            if (held < MaxForHolder && _sessions.Count < MaxSessions && !parent.IsClosed)
+                held += !isAppsOwn && each.Holder == parent.Holder ? 1 : 0;
+            if (held < (isForApp ? MaxForApp : MaxForHolder) && _sessions.Count < MaxSessions && !parent.IsClosed)
             {
                 var now = _clock();
                 _last = now > _last ? now : _last + 1;
-                session = new Session(SessionBit | _last, parent.Holder, isRoot ? null : parent, rights) { Users = 1 };
+                var badge = SessionBit | _last;
+                session = new Session(badge, parent.Root, isAppsOwn ? badge : parent.Holder, isRoot ? null : parent, rights) { Users = 1 };
                 _sessions.Add(session.Badge, session);
             }
 
@@ -98,7 +112,7 @@ namespace DotKernel.FileSystemSubsystem
         }
 
         /// <summary>
-        /// Ends <paramref name="session"/> and all that were opened through it; for a holder's own, everything of that holder's. A node that a
+        /// Ends <paramref name="session"/> and all that were opened through it; for a badge from outside, everything that was opened with it. A node that a
         /// call is still using goes when that call leaves.
         /// </summary>
         public void Close(Session session)
@@ -111,7 +125,7 @@ namespace DotKernel.FileSystemSubsystem
                 all.Add(each);
             foreach (var each in all)
             {
-                if (isRoot ? each.Holder != session.Holder : !IsFrom(each, session))
+                if (isRoot ? each.Root != session.Badge : !IsFrom(each, session))
                     continue;
                 _sessions.Remove(each.Badge);
                 each.IsClosed = true;

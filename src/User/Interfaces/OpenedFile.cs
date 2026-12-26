@@ -7,7 +7,7 @@ using DotKernel.User.Runtime;
 namespace DotKernel.Interfaces
 {
     /// <summary>Tries again while others keep a volume busy (#75).</summary>
-    internal static class FileCalls
+    public static class FileCalls
     {
         private const int ShortWaits = 10;
 
