@@ -49,5 +49,18 @@ namespace DotKernel.Hal.RiscV64
             iommu = RiscVIommu.TryStart(platform, platform->MapDevice(new PhysAddr(address), size).Value, new IdMap(map, length), phandle, line, out problem);
             return true;
         }
+
+        public static bool TryGetReservation(PlatformAccess* platform, int index, out uint requesterId, out ulong first, out ulong last)
+        {
+            requesterId = 0;
+            first = 1;
+            last = 0;
+            return false;
+        }
+
+        // DMA is coherent here, as it is for drivers (RiscV64Cpu.SyncDma).
+        public static void Clean(ulong address, ulong bytes)
+        {
+        }
     }
 }

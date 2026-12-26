@@ -14,7 +14,10 @@ namespace DotKernel.Core.Hardware
     internal static unsafe class Iommus
     {
         private const int MaxIommus = 16;
+        private const int MaxReserved = 32;
+        private const ulong MaxReservedBytes = 4UL << 30;
         private const uint MaxDomains = 255;
+        private const ulong PageBytes = 4096;
 
         // A device can go on for ever: so many different faults are reported, and so many in all are looked at.
         private const int MaxFaultLines = 32;
@@ -24,6 +27,8 @@ namespace DotKernel.Core.Hardware
         private static IIommu[] s_iommus;
         private static int s_count;
         private static bool[] s_domains;            // which numbers are taken
+        private static DmaDomain[] s_reserved;      // of devices that go on using memory from the firmware's time
+        private static int s_reservedCount;
         private static int s_faults;
         private static int s_faultLines;
         private static IommuFault s_lastFault;
@@ -49,18 +54,84 @@ namespace DotKernel.Core.Hardware
                 KernelLog.Write("iommu: ");
                 KernelLog.Write(iommu.Name);
                 KernelLog.WriteLine(", a device reaches only its driver's DMA memory");
-                if (!iommu.TryGetFaultLine(out var line) || !(InterruptDispatcher.IsRegistered(line.Number) || InterruptDispatcher.TryRegister(line, &OnFault)))
+                if (iommu.TryGetFaultLine(out var line) && (InterruptDispatcher.IsRegistered(line.Number) || InterruptDispatcher.TryRegister(line, &OnFault)))
+                    iommu.ReportFaults();
+                else
                     KernelLog.WriteLine("iommu: refused accesses are not reported");
             }
 
             if (s_count == 0)
                 KernelLog.WriteLine("warning: no IOMMU: a device can reach all memory, so only its driver's signature protects it");
+            else
+                OpenReservations();
+        }
+
+        // The firmware's word is taken for which device it is, but not for memory that is anybody's: only for what the memory map keeps from use.
+        [KernelAllocates]
+        private static void OpenReservations()
+        {
+            s_reserved = new DmaDomain[MaxReserved];
+            for (var i = 0; HalIommu.TryGetReservation(InterruptStartup.Platform, i, out var requesterId, out var first, out var last); i++)
+            {
+                var bytes = last + 1 - first;
+                if (last < first || bytes > MaxReservedBytes || !HardwareRegistry.IsKeptFromUse(first, bytes) || !TryReserve(requesterId, first, bytes))
+                {
+                    KernelLog.Write("warning: iommu: memory that the firmware reserved stays closed to device ");
+                    WriteDevice(requesterId);
+                    KernelLog.WriteLine();
+                }
+            }
+        }
+
+        [KernelAllocates]
+        private static bool TryReserve(uint requesterId, ulong first, ulong bytes)
+        {
+            var domain = FindReserved(requesterId);
+            if (domain == null)
+            {
+                domain = s_reservedCount == MaxReserved ? null : TryCreateDomain(requesterId, out _);
+                if (domain == null)
+                    return false;
+                s_reserved[s_reservedCount++] = domain;
+            }
+
+            // Ranges may overlap, so page by page.
+            for (ulong at = 0; at < bytes; at += PageBytes)
+            {
+                if (!TryOpenForGood(domain, first + at, isRegisters: false))
+                    return false;
+            }
+
+            KernelLog.Write("iommu: device ");
+            WriteDevice(requesterId);
+            KernelLog.Write(" keeps ");
+            KernelLog.WriteSize(bytes);
+            KernelLog.Write(" that the firmware reserved at ");
+            KernelLog.WriteHex(first, 16);
+            KernelLog.WriteLine();
+            return true;
+        }
+
+        private static DmaDomain FindReserved(uint requesterId)
+        {
+            for (var i = 0; i < s_reservedCount; i++)
+            {
+                if (s_reserved[i].RequesterId == requesterId)
+                    return s_reserved[i];
+            }
+
+            return null;
         }
 
         /// <summary>For the device with <paramref name="requesterId"/>; null when it is behind no IOMMU or there are too many domains.</summary>
         [KernelAllocates]
         public static DmaDomain TryCreateDomain(uint requesterId, out bool isConfined)
         {
+            // Its driver's memory comes on top, and goes again.
+            var reserved = FindReserved(requesterId);
+            isConfined = reserved != null;
+            if (isConfined)
+                return reserved;
             var state = SpinLock.Acquire(ref s_lock);
             IIommu iommu = null;
             for (var i = 0; i < s_count && iommu == null; i++)
@@ -85,12 +156,13 @@ namespace DotKernel.Core.Hardware
             return isOpen;
         }
 
-        public static bool TryOpenForMsis(DmaDomain domain, ulong address)
+        public static bool TryOpenForMsis(DmaDomain domain, ulong address) =>
+            !domain.TranslatesMsis || TryOpenForGood(domain, address & ~(PageBytes - 1), isRegisters: true);
+
+        private static bool TryOpenForGood(DmaDomain domain, ulong page, bool isRegisters)
         {
-            if (!domain.TranslatesMsis)
-                return true;
             var state = SpinLock.Acquire(ref s_lock);
-            var isOpen = domain.TryOpenForGood(new PhysAddr(address & ~0xFFFUL), out var isAnswering);
+            var isOpen = domain.TryOpenForGood(new PhysAddr(page), isRegisters, out var isAnswering);
             SpinLock.Release(ref s_lock, state);
             Require(isAnswering);
             return isOpen;
@@ -106,6 +178,8 @@ namespace DotKernel.Core.Hardware
 
         public static void End(DmaDomain domain)
         {
+            if (FindReserved(domain.RequesterId) != null)
+                return;         // its driver's memory is closed already, page by page
             var state = SpinLock.Acquire(ref s_lock);
             var isAnswering = domain.TryEnd();
             s_domains[domain.Number] = !isAnswering;
@@ -153,16 +227,21 @@ namespace DotKernel.Core.Hardware
         private static void Report(in IommuFault fault)
         {
             KernelLog.Write("iommu: device ");
-            WriteByte(fault.RequesterId >> 8);
-            KernelLog.Write(":");
-            WriteByte((fault.RequesterId >> 3) & 31);
-            KernelLog.Write(".");
-            KernelLog.WriteDecimal(fault.RequesterId & 7);
+            WriteDevice(fault.RequesterId);
             KernelLog.Write(fault.IsWrite ? " was refused writing at " : " was refused reading at ");
             KernelLog.WriteHex(fault.Address, 16);
             KernelLog.Write(" (cause ");
             KernelLog.WriteDecimal(fault.Cause);
             KernelLog.WriteLine(")");
+        }
+
+        private static void WriteDevice(uint requesterId)
+        {
+            WriteByte(requesterId >> 8);
+            KernelLog.Write(":");
+            WriteByte((requesterId >> 3) & 31);
+            KernelLog.Write(".");
+            KernelLog.WriteDecimal(requesterId & 7);
         }
 
         // Two hexadecimal digits, as PCI addresses are written everywhere.
@@ -175,7 +254,14 @@ namespace DotKernel.Core.Hardware
             KernelLog.WriteAscii(text, 2);
         }
 
-        private static ulong AllocateFrame() => PhysicalMemory.TryAllocate(out var frame) ? frame.Value : 0;
+        // Empty in memory too, not only in the CPU's caches, before any table points at it.
+        private static ulong AllocateFrame()
+        {
+            if (!PhysicalMemory.TryAllocate(out var frame))
+                return 0;
+            HalIommu.Clean(PhysicalMemory.DirectMapOffset + frame.Value, PageBytes);
+            return frame.Value;
+        }
 
         private static void FreeFrame(ulong frame) => PhysicalMemory.Free(new PhysAddr(frame));
     }

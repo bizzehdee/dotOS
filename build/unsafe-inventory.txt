@@ -274,6 +274,7 @@ src/Kernel/Core/Hardware/HardwareRegistry.cs | DotKernel.Core.Hardware.HardwareR
 src/Kernel/Core/Hardware/HardwareRegistry.cs | DotKernel.Core.Hardware.HardwareRegistry.ClassifyFirmware(ulong) | fixed 3, pointer types 3, address-of 3
 src/Kernel/Core/Hardware/HardwareRegistry.cs | DotKernel.Core.Hardware.HardwareRegistry.FirstKernelMmio | fixed 1, pointer types 1, address-of 1
 src/Kernel/Core/Hardware/HardwareRegistry.cs | DotKernel.Core.Hardware.HardwareRegistry.IsConfigurationPage(ulong) | fixed 1, pointer types 1, address-of 1
+src/Kernel/Core/Hardware/HardwareRegistry.cs | DotKernel.Core.Hardware.HardwareRegistry.IsKeptFromUse(ulong, ulong) | fixed 1, pointer types 1, address-of 1
 src/Kernel/Core/Hardware/HardwareRegistry.cs | DotKernel.Core.Hardware.HardwareRegistry.MayFirmwareUsePorts(ulong, ulong) | fixed 1, pointer types 1, address-of 1
 src/Kernel/Core/Hardware/HardwareRegistry.cs | DotKernel.Core.Hardware.HardwareRegistry.ReleaseLine(uint) | fixed 1, pointer types 1, address-of 1
 src/Kernel/Core/Hardware/HardwareRegistry.cs | DotKernel.Core.Hardware.HardwareRegistry.Remove(Table, ulong) | fixed 1, pointer types 1, address-of 1
@@ -508,6 +509,7 @@ src/Kernel/Hal/Arm64/Arm64Cpu.cs | DotKernel.Hal.Arm64.Arm64Cpu.SetCpuLocal(CpuL
 src/Kernel/Hal/Arm64/Arm64Cpu.cs | DotKernel.Hal.Arm64.Arm64Cpu.SetIoPermissions(byte*, ulong) | pointer types 1
 src/Kernel/Hal/Arm64/Arm64Cpu.cs | DotKernel.Hal.Arm64.Arm64Cpu.TryReadHardwareRandom(ulong, string) | address-of 1
 src/Kernel/Hal/Arm64/Arm64Iommu.cs | DotKernel.Hal.Arm64.Arm64Iommu | unsafe
+src/Kernel/Hal/Arm64/Arm64Iommu.cs | DotKernel.Hal.Arm64.Arm64Iommu.TryGetReservation(PlatformAccess*, int, uint, ulong, ulong) | pointer types 1
 src/Kernel/Hal/Arm64/Arm64Iommu.cs | DotKernel.Hal.Arm64.Arm64Iommu.TryStart(PlatformAccess*, int, IIommu, string) | pointer types 1
 src/Kernel/Hal/Arm64/Arm64Irq.cs | DotKernel.Hal.Arm64.Arm64Irq | unsafe
 src/Kernel/Hal/Arm64/Arm64Irq.cs | DotKernel.Hal.Arm64.Arm64Irq.Acknowledge(TrapFrame*) | pointer types 1
@@ -577,6 +579,17 @@ src/Kernel/Hal/Common/Acpi/AcpiTables.cs | DotKernel.Hal.Acpi.AcpiTables.TryGetT
 src/Kernel/Hal/Common/Acpi/AcpiTables.cs | DotKernel.Hal.Acpi.AcpiTables.TryMapAt(ulong, byte*, uint) | pointer types 1
 src/Kernel/Hal/Common/Acpi/AcpiTables.cs | DotKernel.Hal.Acpi.AcpiTables.TryMapTable(PhysicalWindow, ulong, byte*, uint, bool) | pointer types 1
 src/Kernel/Hal/Common/Acpi/AcpiTables.cs | DotKernel.Hal.Acpi.AcpiTables._root | pointer types 1
+src/Kernel/Hal/Common/Acpi/Dmar.cs | DotKernel.Hal.Acpi.Dmar | unsafe
+src/Kernel/Hal/Common/Acpi/Dmar.cs | DotKernel.Hal.Acpi.Dmar..ctor(byte*, uint, delegate*<uint, uint, uint>) | pointer types 1, function pointers 1
+src/Kernel/Hal/Common/Acpi/Dmar.cs | DotKernel.Hal.Acpi.Dmar.AreScopesWhole(byte*, uint, uint) | pointer types 1
+src/Kernel/Hal/Common/Acpi/Dmar.cs | DotKernel.Hal.Acpi.Dmar.Function(byte*) | pointer types 1
+src/Kernel/Hal/Common/Acpi/Dmar.cs | DotKernel.Hal.Acpi.Dmar.IsInScope(byte*, uint, uint) | pointer types 1
+src/Kernel/Hal/Common/Acpi/Dmar.cs | DotKernel.Hal.Acpi.Dmar.TryFind(ushort, int, byte*, uint) | pointer types 1
+src/Kernel/Hal/Common/Acpi/Dmar.cs | DotKernel.Hal.Acpi.Dmar.TryNext(uint, byte*, uint) | pointer types 1
+src/Kernel/Hal/Common/Acpi/Dmar.cs | DotKernel.Hal.Acpi.Dmar.TryRead(byte*, uint, delegate*<uint, uint, uint>, Dmar) | pointer types 1, function pointers 1
+src/Kernel/Hal/Common/Acpi/Dmar.cs | DotKernel.Hal.Acpi.Dmar.TryResolve(byte*, uint) | pointer types 1
+src/Kernel/Hal/Common/Acpi/Dmar.cs | DotKernel.Hal.Acpi.Dmar._readConfiguration | function pointers 1
+src/Kernel/Hal/Common/Acpi/Dmar.cs | DotKernel.Hal.Acpi.Dmar._table | pointer types 1
 src/Kernel/Hal/Common/Acpi/Fadt.cs | DotKernel.Hal.Acpi.Fadt | unsafe
 src/Kernel/Hal/Common/Acpi/Fadt.cs | DotKernel.Hal.Acpi.Fadt.ReadFacs(byte*, uint) | pointer types 1
 src/Kernel/Hal/Common/Acpi/Fadt.cs | DotKernel.Hal.Acpi.Fadt.TryReadArmBootFlags(byte*, uint, ushort) | pointer types 1
@@ -709,6 +722,11 @@ src/Kernel/Hal/Common/Limine/RiscVBspHartIdRequest.cs | DotKernel.Hal.Limine.Ris
 src/Kernel/Hal/Common/Limine/RiscVBspHartIdRequest.cs | DotKernel.Hal.Limine.RiscVBspHartIdResponse | unsafe
 src/Kernel/Hal/Common/Limine/RsdpRequest.cs | DotKernel.Hal.Limine.RsdpRequest | unsafe
 src/Kernel/Hal/Common/Limine/RsdpRequest.cs | DotKernel.Hal.Limine.RsdpRequest.Response | pointer types 1
+src/Kernel/Hal/Common/Paging/IdentityTables.cs | DotKernel.Hal.Paging.IdentityTables | unsafe
+src/Kernel/Hal/Common/Paging/IdentityTables.cs | DotKernel.Hal.Paging.IdentityTables.CleanPath(PageTableMemory, PhysAddr, PhysAddr, delegate*<ulong, ulong, void>) | function pointers 1
+src/Kernel/Hal/Common/Paging/IdentityTables.cs | DotKernel.Hal.Paging.IdentityTables.Destroy(PageTableMemory, PhysAddr) | address-of 1
+src/Kernel/Hal/Common/Paging/IdentityTables.cs | DotKernel.Hal.Paging.IdentityTables.Map(PageTableMemory, PhysAddr, PhysAddr, ulong, delegate*<ulong, ulong, void>, PageFlags) | function pointers 1
+src/Kernel/Hal/Common/Paging/IdentityTables.cs | DotKernel.Hal.Paging.IdentityTables.Unmap(PageTableMemory, PhysAddr, PhysAddr, delegate*<ulong, ulong, void>) | function pointers 1
 src/Kernel/Hal/Common/Paging/PageTableEditor.cs | DotKernel.Hal.Paging.PageTableEditor | unsafe
 src/Kernel/Hal/Common/Paging/PageTableEditor.cs | DotKernel.Hal.Paging.PageTableEditor.DestroyTable(PageTableMemory, ulong, int, delegate*<ulong, ulong, void>) | function pointers 1
 src/Kernel/Hal/Common/Paging/PageTableEditor.cs | DotKernel.Hal.Paging.PageTableEditor.DestroyUserHalf(PageTableMemory, PhysAddr, int, delegate*<ulong, ulong, void>) | function pointers 1
@@ -728,6 +746,7 @@ src/Kernel/Hal/Contracts/IHalCpu.cs | DotKernel.Hal.Contracts.IHalCpu.Detect(Req
 src/Kernel/Hal/Contracts/IHalCpu.cs | DotKernel.Hal.Contracts.IHalCpu.SetCpuLocal(CpuLocal*) | pointer types 1
 src/Kernel/Hal/Contracts/IHalCpu.cs | DotKernel.Hal.Contracts.IHalCpu.SetIoPermissions(byte*, ulong) | pointer types 1
 src/Kernel/Hal/Contracts/IHalIommu.cs | DotKernel.Hal.Contracts.IHalIommu | unsafe
+src/Kernel/Hal/Contracts/IHalIommu.cs | DotKernel.Hal.Contracts.IHalIommu.TryGetReservation(PlatformAccess*, int, uint, ulong, ulong) | pointer types 1
 src/Kernel/Hal/Contracts/IHalIommu.cs | DotKernel.Hal.Contracts.IHalIommu.TryStart(PlatformAccess*, int, IIommu, string) | pointer types 1
 src/Kernel/Hal/Contracts/IHalIrq.cs | DotKernel.Hal.Contracts.IHalIrq | unsafe
 src/Kernel/Hal/Contracts/IHalIrq.cs | DotKernel.Hal.Contracts.IHalIrq.Acknowledge(TrapFrame*) | pointer types 1
@@ -792,6 +811,7 @@ src/Kernel/Hal/RiscV64/RiscV64Cpu.cs | DotKernel.Hal.RiscV64.RiscV64Cpu.Detect(R
 src/Kernel/Hal/RiscV64/RiscV64Cpu.cs | DotKernel.Hal.RiscV64.RiscV64Cpu.SetCpuLocal(CpuLocal*) | pointer types 1
 src/Kernel/Hal/RiscV64/RiscV64Cpu.cs | DotKernel.Hal.RiscV64.RiscV64Cpu.SetIoPermissions(byte*, ulong) | pointer types 1
 src/Kernel/Hal/RiscV64/RiscV64Iommu.cs | DotKernel.Hal.RiscV64.RiscV64Iommu | unsafe
+src/Kernel/Hal/RiscV64/RiscV64Iommu.cs | DotKernel.Hal.RiscV64.RiscV64Iommu.TryGetReservation(PlatformAccess*, int, uint, ulong, ulong) | pointer types 1
 src/Kernel/Hal/RiscV64/RiscV64Iommu.cs | DotKernel.Hal.RiscV64.RiscV64Iommu.TryStart(PlatformAccess*, int, IIommu, string) | pointer types 1
 src/Kernel/Hal/RiscV64/RiscV64Irq.cs | DotKernel.Hal.RiscV64.RiscV64Irq | unsafe
 src/Kernel/Hal/RiscV64/RiscV64Irq.cs | DotKernel.Hal.RiscV64.RiscV64Irq.Acknowledge(TrapFrame*) | pointer types 2
@@ -834,7 +854,6 @@ src/Kernel/Hal/RiscV64/RiscV64Trap.cs | DotKernel.Hal.RiscV64.RiscV64Trap.s_stac
 src/Kernel/Hal/RiscV64/RiscV64TrapFrame.cs | DotKernel.Hal.RiscV64.RiscV64TrapFrame | unsafe
 src/Kernel/Hal/RiscV64/RiscVIommu.cs | DotKernel.Hal.RiscV64.RiscVIommu | unsafe
 src/Kernel/Hal/RiscV64/RiscVIommu.cs | DotKernel.Hal.RiscV64.RiscVIommu..ctor(PlatformAccess*, ulong, IdMap, uint, uint, ulong) | pointer types 1
-src/Kernel/Hal/RiscV64/RiscVIommu.cs | DotKernel.Hal.RiscV64.RiscVIommu.DestroyTables(PageTableMemory, PhysAddr) | address-of 2
 src/Kernel/Hal/RiscV64/RiscVIommu.cs | DotKernel.Hal.RiscV64.RiscVIommu.TryFindContext(uint, bool, ulong*, uint) | pointer types 3
 src/Kernel/Hal/RiscV64/RiscVIommu.cs | DotKernel.Hal.RiscV64.RiscVIommu.TryStart(PlatformAccess*, ulong, IdMap, uint, uint, string) | pointer types 1
 src/Kernel/Hal/RiscV64/RiscVIommu.cs | DotKernel.Hal.RiscV64.RiscVIommu.TryTurnOn(ulong) | pointer types 2
@@ -872,6 +891,16 @@ src/Kernel/Hal/X64/LocalApic.cs | DotKernel.Hal.X64.LocalApic.Initialise(bool, u
 src/Kernel/Hal/X64/QemuTestRegister.cs | DotKernel.Hal.QemuTestRegister | unsafe
 src/Kernel/Hal/X64/QemuTestRegister.cs | DotKernel.Hal.QemuTestRegister.Read(ulong) | pointer types 1
 src/Kernel/Hal/X64/Topology/CpuidSnapshot.cs | DotKernel.Hal.X64.CpuidSnapshot | unsafe
+src/Kernel/Hal/X64/VtdIommu.cs | DotKernel.Hal.X64.VtdIommu | unsafe
+src/Kernel/Hal/X64/VtdIommu.cs | DotKernel.Hal.X64.VtdIommu..ctor(PlatformAccess*, ulong, Dmar, int, ulong, ulong) | pointer types 1
+src/Kernel/Hal/X64/VtdIommu.cs | DotKernel.Hal.X64.VtdIommu.Cleaner | function pointers 1, address-of 1
+src/Kernel/Hal/X64/VtdIommu.cs | DotKernel.Hal.X64.VtdIommu.TryFindContext(uint, bool, ulong*) | pointer types 2
+src/Kernel/Hal/X64/VtdIommu.cs | DotKernel.Hal.X64.VtdIommu.TryStart(PlatformAccess*, ulong, ulong, Dmar, int, string) | pointer types 1
+src/Kernel/Hal/X64/VtdIommu.cs | DotKernel.Hal.X64.VtdIommu.TryTurnOn(bool) | pointer types 3
+src/Kernel/Hal/X64/VtdIommu.cs | DotKernel.Hal.X64.VtdIommu._platform | pointer types 1
+src/Kernel/Hal/X64/VtdIommu.cs | DotKernel.Hal.X64.VtdIommu._queue | pointer types 1
+src/Kernel/Hal/X64/VtdIommu.cs | DotKernel.Hal.X64.VtdIommu._root | pointer types 1
+src/Kernel/Hal/X64/VtdIommu.cs | DotKernel.Hal.X64.VtdIommu._status | pointer types 1
 src/Kernel/Hal/X64/X64Context.cs | DotKernel.Hal.X64.X64Context | unsafe
 src/Kernel/Hal/X64/X64Context.cs | DotKernel.Hal.X64.X64Context.EnterUser(ulong, ulong, ulong, ulong, ulong) | address-of 1
 src/Kernel/Hal/X64/X64Context.cs | DotKernel.Hal.X64.X64Context.SetKernelStackTop(CpuLocal*, ulong) | pointer types 1
@@ -889,7 +918,8 @@ src/Kernel/Hal/X64/X64Cpu.cs | DotKernel.Hal.X64.X64Cpu.SetIoPermissions(byte*, 
 src/Kernel/Hal/X64/X64Cpu.cs | DotKernel.Hal.X64.X64Cpu.Speculation | address-of 1
 src/Kernel/Hal/X64/X64Cpu.cs | DotKernel.Hal.X64.X64Cpu.TryReadHardwareRandom(ulong, string) | address-of 2
 src/Kernel/Hal/X64/X64Iommu.cs | DotKernel.Hal.X64.X64Iommu | unsafe
-src/Kernel/Hal/X64/X64Iommu.cs | DotKernel.Hal.X64.X64Iommu.TryStart(PlatformAccess*, int, IIommu, string) | pointer types 1
+src/Kernel/Hal/X64/X64Iommu.cs | DotKernel.Hal.X64.X64Iommu.TryGetReservation(PlatformAccess*, int, uint, ulong, ulong) | pointer types 1, address-of 1
+src/Kernel/Hal/X64/X64Iommu.cs | DotKernel.Hal.X64.X64Iommu.TryStart(PlatformAccess*, int, IIommu, string) | pointer types 1, address-of 1
 src/Kernel/Hal/X64/X64Irq.cs | DotKernel.Hal.X64.X64Irq | unsafe
 src/Kernel/Hal/X64/X64Irq.cs | DotKernel.Hal.X64.X64Irq.Acknowledge(TrapFrame*) | pointer types 2
 src/Kernel/Hal/X64/X64Irq.cs | DotKernel.Hal.X64.X64Irq.Initialise(PlatformAccess*) | pointer types 1, address-of 1

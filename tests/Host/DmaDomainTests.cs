@@ -130,16 +130,31 @@ public sealed class DmaDomainTests : IDisposable
     [Fact]
     public void TheMsiPageIsOpenedOnceAndStays()
     {
-        Assert.True(_domain.TryOpenForGood(new PhysAddr(Elsewhere), out _));
-        Assert.True(_domain.TryOpenForGood(new PhysAddr(Elsewhere), out _));
+        Assert.True(_domain.TryOpenForGood(new PhysAddr(Elsewhere), true, out _));
+        Assert.True(_domain.TryOpenForGood(new PhysAddr(Elsewhere), true, out _));
         Assert.True(_iommu.Reaches(Elsewhere));
+    }
+
+    [Theory]
+    [InlineData(false, 0)]
+    [InlineData(true, 1)]
+    public void AnIommuThatKeepsWhatIsAbsentIsFlushedAfterOpening(bool needsFlush, int flushes)
+    {
+        _iommu.OpeningNeedsFlush = needsFlush;
+        Assert.True(_domain.TryOpen(new PhysAddr(Memory), 2, out _));
+        Assert.Equal(flushes, _iommu.Flushes);
+        if (!needsFlush)
+            return;
+        _iommu.IsAnswering = false;
+        Assert.False(_domain.TryOpen(new PhysAddr(Elsewhere), 1, out var isAnswering));
+        Assert.False(isAnswering);
     }
 
     [Fact]
     public void TheEndTakesEverythingBack()
     {
         Assert.True(_domain.TryOpen(new PhysAddr(Memory), 5, out _));
-        Assert.True(_domain.TryOpenForGood(new PhysAddr(Elsewhere), out _));
+        Assert.True(_domain.TryOpenForGood(new PhysAddr(Elsewhere), true, out _));
         Assert.True(_domain.TryEnd());
         Assert.False(_iommu.Reaches(Memory));
         Assert.False(_iommu.Reaches(Elsewhere));

@@ -13,14 +13,28 @@ public sealed class DmaTests
 {
     private static readonly string[] Edu = ["-device", "edu,dma_mask=0xffffffffffffffff"];
 
-    public static TheoryData<string> Architectures => Iommu.With;
+    // Each architecture's as QEMU gives it, and the kinds that are driven differently.
+    public static TheoryData<string, string> Machines
+    {
+        get
+        {
+            var machines = new TheoryData<string, string>
+            {
+                { "x64", "intel-iommu.aw-bits=39" },            // page tables of three levels
+                { "x64", "intel-iommu.caching-mode=on" },       // it may keep what is absent
+            };
+            foreach (var arch in Iommu.With)
+                machines.Add(arch, "");
+            return machines;
+        }
+    }
 
     [Theory]
-    [MemberData(nameof(Architectures))]
-    public async Task ADeviceReachesOnlyItsDriversMemory(string arch)
+    [MemberData(nameof(Machines))]
+    public async Task ADeviceReachesOnlyItsDriversMemory(string arch, string kind)
     {
         _ = RepositoryLayout.KernelImage(arch);
-        await using var qemu = Qemu.StartTestImage(arch, qemuArguments: [.. CapabilityTests.FourCpus, .. Edu], scenario: "dma", iommu: true);
+        await using var qemu = Qemu.StartTestImage(arch, qemuArguments: [.. CapabilityTests.FourCpus, .. Edu, .. kind.Length == 0 ? [] : (string[])["-global", kind]], scenario: "dma", iommu: true);
         var result = await qemu.WaitAsync(Qemu.BootTimeout, TestContext.Current.CancellationToken);
         Assert.False(result.TimedOut, $"{arch}: the dma scenario did not finish.\n{result.Transcript}");
         var lines = SerialOutput.Lines(result.StandardOutput);

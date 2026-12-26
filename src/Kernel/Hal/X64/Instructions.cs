@@ -218,6 +218,10 @@ namespace DotKernel.Hal.X64
         public static extern void MmioWrite64(ulong address, ulong value);
 
         [MethodImpl(MethodImplOptions.InternalCall)]
+        [RuntimeImport("dk_flush_cache_line")]
+        public static extern void FlushCacheLine(ulong address);
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
         [RuntimeImport("dk_mmio_first")]
         public static extern ulong MmioFirst();
 

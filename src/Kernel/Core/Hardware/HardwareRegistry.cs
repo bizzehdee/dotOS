@@ -98,6 +98,13 @@ namespace DotKernel.Core.Hardware
             return verdict;
         }
 
+        /// <summary>Whether the memory map keeps the whole range from everybody's use: reserved, or not memory at all (#73).</summary>
+        public static bool IsKeptFromUse(ulong physicalBase, ulong bytes)
+        {
+            fixed (Table* map = &s_map)
+                return HardwareRules.Classify(physicalBase, bytes, map->Ranges, map->Count, null, 0) == MmioVerdict.Allowed;
+        }
+
         /// <summary>How firmware's code may reach the page at <paramref name="page"/> (#63).</summary>
         public static FirmwarePage ClassifyFirmware(ulong page)
         {

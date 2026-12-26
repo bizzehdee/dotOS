@@ -51,36 +51,28 @@ namespace DotKernel.Core.Hardware
                 return false;
             for (ulong i = 0; i < count; i++)
             {
-                if (_iommu.Map(_retiring, _root, new PhysAddr(first.Value + i * PageBytes)) == MapResult.Mapped)
+                if (_iommu.Map(_retiring, _root, new PhysAddr(first.Value + i * PageBytes), isRegisters: false) == MapResult.Mapped)
                     continue;
                 isAnswering = TryClose(first, i);
                 return false;
             }
 
-            _isAttached = _isAttached || _iommu.TryAttach(RequesterId, _root, Number);
-            if (_isAttached)
+            if (TryUse(out isAnswering))
                 return true;
-            isAnswering = TryClose(first, count);
+            isAnswering = isAnswering && TryClose(first, count);
             return false;
         }
 
-        /// <summary>Opens a page that stays open as long as the domain, and may be open already: where MSIs are written to.</summary>
-        public bool TryOpenForGood(PhysAddr page, out bool isAnswering)
+        /// <summary>Opens a page that stays open as long as the domain, and may be open already: where MSIs are written to, or what the firmware reserved.</summary>
+        public bool TryOpenForGood(PhysAddr page, bool isRegisters, out bool isAnswering)
         {
             isAnswering = true;
             if (_root.Value == 0 && !_iommu.TryCreateTables(_memory, out _root))
                 return false;
-            var result = _iommu.Map(_retiring, _root, page);
-            if (result == MapResult.AlreadyMapped)
+            var result = _iommu.Map(_retiring, _root, page, isRegisters);
+            if (result == MapResult.AlreadyMapped || (result == MapResult.Mapped && TryUse(out isAnswering)))
                 return true;
-            if (result == MapResult.Mapped)
-            {
-                _isAttached = _isAttached || _iommu.TryAttach(RequesterId, _root, Number);
-                if (_isAttached)
-                    return true;
-            }
-
-            isAnswering = TryClose(page, result == MapResult.Mapped ? 1UL : 0);
+            isAnswering = isAnswering && TryClose(page, result == MapResult.Mapped ? 1UL : 0);
             return false;
         }
 
@@ -105,6 +97,17 @@ namespace DotKernel.Core.Hardware
             _iommu.DestroyTables(_memory, _root);
             _root = default;
             return true;
+        }
+
+        // The device goes through the tables as they are now.
+        private bool TryUse(out bool isAnswering)
+        {
+            isAnswering = true;
+            _isAttached = _isAttached || _iommu.TryAttach(RequesterId, _root, Number);
+            if (!_isAttached)
+                return false;
+            isAnswering = !_iommu.OpeningNeedsFlush || TryFlush();
+            return isAnswering;
         }
 
         private bool TryFlush()

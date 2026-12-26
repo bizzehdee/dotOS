@@ -870,7 +870,16 @@ External sources the project relies on. Each entry says what the source is, whic
 - **Version:** April 2026, revision 5.20, order number D51397-019. Retrieved 2026-12-26.
 - **Archived locally only:** `research/local/intel-vtd-d51397-019/vtd.pdf` (Intel's terms do not allow copies to be passed on).
 - **Origin:** `https://cdrdv2-public.intel.com/919688/D51397-019-vt-directed-io-spec.pdf`.
-- **Extract:** written with the driver (#73).
+
+**Extract, for the kernel's IOMMU driver (#73).** Legacy mode only; chapters 6, 8, 9 and 11.
+- **Registers** (offset): capability `0x08`, extended capability `0x10`, global command `0x18` and status `0x1C`, root table `0x20`, fault status `0x34`, control `0x38` (mask at 31), data `0x3C`, address `0x40` and `0x44`, protected memory `0x64`, queue head `0x80`, tail `0x88`, address `0x90`.
+- **Capability:** log2 of the domains 2:0 (4 + 2n), write buffer flush needed 4, protected memory 6:5, caching mode 7, widths 12:8 (9 three levels, 10 four), address bits less one 21:16, fault records' offset / 16 33:24, their number less one 47:40. **Extended:** walks are coherent 0, invalidation queue 1. Many client chips have 0 at 0, so tables have to be flushed from the CPU's caches.
+- **Global command:** translation 31, root table 30, queue 26, interrupt remapping 25. One bit is changed at a time: status, masked with `0x96FFFFFF`, plus the bit. Invalidation through registers ended with major version 5, so the queue is what works everywhere.
+- **Root table:** 256 entries of 16 bytes, one for each bus: present 0, context table 63:12. **Context** of 16 bytes: present 0, type 3:2 (0 translates), tables 63:12; in the second word levels less two 2:0 and domain 23:8.
+- **Second stage:** read 0, write 1, address 51:12. An absent entry is not cached, unless caching mode is on: then an opening needs a flush too.
+- **Queue descriptors** of 16 bytes: context (type 1, scope 5:4, domain 31:16, source 47:32), TLB (type 2, scope 5:4, drain writes 6 and reads 7, domain 31:16), wait (type 5, write a status 5, data 63:32, address in the second word).
+- **Fault record** of 16 bytes: page 63:12; in the second word source 15:0, reason 39:32, type 62 (1 is a read), present 63, which writing 1 clears.
+- **`DMAR`:** structures from byte 48, each with type at 0 and length at 2. Unit (0): flags 4 (bit 0: all that no other has), segment 6, registers 8, scopes from 16. Reserved memory (1): segment 6, first byte 8, last 16, scopes from 24. A scope: type 0, length 1, start bus 5, then pairs of device and function; every pair but the last is a bridge whose secondary bus the next is on.
 
 ## Arm System Memory Management Unit version 3, IHI 0070 D.a
 

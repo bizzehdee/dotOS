@@ -1984,15 +1984,23 @@ With each device, Device gives the driver a copy of exactly those capabilities (
 - **MSIs.** Where an IOMMU treats an MSI as any other write, the page it goes to is opened when the grant's first MSI is made. A device can therefore raise any interrupt in that page: interrupts are not remapped.
 - **Refused accesses** are logged with the device, address and cause. One line stands for a run of equal ones, and after 32 lines or 65,536 faults the interrupt is turned off, so that a device cannot keep a CPU busy. The accesses are still refused.
 - **Memory from the hardware root** belongs to no device, so none behind an IOMMU reaches it. Only tests make any.
+- **Memory that the firmware reserved** for a device, such as the graphics unit's, stays open to that device all the time, and the log says so. The firmware's word is taken only for memory that the memory map keeps from everybody's use, and for up to 4 GiB in one range. Anything else stays closed, with a warning.
 
 **RISC-V** (`RiscVIommu`). Found in the device tree as `riscv,iommu`; the PCI host's `iommu-map` says which devices are behind it. It uses first-stage tables in Sv48 or Sv39, a directory of up to three levels, and two queues of one page each. The form that is a PCI device (`riscv,pci-iommu`) is not supported, and the log says so.
+
+**Intel VT-d** (`VtdIommu`). Found in the ACPI table `DMAR`. It uses legacy mode with second-stage tables of three or four levels, and the invalidation queue, whose end the kernel waits for.
+- What firmware left on is turned off first, also interrupt remapping. Memory that firmware protected from all devices is released once the IOMMU refuses everything itself.
+- Many client machines have units that do not look in the CPU's caches: every changed entry is then flushed from them.
+- MSIs do not go through the page tables, so a device can raise any interrupt.
+- Not covered: PCI segments other than 0, and devices behind a PCIe-to-PCI bridge, whose requests carry the bridge's id and are refused.
 
 **In QEMU.** `run.sh --iommu` gives the machine one. A virtio device goes past it unless it has `iommu_platform=on`; the SDK then accepts `VIRTIO_F_ACCESS_PLATFORM`.
 
 **Tests.**
 - `DmaDomainTests` (host) runs domains against an IOMMU in memory that keeps everything until it is flushed. It covers the order of closing and freeing, no memory at each step, and an IOMMU that does not answer.
 - `RiscVIommuTests` (host) checks each word against the specification's figures, and damaged `iommu-map`s.
-- `DmaTests` boots the `dma` scenario: `edu` tries foreign memory, a page that was given back, and copies without a grant.
+- `VtdTests` (host) does the same for VT-d, and reads damaged `DMAR`s.
+- `DmaTests` boots the `dma` scenario: `edu` tries foreign memory, a page that was given back, and copies without a grant. VT-d is also tried with tables of three levels and in caching mode. No guest has memory that the firmware reserved: that is tested on the host only.
 - `BlockDeviceTests`, `VolumeTests`, `HotPlugTests` and `DriverSdkTests` also run with an IOMMU.
 
 ## Driver SDK
@@ -2543,3 +2551,4 @@ None.
 | 2026-12-27 | Packages; Shell; Least privilege; Process, Input, Time and Console; Quotas; the build scripts and `dk` | The Package subsystem and the `.dkpkg` format; installed apps; the shell's `pkg` and `run`; `dk deploy` and the Deploy subsystem; up to nine grants at a start; the root quota has 8,192 capabilities (#78). |
 | 2026-12-27 | Storage subsystem | `volume-tests` has a badge of its own, so that it does not lose its watch to FileSystem (#171). |
 | 2026-12-26 | IOMMU; Device drivers | A device behind a RISC-V IOMMU reaches only its driver's DMA memory; `run.sh --iommu` (#73). |
+| 2026-12-26 | IOMMU | The same behind Intel's VT-d; memory that the firmware reserved for a device stays open to it (#73). |

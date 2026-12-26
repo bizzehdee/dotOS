@@ -29,11 +29,15 @@ internal sealed unsafe class FakeIommu(FramePool pool, uint device) : IIommu
 
     public bool TranslatesMsis => true;
 
+    public bool OpeningNeedsFlush { get; set; }
+
+    public int Flushes { get; private set; }
+
     public bool Covers(uint requesterId) => requesterId == device;
 
     public bool TryCreateTables(in PageTableMemory memory, out PhysAddr root) => PageTableEditor<Sv48PageTableFormat>.TryCreateRoot(memory, out root);
 
-    public MapResult Map(in PageTableMemory memory, PhysAddr root, PhysAddr page)
+    public MapResult Map(in PageTableMemory memory, PhysAddr root, PhysAddr page, bool isRegisters)
     {
         var result = PageTableEditor<Sv48PageTableFormat>.Map(memory, root, new VirtAddr(page.Value), page, PageFlags.Read | PageFlags.Write, PageSize.Size4K);
         if (result == MapResult.Mapped)
@@ -69,6 +73,7 @@ internal sealed unsafe class FakeIommu(FramePool pool, uint device) : IIommu
     public bool TryFlush(uint domain)
     {
         InUseAtFlush = pool.InUse;
+        Flushes++;
         if (!IsAnswering)
             return false;
         _cached.RemoveWhere(page => !IsInTables(page));
@@ -81,6 +86,10 @@ internal sealed unsafe class FakeIommu(FramePool pool, uint device) : IIommu
     {
         line = default;
         return false;
+    }
+
+    public void ReportFaults()
+    {
     }
 
     public bool TryTakeFault(out IommuFault fault)

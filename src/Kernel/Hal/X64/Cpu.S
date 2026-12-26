@@ -370,6 +370,8 @@ dk_wait_for_interrupt:
     LEAF_CFI dk_mmio_write64, "mov %rsi, (%rdi)"
 dk_mmio_stubs_end:
 
+    LEAF_CFI dk_flush_cache_line, "clflush (%rdi)"
+
 /* ulong dk_mmio_first(void), ulong dk_mmio_end(void): where the stubs above start and end. */
     LEAF_CFI dk_mmio_first, "lea dk_mmio_read8(%rip), %rax"
 

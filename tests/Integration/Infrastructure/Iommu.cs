@@ -6,7 +6,7 @@ namespace DotKernel.Tests.Integration.Infrastructure;
 internal static class Iommu
 {
     /// <summary>The architectures whose IOMMU the kernel has a driver for.</summary>
-    private static readonly string[] Architectures = ["riscv64"];
+    private static readonly string[] Architectures = ["x64", "riscv64"];
 
     /// <summary>Every architecture without one, and those that have one with it.</summary>
     public static TheoryData<string, bool> WithAndWithout

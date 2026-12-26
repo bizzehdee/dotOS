@@ -15,5 +15,17 @@ namespace DotKernel.Hal.Arm64
             problem = string.Empty;
             return false;
         }
+
+        public static bool TryGetReservation(PlatformAccess* platform, int index, out uint requesterId, out ulong first, out ulong last)
+        {
+            requesterId = 0;
+            first = 1;
+            last = 0;
+            return false;
+        }
+
+        public static void Clean(ulong address, ulong bytes)
+        {
+        }
     }
 }

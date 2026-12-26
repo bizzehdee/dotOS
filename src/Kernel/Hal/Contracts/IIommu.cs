@@ -20,13 +20,17 @@ namespace DotKernel.Hal.Contracts
         bool TryCreateTables(in PageTableMemory memory, out PhysAddr root);
 
         /// <summary>Opens the 4 KiB at <paramref name="page"/>, under its own address, to read and write.</summary>
-        MapResult Map(in PageTableMemory memory, PhysAddr root, PhysAddr page);
+        /// <param name="isRegisters">It is not memory: where MSIs are written to.</param>
+        MapResult Map(in PageTableMemory memory, PhysAddr root, PhysAddr page, bool isRegisters);
 
         /// <summary>Closes it; it may still be reached until <see cref="TryFlush"/>.</summary>
         void Unmap(in PageTableMemory memory, PhysAddr root, PhysAddr page);
 
         /// <summary>Frees every table, the root too.</summary>
         void DestroyTables(in PageTableMemory memory, PhysAddr root);
+
+        /// <summary>Whether opened pages can be used only after <see cref="TryFlush"/>.</summary>
+        bool OpeningNeedsFlush { get; }
 
         /// <summary>From now on the device reaches what the tables open. False when there is no memory for it, or no answer.</summary>
         bool TryAttach(uint requesterId, PhysAddr root, uint domain);
@@ -42,6 +46,9 @@ namespace DotKernel.Hal.Contracts
 
         /// <summary>The interrupt that says that there are faults; false when it has none that can be used.</summary>
         bool TryGetFaultLine(out IrqLine line);
+
+        /// <summary>From now on that interrupt comes; not before, so that its handler is there.</summary>
+        void ReportFaults();
 
         /// <summary>The next access that was refused; false when there is no more.</summary>
         bool TryTakeFault(out IommuFault fault);

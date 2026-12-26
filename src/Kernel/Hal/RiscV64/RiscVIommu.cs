@@ -111,38 +111,32 @@ namespace DotKernel.Hal.RiscV64
         // With no MSI table in the context, a write to an IMSIC is one as any other.
         public bool TranslatesMsis => true;
 
+        // Entries that are not valid are not kept (section 6.3 of the specification).
+        public bool OpeningNeedsFlush => false;
+
         public bool Covers(uint requesterId) => _devices.TryFind(requesterId, _phandle, out _);
 
         public bool TryCreateTables(in PageTableMemory memory, out PhysAddr root) => PageTableEditor<Sv48PageTableFormat>.TryCreateRoot(memory, out root);
 
-        // A request without a process id counts as user mode.
-        public MapResult Map(in PageTableMemory memory, PhysAddr root, PhysAddr page)
-        {
-            const PageFlags flags = PageFlags.Read | PageFlags.Write | PageFlags.User;
-            // An address in the upper half would be another one to the IOMMU, sign-extended.
-            if (page.Value >> (_isSv48 ? 47 : 38) != 0)
-                return MapResult.NotCanonical;
-            var result = _isSv48 ? PageTableEditor<Sv48PageTableFormat>.Map(memory, root, new VirtAddr(page.Value), page, flags, PageSize.Size4K)
-                : PageTableEditor<Sv39PageTableFormat>.Map(memory, root, new VirtAddr(page.Value), page, flags, PageSize.Size4K);
-            Interlocked.MemoryBarrier();
-            return result;
-        }
+        // An address in the upper half would be another one to the IOMMU, sign-extended.
+        public MapResult Map(in PageTableMemory memory, PhysAddr root, PhysAddr page, bool isRegisters) => _isSv48
+            ? IdentityTables<Sv48PageTableFormat>.Map(memory, root, page, 1UL << 47, null)
+            : IdentityTables<Sv39PageTableFormat>.Map(memory, root, page, 1UL << 38, null);
 
         public void Unmap(in PageTableMemory memory, PhysAddr root, PhysAddr page)
         {
             if (_isSv48)
-                PageTableEditor<Sv48PageTableFormat>.Unmap(memory, root, new VirtAddr(page.Value), PageSize.Size4K);
+                IdentityTables<Sv48PageTableFormat>.Unmap(memory, root, page, null);
             else
-                PageTableEditor<Sv39PageTableFormat>.Unmap(memory, root, new VirtAddr(page.Value), PageSize.Size4K);
+                IdentityTables<Sv39PageTableFormat>.Unmap(memory, root, page, null);
         }
 
         public void DestroyTables(in PageTableMemory memory, PhysAddr root)
         {
             if (_isSv48)
-                PageTableEditor<Sv48PageTableFormat>.DestroyUserHalf(memory, root, 256, &KeepLeaf);
+                IdentityTables<Sv48PageTableFormat>.Destroy(memory, root);
             else
-                PageTableEditor<Sv39PageTableFormat>.DestroyUserHalf(memory, root, 256, &KeepLeaf);
-            memory.FreeFrame(root.Value);
+                IdentityTables<Sv39PageTableFormat>.Destroy(memory, root);
         }
 
         public bool TryAttach(uint requesterId, PhysAddr root, uint domain)
@@ -175,6 +169,8 @@ namespace DotKernel.Hal.RiscV64
             line = new IrqLine(_line, IrqTrigger.Edge, IrqPolarity.ActiveHigh);
             return _isWired && _line != 0;
         }
+
+        public void ReportFaults() => Instructions.MmioWrite32(_registers + FaultControl, QueueEnable | QueueInterrupt);
 
         public bool TryTakeFault(out IommuFault fault)
         {
@@ -235,7 +231,7 @@ namespace DotKernel.Hal.RiscV64
             Instructions.MmioWrite32(_registers + CommandTail, 0);
             Instructions.MmioWrite64(_registers + FaultBase, RiscVIommuFormat.Pointer(faults) | (FaultsLog2 - 1));
             Instructions.MmioWrite32(_registers + FaultHead, 0);
-            if (!TryStartQueue(CommandControl, QueueEnable) || !TryStartQueue(FaultControl, QueueEnable | (_isWired ? QueueInterrupt : 0)))
+            if (!TryStartQueue(CommandControl) || !TryStartQueue(FaultControl))
                 return false;
 
             // What firmware's tables left in its caches goes before ours are used.
@@ -346,10 +342,10 @@ namespace DotKernel.Hal.RiscV64
             return TryWaitQueue(control, QueueBusy | QueueOn, 0);
         }
 
-        private bool TryStartQueue(uint control, uint bits)
+        private bool TryStartQueue(uint control)
         {
             Instructions.FenceIo();
-            Instructions.MmioWrite32(_registers + control, bits);
+            Instructions.MmioWrite32(_registers + control, QueueEnable);
             return TryWaitQueue(control, QueueBusy | QueueOn, QueueOn);
         }
 
@@ -363,11 +359,6 @@ namespace DotKernel.Hal.RiscV64
             }
 
             return false;
-        }
-
-        // The memory is its owner's to free.
-        private static void KeepLeaf(ulong physical, ulong bytes)
-        {
         }
     }
 }
