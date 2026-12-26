@@ -1,6 +1,7 @@
 using DotKernel.Abi;
 using DotKernel.Interfaces;
 using DotKernel.Ipc;
+using DotKernel.Subsystems;
 using DotKernel.User.Runtime;
 
 namespace DotKernel.ConfigSubsystem
@@ -13,9 +14,8 @@ namespace DotKernel.ConfigSubsystem
     {
         private const ulong ChangedBit = 1;
         private const int MaxWatchers = 256;
+        private const ulong IdleNanoseconds = 60_000_000_000;      // it is woken for each change
         private const ulong SectionMask = (1UL << 40) - 1;
-
-        private static Lock s_lock;
 
         private readonly ConfigStore _store = new ConfigStore();
 
@@ -25,21 +25,34 @@ namespace DotKernel.ConfigSubsystem
         private readonly Endpoint _self;
         private readonly Notification[] _watchers = new Notification[MaxWatchers];
         private readonly ulong[] _watched = new ulong[MaxWatchers];
+        private readonly DiskThread _disk;
 
-        public ConfigService(Endpoint self) => _self = self;
+        /// <param name="files">Config's own directory (#78); none keeps everything in memory.</param>
+        public ConfigService(Endpoint self, Endpoint files)
+        {
+            _self = self;
+            if (!files.IsValid)
+                return;
+            var disk = new ConfigDisk(_store, Tell);
+            _disk = new DiskThread(files, disk.Work, () => disk.HasWork, IdleNanoseconds);
+            _disk.Start();
+        }
 
         public Status Section(string name, string schema, out Endpoint section)
         {
             section = default;
-            s_lock.Enter();
+            _store.Enter();
             var number = _store.Mint(IpcServer.CallerBadge, name ?? string.Empty, schema ?? string.Empty, out var error);
-            s_lock.Exit();
+            _store.Exit();
             if (number == 0)
             {
                 Debug.Print("refused a section for " + name + ": " + error);
                 return Status.MissingRights;
             }
 
+            if (!ConfigDisk.CanKeep(name))
+                Debug.Print(name + " cannot have a file by that name: what is set there is forgotten when the system stops");
+            _disk?.Wake();
             section = _self.ForSharing(_first + number, out var status);       // with Duplicate: a supervisor hands copies on
             if (status == Status.Ok)
                 IpcServer.ReleaseAfterReply(section.Handle);
@@ -49,20 +62,20 @@ namespace DotKernel.ConfigSubsystem
         public Status Get(string key, out string value)
         {
             value = string.Empty;
-            s_lock.Enter();
+            _store.Enter();
             var section = _store.Get(Number(IpcServer.CallerBadge));
             var setting = section?.Find(key ?? string.Empty);
             if (setting != null)
                 value = setting.Value;
-            s_lock.Exit();
+            _store.Exit();
             return section == null ? Status.MissingRights : setting == null ? Status.NotFound : Status.Ok;
         }
 
         public Status Set(string key, string value)
         {
-            s_lock.Enter();
+            _store.Enter();
             var section = _store.Get(Number(IpcServer.CallerBadge));
-            s_lock.Exit();
+            _store.Exit();
             return section == null ? Status.MissingRights : Change(section, key, value);
         }
 
@@ -70,16 +83,34 @@ namespace DotKernel.ConfigSubsystem
         {
             if (!LogBadges.Has(IpcServer.CallerBadge, LogBadges.SystemDelegator))
                 return Status.MissingRights;
-            s_lock.Enter();
+            _store.Enter();
             var found = _store.Named(section ?? string.Empty);
-            s_lock.Exit();
+            _store.Exit();
             return found == null ? Status.NotFound : Change(found, key, value);
+        }
+
+        public Status Finish(Notification done)
+        {
+            if (!LogBadges.Has(IpcServer.CallerBadge, LogBadges.SystemDelegator))
+            {
+                done.Close();
+                return Status.MissingRights;
+            }
+
+            if (_disk == null)
+            {
+                done.Signal(ChangedBit);
+                done.Close();
+            }
+
+            _disk?.Finish(done);
+            return Status.Ok;
         }
 
         public Status Watch(Notification ready)
         {
             var number = Number(IpcServer.CallerBadge);
-            s_lock.Enter();
+            _store.Enter();
             var section = _store.Get(number);
             var slot = -1;
             for (var i = 0; section != null && i < MaxWatchers && slot < 0; i++)
@@ -94,7 +125,7 @@ namespace DotKernel.ConfigSubsystem
                 _watched[slot] = number;
             }
 
-            s_lock.Exit();
+            _store.Exit();
             if (slot >= 0)
                 return Status.Ok;
             ready.Close();
@@ -110,20 +141,29 @@ namespace DotKernel.ConfigSubsystem
 
         private Status Change(Section section, string key, string value)
         {
-            s_lock.Enter();
+            _store.Enter();
             var set = ConfigStore.TrySet(section, key ?? string.Empty, value ?? string.Empty, out var error);
-            var number = 0UL;
-            for (ulong i = 1; set && number == 0 && i <= ConfigStore.MaxSections; i++)
-            {
-                if (_store.Get(i) == section)
-                    number = i;
-            }
-
-            s_lock.Exit();
+            _store.Exit();
             if (!set)
             {
                 Debug.Print("refused " + section.Name + "." + key + ": " + error);
                 return Status.InvalidArgument;
+            }
+
+            Tell(section);
+            _disk?.Wake();
+            return Status.Ok;
+        }
+
+        // Whoever watches the section.
+        private void Tell(Section section)
+        {
+            _store.Enter();
+            var number = 0UL;
+            for (ulong i = 1; number == 0 && i <= (ulong)_store.Count; i++)
+            {
+                if (_store.Get(i) == section)
+                    number = i;
             }
 
             for (var i = 0; i < MaxWatchers; i++)
@@ -135,7 +175,7 @@ namespace DotKernel.ConfigSubsystem
                 }
             }
 
-            return Status.Ok;
+            _store.Exit();
         }
     }
 }

@@ -1227,8 +1227,8 @@ At start, each subsystem logs `<name>: holds …` (`InitialHandles.Describe`: ea
 | name | its endpoint (receive, send, duplicate, transfer) |
 | process | its endpoint (receive) |
 | api-native | its endpoint (receive, send, duplicate, transfer); Name as a delegator (send); Process with badge 2 (send) |
-| log | its endpoint (receive, send, duplicate, transfer); the hardware root with Read only, for the kernel's log ring (#60) |
-| config | its endpoint (receive, send, duplicate, transfer) (#60) |
+| log | its endpoint (receive, send, duplicate, transfer); the hardware root with Read only, for the kernel's log ring (#60); FileSystem as `/System/Logs` (send, #78) |
+| config | its endpoint (receive, send, duplicate, transfer) (#60); FileSystem as `/System/Config` (send, #78) |
 | input | its endpoint (receive); its Config section `system.input` (send, #60) |
 | time | its endpoint (receive) |
 | console | its endpoint (receive); Input as a subscriber (send); its Log writer `system.console` with the audit flag (send, #60); in a system that stays up, the kernel's serial port (read, write, #149) |
@@ -1288,8 +1288,16 @@ Any other key, an unknown service or a repeat is refused, so a typo never passes
 - **Drivers:** `DeviceContext.Log` and `Config` (`ResourceKind.Service` 3 and 4) are minted once per driver and kept across restarts.
 
 **Log** (`src/User/Subsystems/Log`, `ILog` 0x000B, `LogBook`; 8 MiB).
+- **On disk** (#78, `LogDisk`), as text in `/System/Logs`:
+  - `events-000001.log` and on: `time|level|stream|message`, the time in nanoseconds since the boot. A boot begins with `the log begins here`. A new file at 1 MiB, and the 8 newest stay. Written once a second. What was dropped from memory before it could be written is said in a line.
+  - `audit-000001.log` and on, the 16 newest: each record after the SHA-256 of the hash before it and the record. A file's first line has the last hash of the file before. Each record is flushed at once. The next boot checks the last file and goes on with its chain. When a record does not fit its hash, the file stays as it is, and the next file starts a new chain with a record that says so.
+  - `crash-000001.txt` and on, the 32 newest: a crash report each.
+  - In every line, control characters are escaped, so no message can pass for another line.
+- **What the chain shows:** a record in the middle that was changed or removed. It does not show that somebody with the disk in their hands wrote all of it anew, or cut off its end: there is no secret in it.
+- **Nobody waits for the disk** (`DiskThread`). Log and Config answer from memory, and one thread of each writes, because FileSystem, Storage and the disks' drivers log too. Each holds a capability to its own directory and to no other file (`ServiceRoles.LogFiles`, `ConfigFiles`).
+- **The end:** Init has both write what they hold and then stop writing (`Finish`), before FileSystem flushes for the last time. What is logged after that is on the serial port alone.
 - **Memory:** a ring of 2048 events (stream, level, time, message), numbered from 0. `Read` gives the oldest kept event when asked for a dropped one. Writing, reading, minting, auditing and crash reports each need their role.
-- **Audit stream:** each record (`number|time|writer|message`) is chained with SHA-256 from 32 zero bytes. `VerifyAudit` recomputes the chain. Auditors:
+- **Audit stream:** each record (`number|time|writer|message`) is chained with SHA-256 from 32 zero bytes. `VerifyAudit` recomputes the chain. Memory has room for 4,096 records; the oldest goes only when it is on disk, and otherwise a new one is refused. Auditors:
   - Process: app signature refusals;
   - ApiNative: policy refusals;
   - Device: drivers indexed, refused and loaded;
@@ -1304,7 +1312,11 @@ Any other key, an unknown service or a repeat is refused, so a typo never passes
   - for a subsystem, in Init's code (Input's `keymap = string us`).
 
   Other lines are ignored, so a whole manifest can be passed. Minting a name again gives the same section.
-- **Calls:** `Get`, and a typed `Set`; overrides stay in memory until storage (M11). `Watch` signals bit 1 after a change. `SetFor(section, key, value)` is for Init (Settings later).
+- **Calls:** `Get`, and a typed `Set`; overrides are in effect at once and on disk shortly after. `Watch` signals bit 1 after a change. `SetFor(section, key, value)` is for Init (Settings later).
+- **On disk** (#78, `ConfigDisk`), in `/System/Config`: a section's overrides are in `<section>.a` and `<section>.b` (`TwoCopies`), each with a sequence number and a SHA-256 over all of it. The newest whole one counts, and a change is written over the other and flushed, so a loss of power leaves the old or the new values.
+  - What was set before the volume was there wins over the disk. Watchers are signalled when the disk brings other values.
+  - An override that the schema does not declare, or not with that type, is kept for the version that does.
+  - Only a section whose name has small letters, digits, `-`, `_` and `.` alone has files, because FAT ignores case. Another's settings are forgotten when the system stops, which the log says.
 - **First user:** Input reads its keymap at start and follows it.
 
 **Sizing.** With Log and Config, Process's pool is now 320 MiB. Apps and drivers are carved from Process's pool, not ApiNative's or Device's, and Process's quota-shortfall message reports Process's own pool.
@@ -1683,7 +1695,7 @@ A device counts as its driver's (`List`, `NodeAt`) from when it is bound. Its na
 **The system volume** (#77; the owner's choice, 2026-12-26) is the partition that Limine loaded the kernel from.
 - **Which one:** Limine's record of the kernel file has the partition's unique GUID (`gpt_part_uuid`). The kernel keeps it (`Core/Boot/BootVolume.cs`) and gives it to Init in `StartInfo`, and Init gives it to FileSystem as its argument. It is unknown when the kernel did not come from a GPT disk; then nothing is mounted at `/`, and the log says so.
 - **Two with the same GUID:** the one found first is the system's while it stays, and the other is in `/Volumes`. FileSystem cannot tell a copy of the system disk from the original.
-- **Its directories** `/System`, `/Apps`, `/Data` and `/Home` are made when missing and flushed, before the volume is mounted (`SystemLayout`). What is there stays. When one cannot be made, the log says so and the volume is mounted without it.
+- **Its directories** `/System` with `Logs` and `Config`, `/Apps`, `/Data` and `/Home` are made when missing and flushed, before the volume is mounted (`SystemLayout`). What is there stays. When one cannot be made, the log says so and the volume is mounted without it.
 - **`/Volumes`** exists in FileSystem alone, and hides a directory of that name on the system volume.
 
 **An app's own directory** (#74, plan §3 P1) is `/Data/<app>`, and the only files an app can reach. No line in its manifest is needed.
@@ -1703,7 +1715,7 @@ A device counts as its driver's (`List`, `NodeAt`) from when it is bound. Its na
 
 **Tests.** `AppDataTests` and `AppDirectoryTests` (host) cover apps' directories: ways out, limits, what ends with an app, and names. In the `system` scenario `data-app` adds a byte to its file in each of ten runs over two boots, tries twelve paths out of its directory beside a file that is there, and runs again after each kill, ApiNative's too.
 
-`SystemLayoutTests` (host) covers the system volume's directories. `SystemVolumeTests` (the `system` scenario, every architecture) boots a copy of the disk image twice, with `run.sh --image`, beside a disk that has an EFI partition too: `/` is the right one, also after FileSystem, Storage and Device were killed, what the first boot wrote is there in the second, and `fsck.fat` finds nothing wrong.
+`SystemLayoutTests` (host) covers the system volume's directories, and `LogDiskTests` and `ConfigDiskTests` (host, #78) what Log and Config write: a loss of power at every change, damage at every byte, and any bytes at all in the files. `SystemVolumeTests` (the `system` scenario, every architecture) boots a copy of the disk image twice, with `run.sh --image`, beside a disk that has an EFI partition too: `/` is the right one, also after FileSystem, Storage and Device were killed, what the first boot wrote is there in the second, also a setting and both boots' log with a whole audit chain, and `fsck.fat` finds nothing wrong.
 
 `MountTableTests` and `FileRequestsTests` (host, `tests/Analyzers/FileSystem`) run paths, rights, sessions, mounts and failures against `MemoryTree`, a filesystem in memory. `FileSystemTests` (the `files` scenario, every architecture) uses the same tree in a driver, `test-fs`, with one volume on virtio-blk and one on NVMe. `file-tests` runs every request, the refusals, 1,500 rounds with a steady capability count, and a slow volume beside a quick one. It has the filesystem driver, a disk's driver, FileSystem, Storage and Device killed, and the NVMe drive pulled out with a file open and plugged in again. An image built for one architecture boots only there: build `all` before running the test for each.
 
@@ -2447,3 +2459,4 @@ None.
 | 2026-12-26 | FileSystem subsystem; Least privilege | Each app has its own directory `/Data/<app>`, and no other files (#74). |
 | 2026-12-26 | FileSystem subsystem | FileSystem logs each step of its end (#165). |
 | 2026-12-26 | Driver signatures in user mode; SDK, templates and dk | SHA-512, hashing in parts, HMAC and comparison in constant time; `DotKernel.Crypto` in the SDK (#108). |
+| 2026-12-26 | Log and Config; FileSystem subsystem; Least privilege | Settings, events, crash reports and the audit chain are on the system volume and there after a reboot (#78). |

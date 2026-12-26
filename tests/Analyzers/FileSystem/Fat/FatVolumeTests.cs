@@ -5,6 +5,7 @@ using DotKernel.Drivers.Fs.Fat32;
 using DotKernel.Interfaces;
 using DotKernel.Ipc;
 using DotKernel.Tests.Analyzers.Block;
+using DotKernel.Tests.Integration.Infrastructure;
 using Xunit;
 
 namespace DotKernel.Tests.Analyzers.FileSystem.Fat;
@@ -15,18 +16,6 @@ public sealed partial class FatVolumeTests : IDisposable
 {
     private const ulong Root = IFileSystemDriver.RootNode;
     private const ulong Time = 1_700_000_000_000_000_000;
-
-    // What fsck.fat may say after a loss of power, a group of lines each: the volume is marked, clusters that nobody has, a chain that goes
-    // on behind its file's end, a second FAT that is behind the first, and one file under both its names, in both directories.
-    private const string Harmless = """
-        \A(?:Dirty bit is set\..*\n Automatically removing dirty bit\.\n
-        |Reclaimed \d+ unused clusters? \(\d+ bytes\)\.\n
-        |Free cluster summary wrong .*\n  Auto-correcting\.\n
-        |FATs differ but appear to be intact\.\n  Using first FAT\.\n
-        |/.*\n  File size is (?<size>\d+) bytes, cluster chain length is > \d+ bytes\.\n  Truncating file to \k<size> bytes\.\n
-        |/(?:sub/)?(?<name>.*?)\ +and\n/(?:sub/)?\k<name>\n  share clusters\.\n  Truncating second to 0 bytes\.\n(?:/(?:sub/)?\k<name>\n  File size is \d+ bytes, cluster chain length is 0 bytes\.\n  Truncating file to 0 bytes\.\n)?
-        |Leaving filesystem unchanged\.\n)*\z
-        """;
 
     private readonly FatTools _tools = new();
     private readonly List<string> _reports = [];
@@ -623,7 +612,7 @@ public sealed partial class FatVolumeTests : IDisposable
     private async Task MayBeLeftAsync(byte[] image)
     {
         var said = string.Concat((await _tools.CheckAsync(image)).Select(line => line + "\n"));
-        Assert.True(Regex.IsMatch(said, Harmless.Replace("\n", string.Empty)), said);
+        Assert.True(FsckReport.IsHarmless(said), said);
     }
 
     private async Task IsCleanAsync(ModelVolume model)

@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using DotKernel.Crypto;
 using DotKernel.Interfaces;
+using DotKernel.User.Runtime;
 
 namespace DotKernel.LogSubsystem
 {
@@ -33,7 +34,7 @@ namespace DotKernel.LogSubsystem
     /// <summary>
     /// The Log subsystem's memory (#60): the newest <see cref="Capacity"/> events, numbered from 0; the writers Log minted,
     /// each under a name its minter's prefix allows; and the audit stream, chained with SHA-256 so a changed or dropped event
-    /// is found. Not thread-safe: the service locks. Pure: tested on the host.
+    /// is found. Everything between <see cref="Enter"/> and <see cref="Exit"/>. Pure: tested on the host.
     /// </summary>
     internal sealed class LogBook
     {
@@ -47,15 +48,23 @@ namespace DotKernel.LogSubsystem
         private readonly string[] _writers = new string[MaxWriters];
         private readonly List<string> _audit = new List<string>();
         private readonly List<byte[]> _chain = new List<byte[]>();
+        private byte[] _chainBefore = new byte[32];     // the hash of the last audit record that went out of memory
+        private int _audited;                           // how many went
+        private int _auditStored;                       // how many are on disk (#78)
         private readonly ulong _firstWriter;
         private ulong _next;
         private int _writerCount;
+        private Lock _lock = new Lock();
 
         /// <param name="firstWriter">
         /// The number before the first writer's (below 2^38): a restarted Log starts from another, so a badge an earlier Log
         /// minted names no writer here.
         /// </param>
         public LogBook(ulong firstWriter = 0) => _firstWriter = firstWriter;
+
+        public void Enter() => _lock.Enter();
+
+        public void Exit() => _lock.Exit();
 
         /// <summary>The number the next event gets.</summary>
         public ulong Next => _next;
@@ -136,20 +145,34 @@ namespace DotKernel.LogSubsystem
         /// <summary>Appends to the audit stream (and as an event in it); the record chained is "number|time|writer|message".</summary>
         public bool Audit(string writer, ulong time, string message)
         {
+            // Only one that is on disk may go.
             if (_audit.Count == MaxAudit)
-                return false;
+            {
+                if (_auditStored <= _audited)
+                    return false;
+                _chainBefore = _chain[0];
+                _audit.RemoveAt(0);
+                _chain.RemoveAt(0);
+                _audited++;
+            }
+
             var number = Add("audit", LogLevel.Audit, time, writer + ": " + message);
             var record = number.ToString() + "|" + time.ToString() + "|" + writer + "|" + message;
             _audit.Add(record);
-            _chain.Add(Chain(_chain.Count == 0 ? new byte[32] : _chain[_chain.Count - 1], record));
+            _chain.Add(Chain(_chain.Count == 0 ? _chainBefore : _chain[_chain.Count - 1], record));
             return true;
         }
 
-        /// <summary>Whether every audit record still hashes to the chain from the start.</summary>
+        /// <summary>The oldest audit record that is not on disk yet; null when all are.</summary>
+        public string? AuditToStore() => _auditStored < _audited + _audit.Count ? _audit[_auditStored - _audited] : null;
+
+        public void AuditStored() => _auditStored++;
+
+        /// <summary>Whether every audit record in memory still hashes to the chain; how many there were in all.</summary>
         public bool VerifyAudit(out int count)
         {
-            count = _audit.Count;
-            var previous = new byte[32];
+            count = _audited + _audit.Count;
+            var previous = _chainBefore;
             for (var i = 0; i < _audit.Count; i++)
             {
                 var hash = Chain(previous, _audit[i]);

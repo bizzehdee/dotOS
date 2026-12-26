@@ -19,9 +19,10 @@ namespace DotKernel.ConfigSubsystem
             }
 
             Debug.Print("serving");
-            var status = IpcServer.Serve(endpoint, new ConfigDispatcher(new ConfigService(endpoint)));
+            var status = IpcServer.Serve(endpoint, new ConfigDispatcher(new ConfigService(endpoint, new Endpoint(InitialHandles.Get(InitialHandles.FirstGrant + 1)))));
             Debug.Print("stopped");
-            return status == Status.PeerDied || status == Status.InvalidHandle ? 0 : 1;
+            CurrentProcess.Exit(status == Status.PeerDied || status == Status.InvalidHandle ? 0 : 1);       // whatever the disk's thread waits for
+            return 1;
         }
     }
 }

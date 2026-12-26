@@ -123,6 +123,12 @@ namespace DotKernel.Interfaces
         /// </summary>
         public const ulong AppData = 1UL << 47;
 
+        /// <summary>FileSystem (#78): the directory <c>/System/Logs</c> and nothing outside it: Log's.</summary>
+        public const ulong LogFiles = 1UL << 48;
+
+        /// <summary>FileSystem (#78): the directory <c>/System/Config</c> and nothing outside it: Config's.</summary>
+        public const ulong ConfigFiles = 1UL << 49;
+
         public static bool Has(ulong badge, ulong role) => (badge & role) != 0;
     }
 }

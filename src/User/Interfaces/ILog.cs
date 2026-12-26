@@ -4,7 +4,7 @@ using DotKernel.Ipc;
 namespace DotKernel.Interfaces
 {
     /// <summary>
-    /// The Log subsystem (#60, plan §14.3): structured events in memory from every component, each recorded under the name
+    /// The Log subsystem (#60, plan §14.3): structured events from every component, the newest in memory and all on the system volume (#78), each recorded under the name
     /// its supervisor minted for it; a hash-chained audit stream; crash reports; and the kernel's own log.
     /// </summary>
     [IpcInterface(Protocol = Protocol)]
@@ -41,5 +41,12 @@ namespace DotKernel.Interfaces
         /// <summary>Reader: checks the audit chain from its start; <paramref name="count"/> is how many events it holds.</summary>
         [IpcMethod(6)]
         Status VerifyAudit(out ulong count);
+
+        /// <summary>
+        /// Init (the system delegator, #78): signals bit 1 of <paramref name="done"/> when all that was logged is on disk, or cannot be
+        /// brought there. Nothing after that is written: the system is about to stop.
+        /// </summary>
+        [IpcMethod(7)]
+        Status Finish(Notification done);
     }
 }

@@ -34,7 +34,8 @@ namespace DotKernel.Interfaces
     /// The FileSystem subsystem (#75, plan §2, §5). Each capability to it is a session to one open file or directory, and is the only way to
     /// that file: whoever has it can use it and pass it on, and a directory's reaches what is in the directory and nothing else. An admin's
     /// (<see cref="ServiceRoles.Admin"/>) is the top directory <c>/</c>: the volume the system was started from (#77), with every other one
-    /// in <c>/Volumes</c>. Without that volume there is only <c>/Volumes</c>. One with <see cref="ServiceRoles.AppData"/> is <c>/Data</c> (#74).
+    /// in <c>/Volumes</c>. Without that volume there is only <c>/Volumes</c>. One with <see cref="ServiceRoles.AppData"/> is <c>/Data</c> (#74),
+    /// with <see cref="ServiceRoles.LogFiles"/> <c>/System/Logs</c> and with <see cref="ServiceRoles.ConfigFiles"/> <c>/System/Config</c> (#78).
     /// <para>
     /// A path has up to <see cref="MaxPathLength"/> UTF-16 units, starts at the session's directory, with or without a <c>/</c> in front, and
     /// has names separated by <c>/</c>, as <see cref="IFileSystemDriver"/> allows them. An empty one is the directory itself. <c>..</c> is

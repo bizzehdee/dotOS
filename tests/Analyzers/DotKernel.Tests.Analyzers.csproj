@@ -31,6 +31,8 @@
     <!-- The FileSystem subsystem (#75), against a driver over memory, which the guest's test driver uses too. -->
     <Compile Include="../../src/User/Subsystems/FileSystem/Mounts/*.cs;../../src/User/Subsystems/FileSystem/Sessions/FileRequests.cs;../../src/User/Subsystems/FileSystem/Sessions/Session.cs;../../src/User/Subsystems/FileSystem/Sessions/SessionTable.cs" Link="FileSystemSubsystem/%(Filename)%(Extension)" />
     <Compile Include="../UserPrograms/TestFileSystem/MemoryTree.cs" Link="FileSystemSubsystem/MemoryTree.cs" />
+    <!-- Log and Config on disk (#78), through the FileSystem subsystem over memory. -->
+    <Compile Include="../../src/User/Subsystems/Shared/ByteText.cs;../../src/User/Subsystems/Shared/TwoCopies.cs;../../src/User/Subsystems/Log/LogBook.cs;../../src/User/Subsystems/Log/LogDisk.cs;../../src/User/Subsystems/Config/ConfigStore.cs;../../src/User/Subsystems/Config/ConfigDisk.cs" Link="Persistence/%(Filename)%(Extension)" />
     <!-- The filesystem drivers (#76), on volumes that Linux's tools make and check. -->
     <Compile Include="../../src/User/Drivers/Fs/Shared/VolumeBytes.cs;../../src/User/Drivers/Fs/Shared/IServedVolume.cs;../../src/User/Drivers/Fs/Shared/Le.cs;../../src/User/Drivers/Fs/Fat32/*.cs;../../src/User/Drivers/Fs/RamFs/*.cs" Exclude="../../src/User/Drivers/Fs/*/Program.cs" Link="FsDrivers/%(Filename)%(Extension)" />
     <Content Include="Storage/Fixtures/*.gz" CopyToOutputDirectory="PreserveNewest" />
@@ -40,7 +42,7 @@
     <Compile Include="../../src/User/Drivers/Acpi/Shared/WatchedDevice.cs;../../src/User/Drivers/Acpi/AcpiButton/Button.cs;../../src/User/Drivers/Acpi/AcpiBattery/Battery.cs;../../src/User/Drivers/Acpi/AcpiAc/AcAdapter.cs;../../src/User/Drivers/Acpi/AcpiEvents/EventLine.cs;../../src/User/Drivers/Acpi/AcpiThermal/ThermalZone.cs" Link="AcpiDrivers/%(Filename)%(Extension)" />
     <!-- The Debug subsystem's protocol (#61), which GdbServerTests also runs real GDB against. -->
     <Compile Include="../../src/User/Subsystems/Debug/GdbServer.cs;../../src/User/Subsystems/Debug/PacketReader.cs;../../src/User/Subsystems/Debug/RegisterLayout.cs;../../src/User/Subsystems/Debug/IDebugTarget.cs" Link="Debug/%(Filename)%(Extension)" />
-    <Compile Include="../Integration/Infrastructure/ExternalProcess.cs" Link="Infrastructure/ExternalProcess.cs" />
+    <Compile Include="../Integration/Infrastructure/ExternalProcess.cs;../Integration/Infrastructure/FsckReport.cs" Link="Infrastructure/%(Filename)%(Extension)" />
     <Compile Include="../../tools/DriverManifest/ManifestReader.cs" Link="DriverManifest/ManifestReader.cs" />
     <ProjectReference Include="../../tools/IpcGenerator/DotKernel.IpcGenerator.csproj" />
   </ItemGroup>

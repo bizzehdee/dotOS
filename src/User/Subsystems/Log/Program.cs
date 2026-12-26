@@ -7,7 +7,8 @@ namespace DotKernel.LogSubsystem
 {
     /// <summary>
     /// The Log subsystem (#60, plan §14.3). Initial handles from Init: its endpoint (receive, send, duplicate, transfer), and a
-    /// read-only copy of the hardware root, which lets it read the kernel's log ring and nothing more (it cannot carve).
+    /// read-only copy of the hardware root, which lets it read the kernel's log ring and nothing more (it cannot carve),
+    /// and FileSystem as its own directory (#78).
     /// </summary>
     internal static class Program
     {
@@ -25,7 +26,7 @@ namespace DotKernel.LogSubsystem
                 return 1;
             }
 
-            var service = new LogService(endpoint);
+            var service = new LogService(endpoint, new Endpoint(InitialHandles.Get(InitialHandles.FirstGrant + 2)));
             var root = InitialHandles.Get(InitialHandles.FirstGrant + 1);
             if (root != 0)
                 Thread.Start(() => FollowKernel(service, root));

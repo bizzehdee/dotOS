@@ -16,7 +16,7 @@ namespace DotKernel.FileSystemSubsystem
         public const int MaxSessions = 1024;
         public const int MaxForHolder = 256;
 
-        /// <summary>For each app (#74): as many as ApiNative has apps leave an admin's share free.</summary>
+        /// <summary>For each app (#74), for Log and for Config: as many as ApiNative has apps leave an admin's share free.</summary>
         public const int MaxForApp = 48;
 
         // Tells a session's badge from one that was given out from outside, whose bits are roles.
@@ -43,7 +43,7 @@ namespace DotKernel.FileSystemSubsystem
 
         /// <summary>
         /// The session of whoever calls with <paramref name="badge"/>, which stays until <see cref="Leave"/>: an admin's own is <c>/</c>, and with
-        /// <see cref="ServiceRoles.AppData"/> it is <c>/Data</c>.
+        /// <see cref="ServiceRoles.AppData"/> it is <c>/Data</c>, and for Log and Config their own (<see cref="SystemLayout.DirectoryOf"/>).
         /// <see cref="Status.PeerDied"/> for one that was closed or is not of this FileSystem, <see cref="Status.MissingRights"/> for a badge
         /// without a role.
         /// </summary>
@@ -53,11 +53,12 @@ namespace DotKernel.FileSystemSubsystem
             if ((badge & SessionBit) == 0)
             {
                 var isAdmin = IsAdmin(badge);
-                if (!isAdmin && !ServiceRoles.Has(badge, ServiceRoles.AppData))
+                var directory = isAdmin ? null : SystemLayout.DirectoryOf(badge);
+                if (!isAdmin && directory == null)
                     return Status.MissingRights;
                 session = new Session(badge, badge, badge, null, FileRights.Read | FileRights.Write);
-                if (!isAdmin)
-                    session.Set(new[] { SystemLayout.Data }, null, 0, isDirectory: true);
+                if (directory != null)
+                    session.Set(directory, null, 0, isDirectory: true);
                 return Status.Ok;
             }
 
@@ -92,7 +93,7 @@ namespace DotKernel.FileSystemSubsystem
             var isRoot = (parent.Badge & SessionBit) == 0;
             var isForApp = !IsAdmin(parent.Root);
             // What is opened with the badge for all apps is one app's directory, and what is opened through that counts for it.
-            var isAppsOwn = isRoot && isForApp;
+            var isAppsOwn = isRoot && isForApp && ServiceRoles.Has(parent.Root, ServiceRoles.AppData);
             Session? session = null;
             _lock.Enter();
             var held = 0;

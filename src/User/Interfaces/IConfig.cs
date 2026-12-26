@@ -4,8 +4,8 @@ using DotKernel.Ipc;
 namespace DotKernel.Interfaces
 {
     /// <summary>
-    /// The Config subsystem (#60, plan §14.2) before storage: each component's section holds the typed settings its manifest
-    /// declares (<c>config.&lt;key&gt; = int|bool|string &lt;default&gt;</c>), with overrides kept in memory. A section is
+    /// The Config subsystem (#60, #78, plan §14.2): each component's section holds the typed settings its manifest
+    /// declares (<c>config.&lt;key&gt; = int|bool|string &lt;default&gt;</c>), with overrides, which are kept on the system volume. A section is
     /// minted by the component's supervisor, under its prefix, as Log's writers are.
     /// </summary>
     [IpcInterface(Protocol = Protocol)]
@@ -36,5 +36,13 @@ namespace DotKernel.Interfaces
         /// <summary>Init (the system delegator): overrides a setting in any section, as Settings will by policy.</summary>
         [IpcMethod(5)]
         Status SetFor(string section, string key, string value);
+
+        /// <summary>
+        /// Init (the system delegator, #78): signals bit 1 of <paramref name="done"/> when all that was set is on disk, or cannot be
+        /// brought there. Nothing after that is written: the system is about to stop.
+        /// Until then a setting is in effect at once, and on disk shortly after.
+        /// </summary>
+        [IpcMethod(6)]
+        Status Finish(Notification done);
     }
 }

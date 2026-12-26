@@ -68,6 +68,25 @@ namespace DotKernel.Init
             return ok;
         }
 
+        /// <summary>A setting over two boots (#78, the system scenario): the first changes it, the second finds it changed.</summary>
+        public static bool IsSettingKept()
+        {
+            var section = SystemLog.Section("input", string.Empty);
+            if (!Check(section.IsValid, "there is no section for Input"))
+                return false;
+            var input = new ConfigProxy(section);
+            // What is on disk comes a moment after the volume.
+            if (Eventually(() => input.Get("keymap", out var kept) == Status.Ok && kept == "uk", 5_000_000_000))
+            {
+                Debug.Print("log-config: the keymap is still the one of the boot before");
+                return true;
+            }
+
+            var ok = Check(SystemLog.Config.SetFor("system.input", "keymap", "uk") == Status.Ok, "the keymap could not be set");
+            Debug.Print("log-config: the keymap was set in the first boot");
+            return ok;
+        }
+
         // As many writers as an app started that often gets (#154), more than Log has names for.
         private static bool OneNameNeedsOneWriter(LogProxy delegator, LogProxy log)
         {
@@ -149,9 +168,9 @@ namespace DotKernel.Init
             return false;
         }
 
-        private static bool Eventually(Func<bool> condition)
+        private static bool Eventually(Func<bool> condition, ulong nanoseconds = WaitNanoseconds)
         {
-            var deadline = Clock.MonotonicNanoseconds + WaitNanoseconds;
+            var deadline = Clock.MonotonicNanoseconds + nanoseconds;
             while (Clock.MonotonicNanoseconds < deadline)
             {
                 if (condition())

@@ -159,8 +159,9 @@ namespace DotKernel.Init
                 // Log and Config (#60) next, so every later subsystem gets its writer and section. Log reads the kernel's log
                 // with a copy of the hardware root that has only the Read right, which cannot carve.
                 var logRoot = new Capability(InitialHandles.Get(InitialHandles.FirstGrant + 1));
-                var log = Supervise("log", process, StartLog(process, logEndpoint, logRoot), () => StartLog(process, logEndpoint, logRoot), null);
-                var config = Supervise("config", process, StartServer(process, "config", configEndpoint), () => StartServer(process, "config", configEndpoint), null);
+                var log = Supervise("log", process, StartLog(process, logEndpoint, logRoot, filesEndpoint),
+                    () => StartLog(process, logEndpoint, logRoot, filesEndpoint), null);
+                var config = Supervise("config", process, StartConfig(process, configEndpoint, filesEndpoint), () => StartConfig(process, configEndpoint, filesEndpoint), null);
                 ok &= log != null && config != null;
                 // Only once both run: minting calls them, and a call to one that never started would wait for ever.
                 if (log != null && config != null)
@@ -279,7 +280,8 @@ namespace DotKernel.Init
                     ok &= RunFileTests(process, files, storage, device, filesEndpoint, deviceEndpoint, null, "fat");
                 if (ok && Arguments.Are("system-tests"))
                     ok &= RunFileTests(process, files, storage, device, filesEndpoint, deviceEndpoint, api, "system 1", "system 2", "system 3", "system 4")
-                        && SupervisionTests.Restarted(apiWatch, () => RunApp(api, "data-app"));        // a new ApiNative gives it the same directory (#74)
+                        && SupervisionTests.Restarted(apiWatch, () => RunApp(api, "data-app"))        // a new ApiNative gives it the same directory (#74)
+                        && LogConfigTests.IsSettingKept();
                 if (ok && Arguments.Are("supervision-tests"))
                     ok &= SupervisionTests.Run(process, nameWatch, apiWatch, input, time, console, device, acpi, nameEndpoint, apiEndpoint, inputEndpoint,
                         timeEndpoint, consoleEndpoint, deviceEndpoint, acpiEndpoint);
@@ -292,6 +294,8 @@ namespace DotKernel.Init
                 if (stays)
                     StayUp(process, console, acpi, consoleEndpoint, deviceEndpoint, timeEndpoint, shellTests);
                 // Each before what it writes to: the filesystems' drivers, then the disks'.
+                // What is logged from here on is not on disk: FileSystem's last flush has to be the last change.
+                SystemLog.Finish();
                 ok &= files != null && files.Stop(filesEndpoint);
                 ok &= storage != null && storage.Stop(storageEndpoint);
                 ok &= device != null && device.Stop(deviceEndpoint);
@@ -454,21 +458,30 @@ namespace DotKernel.Init
             return id == 0 ? null : new ServiceRunInfo("acpi", id, ended);
         }
 
-        // Log (#60): its endpoint to serve, and a read-only copy of the hardware root for the kernel's log ring.
-        private static ServiceRunInfo StartLog(ProcessServiceProxy process, Endpoint logEndpoint, Capability root)
+        // Log (#60): its endpoint to serve, a read-only copy of the hardware root for the kernel's log ring, and its directory (#78).
+        // FileSystem comes later; until then Log's calls to it wait, on a thread of their own.
+        private static ServiceRunInfo StartLog(ProcessServiceProxy process, Endpoint logEndpoint, Capability root, Endpoint filesEndpoint)
         {
             var own = logEndpoint.Duplicate(ServerRights, out var duplicated);
             // Transfer too, so Process can pass it on; Process grants Log only Read.
             var reader = root.Duplicate(Rights.Read | Rights.Transfer, out var copied);
-            if (duplicated != Status.Ok || copied != Status.Ok)
+            var files = filesEndpoint.ForSending(ServiceRoles.LogFiles, out var made);
+            if (duplicated != Status.Ok || copied != Status.Ok || made != Status.Ok)
             {
                 Debug.Print("no capabilities for log");
                 return null;
             }
 
-            var id = Spawn(process, "log", new ProgramOptions { MemoryBytes = LogMemoryBytes }, new[] { new Capability(own.Handle), reader },
-                new[] { ServerRights, Rights.Read }, out var ended);
+            var id = Spawn(process, "log", new ProgramOptions { MemoryBytes = LogMemoryBytes }, new[] { new Capability(own.Handle), reader, new Capability(files.Handle) },
+                new[] { ServerRights, Rights.Read, Rights.Send }, out var ended);
             return id == 0 ? null : new ServiceRunInfo("log", id, ended);
+        }
+
+        // Config (#60) with its directory (#78), as Log.
+        private static ServiceRunInfo StartConfig(ProcessServiceProxy process, Endpoint configEndpoint, Endpoint filesEndpoint)
+        {
+            var files = filesEndpoint.ForSending(ServiceRoles.ConfigFiles, out var status);
+            return status == Status.Ok ? StartServer(process, "config", configEndpoint, files) : null;
         }
 
         // A subsystem that badges capabilities to itself (#60: Config) or hands its endpoint to the kernel (#61: Debug): its

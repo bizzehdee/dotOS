@@ -36,7 +36,7 @@ internal sealed class FatTools : IDisposable
         var result = await ExternalProcess.RunAsync("fsck.fat", ["-n", path], Folder, Limit, TestContext.Current.CancellationToken);
         File.Delete(path);
         Assert.True(result.ExitCode is 0 or 1, result.Transcript);
-        string[] lines = [.. result.StandardOutput.Split('\n').Select(line => line.TrimEnd()).Where(line => line.Length != 0 && !line.StartsWith("fsck.fat ", StringComparison.Ordinal) && !line.StartsWith(path, StringComparison.Ordinal))];
+        var lines = FsckReport.Lines(result.StandardOutput, path);
         return result.ExitCode == 0 && lines.Length == 0 ? [] : lines.Length == 0 ? [result.Transcript] : lines;
     }
 

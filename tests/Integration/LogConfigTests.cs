@@ -6,7 +6,7 @@ namespace DotKernel.Tests.Integration;
 /// <summary>
 /// The Log and Config subsystems and the trusted prompt (#60), checked by Init in the log-config scenario (Init's
 /// LogConfigTests), and from here what only the serial line shows: Log's root copy has only Read, the refusals Log and
-/// Config log, the crash report, and the prompt's marker stripped from another write.
+/// Config log, the crash report, and the prompt's marker stripped from another write. Then what is on the system volume.
 /// </summary>
 public sealed class LogConfigTests
 {
@@ -17,14 +17,53 @@ public sealed class LogConfigTests
     public async Task LogConfigAndThePromptServeEachComponentAlone(string arch)
     {
         _ = RepositoryLayout.KernelImage(arch);
-        await using var qemu = Qemu.StartTestImage(arch, scenario: "log-config");
-        var result = await qemu.WaitAsync(Qemu.BootTimeout + TimeSpan.FromSeconds(60), TestContext.Current.CancellationToken);
+        var cancellation = TestContext.Current.CancellationToken;
+        // In the build's own directory: a system's temporary one can be in memory.
+        var directory = Directory.CreateDirectory(Path.Combine(RepositoryLayout.OutDirectory, $"test-log-{Guid.NewGuid():N}")).FullName;
+        try
+        {
+            var image = Path.Combine(directory, "system.img");
+            File.Copy(RepositoryLayout.ScenarioDiskImage("log-config"), image);
+            await RunAsync(arch, image, cancellation);
+            await CheckVolumeAsync(arch, image, directory, cancellation);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    // What was logged and set is on the volume (#78), which nothing wrote to after it was flushed for the last time.
+    private static async Task CheckVolumeAsync(string arch, string image, string directory, CancellationToken cancellation)
+    {
+        var volume = image + ".fat";
+        await SystemDisk.ExtractAsync(image, SystemDisk.FirstSector, SystemDisk.Sectors, volume, cancellation);
+        var check = await ExternalProcess.RunAsync("fsck.fat", ["-n", volume], directory, TimeSpan.FromSeconds(60), cancellation);
+        Assert.True(check.ExitCode == 0 && FsckReport.Lines(check.StandardOutput, volume) is [], $"{arch}: {check.Transcript}");
+        foreach (var (file, expected) in new[]
+        {
+            ("/System/Logs/events-000001.log", "|info|app.log-app|greeting changed to hi\n"),
+            ("/System/Logs/audit-000001.log", "refused to start app tampered-app"),
+            ("/System/Logs/crash-000001.txt", "crash of app.crash-app-plain: "),
+            ("/System/Config/system.input.a", "section system.input\nkeymap = uk\n"),
+            ("/System/Config/app.log-app.a", "section app.log-app\ngreeting = hi\n"),
+        })
+        {
+            var read = await ExternalProcess.RunAsync("mtype", ["-i", volume, "::" + file], directory, TimeSpan.FromSeconds(60), cancellation);
+            Assert.True(read.ExitCode == 0 && read.StandardOutput.Contains(expected, StringComparison.Ordinal), $"{arch}: {file} lacks '{expected}'.\n{read.Transcript}");
+        }
+    }
+
+    private static async Task RunAsync(string arch, string image, CancellationToken cancellation)
+    {
+        await using var qemu = Qemu.StartTestImage(arch, image: image);
+        var result = await qemu.WaitAsync(Qemu.BootTimeout + TimeSpan.FromSeconds(60), cancellation);
         Assert.False(result.TimedOut, $"{arch} log-config did not finish.\n{result.Transcript}");
         var lines = SerialOutput.Lines(result.StandardOutput);
 
         foreach (var expected in new[]
         {
-            "user log: holds endpoint\\(receive,send,duplicate,transfer\\) hardware-root\\(read\\)",
+            "user log: holds endpoint\\(receive,send,duplicate,transfer\\) hardware-root\\(read\\) endpoint\\(send\\)",
             "user log-app: wrote through its own writer, and its settings and their changes came through",
             "user log: refused to mint app.other: only a delegator may mint",
             "user log: refused to mint system.evil: 'system.evil' is not a name under 'app.'",

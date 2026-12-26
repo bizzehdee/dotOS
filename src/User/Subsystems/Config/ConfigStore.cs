@@ -1,6 +1,8 @@
 #nullable enable
 using System.Collections.Generic;
 using DotKernel.Interfaces;
+using DotKernel.Subsystems;
+using DotKernel.User.Runtime;
 
 namespace DotKernel.ConfigSubsystem
 {
@@ -36,6 +38,12 @@ namespace DotKernel.ConfigSubsystem
     /// <summary>A component's settings, under the name its supervisor minted.</summary>
     internal sealed class Section
     {
+        private const int MaxKept = 64;
+        private const string FirstLine = "section ";
+
+        // What was on disk (#78) but the schema does not declare, or not with that type: another version of the component may.
+        private readonly List<string[]> _kept = new List<string[]>();
+
         public Section(string name, List<Setting> settings)
         {
             Name = name;
@@ -45,6 +53,76 @@ namespace DotKernel.ConfigSubsystem
         public string Name { get; }
 
         public List<Setting> Settings { get; }
+
+        /// <summary>What is on disk was read, or it was found that there is nothing.</summary>
+        public bool IsLoaded { get; private set; }
+
+        /// <summary>It is not on disk as it is here.</summary>
+        public bool IsChanged { get; set; }
+
+        /// <summary>The overrides as text for the disk.</summary>
+        public byte[] Overrides()
+        {
+            var text = new ByteText().Add(FirstLine + Name).EndLine();
+            foreach (var setting in Settings)
+            {
+                if (setting.Override != null)
+                    text.Add(setting.Key + " = " + setting.Override).EndLine();
+            }
+
+            foreach (var kept in _kept)
+                text.Add(kept[0] + " = " + kept[1]).EndLine();
+            return text.ToArray();
+        }
+
+        /// <summary>
+        /// Takes the overrides that were on disk, null for none, but not over what was set since; whether any setting is another now. The text is
+        /// whole, but anybody may have written it: what is wrong in it is left out.
+        /// </summary>
+        public bool Load(byte[]? overrides)
+        {
+            IsLoaded = true;
+            var lines = overrides == null ? new string[0] : ByteText.Read(overrides).Split('\n');
+            if (lines.Length == 0 || lines[0] != FirstLine + Name)
+                return false;
+            var isOther = false;
+            for (var i = 1; i < lines.Length; i++)
+            {
+                var equals = lines[i].IndexOf(" = ");
+                if (equals < 0)
+                    continue;
+                var key = lines[i].Substring(0, equals);
+                var value = Unescape(lines[i].Substring(equals + 3));
+                if (!ConfigStore.ValidKey(key) || !ConfigStore.Valid(SettingType.String, value))
+                    continue;
+                var setting = Find(key);
+                if (setting == null || !ConfigStore.Valid(setting.Type, value))
+                {
+                    if (_kept.Count < MaxKept)
+                        _kept.Add(new[] { key, value });
+                }
+                else if (setting.Override == null)
+                {
+                    isOther |= setting.Value != value;
+                    setting.Override = value;
+                }
+            }
+
+            return isOther;
+        }
+
+        /// <summary>A new value takes the place of one that was kept.</summary>
+        public void Forget(string key)
+        {
+            for (var i = _kept.Count - 1; i >= 0; i--)
+            {
+                if (_kept[i][0] == key)
+                    _kept.RemoveAt(i);
+            }
+        }
+
+        // A valid value has only one character that ByteText writes as two.
+        private static string Unescape(string text) => text.Replace("\\\\", "\\");
 
         public Setting? Find(string key)
         {
@@ -61,8 +139,8 @@ namespace DotKernel.ConfigSubsystem
     /// <summary>
     /// The Config subsystem's memory (#60): sections by name, each with the settings a schema declared. A schema is manifest
     /// text: every <c>config.&lt;key&gt; = int|bool|string &lt;default&gt;</c> line is a setting, every other line ignored, so
-    /// a whole manifest can be passed. Values are checked against their type on the way in. Not thread-safe: the service
-    /// locks. Pure: tested on the host.
+    /// a whole manifest can be passed. Values are checked against their type on the way in. Everything between
+    /// <see cref="Enter"/> and <see cref="Exit"/>. Pure: tested on the host.
     /// </summary>
     internal sealed class ConfigStore
     {
@@ -72,6 +150,13 @@ namespace DotKernel.ConfigSubsystem
 
         private readonly Section?[] _sections = new Section?[MaxSections + 1];
         private int _count;
+        private Lock _lock = new Lock();
+
+        public int Count => _count;
+
+        public void Enter() => _lock.Enter();
+
+        public void Exit() => _lock.Exit();
 
         /// <summary>
         /// The section for <paramref name="name"/>, made from <paramref name="schema"/> the first time; its number (≥ 1), or 0
@@ -125,6 +210,8 @@ namespace DotKernel.ConfigSubsystem
             if (!Valid(setting.Type, value))
                 return Fail("'" + value + "' is not a " + TypeName(setting.Type), out error);
             setting.Override = value;
+            section.Forget(key);
+            section.IsChanged = true;
             return true;
         }
 
@@ -167,7 +254,7 @@ namespace DotKernel.ConfigSubsystem
             return true;
         }
 
-        private static bool Valid(SettingType type, string value)
+        internal static bool Valid(SettingType type, string value)
         {
             if (value.Length > MaxValue)
                 return false;
@@ -197,7 +284,7 @@ namespace DotKernel.ConfigSubsystem
         }
 
         // 1-32 of a-z, 0-9, '-' and '_'.
-        private static bool ValidKey(string key)
+        internal static bool ValidKey(string key)
         {
             if (key.Length == 0 || key.Length > 32)
                 return false;

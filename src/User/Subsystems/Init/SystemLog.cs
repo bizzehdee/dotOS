@@ -55,6 +55,25 @@ namespace DotKernel.Init
         public static Endpoint ConfigDelegator(ulong delegator) =>
             Config == null ? default : s_configEndpoint.ForSharing(delegator, out _);
 
+        /// <summary>Has Log and Config write what they hold and then no more (#78), and waits for that, but not for ever: the disk may be gone.</summary>
+        public static void Finish()
+        {
+            const ulong patience = 10_000_000_000;
+            foreach (var name in new[] { "Config", "Log" })
+            {
+                var done = Notification.Create(out var status);
+                if (status != Status.Ok)
+                    return;
+                var told = done.ForSignalling(out _);
+                status = name == "Log" ? Log?.Finish(told) ?? Status.Ok : Config?.Finish(told) ?? Status.Ok;
+                if (status == Status.Ok && Log != null)
+                    status = done.Wait(patience, out _);
+                if (status != Status.Ok)
+                    Debug.Print(name + " could not write everything: " + ((ulong)status).ToString());
+                done.Close();
+            }
+        }
+
         /// <summary>
         /// A crash report for <c>system.&lt;name&gt;</c>, with the fault, sent from a thread of its own: Init keeps Log's endpoint,
         /// so a call to a Log that is down waits for it, and supervision must never wait on Log.

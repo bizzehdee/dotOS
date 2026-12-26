@@ -11,7 +11,22 @@ namespace DotKernel.FileSystemSubsystem
         /// <summary>Where each app has its own directory (#74).</summary>
         public const string Data = "Data";
 
-        private static readonly string[] s_directories = { "System", "Apps", Data, "Home" };
+        private const string System = "System";
+        private const string Logs = "Logs";
+        private const string Config = "Config";
+
+        // Each after the one that it is in.
+        private static readonly string[][] s_directories =
+        {
+            new[] { System }, new[] { System, Logs }, new[] { System, Config }, new[] { "Apps" }, new[] { Data }, new[] { "Home" },
+        };
+
+        /// <summary>The one that a badge from outside with a role for it is; null for a badge without such a role.</summary>
+        public static string[]? DirectoryOf(ulong badge) =>
+            ServiceRoles.Has(badge, ServiceRoles.AppData) ? new[] { Data }
+            : ServiceRoles.Has(badge, ServiceRoles.LogFiles) ? new[] { System, Logs }
+            : ServiceRoles.Has(badge, ServiceRoles.ConfigFiles) ? new[] { System, Config }
+            : null;
 
         /// <summary>
         /// Makes those that are missing and flushes them; before the volume is mounted, so nobody finds it without them. What is there stays
@@ -21,29 +36,47 @@ namespace DotKernel.FileSystemSubsystem
         {
             var first = Status.Ok;
             var isChanged = false;
-            foreach (var name in s_directories)
+            foreach (var path in s_directories)
             {
-                var status = volume.Driver.Lookup(IFileSystemDriver.RootNode, name, out var node);
-                var isMissing = status == Status.NotFound;
-                if (isMissing)
-                    status = volume.IsReadOnly ? Status.MissingRights : volume.Driver.Create(IFileSystemDriver.RootNode, name, true, time, out node);
-                isChanged |= isMissing && status == Status.Ok;
-                if (status == Status.Ok)
-                {
-                    status = volume.Driver.GetAttributes(node, out var isDirectory, out _, out _, out _);
-                    if (status == Status.Ok && !isDirectory)
-                        status = Status.WrongType;
-                    volume.Release(node);
-                }
-
+                var status = MakeOne(volume, path, time, ref isChanged);
                 if (status == Status.Ok)
                     continue;
-                Debug.Print("the system volume has no directory " + name + ": " + ((ulong)status).ToString());
+                Debug.Print("the system volume has no directory " + string.Join("/", path) + ": " + ((ulong)status).ToString());
                 first = first == Status.Ok ? status : first;
             }
 
             var flushed = isChanged ? volume.Driver.Flush() : Status.Ok;
             return first == Status.Ok ? flushed : first;
+        }
+
+        private static Status MakeOne(MountedVolume volume, string[] path, ulong time, ref bool isChanged)
+        {
+            var directory = IFileSystemDriver.RootNode;
+            var status = Status.Ok;
+            for (var i = 0; status == Status.Ok && i < path.Length; i++)
+            {
+                status = volume.Driver.Lookup(directory, path[i], out var node);
+                // Only the last may be missing: those above it were made before.
+                if (status == Status.NotFound && i == path.Length - 1)
+                {
+                    status = volume.IsReadOnly ? Status.MissingRights : volume.Driver.Create(directory, path[i], true, time, out node);
+                    isChanged |= status == Status.Ok;
+                }
+
+                if (directory != IFileSystemDriver.RootNode)
+                    volume.Release(directory);
+                directory = IFileSystemDriver.RootNode;
+                if (status != Status.Ok)
+                    break;
+                directory = node;
+                status = volume.Driver.GetAttributes(node, out var isDirectory, out _, out _, out _);
+                if (status == Status.Ok && !isDirectory)
+                    status = Status.WrongType;
+            }
+
+            if (directory != IFileSystemDriver.RootNode)
+                volume.Release(directory);
+            return status;
         }
     }
 }
