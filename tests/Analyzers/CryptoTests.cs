@@ -30,7 +30,75 @@ public sealed class CryptoTests : IDisposable
             random.NextBytes(data);
             Assert.Equal(SHA256.HashData(data), Sha256.Hash(data));
             Assert.Equal(SHA384.HashData(data), Sha384.Hash(data));
+            Assert.Equal(SHA512.HashData(data), Sha512.Hash(data));
         }
+    }
+
+    [Fact]
+    public void ThePublishedVectorsAreRight() => Assert.Empty(DotKernel.Tests.Crypto.CryptoVectors.FirstFailure());
+
+    [Fact]
+    public void PartsOfAnySizeGiveTheHashOfTheWhole()
+    {
+        var random = new Random(108);
+        var small = new Sha256Hasher();
+        var large = new Sha512Hasher();
+        var shorter = Sha512Hasher.ForSha384();
+        for (var round = 0; round < 500; round++)
+        {
+            // The same three go on from one hash to the next: nothing of the one before may be left.
+            var data = new byte[random.Next(0, 1000)];
+            random.NextBytes(data);
+            for (var at = 0; at < data.Length;)
+            {
+                var part = Math.Min(random.Next(0, 300), data.Length - at);
+                small.Append(data.AsSpan(at, part));
+                large.Append(data.AsSpan(at, part));
+                shorter.Append(data.AsSpan(at, part));
+                at += part;
+            }
+
+            Assert.Equal(SHA256.HashData(data), small.Finish());
+            Assert.Equal(SHA512.HashData(data), large.Finish());
+            Assert.Equal(SHA384.HashData(data), shorter.Finish());
+        }
+    }
+
+    [Fact]
+    public void TagsMatchDotNetForKeysAroundTheBlocks()
+    {
+        var random = new Random(2104);
+        foreach (var length in new[] { 0, 1, 20, 32, 63, 64, 65, 127, 128, 129, 300 })
+        {
+            var key = new byte[length];
+            var data = new byte[random.Next(0, 400)];
+            random.NextBytes(key);
+            random.NextBytes(data);
+            Assert.Equal(HMACSHA256.HashData(key, data), HmacSha256.Tag(key, data));
+            Assert.Equal(HMACSHA384.HashData(key, data), HmacSha384.Tag(key, data));
+            Assert.Equal(HMACSHA512.HashData(key, data), HmacSha512.Tag(key, data));
+        }
+    }
+
+    [Fact]
+    public void AnyChangeToATagIsRefused()
+    {
+        byte[] key = [1, 2, 3];
+        byte[] data = [4, 5];
+        var tag = HmacSha512.Tag(key, data);
+        Assert.True(HmacSha512.Verifies(key, data, tag));
+        for (var bit = 0; bit < tag.Length * 8; bit++)
+        {
+            var changed = (byte[])tag.Clone();
+            changed[bit / 8] ^= (byte)(1 << (bit % 8));
+            Assert.False(HmacSha512.Verifies(key, data, changed));
+        }
+
+        Assert.False(HmacSha512.Verifies(key, data, tag[..^1]));
+        Assert.False(HmacSha512.Verifies(key, data, []));
+        Assert.False(HmacSha512.Verifies([1, 2], data, tag));
+        Assert.False(HmacSha512.Verifies(key, [4], tag));
+        Assert.True(ConstantTime.AreEqual([], []));
     }
 
     [Fact]

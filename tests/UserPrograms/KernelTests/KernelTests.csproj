@@ -10,4 +10,8 @@
     <!-- Test code (#45): raw syscalls and pointers, against the full corlib and the runtime's internals; never signed. -->
     <DotKernelKind>Test</DotKernelKind>
   </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../Shared/CryptoVectors.cs" Link="CryptoVectors.cs" />
+    <ProjectReference Include="../../../src/User/Crypto/DotKernel.Crypto.csproj" />
+  </ItemGroup>
 </Project>

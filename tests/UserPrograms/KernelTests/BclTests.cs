@@ -28,6 +28,14 @@ namespace DotKernel.Tests.KernelTests
             return ok ? 0 : 1;
         }
 
+        // DotKernel.Crypto (#108) as each architecture's compiler makes it.
+        public static int Crypto()
+        {
+            var failure = DotKernel.Tests.Crypto.CryptoVectors.FirstFailure();
+            Debug.Print(failure.Length == 0 ? "crypto: every published vector is right" : $"crypto: wrong: {failure}");
+            return failure.Length == 0 ? 0 : 1;
+        }
+
         public static int Hash()
         {
             var hash = "the same text in every process".GetHashCode();

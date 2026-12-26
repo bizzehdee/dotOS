@@ -58,6 +58,42 @@ public sealed class SdkTests : IDisposable
         // A driver's name in its manifest is lower case, digits and dashes, made from the project's.
         Assert.Contains("[Driver(\"sample-driver\"", await File.ReadAllTextAsync(Path.Combine(work, "Sample.Driver", "Sample.Driver", "Program.cs"), token));
 
+        // The crypto library (#108) in a program and in its host tests.
+        await File.WriteAllTextAsync(Path.Combine(work, "Hello", "Hello", "Seal.cs"), """
+            using System;
+            using DotKernel.Crypto;
+
+            namespace Hello
+            {
+                public static class Seal
+                {
+                    public static bool IsWhole(byte[] key, byte[] data) => HmacSha512.Verifies(key, data, HmacSha512.Tag(key, data)) && Sha256.Hash(data).Length == 32;
+
+                    public static bool IsSigned(string pem, byte[] data, byte[] signature) => P384PublicKey.FromPem(pem) is { } key && key.Verifies(data, signature);
+                }
+            }
+            """, token);
+        await File.WriteAllTextAsync(Path.Combine(work, "Hello", "Hello.Tests", "SealTests.cs"), """
+            using System.Security.Cryptography;
+            using Xunit;
+
+            namespace Hello.Tests;
+
+            public sealed class SealTests
+            {
+                [Fact]
+                public void TagsAndSignaturesAreChecked()
+                {
+                    using var key = ECDsa.Create(ECCurve.NamedCurves.nistP384);
+                    byte[] data = [1, 2, 3];
+                    var signature = key.SignData(data, HashAlgorithmName.SHA384);
+                    Assert.True(Seal.IsWhole([4, 5], data));
+                    Assert.True(Seal.IsSigned(key.ExportSubjectPublicKeyInfoPem(), data, signature));
+                    Assert.False(Seal.IsSigned(key.ExportSubjectPublicKeyInfoPem(), [1, 2], signature));
+                }
+            }
+            """, token);
+
         foreach (var (solution, project) in new[] { ("Hello", "Hello"), ("Greetings", "Greetings"), ("Sample.Driver", "Sample.Driver"), ("Tally", "Tally") })
         {
             var directory = Path.Combine(work, solution);

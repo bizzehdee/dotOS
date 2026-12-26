@@ -1,8 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!--
-    Cryptography for user mode (M9 #51): SHA-256, SHA-384 and ECDSA P-384 signature verification, so the Device subsystem
-    can check a driver package's signature (plan §8.1) without trusting the host. Verification only: no private key is
-    ever used on the target. Safe C#, Library kind; tested against System.Security.Cryptography on the host.
+    Cryptography for user mode, also in the SDK (#51, #108): SHA-2, HMAC, and ECDSA P-384 signature verification, so that a
+    package's signature (plan §8.1) is checked without trusting the host. No private key of a signature is ever used on
+    the target. Safe C#, Library kind; tested against System.Security.Cryptography on the host.
   -->
   <PropertyGroup>
     <AssemblyName>DotKernel.Crypto</AssemblyName>

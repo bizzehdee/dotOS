@@ -162,7 +162,7 @@ namespace DotKernel.Core.Boot
             KernelStop.Succeed();
         }
 
-        // user-bcl (#44): the BCL test twice, with no frames leaked; a string's hash in two processes (the integration test
+        // user-bcl (#44): the BCL test twice, with no frames leaked; the crypto library's vectors (#108); a string's hash in two processes (the integration test
         // compares them); then a thread's unhandled failure and a thread's ProcessExit(7), each of which must end its whole
         // process while its main thread waits for ever.
         public static void Bcl()
@@ -178,6 +178,7 @@ namespace DotKernel.Core.Boot
                     KernelStop.Fail("user-bcl: frames leaked");
             }
 
+            RunOne("crypto", 0, 0, 0);
             RunOne("bcl-hash", 0, 0, 0);
             RunOne("bcl-hash", 0, 0, 0);
             var failed = Start("exit-failure", 0, 0, 0);

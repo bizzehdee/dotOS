@@ -905,7 +905,7 @@ Host `GcTests` cover:
   - Over `Microsoft.NET.Sdk` it applies `src/Directory.Build.props`'s settings: no BCL, DotKernel's corlib.
   - It accepts the safe kinds only (`App`, `Library`, `Driver`, `Subsystem`), and sets `AllowUnsafeBlocks` to false after the project body, so a project cannot turn unsafe code back on.
   - It compiles against `ref/DotKernel.Corlib.dll` (the safe surface) and `ref/DotKernel.Runtime.dll`, with DK0007, the IPC generator and the safe analyzer config.
-  - Every project also references `DotKernel.Interfaces`, and an `App` or `Library` `DotKernel.Api` (#126), from the package's `libraries/`; a `Driver` references `DotKernel.Drivers` (#61). They are copied beside the program, and `build.sh` compiles every assembly there in with it.
+  - Every project also references `DotKernel.Interfaces`, `DotKernel.Crypto` (#108), and an `App` or `Library` `DotKernel.Api` (#126), from the package's `libraries/`; a `Driver` references `DotKernel.Drivers` (#61). They are copied beside the program, and `build.sh` compiles every assembly there in with it.
   - `dotnet build` gives IL. The native image comes from `dk image`; the plan's `-p:DkArch=all` inside MSBuild comes later.
 - **`DotKernel.Sdk.Testing`** (`sdk/DotKernel.Sdk.Testing`, net11.0) is the host IPC layer.
   - It is the runtime's own pure IPC files (wire format, writer and reader, handles, attributes, `Status`) compiled against the BCL.
@@ -934,7 +934,7 @@ Host `GcTests` cover:
   Names must be letters, digits, `.`, `_` and `-`, and must not be an existing program. Directories must be full paths without spaces or `=`. `build.sh` checks the same again.
 
 **Packing** (`build/pack.sh`):
-- It builds what the SDK carries (`Corlib.Safe`, the runtime, the interfaces, the app API, the driver framework, the analyzers and the IPC generator).
+- It builds what the SDK carries (`Corlib.Safe`, the runtime, the interfaces, the app API, cryptography, the driver framework, the analyzers and the IPC generator).
 - It copies the templates into a temporary directory, writing in the package version and the tests' xUnit version from `tests/Directory.Packages.props`.
 - It packs the four packages. The repository's `LICENSE` travels in each.
 
@@ -959,6 +959,7 @@ The tree's own projects keep `src/Directory.Build.targets` and never need the pa
   - packs at a version of its own into a scratch source and restores into a scratch NuGet cache, reading the machine's cache as a source, so it needs no network and leaves the machine's NuGet state alone;
   - installs the templates into a scratch template store, then creates, builds and tests all four;
   - checks the built assemblies reference DotKernel's corlib and not the BCL, and carry no `UnverifiableCodeAttribute`;
+  - gives the app code that uses `DotKernel.Crypto`, and a host test of it;
   - checks an `unsafe` method fails with CS0227 even with `AllowUnsafeBlocks` set in the project;
   - installs `dk` as a local tool, and checks the command it prints and a refusal.
 - `HostApiTests` (`tests/Analyzers`): Name's ownership between two apps, tests running at once, ungranted services, a disposed app.
@@ -1542,13 +1543,17 @@ The script compiles every module that makes a table for 32-bit and 64-bit intege
 
 ## Driver signatures in user mode
 
-**`DotKernel.Crypto`** (`src/User/Crypto`, #51; decided 2026-12-21). It is safe C#, kind Library, and does verification only: no private key is ever used on the target, so nothing needs constant time.
-- **`Sha256`, `Sha384`** (FIPS 180-4). Their constants were computed exactly from the primes' roots, not copied.
+**`DotKernel.Crypto`** (`src/User/Crypto`, #51; decided 2026-12-21). It is safe C#, kind Library, and part of the SDK for every kind of project (#108). A program that uses none of it has none of it in its image. No private key of a signature is ever used on the target, so P-384 does not run in constant time.
+- **`Sha256`, `Sha384`, `Sha512`** (FIPS 180-4) hash data that is all there; `Sha256Hasher` and `Sha512Hasher` take it in parts. Their constants were computed exactly from the primes' roots, not copied.
+- **`HmacSha256`, `HmacSha384`, `HmacSha512`** (RFC 2104, #108): `Tag` and `Verifies`. The time taken depends on the lengths of key and data and not on what they hold. What was made of the key is cleared afterwards, but a copy that the garbage collector left when it moved something is not.
+- **`ConstantTime.AreEqual`** compares secrets, looking at every byte whatever the first ones are. A tag must never be compared with a loop that stops early.
 - **`P384`** (FIPS 186-5, SP 800-186): ECDSA verification of IEEE P1363 signatures over SHA-384. `MontgomeryField` does 384-bit arithmetic in 12 32-bit limbs (CIOS) modulo the field prime and the group order, with inversion by Fermat. Points are Jacobian with a = -3 (dbl-2001-b, add-2007-bl, the special cases handled), and u1·G + u2·Q uses Shamir's trick. `r` and `s` must lie in [1, n), and the key on the curve.
 - **`P384PublicKey`** reads the SubjectPublicKeyInfo DER (exactly a P-384 key, its point on the curve) or its PEM. Its fingerprint is the SHA-256 of that DER, as `dk-sign` names it.
 - **`DriverSignature.Failure`** checks a package's record as `Signer.VerificationFailure` does: format and algorithm lines, the key's fingerprint, the ELF's and the manifest's SHA-384, then the signature over every line before it. It names the first mismatch.
 - **Tests.** `CryptoTests` (tooling) checks it against System.Security.Cryptography:
-  - both hashes at every length around the block size, up to 1 MiB;
+  - the hashes at every length around the block size, up to 1 MiB, whole and in random parts;
+  - HMAC for keys around the block sizes, and every changed bit of a tag;
+  - the published vectors (`CryptoVectors`: the messages of NIST's examples, and RFC 4231), which `user-bcl` also runs in the guest;
   - the curve's constants against .NET's explicit parameters;
   - 40 random keys and messages, each with a changed message, a changed signature and another key;
   - `r` or `s` of 0 or n, keys off the curve or on another curve;
@@ -2441,3 +2446,4 @@ None.
 | 2026-12-26 | Storage subsystem | No volume is opened on a disk that Device does not publish (#164). |
 | 2026-12-26 | FileSystem subsystem; Least privilege | Each app has its own directory `/Data/<app>`, and no other files (#74). |
 | 2026-12-26 | FileSystem subsystem | FileSystem logs each step of its end (#165). |
+| 2026-12-26 | Driver signatures in user mode; SDK, templates and dk | SHA-512, hashing in parts, HMAC and comparison in constant time; `DotKernel.Crypto` in the SDK (#108). |

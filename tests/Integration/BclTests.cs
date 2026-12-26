@@ -23,6 +23,7 @@ public sealed class BclTests
         var lines = SerialOutput.Lines(result.StandardOutput);
 
         Assert.Equal(2, lines.Count(line => line.Contains("user kernel-tests: bcl: lists, dictionaries, strings, formatting, parsing and delegates work", StringComparison.Ordinal)));
+        Assert.True(SerialOutput.HasLine(lines, "user kernel-tests: crypto: every published vector is right"), $"{arch}: the crypto library fails.\n{result.Transcript}");
         var hashes = lines.Where(line => line.Contains("user kernel-tests: bcl-hash: ", StringComparison.Ordinal)).ToList();
         Assert.Equal(2, hashes.Count);
         Assert.NotEqual(hashes[0], hashes[1]);

@@ -43,6 +43,8 @@ namespace DotKernel.Tests.KernelTests
                 return GeneratedIpcTests.Client();
             if (Arguments.Are("bcl"))
                 return BclTests.Run();
+            if (Arguments.Are("crypto"))
+                return BclTests.Crypto();
             if (Arguments.Are("bcl-hash"))
                 return BclTests.Hash();
             if (Arguments.Are("exit-failure"))

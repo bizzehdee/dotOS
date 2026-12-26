@@ -834,3 +834,12 @@ External sources the project relies on. Each entry says what the source is, whic
 - **FAT:** 28 bits an entry; 0 free, `0x0FFFFFF7` bad, from `0x0FFFFFF8` the end. In entry 1, bit 27 says that the volume was unmounted.
 - **Entry** of 32 bytes: name 0 (`E5` free, 0 nothing follows, 5 for `E5`), attributes 11, case bits 12 (8 the base, 16 the extension is in lower case, also its accented letters), created 13 to 17, accessed 18, first cluster 20 and 26, changed 22, size 28.
 - **Long name:** parts of 13 UTF-16 units before the short entry, the last first (`0x40`), attributes 15, the short name's checksum at 13. It ends with 0, then `FFFF`.
+
+## RFC 4231: HMAC-SHA-2 test vectors
+
+- **What:** identifiers and test vectors for HMAC with SHA-224, SHA-256, SHA-384 and SHA-512 (M. Nystrom).
+- **Version:** December 2005. Retrieved 2026-12-26.
+- **Archived:** `research/sources/rfc4231/rfc4231.txt` (unchanged RFCs may be copied and distributed freely).
+- **Origin:** `https://www.rfc-editor.org/rfc/rfc4231.txt`.
+
+**Extract, for `DotKernel.Crypto` (#108):** all seven cases for the three hashes that it has, in `tests/UserPrograms/Shared/CryptoVectors.cs`. Case 5 gives only the first 16 bytes of each tag. Cases 6 and 7 have a key of 131 bytes, longer than any block, which is hashed first.
