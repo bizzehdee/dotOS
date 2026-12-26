@@ -155,6 +155,7 @@ src/Kernel/Core/Boot/SmpScenarios.cs | DotKernel.Core.Boot.SmpScenarios.PanicEls
 src/Kernel/Core/Boot/SmpScenarios.cs | DotKernel.Core.Boot.SmpScenarios.ReadOnEveryCpu(ulong, string) | address-of 1
 src/Kernel/Core/Boot/SmpScenarios.cs | DotKernel.Core.Boot.SmpScenarios.ReadTestPage() | pointer types 1
 src/Kernel/Core/Boot/SmpScenarios.cs | DotKernel.Core.Boot.SmpScenarios.Shootdown() | address-of 2
+src/Kernel/Core/Boot/SmpScenarios.cs | DotKernel.Core.Boot.SmpScenarios.ShootdownStorm() | address-of 1
 src/Kernel/Core/Boot/StackCheck.cs | DotKernel.Core.Boot.StackCheck | unsafe
 src/Kernel/Core/Boot/StackCheck.cs | DotKernel.Core.Boot.StackCheck.Require(ImageLayout*) | pointer types 1, address-of 1
 src/Kernel/Core/Boot/StackCookie.cs | DotKernel.Core.Boot.StackCookie | unsafe

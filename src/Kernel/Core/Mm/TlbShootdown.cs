@@ -136,11 +136,14 @@ namespace DotKernel.Core.Mm
             Interlocked.Add(ref s_remaining, -1);
         }
 
-        // Interrupts are masked while waiting, so a shootdown sent to this CPU is taken here instead.
+        // A shootdown sent to this CPU while it waits, possibly with interrupts masked. Masked from taking the request until it is served (#162):
+        // a thread preempted in between leaves everybody waiting for it, and one that goes on on another CPU serves it on the wrong one.
         private static void ServeIfAsked()
         {
+            var state = HalCpu.SaveAndDisableInterrupts();
             if (Ipi.TakeOne(IpiReason.TlbShootdown))
                 Serve();
+            HalCpu.RestoreInterrupts(state);
         }
     }
 }

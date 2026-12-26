@@ -45,6 +45,7 @@ public sealed class SmpTests
         Assert.True(SerialOutput.HasLine(lines, $"smp: threads ran on CPUs {all} of {all}"), $"{machine}: a CPU ran no thread.\n{result.Transcript}");
         Assert.True(SerialOutput.HasLine(lines, $"smp: {cpus - 1} IPIs sent and answered"), $"{machine}: not every IPI was answered.\n{result.Transcript}");
         Assert.True(SerialOutput.HasLine(lines, @"smp: TLB shootdown reached every CPU \([0-9]+ requests so far\)"), $"{machine}: a CPU kept a stale TLB entry.\n{result.Transcript}");
+        Assert.True(SerialOutput.HasLine(lines, $"smp: {cpus * 4} threads were done with their shootdowns"), $"{machine}: the shootdowns did not end.\n{result.Transcript}");
         Assert.True(result.ExitCode == Qemu.SuccessExitCode, $"{machine}: expected exit {Qemu.SuccessExitCode}.\n{result.Transcript}");
     }
 

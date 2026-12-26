@@ -12,12 +12,15 @@ namespace DotKernel.Core.Boot
     // Every CPU at work (#24), run with -smp 4 and -smp 8.
     // smp: lock stress (one plain counter, every thread incrementing it under one SpinLock), an IPI round
     //   trip to every other CPU, threads that between them ran on every CPU, and a TLB shootdown: a page
-    //   mapped to frame A and read on every CPU, remapped to frame B, must read as B everywhere.
+    //   mapped to frame A and read on every CPU, remapped to frame B, must read as B everywhere. Then many
+    //   shootdowns at once, from threads with interrupts enabled and masked (#162).
     // smp-panic: another CPU panics (from an IPI); its report must end the boot, and the boot CPU must stop.
     internal static unsafe class SmpScenarios
     {
         private const int Increments = 100_000;
         private const int ThreadsPerCpu = 2;
+        private const int StormThreadsPerCpu = 4;
+        private const int StormShootdowns = 5_000;
         private const ulong TimeoutNanoseconds = 30_000_000_000;
         private const ulong TestPage = 0xFFFF_FFFF_3F00_0000;   // in the map-stress scratch range, unused here
         private const ulong FirstValue = 0xAAAA_0000_0000_0001;
@@ -38,6 +41,7 @@ namespace DotKernel.Core.Boot
             LockStress();
             PingEveryCpu();
             Shootdown();
+            ShootdownStorm();
             HalCpu.DisableInterrupts();
             Tick.Stop();
             KernelStop.Succeed();
@@ -160,6 +164,37 @@ namespace DotKernel.Core.Boot
             KernelLog.Write("smp: TLB shootdown reached every CPU (");
             KernelLog.WriteDecimal(TlbShootdown.Requests);
             KernelLog.WriteLine(" requests so far)");
+        }
+
+        // More threads than CPUs, so that they are preempted while they wait for each other. One that took a request and was preempted
+        // before it served it stopped every CPU for good.
+        [KernelAllocates]
+        private static void ShootdownStorm()
+        {
+            var count = Cpus.OnlineCount * StormThreadsPerCpu;
+            var threads = new KernelThread[count];
+            for (var i = 0; i < count; i++)
+                threads[i] = Scheduler.Create("shootdown", &ShootDown, i);
+            for (var i = 0; i < count; i++)
+                Scheduler.Start(threads[i]);
+            for (var i = 0; i < count; i++)
+                Scheduler.Join(threads[i]);
+            Kernel.Free(threads);
+            KernelLog.Write("smp: ");
+            KernelLog.WriteDecimal((ulong)count);
+            KernelLog.WriteLine(" threads were done with their shootdowns");
+        }
+
+        // Every other thread as a syscall does it, with interrupts masked.
+        private static void ShootDown(nint index)
+        {
+            for (var i = 0; i < StormShootdowns; i++)
+            {
+                var state = index % 2 == 0 ? HalCpu.SaveAndDisableInterrupts() : default;
+                TlbShootdown.Invalidate(TestPage, 1);
+                if (index % 2 == 0)
+                    HalCpu.RestoreInterrupts(state);
+            }
         }
 
         private static void ReadOnEveryCpu(ulong expected, string failure)
