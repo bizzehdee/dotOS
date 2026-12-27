@@ -55,7 +55,7 @@ namespace DotKernel.FileSystemSubsystem
                 var isAdmin = IsAdmin(badge);
                 var directory = isAdmin ? null : SystemLayout.DirectoryOf(badge);
                 var isReader = !isAdmin && ServiceRoles.Has(badge, ServiceRoles.FileReader);
-                if (!isAdmin && directory == null && !isReader)
+                if (!isAdmin && directory == null && !isReader && !ServiceRoles.Has(badge, ServiceRoles.FileEditor))
                     return Status.MissingRights;
                 session = new Session(badge, badge, badge, null, isReader ? FileRights.Read : FileRights.Read | FileRights.Write);
                 if (directory != null)

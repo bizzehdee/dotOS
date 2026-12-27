@@ -72,6 +72,10 @@ namespace DotKernel.FileSystemSubsystem
             if (status == Status.Ok)
                 status = Locate(from!, newPath, out place);
             if (status == Status.Ok)
+                status = MayChange(from!, old);
+            if (status == Status.Ok)
+                status = MayChange(from!, place);
+            if (status == Status.Ok)
                 status = Rename(old, place);
             _sessions.Leave(from!);
             return status;
@@ -285,6 +289,46 @@ namespace DotKernel.FileSystemSubsystem
             return Status.Ok;
         }
 
+        // Whether whoever has `from` may change what is at the place (ServiceRoles.FileEditor, #174), also with a session that was opened through
+        // the badge with that role.
+        private static Status MayChange(Session from, Place place)
+        {
+            if (!ServiceRoles.Has(from.Root, ServiceRoles.FileEditor) || place.Volume == null || place.Volume.Path.Length != 0 || place.Path.Length == 0)
+                return Status.Ok;
+            var top = place.Path[0];
+            foreach (var name in SystemLayout.Protected)
+            {
+                // Also when there is none: nobody else makes it.
+                if (FilePath.AreAlike(top, name))
+                    return Status.MissingRights;
+            }
+
+            return Within(place.Volume, () =>
+            {
+                // A volume can have a second name for a directory, as FAT's short ones.
+                var driver = place.Volume.Driver;
+                var status = driver.Lookup(IFileSystemDriver.RootNode, top, out var node);
+                if (status != Status.Ok)
+                    return status == Status.NotFound ? Status.Ok : status;
+                for (var i = 0; status == Status.Ok && i < SystemLayout.Protected.Length; i++)
+                {
+                    status = driver.Lookup(IFileSystemDriver.RootNode, SystemLayout.Protected[i], out var other);
+                    if (status == Status.Ok)
+                    {
+                        place.Volume.Release(other);
+                        status = other == node ? Status.MissingRights : Status.Ok;
+                    }
+                    else if (status == Status.NotFound)
+                    {
+                        status = Status.Ok;
+                    }
+                }
+
+                place.Volume.Release(node);
+                return status;
+            });
+        }
+
         private static void LetGo(Place place, ulong node)
         {
             if (node != place.Node)
@@ -302,6 +346,10 @@ namespace DotKernel.FileSystemSubsystem
                 return Status.AlreadyExists;
             if (place.Volume is { IsReadOnly: true } && (rights & FileRights.Write) != 0)
                 return Status.MissingRights;
+            if ((rights & FileRights.Write) != 0 || creation != FileCreation.Never)
+                status = MayChange(from, place);
+            if (status != Status.Ok)
+                return status;
             // First, so that nothing is created for a session there is no room for.
             var opened = _sessions.Add(from, rights);
             if (opened == null)
@@ -366,6 +414,8 @@ namespace DotKernel.FileSystemSubsystem
             // The directory itself, a volume's top, or one that is no volume's.
             if (status == Status.Ok && (place.Names.Length == 0 || place.IsStart))
                 status = forCreation ? Status.AlreadyExists : Status.MissingRights;
+            if (status == Status.Ok)
+                status = MayChange(from!, place);
             if (status == Status.Ok)
             {
                 status = Within(place.Volume!, () =>

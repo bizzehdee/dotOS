@@ -1235,7 +1235,7 @@ At start, each subsystem logs `<name>: holds …` (`InitialHandles.Describe`: ea
 | input | its endpoint (receive); its Config section `system.input` (send, #60) |
 | time | its endpoint (receive) |
 | console | its endpoint (receive); Input as a subscriber (send); its Log writer `system.console` with the audit flag (send, #60); in a system that stays up, the kernel's serial port (read, write, #149) |
-| shell | Console with badge 2 (send); Device as an admin (send); Time (send) (#149, only in a system that stays up); FileSystem to read only, Package as an admin and ApiNative to start apps (send, #78); Power as an admin (send, #79) |
+| shell | Console with badge 2 (send); Device as an admin (send); Time (send) (#149, only in a system that stays up); FileSystem to change all but `/System` and `/Apps` (#174), Package as an admin and ApiNative to start apps (send, #78); Power as an admin (send, #79) |
 | power | its endpoint (receive); Device without a role (send); Init's notification (signal) (#79, only in a system that stays up) |
 | package | its endpoint (receive); FileSystem as `/Apps` and as `/Data` (send); its Log writer `system.package` with the audit flag (send) (#78); FileSystem as `/System/Drivers` and Device as the one who brings drivers (send, #80). Init also gives it Console with the prompt role, by a call |
 | deploy | Device without a role (send); Package with badge 3, only to pass on what comes on the line (send) (#78, only in a system that stays up) |
@@ -1457,20 +1457,29 @@ All three use one policy, `RestartPolicy` (`DotKernel.Processes`): restart after
 | `pkg rollback <app>` | makes the version before current again |
 | `pkg uninstall <app>` | asks whether the app's data goes too; only `yes` and `no` remove the app |
 | `run <app> [arguments]` | starts an app of the initrd's or an installed one, and says later how it ended |
+| `ls [directory]` | names, sizes and times (#174); `/` without a directory |
+| `cat <file>` | shows a file as text; every byte that is not printable ASCII, a tab or a line end is a `?`, so that a file cannot control the terminal |
+| `cp <file> <to>` | copies a file, also to another disk; replaces nothing, and removes a copy that failed |
+| `mv <name> <to>` | moves or renames; between disks only a file, whose old copy goes once the new one is on its disk |
+| `rm <name>`, `mkdir <directory>` | removes a file or an empty directory; makes one |
+| `append <file> <text>` | adds a line, and makes the file when it is missing |
 | `shutdown`, `restart` | has Power end everything in order and turn the machine off, or start it again (#79) |
 | `exit` | ends the shell; Init starts a new one |
+
+**Files** (#174; `FileCommands`). A path begins at `/`, and goes in double quotes when it has spaces. A target that is a directory keeps the file's name. What a command changed is flushed before it says so. The shell may change everything but `/System` and `/Apps` (the owner's choice, 2026-12-27), which only their subsystems change. FileSystem enforces that by the shell's role, `ServiceRoles.FileEditor`: it holds for what is opened through the shell's sessions too, and for a second name that a volume has for a directory, such as FAT's short names.
 
 **The serial port.** Init carves the port the kernel logs to from the hardware root (`HardwareCreate(root, Serial)`, once; object type `SerialConsole`) and gives it to Console alone. The receive interrupt is off until then, so a test boot never turns it on. The kernel keeps logging to the same port:
 - a log line that arrives in the middle of a written line starts on a new line, and can so split a prompt or an answer;
 - it does not draw the prompt again.
 
-**Who can use it.** There are no user accounts yet. Whoever is at the serial line or the keyboard can manage drivers and answer the trusted prompt. No app holds Device's admin role.
+**Who can use it.** There are no user accounts yet. Whoever is at the serial line or the keyboard can manage drivers, read every file, change those outside `/System` and `/Apps` (apps' own in `/Data` too), and answer the trusted prompt. No app holds Device's admin role.
 
 **When Console restarts,** the shell sees within a second that its session is gone, and opens a new one.
 
 **Tests.**
 - `ShellTests` (integration, the `shell` scenario, every architecture) types on the serial line: each command, a driver killed and restarted, pasted text (#151), the shell ended twice, and Console killed. On x64 it also types on the PS/2 keyboard before and after `drv kill ps2`.
 - `ShellTests` (analyzers) runs the commands against fakes, the tree with missing and circular parents, and dates against .NET's calendar. `SubsystemLogicTests` (host) covers `SerialKeys`.
+- `FileCommandTests` and `RoleTests` (host, #174) run the file commands and the role through FileSystem over memory: every refusal, full disks, and each driver call failing in turn. `ShellFileTests` (every architecture) types them at the normal image, on the system volume and a second FAT32 disk; after `shutdown`, `fsck.fat` finds both clean and every byte is there.
 - No test answers the trusted prompt from the serial line.
 
 ## ACPI subsystem
@@ -2646,3 +2655,4 @@ None.
 | 2026-12-27 | Log and Config | Audit records that wait take one flush together, and Init waits 30 s for the last of them (#173). |
 | 2026-12-27 | Drivers on the disk; Packages; Shell; Least privilege | Device loads the drivers that a boot does not need from `/System/Drivers`; `drv install`; packages of drivers (#80). |
 | 2026-12-27 | FileSystem subsystem; Bus drivers | Before a disk is taken out, FileSystem writes its volumes out and unmounts them (#72). |
+| 2026-12-27 | Shell; Least privilege | File commands, with a role that cannot change `/System` and `/Apps` (#174). |

@@ -372,7 +372,7 @@ namespace DotKernel.Init
             return id == 0 ? null : new ServiceRunInfo("console", id, ended);
         }
 
-        // The shell (#149): Console with its own badge, Device as an admin, and Time; and FileSystem to read, Package as an admin ApiNative to
+        // The shell (#149): Console with its own badge, Device as an admin, and Time; and FileSystem to change all but /System and /Apps (#174), Package as an admin ApiNative to
         // start apps (#78), and Power as an admin (#79).
         private static ServiceRunInfo StartShell(ProcessServiceProxy process, Endpoint consoleEndpoint, Endpoint deviceEndpoint, Endpoint timeEndpoint,
             Endpoint filesEndpoint, Endpoint packageEndpoint, Endpoint apiEndpoint, Endpoint powerEndpoint)
@@ -380,7 +380,7 @@ namespace DotKernel.Init
             var console = consoleEndpoint.ForSending(IConsole.ShellBadge, out var madeConsole);
             var device = deviceEndpoint.ForSending(ServiceRoles.Admin, out var madeDevice);
             var time = timeEndpoint.ForSending(NoRoleBadge, out var madeTime);
-            var files = filesEndpoint.ForSending(ServiceRoles.FileReader, out var madeFiles);
+            var files = filesEndpoint.ForSending(ServiceRoles.FileEditor, out var madeFiles);
             var packages = packageEndpoint.ForSending(ServiceRoles.Admin, out var madePackages);
             var api = apiEndpoint.ForSending(INativeApi.ShellBadge, out var madeApi);
             var madePower = Status.Ok;

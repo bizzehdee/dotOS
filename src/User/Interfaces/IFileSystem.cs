@@ -35,7 +35,7 @@ namespace DotKernel.Interfaces
     /// that file: whoever has it can use it and pass it on, and a directory's reaches what is in the directory and nothing else. An admin's
     /// (<see cref="ServiceRoles.Admin"/>) is the top directory <c>/</c>: the volume the system was started from (#77), with every other one
     /// in <c>/Volumes</c>. Without that volume there is only <c>/Volumes</c>. One with <see cref="ServiceRoles.FileReader"/> (#78) is <c>/</c> too,
-    /// to read only. Others are one directory: <c>/Data</c> with <see cref="ServiceRoles.AppData"/> (#74), and since #78 <c>/Apps</c> with
+    /// to read only, and one with <see cref="ServiceRoles.FileEditor"/> (#174) cannot change <c>/System</c> and <c>/Apps</c>. Others are one directory: <c>/Data</c> with <see cref="ServiceRoles.AppData"/> (#74), and since #78 <c>/Apps</c> with
     /// <see cref="ServiceRoles.AppFiles"/>, <c>/System/Drivers</c> with <see cref="ServiceRoles.DriverFiles"/>, <c>/System/Logs</c> with <see cref="ServiceRoles.LogFiles"/> and <c>/System/Config</c> with
     /// <see cref="ServiceRoles.ConfigFiles"/>.
     /// <para>

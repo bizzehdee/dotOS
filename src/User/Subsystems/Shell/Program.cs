@@ -48,6 +48,7 @@ namespace DotKernel.ShellSubsystem
                 return status;
             }, file => new OpenedDirectory(file).Close(), (name, arguments) => AppRunner.Start(apps, name, arguments, writeLine), writeLine);
             var commands = new Commands(manager, new TimeProxy(time), writeLine, session => session.Close(), name => Ejection.Run(manager, name), packageCommands,
+                new FileCommands(top, writeLine),
                 power.IsValid ? new PowerProxy(power) : null);
             while (true)
             {

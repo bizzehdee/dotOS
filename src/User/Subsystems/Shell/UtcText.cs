@@ -4,6 +4,9 @@ namespace DotKernel.ShellSubsystem
     /// <summary>Unix time as <c>2026-12-22 10:11:12 UTC</c> (#149), in the proleptic Gregorian calendar. Pure: tested on the host.</summary>
     internal static class UtcText
     {
+        /// <summary>Of every text until the year 9999.</summary>
+        public const int Length = 23;
+
         private const ulong NanosecondsPerSecond = 1_000_000_000;
         private const ulong SecondsPerDay = 86400;
 

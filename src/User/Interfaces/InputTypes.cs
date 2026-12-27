@@ -132,7 +132,7 @@ namespace DotKernel.Interfaces
         /// <summary>FileSystem (#78): the directory <c>/Apps</c> and nothing outside it: Package's.</summary>
         public const ulong AppFiles = 1UL << 50;
 
-        /// <summary>FileSystem (#78): <c>/</c> as an admin has it, but only to read: the shell's.</summary>
+        /// <summary>FileSystem (#78): <c>/</c> as an admin has it, but only to read; with a role for one directory, only that.</summary>
         public const ulong FileReader = 1UL << 51;
 
         /// <summary>
@@ -143,6 +143,11 @@ namespace DotKernel.Interfaces
 
         /// <summary>Device (#80): Package, which brings drivers that somebody installs, and may do nothing else there.</summary>
         public const ulong DriverInstaller = 1UL << 53;
+
+        /// <summary>
+        /// FileSystem (#174): <c>/</c> as an admin has it, but <c>/System</c> and <c>/Apps</c> with all that is in them only to read: the shell's.
+        /// </summary>
+        public const ulong FileEditor = 1UL << 54;
 
         public static bool Has(ulong badge, ulong role) => (badge & role) != 0;
     }

@@ -23,6 +23,9 @@ namespace DotKernel.FileSystemSubsystem
             new[] { System }, new[] { System, Logs }, new[] { System, Config }, new[] { System, Drivers }, new[] { Apps }, new[] { Data }, new[] { "Home" },
         };
 
+        /// <summary>What <see cref="ServiceRoles.FileEditor"/> cannot change (#174): only their subsystems do.</summary>
+        public static readonly string[] Protected = { System, Apps };
+
         /// <summary>The one that a badge from outside with a role for it is; null for a badge without such a role.</summary>
         public static string[]? DirectoryOf(ulong badge) =>
             ServiceRoles.Has(badge, ServiceRoles.AppData) ? new[] { Data }

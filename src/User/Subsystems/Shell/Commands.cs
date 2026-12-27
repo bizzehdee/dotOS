@@ -22,13 +22,15 @@ namespace DotKernel.ShellSubsystem
         private readonly Action<Endpoint> _close;
         private readonly Func<string, Status> _eject;
         private readonly PackageCommands _packages;
+        private readonly FileCommands _files;
         private readonly IPower? _stop;
 
         /// <param name="stop">The Power subsystem; null in a test system, which has none.</param>
         /// <param name="close">Ends a session with a device.</param>
         /// <param name="eject">Has Device eject the device of that name, and waits for the end (<see cref="Ejection"/>).</param>
-        public Commands(IDeviceManager device, ITime time, Action<string> writeLine, Action<Endpoint> close, Func<string, Status> eject, PackageCommands packages, IPower? stop)
+        public Commands(IDeviceManager device, ITime time, Action<string> writeLine, Action<Endpoint> close, Func<string, Status> eject, PackageCommands packages, FileCommands files, IPower? stop)
         {
+            _files = files;
             _packages = packages;
             _stop = stop;
             _eject = eject;
@@ -41,7 +43,7 @@ namespace DotKernel.ShellSubsystem
         /// <summary>Runs one typed line; false when it asks the shell to end.</summary>
         public bool Run(string line)
         {
-            if (_packages.Answer(line))
+            if (_packages.Answer(line) || _files.Run(line))
                 return true;
             var words = Words(line);
             if (words.Length == 0)
@@ -121,6 +123,13 @@ namespace DotKernel.ShellSubsystem
             _writeLine("pkg rollback <app>    go back to the version before");
             _writeLine("pkg uninstall <app>   remove an app; asks about its data");
             _writeLine("run <app> [arguments] start an app");
+            _writeLine("ls [directory]        what is in it; / without one, and other disks are in /Volumes");
+            _writeLine("cat <file>            show a file as text");
+            _writeLine("cp <file> <to>        copy a file, to a new name or into a directory");
+            _writeLine("mv <name> <to>        move or rename; between disks only a file");
+            _writeLine("rm <name>             remove a file or an empty directory");
+            _writeLine("mkdir <directory>     make a directory");
+            _writeLine("append <file> <text>  add a line to a file, which is made when it is missing");
             _writeLine("shutdown              end everything in order and turn the machine off");
             _writeLine("restart               the same, and start it again");
             _writeLine("exit                  end this shell; a new one starts");

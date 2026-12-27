@@ -22,6 +22,9 @@ public sealed class ShellTests
 
     private PackageCommands Packages => new(null!, (string _, out Endpoint file) => { file = default; return Status.NotFound; }, _ => { }, (_, _) => Status.NotFound, _lines.Add);
 
+    // FileCommandTests has these.
+    private FileCommands Files => new(null!, _lines.Add);
+
     private readonly FakePower _power = new();
 
     private IPower? Power { get; set; }
@@ -81,7 +84,7 @@ public sealed class ShellTests
     [Fact]
     public void ExitEndsTheShellAndNothingElseDoes()
     {
-        Assert.False(new Commands(_device, _time, _lines.Add, _closed.Add, Eject, Packages, Power).Run(" exit "));
+        Assert.False(new Commands(_device, _time, _lines.Add, _closed.Add, Eject, Packages, Files, Power).Run(" exit "));
         Assert.Equal(["nonsense: no such command; try help"], Run("nonsense"));
         Assert.Contains(Run("help"), line => line.StartsWith("drv kill <driver>", StringComparison.Ordinal));
     }
@@ -232,7 +235,7 @@ public sealed class ShellTests
     private List<string> Run(string line)
     {
         _lines.Clear();
-        Assert.True(new Commands(_device, _time, _lines.Add, _closed.Add, Eject, Packages, Power).Run(line));
+        Assert.True(new Commands(_device, _time, _lines.Add, _closed.Add, Eject, Packages, Files, Power).Run(line));
         return [.. _lines];
     }
 
