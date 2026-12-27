@@ -1,3 +1,4 @@
+using System;
 using DotKernel.Abi;
 
 namespace DotKernel.Drivers
@@ -119,6 +120,26 @@ namespace DotKernel.Drivers
             if (is64)
                 address |= (ulong)Space.Read32(FirstBar + 4 * (ulong)(index + 1)) << 32;
             bar = new PciBar(index, address, false, is64, (low & 8) != 0);
+            return true;
+        }
+
+        /// <summary>
+        /// Whether this is still the function that had memory at each of <paramref name="addresses"/> (#159): nothing answers for one that was
+        /// pulled out, and another card, or the same one plugged in anew, has none of its addresses.
+        /// </summary>
+        public bool IsStillAt(ReadOnlySpan<ulong> addresses)
+        {
+            if ((Space.Read32(0) & 0xFFFF) == NoVendor)
+                return false;
+            foreach (var address in addresses)
+            {
+                var isFound = false;
+                for (var i = 0; i < Type0Bars && !isFound; i++)
+                    isFound = TryGetBar(i, out var bar) && !bar.IsIo && bar.Address == address;
+                if (!isFound)
+                    return false;
+            }
+
             return true;
         }
 

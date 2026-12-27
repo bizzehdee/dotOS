@@ -13,6 +13,7 @@ public sealed class PciSlotTests
     private readonly FakeEcam _ecam = new(buses: 3);
     private readonly List<string> _log = [];
     private readonly FakeEcam.Function _port;
+    private readonly HashSet<uint> _held = [];          // pages that a driver has
     private int _open;
 
     public PciSlotTests()
@@ -33,6 +34,8 @@ public sealed class PciSlotTests
 
     private RegisterBlock Open(uint requesterId)
     {
+        if (_held.Contains(requesterId))
+            return null!;
         _open++;
         return _ecam.Page(requesterId);
     }
@@ -48,6 +51,41 @@ public sealed class PciSlotTests
     }
 
     private static string[] Bars(PciFunction function) => [.. function.Bars.OrderBy(bar => bar.Index).Select(bar => $"{bar.Index}@{bar.Address:X}+{bar.Size:X}")];
+
+    /// <summary>A driver has the page of a function that is there (#159): the rest of the slot is still looked at.</summary>
+    [Fact]
+    public void AFunctionWhoseDriverHasThePageStays()
+    {
+        Card(function: 0, multifunction: true);
+        Card(function: 1, multifunction: true);
+        Card(function: 2, multifunction: true);
+        var slots = Slots();
+        _held.Add(0x100);
+        _held.Add(0x102);
+        Assert.Equal((0, 0), Check(slots));
+        _ecam.Remove(1, 0, 1);
+        Assert.Equal((1, 0), Check(slots));
+        // What answers beside a function that stayed is no new one.
+        Card(function: 5);
+        Assert.Equal((0, 0), Check(slots));
+        // Its driver gave it up, as the card went.
+        _held.Clear();
+        _ecam.Remove(1, 0, 0);
+        _ecam.Remove(1, 0, 2);
+        _ecam.Remove(1, 0, 5);
+        Assert.Equal((2, 0), Check(slots));
+    }
+
+    [Fact]
+    public void AnUnknownFunctionWhosePageCannotBeHadIsNotTaken()
+    {
+        var slots = Slots();
+        Card();
+        _held.Add(0x100);
+        Assert.False(slots.TryCheck(1, 0, out var gone, out var added));
+        Assert.Empty(gone);
+        Assert.Empty(added);
+    }
 
     [Fact]
     public void ANewCardGetsAddressesFromItsBridge()

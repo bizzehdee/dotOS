@@ -104,13 +104,29 @@ namespace DotKernel.Tests.VolumeTests
                 Debug.Print(disk + " was pulled out");
             }
 
-            volume = PlugIn(disk);
+            if (!isNative && !IsSwapped(disk))
+                return false;
+            volume = isNative ? PlugIn(disk) : Await(disk);
             var isWhole = volume != null && Check(volume.Holds(FlushedAt, FewBlocks, true) && volume.Holds(PressedAt, FewBlocks, true)
                 && volume.Holds(EjectedAt, FewBlocks, true) && volume.Holds(1, 8, false), disk + " did not come back as it was");
             volume?.Close();
             if (isWhole)
                 Debug.Print(disk + " came back every time");
             return isWhole;
+        }
+
+        // Pulled out behind the firmware's back, and plugged in anew, which it does announce (#159): the old one has to go for that.
+        private bool IsSwapped(string disk)
+        {
+            var volume = PlugIn(disk);
+            if (volume == null)
+                return false;
+            Debug.Print(disk + ": swap it now");
+            var isGone = Check(Eventually(() => volume.Ask(0, 1) == Status.DeviceRemoved), disk + " is still there after it was swapped");
+            volume.Close();
+            if (isGone)
+                Debug.Print(disk + " was swapped");
+            return isGone;
         }
 
         // The host has the disk refuse this block once. Where the firmware has the slots there is nothing to see.

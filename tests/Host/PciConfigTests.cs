@@ -26,6 +26,31 @@ public sealed class PciConfigTests
         Assert.True(config.IsGone);
     }
 
+    /// <summary>What a driver's side says when somebody asks whether its device is still there (#159).</summary>
+    [Fact]
+    public void AFunctionIsStillThereWhileItHasItsAddresses()
+    {
+        var space = Function();
+        space.Write32(0x10, 0xFEB0_0008);
+        space.Write32(0x14, 0x0000_C001);           // I/O, which is not asked for
+        space.Write32(0x18, 0x0000_000C);
+        space.Write32(0x1C, 0x0000_0080);
+        var config = new PciConfig(space);
+        ulong[] addresses = [0xFEB0_0000, 0x80_0000_0000];
+        Assert.True(config.IsStillAt(addresses));
+        Assert.True(config.IsStillAt([]));
+        Assert.False(config.IsStillAt([0xC000]));
+        // Plugged in anew: the same card, without what it was given.
+        space.Write32(0x1C, 0);
+        Assert.False(config.IsStillAt(addresses));
+        Assert.True(config.IsStillAt([0xFEB0_0000]));
+        space.Write32(0x10, 0);
+        Assert.False(config.IsStillAt([0xFEB0_0000]));
+        // Pulled out.
+        space.Write32(0, 0xFFFF_FFFF);
+        Assert.False(config.IsStillAt([]));
+    }
+
     [Fact]
     public void CommandBitsAreSetAndClearedAlone()
     {

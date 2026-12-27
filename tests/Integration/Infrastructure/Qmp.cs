@@ -107,6 +107,14 @@ public sealed class Qmp : IAsyncDisposable
         await ExecuteAsync("device_add", arguments, cancellationToken);
     }
 
+    /// <summary>A number that an object of the machine has as a property.</summary>
+    public async Task<long> NumberAsync(string path, string property, CancellationToken cancellationToken) =>
+        (long)(await ExecuteAsync("qom-get", new JsonObject { ["path"] = path, ["property"] = property }, cancellationToken))!;
+
+    /// <summary>Writes 32 bits to an I/O port, as a CPU would.</summary>
+    public async Task WritePort32Async(int port, uint value, CancellationToken cancellationToken) =>
+        await ExecuteAsync("human-monitor-command", new JsonObject { ["command-line"] = $"o /w 0x{port:x} 0x{value:x}" }, cancellationToken);
+
     /// <summary>Where the machine's PCI configuration space is in its physical memory.</summary>
     public async Task<ulong> ConfigurationSpaceAsync(CancellationToken cancellationToken)
     {

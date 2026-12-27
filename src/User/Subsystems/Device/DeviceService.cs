@@ -1193,6 +1193,7 @@ namespace DotKernel.DeviceSubsystem
             // A bridge without a driver has no devices; one that starts looks at every slot.
             if (instance == null)
                 return;
+            RemoveGone(work);
             var status = Guarded(instance, "CheckSlot", () => instance.Control.CheckSlot(work.Node.Id, work.Bus, work.Slot));
             if (status == Status.WouldBlock && work.Value < MostChecks)
             {
@@ -1204,6 +1205,30 @@ namespace DotKernel.DeviceSubsystem
 
             if (status != Status.Ok)
                 Debug.Print("" + instance.Driver.Name + " did not look at slot " + work.Bus + ":" + work.Slot + ": " + ((ulong)status).ToString());
+        }
+
+        // Only a function's own driver can look at it while it has the configuration page (#159).
+        private void RemoveGone(Work work)
+        {
+            var nodes = new System.Collections.Generic.List<Node>();
+            s_lock.Enter();
+            foreach (var node in _nodes)
+            {
+                if (node != null && node.Parent == work.Node.Id && !node.Removed && node.Instance != null && IsInSlot(node, work))
+                    nodes.Add(node);
+            }
+
+            s_lock.Exit();
+            foreach (var node in nodes)
+            {
+                var instance = node.Instance;
+                if (node.Removed || instance == null)
+                    continue;
+                var isThere = true;
+                var status = Guarded(instance, "HasDevice", () => instance.Control.HasDevice(node.Id, out isThere));
+                if (status == Status.Ok && !isThere)
+                    Remove(node, surprise: true);
+            }
         }
 
         // Storage lets go of the slot's disks first (#72): everything goes on meanwhile, and Storage's answers wake the worker.

@@ -382,5 +382,12 @@ namespace DotKernel.Interfaces
         /// </summary>
         [IpcMethod(10)]
         Status EjectEnded(ulong device, uint bus, uint slot, bool isEmpty);
+
+        /// <summary>
+        /// Whether the PCI function is still the one that the driver was given (#159), asked before its slot is looked at: while the driver has its
+        /// configuration page mapped, nobody else can read that. True too when the driver has not mapped it, or it is no PCI function.
+        /// </summary>
+        [IpcMethod(11)]
+        Status HasDevice(ulong device, out bool isThere);
     }
 }

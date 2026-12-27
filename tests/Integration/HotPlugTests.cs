@@ -103,6 +103,15 @@ public sealed class HotPlugTests
                 }
 
                 await PlugInAsync(i, isNative ? 4 : 3);
+                if (!isNative)
+                {
+                    // The firmware says nothing of the first and tells of the second (#159).
+                    await SeeAsync($"{name}: swap it now", 1);
+                    await PcieSlot.PullOutUnannouncedAsync(qmp, $"slot-{name}", cancellation);
+                    await GoneAsync(name);
+                    await qmp.PlugInDiskAsync(Drivers[i], name, $"slot-{name}", PathOf(directory.FullName, name), null, iommu, cancellation);
+                }
+
                 await SeeAsync($"{name} came back every time", 1);
             }
 

@@ -1935,7 +1935,7 @@ Device carves in pages, so devices that share a page get only one carving: on ar
 - **Addresses.** A new function's memory BARs get free addresses in its bridge's windows, which the firmware reserved at boot: the largest first, each in pages of its own, and prefetchable ones in the prefetchable window when they fit. The bridges above are then told to pass memory on. A card without room is logged and not used.
 - **Emptying.** Every function in the slot goes, and what is behind a bridge in it, in order: the driver hears of it before it loses the device.
 - **Not there:** I/O BARs of new cards, bridges plugged in, and cards on the host bridge's own bus.
-- **A gap** (#159): the kernel maps a configuration page only once at a time. So under the firmware's hot-plug, a card that vanished cannot be looked at while its driver has its page mapped.
+- **Whose driver has the page** (#159). The kernel maps a configuration page only once at a time, so `pci` cannot look at a function while its driver has the page mapped. Before `pci` looks at a slot, Device therefore asks the driver of each function in it (`IDriverControl.HasDevice`), and removes by surprise what has gone. The SDK answers for the driver: the page reads all ones, or a memory BAR has lost its address, as after a swap. The firmware has to say that there is something to look at: a card that is pulled out without a word is noticed only then.
 
 **Native hot-plug** (#72, `PciePort`, `HotPlugPorts`). The system deals with the slots itself where `_OSC` handed them over, or where there is a device tree (`ResourceKind.NativeHotPlug` on the host bridge). Elsewhere the firmware does, so that no slot has two masters.
 - **Ports.** `pci` reports each port with a hot-plug slot as a device of its own (`bus:pcie-port`), which comes back to it with the port's configuration page and one MSI. One thread serves them all, through one notification with a bit for each. Without MSIs it looks once a second.
@@ -2656,3 +2656,4 @@ None.
 | 2026-12-27 | Drivers on the disk; Packages; Shell; Least privilege | Device loads the drivers that a boot does not need from `/System/Drivers`; `drv install`; packages of drivers (#80). |
 | 2026-12-27 | FileSystem subsystem; Bus drivers | Before a disk is taken out, FileSystem writes its volumes out and unmounts them (#72). |
 | 2026-12-27 | Shell; Least privilege | File commands, with a role that cannot change `/System` and `/Apps` (#174). |
+| 2026-12-27 | Bus drivers | A card that was pulled out unannounced is noticed under the firmware's hot-plug too, when its slot is looked at (#159). |

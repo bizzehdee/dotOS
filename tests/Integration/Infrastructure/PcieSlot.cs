@@ -11,6 +11,24 @@ public static class PcieSlot
     private const int SlotControl = 0x18;
     private const int PowerAndIndicatorsOff = 0x3 << 6 | 0x3 << 8 | 1 << 10;
 
+    // QEMU's own registers behind the firmware's hot-plug methods on q35: which bus, and which slots of it to empty.
+    private const int FirmwareEject = 0xCC8;
+    private const int FirmwareBus = 0xCD0;
+
+    /// <summary>
+    /// Takes the card out of a port whose slot is the firmware's, on x64: with the registers that its methods use, so that neither they nor
+    /// the system hear of it.
+    /// </summary>
+    /// <param name="qmp">The guest.</param>
+    /// <param name="port">The root port's name.</param>
+    /// <param name="cancellation">Ends it.</param>
+    public static async Task PullOutUnannouncedAsync(Qmp qmp, string port, CancellationToken cancellation)
+    {
+        var bus = await qmp.NumberAsync($"/machine/peripheral/{port}/{port}", "acpi-pcihp-bsel", cancellation);
+        await qmp.WritePort32Async(FirmwareBus, (uint)bus, cancellation);
+        await qmp.WritePort32Async(FirmwareEject, 1, cancellation);           // the card is in device 0
+    }
+
     /// <summary>
     /// QEMU lets go of a card at once when its slot loses its power; the system did not do that, so it is taken by surprise.
     /// </summary>

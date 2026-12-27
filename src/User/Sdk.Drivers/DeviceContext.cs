@@ -1,3 +1,4 @@
+using System;
 using DotKernel.Abi;
 using DotKernel.Hardware;
 using DotKernel.Interfaces;
@@ -28,6 +29,7 @@ namespace DotKernel.Drivers
         private int _irqCount;
         private int _publishedCount;
         private Lock _trackLock;
+        private PciConfig _configuration;
         private int _count;
 
         internal DeviceContext(ulong id, DeviceManagerProxy manager)
@@ -96,8 +98,25 @@ namespace DotKernel.Drivers
                 return Status.NotFound;
             var status = MmioRegisterBlock.Map(new MmioRegion(handle), out var space);
             if (status == Status.Ok)
-                config = new PciConfig(space);
+                _configuration = config = new PciConfig(space);
             return status;
+        }
+
+        // Called while the driver works with the device: this only reads (IDriverControl.HasDevice).
+        internal bool HasDevice()
+        {
+            // Without the page, or with one that the driver closed, somebody else can look.
+            if (_configuration == null || _configuration.Space.IsGone)
+                return true;
+            var addresses = new ulong[MaxResources];
+            var count = 0;
+            for (var i = 0; i < _count; i++)
+            {
+                if (_kinds[i] == ResourceKind.Mmio)
+                    addresses[count++] = _a[i];
+            }
+
+            return _configuration.IsStillAt(addresses.AsSpan(0, count));
         }
 
         /// <summary>

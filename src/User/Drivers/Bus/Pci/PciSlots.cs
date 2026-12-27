@@ -37,19 +37,30 @@ namespace DotKernel.Drivers.Pci
         /// <summary>
         /// Compares the slot with what is known. <paramref name="gone"/> is no longer in <see cref="Functions"/>, and what is new is.
         /// While something has gone, nothing new is taken: its addresses may be those of the old, so the slot is to be checked again.
+        /// A known function whose page cannot be had is there: its driver has it, and was asked before (<c>IDriverControl.HasDevice</c>).
         /// </summary>
         public bool TryCheck(uint bus, uint device, out List<PciFunction> gone, out List<PciFunction> added)
         {
             gone = new List<PciFunction>();
             added = new List<PciFunction>();
             var there = new List<uint>();
+            var isSameCard = false;
             for (uint function = 0; function < FunctionsInDevice; function++)
             {
                 var id = bus << 8 | device << 3 | function;
-                var page = _open(id);
-                if (page == null)
-                    return false;
                 var known = Find(id);
+                // Nothing comes beside a function that stayed, and a device with only one may answer for all eight.
+                if (known == null && isSameCard)
+                    continue;
+                var page = _open(id);
+                if (page == null && known == null)
+                    return false;
+                if (page == null)
+                {
+                    isSameCard = true;
+                    continue;
+                }
+
                 var isThere = (page.Read32(0) & 0xFFFF) != 0xFFFF;
                 var isMultiple = isThere && (page.Read8(0x0E) & 0x80) != 0;
                 if (known != null && (!isThere || IsAnother(page, known)))
