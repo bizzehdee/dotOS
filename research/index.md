@@ -928,3 +928,17 @@ External sources the project relies on. Each entry says what the source is, whic
 - **First packet size** of the default endpoint: 8 for low and full speed, 64 for high, 512 above. A full-speed device says its own in byte 7 of its device descriptor; `Evaluate Context` changes it.
 - **`Disable Slot`** (§4.6.4) needs every endpoint stopped or idle: after a transfer that never ended, `Stop Endpoint` goes first.
 - **`Enable Slot`** takes the slot type that the port's Supported Protocol capability names (§7.2.2.1.4).
+
+## USB 2.0 and USB 3.2 specifications
+
+- **What:** the USB Implementers Forum's core specifications.
+- **Version:** USB 2.0 of 2000, package of 2025-06-03, archive SHA-256 `5fe9c53c04033818af396e8852b3acbca5c3a76ba92fab549fd81cd0ea7b3692`. USB 3.2 revision 1.1, June 2022, archive SHA-256 `a0bd7833e466f8be4e7b2466efa8d051fc6934e4651d588efb72d98144755ddd`. Retrieved 2026-12-27.
+- **Archived locally only:** `research/local/usb-if-usb2/`, `research/local/usb-if-usb32/`.
+- **Origin:** `https://www.usb.org/sites/default/files/usb_20_20250603.zip`, `https://www.usb.org/sites/default/files/usb_32_202206_1.zip`.
+
+**Extract, for the USB bus layer (#82).**
+- **Configuration** (2.0 §9.6.3): type 2, total length at 2, the value that chooses it at 5. **Interface** (§9.6.5): type 4, number 2, setting 3, class 5 to 7. **Endpoint** (§9.6.6): type 5, address 2 (bit 7: it sends), type 3 (2 bulk, 3 interrupt), packet size 4 (bits 0 to 10; 11 and 12 more packets in a microframe), interval 6.
+- **Interval:** frames for low and full speed, 2^(n-1) microframes above.
+- **USB 3** (3.2 §9.6.7): a companion descriptor, type 30h, follows each endpoint's; the burst is at 2, at most 15.
+- **Hubs** (2.0 §11.23.2.1, §11.24.2): descriptor 29h (2Ah for USB 3), ports at 2, time until power is good at 5 in units of 2 ms. Port features: reset 4, power 8, and the changes of connection 16, enable 17, over-current 19, reset 20. A port's status: connected 0, enabled 1, reset 4, low speed 9, high speed 10. The status endpoint sends a bit for each port that changed, bit 0 for the hub.
+- **USB 3 hubs** (3.2 §10.16.2.9, §8.9): `SET_HUB_DEPTH` (12) before use. The route has 4 bits for each hub, the first in the lowest.

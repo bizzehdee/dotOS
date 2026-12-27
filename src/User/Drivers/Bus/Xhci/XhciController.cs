@@ -650,15 +650,6 @@ namespace DotKernel.Drivers.Usb.Xhci
             _registers.Write32(at + 4, (uint)(value >> 32));
         }
 
-        /// <summary>What the port says of a device's speed (§7.2.2.1.1).</summary>
-        private enum UsbSpeed : uint
-        {
-            Full = 1,
-            Low = 2,
-            High = 3,
-            Super = 4,
-        }
-
         /// <summary>Where the controller's registers are, and what it has.</summary>
         private sealed class Layout
         {
