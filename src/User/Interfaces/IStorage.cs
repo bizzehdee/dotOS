@@ -54,5 +54,21 @@ namespace DotKernel.Interfaces
         /// </summary>
         [IpcMethod(4)]
         Status UseInitrd(MemoryObject archive);
+
+        /// <summary>
+        /// Storage: the disk that is to be taken out (#72) which comes first after number <paramref name="after"/> (0 to begin), as the numbers
+        /// of its volumes (<see cref="NextVolume"/>): <paramref name="volumes"/> of them from <paramref name="firstVolume"/>. Whoever uses them
+        /// writes out what it has, lets go, and says so with <see cref="ReleaseVolumes"/>; Storage waits for that. It is listed until the disk
+        /// has gone or is to stay after all, which <see cref="WatchVolumes"/> tells too. <see cref="Status.NotFound"/> past the last.
+        /// </summary>
+        [IpcMethod(5)]
+        Status NextLeaving(ulong after, out ulong asking, out ulong firstVolume, out uint volumes);
+
+        /// <summary>
+        /// Storage: nobody uses that disk's volumes any more, or with another <paramref name="status"/> than Ok, why the disk has to stay.
+        /// <see cref="Status.NotFound"/> when that was answered already, or took too long.
+        /// </summary>
+        [IpcMethod(6)]
+        Status ReleaseVolumes(ulong asking, Status status);
     }
 }

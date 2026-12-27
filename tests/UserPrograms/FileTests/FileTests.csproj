@@ -9,6 +9,7 @@
     <DotKernelKind>Test</DotKernelKind>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../../../src/User/Subsystems/Shell/Ejection.cs" Link="Shell/Ejection.cs" />
     <ProjectReference Include="../../../src/User/Interfaces/DotKernel.Interfaces.csproj" />
   </ItemGroup>
 </Project>

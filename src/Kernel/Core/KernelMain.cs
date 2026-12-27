@@ -129,6 +129,8 @@ namespace DotKernel.Core
                 ? "volume-tests"
                 : CommandLine.HasToken("dk.test-scenario=hot-plug")
                 ? "hot-plug-tests"
+                : CommandLine.HasToken("dk.test-scenario=file-hot-plug")
+                ? "file-hot-plug-tests"
                 : CommandLine.HasToken("dk.test-scenario=files")
                 ? "file-tests"
                 : CommandLine.HasToken("dk.test-scenario=fat")

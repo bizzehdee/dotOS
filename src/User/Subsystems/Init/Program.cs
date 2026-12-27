@@ -297,6 +297,8 @@ namespace DotKernel.Init
                     ok &= RunFileTests(process, files, storage, device, filesEndpoint, deviceEndpoint, null, "files", "after-filesystem", "after-storage", "after-device");
                 if (ok && Arguments.Are("fat-tests"))
                     ok &= RunFileTests(process, files, storage, device, filesEndpoint, deviceEndpoint, null, "fat");
+                if (ok && Arguments.Are("file-hot-plug-tests"))
+                    ok &= RunFileTests(process, files, storage, device, filesEndpoint, deviceEndpoint, null, "hot-plug");
                 if (ok && Arguments.Are("system-tests"))
                     ok &= RunFileTests(process, files, storage, device, filesEndpoint, deviceEndpoint, api, "system 1", "system 2", "system 3", "system 4")
                         && SupervisionTests.Restarted(apiWatch, () => RunApp(api, "data-app"))        // a new ApiNative gives it the same directory (#74)

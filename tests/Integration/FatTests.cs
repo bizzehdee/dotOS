@@ -1,4 +1,3 @@
-using System.Text.RegularExpressions;
 using DotKernel.Tests.Integration.Infrastructure;
 using Xunit;
 
@@ -11,10 +10,6 @@ namespace DotKernel.Tests.Integration;
 /// </summary>
 public sealed class FatTests
 {
-    private const int Sector = 512;
-    private const int DiskBytes = 24 * 1024 * 1024;
-    private const int FirstSector = 2048;
-    private const int VolumeSectors = 40960;
     private const int Many = 120;
 
     // The volume's label, its cluster size in sectors, and how many bytes the disk's blocks have.
@@ -43,14 +38,11 @@ public sealed class FatTests
         {
             var source = Directory.CreateDirectory(Path.Combine(directory, "From Linux")).FullName;
             foreach (var (name, length) in FromLinux)
-                await File.WriteAllBytesAsync(Path.Combine(source, name), Pattern(length), cancellation);
+                await File.WriteAllBytesAsync(Path.Combine(source, name), FatImage.Pattern(length), cancellation);
             foreach (var (label, perCluster, _) in Disks)
             {
-                await using (var file = File.Create(ImageOf(label)))
-                    file.SetLength(DiskBytes);
-                await RunAsync("bash", "-c", "printf 'label: gpt\\nstart=2048, size=40960, type=uefi\\n' | sfdisk --quiet \"$1\"", "sfdisk", ImageOf(label));
-                await RunAsync("mkfs.fat", "-F", "32", "-n", label, "-s", $"{perCluster}", "--offset", $"{FirstSector}", ImageOf(label), $"{VolumeSectors / 2}");
-                await RunAsync("mcopy", "-s", "-i", $"{ImageOf(label)}@@{FirstSector * Sector}", source, "::/");
+                await FatImage.MakeAsync(ImageOf(label), label, perCluster, cancellation);
+                await FatImage.RunAsync(directory, cancellation, "mcopy", "-s", "-i", $"{ImageOf(label)}@@{FatImage.FirstSector * FatImage.Sector}", source, "::/");
             }
 
             await using var qemu = Qemu.StartTestImage(arch, qemuArguments:
@@ -88,27 +80,9 @@ public sealed class FatTests
 
         string ImageOf(string label) => Path.Combine(directory, label + ".img");
 
-        async Task RunAsync(string program, params string[] arguments)
-        {
-            var result = await ExternalProcess.RunAsync(program, arguments, directory, TimeSpan.FromSeconds(60), cancellation);
-            Assert.True(result.ExitCode == 0, $"{program} {string.Join(' ', arguments)}: {result.Transcript}");
-        }
-
         async Task CheckAsync(string label, string transcript)
         {
-            var volume = Path.Combine(directory, label + ".fat");
-            await using (var disk = File.OpenRead(ImageOf(label)))
-            await using (var copy = File.Create(volume))
-            {
-                disk.Position = FirstSector * Sector;
-                await disk.CopyToAsync(copy, cancellation);
-                copy.SetLength(VolumeSectors * Sector);
-            }
-
-            var check = await ExternalProcess.RunAsync("fsck.fat", ["-n", volume], directory, TimeSpan.FromSeconds(60), cancellation);
-            Assert.True(check.ExitCode == 0 && !Regex.IsMatch(check.StandardOutput, "Dirty|wrong|unused"), $"{arch}, {label}: {check.Transcript}\n{transcript}");
-            var into = Directory.CreateDirectory(Path.Combine(directory, label + ".files")).FullName;
-            await RunAsync("mcopy", "-s", "-n", "-i", volume, "::/", into);
+            var into = await FatImage.ReadAsync(ImageOf(label), isClean: true, $"{arch}, {label}:\n{transcript}", cancellation);
 
             var expected = new Dictionary<string, int>
             {
@@ -120,10 +94,7 @@ public sealed class FatTests
             var found = Directory.GetFiles(into, "*", SearchOption.AllDirectories).Select(path => path[(into.Length + 1)..]);
             Assert.Equal(expected.Keys.Order(StringComparer.Ordinal), found.Order(StringComparer.Ordinal));
             foreach (var (path, length) in expected)
-                Assert.Equal(Pattern(length), await File.ReadAllBytesAsync(Path.Combine(into, path), cancellation));
+                Assert.Equal(FatImage.Pattern(length), await File.ReadAllBytesAsync(Path.Combine(into, path), cancellation));
         }
     }
-
-    // As file-tests' Pattern with 1.
-    private static byte[] Pattern(int length) => [.. Enumerable.Range(0, length).Select(i => (byte)(i * 7 + i / 251 + 1))];
 }

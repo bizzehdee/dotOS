@@ -30,6 +30,11 @@ namespace DotKernel.FileSystemSubsystem
         // Longer than Device gives a driver to finish with a volume.
         private const ulong RemovalNanoseconds = 20_000 * Milliseconds;
 
+        // For a disk that is to be taken out (#72): Storage waits 25 s for all of it.
+        private const ulong CallsNanoseconds = 5000 * Milliseconds;
+        private const ulong DriverNanoseconds = 10_000 * Milliseconds;
+        private const ulong PollMilliseconds = 10;
+
         private readonly StorageProxy _storage;
         private readonly DeviceManagerProxy _devices;
         private readonly MountTable _mounts;
@@ -195,17 +200,165 @@ namespace DotKernel.FileSystemSubsystem
                 _volumes.Add(volume);
             }
 
-            var isWaiting = false;
+            var isWaiting = LetGo();
             foreach (var volume in _volumes)
                 isWaiting |= Advance(volume, publications);
             return isWaiting;
+        }
+
+        // Disks that are to be taken out (#72), and those that stay after all; whether to look again soon.
+        private bool LetGo()
+        {
+            var isWaiting = false;
+            var askings = new List<ulong>();
+            Status status;
+            ulong last = 0;
+            while ((status = _storage.NextLeaving(last, out last, out var first, out var count)) == Status.Ok)
+            {
+                var asking = last;
+                askings.Add(asking);
+                var volumes = new List<Followed>();
+                foreach (var volume in _volumes)
+                {
+                    if (volume.Number >= first && volume.Number - first < count)
+                        volumes.Add(volume);
+                }
+
+                if (volumes.Count != 0 && !volumes.Exists(volume => volume.Asking != asking))
+                    continue;                               // it is being answered, or was
+                _lock.Enter();
+                var isIdle = !_isStopping && !volumes.Exists(volume => volume.IsBusy);
+                foreach (var volume in volumes)
+                {
+                    volume.IsBusy |= isIdle;
+                    volume.Asking = isIdle ? asking : volume.Asking;
+                }
+
+                _lock.Exit();
+                if (!isIdle)
+                    continue;                               // it signals when it is done
+                if (volumes.Count == 0)
+                {
+                    _storage.ReleaseVolumes(asking, Status.Ok);
+                }
+                else if (Thread.Start(() => LetGo(asking, volumes)) == null)
+                {
+                    _lock.Enter();
+                    foreach (var volume in volumes)
+                    {
+                        volume.IsBusy = false;
+                        volume.Asking = 0;
+                    }
+
+                    _lock.Exit();
+                    isWaiting = true;
+                }
+            }
+
+            if (status != Status.NotFound)
+                return true;                                // Storage is restarting
+
+            _lock.Enter();
+            foreach (var volume in _volumes)
+            {
+                if (volume.IsBusy || volume.Asking == 0 || askings.Contains(volume.Asking))
+                    continue;
+                // Its disk stays: whoever let go of it has it again.
+                volume.Asking = 0;
+                if (volume.IsLetGo && volume.Step == FollowStep.Reported)
+                {
+                    volume.Step = FollowStep.Found;
+                    volume.Node = 0;
+                }
+
+                volume.IsLetGo = false;
+            }
+
+            _lock.Exit();
+            return isWaiting;
+        }
+
+        // On a thread of its own: all of a disk's volumes or none, so that nobody loses a file for a disk that stays.
+        private void LetGo(ulong asking, List<Followed> volumes)
+        {
+            var held = new List<MountedVolume>();
+            var status = volumes.Exists(volume => volume.IsSystem) ? Status.MissingRights : Status.Ok;
+            if (status != Status.Ok)
+                Debug.Print("the system runs from " + volumes[0].Name + ", or from beside it: it stays");
+            for (var i = 0; status == Status.Ok && i < volumes.Count; i++)
+            {
+                _lock.Enter();
+                var mounted = volumes[i].Mounted;
+                _lock.Exit();
+                if (mounted == null)
+                    continue;
+                status = mounted.Hold(CallsNanoseconds);
+                if (status == Status.Ok)
+                    held.Add(mounted);
+                else
+                    Debug.Print(FilePath.Join(mounted.Path) + " stays, as it could not be written out: " + ((ulong)status).ToString());
+            }
+
+            // Writing it all out may have taken longer than Storage waits.
+            if (status == Status.Ok && !IsAsked(asking))
+                status = Status.TimedOut;
+            if (status == Status.Ok)
+            {
+                _lock.Enter();
+                foreach (var volume in volumes)
+                    volume.IsLetGo = true;
+                _lock.Exit();
+                foreach (var volume in volumes)
+                    Unmount(volume, Status.DeviceRemoved, " was unmounted");
+                status = Finish(volumes);
+            }
+            else
+            {
+                foreach (var mounted in held)
+                    mounted.Resume();
+            }
+
+            _storage.ReleaseVolumes(asking, status);
+            foreach (var volume in volumes)
+                EndWork(volume);
+            _changed.Signal(OwnBit);
+        }
+
+        private bool IsAsked(ulong asking) => _storage.NextLeaving(asking - 1, out var found, out _, out _) == Status.Ok && found == asking;
+
+        // Their drivers write the last of it and give them up.
+        private Status Finish(List<Followed> volumes)
+        {
+            foreach (var volume in volumes)
+            {
+                if (volume.Node != 0)
+                    _devices.RemoveNode(volume.Node, surprise: false);
+            }
+
+            var end = Clock.MonotonicNanoseconds + DriverNanoseconds;
+            foreach (var volume in volumes)
+            {
+                // A Device that is gone has no drivers either.
+                while (volume.Node != 0 && _devices.HasNode(volume.Node) == Status.Ok)
+                {
+                    if (Clock.MonotonicNanoseconds >= end)
+                    {
+                        Debug.Print("the driver of " + volume.Name + " does not finish with it");
+                        return Status.TimedOut;
+                    }
+
+                    Thread.Sleep(PollMilliseconds);
+                }
+            }
+
+            return Status.Ok;
         }
 
         // The next step for a volume that is there; whether to look again soon.
         private bool Advance(Followed volume, List<Publication> publications)
         {
             _lock.Enter();
-            var isIdle = !volume.IsBusy && !_isStopping;
+            var isIdle = !volume.IsBusy && !volume.IsLetGo && !_isStopping;
             var step = volume.Step;
             var node = volume.Node;
             var publication = volume.Publication;
@@ -220,7 +373,7 @@ namespace DotKernel.FileSystemSubsystem
             if (now != null && now.Number == publication)
                 return false;
             // Its driver died, or was taken away; or it is there for the first time, or again.
-            Unmount(volume, Status.PeerDied);
+            Unmount(volume, Status.PeerDied, " has lost its driver");
             // A new Device has none of the old one's nodes (#161). A disk's volumes come again by themselves; one that never left has to be
             // reported again.
             if (now == null && _devices.HasNode(node) == Status.NotFound)
@@ -243,12 +396,7 @@ namespace DotKernel.FileSystemSubsystem
             var isStarted = Thread.Start(() =>
             {
                 work();
-                _lock.Enter();
-                volume.IsBusy = false;
-                var isGone = volume.IsGone;
-                _lock.Exit();
-                if (isGone)
-                    Leave(volume);
+                EndWork(volume);
                 _changed.Signal(OwnBit);
             }) != null;
             if (isStarted)
@@ -259,10 +407,20 @@ namespace DotKernel.FileSystemSubsystem
             return false;
         }
 
+        private void EndWork(Followed volume)
+        {
+            _lock.Enter();
+            volume.IsBusy = false;
+            var isGone = volume.IsGone;
+            _lock.Exit();
+            if (isGone)
+                Leave(volume);
+        }
+
         // The volume has gone, with whatever is left of it. When something is being done for it, that comes back here.
         private void Leave(Followed volume)
         {
-            Unmount(volume, Status.DeviceRemoved);
+            Unmount(volume, Status.DeviceRemoved, " is gone");
             _lock.Enter();
             volume.IsGone = true;
             var node = volume.IsBusy ? 0 : volume.Node;
@@ -273,7 +431,7 @@ namespace DotKernel.FileSystemSubsystem
                 _devices.RemoveNode(node, surprise: true);
         }
 
-        private void Unmount(Followed volume, Status reason)
+        private void Unmount(Followed volume, Status reason, string what)
         {
             _lock.Enter();
             var mounted = volume.Mounted;
@@ -284,7 +442,7 @@ namespace DotKernel.FileSystemSubsystem
                 return;
             _mounts.Remove(mounted);
             mounted.Finish(reason);
-            Debug.Print(FilePath.Join(mounted.Path) + (reason == Status.DeviceRemoved ? " is gone" : " has lost its driver"));
+            Debug.Print(FilePath.Join(mounted.Path) + what);
         }
 
         // Looks at what is on it, and has Device find it a driver.
@@ -455,6 +613,12 @@ namespace DotKernel.FileSystemSubsystem
             public bool IsBusy { get; set; }
 
             public bool IsGone { get; set; }
+
+            /// <summary>The number of Storage's wish to have its disk taken out (<see cref="IStorage.NextLeaving"/>) that was taken up; 0 for none.</summary>
+            public ulong Asking { get; set; }
+
+            /// <summary>It was unmounted for that, and is left alone until the disk goes or is to stay.</summary>
+            public bool IsLetGo { get; set; }
 
             /// <summary>Device's number for it; 0 before it has one.</summary>
             public ulong Node { get; set; }

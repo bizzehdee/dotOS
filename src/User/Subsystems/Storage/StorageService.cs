@@ -22,6 +22,9 @@ namespace DotKernel.StorageSubsystem
 
         // Device tells of each change; this is for a Device that was restarted and has forgotten who to tell.
         private const ulong LookAgainNanoseconds = 5 * NanosecondsPerSecond;
+
+        // Less than Device waits for Storage, which has to write its cache out after this.
+        private const ulong LetGoNanoseconds = 25 * NanosecondsPerSecond;
         private const ulong DefaultSeconds = 5;
         private const ulong MostSeconds = 3600;
 
@@ -29,6 +32,7 @@ namespace DotKernel.StorageSubsystem
         private readonly ConfigProxy? _config;
         private readonly List<DiskService> _disks = new List<DiskService>();
         private readonly List<Watcher> _watchers = new List<Watcher>();
+        private readonly LeavingDisks _leaving = new LeavingDisks();
         private readonly Notification _disksChanged;
         private readonly Notification _work;
         private Lock _lock = new Lock();                    // around the lists and the numbers
@@ -178,6 +182,18 @@ namespace DotKernel.StorageSubsystem
             return Status.Ok;
         }
 
+        public Status NextLeaving(ulong after, out ulong asking, out ulong firstVolume, out uint volumes)
+        {
+            asking = firstVolume = 0;
+            volumes = 0;
+            if (!ServiceRoles.Has(IpcServer.CallerBadge, ServiceRoles.Storage))
+                return Status.MissingRights;
+            return _leaving.Next(after, out asking, out firstVolume, out volumes) ? Status.Ok : Status.NotFound;
+        }
+
+        public Status ReleaseVolumes(ulong asking, Status status) =>
+            ServiceRoles.Has(IpcServer.CallerBadge, ServiceRoles.Storage) ? _leaving.Answer(asking, status) : Status.MissingRights;
+
         /// <summary>Storage is stopping: everything that was written goes to its disk.</summary>
         public void FlushAll()
         {
@@ -255,12 +271,47 @@ namespace DotKernel.StorageSubsystem
 
         private void Release(DiskService disk)
         {
-            var status = disk.Release();
+            ulong asking = 0;
+            var status = Status.Ok;
+            if (disk.VolumeCount != 0 && HasUser())
+            {
+                asking = TakeNumbers(1);
+                status = _leaving.Begin(asking, disk.FirstNumber, (uint)disk.VolumeCount);
+                if (status == Status.Ok)
+                {
+                    TellWatchers();
+                    status = _leaving.Wait(asking, LetGoNanoseconds);
+                }
+
+                if (status != Status.Ok && status != Status.DeviceRemoved)
+                    Debug.Print(disk.Name + " cannot be taken out, as its volumes are still in use: " + ((ulong)status).ToString());
+            }
+
             if (status == Status.Ok)
-                Remove(disk);
-            else
-                Debug.Print(disk.Name + " cannot be taken out, as it could not be flushed: " + ((ulong)status).ToString());
+            {
+                status = disk.Release();
+                if (status == Status.Ok)
+                    Remove(disk);
+                else
+                    Debug.Print(disk.Name + " cannot be taken out, as it could not be flushed: " + ((ulong)status).ToString());
+            }
+
+            if (asking != 0)
+            {
+                _leaving.End(asking);
+                TellWatchers();                             // who let go may have its volumes again when it stays
+            }
+
             _devices.ReleaseBlockDevice(disk.Publication, status);
+        }
+
+        // Whether somebody who opens volumes follows them; a restarted one asks again.
+        private bool HasUser()
+        {
+            _lock.Enter();
+            var found = _watchers.Exists(watcher => ServiceRoles.Has(watcher.Badge, ServiceRoles.Storage));
+            _lock.Exit();
+            return found;
         }
 
         // Once, whether it went by itself or was let go.
@@ -272,6 +323,7 @@ namespace DotKernel.StorageSubsystem
             if (!wasThere)
                 return;
             disk.End();
+            _leaving.Abandon(disk.FirstNumber);
             TellWatchers();
         }
 

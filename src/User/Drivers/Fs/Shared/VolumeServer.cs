@@ -113,12 +113,15 @@ namespace DotKernel.Drivers.Fs
         {
             _lock.Enter();
             _isStopped = true;
+            var isLost = isGone && _volume != null && _volume.HasChanges;
             var status = isGone || _volume == null ? Status.Ok : _volume.Finish();
             if (_endpoint.IsValid)
                 _endpoint.Close();
             if (_work.IsValid)
                 _work.Signal(StoppedBit);
             _lock.Exit();
+            if (isLost)
+                Debug.Print("volume " + _device.Id + " went before its last changes were written: they are lost");
             if (status != Status.Ok)
                 Debug.Print("volume " + _device.Id + " could not be written out: " + ((ulong)status).ToString());
             return status;

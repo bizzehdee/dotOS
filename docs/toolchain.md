@@ -1765,13 +1765,21 @@ A device counts as its driver's (`List`, `NodeAt`) from when it is bound. Its na
 **When something goes.**
 - **A slow driver:** at most 3 calls are in one driver at a time. The next gets `WouldBlock`, and the client library tries again. FileSystem has 3 threads for each volume and 4 more, so a hung volume holds up no other.
 - **A driver that dies:** what was open on its volume ends with `PeerDied`; the volume is mounted again when Device has restarted the driver.
-- **A disk that goes:** what was open ends with `DeviceRemoved`.
+- **A disk that goes:** what was open ends with `DeviceRemoved`. Storage logs how much it had not written yet, and the driver logs when it still had changes itself. FAT's clean bit stays cleared, so the next mount counts the free clusters again.
+- **A disk that is to be taken out** (#72). Storage lists it in `NextLeaving` and waits 25 s for `ReleaseVolumes`, the answer for all of its volumes.
+  - FileSystem holds each volume: new calls wait as for a busy one, those under way end, and everything is flushed. If one cannot be flushed, all go on as before, with their files open, and the disk stays.
+  - Otherwise the volumes are unmounted, what was open ends with `DeviceRemoved`, and their drivers finish with them, which sets FAT's clean bit. Only then is the answer yes.
+  - When the disk stays after all, because Storage could not write its cache or another disk in the slot stays, its volumes are mounted again.
+  - The disk with the system volume always stays.
+  - After a failed write Storage takes no more until a flush goes well, so a client whose disk stayed flushes first.
 - **FileSystem, Storage or Device restarts:** every volume is taken from its driver and mounted afresh. A new Device knows nothing of what was reported to the old one: FileSystem asks it (`HasNode`) about each volume that has no driver ready, and reports it again (#161). Clients open their files again. What was flushed is there.
 - **The end:** FileSystem flushes every volume, then has Device take them from their drivers (`RemoveAll`), and waits for that. It logs a line before each of the two (#165).
 
 **Tests.** `AppDataTests` and `AppDirectoryTests` (host) cover apps' directories: ways out, limits, what ends with an app, and names. In the `system` scenario `data-app` adds a byte to its file in each of ten runs over two boots, tries twelve paths out of its directory beside a file that is there, and runs again after each kill, ApiNative's too.
 
 `SystemLayoutTests` (host) covers the system volume's directories, and `LogDiskTests` and `ConfigDiskTests` (host, #78) what Log and Config write: a loss of power at every change, damage at every byte, and any bytes at all in the files. `SystemVolumeTests` (the `system` scenario, every architecture) boots a copy of the disk image twice, with `run.sh --image`, beside a disk that has an EFI partition too: `/` is the right one, also after FileSystem, Storage and Device were killed, what the first boot wrote is there in the second, also a setting and both boots' log with a whole audit chain, and `fsck.fat` finds nothing wrong.
+
+`HeldVolumeTests` and `LeavingDisksTests` (host, #72) cover a volume that is held, and late, missing and refusing answers. `FileHotPlugTests` (the `file-hot-plug` scenario, every architecture) plugs in a FAT32 disk behind a PCIe root port and ejects it with files unflushed and one open; `fsck.fat` finds it clean, with every byte. A disk that fails one write stays, and leaves the next time. One that is pulled out while files are written comes back with everything that was there before. Not automatic: that the system's own disk is refused, which was tried by hand on x64.
 
 `MountTableTests` and `FileRequestsTests` (host, `tests/Analyzers/FileSystem`) run paths, rights, sessions, mounts and failures against `MemoryTree`, a filesystem in memory. `FileSystemTests` (the `files` scenario, every architecture) uses the same tree in a driver, `test-fs`, with one volume on virtio-blk and one on NVMe. `file-tests` runs every request, the refusals, 1,500 rounds with a steady capability count, and a slow volume beside a quick one. It has the filesystem driver, a disk's driver, FileSystem, Storage and Device killed, and the NVMe drive pulled out with a file open and plugged in again. An image built for one architecture boots only there: build `all` before running the test for each.
 
@@ -1928,8 +1936,8 @@ Device carves in pages, so devices that share a page get only one carving: on ar
 - **Tests.** `PciePortTests` (host) runs a simulated port with a slow controller, bounces, swaps, and 500 random sequences. `AhciTests` and `NvmeTests` (`tests/Analyzers/Block`) have disks and namespaces come, go and change in random order while each is written to, and check that no write is on a disk its client was not given. `HotPlugTests` boots the `hot-plug` scenario with native slots on every architecture and with the firmware's on x64. A virtio-blk disk and an NVMe drive are plugged in, taken out by the button, by an administrator and (native) by surprise during writes, and plugged in again, while another disk stays in use. The host compares every byte after each orderly removal. Once, the disk refuses a write, and has to stay. The firmware's slots have no surprise removal in the test: QEMU tells the guest nothing (#159).
 
 **Orderly removal** (#72, plan §8.2). An administrator (`IDeviceManager.Eject`; `drv eject` in the shell), the firmware and a slot's button all take one path, in Device.
-1. Every disk in the slot is marked as leaving. Storage sees it in `NextPublished`, writes its cache out, takes no more writes, ends the volumes, and answers with `ReleaseBlockDevice`. Device's worker goes on with other work meanwhile.
-2. When Storage cannot write everything, or takes longer than 30 s, everything stays in use and whoever asked is told.
+1. Every disk in the slot is marked as leaving. Storage sees it in `NextPublished`, has FileSystem let go of its volumes ("FileSystem subsystem"), writes its cache out, takes no more writes, ends the volumes, and answers with `ReleaseBlockDevice`. Device's worker goes on with other work meanwhile.
+2. When FileSystem or Storage cannot write everything, or takes longer than 30 s, everything stays in use and whoever asked is told.
 3. The slot's functions are removed in order, and then the driver hears `EjectEnded` and takes the power off.
 
 A function says which slots it sits in (`ResourceKind.Slot`), and whether its bus driver can empty them. An administrator's ejection takes the nearest thing that comes out: a disk by itself where its port allows that, otherwise its controller's card with every disk on it. Where the firmware owns the slots, only the firmware starts one.
@@ -2637,3 +2645,4 @@ None.
 | 2026-12-27 | Multiprocessor start-up | A program's longest log line goes out whole; a thread costs its quota 512 bytes more (#172). |
 | 2026-12-27 | Log and Config | Audit records that wait take one flush together, and Init waits 30 s for the last of them (#173). |
 | 2026-12-27 | Drivers on the disk; Packages; Shell; Least privilege | Device loads the drivers that a boot does not need from `/System/Drivers`; `drv install`; packages of drivers (#80). |
+| 2026-12-27 | FileSystem subsystem; Bus drivers | Before a disk is taken out, FileSystem writes its volumes out and unmounts them (#72). |

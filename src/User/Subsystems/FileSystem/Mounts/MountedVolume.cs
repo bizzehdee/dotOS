@@ -26,6 +26,8 @@ namespace DotKernel.FileSystemSubsystem
         private readonly Endpoint _session;
         private Lock _lock = new Lock();                    // around what follows and the list
         private int _calls;
+        private bool _isHeld;
+        private Notification _idle;                         // signalled when a held volume has no call left
         private Status _end = Status.Ok;
 
         /// <param name="number">Greater than that of any volume before it.</param>
@@ -78,9 +80,75 @@ namespace DotKernel.FileSystemSubsystem
             if (isFirst)
                 _end = reason;
             var isIdle = isFirst && _calls == 0;
+            if (isFirst && _isHeld && _idle.IsValid)
+                _idle.Signal(1);
             _lock.Exit();
             if (isIdle)
                 _session.Close();
+        }
+
+        /// <summary>
+        /// The volume is to be let go (#72): nobody new gets to the driver, who instead waits as while it is busy, and once those who are there
+        /// have left, everything goes to the disk. With Ok it stays held, until <see cref="Finish"/> or <see cref="Resume"/>; otherwise it goes on
+        /// as before.
+        /// </summary>
+        /// <param name="nanoseconds">How long to wait for those who are there; <see cref="Status.TimedOut"/> after that.</param>
+        public Status Hold(ulong nanoseconds)
+        {
+            var idle = Notification.Create(out var status);
+            if (status != Status.Ok)
+                return status;
+            _lock.Enter();
+            status = _end != Status.Ok ? _end : _isHeld ? Status.WouldBlock : Status.Ok;
+            var isIdle = _calls == 0;
+            if (status == Status.Ok)
+            {
+                _isHeld = true;
+                _idle = idle;
+            }
+
+            _lock.Exit();
+            if (status != Status.Ok)
+            {
+                idle.Close();
+                return status;
+            }
+
+            if (!isIdle)
+                status = idle.Wait(nanoseconds, out _);
+            if (status == Status.Ok)
+            {
+                _lock.Enter();
+                status = _end;
+                if (status == Status.Ok)
+                    _calls++;                               // keeps the session open
+                _lock.Exit();
+            }
+
+            if (status == Status.Ok)
+            {
+                status = Driver.Flush();
+                Exit();
+            }
+
+            _lock.Enter();
+            _idle = default;
+            _lock.Exit();
+            idle.Close();
+            if (status != Status.Ok)
+                Resume();
+            return status;
+        }
+
+        /// <summary>The volume stays: whoever waits gets to the driver again.</summary>
+        public void Resume()
+        {
+            _lock.Enter();
+            _isHeld = false;
+            _lock.Exit();
+            // What was given up meanwhile.
+            if (TryEnter() == Status.Ok)
+                Exit();
         }
 
         public Status Describe()
@@ -99,11 +167,11 @@ namespace DotKernel.FileSystemSubsystem
             return Status.Ok;
         }
 
-        /// <summary>With Ok the driver may be called until <see cref="Exit"/>; <see cref="Status.WouldBlock"/> when others keep it busy.</summary>
+        /// <summary>With Ok the driver may be called until <see cref="Exit"/>; <see cref="Status.WouldBlock"/> when others keep it busy, or it is held.</summary>
         public Status TryEnter()
         {
             _lock.Enter();
-            var status = _end != Status.Ok ? _end : _calls == MaxCalls ? Status.WouldBlock : Status.Ok;
+            var status = _end != Status.Ok ? _end : _isHeld || _calls == MaxCalls ? Status.WouldBlock : Status.Ok;
             if (status == Status.Ok)
                 _calls++;
             _lock.Exit();
@@ -123,6 +191,8 @@ namespace DotKernel.FileSystemSubsystem
                 {
                     _releases.Clear();                      // with its driver or its volume the holds went too
                     _calls--;
+                    if (_isHeld && _calls == 0 && _idle.IsValid)
+                        _idle.Signal(1);
                 }
                 else
                 {

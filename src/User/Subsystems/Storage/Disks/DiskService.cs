@@ -74,6 +74,18 @@ namespace DotKernel.StorageSubsystem
             return volume;
         }
 
+        /// <summary>How many volumes sessions can be had to.</summary>
+        public int VolumeCount
+        {
+            get
+            {
+                _lock.Enter();
+                var count = _disk != null && !_isGone ? _volumes.Count : 0;
+                _lock.Exit();
+                return count;
+            }
+        }
+
         public uint BlockBytes => _disk?.BlockBytes ?? 0;
 
         public bool IsReadOnly => _disk == null || _disk.IsReadOnly;
