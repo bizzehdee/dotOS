@@ -68,6 +68,19 @@ namespace DotKernel.Core.Threading
         public static long BorrowPause { get; set; }
 
         /// <summary>
+        /// For the <c>user-kill-chain</c> scenario only: how long a server stops between answering its caller and giving back the entity it
+        /// borrowed, so that a kill further up the chain meets it there (#170).
+        /// </summary>
+        public static long ReplyPause { get; set; }
+
+        /// <summary>See <see cref="ReplyPause"/>.</summary>
+        public static void PauseAfterReply()
+        {
+            for (var until = Now + ReplyPause; Now < until;)
+                HalCpu.SpinWaitHint();
+        }
+
+        /// <summary>
         /// For a caller that has just delivered a Call to <paramref name="receiver"/>, which it took off an endpoint's queue (so
         /// nothing else will wake it): whether the receiver has switched out, in which case it is now the caller's to run
         /// (<see cref="HandOver"/>). Otherwise the receiver is still on its way to block, and the call is deferred.
@@ -471,11 +484,20 @@ namespace DotKernel.Core.Threading
             }
 
             var recalled = false;
+            KernelThread answered = null;
             if (chained)
             {
                 SpinLock.AcquireMasked(ref Ipc.IpcCalls.ReplyLock);
                 if (caller.IpcWaiting == (int)Ipc.IpcWait.AwaitingReply)
                 {
+                    // The holder answered its own caller already, and only the loan's return, which will not come now, would have run it
+                    // (#170). Every other thread of the chain still waits for the one after it.
+                    if (holder.Lender != caller && holder.Lender.IpcWaiting == (int)Ipc.IpcWait.None)
+                    {
+                        answered = holder.Lender;
+                        answered.AddReference();
+                    }
+
                     RecallLocked(sched, caller, holder, entity);
                     recalled = true;
                 }
@@ -487,6 +509,8 @@ namespace DotKernel.Core.Threading
             if (running)
                 sched.Local->PreemptRequested = 1;
             SpinLock.ReleaseMasked(ref sched.Lock);
+            if (answered != null)
+                WakeAndRelease(answered, switchHere: false);
             if (!recalled)
                 return false;
 
@@ -529,7 +553,7 @@ namespace DotKernel.Core.Threading
                 t.Lender = null;
                 if (t != holder)
                 {
-                    // Blocked for its own reply, with no entity: its own comes back, off every queue.
+                    // Blocked for its own reply, or just answered (Recall wakes it), with no entity: its own comes back, off every queue.
                     t.OwnEntity.Affinity = t.Affinity;
                     t.OwnEntity.Cpu = sched.Cpu;
                     Interlocked.MemoryBarrier();

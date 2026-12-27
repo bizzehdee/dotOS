@@ -280,6 +280,62 @@ namespace DotKernel.Core.Boot
             KillStorm();
         }
 
+        // user-kill-chain (#170), with four CPUs: a server passes its clients' calls on to a second one, which stops between each answer and
+        // giving back the clients' entity. A client that is killed just then must not leave the first server asleep, with its answer.
+        public static void KillChain()
+        {
+            Scheduler.ReplyPause = Millisecond / 5;
+            HalCpu.EnableInterrupts();
+            var front = new Endpoint();
+            var back = new Endpoint();
+            Start("storm-server", back, Rights.Receive, 0, out var last, out var lastThread);
+            Start("chain-server", front, Rights.Receive, 0, back, Rights.Send, out var middle, out var middleThread);
+            for (var round = 0; round < StormRounds; round++)
+            {
+                Start("storm-client", front, Rights.Send, 0, out var client, out var clientThread);
+                Scheduler.Sleep(StormDelay + (round % StormSteps * StormStep));
+                client.Kill(new ProcessExit(ProcessEnd.Killed, ProcessFaults.KilledExitCode, default));
+                if (UserProgram.Wait(client, clientThread).End != ProcessEnd.Killed)
+                    KernelStop.Fail("user-kill-chain: a client ended before it was killed");
+                CheckChain(front, back, round);
+            }
+
+            middle.Kill(new ProcessExit(ProcessEnd.Killed, ProcessFaults.KilledExitCode, default));
+            last.Kill(new ProcessExit(ProcessEnd.Killed, ProcessFaults.KilledExitCode, default));
+            if (UserProgram.Wait(middle, middleThread).End != ProcessEnd.Killed || UserProgram.Wait(last, lastThread).End != ProcessEnd.Killed)
+                KernelStop.Fail("user-kill-chain: a server ended before it was killed");
+            front.Release();
+            back.Release();
+            KernelLog.WriteLine("user-kill-chain: both servers carried on after every kill");
+            KernelStop.Succeed();
+        }
+
+        // Calls still go through both servers.
+        private static void CheckChain(Endpoint front, Endpoint back, int round)
+        {
+            Start("storm-client", front, Rights.Send, 0, out var client, out var thread);
+            var before = HalCpu.LoadAcquire(ref back.Messages);
+            var waited = 0L;
+            while (HalCpu.LoadAcquire(ref back.Messages) < before + ChainCalls)
+            {
+                if (waited++ == ChainLimitMilliseconds)
+                {
+                    KernelLog.Write("user-kill-chain: after kill ");
+                    KernelLog.WriteDecimal((ulong)round + 1);
+                    KernelLog.WriteLine(" no call went through both servers");
+                    KernelStop.Fail("user-kill-chain: a server never ran again");
+                }
+
+                Scheduler.Sleep(Millisecond);
+            }
+
+            client.Kill(new ProcessExit(ProcessEnd.Killed, ProcessFaults.KilledExitCode, default));
+            UserProgram.Wait(client, thread);
+        }
+
+        private const long ChainCalls = 3;
+        private const long ChainLimitMilliseconds = 5000;
+
         // user-notify (#36): a waiter and a badged signaller sharing a notification.
         public static void Notifications()
         {

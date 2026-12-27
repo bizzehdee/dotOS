@@ -19,6 +19,7 @@ namespace DotKernel.Tests.KernelTests
     /// then finds its caller gone.</item>
     /// <item><c>storm-server</c> and <c>storm-client</c> (#145): the server answers every call and send at once; each client's
     /// threads call and send without a pause until the kernel kills it.</item>
+    /// <item><c>chain-server</c> (#170): passes each call on to a storm-server before it answers.</item>
     /// </list>
     /// </summary>
     internal static unsafe class DeathTests
@@ -189,6 +190,32 @@ namespace DotKernel.Tests.KernelTests
                 status = MessageInfo.Label(message.Info) == Poll ? Ipc.Receive(endpoint, out message)
                     : Ipc.ReplyReceive(endpoint, MessageInfo.Make(Hold, 0, 0), 0, 0, 0, 0, out message);
             Debug.Print("storm-server: a receive failed");
+            return 1;
+        }
+
+        public static int ChainServer()
+        {
+            var endpoint = Kernel.InitialHandle(Shared);
+            var next = Kernel.InitialHandle(Extra);
+            var status = Ipc.Receive(endpoint, out var message);
+            while (status == Status.Ok)
+            {
+                if (MessageInfo.Label(message.Info) == Poll)
+                {
+                    status = Ipc.Receive(endpoint, out message);
+                    continue;
+                }
+
+                if (Ipc.Call(next, MessageInfo.Make(Hold, 0, 0), 0, 0, 0, 0, out _) != Status.Ok)
+                {
+                    Debug.Print("chain-server: the call it passed on failed");
+                    return 1;
+                }
+
+                status = Ipc.ReplyReceive(endpoint, MessageInfo.Make(Hold, 0, 0), 0, 0, 0, 0, out message);
+            }
+
+            Debug.Print("chain-server: a receive failed");
             return 1;
         }
 

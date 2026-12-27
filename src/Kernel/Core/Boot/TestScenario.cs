@@ -289,6 +289,11 @@ namespace DotKernel.Core.Boot
                 KernelLog.WriteLine("test scenario: user-kill-lend");
                 IpcScenarios.KillLend();
             }
+            else if (CommandLine.HasToken("dk.test-scenario=user-kill-chain"))
+            {
+                KernelLog.WriteLine("test scenario: user-kill-chain");
+                IpcScenarios.KillChain();
+            }
             else if (CommandLine.HasToken("dk.test-scenario=user-notify"))
             {
                 KernelLog.WriteLine("test scenario: user-notify");

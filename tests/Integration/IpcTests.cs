@@ -119,6 +119,21 @@ public sealed partial class IpcTests
         Assert.True(result.ExitCode == Qemu.SuccessExitCode, $"{arch}: expected exit {Qemu.SuccessExitCode}.\n{result.Transcript}");
     }
 
+    // #170: the client at the start of a chain of calls was killed as the last server had answered the one before it, which then never ran again.
+    // The scenario holds the last server there.
+    [Theory]
+    [InlineData("x64")]
+    [InlineData("arm64")]
+    [InlineData("riscv64")]
+    public async Task AServerRunsOnWhenItsClientIsKilledAsItsOwnCallIsAnswered(string arch)
+    {
+        _ = RepositoryLayout.KernelImage(arch);
+        await using var qemu = Qemu.StartTestImage(arch, qemuArguments: ["-smp", "4"], scenario: "user-kill-chain");
+        var result = await qemu.WaitAsync(Qemu.BootTimeout, TestContext.Current.CancellationToken);
+        Assert.False(result.TimedOut, $"{arch} user-kill-chain did not finish within {Qemu.BootTimeout}.\n{result.Transcript}");
+        Assert.True(result.ExitCode == Qemu.SuccessExitCode, $"{arch}: expected exit {Qemu.SuccessExitCode}.\n{result.Transcript}");
+    }
+
     private static async Task<(IReadOnlyList<string> Lines, string Transcript)> RunPingPongAsync(string arch, string scenario)
     {
         _ = RepositoryLayout.KernelImage(arch);

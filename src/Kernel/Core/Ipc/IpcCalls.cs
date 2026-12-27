@@ -346,6 +346,7 @@ namespace DotKernel.Core.Ipc
             SpinLock.Release(ref ReplyLock, state);
             if (waiting && !wake)
             {
+                Scheduler.PauseAfterReply();
                 if (!thenReceive)
                     Scheduler.ReturnLoan(self, lenderRunnable: true, block: false);
             }
