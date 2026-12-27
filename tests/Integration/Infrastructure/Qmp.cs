@@ -84,6 +84,10 @@ public sealed class Qmp : IAsyncDisposable
     public Task PlugInAsync(string driver, string id, string bus, CancellationToken cancellationToken) =>
         ExecuteAsync("device_add", new JsonObject { ["driver"] = driver, ["id"] = id, ["bus"] = bus }, cancellationToken);
 
+    /// <summary>The same for a USB device, which is a high-speed one unless it is told to be older.</summary>
+    public Task PlugInUsbAsync(string driver, string id, string bus, bool isFullSpeed, CancellationToken cancellationToken) =>
+        ExecuteAsync("device_add", new JsonObject { ["driver"] = driver, ["id"] = id, ["bus"] = bus, ["usb_version"] = isFullSpeed ? 1 : 2 }, cancellationToken);
+
     /// <summary>
     /// The same for a disk whose data is in the file <paramref name="path"/>. The first write to its sector <paramref name="failsOnceAt"/> fails.
     /// </summary>

@@ -1,0 +1,34 @@
+#nullable enable
+namespace DotKernel.Drivers.Usb.Xhci
+{
+    /// <summary>One of the controller's own ports (#81), and the device on it.</summary>
+    internal sealed class RootPort
+    {
+        public RootPort(int number, bool isUsb3, uint slotType)
+        {
+            Number = number;
+            IsUsb3 = isUsb3;
+            SlotType = slotType;
+        }
+
+        /// <summary>From 1.</summary>
+        public int Number { get; }
+
+        public bool IsUsb3 { get; }
+
+        /// <summary>What a slot for a device on it is asked for with (§7.2.2.1.4).</summary>
+        public uint SlotType { get; }
+
+        /// <summary>Something happened there that nobody has looked at.</summary>
+        public bool IsChanged { get; set; }
+
+        /// <summary>How often in a row the device on it could not be brought up.</summary>
+        public int Failures { get; set; }
+
+        /// <summary>The controller was reset since the last failure: a device that shows up now is the one that failed.</summary>
+        public bool IsAsBefore { get; set; }
+
+        /// <summary>The slot of the device on it; 0 for none.</summary>
+        public uint Slot { get; set; }
+    }
+}

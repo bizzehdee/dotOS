@@ -1951,6 +1951,18 @@ Device carves in pages, so devices that share a page get only one carving: on ar
 
 A function says which slots it sits in (`ResourceKind.Slot`), and whether its bus driver can empty them. An administrator's ejection takes the nearest thing that comes out: a disk by itself where its port allows that, otherwise its controller's card with every disk on it. Where the firmware owns the slots, only the firmware starts one.
 
+**`xhci`** (#81, `src/User/Drivers/Bus/Xhci`; xHCI 1.2c in `research/index.md`) drives USB host controllers, `pci-class:0c:03:30`. It is loaded from the disk. So far it brings up what is on the controller's own ports and logs it. Interfaces, hubs and children for the class drivers come with #82.
+- **One thread for each controller** does everything, one command or transfer at a time. It waits for the controller's MSI, or looks every millisecond where there is none.
+- **Taking over:** the firmware has 1 s to let go, and its SMIs are turned off either way. Bus mastering stays off until the controller was reset, as for the disks (#169).
+- **A device** has to stay plugged in for 100 ms. Then its port is reset, unless it is a USB 3 port that is on already, and the device gets a slot and an address, and is asked for its device descriptor. The log has the port, the vendor and product, and the speed: `port 5: 0627:0001, high speed`.
+- **A device that does not work** is tried three times, then left alone until something is plugged into the port. That also holds for one that takes the controller down with it.
+- **When a device goes,** or its port turns off, its slot is given back. The slot's memory is kept for the next device. There are at most 32 slots.
+- **A controller that fails** (a command without an end within 5 s, a host error, an answer to something nobody asked) is reset and set up again; after three resets in a row without success it is not used any more. Its memory is used again only after a reset.
+- **Lost events:** once a second the ports' change bits are read.
+- **Speeds** are the standard numbers of the Supported Protocol capability. A controller's own table of speeds is not read.
+
+`XhciTests` (`tests/Analyzers/Usb`) runs it against a simulated controller that notes every breach of the specification: both sizes of contexts, firmware that lets go late or never, devices that fail at each step, swaps, lost events, and registers full of nonsense. `XhciTests` (`tests/Integration`) boots every architecture with `qemu-xhci`, with and without an IOMMU: a keyboard and a storage stick from the start, a mouse that is plugged in and pulled out ten times, and the driver killed. No real controller has been tried.
+
 **Tests.** `BusTests` (integration) boots `buses` with edu on x64, on arm64 with ACPI and with the device tree, and on riscv64. The chain runs from the platform driver to pci to edu-driver, and `device-tests` (a client only) reaches edu through a session. On x64 the RTC and the i8042 are reported. `BusDriverTests` (host) covers:
 - the ACPI copy's MCFG and FADT, and malformed copies;
 - a device tree with translated registers, GIC and simple-bus interrupts, a disabled node and a host bridge, and an unterminated tree;
@@ -2657,3 +2669,4 @@ None.
 | 2026-12-27 | FileSystem subsystem; Bus drivers | Before a disk is taken out, FileSystem writes its volumes out and unmounts them (#72). |
 | 2026-12-27 | Shell; Least privilege | File commands, with a role that cannot change `/System` and `/Apps` (#174). |
 | 2026-12-27 | Bus drivers | A card that was pulled out unannounced is noticed under the firmware's hot-plug too, when its slot is looked at (#159). |
+| 2026-12-27 | Bus drivers | The `xhci` driver: USB host controllers, their ports, and the devices on them (#81). |

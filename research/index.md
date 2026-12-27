@@ -911,3 +911,20 @@ External sources the project relies on. Each entry says what the source is, whic
 - **SMMUv3** (type 4): registers 16, flags 24 (bit 0: coherent, whatever IDR0 says), interrupts for events 44 and errors 52, 0 for none.
 - **PCI root complex** (type 2): segment 28. **Reserved memory** (type 6): number of ranges 20, their offset 24; a range has its address at 0 and length at 8, and takes 20 bytes. Its mappings' outputs are the streams.
 - **Mapping** of 20 bytes: first input 0, count less one 4, first output 8, offset of the node it leads to 12, flags 16. A device's id goes through the root complex's mapping to an SMMU, or straight to an ITS when it is behind none.
+
+## xHCI specification 1.2c
+
+- **What:** Intel's register-level specification of USB host controllers, document 868295.
+- **Version:** revision 1.2c, October 2025. Retrieved 2026-12-26. SHA-256 `0b06318005c3e0c8b896f2a002c2a3c78426b5fdacac4ad1cc02ffec15835190`.
+- **Archived locally only:** `research/local/intel-xhci-1.2c/xhci.pdf`.
+- **Origin:** `https://cdrdv2-public.intel.com/868295/xHCI__Rev1.2c.pdf`, linked from Intel's page of USB specifications.
+
+**Extract, for the `xhci` driver (#81).**
+- **Starting** (§4.2): halt, `HCRST`, wait for `CNR` to clear; then `CONFIG`, `DCBAAP`, `CRCR`, and `ERSTSZ`, `ERDP`, `ERSTBA` in that order; then `Run`. Ports may be written only while it runs (§5.4.8).
+- **The firmware** (§7.1): set the byte at `USBLEGSUP` + 3, wait for bit 0 of the byte at + 2 to clear, turn off the SMIs in `USBLEGCTLSTS` (bits 0, 4, 13 to 15; the events in 29 to 31 are cleared by writing 1).
+- **`PORTSC`** (§5.4.8): writing back what was read turns the port off (bit 1) and clears its changes (17 to 23). Only power (9), the indicator (14, 15) and the wake bits (25 to 27) are kept. An event comes only when the first change bit is set, until all are cleared (§4.19.2).
+- **A USB 2 port** has to be reset before it is on. **A USB 3 port** comes on by itself; one whose link is Inactive (6) or in Compliance (10) needs a warm reset (bit 31), and does not say that it is connected.
+- **Contexts** (§6.2): 32 bytes each, or 64 when `HCCPARAMS1` bit 2 is set. Input: control, slot, endpoint 0. A new slot's output context has to be empty.
+- **First packet size** of the default endpoint: 8 for low and full speed, 64 for high, 512 above. A full-speed device says its own in byte 7 of its device descriptor; `Evaluate Context` changes it.
+- **`Disable Slot`** (§4.6.4) needs every endpoint stopped or idle: after a transfer that never ended, `Stop Endpoint` goes first.
+- **`Enable Slot`** takes the slot type that the port's Supported Protocol capability names (§7.2.2.1.4).

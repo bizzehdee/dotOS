@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    USB host controllers (plan §8, M12 #81). Safe C#, signed; loaded from the disk.
+  -->
+  <PropertyGroup>
+    <AssemblyName>xhci</AssemblyName>
+    <RootNamespace>DotKernel.Drivers.Usb.Xhci</RootNamespace>
+    <DotKernelKind>Driver</DotKernelKind>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../Block/Shared/CompletionWait.cs;../../Block/Shared/ControllerInterrupt.cs" Link="Shared/%(Filename)%(Extension)" />
+    <ProjectReference Include="../../../Sdk.Drivers/DotKernel.Drivers.csproj" />
+    <ProjectReference Include="../../../Interfaces/DotKernel.Interfaces.csproj" />
+  </ItemGroup>
+</Project>
