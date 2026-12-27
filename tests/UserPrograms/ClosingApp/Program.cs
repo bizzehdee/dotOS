@@ -34,6 +34,9 @@ namespace DotKernel.Tests.ClosingApp
             if (status != Status.Ok)
                 return 1;
             var file = Open(kind + ".txt");
+            // Before it says so: the machine may be told to stop at once (#175).
+            if (file.Append(Text("working\n")) != Status.Ok)
+                return 1;
             Debug.Print(kind + " works");
             while (closing.Wait(WorkNanoseconds, out _) != Status.Ok || kind == "deaf")
                 file.Append(Text("working\n"));
