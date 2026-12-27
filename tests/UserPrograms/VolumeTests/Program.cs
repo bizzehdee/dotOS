@@ -69,7 +69,7 @@ namespace DotKernel.Tests.VolumeTests
         private static bool First(StorageProxy plain)
         {
             ListAll();
-            var ok = Check(FindsTheBootVolume(), "the boot disk's EFI system partition was not found");
+            var ok = Check(Eventually(FindsTheBootVolume), "the boot disk's EFI system partition was not found");
             ok &= Check(OnlyTheRole(plain), "a caller without the role opened a volume, or saw one");
             foreach (var expected in s_expected)
                 ok &= WithVolume(expected, volume => Works(volume, expected));
@@ -180,14 +180,18 @@ namespace DotKernel.Tests.VolumeTests
                 if (expected == null || !Find(expected, out name, out before) || s_storage.OpenVolume(name, out var session) != Status.Ok)
                     return false;
                 var volume = new Volume(name, expected.FirstBlock, expected.Blocks, expected.BlockBytes, session);
-                ok &= s_devices.Kill(driver) == Status.Ok;
-                ok &= Eventually(() => volume.Ask(0, 1) == Status.DeviceRemoved);
-                ok &= changed.Wait(WaitNanoseconds, out _) == Status.Ok;
+                ok &= Check(s_devices.Kill(driver) == Status.Ok, "it was not killed");
+                ok &= Check(Eventually(() => volume.Ask(0, 1) == Status.DeviceRemoved), "the session did not end");
+                ok &= Check(changed.Wait(WaitNanoseconds, out _) == Status.Ok, "the watcher heard nothing");
                 volume.Close();
                 // The one that went can be listed a moment longer.
-                ok &= Eventually(() => Find(expected, out _, out var number) && number > before && AllAreThere());
+                ok &= Check(Eventually(() => Find(expected, out _, out var number) && number > before && AllAreThere()), "not every volume came back");
                 foreach (var each in s_expected)
-                    ok = ok && WithVolume(each, again => again.Holds(FlushedAt, FlushedBlocks, !each.IsReadOnly));
+                {
+                    ok = ok && Check(WithVolume(each, again => again.Holds(FlushedAt, FlushedBlocks, !each.IsReadOnly)),
+                        "'" + each.Label + "' at " + each.FirstBlock + " cannot be opened, or lacks what was flushed");
+                }
+
                 if (!ok)
                 {
                     Debug.Print("the volumes of " + driver + " did not come back as they were");

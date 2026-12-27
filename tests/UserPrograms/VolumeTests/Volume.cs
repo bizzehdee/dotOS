@@ -1,6 +1,7 @@
 using DotKernel.Abi;
 using DotKernel.Interfaces;
 using DotKernel.Ipc;
+using DotKernel.User.Runtime;
 
 namespace DotKernel.Tests.VolumeTests
 {
@@ -37,14 +38,26 @@ namespace DotKernel.Tests.VolumeTests
         public bool Holds(ulong block, uint count, bool isChanged)
         {
             var buffer = PageBuffer.Allocate(BufferPages, out _);
-            if (buffer == null || Device.Read(block, count, buffer.Detach(), out var returned) != Status.Ok)
+            if (buffer == null)
                 return false;
+            var status = Device.Read(block, count, buffer.Detach(), out var returned);
+            if (status != Status.Ok)
+            {
+                Debug.Print("reading block " + block + " gave status " + (ulong)status);
+                return false;
+            }
+
             buffer = PageBuffer.Open(returned, out _);
             var data = new byte[count * BlockBytes];
             var ok = buffer != null && buffer.Read(0, data) == Status.Ok;
             buffer?.Close();
             for (var i = 0; ok && i < data.Length; i++)
+            {
                 ok = data[i] == Pattern(block, i, isChanged);
+                if (!ok)
+                    Debug.Print("byte " + i + " from block " + block + " is " + data[i] + " and not " + Pattern(block, i, isChanged));
+            }
+
             return ok;
         }
 

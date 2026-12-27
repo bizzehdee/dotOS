@@ -2519,3 +2519,4 @@ None.
 | 2026-12-27 | Device drivers | Bus mastering is off until a device is reset, and turned off by Device when a bus reports it (#169). |
 | 2026-12-27 | Supervision; Process, Input, Time and Console | The programs of a supervisor that died give back their places in Process (#168). |
 | 2026-12-27 | Packages; Shell; Least privilege; Process, Input, Time and Console; Quotas; the build scripts and `dk` | The Package subsystem and the `.dkpkg` format; installed apps; the shell's `pkg` and `run`; `dk deploy` and the Deploy subsystem; up to nine grants at a start; the root quota has 8,192 capabilities (#78). |
+| 2026-12-27 | Storage subsystem | `volume-tests` has a badge of its own, so that it does not lose its watch to FileSystem (#171). |

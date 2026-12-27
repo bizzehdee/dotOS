@@ -68,6 +68,9 @@ namespace DotKernel.Init
         // A badge with no role (#56): a capability that may only read from a subsystem.
         internal const ulong NoRoleBadge = 1;
 
+        // Volume-tests' own beside its role: Storage keeps one watcher for each badge, and FileSystem watches again after 5 quiet seconds (#171).
+        private const ulong VolumeTestsBadge = 97;
+
         // Name keeps a capability for each registered name: room for its limit of 256 and the calls in flight.
         private const ulong NameCapabilities = 512;
 
@@ -962,7 +965,7 @@ namespace DotKernel.Init
             var killedAt = 0UL;
             foreach (var part in parts)
             {
-                var opener = storageEndpoint.ForSending(ServiceRoles.Storage, out var madeOpener);
+                var opener = storageEndpoint.ForSending(ServiceRoles.Storage | VolumeTestsBadge, out var madeOpener);
                 var lister = storageEndpoint.ForSending(ServiceRoles.Admin, out var madeLister);
                 var plain = storageEndpoint.ForSending(NoRoleBadge, out var madePlain);
                 var admin = deviceEndpoint.ForSending(ServiceRoles.Admin, out var madeAdmin);
