@@ -17,7 +17,7 @@ namespace DotKernel.Init
     internal sealed class Supervised
     {
         private const ulong EndedBit = 1;
-        private const ulong StopWaitNanoseconds = 30_000_000_000;
+        public const ulong StopWaitNanoseconds = 30_000_000_000;
 
         private readonly ProcessServiceProxy _process;
         private readonly Func<Supervised, bool> _restart;

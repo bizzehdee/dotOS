@@ -163,10 +163,12 @@ namespace DotKernel.LogSubsystem
             return true;
         }
 
-        /// <summary>The oldest audit record that is not on disk yet; null when all are.</summary>
-        public string? AuditToStore() => _auditStored < _audited + _audit.Count ? _audit[_auditStored - _audited] : null;
+        /// <summary>The oldest audit record that is not on disk yet, or the one so many after it; null when there is none.</summary>
+        public string? AuditToStore(int after = 0) =>
+            _auditStored + after < _audited + _audit.Count ? _audit[_auditStored + after - _audited] : null;
 
-        public void AuditStored() => _auditStored++;
+        /// <summary>The oldest so many of them are on disk.</summary>
+        public void AuditStored(int count) => _auditStored += count;
 
         /// <summary>Whether every audit record in memory still hashes to the chain; how many there were in all.</summary>
         public bool VerifyAudit(out int count)

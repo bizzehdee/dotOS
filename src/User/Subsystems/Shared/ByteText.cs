@@ -48,6 +48,14 @@ namespace DotKernel.Subsystems
             return this;
         }
 
+        /// <summary>Adds lines that another <see cref="ByteText"/> made, as they are.</summary>
+        public ByteText AddMade(ReadOnlySpan<byte> lines)
+        {
+            foreach (var value in lines)
+                Add(value);
+            return this;
+        }
+
         /// <summary>The characters of <paramref name="bytes"/>, as they are.</summary>
         public static string Read(ReadOnlySpan<byte> bytes)
         {

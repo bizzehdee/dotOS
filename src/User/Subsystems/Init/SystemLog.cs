@@ -58,7 +58,6 @@ namespace DotKernel.Init
         /// <summary>Has Log and Config write what they hold and then no more (#78), and waits for that, but not for ever: the disk may be gone.</summary>
         public static void Finish()
         {
-            const ulong patience = 10_000_000_000;
             foreach (var name in new[] { "Config", "Log" })
             {
                 var done = Notification.Create(out var status);
@@ -67,7 +66,7 @@ namespace DotKernel.Init
                 var told = done.ForSignalling(out _);
                 status = name == "Log" ? Log?.Finish(told) ?? Status.Ok : Config?.Finish(told) ?? Status.Ok;
                 if (status == Status.Ok && Log != null)
-                    status = done.Wait(patience, out _);
+                    status = done.Wait(Supervised.StopWaitNanoseconds, out _);
                 if (status != Status.Ok)
                     Debug.Print(name + " could not write everything: " + ((ulong)status).ToString());
                 done.Close();

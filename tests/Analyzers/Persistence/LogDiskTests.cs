@@ -116,6 +116,45 @@ public sealed class LogDiskTests
     }
 
     [Fact]
+    public void AllTheRecordsThatWaitTakeOneFlush()
+    {
+        var boot = new Boot();
+        boot.Write(_disk);
+        var before = _disk.Tree.Flushes;
+        for (var i = 0; i < 40; i++)
+            Assert.True(boot.Book.Audit("system.device", 0, $"loaded driver {i}"));
+        boot.Write(_disk);
+        Assert.Equal(before + 1, _disk.Tree.Flushes);
+        Assert.True(boot.Book.Audit("system.device", 0, "one more"));
+        boot.Write(_disk);
+        Assert.Equal(before + 2, _disk.Tree.Flushes);
+        Assert.Equal(41, CheckChain(out _));
+    }
+
+    [Fact]
+    public void ALossOfPowerInTheMiddleOfManyRecordsLosesNoneThatWasFlushed()
+    {
+        var records = 0;
+        for (var cut = 0; cut < 12; cut++)
+        {
+            var boot = new Boot();
+            Assert.True(boot.Book.Audit("system.device", 0, $"cut {cut} flushed"));
+            boot.Write(_disk);
+            for (var i = 0; i < 20; i++)
+                Assert.True(boot.Book.Audit("system.device", 0, $"cut {cut} record {i}"));
+            _disk.Tree.Left = cut;
+            var status = _disk.Work(boot.Disk.Work);
+            _disk.Tree.Left = int.MaxValue;
+            new Boot().Write(_disk);
+            var now = CheckChain(out _);
+            Assert.InRange(now, records + (status == Status.Ok ? 21 : 1), records + 21);
+            records = now;
+        }
+
+        Assert.All(_disk.Names(), name => Assert.DoesNotContain("does not hold", Encoding.ASCII.GetString(_disk.Read(name))));
+    }
+
+    [Fact]
     public void ALossOfPowerCostsAtMostTheRecordThatWasBeingWritten()
     {
         var written = 0;

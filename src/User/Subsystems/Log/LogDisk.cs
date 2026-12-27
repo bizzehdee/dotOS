@@ -238,22 +238,36 @@ namespace DotKernel.LogSubsystem
             return true;
         }
 
+        // All that wait with one flush (#173): a flush can take long, and after a boot there are dozens.
         private Status WriteAudit(OpenedDirectory directory)
         {
             while (true)
             {
-                _book.Enter();
-                var record = _book.AuditToStore();
-                _book.Exit();
-                if (record == null)
-                    return Status.Ok;
                 var status = _auditBytes >= MaxFileBytes ? StartAuditFile(directory) : Status.Ok;
-                if (status == Status.Ok)
-                    status = AppendAudit(directory, record);
                 if (status != Status.Ok)
                     return status;
+                var text = new ByteText();
+                var chain = _chain;
+                var count = 0;
+                while (text.Length < BatchBytes)
+                {
+                    _book.Enter();
+                    var record = _book.AuditToStore(count);
+                    _book.Exit();
+                    if (record == null)
+                        break;
+                    text.AddMade(AuditLine(chain, record, out chain));
+                    count++;
+                }
+
+                if (count == 0)
+                    return Status.Ok;
+                status = Append(directory, NameOf(Audit, _auditFile, LogEnd), text.Bytes, ref _auditBytes, flush: true);
+                if (status != Status.Ok)
+                    return status;
+                _chain = chain;
                 _book.Enter();
-                _book.AuditStored();
+                _book.AuditStored(count);
                 _book.Exit();
             }
         }

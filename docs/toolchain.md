@@ -1297,12 +1297,12 @@ Any other key, an unknown service or a repeat is refused, so a typo never passes
 **Log** (`src/User/Subsystems/Log`, `ILog` 0x000B, `LogBook`; 8 MiB).
 - **On disk** (#78, `LogDisk`), as text in `/System/Logs`:
   - `events-000001.log` and on: `time|level|stream|message`, the time in nanoseconds since the boot. A boot begins with `the log begins here`. A new file at 1 MiB, and the 8 newest stay. Written once a second. What was dropped from memory before it could be written is said in a line.
-  - `audit-000001.log` and on, the 16 newest: each record after the SHA-256 of the hash before it and the record. A file's first line has the last hash of the file before. Each record is flushed at once. The next boot checks the last file and goes on with its chain. When a record does not fit its hash, the file stays as it is, and the next file starts a new chain with a record that says so.
+  - `audit-000001.log` and on, the 16 newest: each record after the SHA-256 of the hash before it and the record. A file's first line has the last hash of the file before. All that wait are written and flushed at once, with one flush (#173). The next boot checks the last file and goes on with its chain. When a record does not fit its hash, the file stays as it is, and the next file starts a new chain with a record that says so.
   - `crash-000001.txt` and on, the 32 newest: a crash report each.
   - In every line, control characters are escaped, so no message can pass for another line.
 - **What the chain shows:** a record in the middle that was changed or removed. It does not show that somebody with the disk in their hands wrote all of it anew, or cut off its end: there is no secret in it.
 - **Nobody waits for the disk** (`DiskThread`). Log and Config answer from memory, and one thread of each writes, because FileSystem, Storage and the disks' drivers log too. Each holds a capability to its own directory and to no other file (`ServiceRoles.LogFiles`, `ConfigFiles`).
-- **The end:** Init has both write what they hold and then stop writing (`Finish`), before FileSystem flushes for the last time. What is logged after that is on the serial port alone.
+- **The end:** Init has both write what they hold and then stop writing (`Finish`), before FileSystem flushes for the last time. It waits up to 30 s for each. What is logged after that is on the serial port alone.
 - **Memory:** a ring of 2048 events (stream, level, time, message), numbered from 0. `Read` gives the oldest kept event when asked for a dropped one. Writing, reading, minting, auditing and crash reports each need their role.
 - **Audit stream:** each record (`number|time|writer|message`) is chained with SHA-256 from 32 zero bytes. `VerifyAudit` recomputes the chain. Memory has room for 4,096 records; the oldest goes only when it is on disk, and otherwise a new one is refused. Auditors:
   - Process: app signature refusals;
@@ -2609,3 +2609,4 @@ None.
 | 2026-12-26 | Assembly and linking; IOMMU | The x64 assembly budget is 682, for `clflush`; a limit of the SMMUv3 driver (#73). |
 | 2026-12-27 | Turning the machine off; Syscalls; ACPI subsystem; Shell; Least privilege; Supervision | Shutdown and restart in order, by the shell, the power button and a critical temperature: the Power subsystem, `MachineStop`, apps that are told, and an end for what hangs (#79). |
 | 2026-12-27 | Multiprocessor start-up | A program's longest log line goes out whole; a thread costs its quota 512 bytes more (#172). |
+| 2026-12-27 | Log and Config | Audit records that wait take one flush together, and Init waits 30 s for the last of them (#173). |

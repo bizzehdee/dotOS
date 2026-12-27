@@ -76,6 +76,8 @@ internal sealed class PersistenceHarness
     {
         public int Left { get; set; } = int.MaxValue;
 
+        public int Flushes { get; private set; }
+
         public override Status Create(ulong directory, string name, bool isDirectory, ulong time, out ulong node)
         {
             node = 0;
@@ -97,7 +99,11 @@ internal sealed class PersistenceHarness
 
         public override Status Remove(ulong directory, string name) => Take() ? base.Remove(directory, name) : Status.DeviceError;
 
-        public override Status Flush() => Take() ? base.Flush() : Status.DeviceError;
+        public override Status Flush()
+        {
+            Flushes++;
+            return Take() ? base.Flush() : Status.DeviceError;
+        }
 
         private bool Take()
         {
