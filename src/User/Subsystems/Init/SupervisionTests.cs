@@ -28,10 +28,12 @@ namespace DotKernel.Init
         private const int MaxKills = 10;
         private const int AppStarts = 64;           // each leaked at least 5 of ApiNative's 256 capabilities (#152)
         private const ulong ReadyBit = 1;
+        private const ulong LostSupervisorBadge = 98;   // one no component has
+        private const int LostSupervisors = 40;
 
         public static bool Run(ProcessServiceProxy process, Supervised name, Supervised api, Supervised input, Supervised time, Supervised console,
             Supervised device, Supervised acpi, Endpoint nameEndpoint, Endpoint apiEndpoint, Endpoint inputEndpoint, Endpoint timeEndpoint, Endpoint consoleEndpoint,
-            Endpoint deviceEndpoint, Endpoint acpiEndpoint)
+            Endpoint deviceEndpoint, Endpoint acpiEndpoint, Endpoint processEndpoint)
         {
             // Every capability is made now, before any subsystem ends.
             var names = new NameServiceProxy(nameEndpoint.ForSending(NameBadge, out _));
@@ -68,6 +70,7 @@ namespace DotKernel.Init
             ok &= RestartsWithoutLeaks(input) & RestartsWithoutLeaks(console) & RestartsWithoutLeaks(device) & RestartsWithoutLeaks(api)
                 & RestartsWithoutLeaks(time);
 
+            ok &= Check(LeavesNoPlacesTaken(process, processEndpoint), "Process", "has room again after a supervisor's programs were ended");
             ok &= GiveUp(time, source, subscriber, clock);
             ok &= Program.RunApp(apps, "crash-app", out var crashed) && crashed == ChildProcess.KilledExitCode;
             ok &= Program.RunApp(apps, "crash-app-plain", out var plain) && plain == ChildProcess.KilledExitCode;
@@ -161,6 +164,39 @@ namespace DotKernel.Init
             process.Kill();
             while (true)
                 Thread.Sleep(1000);
+        }
+
+        // A supervisor that ends again and again with programs that run, have ended or were never run (#168): nobody asks how those ended, and
+        // Process has room for 64.
+        private static bool LeavesNoPlacesTaken(ProcessServiceProxy process, Endpoint processEndpoint)
+        {
+            var supervisor = new ProcessServiceProxy(processEndpoint.ForSending(LostSupervisorBadge, out _));
+            for (var i = 0; i < LostSupervisors; i++)
+            {
+                var ended = Notification.Create(out var status);
+                var signaller = status == Status.Ok ? ended.ForSignalling(out status) : default;
+                ulong spawn = 0;
+                if (status == Status.Ok)
+                    status = supervisor.Prepare("hello-app", string.Empty, 0, 0, 0, 1, string.Empty, out spawn);
+                if (status == Status.Ok)
+                    status = supervisor.Run(spawn, signaller, out _);
+                for (var j = 0; status == Status.Ok && j < 2; j++)
+                    status = supervisor.Prepare("hello-app", string.Empty, 0, 0, 0, 1, string.Empty, out _);
+                // Every other time it has ended before its supervisor is.
+                while (status == Status.Ok && i % 2 == 0 && ended.Wait(out var bits) == Status.Ok && (bits & ReadyBit) == 0)
+                {
+                }
+
+                signaller.Close();
+                ended.Close();
+                if (status != Status.Ok || process.EndAllOf(LostSupervisorBadge, out _) != Status.Ok)
+                {
+                    Debug.Print("supervision: after " + i + " supervisors: " + ((ulong)status).ToString());
+                    return false;
+                }
+            }
+
+            return true;
         }
 
         // Time is ended until its supervisor gives up; the others keep working; then it is started again.

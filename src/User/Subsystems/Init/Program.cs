@@ -284,7 +284,7 @@ namespace DotKernel.Init
                         && LogConfigTests.IsSettingKept();
                 if (ok && Arguments.Are("supervision-tests"))
                     ok &= SupervisionTests.Run(process, nameWatch, apiWatch, input, time, console, device, acpi, nameEndpoint, apiEndpoint, inputEndpoint,
-                        timeEndpoint, consoleEndpoint, deviceEndpoint, acpiEndpoint);
+                        timeEndpoint, consoleEndpoint, deviceEndpoint, acpiEndpoint, processEndpoint);
                 if (ok && Arguments.Are("log-config-tests"))
                     ok &= LogConfigTests.Run(api, logEndpoint, inputEndpoint, consoleEndpoint);
                 if (ok && Arguments.Are("debug-tests"))

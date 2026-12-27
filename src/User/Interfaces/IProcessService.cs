@@ -61,7 +61,7 @@ namespace DotKernel.Interfaces
 
         /// <summary>
         /// Init only (#58): ends every program started by the caller with badge <paramref name="owner"/>, as before restarting
-        /// a supervisor that died (Device's drivers, ApiNative's apps), and says how many.
+        /// a supervisor that died (Device's drivers, ApiNative's apps), and says how many. Nobody can ask how those ended any more.
         /// </summary>
         [IpcMethod(7)]
         Status EndAllOf(ulong owner, out uint ended);

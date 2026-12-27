@@ -141,8 +141,11 @@ namespace DotKernel.ProcessSubsystem
             s_lock.Enter();
             entry.Child = child;
             entry.Ended = ended;
+            var isAbandoned = entry.IsAbandoned;
             s_lock.Exit();
             Thread.Start(() => Watch(entry));
+            if (isAbandoned)
+                child.Kill();           // its owner died while it was being started, and EndAllOf had nothing to end yet
             process = entry.Id;
             return Status.Ok;
         }
@@ -190,16 +193,30 @@ namespace DotKernel.ProcessSubsystem
             if (IpcServer.CallerBadge != IProcessService.InitBadge)
                 return Status.MissingRights;
             var children = new ChildProcess[MaxEntries];
+            var neverRun = new Entry[MaxEntries];
             var count = 0;
+            var neverRunCount = 0;
             s_lock.Enter();
             for (var i = 0; i < MaxEntries; i++)
             {
                 var entry = _entries[i];
-                if (entry != null && (entry.Owner == owner || (owner == IProcessService.DebugBadge && entry.Debugged)) && entry.Child != null && !entry.Done)
+                if (entry == null || (entry.Owner != owner && !(owner == IProcessService.DebugBadge && entry.Debugged)))
+                    continue;
+                if (entry.Child != null && !entry.Done)
                     children[count++] = entry.Child;
+                if (entry.Owner != owner)
+                    continue;
+                // Nobody will ask how it ended (#168), so its place is free now, or once it has ended.
+                entry.IsAbandoned = true;
+                if (entry.Child == null && !entry.Starting)
+                    neverRun[neverRunCount++] = entry;
+                if (entry.Done || (entry.Child == null && !entry.Starting))
+                    _entries[i] = null;
             }
 
             s_lock.Exit();
+            for (var i = 0; i < neverRunCount; i++)
+                neverRun[i].CloseHeld();
             for (var i = 0; i < count; i++)
             {
                 if (children[i].Kill() == Status.Ok)
@@ -260,13 +277,15 @@ namespace DotKernel.ProcessSubsystem
         }
 
         // A thread per started program: its end is recorded, then the caller's notification signalled and given back.
-        private static void Watch(Entry entry)
+        private void Watch(Entry entry)
         {
             var status = entry.Child.Wait(out var code);
             s_lock.Enter();
             entry.Code = status == Status.Ok ? code : ChildProcess.KilledExitCode;
             entry.Done = true;
             var ended = entry.Ended;
+            if (entry.IsAbandoned)
+                Free(entry);
             s_lock.Exit();
             ended.Signal(EndedBit);
             ended.Close();
@@ -330,6 +349,9 @@ namespace DotKernel.ProcessSubsystem
             public Notification Ended { get; set; }
 
             public bool Done { get; set; }
+
+            /// <summary>Its owner died (<see cref="EndAllOf"/>): nobody will ask how it ended.</summary>
+            public bool IsAbandoned { get; set; }
 
             /// <summary>The Debug subsystem has it open (#61).</summary>
             public bool Debugged { get; set; }

@@ -1394,7 +1394,7 @@ All three use one policy, `RestartPolicy` (`DotKernel.Processes`): restart after
   - `Run(spawn, ended, out process)` starts it; the loader's refusals (a wrong subsystem note, not an ELF) come back as its status. A thread per child signals bit 1 of `ended` when it ends.
   - `ExitStatus(process, out code)` gives `WouldBlock` while it runs; the entry is forgotten once read.
   - `Kill(process)` ends a running child (`ProcessKill`), or discards a prepared start and its grants.
-  - `EndAllOf(owner, out ended)` (Init only, #58) ends every program started by the caller with that badge, as before Init restarts Device (its drivers) or ApiNative (its apps).
+  - `EndAllOf(owner, out ended)` (Init only, #58) ends every program started by the caller with that badge, as before Init restarts Device (its drivers) or ApiNative (its apps). Their places in the table are free once they have ended, as nobody can ask how they did (#168).
   - `Manifest(name, out text)` (#58) gives `<name>.manifest` from the archive, or `NotFound`.
   - `UsePrompt`, `EnableDebugging`, `DebugApp`, `DebugOpen` and `DebugClose` (#61): see [Debug subsystem](#debug-subsystem).
 - **Bookkeeping.** At most 64 entries.
@@ -2465,3 +2465,4 @@ None.
 | 2026-12-26 | Log and Config; FileSystem subsystem; Least privilege | Settings, events, crash reports and the audit chain are on the system volume and there after a reboot (#78). |
 | 2026-12-27 | Scheduling-context lending, Death handling | A recall wakes a server of the chain that has its answer and waited only for the loan's return (#170). |
 | 2026-12-27 | Device drivers | Bus mastering is off until a device is reset, and turned off by Device when a bus reports it (#169). |
+| 2026-12-27 | Supervision; Process, Input, Time and Console | The programs of a supervisor that died give back their places in Process (#168). |
