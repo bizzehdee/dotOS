@@ -13,7 +13,6 @@ namespace DkDriver
     [Driver("DK_DRIVER_NAME", Version = "0.1.0")]
     [MatchPci(0x1234, 0x11E8)]
     [Provides(typeof(IFactorial))]
-    [BootStart]
     [Requires(DriverResources.Mmio)]
     internal sealed class Program : IDriver
     {
