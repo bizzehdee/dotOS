@@ -7,7 +7,6 @@ namespace DotKernel.Drivers.Acpi
     [Driver("acpi-battery", Version = "0.1.0")]
     [MatchAcpi("PNP0C0A")]
     [Provides(typeof(IBattery))]
-    [BootStart]
     [Requires(DriverResources.Firmware)]
     internal sealed class BatteryDriver : WatchedDriver
     {

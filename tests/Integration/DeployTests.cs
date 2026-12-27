@@ -13,7 +13,7 @@ namespace DotKernel.Tests.Integration;
 public sealed class DeployTests
 {
     private const string App = "package-app";
-    private const string Question = "Let a computer on this machine's debug port install and replace apps until it restarts?";
+    private const string Question = "Let a computer on this machine's debug port install and replace apps and drivers until it restarts?";
     private const string Asking = "waiting for the owner's answer at the machine";
     private static readonly TimeSpan Limit = TimeSpan.FromMinutes(4);
 
@@ -46,6 +46,10 @@ public sealed class DeployTests
         Assert.Equal((true, "installed package-app 1.0.0"), await DeployAsync(port, "package-app-1.0.0.dkpkg"));
         Assert.Equal((true, "installed package-app 1.0.0"), await DeployAsync(port, "package-app-1.0.0.dkpkg"));
         await shell.AskAsync("run " + App, $"user {App}: version 1.0.0 with '' after [1-9][0-9]* runs");
+        // A driver (#80) is used at once.
+        await shell.SeeAsync("user device: the drivers on the disk are known");
+        Assert.Equal((true, "installed acpi-battery 0.2.0"), await DeployAsync(port, "acpi-battery-0.2.0.dkpkg"));
+        await shell.AskAsync("drv list", "(dk> )?acpi-battery 0.2.0 stopped");
         var (isInstalled, why) = await DeployAsync(port, "another-key.dkpkg");
         Assert.False(isInstalled);
         Assert.StartsWith("not installed: it is signed with another key", why, StringComparison.Ordinal);

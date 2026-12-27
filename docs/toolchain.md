@@ -1128,7 +1128,7 @@ capabilities = mmio, irq
 
 **Signing.** `dk-sign sign … --manifest <driver.manifest>` adds a `manifest-sha384` line to the record, so one ECDSA P-384 signature binds the ELF and its manifest. `verify` requires the manifest for such a record and refuses it for a record without one.
 
-**The build.** For each Driver-kind program, `build.sh` writes `<name>.manifest` for the architecture being built and signs both files together. A boot-start driver goes into that architecture's initrd as `drivers/<name>/driver.elf`, `driver.elf.sig` and `driver.manifest`: the disk layout of plan §8.1 less the architecture folder. `dk_build_initrd` takes `<file>::<member>` for such paths, refusing absolute ones and `..`. `test-driver` (`tests/UserPrograms/TestDriver`) is the first package, and drives nothing.
+**The build.** For each Driver-kind program, `build.sh` writes `<name>.manifest` for the architecture being built and signs both files together. A driver that is not boot-start goes on the disk ([Drivers on the disk](#drivers-on-the-disk)). A boot-start driver goes into that architecture's initrd as `drivers/<name>/driver.elf`, `driver.elf.sig` and `driver.manifest`: the disk layout of plan §8.1 less the architecture folder. `dk_build_initrd` takes `<file>::<member>` for such paths, refusing absolute ones and `..`. `test-driver` (`tests/UserPrograms/TestDriver`) is the first package, and drives nothing.
 
 **Tests.**
 - **Host:** `DriverManifestTests` (the plan's example and a round trip, one refusal per rule, required keys, limits, filesystem drivers, the ABI check).
@@ -1237,9 +1237,9 @@ At start, each subsystem logs `<name>: holds …` (`InitialHandles.Describe`: ea
 | console | its endpoint (receive); Input as a subscriber (send); its Log writer `system.console` with the audit flag (send, #60); in a system that stays up, the kernel's serial port (read, write, #149) |
 | shell | Console with badge 2 (send); Device as an admin (send); Time (send) (#149, only in a system that stays up); FileSystem to read only, Package as an admin and ApiNative to start apps (send, #78); Power as an admin (send, #79) |
 | power | its endpoint (receive); Device without a role (send); Init's notification (signal) (#79, only in a system that stays up) |
-| package | its endpoint (receive); FileSystem as `/Apps` and as `/Data` (send); its Log writer `system.package` with the audit flag (send) (#78). Init also gives it Console with the prompt role, by a call |
+| package | its endpoint (receive); FileSystem as `/Apps` and as `/Data` (send); its Log writer `system.package` with the audit flag (send) (#78); FileSystem as `/System/Drivers` and Device as the one who brings drivers (send, #80). Init also gives it Console with the prompt role, by a call |
 | deploy | Device without a role (send); Package with badge 3, only to pass on what comes on the line (send) (#78, only in a system that stays up) |
-| device | its endpoint (receive, send, duplicate, transfer); Process with badge 4 (send); the hardware root (manage, duplicate); its Log writer `system.device` (driver delegator, reporter, auditor) and a Config driver delegator (send, #60) |
+| device | its endpoint (receive, send, duplicate, transfer); Process with badge 4 (send); the hardware root (manage, duplicate); its Log writer `system.device` (driver delegator, reporter, auditor) and a Config driver delegator (send, #60); FileSystem as `/System/Drivers`, only to read (send, #80) |
 | debug | an endpoint it receives faults on (receive, send, duplicate, transfer); Process with badge 5 (send); Device without a role (send) (#61, the `debug` scenario only) |
 
 What arrives later by IPC is listed with each subsystem:
@@ -1448,7 +1448,8 @@ All three use one policy, `RestartPolicy` (`DotKernel.Processes`): restart after
 | `power` | what the ACPI drivers publish (#67): batteries, adapters, buttons, lids, thermal zones |
 | `time` | UTC, with `(from the boot loader)` when no clock driver has set it |
 | `drv list` | the drivers, and which run |
-| `drv load`, `unload`, `reload <driver>` | asks Device; it acts after the call returns |
+| `drv load`, `unload`, `reload <driver>` | asks Device; it acts after the call returns. `reload` reads a driver that is not the initrd's from the disk again (#80) |
+| `drv install <file>` | installs a driver from a `.dkpkg` file (#80); one that runs goes on in its old version until `drv reload` |
 | `drv kill <driver>` | ends the driver as a crash would; Device restarts it |
 | `drv eject <device>` | has a device, by its name in `devices`, made ready to be taken out (#72); waits, and says whether it can be |
 | `pkg list` | the installed apps, each with its version and the one it can go back to (#78) |
@@ -1776,11 +1777,11 @@ A device counts as its driver's (`List`, `NodeAt`) from when it is bound. Its na
 
 ## Packages
 
-**What there is** (#78, plan §14.4). The Package subsystem (`src/User/Subsystems/Package`, `IPackages` 0x0018) installs, updates, rolls back and removes apps on the system volume, from `.dkpkg` files. Init starts it after FileSystem, supervises it, and gives it the build key (`UseKey`), the only one whose packages it takes. Drivers are refused until they can be loaded from the volume (#80).
+**What there is** (#78, plan §14.4). The Package subsystem (`src/User/Subsystems/Package`, `IPackages` 0x0018) installs, updates, rolls back and removes apps on the system volume, from `.dkpkg` files. Init starts it after FileSystem, supervises it, and gives it the build key (`UseKey`), the only one whose packages it takes. It also stores drivers ([Drivers on the disk](#drivers-on-the-disk)).
 
 **The format** (`Packager` in `tools/Sign` writes it, `PackageHeader` reads it):
 1. `DKPKG1`, a new line and a zero byte; then the length of the text that follows, in four bytes with the lowest first, at most 64 KiB.
-2. The text: `dotkernel-package 1`, `algorithm ecdsa-p384-sha384`, `key <fingerprint>`, `kind App`, `name <name>`, `version <a.b.c>`, a line `file <architecture or any> <length> <SHA-384> <path>` for each file, and `signature <Base64>`.
+2. The text: `dotkernel-package 1`, `algorithm ecdsa-p384-sha384`, `key <fingerprint>`, `kind App` or `kind Driver`, `name <name>`, `version <a.b.c>`, a line `file <architecture or any> <length> <SHA-384> <path>` for each file, and `signature <Base64>`.
 3. The files, in the order of their lines, and nothing after them.
 
 - **The signature** is over every byte of the text before its own line, so through the hashes over all of the package. Apart from the format, the algorithm and the key, nothing in the text is looked at before it holds. Its first line differs from a program's record, so that neither can stand for the other.
@@ -1811,11 +1812,36 @@ dotnet dk deploy my-app.dkpkg            # from another terminal
 - **The package** must be signed with the build key, as any other. Any version is taken, also the same one or an older one.
 - **The protocol:** `DKDEPLOY 1 <length>` and a new line. The machine answers in lines: `wait …` while the owner is asked, `send`, then after so many bytes `done <name> <version>` or `no <why>`. `late` means that nothing came for five seconds and the line is free again. At most 32 MiB.
 - **On its way** it is `/Apps/incoming package`, a name no app can have, and goes when it is installed or refused, with the next one, or when Package looks at the store next.
-- There is no `dk package` yet: `dk-sign package <package> <name> <version> <architecture>=<image>… [resources=<directory>]` makes one from what `build.sh` built.
+- There is no `dk package` yet: `dk-sign package <package> <name> <version> <architecture>=<image>… [resources=<directory>]` makes one from what `build.sh` built, of apps or of drivers, as they were signed.
+- **A driver** (#80) is stored in any version, and loaded again at once when it runs.
 
 **What it does not do:** somebody with the disk in their hands can put an older signed version back, since nothing in the system remembers versions elsewhere.
 
 **Tests.** `PackageHeaderTests` (host): a change of any byte, any length, another key, wrong text that is signed. `PackageStoreTests` (host, through FileSystem over memory): the whole cycle, a package changed in any byte, and each change with a loss of power at every write. `PackageTests` (every architecture) types it all at the shell, with the packages on a second disk, and changes an installed program from outside between two boots. `build.sh` makes its packages in `out/app-packages` from `package-app`, which is in no initrd. `DeployTests` (host) runs both ends of the line against each other, with a slow owner, a sender that stops, and noise; `DeployTests` (every architecture) deploys into a running machine after a yes, and is refused after a no.
+
+## Drivers on the disk
+
+**Which are where** (#80, plan §3, §8.1; the owner's choice, 2026-12-27). The initrd has the drivers that reach the disk, and the console, so that a machine whose disk cannot be read still has a shell: `pci`, `dt-platform`, `virtio-blk`, `nvme`, `ahci`, `fat32`, `ram-fs`, `uart16550`, `pl011`, `ps2` and `boot-framebuffer`. They are marked `[BootStart]`. `boot-clock` is there too: the first files that are written need a time. So are the tests' own drivers, whose scenarios have no disk. All others load from the system volume.
+
+**`/System/Drivers/<name>/<architecture>/<n>.tar`** is a ustar archive with `drivers/<name>/driver.elf`, `driver.manifest` and `driver.elf.sig`, as the initrd has them. It is one file, so parts of two builds never meet.
+- **The highest number** of six digits that passes every check is the driver. A new one is written under the next number and flushed, and the one before it stays. A loss of power while it is written leaves the older one in use.
+- `build.sh` puts the drivers there as `000001.tar`, for each architecture built.
+
+**Device reads them itself** (the owner's choice), with a capability to that directory that can only read.
+- **A thread of its own** (`DiskDrivers`) waits for the volume, since Device runs the drivers that the volume needs. Neither the worker nor the thread that serves calls ever waits for the disk.
+- **The checks** are those of the initrd's packages, and that the driver has its directory's name. What Device checked stays in its memory, and Process gets the program from there. So what changes on the disk later does not matter, and a driver that crashes starts again without the disk.
+- **A driver of the initrd** cannot be replaced from the disk: that is for system updates (#166).
+- **Devices that waited** get their driver as soon as it is known. Their bus mastering is turned off first, in case firmware left them running. A Device that follows another turns it off for every device it finds, also without a driver (#169).
+- Each one accepted or refused is in the audit stream.
+- At most 8 MiB each, and 64 drivers in all.
+
+**Installing.** `drv install <file>` (or `pkg install`) gives Package a `.dkpkg` with `kind Driver`. Package checks the package and offers the driver to Device (`CheckDriver`), stores it when Device takes it, and has Device use it (`UseDriver`). So nothing that Device refuses is on the disk. A version lower than the installed one is refused; the same one is taken, for a driver that was built again.
+
+**`drv reload <name>`** reads the driver from the disk again, also one that was put there by other means, and swaps it: its devices are taken away, the old one stops, and the new one gets them. When nothing good is there, the one in memory is loaded again.
+
+**What it does not do yet:** remove an installed driver, or go back to the one before it by a command.
+
+**Tests.** `DriverStoreTests` (host) runs Package's and Device's part through FileSystem over memory, with a loss of power at every write. `DriverPackageTests` checks which drivers are where, and their signatures. `DiskDriverTests` (every architecture) installs, reloads and kills `virtio-console` in another version, and has five others refused; puts a good and a broken file on the disk from outside; and boots from a USB stick, for which there is no driver, so there is no system volume. `DeployTests` deploys a driver.
 
 ## Filesystem drivers
 
@@ -1915,7 +1941,7 @@ A function says which slots it sits in (`ResourceKind.Slot`), and whether its bu
 
 ## Device drivers
 
-**The first drivers** (#55, plan §8; decided 2026-12-21). Each is safe C#, signed and boot-start, with its hardware logic in a class that uses only `RegisterBlock`, so host tests drive it against simulated registers.
+**The first drivers** (#55, plan §8; decided 2026-12-21). Each is safe C# and signed, with its hardware logic in a class that uses only `RegisterBlock`, so host tests drive it against simulated registers.
 
 **Feeding the subsystems.** Init gives Device badged capabilities to Input and Time (as a source) and Console (as admin), made with `Endpoint.ForSharing`, which adds Duplicate (`IDeviceManager.UseServices`, Init only, once). A driver's manifest names what it feeds:
 - `[Feeds(DriverFeeds.Input | DriverFeeds.Time | DriverFeeds.Console)]` writes `feeds = input, time, console`;
@@ -2114,7 +2140,7 @@ What the kernel or the hardware refuses comes back as a `Status`: `QuotaExceeded
 - **`Virtqueue`:** one split queue in one `DmaBuffer`. `Add` queues a chain, `Publish` shows it to the device, `TryTake` gives back a finished one.
 - **The device is not trusted.** The driver keeps its own copy of what it queued and never reads the descriptor table back. A used entry with an unknown or idle id, or one longer than the chain's writable part, breaks the queue (`IsBroken`): the driver then stops using it. The capability walk is bounded.
 
-**`virtio-console`** (`src/User/Drivers/Misc/VirtioConsole`, `pci:1af4:1043`, boot-start) drives one port, without `MULTIPORT`. It publishes `IByteStream` (0x000D): `Write` (at most 512 bytes a call), `Read` (`WouldBlock` when empty) and `Watch`, which signals a notification when bytes arrive. It uses an MSI where the platform has them, and polls otherwise. It is not a Console device: what arrives on it reaches only the client that opened it.
+**`virtio-console`** (`src/User/Drivers/Misc/VirtioConsole`, `pci:1af4:1043`, from the disk) drives one port, without `MULTIPORT`. It publishes `IByteStream` (0x000D): `Write` (at most 512 bytes a call), `Read` (`WouldBlock` when empty) and `Watch`, which signals a notification when bytes arrive. It uses an MSI where the platform has them, and polls otherwise. It is not a Console device: what arrives on it reaches only the client that opened it.
 
 **Tests.** `VirtioTests` and `VirtioConsoleTests` (`tests/Analyzers`) run the transport, the queue and the console port against the simulated devices, including misbehaving ones. The `debug` scenario runs them against QEMU's `virtio-serial-pci` on every architecture.
 
@@ -2610,3 +2636,4 @@ None.
 | 2026-12-27 | Turning the machine off; Syscalls; ACPI subsystem; Shell; Least privilege; Supervision | Shutdown and restart in order, by the shell, the power button and a critical temperature: the Power subsystem, `MachineStop`, apps that are told, and an end for what hangs (#79). |
 | 2026-12-27 | Multiprocessor start-up | A program's longest log line goes out whole; a thread costs its quota 512 bytes more (#172). |
 | 2026-12-27 | Log and Config | Audit records that wait take one flush together, and Init waits 30 s for the last of them (#173). |
+| 2026-12-27 | Drivers on the disk; Packages; Shell; Least privilege | Device loads the drivers that a boot does not need from `/System/Drivers`; `drv install`; packages of drivers (#80). |

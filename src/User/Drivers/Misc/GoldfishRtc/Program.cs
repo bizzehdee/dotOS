@@ -10,7 +10,6 @@ namespace DotKernel.Drivers.GoldfishRtc
     /// </summary>
     [Driver("goldfish-rtc", Version = "0.1.0")]
     [MatchDeviceTree("google,goldfish-rtc")]
-    [BootStart]
     [Requires(DriverResources.Mmio)]
     [Feeds(DriverFeeds.Time)]
     internal sealed class GoldfishRtcDriver : IDriver

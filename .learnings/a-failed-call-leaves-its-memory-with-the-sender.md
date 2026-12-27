@@ -11,3 +11,7 @@ buffer and cost 32 KiB. A later mount failed for want of memory, and looked like
 
 **Apply:** after every call that moves memory, go on with `returned.IsValid ? returned : memory`, as `DriverDisk` and `OpenedFile` do, and
 close that. See a-call-can-succeed-without-its-capability.md for the case where the call gives `Ok`.
+
+**The other way round** (2026-12-27, #80): after `Ok` the sender has it no more, so memory that two calls need is copied for each. Package sent one
+driver to Device twice, and the second use failed in every guest while the host tests passed, because the stand-in for Device left the memory with
+the sender. A stand-in for a callee closes the memory that it is given.

@@ -112,7 +112,8 @@ namespace DotKernel.ShellSubsystem
             _writeLine("drv list              the drivers, and which run");
             _writeLine("drv load <driver>     start a driver");
             _writeLine("drv unload <driver>   remove its devices and stop it");
-            _writeLine("drv reload <driver>   unload and load it, with the same devices");
+            _writeLine("drv reload <driver>   unload and load it, with the same devices, as it now is on the disk");
+            _writeLine("drv install <file>    install a driver from a .dkpkg file; one that runs changes with drv reload");
             _writeLine("drv kill <driver>     end it as a crash would; Device restarts it");
             _writeLine("drv eject <device>    make a device safe to take out, by its name in devices");
             _writeLine("pkg list              the installed apps");
@@ -204,9 +205,15 @@ namespace DotKernel.ShellSubsystem
                 return;
             }
 
+            if (words.Length >= 3 && words[1] == "install")
+            {
+                _packages.Install(PackageCommands.Rest(words));
+                return;
+            }
+
             if (words.Length != 3)
             {
-                _writeLine("usage: drv list | drv load|unload|reload|kill <driver> | drv eject <device>");
+                _writeLine("usage: drv list | drv install <file> | drv load|unload|reload|kill <driver> | drv eject <device>");
                 return;
             }
 

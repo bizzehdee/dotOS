@@ -135,6 +135,15 @@ namespace DotKernel.Interfaces
         /// <summary>FileSystem (#78): <c>/</c> as an admin has it, but only to read: the shell's.</summary>
         public const ulong FileReader = 1UL << 51;
 
+        /// <summary>
+        /// FileSystem (#80): the directory <c>/System/Drivers</c> and nothing outside it: Package's, and with <see cref="FileReader"/> only to read:
+        /// Device's.
+        /// </summary>
+        public const ulong DriverFiles = 1UL << 52;
+
+        /// <summary>Device (#80): Package, which brings drivers that somebody installs, and may do nothing else there.</summary>
+        public const ulong DriverInstaller = 1UL << 53;
+
         public static bool Has(ulong badge, ulong role) => (badge & role) != 0;
     }
 }

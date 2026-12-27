@@ -11,7 +11,6 @@ namespace DotKernel.Drivers.Acpi
     [MatchBus("fixed-power-button")]
     [MatchBus("fixed-sleep-button")]
     [Provides(typeof(IButton))]
-    [BootStart]
     [Requires(DriverResources.Firmware)]
     internal sealed class ButtonDriver : WatchedDriver
     {

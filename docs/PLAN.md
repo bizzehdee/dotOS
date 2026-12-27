@@ -219,7 +219,7 @@ Many applications run at once, and the scheduler spreads work over **every core 
 **Boot: initrd first, then the disk.** Some drivers are needed to reach the disk at all, so a small **boot driver set** travels in the initrd (driver manifests marked `BootStart = true`; `tools/MkInitrd` collects them automatically):
 
 1. UEFI firmware starts Limine (`EFI/BOOT/BOOT<arch>.EFI` on the ESP). Limine loads `kernel.elf` and `initrd.tar` for the running architecture, calls `ExitBootServices` and jumps to the kernel. The kernel starts **Init** from the initrd. Init starts Name, Log, Process, Device, Storage and FileSystem from the initrd, plus the ACPI subsystem on ACPI machines.
-2. Device loads the boot-start drivers from the initrd: DtPlatform on device-tree machines (on ACPI machines the ACPI subsystem enumerates the platform devices), PCI, and the storage drivers (VirtioBlk, Nvme, Ahci; plus xHCI + UsbHub + UsbStorage when booting from USB). FileSystem brings up Fat32 from the initrd too.
+2. Device loads the boot-start drivers from the initrd: DtPlatform on device-tree machines (on ACPI machines the ACPI subsystem enumerates the platform devices), PCI, and the storage drivers (VirtioBlk, Nvme, Ahci; plus xHCI + UsbHub + UsbStorage when booting from USB); and the console's (serial ports, PS/2 keyboard, boot framebuffer), so that there is a shell when the disk cannot be read. FileSystem brings up Fat32 from the initrd too.
 3. FileSystem mounts the **system volume** at `/`: the partition Limine loaded the kernel from, by its unique GUID, which the kernel tells Init (#77). Every other volume is at `/Volumes/<name>`.
 4. Device switches its driver source to `/System/Drivers` and loads everything else on demand. Init then starts Config, Package, Network, Input, Display, Time, Power and Console.
 5. From then on, hot-plug (for example a USB device arriving) also loads drivers from disk.
@@ -402,7 +402,7 @@ dotkernel/
         Config/  Log/  Package/
         ApiNative/           native API subsystem server
         (ApiPosix/, ApiDotNet/ reserved for later API subsystems)
-      Drivers/               every driver builds to /System/Drivers/<Name>/{driver.manifest, <arch>/driver.elf}
+      Drivers/               every driver builds to /System/Drivers/<name>/<arch>/<n>.tar
         Bus/        DtPlatform/  Pci/  Xhci/  UsbHub/
         Acpi/       AcpiButton/  AcpiBattery/  AcpiAc/  AcpiThermal/  AcpiEvents/
         Storage/    VirtioBlk/  Nvme/  Ahci/  UsbStorage/ (bulk-only + SCSI)
@@ -567,7 +567,7 @@ Security, memory safety and fault isolation (P1–P4) are not a phase: every mil
 - [x] **Crypto primitives** in the SDK (safe C#, constant-time where it matters): SHA-256, SHA-512, HMAC and ECDSA P-384 signature verification, checked against the published test vectors. They verify driver and package signatures in this milestone; the rest of the crypto library and TLS follow in M13 (§12). Done (#108); the P-384 part is from #51.
 - [x] **Persistent Config and Log** (crash-safe A/B writes, log rotation, crash reports, hash-chained audit log) and the **Package subsystem** (`.dkpkg` install/update/uninstall with rollback, from local files and USB sticks); `dk deploy` into a running VM (§14, §16). Done (#78): details in `docs/toolchain.md`, "Log and Config", "Packages".
 - [x] **Orderly shutdown and reboot** (§13), now that there's storage to protect: the Power subsystem (first version) decides, and Init stops apps → subsystems (FileSystem flushes, FAT clean bit set) → drivers quiesce → kernel powers off or resets through the HAL. The ACPI fixed-feature **power button** triggers an orderly shutdown on x64. Done (#79), also on arm64 with ACPI, and for a critical temperature.
-- [ ] **Drivers from disk**: after `/` is mounted, Device switches to `/System/Drivers` and loads all remaining drivers from there (the ELF for the running architecture). `drv install <path>` copies a package in and rescans; `drv reload <name>` swaps in a new version at runtime. `MkInitrd` builds each architecture's boot driver set from `BootStart` manifests. **Signature checking is mandatory**: unsigned or wrongly signed drivers are refused.
+- [x] **Drivers from disk**: after `/` is mounted, Device switches to `/System/Drivers` and loads all remaining drivers from there (the ELF for the running architecture). `drv install <path>` copies a package in and rescans; `drv reload <name>` swaps in a new version at runtime. `MkInitrd` builds each architecture's boot driver set from `BootStart` manifests. **Signature checking is mandatory**: unsigned or wrongly signed drivers are refused. Done (#80): details in `docs/toolchain.md`, "Drivers on the disk". `build.sh` builds the boot driver set, without a tool of its own.
 - **Exit:** on every architecture the initrd contains only Init, the boot subsystems and boot-start drivers, and the rest load from FAT32. Rebuilding a driver, copying it onto the disk and running `drv reload` takes effect without a reboot. The shell can `ls`, `cat`, `cp`, `mv`, `rm`, `mkdir` and append on a FAT32 disk. `fsck.fat -n` and Windows `chkdsk` report a clean volume after the random-operation stress test, and files written by Windows/Linux read back byte-identical (and the other way round). **Hot-plug:** a virtio-blk disk and an NVMe drive hot-added through QEMU (`device_add` on a `pcie-root-port`) are detected, partitioned volumes mount, and both orderly removal and surprise removal (`device_del`) leave the rest of the system running.
 
 ### M12: USB (xHCI, HID keyboard/mouse, mass storage)
@@ -776,10 +776,9 @@ public interface IBlockDevice
 **Package layout** (one folder per driver on the system volume):
 ```
 /System/Drivers/VirtioBlk/
-    driver.manifest     generated at build time from the attributes (simple key/value text, no reflection needed)
-    x64/driver.elf      NativeAOT static-PIE ELF per architecture, built from the same C# sources
-    arm64/driver.elf
-    riscv64/driver.elf
+    x64/000001.tar      the NativeAOT static-PIE ELF, its manifest (simple key/value text generated from the attributes) and its signature
+    arm64/000001.tar    one per architecture, built from the same C# sources; a later version has a higher number (#80)
+    riscv64/000001.tar
 ```
 ```ini
 name        = virtio-blk
@@ -1349,3 +1348,6 @@ Almost everything the kernel uses is architectural and identical on both vendors
 | Addresses behind an IOMMU (#73) | **The physical address; the IOMMU only limits** | Over addresses of its own for each device: a driver works the same with and without one, and a driver could learn a physical address either way |
 | Who stops the system (#79) | **Power decides, Init stops everything** | The owner's choice, over Power doing both. Init supervises every subsystem and has the order already; Power needs no right to end any of them |
 | A critical temperature (#79) | **Shuts the machine down in order** | The owner's choice, over leaving it to the hardware's own protection. The fans still come on |
+| Who reads the drivers on the disk (#80) | **Device, with a capability that only reads; only Package writes there** | The owner's choice, over Package or Init reading them for Device. Device checks what it loads either way, and depends on no other subsystem but FileSystem |
+| Which drivers stay in the initrd (#80) | **What reaches the disk, and the console** | The owner's choice, over the disk's alone: with a broken disk there is still a shell. The clock at boot stays too, for the times of files |
+| How a driver is stored (#80) | **One archive for each version, the highest number that is whole and signed counts** | Over a file that names the current one, as apps have: a driver has no resources, so one file is all of it |

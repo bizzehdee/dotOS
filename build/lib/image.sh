@@ -24,6 +24,15 @@ dk_build_esp() {
         cp "$dk_repo_root/out/$arch/kernel.elf" "$esp/boot/$(dk_limine_arch "$arch")/kernel.elf"
         cp "$dk_repo_root/out/$arch/initrd.tar" "$esp/boot/$(dk_limine_arch "$arch")/initrd.tar"
     done
+    # The drivers that are not in an initrd (#80), as build.sh left them.
+    for arch in "$@"; do
+        local driver
+        for driver in "$dk_repo_root/out/$arch/drivers"/*.tar; do
+            [ -e "$driver" ] || continue
+            mkdir -p "$esp/System/Drivers/$(basename "$driver" .tar)/$arch"
+            cp "$driver" "$esp/System/Drivers/$(basename "$driver" .tar)/$arch/000001.tar"
+        done
+    done
     cp "$loaders/LICENSE" "$esp/EFI/BOOT/LIMINE-LICENSE"
 }
 

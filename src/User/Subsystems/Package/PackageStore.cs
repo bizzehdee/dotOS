@@ -24,8 +24,6 @@ namespace DotKernel.PackageSubsystem
         private const string HeaderName = "package";
         private const string FilesName = "files";
         private const int BufferBytes = 64 * 1024;
-        private const int NumberDigits = 6;
-        private const int LastNumber = 999_999;
 
         private readonly OpenedDirectory _apps;
         private readonly OpenedDirectory _data;
@@ -64,11 +62,11 @@ namespace DotKernel.PackageSubsystem
             var status = Open();
             ulong contents = 0;
             if (status == Status.Ok)
-                status = ReadPackage(package, out header, out contents, out problem);
+                status = PackageReader.Open(package, _key, out header, out contents, out problem);
             if (status != Status.Ok || header == null)
                 return status;
             if (header.Kind != AppKind)
-                return Refuse(Status.NotImplemented, "only apps can be installed, and this is '" + header.Kind + "'", out problem);
+                return Refuse(Status.NotImplemented, "this is no app but '" + header.Kind + "'", out problem);
             var program = header.Find(_architecture, PackageHeader.ProgramPath);
             if (program == null || program.Architecture != _architecture)
                 return Refuse(Status.NotImplemented, "it has no program for " + _architecture, out problem);
@@ -152,38 +150,6 @@ namespace DotKernel.PackageSubsystem
             }
 
             return null;
-        }
-
-        // The header, once the key's signature over it holds and the file is as long as it says.
-        private Status ReadPackage(OpenedFile package, out PackageHeader? header, out ulong contents, out string problem)
-        {
-            header = null;
-            contents = 0;
-            problem = "the package cannot be read";
-            var prefix = new byte[PackageHeader.PrefixBytes];
-            var status = package.Length(out var length);
-            package.Seek(0);
-            var read = 0;
-            if (status == Status.Ok)
-                status = package.Read(prefix, out read);
-            if (status != Status.Ok)
-                return status;
-            if (read != prefix.Length || !PackageHeader.TryReadPrefix(prefix, out var textBytes))
-                return Refuse(Status.InvalidArgument, "it is not a package", out problem);
-            var text = new byte[textBytes];
-            status = package.Read(text, out read);
-            if (status != Status.Ok)
-                return status;
-            if (read != textBytes)
-                return Refuse(Status.InvalidArgument, "it ends too early", out problem);
-            header = PackageHeader.Read(text, _key, out problem);
-            if (header == null)
-                return Status.MissingRights;
-            contents = (ulong)(PackageHeader.PrefixBytes + textBytes);
-            if (length == contents + header.ContentBytes)
-                return Status.Ok;
-            header = null;
-            return Refuse(Status.InvalidArgument, "it is not as long as it says", out problem);
         }
 
         private Status Add(OpenedFile package, PackageHeader header, ulong contents, InstalledApp? app, out string problem)
@@ -274,30 +240,14 @@ namespace DotKernel.PackageSubsystem
             return Status.Ok;
         }
 
-        // Hashed as it is copied: the package may be on a disk that somebody else writes to.
         private Status Copy(OpenedFile package, ulong at, PackageFile file, string to, byte[] buffer, out string hash)
         {
             hash = string.Empty;
             var status = _apps.OpenFile(to, FileRights.Write, FileCreation.Always, out var target);
             if (status != Status.Ok)
                 return status;
-            var hasher = Sha512Hasher.ForSha384();
-            package.Seek(at);
-            var left = file.Length;
-            while (status == Status.Ok && left > 0)
-            {
-                var part = new Span<byte>(buffer).Slice(0, left < BufferBytes ? (int)left : BufferBytes);
-                status = package.Read(part, out var read);
-                if (status == Status.Ok && read != part.Length)
-                    status = Status.InvalidArgument;
-                if (status == Status.Ok)
-                    status = target.Write(part);
-                hasher.Append(part);
-                left -= (ulong)part.Length;
-            }
-
+            status = PackageReader.Copy(package, at, file, buffer, (_, part) => target.Write(part), out hash);
             target.Close();
-            hash = Encodings.ToHex(hasher.Finish());
             return status;
         }
 
@@ -334,7 +284,7 @@ namespace DotKernel.PackageSubsystem
                 return Status.Ok;
             _installed.Clear();
             _apps.Remove(PackageInbox.FileName);
-            var status = Names(_apps, string.Empty, out var names);
+            var status = NumberedNames.In(_apps, string.Empty, out var names);
             foreach (var name in names)
             {
                 if (status != Status.Ok)
@@ -424,11 +374,11 @@ namespace DotKernel.PackageSubsystem
                 return;
             }
 
-            if (Names(_apps, app.Name, out var names) != Status.Ok)
+            if (NumberedNames.In(_apps, app.Name, out var names) != Status.Ok)
                 return;
             foreach (var name in names)
             {
-                var number = NumberOf(name);
+                var number = NumberedNames.Read(name);
                 if (number != 0 && number != app.Current.Number && number != app.Previous?.Number)
                     Remove(_apps, app.Name + "/" + name);
             }
@@ -437,10 +387,10 @@ namespace DotKernel.PackageSubsystem
         // The versions first, for good: with one of the choice's two files gone, the other can name them again.
         private Status RemoveApp(string name)
         {
-            var status = Names(_apps, name, out var names);
+            var status = NumberedNames.In(_apps, name, out var names);
             foreach (var version in names)
             {
-                if (status == Status.Ok && NumberOf(version) != 0)
+                if (status == Status.Ok && NumberedNames.Read(version) != 0)
                     status = Remove(_apps, name + "/" + version);
             }
 
@@ -452,30 +402,17 @@ namespace DotKernel.PackageSubsystem
         private Status NextNumber(string app, out int number)
         {
             number = 0;
-            var status = Names(_apps, app, out var names);
+            var status = NumberedNames.In(_apps, app, out var names);
             foreach (var name in names)
-                number = NumberOf(name) > number ? NumberOf(name) : number;
+                number = NumberedNames.Read(name) > number ? NumberedNames.Read(name) : number;
             number++;
-            return status == Status.Ok && number > LastNumber ? Status.QuotaExceeded : status;
-        }
-
-        private static Status Names(OpenedDirectory from, string path, out List<string> names)
-        {
-            names = new List<string>();
-            var status = from.OpenDirectory(path, FileRights.Read, out var directory);
-            if (status != Status.Ok)
-                return status;
-            ulong position = 0;
-            while ((status = directory.Next(ref position, out var entry)) == Status.Ok)
-                names.Add(entry.Name);
-            directory.Close();
-            return status == Status.NotFound ? Status.Ok : status;
+            return status == Status.Ok && number > NumberedNames.Last ? Status.QuotaExceeded : status;
         }
 
         // With all that is in it; one that is not there is removed already.
         private static Status Remove(OpenedDirectory from, string path)
         {
-            var status = Names(from, path, out var names);
+            var status = NumberedNames.In(from, path, out var names);
             if (status == Status.NotFound)
                 return Status.Ok;
             foreach (var name in names)
@@ -488,28 +425,6 @@ namespace DotKernel.PackageSubsystem
             return status is Status.Ok or Status.WrongType ? from.Remove(path) : status;
         }
 
-        private static string PathOf(string app, int number)
-        {
-            var digits = number.ToString();
-            while (digits.Length < NumberDigits)
-                digits = "0" + digits;
-            return app + "/" + digits;
-        }
-
-        // 0 for a name that is no version's.
-        private static int NumberOf(string name)
-        {
-            if (name.Length != NumberDigits)
-                return 0;
-            var number = 0;
-            for (var i = 0; i < name.Length; i++)
-            {
-                if (name[i] < '0' || name[i] > '9')
-                    return 0;
-                number = number * 10 + (name[i] - '0');
-            }
-
-            return number;
-        }
+        private static string PathOf(string app, int number) => app + "/" + NumberedNames.Of(number);
     }
 }

@@ -7,7 +7,6 @@ namespace DotKernel.Drivers.Acpi
     [Driver("acpi-thermal", Version = "0.1.0")]
     [MatchBus("thermal-zone")]
     [Provides(typeof(IThermalZone))]
-    [BootStart]
     [Requires(DriverResources.Firmware)]
     internal sealed class ThermalDriver : WatchedDriver
     {

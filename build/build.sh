@@ -129,6 +129,19 @@ dk_package_version() {
     dotnet "$dk_sign" sign "$staged/$2" "$3" App "$2" --manifest "$staged/$2.manifest" || dk_die "signing $2 $4 failed"
 }
 
+# A driver as it is, in another version (#80), signed again; with "changed", its manifest is then not the one that was signed. For the packages
+# below.
+dk_driver_version() {
+    local arch="$1" name="$2" version="$3" how="${4:-}"
+    local staged="$packages_dir/$version$how/$arch" il
+    il="$(program_dir "$(tr ' ' '\n' <<<"$user_programs" | sed -n "s/^$name=//p")")/bin/$configuration/net11.0/$name.dll"
+    mkdir -p "$staged"
+    cp "$out_dir/$arch/user/$name" "$staged/$name"
+    sed "s/^version = .*/version = $version/" "$out_dir/$arch/user/$name.manifest" > "$staged/$name.manifest"
+    dotnet "$dk_sign" sign "$staged/$name" "$il" Driver "$name" --manifest "$staged/$name.manifest" || dk_die "signing $name $version failed"
+    [ -z "$how" ] || sed -i 's/^interfaces = .*/interfaces = IOther/' "$staged/$name.manifest"
+}
+
 # The architectures whose kernel this run builds; the disk images hold exactly these.
 kernel_arches=""
 for arch in $arches; do
@@ -167,6 +180,8 @@ for arch in $arches; do
     user_list=$(dk_assemble_user "$arch" "$out_dir/$arch/user/obj/asm")
     mapfile -t user_objects <<< "$user_list"
     initrd_files=()
+    rm -rf "$out_dir/$arch/drivers"
+    mkdir -p "$out_dir/$arch/drivers"
     for program in $user_programs; do
         name=${program%%=*}
         dk_info "[$arch] compiling $name to an ELF object and linking it"
@@ -185,6 +200,9 @@ for arch in $arches; do
                     initrd_files+=("$out_dir/$arch/user/$name::drivers/$name/driver.elf"
                         "$out_dir/$arch/user/$name.sig::drivers/$name/driver.elf.sig"
                         "$out_dir/$arch/user/$name.manifest::drivers/$name/driver.manifest")
+                else
+                    # Any other is on the disk (#80).
+                    dotnet "$dk_sign" driver "$out_dir/$arch/drivers/$name.tar" "$name" "$out_dir/$arch/user/$name" || dk_die "no file of $name for the disk"
                 fi
                 continue
                 ;;
@@ -270,6 +288,15 @@ for version in 1.0.0 1.1.0; do
     done
     dotnet "$dk_sign" package "$packages_dir/package-app-$version.dkpkg" package-app "$version" "${programs[@]}" \
         "resources=$dk_repo_root/tests/UserPrograms/PackageApp/resources" || dk_die "packaging package-app $version failed"
+done
+for driver in virtio-console=0.2.0 virtio-console=0.0.9 virtio-console=0.3.0=changed acpi-battery=0.2.0 pci=9.0.0; do
+    IFS='=' read -r name version how <<<"$driver"
+    drivers=()
+    for arch in $kernel_arches; do
+        dk_driver_version "$arch" "$name" "$version" "$how"
+        drivers+=("$arch=$packages_dir/$version$how/$arch/$name")
+    done
+    dotnet "$dk_sign" package "$packages_dir/$name-$version.dkpkg" "$name" "$version" "${drivers[@]}" || dk_die "packaging $name $version failed"
 done
 DK_SIGNING_KEY_DIR="$packages_dir/another-key" dotnet "$dk_sign" keygen > /dev/null || dk_die "no key for the package to refuse"
 DK_SIGNING_KEY_DIR="$packages_dir/another-key" dotnet "$dk_sign" package "$packages_dir/another-key.dkpkg" package-app 2.0.0 "${programs[@]}" \

@@ -48,7 +48,7 @@ namespace DotKernel.ProcessSubsystem
             string requiredSubsystem, out ulong spawn)
         {
             spawn = 0;
-            if (IpcServer.CallerBadge != IProcessService.ApiNativeBadge)
+            if (IpcServer.CallerBadge != IProcessService.ApiNativeBadge && IpcServer.CallerBadge != IProcessService.DeviceBadge)
             {
                 program.Close();
                 return Status.MissingRights;

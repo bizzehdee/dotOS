@@ -11,7 +11,6 @@ namespace DotKernel.Drivers.Acpi
     /// </summary>
     [Driver("acpi-events", Version = "0.1.0")]
     [MatchAcpi("ACPI0013")]
-    [BootStart]
     [Requires(DriverResources.Irq | DriverResources.Firmware)]
     internal sealed class EventsDriver : IDriver
     {

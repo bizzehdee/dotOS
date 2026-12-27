@@ -65,6 +65,9 @@ namespace DotKernel.DeviceSubsystem
         /// <summary>Its manifest's text (#60): the schema of its Config section.</summary>
         public string ManifestText { get; set; } = string.Empty;
 
+        /// <summary>From the initrd (#80): what the disk has by its name is not looked at, and only a new system replaces it.</summary>
+        public bool IsBoot { get; set; }
+
         /// <summary>It refused a device since it was last loaded (#153): a restarted subsystem it feeds has it try again.</summary>
         public bool RefusedDevice { get; set; }
 
@@ -93,6 +96,20 @@ namespace DotKernel.DeviceSubsystem
                 return false;
             _drivers[Count++] = driver;
             return true;
+        }
+
+        /// <summary>Adds it, or puts it in the place of the one with its name (#80); false when there is no room.</summary>
+        public bool Put(IndexedDriver driver)
+        {
+            for (var i = 0; i < Count; i++)
+            {
+                if (_drivers[i].Name != driver.Name)
+                    continue;
+                _drivers[i] = driver;
+                return true;
+            }
+
+            return Add(driver);
         }
 
         public IndexedDriver? Find(string name)

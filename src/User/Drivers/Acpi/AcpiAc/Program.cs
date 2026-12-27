@@ -7,7 +7,6 @@ namespace DotKernel.Drivers.Acpi
     [Driver("acpi-ac", Version = "0.1.0")]
     [MatchAcpi("ACPI0003")]
     [Provides(typeof(IAcAdapter))]
-    [BootStart]
     [Requires(DriverResources.Firmware)]
     internal sealed class AcDriver : WatchedDriver
     {

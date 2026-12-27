@@ -152,6 +152,13 @@ public sealed class ShellTests
     }
 
     [Fact]
+    public void DrvInstallTakesAPathWithSpaces()
+    {
+        Assert.Equal(["there is no /Volumes/my disk/pci.dkpkg"], Run("drv install /Volumes/my disk/pci.dkpkg"));
+        Assert.StartsWith("usage: drv list", Assert.Single(Run("drv install")));
+    }
+
+    [Fact]
     public void DrvListSaysWhichRun()
     {
         _device.Drivers.Add(("pci", "0.1.0", true, 1));
@@ -295,6 +302,18 @@ public sealed class ShellTests
         public Status CommitNode(ulong node) => throw new NotSupportedException();
 
         public Status HasNode(ulong node) => Status.NotImplemented;
+
+        public Status CheckDriver(string name, MemoryObject archive, bool anyVersion, out string problem)
+        {
+            problem = "";
+            return Status.NotImplemented;
+        }
+
+        public Status UseDriver(string name, MemoryObject archive, bool reload, out string problem)
+        {
+            problem = "";
+            return Status.NotImplemented;
+        }
 
         public Status RemoveNode(ulong node, bool surprise) => throw new NotSupportedException();
 

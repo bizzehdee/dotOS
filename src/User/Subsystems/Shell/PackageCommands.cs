@@ -83,7 +83,8 @@ namespace DotKernel.ShellSubsystem
             });
         }
 
-        private void Install(string path)
+        /// <summary>For <c>pkg install</c> and <c>drv install</c>: Package sees what it is.</summary>
+        public void Install(string path)
         {
             var status = _open(path, out var file);
             if (status != Status.Ok)
@@ -156,7 +157,7 @@ namespace DotKernel.ShellSubsystem
         }
 
         // The words after the first two, with one space between each.
-        private static string Rest(string[] words)
+        public static string Rest(string[] words)
         {
             var rest = new string[words.Length - 2];
             Array.Copy(words, 2, rest, 0, rest.Length);

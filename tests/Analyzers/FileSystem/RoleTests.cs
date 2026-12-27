@@ -19,6 +19,7 @@ public sealed class RoleTests
     [InlineData(ServiceRoles.AppFiles, "/Apps")]
     [InlineData(ServiceRoles.LogFiles, "/System/Logs")]
     [InlineData(ServiceRoles.ConfigFiles, "/System/Config")]
+    [InlineData(ServiceRoles.DriverFiles, "/System/Drivers")]
     public void ASubsystemHasItsDirectoryAndNoOther(ulong role, string path)
     {
         var own = _files.Directory(role);
@@ -31,6 +32,19 @@ public sealed class RoleTests
         }
 
         Assert.Equal(Status.MissingRights, _files.WithBadge(role).NextVolume(0, out _, out _, out _, out _, out _, out _, out _));
+    }
+
+    /// <summary>Device's (#80): one directory, and nothing in it can be changed.</summary>
+    [Fact]
+    public void ARoleWithTheReadersOnlyReads()
+    {
+        Assert.Equal(Status.Ok, _files.Directory(ServiceRoles.DriverFiles).MakeDirectory("pci"));
+        var own = _files.Directory(ServiceRoles.DriverFiles | ServiceRoles.FileReader);
+        Assert.Equal(Status.Ok, own.Stat("pci", out _));
+        Assert.NotEqual(Status.Ok, own.Stat("/Home", out _));
+        Assert.Equal(Status.MissingRights, own.MakeDirectory("other"));
+        Assert.Equal(Status.MissingRights, own.Remove("pci"));
+        Assert.Equal(Status.MissingRights, own.OpenFile("it", FileRights.Write, FileCreation.IfMissing, out _));
     }
 
     [Fact]

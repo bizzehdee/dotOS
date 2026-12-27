@@ -23,6 +23,9 @@ namespace DotKernel.Interfaces
         /// </summary>
         public const ulong ApiNativeBadge = 2;
 
+        /// <summary>Device's badge: it starts drivers, whose signatures it checked itself.</summary>
+        public const ulong DeviceBadge = 4;
+
         /// <summary>
         /// The Debug subsystem's badge (#61): it may start nothing, and see and open running apps only in developer mode.
         /// Subsystems and drivers are never among them. Init's <see cref="EndAllOf"/> with it ends the apps it has open,
@@ -113,8 +116,8 @@ namespace DotKernel.Interfaces
         Status DebugClose(ulong process);
 
         /// <summary>
-        /// ApiNative only (#78): as <see cref="Prepare"/>, but from <paramref name="program"/>, moved to Process: an archive as
-        /// <see cref="UsePrograms"/> takes it, with the app, its manifest and its signature, which Process verifies in a copy of its own.
+        /// ApiNative (#78) and Device (#80): as <see cref="Prepare"/>, but from <paramref name="program"/>, moved to Process: an archive as
+        /// <see cref="UsePrograms"/> takes it. An app has its manifest and its signature beside it, which Process verifies in a copy of its own.
         /// </summary>
         [IpcMethod(16)]
         Status PrepareInstalled(MemoryObject program, string name, string arguments, ulong memoryBytes, ulong threads, ulong capabilities, ulong cpuWeight,

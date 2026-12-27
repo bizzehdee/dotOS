@@ -9,25 +9,28 @@ using DotKernel.User.Runtime;
 
 namespace DotKernel.PackageSubsystem
 {
-    /// <summary><see cref="IPackages"/> (#78) over a <see cref="PackageStore"/>, one call at a time. What changes the apps is in the audit log.</summary>
+    /// <summary><see cref="IPackages"/> (#78) over a <see cref="PackageStore"/>, one call at a time. What changes them is in the audit log.</summary>
     internal sealed class PackageService : IPackages
     {
         private const int BufferBytes = 64 * 1024;
-        private const string Question = "Let a computer on this machine's debug port install and replace apps until it restarts?";
+        private const string Question = "Let a computer on this machine's debug port install and replace apps and drivers until it restarts?";
 
         private readonly Func<P384PublicKey, PackageStore> _open;
         private readonly Action<string> _audit;
         private readonly PackageInbox _inbox;
         private readonly OwnerConsent _deploying;
         private Lock _lock = new Lock();
+        private readonly DriverStore _drivers;
         private PackageStore? _store;
+        private P384PublicKey? _key;
 
         /// <param name="open">The store that takes what a key signed.</param>
         /// <param name="inbox">Where a package is put together that is deployed.</param>
-        public PackageService(Func<P384PublicKey, PackageStore> open, PackageInbox inbox, Action<string> audit)
+        public PackageService(Func<P384PublicKey, PackageStore> open, DriverStore drivers, PackageInbox inbox, Action<string> audit)
         {
+            _drivers = drivers;
             _inbox = inbox;
-            _deploying = new OwnerConsent(Question, yes => Report(yes ? "developer mode: apps may be deployed until restart" : "developer mode: deploying refused"));
+            _deploying = new OwnerConsent(Question, yes => Report(yes ? "developer mode: apps and drivers may be deployed until restart" : "developer mode: deploying refused"));
             _open = open;
             _audit = audit;
         }
@@ -51,7 +54,7 @@ namespace DotKernel.PackageSubsystem
             }
 
             _lock.Enter();
-            status = store.Install(package, false, out var header, out problem);
+            status = Install(store, package, false, out var header, out problem);
             _lock.Exit();
             package.Leave();
             ReportInstalled(status, header, "install", "installed", problem, out name, out version);
@@ -134,6 +137,7 @@ namespace DotKernel.PackageSubsystem
             var key = P384PublicKey.FromPem(pem);
             if (key == null)
                 return Status.InvalidArgument;
+            _key = key;
             _store = _open(key);
             return Status.Ok;
         }
@@ -182,7 +186,7 @@ namespace DotKernel.PackageSubsystem
             _lock.Enter();
             var status = _inbox.End(out var package);
             if (package != null)
-                status = store.Install(package, true, out header, out problem);
+                status = Install(store, package, true, out header, out problem);
             else
                 problem = "some of it is missing";
             _inbox.Discard();
@@ -190,6 +194,12 @@ namespace DotKernel.PackageSubsystem
             ReportInstalled(status, header, "deploy", "deployed", problem, out name, out version);
             return status;
         }
+
+        // Whatever is wrong with a package, the apps' store says.
+        private Status Install(PackageStore store, OpenedFile package, bool isDeployed, out PackageHeader? header, out string problem) =>
+            PackageReader.Open(package, _key!, out header, out var contents, out problem) == Status.Ok && header?.Kind == DriverStore.Kind
+                ? _drivers.Install(package, header, contents, isDeployed, out problem)
+                : store.Install(package, isDeployed, out header, out problem);
 
         private bool MayDeploy() => IpcServer.CallerBadge == IPackages.DeployBadge && _deploying.IsGiven;
 

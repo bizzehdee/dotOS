@@ -13,7 +13,6 @@ namespace DotKernel.Drivers.VirtioConsole
     [Driver("virtio-console", Version = "0.1.0")]
     [MatchPci(0x1AF4, 0x1043)]
     [Provides(typeof(IByteStream))]
-    [BootStart]
     [Requires(DriverResources.Mmio | DriverResources.Dma)]
     internal sealed class VirtioConsoleDriver : IDriver
     {

@@ -75,6 +75,9 @@ namespace DotKernel.DeviceSubsystem
         private readonly Node[] _nodes = new Node[MaxNodes];
         private readonly Instance[] _instances = new Instance[MaxInstances];
         private readonly Work[] _work = new Work[MaxWork];
+        private readonly System.Collections.Generic.Dictionary<string, ProgramArchive> _archives = new System.Collections.Generic.Dictionary<string, ProgramArchive>();   // the worker's (#80)
+        private readonly Endpoint _files;        // /System/Drivers, to read (#80)
+        private DiskDrivers _disk;
         private readonly Notification _workReady;
         private int _workHead;
         private int _workCount;
@@ -89,8 +92,9 @@ namespace DotKernel.DeviceSubsystem
 
         /// <param name="before">How many Devices there were before this one: a node's number is never one of theirs (#161).</param>
         public DeviceService(ProcessServiceProxy process, Endpoint self, Notification workReady, HardwareRoot root, ulong before, LogProxy log = null,
-            ConfigProxy config = null)
+            ConfigProxy config = null, Endpoint files = default)
         {
+            _files = files;
             _log = log;
             _config = config;
             _process = process;
@@ -175,16 +179,22 @@ namespace DotKernel.DeviceSubsystem
             devices = 0;
             if (!ServiceRoles.Has(IpcServer.CallerBadge, ServiceRoles.Admin))
                 return Status.MissingRights;
-            if (index >= _index.Count)
-                return Status.NotFound;
-            var entry = _index.At((int)index);
-            driver = entry.Name;
-            version = entry.Version;
             s_lock.Enter();
-            running = RunningInstance(entry) != null;
+            if (index >= _index.Count)
+            {
+                s_lock.Exit();
+                return Status.NotFound;
+            }
+
+            var entry = _index.At((int)index);
+            var instance = RunningInstance(entry);
+            running = instance != null;
+            driver = entry.Name;
+            // One that was replaced on the disk runs until it is loaded again (#80).
+            version = running ? instance.Driver.Version : entry.Version;
             for (var i = 0; running && i < MaxNodes; i++)
             {
-                if (_nodes[i] != null && _nodes[i].Instance != null && _nodes[i].Instance.Driver == entry && !_nodes[i].Instance.Stopping)
+                if (_nodes[i] != null && _nodes[i].Instance != null && _nodes[i].Instance.Driver.Name == entry.Name && !_nodes[i].Instance.Stopping)
                     devices++;
             }
 
@@ -223,13 +233,13 @@ namespace DotKernel.DeviceSubsystem
         {
             if (!ServiceRoles.Has(IpcServer.CallerBadge, ServiceRoles.Admin))
                 return Status.MissingRights;
-            var entry = _index.Find(driver);
-            if (entry == null)
-                return Status.NotFound;
             s_lock.Enter();
-            var instance = RunningInstance(entry);
+            var entry = _index.Find(driver);
+            var instance = entry == null ? null : RunningInstance(entry);
             var process = instance == null || instance.Stopping || instance.HasEnded ? 0 : instance.Process;
             s_lock.Exit();
+            if (entry == null)
+                return Status.NotFound;
             // Its watcher sees the end, and the worker restarts it.
             return process == 0 ? Status.InvalidArgument : _process.Kill(process);
         }
@@ -238,7 +248,82 @@ namespace DotKernel.DeviceSubsystem
 
         public Status Unload(string driver) => Admin(WorkKind.Unload, driver);
 
-        public Status Reload(string driver) => Admin(WorkKind.Reload, driver);
+        public Status Reload(string driver)
+        {
+            if (!ServiceRoles.Has(IpcServer.CallerBadge, ServiceRoles.Admin))
+                return Status.MissingRights;
+            s_lock.Enter();
+            var entry = _index.Find(driver);
+            s_lock.Exit();
+            if (_disk == null || (entry != null && entry.IsBoot))
+                return Admin(WorkKind.Reload, driver);
+            // From the disk (#80), also one that nobody knows of yet: the log says so when it is not there.
+            if (entry == null && !DotKernel.Subsystems.FileNames.IsSafe(driver))
+                return Status.NotFound;
+            _disk.Reload(driver);
+            return Status.Ok;
+        }
+
+        public Status CheckDriver(string name, MemoryObject archive, bool anyVersion, out string problem)
+        {
+            var status = Accept(name, archive, anyVersion, out _, out var own, out problem);
+            own?.Close();
+            return status;
+        }
+
+        public Status UseDriver(string name, MemoryObject archive, bool reload, out string problem)
+        {
+            var status = Accept(name, archive, true, out var driver, out var own, out problem);
+            if (status == Status.Ok)
+                Found(driver, own, reload);
+            return status;
+        }
+
+        // `theirs` was moved here, and is `own` when the driver may be used.
+        private Status Accept(string name, MemoryObject theirs, bool anyVersion, out IndexedDriver driver, out ProgramArchive own, out string problem)
+        {
+            driver = null;
+            own = null;
+            problem = string.Empty;
+            if (!ServiceRoles.Has(IpcServer.CallerBadge, ServiceRoles.DriverInstaller) || _disk == null || !_disk.IsRead)
+            {
+                theirs.Close();
+                problem = "the drivers that are installed are not known yet";
+                return ServiceRoles.Has(IpcServer.CallerBadge, ServiceRoles.DriverInstaller) ? Status.WouldBlock : Status.MissingRights;
+            }
+
+            var refusal = _disk.Open(name, theirs, out driver, out own);
+            if (refusal != null)
+            {
+                problem = refusal;
+                _log?.Audit("refused to install the driver " + name + ": " + refusal);
+                return Status.InvalidArgument;
+            }
+
+            s_lock.Enter();
+            var installed = _index.Find(name);
+            var isFull = installed == null && _index.Count == DriverIndex.MaxDrivers;
+            s_lock.Exit();
+            var isOlder = installed != null && !anyVersion && DriverIndex.CompareVersions(driver.Version, installed.Version) < 0;
+            if (!isFull && !isOlder)
+                return Status.Ok;
+            problem = isFull ? "there are too many drivers" : installed.Version + " is installed";
+            own.Close();
+            own = null;
+            return isFull ? Status.QuotaExceeded : Status.AlreadyExists;
+        }
+
+        // From the disk's thread or a call; the worker does the rest.
+        private void Found(IndexedDriver driver, ProgramArchive archive, bool reload)
+        {
+            s_lock.Enter();
+            var status = Queue(new Work(WorkKind.Index, null, driver, null) { Archive = archive, Value = reload ? 1U : 0 });
+            s_lock.Exit();
+            if (status == Status.Ok)
+                return;
+            archive.Close();
+            Debug.Print("no room to load " + driver.Name);
+        }
 
         public Status Refeed(uint feeds)
         {
@@ -433,6 +518,7 @@ namespace DotKernel.DeviceSubsystem
             if (status != Status.Ok)
                 return status;
             var index = Packages.BuildIndex(archive, _log == null ? null : text => _log.Audit(text));
+            var key = Packages.KeyIn(archive);
             s_lock.Enter();
             _index = index;
             _indexed = true;
@@ -445,7 +531,30 @@ namespace DotKernel.DeviceSubsystem
 
             s_lock.Exit();
             Debug.Print("" + index.Count + " drivers indexed");
+            if (key == null || !_files.IsValid)
+                return Status.Ok;
+            _disk = new DiskDrivers(_files, key, IsBoot, Found, StayAsItIs, text => _log?.Audit(text));
+            _disk.Start();
             return Status.Ok;
+        }
+
+        private bool IsBoot(string name)
+        {
+            s_lock.Enter();
+            var entry = _index.Find(name);
+            s_lock.Exit();
+            return entry != null && entry.IsBoot;
+        }
+
+        // It was to be read again, and is not on the disk or not whole: what is in memory is loaded again.
+        private void StayAsItIs(string name)
+        {
+            s_lock.Enter();
+            var entry = _index.Find(name);
+            if (entry != null)
+                Queue(WorkKind.Reload, null, entry);
+            s_lock.Exit();
+            Debug.Print("no driver " + name + " on the disk can be used" + (entry != null ? "; it stays the one it was" : string.Empty));
         }
 
         /// <summary>Device is stopping: every driver instance ends with it, not left running on its own.</summary>
@@ -772,7 +881,8 @@ namespace DotKernel.DeviceSubsystem
 
             // When the last Device died its drivers were killed, and their devices may still have their queues, in memory that is somebody
             // else's now (#169). A bus reports all it has before the first of them gets a driver, whose own reset would be too late for the rest.
-            if (_index.Best(node.Keys, out _) != null)
+            // One without a driver gets it from the disk later (#80), and must not go on until then.
+            if (_nextNode > NodesForOne || _index.Best(node.Keys, out _) != null)
                 ForConfiguration(node, function => function.Disable(PciCommand.BusMaster));
             s_lock.Enter();
             if (node.Committed || node.Removed)
@@ -995,11 +1105,9 @@ namespace DotKernel.DeviceSubsystem
         {
             if (!ServiceRoles.Has(IpcServer.CallerBadge, ServiceRoles.Admin))
                 return Status.MissingRights;
-            var entry = _index.Find(driver);
-            if (entry == null)
-                return Status.NotFound;
             s_lock.Enter();
-            var status = Queue(kind, null, entry);
+            var entry = _index.Find(driver);
+            var status = entry == null ? Status.NotFound : Queue(kind, null, entry);
             s_lock.Exit();
             return status;
         }
@@ -1046,6 +1154,9 @@ namespace DotKernel.DeviceSubsystem
                             break;
                         case WorkKind.Reload:
                             Reload(work.Driver);
+                            break;
+                        case WorkKind.Index:
+                            Index(work.Driver, work.Archive, work.Value != 0);
                             break;
                         case WorkKind.Restart:
                             Restart(work.Instance);
@@ -1494,8 +1605,22 @@ namespace DotKernel.DeviceSubsystem
             ulong spawn = 0;
             if (status == Status.Ok)
             {
-                status = _process.Prepare(driver.Elf, string.Empty, isOfVolume ? VolumeDriverMemoryBytes : DriverMemoryBytes, hasMany ? BlockDriverThreads : DriverThreads,
-                    hasMany ? BlockDriverCapabilities : isOfVolume ? VolumeDriverCapabilities : DriverCapabilities, DriverCpuWeight, SubsystemNote.Native, out spawn);
+                var memory = isOfVolume ? VolumeDriverMemoryBytes : DriverMemoryBytes;
+                var threads = hasMany ? BlockDriverThreads : DriverThreads;
+                var capabilities = hasMany ? BlockDriverCapabilities : isOfVolume ? VolumeDriverCapabilities : DriverCapabilities;
+                if (driver.IsBoot)
+                {
+                    status = _process.Prepare(driver.Elf, string.Empty, memory, threads, capabilities, DriverCpuWeight, SubsystemNote.Native, out spawn);
+                }
+                else
+                {
+                    // What was checked, from memory (#80): the disk may say something else by now.
+                    var program = _archives[driver.Name].CopyArchive(out status);
+                    if (status == Status.Ok)
+                        status = _process.PrepareInstalled(program, driver.Elf, string.Empty, memory, threads, capabilities, DriverCpuWeight, SubsystemNote.Native, out spawn);
+                    if (status != Status.Ok && program.IsValid)
+                        program.Close();                    // a call that failed may have left it here
+                }
             }
 
             if (status == Status.Ok)
@@ -1618,8 +1743,57 @@ namespace DotKernel.DeviceSubsystem
             Debug.Print("unloaded " + instance.Driver.Name);
         }
 
-        private void Reload(IndexedDriver driver)
+        // A driver from the disk (#80), new or in another version. Only here does the index change once Device is up.
+        private void Index(IndexedDriver driver, ProgramArchive archive, bool reload)
         {
+            s_lock.Enter();
+            var known = _index.Find(driver.Name);
+            var isTaken = (known == null || !known.IsBoot) && _index.Put(driver);
+            var isRunning = isTaken && RunningInstance(driver) != null;
+            s_lock.Exit();
+            if (!isTaken)
+            {
+                archive.Close();
+                Debug.Print("no room for the driver " + driver.Name);
+                return;
+            }
+
+            if (_archives.TryGetValue(driver.Name, out var before))
+                before.Close();
+            _archives[driver.Name] = archive;
+            foreach (var own in _own)
+            {
+                // It may have other settings.
+                if (own.Name != driver.Name || !own.Section.IsValid)
+                    continue;
+                own.Section.Close();
+                own.Section = default;
+            }
+
+            Debug.Print("indexed " + driver.Name + " " + driver.Version + " from the disk");
+            var log = _log;
+            if (log != null)
+                Thread.Start(() => log.Audit("indexed driver " + driver.Name + " " + driver.Version + " from the disk"));
+            if (reload && isRunning)
+            {
+                Reload(driver);
+                return;
+            }
+
+            // Whatever the firmware or an earlier Device left going in them stops first, in all of them (#169).
+            var waiting = UndrivenFor(driver);
+            foreach (var node in waiting)
+                ForConfiguration(node, function => function.Disable(PciCommand.BusMaster));
+            foreach (var node in waiting)
+                Bind(node);
+        }
+
+        // The driver of that name by now.
+        private IndexedDriver Current(IndexedDriver driver) => _index.Find(driver.Name) ?? driver;
+
+        private void Reload(IndexedDriver named)
+        {
+            var driver = Current(named);
             Unload(driver);
             driver.RefusedDevice = false;
             EnsureRunning(driver);
@@ -1671,7 +1845,7 @@ namespace DotKernel.DeviceSubsystem
             if (log != null)
                 Thread.Start(() => log.CrashReport("driver." + name, fault));
             Thread.Sleep(delay);
-            var next = EnsureRunning(instance.Driver);
+            var next = EnsureRunning(Current(instance.Driver));
             if (next == null)
                 return;
             next.Restarts = instance.Restarts;
@@ -1731,7 +1905,7 @@ namespace DotKernel.DeviceSubsystem
         {
             for (var i = 0; i < MaxInstances; i++)
             {
-                if (_instances[i] != null && _instances[i].Driver == driver && !_instances[i].Stopping
+                if (_instances[i] != null && _instances[i].Driver.Name == driver.Name && !_instances[i].Stopping
                     && (!isFree || (!_instances[i].HasEnded && CountNodes(_instances[i]) == 0)))
                     return _instances[i];
             }
@@ -1867,6 +2041,7 @@ namespace DotKernel.DeviceSubsystem
             Unload,
             Reload,
             Restart,
+            Index,
             Notify,
             CheckSlot,
             EjectSlot,
@@ -1897,6 +2072,9 @@ namespace DotKernel.DeviceSubsystem
             public uint Slot { get; set; }
 
             public uint Value { get; set; }
+
+            /// <summary>For a driver from the disk (#80): what it is loaded from.</summary>
+            public ProgramArchive Archive { get; set; }
 
             /// <summary>Who waits for it; not valid when nobody does.</summary>
             public Notification Done { get; set; }

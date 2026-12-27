@@ -30,7 +30,6 @@ namespace DotKernel.Init
         // Process badges (#56): each caller sees only the programs it started.
         private const ulong ApiNativeProcessBadge = 2;
         private const ulong SubsystemTestsProcessBadge = 3;
-        private const ulong DeviceProcessBadge = 4;
 
         // device-tests' capability to Device without a role (#51); 1 is Init's own there.
         private const ulong DeviceTestsPlainBadge = 2;
@@ -245,11 +244,11 @@ namespace DotKernel.Init
                 if (ok && Arguments.Are("subsystem-tests"))
                     ok &= RunSubsystemTests(process, processEndpoint, inputEndpoint, timeEndpoint, consoleEndpoint) & RunAppPolicyTests(api);
                 // Device (#51), with the driver packages; with device-tests, its tests.
-                var device = Supervise("device", process, StartDevice(process, archive, deviceEndpoint, processEndpoint), () =>
+                var device = Supervise("device", process, StartDevice(process, archive, deviceEndpoint, processEndpoint, filesEndpoint), () =>
                 {
                     // Its drivers went with their supervisor, and hold hardware a new Device must carve again.
-                    process.EndAllOf(DeviceProcessBadge, out _);
-                    return StartDevice(process, archive, deviceEndpoint, processEndpoint);
+                    process.EndAllOf(IProcessService.DeviceBadge, out _);
+                    return StartDevice(process, archive, deviceEndpoint, processEndpoint, filesEndpoint);
                 }, () =>
                 {
                     GiveServices(deviceEndpoint, inputEndpoint, timeEndpoint, consoleEndpoint);
@@ -274,8 +273,8 @@ namespace DotKernel.Init
                     () => StartFileSystem(process, filesEndpoint, storageEndpoint, deviceEndpoint, timeEndpoint), null);
                 ok &= files != null;
                 // Package (#78), and from now on installed apps can be started.
-                var packages = files == null ? null : Supervise("package", process, StartPackage(process, archive, packageEndpoint, filesEndpoint, consoleEndpoint),
-                    () => StartPackage(process, archive, packageEndpoint, filesEndpoint, consoleEndpoint), null);
+                var packages = files == null ? null : Supervise("package", process, StartPackage(process, archive, packageEndpoint, filesEndpoint, consoleEndpoint, deviceEndpoint),
+                    () => StartPackage(process, archive, packageEndpoint, filesEndpoint, consoleEndpoint, deviceEndpoint), null);
                 ok &= packages != null;
                 hasPackages = packages != null;
                 if (hasPackages && apiWatch != null)
@@ -829,19 +828,21 @@ namespace DotKernel.Init
         // Package (#78): its endpoint, FileSystem as /Apps and as /Data, and its Log writer; then the key whose packages it takes, and the
         // owner's prompt, which it asks at before a developer may deploy one.
         private static ServiceRunInfo StartPackage(ProcessServiceProxy process, ProgramArchive archive, Endpoint packageEndpoint, Endpoint filesEndpoint,
-            Endpoint consoleEndpoint)
+            Endpoint consoleEndpoint, Endpoint deviceEndpoint)
         {
             var pem = archive.Read(BuildKeyMember, MaxKeyBytes);
             var apps = filesEndpoint.ForSending(ServiceRoles.AppFiles, out var madeApps);
             var data = filesEndpoint.ForSending(ServiceRoles.AppData, out var madeData);
-            if (pem == null || madeApps != Status.Ok || madeData != Status.Ok)
+            var drivers = filesEndpoint.ForSending(ServiceRoles.DriverFiles, out var madeDrivers);
+            var device = deviceEndpoint.ForSending(ServiceRoles.DriverInstaller, out var madeDevice);
+            if (pem == null || madeApps != Status.Ok || madeData != Status.Ok || madeDrivers != Status.Ok || madeDevice != Status.Ok)
             {
                 Debug.Print("no key or capabilities for package");
                 return null;
             }
 
             var quota = new ProgramOptions { MemoryBytes = PackageMemoryBytes, Capabilities = PackageCapabilities, CpuWeight = ServiceCpuWeight };
-            var run = StartService(process, "package", quota, packageEndpoint, apps, data, SystemLog.Writer("package", LogBadges.Auditor));
+            var run = StartService(process, "package", quota, packageEndpoint, apps, data, SystemLog.Writer("package", LogBadges.Auditor), drivers, device);
             if (run == null)
                 return null;
             var text = new char[pem.Length];
@@ -878,11 +879,13 @@ namespace DotKernel.Init
 
         // Device through Process, with its endpoint and a Process capability, then the driver packages: a copy of the
         // initrd, moved to it. Null when any step fails.
-        private static ServiceRunInfo StartDevice(ProcessServiceProxy process, ProgramArchive archive, Endpoint deviceEndpoint, Endpoint processEndpoint)
+        private static ServiceRunInfo StartDevice(ProcessServiceProxy process, ProgramArchive archive, Endpoint deviceEndpoint, Endpoint processEndpoint, Endpoint filesEndpoint)
         {
             var own = deviceEndpoint.Duplicate(ServerRights, out var duplicated);
-            var starter = processEndpoint.ForSending(DeviceProcessBadge, out var made);
-            if (duplicated != Status.Ok || made != Status.Ok)
+            var starter = processEndpoint.ForSending(IProcessService.DeviceBadge, out var made);
+            // The drivers on the disk (#80), which it can only read.
+            var drivers = filesEndpoint.ForSending(ServiceRoles.DriverFiles | ServiceRoles.FileReader, out var madeDrivers);
+            if (duplicated != Status.Ok || made != Status.Ok || madeDrivers != Status.Ok)
             {
                 Debug.Print("no capabilities for device");
                 return null;
@@ -899,8 +902,8 @@ namespace DotKernel.Init
             var writer = SystemLog.Writer("device", LogBadges.DriverDelegator | LogBadges.Reporter | LogBadges.Auditor);
             var sections = SystemLog.ConfigDelegator(LogBadges.DriverDelegator);
             var id = Spawn(process, "device", new ProgramOptions { Arguments = s_devices++.ToString(), MemoryBytes = DeviceMemoryBytes, Threads = DeviceThreads, Capabilities = DeviceCapabilities },
-                new[] { new Capability(own.Handle), new Capability(starter.Handle), root, new Capability(writer.Handle), new Capability(sections.Handle) },
-                new[] { ServerRights, Rights.Send, Rights.Manage | Rights.Duplicate, Rights.Send, Rights.Send }, out var ended);
+                new[] { new Capability(own.Handle), new Capability(starter.Handle), root, new Capability(writer.Handle), new Capability(sections.Handle), new Capability(drivers.Handle) },
+                new[] { ServerRights, Rights.Send, Rights.Manage | Rights.Duplicate, Rights.Send, Rights.Send, Rights.Send }, out var ended);
             if (id == 0)
                 return null;
             var run = new ServiceRunInfo("device", id, ended);

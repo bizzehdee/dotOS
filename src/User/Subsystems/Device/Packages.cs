@@ -19,12 +19,32 @@ namespace DotKernel.DeviceSubsystem
         private const int MaxElfBytes = 32 * 1024 * 1024;
         private const int MaxSmallBytes = 64 * 1024;
 
+        /// <summary>The trusted key in the initrd; null when it holds none.</summary>
+        public static P384PublicKey KeyIn(ProgramArchive archive)
+        {
+            var text = Text(archive.Read(KeyMember, MaxSmallBytes));
+            return text == null ? null : P384PublicKey.FromPem(text);
+        }
+
+        /// <summary>
+        /// Why the driver <paramref name="name"/> in an archive of its own (#80) may not be used, or null, and then <paramref name="driver"/> describes
+        /// it. The archive must be memory that nobody else can write to.
+        /// </summary>
+        public static string Refusal(ProgramArchive archive, string name, P384PublicKey key, out IndexedDriver driver)
+        {
+            var refusal = Check(archive, DriversPrefix + name, key, Platform.Architecture, out driver);
+            if (refusal == null && driver.Name != name)
+                refusal = "it is the driver " + driver.Name;
+            if (refusal != null)
+                driver = null;
+            return refusal;
+        }
+
         /// <param name="audit">Called with each package indexed or refused (#60: Device's audit events); may be null.</param>
         public static DriverIndex BuildIndex(ProgramArchive archive, System.Action<string> audit = null)
         {
             var index = new DriverIndex();
-            var keyText = Text(archive.Read(KeyMember, MaxSmallBytes));
-            var key = keyText == null ? null : P384PublicKey.FromPem(keyText);
+            var key = KeyIn(archive);
             if (key == null)
             {
                 Debug.Print("no trusted key in the initrd: no driver can be loaded");
@@ -38,6 +58,8 @@ namespace DotKernel.DeviceSubsystem
                     continue;
                 var package = member.Substring(0, member.Length - ManifestName.Length);
                 var reason = Check(archive, package, key, architecture, out var driver);
+                if (reason == null)
+                    driver.IsBoot = true;
                 if (reason == null && !index.Add(driver))
                     reason = "the index is full, or another package has its name";
                 Debug.Print(reason == null

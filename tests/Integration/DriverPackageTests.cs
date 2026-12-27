@@ -7,8 +7,7 @@ using Xunit;
 namespace DotKernel.Tests.Integration;
 
 /// <summary>
-/// The driver package format (#50) as build.sh produces it: the boot-start drivers (the test driver, and edu-driver from
-/// #53) land in each architecture's initrd as drivers/&lt;name&gt;/, each with a signature that binds the ELF and the
+/// The driver package format (#50) as build.sh produces it: the boot-start drivers land in each architecture's initrd as drivers/&lt;name&gt;/, each with a signature that binds the ELF and the
 /// manifest and verifies with the build key; so do the Device subsystem's refusal fixtures (#51), checked by DeviceTests. The test driver's manifest, written from its attributes, parses and names
 /// that architecture and the current driver ABI.
 /// </summary>
@@ -42,12 +41,30 @@ public sealed class DriverPackageTests : IDisposable
         }
 
         // Every package, the Device subsystem's refusal fixtures (#51) among them, has its three files.
-        string[] packages = ["acpi-ac", "acpi-battery", "acpi-button", "acpi-events", "acpi-thermal", "ahci", "boot-clock", "boot-framebuffer", "cmos-rtc", "dt-platform", "edu-driver", "fat32", "fixture-abi", "fixture-arch", "fixture-tampered",
-            "goldfish-rtc", "intx-driver", "nvme", "pci", "pl011", "pl031-rtc", "ps2", "ram-fs", "test-driver", "test-fs", "uart16550", "virtio-blk", "virtio-console"];
+        // What reaches the disk, the console, and the tests' own (#80).
+        string[] packages = ["ahci", "boot-clock", "boot-framebuffer", "dt-platform", "edu-driver", "fat32", "fixture-abi", "fixture-arch", "fixture-tampered",
+            "intx-driver", "nvme", "pci", "pl011", "ps2", "ram-fs", "test-driver", "test-fs", "uart16550", "virtio-blk"];
         var everyFile = packages.SelectMany(name => new[] { $"drivers/{name}/driver.elf", $"drivers/{name}/driver.elf.sig", $"drivers/{name}/driver.manifest" });
         Assert.Equal(everyFile.ToArray(), members.Keys.Order(StringComparer.Ordinal).ToArray());
-        packages = ["acpi-ac", "acpi-battery", "acpi-button", "acpi-events", "acpi-thermal", "ahci", "boot-clock", "boot-framebuffer", "cmos-rtc", "dt-platform", "edu-driver", "fat32", "goldfish-rtc", "intx-driver", "nvme", "pci", "pl011", "pl031-rtc", "ps2", "ram-fs",
-            "test-driver", "test-fs", "uart16550", "virtio-blk", "virtio-console"];
+        packages = [.. packages.Where(name => !name.StartsWith("fixture-", StringComparison.Ordinal))];
+
+        // All others are for the disk, with the same three files in an archive each.
+        string[] onDisk = ["acpi-ac", "acpi-battery", "acpi-button", "acpi-events", "acpi-thermal", "cmos-rtc", "goldfish-rtc", "pl031-rtc", "virtio-console"];
+        var archives = Directory.GetFiles(Path.Combine(RepositoryLayout.OutDirectory, arch, "drivers"));
+        Assert.Equal(onDisk, archives.Select(Path.GetFileNameWithoutExtension).Order(StringComparer.Ordinal));
+        foreach (var archive in archives)
+        {
+            await using var driver = File.OpenRead(archive);
+            var reader = new TarReader(driver);
+            while (await reader.GetNextEntryAsync(cancellationToken: TestContext.Current.CancellationToken) is { } entry)
+            {
+                var path = Path.Combine(_directory, entry.Name.Replace('/', '_'));
+                await entry.ExtractToFileAsync(path, overwrite: false, TestContext.Current.CancellationToken);
+                members.Add(entry.Name, path);
+            }
+        }
+
+        packages = [.. packages, .. onDisk];
 
         var publicKey = File.ReadAllText(Path.Combine(RepositoryLayout.OutDirectory, arch, "user", "dotkernel-build.pub"));
         foreach (var name in packages)

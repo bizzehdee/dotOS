@@ -45,7 +45,7 @@ public sealed class BusTests
         };
         if (arch == "x64")
         {
-            expected.Add("user device: cmos-rtc added node [0-9]+ \\(acpi:PNP0B00\\)");
+            expected.Add("user device: no driver for node [0-9]+ \\(acpi:PNP0B00\\)");     // its driver comes from the disk later (#80)
             expected.Add("user ps2: keyboard ready, mouse ready with id 4");
             expected.Add(@"user acpi: \\_SB_\.PCI0\.SF8_\.COM1 is not reported: its registers are in use");
         }

@@ -8,7 +8,7 @@ namespace DotKernel.DeviceSubsystem
     /// <summary>
     /// The Device subsystem (#51). Its grants from Init: its endpoint (Receive, Send, Duplicate and Transfer, to badge each
     /// driver instance's capability), a Process capability, and the hardware root (#52), which it carves bus drivers'
-    /// children's resources from. Init then hands it the driver packages
+    /// children's resources from; then its Log writer, its Config delegator, and the drivers on the disk, to read (#80). Init then hands it the driver packages
     /// (<see cref="IDeviceManager.UsePackages"/>). It serves <see cref="IDeviceManager"/> until Init closes its endpoint.
     /// </summary>
     internal static class Program
@@ -34,7 +34,8 @@ namespace DotKernel.DeviceSubsystem
             var log = InitialHandles.Get(InitialHandles.FirstGrant + 3);
             var config = InitialHandles.Get(InitialHandles.FirstGrant + 4);
             var service = new DeviceService(new ProcessServiceProxy(process), endpoint, workReady, root, before,
-                log == 0 ? null : new LogProxy(new Endpoint(log)), config == 0 ? null : new ConfigProxy(new Endpoint(config)));
+                log == 0 ? null : new LogProxy(new Endpoint(log)), config == 0 ? null : new ConfigProxy(new Endpoint(config)),
+                new Endpoint(InitialHandles.Get(InitialHandles.FirstGrant + 5)));
             var status = IpcServer.Serve(endpoint, new DeviceManagerDispatcher(service));
             service.StopAll();
             Debug.Print("stopped");

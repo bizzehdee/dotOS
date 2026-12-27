@@ -125,7 +125,8 @@ namespace DotKernel.Interfaces
         [IpcMethod(7)]
         Status Unload(string driver);
 
-        /// <summary>Admin: unloads the driver, then loads it again and adds back the same devices.</summary>
+        /// <summary>Admin: unloads the driver, then loads it again and adds back the same devices. One that is not the initrd's is read from the disk again
+        /// first (#80), also when nobody knew of it before; when it is not there or not whole, it stays the one that it was.</summary>
         [IpcMethod(8)]
         Status Reload(string driver);
 
@@ -304,6 +305,25 @@ namespace DotKernel.Interfaces
         /// </summary>
         [IpcMethod(33)]
         Status HasNode(ulong node);
+
+        /// <summary>The largest driver from the disk, as the archive that it is there.</summary>
+        public const int MaxDriverBytes = 8 * 1024 * 1024;
+
+        /// <summary>
+        /// Package (#80, <see cref="ServiceRoles.DriverInstaller"/>): whether the driver <paramref name="name"/> in <paramref name="archive"/> could be
+        /// used, before it is stored: a ustar archive with its package as in the initrd, moved to Device. After
+        /// anything but Ok, <paramref name="problem"/> says why: <see cref="Status.AlreadyExists"/> when a newer version is installed, and it is not
+        /// <paramref name="anyVersion"/>; <see cref="Status.WouldBlock"/> until the drivers that are installed have been read.
+        /// </summary>
+        [IpcMethod(34)]
+        Status CheckDriver(string name, MemoryObject archive, bool anyVersion, out string problem);
+
+        /// <summary>
+        /// As <see cref="CheckDriver"/> for any version, once it is stored: from now on it is the driver of that name, and devices that waited for it get
+        /// it. One that runs goes on in its old version until it is loaded again, at once with <paramref name="reload"/>.
+        /// </summary>
+        [IpcMethod(35)]
+        Status UseDriver(string name, MemoryObject archive, bool reload, out string problem);
     }
 
     /// <summary>What Device calls on a driver instance (#51): served by <c>DotKernel.Drivers.DriverHost</c>.</summary>

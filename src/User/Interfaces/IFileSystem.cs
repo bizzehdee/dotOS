@@ -36,7 +36,7 @@ namespace DotKernel.Interfaces
     /// (<see cref="ServiceRoles.Admin"/>) is the top directory <c>/</c>: the volume the system was started from (#77), with every other one
     /// in <c>/Volumes</c>. Without that volume there is only <c>/Volumes</c>. One with <see cref="ServiceRoles.FileReader"/> (#78) is <c>/</c> too,
     /// to read only. Others are one directory: <c>/Data</c> with <see cref="ServiceRoles.AppData"/> (#74), and since #78 <c>/Apps</c> with
-    /// <see cref="ServiceRoles.AppFiles"/>, <c>/System/Logs</c> with <see cref="ServiceRoles.LogFiles"/> and <c>/System/Config</c> with
+    /// <see cref="ServiceRoles.AppFiles"/>, <c>/System/Drivers</c> with <see cref="ServiceRoles.DriverFiles"/>, <c>/System/Logs</c> with <see cref="ServiceRoles.LogFiles"/> and <c>/System/Config</c> with
     /// <see cref="ServiceRoles.ConfigFiles"/>.
     /// <para>
     /// A path has up to <see cref="MaxPathLength"/> UTF-16 units, starts at the session's directory, with or without a <c>/</c> in front, and

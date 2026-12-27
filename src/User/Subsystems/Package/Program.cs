@@ -7,7 +7,7 @@ namespace DotKernel.PackageSubsystem
 {
     /// <summary>
     /// The Package subsystem (#78, plan §14.4): serves <see cref="IPackages"/> on the endpoint that Init gave it until Init closes it. It also holds
-    /// FileSystem as <c>/Apps</c> and as <c>/Data</c>, and its Log writer.
+    /// FileSystem as <c>/Apps</c>, as <c>/Data</c> and as <c>/System/Drivers</c>, its Log writer, and Device as the one who brings drivers (#80).
     /// </summary>
     internal static class Program
     {
@@ -18,6 +18,8 @@ namespace DotKernel.PackageSubsystem
             var apps = new Endpoint(InitialHandles.Get(InitialHandles.FirstGrant + 1));
             var data = new Endpoint(InitialHandles.Get(InitialHandles.FirstGrant + 2));
             var log = new LogProxy(new Endpoint(InitialHandles.Get(InitialHandles.FirstGrant + 3)));
+            var drivers = new Endpoint(InitialHandles.Get(InitialHandles.FirstGrant + 4));
+            var device = new Endpoint(InitialHandles.Get(InitialHandles.FirstGrant + 5));
             if (!endpoint.IsValid || !apps.IsValid || !data.IsValid)
             {
                 Debug.Print("no endpoint or files");
@@ -26,10 +28,21 @@ namespace DotKernel.PackageSubsystem
 
             Debug.Print("serving");
             var service = new PackageService(key => new PackageStore(new OpenedDirectory(apps), new OpenedDirectory(data), key, Platform.Architecture),
-                new PackageInbox(new OpenedDirectory(apps)), what => log.Audit(what));
+                new DriverStore(new OpenedDirectory(drivers), new DeviceSide(new DeviceManagerProxy(device)), Platform.Architecture), new PackageInbox(new OpenedDirectory(apps)), what => log.Audit(what));
             var status = IpcServer.Serve(endpoint, new PackagesDispatcher(service));
             Debug.Print("stopped");
             return status == Status.PeerDied || status == Status.InvalidHandle ? 0 : 1;
+        }
+
+        private sealed class DeviceSide : IDriverUser
+        {
+            private readonly DeviceManagerProxy _device;
+
+            public DeviceSide(DeviceManagerProxy device) => _device = device;
+
+            public Status Check(string name, MemoryObject archive, bool anyVersion, out string problem) => _device.CheckDriver(name, archive, anyVersion, out problem);
+
+            public Status Use(string name, MemoryObject archive, bool reload, out string problem) => _device.UseDriver(name, archive, reload, out problem);
         }
     }
 }

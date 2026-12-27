@@ -10,7 +10,6 @@ namespace DotKernel.Drivers.Pl031Rtc
     /// </summary>
     [Driver("pl031-rtc", Version = "0.1.0")]
     [MatchDeviceTree("arm,pl031")]
-    [BootStart]
     [Requires(DriverResources.Mmio)]
     [Feeds(DriverFeeds.Time)]
     internal sealed class Pl031RtcDriver : IDriver

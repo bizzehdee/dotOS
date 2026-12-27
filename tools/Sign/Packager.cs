@@ -17,25 +17,45 @@ public static class Packager
     public const string FormatLine = "dotkernel-package 1";
     public const string ProgramPath = "program.tar";
 
+    private const string KindStart = "kind ";
+
     private static readonly byte[] s_magic = "DKPKG1\n\0"u8.ToArray();
 
     /// <summary>
     /// An architecture's program as the package carries it: a ustar archive of the ELF, its manifest and the signature record beside it, without
     /// anything of the machine that made it.
     /// </summary>
-    public static PackagedFile Program(string architecture, string image, string name)
+    public static PackagedFile Program(string architecture, string image, string name) =>
+        new(architecture, ProgramPath, Archive([(name, image), (name + ".manifest", image + ".manifest"), (name + ".sig", image + ".sig")]));
+
+    /// <summary>
+    /// A driver as it is on the disk and in a package (#80): its files under the names that they have in the initrd, so that the Device subsystem
+    /// reads both alike.
+    /// </summary>
+    public static PackagedFile Driver(string architecture, string image, string name)
+    {
+        var directory = $"drivers/{name}/driver.";
+        return new(architecture, ProgramPath,
+            Archive([(directory + "elf", image), (directory + "manifest", image + ".manifest"), (directory + "elf.sig", image + ".sig")]));
+    }
+
+    /// <summary>The kind that a program was signed as, from the record beside it.</summary>
+    public static string KindOf(string image) =>
+        File.ReadLines(image + ".sig").FirstOrDefault(line => line.StartsWith(KindStart, StringComparison.Ordinal))?[KindStart.Length..] ?? "";
+
+    private static byte[] Archive(IEnumerable<(string Name, string Path)> files)
     {
         using var stream = new MemoryStream();
         using (var archive = new TarWriter(stream, TarEntryFormat.Ustar, leaveOpen: true))
         {
-            foreach (var end in new[] { "", ".manifest", ".sig" })
+            foreach (var (name, path) in files)
             {
-                using var content = new MemoryStream(File.ReadAllBytes(image + end));
-                archive.WriteEntry(new UstarTarEntry(TarEntryType.RegularFile, name + end) { DataStream = content, ModificationTime = DateTimeOffset.UnixEpoch });
+                using var content = new MemoryStream(File.ReadAllBytes(path));
+                archive.WriteEntry(new UstarTarEntry(TarEntryType.RegularFile, name) { DataStream = content, ModificationTime = DateTimeOffset.UnixEpoch });
             }
         }
 
-        return new PackagedFile(architecture, ProgramPath, stream.ToArray());
+        return stream.ToArray();
     }
 
     /// <summary>The package, signed with the key in <paramref name="keyDirectory"/>.</summary>
