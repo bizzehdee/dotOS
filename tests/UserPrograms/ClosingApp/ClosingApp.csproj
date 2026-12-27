@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- An app that is there when the machine stops (#79): it finishes its file, or pays no attention, or never asked to be told. -->
+  <PropertyGroup>
+    <AssemblyName>closing-app</AssemblyName>
+    <RootNamespace>DotKernel.Tests.ClosingApp</RootNamespace>
+    <DotKernelKind>App</DotKernelKind>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../src/User/Api/DotKernel.Api.csproj" />
+    <ProjectReference Include="../../../src/User/Interfaces/DotKernel.Interfaces.csproj" />
+  </ItemGroup>
+</Project>

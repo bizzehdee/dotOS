@@ -135,11 +135,12 @@ namespace DotKernel.Init
             var storageEndpoint = Endpoint.Create(out var createdStorage);
             var filesEndpoint = Endpoint.Create(out var createdFiles);
             var packageEndpoint = Endpoint.Create(out var createdPackage);
+            var powerEndpoint = Endpoint.Create(out var createdPower);
             var driverEndpoint = Endpoint.Create(out var createdDriver);       // where drivers ask ACPI (#67)
             if (created != Status.Ok || createdProcess != Status.Ok || createdApi != Status.Ok || createdInput != Status.Ok
                 || createdTime != Status.Ok || createdConsole != Status.Ok || createdDevice != Status.Ok || createdLog != Status.Ok
                 || createdConfig != Status.Ok || createdAcpi != Status.Ok || createdDriver != Status.Ok
-                || createdStorage != Status.Ok || createdFiles != Status.Ok || createdPackage != Status.Ok)
+                || createdStorage != Status.Ok || createdFiles != Status.Ok || createdPackage != Status.Ok || createdPower != Status.Ok)
             {
                 Debug.Print("no endpoints for the subsystems");
                 return 1;
@@ -311,8 +312,10 @@ namespace DotKernel.Init
                 if (ok && Arguments.Are("core-loss"))
                     SupervisionTests.LoseProcess(processWatch);
                 if (stays)
-                    StayUp(process, console, acpi, () => StartShell(process, consoleEndpoint, deviceEndpoint, timeEndpoint, filesEndpoint, packageEndpoint, apiEndpoint),
-                        () => StartDeploy(process, deviceEndpoint, packageEndpoint), shellTests);
+                    StayUp(process, console, acpi, () => StartShell(process, consoleEndpoint, deviceEndpoint, timeEndpoint, filesEndpoint, packageEndpoint, apiEndpoint,
+                        shellTests ? default : powerEndpoint), () => StartDeploy(process, deviceEndpoint, packageEndpoint), powerEndpoint, deviceEndpoint, shellTests);
+                if (apiWatch != null)
+                    Shutdown.CloseApps(apiEndpoint);
                 // Each before what it writes to: the filesystems' drivers, then the disks'.
                 ok &= packages != null && packages.Stop(packageEndpoint);
                 // What is logged from here on is not on disk: FileSystem's last flush has to be the last change.
@@ -323,6 +326,8 @@ namespace DotKernel.Init
                 ok &= console != null && console.Stop(consoleEndpoint);
                 ok &= time != null && time.Stop(timeEndpoint);
                 ok &= input != null && input.Stop(inputEndpoint);
+                if (acpi != null)
+                    Shutdown.PrepareFirmware(acpiEndpoint);
                 ok &= acpi == null || acpi.Stop(acpiEndpoint);
                 ok &= apiWatch != null && apiWatch.Stop(apiEndpoint);
                 ok &= config != null && config.Stop(configEndpoint);
@@ -335,6 +340,8 @@ namespace DotKernel.Init
             }
 
             ok &= nameWatch.Stop(nameEndpoint);
+            if (Shutdown.IsUnderWay)
+                Shutdown.StopMachine();
             return ok ? 0 : 1;
         }
 
@@ -364,10 +371,10 @@ namespace DotKernel.Init
             return id == 0 ? null : new ServiceRunInfo("console", id, ended);
         }
 
-        // The shell (#149): Console with its own badge, Device as an admin, and Time; and FileSystem to read, Package as an admin and ApiNative to
-        // start apps (#78).
+        // The shell (#149): Console with its own badge, Device as an admin, and Time; and FileSystem to read, Package as an admin ApiNative to
+        // start apps (#78), and Power as an admin (#79).
         private static ServiceRunInfo StartShell(ProcessServiceProxy process, Endpoint consoleEndpoint, Endpoint deviceEndpoint, Endpoint timeEndpoint,
-            Endpoint filesEndpoint, Endpoint packageEndpoint, Endpoint apiEndpoint)
+            Endpoint filesEndpoint, Endpoint packageEndpoint, Endpoint apiEndpoint, Endpoint powerEndpoint)
         {
             var console = consoleEndpoint.ForSending(IConsole.ShellBadge, out var madeConsole);
             var device = deviceEndpoint.ForSending(ServiceRoles.Admin, out var madeDevice);
@@ -375,7 +382,10 @@ namespace DotKernel.Init
             var files = filesEndpoint.ForSending(ServiceRoles.FileReader, out var madeFiles);
             var packages = packageEndpoint.ForSending(ServiceRoles.Admin, out var madePackages);
             var api = apiEndpoint.ForSending(INativeApi.ShellBadge, out var madeApi);
-            if (madeConsole != Status.Ok || madeDevice != Status.Ok || madeTime != Status.Ok || madeFiles != Status.Ok || madePackages != Status.Ok || madeApi != Status.Ok)
+            var madePower = Status.Ok;
+            var power = powerEndpoint.IsValid ? powerEndpoint.ForSending(ServiceRoles.Admin, out madePower) : default;
+            if (madeConsole != Status.Ok || madeDevice != Status.Ok || madeTime != Status.Ok || madeFiles != Status.Ok || madePackages != Status.Ok || madeApi != Status.Ok
+                || madePower != Status.Ok)
             {
                 Debug.Print("no capabilities for the shell");
                 return null;
@@ -385,9 +395,9 @@ namespace DotKernel.Init
                 new[]
                 {
                     new Capability(console.Handle), new Capability(device.Handle), new Capability(time.Handle), new Capability(files.Handle), new Capability(packages.Handle),
-                    new Capability(api.Handle),
+                    new Capability(api.Handle), new Capability(power.Handle),
                 },
-                new[] { Rights.Send, Rights.Send, Rights.Send, Rights.Send, Rights.Send, Rights.Send }, out var ended);
+                new[] { Rights.Send, Rights.Send, Rights.Send, Rights.Send, Rights.Send, Rights.Send, Rights.Send }, out var ended);
             return id == 0 ? null : new ServiceRunInfo("shell", id, ended);
         }
 
@@ -403,11 +413,31 @@ namespace DotKernel.Init
             return id == 0 ? null : new ServiceRunInfo("deploy", id, ended);
         }
 
-        // A normal boot's end state (#149): the shell runs, and the watchers restart whatever ends. Never returns: Init exits
-        // only when the core is lost (Supervised). A subsystem that did not start leaves the rest running.
-        private static void StayUp(ProcessServiceProxy process, Supervised console, Supervised acpi, Func<ServiceRunInfo> startShell, Func<ServiceRunInfo> startDeploy, bool isTest)
+        // Power (#79): its endpoint, Device without a role, for the power button and the temperatures, and `wanted` to signal how the machine is
+        // to stop.
+        private static ServiceRunInfo StartPower(ProcessServiceProxy process, Endpoint powerEndpoint, Endpoint deviceEndpoint, Notification wanted)
         {
-            Supervise("deploy", process, startDeploy(), startDeploy, null);
+            var own = powerEndpoint.Duplicate(Rights.Receive | Rights.Transfer, out var copied);
+            var device = deviceEndpoint.ForSending(NoRoleBadge, out var madeDevice);
+            var signaller = wanted.ForSignalling(out var made);
+            if (copied != Status.Ok || madeDevice != Status.Ok || made != Status.Ok)
+                return null;
+            var id = Spawn(process, "power", new ProgramOptions { CpuWeight = ServiceCpuWeight },
+                new[] { new Capability(own.Handle), new Capability(device.Handle), new Capability(signaller.Handle) }, new[] { Rights.Receive, Rights.Send, Rights.Signal },
+                out var ended);
+            return id == 0 ? null : new ServiceRunInfo("power", id, ended);
+        }
+
+        // A normal boot's end state (#149): the shell runs, and the watchers restart whatever ends, until Power says that the machine is to stop (#79). A
+        // subsystem that did not start leaves the rest running.
+        private static void StayUp(ProcessServiceProxy process, Supervised console, Supervised acpi, Func<ServiceRunInfo> startShell, Func<ServiceRunInfo> startDeploy,
+            Endpoint powerEndpoint, Endpoint deviceEndpoint, bool isTest)
+        {
+            var wanted = Notification.Create(out var made);
+            Func<ServiceRunInfo> startPower = () => StartPower(process, powerEndpoint, deviceEndpoint, wanted);
+            // The shell's test presses the power button and gets the machine hot, and goes on.
+            var power = isTest || made != Status.Ok ? null : Supervise("power", process, startPower(), startPower, null);
+            var deploy = Supervise("deploy", process, startDeploy(), startDeploy, null);
             var shell = Supervise("shell", process, startShell(), startShell, null);
             if (shell != null)
                 shell.MayExit = true;
@@ -423,8 +453,13 @@ namespace DotKernel.Init
                 acpi?.Kill();
             }
 
-            while (true)
-                Thread.Sleep(IdleMilliseconds);
+            ulong how;
+            while (wanted.Wait(out how) != Status.Ok)
+                Thread.Sleep(IdleMilliseconds);         // there is none to wait for
+            Shutdown.Begin((how & IPower.RestartBit) != 0);
+            shell?.End();
+            deploy?.End();
+            power?.Stop(powerEndpoint);
         }
 
         private const ulong IdleMilliseconds = 60_000;

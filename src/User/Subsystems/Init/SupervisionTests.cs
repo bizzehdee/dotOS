@@ -71,11 +71,24 @@ namespace DotKernel.Init
                 & RestartsWithoutLeaks(time);
 
             ok &= Check(LeavesNoPlacesTaken(process, processEndpoint), "Process", "has room again after a supervisor's programs were ended");
+            ok &= Check(EndsWhatHangs(process), "Init", "ends a service that does not stop");
             ok &= GiveUp(time, source, subscriber, clock);
             ok &= Program.RunApp(apps, "crash-app", out var crashed) && crashed == ChildProcess.KilledExitCode;
             ok &= Program.RunApp(apps, "crash-app-plain", out var plain) && plain == ChildProcess.KilledExitCode;
             Debug.Print(ok ? "supervision: passed" : "supervision: failed");
             return ok;
+        }
+
+        // A program that serves nobody takes no notice of being stopped (#79).
+        private static bool EndsWhatHangs(ProcessServiceProxy process)
+        {
+            const ulong patience = 1_000_000_000;
+            var endpoint = Endpoint.Create(out var status);
+            var hanging = status == Status.Ok ? Program.StartServer(process, "closing-app", endpoint) : null;
+            if (hanging == null)
+                return false;
+            var watched = Supervised.Watch("hanging", process, hanging, _ => false);
+            return !watched.Stop(endpoint, patience) && Eventually(() => watched.HasEnded);
         }
 
         // Power's badge gets the states and may run the methods around them, and nothing that is Init's (#68). Neither sleeps the machine.

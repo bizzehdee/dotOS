@@ -59,6 +59,38 @@ namespace DotKernel.Hal.X64
             Instructions.OutByte(KeyboardStatusPort, KeyboardPulseReset);
         }
 
+        // The PM1 control registers with the firmware's values for S5 (#79; ACPI 6.x, "PM1 Control Registers"). Nothing happens until sleep enable
+        // is written, and the machine is off shortly after that. A hardware-reduced platform has none of them.
+        public static void PowerOff(PlatformAccess* platform, bool hasSleepType, byte typeA, byte typeB)
+        {
+            if (!hasSleepType || platform == null || !platform->HasAcpi || !platform->Acpi.TryFind(Fadt.Signature, out var table, out var length)
+                || !Fadt.TryReadControl(table, length, false, out var controlA))
+                return;
+            var hasB = Fadt.TryReadControl(table, length, true, out var controlB);
+            for (var step = 0; step < 2; step++)
+            {
+                Sleep(platform, controlA, typeA, step == 1);
+                if (hasB)
+                    Sleep(platform, controlB, typeB, step == 1);
+            }
+
+            for (var i = 0; i < PowerOffWaitLimit; i++)
+                Instructions.InByte(KeyboardStatusPort);        // a slow read; there is nothing else to wait on
+        }
+
+        private static void Sleep(PlatformAccess* platform, GenericAddress register, byte type, bool isEnabled)
+        {
+            if (register.Space == GenericAddress.SpaceSystemIo)
+            {
+                Instructions.OutWord((ushort)register.Address, SleepControl.With(Instructions.InWord((ushort)register.Address), type, isEnabled));
+                return;
+            }
+
+            var memory = (ushort*)(platform->DirectMapOffset + register.Address);
+            System.Threading.Volatile.Write(ref *memory, SleepControl.With(System.Threading.Volatile.Read(ref *memory), type, isEnabled));
+        }
+
+        private const int PowerOffWaitLimit = 1_000_000;        // a second or so
         private const ushort KeyboardStatusPort = 0x64;
         private const byte KeyboardInputFull = 0x02;
         private const byte KeyboardPulseReset = 0xFE;

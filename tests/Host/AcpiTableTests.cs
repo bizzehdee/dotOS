@@ -1,3 +1,4 @@
+using DotKernel.Abi;
 using DotKernel.Hal.Acpi;
 using DotKernel.Tests.Host.Infrastructure;
 using Xunit;
@@ -442,6 +443,56 @@ public sealed unsafe class AcpiTableTests
         new ByteWriter().U32(0x8086_A201).U8(space).U8(64).U8(0).U8(0).U64(address).U8(0).U16(0x80).U8(0).ToArray();
 
     // The FADT body after the 36-byte header, 240 bytes so the whole table is 276 (ACPI 6).
+    [Fact]
+    public void ThePm1ControlRegistersComeFromTheExtendedAddressOrThePort()
+    {
+        const int least = 276;
+        using var image = new AcpiImage();
+        var body = FadtBody(port: 0x608, length: 4, flags: 0, extendedSpace: 1, extendedAddress: 0);
+        BitConverter.GetBytes(0x604u).CopyTo(body, 64 - 36);
+        body[89 - 36] = 2;
+        var plain = image.Place(AcpiImage.Table("FACP", body));
+        Assert.True(Fadt.TryReadControl(image.At(plain), least, false, out var control));
+        Assert.Equal((GenericAddress.SpaceSystemIo, 0x604ul), (control.Space, control.Address));
+        Assert.False(Fadt.TryReadControl(image.At(plain), least, true, out _));
+
+        body[184 - 36] = GenericAddress.SpaceSystemMemory;
+        BitConverter.GetBytes(0xFED0_2000ul).CopyTo(body, 184 - 36 + 4);
+        var extended = image.Place(AcpiImage.Table("FACP", body));
+        Assert.True(Fadt.TryReadControl(image.At(extended), least, true, out control));
+        Assert.Equal((GenericAddress.SpaceSystemMemory, 0xFED0_2000ul), (control.Space, control.Address));
+
+        // Neither a port that is none, nor a hardware-reduced platform, nor a table that ends early.
+        BitConverter.GetBytes(0x1_0604u).CopyTo(body, 64 - 36);
+        Assert.False(Fadt.TryReadControl(image.At(image.Place(AcpiImage.Table("FACP", body))), least, false, out _));
+        Assert.False(Fadt.TryReadControl(image.At(plain), 100, false, out _));
+        BitConverter.GetBytes(1u << 20).CopyTo(body, 112 - 36);
+        Assert.False(Fadt.TryReadControl(image.At(image.Place(AcpiImage.Table("FACP", body))), least, true, out _));
+    }
+
+    [Fact]
+    public void ASleepTypeChangesNothingElseInTheRegister()
+    {
+        Assert.Equal(0x0001, SleepControl.With(0x3C01, 0, false));
+        Assert.Equal(0x1405, SleepControl.With(0x0005, 5, false));
+        Assert.Equal(0xFC05, SleepControl.With(0xC005, 7, true));
+    }
+
+    [Theory]
+    [InlineData(0, 0)]
+    [InlineData(7, 5)]
+    public void ASleepTypeIsPackedForTheKernel(byte a, byte b)
+    {
+        var packed = MachineSleepType.Pack(a, b);
+        Assert.NotEqual(MachineSleepType.None, packed);
+        Assert.True(MachineSleepType.IsValid(packed));
+        Assert.Equal((a, b), (MachineSleepType.A(packed), MachineSleepType.B(packed)));
+        Assert.True(MachineSleepType.IsValid(MachineSleepType.None));
+        Assert.False(MachineSleepType.IsValid(MachineSleepType.Pack(8, b)));
+        Assert.False(MachineSleepType.IsValid(packed | 1 << 20));
+        Assert.False(MachineSleepType.IsValid(5));
+    }
+
     private static byte[] FadtBody(uint port, byte length, uint flags, byte extendedSpace, ulong extendedAddress)
     {
         var body = new byte[240];

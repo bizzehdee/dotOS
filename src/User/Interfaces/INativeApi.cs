@@ -78,5 +78,22 @@ namespace DotKernel.Interfaces
         /// <summary>Init only, once (#78): the Package subsystem with <see cref="IPackages.ApiNativeBadge"/>, for installed apps.</summary>
         [IpcMethod(11)]
         Status UsePackages(Endpoint packages);
+
+        /// <summary>What an app's notification gets when it should end (<see cref="WatchClosing"/>).</summary>
+        public const ulong ClosingBit = 1;
+
+        /// <summary>
+        /// App (#79): signals <paramref name="closing"/> when the machine is about to stop. The app has 5 s from then on to end by itself. One
+        /// that did not ask is ended at once.
+        /// </summary>
+        [IpcMethod(12)]
+        Status WatchClosing(Notification closing);
+
+        /// <summary>
+        /// Init only (#79): ends every app, those that asked to hear of it after the time they have, and starts none from now on. Returns when
+        /// they have ended, or after a few seconds more.
+        /// </summary>
+        [IpcMethod(13)]
+        Status CloseApps();
     }
 }

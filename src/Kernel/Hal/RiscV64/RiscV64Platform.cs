@@ -80,13 +80,19 @@ namespace DotKernel.Hal.RiscV64
 
         // SBI System Reset (#58; SBI spec, "System Reset Extension": EID "SRST", function 0, a cold reboot for no stated
         // reason). Returns only when the firmware has no such extension, and the caller halts.
-        public static void Reset(PlatformAccess* platform)
+        public static void Reset(PlatformAccess* platform) => CallSystemReset(SbiColdReboot);
+
+        // The same call with the type for turning off (#79).
+        public static void PowerOff(PlatformAccess* platform, bool hasSleepType, byte typeA, byte typeB) => CallSystemReset(SbiShutdown);
+
+        private static void CallSystemReset(ulong type)
         {
             ulong result = 0;
-            Instructions.SbiCall(SbiSystemReset, 0, SbiColdReboot, SbiNoReason, &result);
+            Instructions.SbiCall(SbiSystemReset, 0, type, SbiNoReason, &result);
         }
 
         private const ulong SbiSystemReset = 0x5352_5354;
+        private const ulong SbiShutdown = 0;
         private const ulong SbiColdReboot = 1;
         private const ulong SbiNoReason = 0;
     }

@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    The Power subsystem (plan §13, M11 #79): decides when the machine is turned off or restarted, and tells Init. Started by Init in a system that
+    stays up; safe C#, signed.
+  -->
+  <PropertyGroup>
+    <AssemblyName>power</AssemblyName>
+    <RootNamespace>DotKernel.PowerSubsystem</RootNamespace>
+    <DotKernelKind>Subsystem</DotKernelKind>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../Interfaces/DotKernel.Interfaces.csproj" />
+  </ItemGroup>
+</Project>

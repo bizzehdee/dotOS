@@ -35,6 +35,7 @@ namespace DotKernel.Drivers.Acpi
             if (_lid != null || value != Pressed)
                 return;
             _presses++;
+            TellWatchers();
             Debug.Print(_kind == ButtonKind.Power ? "the power button was pressed" : "the sleep button was pressed");
         }
 
@@ -46,12 +47,15 @@ namespace DotKernel.Drivers.Acpi
             if (status != Status.Ok)
                 return IsAway(status) ? Second : Period;
             var isClosed = open == 0;
+            var isChanged = !_isKnown || isClosed != _isClosed;
             if (_isKnown && isClosed != _isClosed)
                 _presses++;
-            if (!_isKnown || isClosed != _isClosed)
+            if (isChanged)
                 Debug.Print(isClosed ? "the lid is closed" : "the lid is open");
             _isClosed = isClosed;
             _isKnown = true;
+            if (isChanged)
+                TellWatchers();
             return Period;
         }
 

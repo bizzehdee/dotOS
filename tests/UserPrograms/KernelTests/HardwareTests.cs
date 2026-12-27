@@ -280,11 +280,24 @@ namespace DotKernel.Tests.KernelTests
         private static Status Region(ulong regions, ulong space, ulong address, ulong bytes, bool write, ulong value, out ulong read) =>
             Kernel.Call(SyscallNumber.FirmwareRegionAccess, out read, regions, space | bytes << FirmwareAccess.BytesShift | (write ? FirmwareAccess.Write : 0), address, value);
 
+        // The machine goes on (#79): without the right to carve, and for what makes no sense.
+        private static bool StopRefusals(ulong root)
+        {
+            Kernel.Call(SyscallNumber.CapDuplicate, out var reader, root, (ulong)Rights.Read);
+            var ok = Kernel.Check(Kernel.Call(SyscallNumber.MachineStop, out _, reader, MachineStopAction.PowerOff, 0) == Status.MissingRights, "hardware: the machine could be stopped without the right");
+            Kernel.Call(SyscallNumber.CapClose, out _, reader);
+            ok &= Kernel.Check(Kernel.Call(SyscallNumber.MachineStop, out _, 0, MachineStopAction.Restart, 0) == Status.InvalidHandle, "hardware: the machine could be stopped without the root");
+            ok &= Kernel.Check(Kernel.Call(SyscallNumber.MachineStop, out _, root, 0, 0) == Status.InvalidArgument, "hardware: the machine was stopped in no way there is");
+            ok &= Kernel.Check(Kernel.Call(SyscallNumber.MachineStop, out _, root, MachineStopAction.PowerOff, MachineSleepType.Pack(8, 0)) == Status.InvalidArgument, "hardware: a sleep type that does not fit was taken");
+            return ok;
+        }
+
         private static bool Refusals(ulong root, ulong bar, ulong kernelMmio, ulong eduRegion)
         {
             var info = default(DmaInfo);
             Kernel.Call(SyscallNumber.DmaAlloc, out _, root, 1, 0, (ulong)&info);
             var ok = Kernel.Check(Carve(root, HardwareKind.Mmio, info.Physical, 1, 0, out _) == Status.MissingRights, "hardware: RAM was carved as MMIO");
+            ok &= StopRefusals(root);
             ok &= Kernel.Check(kernelMmio == 0 || Carve(root, HardwareKind.Mmio, kernelMmio, 1, 0, out _) == Status.MissingRights, "hardware: the kernel's own registers were carved");
             ok &= Kernel.Check(Carve(root, HardwareKind.Mmio, bar, 1, 0, out _) == Status.MissingRights, "hardware: a region was carved twice");
             ok &= Kernel.Check(Carve(root, HardwareKind.Mmio, bar + 0x800, 1, 0, out _) == Status.MissingRights, "hardware: a misaligned region was carved");

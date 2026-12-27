@@ -21,6 +21,9 @@ namespace DotKernel.ApiNative
         private const ulong AppCpuWeight = 32;
         private const ulong BytesPerMiB = 1024 * 1024;
         private const ulong EndedBit = 1;
+        private const ulong ClosingNanoseconds = 5_000_000_000;
+        private const ulong KillingNanoseconds = 3_000_000_000;
+        private const ulong CloseLookMilliseconds = 20;
         private const int MaxManifestBytes = 4096;
         private const ulong RuntimeFailureExitCode = 255;
 
@@ -37,6 +40,7 @@ namespace DotKernel.ApiNative
         private Endpoint _packages;                                     // Package, for installed apps (#78)
         private bool _isCleaning;                                       // what an earlier ApiNative had open is being closed
         private bool _isClean;
+        private volatile bool _isClosing;                               // the machine is about to stop (#79)
         private ConfigProxy _config;                                    // with the app delegator's bit (#60)
 
         /// <param name="endpoint">ApiNative's own endpoint, with Duplicate, Send and Transfer, to badge each app's.</param>
@@ -56,6 +60,12 @@ namespace DotKernel.ApiNative
             {
                 ended.Close();
                 return Status.MissingRights;
+            }
+
+            if (_isClosing)
+            {
+                ended.Close();
+                return Status.WouldBlock;
             }
 
             // The manifest says what the app may hold; the policy bounds it (#59). Process checks it was signed with the app.
@@ -102,6 +112,7 @@ namespace DotKernel.ApiNative
                 return status;
             }
 
+            run.Process = process;
             Thread.Start(() => Watch(run, process, appEnded, slot, ended));
             app = badge;
             return Status.Ok;
@@ -338,6 +349,63 @@ namespace DotKernel.ApiNative
             return status;
         }
 
+        public Status WatchClosing(Notification closing)
+        {
+            s_lock.Enter();
+            var run = RunOf(IpcServer.CallerBadge);
+            var before = run?.Closing ?? closing;
+            if (run != null)
+                run.Closing = closing;
+            s_lock.Exit();
+            if (before.IsValid)
+                before.Close();
+            return run == null ? Status.MissingRights : Status.Ok;
+        }
+
+        // Looks again and again: an app may be on its way in, or between two lives.
+        public Status CloseApps()
+        {
+            if (IpcServer.CallerBadge != INativeApi.InitBadge)
+                return Status.MissingRights;
+            _isClosing = true;
+            var start = Clock.MonotonicNanoseconds;
+            while (true)
+            {
+                var elapsed = Clock.MonotonicNanoseconds - start;
+                s_lock.Enter();
+                var runs = _runs.ToArray();
+                s_lock.Exit();
+                if (runs.Length == 0)
+                    return Status.Ok;
+                if (elapsed >= ClosingNanoseconds + KillingNanoseconds)
+                    return Status.TimedOut;
+                foreach (var run in runs)
+                    Close(run, elapsed >= ClosingNanoseconds);
+                Thread.Sleep(CloseLookMilliseconds);
+            }
+        }
+
+        private void Close(AppRun run, bool isLate)
+        {
+            s_lock.Enter();
+            var process = run.IsKilled ? 0 : run.Process;
+            var isAsked = run.Closing.IsValid && !isLate;
+            var isFirst = isAsked && !run.IsTold;
+            if (isFirst)
+            {
+                run.IsTold = true;
+                run.Closing.Signal(INativeApi.ClosingBit);
+            }
+
+            run.IsKilled |= !isAsked && process != 0;
+            s_lock.Exit();
+            if (isAsked || process == 0)
+                return;
+            if (isLate)
+                Debug.Print(run.Name + " did not end in time");
+            _process.Kill(process);
+        }
+
         public Status WhoAmI(out string name)
         {
             s_lock.Enter();
@@ -447,10 +515,17 @@ namespace DotKernel.ApiNative
                 var files = run.Files;
                 run.Files = default;
                 run.Life++;
+                run.Process = 0;
+                var closing = run.Closing;
+                run.Closing = default;
                 s_lock.Exit();
+                if (closing.IsValid)
+                    closing.Close();
                 // From a thread of its own: supervision must not wait for a disk.
                 if (files.IsValid && Thread.Start(() => EndFiles(files)) == null)
                     EndFiles(files);
+                if (_isClosing)
+                    break;
                 var crashed = code == ChildProcess.KilledExitCode || code == RuntimeFailureExitCode;
                 // From a thread of its own: supervision must never wait on Log.
                 var log = _log;
@@ -471,8 +546,11 @@ namespace DotKernel.ApiNative
 
                 Debug.Print("" + run.Name + " crashed; restarting it");
                 Thread.Sleep(delay);
-                if (Start(run, null, out process, out appEnded) != Status.Ok)
+                if (_isClosing || Start(run, null, out process, out appEnded) != Status.Ok)
                     break;
+                s_lock.Enter();
+                run.Process = process;
+                s_lock.Exit();
             }
 
             s_lock.Enter();
@@ -588,6 +666,16 @@ namespace DotKernel.ApiNative
 
             /// <summary>How often it ended, so that a session opened for one that has gone is not kept.</summary>
             public int Life { get; set; }
+
+            /// <summary>Its id in Process while it runs (#79); under the lock, as the next three.</summary>
+            public ulong Process { get; set; }
+
+            /// <summary>What to signal when the machine is about to stop, if it asked.</summary>
+            public Notification Closing { get; set; }
+
+            public bool IsTold { get; set; }
+
+            public bool IsKilled { get; set; }
 
             public RestartPolicy Policy { get; } = new RestartPolicy();
         }

@@ -49,6 +49,9 @@ namespace DotKernel.Init
         /// <summary>Its program ends with status 0 when a person asks it to (#149, the shell): not a crash, so it starts again at once, however often.</summary>
         public bool MayExit { get; set; }
 
+        /// <summary>It ended and stays down.</summary>
+        public bool HasEnded => _done;
+
         /// <summary>How many times it was restarted.</summary>
         public int Restarts { get; private set; }
 
@@ -77,19 +80,34 @@ namespace DotKernel.Init
 
         /// <summary>
         /// Stops it for good: its endpoint is revoked and closed, which ends a service, then the watcher reports its end.
-        /// True when it exited with 0.
+        /// True when it exited with 0. One that has not ended after <paramref name="patience"/> nanoseconds is ended.
         /// </summary>
-        public bool Stop(Endpoint endpoint)
+        public bool Stop(Endpoint endpoint, ulong patience = StopWaitNanoseconds)
         {
             _stopping = true;
             endpoint.Revoke();
             endpoint.Close();
-            var deadline = Clock.MonotonicNanoseconds + StopWaitNanoseconds;
+            return HasStopped(patience);
+        }
+
+        /// <summary>Stops one that serves nobody for good (#79, the shell): it is ended as it is.</summary>
+        public void End()
+        {
+            _stopping = true;
+            Kill();
+            HasStopped(StopWaitNanoseconds);
+        }
+
+        private bool HasStopped(ulong patience)
+        {
+            var deadline = Clock.MonotonicNanoseconds + patience;
             while (!_done && Clock.MonotonicNanoseconds < deadline)
                 Thread.Sleep(10);
             if (!_done)
             {
-                Debug.Print(Name + " did not end when stopped");
+                // What comes after it must not find it still at work.
+                Debug.Print(Name + " did not end when stopped; ending it");
+                Kill();
                 return false;
             }
 
@@ -121,7 +139,7 @@ namespace DotKernel.Init
             while (true)
             {
                 var code = WaitForEnd();
-                if (_stopping)
+                if (_stopping || Shutdown.IsUnderWay)
                 {
                     _lastCode = code;
                     _done = true;
@@ -158,9 +176,9 @@ namespace DotKernel.Init
                 }
 
                 Thread.Sleep(delay);
-                if (_stopping || !_restart(this))
+                if (_stopping || Shutdown.IsUnderWay || !_restart(this))
                 {
-                    if (_stopping)
+                    if (_stopping || Shutdown.IsUnderWay)
                     {
                         _done = true;
                         return;

@@ -40,6 +40,8 @@
     <Content Include="Storage/Fixtures/*.gz" CopyToOutputDirectory="PreserveNewest" />
     <!-- The shell's commands (#149), against fake subsystems. -->
     <Compile Include="../../src/User/Subsystems/Shell/Commands.cs;../../src/User/Subsystems/Shell/DeviceTree.cs;../../src/User/Subsystems/Shell/UtcText.cs;../../src/User/Subsystems/Shell/PowerReport.cs;../../src/User/Subsystems/Shell/PackageCommands.cs" Link="Shell/%(Filename)%(Extension)" />
+    <!-- When the machine is stopped (#79). -->
+    <Compile Include="../../src/User/Subsystems/Power/PowerService.cs;../../src/User/Subsystems/Power/FirmwareWatcher.cs" Link="Power/%(Filename)%(Extension)" />
     <!-- What the ACPI drivers make of the firmware's answers (#67), against a fake ACPI subsystem. -->
     <Compile Include="../../src/User/Drivers/Acpi/Shared/WatchedDevice.cs;../../src/User/Drivers/Acpi/AcpiButton/Button.cs;../../src/User/Drivers/Acpi/AcpiBattery/Battery.cs;../../src/User/Drivers/Acpi/AcpiAc/AcAdapter.cs;../../src/User/Drivers/Acpi/AcpiEvents/EventLine.cs;../../src/User/Drivers/Acpi/AcpiThermal/ThermalZone.cs" Link="AcpiDrivers/%(Filename)%(Extension)" />
     <!-- The Debug subsystem's protocol (#61), which GdbServerTests also runs real GDB against. -->

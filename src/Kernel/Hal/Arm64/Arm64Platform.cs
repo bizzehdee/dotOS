@@ -52,7 +52,12 @@ namespace DotKernel.Hal.Arm64
 
         // PSCI SYSTEM_RESET (#58; Arm DEN 0022, function 0x8400_0009), through the conduit the device tree's /psci
         // "method" or the FADT's ARM_BOOT_ARCH names. Without PSCI it returns and the caller halts.
-        public static void Reset(PlatformAccess* platform)
+        public static void Reset(PlatformAccess* platform) => CallPsci(platform, PsciSystemReset);
+
+        // PSCI SYSTEM_OFF (#79; function 0x8400_0008), as above.
+        public static void PowerOff(PlatformAccess* platform, bool hasSleepType, byte typeA, byte typeB) => CallPsci(platform, PsciSystemOff);
+
+        private static void CallPsci(PlatformAccess* platform, ulong function)
         {
             if (platform == null)
                 return;
@@ -64,11 +69,12 @@ namespace DotKernel.Hal.Arm64
                 && Fadt.TryReadArmBootFlags(table, tableLength, out var flags) && (flags & Fadt.ArmPsciCompliant) != 0)
                 conduit = (flags & Fadt.ArmPsciUseHvc) != 0 ? PsciConduit.Hvc : PsciConduit.Smc;
             if (conduit == PsciConduit.Hvc)
-                Instructions.PsciHvc(PsciSystemReset);
+                Instructions.PsciHvc(function);
             else if (conduit == PsciConduit.Smc)
-                Instructions.PsciSmc(PsciSystemReset);
+                Instructions.PsciSmc(function);
         }
 
+        private const ulong PsciSystemOff = 0x8400_0008;
         private const ulong PsciSystemReset = 0x8400_0009;
 
         private enum PsciConduit

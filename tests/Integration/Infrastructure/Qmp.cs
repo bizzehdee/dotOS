@@ -65,6 +65,17 @@ public sealed class Qmp : IAsyncDisposable
     /// <summary>Presses the machine's power button once.</summary>
     public Task PowerButtonAsync(CancellationToken cancellationToken) => ExecuteAsync("system_powerdown", null, cancellationToken);
 
+    /// <summary>Waits until the machine stops, and gives QEMU's reason: <c>guest-shutdown</c> or <c>guest-reset</c> when the system did it.</summary>
+    public async Task<string> StopReasonAsync(CancellationToken cancellationToken)
+    {
+        while (true)
+        {
+            var message = await ReadMessageAsync(cancellationToken);
+            if ((string?)message["event"] == "SHUTDOWN")
+                return (string?)message["data"]?["reason"] ?? string.Empty;
+        }
+    }
+
     /// <summary>Writes a 16-bit I/O port as the machine's processor would.</summary>
     public Task WritePortAsync(ushort port, ushort value, CancellationToken cancellationToken) =>
         ExecuteAsync("human-monitor-command", new JsonObject { ["command-line"] = $"o/w 0x{port:x} 0x{value:x}" }, cancellationToken);

@@ -24,6 +24,11 @@ namespace DotKernel.Hal.Acpi
         /// <summary>ARM_BOOT_ARCH bit 1: PSCI is called with HVC rather than SMC.</summary>
         public const ushort ArmPsciUseHvc = 2;
 
+        private const int ControlAOffset = 64;
+        private const int ControlBOffset = 68;
+        private const int ControlLengthOffset = 89;
+        private const int ExtendedControlAOffset = 172;
+        private const int ExtendedControlBOffset = 184;
         private const int FirmwareControlOffset = 36;
         private const int EventInterruptOffset = 46;
         private const int ExtendedFirmwareControlOffset = 132;
@@ -57,6 +62,28 @@ namespace DotKernel.Hal.Acpi
             register = new GenericAddress(table + ResetRegisterOffset);
             value = table[ResetValueOffset];
             return register.Address != 0 && register.Space is GenericAddress.SpaceSystemIo or GenericAddress.SpaceSystemMemory;
+        }
+
+        /// <summary>
+        /// The PM1a or PM1b control register (#79), from its extended address when that is set, else its port. False on a hardware-reduced platform,
+        /// and for PM1b where there is none.
+        /// </summary>
+        public static bool TryReadControl(byte* table, uint length, bool isB, out GenericAddress register)
+        {
+            register = default;
+            if (length < FlagsOffset + 4 || (LittleEndian.ReadUInt32(table + FlagsOffset) & FlagHardwareReduced) != 0 || table[ControlLengthOffset] < 2)
+                return false;
+            var extended = isB ? ExtendedControlBOffset : ExtendedControlAOffset;
+            if (length >= extended + GenericAddress.Length)
+            {
+                register = new GenericAddress(table + extended);
+                if (register.Address != 0 && (register.Space == GenericAddress.SpaceSystemMemory || (register.Space == GenericAddress.SpaceSystemIo && register.Address <= ushort.MaxValue)))
+                    return true;
+            }
+
+            var port = LittleEndian.ReadUInt32(table + (isB ? ControlBOffset : ControlAOffset));
+            register = new GenericAddress(GenericAddress.SpaceSystemIo, port);
+            return port is > 0 and <= ushort.MaxValue;
         }
 
         /// <summary>ARM_BOOT_ARCH (#58): how PSCI is reached on arm64; false when the FADT is too old to have it.</summary>

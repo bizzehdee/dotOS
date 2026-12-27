@@ -119,7 +119,10 @@ namespace DotKernel.Abi
         // Assigned in M10 (#66): the ACPI interrupt and the lock shared with the firmware.
         FirmwareEvent = 87,
 
+        // Assigned in M11 (#79): turns the machine off or restarts it.
+        MachineStop = 88,
+
         /// <summary>One past the highest number: the size of the kernel's table.</summary>
-        Count = 88,
+        Count = 89,
     }
 }

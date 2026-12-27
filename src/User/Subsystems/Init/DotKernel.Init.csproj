@@ -12,4 +12,8 @@
   <ItemGroup>
     <ProjectReference Include="../../Interfaces/DotKernel.Interfaces.csproj" />
   </ItemGroup>
+  <!-- How to turn a PC off when the ACPI subsystem does not run (#79). -->
+  <ItemGroup>
+    <Compile Include="../Acpi/AcpiTableReader.cs;../Acpi/Sleep/PowerOffSearch.cs;../Acpi/Sleep/SleepType.cs" Link="Acpi/%(Filename)%(Extension)" />
+  </ItemGroup>
 </Project>

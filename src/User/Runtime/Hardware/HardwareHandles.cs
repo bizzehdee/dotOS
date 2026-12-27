@@ -190,6 +190,16 @@ namespace DotKernel.Hardware
             return status;
         }
 
+        /// <summary>Restarts the machine at once (#79), whatever still runs; returns only when it is refused.</summary>
+        public Status RestartMachine() => Syscalls.MachineStop(Handle, MachineStopAction.Restart, MachineSleepType.None);
+
+        /// <summary>Turns the machine off at once (#79), as <see cref="RestartMachine"/>, without the firmware's values for it: enough on arm64 and riscv64.</summary>
+        public Status TurnMachineOff() => Syscalls.MachineStop(Handle, MachineStopAction.PowerOff, MachineSleepType.None);
+
+        /// <summary>The same with what the firmware's <c>\_S5</c> gives, which x86 needs.</summary>
+        public Status TurnMachineOff(byte sleepTypeA, byte sleepTypeB) =>
+            Syscalls.MachineStop(Handle, MachineStopAction.PowerOff, MachineSleepType.Pack(sleepTypeA, sleepTypeB));
+
         /// <summary>The serial port the kernel logs to (#149); given out once.</summary>
         public Status CarveSerial(out SerialConsole console)
         {

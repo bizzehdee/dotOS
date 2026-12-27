@@ -1,6 +1,7 @@
 using DotKernel.Abi;
 using DotKernel.Drivers.Acpi;
 using DotKernel.Interfaces;
+using DotKernel.Ipc;
 using Xunit;
 
 namespace DotKernel.Tests.Analyzers;
@@ -26,6 +27,29 @@ public sealed class AcpiDriverTests
         Assert.Equal(WatchedDevice.Never, button.Refresh());
         Assert.Equal(Status.Ok, button.Read(out var kind, out var presses, out var isClosed));
         Assert.Equal((ButtonKind.Power, 2u, false), (kind, presses, isClosed));
+    }
+
+    [Fact]
+    public void WhoWatchesHearsOfChangesAndOfNothingElse()
+    {
+        var button = new Button(1, ButtonKind.Power, null);
+        var lid = new Button(2, ButtonKind.Lid, _firmware);
+        var heard = Notification.Create(out _);
+        Assert.Equal(Status.Ok, button.Watch(heard.ForSignalling(out _)));
+        button.Notified(2);
+        Assert.Equal(Status.WouldBlock, heard.Poll(out _));
+        button.Notified(Changed);
+        Assert.Equal(Status.Ok, heard.Poll(out _));
+
+        Assert.Equal(Status.Ok, lid.Watch(heard.ForSignalling(out _)));
+        _firmware[AcpiValue.LidOpen] = 1;
+        lid.Refresh();
+        Assert.Equal(Status.Ok, heard.Poll(out _));
+        lid.Refresh();
+        Assert.Equal(Status.WouldBlock, heard.Poll(out _));
+        _firmware[AcpiValue.LidOpen] = 0;
+        lid.Refresh();
+        Assert.Equal(Status.Ok, heard.Poll(out _));
     }
 
     [Fact]

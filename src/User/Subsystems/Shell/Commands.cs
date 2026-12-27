@@ -22,12 +22,15 @@ namespace DotKernel.ShellSubsystem
         private readonly Action<Endpoint> _close;
         private readonly Func<string, Status> _eject;
         private readonly PackageCommands _packages;
+        private readonly IPower? _stop;
 
+        /// <param name="stop">The Power subsystem; null in a test system, which has none.</param>
         /// <param name="close">Ends a session with a device.</param>
         /// <param name="eject">Has Device eject the device of that name, and waits for the end (<see cref="Ejection"/>).</param>
-        public Commands(IDeviceManager device, ITime time, Action<string> writeLine, Action<Endpoint> close, Func<string, Status> eject, PackageCommands packages)
+        public Commands(IDeviceManager device, ITime time, Action<string> writeLine, Action<Endpoint> close, Func<string, Status> eject, PackageCommands packages, IPower? stop)
         {
             _packages = packages;
+            _stop = stop;
             _eject = eject;
             _close = close;
             _device = device;
@@ -61,6 +64,12 @@ namespace DotKernel.ShellSubsystem
                     break;
                 case "drv":
                     Driver(words);
+                    break;
+                case "shutdown":
+                    Stop(PowerRequest.TurnOff);
+                    break;
+                case "restart":
+                    Stop(PowerRequest.Restart);
                     break;
                 case "pkg":
                     _packages.Run(words);
@@ -111,7 +120,21 @@ namespace DotKernel.ShellSubsystem
             _writeLine("pkg rollback <app>    go back to the version before");
             _writeLine("pkg uninstall <app>   remove an app; asks about its data");
             _writeLine("run <app> [arguments] start an app");
+            _writeLine("shutdown              end everything in order and turn the machine off");
+            _writeLine("restart               the same, and start it again");
             _writeLine("exit                  end this shell; a new one starts");
+        }
+
+        private void Stop(PowerRequest request)
+        {
+            var status = _stop?.Request(request) ?? Status.NotFound;
+            _writeLine(status switch
+            {
+                Status.Ok => request == PowerRequest.Restart ? "restarting; everything is ended in order first" : "shutting down; everything is ended in order first",
+                Status.AlreadyExists => "the machine is stopping already",
+                Status.NotFound => "this system has no Power subsystem",
+                _ => "failed: status " + ((ulong)status).ToString(),
+            });
         }
 
         private void Devices()

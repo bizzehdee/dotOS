@@ -15,6 +15,17 @@ public sealed class HostApiTests
     private static readonly Endpoint Service = new(0x77);
 
     [Fact]
+    public void AnAppHearsThatTheMachineStops()
+    {
+        using var api = HostApi.Start("closing-app");
+        Assert.Equal(Status.Ok, NativeApi.Closing(out var closing));
+        Assert.Equal(Status.TimedOut, closing.Wait(1_000_000, out _));
+        api.StopMachine();
+        Assert.Equal(Status.Ok, closing.Wait(out var bits));
+        Assert.Equal(1ul, bits);
+    }
+
+    [Fact]
     public void ANameBelongsToTheAppThatRegisteredIt()
     {
         using var first = HostApi.Start("first");

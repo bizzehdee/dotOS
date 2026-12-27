@@ -22,6 +22,37 @@ public sealed class ShellTests
 
     private PackageCommands Packages => new(null!, (string _, out Endpoint file) => { file = default; return Status.NotFound; }, _ => { }, (_, _) => Status.NotFound, _lines.Add);
 
+    private readonly FakePower _power = new();
+
+    private IPower? Power { get; set; }
+
+    [Fact]
+    public void ShutdownAndRestartAskPower()
+    {
+        Assert.Equal(["this system has no Power subsystem"], Run("shutdown"));
+        Power = _power;
+        Assert.Equal(["shutting down; everything is ended in order first"], Run("shutdown"));
+        Assert.Equal(["restarting; everything is ended in order first"], Run("restart"));
+        Assert.Equal([PowerRequest.TurnOff, PowerRequest.Restart], _power.Requests);
+        _power.Answer = Status.AlreadyExists;
+        Assert.Equal(["the machine is stopping already"], Run("restart"));
+        _power.Answer = Status.MissingRights;
+        Assert.Equal(["failed: status 7"], Run("shutdown"));
+    }
+
+    private sealed class FakePower : IPower
+    {
+        public Status Answer { get; set; }
+
+        public List<PowerRequest> Requests { get; } = [];
+
+        public Status Request(PowerRequest request)
+        {
+            Requests.Add(request);
+            return Answer;
+        }
+    }
+
     private Status Eject(string device)
     {
         _ejected.Add(device);
@@ -50,7 +81,7 @@ public sealed class ShellTests
     [Fact]
     public void ExitEndsTheShellAndNothingElseDoes()
     {
-        Assert.False(new Commands(_device, _time, _lines.Add, _closed.Add, Eject, Packages).Run(" exit "));
+        Assert.False(new Commands(_device, _time, _lines.Add, _closed.Add, Eject, Packages, Power).Run(" exit "));
         Assert.Equal(["nonsense: no such command; try help"], Run("nonsense"));
         Assert.Contains(Run("help"), line => line.StartsWith("drv kill <driver>", StringComparison.Ordinal));
     }
@@ -194,7 +225,7 @@ public sealed class ShellTests
     private List<string> Run(string line)
     {
         _lines.Clear();
-        Assert.True(new Commands(_device, _time, _lines.Add, _closed.Add, Eject, Packages).Run(line));
+        Assert.True(new Commands(_device, _time, _lines.Add, _closed.Add, Eject, Packages, Power).Run(line));
         return [.. _lines];
     }
 

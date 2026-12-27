@@ -37,5 +37,11 @@ namespace DotKernel.Hal.Contracts
         /// when it could not, and the caller halts. Under QEMU with <c>-no-reboot</c> the reset ends the run.
         /// </summary>
         static abstract void Reset(PlatformAccess* platform);
+
+        /// <summary>
+        /// Turns the machine off (#79); returns only when it could not. x86 needs what the firmware's <c>\_S5</c> gives for its two registers; the
+        /// others take no notice of it.
+        /// </summary>
+        static abstract void PowerOff(PlatformAccess* platform, bool hasSleepType, byte typeA, byte typeB);
     }
 }

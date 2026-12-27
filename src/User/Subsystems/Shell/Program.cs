@@ -8,7 +8,7 @@ namespace DotKernel.ShellSubsystem
 {
     /// <summary>
     /// The text shell (#149). Init gives it Console (with <see cref="IConsole.ShellBadge"/>), Device as an admin, Time, FileSystem to
-    /// read (#78), Package as an admin and ApiNative to start apps, and starts it again when it ends. There are no user accounts yet, so whoever is at the console can manage drivers and apps.
+    /// read (#78), Package as an admin, ApiNative to start apps and Power as an admin (#79), and starts it again when it ends. There are no user accounts yet, so whoever is at the console can manage drivers and apps, and turn the machine off.
     /// </summary>
     internal static class Program
     {
@@ -28,6 +28,7 @@ namespace DotKernel.ShellSubsystem
             var files = new Endpoint(InitialHandles.Get(InitialHandles.FirstGrant + 3));
             var packages = new Endpoint(InitialHandles.Get(InitialHandles.FirstGrant + 4));
             var api = new Endpoint(InitialHandles.Get(InitialHandles.FirstGrant + 5));
+            var power = new Endpoint(InitialHandles.Get(InitialHandles.FirstGrant + 6));       // none in a test system
             var ready = Notification.Create(out var created);
             if (!console.IsValid || !device.IsValid || !time.IsValid || !files.IsValid || !packages.IsValid || !api.IsValid || created != Status.Ok)
             {
@@ -46,7 +47,8 @@ namespace DotKernel.ShellSubsystem
                 file = status == Status.Ok ? opened.Session : default;
                 return status;
             }, file => new OpenedDirectory(file).Close(), (name, arguments) => AppRunner.Start(apps, name, arguments, writeLine), writeLine);
-            var commands = new Commands(manager, new TimeProxy(time), writeLine, session => session.Close(), name => Ejection.Run(manager, name), packageCommands);
+            var commands = new Commands(manager, new TimeProxy(time), writeLine, session => session.Close(), name => Ejection.Run(manager, name), packageCommands,
+                power.IsValid ? new PowerProxy(power) : null);
             while (true)
             {
                 var session = Open(terminal, ready);

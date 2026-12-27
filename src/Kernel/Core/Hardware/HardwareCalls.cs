@@ -19,6 +19,25 @@ namespace DotKernel.Core.Hardware
         private const Rights MemoryRights = Rights.Read | Rights.Write | Rights.Execute | Rights.Transfer | Rights.Revoke;
         private const ulong MaxDmaPages = MemoryObject.MaxPages;
 
+        /// <summary>
+        /// MachineStop(root, <see cref="MachineStopAction"/>, <see cref="MachineSleepType"/>) (#79): turns the machine off or restarts it, for a
+        /// holder of the root that may carve from it. It returns only when it is refused.
+        /// </summary>
+        public static Status StopMachine(KernelThread self, ulong root, ulong action, ulong sleepType)
+        {
+            var status = self.Process.Capabilities.Lookup(root, ObjectType.HardwareRoot, Rights.Manage, out var rootObject, out _, out _);
+            if (status != Status.Ok)
+                return status;
+            rootObject.Release();
+            if (action is not (MachineStopAction.PowerOff or MachineStopAction.Restart) || !MachineSleepType.IsValid(sleepType))
+                return Status.InvalidArgument;
+            if (action == MachineStopAction.PowerOff)
+                KernelStop.PowerOff(sleepType);
+            else
+                KernelStop.Restart("as asked");
+            return Status.Ok;
+        }
+
         /// <summary>HardwareCreate(root, kind, a, b, c): a new capability to what was carved, in the caller's table.</summary>
         [KernelAllocates]
         public static Status Create(KernelThread self, ulong root, ulong kind, ulong a, ulong b, ulong c, out ulong handle)

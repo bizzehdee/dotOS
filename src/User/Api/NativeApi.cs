@@ -72,6 +72,27 @@ namespace DotKernel.Api
             return status;
         }
 
+        /// <summary>
+        /// Gives <paramref name="closing"/>, which is signalled when the machine is about to stop (#79). The app has 5 s from then on to finish what
+        /// it does and end; an app that never asked is ended at once.
+        /// </summary>
+        public static Status Closing(out Notification closing)
+        {
+            closing = Notification.Create(out var status);
+            if (status != Status.Ok)
+                return status;
+            var signaller = closing.ForSignalling(out status);
+            if (status == Status.Ok)
+            {
+                status = Api.WatchClosing(signaller);
+                signaller.Close();
+            }
+
+            if (status != Status.Ok)
+                closing.Close();
+            return status;
+        }
+
         private static NativeApiProxy Api => new NativeApiProxy(new Endpoint(InitialHandles.Get(ApiHandle)));
 
         /// <summary>The program name ApiNative started this app as.</summary>

@@ -136,3 +136,4 @@
 - [a-server-can-be-answered-and-still-asleep.md](a-server-can-be-answered-and-still-asleep.md): an answered caller runs only when the loan comes back, and how such a lost wake was found with gdb; read before changing lending, recall or replies, or when a guest hangs without an error.
 
 - [qemu-hides-an-iommu-in-several-ways.md](qemu-hides-an-iommu-in-several-ways.md): a missing device tree node, firmware that hangs and virtio devices that go past it; read before testing with an IOMMU.
+- [exit-33-does-not-mean-that-a-scenario-passed.md](exit-33-does-not-mean-that-a-scenario-passed.md): the kernel exits so whatever Init says; read before repeating a scenario in a script.

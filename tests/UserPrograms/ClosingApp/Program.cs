@@ -1,0 +1,64 @@
+using DotKernel.Abi;
+using DotKernel.Api;
+using DotKernel.Interfaces;
+using DotKernel.Ipc;
+using DotKernel.User.Runtime;
+
+namespace DotKernel.Tests.ClosingApp
+{
+    /// <summary>
+    /// An app that is there when the machine stops (#79). It writes to <c>work.txt</c> all the time. Called <c>polite</c>, it asks to be told, and
+    /// then ends its file with the word <c>finished</c>; <c>deaf</c>, it is told and goes on; <c>plain</c>, it never asks. No app may end the
+    /// others.
+    /// </summary>
+    public static class Program
+    {
+        private const ulong WorkNanoseconds = 50_000_000;
+        private const ulong RetryMilliseconds = 100;
+
+        public static int Main(string[] args)
+        {
+            var kind = args.Length == 1 ? args[0] : "plain";
+            if (kind == "polite" && new NativeApiProxy(new Endpoint(InitialHandles.Get(NativeApi.ApiHandle))).CloseApps() != Status.MissingRights)
+            {
+                Debug.Print("an app may end every app");
+                return 1;
+            }
+
+            var closing = default(Notification);
+            var status = Status.Ok;
+            if (kind == "plain")
+                closing = Notification.Create(out status);
+            else
+                status = NativeApi.Closing(out closing);
+            if (status != Status.Ok)
+                return 1;
+            var file = Open(kind + ".txt");
+            Debug.Print(kind + " works");
+            while (closing.Wait(WorkNanoseconds, out _) != Status.Ok || kind == "deaf")
+                file.Append(Text("working\n"));
+            status = file.Append(Text("finished\n"));
+            Debug.Print(status == Status.Ok ? kind + " finished" : "could not finish: " + ((ulong)status).ToString());
+            return status == Status.Ok ? 0 : 1;
+        }
+
+        // The system volume may still be on its way.
+        private static OpenedFile Open(string name)
+        {
+            while (true)
+            {
+                if (NativeApi.Data(out var own) == Status.Ok && own.OpenFile(name, FileRights.Read | FileRights.Write, FileCreation.Always, out var file) == Status.Ok)
+                    return file;
+                Thread.Sleep(RetryMilliseconds);
+            }
+        }
+
+        private static byte[] Text(string text)
+        {
+            var bytes = new byte[text.Length];
+            for (var i = 0; i < bytes.Length; i++)
+                bytes[i] = (byte)text[i];
+            return bytes;
+        }
+    }
+}

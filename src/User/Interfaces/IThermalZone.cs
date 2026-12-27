@@ -31,5 +31,12 @@ namespace DotKernel.Interfaces
         /// <param name="fanLevels">How many levels of fans run.</param>
         [IpcMethod(1)]
         Status Read(out ThermalState state, out uint temperature, out uint passive, out uint hot, out uint critical, out byte fanLevels);
+
+        /// <summary>
+        /// Signals <paramref name="changed"/> whenever <see cref="Read"/> would give something else (#79). One for each session; with more than
+        /// four of them the oldest is forgotten.
+        /// </summary>
+        [IpcMethod(2)]
+        Status Watch(Notification changed);
     }
 }

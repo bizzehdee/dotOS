@@ -20,13 +20,15 @@ namespace DotKernel.Sdk.Testing
         private const ulong FirstBadge = 1UL << 32;     // as ApiNative and Name give apps
 
         private readonly Services _services;
+        private readonly AppApi _app;
         private readonly Endpoint[] _slots = new Endpoint[InitialHandles.SlotCount];
 
         private HostApi(Services services, string appName)
         {
             _services = services;
             var badge = FirstBadge + (ulong)Interlocked.Increment(ref services.Apps);
-            _slots[NativeApi.ApiHandle] = HostIpc.Serve(new NativeApiDispatcher(new AppApi(appName)), badge);
+            _app = new AppApi(appName);
+            _slots[NativeApi.ApiHandle] = HostIpc.Serve(new NativeApiDispatcher(_app), badge);
             _slots[NativeApi.NameHandle] = HostIpc.WithBadge(services.Name, badge);
         }
 
@@ -57,6 +59,9 @@ namespace DotKernel.Sdk.Testing
                 throw new ArgumentOutOfRangeException(nameof(slot));
             _slots[slot] = service;
         }
+
+        /// <summary>Tells the app that the machine is about to stop (#79), if it asked with <see cref="NativeApi.Closing"/>. The system would end it 5 s later.</summary>
+        public void StopMachine() => _app.Close();
 
         /// <summary>Ends this app's own capabilities: its later calls to Name and the Native API give PeerDied.</summary>
         public void Dispose()
@@ -111,6 +116,8 @@ namespace DotKernel.Sdk.Testing
         /// <summary>What an app may ask ApiNative. Init's calls are refused, as they are to an app in the system.</summary>
         private sealed class AppApi(string name) : INativeApi
         {
+            private Notification _closing;
+
             public Status WhoAmI(out string me)
             {
                 me = name;
@@ -136,6 +143,17 @@ namespace DotKernel.Sdk.Testing
             public Status UseFiles(Endpoint files) => Status.MissingRights;
 
             public Status UsePackages(Endpoint packages) => Status.MissingRights;
+
+            public Status WatchClosing(Notification closing)
+            {
+                // The caller closes what it sent, as it does in the system, where the receiver has a copy.
+                _closing = closing.ForSignalling(out var status);
+                return status;
+            }
+
+            public void Close() => _closing.Signal(INativeApi.ClosingBit);
+
+            public Status CloseApps() => Status.MissingRights;
 
             public Status Data(out Endpoint session)
             {

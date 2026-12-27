@@ -1,0 +1,92 @@
+using System;
+using System.Collections.Concurrent;
+using System.Diagnostics;
+using System.Threading;
+using DotKernel.Abi;
+
+namespace DotKernel.Ipc
+{
+    /// <summary>
+    /// Notifications on the host (#79), with the kernel's rules: signals gather in a word, a wait takes them all. A capability made with
+    /// <see cref="ForSignalling"/> can signal and not wait.
+    /// </summary>
+    public readonly partial struct Notification
+    {
+        private const ulong FirstHandle = 0x4000_0000;
+        private const ulong NanosecondsPerMillisecond = 1_000_000;
+
+        private static readonly ConcurrentDictionary<ulong, (Word Word, bool MayWait)> s_all = new();
+        private static ulong s_next = FirstHandle;
+
+        public static Notification Create(out Status status)
+        {
+            status = Status.Ok;
+            return Add(new Word(), true);
+        }
+
+        public Notification ForSignalling(out Status status)
+        {
+            var isKnown = s_all.TryGetValue(Handle, out var own);
+            status = isKnown ? Status.Ok : Status.InvalidHandle;
+            return isKnown ? Add(own.Word, false) : default;
+        }
+
+        public Status Signal(ulong bits)
+        {
+            if (!s_all.TryGetValue(Handle, out var own))
+                return Status.InvalidHandle;
+            lock (own.Word)
+            {
+                own.Word.Bits |= bits;
+                Monitor.PulseAll(own.Word);
+            }
+
+            return Status.Ok;
+        }
+
+        public Status Wait(out ulong bits) => Wait(0, out bits);
+
+        public Status Wait(ulong timeoutNanoseconds, out ulong bits) =>
+            Take(timeoutNanoseconds == 0 ? Timeout.InfiniteTimeSpan : TimeSpan.FromMilliseconds((double)timeoutNanoseconds / NanosecondsPerMillisecond), Status.TimedOut, out bits);
+
+        public Status Poll(out ulong bits) => Take(TimeSpan.Zero, Status.WouldBlock, out bits);
+
+        public Status Close() => s_all.TryRemove(Handle, out _) ? Status.Ok : Status.InvalidHandle;
+
+        private static Notification Add(Word word, bool mayWait)
+        {
+            var handle = Interlocked.Increment(ref s_next);
+            s_all[handle] = (word, mayWait);
+            return new Notification(handle);
+        }
+
+        private Status Take(TimeSpan patience, Status otherwise, out ulong bits)
+        {
+            bits = 0;
+            if (!s_all.TryGetValue(Handle, out var own))
+                return Status.InvalidHandle;
+            if (!own.MayWait)
+                return Status.MissingRights;
+            var time = Stopwatch.StartNew();
+            lock (own.Word)
+            {
+                while (own.Word.Bits == 0)
+                {
+                    var left = patience == Timeout.InfiniteTimeSpan ? patience : patience - time.Elapsed;
+                    if (left != Timeout.InfiniteTimeSpan && left <= TimeSpan.Zero)
+                        return otherwise;
+                    Monitor.Wait(own.Word, left);
+                }
+
+                bits = own.Word.Bits;
+                own.Word.Bits = 0;
+                return Status.Ok;
+            }
+        }
+
+        private sealed class Word
+        {
+            public ulong Bits { get; set; }
+        }
+    }
+}

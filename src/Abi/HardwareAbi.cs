@@ -71,6 +71,34 @@ namespace DotKernel.Abi
         public const ulong GiveLock = 3;
     }
 
+    /// <summary>The second argument of <c>MachineStop(root, action, sleepType)</c> (#79), which returns only when it is refused.</summary>
+    internal static class MachineStopAction
+    {
+        public const ulong PowerOff = 1;
+        public const ulong Restart = 2;
+    }
+
+    /// <summary>The third argument of <c>MachineStop</c> (#79): what the firmware's <c>\_S5</c> gives for turning the machine off, which only x86 needs.</summary>
+    internal static class MachineSleepType
+    {
+        /// <summary>The firmware's values are not known.</summary>
+        public const ulong None = 0;
+
+        /// <summary>The largest value either register takes.</summary>
+        public const ulong Largest = 7;
+
+        private const int ShiftB = 8;
+        private const ulong IsKnown = 1 << 16;
+
+        public static ulong Pack(byte a, byte b) => IsKnown | (ulong)b << ShiftB | a;
+
+        public static bool IsValid(ulong packed) => packed == None || packed == Pack(A(packed), B(packed)) && A(packed) <= Largest && B(packed) <= Largest;
+
+        public static byte A(ulong packed) => (byte)packed;
+
+        public static byte B(ulong packed) => (byte)(packed >> ShiftB);
+    }
+
     /// <summary>Bounds on a DeviceGrant (#53).</summary>
     internal static class DeviceGrantLimits
     {

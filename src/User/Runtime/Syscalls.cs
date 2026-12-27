@@ -201,6 +201,9 @@ namespace DotKernel.User.Runtime
         public static Status FirmwareEvent(ulong regions, ulong operation, out ulong result) =>
             Call(SyscallNumber.FirmwareEvent, out result, regions, operation);
 
+        /// <summary>Turns the machine off or restarts it (#79); returns only when it is refused.</summary>
+        public static Status MachineStop(ulong root, ulong action, ulong sleepType) => Call(SyscallNumber.MachineStop, root, action, sleepType);
+
         public static Status KernelLogRead(ulong root, KernelLogInfo* info) => Call(SyscallNumber.KernelLogRead, root, (ulong)info);
 
         public static Status ProcessExitRecord(ulong process, ExitRecordInfo* info) => Call(SyscallNumber.ProcessExitRecord, process, (ulong)info);

@@ -17,6 +17,15 @@ namespace DotKernel.Hal.Acpi
             Address = LittleEndian.ReadUInt64(data + 4);
         }
 
+        public GenericAddress(byte space, ulong address)
+        {
+            Space = space;
+            BitWidth = 0;
+            BitOffset = 0;
+            AccessSize = 0;
+            Address = address;
+        }
+
         public byte Space { get; }
 
         public byte BitWidth { get; }

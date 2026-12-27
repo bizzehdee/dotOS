@@ -96,6 +96,7 @@ namespace DotKernel.Drivers.Acpi
             _reading = reading;
             if (before != null && before.State == reading.State && before.FanLevels == reading.FanLevels)
                 return;
+            TellWatchers();
             var at = reading.Temperature == 0 ? string.Empty : " at " + Celsius(reading.Temperature);
             Debug.Print("the thermal zone is " + reading.State switch
             {

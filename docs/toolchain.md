@@ -705,6 +705,7 @@ Every other register, FP/SIMD included, comes back as the caller left it: the en
 - `SerialWrite(console, buffer, length)` (85, #149, needs `Write`): at most 512 bytes on the port, unchanged. They do not enter the kernel's log ring.
 - `FirmwareRegionAccess(regions, what, address, value)` (86, #63, needs a `FirmwareRegions` with `Read` or `Write`): one checked access for firmware's code ([firmware regions](#firmware-regions)). `what` holds the space (0 memory, 1 I/O ports, 2 PCI configuration), the bytes at bit 8 (1, 2, 4 or 8) and bit 16 to write.
 - `FirmwareEvent(regions, operation)` (87, #66, needs a `FirmwareRegions` with `Write`): 1 gives the `IrqHandler` of the ACPI interrupt, 2 takes the lock shared with the firmware (`WouldBlock` while the firmware has it, `AlreadyExists` while another holder has), 3 gives it back and says whether the firmware waits for it. `NotImplemented` on a machine without them.
+- `MachineStop(root, action, sleepType)` (88, #79, needs the hardware root with `Manage`): 1 turns the machine off, 2 restarts it. `sleepType` is `MachineSleepType`: what the firmware's `\_S5` gives, which only x64 needs. It returns only when it is refused.
 - `RandomGet()` (74, #48): 64 bits from `KernelRandom` (SipHash-2-4 keyed at boot, over a counter, cycle-counter jitter and hardware randomness where there is any). It needs no capability: the output reveals neither the key nor any other caller's values. The runtime's loader uses it for each child's ASLR and `StartInfo.Random`.
 
 **User memory** (`Core/Mm/UserCopy.cs`, `AddressSpace.CopyIn`/`CopyOut`). A copy checks the range against the user half, then translates each page through the caller's own tables under the address-space lock, requires a user page with Read (in) or Write (out), and copies through the direct map. The kernel never dereferences a user address, so SMAP and PAN stay on all the time and a bad pointer is `InvalidAddress`, never a fault. A copy out that fails part way has written the pages before the bad one.
@@ -1232,7 +1233,8 @@ At start, each subsystem logs `<name>: holds …` (`InitialHandles.Describe`: ea
 | input | its endpoint (receive); its Config section `system.input` (send, #60) |
 | time | its endpoint (receive) |
 | console | its endpoint (receive); Input as a subscriber (send); its Log writer `system.console` with the audit flag (send, #60); in a system that stays up, the kernel's serial port (read, write, #149) |
-| shell | Console with badge 2 (send); Device as an admin (send); Time (send) (#149, only in a system that stays up); FileSystem to read only, Package as an admin and ApiNative to start apps (send, #78) |
+| shell | Console with badge 2 (send); Device as an admin (send); Time (send) (#149, only in a system that stays up); FileSystem to read only, Package as an admin and ApiNative to start apps (send, #78); Power as an admin (send, #79) |
+| power | its endpoint (receive); Device without a role (send); Init's notification (signal) (#79, only in a system that stays up) |
 | package | its endpoint (receive); FileSystem as `/Apps` and as `/Data` (send); its Log writer `system.package` with the audit flag (send) (#78). Init also gives it Console with the prompt role, by a call |
 | deploy | Device without a role (send); Package with badge 3, only to pass on what comes on the line (send) (#78, only in a system that stays up) |
 | device | its endpoint (receive, send, duplicate, transfer); Process with badge 4 (send); the hardware root (manage, duplicate); its Log writer `system.device` (driver delegator, reporter, auditor) and a Config driver delegator (send, #60) |
@@ -1372,7 +1374,7 @@ All three use one policy, `RestartPolicy` (`DotKernel.Processes`): restart after
   - riscv64: SBI System Reset, a cold reboot.
 
   If the reset returns, the kernel stops with the failure status. `run.sh` passes `-no-reboot`, so under QEMU a reset ends the run with status 0 (`Qemu.ResetExitCode`).
-- **A normal boot never ends** (#149). The kernel gives Init no argument, so after its start sequence Init starts the shell, logs `the system is up` and leaves the watchers to restart whatever ends. In a test boot (`dk.test-exit`) the kernel names the scenario, or gives `boot-test`, and Init stops everything and exits with 0. Only `shell-tests` stays up too.
+- **A normal boot ends when somebody stops the machine** (#149, [Turning the machine off](#turning-the-machine-off)). The kernel gives Init no argument, so after its start sequence Init starts the shell, logs `the system is up` and leaves the watchers to restart whatever ends. In a test boot (`dk.test-exit`) the kernel names the scenario, or gives `boot-test`, and Init stops everything and exits with 0. Only `shell-tests` stays up too.
 - **A program that may exit** (`Supervised.MayExit`: the shell) and ends with status 0 is started again at once, without a crash report and without counting towards giving up.
 
 **ApiNative.** An app's manifest is the `<program>.manifest` member beside it in the initrd.
@@ -1452,6 +1454,7 @@ All three use one policy, `RestartPolicy` (`DotKernel.Processes`): restart after
 | `pkg rollback <app>` | makes the version before current again |
 | `pkg uninstall <app>` | asks whether the app's data goes too; only `yes` and `no` remove the app |
 | `run <app> [arguments]` | starts an app of the initrd's or an installed one, and says later how it ended |
+| `shutdown`, `restart` | has Power end everything in order and turn the machine off, or start it again (#79) |
 | `exit` | ends the shell; Init starts a new one |
 
 **The serial port.** Init carves the port the kernel logs to from the hardware root (`HardwareCreate(root, Serial)`, once; object type `SerialConsole`) and gives it to Console alone. The receive interrupt is off until then, so a test boot never turns it on. The kernel keeps logging to the same port:
@@ -1541,11 +1544,11 @@ All three use one policy, `RestartPolicy` (`DotKernel.Processes`): restart after
 - **Thermal zones** are not devices in the namespace. They are reported as `bus:thermal-zone`.
 - **Limit:** once Init has given the subsystem up after repeated crashes, a request waits for ever, so the last readings stay.
 
-**Sleep states** (#68, `Acpi/Sleep`), for the Power subsystem of M11. Nothing sleeps or powers off yet.
+**Sleep states** (#68, `Acpi/Sleep`). The machine is turned off with them (#79); nothing sleeps yet.
 - **`IAcpi.SleepType(state)`** gives what the sleep-type bits of the PM1a and PM1b control registers take for S1 to S5, from `\_S1`–`\_S5`. They are read once, after the firmware is initialised, and logged. A package may hold two integers or one with both. A value above 7 does not fit the registers, and the state then counts as not offered.
 - **`PrepareForSleep(state)`** runs `\_PTS`, then `\_SI._SST`. **`Woke(state)`** runs `_SST`, `\_WAK` and `_SST` again. Each method is optional.
-- **Who may call:** Init, and badge 2 (`IAcpi.PowerBadge`), which can do only this. Nobody holds it before M11.
-- **Without the firmware's code.** `PowerOffSearch` looks through a table's bytes for `Name (_S5, Package ...)` with plain integers. The subsystem uses it when `\_S5` cannot be evaluated. It needs nothing of the interpreter, so the Power subsystem can use it when the ACPI subsystem does not run. The other states are not searched for: firmware may declare one under a condition, which a search does not see.
+- **Who may call:** Init, which uses it to turn the machine off ([Turning the machine off](#turning-the-machine-off)), and badge 2 (`IAcpi.PowerBadge`), which can do only this. Nobody holds that before suspend (M15).
+- **Without the firmware's code.** `PowerOffSearch` looks through a table's bytes for `Name (_S5, Package ...)` with plain integers. The subsystem uses it when `\_S5` cannot be evaluated. It needs nothing of the interpreter, so Init uses it too when the ACPI subsystem does not run (#79). The other states are not searched for: firmware may declare one under a condition, which a search does not see.
 - **On QEMU:** x64 offers S3, S4 and S5. arm64's tables have no sleep states; it is turned off through PSCI.
 - **Not there:** `_TTS`, wake events (`_PRW`) and device power states, which come with suspend (M15).
 
@@ -1561,6 +1564,47 @@ DK_AML_CONFORMANCE=<directory> dotnet test --project tests/Host -c Release
 ```
 
 The script compiles every module that makes a table for 32-bit and 64-bit integers, with and without the compiler's optimizations, and records `acpiexec`'s output. The suite counts errors with a `\_ERR` method and goes on after them; `AmlInterpreter.GoesOnAfter` lets the test do that, and the subsystem leaves it null. On 2026-12-22, and again on 2026-12-24 after #69 (suite 20260930, `acpiexec` 20251212), ACPICA passed 7,706 checks and this interpreter the same ones but for 84. Those are 18 different checks, most of them in several modules and modes; the test lists each with its reason (serial-bus devices that only `acpiexec` imitates, stores that ACPICA allows only with the interpreter slack Linux turns on, and the like). It fails on any other difference, and on a listed one that is gone. `report.txt` in the directory has the result, and `<module>.ours` what each module printed.
+
+## Turning the machine off
+
+**What there is** (#79, plan §13). `shutdown` and `restart` at the shell, the power button and a critical temperature end everything in order. The machine is off about a second later, and the system volume is clean.
+- **Power decides** (`src/User/Subsystems/Power`, `IPower` 0x0019). `Request(TurnOff | Restart)` needs `ServiceRoles.Admin`, which only the shell has. The first reason counts, and it is logged. Power then signals Init's notification, and that is all it can do: it can end nothing itself.
+  - It follows `acpi-button.0` to `.7` and `acpi-thermal.0` to `.7`. `IButton.Watch` and `IThermalZone.Watch` wake it when something changes. Every 5 s it looks for the ones it has no session with, since a driver may come late or be restarted.
+  - A press before Power followed the button does not count. Sleep buttons and lids do nothing yet.
+  - `Hot` does nothing: it asks for a sleep that saves the memory, which comes with M15.
+- **Init stops everything** (`Init/Shutdown.cs`), and restarts nothing from then on:
+  1. the shell, Deploy and Power;
+  2. the apps, below;
+  3. Package; then Config and Log write what they hold, and FileSystem flushes every volume and marks it clean;
+  4. Storage, then Device with its drivers, which stop their devices;
+  5. Console, Time and Input;
+  6. the firmware's part, below, then ACPI;
+  7. ApiNative, Config, Log, Process and Name;
+  8. the kernel.
+
+  A test boot ends with the same steps, without the last one.
+- **What hangs is ended.** A subsystem gets 30 s to stop. After 3 minutes in all Init has the kernel stop the machine whatever is left.
+- **Apps** hear of it through `NativeApi.Closing(out closing)`: the notification is signalled, and the app has 5 s to finish and exit. One that did not ask is ended at once, and one that takes longer is ended then. `INativeApi.CloseApps` is Init's, and no app is started or restarted after it. In a host test, `HostApi.StopMachine()` signals it.
+- **The firmware's part.** Init asks ACPI for `\_S5`'s values and has it run `\_PTS`, for at most 10 s. When there is no answer, Init searches the tables for the values itself (`PowerOffSearch`).
+- **The kernel's part.** `MachineStop` stops the other CPUs, then calls the platform. If that does not work it logs `it is now safe to turn the machine off` and halts.
+
+| | Off | Restart |
+|---|---|---|
+| x64 | `\_S5`'s values in the PM1a and PM1b control registers, then the same with sleep enable | the FADT's reset register, else the i8042 |
+| arm64 | PSCI `SYSTEM_OFF` | PSCI `SYSTEM_RESET` |
+| riscv64 | SBI System Reset, shutdown | SBI System Reset, cold reboot |
+
+**Limits**
+- A button that a device tree describes has no driver, so riscv64, and arm64 without ACPI, stop from the shell only.
+- A hardware-reduced x64 machine has no PM1 registers and cannot be turned off yet.
+- Nobody is asked first when the button is pressed.
+
+**Tests.**
+- `PowerTests` (integration) boots `disk.img`, the image people start. It stops the machine each way while an app writes, checks QEMU's reason (`guest-shutdown` or `guest-reset`), and has `fsck.fat` find nothing. `closing-app` is polite, deaf, or never asks.
+- `PowerTests` (analyzers) covers who may ask and what counts. `AcpiTableTests` covers the registers. `hardware` checks that the call is refused without the right.
+- `SupervisionTests` stops a program that hangs.
+- The `shell` scenario has no Power, so that its tests can press the button and go on.
+- By hand only: the 3 minutes and Init's own search, with a build that hung in the firmware's part (x64).
 
 ## Driver signatures in user mode
 
@@ -1669,7 +1713,7 @@ A device counts as its driver's (`List`, `NodeAt`) from when it is bound. Its na
 **`IStorage`** (0x0015).
 - `NextVolume(after)`: the next volume, with its name (`<disk>.p<n>`, 0 for a whole disk), type, id, label, place and size. For the `Storage` and `Admin` roles.
 - `OpenVolume(name)`: a session that speaks `IBlockDevice`. For the `Storage` role alone. The session's badge says which volume it has; each place is counted from the volume's start and checked against its end. Storage first asks Device whether the disk is still published, and gives `DeviceRemoved` when it is not: after a restart of Device, Storage may not have noticed yet, and its cache would go on answering for a disk without a driver (#164). It then asks the new Device to tell it of changes, and looks again.
-- `WatchVolumes(notification)`: signalled when volumes come or go.
+- `WatchVolumes(notification)`: signalled when volumes come or go. There is one watcher for each badge, and a second call takes the first one's place.
 - `UseInitrd(archive)`: for Init alone. The archive becomes the disk `initrd` with one read-only volume, `initrd.p0` (#76). Init gives it again when Storage has restarted.
 
 **Following the disks.** Device's `NextPublished(after)` and `WatchPublished(notification)` give each caller what is for its role: disks for `Storage`, and volumes for `FileSystem` (#75). Both walks go by a number that only grows, also across a restart, and not by an index: when something disappears during a walk by index, the next one is skipped, and Storage would take a disk that is still there for gone. Storage also asks again every 5 s, for a Device that was restarted. Each disk has a thread that reads its table and then serves it, so a slow disk holds up no other.
@@ -1921,7 +1965,7 @@ With each device, Device gives the driver a copy of exactly those capabilities (
 
 **Buttons, batteries, adapters and thermal zones** (`src/User/Drivers/Acpi`, #67). They have no hardware of their own: each asks the ACPI subsystem through its handle.
 - **`Shared/WatchedDriver`** is what the four have in common. One thread refreshes each device after a notification and when its time has come. Another one per device serves its interface with the last reading, so no client waits for firmware code. While the ACPI subsystem restarts, the last reading stays and the driver asks again each second.
-- **`acpi-button`** (`acpi:PNP0C0C`, `PNP0C0E`, `PNP0C0D`, and the fixed buttons; `IButton`): counts presses, and reads a lid. Nothing acts on a press yet.
+- **`acpi-button`** (`acpi:PNP0C0C`, `PNP0C0E`, `PNP0C0D`, and the fixed buttons; `IButton`): counts presses, and reads a lid. Power acts on a press of the power button (#79).
 - **`acpi-battery`** (`acpi:PNP0C0A`; `IBattery`): state every 30 s and when notified. The description (capacities, cycles, model) is read again when the firmware says it changed (0x81) or a battery was put in.
 - **`acpi-ac`** (`acpi:ACPI0003`; `IAcAdapter`): plugged in or not.
 - **`acpi-thermal`** (`bus:thermal-zone`; `IThermalZone`): reads the temperature and every limit each time, since the firmware may move them: every `_TZP`, between 1 and 60 s, or every 10 s without one.
@@ -2561,3 +2605,4 @@ None.
 | 2026-12-26 | IOMMU | The same behind Intel's VT-d; memory that the firmware reserved for a device stays open to it (#73). |
 | 2026-12-26 | IOMMU | The same behind Arm's SMMUv3 (#73). |
 | 2026-12-26 | Assembly and linking; IOMMU | The x64 assembly budget is 682, for `clflush`; a limit of the SMMUv3 driver (#73). |
+| 2026-12-27 | Turning the machine off; Syscalls; ACPI subsystem; Shell; Least privilege; Supervision | Shutdown and restart in order, by the shell, the power button and a critical temperature: the Power subsystem, `MachineStop`, apps that are told, and an end for what hangs (#79). |
