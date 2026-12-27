@@ -89,6 +89,9 @@ namespace DotKernel.Sdk.Testing
 
         public VirtioStatus State => (VirtioStatus)_registers.Bytes[CommonAt + 20];
 
+        /// <summary>Whether it could still reach memory when its driver last reset it: that of the driver before, then (#169).</summary>
+        public bool WasBusMasterAtReset { get; private set; }
+
         /// <summary>The features both sides agreed on.</summary>
         protected ulong Accepted => _driverFeatures;
 
@@ -310,6 +313,7 @@ namespace DotKernel.Sdk.Testing
             {
                 if (Bytes[20] == 0)
                 {
+                    device.WasBusMasterAtReset = (device.Configuration.Command & PciCommand.BusMaster) != 0;
                     device.ResetDevice();
                     if (device.Fault == VirtioFault.StuckReset)
                         Bytes[20] = (byte)VirtioStatus.Acknowledge;

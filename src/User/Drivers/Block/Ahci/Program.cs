@@ -27,14 +27,21 @@ namespace DotKernel.Drivers.Block.Ahci
             var status = device.Configuration(out var config);
             if (status != Status.Ok)
                 return status;
-            config.Enable(PciCommand.MemorySpace | PciCommand.BusMaster);
+            config.Enable(PciCommand.MemorySpace);
             status = device.MapBar(config, RegistersBar, out var registers);
             if (status != Status.Ok)
                 return status;
             irq = ControllerInterrupt.Open(device, config, registers, RegistersBar);
             var alerts = irq == null ? null : new PortAlerts();
             status = AhciController.Open(registers, (bytes, isBelow4GiB) => device.AllocateDma(bytes, out var buffer, isBelow4GiB) == Status.Ok ? buffer : null,
-                port => new CompletionWait(alerts?.WaitFor(port)), port => alerts?.Wake(port), alerts != null, out var opened);
+                port => new CompletionWait(alerts?.WaitFor(port)), port => alerts?.Wake(port), alerts != null, out var opened,
+                mayUse =>
+                {
+                    if (mayUse)
+                        config.Enable(PciCommand.BusMaster);
+                    else
+                        config.Disable(PciCommand.BusMaster);
+                });
             if (status != Status.Ok)
                 return status;
             controller = opened;

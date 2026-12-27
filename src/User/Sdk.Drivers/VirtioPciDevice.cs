@@ -88,7 +88,9 @@ namespace DotKernel.Drivers
         {
             device = null;
             var opened = new VirtioPciDevice(config, bars);
-            config.Enable(PciCommand.MemorySpace | PciCommand.BusMaster);
+            // Until its reset (Negotiate) it may still have the queues of a driver that was killed, in memory that is somebody else's now (#169).
+            config.Disable(PciCommand.BusMaster);
+            config.Enable(PciCommand.MemorySpace);
             var status = opened.FindStructures();
             if (status == Status.Ok)
                 device = opened;
@@ -133,6 +135,7 @@ namespace DotKernel.Drivers
             var status = Reset();
             if (status != Status.Ok)
                 return status;
+            _config.Enable(PciCommand.BusMaster);
             SetStatus(VirtioStatus.Acknowledge);
             SetStatus(VirtioStatus.Driver);
             var common = _common.Block!;

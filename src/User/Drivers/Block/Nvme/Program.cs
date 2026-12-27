@@ -25,13 +25,16 @@ namespace DotKernel.Drivers.Block.Nvme
             var status = device.Configuration(out var config);
             if (status != Status.Ok)
                 return status;
-            config.Enable(PciCommand.MemorySpace | PciCommand.BusMaster);
+            // Until it is reset it may still have the queues of a driver that was killed, in memory that is somebody else's now (#169).
+            config.Disable(PciCommand.BusMaster);
+            config.Enable(PciCommand.MemorySpace);
             status = device.MapBar(config, RegistersBar, out var registers);
             if (status != Status.Ok)
                 return status;
             irq = ControllerInterrupt.Open(device, config, registers, RegistersBar);
             var wait = new CompletionWait(irq == null ? null : irq.Wait);
-            status = NvmeController.Open(registers, bytes => device.AllocateDma(bytes, out var buffer) == Status.Ok ? buffer : null, wait, irq != null, out var opened);
+            status = NvmeController.Open(registers, bytes => device.AllocateDma(bytes, out var buffer) == Status.Ok ? buffer : null, wait, irq != null, out var opened,
+                () => config.Enable(PciCommand.BusMaster));
             controller = opened;
             return status;
         }

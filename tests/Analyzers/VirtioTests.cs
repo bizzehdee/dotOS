@@ -49,6 +49,29 @@ public sealed class VirtioTests
         Assert.Equal(QueueSize, disk.Queue.Free);
     }
 
+    /// <summary>#169: it still has the queue of a driver that was killed, whose memory is somebody else's by now.</summary>
+    [Fact]
+    public void ADeviceReachesNoMemoryUntilItIsReset()
+    {
+        var device = new Disk().Device;
+        Assert.True(device.Configuration.Command.HasFlag(PciCommand.BusMaster));
+        Assert.Equal(Status.Ok, VirtioPciDevice.Open(device.Configuration, device.Bar, out var next));
+        Assert.False(device.Configuration.Command.HasFlag(PciCommand.BusMaster));
+        Assert.Equal(Status.Ok, next!.Negotiate(0, out _));
+        Assert.False(device.WasBusMasterAtReset);
+        Assert.True(device.Configuration.Command.HasFlag(PciCommand.BusMaster));
+    }
+
+    [Fact]
+    public void ADeviceThatNeverFinishesItsResetReachesNoMemory()
+    {
+        var device = new Disk().Device;
+        device.Fault = VirtioFault.StuckReset;
+        Assert.Equal(Status.Ok, VirtioPciDevice.Open(device.Configuration, device.Bar, out var next));
+        Assert.Equal(Status.TimedOut, next!.Negotiate(0, out _));
+        Assert.False(device.Configuration.Command.HasFlag(PciCommand.BusMaster));
+    }
+
     /// <summary>The 16-bit indexes wrap at 65536, and the free list still has every descriptor.</summary>
     [Fact]
     public void TheQueueGoesOnPastItsIndexesWrapping()

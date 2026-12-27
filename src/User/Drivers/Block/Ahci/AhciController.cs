@@ -44,6 +44,7 @@ namespace DotKernel.Drivers.Block.Ahci
         private readonly Func<int, CompletionWait> _waitFor;
         private readonly Action<int> _wake;
         private readonly bool _interrupts;
+        private readonly Action<bool>? _letUseMemory;
         private readonly Slot?[] _slots = new Slot?[MaxPorts];
         private readonly CompletionWait _watch;
         private Lock _lock = new Lock();                // around the slots' states: disks are ejected on another thread
@@ -51,8 +52,10 @@ namespace DotKernel.Drivers.Block.Ahci
         private readonly CompletionWait _start = new CompletionWait(null);
         private readonly CompletionWait?[] _waits = new CompletionWait?[MaxPorts];
 
-        private AhciController(RegisterBlock registers, Func<int, bool, DmaBuffer?> allocate, Func<int, CompletionWait> waitFor, Action<int> wake, bool interrupts)
+        private AhciController(RegisterBlock registers, Func<int, bool, DmaBuffer?> allocate, Func<int, CompletionWait> waitFor, Action<int> wake, bool interrupts,
+            Action<bool>? letUseMemory)
         {
+            _letUseMemory = letUseMemory;
             _registers = registers;
             _allocate = allocate;
             _waitFor = waitFor;
@@ -83,26 +86,30 @@ namespace DotKernel.Drivers.Block.Ahci
         /// <param name="waitFor">What a request on a port waits on, or the <see cref="Watcher"/>; <paramref name="wake"/> ends it.</param>
         /// <param name="wake">Called with a port's number for each interrupt of it, and with <see cref="Watcher"/>.</param>
         /// <param name="interrupts">Whether the controller's interrupt reaches <see cref="OnInterrupt"/>.</param>
+        /// <param name="letUseMemory">Called with false once it is the driver's, and with true once it is reset: until then it may still have the
+        /// memory of a driver that was killed, which is somebody else's now (#169).</param>
         public static Status Open(RegisterBlock registers, Func<int, bool, DmaBuffer?> allocate, Func<int, CompletionWait> waitFor, Action<int> wake, bool interrupts,
-            out AhciController? controller)
+            out AhciController? controller, Action<bool>? letUseMemory = null)
         {
             controller = null;
             if (registers.Length < AhciPort.FirstPortAt + AhciPort.PortBytes)
                 return Status.InvalidArgument;
             if (registers.Read32(CapabilitiesAt) == uint.MaxValue)
                 return Status.DeviceRemoved;
-            controller = new AhciController(registers, allocate, waitFor, wake, interrupts);
+            controller = new AhciController(registers, allocate, waitFor, wake, interrupts, letUseMemory);
             return Status.Ok;
         }
 
         public Status FindDisks(List<IDisk> disks)
         {
             TakeFromFirmware();
+            _letUseMemory?.Invoke(false);
             // It must be in AHCI mode for the reset, which leaves it out of it (GHC.AE).
             _registers.Write32(ControlAt, _registers.Read32(ControlAt) | AhciOn);
             _registers.Write32(ControlAt, _registers.Read32(ControlAt) | ResetBit);
             if (!_start.Poll(() => (_registers.Read32(ControlAt) & ResetBit) == 0, ResetMilliseconds))
                 return _start.IsCancelled ? Status.DeviceRemoved : Status.TimedOut;
+            _letUseMemory?.Invoke(true);
             _registers.Write32(ControlAt, _registers.Read32(ControlAt) | AhciOn);
 
             _isBelow4GiB = (_registers.Read32(CapabilitiesAt) & Has64BitAddresses) == 0;

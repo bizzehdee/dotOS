@@ -66,6 +66,19 @@ public sealed class AhciTests
         Assert.False(device.FirmwareOwns);
     }
 
+    /// <summary>#169: not before the firmware has let go of it, which may be using memory of its own; and again once it is reset.</summary>
+    [Fact]
+    public void AControllerReachesNoMemoryUntilItIsReset()
+    {
+        var memory = new HostMemory();
+        var device = new SimulatedAhci(memory, new SimulatedAtaDisk(64)) { FirmwareOwns = true };
+        var calls = new List<(bool MayUse, bool FirmwareOwns, int LinkResets)>();
+        Assert.Equal(Status.Ok, AhciController.Open(device, (bytes, _) => memory.Allocate(bytes), _ => new CompletionWait(null), _ => { }, false, out var controller,
+            mayUse => calls.Add((mayUse, device.FirmwareOwns, device.LinkResets))));
+        Assert.Equal(Status.Ok, controller!.FindDisks([]));
+        Assert.Equal([(false, false, 0), (true, false, 0)], calls);
+    }
+
     /// <summary>The port stops at an error; the driver starts it again without a reset.</summary>
     [Fact]
     public void ABadBlockIsAnErrorAndTheRestGoesOn()

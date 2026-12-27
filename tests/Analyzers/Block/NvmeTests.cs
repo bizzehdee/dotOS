@@ -114,6 +114,24 @@ public sealed class NvmeTests
         Assert.Empty(disks);
     }
 
+    /// <summary>#169: one that the last driver left running is stopped before it may reach memory.</summary>
+    [Fact]
+    public void AControllerReachesNoMemoryUntilItIsStopped()
+    {
+        var memory = new HostMemory();
+        var (device, _) = Start(memory, new SimulatedNamespace(1, 64));
+        Assert.True(device.IsEnabled);
+        var calls = 0;
+        Assert.Equal(Status.Ok, NvmeController.Open(device, memory.Allocate, new CompletionWait(device.Interrupt.Wait), true, out var controller, () =>
+        {
+            Assert.False(device.IsEnabled);
+            calls++;
+        }));
+        Assert.Equal(0, calls);
+        Assert.Equal(Status.Ok, controller!.FindDisks([]));
+        Assert.Equal(1, calls);
+    }
+
     /// <summary>Only its own request ends, and the controller is reset before the memory is used for the other namespace.</summary>
     [Fact]
     public async Task StoppingOneNamespaceLeavesTheOther()

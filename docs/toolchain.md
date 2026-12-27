@@ -1917,7 +1917,8 @@ With each device, Device gives the driver a copy of exactly those capabilities (
   - **Not in a guest:** QEMU 10.2.1 hot-plugs neither SATA disks nor single namespaces, so both ran only against the simulated controllers. Real ones are #137's.
 - **Not driven:** ATAPI, port multipliers, native command queueing, disks without 48-bit addresses, namespaces with metadata or blocks over 4 KiB, and IDE mode.
 - **Quotas:** a driver that provides `IBlockDevice` gets 24 threads and 192 capabilities, since each disk has a thread, an endpoint, a Log writer and a Config section. Memory stays 8 MiB; about 4 MiB is used with three disks.
-- **Bus mastering** is turned off by Device before it takes a PCI function's resources back. Between a driver's crash and that moment the device can still write to the DMA memory the driver had; the IOMMU (#73) closes that gap.
+- **Bus mastering** is turned off by Device before it takes a PCI function's resources back, and for each function a bus reports that one of its drivers will take: after Device itself died, a device may still have the queues of the driver that was killed with it (#169). A bus reports all it has before the first of them gets a driver. The drivers turn it on only once they have reset the device. Between a driver's crash and Device's turning it off the device can still reach the DMA memory the driver had; the IOMMU (#73) closes that gap.
+  - QEMU shows it: killing Device while its disks are busy often gives `virtio: zero sized buffers are not allowed`, a disk reading the queue of its killed driver in memory that was cleared since.
 - **Tests.** `tests/Analyzers/Block` runs the three against simulated devices, with commands that never finish, wrong completions, short reads, a disk swapped for another, and engines that do not stop. `BlockDeviceTests` boots the `storage` scenario on every architecture with six disks, one read-only and one with 4 KiB blocks: `device-tests` reads the host's pattern, writes, sends bad requests, makes 1,500 requests to each driver, then kills and reloads each driver. The host compares every byte of the image files afterwards.
 
 ## Driver SDK
@@ -2463,3 +2464,4 @@ None.
 | 2026-12-26 | Driver signatures in user mode; SDK, templates and dk | SHA-512, hashing in parts, HMAC and comparison in constant time; `DotKernel.Crypto` in the SDK (#108). |
 | 2026-12-26 | Log and Config; FileSystem subsystem; Least privilege | Settings, events, crash reports and the audit chain are on the system volume and there after a reboot (#78). |
 | 2026-12-27 | Scheduling-context lending, Death handling | A recall wakes a server of the chain that has its answer and waited only for the loan's return (#170). |
+| 2026-12-27 | Device drivers | Bus mastering is off until a device is reset, and turned off by Device when a bus reports it (#169). |

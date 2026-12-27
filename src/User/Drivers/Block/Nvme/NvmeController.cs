@@ -73,6 +73,7 @@ namespace DotKernel.Drivers.Block.Nvme
         private readonly CompletionWait _wait;
         private readonly CompletionWait _watch = new CompletionWait(null);     // the interrupt is for whoever has a request
         private readonly bool _interrupts;
+        private readonly Action? _wasReset;
         private readonly DmaBuffer _list;               // the addresses of the data's pages after the first
         private readonly DmaBuffer _info;               // what admin commands answer: Data can hold a request's blocks
         private readonly NvmeQueue _admin;
@@ -91,8 +92,10 @@ namespace DotKernel.Drivers.Block.Nvme
         private bool _isDead;
         private bool _isAbandoned;                      // a request was given up while the controller still had it
 
-        private NvmeController(RegisterBlock registers, CompletionWait wait, bool interrupts, DmaBuffer[] memory, int size, ulong stride, int readyMilliseconds)
+        private NvmeController(RegisterBlock registers, CompletionWait wait, bool interrupts, DmaBuffer[] memory, int size, ulong stride, int readyMilliseconds,
+            Action? wasReset)
         {
+            _wasReset = wasReset;
             _registers = registers;
             _wait = wait;
             _interrupts = interrupts;
@@ -120,9 +123,10 @@ namespace DotKernel.Drivers.Block.Nvme
 
         /// <summary>
         /// Checks what the controller can do, without waiting for it. <see cref="Status.NotImplemented"/> when it lacks the NVM
-        /// commands or 4 KiB pages.
+        /// commands or 4 KiB pages. <paramref name="wasReset"/> is called each time it has given up all memory it had: only then may it use any.
         /// </summary>
-        public static Status Open(RegisterBlock registers, Func<int, DmaBuffer?> allocate, CompletionWait wait, bool interrupts, out NvmeController? controller)
+        public static Status Open(RegisterBlock registers, Func<int, DmaBuffer?> allocate, CompletionWait wait, bool interrupts, out NvmeController? controller,
+            Action? wasReset = null)
         {
             controller = null;
             if (registers.Length < DoorbellsAt)
@@ -149,7 +153,7 @@ namespace DotKernel.Drivers.Block.Nvme
             }
 
             var units = (int)(low >> 24);
-            controller = new NvmeController(registers, wait, interrupts, memory, size, stride, (units == 0 ? 1 : units) * TimeoutUnitMilliseconds);
+            controller = new NvmeController(registers, wait, interrupts, memory, size, stride, (units == 0 ? 1 : units) * TimeoutUnitMilliseconds, wasReset);
             return Status.Ok;
         }
 
@@ -436,6 +440,7 @@ namespace DotKernel.Drivers.Block.Nvme
             var status = Disable();
             if (status != Status.Ok)
                 return status;
+            _wasReset?.Invoke();
             _admin.Reset();
             _io.Reset();
             _registers.Write32(AdminSizesAt, (uint)(_admin.Size - 1) << 16 | (uint)(_admin.Size - 1));

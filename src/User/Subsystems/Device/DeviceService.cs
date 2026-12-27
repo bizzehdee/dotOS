@@ -1,3 +1,4 @@
+using System;
 using DotKernel.Abi;
 using DotKernel.Drivers;
 using DotKernel.Hardware;
@@ -765,6 +766,17 @@ namespace DotKernel.DeviceSubsystem
             s_lock.Enter();
             var node = OwnedNode(child);
             var status = node == null || node.Committed || !node.ReportedByDriver ? Status.InvalidArgument : Status.Ok;
+            s_lock.Exit();
+            if (status != Status.Ok)
+                return status;
+
+            // When the last Device died its drivers were killed, and their devices may still have their queues, in memory that is somebody
+            // else's now (#169). A bus reports all it has before the first of them gets a driver, whose own reset would be too late for the rest.
+            if (_index.Best(node.Keys, out _) != null)
+                ForConfiguration(node, function => function.Disable(PciCommand.BusMaster));
+            s_lock.Enter();
+            if (node.Committed || node.Removed)
+                status = Status.InvalidArgument;
             if (status == Status.Ok)
             {
                 node.Committed = true;
@@ -1429,6 +1441,16 @@ namespace DotKernel.DeviceSubsystem
             var line = false;
             for (var i = 0; i < node.Count; i++)
                 line |= node.Kinds[i] == ResourceKind.Irq;
+            ForConfiguration(node, function =>
+            {
+                function.Disable(PciCommand.BusMaster);
+                if (line)
+                    function.Enable(PciCommand.InterruptDisable);
+            });
+        }
+
+        private static void ForConfiguration(Node node, Action<PciConfig> action)
+        {
             for (var i = 0; i < node.Count; i++)
             {
                 if (node.Kinds[i] != ResourceKind.PciConfig || !node.Resources[i].IsValid)
@@ -1438,11 +1460,7 @@ namespace DotKernel.DeviceSubsystem
                     continue;
                 var function = new PciConfig(space);
                 if (!function.IsGone)
-                {
-                    function.Disable(PciCommand.BusMaster);
-                    if (line)
-                        function.Enable(PciCommand.InterruptDisable);
-                }
+                    action(function);
 
                 space.Close();
             }
