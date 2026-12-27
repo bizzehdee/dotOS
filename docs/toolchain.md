@@ -1730,7 +1730,7 @@ A device counts as its driver's (`List`, `NodeAt`) from when it is bound. Its na
 
 ## Packages
 
-**What there is** (#78, plan §14.4). The Package subsystem (`src/User/Subsystems/Package`, `IPackages` 0x0018) installs, updates, rolls back and removes apps on the system volume, from `.dkpkg` files. Init starts it after FileSystem, supervises it, and gives it the build key (`UseKey`), the only one whose packages it takes. Drivers are refused until they can be loaded from the volume (#79).
+**What there is** (#78, plan §14.4). The Package subsystem (`src/User/Subsystems/Package`, `IPackages` 0x0018) installs, updates, rolls back and removes apps on the system volume, from `.dkpkg` files. Init starts it after FileSystem, supervises it, and gives it the build key (`UseKey`), the only one whose packages it takes. Drivers are refused until they can be loaded from the volume (#80).
 
 **The format** (`Packager` in `tools/Sign` writes it, `PackageHeader` reads it):
 1. `DKPKG1`, a new line and a zero byte; then the length of the text that follows, in four bytes with the lowest first, at most 64 KiB.
