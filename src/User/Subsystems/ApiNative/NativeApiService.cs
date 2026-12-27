@@ -2,6 +2,7 @@ using DotKernel.Abi;
 using DotKernel.Interfaces;
 using DotKernel.Ipc;
 using DotKernel.Processes;
+using DotKernel.Subsystems;
 using DotKernel.User.Runtime;
 
 namespace DotKernel.ApiNative
@@ -20,6 +21,7 @@ namespace DotKernel.ApiNative
         private const ulong AppCpuWeight = 32;
         private const ulong BytesPerMiB = 1024 * 1024;
         private const ulong EndedBit = 1;
+        private const int MaxManifestBytes = 4096;
         private const ulong RuntimeFailureExitCode = 255;
 
         private static Lock s_lock;
@@ -32,6 +34,7 @@ namespace DotKernel.ApiNative
         private readonly System.Collections.Generic.List<AppRun> _runs = new System.Collections.Generic.List<AppRun>();
         private LogProxy _log;                                          // ApiNative's own writer: app delegator, reporter, auditor (#60)
         private Endpoint _files;                                        // FileSystem, as /Data (#74)
+        private Endpoint _packages;                                     // Package, for installed apps (#78)
         private bool _isCleaning;                                       // what an earlier ApiNative had open is being closed
         private bool _isClean;
         private ConfigProxy _config;                                    // with the app delegator's bit (#60)
@@ -49,7 +52,7 @@ namespace DotKernel.ApiNative
         public Status StartApp(string name, string arguments, Notification ended, out ulong app)
         {
             app = 0;
-            if (IpcServer.CallerBadge != INativeApi.InitBadge)
+            if (!MayStart(IpcServer.CallerBadge))
             {
                 ended.Close();
                 return Status.MissingRights;
@@ -57,21 +60,15 @@ namespace DotKernel.ApiNative
 
             // The manifest says what the app may hold; the policy bounds it (#59). Process checks it was signed with the app.
             var manifest = AppManifest.Default;
+            var program = default(MemoryObject);
             var found = _process.Manifest(name, out var text);
-            if (found == Status.Ok && !AppManifest.TryParse(text, out manifest, out var problem))
+            var fetched = found == Status.Ok ? Check(name, text, out manifest)
+                : found == Status.NotFound && _packages.IsValid ? Fetch(name, out program, out manifest)
+                : Status.Ok;                    // Process says what is wrong with it
+            if (fetched != Status.Ok)
             {
-                Debug.Print("" + name + "'s manifest is refused: " + problem);
                 ended.Close();
-                return Status.InvalidArgument;
-            }
-
-            var refusal = AppPolicy.Refusal(manifest);
-            if (refusal != null)
-            {
-                Debug.Print("" + name + " is refused by policy: " + refusal);
-                _log?.Audit("refused app " + name + " by policy: " + refusal);
-                ended.Close();
-                return Status.MissingRights;
+                return fetched;
             }
 
             s_lock.Enter();
@@ -79,12 +76,14 @@ namespace DotKernel.ApiNative
             s_lock.Exit();
             if (slot < 0)
             {
+                if (program.IsValid)
+                    program.Close();
                 ended.Close();
                 return Status.QuotaExceeded;
             }
 
             // Before it runs, since it may ask for any of this at once (#163).
-            var run = new AppRun(name, arguments, badge, manifest);
+            var run = new AppRun(name, arguments, badge, manifest) { Program = program, IsInstalled = program.IsValid };
             var status = Start(run, () =>
             {
                 MintLogAndConfig(run);
@@ -111,7 +110,7 @@ namespace DotKernel.ApiNative
         public Status AppExitStatus(ulong app, out ulong code)
         {
             code = 0;
-            if (IpcServer.CallerBadge != INativeApi.InitBadge)
+            if (!MayStart(IpcServer.CallerBadge))
                 return Status.MissingRights;
             s_lock.Enter();
             var status = _apps.TakeExitStatus(app, out code);
@@ -161,6 +160,64 @@ namespace DotKernel.ApiNative
             return Status.Ok;
         }
 
+        public Status UsePackages(Endpoint packages)
+        {
+            if (IpcServer.CallerBadge != INativeApi.InitBadge || _packages.IsValid)
+            {
+                packages.Close();
+                return Status.MissingRights;
+            }
+
+            _packages = packages;
+            return Status.Ok;
+        }
+
+        private static bool MayStart(ulong badge) => badge is INativeApi.InitBadge or INativeApi.ShellBadge;
+
+        // What an app asks for, when it may have that.
+        private Status Check(string name, string text, out AppManifest manifest)
+        {
+            if (!AppManifest.TryParse(text, out manifest, out var problem))
+            {
+                Debug.Print("" + name + "'s manifest is refused: " + problem);
+                return Status.InvalidArgument;
+            }
+
+            var refusal = AppPolicy.Refusal(manifest);
+            if (refusal == null)
+                return Status.Ok;
+            Debug.Print("" + name + " is refused by policy: " + refusal);
+            _log?.Audit("refused app " + name + " by policy: " + refusal);
+            return Status.MissingRights;
+        }
+
+        // An installed app's program (#78) and what its manifest asks for, neither of them verified yet: Process does that with both.
+        private Status Fetch(string name, out MemoryObject program, out AppManifest manifest)
+        {
+            manifest = AppManifest.Default;
+            var status = new PackagesProxy(_packages).Program(name, out program);
+            if (status != Status.Ok)
+                return status;
+            var archive = ProgramArchive.Open(program, out status);
+            var bytes = archive?.Read(name + ".manifest", MaxManifestBytes);
+            archive?.Detach();
+            if (status == Status.Ok)
+                status = bytes == null ? Status.InvalidArgument : Check(name, Text(bytes), out manifest);
+            if (status == Status.Ok)
+                return status;
+            program.Close();
+            program = default;
+            return status;
+        }
+
+        private static string Text(byte[] bytes)
+        {
+            var chars = new char[bytes.Length];
+            for (var i = 0; i < bytes.Length; i++)
+                chars[i] = bytes[i] < 0x80 ? (char)bytes[i] : '?';
+            return new string(chars);
+        }
+
         public Status Data(out Endpoint session)
         {
             session = default;
@@ -195,7 +252,7 @@ namespace DotKernel.ApiNative
                 s_lock.Exit();
             }
 
-            var status = !_files.IsValid ? Status.NotFound : AppDirectory.IsName(run.Name) ? OpenData(run.Name, ref held, out session) : Status.InvalidArgument;
+            var status = !_files.IsValid ? Status.NotFound : FileNames.IsSafe(run.Name) ? OpenData(run.Name, ref held, out session) : Status.InvalidArgument;
             s_lock.Enter();
             // The app may have ended meanwhile, and nobody closed this for it.
             var isOver = run.Life != life;
@@ -295,13 +352,12 @@ namespace DotKernel.ApiNative
         private Status Start(AppRun run, System.Action beforeItRuns, out ulong process, out Notification appEnded)
         {
             var name = run.Name;
-            var manifest = run.Manifest;
             process = 0;
             appEnded = default;
-            var status = _process.Prepare(name, run.Arguments, manifest.MemoryMiB * BytesPerMiB, manifest.Threads, manifest.Capabilities, AppCpuWeight,
-                SubsystemNote.Native, out var spawn);
+            var status = Prepare(run, out var spawn);
             if (status != Status.Ok)
                 return status;
+            var manifest = run.Manifest;
             var own = _endpoint.ForSending(run.Badge, out status);
             if (status == Status.Ok)
                 status = Give(spawn, own);
@@ -342,6 +398,31 @@ namespace DotKernel.ApiNative
                 Debug.Print("could not start " + name + ": " + ((ulong)status).ToString());
             }
 
+            return status;
+        }
+
+        // An installed app that is started again is by then perhaps another version, with a manifest of its own.
+        private Status Prepare(AppRun run, out ulong spawn)
+        {
+            spawn = 0;
+            var program = run.Program;
+            run.Program = default;
+            if (run.IsInstalled && !program.IsValid)
+            {
+                var fetched = Fetch(run.Name, out program, out var current);
+                if (fetched != Status.Ok)
+                    return fetched;
+                run.Manifest = current;
+            }
+
+            var manifest = run.Manifest;
+            if (!run.IsInstalled)
+                return _process.Prepare(run.Name, run.Arguments, manifest.MemoryMiB * BytesPerMiB, manifest.Threads, manifest.Capabilities, AppCpuWeight,
+                    SubsystemNote.Native, out spawn);
+            var status = _process.PrepareInstalled(program, run.Name, run.Arguments, manifest.MemoryMiB * BytesPerMiB, manifest.Threads, manifest.Capabilities,
+                AppCpuWeight, SubsystemNote.Native, out spawn);
+            if (status != Status.Ok)
+                program.Close();                            // a call that failed may have left it here
             return status;
         }
 
@@ -486,7 +567,13 @@ namespace DotKernel.ApiNative
 
             public ulong Badge { get; }
 
-            public AppManifest Manifest { get; }
+            public AppManifest Manifest { get; set; }
+
+            /// <summary>From a package (#78), not from the initrd.</summary>
+            public bool IsInstalled { get; set; }
+
+            /// <summary>An installed app's archive until it is started for the first time.</summary>
+            public MemoryObject Program { get; set; }
 
             /// <summary>Its Log writer and Config section (#60), minted once and kept across restarts.</summary>
             public Endpoint Writer { get; set; }

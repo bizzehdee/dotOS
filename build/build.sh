@@ -53,7 +53,10 @@ dotnet build "$dk_repo_root/tests/RuntimeHelperProbe/RuntimeHelperProbe.csproj" 
 # The user programs every initrd carries (#30, #32): <name>=<project directory>. Each project's assembly is called
 # <name>, and so is the program in the initrd.
 # The in-tree sample app (#47) is one; DK_APPS (`dk image --app`) adds more, as "<name>=<project directory>" pairs.
-user_programs="init=src/User/Subsystems/Init test-driver=tests/UserPrograms/TestDriver edu-driver=tests/UserPrograms/EduDriver intx-driver=tests/UserPrograms/IntxDriver acpi-button=src/User/Drivers/Acpi/AcpiButton acpi-battery=src/User/Drivers/Acpi/AcpiBattery acpi-ac=src/User/Drivers/Acpi/AcpiAc acpi-thermal=src/User/Drivers/Acpi/AcpiThermal acpi-events=src/User/Drivers/Acpi/AcpiEvents dt-platform=src/User/Drivers/Bus/DtPlatform pci=src/User/Drivers/Bus/Pci uart16550=src/User/Drivers/Misc/Uart16550 pl011=src/User/Drivers/Misc/Pl011 cmos-rtc=src/User/Drivers/Misc/CmosRtc pl031-rtc=src/User/Drivers/Misc/Pl031Rtc goldfish-rtc=src/User/Drivers/Misc/GoldfishRtc boot-framebuffer=src/User/Drivers/Display/BootFramebuffer ps2=src/User/Drivers/Input/Ps2 boot-clock=src/User/Drivers/Misc/BootClock name=src/User/Subsystems/Name process=src/User/Subsystems/Process device=src/User/Subsystems/Device storage=src/User/Subsystems/Storage filesystem=src/User/Subsystems/FileSystem test-fs=tests/UserPrograms/TestFileSystem file-tests=tests/UserPrograms/FileTests volume-tests=tests/UserPrograms/VolumeTests device-tests=tests/UserPrograms/DeviceTests input=src/User/Subsystems/Input time=src/User/Subsystems/Time console=src/User/Subsystems/Console shell=src/User/Subsystems/Shell acpi=src/User/Subsystems/Acpi subsystem-tests=tests/UserPrograms/SubsystemTests api-native=src/User/Subsystems/ApiNative name-tests=tests/UserPrograms/NameTests greeter-app=samples/GreeterApp syscall-fuzzer=tests/UserPrograms/SyscallFuzzer kernel-tests=tests/UserPrograms/KernelTests hello-app=samples/HelloApp crash-app=tests/UserPrograms/CrashApp crash-app-plain=tests/UserPrograms/CrashAppPlain log-app=tests/UserPrograms/LogApp log=src/User/Subsystems/Log config=src/User/Subsystems/Config virtio-console=src/User/Drivers/Misc/VirtioConsole virtio-blk=src/User/Drivers/Block/VirtioBlk nvme=src/User/Drivers/Block/Nvme ahci=src/User/Drivers/Block/Ahci fat32=src/User/Drivers/Fs/Fat32 ram-fs=src/User/Drivers/Fs/RamFs debug=src/User/Subsystems/Debug debug-app=tests/UserPrograms/DebugApp policy-app=tests/UserPrograms/PolicyApp data-app=tests/UserPrograms/DataApp greedy-app=tests/UserPrograms/GreedyApp tampered-app=tests/UserPrograms/TamperedApp ${DK_APPS:-}"
+user_programs="init=src/User/Subsystems/Init test-driver=tests/UserPrograms/TestDriver edu-driver=tests/UserPrograms/EduDriver intx-driver=tests/UserPrograms/IntxDriver acpi-button=src/User/Drivers/Acpi/AcpiButton acpi-battery=src/User/Drivers/Acpi/AcpiBattery acpi-ac=src/User/Drivers/Acpi/AcpiAc acpi-thermal=src/User/Drivers/Acpi/AcpiThermal acpi-events=src/User/Drivers/Acpi/AcpiEvents dt-platform=src/User/Drivers/Bus/DtPlatform pci=src/User/Drivers/Bus/Pci uart16550=src/User/Drivers/Misc/Uart16550 pl011=src/User/Drivers/Misc/Pl011 cmos-rtc=src/User/Drivers/Misc/CmosRtc pl031-rtc=src/User/Drivers/Misc/Pl031Rtc goldfish-rtc=src/User/Drivers/Misc/GoldfishRtc boot-framebuffer=src/User/Drivers/Display/BootFramebuffer ps2=src/User/Drivers/Input/Ps2 boot-clock=src/User/Drivers/Misc/BootClock name=src/User/Subsystems/Name process=src/User/Subsystems/Process device=src/User/Subsystems/Device storage=src/User/Subsystems/Storage filesystem=src/User/Subsystems/FileSystem test-fs=tests/UserPrograms/TestFileSystem file-tests=tests/UserPrograms/FileTests volume-tests=tests/UserPrograms/VolumeTests device-tests=tests/UserPrograms/DeviceTests input=src/User/Subsystems/Input time=src/User/Subsystems/Time console=src/User/Subsystems/Console shell=src/User/Subsystems/Shell package=src/User/Subsystems/Package deploy=src/User/Subsystems/Deploy acpi=src/User/Subsystems/Acpi subsystem-tests=tests/UserPrograms/SubsystemTests api-native=src/User/Subsystems/ApiNative name-tests=tests/UserPrograms/NameTests greeter-app=samples/GreeterApp syscall-fuzzer=tests/UserPrograms/SyscallFuzzer kernel-tests=tests/UserPrograms/KernelTests hello-app=samples/HelloApp crash-app=tests/UserPrograms/CrashApp crash-app-plain=tests/UserPrograms/CrashAppPlain log-app=tests/UserPrograms/LogApp log=src/User/Subsystems/Log config=src/User/Subsystems/Config virtio-console=src/User/Drivers/Misc/VirtioConsole virtio-blk=src/User/Drivers/Block/VirtioBlk nvme=src/User/Drivers/Block/Nvme ahci=src/User/Drivers/Block/Ahci fat32=src/User/Drivers/Fs/Fat32 ram-fs=src/User/Drivers/Fs/RamFs debug=src/User/Subsystems/Debug debug-app=tests/UserPrograms/DebugApp policy-app=tests/UserPrograms/PolicyApp data-app=tests/UserPrograms/DataApp greedy-app=tests/UserPrograms/GreedyApp tampered-app=tests/UserPrograms/TamperedApp ${DK_APPS:-}"
+# Apps that only come as packages (#78), for the tests that install them: compiled and signed as the others, and not in the initrd.
+packaged_programs="package-app=tests/UserPrograms/PackageApp"
+user_programs="$user_programs $packaged_programs"
 # Each DK_APPS entry is checked here as well as by dk: the name becomes a file name and the directory a path.
 declare -A program_seen=()
 for program in $user_programs; do
@@ -114,6 +117,18 @@ dotnet build "$dk_repo_root/tools/DriverManifest" --nologo --verbosity quiet -c 
     || dk_die "C# build failed for the driver manifest tool"
 dk_manifest="$dk_repo_root/tools/DriverManifest/bin/$configuration/net11.0/dk-manifest.dll"
 
+# One version of a packaged app for an architecture (#78): the same ELF each time, with a manifest that names the version.
+packages_dir="$out_dir/app-packages"
+rm -rf "$packages_dir"
+mkdir -p "$packages_dir"
+dk_package_version() {
+    local staged="$packages_dir/$4/$1"
+    mkdir -p "$staged"
+    cp "$out_dir/$1/user/$2" "$staged/$2"
+    printf '%sconfig.version = string %s\n' "${program_manifests[$2]}" "$4" > "$staged/$2.manifest"
+    dotnet "$dk_sign" sign "$staged/$2" "$3" App "$2" --manifest "$staged/$2.manifest" || dk_die "signing $2 $4 failed"
+}
+
 # The architectures whose kernel this run builds; the disk images hold exactly these.
 kernel_arches=""
 for arch in $arches; do
@@ -171,6 +186,13 @@ for arch in $arches; do
                         "$out_dir/$arch/user/$name.sig::drivers/$name/driver.elf.sig"
                         "$out_dir/$arch/user/$name.manifest::drivers/$name/driver.manifest")
                 fi
+                continue
+                ;;
+        esac
+        case " $packaged_programs " in
+            *" $name="*)
+                dk_package_version "$arch" "$name" "$il" 1.0.0
+                dk_package_version "$arch" "$name" "$il" 1.1.0
                 continue
                 ;;
         esac
@@ -238,6 +260,20 @@ if [ -z "$kernel_arches" ]; then
     dk_info "done"
     exit 0
 fi
+
+# The packages of those apps, for every architecture that was built, and one that another key signed.
+dk_info "making the test packages"
+for version in 1.0.0 1.1.0; do
+    programs=()
+    for arch in $kernel_arches; do
+        programs+=("$arch=$packages_dir/$version/$arch/package-app")
+    done
+    dotnet "$dk_sign" package "$packages_dir/package-app-$version.dkpkg" package-app "$version" "${programs[@]}" \
+        "resources=$dk_repo_root/tests/UserPrograms/PackageApp/resources" || dk_die "packaging package-app $version failed"
+done
+DK_SIGNING_KEY_DIR="$packages_dir/another-key" dotnet "$dk_sign" keygen > /dev/null || dk_die "no key for the package to refuse"
+DK_SIGNING_KEY_DIR="$packages_dir/another-key" dotnet "$dk_sign" package "$packages_dir/another-key.dkpkg" package-app 2.0.0 "${programs[@]}" \
+    || dk_die "packaging with another key failed"
 
 dk_info "fetching Limine"
 limine_dir=$(dk_limine_fetch)

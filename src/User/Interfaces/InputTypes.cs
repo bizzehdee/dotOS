@@ -129,6 +129,12 @@ namespace DotKernel.Interfaces
         /// <summary>FileSystem (#78): the directory <c>/System/Config</c> and nothing outside it: Config's.</summary>
         public const ulong ConfigFiles = 1UL << 49;
 
+        /// <summary>FileSystem (#78): the directory <c>/Apps</c> and nothing outside it: Package's.</summary>
+        public const ulong AppFiles = 1UL << 50;
+
+        /// <summary>FileSystem (#78): <c>/</c> as an admin has it, but only to read: the shell's.</summary>
+        public const ulong FileReader = 1UL << 51;
+
         public static bool Has(ulong badge, ulong role) => (badge & role) != 0;
     }
 }

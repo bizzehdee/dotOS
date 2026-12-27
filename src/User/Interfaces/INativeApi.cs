@@ -18,14 +18,18 @@ namespace DotKernel.Interfaces
         /// <summary>Init's badge on ApiNative's endpoint; apps' badges start at 2^32.</summary>
         public const ulong InitBadge = 1;
 
+        /// <summary>The shell's (#78), which may start apps and hear how they ended.</summary>
+        public const ulong ShellBadge = 2;
+
         /// <summary>
-        /// Init only: starts the program <paramref name="name"/> as an app with <paramref name="arguments"/>; bit 1 of
-        /// <paramref name="ended"/> is signalled when it ends. <paramref name="app"/> is its id, for <see cref="AppExitStatus"/>.
+        /// Init and the shell: starts the program <paramref name="name"/> as an app with <paramref name="arguments"/>; bit 1 of
+        /// <paramref name="ended"/> is signalled when it ends. It is one of the initrd's or, when that has none by the name, an installed one
+        /// (<see cref="IPackages"/>). <paramref name="app"/> is its id, for <see cref="AppExitStatus"/>.
         /// </summary>
         [IpcMethod(2)]
         Status StartApp(string name, string arguments, Notification ended, out ulong app);
 
-        /// <summary>Init only: how app <paramref name="app"/> ended, after which it is forgotten; <see cref="Status.WouldBlock"/> while it runs.</summary>
+        /// <summary>Init and the shell: how app <paramref name="app"/> ended, after which it is forgotten; <see cref="Status.WouldBlock"/> while it runs.</summary>
         [IpcMethod(3)]
         Status AppExitStatus(ulong app, out ulong code);
 
@@ -70,5 +74,9 @@ namespace DotKernel.Interfaces
         /// </summary>
         [IpcMethod(10)]
         Status Data(out Endpoint session);
+
+        /// <summary>Init only, once (#78): the Package subsystem with <see cref="IPackages.ApiNativeBadge"/>, for installed apps.</summary>
+        [IpcMethod(11)]
+        Status UsePackages(Endpoint packages);
     }
 }

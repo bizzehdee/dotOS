@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    The Package subsystem (plan §14.4, M11 #78): installs, updates, rolls back and removes the apps on the system volume, from signed .dkpkg files,
+    and hands their programs to ApiNative. Started by Init through Process; safe C#, signed.
+  -->
+  <PropertyGroup>
+    <AssemblyName>package</AssemblyName>
+    <RootNamespace>DotKernel.PackageSubsystem</RootNamespace>
+    <DotKernelKind>Subsystem</DotKernelKind>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../Shared/ByteText.cs;../Shared/FileNames.cs;../Shared/OwnerConsent.cs;../Shared/TwoCopies.cs" Link="Shared/%(Filename)%(Extension)" />
+    <ProjectReference Include="../../Interfaces/DotKernel.Interfaces.csproj" />
+    <ProjectReference Include="../../Crypto/DotKernel.Crypto.csproj" />
+  </ItemGroup>
+</Project>

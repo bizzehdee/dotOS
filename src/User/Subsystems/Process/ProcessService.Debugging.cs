@@ -1,6 +1,7 @@
 using DotKernel.Abi;
 using DotKernel.Interfaces;
 using DotKernel.Ipc;
+using DotKernel.Subsystems;
 using DotKernel.User.Runtime;
 
 namespace DotKernel.ProcessSubsystem
@@ -13,61 +14,20 @@ namespace DotKernel.ProcessSubsystem
     {
         private const string Question = "Let a debugger on this machine's debug port read and stop apps until it restarts?";
 
-        private ConsoleProxy _prompt;
-        private Consent _consent;
+        private readonly OwnerConsent _debugging;
 
-        private enum Consent
-        {
-            NotAsked,
-            Asking,
-            Given,
-            Refused,
-        }
+        public ProcessService() =>
+            _debugging = new OwnerConsent(Question, yes => Audit(yes ? "developer mode: on until restart" : "developer mode: refused"));
 
         public Status UsePrompt(Endpoint console)
         {
-            if (IpcServer.CallerBadge != IProcessService.InitBadge || _prompt != null)
-            {
-                console.Close();
-                return Status.MissingRights;
-            }
-
-            _prompt = new ConsoleProxy(console);
-            return Status.Ok;
+            if (IpcServer.CallerBadge == IProcessService.InitBadge)
+                return _debugging.UsePrompt(console);
+            console.Close();
+            return Status.MissingRights;
         }
 
-        public Status EnableDebugging()
-        {
-            if (IpcServer.CallerBadge != IProcessService.DebugBadge)
-                return Status.MissingRights;
-            s_lock.Enter();
-            var ask = _consent == Consent.NotAsked && _prompt != null;
-            if (ask)
-                _consent = Consent.Asking;
-            var consent = _consent;
-            s_lock.Exit();
-            if (!ask)
-                return consent == Consent.Given ? Status.Ok : consent == Consent.Asking ? Status.WouldBlock : Status.MissingRights;
-
-            // On a thread of its own: the owner may take two minutes, and Console may need Process to be restarted meanwhile.
-            if (Thread.Start(Ask) != null)
-                return Status.WouldBlock;
-            s_lock.Enter();
-            _consent = Consent.NotAsked;
-            s_lock.Exit();
-            return Status.QuotaExceeded;
-        }
-
-        // Anything but a clear yes is a no.
-        private void Ask()
-        {
-            var status = _prompt.Prompt(Question, out var yes);
-            var given = status == Status.Ok && yes;
-            s_lock.Enter();
-            _consent = given ? Consent.Given : Consent.Refused;
-            s_lock.Exit();
-            Audit(given ? "developer mode: on until restart" : "developer mode: refused");
-        }
+        public Status EnableDebugging() => IpcServer.CallerBadge == IProcessService.DebugBadge ? _debugging.Request() : Status.MissingRights;
 
         public Status DebugApp(uint index, out ulong process, out string name)
         {
@@ -124,13 +84,7 @@ namespace DotKernel.ProcessSubsystem
             return Status.Ok;
         }
 
-        private bool MayDebug()
-        {
-            s_lock.Enter();
-            var given = _consent == Consent.Given;
-            s_lock.Exit();
-            return given && IpcServer.CallerBadge == IProcessService.DebugBadge;
-        }
+        private bool MayDebug() => IpcServer.CallerBadge == IProcessService.DebugBadge && _debugging.IsGiven;
 
         // Under the lock. ApiNative starts apps and nothing else, and nobody else starts them.
         private static bool IsRunningApp(Entry entry) =>

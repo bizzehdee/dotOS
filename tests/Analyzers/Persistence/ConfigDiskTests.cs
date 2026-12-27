@@ -70,6 +70,24 @@ public sealed class ConfigDiskTests
     }
 
     [Fact]
+    public void AnUpdateWhileTheSystemRunsBringsItsOwnSettings()
+    {
+        var boot = new Boot(Schema);
+        boot.Set("greeting", "mine");
+        boot.Set("count", "5");
+        boot.Declare("config.greeting = string hi\nconfig.count = bool true\nconfig.size = int 3\n");
+        Assert.Equal(("mine", "true", "3"), (boot.Get("greeting"), boot.Get("count"), boot.Get("size")));
+        Assert.Equal(Status.Ok, _disk.Work(boot.Disk.Work));
+        // A schema without a setting is somebody who only looks the section up.
+        boot.Declare("");
+        Assert.Equal("3", boot.Get("size"));
+        // Back again, as after a rollback: what did not fit the other version is still there.
+        boot.Declare(Schema);
+        Assert.Equal(("mine", "5"), (boot.Get("greeting"), boot.Get("count")));
+        Assert.Equal("5", After(Schema).Get("count"));
+    }
+
+    [Fact]
     public void ALossOfPowerLeavesTheOldOrTheNewValue()
     {
         var expected = "hello";
@@ -173,6 +191,8 @@ public sealed class ConfigDiskTests
         }
 
         public ConfigDisk Disk { get; }
+
+        public void Declare(string schema) => Assert.Same(_section, _store.Get(_store.Mint(LogBadges.AppDelegator, "app.one", schema, out _)));
 
         public List<string> Told { get; } = [];
 

@@ -21,11 +21,13 @@ namespace DotKernel.ShellSubsystem
         private readonly Action<string> _writeLine;
         private readonly Action<Endpoint> _close;
         private readonly Func<string, Status> _eject;
+        private readonly PackageCommands _packages;
 
         /// <param name="close">Ends a session with a device.</param>
         /// <param name="eject">Has Device eject the device of that name, and waits for the end (<see cref="Ejection"/>).</param>
-        public Commands(IDeviceManager device, ITime time, Action<string> writeLine, Action<Endpoint> close, Func<string, Status> eject)
+        public Commands(IDeviceManager device, ITime time, Action<string> writeLine, Action<Endpoint> close, Func<string, Status> eject, PackageCommands packages)
         {
+            _packages = packages;
             _eject = eject;
             _close = close;
             _device = device;
@@ -36,6 +38,8 @@ namespace DotKernel.ShellSubsystem
         /// <summary>Runs one typed line; false when it asks the shell to end.</summary>
         public bool Run(string line)
         {
+            if (_packages.Answer(line))
+                return true;
             var words = Words(line);
             if (words.Length == 0)
                 return true;
@@ -57,6 +61,12 @@ namespace DotKernel.ShellSubsystem
                     break;
                 case "drv":
                     Driver(words);
+                    break;
+                case "pkg":
+                    _packages.Run(words);
+                    break;
+                case "run":
+                    _packages.Start(words);
                     break;
                 default:
                     _writeLine(words[0] + ": no such command; try help");
@@ -96,6 +106,11 @@ namespace DotKernel.ShellSubsystem
             _writeLine("drv reload <driver>   unload and load it, with the same devices");
             _writeLine("drv kill <driver>     end it as a crash would; Device restarts it");
             _writeLine("drv eject <device>    make a device safe to take out, by its name in devices");
+            _writeLine("pkg list              the installed apps");
+            _writeLine("pkg install <file>    install or update an app from a .dkpkg file, such as /Volumes/<disk>/<name>.dkpkg");
+            _writeLine("pkg rollback <app>    go back to the version before");
+            _writeLine("pkg uninstall <app>   remove an app; asks about its data");
+            _writeLine("run <app> [arguments] start an app");
             _writeLine("exit                  end this shell; a new one starts");
         }
 

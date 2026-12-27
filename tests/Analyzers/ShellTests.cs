@@ -20,6 +20,8 @@ public sealed class ShellTests
     private readonly List<string> _ejected = [];
     private Status _ejection;
 
+    private PackageCommands Packages => new(null!, (string _, out Endpoint file) => { file = default; return Status.NotFound; }, _ => { }, (_, _) => Status.NotFound, _lines.Add);
+
     private Status Eject(string device)
     {
         _ejected.Add(device);
@@ -48,7 +50,7 @@ public sealed class ShellTests
     [Fact]
     public void ExitEndsTheShellAndNothingElseDoes()
     {
-        Assert.False(new Commands(_device, _time, _lines.Add, _closed.Add, Eject).Run(" exit "));
+        Assert.False(new Commands(_device, _time, _lines.Add, _closed.Add, Eject, Packages).Run(" exit "));
         Assert.Equal(["nonsense: no such command; try help"], Run("nonsense"));
         Assert.Contains(Run("help"), line => line.StartsWith("drv kill <driver>", StringComparison.Ordinal));
     }
@@ -192,7 +194,7 @@ public sealed class ShellTests
     private List<string> Run(string line)
     {
         _lines.Clear();
-        Assert.True(new Commands(_device, _time, _lines.Add, _closed.Add, Eject).Run(line));
+        Assert.True(new Commands(_device, _time, _lines.Add, _closed.Add, Eject, Packages).Run(line));
         return [.. _lines];
     }
 

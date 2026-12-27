@@ -9,6 +9,7 @@
     <DotKernelKind>Subsystem</DotKernelKind>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../Shared/FileNames.cs" Link="Shared/FileNames.cs" />
     <ProjectReference Include="../../Interfaces/DotKernel.Interfaces.csproj" />
   </ItemGroup>
 </Project>

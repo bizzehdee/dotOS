@@ -18,12 +18,15 @@ internal sealed class PersistenceHarness
         Assert.Equal(Status.Ok, SystemLayout.Make(_files.Mount(Tree), _files.Time));
         _own = _files.Directory(role);
         All = _files.Directory(ServiceRoles.Admin);
-        Root = role == ServiceRoles.LogFiles ? "/System/Logs/" : "/System/Config/";
+        Root = "/" + string.Join('/', SystemLayout.DirectoryOf(role)!) + "/";
     }
 
     public CutTree Tree { get; } = new(50_000_000);
 
     public OpenedDirectory All { get; }
+
+    /// <summary>The capability with a role, as Init gives it.</summary>
+    public OpenedDirectory With(ulong role) => _files.Directory(role);
 
     public string Root { get; }
 

@@ -22,11 +22,11 @@ public static class Qemu
     /// when a scenario is given. With a port, QEMU waits for GDB on 127.0.0.1:port.
     /// <paramref name="qemuArguments"/> go to QEMU after run.sh's own; a later <c>-cpu</c> replaces run.sh's.
     /// With <paramref name="interactive"/>, standard input stays open: what the test writes to it reaches
-    /// the guest's serial port. An <paramref name="image"/> is booted instead of a built one, and keeps what the guest writes.
+    /// the guest's serial port. With a <paramref name="deployPort"/> the machine takes packages on 127.0.0.1:port. An <paramref name="image"/> is booted instead of a built one, and keeps what the guest writes.
     /// </summary>
     public static ExternalProcess StartTestImage(
         string arch, int? gdbPort = null, IEnumerable<string>? qemuArguments = null, string? scenario = null,
-        bool interactive = false, string? image = null)
+        bool interactive = false, string? image = null, int? deployPort = null)
     {
         List<string> arguments = [RepositoryLayout.RunScript, "--arch", arch];
         if (image is not null)
@@ -46,6 +46,8 @@ public static class Qemu
 
         if (gdbPort is { } port)
             arguments.AddRange(["--gdb-port", port.ToString()]);
+        if (deployPort is { } deploy)
+            arguments.AddRange(["--deploy-port", deploy.ToString()]);
         if (qemuArguments is not null)
             arguments.AddRange(["--", .. qemuArguments]);
         // Through bash, so the script runs on any host that has one (plan section 4).

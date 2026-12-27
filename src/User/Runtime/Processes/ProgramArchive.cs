@@ -16,17 +16,19 @@ namespace DotKernel.Processes
         private const int TypeBits = 8;
         private const int PagesShift = 32;
 
-        private readonly byte* _bytes;
-        private readonly ulong _length;
+        private readonly MemoryObject _memory;
+        private byte* _bytes;
+        private ulong _length;
 
-        private ProgramArchive(byte* bytes, ulong length)
+        private ProgramArchive(MemoryObject memory, byte* bytes, ulong length)
         {
+            _memory = memory;
             _bytes = bytes;
             _length = length;
         }
 
         /// <summary>
-        /// Maps <paramref name="archive"/>, which needs only Read, and keeps it for this process's life. Null when it is not
+        /// Maps <paramref name="archive"/>, which needs only Read, and keeps it until <see cref="Close"/> or <see cref="Detach"/>. Null when it is not
         /// a memory object, or cannot be mapped; <paramref name="status"/> says why.
         /// </summary>
         public static ProgramArchive Open(MemoryObject archive, out Status status)
@@ -55,7 +57,30 @@ namespace DotKernel.Processes
                 return null;
             }
 
-            return new ProgramArchive((byte*)address, pages * PageBytes);
+            return new ProgramArchive(archive, (byte*)address, pages * PageBytes);
+        }
+
+        /// <summary>
+        /// Unmaps it and gives the memory object back, to pass on (#78). Nothing is in the archive any more; not while another thread uses it.
+        /// </summary>
+        public MemoryObject Detach()
+        {
+            var address = (ulong)_bytes;
+            var length = _length;
+            _bytes = null;
+            _length = 0;
+            // Its addresses are given back only once nothing is mapped there.
+            if (address != 0 && Syscalls.MemUnmap(_memory.Handle) == Status.Ok)
+                PageHeap.Unreserve(address, length / PageBytes);
+            return address != 0 ? _memory : default;
+        }
+
+        /// <summary>As <see cref="Detach"/>, and closes the memory object.</summary>
+        public void Close()
+        {
+            var memory = Detach();
+            if (memory.IsValid)
+                memory.Close();
         }
 
         /// <summary>Its size, in whole pages.</summary>

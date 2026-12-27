@@ -15,7 +15,7 @@ namespace DotKernel.Core.Threading
     internal sealed class Process : KernelObject
     {
         private const uint InitialCapabilitySlots = 16;
-        private const uint CapabilityLimit = 4096;
+        private const uint CapabilityLimit = 8192;
 
         // Ids from 100: the user tests' address spaces use small owner numbers of their own.
         private static int s_lastId = 99;

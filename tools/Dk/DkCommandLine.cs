@@ -3,7 +3,7 @@ using System.Text.RegularExpressions;
 namespace DotKernel.Tools.Dk;
 
 /// <summary>What <c>dk</c> was asked to do (#47), parsed and checked, before any app is looked at.</summary>
-public sealed record DkCommand(string Verb, string? Root, bool Print, string? Arch, IReadOnlyList<string> AppDirectories, int? Cpus, string? Scenario);
+public sealed record DkCommand(string Verb, string? Root, bool Print, string? Arch, IReadOnlyList<string> AppDirectories, int? Cpus, string? Scenario, int? DeployPort, string? Package);
 
 /// <summary>One script run: the script under the repository root, its arguments, and its extra environment.</summary>
 public sealed record DkPlan(string Script, IReadOnlyList<string> Arguments, IReadOnlyDictionary<string, string> Environment)
@@ -29,12 +29,16 @@ public static partial class DkCommandLine
 {
     public const string Usage = """
         usage: dk [--root DIR] [--print] image [--arch x64|arm64|riscv64|all] [--app PROJECT_DIR]...
-               dk [--root DIR] [--print] run --arch x64|arm64|riscv64 [--smp N] [--scenario NAME]
+               dk [--root DIR] [--print] run --arch x64|arm64|riscv64 [--smp N] [--scenario NAME] [--deploy-port N]
+               dk deploy PACKAGE [--port N]
           image      build the disk images (build/build.sh), with each --app project compiled, signed and added to the initrd
           run        boot a built disk image under QEMU (build/run.sh)
+          deploy     install a .dkpkg file in a machine that dk run --deploy-port started, whose owner has to allow it (port 4445 unless given)
           --root     the DotKernel checkout; otherwise DOTKERNEL_ROOT, otherwise the nearest one above this directory
           --print    print the command instead of running it
         """;
+
+    public const int DefaultDeployPort = 4445;
 
     // The programs every initrd already has; an app may not take their names.
     private static readonly string[] Reserved = ["init", "test-driver", "name", "name-tests", "api-native", "greeter-app", "syscall-fuzzer", "kernel-tests", "hello-app", "dotkernel-build"];
@@ -44,8 +48,8 @@ public static partial class DkCommandLine
     {
         command = null;
         error = "";
-        string? verb = null, root = null, arch = null, scenario = null;
-        int? cpus = null;
+        string? verb = null, root = null, arch = null, scenario = null, package = null;
+        int? cpus = null, deployPort = null, port = null;
         var print = false;
         var apps = new List<string>();
         for (var i = 0; i < args.Count; i++)
@@ -56,7 +60,7 @@ public static partial class DkCommandLine
                 case "--print":
                     print = true;
                     continue;
-                case "--root" or "--arch" or "--app" or "--smp" or "--scenario":
+                case "--root" or "--arch" or "--app" or "--smp" or "--scenario" or "--deploy-port" or "--port":
                     if (i + 1 >= args.Count)
                     {
                         error = arg + " needs a value";
@@ -72,6 +76,19 @@ public static partial class DkCommandLine
                         apps.Add(value);
                     else if (arg == "--scenario")
                         scenario = value;
+                    else if (arg is "--deploy-port" or "--port")
+                    {
+                        if (!ushort.TryParse(value, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var number) || number == 0)
+                        {
+                            error = arg + " must be a number from 1 to 65535";
+                            return false;
+                        }
+
+                        if (arg == "--port")
+                            port = number;
+                        else
+                            deployPort = number;
+                    }
                     else if (int.TryParse(value, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var n) && n is >= 1 and <= 64)
                         cpus = n;
                     else
@@ -83,6 +100,12 @@ public static partial class DkCommandLine
                     continue;
             }
 
+            if (verb == "deploy" && package == null && !arg.StartsWith('-'))
+            {
+                package = arg;
+                continue;
+            }
+
             if (arg.StartsWith('-') || verb != null)
             {
                 error = "unknown argument '" + arg + "'";
@@ -92,8 +115,35 @@ public static partial class DkCommandLine
             verb = arg;
         }
 
+        if (verb != null && verb != "run" && deployPort != null)
+        {
+            error = "--deploy-port belongs to dk run";
+            return false;
+        }
+
+        if (verb != null && verb != "deploy" && port != null)
+        {
+            error = "--port belongs to dk deploy";
+            return false;
+        }
+
         switch (verb)
         {
+            case "deploy":
+                if (package == null)
+                {
+                    error = "dk deploy needs a package";
+                    return false;
+                }
+
+                if (arch != null || cpus != null || scenario != null || apps.Count > 0 || print || root != null)
+                {
+                    error = "dk deploy takes a package and --port";
+                    return false;
+                }
+
+                deployPort = port ?? DefaultDeployPort;
+                break;
             case "image":
                 arch ??= "all";
                 if (arch != "all" && !Arches.Contains(arch))
@@ -130,14 +180,14 @@ public static partial class DkCommandLine
 
                 break;
             case null:
-                error = "no command: give image or run";
+                error = "no command: give image, run or deploy";
                 return false;
             default:
                 error = "unknown command '" + verb + "'";
                 return false;
         }
 
-        command = new DkCommand(verb, root, print, arch, apps, cpus, scenario);
+        command = new DkCommand(verb, root, print, arch, apps, cpus, scenario, deployPort, package);
         return true;
     }
 
@@ -178,6 +228,8 @@ public static partial class DkCommandLine
         var arguments = new List<string> { "--arch", command.Arch! };
         if (command.Scenario != null)
             arguments.AddRange(["--scenario", command.Scenario]);
+        if (command.DeployPort != null)
+            arguments.AddRange(["--deploy-port", command.DeployPort.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)]);
         if (command.Cpus != null)
             arguments.AddRange(["--", "-smp", command.Cpus.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)]);
         return new DkPlan("build/run.sh", arguments, new Dictionary<string, string>());

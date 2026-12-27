@@ -181,6 +181,21 @@ namespace DotKernel.Interfaces
             _most = (int)(mostBytes < BufferBytes ? mostBytes : BufferBytes);
         }
 
+        /// <summary>A file that somebody else opened and passed on, which this takes over; <see cref="Status.WrongType"/> when it is a directory.</summary>
+        public static Status From(Endpoint session, out OpenedFile file)
+        {
+            file = null;
+            var passed = new FileSystemProxy(session);
+            var isDirectory = false;
+            uint most = 0;
+            var status = FileCalls.UntilNotBusy(() => passed.Stat(string.Empty, out isDirectory, out _, out _, out _));
+            if (status == Status.Ok)
+                status = isDirectory ? Status.WrongType : passed.MaxBytes(out most);
+            if (status == Status.Ok)
+                file = new OpenedFile(session, most);
+            return status;
+        }
+
         /// <summary>The capability, to give to somebody else.</summary>
         public Endpoint Session => _session;
 
@@ -245,6 +260,14 @@ namespace DotKernel.Interfaces
             _buffer?.Close();
             _buffer = null;
             OpenedDirectory.End(_session);
+        }
+
+        /// <summary>Gives up this capability and leaves the file open for whoever else has one.</summary>
+        public void Leave()
+        {
+            _buffer?.Close();
+            _buffer = null;
+            _session.Close();
         }
 
         private Status Write(ReadOnlySpan<byte> from, bool isAtEnd)

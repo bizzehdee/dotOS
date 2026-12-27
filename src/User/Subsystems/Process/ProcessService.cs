@@ -41,22 +41,62 @@ namespace DotKernel.ProcessSubsystem
         }
 
         public Status Prepare(string name, string arguments, ulong memoryBytes, ulong threads, ulong capabilities, ulong cpuWeight,
+            string requiredSubsystem, out ulong spawn) =>
+            Prepare(_programs, isInstalled: false, name, arguments, memoryBytes, threads, capabilities, cpuWeight, requiredSubsystem, out spawn);
+
+        public Status PrepareInstalled(MemoryObject program, string name, string arguments, ulong memoryBytes, ulong threads, ulong capabilities, ulong cpuWeight,
             string requiredSubsystem, out ulong spawn)
+        {
+            spawn = 0;
+            if (IpcServer.CallerBadge != IProcessService.ApiNativeBadge)
+            {
+                program.Close();
+                return Status.MissingRights;
+            }
+
+            // What is verified has to be what is loaded, so nobody else may have it in their hands meanwhile.
+            var theirs = ProgramArchive.Open(program, out var status);
+            if (theirs == null)
+            {
+                program.Close();
+                return status;
+            }
+
+            var copy = theirs.CopyArchive(out status);
+            theirs.Close();
+            if (status != Status.Ok)
+                return status;
+            var own = ProgramArchive.Open(copy, out status);
+            if (own == null)
+            {
+                copy.Close();
+                return status;
+            }
+
+            status = Prepare(own, isInstalled: true, name, arguments, memoryBytes, threads, capabilities, cpuWeight, requiredSubsystem, out spawn);
+            if (status != Status.Ok)
+                own.Close();
+            return status;
+        }
+
+        // An installed app's archive goes with its entry; the initrd stays.
+        private Status Prepare(ProgramArchive programs, bool isInstalled, string name, string arguments, ulong memoryBytes, ulong threads, ulong capabilities,
+            ulong cpuWeight, string requiredSubsystem, out ulong spawn)
         {
             spawn = 0;
             var owner = IpcServer.CallerBadge;
             if (owner == 0 || owner == IProcessService.DebugBadge)
                 return Status.MissingRights;
-            if (_programs == null)
+            if (programs == null)
                 return Status.InvalidArgument;
-            if (!_programs.Contains(name))
+            if (!programs.Contains(name))
                 return Status.NotFound;
             if (arguments.Length > ProgramOptions.MaxArgumentsLength)
                 return Status.InvalidArgument;
             // An app runs only as it was signed, with the manifest it was signed with (#59).
             if (owner == IProcessService.ApiNativeBadge)
             {
-                var refusal = _apps == null ? "no trusted key in the initrd" : _apps.Failure(name);
+                var refusal = _apps == null ? "no trusted key in the initrd" : _apps.Failure(programs, name);
                 if (refusal != null)
                 {
                     Debug.Print("refused to start " + name + ": " + refusal);
@@ -85,7 +125,7 @@ namespace DotKernel.ProcessSubsystem
             {
                 _generation++;
                 var id = (_generation << SlotBits) | (uint)(slot + 1);
-                _entries[slot] = new Entry(owner, id, name, options);
+                _entries[slot] = new Entry(owner, id, name, options, programs, isInstalled);
                 spawn = id;
             }
 
@@ -126,7 +166,7 @@ namespace DotKernel.ProcessSubsystem
             }
 
             // The loader gives the child its own copies of the grants; Process's go either way.
-            var status = _programs.Start(entry.Name, entry.Options, out var child, out var reason);
+            var status = entry.Programs.Start(entry.Name, entry.Options, out var child, out var reason);
             entry.CloseHeld();
             if (status != Status.Ok)
             {
@@ -326,8 +366,12 @@ namespace DotKernel.ProcessSubsystem
             private readonly Capability[] _held = new Capability[ProgramOptions.MaxGrants];
             private int _heldCount;
 
-            public Entry(ulong owner, ulong id, string name, ProgramOptions options)
+            private readonly bool _isInstalled;
+
+            public Entry(ulong owner, ulong id, string name, ProgramOptions options, ProgramArchive programs, bool isInstalled)
             {
+                Programs = programs;
+                _isInstalled = isInstalled;
                 Owner = owner;
                 Id = id;
                 Name = name;
@@ -341,6 +385,9 @@ namespace DotKernel.ProcessSubsystem
             public string Name { get; }
 
             public ProgramOptions Options { get; }
+
+            /// <summary>Where the program is; an installed app's own archive (#78) is closed by <see cref="CloseHeld"/>.</summary>
+            public ProgramArchive Programs { get; }
 
             public bool Starting { get; set; }
 
@@ -365,6 +412,8 @@ namespace DotKernel.ProcessSubsystem
                 for (var i = 0; i < _heldCount; i++)
                     _held[i].Close();
                 _heldCount = 0;
+                if (_isInstalled)
+                    Programs.Close();
             }
         }
     }

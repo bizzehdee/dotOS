@@ -14,16 +14,18 @@ namespace DotKernel.FileSystemSubsystem
         private const string System = "System";
         private const string Logs = "Logs";
         private const string Config = "Config";
+        private const string Apps = "Apps";
 
         // Each after the one that it is in.
         private static readonly string[][] s_directories =
         {
-            new[] { System }, new[] { System, Logs }, new[] { System, Config }, new[] { "Apps" }, new[] { Data }, new[] { "Home" },
+            new[] { System }, new[] { System, Logs }, new[] { System, Config }, new[] { Apps }, new[] { Data }, new[] { "Home" },
         };
 
         /// <summary>The one that a badge from outside with a role for it is; null for a badge without such a role.</summary>
         public static string[]? DirectoryOf(ulong badge) =>
             ServiceRoles.Has(badge, ServiceRoles.AppData) ? new[] { Data }
+            : ServiceRoles.Has(badge, ServiceRoles.AppFiles) ? new[] { Apps }
             : ServiceRoles.Has(badge, ServiceRoles.LogFiles) ? new[] { System, Logs }
             : ServiceRoles.Has(badge, ServiceRoles.ConfigFiles) ? new[] { System, Config }
             : null;

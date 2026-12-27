@@ -1048,7 +1048,7 @@ src/User/Runtime/Processes/DebuggedProcess.cs | DotKernel.Processes.DebuggedThre
 src/User/Runtime/Processes/DebuggedProcess.cs | DotKernel.Processes.DebuggedThread.Registers() | pointer types 1, address-of 3
 src/User/Runtime/Processes/DebuggedProcess.cs | DotKernel.Processes.FaultPort | unsafe
 src/User/Runtime/Processes/ProgramArchive.cs | DotKernel.Processes.ProgramArchive | unsafe
-src/User/Runtime/Processes/ProgramArchive.cs | DotKernel.Processes.ProgramArchive..ctor(byte*, ulong) | pointer types 1
+src/User/Runtime/Processes/ProgramArchive.cs | DotKernel.Processes.ProgramArchive..ctor(MemoryObject, byte*, ulong) | pointer types 1
 src/User/Runtime/Processes/ProgramArchive.cs | DotKernel.Processes.ProgramArchive.CopyArchive(Status) | pointer types 1
 src/User/Runtime/Processes/ProgramArchive.cs | DotKernel.Processes.ProgramArchive.Open(MemoryObject, Status) | pointer types 1
 src/User/Runtime/Processes/ProgramArchive.cs | DotKernel.Processes.ProgramArchive._bytes | pointer types 1

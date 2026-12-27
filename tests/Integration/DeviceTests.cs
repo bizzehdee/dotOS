@@ -38,7 +38,7 @@ public sealed class DeviceTests
             "user device: refused drivers/fixture-tampered: the manifest does not match the record",
             "user device: refused drivers/fixture-abi: driver ABI 9.0 is not this system's",
             $"user device: refused drivers/fixture-arch: it is not built for {arch}",
-            "user device: no driver for node 2 \\(pci:dead:beef\\)",
+            "user device: no driver for node \\d+ \\(pci:dead:beef\\)",
             "user device-tests: edu-driver drove edu through Device, with a session per client",
             "user device-tests: Device restarted edu-driver after it crashed and gave it edu again",
             "user device-tests: edu-driver's control endpoint closed with its own capability",

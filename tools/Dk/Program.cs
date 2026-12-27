@@ -1,4 +1,6 @@
 using System.Diagnostics;
+using System.Net;
+using System.Net.Sockets;
 using DotKernel.Tools.Dk;
 
 // dk (#47): parses, finds the checkout, resolves each app's name with MSBuild, then runs (or prints) the build script.
@@ -11,7 +13,10 @@ if (args.Length == 0 || args is ["-h"] or ["--help"])
 if (!DkCommandLine.TryParse(args, out var command, out var error))
     return Fail(error);
 
-var root = DkCommandLine.FindRoot(command!.Root, Environment.GetEnvironmentVariable("DOTKERNEL_ROOT"), Environment.CurrentDirectory,
+if (command!.Verb == "deploy")
+    return await DeployAsync(command.Package!, command.DeployPort!.Value);
+
+var root = DkCommandLine.FindRoot(command.Root, Environment.GetEnvironmentVariable("DOTKERNEL_ROOT"), Environment.CurrentDirectory,
     directory => File.Exists(Path.Combine(directory, "build", "build.sh")) && Directory.Exists(Path.Combine(directory, "src", "Kernel")));
 if (root == null)
     return Fail("no DotKernel checkout found: give --root, set DOTKERNEL_ROOT, or run inside one");
@@ -68,6 +73,23 @@ static int Fail(string message)
 {
     Console.Error.WriteLine("dk: " + message);
     return 2;
+}
+
+// The machine's line is on this computer only (build/run.sh --deploy-port).
+static async Task<int> DeployAsync(string file, int port)
+{
+    try
+    {
+        var package = await File.ReadAllBytesAsync(file);
+        using var client = new TcpClient();
+        await client.ConnectAsync(IPAddress.Loopback, port);
+        await using var machine = client.GetStream();
+        return await Deployer.DeployAsync(machine, package, Console.WriteLine, CancellationToken.None) ? 0 : 1;
+    }
+    catch (Exception e) when (e is IOException or UnauthorizedAccessException or SocketException or TimeoutException)
+    {
+        return Fail(e.Message);
+    }
 }
 
 // The project's AssemblyName, which build/build.sh uses as the program's name in the initrd.

@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    An app that is not in the initrd (#78): build.sh makes packages of two versions of it, which differ in the setting config.version, and PackageTests
+    installs them. It says which version it is and counts its runs in its own directory.
+  -->
+  <PropertyGroup>
+    <AssemblyName>package-app</AssemblyName>
+    <RootNamespace>DotKernel.Tests.PackageApp</RootNamespace>
+    <DotKernelKind>App</DotKernelKind>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../src/User/Api/DotKernel.Api.csproj" />
+    <ProjectReference Include="../../../src/User/Interfaces/DotKernel.Interfaces.csproj" />
+  </ItemGroup>
+</Project>

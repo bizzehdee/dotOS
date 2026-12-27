@@ -52,7 +52,7 @@ namespace DotKernel.ConfigSubsystem
 
         public string Name { get; }
 
-        public List<Setting> Settings { get; }
+        public List<Setting> Settings { get; private set; }
 
         /// <summary>What is on disk was read, or it was found that there is nothing.</summary>
         public bool IsLoaded { get; private set; }
@@ -95,19 +95,45 @@ namespace DotKernel.ConfigSubsystem
                 var value = Unescape(lines[i].Substring(equals + 3));
                 if (!ConfigStore.ValidKey(key) || !ConfigStore.Valid(SettingType.String, value))
                     continue;
-                var setting = Find(key);
-                if (setting == null || !ConfigStore.Valid(setting.Type, value))
-                {
-                    if (_kept.Count < MaxKept)
-                        _kept.Add(new[] { key, value });
-                }
-                else if (setting.Override == null)
-                {
-                    isOther |= setting.Value != value;
-                    setting.Override = value;
-                }
+                isOther |= Take(key, value);
             }
 
+            return isOther;
+        }
+
+        /// <summary>
+        /// Another version of the component has these settings (#78): what was set stays wherever it fits, and is kept where it does not.
+        /// </summary>
+        public void Declare(List<Setting> settings)
+        {
+            var overrides = new List<string[]>(_kept);
+            foreach (var setting in Settings)
+            {
+                if (setting.Override != null)
+                    overrides.Add(new[] { setting.Key, setting.Override });
+            }
+
+            _kept.Clear();
+            Settings = settings;
+            foreach (var each in overrides)
+                Take(each[0], each[1]);
+        }
+
+        // An override from before, but not over what was set since; whether the setting has another value now.
+        private bool Take(string key, string value)
+        {
+            var setting = Find(key);
+            if (setting == null || !ConfigStore.Valid(setting.Type, value))
+            {
+                if (_kept.Count < MaxKept)
+                    _kept.Add(new[] { key, value });
+                return false;
+            }
+
+            if (setting.Override != null)
+                return false;
+            var isOther = setting.Value != value;
+            setting.Override = value;
             return isOther;
         }
 
@@ -159,7 +185,7 @@ namespace DotKernel.ConfigSubsystem
         public void Exit() => _lock.Exit();
 
         /// <summary>
-        /// The section for <paramref name="name"/>, made from <paramref name="schema"/> the first time; its number (≥ 1), or 0
+        /// The section for <paramref name="name"/>, with the settings of <paramref name="schema"/>, or those it had when that has none; its number (≥ 1), or 0
         /// with <paramref name="error"/> when the caller (<paramref name="caller"/>'s badge) may not or the schema is bad.
         /// </summary>
         public ulong Mint(ulong caller, string name, string schema, out string error)
@@ -173,14 +199,17 @@ namespace DotKernel.ConfigSubsystem
                 return Refuse("only a delegator may mint", out error);
             if (name.Length <= prefix.Length || name.Length > 64 || !name.StartsWith(prefix))
                 return Refuse("'" + name + "' is not a name under '" + prefix + "'", out error);
-            for (var i = 1; i <= _count; i++)
-            {
-                if (_sections[i]!.Name == name)
-                    return (ulong)(uint)i;
-            }
-
             if (!TryParseSchema(schema, out var settings, out error))
                 return 0;
+            for (var i = 1; i <= _count; i++)
+            {
+                if (_sections[i]!.Name != name)
+                    continue;
+                if (settings.Count != 0)
+                    _sections[i]!.Declare(settings);
+                return (ulong)(uint)i;
+            }
+
             if (_count == MaxSections)
                 return Refuse("no room for another section", out error);
             _sections[++_count] = new Section(name, settings);

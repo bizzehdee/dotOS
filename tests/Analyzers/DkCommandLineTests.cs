@@ -28,7 +28,23 @@ public sealed class DkCommandLineTests
         Assert.Equal("build/run.sh --arch x64", DkCommandLine.Run(Parse("run", "--arch", "x64")).Describe());
     }
 
+    [Fact]
+    public void DeployTakesAPackageAndAPort()
+    {
+        var command = Parse("deploy", "app.dkpkg");
+        Assert.Equal(("app.dkpkg", DkCommandLine.DefaultDeployPort), (command.Package, command.DeployPort));
+        Assert.Equal(5000, Parse("deploy", "--port", "5000", "app.dkpkg").DeployPort);
+        Assert.Equal("build/run.sh --arch arm64 --deploy-port 4445", DkCommandLine.Run(Parse("run", "--arch", "arm64", "--deploy-port", "4445")).Describe());
+    }
+
     [Theory]
+    [InlineData("dk deploy needs a package", new[] { "deploy" })]
+    [InlineData("unknown argument", new[] { "deploy", "a.dkpkg", "b.dkpkg" })]
+    [InlineData("dk deploy takes a package", new[] { "deploy", "a.dkpkg", "--arch", "x64" })]
+    [InlineData("--port must be", new[] { "deploy", "a.dkpkg", "--port", "65536" })]
+    [InlineData("--deploy-port must be", new[] { "run", "--arch", "x64", "--deploy-port", "1,x=y" })]
+    [InlineData("--deploy-port belongs to dk run", new[] { "image", "--deploy-port", "4445" })]
+    [InlineData("--port belongs to dk deploy", new[] { "run", "--arch", "x64", "--port", "4445" })]
     [InlineData("no command", new string[0])]
     [InlineData("unknown command", new[] { "flash" })]
     [InlineData("unknown argument", new[] { "image", "--force" })]

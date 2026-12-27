@@ -49,16 +49,21 @@ namespace DotKernel.Init
         private const ulong StorageThreads = 24;
         private const ulong StorageCapabilities = 256;
 
-        // As a driver's: a call runs in its caller's time, so this pays only for finding disks and writing back. Process has a fixed
-        // amount for everything, and the default would take as much as four drivers.
-        private const ulong StorageCpuWeight = 16;
+        // A subsystem's (#78), as a driver's: a call runs in its caller's time, so this pays only for what it does by itself, such as finding disks
+        // and writing back. Process has a fixed amount for everything, of which the default would take as much as four drivers or two apps.
+        private const ulong ServiceCpuWeight = 16;
 
         // FileSystem's (#75): its threads for up to 16 volumes (VolumeFollower, MountedVolume), and a capability or two for each of 1024
         // sessions while they are given out.
         private const ulong FileSystemMemoryBytes = 32UL * 1024 * 1024;
         private const ulong FileSystemThreads = 80;
         private const ulong FileSystemCapabilities = 256;
-        private const ulong FileSystemCpuWeight = 16;           // as Storage's
+
+        // Package's (#78): room for the largest program it hands out (PackageStore.MaxProgramBytes) and its own heap.
+        private const ulong PackageMemoryBytes = 24UL * 1024 * 1024;
+        private const ulong PackageCapabilities = 128;
+        private const string BuildKeyMember = "dotkernel-build.pub";
+        private const int MaxKeyBytes = 4096;
 
         // A badge with no role (#56): a capability that may only read from a subsystem.
         internal const ulong NoRoleBadge = 1;
@@ -75,7 +80,7 @@ namespace DotKernel.Init
         // Log's and Config's (#60): 2048 events and the sections fit in far less than the 16 MiB default, and every MiB they
         // hold is one Process cannot give an app or a driver.
         private const ulong LogMemoryBytes = 8UL * 1024 * 1024;
-        private const ulong ProcessCapabilities = 3328;
+        private const ulong ProcessCapabilities = 7424;
         private const ulong ProcessCpuWeight = 896;
 
         // ApiNative's own: apps' quotas come from Process now, so a waiting thread per app and a capability or two each.
@@ -126,11 +131,12 @@ namespace DotKernel.Init
             var acpiEndpoint = Endpoint.Create(out var createdAcpi);
             var storageEndpoint = Endpoint.Create(out var createdStorage);
             var filesEndpoint = Endpoint.Create(out var createdFiles);
+            var packageEndpoint = Endpoint.Create(out var createdPackage);
             var driverEndpoint = Endpoint.Create(out var createdDriver);       // where drivers ask ACPI (#67)
             if (created != Status.Ok || createdProcess != Status.Ok || createdApi != Status.Ok || createdInput != Status.Ok
                 || createdTime != Status.Ok || createdConsole != Status.Ok || createdDevice != Status.Ok || createdLog != Status.Ok
                 || createdConfig != Status.Ok || createdAcpi != Status.Ok || createdDriver != Status.Ok
-                || createdStorage != Status.Ok || createdFiles != Status.Ok)
+                || createdStorage != Status.Ok || createdFiles != Status.Ok || createdPackage != Status.Ok)
             {
                 Debug.Print("no endpoints for the subsystems");
                 return 1;
@@ -174,6 +180,7 @@ namespace DotKernel.Init
                 var apiNative = StartApiNative(process, apiEndpoint, nameEndpoint, processEndpoint);
                 var api = new NativeApiProxy(apiEndpoint.ForSending(INativeApi.InitBadge, out var madeApi));
                 Supervised apiWatch = null;
+                var hasPackages = false;
                 if (apiNative != null && madeApi == Status.Ok)
                 {
                     GiveAppServices(api, timeEndpoint, consoleEndpoint, inputEndpoint);
@@ -189,6 +196,8 @@ namespace DotKernel.Init
                             GiveAppServices(api, timeEndpoint, consoleEndpoint, inputEndpoint);
                             GiveAppLogAndConfig(api);
                             GiveAppFiles(api, filesEndpoint);
+                            if (hasPackages)
+                                GivePackages(api, packageEndpoint);
                         }
 
                         return watched.Run != null;
@@ -260,6 +269,13 @@ namespace DotKernel.Init
                 var files = storage == null ? null : Supervise("filesystem", process, StartFileSystem(process, filesEndpoint, storageEndpoint, deviceEndpoint, timeEndpoint),
                     () => StartFileSystem(process, filesEndpoint, storageEndpoint, deviceEndpoint, timeEndpoint), null);
                 ok &= files != null;
+                // Package (#78), and from now on installed apps can be started.
+                var packages = files == null ? null : Supervise("package", process, StartPackage(process, archive, packageEndpoint, filesEndpoint, consoleEndpoint),
+                    () => StartPackage(process, archive, packageEndpoint, filesEndpoint, consoleEndpoint), null);
+                ok &= packages != null;
+                hasPackages = packages != null;
+                if (hasPackages && apiWatch != null)
+                    GivePackages(api, packageEndpoint);
                 if (ok && deviceTests)
                     ok &= RunDeviceTests(process, deviceEndpoint, args[1]);
                 if (ok && args.Length == 1 && args[0] == "bus-tests")
@@ -292,8 +308,10 @@ namespace DotKernel.Init
                 if (ok && Arguments.Are("core-loss"))
                     SupervisionTests.LoseProcess(processWatch);
                 if (stays)
-                    StayUp(process, console, acpi, consoleEndpoint, deviceEndpoint, timeEndpoint, shellTests);
+                    StayUp(process, console, acpi, () => StartShell(process, consoleEndpoint, deviceEndpoint, timeEndpoint, filesEndpoint, packageEndpoint, apiEndpoint),
+                        () => StartDeploy(process, deviceEndpoint, packageEndpoint), shellTests);
                 // Each before what it writes to: the filesystems' drivers, then the disks'.
+                ok &= packages != null && packages.Stop(packageEndpoint);
                 // What is logged from here on is not on disk: FileSystem's last flush has to be the last change.
                 SystemLog.Finish();
                 ok &= files != null && files.Stop(filesEndpoint);
@@ -337,37 +355,57 @@ namespace DotKernel.Init
             var port = new Capability(serial.Handle).Duplicate(Rights.Read | Rights.Write | Rights.Transfer, out var copied);
             if (status != Status.Ok || copied != Status.Ok)
                 return null;
-            var id = Spawn(process, "console", new ProgramOptions(),
+            var id = Spawn(process, "console", new ProgramOptions { CpuWeight = ServiceCpuWeight },
                 new[] { new Capability(own.Handle), new Capability(input.Handle), new Capability(writer.Handle), port },
                 new[] { Rights.Receive, Rights.Send, Rights.Send, Rights.Read | Rights.Write }, out var ended);
             return id == 0 ? null : new ServiceRunInfo("console", id, ended);
         }
 
-        // The shell (#149): Console with its own badge, Device as an admin, and Time.
-        private static ServiceRunInfo StartShell(ProcessServiceProxy process, Endpoint consoleEndpoint, Endpoint deviceEndpoint, Endpoint timeEndpoint)
+        // The shell (#149): Console with its own badge, Device as an admin, and Time; and FileSystem to read, Package as an admin and ApiNative to
+        // start apps (#78).
+        private static ServiceRunInfo StartShell(ProcessServiceProxy process, Endpoint consoleEndpoint, Endpoint deviceEndpoint, Endpoint timeEndpoint,
+            Endpoint filesEndpoint, Endpoint packageEndpoint, Endpoint apiEndpoint)
         {
             var console = consoleEndpoint.ForSending(IConsole.ShellBadge, out var madeConsole);
             var device = deviceEndpoint.ForSending(ServiceRoles.Admin, out var madeDevice);
             var time = timeEndpoint.ForSending(NoRoleBadge, out var madeTime);
-            if (madeConsole != Status.Ok || madeDevice != Status.Ok || madeTime != Status.Ok)
+            var files = filesEndpoint.ForSending(ServiceRoles.FileReader, out var madeFiles);
+            var packages = packageEndpoint.ForSending(ServiceRoles.Admin, out var madePackages);
+            var api = apiEndpoint.ForSending(INativeApi.ShellBadge, out var madeApi);
+            if (madeConsole != Status.Ok || madeDevice != Status.Ok || madeTime != Status.Ok || madeFiles != Status.Ok || madePackages != Status.Ok || madeApi != Status.Ok)
             {
                 Debug.Print("no capabilities for the shell");
                 return null;
             }
 
-            var id = Spawn(process, "shell", new ProgramOptions(),
-                new[] { new Capability(console.Handle), new Capability(device.Handle), new Capability(time.Handle) },
-                new[] { Rights.Send, Rights.Send, Rights.Send }, out var ended);
+            var id = Spawn(process, "shell", new ProgramOptions { CpuWeight = ServiceCpuWeight },
+                new[]
+                {
+                    new Capability(console.Handle), new Capability(device.Handle), new Capability(time.Handle), new Capability(files.Handle), new Capability(packages.Handle),
+                    new Capability(api.Handle),
+                },
+                new[] { Rights.Send, Rights.Send, Rights.Send, Rights.Send, Rights.Send, Rights.Send }, out var ended);
             return id == 0 ? null : new ServiceRunInfo("shell", id, ended);
+        }
+
+        // Deploy (#78): Device without a role, for the line that dk deploy sends on, and Package, to which it can only pass on what comes.
+        private static ServiceRunInfo StartDeploy(ProcessServiceProxy process, Endpoint deviceEndpoint, Endpoint packageEndpoint)
+        {
+            var device = deviceEndpoint.ForSending(NoRoleBadge, out var madeDevice);
+            var packages = packageEndpoint.ForSending(IPackages.DeployBadge, out var madePackages);
+            if (madeDevice != Status.Ok || madePackages != Status.Ok)
+                return null;
+            var id = Spawn(process, "deploy", new ProgramOptions { CpuWeight = ServiceCpuWeight },
+                new[] { new Capability(device.Handle), new Capability(packages.Handle) }, new[] { Rights.Send, Rights.Send }, out var ended);
+            return id == 0 ? null : new ServiceRunInfo("deploy", id, ended);
         }
 
         // A normal boot's end state (#149): the shell runs, and the watchers restart whatever ends. Never returns: Init exits
         // only when the core is lost (Supervised). A subsystem that did not start leaves the rest running.
-        private static void StayUp(ProcessServiceProxy process, Supervised console, Supervised acpi, Endpoint consoleEndpoint, Endpoint deviceEndpoint,
-            Endpoint timeEndpoint, bool isTest)
+        private static void StayUp(ProcessServiceProxy process, Supervised console, Supervised acpi, Func<ServiceRunInfo> startShell, Func<ServiceRunInfo> startDeploy, bool isTest)
         {
-            var shell = Supervise("shell", process, StartShell(process, consoleEndpoint, deviceEndpoint, timeEndpoint),
-                () => StartShell(process, consoleEndpoint, deviceEndpoint, timeEndpoint), null);
+            Supervise("deploy", process, startDeploy(), startDeploy, null);
+            var shell = Supervise("shell", process, startShell(), startShell, null);
             if (shell != null)
                 shell.MayExit = true;
             Debug.Print(shell != null ? "the system is up" : "the system is up, without a shell");
@@ -472,7 +510,7 @@ namespace DotKernel.Init
                 return null;
             }
 
-            var id = Spawn(process, "log", new ProgramOptions { MemoryBytes = LogMemoryBytes }, new[] { new Capability(own.Handle), reader, new Capability(files.Handle) },
+            var id = Spawn(process, "log", new ProgramOptions { MemoryBytes = LogMemoryBytes, CpuWeight = ServiceCpuWeight }, new[] { new Capability(own.Handle), reader, new Capability(files.Handle) },
                 new[] { ServerRights, Rights.Read, Rights.Send }, out var ended);
             return id == 0 ? null : new ServiceRunInfo("log", id, ended);
         }
@@ -501,7 +539,7 @@ namespace DotKernel.Init
                 rights[i + 1] = Rights.Send;
             }
 
-            var id = Spawn(process, program, new ProgramOptions { MemoryBytes = LogMemoryBytes }, grants, rights, out var ended);
+            var id = Spawn(process, program, new ProgramOptions { MemoryBytes = LogMemoryBytes, CpuWeight = ServiceCpuWeight }, grants, rights, out var ended);
             return id == 0 ? null : new ServiceRunInfo(program, id, ended);
         }
 
@@ -667,7 +705,7 @@ namespace DotKernel.Init
         // A subsystem through Process serving `endpoint` (a copy with Receive), with `extra` (Send) when given; null on failure.
         // A service through Process: its endpoint to receive on, then each extra capability (send only) that is valid.
         private static ServiceRunInfo StartService(ProcessServiceProxy process, string program, Endpoint endpoint, params Endpoint[] extras) =>
-            StartService(process, program, new ProgramOptions(), endpoint, extras);
+            StartService(process, program, new ProgramOptions { CpuWeight = ServiceCpuWeight }, endpoint, extras);
 
         private static ServiceRunInfo StartService(ProcessServiceProxy process, string program, ProgramOptions quota, Endpoint endpoint, params Endpoint[] extras)
         {
@@ -705,7 +743,7 @@ namespace DotKernel.Init
             var disks = deviceEndpoint.ForSending(ServiceRoles.Storage, out var made);
             if (made != Status.Ok)
                 return null;
-            var run = StartService(process, "storage", new ProgramOptions { MemoryBytes = StorageMemoryBytes + archive.Bytes, Threads = StorageThreads, Capabilities = StorageCapabilities, CpuWeight = StorageCpuWeight },
+            var run = StartService(process, "storage", new ProgramOptions { MemoryBytes = StorageMemoryBytes + archive.Bytes, Threads = StorageThreads, Capabilities = StorageCapabilities, CpuWeight = ServiceCpuWeight },
                 storageEndpoint, disks, SystemLog.Section("storage", "config.write-back-seconds = int 5"));
             if (run == null)
                 return null;
@@ -742,12 +780,59 @@ namespace DotKernel.Init
                 MemoryBytes = FileSystemMemoryBytes,
                 Threads = FileSystemThreads,
                 Capabilities = FileSystemCapabilities,
-                CpuWeight = FileSystemCpuWeight,
+                CpuWeight = ServiceCpuWeight,
             };
             var id = Spawn(process, "filesystem", quota,
                 new[] { new Capability(own.Handle), new Capability(volumes.Handle), new Capability(drivers.Handle), new Capability(time.Handle) },
                 new[] { ServerRights, Rights.Send, Rights.Send, Rights.Send }, out var ended);
             return id == 0 ? null : new ServiceRunInfo("filesystem", id, ended);
+        }
+
+        // Package (#78): its endpoint, FileSystem as /Apps and as /Data, and its Log writer; then the key whose packages it takes, and the
+        // owner's prompt, which it asks at before a developer may deploy one.
+        private static ServiceRunInfo StartPackage(ProcessServiceProxy process, ProgramArchive archive, Endpoint packageEndpoint, Endpoint filesEndpoint,
+            Endpoint consoleEndpoint)
+        {
+            var pem = archive.Read(BuildKeyMember, MaxKeyBytes);
+            var apps = filesEndpoint.ForSending(ServiceRoles.AppFiles, out var madeApps);
+            var data = filesEndpoint.ForSending(ServiceRoles.AppData, out var madeData);
+            if (pem == null || madeApps != Status.Ok || madeData != Status.Ok)
+            {
+                Debug.Print("no key or capabilities for package");
+                return null;
+            }
+
+            var quota = new ProgramOptions { MemoryBytes = PackageMemoryBytes, Capabilities = PackageCapabilities, CpuWeight = ServiceCpuWeight };
+            var run = StartService(process, "package", quota, packageEndpoint, apps, data, SystemLog.Writer("package", LogBadges.Auditor));
+            if (run == null)
+                return null;
+            var text = new char[pem.Length];
+            for (var i = 0; i < pem.Length; i++)
+                text[i] = (char)pem[i];
+            var caller = packageEndpoint.ForSending(IPackages.InitBadge, out var status);
+            if (status == Status.Ok)
+                status = new PackagesProxy(caller).UseKey(new string(text));
+            CloseSent(caller);
+            if (status != Status.Ok)
+                Debug.Print("package has no key, so nothing can be installed: " + Describe(status));
+            caller = packageEndpoint.ForSending(IPackages.InitBadge, out status);
+            if (status == Status.Ok)
+                status = new PackagesProxy(caller).UsePrompt(consoleEndpoint.ForSharing(ServiceRoles.Prompt, out _));
+            CloseSent(caller);
+            if (status != Status.Ok)
+                Debug.Print("package cannot ask the owner, so nothing can be deployed: " + Describe(status));
+            return run;
+        }
+
+        // ApiNative's capability to Package (#78), with which it gets the programs of installed apps and nothing else.
+        private static void GivePackages(NativeApiProxy api, Endpoint packageEndpoint)
+        {
+            var packages = packageEndpoint.ForSending(IPackages.ApiNativeBadge, out var status);
+            if (status == Status.Ok)
+                status = api.UsePackages(packages);
+            CloseSent(packages);
+            if (status != Status.Ok)
+                Debug.Print("api-native cannot start installed apps: " + Describe(status));
         }
 
         // How many Devices were started: each is told, so that it numbers its nodes as no other did (#161).

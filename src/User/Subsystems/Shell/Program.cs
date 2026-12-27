@@ -1,3 +1,4 @@
+using System;
 using DotKernel.Abi;
 using DotKernel.Interfaces;
 using DotKernel.Ipc;
@@ -6,8 +7,8 @@ using DotKernel.User.Runtime;
 namespace DotKernel.ShellSubsystem
 {
     /// <summary>
-    /// The text shell (#149). Init gives it Console (with <see cref="IConsole.ShellBadge"/>), Device as an admin, and Time, and
-    /// starts it again when it ends. There are no user accounts yet, so whoever is at the console can manage drivers.
+    /// The text shell (#149). Init gives it Console (with <see cref="IConsole.ShellBadge"/>), Device as an admin, Time, FileSystem to
+    /// read (#78), Package as an admin and ApiNative to start apps, and starts it again when it ends. There are no user accounts yet, so whoever is at the console can manage drivers and apps.
     /// </summary>
     internal static class Program
     {
@@ -24,16 +25,28 @@ namespace DotKernel.ShellSubsystem
             var console = new Endpoint(InitialHandles.Get(InitialHandles.FirstGrant));
             var device = new Endpoint(InitialHandles.Get(InitialHandles.FirstGrant + 1));
             var time = new Endpoint(InitialHandles.Get(InitialHandles.FirstGrant + 2));
+            var files = new Endpoint(InitialHandles.Get(InitialHandles.FirstGrant + 3));
+            var packages = new Endpoint(InitialHandles.Get(InitialHandles.FirstGrant + 4));
+            var api = new Endpoint(InitialHandles.Get(InitialHandles.FirstGrant + 5));
             var ready = Notification.Create(out var created);
-            if (!console.IsValid || !device.IsValid || !time.IsValid || created != Status.Ok)
+            if (!console.IsValid || !device.IsValid || !time.IsValid || !files.IsValid || !packages.IsValid || !api.IsValid || created != Status.Ok)
             {
-                Debug.Print("no console, Device or Time");
+                Debug.Print("something that it needs is missing");
                 return 1;
             }
 
             var terminal = new ConsoleProxy(console);
             var manager = new DeviceManagerProxy(device);
-            var commands = new Commands(manager, new TimeProxy(time), line => terminal.Write(line + "\n"), session => session.Close(), name => Ejection.Run(manager, name));
+            Action<string> writeLine = line => terminal.Write(line + "\n");
+            var top = new OpenedDirectory(files);
+            var apps = new NativeApiProxy(api);
+            var packageCommands = new PackageCommands(new PackagesProxy(packages), (string path, out Endpoint file) =>
+            {
+                var status = top.OpenFile(path, FileRights.Read, FileCreation.Never, out var opened);
+                file = status == Status.Ok ? opened.Session : default;
+                return status;
+            }, file => new OpenedDirectory(file).Close(), (name, arguments) => AppRunner.Start(apps, name, arguments, writeLine), writeLine);
+            var commands = new Commands(manager, new TimeProxy(time), writeLine, session => session.Close(), name => Ejection.Run(manager, name), packageCommands);
             while (true)
             {
                 var session = Open(terminal, ready);

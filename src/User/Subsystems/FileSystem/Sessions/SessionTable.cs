@@ -16,7 +16,7 @@ namespace DotKernel.FileSystemSubsystem
         public const int MaxSessions = 1024;
         public const int MaxForHolder = 256;
 
-        /// <summary>For each app (#74), for Log and for Config: as many as ApiNative has apps leave an admin's share free.</summary>
+        /// <summary>For each app (#74) and for each other that is no admin (#78): as many as ApiNative has apps leave an admin's share free.</summary>
         public const int MaxForApp = 48;
 
         // Tells a session's badge from one that was given out from outside, whose bits are roles.
@@ -43,7 +43,7 @@ namespace DotKernel.FileSystemSubsystem
 
         /// <summary>
         /// The session of whoever calls with <paramref name="badge"/>, which stays until <see cref="Leave"/>: an admin's own is <c>/</c>, and with
-        /// <see cref="ServiceRoles.AppData"/> it is <c>/Data</c>, and for Log and Config their own (<see cref="SystemLayout.DirectoryOf"/>).
+        /// <see cref="ServiceRoles.AppData"/> it is <c>/Data</c>, for others their own (<see cref="SystemLayout.DirectoryOf"/>).
         /// <see cref="Status.PeerDied"/> for one that was closed or is not of this FileSystem, <see cref="Status.MissingRights"/> for a badge
         /// without a role.
         /// </summary>
@@ -54,9 +54,10 @@ namespace DotKernel.FileSystemSubsystem
             {
                 var isAdmin = IsAdmin(badge);
                 var directory = isAdmin ? null : SystemLayout.DirectoryOf(badge);
-                if (!isAdmin && directory == null)
+                var isReader = !isAdmin && directory == null && ServiceRoles.Has(badge, ServiceRoles.FileReader);
+                if (!isAdmin && directory == null && !isReader)
                     return Status.MissingRights;
-                session = new Session(badge, badge, badge, null, FileRights.Read | FileRights.Write);
+                session = new Session(badge, badge, badge, null, isReader ? FileRights.Read : FileRights.Read | FileRights.Write);
                 if (directory != null)
                     session.Set(directory, null, 0, isDirectory: true);
                 return Status.Ok;

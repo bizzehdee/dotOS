@@ -111,5 +111,13 @@ namespace DotKernel.Interfaces
         /// <summary>Debug only (#61): it has let the app go, so a loss of Debug no longer ends it.</summary>
         [IpcMethod(15)]
         Status DebugClose(ulong process);
+
+        /// <summary>
+        /// ApiNative only (#78): as <see cref="Prepare"/>, but from <paramref name="program"/>, moved to Process: an archive as
+        /// <see cref="UsePrograms"/> takes it, with the app, its manifest and its signature, which Process verifies in a copy of its own.
+        /// </summary>
+        [IpcMethod(16)]
+        Status PrepareInstalled(MemoryObject program, string name, string arguments, ulong memoryBytes, ulong threads, ulong capabilities, ulong cpuWeight,
+            string requiredSubsystem, out ulong spawn);
     }
 }

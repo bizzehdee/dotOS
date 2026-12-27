@@ -1,16 +1,16 @@
-using DotKernel.ApiNative;
+using DotKernel.Subsystems;
 using Xunit;
 
 namespace DotKernel.Tests.Host;
 
 /// <summary>Which apps can have a directory of their own (#74): only those whose name can mean no other's, on a volume that ignores case and has short names.</summary>
-public sealed class AppDirectoryTests
+public sealed class FileNamesTests
 {
     [Theory]
     [InlineData("greeter-app")]
     [InlineData("a")]
     [InlineData("org.example.editor_2")]
-    public void PlainNamesAreTaken(string name) => Assert.True(AppDirectory.IsName(name));
+    public void PlainNamesAreTaken(string name) => Assert.True(FileNames.IsSafe(name));
 
     [Theory]
     [InlineData("")]
@@ -26,12 +26,12 @@ public sealed class AppDirectoryTests
     [InlineData("../other")]
     [InlineData("caf\u00e9")]
     [InlineData("a\0b")]
-    public void NamesThatCouldMeanAnothersAreRefused(string name) => Assert.False(AppDirectory.IsName(name));
+    public void NamesThatCouldMeanAnothersAreRefused(string name) => Assert.False(FileNames.IsSafe(name));
 
     [Fact]
     public void LongNamesAreRefused()
     {
-        Assert.True(AppDirectory.IsName(new string('a', 64)));
-        Assert.False(AppDirectory.IsName(new string('a', 65)));
+        Assert.True(FileNames.IsSafe(new string('a', 64)));
+        Assert.False(FileNames.IsSafe(new string('a', 65)));
     }
 }

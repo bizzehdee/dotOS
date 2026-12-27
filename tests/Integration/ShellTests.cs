@@ -7,7 +7,6 @@ namespace DotKernel.Tests.Integration;
 /// The shell (#149) as a person at the serial line uses it, in a system that stays up: its commands, a driver killed and
 /// restarted, the shell ended and started again, then Console killed and restarted (by Init, once the shell has ended twice)
 /// with the shell finding it again. On x64 also through the PS/2 keyboard, before and after its driver is killed.
-/// Kernel log lines share the port and can split a line, so a command whose answer was not seen is typed again.
 /// </summary>
 public sealed class ShellTests
 {
@@ -28,15 +27,16 @@ public sealed class ShellTests
         var socket = Qmp.NewSocketPath();
         await using var qemu = Qemu.StartTestImage(arch, qemuArguments: Qmp.Arguments(socket), scenario: "shell", interactive: true);
         await using var qmp = await Qmp.ConnectAsync(socket, StepTimeout, cancellation);
+        var shell = new TypedShell(qemu, arch);
 
-        await See(qemu, arch, "user init: the system is up", 1);
-        await See(qemu, arch, "user console: holds endpoint\\(receive\\) endpoint\\(send\\) endpoint\\(send\\) serial-console\\(read,write\\)", 1);
-        await See(qemu, arch, "user shell: holds endpoint\\(send\\) endpoint\\(send\\) endpoint\\(send\\)", 1);
-        await See(qemu, arch, $"user device: {Killed} added node .*", 1);
-        await Ask(qemu, arch, "time", Utc);
-        await Ask(qemu, arch, "devices", " *bus:pci-host +pci");
-        await Ask(qemu, arch, "devices", " *pci:[0-9a-f:]+ +-");
-        await Ask(qemu, arch, "drv list", $"(dk> )?{Killed} [0-9.]+ running, devices: 1");
+        await shell.SeeAsync("user init: the system is up");
+        await shell.SeeAsync("user console: holds endpoint\\(receive\\) endpoint\\(send\\) endpoint\\(send\\) serial-console\\(read,write\\)");
+        await shell.SeeAsync("user shell: holds( endpoint\\(send\\)){6}");
+        await shell.SeeAsync($"user device: {Killed} added node .*");
+        await shell.AskAsync("time", Utc);
+        await shell.AskAsync("devices", " *bus:pci-host +pci");
+        await shell.AskAsync("devices", " *pci:[0-9a-f:]+ +-");
+        await shell.AskAsync("drv list", $"(dk> )?{Killed} [0-9.]+ running, devices: 1");
 
         // Pasted text, longer than any UART's FIFO: receiving must survive it (#151).
         for (var i = 0; i < Pastes; i++)
@@ -45,46 +45,28 @@ public sealed class ShellTests
             await Task.Delay(1000, cancellation);
         }
 
-        await Ask(qemu, arch, "time", Utc);
+        await shell.AskAsync("time", Utc);
 
-        await Ask(qemu, arch, "drv kill " + Killed, $"user device: {Killed} ended unexpectedly; restarting it");
-        await See(qemu, arch, $"user device: {Killed} added node .*", 2);
+        await shell.AskAsync("drv kill " + Killed, $"user device: {Killed} ended unexpectedly; restarting it");
+        await shell.SeeAsync($"user device: {Killed} added node .*", 2);
 
         if (arch == "x64")
         {
-            await See(qemu, arch, "user device: ps2 added node .*", 1);
+            await shell.SeeAsync("user device: ps2 added node .*");
             await Type(qemu, qmp, "time");
-            await Ask(qemu, arch, "drv kill ps2", "user device: ps2 ended unexpectedly; restarting it");
-            await See(qemu, arch, "user device: ps2 added node .*", 2);
+            await shell.AskAsync("drv kill ps2", "user device: ps2 ended unexpectedly; restarting it");
+            await shell.SeeAsync("user device: ps2 added node .*", 2);
             await Type(qemu, qmp, "time");
         }
 
         // Ended twice, used in between; then Init kills Console, and the shell opens a session with the new one.
-        await Ask(qemu, arch, "exit", "user init: restarted shell");
-        await Ask(qemu, arch, "time", Utc);
-        await Ask(qemu, arch, "exit", "user init: restarted shell");
-        await See(qemu, arch, "user init: restarted console", 1);
-        await See(qemu, arch, "user console: serving", 2);
-        await Ask(qemu, arch, "time", Utc);
+        await shell.AskAsync("exit", "user init: restarted shell");
+        await shell.AskAsync("time", Utc);
+        await shell.AskAsync("exit", "user init: restarted shell");
+        await shell.SeeAsync("user init: restarted console");
+        await shell.SeeAsync("user console: serving", 2);
+        await shell.AskAsync("time", Utc);
         Assert.False(qemu.HasExited, $"{arch}: the system did not stay up.\n{qemu.OutputSoFar}");
-    }
-
-    private static async Task See(ExternalProcess qemu, string arch, string pattern, int count) =>
-        Assert.True(await qemu.WaitForLinesAsync(pattern, count, StepTimeout, TestContext.Current.CancellationToken),
-            $"{arch}: not {count} lines of '{pattern}'.\n{qemu.OutputSoFar}");
-
-    // Types a command until a new line matches.
-    private static async Task Ask(ExternalProcess qemu, string arch, string command, string pattern)
-    {
-        var before = qemu.CountLines(pattern);
-        for (var attempt = 0; attempt < 4; attempt++)
-        {
-            await qemu.WriteInputAsync(command + "\r");
-            if (await qemu.WaitForLinesAsync(pattern, before + 1, AnswerTimeout, TestContext.Current.CancellationToken))
-                return;
-        }
-
-        Assert.Fail($"{arch}: '{command}' never gave '{pattern}'.\n{qemu.OutputSoFar}");
     }
 
     private static async Task Type(ExternalProcess qemu, Qmp qmp, string command)

@@ -178,7 +178,7 @@ public static class Signer
         return Convert.ToHexStringLower(SHA384.HashData(stream));
     }
 
-    private static ECDsa LoadPrivateKey(string directory)
+    internal static ECDsa LoadPrivateKey(string directory)
     {
         var key = ECDsa.Create();
         key.ImportFromPem(File.ReadAllText(Path.Combine(directory, PrivateKeyFile)));

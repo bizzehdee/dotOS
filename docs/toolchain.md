@@ -17,10 +17,10 @@ How DotKernel images are built: the tools and versions pinned, and the exact fla
 | Command | Does |
 |---|---|
 | `build/build.sh --arch x64\|arm64\|riscv64\|all` | `all` means every active architecture: x64, arm64 and riscv64 (riscv64 with the [riscv64 JIT](#riscv64-jit)). For each it compiles the C# to IL, then the IL to `out/<arch>/obj/kernel.o`, assembles the entry stubs and links `out/<arch>/kernel.elf`. Also compiles the runtime helper probe to `out/<arch>/probe/probe.o` (see [Runtime helpers](#runtime-helpers)). Then fetches Limine, builds `out/disk.img`, `out/disk-test.img` and one `out/disk-test-<scenario>.img` per [test scenario](#traps) from every kernel built, so an image boots only the architectures of the last build, and compiles `build/tools/FindFirmware.cs` for `run.sh`. |
-| `build/run.sh --arch x64\|arm64\|riscv64 [--test \| --scenario NAME \| --image FILE] [--gdb-port N] [-- <QEMU arguments>]` | Boots `out/disk.img` (or `FILE` with `--image`, which alone keeps what the system writes, `out/disk-test.img` with `--test`, `out/disk-test-NAME.img` with `--scenario NAME`) under QEMU with the serial port on the terminal, and exits with QEMU's status. See [Running under QEMU](#running-under-qemu). |
+| `build/run.sh --arch x64\|arm64\|riscv64 [--test \| --scenario NAME \| --image FILE] [--gdb-port N] [--deploy-port N] [-- <QEMU arguments>]` | Boots `out/disk.img` (or `FILE` with `--image`, which alone keeps what the system writes, `out/disk-test.img` with `--test`, `out/disk-test-NAME.img` with `--scenario NAME`) under QEMU with the serial port on the terminal, and exits with QEMU's status. See [Running under QEMU](#running-under-qemu). |
 | `build/debug.sh --arch x64\|arm64\|riscv64 [--test] [--gdb-port N]` | Starts `run.sh` paused with the gdbstub on `127.0.0.1:N` (default 1234), then attaches GDB with the kernel's symbols. See [Source-level debugging](#source-level-debugging). |
 | `build/pack.sh [--version V] [--output DIR]` | Packs `DotKernel.Sdk`, `DotKernel.Sdk.Testing`, `DotKernel.Templates` and `DotKernel.Dk` at one version (default: `sdk/Directory.Build.props`) into a local package source (default `out/packages`). See [SDK, templates and dk](#sdk-templates-and-dk). |
-| `dotnet dk image\|run …` | The `dk` tool, installed as a local tool from that source: `dk image [--arch A] [--app PROJECT_DIR]…` runs `build.sh` with each app added to the initrd; `dk run --arch A [--smp N] [--scenario NAME]` runs `run.sh`. `--print` shows the command instead. |
+| `dotnet dk image\|run\|deploy …` | The `dk` tool, installed as a local tool from that source: `dk image [--arch A] [--app PROJECT_DIR]…` runs `build.sh` with each app added to the initrd; `dk run --arch A [--smp N] [--scenario NAME] [--deploy-port N]` runs `run.sh`; `dk deploy PACKAGE [--port N]` installs a package in a machine that runs ([Packages](#packages)). `--print` shows the command instead. |
 | `build/test.sh` | `build.sh --arch all`, then `dotnet test` on `tests/Host`, `tests/Analyzers` and `tests/Integration`. Extra arguments go to every `dotnet test` run. |
 
 ## C# to IL
@@ -716,7 +716,7 @@ Every other register, FP/SIMD included, comes back as the caller left it: the en
 **Init** (#30, `src/User/Subsystems/Init`) is safe C#: its `Main` prints `hello from user mode` through `Debug.Print`; with the argument `crash` it reads a field through a null reference instead (#31). Since #48 it then starts the Name subsystem from the initrd and stops it before returning 0 (see [Name subsystem and the user-mode loader](#name-subsystem-and-the-user-mode-loader)). It imports `src/User/Runtime/DotKernel.User.Runtime.props`, the user runtime (first cut decided 2026-12-17, extended in #42), which compiles into every user program:
 
 - **Entry** (`Start.cs`). `_start` (`Runtime/<Arch>/Start.S`) copies 8 of the kernel's random bytes into `__security_cookie`, before any guarded function runs, and calls `dk_user_start`. That:
-  1. checks the `StartInfo` (version 4);
+  1. checks the `StartInfo` (version 5: room for nine grants instead of five, #78);
   2. reads the image's TLS template (`ImageTls`);
   3. sets up the page heap and the main thread's record;
   4. runs `RuntimeStartup` over the program's own `__ReadyToRunHeader`;
@@ -976,7 +976,7 @@ The tree's own projects keep `src/Directory.Build.targets` and never need the pa
   - `RandomGet` places the image and the stack.
   - `ProcessCreate` uses the options' quota and an end notification. A child's CPU weight is carved from its creator's, so the default is 64 of Init's 1024.
   - **Image:** each segment's pages become memory objects, one per run with one protection (up to three per segment: before, inside and after RELRO). They are mapped read-write in one reserved range laid out like the image, filled, relocated, unmapped, and mapped into the child with their final protection.
-  - **Stack and TLS:** a 256 KiB stack above an unmapped guard page and the TLS block below the guard, both read-write. `StartInfo` version 4 sits at the stack's top, with two more `RandomGet` values.
+  - **Stack and TLS:** a 256 KiB stack above an unmapped guard page and the TLS block below the guard, both read-write. `StartInfo` version 5 sits at the stack's top, with two more `RandomGet` values.
   - **Initial handles:** slot 0 is the child's process and slot 2 its main thread, then up to 5 grants (`ProgramOptions.Grant`, with at most the rights given, and without Transfer by default). Slot 1 is 0: `ProcessCreate` gives no Transfer right on the address space, and a process maps into its own space with 0.
   - **Then** `ThreadCreate` and `ThreadStart`.
   - **On failure** everything made is closed and `reason` gives the loader's words. The capabilities derived into the child are revoked first: a child that never ran but holds its own thread's capability would otherwise keep itself alive for ever.
@@ -1052,7 +1052,7 @@ The tree's own projects keep `src/Directory.Build.targets` and never need the pa
 
 **The Native API subsystem** (`src/User/Subsystems/ApiNative`, `api-native` in the initrd; safe C#, Subsystem kind, signed). It serves `INativeApi` (protocol `0x0002`, `src/User/Interfaces`).
 - **Who calls.** Init calls with badge 1 (`InitBadge`). Each app calls with the badge ApiNative minted on its own endpoint, from 2^32 upwards, which is also the app's id.
-- **`StartApp(name, arguments, ended, out app)`:** Init only. Since #56 ApiNative starts the app through the Process subsystem (its third grant, Process badge 2), requiring the `native` note. Process carves the app's quota from its own: 16 MiB, 16 threads, 64 capabilities and CPU weight 32. Method 1, `UsePrograms`, went with #56: Process holds the programs. The app gets two initial handles, both Send only, which ApiNative moves to Process with the start:
+- **`StartApp(name, arguments, ended, out app)`:** Init and, for installed and built-in apps alike, the shell (`ShellBadge`, #78). Since #56 ApiNative starts the app through the Process subsystem (its third grant, Process badge 2), requiring the `native` note. Process carves the app's quota from its own: 16 MiB, 16 threads, 64 capabilities and CPU weight 32. Method 1, `UsePrograms`, went with #56: Process holds the programs. The app gets two initial handles, both Send only, which ApiNative moves to Process with the start:
   - 3: its own endpoint to ApiNative, badged with its id;
   - 4: a Name identity minted for it.
 
@@ -1232,14 +1232,17 @@ At start, each subsystem logs `<name>: holds …` (`InitialHandles.Describe`: ea
 | input | its endpoint (receive); its Config section `system.input` (send, #60) |
 | time | its endpoint (receive) |
 | console | its endpoint (receive); Input as a subscriber (send); its Log writer `system.console` with the audit flag (send, #60); in a system that stays up, the kernel's serial port (read, write, #149) |
-| shell | Console with badge 2 (send); Device as an admin (send); Time (send) (#149, only in a system that stays up) |
+| shell | Console with badge 2 (send); Device as an admin (send); Time (send) (#149, only in a system that stays up); FileSystem to read only, Package as an admin and ApiNative to start apps (send, #78) |
+| package | its endpoint (receive); FileSystem as `/Apps` and as `/Data` (send); its Log writer `system.package` with the audit flag (send) (#78). Init also gives it Console with the prompt role, by a call |
+| deploy | Device without a role (send); Package with badge 3, only to pass on what comes on the line (send) (#78, only in a system that stays up) |
 | device | its endpoint (receive, send, duplicate, transfer); Process with badge 4 (send); the hardware root (manage, duplicate); its Log writer `system.device` (driver delegator, reporter, auditor) and a Config driver delegator (send, #60) |
 | debug | an endpoint it receives faults on (receive, send, duplicate, transfer); Process with badge 5 (send); Device without a role (send) (#61, the `debug` scenario only) |
 
 What arrives later by IPC is listed with each subsystem:
 - Process's initrd copy (`UsePrograms`);
 - Device's packages and services (`UsePackages`, `UseServices`);
-- ApiNative's services (`UseServices`, below), and FileSystem as `/Data` for apps' own directories (`UseFiles`, #74).
+- ApiNative's services (`UseServices`, below), FileSystem as `/Data` for apps' own directories (`UseFiles`, #74), and Package for the programs of installed apps (`UsePackages`, #78);
+- Package's key (`UseKey`, #78).
 
 **The app manifest** (`<program>.manifest` beside the app in the initrd, `AppManifest`). `build.sh` writes one for **every** app from its project properties. Keys:
 
@@ -1313,6 +1316,7 @@ Any other key, an unknown service or a repeat is refused, so a typo never passes
 
   Other lines are ignored, so a whole manifest can be passed. Minting a name again gives the same section.
 - **Calls:** `Get`, and a typed `Set`; overrides are in effect at once and on disk shortly after. `Watch` signals bit 1 after a change. `SetFor(section, key, value)` is for Init (Settings later).
+- **Another version** of a component brings its own schema (#78): its section then has those settings, and what was set stays where it fits.
 - **On disk** (#78, `ConfigDisk`), in `/System/Config`: a section's overrides are in `<section>.a` and `<section>.b` (`TwoCopies`), each with a sequence number and a SHA-256 over all of it. The newest whole one counts, and a change is written over the other and flushed, so a loss of power leaves the old or the new values.
   - What was set before the volume was there wins over the disk. Watchers are signalled when the disk brings other values.
   - An override that the schema does not declare, or not with that type, is kept for the version that does.
@@ -1386,11 +1390,11 @@ All three use one policy, `RestartPolicy` (`DotKernel.Processes`): restart after
 
 **Who starts programs** (#56, plan §2; decided 2026-12-21). Init starts Name and the Process subsystem from its initrd copy, and hands Process a copy (`UsePrograms`). Everything else starts through Process: ApiNative and its apps, Input, Time, Console and the tests. Device will too (#51). Init starts each service with a copy of its endpoint holding Receive (and Transfer, so it can travel through Process), and stops it by revoking and closing its own. The services end in reverse order. A service with helper threads ends itself with `CurrentProcess.Exit`: returning from `Main` ends only the main thread.
 
-**Process** (`src/User/Subsystems/Process`, `IProcessService` 0x0003). Its quota (all the memory Init has but 64 MiB, and 3,328 capabilities, since #75; 672 threads; CPU weight 896) is what every child's is carved from.
+**Process** (`src/User/Subsystems/Process`, `IProcessService` 0x0003). Its quota (all the memory Init has but 64 MiB, and 7,424 capabilities, since #78; 672 threads; CPU weight 896) is what every child's is carved from.
 - **Callers by badge.** Init is 1; ApiNative is 2; `subsystem-tests` is 3. Each sees only the starts its badge made, under ids that name a slot and a generation. Apps never get a Process capability.
 - **Calls.**
   - `Prepare(name, arguments, memory, threads, capabilities, weight, requiredSubsystem, out spawn)` gives `NotFound` for a missing program.
-  - `Grant(spawn, Capability, rights)` adds up to 5 initial handles. Process grants the child a copy with at most those rights and closes its own after the start.
+  - `Grant(spawn, Capability, rights)` adds up to 9 initial handles. Process grants the child a copy with at most those rights and closes its own after the start.
   - `Run(spawn, ended, out process)` starts it; the loader's refusals (a wrong subsystem note, not an ELF) come back as its status. A thread per child signals bit 1 of `ended` when it ends.
   - `ExitStatus(process, out code)` gives `WouldBlock` while it runs; the entry is forgotten once read.
   - `Kill(process)` ends a running child (`ProcessKill`), or discards a prepared start and its grants.
@@ -1443,6 +1447,11 @@ All three use one policy, `RestartPolicy` (`DotKernel.Processes`): restart after
 | `drv load`, `unload`, `reload <driver>` | asks Device; it acts after the call returns |
 | `drv kill <driver>` | ends the driver as a crash would; Device restarts it |
 | `drv eject <device>` | has a device, by its name in `devices`, made ready to be taken out (#72); waits, and says whether it can be |
+| `pkg list` | the installed apps, each with its version and the one it can go back to (#78) |
+| `pkg install <file>` | installs or updates an app from a `.dkpkg` file on any volume |
+| `pkg rollback <app>` | makes the version before current again |
+| `pkg uninstall <app>` | asks whether the app's data goes too; only `yes` and `no` remove the app |
+| `run <app> [arguments]` | starts an app of the initrd's or an installed one, and says later how it ended |
 | `exit` | ends the shell; Init starts a new one |
 
 **The serial port.** Init carves the port the kernel logs to from the hardware root (`HardwareCreate(root, Serial)`, once; object type `SerialConsole`) and gives it to Console alone. The receive interrupt is off until then, so a test boot never turns it on. The kernel keeps logging to the same port:
@@ -1719,6 +1728,49 @@ A device counts as its driver's (`List`, `NodeAt`) from when it is bound. Its na
 
 `MountTableTests` and `FileRequestsTests` (host, `tests/Analyzers/FileSystem`) run paths, rights, sessions, mounts and failures against `MemoryTree`, a filesystem in memory. `FileSystemTests` (the `files` scenario, every architecture) uses the same tree in a driver, `test-fs`, with one volume on virtio-blk and one on NVMe. `file-tests` runs every request, the refusals, 1,500 rounds with a steady capability count, and a slow volume beside a quick one. It has the filesystem driver, a disk's driver, FileSystem, Storage and Device killed, and the NVMe drive pulled out with a file open and plugged in again. An image built for one architecture boots only there: build `all` before running the test for each.
 
+## Packages
+
+**What there is** (#78, plan §14.4). The Package subsystem (`src/User/Subsystems/Package`, `IPackages` 0x0018) installs, updates, rolls back and removes apps on the system volume, from `.dkpkg` files. Init starts it after FileSystem, supervises it, and gives it the build key (`UseKey`), the only one whose packages it takes. Drivers are refused until they can be loaded from the volume (#79).
+
+**The format** (`Packager` in `tools/Sign` writes it, `PackageHeader` reads it):
+1. `DKPKG1`, a new line and a zero byte; then the length of the text that follows, in four bytes with the lowest first, at most 64 KiB.
+2. The text: `dotkernel-package 1`, `algorithm ecdsa-p384-sha384`, `key <fingerprint>`, `kind App`, `name <name>`, `version <a.b.c>`, a line `file <architecture or any> <length> <SHA-384> <path>` for each file, and `signature <Base64>`.
+3. The files, in the order of their lines, and nothing after them.
+
+- **The signature** is over every byte of the text before its own line, so through the hashes over all of the package. Apart from the format, the algorithm and the key, nothing in the text is looked at before it holds. Its first line differs from a program's record, so that neither can stand for the other.
+- **Names and paths** have small letters, digits, `-`, `_` and `.` alone (`FileNames`): on FAT nothing else is sure to mean one file. So no path leads out of its directory.
+- **An architecture's program** is `program.tar`: a ustar archive with the ELF, its manifest and its signature record, as in the initrd. `any` is for resources.
+
+**On disk:** `/Apps/<name>/` has a numbered directory for each version, with the package's text (`package`) and the files for this architecture (`files/`), and `choice.a` and `choice.b` (`TwoCopies`), which say which number is current and which was before it.
+- A version is written and flushed before the choice names it, and removed only after the choice no longer does. So a loss of power leaves the old or the new version, whole.
+- The number that the choice names is never free: when a version turns out to be damaged, the choice is corrected on disk before anything is cleared away.
+- When an app is removed, its versions go first and are flushed. With one of the choice's two files gone, the other could name them again.
+- What an interrupted change left is cleared away when Package first looks, after its start or after a failure.
+
+**Updates** need a higher version. The version before stays for a rollback, and rolling back twice goes forward again.
+
+**How an installed app starts.** `StartApp` takes an app of the initrd's first. Otherwise ApiNative asks Package for the program, reads the manifest from it, applies the policy, and passes the archive to Process (`PrepareInstalled`). Process makes a copy of its own, which nobody else can write to, verifies the record over ELF and manifest in it, and loads from it. What was changed on the disk therefore does not start. After a crash an app starts again in the version that is then current.
+
+**The data** in `/Data/<name>` belongs to the name, so every version finds it, and also a later installation when it was kept.
+
+**Deploying to a running machine** (`dk deploy`, #78, plan §16):
+
+```sh
+dotnet dk run --arch x64 --deploy-port 4445
+dotnet dk deploy my-app.dkpkg            # from another terminal
+```
+
+- **The line** is the first virtio console, on a loopback port of the host. The Deploy subsystem (`src/User/Subsystems/Deploy`) reads it, in a system that stays up. It takes input from anybody, so it holds only Device without a role and Package's deploying half (`DeployBadge`).
+- **The owner decides.** The first request makes Package ask at the [trusted prompt](#trusted-prompt), as Process does for the debugger (`OwnerConsent`). The answer stands until the machine restarts, and anything but a yes is a no. The answer and each deployment go to the audit stream.
+- **The package** must be signed with the build key, as any other. Any version is taken, also the same one or an older one.
+- **The protocol:** `DKDEPLOY 1 <length>` and a new line. The machine answers in lines: `wait …` while the owner is asked, `send`, then after so many bytes `done <name> <version>` or `no <why>`. `late` means that nothing came for five seconds and the line is free again. At most 32 MiB.
+- **On its way** it is `/Apps/incoming package`, a name no app can have, and goes when it is installed or refused, with the next one, or when Package looks at the store next.
+- There is no `dk package` yet: `dk-sign package <package> <name> <version> <architecture>=<image>… [resources=<directory>]` makes one from what `build.sh` built.
+
+**What it does not do:** somebody with the disk in their hands can put an older signed version back, since nothing in the system remembers versions elsewhere.
+
+**Tests.** `PackageHeaderTests` (host): a change of any byte, any length, another key, wrong text that is signed. `PackageStoreTests` (host, through FileSystem over memory): the whole cycle, a package changed in any byte, and each change with a loss of power at every write. `PackageTests` (every architecture) types it all at the shell, with the packages on a second disk, and changes an installed program from outside between two boots. `build.sh` makes its packages in `out/app-packages` from `package-app`, which is in no initrd. `DeployTests` (host) runs both ends of the line against each other, with a slow owner, a sender that stops, and noise; `DeployTests` (every architecture) deploys into a running machine after a yes, and is refused after a no.
+
 ## Filesystem drivers
 
 `fat32` and `ram-fs` (#76, plan §11; `src/User/Drivers/Fs`), both boot-start, with a process for each volume. `Fs/Shared` has what they share: a volume as bytes (`VolumeBytes`), and a thread that serves it and one that hands changes on after a second (`VolumeServer`).
@@ -1827,7 +1879,7 @@ With each device, Device gives the driver a copy of exactly those capabilities (
 - `SerialConsole.Attach` serves `IConsoleDevice` on a thread and attaches it to Console;
 - `RealTimeClock.SetUtc` gives Time the time read.
 
-**Driver quotas.** Device starts every instance with 8 MiB, 8 threads, 64 capabilities (32 until #60) and CPU weight 16, carved from Process's pools. Init gives Process CPU weight 896 (of Init's 1024) and 3,328 capabilities (#75). When a device is removed, the SDK closes every capability its context still holds (`DeviceContext.CloseAll`): the grant, the subsystems it feeds, and its Log writer and Config section, which Device does not revoke. With the service-sized default (weight 64), Process's weight ran out after three drivers. When a carve fails, the loader now says what was asked and what was left.
+**Driver quotas.** Device starts every instance with 8 MiB, 8 threads, 64 capabilities (32 until #60) and CPU weight 16, carved from Process's pools. Init gives Process CPU weight 896 (of Init's 1024) and 7,424 capabilities (#78). When a device is removed, the SDK closes every capability its context still holds (`DeviceContext.CloseAll`): the grant, the subsystems it feeds, and its Log writer and Config section, which Device does not revoke. With the service-sized default (weight 64), Process's weight ran out after three drivers. When a carve fails, the loader now says what was asked and what was left.
 
 **UARTs.** The kernel keeps the UART it logs to, so the drivers drive the others.
 - On riscv64 the kernel also reserves the UART the device tree's `/chosen` `stdout-path` names (a path or an alias), where SBI's console writes (`FirmwareConsole`).
@@ -2272,7 +2324,7 @@ Capability nodes are not charged: the table limit bounds them. IPC needs no queu
 **Root quotas** (`Threading/QuotaPolicy.cs`) go to the programs the kernel starts: Init, and the test scenarios' programs. Each gets:
 - free memory less a kernel reserve, which is 1/8 of managed memory and at least 16 MiB;
 - 1,024 threads;
-- its table's 4,096 capabilities;
+- 8,192 capabilities (4,096 until #78: with two disks that left room for one app), a number only: tables grow as they are used;
 - weight 1024.
 
 The reserve covers the kernel's own structures and the heap overhead that fixed charges miss. `UserProgram.Run`/`Start` take a smaller root quota when a scenario passes one.
@@ -2466,3 +2518,4 @@ None.
 | 2026-12-27 | Scheduling-context lending, Death handling | A recall wakes a server of the chain that has its answer and waited only for the loan's return (#170). |
 | 2026-12-27 | Device drivers | Bus mastering is off until a device is reset, and turned off by Device when a bus reports it (#169). |
 | 2026-12-27 | Supervision; Process, Input, Time and Console | The programs of a supervisor that died give back their places in Process (#168). |
+| 2026-12-27 | Packages; Shell; Least privilege; Process, Input, Time and Console; Quotas; the build scripts and `dk` | The Package subsystem and the `.dkpkg` format; installed apps; the shell's `pkg` and `run`; `dk deploy` and the Deploy subsystem; up to nine grants at a start; the root quota has 8,192 capabilities (#78). |

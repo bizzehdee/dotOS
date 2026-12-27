@@ -40,21 +40,8 @@ namespace DotKernel.ConfigSubsystem
             return Status.Ok;
         }
 
-        /// <summary>
-        /// Whether a section can have a file: FAT ignores case and has short names such as <c>A~1</c>, so only names that cannot be taken for
-        /// another's (as <c>AppDirectory</c> has it for apps).
-        /// </summary>
-        public static bool CanKeep(string section)
-        {
-            for (var i = 0; i < section.Length; i++)
-            {
-                var c = section[i];
-                if (!(c is (>= 'a' and <= 'z') or (>= '0' and <= '9') or '-' or '_' or '.'))
-                    return false;
-            }
-
-            return true;
-        }
+        /// <summary>Whether a section can have a file of its name.</summary>
+        public static bool CanKeep(string section) => FileNames.IsSafe(section);
 
         private Section? Next()
         {

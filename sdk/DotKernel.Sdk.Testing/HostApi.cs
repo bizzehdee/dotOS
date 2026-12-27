@@ -135,6 +135,8 @@ namespace DotKernel.Sdk.Testing
 
             public Status UseFiles(Endpoint files) => Status.MissingRights;
 
+            public Status UsePackages(Endpoint packages) => Status.MissingRights;
+
             public Status Data(out Endpoint session)
             {
                 session = default;
@@ -165,7 +167,7 @@ namespace DotKernel.User.Runtime
     public static class InitialHandles
     {
         public const int FirstGrant = 3;
-        internal const int SlotCount = 8;
+        internal const int SlotCount = 12;
 
         private static readonly AsyncLocal<Endpoint[]> s_slots = new();
 

@@ -17,10 +17,10 @@
   <ItemGroup>
     <ProjectReference Include="../../tools/Analyzers/DotKernel.Analyzers.csproj" />
     <ProjectReference Include="../../sdk/DotKernel.Sdk.Testing/DotKernel.Sdk.Testing.csproj" />
-    <Compile Include="../../tools/Sign/Signer.cs" Link="Sign/Signer.cs" />
+    <Compile Include="../../tools/Sign/Signer.cs;../../tools/Sign/Packager.cs" Link="Sign/%(Filename)%(Extension)" />
     <!-- What it tests, DotKernel.Crypto, comes with DotKernel.Sdk.Testing (#108). -->
     <Compile Include="../UserPrograms/Shared/CryptoVectors.cs" Link="Crypto/CryptoVectors.cs" />
-    <Compile Include="../../tools/Dk/DkCommandLine.cs" Link="Dk/DkCommandLine.cs" />
+    <Compile Include="../../tools/Dk/DkCommandLine.cs;../../tools/Dk/Deployer.cs" Link="Dk/DkCommandLine.cs" />
     <!-- dk-manifest's reader (#50); the manifest model it uses comes from the analyzers' own copy. -->
     <Compile Include="../../src/User/Drivers/Misc/VirtioConsole/VirtioConsolePort.cs" Link="VirtioConsole/VirtioConsolePort.cs" />
     <!-- The disk drivers (#70), against simulated controllers. -->
@@ -31,13 +31,15 @@
     <!-- The FileSystem subsystem (#75), against a driver over memory, which the guest's test driver uses too. -->
     <Compile Include="../../src/User/Subsystems/FileSystem/Mounts/*.cs;../../src/User/Subsystems/FileSystem/Sessions/FileRequests.cs;../../src/User/Subsystems/FileSystem/Sessions/Session.cs;../../src/User/Subsystems/FileSystem/Sessions/SessionTable.cs" Link="FileSystemSubsystem/%(Filename)%(Extension)" />
     <Compile Include="../UserPrograms/TestFileSystem/MemoryTree.cs" Link="FileSystemSubsystem/MemoryTree.cs" />
+    <!-- Packages (#78): what Packager writes, read as the system does. -->
+    <Compile Include="../../src/User/Subsystems/Package/PackageHeader.cs;../../src/User/Subsystems/Package/InstalledApp.cs;../../src/User/Subsystems/Package/PackageStore.cs;../../src/User/Subsystems/Package/PackageInbox.cs;../../src/User/Subsystems/Deploy/DeployReceiver.cs;../../src/User/Subsystems/Package/PackageVersion.cs" Link="Packages/%(Filename)%(Extension)" />
     <!-- Log and Config on disk (#78), through the FileSystem subsystem over memory. -->
-    <Compile Include="../../src/User/Subsystems/Shared/ByteText.cs;../../src/User/Subsystems/Shared/TwoCopies.cs;../../src/User/Subsystems/Log/LogBook.cs;../../src/User/Subsystems/Log/LogDisk.cs;../../src/User/Subsystems/Config/ConfigStore.cs;../../src/User/Subsystems/Config/ConfigDisk.cs" Link="Persistence/%(Filename)%(Extension)" />
+    <Compile Include="../../src/User/Subsystems/Shared/ByteText.cs;../../src/User/Subsystems/Shared/TwoCopies.cs;../../src/User/Subsystems/Shared/FileNames.cs;../../src/User/Subsystems/Log/LogBook.cs;../../src/User/Subsystems/Log/LogDisk.cs;../../src/User/Subsystems/Config/ConfigStore.cs;../../src/User/Subsystems/Config/ConfigDisk.cs" Link="Persistence/%(Filename)%(Extension)" />
     <!-- The filesystem drivers (#76), on volumes that Linux's tools make and check. -->
     <Compile Include="../../src/User/Drivers/Fs/Shared/VolumeBytes.cs;../../src/User/Drivers/Fs/Shared/IServedVolume.cs;../../src/User/Drivers/Fs/Shared/Le.cs;../../src/User/Drivers/Fs/Fat32/*.cs;../../src/User/Drivers/Fs/RamFs/*.cs" Exclude="../../src/User/Drivers/Fs/*/Program.cs" Link="FsDrivers/%(Filename)%(Extension)" />
     <Content Include="Storage/Fixtures/*.gz" CopyToOutputDirectory="PreserveNewest" />
     <!-- The shell's commands (#149), against fake subsystems. -->
-    <Compile Include="../../src/User/Subsystems/Shell/Commands.cs;../../src/User/Subsystems/Shell/DeviceTree.cs;../../src/User/Subsystems/Shell/UtcText.cs;../../src/User/Subsystems/Shell/PowerReport.cs" Link="Shell/%(Filename)%(Extension)" />
+    <Compile Include="../../src/User/Subsystems/Shell/Commands.cs;../../src/User/Subsystems/Shell/DeviceTree.cs;../../src/User/Subsystems/Shell/UtcText.cs;../../src/User/Subsystems/Shell/PowerReport.cs;../../src/User/Subsystems/Shell/PackageCommands.cs" Link="Shell/%(Filename)%(Extension)" />
     <!-- What the ACPI drivers make of the firmware's answers (#67), against a fake ACPI subsystem. -->
     <Compile Include="../../src/User/Drivers/Acpi/Shared/WatchedDevice.cs;../../src/User/Drivers/Acpi/AcpiButton/Button.cs;../../src/User/Drivers/Acpi/AcpiBattery/Battery.cs;../../src/User/Drivers/Acpi/AcpiAc/AcAdapter.cs;../../src/User/Drivers/Acpi/AcpiEvents/EventLine.cs;../../src/User/Drivers/Acpi/AcpiThermal/ThermalZone.cs" Link="AcpiDrivers/%(Filename)%(Extension)" />
     <!-- The Debug subsystem's protocol (#61), which GdbServerTests also runs real GDB against. -->
