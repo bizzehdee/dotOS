@@ -15,8 +15,8 @@ namespace DotKernel.Core.Caps
         /// <summary>An endpoint, a notification, a memory object's header: each well under this in the heap.</summary>
         public const ulong SmallObject = 256;
 
-        /// <summary>A thread: its object (with its 200-byte log line), scheduler entity and kernel stack with its guard page.</summary>
-        public const ulong Thread = 1024 + SmallObject + KernelStackLayout.StackBytes + PageBytes;
+        /// <summary>A thread: its object (with its log line of some 550 bytes), scheduler entity and kernel stack with its guard page.</summary>
+        public const ulong Thread = 1536 + SmallObject + KernelStackLayout.StackBytes + PageBytes;
 
         /// <summary>A process: its object, address space object and root table frame, and its first capability table arrays.</summary>
         public const ulong Process = 3 * SmallObject + PageBytes + 1024;

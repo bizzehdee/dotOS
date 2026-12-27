@@ -33,9 +33,37 @@ namespace DotKernel.Tests.KernelTests
             ok &= JoinGivesBack();
             ok &= LockCounts();
             Thread.Sleep(10);
+            ok &= LongLines();
             if (ok)
                 Debug.Print("runtime: arguments, heap, thread statics, join, lock and sleep work");
             return ok ? 0 : 1;
+        }
+
+        // The longest lines there are, from four threads at once (#172). The host looks at whether each arrived whole.
+        private static bool LongLines()
+        {
+            const int threads = 4;
+            const int linesEach = 10;
+            const int longest = 512;
+            var started = new Thread[threads];
+            for (var i = 0; i < threads; i++)
+            {
+                var text = new string((char)('a' + i), longest);
+                started[i] = Thread.Start(() =>
+                {
+                    for (var line = 0; line < linesEach; line++)
+                        Debug.Print(text);
+                });
+            }
+
+            var ok = true;
+            foreach (var thread in started)
+            {
+                ok &= Kernel.Check(thread != null, "runtime: a thread that prints did not start");
+                thread?.Join();
+            }
+
+            return ok;
         }
 
         public static int Overflow()

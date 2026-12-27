@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using DotKernel.Tests.Integration.Infrastructure;
 using Xunit;
 
@@ -22,6 +23,9 @@ public sealed class UserRuntimeTests
         Assert.False(result.TimedOut, $"{arch} user-runtime did not finish within {Qemu.BootTimeout}.\n{result.Transcript}");
         var lines = SerialOutput.Lines(result.StandardOutput);
         Assert.Equal(2, lines.Count(line => line.Contains("user kernel-tests: runtime: arguments, heap, thread statics, join, lock and sleep work", StringComparison.Ordinal)));
+        // Two rounds of ten from each of four threads.
+        var whole = lines.Count(line => Regex.IsMatch(line, @"^user \S+: ([a-d])\1{511}$"));
+        Assert.True(whole == 80, $"{arch}: {whole} of 80 long lines arrived whole.\n{result.Transcript}");
         Assert.True(SerialOutput.HasLine(lines, "user-runtime: free frames equal after both rounds, and a thread's stack overflow killed its process"),
             $"{arch}: user-runtime did not report success.\n{result.Transcript}");
         Assert.False(SerialOutput.HasLine(lines, "panic: .*"), $"{arch}: the kernel panicked.\n{result.Transcript}");
