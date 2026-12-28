@@ -149,6 +149,12 @@ namespace DotKernel.Interfaces
         /// </summary>
         public const ulong FileEditor = 1UL << 54;
 
+        /// <summary>
+        /// Device (#86): the Network subsystem, the only one to get sessions to network cards, which see and send every frame whatever the
+        /// firewall allows.
+        /// </summary>
+        public const ulong Network = 1UL << 55;
+
         public static bool Has(ulong badge, ulong role) => (badge & role) != 0;
     }
 }

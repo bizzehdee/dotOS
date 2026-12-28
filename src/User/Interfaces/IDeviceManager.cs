@@ -259,7 +259,7 @@ namespace DotKernel.Interfaces
         Status OpenConfiguration(ulong device, uint requesterId, out Capability page);
 
         /// <summary>
-        /// Storage (#71), of the block devices, and FileSystem (#75), of the volumes its drivers have ready: the one, for
+        /// Storage (#71), of the block devices, FileSystem (#75), of the volumes its drivers have ready, and Network (#86), of the cards: the one, for
         /// <see cref="OpenSession"/>, that was published first after <paramref name="after"/> (0 to begin), and which
         /// <paramref name="node"/> it is. Each publication has a greater number than any before, also across Device's own restarts; so one
         /// whose driver was restarted can be told from the one before, and a walk never misses one that stays. <paramref name="isLeaving"/>
@@ -269,7 +269,7 @@ namespace DotKernel.Interfaces
         Status NextPublished(ulong after, out string name, out ulong publication, out ulong node, out bool isLeaving);
 
         /// <summary>
-        /// The same two: bit 1 of <paramref name="changed"/>, instead of any earlier one from that role, is signalled whenever one of these is
+        /// The same three: bit 1 of <paramref name="changed"/>, instead of any earlier one from that role, is signalled whenever one of these is
         /// published or goes, and at once.
         /// </summary>
         [IpcMethod(28)]

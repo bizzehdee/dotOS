@@ -87,6 +87,7 @@ namespace DotKernel.DeviceSubsystem
         private ulong _lastPublication;
         private Notification _blockWatcher;      // Storage's (#71)
         private Notification _volumeWatcher;     // FileSystem's (#75)
+        private Notification _netWatcher;        // Network's (#86)
         private Work _asked;                     // the ejection that Eject is about to queue, under the lock
         private readonly System.Collections.Generic.List<Work> _ejections = new System.Collections.Generic.List<Work>();   // the worker's
 
@@ -451,11 +452,13 @@ namespace DotKernel.DeviceSubsystem
             }
 
             s_lock.Enter();
-            var replaced = role == ServiceRoles.Storage ? _blockWatcher : _volumeWatcher;
+            var replaced = WatcherOf(role);
             if (role == ServiceRoles.Storage)
                 _blockWatcher = changed;
-            else
+            else if (role == ServiceRoles.FileSystem)
                 _volumeWatcher = changed;
+            else
+                _netWatcher = changed;
             TellWatcher(role);
             s_lock.Exit();
             if (replaced.IsValid)
@@ -463,9 +466,13 @@ namespace DotKernel.DeviceSubsystem
             return Status.Ok;
         }
 
-        // The one of the two roles that follow published devices which the caller has; 0 for neither.
+        // The one of the roles that follow published devices which the caller has; 0 for none.
         private static ulong FollowerRole(ulong badge) => ServiceRoles.Has(badge, ServiceRoles.Storage) ? ServiceRoles.Storage
-            : ServiceRoles.Has(badge, ServiceRoles.FileSystem) ? ServiceRoles.FileSystem : 0;
+            : ServiceRoles.Has(badge, ServiceRoles.FileSystem) ? ServiceRoles.FileSystem
+            : ServiceRoles.Has(badge, ServiceRoles.Network) ? ServiceRoles.Network : 0;
+
+        private Notification WatcherOf(ulong role) => role == ServiceRoles.Storage ? _blockWatcher : role == ServiceRoles.FileSystem ? _volumeWatcher
+            : role == ServiceRoles.Network ? _netWatcher : default;
 
         private static bool IsPublishedFor(Node node, ulong role) =>
             node != null && node.Published.IsValid && node.Instance != null && node.Instance.Driver.ClientRole == role;
@@ -475,7 +482,7 @@ namespace DotKernel.DeviceSubsystem
         // With the lock held.
         private void TellWatcher(ulong role)
         {
-            var watcher = role == ServiceRoles.Storage ? _blockWatcher : role == ServiceRoles.FileSystem ? _volumeWatcher : default;
+            var watcher = WatcherOf(role);
             if (watcher.IsValid)
                 watcher.Signal(IDeviceManager.PublishedChangedBit);
         }

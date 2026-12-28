@@ -579,7 +579,7 @@ Security, memory safety and fault isolation (P1–P4) are not a phase: every mil
 - **Exit:** on all three architectures, with `-device qemu-xhci -device usb-kbd -device usb-mouse -device usb-storage`, the keyboard and mouse work, a FAT32 USB stick can be hot-plugged, mounted, written and removed, and unplugging and replugging the keyboard recovers on its own. UsbHid and UsbStorage are loaded from `/System/Drivers` only when a matching device first appears.
 
 ### M13: Networking
-- [ ] **`INetDevice` driver interface** (§12): frame transmit/receive as batched buffer transfers (P4), MAC address, link-state events, optional checksum/segmentation offloads.
+- [x] **`INetDevice` driver interface** (§12): frame transmit/receive as batched buffer transfers (P4), MAC address, link-state events, optional checksum/segmentation offloads.
 - [ ] NIC drivers: **VirtioNet** (all architectures under QEMU), **E1000e** (QEMU `e1000e` and real Intel gigabit NICs), **Igc** (Intel I225/I226 2.5 GbE), **R8169/R8125** (Realtek, common on PCs), and **UsbNet** (USB CDC-ECM/NCM Ethernet adapters, hot-pluggable).
 - [ ] **Network subsystem**: Ethernet, ARP, IPv4, IPv6 (NDP, SLAAC), ICMP/ICMPv6, UDP, TCP (NewReno first, then CUBIC; SACK, window scaling, timestamps), loopback, DHCPv4 client (DHCPv6 later), routing table, multiple interfaces, interface hot-plug and link changes.
 - [ ] **DNS resolver** (stub resolver with cache) inside the Network subsystem; **SNTP** client in the Time subsystem.

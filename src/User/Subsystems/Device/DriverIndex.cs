@@ -48,8 +48,11 @@ namespace DotKernel.DeviceSubsystem
         /// <summary>It drives disks (#70): only a caller with <c>ServiceRoles.Storage</c> gets a session to its devices.</summary>
         public bool ProvidesBlockDevices { get; set; }
 
-        /// <summary>The role that a caller needs for a session to its devices (#70, #75); 0 when any will do.</summary>
-        public ulong ClientRole => ProvidesBlockDevices ? DotKernel.Interfaces.ServiceRoles.Storage : Kind == DriverKind.FileSystem ? DotKernel.Interfaces.ServiceRoles.FileSystem : 0;
+        /// <summary>It drives network cards (#86): only a caller with <c>ServiceRoles.Network</c> gets a session to its devices.</summary>
+        public bool ProvidesNetDevices { get; set; }
+
+        /// <summary>The role that a caller needs for a session to its devices (#70, #75, #86); 0 when any will do.</summary>
+        public ulong ClientRole => ProvidesBlockDevices ? DotKernel.Interfaces.ServiceRoles.Storage : ProvidesNetDevices ? DotKernel.Interfaces.ServiceRoles.Network : Kind == DriverKind.FileSystem ? DotKernel.Interfaces.ServiceRoles.FileSystem : 0;
 
         /// <summary>
         /// The name for a device it publishes, <c>&lt;driver&gt;.&lt;n&gt;</c> (#51), with the lowest <c>n</c> no current device
