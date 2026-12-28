@@ -144,3 +144,4 @@
 - [read-again-after-acknowledging-a-change.md](read-again-after-acknowledging-a-change.md): a change between reading and acknowledging has no event; read before writing a hot-plug driver.
 - [qemu-hid-devices-refuse-to-clear-a-halt.md](qemu-hid-devices-refuse-to-clear-a-halt.md): how to give an endpoint to a new driver, and how to trace xHCI in QEMU; read before writing a USB class driver.
 - [scsi-says-once-that-a-medium-was-changed.md](scsi-says-once-that-a-medium-was-changed.md): why a failed command to a removable disk must not simply be tried again, and which ports QEMU's xHCI has; read before changing `usb-storage` or adding a USB test.
+- [qemu-riscv-iommu-numbers-devices-too-early.md](qemu-riscv-iommu-numbers-devices-too-early.md): why DMA of a card behind a port is refused on riscv64 with an IOMMU; read before adding a device behind a `pcie-root-port` to a test.

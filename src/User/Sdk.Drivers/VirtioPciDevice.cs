@@ -191,6 +191,16 @@ namespace DotKernel.Drivers
         }
 
         /// <summary>
+        /// Has the device interrupt through <paramref name="vector"/> when its own configuration changes (§4.1.5.1.2). After
+        /// <see cref="Negotiate"/>, whose reset takes the vector away.
+        /// </summary>
+        public Status InterruptOnChange(ushort vector)
+        {
+            _common.Block!.Write16(_common.At + ConfigVector, vector);
+            return _common.Block!.Read16(_common.At + ConfigVector) == vector ? Status.Ok : Status.QuotaExceeded;
+        }
+
+        /// <summary>
         /// Gives the device <paramref name="queue"/> as its queue <paramref name="index"/>, interrupting through
         /// <paramref name="vector"/> (<see cref="NoVector"/>: never). After <see cref="Negotiate"/>, before <see cref="Start"/>.
         /// </summary>

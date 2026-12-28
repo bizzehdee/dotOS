@@ -100,6 +100,16 @@ namespace DotKernel.Sdk.Testing
         /// <summary>Its BARs, as <see cref="VirtioPciDevice.Open(PciConfig, Func{int, RegisterBlock}, out VirtioPciDevice)"/> asks for them.</summary>
         public RegisterBlock Bar(int index) => index == 1 ? _msix : index == 4 ? _registers : null;
 
+        /// <summary>Changes its own configuration, and interrupts when the driver mapped a vector to that.</summary>
+        protected void ChangeConfiguration(int at, ushort value)
+        {
+            BinaryPrimitives.WriteUInt16LittleEndian(_configuration.AsSpan(at), value);
+            BinaryPrimitives.WriteUInt16LittleEndian(_registers.Bytes[(DeviceAt + at)..], value);
+            _registers.Bytes[CommonAt + 21]++;
+            if (BinaryPrimitives.ReadUInt16LittleEndian(_registers.Bytes[(CommonAt + 16)..]) != NoVector)
+                Interrupt.Raise();
+        }
+
         /// <summary>Takes the device away, as when it is pulled out: every register reads as all ones.</summary>
         public void Remove()
         {
@@ -286,6 +296,8 @@ namespace DotKernel.Sdk.Testing
                     device._driverFeatures = (device._driverFeatures & ~(0xFFFF_FFFFUL << shift)) | (ulong)BinaryPrimitives.ReadUInt32LittleEndian(Bytes[12..]) << shift;
                 }
 
+                if (offset == 16 && (device.Fault == VirtioFault.NoVectors || BinaryPrimitives.ReadUInt16LittleEndian(Bytes[16..]) >= Vectors))
+                    BinaryPrimitives.WriteUInt16LittleEndian(Bytes[16..], NoVector);
                 if (offset < 24 || offset >= 56 || Selected >= device._queues.Length)
                     return;
                 ref var queue = ref device._queues[Selected];

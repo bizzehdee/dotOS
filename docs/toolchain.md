@@ -2005,13 +2005,19 @@ Not driven: UAS (such devices offer bulk-only too), CD drives, and blocks above 
 
 Tests: `StorageDriverTests` (`tests/Analyzers/Usb`) has a simulated stick and card reader that check the order of the steps and go wrong at each, a comparison with a model while one command in eight fails, and cards that are changed in the middle of a write. `UsbStorageTests` has QEMU's `usb-storage` on every architecture, with and without an IOMMU, beside a USB keyboard and mouse: hot-plugged at USB 3 speed and at full speed behind a hub, written through the shell, ejected and compared by the host, its drivers killed, and pulled out during a copy. No real stick has been tried.
 
-**Network cards** (#86, plan §12) are published as an `INetDevice` (protocol 001Bh), for the Network subsystem alone: Device gives a session, and tells who comes and goes, only to a caller with `ServiceRoles.Network`. No card is driven yet; the first is #87's.
+**Network cards** (#86, plan §12) are published as an `INetDevice` (protocol 001Bh), for the Network subsystem alone: Device gives a session, and tells who comes and goes, only to a caller with `ServiceRoles.Network`.
 
 - **Batches:** frames go both ways in memory objects of at most 64 KiB, which are moved and never shared. A batch begins with a table of 128 entries of 16 bytes: place (4) and length (4) of the frame, flags, start and place of the checksum, and size of the segments (2 each). The frames are behind it. `NetBatch` (`src/User/Drivers/Net/Shared`) reads and writes it for both sides, and believes nothing that is in it.
 - **Calls** never wait. `Send` hands in a full batch and `Receive` an empty one, up to 16 of each; `NextEnded` gives them back. A signal says that there is something to fetch, or that the link changed.
-- **`NetSession`** is a driver's side. Its thread calls `TryTake` when the card has room, `Received` for each frame that arrived, and `EndReceiving` once there are no more. A frame that is not well-formed, or asks for an offload that was not offered, is left out and counted; one that arrives while the client gave no memory is dropped and counted.
+- **`NetSession`** is a driver's side. Its thread calls `TryTake` when the card has room, `Received` for each frame that arrived, and `EndReceiving` once there are no more. A frame that is not well-formed, or asks for an offload that was not offered, is left out and counted; one that arrives while the client gave no memory is dropped and counted. While the client has batches to fetch, the next one goes on being filled.
 
 Tests: `NetSessionTests` (`tests/Analyzers/Net`), with a client that goes through the real messages: every limit, 40,000 damaged tables, and four comparisons with a model while client and driver take turns at random.
+
+**Drivers of network cards** (#87, `src/User/Drivers/Net`) share `NetCardDriver`, which gives each card two threads: one serves its client, the other (`NetWorker`) moves frames when the card's interrupt or the client's calls wake it. A card without an interrupt is looked at every 2 ms. One that breaks its rules, or has not sent anything for 5 s that it was given, is started again; what it had is lost, as frames may be.
+
+- **`virtio-net`** (VIRTIO 1.2 §5.1): one queue each way of up to 128 pieces of 2 KiB. It offers checksums both ways, and TCP segmentation where the device does and its queue has the full size; such a frame goes in up to 32 pieces. An MTU above 2014 bytes is refused.
+
+Tests: `VirtioNetTests` (`tests/Analyzers/Net`) with a simulated card and all its faults. `NetCardTests` on every architecture, with and without an IOMMU: the test is at the other end of the cable, through QEMU's `stream` network, and sends every frame back inverted; the guest compares every length from 14 bytes to the MTU, also after the driver was killed and reloaded and the card pulled out and put back.
 
 Tests: `UsbConfigurationTests`, `UsbTransferTests`, `UsbHubTests` and `HubDriverTests` (`tests/Analyzers/Usb`) run the class driver's calls, `usb-hub` and `xhci` together against simulated devices, hubs and the simulated controller. That one checks both sides' packet counts, routes, translators, and that no two devices are without an address. `XhciTests.AKeyboardBehindAHubComesAndGoes` (integration) plugs a hub and a keyboard into a running system on every architecture, with and without an IOMMU; replugs the keyboard ten times; kills `usb-hub` and `xhci`; and pulls the hub out with the keyboard behind it. QEMU's hub is a full-speed one, so faster hubs are tested only in simulation, and so are bulk transfers until #84.
 
@@ -2728,3 +2734,4 @@ None.
 | 2026-12-28 | Bus drivers | The `usb-hid` driver: USB keyboards and mice (#83). |
 | 2026-12-28 | Bus drivers | The `usb-storage` driver: USB sticks, disks and card readers (#84). |
 | 2026-12-28 | Bus drivers | `INetDevice`: the interface of network cards, its batches of frames, and a driver's side of it (#86). |
+| 2026-12-28 | Bus drivers | The `virtio-net` driver, and what the drivers of network cards share (#87). |

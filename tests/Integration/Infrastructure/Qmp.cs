@@ -84,6 +84,15 @@ public sealed class Qmp : IAsyncDisposable
     public Task PlugInAsync(string driver, string id, string bus, CancellationToken cancellationToken) =>
         ExecuteAsync("device_add", new JsonObject { ["driver"] = driver, ["id"] = id, ["bus"] = bus }, cancellationToken);
 
+    /// <summary>The same for a network card, whose cable is <paramref name="network"/>.</summary>
+    public Task PlugInCardAsync(string driver, string id, string bus, string network, bool iommu, CancellationToken cancellationToken)
+    {
+        var arguments = new JsonObject { ["driver"] = driver, ["id"] = id, ["bus"] = bus, ["netdev"] = network };
+        if (iommu && driver.StartsWith("virtio-", StringComparison.Ordinal))
+            arguments["iommu_platform"] = true;
+        return ExecuteAsync("device_add", arguments, cancellationToken);
+    }
+
     /// <summary>The same for a USB device, which is a high-speed one unless it is told to be older.</summary>
     public Task PlugInUsbAsync(string driver, string id, string bus, bool isFullSpeed, CancellationToken cancellationToken) =>
         ExecuteAsync("device_add", new JsonObject { ["driver"] = driver, ["id"] = id, ["bus"] = bus, ["usb_version"] = isFullSpeed ? 1 : 2 }, cancellationToken);

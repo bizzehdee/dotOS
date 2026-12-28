@@ -772,6 +772,12 @@ External sources the project relies on. Each entry says what the source is, whic
 - **Console (5.3):** queue 0 receive, 1 transmit for port 0; queues 2 and 3 are control, only with MULTIPORT (feature 1).
 - **Block (5.2):** queue 0; `capacity` at configuration 0 (64), in 512-byte sectors; request header `type` 0 (32), reserved 4 (32), `sector` 8 (64), then data, then one status byte the device writes. Types IN 0, OUT 1, FLUSH 4; status OK 0, IOERR 1, UNSUPP 2; FLUSH is feature 9; a flush's sector is 0. For the driver (#70): SIZE_MAX is feature 1 (configuration 8, 32), RO feature 5, BLK_SIZE feature 6 (configuration 20, 32); sectors stay 512 bytes whatever the block size.
 
+**Extract, for `virtio-net` (#87), §5.1.** Virtio id 1: `0x1041`, transitional `0x1000`.
+- **Queues:** 0 receives, 1 sends. **Configuration:** address (6 bytes), status u16 (bit 0: link up), pairs of queues u16, MTU u16.
+- **Features:** CSUM 0, GUEST_CSUM 1, MTU 3, MAC 5, HOST_TSO4 11, HOST_TSO6 12 (both need CSUM), MRG_RXBUF 15, STATUS 16.
+- **Header,** 12 bytes in front of each frame: flags u8 (1 needs a checksum, 2 checksum valid), kind of segments u8 (0 none, 1 TCP over IPv4, 4 over IPv6), length of the headers u16, segment size u16, start and place of the checksum u16 each, number of buffers u16 (0 when sending).
+- **Memory for receiving** without TSO and merged buffers: at least 1526 bytes, or the MTU's with the header.
+
 ## NVM Express Base Specification 1.4c
 
 - **What:** NVM Express Base Specification, Revision 1.4c (28 June 2021), for the `nvme` driver and the simulated controller (#70).

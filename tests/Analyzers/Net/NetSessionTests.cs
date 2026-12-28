@@ -81,6 +81,25 @@ public sealed class NetSessionTests
         Assert.Equal([Frame(1514, 3)], card.Next().Frames);
     }
 
+    /// <summary>A client that does not fetch for a while gets full batches, not many with a frame each.</summary>
+    [Fact]
+    public void BatchesFillUpWhileTheClientIsBusy()
+    {
+        using var card = new Card();
+        card.GiveMemory();
+        card.GiveMemory();
+        for (var i = 0; i < 30; i++)
+        {
+            card.Session.Received(Frame(1000, i));
+            card.Session.EndReceiving();
+        }
+
+        Assert.Equal(0UL, card.Session.Dropped);
+        Assert.Equal([Frame(1000, 0)], card.Next().Frames);
+        Assert.Equal(Enumerable.Range(1, 29).Select(i => Frame(1000, i)), card.Next().Frames);
+        Assert.Equal(Status.WouldBlock, card.Device.NextEnded(out _, out _, out _));
+    }
+
     [Fact]
     public void NoMoreIsTakenThanWasAgreed()
     {

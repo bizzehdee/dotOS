@@ -35,6 +35,8 @@ namespace DotKernel.Drivers.Net
         private int _taken;                     // of those before it, the ones that were in order
         private int _sending;                   // handed in and not taken back
         private int _receiving;
+        private int _unfetched;                 // batches with received frames in _ended
+        private bool _isDue;                    // the one that is being filled comes after those
         private bool _isUp;
         private ulong _bitsPerSecond;
         private bool _isGone;
@@ -107,6 +109,8 @@ namespace DotKernel.Drivers.Net
             batch = default;
             _gate.Enter();
             var status = Check();
+            if (status == Status.Ok && _ended.Count == 0 && _isDue)
+                EndFilling();
             if (status == Status.Ok && _ended.Count == 0)
                 status = Status.WouldBlock;
             if (status == Status.Ok)
@@ -118,7 +122,10 @@ namespace DotKernel.Drivers.Net
                 if (kind == NetBatchKind.Sent)
                     _sending--;
                 else
+                {
                     _receiving--;
+                    _unfetched--;
+                }
             }
 
             _gate.Exit();
@@ -179,12 +186,20 @@ namespace DotKernel.Drivers.Net
             _gate.Exit();
         }
 
-        /// <summary>For now nothing more arrives: the client gets what there is.</summary>
+        /// <summary>
+        /// For now nothing more arrives: the client gets what there is. While it still has others to fetch the batch goes on being filled, or a
+        /// client that is slow for a moment would soon have no memory left, all of it nearly empty.
+        /// </summary>
         public void EndReceiving()
         {
             _gate.Enter();
             if (_toFill.Count != 0 && _toFill.Peek().Count != 0)
-                EndFilling();
+            {
+                _isDue = true;
+                if (_unfetched == 0)
+                    EndFilling();
+            }
+
             _gate.Exit();
         }
 
@@ -257,6 +272,8 @@ namespace DotKernel.Drivers.Net
         private void EndFilling()
         {
             var batch = _toFill.Dequeue();
+            _isDue = false;
+            _unfetched++;
             _ended.Enqueue(new Ended(NetBatchKind.Received, batch, batch.Count));
             Tell();
         }
@@ -275,7 +292,8 @@ namespace DotKernel.Drivers.Net
                 _toFill.Dequeue().Close();
             while (_ended.Count != 0)
                 _ended.Dequeue().Batch.Close();
-            _next = _taken = _sending = _receiving = 0;
+            _next = _taken = _sending = _receiving = _unfetched = 0;
+            _isDue = false;
         }
 
         private sealed class Ended

@@ -137,6 +137,8 @@ namespace DotKernel.Core
                 ? "fat-tests"
                 : CommandLine.HasToken("dk.test-scenario=system")
                 ? "system-tests"
+                : CommandLine.HasToken("dk.test-scenario=network")
+                ? "network-tests"
                 : InitProcess.ArgumentsFor(CommandLine.HasToken("dk.test-scenario=init-crash"), CommandLine.HasToken("dk.test-scenario=name"),
                     CommandLine.HasToken("dk.test-scenario=subsystems")));
             KernelStop.Succeed();

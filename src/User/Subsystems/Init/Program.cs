@@ -288,7 +288,9 @@ namespace DotKernel.Init
                 if (ok && Arguments.Are("sharing-tests"))
                     ok &= RunSharingTests(process, deviceEndpoint);
                 if (ok && Arguments.Are("storage-tests"))
-                    ok &= RunStorageTests(process, deviceEndpoint);
+                    ok &= RunSessionTests(process, deviceEndpoint, "storage", ServiceRoles.Storage);
+                if (ok && Arguments.Are("network-tests"))
+                    ok &= RunSessionTests(process, deviceEndpoint, "network", ServiceRoles.Network);
                 if (ok && args.Length == 1 && args[0] == "volume-tests")
                     ok &= RunVolumeTests(process, storage, device, storageEndpoint, deviceEndpoint, "volumes", "volumes-there", "volumes-device", "volumes-again");
                 if (ok && Arguments.Are("hot-plug-tests"))
@@ -985,16 +987,16 @@ namespace DotKernel.Init
             return second != 0 && Ended(process, "device-tests", second, endedSecond) && ok;
         }
 
-        // The disk drivers' tests (#70): Device as an admin, as Storage, and without a role.
-        private static bool RunStorageTests(ProcessServiceProxy process, Endpoint device)
+        // The tests of the drivers of disks (#70) and network cards (#87): Device as an admin, with the role that opens them, and without one.
+        private static bool RunSessionTests(ProcessServiceProxy process, Endpoint device, string part, ulong role)
         {
             var admin = device.ForSending(ServiceRoles.Admin, out var madeAdmin);
-            var storage = device.ForSending(ServiceRoles.Storage, out var madeStorage);
+            var opener = device.ForSending(role, out var madeOpener);
             var plain = device.ForSending(DeviceTestsPlainBadge, out var madePlain);
-            if (madeAdmin != Status.Ok || madeStorage != Status.Ok || madePlain != Status.Ok)
+            if (madeAdmin != Status.Ok || madeOpener != Status.Ok || madePlain != Status.Ok)
                 return false;
-            var id = Spawn(process, "device-tests", new ProgramOptions { Arguments = "storage" },
-                new[] { new Capability(admin.Handle), new Capability(storage.Handle), new Capability(plain.Handle) },
+            var id = Spawn(process, "device-tests", new ProgramOptions { Arguments = part },
+                new[] { new Capability(admin.Handle), new Capability(opener.Handle), new Capability(plain.Handle) },
                 new[] { Rights.Send, Rights.Send, Rights.Send }, out var ended);
             return id != 0 && Ended(process, "device-tests", id, ended);
         }

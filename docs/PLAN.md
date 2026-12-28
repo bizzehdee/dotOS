@@ -580,7 +580,7 @@ Security, memory safety and fault isolation (P1–P4) are not a phase: every mil
 
 ### M13: Networking
 - [x] **`INetDevice` driver interface** (§12): frame transmit/receive as batched buffer transfers (P4), MAC address, link-state events, optional checksum/segmentation offloads.
-- [ ] NIC drivers: **VirtioNet** (all architectures under QEMU), **E1000e** (QEMU `e1000e` and real Intel gigabit NICs), **Igc** (Intel I225/I226 2.5 GbE), **R8169/R8125** (Realtek, common on PCs), and **UsbNet** (USB CDC-ECM/NCM Ethernet adapters, hot-pluggable).
+- [ ] NIC drivers: **VirtioNet** (all architectures under QEMU), **E1000e** (QEMU `e1000e` and real Intel gigabit NICs), and **UsbNet** (USB CDC-ECM/NCM Ethernet adapters, hot-pluggable). Igc and R8169/R8125 are in M17 (#178), as QEMU has neither.
 - [ ] **Network subsystem**: Ethernet, ARP, IPv4, IPv6 (NDP, SLAAC), ICMP/ICMPv6, UDP, TCP (NewReno first, then CUBIC; SACK, window scaling, timestamps), loopback, DHCPv4 client (DHCPv6 later), routing table, multiple interfaces, interface hot-plug and link changes.
 - [ ] **DNS resolver** (stub resolver with cache) inside the Network subsystem; **SNTP** client in the Time subsystem.
 - [ ] **Sockets in the native API**: TCP/UDP socket objects in `DotKernel.Api`, async-friendly; each socket is a capability.
@@ -627,6 +627,7 @@ Real hardware: the Raspberry Pi 3B, 3B+, 3A+ and Zero 2 W (arm64), and generic U
 - [ ] **BCM2837 in the arm64 HAL**: the BCM2836 per-core local interrupt controller and the BCM2835 ARM interrupt controller from the device tree (device interrupts, IPIs through the local mailboxes, the generic timer through the local controller).
 - [ ] **Pi platform drivers**: PL011 and mini-UART consoles, the VideoCore mailbox property interface, the firmware framebuffer, GPIO; DtPlatform matches the BCM283x nodes.
 - [ ] **DWC2 USB host controller driver** under M12's USB bus layer, so the hub, keyboard, mouse and USB mass storage work on the Pis.
+- [ ] **PC Ethernet**: **Igc** (Intel I225/I226 2.5 GbE) and **R8169/R8125** (Realtek, common on PCs) as `INetDevice` drivers (#178).
 - [ ] (Later) **EHCI**, only if one of the PCs needs it: the USB 2 controller of PCs from before about 2012. Newer PCs, most arm64 machines and riscv64 boards route USB through xHCI. Moved from M12 (#85).
 - [ ] **microSD**: the Pi's SD host controller as an `IBlockDevice`, with card detect.
 - [ ] **Pi Ethernet**: the LAN9514 (Pi 3B) and LAN7515 (Pi 3B+) USB Ethernet chips as `INetDevice` drivers.
@@ -1357,3 +1358,4 @@ Almost everything the kernel uses is architectural and identical on both vendors
 | Who deals with USB hubs (#82) | **A driver of their own, `usb-hub`, which tells `xhci` what is on each port** | The owner's choice, as planned, over `xhci` itself. What a hub says is read outside the process that has the controller; `xhci` checks each claim |
 | What keeps two USB devices from answering to address 0 (#82) | **`xhci` lets one port at a time be reset, and turns that port off itself unless its device comes up** | Over leaving that to `usb-hub`, which can be killed between the reset and the address |
 | EHCI (#85) | **Moved from M12 to M17, still only if a machine needs it** | The owner's choice, over dropping it or writing it now. xHCI is in every newer PC, and the Pis need DWC2 |
+| Igc and Realtek network drivers (#178) | **In M17, with the PCs** | The owner's choice, over writing them in M13 against a simulation only: QEMU emulates neither card |
