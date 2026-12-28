@@ -4,7 +4,7 @@ namespace DotKernel.Tests.Integration.Infrastructure;
 internal static class SystemDisk
 {
     public const int FirstSector = 2048;
-    public const int Sectors = 126976;
+    public const int Sectors = 258048;
 
     private const int SectorBytes = 512;
 

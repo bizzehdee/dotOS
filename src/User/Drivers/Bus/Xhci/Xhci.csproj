@@ -8,7 +8,7 @@
     <DotKernelKind>Driver</DotKernelKind>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="../../Block/Shared/CompletionWait.cs;../../Block/Shared/ControllerInterrupt.cs" Link="Shared/%(Filename)%(Extension)" />
+    <Compile Include="../../Block/Shared/CompletionWait.cs;../../Block/Shared/ControllerInterrupt.cs;../../Block/Shared/Gate.cs" Link="Shared/%(Filename)%(Extension)" />
     <ProjectReference Include="../../../Sdk.Drivers/DotKernel.Drivers.csproj" />
     <ProjectReference Include="../../../Interfaces/DotKernel.Interfaces.csproj" />
   </ItemGroup>

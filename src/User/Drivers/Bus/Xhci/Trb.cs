@@ -4,6 +4,7 @@ namespace DotKernel.Drivers.Usb.Xhci
     /// <summary>What the 16-byte entries of every ring are (#81; xHCI 1.2c §6.4.6).</summary>
     internal enum TrbType : uint
     {
+        Normal = 1,
         SetupStage = 2,
         DataStage = 3,
         StatusStage = 4,
@@ -11,8 +12,11 @@ namespace DotKernel.Drivers.Usb.Xhci
         EnableSlot = 9,
         DisableSlot = 10,
         AddressDevice = 11,
+        ConfigureEndpoint = 12,
         EvaluateContext = 13,
+        ResetEndpoint = 14,
         StopEndpoint = 15,
+        SetDequeuePointer = 16,
         TransferEvent = 32,
         CommandCompletion = 33,
         PortStatusChange = 34,
@@ -24,8 +28,12 @@ namespace DotKernel.Drivers.Usb.Xhci
     {
         None = 0,
         Success = 1,
+        Stall = 6,
         SlotNotEnabled = 11,
         ShortPacket = 13,
+        Stopped = 26,
+        StoppedInvalidLength = 27,
+        StoppedShortPacket = 28,
     }
 
     /// <summary>An entry as the controller wrote it: nothing in it is trusted.</summary>

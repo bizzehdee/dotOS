@@ -49,7 +49,7 @@ public sealed class DriverPackageTests : IDisposable
         packages = [.. packages.Where(name => !name.StartsWith("fixture-", StringComparison.Ordinal))];
 
         // All others are for the disk, with the same three files in an archive each.
-        string[] onDisk = ["acpi-ac", "acpi-battery", "acpi-button", "acpi-events", "acpi-thermal", "cmos-rtc", "goldfish-rtc", "pl031-rtc", "virtio-console", "xhci"];
+        string[] onDisk = ["acpi-ac", "acpi-battery", "acpi-button", "acpi-events", "acpi-thermal", "cmos-rtc", "goldfish-rtc", "pl031-rtc", "usb-hub", "virtio-console", "xhci"];
         var archives = Directory.GetFiles(Path.Combine(RepositoryLayout.OutDirectory, arch, "drivers"));
         Assert.Equal(onDisk, archives.Select(Path.GetFileNameWithoutExtension).Order(StringComparer.Ordinal));
         foreach (var archive in archives)

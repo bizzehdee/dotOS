@@ -48,6 +48,59 @@ namespace DotKernel.Drivers
 
         public abstract void Close();
 
+        /// <summary>
+        /// A part of this buffer, as one of its own (#82): many small ones then cost one allocation. It is closed with the whole, and
+        /// closing the part does nothing.
+        /// </summary>
+        public DmaBuffer Slice(int offset, int length)
+        {
+            Span.Slice(offset, length);                         // ends the process when it does not fit
+            return new Part(this, offset, length);
+        }
+
         private protected abstract Status Sync(int offset, int length, bool toDevice);
+
+        private sealed class Part : DmaBuffer
+        {
+            private readonly DmaBuffer _whole;
+            private readonly int _start;
+
+            public Part(DmaBuffer whole, int start, int length)
+            {
+                _whole = whole;
+                _start = start;
+                Length = length;
+            }
+
+            public override int Length { get; }
+
+            public override ulong PhysicalAddress => _whole.PhysicalAddress + (ulong)_start;
+
+            public override Span<byte> Span => _whole.Span.Slice(_start, Length);
+
+            public override ushort Read16(int offset) => _whole.Read16(At(offset, 2));
+
+            public override uint Read32(int offset) => _whole.Read32(At(offset, 4));
+
+            public override void Write16(int offset, ushort value) => _whole.Write16(At(offset, 2), value);
+
+            public override void Write32(int offset, uint value) => _whole.Write32(At(offset, 4), value);
+
+            public override void Write64(int offset, ulong value) => _whole.Write64(At(offset, 8), value);
+
+            public override void Close()
+            {
+            }
+
+            private protected override Status Sync(int offset, int length, bool toDevice) =>
+                offset < 0 || length < 0 || offset > Length - length ? Status.InvalidArgument : _whole.Sync(_start + offset, length, toDevice);
+
+            // The whole would not notice an access outside this part.
+            private int At(int offset, int width)
+            {
+                Span.Slice(offset, width);
+                return _start + offset;
+            }
+        }
     }
 }

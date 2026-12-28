@@ -1,48 +1,44 @@
 using System.Collections.Generic;
 using DotKernel.Abi;
 using DotKernel.Drivers.Block;
+using DotKernel.Interfaces;
+using DotKernel.Ipc;
 using DotKernel.User.Runtime;
 
 namespace DotKernel.Drivers.Usb.Xhci
 {
-    /// <summary>USB host controllers (#81). It looks after the ports and what is plugged into them; what the devices are for comes with #82.</summary>
-    [Driver("xhci", Version = "0.1.0")]
+    /// <summary>
+    /// USB host controllers (#81), and the bus behind them (#82): it finds the devices, also behind hubs, and reports each of their interfaces
+    /// for a class driver, which reaches the device through it.
+    /// </summary>
+    [Driver("xhci", Version = "0.1.0", Kind = DriverKind.Bus)]
     [MatchPciClass(0x0C, 0x03, 0x30)]
     [Requires(DriverResources.Mmio | DriverResources.Dma)]
     internal sealed class XhciDriver : IDriver
     {
-        private const int RegistersBar = 0;
-
-        private readonly List<Attached> _controllers = new List<Attached>();
+        private readonly List<AttachedController> _controllers = new List<AttachedController>();
+        private readonly UsbServer _server = new UsbServer();
+        private Endpoint _endpoint;
 
         private static int Main() => DriverHost.Run(new XhciDriver());
 
-        public Status Start() => Status.Ok;
+        public Status Start()
+        {
+            _endpoint = Endpoint.Create(out var status);
+            if (status != Status.Ok)
+                return status;
+            // One thread for the interfaces of all controllers: no call waits for a device.
+            return Thread.Start(() => IpcServer.Serve(_endpoint, new UsbInterfaceDispatcher(_server))) == null ? Status.QuotaExceeded : Status.Ok;
+        }
 
         public Status AddDevice(DeviceContext device)
         {
-            var status = device.Configuration(out var config);
-            if (status != Status.Ok)
-                return status;
-            // Until it is reset it may still have the rings of a driver that was killed, in memory that is somebody else's now (#169).
-            config.Disable(PciCommand.BusMaster);
-            config.Enable(PciCommand.MemorySpace);
-            status = device.MapBar(config, RegistersBar, out var registers);
-            if (status != Status.Ok)
-                return status;
-            var irq = ControllerInterrupt.Open(device, config, registers, RegistersBar);
-            status = XhciController.Open(registers, (bytes, isLow) => device.AllocateDma(bytes, out var buffer, isLow) == Status.Ok ? buffer : null,
-                new CompletionWait(irq == null ? null : irq.Wait), line => Debug.Print("device " + device.Id + ": " + line), () => config.Enable(PciCommand.BusMaster), out var controller);
-            var worker = status == Status.Ok ? Thread.Start(controller.Run) : null;
-            if (worker == null)
-            {
+            var status = AttachedController.Start(device, _server, _endpoint, out var controller);
+            if (status == Status.Ok)
+                _controllers.Add(controller);
+            else
                 Debug.Print("device " + device.Id + " is no controller this drives: " + ((ulong)status).ToString());
-                irq?.Close();
-                return status == Status.Ok ? Status.QuotaExceeded : status;
-            }
-
-            _controllers.Add(new Attached(device.Id, controller, worker, irq));
-            return Status.Ok;
+            return status;
         }
 
         public Status RemoveDevice(DeviceContext device, bool surprise)
@@ -65,30 +61,5 @@ namespace DotKernel.Drivers.Usb.Xhci
         }
 
         public Status Suspend() => Status.NotImplemented;
-
-        private sealed class Attached
-        {
-            private readonly XhciController _controller;
-            private readonly Thread _worker;
-            private readonly Irq _irq;
-
-            public Attached(ulong id, XhciController controller, Thread worker, Irq irq)
-            {
-                Id = id;
-                _controller = controller;
-                _worker = worker;
-                _irq = irq;
-            }
-
-            public ulong Id { get; }
-
-            public void Stop(bool surprise)
-            {
-                _controller.Cancel();
-                _worker.Join();
-                _controller.Stop(surprise);
-                _irq?.Close();
-            }
-        }
     }
 }

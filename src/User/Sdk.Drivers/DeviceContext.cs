@@ -272,6 +272,14 @@ namespace DotKernel.Drivers
             return handle == 0 ? Status.NotFound : Status.Ok;
         }
 
+        /// <summary>The interface of a USB device that a class driver is to serve (#82). It has to be opened once, before anything else is asked of it.</summary>
+        public Status UsbInterface(out UsbInterfaceProxy usb)
+        {
+            var handle = Peek(ResourceKind.UsbInterface, 0);
+            usb = handle == 0 ? null : new UsbInterfaceProxy(new Endpoint(handle));
+            return handle == 0 ? Status.NotFound : Status.Ok;
+        }
+
         /// <summary>Input, as a source (#55): when the manifest's <c>feeds</c> names input.</summary>
         public Status Input(out InputProxy input)
         {

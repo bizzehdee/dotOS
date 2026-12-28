@@ -138,4 +138,7 @@
 - [qemu-hides-an-iommu-in-several-ways.md](qemu-hides-an-iommu-in-several-ways.md): a missing device tree node, firmware that hangs and virtio devices that go past it; read before testing with an IOMMU.
 - [exit-33-does-not-mean-that-a-scenario-passed.md](exit-33-does-not-mean-that-a-scenario-passed.md): the kernel exits so whatever Init says; read before repeating a scenario in a script.
 - [read-device-registers-in-whole-words.md](read-device-registers-in-whole-words.md): byte reads of 32-bit registers give 0 on QEMU, without an error; read before writing a driver or a simulated device.
+- [usb-devices-without-an-address.md](usb-devices-without-an-address.md): a device that failed, or whose driver was killed, answers for the next one; read before changing how USB ports are reset.
+- [a-ring-that-wraps-early-has-old-entries.md](a-ring-that-wraps-early-has-old-entries.md): skipped entries look new two turns later, and a halt can hide behind a stop; read before changing the xHCI rings.
 - [a-shared-to-do-list-finishes-too-early.md](a-shared-to-do-list-finishes-too-early.md): closing or revoking came back before the release was done; read when a range that was just closed cannot be carved.
+- [read-again-after-acknowledging-a-change.md](read-again-after-acknowledging-a-change.md): a change between reading and acknowledging has no event; read before writing a hot-plug driver.

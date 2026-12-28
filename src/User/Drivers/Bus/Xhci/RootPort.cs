@@ -28,7 +28,10 @@ namespace DotKernel.Drivers.Usb.Xhci
         /// <summary>The controller was reset since the last failure: a device that shows up now is the one that failed.</summary>
         public bool IsAsBefore { get; set; }
 
-        /// <summary>The slot of the device on it; 0 for none.</summary>
-        public uint Slot { get; set; }
+        /// <summary>It is to be looked at again once a hub's driver has given back the reservation of the address.</summary>
+        public bool IsPostponed { get; set; }
+
+        /// <summary>What is on it and has a slot.</summary>
+        public UsbDevice? Device { get; set; }
     }
 }

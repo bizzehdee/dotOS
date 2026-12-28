@@ -88,6 +88,10 @@ public sealed class Qmp : IAsyncDisposable
     public Task PlugInUsbAsync(string driver, string id, string bus, bool isFullSpeed, CancellationToken cancellationToken) =>
         ExecuteAsync("device_add", new JsonObject { ["driver"] = driver, ["id"] = id, ["bus"] = bus, ["usb_version"] = isFullSpeed ? 1 : 2 }, cancellationToken);
 
+    /// <summary>The same on a certain port, such as <c>2</c>, or <c>2.3</c> for the third of the hub that is on the second.</summary>
+    public Task PlugInUsbAtAsync(string driver, string id, string bus, string port, CancellationToken cancellationToken) =>
+        ExecuteAsync("device_add", new JsonObject { ["driver"] = driver, ["id"] = id, ["bus"] = bus, ["port"] = port }, cancellationToken);
+
     /// <summary>
     /// The same for a disk whose data is in the file <paramref name="path"/>. The first write to its sector <paramref name="failsOnceAt"/> fails.
     /// </summary>

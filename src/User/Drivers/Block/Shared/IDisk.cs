@@ -37,16 +37,6 @@ namespace DotKernel.Drivers.Block
         void Cancel();
     }
 
-    /// <summary>A lock that several disks can share.</summary>
-    internal sealed class Gate
-    {
-        private Lock _lock = new Lock();
-
-        public void Enter() => _lock.Enter();
-
-        public void Exit() => _lock.Exit();
-    }
-
     internal static class DiskLimits
     {
         public const uint LeastBlockBytes = 512;

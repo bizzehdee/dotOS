@@ -1,4 +1,5 @@
 using DotKernel.Drivers.Usb.Xhci;
+using DotKernel.Interfaces;
 using Xunit;
 
 namespace DotKernel.Tests.Analyzers.Usb;

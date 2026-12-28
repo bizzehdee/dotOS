@@ -38,9 +38,9 @@ namespace DotKernel.DeviceSubsystem
         private const ulong DriverCapabilities = 64;
         private const ulong DriverCpuWeight = 16;
 
-        // A driver of disks (#70) or volumes (#75): it has several, each with a thread, an endpoint, a Log writer and a Config section.
-        private const ulong BlockDriverThreads = 24;
-        private const ulong BlockDriverCapabilities = 192;
+        // A driver of disks (#70), volumes (#75) or buses (#82): it has several, each with a thread, an endpoint, a Log writer and a Config section.
+        private const ulong ManyDevicesThreads = 24;
+        private const ulong ManyDevicesCapabilities = 192;
 
         // The driver of one volume (#76). It has objects of many sizes, and the heap has 256 KiB, and a capability, for each size there is.
         private const ulong VolumeDriverMemoryBytes = 16UL * 1024 * 1024;
@@ -132,7 +132,9 @@ namespace DotKernel.DeviceSubsystem
             var found = OwnedNode(node);
             var badge = IpcServer.CallerBadge;
             var status = (ServiceRoles.Has(badge, ServiceRoles.Firmware) && kind != ResourceKind.FirmwareObjects)
-                || ServiceRoles.Has(badge, ServiceRoles.FileSystem) != (kind == ResourceKind.Volume) ? Status.MissingRights
+                || ServiceRoles.Has(badge, ServiceRoles.FileSystem) != (kind == ResourceKind.Volume)
+                || ((badge & DriverBadge) != 0) != (kind == ResourceKind.UsbInterface)
+                || (kind == ResourceKind.UsbInterface && (found == null || BoundTo(found.Parent, badge)?.Instance.Driver.Kind != DriverKind.Bus)) ? Status.MissingRights
                 : found == null || found.Committed ? Status.InvalidArgument : found.Add(resource, kind, index, 0, 0) ? Status.Ok : Status.QuotaExceeded;
             s_lock.Exit();
             if (status != Status.Ok)
@@ -856,7 +858,7 @@ namespace DotKernel.DeviceSubsystem
             var status = refusal != null ? Status.MissingRights : _index.Best(node.Keys, out _) == null ? Status.Ok : Carve(kind, a, b, c, out carved);
             if (status != Status.Ok)
             {
-                Debug.Print("refused a resource of node " + child + ": " + (refusal ?? ((ulong)status).ToString()));
+                Debug.Print("refused " + Describe(kind, a, b) + " of node " + child + ": " + (refusal ?? ((ulong)status).ToString()));
                 return status;
             }
 
@@ -1394,6 +1396,8 @@ namespace DotKernel.DeviceSubsystem
             return false;
         }
 
+        private static string Describe(ResourceKind kind, ulong a, ulong b) => "resource " + ((ulong)kind).ToString() + " (" + a.ToString() + ", " + b.ToString() + ")";
+
         // Under the lock.
         private int CountNodes(Instance instance)
         {
@@ -1412,13 +1416,13 @@ namespace DotKernel.DeviceSubsystem
         {
             for (var i = 0; node.ReportedByDriver && i < node.Count; i++)
             {
-                if (node.Resources[i].IsValid || node.Kinds[i] is ResourceKind.BusRange or ResourceKind.NativeHotPlug or ResourceKind.Slot or ResourceKind.FirmwareObjects or ResourceKind.Volume)
+                if (node.Resources[i].IsValid || node.Kinds[i] is ResourceKind.BusRange or ResourceKind.NativeHotPlug or ResourceKind.Slot or ResourceKind.FirmwareObjects or ResourceKind.Volume or ResourceKind.UsbInterface)
                     continue;
                 var status = Carve(node.Kinds[i], node.A[i], node.B[i], node.C[i], out var carved);
                 if (status == Status.Ok)
                     node.Resources[i] = carved;
                 else
-                    Debug.Print("refused a resource of node " + node.Id + ": " + ((ulong)status).ToString());
+                    Debug.Print("refused " + Describe(node.Kinds[i], node.A[i], node.B[i]) + " of node " + node.Id + ": " + ((ulong)status).ToString());
             }
         }
 
@@ -1624,15 +1628,15 @@ namespace DotKernel.DeviceSubsystem
             var control = status == Status.Ok ? created.Duplicate(Rights.Send, out status) : default;
             if (created.IsValid)
                 created.Close();
-            var hasMany = driver.ClientRole != 0 && !driver.IsPerDevice;
+            var hasMany = (driver.ClientRole != 0 || driver.Kind == DriverKind.Bus) && !driver.IsPerDevice;
             var isOfVolume = driver.Kind == DriverKind.FileSystem && driver.IsPerDevice;
             var toDevice = status == Status.Ok ? _self.ForSending(DriverBadge | number, out status) : default;
             ulong spawn = 0;
             if (status == Status.Ok)
             {
                 var memory = isOfVolume ? VolumeDriverMemoryBytes : DriverMemoryBytes;
-                var threads = hasMany ? BlockDriverThreads : DriverThreads;
-                var capabilities = hasMany ? BlockDriverCapabilities : isOfVolume ? VolumeDriverCapabilities : DriverCapabilities;
+                var threads = hasMany ? ManyDevicesThreads : DriverThreads;
+                var capabilities = hasMany ? ManyDevicesCapabilities : isOfVolume ? VolumeDriverCapabilities : DriverCapabilities;
                 if (driver.IsBoot)
                 {
                     status = _process.Prepare(driver.Elf, string.Empty, memory, threads, capabilities, DriverCpuWeight, SubsystemNote.Native, out spawn);
@@ -2014,6 +2018,7 @@ namespace DotKernel.DeviceSubsystem
             ResourceKind.BusRange or ResourceKind.NativeHotPlug => driver.Kind == DriverKind.Bus,
             ResourceKind.FirmwareObjects => (driver.Allowed & DriverResources.Firmware) != 0,
             ResourceKind.Volume => driver.Kind == DriverKind.FileSystem,
+            ResourceKind.UsbInterface => true,     // the match chose the driver, and it reaches nothing else
             ResourceKind.Firmware => true,         // only nodes Device makes itself carry one: Carve refuses the kind
             _ => false,
         };
@@ -2023,7 +2028,7 @@ namespace DotKernel.DeviceSubsystem
             ResourceKind.Irq => Rights.Bind | Rights.Transfer,
             ResourceKind.Grant => Rights.Manage | Rights.Transfer,
             ResourceKind.Firmware => Rights.Read | Rights.Transfer,
-            ResourceKind.FirmwareObjects or ResourceKind.Volume => Rights.Send | Rights.Transfer,
+            ResourceKind.FirmwareObjects or ResourceKind.Volume or ResourceKind.UsbInterface => Rights.Send | Rights.Transfer,
             _ => Rights.Read | Rights.Write | Rights.Transfer,
         };
 

@@ -67,6 +67,12 @@ namespace DotKernel.Interfaces
         /// <see cref="ServiceRoles.FileSystem"/> caller may add.
         /// </summary>
         Volume = 13,
+
+        /// <summary>
+        /// A session to an interface of a USB device (#82), <see cref="IUsbInterface"/>, for its class driver. Only a bus driver may add it, to a
+        /// child that it is reporting.
+        /// </summary>
+        UsbInterface = 14,
     }
 
     /// <summary>
@@ -94,7 +100,7 @@ namespace DotKernel.Interfaces
         [IpcMethod(1)]
         Status BeginNode(string matchKeys, ulong parent, out ulong node);
 
-        /// <summary>Bus, Firmware for <see cref="ResourceKind.FirmwareObjects"/> and FileSystem for <see cref="ResourceKind.Volume"/>: one of the node's resources, the <paramref name="index"/>th of its kind.</summary>
+        /// <summary>Bus, a bus driver for <see cref="ResourceKind.UsbInterface"/>, Firmware for <see cref="ResourceKind.FirmwareObjects"/> and FileSystem for <see cref="ResourceKind.Volume"/>: one of the node's resources, the <paramref name="index"/>th of its kind.</summary>
         [IpcMethod(2)]
         Status AddResource(ulong node, Capability resource, ResourceKind kind, byte index);
 

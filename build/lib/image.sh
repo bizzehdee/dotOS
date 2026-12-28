@@ -1,10 +1,10 @@
 # Building the EFI System Partition tree and the bootable GPT disk images, without elevated rights.
 
-# The ESP partition: starts at 1 MiB (sector 2048) and is 62 MiB long, inside a 64 MiB disk that
+# The ESP partition: starts at 1 MiB (sector 2048) and is 126 MiB long, inside a 128 MiB disk that
 # leaves room for GPT's backup header at the end.
-dk_disk_size_mib=64
+dk_disk_size_mib=128
 dk_esp_first_sector=2048
-dk_esp_sectors=126976
+dk_esp_sectors=258048
 dk_esp_offset_bytes=$((dk_esp_first_sector * 512))
 
 # The deliberate faults and stress runs the kernel runs when its command line holds dk.test-scenario=<name>

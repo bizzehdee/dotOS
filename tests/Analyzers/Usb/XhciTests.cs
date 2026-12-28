@@ -27,7 +27,7 @@ public sealed class XhciTests
         device.PlugIn(2, new SimulatedUsbDevice(0x1111, 0x0001, SimulatedUsbDevice.Low, 8));
         device.PlugIn(3, new SimulatedUsbDevice(0x2222, 0x00ab, SimulatedUsbDevice.High, 64));
         device.PlugIn(6, Stick());
-        using var driver = new Driver(device, memory);
+        using var driver = new RunningXhci(device, memory);
         driver.See("8 ports");
         driver.See("port 1: 0627:0001, full speed");
         driver.See("port 2: 1111:0001, low speed");
@@ -42,7 +42,7 @@ public sealed class XhciTests
     {
         var memory = new HostMemory();
         var device = new SimulatedXhci(memory);
-        using var driver = new Driver(device, memory);
+        using var driver = new RunningXhci(device, memory);
         driver.See("8 ports");
         for (var i = 1; i <= 12; i++)
         {
@@ -64,7 +64,7 @@ public sealed class XhciTests
         var memory = new HostMemory();
         var device = new SimulatedXhci(memory);
         device.PlugIn(1, Keyboard());
-        using var driver = new Driver(device, memory);
+        using var driver = new RunningXhci(device, memory);
         driver.See("port 1: 0627:0001, full speed");
         device.Act(() =>
         {
@@ -85,7 +85,7 @@ public sealed class XhciTests
         var memory = new HostMemory();
         var device = new SimulatedXhci(memory) { PullOutAt = (command, 1) };
         device.PlugIn(1, new SimulatedUsbDevice(0x1111, 1, SimulatedUsbDevice.Full, 64));
-        using var driver = new Driver(device, memory);
+        using var driver = new RunningXhci(device, memory);
         driver.Until(() => device.PullOutAt is null && device.EnabledSlots == 0);
         device.PlugIn(1, Keyboard());
         driver.See("port 1: 0627:0001, full speed");
@@ -131,7 +131,7 @@ public sealed class XhciTests
         var device = new SimulatedXhci(memory);
         device.PlugIn(1, bad);
         device.PlugIn(6, Stick());
-        using var driver = new Driver(device, memory);
+        using var driver = new RunningXhci(device, memory);
         driver.See("port 1: the device does not work: .*; trying again", 2);
         driver.See("port 1: the device does not work: .*; leaving it alone");
         driver.See("port 6: 46f4:0001, super speed");
@@ -140,6 +140,23 @@ public sealed class XhciTests
         device.PlugIn(1, Keyboard());
         driver.See("port 1: 0627:0001, full speed");
         Assert.Equal(1, device.Starts);
+    }
+
+    /// <summary>The change of the one that went and of the one that came are acknowledged as one.</summary>
+    [Theory]
+    [InlineData(1)]
+    [InlineData(6)]
+    public void ADeviceThatComesWhileTheLastIsAcknowledgedIsFound(int port)
+    {
+        var memory = new HostMemory();
+        var device = new SimulatedXhci(memory);
+        device.PlugIn(port, port == 1 ? Keyboard() : Stick());
+        using var driver = new RunningXhci(device, memory);
+        driver.See($"port {port}: .* speed");
+        device.PlugInBeforeAcknowledged = (port, port == 1 ? Keyboard() : Stick());
+        device.PullOut(port);
+        driver.See($"port {port}: the device is gone");
+        driver.See($"port {port}: .* speed", 2);
     }
 
     /// <summary>It takes the controller down each time, which looks new to it after every reset.</summary>
@@ -152,7 +169,7 @@ public sealed class XhciTests
         var device = new SimulatedXhci(memory);
         device.PlugIn(1, bad);
         device.PlugIn(6, Stick());
-        using var driver = new Driver(device, memory);
+        using var driver = new RunningXhci(device, memory);
         driver.See("port 1: the device does not work: .*; leaving it alone");
         driver.See("port 6: 46f4:0001, super speed");
         Assert.Equal(4, device.Starts);
@@ -171,7 +188,7 @@ public sealed class XhciTests
         var bad = Stick();
         bad.FailsReset = true;
         device.PlugInStuck(6, bad);
-        using var driver = new Driver(device, memory);
+        using var driver = new RunningXhci(device, memory);
         driver.See("port 5: 46f4:0001, super speed");
         driver.See("port 6: the device does not work: .*; leaving it alone");
     }
@@ -182,7 +199,7 @@ public sealed class XhciTests
         var memory = new HostMemory();
         var device = new SimulatedXhci(memory);
         device.PlugIn(1, Keyboard());
-        using var driver = new Driver(device, memory);
+        using var driver = new RunningXhci(device, memory);
         driver.See("port 1: 0627:0001, full speed");
         device.TurnOff(1);
         driver.See("port 1: the device is gone");
@@ -196,7 +213,7 @@ public sealed class XhciTests
         var memory = new HostMemory();
         var device = new SimulatedXhci(memory);
         device.CutPower();
-        using var driver = new Driver(device, memory);
+        using var driver = new RunningXhci(device, memory);
         driver.See("8 ports");
         Assert.True(device.HasPower);
     }
@@ -209,7 +226,7 @@ public sealed class XhciTests
     {
         var memory = new HostMemory();
         var device = new SimulatedXhci(memory) { Fault = fault };
-        using var driver = new Driver(device, memory, device.Interrupt.Wait, isPolled: !hasInterrupt);
+        using var driver = new RunningXhci(device, memory, device.Interrupt.Wait, isPolled: !hasInterrupt);
         driver.See("8 ports");
         device.PlugIn(2, Keyboard());
         driver.See("port 2: 0627:0001, full speed");
@@ -224,7 +241,7 @@ public sealed class XhciTests
         var memory = new HostMemory();
         var device = new SimulatedXhci(memory, firmware: firmware);
         Assert.True(device.IsFirmwares);
-        using var driver = new Driver(device, memory);
+        using var driver = new RunningXhci(device, memory);
         driver.See("8 ports");
         Assert.False(device.IsFirmwares);
         Assert.Equal(0u, device.FirmwareInterrupts);
@@ -238,7 +255,7 @@ public sealed class XhciTests
         var memory = new HostMemory();
         var device = new SimulatedXhci(memory);
         device.PlugIn(1, Keyboard());
-        using var driver = new Driver(device, memory);
+        using var driver = new RunningXhci(device, memory);
         driver.See("port 1: 0627:0001, full speed");
         for (var i = 0; i < 1500; i++)
         {
@@ -262,7 +279,7 @@ public sealed class XhciTests
     {
         var memory = new HostMemory();
         var device = new SimulatedXhci(memory) { Fault = fault };
-        using var driver = new Driver(device, memory);
+        using var driver = new RunningXhci(device, memory);
         driver.See("8 ports");
         device.PlugIn(6, Stick());
         driver.See("the controller failed; resetting it");
@@ -281,7 +298,7 @@ public sealed class XhciTests
         var memory = new HostMemory();
         var device = new SimulatedXhci(memory);
         device.PlugIn(6, Stick());
-        using var driver = new Driver(device, memory);
+        using var driver = new RunningXhci(device, memory);
         driver.See("port 6: 46f4:0001, super speed");
         if (isError)
             device.Fail();
@@ -297,7 +314,7 @@ public sealed class XhciTests
     {
         var memory = new HostMemory();
         var device = new SimulatedXhci(memory) { Fault = XhciFault.NeverReady };
-        using var driver = new Driver(device, memory);
+        using var driver = new RunningXhci(device, memory);
         driver.See("the controller did not start; resetting it");
         Assert.Equal(0, driver.Resets);
         Assert.Equal(0, device.Starts);
@@ -310,12 +327,12 @@ public sealed class XhciTests
         var memory = new HostMemory();
         var device = new SimulatedXhci(memory);
         device.PlugIn(1, Keyboard());
-        using var driver = new Driver(device, memory);
+        using var driver = new RunningXhci(device, memory);
         driver.See("port 1: 0627:0001, full speed");
         device.Gone = true;
         driver.See("the controller does not work and is not used any more");
         driver.Until(() => driver.HasEnded);
-        Assert.Equal(Status.InvalidArgument, XhciController.Open(device, (bytes, _) => memory.Allocate(bytes), new CompletionWait(null), _ => { }, () => { }, out _));
+        Assert.Equal(Status.InvalidArgument, XhciController.Open(device, new NoHost(memory.Allocate), new CompletionWait(null), out _));
     }
 
     [Fact]
@@ -323,7 +340,7 @@ public sealed class XhciTests
     {
         var memory = new HostMemory();
         var device = new SimulatedXhci(memory);
-        var driver = new Driver(device, memory);
+        var driver = new RunningXhci(device, memory);
         driver.See("8 ports");
         Assert.True(device.IsRunning);
         driver.Dispose();
@@ -335,11 +352,11 @@ public sealed class XhciTests
     {
         var memory = new HostMemory();
         var device = new SimulatedXhci(memory);
-        for (var allowed = 0; allowed < 7 + SimulatedXhci.Scratchpads; allowed++)
+        for (var allowed = 0; allowed < 5 + SimulatedXhci.Scratchpads; allowed++)
         {
             var left = allowed;
-            Assert.Equal(Status.QuotaExceeded,
-                XhciController.Open(device, (bytes, _) => left-- > 0 ? memory.Allocate(bytes) : null, new CompletionWait(null), _ => { }, () => { }, out _));
+            // Never several pages at once, so that each is counted.
+            Assert.Equal(Status.QuotaExceeded, XhciController.Open(device, new NoHost(bytes => bytes == DmaPages.PageBytes && left-- > 0 ? memory.Allocate(bytes) : null), new CompletionWait(null), out _));
         }
     }
 
@@ -358,113 +375,54 @@ public sealed class XhciTests
                 BitConverter.TryWriteBytes(device.Bytes[places[random.Next(places.Length)]..], random.Next());
             }
 
-            XhciController.Open(device, (_, _) => null, new CompletionWait(null), _ => { }, () => { }, out _);
+            XhciController.Open(device, new NoHost(_ => null), new CompletionWait(null), out _);
         }
     }
 
-    [Fact]
-    public void ARingLeadsBackToItsStart()
+    /// <summary>Whatever is added together stays together, and what follows is never the controller's, however often it went around.</summary>
+    [Theory]
+    [InlineData(1)]
+    [InlineData(ProducerRing.MostTogether)]
+    public void ARingLeadsBackToItsStart(int most)
     {
         var entries = new HostMemory().Allocate(ProducerRing.Bytes);
         var ring = new ProducerRing(entries);
+        var random = new Random(82);
         var (at, cycle) = (0, 1u);
-        for (var i = 1u; i < 2000; i++)
+        for (var i = 1u; i < 5000; i++)
         {
-            var address = ring.Add(i, i, Trb.ControlOf(TrbType.EnableSlot));
-            if ((entries.Read32(at + 12) >> 10 & 0x3F) == (uint)TrbType.Link)
+            var count = random.Next(1, most + 1);
+            var address = ring.Begin(count);
+            if (Type(at) == (uint)TrbType.Link && Cycle(at) == cycle)
             {
-                Assert.Equal(ProducerRing.Bytes - Trb.Bytes, at);
-                Assert.Equal(cycle, entries.Read32(at + 12) & 1);
+                Assert.True(at + count * Trb.Bytes > ProducerRing.Bytes - Trb.Bytes);
                 Assert.Equal(2u, entries.Read32(at + 12) & 2);
                 Assert.Equal((uint)entries.PhysicalAddress, entries.Read32(at));
                 (at, cycle) = (0, cycle ^ 1);
             }
 
             Assert.Equal(entries.PhysicalAddress + (ulong)at, address);
-            Assert.Equal(i, entries.Read32(at));
-            Assert.Equal(cycle, entries.Read32(at + 12) & 1);
-            at += Trb.Bytes;
-            // What follows is not the controller's yet.
-            Assert.NotEqual(cycle, entries.Read32(at + 12) & 1);
-        }
-    }
-
-    private static SimulatedUsbDevice Keyboard() => new(0x0627, 0x0001, SimulatedUsbDevice.Full, 8);
-
-    private static SimulatedUsbDevice Stick() => new(0x46F4, 0x0001, SimulatedUsbDevice.Super, 512);
-
-    /// <summary>The driver at work on a thread of its own, as in its process. At the end the controller must have nothing to complain of.</summary>
-    private sealed class Driver : IDisposable
-    {
-        private readonly SimulatedXhci _device;
-        private readonly XhciController _controller;
-        private readonly Thread _worker;
-        private readonly List<string> _lines = [];
-        private Exception? _failure;
-        private int _resets;
-
-        /// <param name="interrupt">When left out, one that takes little time, so that what never comes is soon given up.</param>
-        public Driver(SimulatedXhci device, HostMemory memory, Func<ulong, Status>? interrupt = null, bool isPolled = false)
-        {
-            _device = device;
-            var status = XhciController.Open(device, (bytes, isLow) =>
+            for (var n = 0; n < count; n++)
             {
-                AskedForLow.Add(isLow);
-                return memory.Allocate(bytes);
-            }, new CompletionWait(isPolled ? null : interrupt ?? Hurried), line =>
-            {
-                lock (_lines)
-                    _lines.Add(line);
-            }, () => _resets++, out var controller);
-            Assert.Equal(Status.Ok, status);
-            _controller = controller!;
-            _worker = new Thread(() =>
-            {
-                try
-                {
-                    _controller.Run();
-                }
-                catch (Exception e)
-                {
-                    _failure = e;
-                }
-            });
-            _worker.Start();
-        }
-
-        public List<bool> AskedForLow { get; } = [];
-
-        public int Resets => _resets;
-
-        public bool HasEnded => !_worker.IsAlive;
-
-        public string[] Lines
-        {
-            get
-            {
-                lock (_lines)
-                    return [.. _lines];
+                ring.Put(i, i, Trb.ControlOf(TrbType.EnableSlot));
+                Assert.NotEqual(cycle, Cycle(at));
             }
+
+            ring.End();
+            for (var n = 0; n < count; n++, at += Trb.Bytes)
+            {
+                Assert.Equal(i, entries.Read32(at));
+                Assert.Equal(cycle, Cycle(at));
+            }
+
+            Assert.NotEqual(cycle, Cycle(at));
         }
 
-        public void See(string pattern, int count = 1) =>
-            Until(() => Lines.Count(line => System.Text.RegularExpressions.Regex.IsMatch(line, $"^{pattern}$")) >= count, pattern);
-
-        public void Until(Func<bool> condition, string what = "it")
-        {
-            for (var watch = Stopwatch.StartNew(); !condition(); Thread.Sleep(1))
-                Assert.True(watch.Elapsed < TimeSpan.FromSeconds(30) && _failure is null, $"{what} did not happen.\n{_failure}\n{string.Join('\n', Lines)}");
-        }
-
-        public void Dispose()
-        {
-            _controller.Cancel();
-            _worker.Join();
-            _controller.Stop(surprise: false);
-            Assert.Null(_failure);
-            Assert.Empty(_device.Mistakes);
-        }
-
-        private Status Hurried(ulong milliseconds) => _device.Interrupt.Wait(1);
+        uint Type(int place) => entries.Read32(place + 12) >> 10 & 0x3F;
+        uint Cycle(int place) => entries.Read32(place + 12) & 1;
     }
+
+    private static SimulatedUsbDevice Keyboard() => UsbSamples.Keyboard();
+
+    private static SimulatedUsbDevice Stick() => UsbSamples.Stick();
 }

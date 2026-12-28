@@ -1,6 +1,7 @@
 #nullable enable
 using System;
 using System.Collections.Generic;
+using DotKernel.Interfaces;
 
 namespace DotKernel.Drivers.Usb.Xhci
 {

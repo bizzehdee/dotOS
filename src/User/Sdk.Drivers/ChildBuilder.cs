@@ -1,5 +1,6 @@
 using DotKernel.Abi;
 using DotKernel.Interfaces;
+using DotKernel.Ipc;
 
 namespace DotKernel.Drivers
 {
@@ -56,6 +57,21 @@ namespace DotKernel.Drivers
         /// (<see cref="ISlotDriver"/>).
         /// </summary>
         public Status Slot(uint bus, uint slot, bool canEject) => _manager.DescribeResource(Id, ResourceKind.Slot, bus << 8 | slot, canEject ? 1UL : 0, 0, _slots++);
+
+        /// <summary>
+        /// An interface of a USB device (#82), which the bus driver serves on <paramref name="endpoint"/> as an <see cref="IUsbInterface"/>, and knows
+        /// by <paramref name="badge"/>. Device takes it back from each driver that it gives it to.
+        /// </summary>
+        public Status UsbInterface(Endpoint endpoint, ulong badge)
+        {
+            // A copy: this one closes here.
+            var lent = endpoint.ForLending(badge, out var status);
+            if (status != Status.Ok)
+                return status;
+            status = _manager.AddResource(Id, new Capability(lent.Handle), ResourceKind.UsbInterface, 0);
+            lent.Close();
+            return status;
+        }
 
         public Status Commit() => _manager.CommitChild(Id);
     }

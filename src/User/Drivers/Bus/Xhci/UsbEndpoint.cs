@@ -1,5 +1,6 @@
 #nullable enable
 using System;
+using DotKernel.Interfaces;
 
 namespace DotKernel.Drivers.Usb.Xhci
 {

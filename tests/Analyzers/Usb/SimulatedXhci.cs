@@ -21,6 +21,9 @@ public enum XhciFault
 
     /// <summary>Reports a port's change in its register only.</summary>
     NoPortEvents,
+
+    /// <summary>Takes no endpoints: the bus is full.</summary>
+    NoBandwidth,
 }
 
 public enum FirmwareManners
@@ -31,43 +34,9 @@ public enum FirmwareManners
     NeverLetsGo,
 }
 
-/// <summary>What is plugged into a port.</summary>
-internal sealed class SimulatedUsbDevice(ushort vendor, ushort product, uint speed, int packetBytes)
-{
-    public const uint Full = 1;
-    public const uint Low = 2;
-    public const uint High = 3;
-    public const uint Super = 4;
-
-    public uint Speed { get; } = speed;
-
-    /// <summary>The most its default endpoint takes at once.</summary>
-    public int PacketBytes { get; } = packetBytes;
-
-    /// <summary>Its port cannot be reset.</summary>
-    public bool FailsReset { get; set; }
-
-    /// <summary>Does not take an address.</summary>
-    public bool FailsAddress { get; set; }
-
-    /// <summary>The controller never says how its address went.</summary>
-    public bool HangsAddress { get; set; }
-
-    /// <summary>Never answers a request.</summary>
-    public bool IsSilent { get; set; }
-
-    /// <summary>Refuses every request.</summary>
-    public bool Stalls { get; set; }
-
-    public byte[] Descriptor { get; set; } =
-    [
-        18, 1, 0x00, 0x02, 0, 0, 0, (byte)(speed == Super ? 9 : packetBytes), (byte)vendor, (byte)(vendor >> 8), (byte)product, (byte)(product >> 8), 0, 1, 0, 0, 0, 1,
-    ];
-}
-
 /// <summary>
 /// An xHCI controller (#81), written from the xHCI 1.2c specification and not from the driver: registers, extended capabilities, ports, a
-/// command ring, an event ring and default endpoints. It acts at once, on the thread that rings a doorbell; what the driver does wrong goes to
+/// command ring, an event ring, and devices with their endpoints (<see cref="SimulatedUsbDevice"/>), also behind hubs (#82). It acts at once, on the thread that rings a doorbell; what the driver does wrong goes to
 /// <see cref="Mistakes"/>. Ports 1 to 4 are USB 2, 5 to 8 USB 3.
 /// </summary>
 internal sealed class SimulatedXhci : HostRegisterBlock
@@ -82,6 +51,12 @@ internal sealed class SimulatedXhci : HostRegisterBlock
     private const int Doorbells = 0x2000;
     private const int Extended = 0x3000;
     private const int Slots = 40;
+    private const uint AddressOffset = 20;          // a device's address is not its slot's number
+    private const uint Disabled = 0;
+    private const uint Running = 1;
+    private const uint Halted = 2;
+    private const uint Stopped = 3;
+    private const uint ContextStateError = 19;
     private const uint Usb3SlotType = 5;            // so a driver that ignores it is found out
 
     private const uint AllChanges = 0x7F << 17;
@@ -162,6 +137,8 @@ internal sealed class SimulatedXhci : HostRegisterBlock
         var at = _ports[port - 1];
         at.Device = device;
         at.IsEnabled = at.IsUsb3;
+        if (at.IsUsb3)
+            device.Reset();
         Change(port, ConnectionChange);
         Render();
     });
@@ -182,6 +159,9 @@ internal sealed class SimulatedXhci : HostRegisterBlock
 
     /// <summary>The next such port gets its device pulled out by the command, before it does anything.</summary>
     public (uint Type, int Port)? PullOutAt { get; set; }
+
+    /// <summary>It comes after the driver has read the port and before that acknowledges the change it has seen.</summary>
+    public (int Port, SimulatedUsbDevice Device)? PlugInBeforeAcknowledged { get; set; }
 
     /// <summary>A host system error (§4.10.2.6).</summary>
     public void Fail() => Act(() =>
@@ -222,20 +202,20 @@ internal sealed class SimulatedXhci : HostRegisterBlock
                 _pending &= ~(value & 0x41C);
                 break;
             case Operational + 0x18:
-                Halted("CRCR");
+                NotRunning("CRCR");
                 (_command, _commandCycle) = (value & ~0x3FU, value & 1);
                 break;
             case Operational + 0x18 + 4:
-                Halted("CRCR");
+                NotRunning("CRCR");
                 _command = _command & uint.MaxValue | (ulong)value << 32;
                 break;
             case Operational + 0x30 + 4:
-                Halted("DCBAAP");
+                NotRunning("DCBAAP");
                 _contexts = Get64(at - 4);
                 Require((_contexts & 0x3F) == 0, "the context array is not aligned");
                 break;
             case Operational + 0x38:
-                Halted("CONFIG");
+                NotRunning("CONFIG");
                 Require(value is > 0 and <= Slots, "more slots than there are");
                 _enabledSlots = value;
                 break;
@@ -243,7 +223,7 @@ internal sealed class SimulatedXhci : HostRegisterBlock
                 _management = value & 2;
                 break;
             case Interrupter + 0x10 + 4:
-                Halted("ERSTBA");
+                NotRunning("ERSTBA");
                 var table = _memory.At(Get64(at - 4), 16);
                 Require(Get(Interrupter + 0x08) == 1, "not one segment");
                 _segment = BinaryPrimitives.ReadUInt64LittleEndian(table);
@@ -271,7 +251,7 @@ internal sealed class SimulatedXhci : HostRegisterBlock
         Render();
     }
 
-    private void Halted(string register) => Require(!_isRunning, register + " was written while it runs");
+    private void NotRunning(string register) => Require(!_isRunning, register + " was written while it runs");
 
     private void Reset()
     {
@@ -280,6 +260,7 @@ internal sealed class SimulatedXhci : HostRegisterBlock
         foreach (var port in _ports)
         {
             port.IsEnabled = port.IsUsb3 && port.Device is not null;
+            port.Device?.Reset();
             port.Changes = port.Device is null ? 0 : ConnectionChange;
         }
     }
@@ -357,12 +338,21 @@ internal sealed class SimulatedXhci : HostRegisterBlock
     {
         var port = _ports[number - 1];
         Require(_isRunning, "a port was written while it is stopped");
+        if ((value & AllChanges) != 0 && PlugInBeforeAcknowledged is { } late && late.Port == number)
+        {
+            PlugInBeforeAcknowledged = null;
+            (port.Device, port.IsEnabled) = (late.Device, port.IsUsb3);
+            if (port.IsUsb3)
+                late.Device.Reset();
+            Change(number, ConnectionChange);
+        }
+
         port.Changes &= ~(value & AllChanges);
         port.IsPowered = (value & 1 << 9) != 0;
         Require(port.IsPowered, "a port lost its power");
         if ((value & 2) != 0)
         {
-            Mistakes.Add("a port was turned off");
+            Require(!port.IsUsb3 && !_slots.Any(slot => slot?.Device is not null && slot.Device == port.Device), "a port was turned off");
             port.IsEnabled = false;
         }
 
@@ -372,6 +362,7 @@ internal sealed class SimulatedXhci : HostRegisterBlock
         var isDone = !port.Device.FailsReset;
         port.IsStuck &= !isWarm || !isDone;
         port.IsEnabled = isDone && !port.IsStuck;
+        port.Device.Reset();
         Change(number, ResetChange | (isWarm ? WarmResetChange : 0));
     }
 
@@ -450,8 +441,11 @@ internal sealed class SimulatedXhci : HostRegisterBlock
                 9 => Enable(control >> 16 & 0x1F, out slot),
                 10 => Disable(slot),
                 11 => Address(slot, parameter),
+                12 => Configure(slot, parameter),
                 13 => Evaluate(slot, parameter),
+                14 => ResetEndpoint(slot, control >> 16 & 0x1F),
                 15 => Stop(slot, control >> 16 & 0x1F),
+                16 => SetDequeue(slot, control >> 16 & 0x1F, parameter),
                 _ => Wrong($"command {type}"),
             };
             if (Fault == XhciFault.CommandsHang || code == 0)
@@ -483,22 +477,46 @@ internal sealed class SimulatedXhci : HostRegisterBlock
     {
         if (slot > _enabledSlots || _slots[slot] is null)
             return 11;
-        Require(!_slots[slot]!.IsBusy, "a slot was disabled with a transfer under way");
+        Require(!Enumerable.Range(1, 31).Any(each => IsBusy(_slots[slot]!.Endpoints[each])), "a slot was disabled with a transfer under way");
+        Require(!_slots.Any(other => other?.Hub == slot), "a hub was given up before what is behind it");
         _slots[slot] = null;
         return 1;
     }
 
     private uint Stop(uint slot, uint endpoint)
     {
-        if (slot > _enabledSlots || _slots[slot] is not { } state)
+        if (Find(slot, endpoint) is not { } state)
             return 11;
-        Require(endpoint == 1, "a wrong endpoint");
-        if (!state.IsBusy)
-            return 19;
-        state.IsBusy = false;
-        Event(state.Ring - 32, 26u << 24, 32 << 10 | 1 << 16 | slot << 24);
+        if (state.State != Running)
+            return ContextStateError;
+        var isBusy = IsBusy(state);
+        state.State = Stopped;
+        Finish(slot, endpoint, state.Ring, isBusy ? 26u : 27u, 0);
         return 1;
     }
+
+    private uint ResetEndpoint(uint slot, uint endpoint)
+    {
+        if (Find(slot, endpoint) is not { } state)
+            return 11;
+        if (state.State != Halted)
+            return ContextStateError;
+        state.State = Stopped;
+        state.Sequence = 0;
+        return 1;
+    }
+
+    private uint SetDequeue(uint slot, uint endpoint, ulong pointer)
+    {
+        if (Find(slot, endpoint) is not { } state)
+            return 11;
+        if (state.State != Stopped)
+            return ContextStateError;
+        (state.Ring, state.Cycle) = (pointer & ~0xFUL, (uint)pointer & 1);
+        return 1;
+    }
+
+    private Endpoint? Find(uint slot, uint endpoint) => slot <= _enabledSlots && _slots[slot] is { IsAddressed: true } state && state.Endpoints[endpoint].State != Disabled ? state.Endpoints[endpoint] : null;
 
     private uint Address(uint slot, ulong input)
     {
@@ -512,34 +530,81 @@ internal sealed class SimulatedXhci : HostRegisterBlock
             return Wrong("a bad slot context");
         var at = _ports[port - 1];
         Require(state.Type == (at.IsUsb3 ? Usb3SlotType : 0), "the slot is of the wrong type");
-        Require(_slots.Count(other => other?.Port == port) == 0, "the port has a slot already");
         state.Port = port;
+        state.Route = Dword(context) & 0xF_FFFF;
         var output = Qword(_contexts + slot * 8);
         Require(_memory.At(output, 32 * _contextBytes).IndexOfAnyExcept((byte)0) < 0, "the device's context is not empty");
-        if (at.Device is not { } device || !at.IsEnabled || device.FailsAddress)
+        var device = Locate(state);
+        // A USB 3 packet finds its way by the route, all others by the address alone.
+        Require(Reachable().Count(each => each.IsWaitingForAddress && each.Speed != SimulatedUsbDevice.Super) <= 1, "two devices are without an address");
+        if (device is null || device.FailsAddress)
             return 4;
         if (device.HangsAddress)
             return 0;
+        Require(_slots.Count(other => other?.Device == device) == 0, "the device has a slot already");
         Require((Dword(context) >> 20 & 0xF) == device.Speed, "the wrong speed");
-        ReadEndpoint(state, context + (ulong)_contextBytes);
-        Require(state.PacketBytes == device.Speed switch { 1 or 2 => 8, 3 => 64, _ => 512 }, "the wrong first packet");
-        state.Ring = Qword(context + (ulong)_contextBytes + 8) & ~0xFUL;
-        state.Cycle = Dword(context + (ulong)_contextBytes + 8) & 1;
-        BinaryPrimitives.WriteUInt32LittleEndian(_memory.At(output + 12, 4), 2u << 27 | slot);
+        CheckHubs(state, context, device);
+        var endpoint = state.Endpoints[1];
+        ReadDefaultEndpoint(endpoint, context + (ulong)_contextBytes);
+        Require(endpoint.PacketBytes == device.Speed switch { 1 or 2 => 8, 3 => 64, _ => 512 }, "the wrong first packet");
+        endpoint.Ring = Qword(context + (ulong)_contextBytes + 8) & ~0xFUL;
+        endpoint.Cycle = Dword(context + (ulong)_contextBytes + 8) & 1;
+        endpoint.State = Running;
+        BinaryPrimitives.WriteUInt32LittleEndian(_memory.At(output + 12, 4), 2u << 27 | slot + AddressOffset);
         state.IsAddressed = true;
+        state.Device = device;
+        device.IsWaitingForAddress = false;
         return 1;
+    }
+
+    // Which hub it hangs on, and which one translates for it (§6.2.2, §8.9).
+    private void CheckHubs(Slot state, ulong context, SimulatedUsbDevice device)
+    {
+        var hub = _ports[state.Port - 1].Device!;
+        var (translator, translatorPort) = (0u, 0u);
+        for (var route = state.Route; route != 0; route >>= 4)
+        {
+            var slot = (uint)Array.FindIndex(_slots, other => other?.Device == hub);
+            var port = (uint)hub.Children.First(child => Math.Min(child.Key, 15) == (route & 0xF)).Key;
+            Require(_slots[slot] is { IsHub: true } known && known.HubPorts >= port, "the controller does not know that it is a hub");
+            state.Hub = slot;
+            if (hub.Speed == SimulatedUsbDevice.High)
+                (translator, translatorPort) = (slot, port);
+            hub = hub.Children[(int)port];
+        }
+
+        if (device.Speed is not (SimulatedUsbDevice.Low or SimulatedUsbDevice.Full))
+            (translator, translatorPort) = (0, 0);
+        Require((Dword(context + 8) & 0xFFFF) == (translator | translatorPort << 8), "the wrong translator");
+    }
+
+    // The device that a slot is for, if it is still there.
+    private SimulatedUsbDevice? Locate(Slot state)
+    {
+        var port = _ports[state.Port - 1];
+        var at = port.IsEnabled ? port.Device : null;
+        for (var route = state.Route; route != 0 && at is not null; route >>= 4)
+            at = at.Children.FirstOrDefault(child => Math.Min(child.Key, 15) == (route & 0xF)).Value;
+        return at;
+    }
+
+    private IEnumerable<SimulatedUsbDevice> Reachable()
+    {
+        return _ports.Where(port => port.IsEnabled && port.Device is not null).SelectMany(port => All(port.Device!));
+
+        static IEnumerable<SimulatedUsbDevice> All(SimulatedUsbDevice device) => [device, .. device.Children.Values.SelectMany(All)];
     }
 
     private uint Evaluate(uint slot, ulong input)
     {
-        if (slot > _enabledSlots || _slots[slot] is not { IsAddressed: true } state)
+        if (Find(slot, 1) is not { } state)
             return 11;
         Require(Dword(input) == 0 && Dword(input + 4) == 2, "not the default endpoint alone");
-        ReadEndpoint(state, input + 2 * (ulong)_contextBytes);
+        ReadDefaultEndpoint(state, input + 2 * (ulong)_contextBytes);
         return 1;
     }
 
-    private void ReadEndpoint(Slot state, ulong context)
+    private void ReadDefaultEndpoint(Endpoint state, ulong context)
     {
         var second = Dword(context + 4);
         Require((second >> 3 & 7) == 4 && (second >> 1 & 3) == 3, "not a control endpoint with three tries");
@@ -547,74 +612,279 @@ internal sealed class SimulatedXhci : HostRegisterBlock
         state.PacketBytes = (int)(second >> 16);
     }
 
-    // One control transfer that reads (§4.11.2.2).
-    private void Transfer(int slot, uint target)
+    private uint Configure(uint slot, ulong input)
     {
-        Require(_isRunning && target == 1, "a wrong doorbell");
-        if (_slots[slot] is not { IsAddressed: true } state)
+        if (Find(slot, 1) is null)
+            return 11;
+        var state = _slots[slot]!;
+        var (drop, add) = (Dword(input), Dword(input + 4));
+        Require((drop & 3) == 0 && (add & 3) == 1, "not the slot, or the default endpoint");
+        var context = input + (ulong)_contextBytes;
+        Require((Dword(context) & 0xF_FFFF) == state.Route && (Dword(context + 4) >> 16 & 0xFF) == state.Port, "the device moved");
+        if (Fault == XhciFault.NoBandwidth)
+            return 8;
+        for (var i = 2; i < 32; i++)
         {
-            Mistakes.Add("a transfer without an address");
-            return;
-        }
-
-        var (setup, setupStatus, setupControl) = Next(state, out var setupAt);
-        var (data, dataStatus, dataControl) = Next(state, out var dataAt);
-        var (_, _, statusControl) = Next(state, out var statusAt);
-        Require((setupControl >> 10 & 0x3F) == 2 && setupStatus == 8 && (setupControl & 1 << 6) != 0 && (setupControl >> 16 & 3) == 3, "a bad setup stage");
-        Require((dataControl >> 10 & 0x3F) == 3 && (dataControl & 1 << 16) != 0 && (dataControl & 1 << 2) != 0, "a bad data stage");
-        Require((statusControl >> 10 & 0x3F) == 4 && (statusControl & 1 << 16) == 0 && (statusControl & 1 << 5) != 0, "a bad status stage");
-        var length = (int)(setup >> 48);
-        Require((dataStatus & 0x1FFFF) == length, "two lengths");
-        Require((uint)setup == 0x0100_0680, "not the device descriptor");
-        var port = _ports[state.Port - 1];
-        if (port.Device is not { } device || !port.IsEnabled)
-        {
-            Finish(setupAt, 4, 0);
-            return;
-        }
-
-        if (device.IsSilent)
-        {
-            state.IsBusy = true;
-            return;
-        }
-
-        var answer = device.Descriptor.AsSpan(0, Math.Min(length, device.Descriptor.Length));
-        if (device.Stalls)
-        {
-            Finish(dataAt, 6, (uint)length);
-            return;
-        }
-
-        if (device.PacketBytes != state.PacketBytes && answer.Length > Math.Min(device.PacketBytes, state.PacketBytes))
-        {
-            Finish(dataAt, 3, (uint)length);        // babble
-            return;
-        }
-
-        answer.CopyTo(_memory.At(data, length));
-        if (answer.Length < length)
-            Finish(dataAt, 13, (uint)(length - answer.Length));
-        Finish(statusAt, 1, 0);
-
-        void Finish(ulong at, uint code, uint left) => Event(at, code << 24 | left, 32 << 10 | 1 << 16 | (uint)slot << 24);
-    }
-
-    private (ulong Parameter, uint Status, uint Control) Next(Slot state, out ulong at)
-    {
-        while (true)
-        {
-            at = state.Ring;
-            var entry = Take(at);
-            Require((entry.Control & 1) == state.Cycle, "a transfer is not complete");
-            if ((entry.Control >> 10 & 0x3F) != 6)
+            var endpoint = state.Endpoints[i];
+            if ((drop & 1u << i) != 0)
             {
-                state.Ring += 16;
-                return entry;
+                Require(!IsBusy(endpoint), "an endpoint was dropped with a transfer under way");
+                endpoint.State = Disabled;
             }
 
-            Follow(entry.Parameter, entry.Control, ref state.Ring, ref state.Cycle);
+            if ((add & 1u << i) == 0)
+                continue;
+            Require(endpoint.State == Disabled, "an endpoint was added twice");
+            var at = context + (ulong)(i * _contextBytes);
+            var second = Dword(at + 4);
+            endpoint.Type = second >> 3 & 7;
+            endpoint.PacketBytes = (int)(second >> 16);
+            var isInterrupt = endpoint.Type is 3 or 7;
+            Require(endpoint.Type is 2 or 3 or 6 or 7 && endpoint.Type >= 6 == (i % 2 == 1), "a wrong type of endpoint");
+            Require((second >> 1 & 3) == 3, "not three tries");
+            Require(endpoint.PacketBytes == state.Device!.PacketOf(EndpointAddress(i)), "the wrong packet size");
+            var most = Dword(at) >> 24 << 16 | Dword(at + 16) >> 16;
+            Require(most == (isInterrupt ? endpoint.PacketBytes * ((second >> 8 & 0xFF) + 1) : 0), "the wrong payload of an interval");
+            Require((Dword(at + 16) & 0xFFFF) != 0 && (Dword(at) & 0xFFFF) == 0, "a bad endpoint context");
+            Require(!isInterrupt || (Dword(at) >> 16 & 0xFF) <= 15, "a bad interval");
+            (endpoint.Ring, endpoint.Cycle) = (Qword(at + 8) & ~0xFUL, Dword(at + 8) & 1);
+            endpoint.Sequence = 0;
+            endpoint.State = Running;
         }
+
+        Require(Dword(context) >> 27 == Enumerable.Range(1, 31).Last(i => state.Endpoints[i].State != Disabled), "the wrong last endpoint");
+        state.IsHub = (Dword(context) & 1 << 26) != 0;
+        state.HubPorts = Dword(context + 4) >> 24;
+        state.ThinkTime = Dword(context + 8) >> 16 & 3;
+        Require(state.IsHub == (state.HubPorts != 0) && (!state.IsHub || state.Device!.IsHub), "a hub that is none");
+        return 1;
+    }
+
+    private static byte EndpointAddress(int index) => (byte)(index / 2 | (index % 2 == 1 ? 0x80 : 0));
+
+    private void Transfer(int slot, uint target)
+    {
+        Require(_isRunning && target is > 0 and < 32, "a wrong doorbell");
+        if (Find((uint)slot, target) is not { } state)
+        {
+            Mistakes.Add("a transfer without an address, or to no endpoint");
+            return;
+        }
+
+        // One that has halted takes no notice (§4.6.8): the driver may not have heard of it yet.
+        if (state.State == Stopped)
+            state.State = Running;
+        Pump((uint)slot, target);
+    }
+
+    /// <summary>A device has something to say that it had not before.</summary>
+    public void Stir() => Act(() =>
+    {
+        for (var slot = 1u; slot <= _enabledSlots; slot++)
+        {
+            for (var endpoint = 1u; endpoint < 32; endpoint++)
+            {
+                if (_slots[slot]?.Endpoints[endpoint] is { State: Running })
+                    Pump(slot, endpoint);
+            }
+        }
+
+        Render();
+    });
+
+    /// <summary>The slot of a device, as its driver described it.</summary>
+    public (bool IsHub, uint Ports, uint ThinkTime) HubOf(SimulatedUsbDevice device) =>
+        _slots.FirstOrDefault(slot => slot?.Device == device) is { } slot ? (slot.IsHub, slot.HubPorts, slot.ThinkTime) : default;
+
+    // As far as the device goes along.
+    private void Pump(uint slot, uint index)
+    {
+        var state = _slots[slot]!;
+        var endpoint = state.Endpoints[index];
+        while (endpoint.State == Running && IsBusy(endpoint))
+        {
+            var (ring, cycle) = (endpoint.Ring, endpoint.Cycle);
+            var device = Locate(state) == state.Device ? state.Device : null;
+            if (index == 1 ? Control(slot, endpoint, device) : Data(slot, index, endpoint, device))
+                continue;
+            // Nothing happened: it is asked again later.
+            if (endpoint.State == Running)
+                (endpoint.Ring, endpoint.Cycle) = (ring, cycle);
+            return;
+        }
+    }
+
+    // One bulk or interrupt transfer (§4.11.2.1); false when the device has no answer yet.
+    private bool Data(uint slot, uint index, Endpoint endpoint, SimulatedUsbDevice? device)
+    {
+        var entries = Together(endpoint, 1);
+        var total = entries.Sum(entry => entry.Length);
+        var address = EndpointAddress((int)index);
+        if (device is null)
+            return Break(slot, index, endpoint, entries[0], 4);
+        var other = device.Endpoints[address];
+        if (other.IsHalted)
+            return Break(slot, index, endpoint, entries[0], 6);
+        if (other.FailsOnce)
+        {
+            other.FailsOnce = false;
+            return Break(slot, index, endpoint, entries[0], 4);
+        }
+
+        if (address < 0x80)
+        {
+            if (other.IsSilent)
+                return false;
+            var data = new byte[total];
+            var at = 0;
+            foreach (var entry in entries)
+            {
+                _memory.At(entry.Data, entry.Length).CopyTo(data.AsSpan(at));
+                at += entry.Length;
+            }
+
+            Count(endpoint, other);
+            other.Received.Add(data);
+            Finish(slot, index, entries[^1].At, 1, 0);
+            return true;
+        }
+
+        if (other.Next() is not { } answer)
+            return false;
+        if (answer.Length > total)
+            return Break(slot, index, endpoint, entries[0], 3);
+        Count(endpoint, other);
+        Fill(slot, index, entries, answer, endsHere: true);
+        return true;
+    }
+
+    private void Count(Endpoint endpoint, SimulatedEndpoint other) => Require(endpoint.Sequence++ == other.Sequence++, "the two sides count differently");
+
+    // The device's answer goes where the entries say, and a short one is announced where it ends.
+    private void Fill(uint slot, uint index, List<Entry> entries, byte[] answer, bool endsHere)
+    {
+        var at = 0;
+        foreach (var entry in entries)
+        {
+            var count = Math.Min(entry.Length, answer.Length - at);
+            answer.AsSpan(at, count).CopyTo(_memory.At(entry.Data, entry.Length));
+            at += count;
+            if (count == entry.Length)
+                continue;
+            Require((entry.Control & 1 << 2) != 0, "nobody hears of a short answer");
+            Finish(slot, index, entry.At, 13, (uint)(entry.Length - count));
+            // The last one may be announced as well (§4.10.1.1).
+            if (endsHere && entry.At != entries[^1].At)
+                Finish(slot, index, entries[^1].At, 13, (uint)entries[^1].Length);
+            return;
+        }
+
+        if (endsHere)
+            Finish(slot, index, entries[^1].At, 1, 0);
+    }
+
+    // One control transfer (§4.11.2.2).
+    private bool Control(uint slot, Endpoint state, SimulatedUsbDevice? device)
+    {
+        var first = Together(state, 2)[0];
+        Require(first.Length == 8 && (first.Control & 1 << 6) != 0, "a bad setup stage");
+        var setup = first.Data;
+        var length = (int)(setup >> 48);
+        var isIn = (setup & 0x80) != 0;
+        Require((first.Control >> 16 & 3) == (length == 0 ? 0u : isIn ? 3u : 2u), "a wrong kind of transfer");
+        var data = length == 0 ? [] : Together(state, 3);
+        Require(data.Sum(entry => entry.Length) == length, "two lengths");
+        Require(data.Count == 0 || (data[0].Control & 1 << 16) != 0 == isIn, "the data goes the wrong way");
+        var last = Together(state, 4)[0];
+        Require((last.Control & 1 << 16) != 0 == (length == 0 || !isIn) && (last.Control & 1 << 5) != 0, "a bad status stage");
+        if (device is null)
+            return Break(slot, 1, state, first, 4);
+        if (device.IsSilent)
+            return false;
+        var sent = new byte[isIn ? 0 : length];
+        var at = 0;
+        foreach (var entry in isIn ? [] : data)
+        {
+            _memory.At(entry.Data, entry.Length).CopyTo(sent.AsSpan(at));
+            at += entry.Length;
+        }
+
+        var answer = device.Stalls ? null : device.Answer(setup, sent);
+        if (answer is null)
+            return Break(slot, 1, state, data.Count == 0 ? last : data[0], 6);
+        answer = answer.AsSpan(0, Math.Min(isIn ? length : 0, answer.Length)).ToArray();
+        if (device.PacketBytes != state.PacketBytes && answer.Length > Math.Min(device.PacketBytes, state.PacketBytes))
+            return Break(slot, 1, state, data[0], 3);
+        if (isIn && data.Count != 0)
+            Fill(slot, 1, data, answer, endsHere: false);
+        Finish(slot, 1, last.At, 1, 0);
+        return true;
+    }
+
+    private bool Break(uint slot, uint index, Endpoint endpoint, Entry at, uint code)
+    {
+        endpoint.State = Halted;
+        Finish(slot, index, at.At, code, (uint)at.Length);
+        return false;
+    }
+
+    private void Finish(uint slot, uint endpoint, ulong at, uint code, uint left) => Event(at, code << 24 | left, 32 << 10 | endpoint << 16 | slot << 24);
+
+    // The next descriptor: entries that are chained, the first of the given type (§3.2.8).
+    private List<Entry> Together(Endpoint state, uint type)
+    {
+        var entries = new List<Entry>();
+        while (true)
+        {
+            var at = state.Ring;
+            var (data, status, control) = Take(at);
+            Require((control & 1) == state.Cycle, "a transfer is not complete");
+            if ((control >> 10 & 0x3F) == 6)
+            {
+                Require(entries.Count == 0, "a transfer goes around the end");
+                Follow(data, control, ref state.Ring, ref state.Cycle);
+                continue;
+            }
+
+            Require((control >> 10 & 0x3F) == (entries.Count == 0 ? type : 1), "an entry of a wrong type");
+            entries.Add(new Entry(at, data, (int)(status & 0x1_FFFF), status >> 17 & 0x1F, control));
+            state.Ring += 16;
+            if ((control & 1 << 4) == 0 || entries.Count > 64)
+                break;
+        }
+
+        // §4.10.2.4.
+        var total = entries.Sum(entry => entry.Length);
+        var done = 0;
+        foreach (var entry in type is 1 or 3 ? entries : [])
+        {
+            done += entry.Length;
+            var isLast = entry.At == entries[^1].At;
+            Require(entry.Following == (isLast ? 0 : Math.Min(31, (total + state.PacketBytes - 1) / state.PacketBytes - done / state.PacketBytes)), "the wrong number of packets to come");
+            Require((entry.Data & 0xFFFF) + (ulong)entry.Length <= 0x1_0000, "an entry goes across 64 KiB");
+            Require(type != 1 || (entry.Control & 1 << 5) != 0 == isLast, "its end is not announced once");
+        }
+
+        return entries;
+    }
+
+    // There is an entry in its ring that it has not dealt with.
+    private bool IsBusy(Endpoint state)
+    {
+        if (state.State != Running)
+            return false;
+        var (at, cycle) = (state.Ring, state.Cycle);
+        for (var i = 0; i < 3; i++)
+        {
+            var (parameter, _, control) = Take(at);
+            if ((control & 1) != cycle)
+                return false;
+            if ((control >> 10 & 0x3F) != 6)
+                return true;
+            Follow(parameter, control, ref at, ref cycle);
+        }
+
+        return false;
     }
 
     private static void Follow(ulong parameter, uint control, ref ulong at, ref uint cycle)
@@ -656,10 +926,25 @@ internal sealed class SimulatedXhci : HostRegisterBlock
     {
         public uint Type;
         public uint Port;
+        public uint Route;
+        public uint Hub;
+        public bool IsAddressed;
+        public bool IsHub;
+        public uint HubPorts;
+        public uint ThinkTime;
+        public SimulatedUsbDevice? Device;
+        public readonly Endpoint[] Endpoints = [.. Enumerable.Range(0, 32).Select(_ => new Endpoint())];
+    }
+
+    private sealed class Endpoint
+    {
+        public uint State;
+        public uint Type;
         public ulong Ring;
         public uint Cycle;
         public int PacketBytes;
-        public bool IsAddressed;
-        public bool IsBusy;
+        public int Sequence;
     }
+
+    private readonly record struct Entry(ulong At, ulong Data, int Length, uint Following, uint Control);
 }

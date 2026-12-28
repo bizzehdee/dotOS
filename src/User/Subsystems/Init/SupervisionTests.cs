@@ -134,6 +134,8 @@ namespace DotKernel.Init
                 && devices.ReportChild(0, "acpi:TEST0001\nacpi-path:test", out node) == Status.Ok      // again, as it was never finished
                 // Of capabilities it may add only what a driver asks the firmware with (#67).
                 && devices.AddResource(node, new Capability(caller.Handle), ResourceKind.Mmio, 0) == Status.MissingRights
+                // An interface of a USB device is only a bus driver's to give (#82).
+                && devices.AddResource(node, new Capability(caller.Handle), ResourceKind.UsbInterface, 0) == Status.MissingRights
                 && devices.AddResource(node, new Capability(caller.Handle), ResourceKind.FirmwareObjects, 0) == Status.Ok
                 && devices.CommitChild(node) == Status.Ok
                 && devices.ReportChild(0, "acpi:TEST0001\nacpi-path:test", out _) == Status.AlreadyExists

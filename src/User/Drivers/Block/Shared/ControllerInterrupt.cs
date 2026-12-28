@@ -1,4 +1,5 @@
 using DotKernel.Abi;
+using DotKernel.Ipc;
 
 namespace DotKernel.Drivers.Block
 {
@@ -10,10 +11,17 @@ namespace DotKernel.Drivers.Block
         /// either way: other devices share it, and would wait for this driver to acknowledge it.
         /// </summary>
         /// <param name="registers">The BAR already mapped, <paramref name="registersBar"/>, which can hold the MSI-X table too.</param>
-        public static Irq Open(DeviceContext device, PciConfig config, RegisterBlock registers, int registersBar)
+        public static Irq Open(DeviceContext device, PciConfig config, RegisterBlock registers, int registersBar) =>
+            Use(config, device, registers, registersBar, device.MessageInterrupt(out var irq) == Status.Ok ? irq : null);
+
+        /// <summary>The same, arriving as <paramref name="bits"/> of the driver's own <paramref name="notification"/> (#82).</summary>
+        public static Irq Open(DeviceContext device, PciConfig config, RegisterBlock registers, int registersBar, Notification notification, ulong bits) =>
+            Use(config, device, registers, registersBar, device.MessageInterrupt(notification, bits, out var irq) == Status.Ok ? irq : null);
+
+        private static Irq Use(PciConfig config, DeviceContext device, RegisterBlock registers, int registersBar, Irq irq)
         {
             config.Enable(PciCommand.InterruptDisable);
-            if (device.MessageInterrupt(out var irq) != Status.Ok)
+            if (irq == null)
                 return null;
             if (config.TryFindMsiXTable(out var bar, out var offset, out _))
             {

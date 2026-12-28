@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    USB hubs (plan §8, M12 #82). Safe C#, signed; loaded from the disk when a hub is plugged in.
+  -->
+  <PropertyGroup>
+    <AssemblyName>usb-hub</AssemblyName>
+    <RootNamespace>DotKernel.Drivers.Usb.Hub</RootNamespace>
+    <DotKernelKind>Driver</DotKernelKind>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../Shared/UsbLink.cs" Link="Shared/%(Filename)%(Extension)" />
+    <ProjectReference Include="../../../Sdk.Drivers/DotKernel.Drivers.csproj" />
+    <ProjectReference Include="../../../Interfaces/DotKernel.Interfaces.csproj" />
+  </ItemGroup>
+</Project>

@@ -151,7 +151,7 @@ The kernel's requests are in `Hal/Common/LimineRequests.S` and read through the 
 
 ## Disk image
 
-`build/lib/image.sh` builds a 64 MiB raw disk with a GPT and one EFI system partition (sectors 2048 to 129023, FAT32, label `DOTKERNEL`), without mounting anything or needing root:
+`build/lib/image.sh` builds a 128 MiB raw disk with a GPT and one EFI system partition (sectors 2048 to 260095, FAT32, label `DOTKERNEL`), without mounting anything or needing root:
 
 ```
 /EFI/BOOT/BOOTX64.EFI       Limine, x64
@@ -1899,7 +1899,7 @@ Parts of it:
 - **Carving.** Device carves each resource with the root, so the registry's refusals apply: RAM, the kernel's own devices, and anything already taken.
 - **Checks under a host bridge.** A host bridge's bus range and ECAM window are kept as descriptions. A child's configuration page must lie in the window, and its requester id on the bus range. It gets an interrupt line only through the bridge's routes (#65): `pci` names the bus, device and pin (`ChildBuilder.PciInterrupt`), and Device gives the line that the firmware routed it to (`RouteInterrupt`), shared.
 - **When a driver goes** (#65), Device turns the wired interrupt of its PCI function off, since the device may still hold a line that others use.
-- **Refusals.** A refused resource is logged (`device: refused a resource of node n`) and the child is bound without it.
+- **Refusals.** A refused resource is logged (`device: refused resource k (a, b) of node n`, with the `ResourceKind` and what describes it) and the child is bound without it.
 - **Descriptions to drivers.** `GiveResource` carries each resource's description with it, so a driver knows the physical base behind a capability (`DeviceContext.TryDescribe`).
 - **Children go with their parent.** Removing a node, or taking back what its driver held, removes the children first; a restarted bus reports them again.
 - **Giving a range back.** `ReleaseResource` lets a driver give a range back: Device revokes and closes its carving and keeps the description. The next time a driver is bound to the node, Device carves it again (#156), so a reloaded pci gets its window back.
@@ -1951,17 +1951,38 @@ Device carves in pages, so devices that share a page get only one carving: on ar
 
 A function says which slots it sits in (`ResourceKind.Slot`), and whether its bus driver can empty them. An administrator's ejection takes the nearest thing that comes out: a disk by itself where its port allows that, otherwise its controller's card with every disk on it. Where the firmware owns the slots, only the firmware starts one.
 
-**`xhci`** (#81, `src/User/Drivers/Bus/Xhci`; xHCI 1.2c in `research/index.md`) drives USB host controllers, `pci-class:0c:03:30`. It is loaded from the disk. So far it brings up what is on the controller's own ports and logs it. Interfaces, hubs and children for the class drivers come with #82.
-- **One thread for each controller** does everything, one command or transfer at a time. It waits for the controller's MSI, or looks every millisecond where there is none.
+**`xhci`** (#81, `src/User/Drivers/Bus/Xhci`; xHCI 1.2c in `research/index.md`) drives USB host controllers, `pci-class:0c:03:30`. It is loaded from the disk. It brings up what is plugged in, also behind hubs, and is the bus that the class drivers' devices are on ("USB bus" below).
+- **One thread for each controller** does everything, one command at a time, while transfers go on beside it. It waits for the controller's MSI. Where there is none it looks every millisecond while it waits for something, and every 8 ms otherwise.
 - **Taking over:** the firmware has 1 s to let go, and its SMIs are turned off either way. Bus mastering stays off until the controller was reset, as for the disks (#169).
-- **A device** has to stay plugged in for 100 ms. Then its port is reset, unless it is a USB 3 port that is on already, and the device gets a slot and an address, and is asked for its device descriptor. The log has the port, the vendor and product, and the speed: `port 5: 0627:0001, high speed`.
-- **A device that does not work** is tried three times, then left alone until something is plugged into the port. That also holds for one that takes the controller down with it.
-- **When a device goes,** or its port turns off, its slot is given back. The slot's memory is kept for the next device. There are at most 32 slots.
+- **A device** has to stay plugged in for 100 ms. Then its port is reset, unless it is a USB 3 port that is on already, and the device gets a slot and an address, is asked for its descriptors, and is configured. Then the log has the port, the vendor and product, and the speed: `port 5: 0627:0001, high speed`.
+- **A device that does not work** is tried three times, then left alone until something is plugged into the port. A USB 2 port is turned off after each try, so that the device cannot answer in place of another that has no address yet. That also holds for one that takes the controller down with it.
+- **A change that comes while another is acknowledged** has no event of its own, so a port is read again after its changes are acknowledged. `usb-hub` does the same.
+- **When a device goes,** or its port turns off, its slot is given back. There are at most 32 slots.
+- **Memory:** pages are allocated eight at a time, since each allocation costs a capability, and are used again. The grant's 256 pages are for everything: a device takes two and one for each endpoint, a transfer one for each 4 KiB while it is under way. A transfer that gets none ends with `QuotaExceeded`.
 - **A controller that fails** (a command without an end within 5 s, a host error, an answer to something nobody asked) is reset and set up again; after three resets in a row without success it is not used any more. Its memory is used again only after a reset.
 - **Lost events:** once a second the ports' change bits are read.
 - **Speeds** are the standard numbers of the Supported Protocol capability. A controller's own table of speeds is not read.
 
 `XhciTests` (`tests/Analyzers/Usb`) runs it against a simulated controller that notes every breach of the specification: both sizes of contexts, firmware that lets go late or never, devices that fail at each step, swaps, lost events, and registers full of nonsense. `XhciTests` (`tests/Integration`) boots every architecture with `qemu-xhci`, with and without an IOMMU: a keyboard and a storage stick from the start, a mouse that is plugged in and pulled out ten times, and the driver killed. No real controller has been tried.
+
+**USB bus** (#82). `xhci` reports each interface of a device as a child of the controller, also behind hubs, with the keys `usb:vvvv:pppp` and `usb-class:cc:ss:pp`. Device picks the class driver, from the disk where needed, and gives it a session to that one interface (`ResourceKind.UsbInterface`, `DeviceContext.UsbInterface`, `IUsbInterface`), which it takes back when the driver goes.
+- **Configuration.** The first configuration and each interface's first setting are used. `UsbConfiguration` checks every length: one that does not fit makes the device one that does not work, and an endpoint that breaks the rules for its speed is left out. Isochronous endpoints, other settings and streams are not supported, nor are configurations over 4 KiB.
+- **Transfers.** No call waits for a device. A transfer of up to 64 KiB is handed in with its memory, a notification says that some have ended, and `NextEnded` gives them back; there are at most eight for each interface. One thread serves the interfaces of all controllers and hands the work to each controller's own.
+- **Errors.** `DeviceError` is a stall, `TimedOut` any other failure or a transfer that was given up. After an error a bulk or interrupt endpoint refuses everything until `ClearHalt`, which resets both sides' packet count, also of an endpoint that had not halted. Requests recover by themselves. Behind a high-speed hub its translator's buffer is cleared too.
+- **What is not allowed** (`UsbRequest.IsAllowed`): anything to another interface or its endpoints, and any standard request that changes how the device is set up. Class and vendor requests to the device as a whole need it to have a single interface.
+- **A new driver** for the interface starts anew with `Open`: what the one before began is given up, its endpoints are cleared, and what was behind a hub is removed.
+- **Going away.** What is behind a hub goes first, the furthest first. Every call is then `DeviceRemoved`.
+
+**`usb-hub`** (`src/User/Drivers/Bus/UsbHub`) looks after a hub's ports: it gives them power, reads the status endpoint, waits until a connection has lasted 100 ms, resets the port, and tells `xhci` what is there. One thread for each hub.
+- **`xhci` checks each claim:** the port's number, a speed that the hub can have, and at most five hubs in a row.
+- **The address.** Only one USB 2 device at a time may be without an address, over all ports of the controller. A hub's driver reserves it for one port before it resets that (`ReserveAddress`), for at most 5 s. Unless the device comes up, `xhci` itself turns the port off, also when the hub's driver was killed meanwhile.
+- **A device that does not work** is tried three times, as on the controller's own ports.
+- **USB 3 hubs** are told their depth first, and their ports come on by themselves. A link that did not come up gets a warm reset.
+- A hub with a translator for each port is used as if it had one. A hub that is part of a device with other interfaces is refused.
+
+`UsbLink` (`src/User/Drivers/Bus/Shared`) is the class driver's side: requests that wait, and transfers beside them.
+
+Tests: `UsbConfigurationTests`, `UsbTransferTests`, `UsbHubTests` and `HubDriverTests` (`tests/Analyzers/Usb`) run the class driver's calls, `usb-hub` and `xhci` together against simulated devices, hubs and the simulated controller. That one checks both sides' packet counts, routes, translators, and that no two devices are without an address. `XhciTests.AKeyboardBehindAHubComesAndGoes` (integration) plugs a hub and a keyboard into a running system on every architecture, with and without an IOMMU; replugs the keyboard ten times; kills `usb-hub` and `xhci`; and pulls the hub out with the keyboard behind it. QEMU's hub is a full-speed one, so faster hubs are tested only in simulation, and so are bulk transfers until #84.
 
 **Tests.** `BusTests` (integration) boots `buses` with edu on x64, on arm64 with ACPI and with the device tree, and on riscv64. The chain runs from the platform driver to pci to edu-driver, and `device-tests` (a client only) reaches edu through a session. On x64 the RTC and the i8042 are reported. `BusDriverTests` (host) covers:
 - the ACPI copy's MCFG and FADT, and malformed copies;
@@ -2671,3 +2692,4 @@ None.
 | 2026-12-27 | Bus drivers | A card that was pulled out unannounced is noticed under the firmware's hot-plug too, when its slot is looked at (#159). |
 | 2026-12-27 | Bus drivers | The `xhci` driver: USB host controllers, their ports, and the devices on them (#81). |
 | 2026-12-28 | Memory objects | Closing and revoking return only once what they removed is released (#176). |
+| 2026-12-28 | Bus drivers | The USB bus: transfers for class drivers through `xhci`, an interface for each of them, and the `usb-hub` driver (#82). Disk images are 128 MiB. |
