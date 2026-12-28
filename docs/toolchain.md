@@ -776,6 +776,7 @@ Every other register, FP/SIMD included, comes back as the caller left it: the en
 - **String building:** `StringBuilder`, and `DefaultInterpolatedStringHandler` for `$"…{x,5:X4}…"`.
 - **Spans and arrays:** `MemoryExtensions` (search, compare, trim) and `Array.Empty`, `Resize`, `IndexOf`, `Sort`, `Copy` and `Clear`.
 - **Collections:** `List<T>`, `Dictionary<TKey,TValue>` (buckets and chained entries over prime sizes, as .NET's), `HashSet<T>`, `Queue<T>`, `Stack<T>` and their interfaces.
+- **`Math`:** `Min` for `int` and `ulong`.
 - **Comparers:** `EqualityComparer<T>.Default` and `Comparer<T>.Default`. ILC picks the concrete comparer per type (`ComparerIntrinsics`) by the names the corlib defines.
 - **Delegates:** `Action` and `Func` up to four arguments, `Predicate` and `Comparison`.
 
@@ -1792,6 +1793,23 @@ A device counts as its driver's (`List`, `NodeAt`) from when it is bound. Its na
 
 `MountTableTests` and `FileRequestsTests` (host, `tests/Analyzers/FileSystem`) run paths, rights, sessions, mounts and failures against `MemoryTree`, a filesystem in memory. `FileSystemTests` (the `files` scenario, every architecture) uses the same tree in a driver, `test-fs`, with one volume on virtio-blk and one on NVMe. `file-tests` runs every request, the refusals, 1,500 rounds with a steady capability count, and a slow volume beside a quick one. It has the filesystem driver, a disk's driver, FileSystem, Storage and Device killed, and the NVMe drive pulled out with a file open and plugged in again. An image built for one architecture boots only there: build `all` before running the test for each.
 
+## Network subsystem
+
+The TCP/IP stack (#88, plan §12) is under construction. So far there is its core, `src/User/Subsystems/Network/Stack`, up to ICMP; no program runs it yet.
+
+**`NetworkStack`** has no threads, makes no system calls and knows no clock. Frames and the time go in, frames come out at each interface's `ILink`, and `NextDeadline` says when it has to be called next. So a test can have hours pass at once. One caller at a time.
+
+- **`Packet`** is made from its data outwards, each protocol putting its header in front. There are at most 512 (`PacketPool`). Without a free one, what was to be sent is dropped.
+- **`IpAddress`** holds both kinds, IPv4 as IPv6 maps it.
+- **Neighbours** (`NeighbourCache`, for ARP and later for neighbour discovery) have the states of RFC 4861, at most 256 on each interface. An answer that nobody asked for is ignored. When somebody claims the address of a neighbour that is known, that one is asked first, and is replaced only if it stays silent for three seconds. A full table gives up the entry that was not used for the longest time.
+- **IPv4** (`Ipv4`): a packet is taken only on the interface that has its address, and not when its frame was for everybody. Dropped are sources that cannot be, this machine's own addresses from a card, source routes, and options that cannot be read.
+- **Fragments** (`Reassembly`, `PartialPacket`): 8 packets at a time, 4 of one sender, 64 fragments each, for 60 seconds. A packet with two that overlap is dropped whole.
+- **ICMP** (`Icmp4`): echoes to this machine alone are answered. Redirects, and questions about time and masks, are not. At most 50 to 99 errors are sent in a second, a number that changes each second. An error that arrives goes on to its protocol only if it quotes a packet from this machine's address.
+- **Pings** (`PingTable`): 32 at a time, each known by 64 random bits.
+- **Loopback:** what the machine sends to any address of its own never gets to a card.
+
+Tests: `NeighbourTests` and `Ipv4Tests` (`tests/Analyzers/Network`) against packets that the test writes from the RFCs itself, and 200,000 damaged frames. Each also checks that no packet was lost from the pool.
+
 ## Packages
 
 **What there is** (#78, plan §14.4). The Package subsystem (`src/User/Subsystems/Package`, `IPackages` 0x0018) installs, updates, rolls back and removes apps on the system volume, from `.dkpkg` files. Init starts it after FileSystem, supervises it, and gives it the build key (`UseKey`), the only one whose packages it takes. It also stores drivers ([Drivers on the disk](#drivers-on-the-disk)).
@@ -2739,3 +2757,4 @@ None.
 | 2026-12-28 | Bus drivers | The `virtio-net` driver, and what the drivers of network cards share (#87). |
 | 2026-12-28 | Bus drivers | The `e1000e` driver for Intel 82574 cards (#87). |
 | 2026-12-28 | Bus drivers | The `usb-net` driver for USB network adapters, and what the USB bus does for them: the choice of a configuration, and interfaces that belong together (#87). |
+| 2026-12-28 | Network subsystem; User runtime, initrd and Init | The core of the TCP/IP stack: interfaces, ARP, IPv4, ICMP and loopback; `Math.Min` (#88). |

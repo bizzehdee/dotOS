@@ -33,6 +33,8 @@
     <!-- The Storage subsystem's partition tables and cache (#71), and disks that partitioning tools made. -->
     <Compile Include="../../src/User/Subsystems/Storage/Cache/*.cs;../../src/User/Subsystems/Storage/Partitions/*.cs;../../src/User/Subsystems/Storage/Disks/IDiskLink.cs;../../src/User/Subsystems/Storage/Disks/MemoryDisk.cs;../../src/User/Subsystems/Storage/Disks/LeavingDisks.cs;../../src/User/Subsystems/Storage/Disks/VolumeRequests.cs" Link="StorageSubsystem/%(Filename)%(Extension)" />
     <Compile Include="../../src/User/Runtime/GuidText.cs" Link="StorageSubsystem/GuidText.cs" />
+    <!-- The Network subsystem's stack (#88), against packets written from the RFCs. -->
+    <Compile Include="../../src/User/Subsystems/Network/Stack/*.cs" Link="NetworkSubsystem/%(Filename)%(Extension)" />
     <!-- The FileSystem subsystem (#75), against a driver over memory, which the guest's test driver uses too. -->
     <Compile Include="../../src/User/Subsystems/FileSystem/Mounts/*.cs;../../src/User/Subsystems/FileSystem/Sessions/FileRequests.cs;../../src/User/Subsystems/FileSystem/Sessions/Session.cs;../../src/User/Subsystems/FileSystem/Sessions/SessionTable.cs" Link="FileSystemSubsystem/%(Filename)%(Extension)" />
     <Compile Include="../UserPrograms/TestFileSystem/MemoryTree.cs" Link="FileSystemSubsystem/MemoryTree.cs" />

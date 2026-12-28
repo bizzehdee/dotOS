@@ -4,6 +4,10 @@ namespace System
 {
     public static class Math
     {
+        public static int Min(int left, int right) => left < right ? left : right;
+
+        public static ulong Min(ulong left, ulong right) => left < right ? left : right;
+
         // ILC calls these by name for checked floating-point to integer conversions. They fail fast: the
         // kernel uses no floating point (its FP state is not saved on traps until M4), and the user runtime
         // (M8) brings the range checks.
