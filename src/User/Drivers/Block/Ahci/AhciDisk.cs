@@ -1,4 +1,5 @@
 #nullable enable
+using System;
 using DotKernel.Abi;
 
 namespace DotKernel.Drivers.Block.Ahci
@@ -33,7 +34,7 @@ namespace DotKernel.Drivers.Block.Ahci
 
         public bool IsReadOnly => false;
 
-        public DmaBuffer Data => _port.Data;
+        public Span<byte> Data => _port.Data.Span;
 
         public Gate Gate => _port.Gate;
 

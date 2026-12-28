@@ -743,14 +743,17 @@ internal sealed class SimulatedXhci : HostRegisterBlock
                 at += entry.Length;
             }
 
+            if (other.Sink?.Invoke(data) == false)
+                return other.IsHalted && Break(slot, index, endpoint, entries[0], 6);
             Count(endpoint, other);
-            other.Received.Add(data);
+            if (other.Sink is null)
+                other.Received.Add(data);
             Finish(slot, index, entries[^1].At, 1, 0);
             return true;
         }
 
         if (other.Next() is not { } answer)
-            return false;
+            return other.IsHalted && Break(slot, index, endpoint, entries[0], 6);
         if (answer.Length > total)
             return Break(slot, index, endpoint, entries[0], 3);
         Count(endpoint, other);

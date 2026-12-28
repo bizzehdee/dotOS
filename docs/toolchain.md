@@ -1992,6 +1992,19 @@ A function says which slots it sits in (`ResourceKind.Slot`), and whether its bu
 
 Tests: `HidReportTests` and `HidDriverTests` (`tests/Analyzers/Usb`) have layouts as devices write them, every limit, 40,000 damaged descriptors with random reports, and the driver on the real `xhci` code. `UsbHidTests` (integration) types on QEMU's keyboard and moves its mouse on every architecture, with and without an IOMMU, on the controller's ports and behind a hub, and after `usb-hid` and `xhci` were killed. x64 runs without a PS/2 controller there. In the `shell` scenario `device-tests` writes what the pointer does to the log. No real keyboard or mouse has been tried, and tablets only on the host.
 
+**`usb-storage`** (#84, `src/User/Drivers/Block/UsbStorage`; Bulk-Only Transport 1.0 and Seagate's SCSI reference in `research/index.md`) drives USB sticks, disks and card readers: interfaces of class 8, subclass 6, protocol 50h. It is loaded from the disk when the first appears, and publishes an `IBlockDevice` for each medium, so that Storage and FileSystem treat it as any disk.
+
+- **Transport** (`BulkTransport`): one command at a time, as command, data and status. A stall is cleared; anything else out of order, such as a wrong tag, leads to the reset recovery of §5.3.4. What the device says it left out does not count as moved, and a read or write that is not whole has failed.
+- **Commands** (`ScsiUnit`): a request is tried three times, within 30 s. A unit that is getting ready is waited for. READ and WRITE (16) are for blocks past 32 bits only.
+- **Flush** is `Ok` from a device that does not know SYNCHRONIZE CACHE, as many sticks do not; the log says so once. What such a stick keeps in a cache of its own is lost with its power.
+- **Media that change:** a unit that says its medium is removable is looked at once a second. When a medium may have been changed, its disk is gone for good. The device says it once only, in the answer to whatever comes next. So after a command whose answer was lost it is asked for the reason before anything is tried again, and when that is lost too, the medium is taken to be another.
+- **Ejecting:** `drv eject <disk>`, by its name in `devices` such as `usb-storage.0`. Storage writes everything and lets go, and the unit is stopped. It is then left alone until its medium is changed or it is plugged in again.
+- **No DMA memory:** the data goes to `xhci` in a memory object, and `IDisk.Data` is a span.
+
+Not driven: UAS (such devices offer bulk-only too), CD drives, and blocks above 4096 bytes. Starting the system from a stick is #136.
+
+Tests: `StorageDriverTests` (`tests/Analyzers/Usb`) has a simulated stick and card reader that check the order of the steps and go wrong at each, a comparison with a model while one command in eight fails, and cards that are changed in the middle of a write. `UsbStorageTests` has QEMU's `usb-storage` on every architecture, with and without an IOMMU, beside a USB keyboard and mouse: hot-plugged at USB 3 speed and at full speed behind a hub, written through the shell, ejected and compared by the host, its drivers killed, and pulled out during a copy. No real stick has been tried.
+
 Tests: `UsbConfigurationTests`, `UsbTransferTests`, `UsbHubTests` and `HubDriverTests` (`tests/Analyzers/Usb`) run the class driver's calls, `usb-hub` and `xhci` together against simulated devices, hubs and the simulated controller. That one checks both sides' packet counts, routes, translators, and that no two devices are without an address. `XhciTests.AKeyboardBehindAHubComesAndGoes` (integration) plugs a hub and a keyboard into a running system on every architecture, with and without an IOMMU; replugs the keyboard ten times; kills `usb-hub` and `xhci`; and pulls the hub out with the keyboard behind it. QEMU's hub is a full-speed one, so faster hubs are tested only in simulation, and so are bulk transfers until #84.
 
 **Tests.** `BusTests` (integration) boots `buses` with edu on x64, on arm64 with ACPI and with the device tree, and on riscv64. The chain runs from the platform driver to pci to edu-driver, and `device-tests` (a client only) reaches edu through a session. On x64 the RTC and the i8042 are reported. `BusDriverTests` (host) covers:
@@ -2705,3 +2718,4 @@ None.
 | 2026-12-28 | Bus drivers | The USB bus: transfers for class drivers through `xhci`, an interface for each of them, and the `usb-hub` driver (#82). Disk images are 128 MiB. |
 | 2026-12-28 | Bus drivers | A USB device that refuses to clear a halt works on under a new driver (#177). |
 | 2026-12-28 | Bus drivers | The `usb-hid` driver: USB keyboards and mice (#83). |
+| 2026-12-28 | Bus drivers | The `usb-storage` driver: USB sticks, disks and card readers (#84). |

@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    USB sticks, disks and card readers (plan §8, M12 #84). Safe C#, signed; loaded from the disk when one is plugged in.
+  -->
+  <PropertyGroup>
+    <AssemblyName>usb-storage</AssemblyName>
+    <RootNamespace>DotKernel.Drivers.Block.UsbStorage</RootNamespace>
+    <DotKernelKind>Driver</DotKernelKind>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../Shared/*.cs;../../Bus/Shared/UsbLink.cs" Link="Shared/%(Filename)%(Extension)" />
+    <ProjectReference Include="../../../Sdk.Drivers/DotKernel.Drivers.csproj" />
+    <ProjectReference Include="../../../Interfaces/DotKernel.Interfaces.csproj" />
+  </ItemGroup>
+</Project>

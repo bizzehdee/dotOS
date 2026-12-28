@@ -83,7 +83,7 @@ namespace DotKernel.Drivers.Block
 
         private Status Transfer(ulong block, uint count, PageBuffer pages, bool isWrite)
         {
-            var data = _disk.Data.Span.Slice(0, (int)(count * _disk.BlockBytes));
+            var data = _disk.Data.Slice(0, (int)(count * _disk.BlockBytes));
             if (isWrite)
             {
                 var copied = pages.Read(0, data);

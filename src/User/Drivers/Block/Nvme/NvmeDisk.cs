@@ -1,4 +1,5 @@
 #nullable enable
+using System;
 using DotKernel.Abi;
 
 namespace DotKernel.Drivers.Block.Nvme
@@ -38,7 +39,7 @@ namespace DotKernel.Drivers.Block.Nvme
 
         public bool IsReadOnly { get; }
 
-        public DmaBuffer Data => _controller.Data;
+        public Span<byte> Data => _controller.Data.Span;
 
         public Gate Gate => _controller.Gate;
 

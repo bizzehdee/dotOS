@@ -37,6 +37,7 @@ namespace DotKernel.Drivers.Block.VirtioBlk
         private const int StatusAt = 256;
         private const int ControlBytes = 512;
 
+        private readonly DmaBuffer _data;
         private readonly VirtioPciDevice _device;
         private readonly DmaBuffer _ring;
         private readonly DmaBuffer _control;
@@ -53,7 +54,7 @@ namespace DotKernel.Drivers.Block.VirtioBlk
             _device = device;
             _ring = ring;
             _control = control;
-            Data = data;
+            _data = data;
             _vector = vector;
             _wait = wait;
             _isTaken = () => _queue!.TryTake(out _, out _written) || _queue.IsBroken;
@@ -67,7 +68,7 @@ namespace DotKernel.Drivers.Block.VirtioBlk
 
         public bool IsReadOnly => (_features & FeatureReadOnly) != 0;
 
-        public DmaBuffer Data { get; }
+        public Span<byte> Data => _data.Span;
 
         public Gate Gate { get; } = new Gate();
 
@@ -156,8 +157,8 @@ namespace DotKernel.Drivers.Block.VirtioBlk
             segments[0] = new VirtqueueSegment(_control.PhysicalAddress, HeaderBytes, false);
             if (bytes != 0)
             {
-                Data.SyncForDevice(0, (int)bytes);
-                segments[1] = new VirtqueueSegment(Data.PhysicalAddress, bytes, type == TypeIn);
+                _data.SyncForDevice(0, (int)bytes);
+                segments[1] = new VirtqueueSegment(_data.PhysicalAddress, bytes, type == TypeIn);
             }
 
             segments[segments.Length - 1] = new VirtqueueSegment(_control.PhysicalAddress + StatusAt, 1, true);
@@ -184,7 +185,7 @@ namespace DotKernel.Drivers.Block.VirtioBlk
             // What it did not write is from an earlier request.
             if (_written < bytes + 1)
                 return Status.DeviceError;
-            Data.SyncForCpu(0, (int)bytes);
+            _data.SyncForCpu(0, (int)bytes);
             return Status.Ok;
         }
     }

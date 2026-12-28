@@ -1,4 +1,5 @@
 #nullable enable
+using System;
 using DotKernel.Abi;
 using DotKernel.User.Runtime;
 
@@ -6,7 +7,7 @@ namespace DotKernel.Drivers.Block
 {
     /// <summary>
     /// A disk as its driver sees it (#70), for <see cref="BlockRequests"/> to serve. One request at a time, under
-    /// <see cref="Gate"/>: its data passes through <see cref="Data"/>, the only memory the device is told of.
+    /// <see cref="Gate"/>: its data passes through <see cref="Data"/>, the driver's own memory.
     /// </summary>
     internal interface IDisk
     {
@@ -20,7 +21,7 @@ namespace DotKernel.Drivers.Block
 
         bool IsReadOnly { get; }
 
-        DmaBuffer Data { get; }
+        Span<byte> Data { get; }
 
         /// <summary>Held by whoever uses <see cref="Data"/> or the device; disks that share them share it.</summary>
         Gate Gate { get; }

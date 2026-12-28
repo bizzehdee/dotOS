@@ -143,3 +143,4 @@
 - [a-shared-to-do-list-finishes-too-early.md](a-shared-to-do-list-finishes-too-early.md): closing or revoking came back before the release was done; read when a range that was just closed cannot be carved.
 - [read-again-after-acknowledging-a-change.md](read-again-after-acknowledging-a-change.md): a change between reading and acknowledging has no event; read before writing a hot-plug driver.
 - [qemu-hid-devices-refuse-to-clear-a-halt.md](qemu-hid-devices-refuse-to-clear-a-halt.md): how to give an endpoint to a new driver, and how to trace xHCI in QEMU; read before writing a USB class driver.
+- [scsi-says-once-that-a-medium-was-changed.md](scsi-says-once-that-a-medium-was-changed.md): why a failed command to a removable disk must not simply be tried again, and which ports QEMU's xHCI has; read before changing `usb-storage` or adding a USB test.

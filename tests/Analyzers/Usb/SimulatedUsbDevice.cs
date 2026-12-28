@@ -129,6 +129,9 @@ internal sealed class SimulatedEndpoint(int packetBytes)
 
     public List<byte[]> Received { get; } = [];
 
+    /// <summary>Instead of <see cref="Received"/>: whether it takes them; it may halt the endpoint.</summary>
+    public Func<byte[], bool>? Sink { get; set; }
+
     /// <summary>Refuses everything until it is cleared.</summary>
     public bool IsHalted { get; set; }
 

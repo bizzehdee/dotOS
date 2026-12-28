@@ -23,8 +23,11 @@ namespace DotKernel.Drivers.Usb
         private readonly Func<ulong> _milliseconds;
         private readonly Notification _changed;
         private readonly Queue<UsbEnded> _ended = new Queue<UsbEnded>();
-        private ulong _request;                                 // the one that is waited for, or 0
-        private UsbEnded? _answer;
+        private ulong _awaited;                                 // the one that is waited for, or 0
+        private bool _hasEnded;                                 // then this is how
+        private Status _result;
+        private int _moved;
+        private PageBuffer? _pages;
         private volatile bool _isOver;
 
         private UsbLink(IUsbInterface usb, Func<ulong> milliseconds, Notification changed)
@@ -43,6 +46,8 @@ namespace DotKernel.Drivers.Usb
         public byte[] Descriptors { get; private set; } = new byte[0];
 
         public bool IsOver => _isOver;
+
+        public ulong Milliseconds => _milliseconds();
 
         /// <param name="milliseconds">A clock that only goes forward.</param>
         public static Status Open(IUsbInterface usb, Func<ulong> milliseconds, out UsbLink? link)
@@ -67,6 +72,9 @@ namespace DotKernel.Drivers.Usb
             _changed.Signal(CancelBit);
         }
 
+        /// <summary>From any thread: whoever waits in <see cref="Move"/> looks whether it still should.</summary>
+        public void Nudge() => _changed.Signal(CancelBit);
+
         /// <summary>Once no thread uses it.</summary>
         public void Close() => _changed.Close();
 
@@ -77,11 +85,17 @@ namespace DotKernel.Drivers.Usb
         public Status Read(byte type, byte request, uint value, uint index, int bytes, out byte[] said) => Request(type, request, value, index, new byte[0], bytes, out said);
 
         /// <summary>Asks an endpoint for up to so many bytes, or sends it <paramref name="sent"/>. <see cref="TryTake"/> gives the end.</summary>
-        public Status Begin(byte endpoint, int bytes, byte[]? sent, out ulong transfer)
+        public Status Begin(byte endpoint, int bytes, byte[]? sent, out ulong transfer) => BeginTransfer(endpoint, bytes, sent ?? new byte[0], out transfer);
+
+        /// <summary>
+        /// Sends an endpoint <paramref name="sent"/>, or asks it for up to as much as <paramref name="into"/> holds, and waits. After
+        /// <paramref name="milliseconds"/>, or when it is cancelled, it is given up, and is <see cref="Status.TimedOut"/>.
+        /// </summary>
+        public Status Move(byte endpoint, ReadOnlySpan<byte> sent, Span<byte> into, int milliseconds, Func<bool>? isCancelled, out int moved)
         {
-            transfer = 0;
-            var memory = Memory(sent ?? new byte[0], bytes, out var status);
-            return status == Status.Ok ? Seen(_usb.Transfer(endpoint, (uint)bytes, memory, out transfer)) : status;
+            moved = 0;
+            var status = BeginTransfer(endpoint, sent.Length + into.Length, sent, out var transfer);
+            return status == Status.Ok ? Await(transfer, endpoint, milliseconds, isCancelled, into, out moved) : status;
         }
 
         /// <summary>The next of those that has ended.</summary>
@@ -162,20 +176,39 @@ namespace DotKernel.Drivers.Usb
             var status = Status.Ok;
             if (bytes != 0)
                 memory = Memory(sent, bytes, out status);
+            ulong transfer = 0;
             if (status == Status.Ok)
-                status = Seen(_usb.Request(setup, memory, out _request));
+                status = Seen(_usb.Request(setup, memory, out transfer));
             if (status != Status.Ok)
                 return status;
-            _answer = null;
-            var end = _milliseconds() + RequestMilliseconds;
+            var answer = new byte[sent.Length == 0 ? bytes : 0];
+            status = Await(transfer, 0, RequestMilliseconds, null, answer, out var moved);
+            said = answer.AsSpan(0, moved).ToArray();
+            return status;
+        }
+
+        private Status BeginTransfer(byte endpoint, int bytes, ReadOnlySpan<byte> sent, out ulong transfer)
+        {
+            transfer = 0;
+            var memory = Memory(sent, bytes, out var status);
+            return status == Status.Ok ? Seen(_usb.Transfer(endpoint, (uint)bytes, memory, out transfer)) : status;
+        }
+
+        // Before anything else is collected. What the device sent is in `into` only after Ok.
+        private Status Await(ulong transfer, byte endpoint, int milliseconds, Func<bool>? isCancelled, Span<byte> into, out int moved)
+        {
+            moved = 0;
+            _awaited = transfer;
+            _hasEnded = false;
+            var end = _milliseconds() + (ulong)milliseconds;
             var isGivenUp = false;
             while (true)
             {
                 Collect();
-                if (_answer != null || _isOver)
+                if (_hasEnded || _isOver)
                     break;
                 var now = _milliseconds();
-                if (now < end)
+                if (now < end && (isGivenUp || isCancelled == null || !isCancelled()))
                 {
                     Wait((int)(end - now));
                     continue;
@@ -183,21 +216,24 @@ namespace DotKernel.Drivers.Usb
 
                 // It ends all the same, only soon.
                 if (!isGivenUp)
-                    status = GiveUp(0);
+                    GiveUp(endpoint);
                 isGivenUp = true;
                 end = now + RequestMilliseconds;
             }
 
-            _request = 0;
-            var answer = _answer;
-            _answer = null;
-            if (answer == null)
-                return Status.DeviceRemoved;
-            said = answer.Data;
-            return answer.Result;
+            _awaited = 0;
+            var pages = _pages;
+            _pages = null;
+            var status = _hasEnded ? _result : Status.DeviceRemoved;
+            if (status == Status.Ok && into.Length == 0)
+                moved = _moved;
+            else if (status == Status.Ok && pages != null && _moved <= into.Length)
+                status = pages.Read(0, into.Slice(0, moved = _moved));
+            pages?.Close();
+            return status;
         }
 
-        private static MemoryObject Memory(byte[] sent, int bytes, out Status status)
+        private static MemoryObject Memory(ReadOnlySpan<byte> sent, int bytes, out Status status)
         {
             var pages = PageBuffer.Allocate(bytes == 0 ? 1 : (bytes + PageBuffer.PageBytes - 1) / PageBuffer.PageBytes, out status);
             if (pages == null)
@@ -212,23 +248,27 @@ namespace DotKernel.Drivers.Usb
             {
                 if (Seen(_usb.NextEnded(out var transfer, out var result, out var moved, out var buffer)) != Status.Ok)
                     return;
-                var data = new byte[0];
                 var pages = buffer.IsValid ? PageBuffer.Open(buffer, out var opened) : null;
+                if (pages == null && buffer.IsValid)
+                    buffer.Close();
+                if (transfer == _awaited)
+                {
+                    _hasEnded = true;
+                    _result = result;
+                    _moved = (int)moved;
+                    _pages = pages;
+                    continue;
+                }
+
+                var data = new byte[0];
                 if (pages != null && moved <= (uint)pages.Length)
                 {
                     data = new byte[moved];
                     pages.Read(0, data);
                 }
 
-                if (pages != null)
-                    pages.Close();
-                else if (buffer.IsValid)
-                    buffer.Close();
-                var ended = new UsbEnded(transfer, result, data);
-                if (transfer == _request)
-                    _answer = ended;
-                else
-                    _ended.Enqueue(ended);
+                pages?.Close();
+                _ended.Enqueue(new UsbEnded(transfer, result, data));
             }
         }
 

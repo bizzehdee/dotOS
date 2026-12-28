@@ -958,3 +958,18 @@ External sources the project relies on. Each entry says what the source is, whic
 - **Requests** (§7.2): `SET_IDLE` 0Ah with 0 for reports only on a change, `SET_PROTOCOL` 0Bh with 0 for boot and 1 for report, both to the interface (21h). The formats of the boot protocol are in appendix B.
 - **Too many keys** (appendix C): every element of the array is usage 1, and the modifiers are still right.
 - **Wheel** (Usage Tables §4.3): more is forward, away from the user, against the usual orientation.
+
+## USB mass storage and SCSI commands
+
+- **What:** the USB Implementers Forum's Mass Storage Class Bulk-Only Transport and Specification Overview, and Seagate's SCSI Commands Reference Manual, which describes SPC and SBC, as T10's own drafts are not public. T10's list of sense codes is.
+- **Version:** Bulk-Only Transport 1.0 of 1999-09-31 (as printed), SHA-256 `9137e8eefaf366ba32c7f081719a75a403c48004d47f4252ec36d711dda84a23`. Overview 1.4 of 2010-02-19, SHA-256 `349a15d4283e4a744ee8bce569d6efd5f447e9ea993c03e6fcd9e9d1674d8491`. Seagate 100293068 revision J, SHA-256 `38034051d46f3116bd5385110959f5d8751533ff175ffe0ec7e44a8f78acd019`. Sense codes as of 2024-11-28, SHA-256 `47dca1b2775ecb1cda910ea3d68427e50dfe9628520623efea607578f9ec6bda`. Retrieved 2026-12-28.
+- **Archived locally only:** `research/local/usb-if-msc-bbb-1.0/`, `research/local/usb-if-msc-overview-1.4/`, `research/local/seagate-scsi-100293068/`, `research/local/t10-asc-num/`.
+- **Origin:** `https://www.usb.org/sites/default/files/usbmassbulk_10.pdf`, `https://www.usb.org/sites/default/files/Mass_Storage_Specification_Overview_v1.4_2-19-2010.pdf`, `https://www.seagate.com/files/staticfiles/support/docs/manual/Interface%20manuals/100293068j.pdf`, `https://www.t10.org/lists/asc-num.txt`.
+
+**Extract, for `usb-storage` (#84).** The transport's numbers are little-endian, those of SCSI big-endian.
+- **Command wrapper** (§5.1), 31 bytes: signature 43425355h, tag, length of the data, flags (80h: from the device), unit, length of the command, 16 bytes of command.
+- **Status wrapper** (§5.2), 13 bytes: signature 53425355h, the tag, residue, status (0 passed, 1 failed, 2 phase error).
+- **Requests** to the interface: reset FFh (21h), and the last unit's number FEh (A1h), which a device with one unit may refuse (§3.2).
+- **Status after a halt** (§5.3.3): clear the endpoint and read once more. **Reset recovery** (§5.3.4): the reset, then clear in, then out.
+- **Sense data** (SCSI §2.4.1.2): key in byte 2 bits 0 to 3, code in byte 12, qualifier in byte 13. From T10's list: 04h/01h becoming ready, 04h/02h needs a start, 28h/00h may have been changed, 3Ah no medium, 27h write-protected.
+- **READ CAPACITY (10)** (§3.22) gives the last block, FFFFFFFFh when it takes READ CAPACITY (16) to say. **MODE SENSE (6)** (§3.11): bit 7 of byte 2 of its header is write protection.
