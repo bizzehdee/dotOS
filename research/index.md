@@ -979,3 +979,18 @@ External sources the project relies on. Each entry says what the source is, whic
 - **Status after a halt** (§5.3.3): clear the endpoint and read once more. **Reset recovery** (§5.3.4): the reset, then clear in, then out.
 - **Sense data** (SCSI §2.4.1.2): key in byte 2 bits 0 to 3, code in byte 12, qualifier in byte 13. From T10's list: 04h/01h becoming ready, 04h/02h needs a start, 28h/00h may have been changed, 3Ah no medium, 27h write-protected.
 - **READ CAPACITY (10)** (§3.22) gives the last block, FFFFFFFFh when it takes READ CAPACITY (16) to say. **MODE SENSE (6)** (§3.11): bit 7 of byte 2 of its header is write protection.
+
+## Intel 82574 gigabit Ethernet controller
+
+- **What:** Intel's specification update (errata), and what Linux's `e1000e` and QEMU's model of the card do. The datasheet (Intel document 82574, revision 3.4) was not to be had: every address of Intel's for it answered 404 on 2026-12-28.
+- **Version:** specification update 4.1 of February 2020, document 320709, SHA-256 `8091835a9701b23d3b5ef0a53149c1cf6e97df715945f0a15bc72a0bd99d627d`. Linux v6.18, QEMU v10.2.1. Retrieved 2026-12-28.
+- **Archived locally only:** `research/local/intel-82574-specupdate-4.1/`.
+- **Origin:** `https://www.intel.com/content/www/us/en/content-details/320709/specification-update-intel-82574-gbe-controller-family.html`; for behaviour only `https://github.com/torvalds/linux/blob/v6.18/drivers/net/ethernet/intel/e1000e/82571.c`, `…/netdev.c`, `…/regs.h`, `…/defines.h`, `…/hw.h`, and `https://github.com/qemu/qemu/blob/v10.2.1/hw/net/e1000e_core.c`. Both are under the GPL; no code was taken.
+
+**Extract, for `e1000e` (#87).** The registers and bits are in `src/User/Drivers/Net/E1000e/Registers.cs`.
+- **Reset:** disable interrupts, stop the card's use of memory (`CTRL` bit 2, until `STATUS` bit 19 clears) and sending, wait 10 ms, take the PHY from the firmware (`EXTCNF_CTRL` bit 5), set `CTRL` bit 26, wait for `EECD` bit 9, then 25 ms for the PHY. The address is then in `RAL0` and `RAH0`.
+- **To be set after it:** `TXDCTL` bit 22 of both rings, `TARC0` bit 26 with 27 to 30 clear, `CTRL` bit 29 clear, `CTRL_EXT` bit 22 set and 23 clear, `GCR` bit 22, `GCR2` bit 0.
+- **Descriptors,** 16 bytes. Sending: address u64, length and command u32, options u32. Command bits: 20 frame data, 24 last, 25 add the CRC, 27 report, 29 this format; option bit 9 inserts a checksum, bit 0 comes back when it is sent. With bit 20 clear it says where checksums go: byte 4 the start, byte 5 the place, both from the start of the frame, command bit 24 for TCP.
+- **Receiving:** address u64, zero u64; written back as state u32 at 8 and length u16 at 12. State bits: 0 done, 1 last, 2 not checked, 4 and 5 checksum checked, 29 and 30 it is wrong, 24 to 26, 28 and 31 damaged.
+- **Rings:** empty when head and tail are equal, so one descriptor stays free. The tail for receiving is written after `RCTL` enables it.
+- **Errata that matter:** 12 (a cause is lost when `ICR` is read with interrupts enabled and none asserted), 17 and 23 (segmentation), 18 (`RCTL.EN` must not be cleared), 20 (the port above must not use L0s, on some chipsets), 21 (a wrong checksum is reported behind long headers), 25 (frames are lost with ASPM L0s).

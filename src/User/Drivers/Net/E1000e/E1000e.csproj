@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Intel 82574 gigabit network cards (plan §12, M13 #87). Safe C#, signed; loaded from the disk.
+  -->
+  <PropertyGroup>
+    <AssemblyName>e1000e</AssemblyName>
+    <RootNamespace>DotKernel.Drivers.Net.E1000e</RootNamespace>
+    <DotKernelKind>Driver</DotKernelKind>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../Shared/*.cs;../../Block/Shared/Gate.cs;../../Block/Shared/CompletionWait.cs" Link="Shared/%(Filename)%(Extension)" />
+    <ProjectReference Include="../../../Sdk.Drivers/DotKernel.Drivers.csproj" />
+    <ProjectReference Include="../../../Interfaces/DotKernel.Interfaces.csproj" />
+  </ItemGroup>
+</Project>

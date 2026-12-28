@@ -15,7 +15,7 @@ public sealed class NetCardTests
     private const int HeaderBytes = 14;
     private const int Longest = 1514;
     private const int FirstSlot = 0x10;
-    private static readonly (string Driver, string Device)[] Cards = [("virtio-net", "virtio-net-pci-non-transitional")];
+    private static readonly (string Driver, string Device)[] Cards = [("virtio-net", "virtio-net-pci-non-transitional"), ("e1000e", "e1000e")];
 
     public static TheoryData<string, bool> Machines => Iommu.WithAndWithout;
 
@@ -52,6 +52,8 @@ public sealed class NetCardTests
                     await qmp.PlugInCardAsync(device, $"card{i}", $"slot{i}", $"cable{i}", iommu, cancellation);
                 }
 
+                // The machine for riscv64 has no message interrupts.
+                await SeeAsync($"user {driver}: device [0-9]+: address [0-9a-f:]{{17}}, MTU 1500{(arch == "riscv64" ? ", polled" : "")}");
                 await SeeAsync($"user device-tests: {driver}: every frame came back, also after it was killed and reloaded");
                 await qmp.AskToUnplugAsync($"card{i}", cancellation);
                 await SeeAsync($"user device-tests: {driver}: the card is gone");
