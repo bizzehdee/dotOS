@@ -16,6 +16,7 @@ namespace DotKernel.Tests.Integration;
 public sealed class DriverTests
 {
     private const int ExtraMoves = 2000;
+    private static readonly TimeSpan MouseDrain = TimeSpan.FromSeconds(1);
     private const string Prefix = "user device-tests: ";
     private static readonly TimeSpan StepTimeout = TimeSpan.FromSeconds(90);
     private static readonly TimeSpan ClockTolerance = TimeSpan.FromMinutes(5);
@@ -55,7 +56,11 @@ public sealed class DriverTests
                 // input, and the click below then never arrives.
                 for (var i = 0; i < ExtraMoves; i++)
                     await qmp.MoveAsync(i % 2 == 0 ? 1 : -1, 0, cancellation);
+                // QEMU's mouse has room for four packets. A click that comes while it is full is never sent, and a turn of the wheel only with
+                // the next event. So the guest gets time to read them all; input that has stopped does not come back by that.
+                await Task.Delay(MouseDrain, cancellation);
                 await qmp.ClickAsync("left", cancellation);
+                await Task.Delay(MouseDrain, cancellation);
                 await qmp.ClickAsync("wheel-down", cancellation);
             }
 

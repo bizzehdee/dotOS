@@ -14,3 +14,5 @@ Established: 2026-12-21
 with OVMF's output.
 
 **Apply:** expect id 4 in QEMU tests of PS/2; match lines inside a serial port's file.
+
+**It has room for four packets** (QEMU 10.2.1, `hw/input/ps2.c`). While it is full, a button that is pressed and released is never sent, and a turn of the wheel only with the next event. After many movements a test has to wait before it clicks (#180, 2026-12-28).
