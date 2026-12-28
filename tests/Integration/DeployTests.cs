@@ -28,6 +28,8 @@ public sealed class DeployTests
         var shell = new TypedShell(qemu, arch);
         await shell.SeeAsync("user init: the system is up");
         await shell.SeeAsync("user deploy: listening on virtio-console.0");
+        // Until then a line for each driver comes, which could be in the middle of the question.
+        await shell.SeeAsync("user device: the drivers on the disk are known");
         await shell.SeeAsync("user filesystem: \\S+ is mounted at /, fat32 'DOTKERNEL'");
 
         var asked = new TaskCompletionSource();
@@ -47,13 +49,12 @@ public sealed class DeployTests
         Assert.Equal((true, "installed package-app 1.0.0"), await DeployAsync(port, "package-app-1.0.0.dkpkg"));
         await shell.AskAsync("run " + App, $"user {App}: version 1.0.0 with '' after [1-9][0-9]* runs");
         // A driver (#80) is used at once.
-        await shell.SeeAsync("user device: the drivers on the disk are known");
         Assert.Equal((true, "installed acpi-battery 0.2.0"), await DeployAsync(port, "acpi-battery-0.2.0.dkpkg"));
         await shell.AskAsync("drv list", "(dk> )?acpi-battery 0.2.0 stopped");
         var (isInstalled, why) = await DeployAsync(port, "another-key.dkpkg");
         Assert.False(isInstalled);
         Assert.StartsWith("not installed: it is signed with another key", why, StringComparison.Ordinal);
-        Assert.Equal(2, qemu.OutputSoFar.Split(Question).Length);
+        Assert.True(qemu.OutputSoFar.Split(Question).Length == 2, $"{arch}: the owner was not asked once.\n{qemu.OutputSoFar}");
         Assert.DoesNotContain("panic: ", qemu.OutputSoFar);
     }
 
@@ -66,6 +67,8 @@ public sealed class DeployTests
         var shell = new TypedShell(qemu, arch);
         await shell.SeeAsync("user init: the system is up");
         await shell.SeeAsync("user deploy: listening on virtio-console.0");
+        // Until then a line for each driver comes, which could be in the middle of the question.
+        await shell.SeeAsync("user device: the drivers on the disk are known");
         var asked = new TaskCompletionSource();
         var first = DeployAsync(port, "package-app-1.0.0.dkpkg", asked);
         await Task.WhenAny(asked.Task, first);
@@ -74,7 +77,7 @@ public sealed class DeployTests
         Assert.Equal((false, "not installed: the owner did not allow it"), await first);
         Assert.Equal((false, "not installed: the owner did not allow it"), await DeployAsync(port, "package-app-1.0.0.dkpkg"));
         await shell.AskAsync("pkg list", "(dk> )?no app is installed");
-        Assert.Equal(2, qemu.OutputSoFar.Split(Question).Length);
+        Assert.True(qemu.OutputSoFar.Split(Question).Length == 2, $"{arch}: the owner was not asked once.\n{qemu.OutputSoFar}");
     }
 
     private static (ExternalProcess Qemu, int Port) Start(string arch)
