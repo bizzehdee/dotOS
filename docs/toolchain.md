@@ -1970,7 +1970,7 @@ A function says which slots it sits in (`ResourceKind.Slot`), and whether its bu
 - **Transfers.** No call waits for a device. A transfer of up to 64 KiB is handed in with its memory, a notification says that some have ended, and `NextEnded` gives them back; there are at most eight for each interface. One thread serves the interfaces of all controllers and hands the work to each controller's own.
 - **Errors.** `DeviceError` is a stall, `TimedOut` any other failure or a transfer that was given up. After an error a bulk or interrupt endpoint refuses everything until `ClearHalt`, which resets both sides' packet count, also of an endpoint that had not halted. Requests recover by themselves. Behind a high-speed hub its translator's buffer is cleared too.
 - **What is not allowed** (`UsbRequest.IsAllowed`): anything to another interface or its endpoints, and any standard request that changes how the device is set up. Class and vendor requests to the device as a whole need it to have a single interface.
-- **A new driver** for the interface starts anew with `Open`: what the one before began is given up, its endpoints are cleared, and what was behind a hub is removed.
+- **A new driver** for the interface starts anew with `Open`: what the one before began is given up, and what was behind a hub is removed. Its endpoints are stopped and emptied, and cleared only if they had halted (#177): some devices refuse that, and go on being used.
 - **Going away.** What is behind a hub goes first, the furthest first. Every call is then `DeviceRemoved`.
 
 **`usb-hub`** (`src/User/Drivers/Bus/UsbHub`) looks after a hub's ports: it gives them power, reads the status endpoint, waits until a connection has lasted 100 ms, resets the port, and tells `xhci` what is there. One thread for each hub.
@@ -2693,3 +2693,4 @@ None.
 | 2026-12-27 | Bus drivers | The `xhci` driver: USB host controllers, their ports, and the devices on them (#81). |
 | 2026-12-28 | Memory objects | Closing and revoking return only once what they removed is released (#176). |
 | 2026-12-28 | Bus drivers | The USB bus: transfers for class drivers through `xhci`, an interface for each of them, and the `usb-hub` driver (#82). Disk images are 128 MiB. |
+| 2026-12-28 | Bus drivers | A USB device that refuses to clear a halt works on under a new driver (#177). |

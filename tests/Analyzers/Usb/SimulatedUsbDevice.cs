@@ -28,6 +28,9 @@ internal sealed class SimulatedUsbDevice(ushort vendor, ushort product, uint spe
     /// <summary>Refuses every request.</summary>
     public bool Stalls { get; set; }
 
+    /// <summary>Refuses to have a halt cleared, though it does, as QEMU's keyboard.</summary>
+    public bool RefusesClear { get; set; }
+
     /// <summary>It was reset, and answers to address 0.</summary>
     public bool IsWaitingForAddress { get; set; }
 
@@ -105,7 +108,7 @@ internal sealed class SimulatedUsbDevice(ushort vendor, ushort product, uint spe
                 return IsConfigured ? [] : null;
             case (0x02, 1) when value == 0 && Endpoints.TryGetValue(index, out var endpoint):
                 (endpoint.Sequence, endpoint.IsHalted) = (0, false);
-                return [];
+                return RefusesClear ? null : [];
             default:
                 return OnRequest?.Invoke(setup, data);
         }

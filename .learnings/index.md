@@ -142,3 +142,4 @@
 - [a-ring-that-wraps-early-has-old-entries.md](a-ring-that-wraps-early-has-old-entries.md): skipped entries look new two turns later, and a halt can hide behind a stop; read before changing the xHCI rings.
 - [a-shared-to-do-list-finishes-too-early.md](a-shared-to-do-list-finishes-too-early.md): closing or revoking came back before the release was done; read when a range that was just closed cannot be carved.
 - [read-again-after-acknowledging-a-change.md](read-again-after-acknowledging-a-change.md): a change between reading and acknowledging has no event; read before writing a hot-plug driver.
+- [qemu-hid-devices-refuse-to-clear-a-halt.md](qemu-hid-devices-refuse-to-clear-a-halt.md): how to give an endpoint to a new driver, and how to trace xHCI in QEMU; read before writing a USB class driver.

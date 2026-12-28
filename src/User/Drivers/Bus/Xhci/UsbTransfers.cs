@@ -112,9 +112,9 @@ namespace DotKernel.Drivers.Usb.Xhci
             {
                 Recover(pipe);
             }
-            else if (!pipe.IsClearing)
+            else if (!pipe.IsClearing && !pipe.IsRestarting)
             {
-                // Otherwise its driver has asked for the remedy already, and what waits comes after that.
+                // Otherwise the remedy is on its way already, and what waits comes after that.
                 pipe.Refusal = status;
                 EndWaiting(pipe, status);
             }
@@ -144,6 +144,25 @@ namespace DotKernel.Drivers.Usb.Xhci
             EndWaiting(pipe, Status.TimedOut);
             pipe.Refusal = Status.Ok;
             pipe.IsClearing = true;
+            Recover(pipe);
+        }
+
+        /// <summary>
+        /// For a new driver: what the last one began is given up. While it works neither side starts afresh, as the device might refuse to,
+        /// and then they no longer agree on the next packet (#177).
+        /// </summary>
+        public void Restart(UsbPipe pipe)
+        {
+            if (pipe.IsGone || !pipe.WasUsed)
+                return;
+            if (pipe.IsHalted || pipe.Refusal != Status.Ok)
+            {
+                ClearHalt(pipe);
+                return;
+            }
+
+            EndWaiting(pipe, Status.TimedOut);
+            pipe.IsRestarting = true;
             Recover(pipe);
         }
 

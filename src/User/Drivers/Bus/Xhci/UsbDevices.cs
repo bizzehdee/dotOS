@@ -136,10 +136,7 @@ namespace DotKernel.Drivers.Usb.Xhci
             _transfers.GiveUp(session.Device.Pipes[UsbPipe.DefaultIndex]!, session);
             foreach (var endpoint in session.Interface.Endpoints)
             {
-                var pipe = PipeOf(session, endpoint.Address);
-                _transfers.GiveUp(pipe, session);
-                if (pipe.WasUsed)
-                    _transfers.ClearHalt(pipe);
+                _transfers.Restart(PipeOf(session, endpoint.Address));
             }
 
             if (session.Device.HubPorts == 0)
@@ -578,12 +575,13 @@ namespace DotKernel.Drivers.Usb.Xhci
                 return;
             var isBusy = pipe.IsHalted || pipe.Active.Count != 0;
             _transfers.EndActive(pipe, Status.TimedOut);
+            var wasHalted = pipe.IsHalted;
             pipe.IsHalted = false;
             pipe.Ring.Reset();
             if (isBusy)
                 ClearTranslator(device, pipe);
-            var isClearing = pipe.IsClearing;
-            pipe.IsClearing = false;
+            var isClearing = pipe.IsClearing || (pipe.IsRestarting && wasHalted);
+            pipe.IsClearing = pipe.IsRestarting = false;
             Status status;
             if (isClearing)
             {
@@ -593,6 +591,9 @@ namespace DotKernel.Drivers.Usb.Xhci
                 status = SendConfiguration(device);
                 if (status == Status.Ok)
                     status = Request(device, UsbTransfer.OwnRequest(UsbRequest.Of(UsbRequest.ToEndpoint, UsbRequest.ClearFeature, UsbRequest.EndpointHalt, pipe.Endpoint!.Address, 0)));
+                // Some refuse, and work all the same. If it is still halted, the next transfer says so.
+                if (status == Status.DeviceError)
+                    status = Status.Ok;
             }
             else
             {
@@ -605,6 +606,10 @@ namespace DotKernel.Drivers.Usb.Xhci
                 // Asked for once more in the meantime.
                 pipe.IsClearing = false;
                 _transfers.ClearHalt(pipe);
+            }
+            else if (pipe.IsRestarting && status == Status.Ok)
+            {
+                _transfers.Restart(pipe);
             }
             else if (status != Status.Ok)
             {

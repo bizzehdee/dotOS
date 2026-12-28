@@ -48,6 +48,9 @@ namespace DotKernel.Drivers.Usb.Xhci
         /// <summary>Then the device is told to start afresh too.</summary>
         public bool IsClearing { get; set; }
 
+        /// <summary>It has a new driver: it is cleared only when it turns out to be halted.</summary>
+        public bool IsRestarting { get; set; }
+
         /// <summary>It may have more to do, or a halt to come, than is known.</summary>
         public bool WasUsed { get; set; }
 
