@@ -29,9 +29,9 @@ public sealed class SystemVolumeTests
         var cancellation = TestContext.Current.CancellationToken;
         // In the build's own directory: a system's temporary one can be in memory.
         var directory = Directory.CreateDirectory(Path.Combine(RepositoryLayout.OutDirectory, $"test-system-{Guid.NewGuid():N}")).FullName;
+        var system = Path.Combine(directory, "system.img");
         try
         {
-            var system = Path.Combine(directory, "system.img");
             var decoy = Path.Combine(directory, "decoy.img");
             File.Copy(RepositoryLayout.ScenarioDiskImage("system"), system);
             await using (var file = File.Create(decoy))
@@ -40,6 +40,7 @@ public sealed class SystemVolumeTests
             await RunAsync("mkfs.fat", "-F", "32", "-n", "DECOY", "-s", "1", "--offset", $"{FirstSector}", decoy, $"{DecoySectors / 2}");
 
             var transcripts = string.Empty;
+            var secrets = new List<string>();
             foreach (var boot in new[] { "first", "same or a later" })
             {
                 await using var qemu = Qemu.StartTestImage(arch, image: system, qemuArguments:
@@ -65,7 +66,12 @@ public sealed class SystemVolumeTests
                 }
 
                 Assert.True(result.ExitCode == Qemu.SuccessExitCode, $"{arch}: expected exit {Qemu.SuccessExitCode}.\n{result.Transcript}");
+                secrets.Add(await ReadAddressSecretAsync());
             }
+
+            // The addresses that Network makes of it are the same after each boot (#88).
+            Assert.Equal(secrets[0], secrets[1]);
+            Assert.DoesNotContain(secrets[0], transcripts);
 
             await CheckAsync(system, SystemSectors, transcripts, wasKilled: true, "/Home/kept between boots.txt", "/Data/last.txt");
             var runs = Path.Combine(directory, "runs.txt");
@@ -96,6 +102,17 @@ public sealed class SystemVolumeTests
         finally
         {
             Directory.Delete(directory, recursive: true);
+        }
+
+        async Task<string> ReadAddressSecretAsync()
+        {
+            var volume = Path.Combine(directory, "after a boot.fat");
+            await SystemDisk.ExtractAsync(system, FirstSector, SystemSectors, volume, cancellation);
+            var read = await ExternalProcess.RunAsync("mtype", ["-i", volume, "::/System/Config/system.network.a"], directory, TimeSpan.FromSeconds(60), cancellation);
+            // Not shown when it fails: it is a secret on a real machine, and tests should not teach otherwise.
+            var secret = Regex.Match(read.StandardOutput, "^address-secret = ([0-9a-f]{64})\r?$", RegexOptions.Multiline);
+            Assert.True(secret.Success, $"{arch}: Network kept no secret for its addresses.");
+            return secret.Groups[1].Value;
         }
 
         async Task RunAsync(string program, params string[] arguments)

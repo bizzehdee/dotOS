@@ -19,7 +19,7 @@ internal sealed class ServiceBench
     public ServiceBench()
     {
         var random = new Random(1);
-        _runner = new StackRunner(Notification.Create(out _), () => Now, () => (ulong)random.NextInt64());
+        _runner = new StackRunner(Notification.Create(out _), () => Now, () => (ulong)random.NextInt64(), StackBench.Secret);
         var endpoint = default(Endpoint);
         var sockets = new UdpSockets(_runner, (ulong badge, out Status status) =>
         {

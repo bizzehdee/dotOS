@@ -66,13 +66,18 @@ namespace DotKernel.NetworkSubsystem
             _runner.Enter();
             foreach (var each in _runner.Stack.Interfaces)
             {
-                if (each.Number != networkInterface || index >= (uint)each.Addresses.Count)
+                if (each.Number != networkInterface)
                     continue;
-                var own = each.Addresses[(int)index];
-                high = own.Address.High;
-                low = own.Address.Low;
-                prefixLength = (uint)own.Prefix.Length;
-                status = Status.Ok;
+                foreach (var own in each.Addresses)
+                {
+                    if (own.State == AddressState.Tentative || index-- != 0)
+                        continue;
+                    high = own.Address.High;
+                    low = own.Address.Low;
+                    prefixLength = (uint)own.Prefix.Length;
+                    status = Status.Ok;
+                    break;
+                }
             }
 
             _runner.Leave();

@@ -1029,6 +1029,7 @@ External sources the project relies on. Each entry says what the source is, whic
 | 2018 | TCP selective acknowledgement | `0cc70b98e47b37c1b88f1f31237a580afa2283c7b79714fcf81da6e9772a9b97` |
 | 2131 | DHCP | `a043b705785b81762505ded4cf71d61392b2b1da2b4ce1e32c13bc984de5f4a5` |
 | 2132 | DHCP options | `0cfbedab7cfe859624ae78c07a722bc51bf8ea123a7b43b099fc546ddcf00b90` |
+| 3810 | which groups a host listens to (MLDv2) | `510adaf152cc854cd3d0c6f734bd98c77561e70cbaec5ce4ce594fe9daec771d` |
 | 4443 | ICMPv6 | `f20d1de8878e1142000bfeaa3ad1b0540fab7653a395cf7b07e81d2da2f650bf` |
 | 4861 | neighbour discovery for IPv6 | `1a4309c117d765a7c0edfcb2297fc90c3c09f0fcae255f15e53b20748bcc09fb` |
 | 4862 | IPv6 address autoconfiguration | `6d3d2af5d2f6c9109b4ebd038ff7a6cec56771bbb0b5d8bd520357e03f097aa2` |

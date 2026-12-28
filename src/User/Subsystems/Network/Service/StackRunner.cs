@@ -31,11 +31,12 @@ namespace DotKernel.NetworkSubsystem
         /// <param name="wake">What the cards signal.</param>
         /// <param name="clock">Nanoseconds since the system started.</param>
         /// <param name="random">As <see cref="StackState"/> has it.</param>
-        public StackRunner(Notification wake, Func<ulong> clock, Func<ulong> random)
+        /// <param name="addressSecret">As <see cref="InterfaceIdentifier"/> has it.</param>
+        public StackRunner(Notification wake, Func<ulong> clock, Func<ulong> random, byte[] addressSecret)
         {
             _wake = wake;
             _clock = clock;
-            Stack = new NetworkStack(random);
+            Stack = new NetworkStack(random, addressSecret);
         }
 
         public NetworkStack Stack { get; }
@@ -92,7 +93,8 @@ namespace DotKernel.NetworkSubsystem
             {
                 _cards.Add(new Card(publication, session, link, added));
                 link.Begin();
-                Stack.ConfigureByItself(added, _clock());
+                Stack.ConfigureIpv4(added, _clock());
+                Stack.ConfigureIpv6(added, _clock());
             }
 
             Leave();

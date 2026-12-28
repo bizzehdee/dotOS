@@ -146,3 +146,4 @@
 - [scsi-says-once-that-a-medium-was-changed.md](scsi-says-once-that-a-medium-was-changed.md): why a failed command to a removable disk must not simply be tried again, and which ports QEMU's xHCI has; read before changing `usb-storage` or adding a USB test.
 - [qemu-riscv-iommu-numbers-devices-too-early.md](qemu-riscv-iommu-numbers-devices-too-early.md): why DMA of a card behind a port is refused on riscv64 with an IOMMU; read before adding a device behind a `pcie-root-port` to a test.
 - [qemu-q35-has-an-e1000e.md](qemu-q35-has-an-e1000e.md): x64 guests have a network card that nobody asked for; read before wondering why `e1000e` is in a test.
+- [qemu-restricted-networks-drop-udp-over-ipv6.md](qemu-restricted-networks-drop-udp-over-ipv6.md): why a guest's UDP over IPv6 gets no answer with `restrict=on`, and how to record a card's frames; read before testing a network protocol.

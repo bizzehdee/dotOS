@@ -81,13 +81,15 @@ namespace DotKernel.NetworkSubsystem
         }
 
         /// <param name="content">As much of it as was quoted.</param>
-        public void Failed(IpAddress destination, ReadOnlySpan<byte> content, IpFailure failure)
+        /// <returns>Whether there is such a ping.</returns>
+        public bool Failed(IpAddress destination, ReadOnlySpan<byte> content, IpFailure failure)
         {
             var ping = Find(destination, content);
             if (ping == null)
-                return;
+                return false;
             ping.State = PingState.Failed;
             ping.Failure = failure;
+            return true;
         }
 
         public void Tick(ulong now)

@@ -12,6 +12,7 @@ namespace DotKernel.NetworkSubsystem
 
         public const ushort Ipv4 = 0x0800;
         public const ushort Arp = 0x0806;
+        public const ushort Ipv6 = 0x86DD;
 
         private const int SourceAt = 6;
         private const int TypeAt = 12;
@@ -34,6 +35,13 @@ namespace DotKernel.NetworkSubsystem
         {
             for (var i = 0; i < AddressBytes; i++)
                 to[i] = (byte)(address >> (8 * i));
+        }
+
+        /// <summary>Where frames to a group of IPv6 go (RFC 2464 §7): 33:33 and the last four bytes of its address.</summary>
+        public static ulong GroupOf(IpAddress group)
+        {
+            var low = (uint)group.Low;
+            return 0x3333 | ((ulong)(low >> 24) << 16) | ((ulong)((low >> 16) & 0xFF) << 24) | ((ulong)((low >> 8) & 0xFF) << 32) | ((ulong)(low & 0xFF) << 40);
         }
 
         public static ulong DestinationOf(ReadOnlySpan<byte> frame) => ReadAddress(frame);

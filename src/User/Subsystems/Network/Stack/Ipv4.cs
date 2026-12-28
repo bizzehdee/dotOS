@@ -165,7 +165,7 @@ namespace DotKernel.NetworkSubsystem
                 if (packet == null)
                     return;
                 var length = Math.Min(most, total - offset);
-                AppendPart(packet, start, rest, offset, length);
+                packet.AppendPart(start, rest, offset, length);
                 var isLast = offset + length == total;
                 AddHeader(packet, protocol, source, destination, identification, (offset / OffsetUnit) | (isLast ? 0 : MoreFragments));
                 Transmit(through, packet, next);
@@ -204,20 +204,6 @@ namespace DotKernel.NetworkSubsystem
             }
 
             return false;
-        }
-
-        private static void AppendPart(Packet packet, ReadOnlySpan<byte> start, ReadOnlySpan<byte> rest, int offset, int length)
-        {
-            if (offset < start.Length)
-            {
-                var fromStart = Math.Min(length, start.Length - offset);
-                packet.Append(start.Slice(offset, fromStart));
-                packet.Append(rest.Slice(0, length - fromStart));
-            }
-            else
-            {
-                packet.Append(rest.Slice(offset - start.Length, length));
-            }
         }
 
         private static void AddHeader(Packet packet, byte protocol, IpAddress source, IpAddress destination, int identification, int fragment)

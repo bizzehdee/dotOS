@@ -1,4 +1,5 @@
 #nullable enable
+using System;
 using System.Collections.Generic;
 using DotKernel.Abi;
 using DotKernel.Interfaces;
@@ -16,22 +17,26 @@ namespace DotKernel.NetworkSubsystem
         private readonly DeviceManagerProxy _devices;
         private readonly StackRunner _runner;
         private readonly Notification _changed;
+        private readonly Action _prepare;
 
-        private CardFollower(DeviceManagerProxy devices, StackRunner runner, Notification changed)
+        private CardFollower(DeviceManagerProxy devices, StackRunner runner, Notification changed, Action prepare)
         {
+            _prepare = prepare;
             _devices = devices;
             _runner = runner;
             _changed = changed;
         }
 
-        public static bool Start(Endpoint devices, StackRunner runner)
+        /// <param name="prepare">What has to be done before the first card is there; it may take some seconds.</param>
+        public static bool Start(Endpoint devices, StackRunner runner, Action prepare)
         {
             var changed = Notification.Create(out var status);
-            return status == Status.Ok && Thread.Start(new CardFollower(new DeviceManagerProxy(devices), runner, changed).Follow) != null;
+            return status == Status.Ok && Thread.Start(new CardFollower(new DeviceManagerProxy(devices), runner, changed, prepare).Follow) != null;
         }
 
         private void Follow()
         {
+            _prepare();
             while (true)
             {
                 var signaller = _changed.ForSignalling(out var status);

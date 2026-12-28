@@ -8,7 +8,7 @@ namespace DotKernel.Tests.NetworkTests
 {
     /// <summary>
     /// The Network subsystem in the guest (#88). Initial handles: 3 Network as a program that may reach the network, 4 without a role, 5 Device as
-    /// an admin. Each of three cards has a network of QEMU's: 10.0.11.0/24 and the next two, where the host is 2 and gives the guest 15. "stack"
+    /// an admin. Each of three cards has a network of QEMU's: 10.0.11.0/24 with fd00:11::/64, and the next two, where the host is 2 and gives the guest 15. "stack"
     /// ends with Init killing Network; "stack-again" finds everything working again.
     /// </summary>
     internal static class Program
@@ -16,6 +16,7 @@ namespace DotKernel.Tests.NetworkTests
         private const ulong V4 = 0xFFFF_0000_0000;
         private const ulong Loopback = V4 | 0x7F000001;
         private const uint FirstNetwork = 0x0A000B00;       // 10.0.11.0
+        private const ulong FirstNetwork6 = 0xFD00_0011_0000_0000;      // fd00:11::/64
         private const uint Host = 2;
         private const uint Own = 15;
         private const int FileBytes = 100_000;
@@ -76,7 +77,7 @@ namespace DotKernel.Tests.NetworkTests
         // A ping, and the longest message there is, which goes in fragments.
         private static bool ReachesItself()
         {
-            if (!Ping(Loopback))
+            if (!Ping(0, Loopback))
                 return false;
             var arrived = Notification.Create(out _);
             if (s_network.OpenUdp(0, Loopback, 0, arrived.ForSignalling(out _), out var endpoint, out var port) != Status.Ok
@@ -109,13 +110,50 @@ namespace DotKernel.Tests.NetworkTests
             var name = s_drivers[card];
             var network = V4 | (FirstNetwork + ((ulong)card << 8));
             ulong found = 0;
-            var hasAddress = Eventually(() => (found = Find(name, before)) != 0 && s_network.AddressAt(found, 0, out _, out var low, out var prefix) == Status.Ok
-                && low == (network | Own) && prefix == 24);
+            var hasAddress = Eventually(() => (found = Find(name, before)) != 0 && HasAddress(found, network | Own));
             number = found;
-            if (!Check(hasAddress, name + " got no address") || !Check(Ping(network | Host), name + ": the host does not answer a ping"))
+            if (!Check(hasAddress, name + " got no address") || !Check(Ping(0, network | Host), name + ": the host does not answer a ping"))
                 return false;
-            var length = Tftp.Fetch(s_network, network | Host, "file");
-            return Check(length == FileBytes, name + ": the file did not come: " + length);
+            var length = Tftp.Fetch(s_network, 0, network | Host, "file");
+            return Check(length == FileBytes, name + ": the file did not come: " + length) && Works6(name, found, FirstNetwork6 + ((ulong)card << 32), card == 0 && before == 0);
+        }
+
+        // The same in the network that its router told of, where the interface gave itself two addresses.
+        private static bool Works6(string name, ulong number, ulong network, bool tells)
+        {
+            if (!Check(Eventually(() => AddressesIn(number, network, tells: false) == 2), name + " has no two addresses of IPv6")
+                || !Check(Ping(network, Host), name + ": the host does not answer a ping over IPv6"))
+                return false;
+            if (tells)
+                AddressesIn(number, network, tells: true);
+            var length = Tftp.Fetch(s_network, network, Host, "file");
+            return Check(length == FileBytes, name + ": the file did not come over IPv6: " + length);
+        }
+
+        private static int AddressesIn(ulong number, ulong network, bool tells)
+        {
+            var count = 0;
+            for (uint i = 0; s_network.AddressAt(number, i, out var high, out var low, out _) == Status.Ok; i++)
+            {
+                if (high != network)
+                    continue;
+                count++;
+                if (tells)
+                    Debug.Print("virtio-net has " + low.ToString("x"));
+            }
+
+            return count;
+        }
+
+        private static bool HasAddress(ulong number, ulong address)
+        {
+            for (uint i = 0; s_network.AddressAt(number, i, out var high, out var low, out var prefix) == Status.Ok; i++)
+            {
+                if (high == 0 && low == address)
+                    return prefix == 24;
+            }
+
+            return false;
         }
 
         private static ulong Find(string driver, ulong before)
@@ -130,10 +168,12 @@ namespace DotKernel.Tests.NetworkTests
             return 0;
         }
 
-        private static bool Ping(ulong address)
+        private static bool Ping(ulong high, ulong low)
         {
             var done = Notification.Create(out _);
-            var status = s_network.BeginPing(0, address, PingMilliseconds, done.ForSignalling(out _), out var ping);
+            var signaller = done.ForSignalling(out _);
+            var status = s_network.BeginPing(high, low, PingMilliseconds, signaller, out var ping);
+            signaller.Close();
             var isAnswered = status == Status.Ok && done.Wait(WaitNanoseconds, out _) == Status.Ok && s_network.EndPing(ping, out var result, out var nanoseconds) == Status.Ok
                 && result == PingResult.Answered && nanoseconds != 0;
             done.Close();

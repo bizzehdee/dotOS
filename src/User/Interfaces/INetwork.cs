@@ -34,6 +34,7 @@ namespace DotKernel.Interfaces
         [IpcMethod(1)]
         Status NextInterface(ulong after, out ulong number, out string name, out bool isUp, out ulong hardwareAddress, out uint mtu);
 
+        /// <summary>One of its addresses; not one that is still tried.</summary>
         /// <param name="prefixLength">How many of its bits, 32 or 128, those on the same cable have in common.</param>
         [IpcMethod(2)]
         Status AddressAt(ulong networkInterface, uint index, out ulong high, out ulong low, out uint prefixLength);

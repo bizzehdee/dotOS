@@ -408,11 +408,12 @@ public sealed class Ipv4Tests
 
         public void Receive(in Datagram datagram) => Received.Add(datagram.Data.ToArray());
 
-        public void Failed(IpAddress source, IpAddress destination, IpFailure failure, int mtu, ReadOnlySpan<byte> data)
+        public bool Failed(IpAddress source, IpAddress destination, IpFailure failure, int mtu, ReadOnlySpan<byte> data)
         {
             Assert.Equal((StackBench.Ip(Own), StackBench.Ip(Peer)), (source, destination));
             Assert.Equal(Frames.Bytes(8), data[..8].ToArray());
             Failures.Add((failure, mtu));
+            return true;
         }
     }
 

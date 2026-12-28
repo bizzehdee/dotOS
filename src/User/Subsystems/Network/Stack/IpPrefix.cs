@@ -9,7 +9,8 @@ namespace DotKernel.NetworkSubsystem
         private readonly ulong _highMask;
         private readonly ulong _lowMask;
 
-        private IpPrefix(IpAddress address, int bits)
+        /// <param name="bits">Of the 128 of an <see cref="IpAddress"/>.</param>
+        public IpPrefix(IpAddress address, int bits)
         {
             Bits = bits;
             _highMask = Mask(bits);

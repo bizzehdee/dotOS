@@ -10,6 +10,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../Interfaces/DotKernel.Interfaces.csproj" />
+    <ProjectReference Include="../../Crypto/DotKernel.Crypto.csproj" />
     <!-- The batches of frames, as the drivers of the cards read and write them. -->
     <Compile Include="../../Drivers/Net/Shared/NetBatch.cs" Link="Cards/NetBatch.cs" />
   </ItemGroup>

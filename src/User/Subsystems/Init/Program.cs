@@ -820,12 +820,12 @@ namespace DotKernel.Init
             return run;
         }
 
-        // Network (#88): its endpoint, and Device with the one role that opens network cards.
+        // Network (#88): its endpoint, Device with the one role that opens network cards, and its Config section.
         private static ServiceRunInfo StartNetwork(ProcessServiceProxy process, Endpoint networkEndpoint, Endpoint deviceEndpoint)
         {
             var cards = deviceEndpoint.ForSending(ServiceRoles.Network, out var made);
             return made != Status.Ok ? null : StartService(process, "network",
-                new ProgramOptions { MemoryBytes = NetworkMemoryBytes, Threads = NetworkThreads, Capabilities = NetworkCapabilities, CpuWeight = ServiceCpuWeight }, networkEndpoint, cards);
+                new ProgramOptions { MemoryBytes = NetworkMemoryBytes, Threads = NetworkThreads, Capabilities = NetworkCapabilities, CpuWeight = ServiceCpuWeight }, networkEndpoint, cards, SystemLog.Section("network", "config.address-secret = string"));
         }
 
         // FileSystem (#75): its endpoint, to make sessions with too, Storage and Device with the roles that are its own, and Time.

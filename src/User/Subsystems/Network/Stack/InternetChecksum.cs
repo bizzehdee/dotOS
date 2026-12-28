@@ -23,7 +23,7 @@ namespace DotKernel.NetworkSubsystem
 
         /// <summary>What TCP and UDP put in front of theirs, so that a packet at the wrong address is noticed.</summary>
         public static ulong OfAddresses(IpAddress source, IpAddress destination, byte protocol, int length) =>
-            (ulong)source.V4 + destination.V4 + protocol + (uint)length;
+            (source.IsV4 ? (ulong)source.V4 + destination.V4 : Sum(source) + Sum(destination)) + protocol + (uint)length;
 
         /// <summary>What goes in the checksum's place; 0 when the sum had a right one in it.</summary>
         public static ushort Finish(ulong sum)
@@ -32,6 +32,8 @@ namespace DotKernel.NetworkSubsystem
                 sum = (sum & 0xFFFF) + (sum >> 16);
             return (ushort)~sum;
         }
+
+        private static ulong Sum(IpAddress address) => (address.High >> 32) + (uint)address.High + (address.Low >> 32) + (uint)address.Low;
 
         public static ushort Of(ReadOnlySpan<byte> bytes) => Finish(Add(0, bytes));
     }

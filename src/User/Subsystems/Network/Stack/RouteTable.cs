@@ -1,4 +1,5 @@
 #nullable enable
+using System;
 using System.Collections.Generic;
 
 namespace DotKernel.NetworkSubsystem
@@ -20,6 +21,9 @@ namespace DotKernel.NetworkSubsystem
 
         public IpAddress Gateway { get; }
 
+        /// <summary>When it is no longer good.</summary>
+        public ulong Until { get; set; } = StackState.Never;
+
         public IpAddress NextFor(IpAddress destination) => Gateway.IsUnspecified ? destination : Gateway;
     }
 
@@ -40,9 +44,26 @@ namespace DotKernel.NetworkSubsystem
             return true;
         }
 
-        public void RemoveAll(NetInterface through) => _routes.RemoveAll(route => route.Interface == through);
+        public int RemoveAll(Predicate<Route> which) => _routes.RemoveAll(which);
 
-        public void RemoveV4(NetInterface through) => _routes.RemoveAll(route => route.Interface == through && route.Prefix.Address.IsV4);
+        public Route? Find(Predicate<Route> which) => _routes.Find(which);
+
+        public int CountOf(NetInterface through)
+        {
+            var count = 0;
+            for (var i = 0; i < _routes.Count; i++)
+                count += _routes[i].Interface == through ? 1 : 0;
+            return count;
+        }
+
+        /// <summary>The first time that one of them ends.</summary>
+        public ulong NextDeadline()
+        {
+            var next = StackState.Never;
+            for (var i = 0; i < _routes.Count; i++)
+                next = Math.Min(next, _routes[i].Until);
+            return next;
+        }
 
         /// <summary>The closest route through an interface that is up, of several the one that was first; null when there is none.</summary>
         public Route? Find(IpAddress destination)

@@ -86,11 +86,54 @@ internal static class Frames
         return packet[20..].ToArray();
     }
 
+    public static byte[] Ipv6(string source, string destination, byte next, byte[] data, byte hopLimit = 64) =>
+        [0x60, 0, 0, 0, .. Be16((ushort)data.Length), next, hopLimit, .. Ip(source), .. Ip(destination), .. data];
+
+    public static byte[] Icmp6(string source, string destination, byte type, byte code, byte[] afterChecksum) =>
+        WithChecksum6(source, destination, 58, [type, code, 0, 0, .. afterChecksum], 2);
+
+    public static byte[] Udp6(string source, string destination, ushort sourcePort, ushort destinationPort, byte[] data) =>
+        WithChecksum6(source, destination, 17, [.. Be16(sourcePort), .. Be16(destinationPort), .. Be16((ushort)(8 + data.Length)), 0, 0, .. data], 6);
+
+    /// <summary>From the peer's card; to the group's if the packet is for one.</summary>
+    public static byte[] FromPeer6(byte[] packet, ulong card = StackBench.PeerCard) =>
+        [.. packet[24] == 0xFF ? [0x33, 0x33, .. packet[36..40]] : Card(StackBench.OwnCard), .. Card(card), .. Be16(0x86DD), .. packet];
+
+    /// <summary>What is in the IPv6 packet of a frame, behind any headers for the way.</summary>
+    public static byte[] DataOf6(byte[] frame, out string source, out string destination, out byte next, out byte hopLimit)
+    {
+        Xunit.Assert.Equal(0x86DD, TypeOf(frame));
+        var packet = frame[14..];
+        Xunit.Assert.Equal(packet.Length - 40, BinaryPrimitives.ReadUInt16BigEndian(packet.AsSpan(4)));
+        source = new IPAddress(packet[8..24]).ToString();
+        destination = new IPAddress(packet[24..40]).ToString();
+        (next, hopLimit) = (packet[6], packet[7]);
+        if (packet[24] == 0xFF)
+            Xunit.Assert.Equal([0x33, 0x33, .. packet[36..40]], frame[..6]);
+        var data = packet[40..];
+        if (next == 0)
+        {
+            Xunit.Assert.Equal(new byte[] { 0, 5, 2, 0, 0, 1, 0 }, data[1..8]);        // a router is to look at it
+            (next, data) = (data[0], data[8..]);
+        }
+
+        if (next == 58)
+            Xunit.Assert.Equal(Icmp6(source, destination, data[0], data[1], data[4..]), data);
+        return data;
+    }
+
+    private static byte[] WithChecksum6(string source, string destination, byte protocol, byte[] message, int at)
+    {
+        var sum = Checksum([.. Ip(source), .. Ip(destination), 0, 0, .. Be16((ushort)message.Length), 0, 0, 0, protocol, .. message]);
+        BinaryPrimitives.WriteUInt16BigEndian(message.AsSpan(at), sum == 0 && protocol == 17 ? (ushort)0xFFFF : sum);
+        return message;
+    }
+
     public static byte[] Bytes(int count, int seed = 0) => [.. Enumerable.Range(0, count).Select(i => (byte)((i * 13) + seed + (i >> 8)))];
 
-    private static byte[] Card(ulong address) => [.. Enumerable.Range(0, 6).Select(i => (byte)(address >> (8 * i)))];
+    public static byte[] Card(ulong address) => [.. Enumerable.Range(0, 6).Select(i => (byte)(address >> (8 * i)))];
 
-    private static byte[] Ip(string address) => IPAddress.Parse(address).GetAddressBytes();
+    public static byte[] Ip(string address) => IPAddress.Parse(address).GetAddressBytes();
 
     private static byte[] Be16(ushort value) => [(byte)(value >> 8), (byte)value];
 

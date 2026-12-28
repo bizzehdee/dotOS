@@ -9,7 +9,7 @@ namespace DotKernel.NetworkSubsystem
         private readonly List<InterfaceAddress> _addresses = new List<InterfaceAddress>();
 
         /// <param name="hardwareAddress">The first byte in the lowest, as cards have it.</param>
-        public NetInterface(ulong number, string name, ulong hardwareAddress, int mtu, ILink link, bool isLoopback, INeighbourQuery arp)
+        public NetInterface(ulong number, string name, ulong hardwareAddress, int mtu, ILink link, bool isLoopback, INeighbourQuery arp, INeighbourQuery discovery)
         {
             Number = number;
             Name = name;
@@ -18,6 +18,8 @@ namespace DotKernel.NetworkSubsystem
             Link = link;
             IsLoopback = isLoopback;
             Neighbours4 = new NeighbourCache(this, arp, Ethernet.Ipv4);
+            Neighbours6 = new NeighbourCache(this, discovery, Ethernet.Ipv6);
+            Mtu6 = mtu;
         }
 
         /// <summary>Never used twice; the loopback interface has 1.</summary>
@@ -29,6 +31,9 @@ namespace DotKernel.NetworkSubsystem
 
         /// <summary>The most bytes in an IP packet.</summary>
         public int Mtu { get; }
+
+        /// <summary>The same for IPv6, which a router can make less.</summary>
+        public int Mtu6 { get; set; }
 
         public ILink Link { get; }
 
@@ -44,9 +49,14 @@ namespace DotKernel.NetworkSubsystem
 
         public NeighbourCache Neighbours4 { get; }
 
+        public NeighbourCache Neighbours6 { get; }
+
         public IReadOnlyList<InterfaceAddress> Addresses => _addresses;
 
-        public bool Has(IpAddress address) => _addresses.Exists(own => own.Address == address);
+        public bool Has(IpAddress address) => _addresses.Exists(own => own.Address == address && own.State != AddressState.Tentative);
+
+        /// <summary>IPv6: whether it is in a group, also for an address that it only tries.</summary>
+        public bool ListensTo(IpAddress group) => group == IpAddress.AllNodes || _addresses.Exists(own => !own.Address.IsV4 && own.Address.SolicitedNode == group);
 
         /// <summary>Whether it is on the same cable, by an address of this interface.</summary>
         public bool IsNear(IpAddress address) => _addresses.Exists(own => own.Prefix.Contains(address));

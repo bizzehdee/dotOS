@@ -26,11 +26,11 @@ namespace DotKernel.NetworkSubsystem
         private const int RandomPorts = 65536 - FirstRandomPort;
 
         private readonly StackState _state;
-        private readonly Ipv4 _ip;
+        private readonly Ip _ip;
         private readonly byte[] _header = new byte[HeaderBytes];
         private readonly List<Port> _ports = new List<Port>();
 
-        public Udp(StackState state, Ipv4 ip)
+        public Udp(StackState state, Ip ip)
         {
             _state = state;
             _ip = ip;
@@ -68,7 +68,7 @@ namespace DotKernel.NetworkSubsystem
         {
             if (data.Length > MostData || destinationPort == 0)
                 return Status.InvalidArgument;
-            if (!destination.IsV4 || (source.IsUnspecified && !_ip.TryFindSource(destination, out source)))
+            if (source.IsUnspecified && !_ip.TryFindSource(destination, out source))
                 return Status.NotFound;
             WriteHeader(source, sourcePort, destination, destinationPort, data);
             return _ip.Send(Protocol, source, destination, _header, data) ? Status.Ok : Status.NotFound;
@@ -77,7 +77,7 @@ namespace DotKernel.NetworkSubsystem
         public void SendToEverybody(NetInterface through, IpAddress source, ushort sourcePort, ushort destinationPort, ReadOnlySpan<byte> data)
         {
             WriteHeader(source, sourcePort, IpAddress.Broadcast4, destinationPort, data);
-            _ip.SendToEverybody(through, Protocol, source, _header, data);
+            _ip.V4.SendToEverybody(through, Protocol, source, _header, data);
         }
 
         public void Receive(in Datagram datagram)
@@ -89,21 +89,22 @@ namespace DotKernel.NetworkSubsystem
             if (length < HeaderBytes || length > bytes.Length)
                 return;
             bytes = bytes.Slice(0, length);
-            // 0: the sender made none.
-            if (!datagram.IsChecksumGood && Be.Read16(bytes.Slice(ChecksumAt)) != 0
+            // 0: the sender made none, which only IPv4 allows.
+            var hasNone = Be.Read16(bytes.Slice(ChecksumAt)) == 0;
+            if (hasNone && !datagram.Source.IsV4)
+                return;
+            if (!datagram.IsChecksumGood && !hasNone
                 && InternetChecksum.Finish(InternetChecksum.Add(InternetChecksum.OfAddresses(datagram.Source, datagram.Destination, Protocol, length), bytes)) != 0)
                 return;
             var receiver = Find(datagram, Be.Read16(bytes.Slice(DestinationAt)));
             if (receiver != null)
                 receiver.Receive(datagram, Be.Read16(bytes), bytes.Slice(HeaderBytes));
             else if (!datagram.IsToMany)
-                _ip.Icmp.SendError(datagram.Packet, IpFailure.PortUnreachable);
+                _ip.SendError(datagram, IpFailure.PortUnreachable);
         }
 
         /// <summary>Nothing depends on it: who needs an answer waits for one.</summary>
-        public void Failed(IpAddress source, IpAddress destination, IpFailure failure, int mtu, ReadOnlySpan<byte> data)
-        {
-        }
+        public bool Failed(IpAddress source, IpAddress destination, IpFailure failure, int mtu, ReadOnlySpan<byte> data) => IsTaken(Be.Read16(data));
 
         private bool IsTaken(ushort number) => _ports.Exists(port => port.Number == number);
 

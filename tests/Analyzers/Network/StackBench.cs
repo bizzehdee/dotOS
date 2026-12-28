@@ -5,6 +5,7 @@ namespace DotKernel.Tests.Analyzers.Network;
 /// <summary>A stack with one card, whose frames the test sees, and a clock that the test moves.</summary>
 internal sealed class StackBench
 {
+    public static readonly byte[] Secret = [.. Enumerable.Range(0, 32).Select(i => (byte)i)];
     public const ulong Second = 1_000_000_000;
     public const ulong OwnCard = 0x563412005452;            // 52:54:00:12:34:56
     public const ulong PeerCard = 0x010203005452;
@@ -18,7 +19,7 @@ internal sealed class StackBench
     public StackBench(bool hasAddress = true, int seed = 1)
     {
         _random = new Random(seed);
-        Stack = new NetworkStack(() => (ulong)_random.NextInt64(long.MinValue, long.MaxValue));
+        Stack = new NetworkStack(() => (ulong)_random.NextInt64(long.MinValue, long.MaxValue), Secret);
         _link = new RecordingLink(Stack.Packets);
         Card = Stack.AddInterface("card", OwnCard, 1500, _link)!;
         Stack.SetLink(Card, true, Now);
@@ -38,7 +39,7 @@ internal sealed class StackBench
     public static IpAddress Ip(string text)
     {
         var bytes = System.Net.IPAddress.Parse(text).GetAddressBytes();
-        return IpAddress.ReadV4(bytes);
+        return bytes.Length == 4 ? IpAddress.ReadV4(bytes) : IpAddress.ReadV6(bytes);
     }
 
     public void Receive(byte[] frame, bool isChecksumGood = false) => Stack.Receive(Card, frame, isChecksumGood, Now);

@@ -31,5 +31,15 @@ namespace DotKernel.NetworkSubsystem
             data.CopyTo(_bytes.AsSpan(_end));
             _end += data.Length;
         }
+
+        /// <summary>Appends <paramref name="length"/> bytes from <paramref name="offset"/> on of two pieces that belong together.</summary>
+        public void AppendPart(ReadOnlySpan<byte> start, ReadOnlySpan<byte> rest, int offset, int length)
+        {
+            var fromStart = offset < start.Length ? Math.Min(length, start.Length - offset) : 0;
+            if (fromStart != 0)
+                Append(start.Slice(offset, fromStart));
+            if (length != fromStart)
+                Append(rest.Slice(offset + fromStart - start.Length, length - fromStart));
+        }
     }
 }

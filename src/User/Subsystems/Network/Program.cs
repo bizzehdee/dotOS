@@ -6,8 +6,8 @@ using DotKernel.User.Runtime;
 namespace DotKernel.NetworkSubsystem
 {
     /// <summary>
-    /// The Network subsystem (#88): serves <see cref="INetwork"/> on the endpoint Init gave it until Init closes it. Its other grant is Device,
-    /// with the one role that opens network cards.
+    /// The Network subsystem (#88): serves <see cref="INetwork"/> on the endpoint Init gave it until Init closes it. Its other grants are
+    /// Device, with the one role that opens network cards, and its Config section.
     /// </summary>
     internal static class Program
     {
@@ -29,10 +29,14 @@ namespace DotKernel.NetworkSubsystem
                 return 1;
             }
 
-            var runner = new StackRunner(wake, () => Clock.MonotonicNanoseconds, Random);
+            var secret = new byte[AddressSecret.Bytes];
+            for (var i = 0; i < secret.Length; i++)
+                secret[i] = (byte)Random();
+            var settings = new Endpoint(InitialHandles.Get(InitialHandles.FirstGrant + 2));
+            var runner = new StackRunner(wake, () => Clock.MonotonicNanoseconds, Random, secret);
             var sockets = new UdpSockets(runner, socketEndpoint.ForSending);
             var service = new NetworkDispatcher(new NetworkService(runner, sockets));
-            var ok = Thread.Start(runner.Run) != null && CardFollower.Start(devices, runner);
+            var ok = Thread.Start(runner.Run) != null && CardFollower.Start(devices, runner, () => AddressSecret.Settle(settings.IsValid ? new ConfigProxy(settings) : null, secret));
             for (var i = 0; i < SocketThreads; i++)
                 ok = ok && Thread.Start(() => IpcServer.Serve(socketEndpoint, new UdpSocketDispatcher(sockets))) != null;
             for (var i = 1; i < ServiceThreads; i++)

@@ -11,6 +11,12 @@ namespace DotKernel.NetworkSubsystem
         public IpAddress Destination;
         public byte Protocol;
 
+        /// <summary>IPv6: how many routers it may have passed yet.</summary>
+        public byte HopLimit;
+
+        /// <summary>IPv6: whose card sent the frame.</summary>
+        public ulong HardwareSource;
+
         /// <summary>It was for everybody, so no error may be sent about it.</summary>
         public bool IsToMany;
 
@@ -33,6 +39,7 @@ namespace DotKernel.NetworkSubsystem
         Prohibited,
         TooBig,
         TimeExceeded,
+        OptionUnknown,
     }
 
     /// <summary>What is in IP packets of one protocol number.</summary>
@@ -44,7 +51,8 @@ namespace DotKernel.NetworkSubsystem
         /// Somebody says that a packet of this machine did not arrive. Anybody can say so: <paramref name="data"/>, the first bytes behind its
         /// header, at least eight, has to be compared with what was sent.
         /// </summary>
+        /// <returns>Whether it was sent by this protocol, as far as that can be told.</returns>
         /// <param name="mtu">With <see cref="IpFailure.TooBig"/>, the most that would have passed; 0 when it was not said.</param>
-        void Failed(IpAddress source, IpAddress destination, IpFailure failure, int mtu, ReadOnlySpan<byte> data);
+        bool Failed(IpAddress source, IpAddress destination, IpFailure failure, int mtu, ReadOnlySpan<byte> data);
     }
 }

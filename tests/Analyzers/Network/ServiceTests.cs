@@ -41,6 +41,7 @@ public sealed class ServiceTests
         Assert.Equal(Status.Ok, user.NextInterface(loopback, out var card, out name, out isUp, out var hardware, out var mtu));
         Assert.Equal(("card.0", true, StackBench.OwnCard, 1500u), (name, isUp, hardware, mtu));
         Assert.Equal(Status.NotFound, user.NextInterface(card, out _, out _, out _, out _, out _));
+        // The first is that of IPv6 for the cable, which is still tried and so not listed.
         Assert.Equal(Status.Ok, user.AddressAt(card, 0, out _, out var low, out var prefix));
         Assert.Equal((StackBench.Ip(Own).Low, 24u), (low, prefix));
         Assert.Equal(Status.NotFound, user.AddressAt(card, 1, out _, out _, out _));
@@ -106,7 +107,7 @@ public sealed class ServiceTests
         var user = bench.User();
         Assert.Equal(Status.InvalidArgument, user.BeginPing(0, PeerAddress.Low, 0, Signal(), out _));
         Assert.Equal(Status.InvalidArgument, user.BeginPing(0, PeerAddress.Low, 60_001, Signal(), out _));
-        Assert.Equal(Status.NotFound, user.BeginPing(0, 1, 1000, Signal(), out _));              // ::1, which is not here yet
+        Assert.Equal(Status.NotFound, user.BeginPing(0x20010DB800000000, 1, 1000, Signal(), out _));        // no router told of that
         for (var i = 0; i < 32; i++)
             Assert.Equal(Status.Ok, user.BeginPing(0, PeerAddress.Low, 1000, Signal(), out _));
         Assert.Equal(Status.QuotaExceeded, user.BeginPing(0, PeerAddress.Low, 1000, Signal(), out _));

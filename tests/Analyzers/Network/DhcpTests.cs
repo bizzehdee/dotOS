@@ -290,7 +290,7 @@ public sealed class DhcpTests
     private static StackBench Begin(int seed = 1)
     {
         var bench = new StackBench(hasAddress: false, seed);
-        bench.Stack.ConfigureByItself(bench.Card, bench.Now);
+        bench.Stack.ConfigureIpv4(bench.Card, bench.Now);
         return bench;
     }
 

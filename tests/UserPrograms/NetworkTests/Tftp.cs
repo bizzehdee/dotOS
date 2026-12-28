@@ -15,14 +15,16 @@ namespace DotKernel.Tests.NetworkTests
         private const ulong WaitNanoseconds = 1_000_000_000;
 
         /// <summary>The file's length, or -1. Its byte at <c>i</c> has to be what <see cref="Expected"/> says.</summary>
-        public static int Fetch(INetwork network, ulong server, string name)
+        public static int Fetch(INetwork network, ulong high, ulong low, string name)
         {
             var arrived = Notification.Create(out _);
-            var opened = network.OpenUdp(0, 0, 0, arrived.ForSignalling(out _), out var endpoint, out _);
+            var signaller = arrived.ForSignalling(out _);
+            var opened = network.OpenUdp(0, 0, 0, signaller, out var endpoint, out _);
+            signaller.Close();
             if (opened != Status.Ok)
                 return -1;
             var socket = new UdpSocketProxy(endpoint);
-            var length = Fetch(socket, arrived, server, Request(name));
+            var length = Fetch(socket, arrived, high, low, Request(name));
             socket.Close();
             endpoint.Close();
             arrived.Close();
@@ -31,7 +33,7 @@ namespace DotKernel.Tests.NetworkTests
 
         public static byte Expected(int at) => (byte)((at * 7) + (at >> 8));
 
-        private static int Fetch(IUdpSocket socket, Notification arrived, ulong server, byte[] request)
+        private static int Fetch(IUdpSocket socket, Notification arrived, ulong high, ulong low, byte[] request)
         {
             var next = request;
             var port = ServerPort;
@@ -39,13 +41,13 @@ namespace DotKernel.Tests.NetworkTests
             var block = 1;
             for (var tries = 0; tries < MostTries; tries++)
             {
-                if (socket.Send(0, server, port, next) != Status.Ok)
+                if (socket.Send(high, low, port, next) != Status.Ok)
                     return -1;
                 while (arrived.Wait(WaitNanoseconds, out _) == Status.Ok)
                 {
-                    while (socket.Receive(out _, out var from, out var fromPort, out var data) == Status.Ok)
+                    while (socket.Receive(out var fromHigh, out var from, out var fromPort, out var data) == Status.Ok)
                     {
-                        if (from != server || data.Length < HeaderBytes || data[1] != 3 || ((data[2] << 8) | data[3]) != block)
+                        if (fromHigh != high || from != low || data.Length < HeaderBytes || data[1] != 3 || ((data[2] << 8) | data[3]) != block)
                             continue;
                         for (var i = HeaderBytes; i < data.Length; i++)
                         {
@@ -55,7 +57,7 @@ namespace DotKernel.Tests.NetworkTests
 
                         port = fromPort;
                         next = new byte[] { 0, 4, data[2], data[3] };
-                        socket.Send(0, server, port, next);
+                        socket.Send(high, low, port, next);
                         if (data.Length < HeaderBytes + BlockBytes)
                             return length;
                         block++;
