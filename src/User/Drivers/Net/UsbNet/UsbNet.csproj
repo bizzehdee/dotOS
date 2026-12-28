@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    USB network adapters of the classes ECM and NCM (plan §12, M13 #87). Safe C#, signed; loaded from the disk when one is plugged in.
+  -->
+  <PropertyGroup>
+    <AssemblyName>usb-net</AssemblyName>
+    <RootNamespace>DotKernel.Drivers.Net.UsbNet</RootNamespace>
+    <DotKernelKind>Driver</DotKernelKind>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../Shared/*.cs;../../Bus/Shared/UsbLink.cs;../../Block/Shared/Gate.cs" Exclude="../Shared/NetCardDriver.cs" Link="Shared/%(Filename)%(Extension)" />
+    <ProjectReference Include="../../../Sdk.Drivers/DotKernel.Drivers.csproj" />
+    <ProjectReference Include="../../../Interfaces/DotKernel.Interfaces.csproj" />
+  </ItemGroup>
+</Project>

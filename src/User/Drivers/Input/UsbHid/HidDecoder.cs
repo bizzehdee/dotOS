@@ -30,7 +30,7 @@ namespace DotKernel.Drivers.Usb.Hid
         }
 
         /// <summary>One that is not known, or shorter than it should be, says nothing.</summary>
-        public void Take(byte[] report)
+        public void Take(ReadOnlySpan<byte> report)
         {
             if (report.Length == 0)
                 return;

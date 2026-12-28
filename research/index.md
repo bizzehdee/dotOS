@@ -994,3 +994,20 @@ External sources the project relies on. Each entry says what the source is, whic
 - **Receiving:** address u64, zero u64; written back as state u32 at 8 and length u16 at 12. State bits: 0 done, 1 last, 2 not checked, 4 and 5 checksum checked, 29 and 30 it is wrong, 24 to 26, 28 and 31 damaged.
 - **Rings:** empty when head and tail are equal, so one descriptor stays free. The tail for receiving is written after `RCTL` enables it.
 - **Errata that matter:** 12 (a cause is lost when `ICR` is read with interrupts enabled and none asserted), 17 and 23 (segmentation), 18 (`RCTL.EN` must not be cleared), 20 (the port above must not use L0s, on some chipsets), 21 (a wrong checksum is reported behind long headers), 25 (frames are lost with ASPM L0s).
+
+## USB communication devices: CDC, ECM and NCM
+
+- **What:** the USB Implementers Forum's Class Definitions for Communications Devices, and its subclasses for Ethernet adapters. How QEMU's `usb-net` behaves, for the tests.
+- **Version:** CDC 1.2 with errata 1, of 2010-11-03, SHA-256 `38b18b25509dcc906b8dda2b1ac50e1997836f02ed629ad45205d21fe8342f8a`. ECM 1.2 of 2007-02-09, SHA-256 `15c375ee1a846ac8ed735daf882ffe3adc8c0f0178ec56a41d45b74429b7e66d`. NCM 1.0 with errata 1, of 2010-11-24, SHA-256 `baeeddf671f6a763a74cd9e516bf391af777d459a2e3c1cc620962186f4347d5`. Retrieved 2026-12-28.
+- **Archived locally only:** `research/local/usb-if-cdc-1.2/`.
+- **Origin:** `https://www.usb.org/sites/default/files/CDC1.2_WMC1.1_012011.zip`, `https://www.usb.org/sites/default/files/NCM10_012011.zip`; for behaviour only `https://github.com/qemu/qemu/blob/v10.2.1/hw/usb/dev-network.c`.
+
+**Extract, for `usb-net` (#87).**
+- **Interfaces:** control of class 2, subclass 6 (ECM) or 0Dh (NCM); data of class 0Ah. The union descriptor (type 24h, subtype 6) has the control's number at 3 and the others from 4 on (CDC §5.2.3.2).
+- **Ethernet descriptor** (ECM §5.4), subtype 0Fh: at 3 the string with the address, 12 hexadecimal digits; at 8 the longest frame. **NCM descriptor** (§5.2.1), subtype 1Ah: at 5 what it can, bit 0 the packet filter.
+- **On and off** (ECM §3.3, NCM §7.2): the data interface's setting 0 has no endpoints, and choosing it resets the function. An NCM function takes the size of blocks only there.
+- **Requests** to the control interface: packet filter 43h (bit 1 all multicast, 2 its own, 3 broadcast); NCM's block parameters 80h, 28 bytes (§6.2.1), and the most it may send 86h.
+- **Frames** in ECM end with a packet that is not full, if need be an empty one.
+- **Blocks** (NCM §3): `NCMH`, header length 12, sequence, length of the block, place of the first table. A table: `NCM0`, or `NCM1` with CRCs behind the frames, its length, the place of the next, then place and length of each frame, ended by zeros. What is behind a frame's 14 bytes of header is to be at the remainder that the function gives.
+- **Notices** (CDC §6.3), on the control's interrupt endpoint: A1h, then 00h for the link (value 1: up) or 2Ah for the speed (8 bytes, the first four from the network).
+- **QEMU's adapter** (`0525:a4a2`): full speed only, RNDIS as its first configuration and ECM as its second.

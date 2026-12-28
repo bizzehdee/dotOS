@@ -24,6 +24,11 @@ namespace DotKernel.Interfaces
     /// caller's, or a device that is gone, does that.
     /// </para>
     /// <para>
+    /// An interface for communication comes with the one for its data (CDC 1.2 §5.2.3.2), as one: their descriptors behind each other, and the
+    /// endpoints of both. When the second has endpoints only in another setting, the driver chooses that with a request, and
+    /// calls <see cref="ClearHalt"/> for each of them, as the device begins afresh there.
+    /// </para>
+    /// <para>
     /// How a transfer ends: <see cref="Status.DeviceError"/> when the device refused it (a stall); <see cref="Status.TimedOut"/> when it was
     /// given up, or the device did not answer as it has to; <see cref="Status.QuotaExceeded"/> when there was no memory for it. After the
     /// first two, but not after giving up, an endpoint takes no more until <see cref="ClearHalt"/>, and what was still to come on it
@@ -67,7 +72,7 @@ namespace DotKernel.Interfaces
         /// <summary>
         /// A control request, with its 8 bytes in <paramref name="setup"/>, the first in the lowest (USB 2.0 §9.3), and its data at the start of
         /// <paramref name="buffer"/>. <see cref="Status.MissingRights"/> for one that would touch another interface or how the device is set
-        /// up; one to the device as a whole is only for its single interface, apart from reading descriptors.
+        /// up, but for that setting; one to the device as a whole is only for its single interface, apart from reading descriptors.
         /// </summary>
         [IpcMethod(4)]
         Status Request(ulong setup, MemoryObject buffer, out ulong transfer);

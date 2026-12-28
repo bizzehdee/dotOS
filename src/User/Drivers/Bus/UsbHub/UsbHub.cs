@@ -179,7 +179,7 @@ namespace DotKernel.Drivers.Usb.Hub
         }
 
         // A bit for each port, the first for the hub itself.
-        private void Mark(byte[] changed)
+        private void Mark(ReadOnlySpan<byte> changed)
         {
             if (changed.Length != 0 && (changed[0] & 1) != 0)
                 AcknowledgeHub();

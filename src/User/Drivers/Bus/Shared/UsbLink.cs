@@ -15,6 +15,7 @@ namespace DotKernel.Drivers.Usb
     {
         public const int RequestMilliseconds = 5_000;
 
+        private const int LeastArray = 64;
         private const ulong EndedBit = 1;
         private const ulong CancelBit = 2;
         private const ulong NanosecondsPerMillisecond = 1_000_000;
@@ -85,7 +86,7 @@ namespace DotKernel.Drivers.Usb
         public Status Read(byte type, byte request, uint value, uint index, int bytes, out byte[] said) => Request(type, request, value, index, new byte[0], bytes, out said);
 
         /// <summary>Asks an endpoint for up to so many bytes, or sends it <paramref name="sent"/>. <see cref="TryTake"/> gives the end.</summary>
-        public Status Begin(byte endpoint, int bytes, byte[]? sent, out ulong transfer) => BeginTransfer(endpoint, bytes, sent ?? new byte[0], out transfer);
+        public Status Begin(byte endpoint, int bytes, ReadOnlySpan<byte> sent, out ulong transfer) => BeginTransfer(endpoint, bytes, sent, out transfer);
 
         /// <summary>
         /// Sends an endpoint <paramref name="sent"/>, or asks it for up to as much as <paramref name="into"/> holds, and waits. After
@@ -183,7 +184,8 @@ namespace DotKernel.Drivers.Usb
                 return status;
             var answer = new byte[sent.Length == 0 ? bytes : 0];
             status = Await(transfer, 0, RequestMilliseconds, null, answer, out var moved);
-            said = answer.AsSpan(0, moved).ToArray();
+            // What was moved can also be what was sent.
+            said = answer.Length == 0 ? answer : answer.AsSpan(0, moved).ToArray();
             return status;
         }
 
@@ -247,7 +249,13 @@ namespace DotKernel.Drivers.Usb
             while (!_isOver)
             {
                 if (Seen(_usb.NextEnded(out var transfer, out var result, out var moved, out var buffer)) != Status.Ok)
+                {
+                    // It came, but was cancelled at that moment.
+                    if (buffer.IsValid)
+                        buffer.Close();
                     return;
+                }
+
                 var pages = buffer.IsValid ? PageBuffer.Open(buffer, out var opened) : null;
                 if (pages == null && buffer.IsValid)
                     buffer.Close();
@@ -260,16 +268,22 @@ namespace DotKernel.Drivers.Usb
                     continue;
                 }
 
-                var data = new byte[0];
-                if (pages != null && moved <= (uint)pages.Length)
-                {
-                    data = new byte[moved];
-                    pages.Read(0, data);
-                }
-
+                var length = pages != null && moved <= (uint)pages.Length ? (int)moved : 0;
+                var data = new byte[SizeFor(length)];
+                if (length != 0)
+                    pages!.Read(0, data.AsSpan(0, length));
                 pages?.Close();
-                _ended.Enqueue(new UsbEnded(transfer, result, data));
+                _ended.Enqueue(new UsbEnded(transfer, result, data, length));
             }
+        }
+
+        // Few sizes for whatever comes: each that is used takes 256 KiB of the heap for good.
+        private static int SizeFor(int length)
+        {
+            var size = LeastArray;
+            while (size < length)
+                size *= 2;
+            return length == 0 ? 0 : size;
         }
 
         private Status Seen(Status status)
@@ -284,11 +298,15 @@ namespace DotKernel.Drivers.Usb
     /// <summary>How a transfer ended.</summary>
     internal sealed class UsbEnded
     {
-        public UsbEnded(ulong transfer, Status result, byte[] data)
+        private readonly byte[] _data;
+        private readonly int _length;
+
+        public UsbEnded(ulong transfer, Status result, byte[] data, int length)
         {
+            _data = data;
+            _length = length;
             Transfer = transfer;
             Result = result;
-            Data = data;
         }
 
         public ulong Transfer { get; }
@@ -296,6 +314,6 @@ namespace DotKernel.Drivers.Usb
         public Status Result { get; }
 
         /// <summary>What was moved: from the device, or to it.</summary>
-        public byte[] Data { get; }
+        public ReadOnlySpan<byte> Data => _data.AsSpan(0, _length);
     }
 }

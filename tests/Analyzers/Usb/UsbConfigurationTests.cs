@@ -37,6 +37,57 @@ public sealed class UsbConfigurationTests
         Assert.Equal(4, Assert.Single(found.Interfaces[1].Endpoints).ContextIndex);
     }
 
+    private static readonly byte[] Control = [9, 4, 0, 0, 1, 2, 6, 0, 0];
+    private static readonly byte[] Union = [5, 0x24, 6, 0, 1];
+    private static readonly byte[] DataOff = [9, 4, 1, 0, 0, 10, 0, 0, 0];
+    private static readonly byte[] DataOn = [9, 4, 1, 1, 2, 10, 0, 0, 0];
+    private static readonly byte[] DataIn = [7, 5, 0x82, 2, 64, 0, 0];
+    private static readonly byte[] DataOut = [7, 5, 2, 2, 64, 0, 0];
+
+    /// <summary>#87: as network adapters have them.</summary>
+    [Fact]
+    public void AnInterfaceForDataGoesWithItsControl()
+    {
+        var found = Read(UsbSpeed.Full, Control, Union, KeyboardIn, DataOff, DataOn, DataIn, DataOut, [9, 4, 1, 2, 1, 10, 0, 0, 0], [7, 5, 0x83, 2, 64, 0, 0], [9, 4, 2, 0, 0, 3, 0, 0, 0])!;
+        Assert.Equal([0, 2], found.Interfaces.Select(i => (int)i.Number));
+        var both = found.Interfaces[0];
+        Assert.Equal((1, 1, 0), (both.Data!.Number, both.Data.Setting, both.Setting));
+        Assert.Equal([0x81, 0x82, 2], both.Endpoints.Select(each => (int)each.Address));
+        Assert.Equal([.. Control, .. Union, .. KeyboardIn, .. DataOff, .. DataOn, .. DataIn, .. DataOut], both.Descriptors);
+    }
+
+    [Fact]
+    public void TheOrderOfTheTwoDoesNotMatter()
+    {
+        var found = Read(UsbSpeed.Full, [9, 4, 3, 0, 0, 3, 0, 0, 0], DataOff, DataOn, DataIn, Control, Union)!;
+        Assert.Equal([3, 0], found.Interfaces.Select(i => (int)i.Number));
+        Assert.Equal(1, found.Interfaces[1].Data!.Number);
+    }
+
+    [Fact]
+    public void OnlyWhatBelongsTogetherIsJoined()
+    {
+        // No union, one of others, one that names something else, and two that want the same.
+        Assert.Equal(2, Read(UsbSpeed.Full, Control, DataOff, DataOn, DataIn)!.Interfaces.Count);
+        Assert.Equal(2, Read(UsbSpeed.Full, Control, [5, 0x24, 6, 4, 1], DataOff)!.Interfaces.Count);
+        Assert.Equal(2, Read(UsbSpeed.Full, Control, Union, Keyboard[..2].Concat<byte>([1, 0, 1, 3, 1, 1, 0]).ToArray())!.Interfaces.Count);
+        var twice = Read(UsbSpeed.Full, Control, Union, DataOff, DataOn, DataIn, [9, 4, 2, 0, 0, 2, 2, 0, 0], [5, 0x24, 6, 2, 1])!;
+        Assert.Equal([0, 2], twice.Interfaces.Select(i => (int)i.Number));
+        Assert.Null(twice.Interfaces[1].Data);
+        // Without endpoints anywhere there is nothing to turn on.
+        Assert.Equal(0, Read(UsbSpeed.Full, Control, Union, DataOff, DataOn)!.Interfaces[0].Data!.Setting);
+    }
+
+    [Theory]
+    [InlineData(255, 0, 0, true)]
+    [InlineData(2, 2, 255, true)]
+    [InlineData(224, 1, 3, true)]
+    [InlineData(239, 4, 1, true)]
+    [InlineData(2, 2, 1, false)]
+    [InlineData(3, 255, 255, false)]
+    public void AMakersOwnConfigurationIsKnown(byte kind, byte subclass, byte protocol, bool isOwn) =>
+        Assert.Equal(isOwn, Read(UsbSpeed.Full, [9, 4, 0, 0, 0, kind, subclass, protocol, 0])!.IsMakersOwn);
+
     [Theory]
     [InlineData(1u, 1, 3)]
     [InlineData(1u, 10, 6)]
@@ -99,7 +150,7 @@ public sealed class UsbConfigurationTests
     public void NoLieGetsThrough()
     {
         var random = new Random(82);
-        var good = Whole(Keyboard, KeyboardClass, KeyboardIn, [9, 4, 1, 0, 2, 8, 6, 80, 0], [7, 5, 0x82, 2, 0, 2, 0], [6, 0x30, 3, 0, 0, 0], [7, 5, 3, 2, 0, 2, 0]);
+        var good = Whole(Control, Union, DataOff, DataOn, DataIn, [9, 4, 2, 0, 2, 8, 6, 80, 0], [7, 5, 0x82, 2, 0, 2, 0], [6, 0x30, 3, 0, 0, 0], [7, 5, 3, 2, 0, 2, 0]);
         var read = 0;
         for (var i = 0; i < 200_000; i++)
         {

@@ -18,7 +18,13 @@ namespace DotKernel.Drivers.Usb.Xhci
         private const byte InterfaceType = 4;
         private const byte EndpointType = 5;
         private const byte CompanionType = 0x30;
+        private const byte FunctionalType = 0x24;
+        private const byte UnionSubtype = 6;
+        private const int LeastUnionBytes = 5;
         private const int InterfaceBytes = 9;
+        private const byte CommunicationClass = 2;
+        private const byte DataClass = 0x0A;
+        private const byte MakersOwn = 0xFF;
 
         private UsbConfiguration(byte value) => Value = value;
 
@@ -26,6 +32,16 @@ namespace DotKernel.Drivers.Usb.Xhci
         public byte Value { get; }
 
         public List<UsbInterface> Interfaces { get; } = new List<UsbInterface>();
+
+        /// <summary>
+        /// It has nothing for a driver of a standard class: its first interface follows only its maker's rules, or it is a network adapter by
+        /// Microsoft's (RNDIS). Such devices often have another configuration for everybody else.
+        /// </summary>
+        public bool IsMakersOwn => Interfaces.Count == 0 || Interfaces[0]
+            is { Class: MakersOwn }
+            or { Class: CommunicationClass, Subclass: 2, Protocol: MakersOwn }
+            or { Class: 0xE0, Subclass: 1, Protocol: 3 }
+            or { Class: 0xEF, Subclass: 4, Protocol: 1 };
 
         /// <summary>How long it is with everything in it, from its first <see cref="HeadBytes"/>; 0 when they are not a configuration's.</summary>
         public static int TotalBytes(ReadOnlySpan<byte> head)
@@ -83,19 +99,28 @@ namespace DotKernel.Drivers.Usb.Xhci
             }
 
             End(current, all.Slice(start, total - start));
+            found.JoinData();
             return found;
         }
 
-        // Null for another setting of an interface, and for one that is there already.
+        // Null for another setting of an interface, and for one that is there already. Only a data interface can begin without endpoints and get
+        // them in another setting (CDC 1.2): of that the first one counts that has any.
         private UsbInterface? Begin(ReadOnlySpan<byte> descriptor)
         {
-            if (descriptor.Length < InterfaceBytes || descriptor[3] != 0 || Interfaces.Count == MaxInterfaces)
+            if (descriptor.Length < InterfaceBytes)
                 return null;
             foreach (var each in Interfaces)
             {
-                if (each.Number == descriptor[2])
+                if (each.Number != descriptor[2])
+                    continue;
+                if (descriptor[3] == 0 || each.Class != DataClass || descriptor[5] != DataClass || each.Endpoints.Count != 0)
                     return null;
+                each.Setting = descriptor[3];
+                return each;
             }
+
+            if (descriptor[3] != 0 || Interfaces.Count == MaxInterfaces)
+                return null;
 
             var begun = new UsbInterface(descriptor[2], descriptor[5], descriptor[6], descriptor[7]);
             Interfaces.Add(begun);
@@ -104,8 +129,48 @@ namespace DotKernel.Drivers.Usb.Xhci
 
         private static void End(UsbInterface? current, ReadOnlySpan<byte> descriptors)
         {
-            if (current != null)
-                current.Descriptors = descriptors.ToArray();
+            current?.Describe(descriptors);
+        }
+
+        // An interface for communication names those that belong to it (CDC 1.2 §5.2.3.2). The first for data goes to it.
+        private void JoinData()
+        {
+            foreach (var each in Interfaces)
+            {
+                if (each.Endpoints.Count == 0)
+                    each.Setting = 0;
+            }
+
+            for (var i = 0; i < Interfaces.Count; i++)
+            {
+                var data = Interfaces[i].Class == CommunicationClass ? DataOf(Interfaces[i]) : null;
+                if (data == null)
+                    continue;
+                Interfaces[i].Join(data);
+                var at = Interfaces.IndexOf(data);
+                Interfaces.RemoveAt(at);
+                i -= at < i ? 1 : 0;
+            }
+        }
+
+        private UsbInterface? DataOf(UsbInterface control)
+        {
+            var all = control.Descriptors;
+            for (var at = 0; at < all.Length; at += all[at])
+            {
+                if (all[at + 1] != FunctionalType || all[at] < LeastUnionBytes || all[at + 2] != UnionSubtype || all[at + 3] != control.Number)
+                    continue;
+                for (var i = LeastUnionBytes - 1; i < all[at]; i++)
+                {
+                    foreach (var each in Interfaces)
+                    {
+                        if (each.Class == DataClass && each.Number == all[at + i])
+                            return each;
+                    }
+                }
+            }
+
+            return null;
         }
     }
 }

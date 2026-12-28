@@ -14,10 +14,13 @@ namespace DotKernel.Drivers.Usb.Xhci
         public const byte GetConfiguration = 8;
         public const byte SetConfiguration = 9;
         public const byte GetInterface = 10;
+        public const byte SetInterface = 11;
         public const byte ClearTtBuffer = 8;
 
         public const uint EndpointHalt = 0;
         public const uint PortEnable = 1;
+
+        private const byte ToInterface = 0x01;
 
         private const int Standard = 0;
         private const int Reserved = 3;
@@ -35,7 +38,7 @@ namespace DotKernel.Drivers.Usb.Xhci
 
         /// <summary>
         /// Whether the driver of <paramref name="own"/> may make it. How the device is set up stays the bus's: no other request may
-        /// change that. What concerns the whole device is its driver's only when it has <paramref name="isOnly"/> this interface.
+        /// change that, but for the setting of an interface for data that moves none in its first: the driver turns it on and off. What concerns the whole device is its driver's only when it has <paramref name="isOnly"/> this interface.
         /// </summary>
         public static bool IsAllowed(ulong setup, UsbInterface own, bool isOnly)
         {
@@ -48,11 +51,11 @@ namespace DotKernel.Drivers.Usb.Xhci
             if (kind == Standard)
             {
                 if (!IsIn(setup))
-                    return false;
+                    return IsForSetting(setup, own);
                 return recipient switch
                 {
                     Device => request is GetStatus or GetDescriptor or GetConfiguration,
-                    Interface => index == own.Number && request is GetStatus or GetDescriptor or GetInterface,
+                    Interface => own.Part(index) != null && request is GetStatus or GetDescriptor or GetInterface,
                     Endpoint => HasEndpoint(own, index) && request == GetStatus,
                     _ => false,
                 };
@@ -61,10 +64,17 @@ namespace DotKernel.Drivers.Usb.Xhci
             return recipient switch
             {
                 Device or Other => isOnly,
-                Interface => index == own.Number,
+                Interface => own.Part(index) != null,
                 Endpoint => HasEndpoint(own, index),
                 _ => false,
             };
+        }
+
+        private static bool IsForSetting(ulong setup, UsbInterface own)
+        {
+            var value = (ushort)(setup >> 16);
+            var part = (byte)setup == ToInterface && (byte)(setup >> 8) == SetInterface && Bytes(setup) == 0 ? own.Part((byte)(setup >> 32)) : null;
+            return part != null && part.Setting != 0 && (value == 0 || value == part.Setting);
         }
 
         private static bool HasEndpoint(UsbInterface own, byte address) => own.Endpoints.Exists(each => each.Address == address);

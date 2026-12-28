@@ -20,7 +20,7 @@ namespace DotKernel.Tests.DeviceTests
         private const ulong WaitNanoseconds = 10_000_000_000;
         private const ulong Bit = 1;
 
-        private static readonly string[] s_drivers = { "virtio-net", "e1000e" };
+        private static readonly string[] s_drivers = { "virtio-net", "e1000e", "usb-net" };
 
         public static int Run(DeviceManagerProxy admin)
         {

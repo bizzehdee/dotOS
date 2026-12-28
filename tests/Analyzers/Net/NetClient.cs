@@ -15,10 +15,13 @@ internal sealed class NetClient : IDisposable
     private readonly int _live = PageBuffer.Live;
     private readonly NetSession _session;
     private readonly NetDeviceProxy _device;
+    private readonly bool _ownsMemory;
     private int _given;
 
-    public NetClient(NetSession session)
+    /// <param name="ownsMemory">Nothing else has any meanwhile that <see cref="PageBuffer.Live"/> counts.</param>
+    public NetClient(NetSession session, bool ownsMemory = true)
     {
+        _ownsMemory = ownsMemory;
         _session = session;
         _device = new NetDeviceProxy(HostIpc.Serve(new NetDeviceDispatcher(session)));
         Assert.Equal(Status.Ok, _device.Open(Notification.Create(out _), 1, out _, out _, out _));
@@ -78,6 +81,7 @@ internal sealed class NetClient : IDisposable
     public void Dispose()
     {
         _session.Stop();
-        Assert.Equal(_live, PageBuffer.Live);
+        if (_ownsMemory)
+            Assert.Equal(_live, PageBuffer.Live);
     }
 }

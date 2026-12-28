@@ -17,6 +17,7 @@ namespace DotKernel.Drivers.Usb.Xhci
         private const uint ConfigurationDescriptor = 2;
         private const int DeviceDescriptorBytes = 18;
         private const int MaxConfigurationBytes = 4096;
+        private const int MaxConfigurations = 8;
         private const uint MostSuperHubPorts = 15;                  // the most of a USB 3 hub
         private const uint MostHubPorts = 127;
         private const int BulkType = 2;
@@ -91,10 +92,11 @@ namespace DotKernel.Drivers.Usb.Xhci
             var status = Address(root, hub, port, speed, out device);
             var vendor = 0u;
             var product = 0u;
+            var configurations = 0;
             if (status == Status.Ok)
-                status = Describe(device!, out vendor, out product);
+                status = Describe(device!, out vendor, out product, out configurations);
             if (status == Status.Ok)
-                status = Configure(device!, vendor, product);
+                status = Configure(device!, vendor, product, configurations);
             if (status == Status.Ok || device == null)
                 return status;
             Release(device);
@@ -356,9 +358,10 @@ namespace DotKernel.Drivers.Usb.Xhci
             _ => 512,
         };
 
-        private Status Describe(UsbDevice device, out uint vendor, out uint product)
+        private Status Describe(UsbDevice device, out uint vendor, out uint product, out int configurations)
         {
             vendor = product = 0;
+            configurations = 0;
             Status status;
             byte[] said;
             var pipe = device.Pipes[UsbPipe.DefaultIndex]!;
@@ -387,6 +390,7 @@ namespace DotKernel.Drivers.Usb.Xhci
                 return status;
             vendor = (uint)(said[8] | said[9] << 8);
             product = (uint)(said[10] | said[11] << 8);
+            configurations = said[17];
             return Status.Ok;
         }
 
@@ -401,15 +405,15 @@ namespace DotKernel.Drivers.Usb.Xhci
 
         private Status ReadDeviceDescriptor(UsbDevice device, int bytes, out byte[] said)
         {
-            var status = ReadDescriptor(device, DeviceDescriptor, bytes, out said);
+            var status = ReadDescriptor(device, DeviceDescriptor << 8, bytes, out said);
             if (status != Status.Ok)
                 return status;
             return said.Length == bytes && said[0] == DeviceDescriptorBytes && said[1] == DeviceDescriptor ? Status.Ok : Status.DeviceError;
         }
 
-        private Status ReadDescriptor(UsbDevice device, uint type, int bytes, out byte[] said)
+        private Status ReadDescriptor(UsbDevice device, uint which, int bytes, out byte[] said)
         {
-            var transfer = UsbTransfer.OwnRequest(UsbRequest.Of(UsbRequest.FromDevice, UsbRequest.GetDescriptor, type << 8, 0, bytes));
+            var transfer = UsbTransfer.OwnRequest(UsbRequest.Of(UsbRequest.FromDevice, UsbRequest.GetDescriptor, which, 0, bytes));
             var status = Request(device, transfer);
             said = transfer.Data.AsSpan(0, status == Status.Ok ? transfer.Moved : 0).ToArray();
             return status;
@@ -429,10 +433,25 @@ namespace DotKernel.Drivers.Usb.Xhci
             return status;
         }
 
-        // The first configuration, whole, and all its endpoints.
-        private Status Configure(UsbDevice device, uint vendor, uint product)
+        // The first that is for everybody, or else the first.
+        private Status Choose(UsbDevice device, int configurations, out UsbConfiguration? chosen)
         {
-            var status = ReadDescriptor(device, ConfigurationDescriptor, UsbConfiguration.HeadBytes, out var said);
+            var status = ReadConfiguration(device, 0, out chosen);
+            for (var i = 1; status == Status.Ok && chosen!.IsMakersOwn && i < configurations && i < MaxConfigurations; i++)
+            {
+                // One that cannot be read is no reason to do without the first.
+                if (ReadConfiguration(device, i, out var other) == Status.Ok && !other!.IsMakersOwn)
+                    chosen = other;
+            }
+
+            return status;
+        }
+
+        private Status ReadConfiguration(UsbDevice device, int index, out UsbConfiguration? configuration)
+        {
+            configuration = null;
+            var which = (ConfigurationDescriptor << 8) + (uint)index;
+            var status = ReadDescriptor(device, which, UsbConfiguration.HeadBytes, out var said);
             if (status != Status.Ok)
                 return status;
             var bytes = UsbConfiguration.TotalBytes(said);
@@ -440,15 +459,21 @@ namespace DotKernel.Drivers.Usb.Xhci
                 return Status.DeviceError;
             if (bytes > MaxConfigurationBytes)
                 return Status.NotImplemented;
-            status = ReadDescriptor(device, ConfigurationDescriptor, bytes, out said);
+            status = ReadDescriptor(device, which, bytes, out said);
             if (status != Status.Ok)
                 return status;
-            var configuration = UsbConfiguration.Read(said, device.Speed);
-            if (configuration == null)
-                return Status.DeviceError;
+            configuration = UsbConfiguration.Read(said, device.Speed);
+            return configuration == null ? Status.DeviceError : Status.Ok;
+        }
 
+        // With all the endpoints of its interfaces.
+        private Status Configure(UsbDevice device, uint vendor, uint product, int configurations)
+        {
+            var status = Choose(device, configurations, out var configuration);
+            if (status != Status.Ok)
+                return status;
             var add = 1u;
-            foreach (var own in configuration.Interfaces)
+            foreach (var own in configuration!.Interfaces)
             {
                 foreach (var endpoint in own.Endpoints)
                 {

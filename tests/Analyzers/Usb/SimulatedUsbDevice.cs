@@ -57,6 +57,9 @@ internal sealed class SimulatedUsbDevice(ushort vendor, ushort product, uint spe
     /// <summary>A single interface without endpoints, until <see cref="With"/>.</summary>
     public byte[] Configuration { get; set; } = [9, 2, 18, 0, 1, 1, 0, 0x80, 50, 9, 4, 0, 0, 0, 0xFF, 0, 0, 0];
 
+    /// <summary>Those that can be chosen besides the first.</summary>
+    public List<byte[]> OtherConfigurations { get; } = [];
+
     /// <summary>One more interface, with its endpoints as address, type, packet size and interval.</summary>
     public SimulatedUsbDevice With(byte kind, byte subclass, byte protocol, params (byte Address, byte Type, int Packet, byte Interval)[] endpoints)
     {
@@ -101,8 +104,10 @@ internal sealed class SimulatedUsbDevice(ushort vendor, ushort product, uint spe
                 return Descriptor;
             case (0x80, 6) when value == 0x200:
                 return Configuration;
+            case (0x80, 6) when value > 0x200 && value <= 0x200 + OtherConfigurations.Count:
+                return OtherConfigurations[value - 0x201];
             case (0x00, 9):
-                IsConfigured = value == Configuration[5];
+                IsConfigured = value == Configuration[5] || OtherConfigurations.Exists(each => each[5] == value);
                 foreach (var each in Endpoints.Values)
                     (each.Sequence, each.IsHalted) = (0, false);
                 return IsConfigured ? [] : null;

@@ -15,7 +15,8 @@ public sealed class NetCardTests
     private const int HeaderBytes = 14;
     private const int Longest = 1514;
     private const int FirstSlot = 0x10;
-    private static readonly (string Driver, string Device)[] Cards = [("virtio-net", "virtio-net-pci-non-transitional"), ("e1000e", "e1000e")];
+    private static readonly (string Driver, string Device, bool IsUsb)[] Cards =
+        [("virtio-net", "virtio-net-pci-non-transitional", false), ("e1000e", "e1000e", false), ("usb-net", "usb-net", true)];
 
     public static TheoryData<string, bool> Machines => Iommu.WithAndWithout;
 
@@ -34,7 +35,12 @@ public sealed class NetCardTests
             var isLate = arch == "riscv64" && iommu;
             string[] devices =
             [
-                .. Cards.SelectMany((card, i) => (string[])
+                "-device", "qemu-xhci,id=usb",
+                .. Cards.SelectMany((card, i) => card.IsUsb ? (string[])
+                [
+                    "-netdev", $"stream,id=cable{i},server=off,addr.type=inet,addr.host=127.0.0.1,addr.port={cables[i].Port}",
+                    "-device", $"{card.Device},id=card{i},bus=usb.0,port=1,netdev=cable{i}",
+                ] : (string[])
                 [
                     "-device", $"pcie-root-port,id=slot{i},chassis={i + 1},slot={i + 1},addr=0x{FirstSlot + i:x}",
                     "-netdev", $"stream,id=cable{i},server=off,addr.type=inet,addr.host=127.0.0.1,addr.port={cables[i].Port}",
@@ -45,21 +51,22 @@ public sealed class NetCardTests
             await using var qmp = await Qmp.ConnectAsync(socket, Qemu.BootTimeout, cancellation);
             for (var i = 0; i < Cards.Length; i++)
             {
-                var (driver, device) = Cards[i];
-                if (isLate)
+                var (driver, device, isUsb) = Cards[i];
+                if (isLate && !isUsb)
                 {
                     await SeeAsync($"user pci: port 0:{FirstSlot + i}\\.0 is empty.*");
                     await qmp.PlugInCardAsync(device, $"card{i}", $"slot{i}", $"cable{i}", iommu, cancellation);
                 }
 
                 // The machine for riscv64 has no message interrupts.
-                await SeeAsync($"user {driver}: device [0-9]+: address [0-9a-f:]{{17}}, MTU 1500{(arch == "riscv64" ? ", polled" : "")}");
+                await SeeAsync($"user {driver}: device [0-9]+: address [0-9a-f:]{{17}}, MTU 1500{(arch == "riscv64" && !isUsb ? ", polled" : "")}");
                 await SeeAsync($"user device-tests: {driver}: every frame came back, also after it was killed and reloaded");
                 await qmp.AskToUnplugAsync($"card{i}", cancellation);
                 await SeeAsync($"user device-tests: {driver}: the card is gone");
                 while (await qmp.HasDeviceAsync($"card{i}", cancellation))
                     await Task.Delay(50, cancellation);
-                await qmp.PlugInCardAsync(device, $"card{i}", $"slot{i}", $"cable{i}", iommu, cancellation);
+                await (isUsb ? qmp.PlugInUsbCardAsync(device, $"card{i}", "usb.0", "1", $"cable{i}", cancellation)
+                    : qmp.PlugInCardAsync(device, $"card{i}", $"slot{i}", $"cable{i}", iommu, cancellation));
                 await SeeAsync($"user device-tests: {driver}: the card came back");
             }
 

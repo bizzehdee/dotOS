@@ -1,4 +1,5 @@
 #nullable enable
+using System;
 namespace DotKernel.Drivers.Usb.Hid
 {
     /// <summary>Controls of the same kind that follow each other in a report (#83; HID 1.11 §6.2.2.5).</summary>
@@ -56,7 +57,7 @@ namespace DotKernel.Drivers.Usb.Hid
         }
 
         /// <summary>The value at <paramref name="index"/>, with its sign when it can have one. The report is long enough.</summary>
-        public long Read(byte[] report, int index)
+        public long Read(ReadOnlySpan<byte> report, int index)
         {
             ulong value = 0;
             var at = BitAt + index * Bits;

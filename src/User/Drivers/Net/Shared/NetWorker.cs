@@ -14,6 +14,7 @@ namespace DotKernel.Drivers.Net
         private const int PolledMilliseconds = 2;
         private const int RetryMilliseconds = 1000;
         private const ulong StallMilliseconds = 5000;
+        private const ulong QuietMilliseconds = 60_000;
 
         private readonly INetCard _card;
         private readonly NetSession _session;
@@ -22,6 +23,8 @@ namespace DotKernel.Drivers.Net
         private readonly Action<string> _log;
         private readonly int _pause;
         private volatile bool _isStopping;
+        private bool _wasRestarted;
+        private ulong _restartedAt;
 
         /// <param name="wait">Until the card or the client has something, at most so many milliseconds; false once there is nothing to wait on.</param>
         public NetWorker(INetCard card, NetSession session, Func<int, bool> wait, bool hasInterrupt, Func<ulong> milliseconds, Action<string> log)
@@ -51,7 +54,9 @@ namespace DotKernel.Drivers.Net
                 var isStalled = now - since > StallMilliseconds;
                 if (progress == NetProgress.Broken || isStalled)
                 {
-                    _log(isStalled ? "the card does not send; starting it again" : "the card broke its rules; starting it again");
+                    // One that fails for good is not to fill the log.
+                    if (!_wasRestarted || now - _restartedAt > QuietMilliseconds)
+                        _log(isStalled ? "the card does not send; starting it again" : "the card broke its rules; starting it again");
                     if (!Restart())
                         return;
                     since = _milliseconds();
@@ -68,11 +73,26 @@ namespace DotKernel.Drivers.Net
         private bool Restart()
         {
             _session.SetLink(false, 0);
+            // Nor to keep the processor busy.
+            while (_wasRestarted && !_isStopping)
+            {
+                var since = _milliseconds() - _restartedAt;
+                if (since >= RetryMilliseconds)
+                    break;
+                if (!_wait(RetryMilliseconds - (int)since))
+                    return false;
+            }
+
             for (var isFirst = true; !_isStopping; isFirst = false)
             {
                 var status = _card.Restart();
                 if (status == Status.Ok)
+                {
+                    _wasRestarted = true;
+                    _restartedAt = _milliseconds();
                     return true;
+                }
+
                 if (isFirst)
                     _log("the card does not start: " + ((ulong)status).ToString() + "; still trying");
                 if (status == Status.DeviceRemoved || !_wait(RetryMilliseconds))

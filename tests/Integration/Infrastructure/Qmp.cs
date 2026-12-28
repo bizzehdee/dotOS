@@ -101,6 +101,10 @@ public sealed class Qmp : IAsyncDisposable
     public Task PlugInUsbAtAsync(string driver, string id, string bus, string port, CancellationToken cancellationToken) =>
         ExecuteAsync("device_add", new JsonObject { ["driver"] = driver, ["id"] = id, ["bus"] = bus, ["port"] = port }, cancellationToken);
 
+    /// <summary>The same for a network adapter with the other end <paramref name="network"/>.</summary>
+    public Task PlugInUsbCardAsync(string driver, string id, string bus, string port, string network, CancellationToken cancellationToken) =>
+        ExecuteAsync("device_add", new JsonObject { ["driver"] = driver, ["id"] = id, ["bus"] = bus, ["port"] = port, ["netdev"] = network }, cancellationToken);
+
     /// <summary>
     /// The same for a disk whose data is in the file <paramref name="path"/>. The first write to its sector <paramref name="failsOnceAt"/> fails.
     /// </summary>

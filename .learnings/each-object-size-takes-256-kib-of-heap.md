@@ -11,3 +11,5 @@ ended after 800. With 16 MiB the same test levelled off with 7 MiB free, and wit
 
 **Apply:** before looking for a leak, watch `CurrentProcess.MemoryLeft` over many requests: a leak goes on, this levels off. Then give
 the program more memory and capabilities, or let it use fewer sizes of objects.
+
+**Also seen:** 2026-12-28, #87. `usb-net` made an array of the length of each frame, and ended after 986 lengths. Arrays for what comes from outside should have a few fixed sizes, as those of `UsbLink` now do.
