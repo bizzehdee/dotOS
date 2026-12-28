@@ -576,7 +576,6 @@ Security, memory safety and fault isolation (P1–P4) are not a phase: every mil
 - [x] **USB bus layer** (inside the xHCI bus driver, plus the UsbHub driver): device enumeration (address, descriptors, configuration), external and root hubs, hot-plug and unplug, and control/bulk/interrupt transfers. Each USB interface is reported to the Device subsystem as a child device, which **loads the class driver from disk** by matching USB class/subclass/protocol or vendor/product IDs. Done (#82), without isochronous transfers, other settings of an interface and streams, which no driver planned so far needs.
 - [x] **UsbHid**: boot protocol for keyboards and mice first, then a full report-descriptor parser (wheel, extra buttons, gaming mice, combo receivers). Feeds the Input subsystem through the same interface as PS/2. Done (#83), without lights and media keys, which Input has no calls for yet.
 - [x] **UsbStorage**: bulk-only transport + SCSI (INQUIRY, READ CAPACITY, READ(10)/WRITE(10)). Presents an `IBlockDevice`, so FAT32 on USB sticks works for free.
-- [ ] (Later) EHCI only if a target machine needs it. Modern PCs, most arm64 machines and riscv64 boards route USB through xHCI; the Raspberry Pi 3 and Zero 2 W use a DesignWare DWC2 controller, driven in M17 under the same USB bus layer.
 - **Exit:** on all three architectures, with `-device qemu-xhci -device usb-kbd -device usb-mouse -device usb-storage`, the keyboard and mouse work, a FAT32 USB stick can be hot-plugged, mounted, written and removed, and unplugging and replugging the keyboard recovers on its own. UsbHid and UsbStorage are loaded from `/System/Drivers` only when a matching device first appears.
 
 ### M13: Networking
@@ -628,6 +627,7 @@ Real hardware: the Raspberry Pi 3B, 3B+, 3A+ and Zero 2 W (arm64), and generic U
 - [ ] **BCM2837 in the arm64 HAL**: the BCM2836 per-core local interrupt controller and the BCM2835 ARM interrupt controller from the device tree (device interrupts, IPIs through the local mailboxes, the generic timer through the local controller).
 - [ ] **Pi platform drivers**: PL011 and mini-UART consoles, the VideoCore mailbox property interface, the firmware framebuffer, GPIO; DtPlatform matches the BCM283x nodes.
 - [ ] **DWC2 USB host controller driver** under M12's USB bus layer, so the hub, keyboard, mouse and USB mass storage work on the Pis.
+- [ ] (Later) **EHCI**, only if one of the PCs needs it: the USB 2 controller of PCs from before about 2012. Newer PCs, most arm64 machines and riscv64 boards route USB through xHCI. Moved from M12 (#85).
 - [ ] **microSD**: the Pi's SD host controller as an `IBlockDevice`, with card detect.
 - [ ] **Pi Ethernet**: the LAN9514 (Pi 3B) and LAN7515 (Pi 3B+) USB Ethernet chips as `INetDevice` drivers.
 - [ ] **QEMU `raspi3b` in the test suite**: the shim, the Broadcom interrupt controllers, the UART, the SD host and DWC2 tested automatically.
@@ -1356,3 +1356,4 @@ Almost everything the kernel uses is architectural and identical on both vendors
 | How a USB class driver reaches its device (#82) | **By calls to `xhci`, which has a session for each interface; Device hands it over** | The owner's choice, over DMA memory shared with the controller. A class driver reaches its own interface and nothing else. The cost: a call and one more copy for each transfer |
 | Who deals with USB hubs (#82) | **A driver of their own, `usb-hub`, which tells `xhci` what is on each port** | The owner's choice, as planned, over `xhci` itself. What a hub says is read outside the process that has the controller; `xhci` checks each claim |
 | What keeps two USB devices from answering to address 0 (#82) | **`xhci` lets one port at a time be reset, and turns that port off itself unless its device comes up** | Over leaving that to `usb-hub`, which can be killed between the reset and the address |
+| EHCI (#85) | **Moved from M12 to M17, still only if a machine needs it** | The owner's choice, over dropping it or writing it now. xHCI is in every newer PC, and the Pis need DWC2 |
