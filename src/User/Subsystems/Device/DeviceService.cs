@@ -38,7 +38,7 @@ namespace DotKernel.DeviceSubsystem
         private const ulong DriverCapabilities = 64;
         private const ulong DriverCpuWeight = 16;
 
-        // A driver of disks (#70), volumes (#75) or buses (#82): it has several, each with a thread, an endpoint, a Log writer and a Config section.
+        // A driver of disks (#70), volumes (#75), buses or USB interfaces (#82): it has several, each with a thread, an endpoint, a Log writer and a Config section.
         private const ulong ManyDevicesThreads = 24;
         private const ulong ManyDevicesCapabilities = 192;
 
@@ -1628,7 +1628,7 @@ namespace DotKernel.DeviceSubsystem
             var control = status == Status.Ok ? created.Duplicate(Rights.Send, out status) : default;
             if (created.IsValid)
                 created.Close();
-            var hasMany = (driver.ClientRole != 0 || driver.Kind == DriverKind.Bus) && !driver.IsPerDevice;
+            var hasMany = (driver.ClientRole != 0 || driver.Kind == DriverKind.Bus || driver.IsOfUsb) && !driver.IsPerDevice;
             var isOfVolume = driver.Kind == DriverKind.FileSystem && driver.IsPerDevice;
             var toDevice = status == Status.Ok ? _self.ForSending(DriverBadge | number, out status) : default;
             ulong spawn = 0;

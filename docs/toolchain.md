@@ -1980,7 +1980,17 @@ A function says which slots it sits in (`ResourceKind.Slot`), and whether its bu
 - **USB 3 hubs** are told their depth first, and their ports come on by themselves. A link that did not come up gets a warm reset.
 - A hub with a translator for each port is used as if it had one. A hub that is part of a device with other interfaces is refused.
 
-`UsbLink` (`src/User/Drivers/Bus/Shared`) is the class driver's side: requests that wait, and transfers beside them.
+`UsbLink` (`src/User/Drivers/Bus/Shared`) is the class driver's side: requests that wait, and transfers beside them. `UsbWorkers` has a thread for each device. A driver of USB interfaces has the quotas that disk drivers have.
+
+**`usb-hid`** (#83, `src/User/Drivers/Input/UsbHid`; HID 1.11 and the usage tables in `research/index.md`) drives USB keyboards and mice, with the boot subclass and without. It is loaded from the disk when the first one appears, and feeds Input as `ps2` does.
+- **`HidLayout`** reads the report descriptor, which is untrusted: at most 4096 bytes, 256 fields, 32 collections in each other, and 1024 bytes for a report. One that breaks a rule is not used. Only fields in a keyboard's, keypad's, mouse's or pointer's collection are kept, so a gamepad does not move the pointer.
+- **Boot protocol:** a boot keyboard or mouse whose descriptor cannot be read or used is told to use it. Its two layouts go through the same decoder.
+- **`HidDecoder`** compares each report with the one before and tells Input what has changed. What is held is kept for each report id, so a mouse's report does not let a key go. With `ErrorRollOver` the held keys stay.
+- **Nothing stays held** when a device goes, when a transfer fails (its report may have been the release), or when the driver is stopped. A driver that is killed cannot do so, as with `ps2`.
+- **Pointer:** five buttons, a wheel each way, relative motion, and absolute positions scaled to 0 to 32767. HID counts the wheel forward and Input backward.
+- **Not there:** lights, media and power keys, fine wheel steps. The keypad's codes go to Input, but the keymaps have no characters for them.
+
+Tests: `HidReportTests` and `HidDriverTests` (`tests/Analyzers/Usb`) have layouts as devices write them, every limit, 40,000 damaged descriptors with random reports, and the driver on the real `xhci` code. `UsbHidTests` (integration) types on QEMU's keyboard and moves its mouse on every architecture, with and without an IOMMU, on the controller's ports and behind a hub, and after `usb-hid` and `xhci` were killed. x64 runs without a PS/2 controller there. In the `shell` scenario `device-tests` writes what the pointer does to the log. No real keyboard or mouse has been tried, and tablets only on the host.
 
 Tests: `UsbConfigurationTests`, `UsbTransferTests`, `UsbHubTests` and `HubDriverTests` (`tests/Analyzers/Usb`) run the class driver's calls, `usb-hub` and `xhci` together against simulated devices, hubs and the simulated controller. That one checks both sides' packet counts, routes, translators, and that no two devices are without an address. `XhciTests.AKeyboardBehindAHubComesAndGoes` (integration) plugs a hub and a keyboard into a running system on every architecture, with and without an IOMMU; replugs the keyboard ten times; kills `usb-hub` and `xhci`; and pulls the hub out with the keyboard behind it. QEMU's hub is a full-speed one, so faster hubs are tested only in simulation, and so are bulk transfers until #84.
 
@@ -2694,3 +2704,4 @@ None.
 | 2026-12-28 | Memory objects | Closing and revoking return only once what they removed is released (#176). |
 | 2026-12-28 | Bus drivers | The USB bus: transfers for class drivers through `xhci`, an interface for each of them, and the `usb-hub` driver (#82). Disk images are 128 MiB. |
 | 2026-12-28 | Bus drivers | A USB device that refuses to clear a halt works on under a new driver (#177). |
+| 2026-12-28 | Bus drivers | The `usb-hid` driver: USB keyboards and mice (#83). |

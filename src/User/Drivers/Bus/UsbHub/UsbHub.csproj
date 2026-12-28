@@ -8,7 +8,7 @@
     <DotKernelKind>Driver</DotKernelKind>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="../Shared/UsbLink.cs" Link="Shared/%(Filename)%(Extension)" />
+    <Compile Include="../Shared/UsbLink.cs;../Shared/UsbWorkers.cs" Link="Shared/%(Filename)%(Extension)" />
     <ProjectReference Include="../../../Sdk.Drivers/DotKernel.Drivers.csproj" />
     <ProjectReference Include="../../../Interfaces/DotKernel.Interfaces.csproj" />
   </ItemGroup>

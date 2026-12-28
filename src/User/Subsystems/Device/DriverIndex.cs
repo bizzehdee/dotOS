@@ -33,6 +33,9 @@ namespace DotKernel.DeviceSubsystem
 
         public string[] Matches { get; }
 
+        /// <summary>Its devices are interfaces of USB devices (#82), of which there can be many.</summary>
+        public bool IsOfUsb => Matches.Length != 0 && Matches[0].StartsWith("usb", StringComparison.Ordinal);
+
         /// <summary>The most it may be granted: its manifest's <c>capabilities</c>.</summary>
         public DriverResources Allowed { get; }
 

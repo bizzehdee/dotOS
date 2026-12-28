@@ -28,6 +28,8 @@ namespace DotKernel.Tests.DeviceTests
         private static int Main(string[] args)
         {
             var device = new DeviceManagerProxy(new Endpoint(InitialHandles.Get(InitialHandles.FirstGrant)));
+            if (args.Length == 1 && args[0] == "pointer")
+                return PointerWatch.Run();
             if (args.Length == 1 && args[0] == "drivers")
                 return DriverChecks.Run(device);
             if (args.Length == 1 && args[0] == "sharing")

@@ -942,3 +942,19 @@ External sources the project relies on. Each entry says what the source is, whic
 - **USB 3** (3.2 §9.6.7): a companion descriptor, type 30h, follows each endpoint's; the burst is at 2, at most 15.
 - **Hubs** (2.0 §11.23.2.1, §11.24.2): descriptor 29h (2Ah for USB 3), ports at 2, time until power is good at 5 in units of 2 ms. Port features: reset 4, power 8, and the changes of connection 16, enable 17, over-current 19, reset 20. A port's status: connected 0, enabled 1, reset 4, low speed 9, high speed 10. The status endpoint sends a bit for each port that changed, bit 0 for the hub.
 - **USB 3 hubs** (3.2 §10.16.2.9, §8.9): `SET_HUB_DEPTH` (12) before use. The route has 4 bits for each hub, the first in the lowest.
+
+## USB HID class and usage tables
+
+- **What:** the USB Implementers Forum's Device Class Definition for Human Interface Devices, and the HID Usage Tables.
+- **Version:** HID 1.11 of 2001-06-27, SHA-256 `32d5694aa5870b93117aca97f21f3db4943c7ff8288d3a15ceee3feaf4fdec71`. Usage Tables 1.6, SHA-256 `c2fbeeacdfdc813cae684d768aa5baf0a29b37216befca3b9218294d25f72c26`. Retrieved 2026-12-28.
+- **Archived locally only:** `research/local/usb-if-hid-1.11/`, `research/local/usb-if-hut-1.6/`.
+- **Origin:** `https://www.usb.org/sites/default/files/documents/hid1_11.pdf`, `https://www.usb.org/sites/default/files/hut1_6.pdf`.
+
+**Extract, for `usb-hid` (#83).**
+- **HID descriptor** (§6.2.1): type 21h, between the interface's and its endpoints'; pairs of a type and a 16-bit length from byte 6 on, the report descriptor being type 22h. It is read with `GET_DESCRIPTOR` to the interface (81h).
+- **Items** (§6.2.2): size in bits 0 and 1 (3 means 4 bytes), kind and tag above; FEh begins a long item, whose second byte is its length. A usage of 4 bytes brings its page.
+- **Main item flags** (§6.2.2.5): constant 1, variable 2 (else an array), relative 4.
+- **Usages** (§6.2.2.8): with fewer than there are controls, the last is for the rest. Between delimiters are several names for one control, the preferred first.
+- **Requests** (§7.2): `SET_IDLE` 0Ah with 0 for reports only on a change, `SET_PROTOCOL` 0Bh with 0 for boot and 1 for report, both to the interface (21h). The formats of the boot protocol are in appendix B.
+- **Too many keys** (appendix C): every element of the array is usage 1, and the modifiers are still right.
+- **Wheel** (Usage Tables §4.3): more is forward, away from the user, against the usual orientation.

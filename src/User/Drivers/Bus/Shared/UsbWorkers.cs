@@ -1,0 +1,78 @@
+#nullable enable
+using System;
+using System.Collections.Generic;
+using DotKernel.Abi;
+using DotKernel.User.Runtime;
+
+namespace DotKernel.Drivers.Usb
+{
+    /// <summary>The devices of a USB class driver (#82), each with its <see cref="UsbLink"/> and a thread. A device may take its time, which Device does not wait for.</summary>
+    internal sealed class UsbWorkers
+    {
+        private const ulong NanosecondsPerMillisecond = 1_000_000;
+
+        private readonly List<Worker> _workers = new List<Worker>();
+
+        /// <param name="work">Makes what the thread does, until the link is over.</param>
+        public Status Add(DeviceContext device, Func<UsbLink, Action<string>, Action> work)
+        {
+            var status = device.UsbInterface(out var usb);
+            UsbLink? link = null;
+            if (status == Status.Ok)
+                status = UsbLink.Open(usb, () => Clock.MonotonicNanoseconds / NanosecondsPerMillisecond, out link);
+            if (status != Status.Ok)
+                return status;
+            var id = device.Id;
+            var thread = Thread.Start(work(link!, line => Debug.Print("device " + id + ": " + line)));
+            if (thread == null)
+            {
+                link!.Close();
+                return Status.QuotaExceeded;
+            }
+
+            _workers.Add(new Worker(id, link!, thread));
+            return Status.Ok;
+        }
+
+        public Status Remove(DeviceContext device)
+        {
+            var index = _workers.FindIndex(each => each.Id == device.Id);
+            if (index < 0)
+                return Status.InvalidArgument;
+            var worker = _workers[index];
+            _workers.RemoveAt(index);
+            worker.Stop();
+            return Status.Ok;
+        }
+
+        public Status Stop()
+        {
+            foreach (var worker in _workers)
+                worker.Stop();
+            _workers.Clear();
+            return Status.Ok;
+        }
+
+        private sealed class Worker
+        {
+            private readonly UsbLink _link;
+            private readonly Thread _thread;
+
+            public Worker(ulong id, UsbLink link, Thread thread)
+            {
+                Id = id;
+                _link = link;
+                _thread = thread;
+            }
+
+            public ulong Id { get; }
+
+            public void Stop()
+            {
+                _link.Cancel();
+                _thread.Join();
+                _link.Close();
+            }
+        }
+    }
+}

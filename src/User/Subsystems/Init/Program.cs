@@ -312,6 +312,8 @@ namespace DotKernel.Init
                     ok &= DebugTests.Run(process, api, processEndpoint, consoleEndpoint, deviceEndpoint, inputEndpoint);
                 if (ok && Arguments.Are("core-loss"))
                     SupervisionTests.LoseProcess(processWatch);
+                if (shellTests)
+                    WatchPointer(process, inputEndpoint);
                 if (stays)
                     StayUp(process, console, acpi, () => StartShell(process, consoleEndpoint, deviceEndpoint, timeEndpoint, filesEndpoint, packageEndpoint, apiEndpoint,
                         shellTests ? default : powerEndpoint), () => StartDeploy(process, deviceEndpoint, packageEndpoint), powerEndpoint, deviceEndpoint, shellTests);
@@ -1071,6 +1073,14 @@ namespace DotKernel.Init
                 new[] { new Capability(admin.Handle), new Capability(reader.Handle), new Capability(subscriber.Handle), new Capability(clock.Handle) },
                 new[] { Rights.Send, Rights.Send, Rights.Send, Rights.Send }, out var ended);
             return id != 0 && Ended(process, "device-tests", id, ended);
+        }
+
+        // Beside the shell in its test (#83): what the pointer does goes to the log, as nothing else shows it.
+        private static void WatchPointer(ProcessServiceProxy process, Endpoint input)
+        {
+            var subscriber = input.ForSending(ServiceRoles.Subscriber, out var made);
+            if (made == Status.Ok)
+                Spawn(process, "device-tests", new ProgramOptions { Arguments = "pointer" }, new[] { new Capability(subscriber.Handle) }, new[] { Rights.Send }, out _);
         }
 
         // The Device tests (#51), with Device as a source and admin, Device without a role, and the hardware root, which

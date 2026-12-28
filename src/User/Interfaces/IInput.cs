@@ -22,7 +22,7 @@ namespace DotKernel.Interfaces
         [IpcMethod(2)]
         Status PointerMove(int dx, int dy);
 
-        /// <summary>Source: an absolute pointer position (a tablet, or QEMU's usb-tablet), passed on unchanged.</summary>
+        /// <summary>Source: an absolute pointer position (a tablet, or QEMU's usb-tablet), from 0 to 32767 across the whole surface, passed on unchanged.</summary>
         [IpcMethod(3)]
         Status PointerAbsolute(int x, int y);
 

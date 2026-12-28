@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    USB keyboards and mice (plan §9, M12 #83); feeds Input. Safe C#, signed; loaded from the disk when one is plugged in.
+  -->
+  <PropertyGroup>
+    <AssemblyName>usb-hid</AssemblyName>
+    <RootNamespace>DotKernel.Drivers.Usb.Hid</RootNamespace>
+    <DotKernelKind>Driver</DotKernelKind>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../Bus/Shared/UsbLink.cs;../../Bus/Shared/UsbWorkers.cs" Link="Shared/%(Filename)%(Extension)" />
+    <ProjectReference Include="../../../Sdk.Drivers/DotKernel.Drivers.csproj" />
+    <ProjectReference Include="../../../Interfaces/DotKernel.Interfaces.csproj" />
+  </ItemGroup>
+</Project>
