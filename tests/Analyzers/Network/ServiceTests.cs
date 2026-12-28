@@ -1,0 +1,217 @@
+using DotKernel.Abi;
+using DotKernel.Interfaces;
+using DotKernel.Ipc;
+using DotKernel.NetworkSubsystem;
+using Xunit;
+
+namespace DotKernel.Tests.Analyzers.Network;
+
+public sealed class ServiceTests
+{
+    private const string Own = StackBench.Own;
+    private const string Peer = StackBench.Peer;
+    private const ulong Second = StackBench.Second;
+    private static readonly IpAddress PeerAddress = StackBench.Ip(Peer);
+
+    [Fact]
+    public void OnlyWhoHasTheRoleLooksOrReaches()
+    {
+        var bench = new ServiceBench();
+        foreach (var (badge, mayLook) in new[] { (1UL, false), (ServiceRoles.Admin, false), (ServiceRoles.Subscriber, true) })
+        {
+            var caller = bench.As(badge);
+            var expected = mayLook ? Status.Ok : Status.MissingRights;
+            Assert.Equal(expected, caller.NextInterface(0, out var number, out _, out _, out _, out _));
+            Assert.Equal(expected, caller.AddressAt(mayLook ? number : 1, 0, out _, out _, out _));
+            Assert.Equal(mayLook ? Status.NotFound : Status.MissingRights, caller.RouteAt(0, out _, out _, out _, out _, out _, out _));
+            Assert.Equal(expected, caller.Watch(Signal()));
+            Assert.Equal(Status.MissingRights, caller.BeginPing(0, IpAddress.Loopback4.Low, 1000, Signal(), out _));
+            Assert.Equal(Status.MissingRights, caller.OpenUdp(0, 0, 0, Signal(), out _, out _));
+        }
+    }
+
+    [Fact]
+    public void InterfacesAddressesAndRoutesAreListed()
+    {
+        var bench = new ServiceBench();
+        bench.AddWithAddress();
+        var user = bench.User();
+        Assert.Equal(Status.Ok, user.NextInterface(0, out var loopback, out var name, out var isUp, out _, out _));
+        Assert.Equal((1UL, "loopback", true), (loopback, name, isUp));
+        Assert.Equal(Status.Ok, user.NextInterface(loopback, out var card, out name, out isUp, out var hardware, out var mtu));
+        Assert.Equal(("card.0", true, StackBench.OwnCard, 1500u), (name, isUp, hardware, mtu));
+        Assert.Equal(Status.NotFound, user.NextInterface(card, out _, out _, out _, out _, out _));
+        Assert.Equal(Status.Ok, user.AddressAt(card, 0, out _, out var low, out var prefix));
+        Assert.Equal((StackBench.Ip(Own).Low, 24u), (low, prefix));
+        Assert.Equal(Status.NotFound, user.AddressAt(card, 1, out _, out _, out _));
+        Assert.Equal(Status.NotFound, user.AddressAt(99, 0, out _, out _, out _));
+        Assert.Equal(Status.Ok, user.RouteAt(1, out var through, out _, out _, out prefix, out _, out var gateway));
+        Assert.Equal((card, 0u, StackBench.Ip(StackBench.Gateway).Low), (through, prefix, gateway));
+        Assert.Equal(Status.NotFound, user.RouteAt(2, out _, out _, out _, out _, out _, out _));
+    }
+
+    [Fact]
+    public void WatchersAreToldAndForgottenWhenTheyAreGone()
+    {
+        var bench = new ServiceBench();
+        var first = Signal();
+        var second = Signal();
+        var user = bench.User();
+        Assert.Equal(Status.Ok, user.Watch(first));
+        Assert.Equal(Status.Ok, first.Poll(out _));         // at once, for what is there
+        Assert.Equal(Status.Ok, user.Watch(second));        // in place of the first
+        second.Poll(out _);
+        Assert.True(bench.Add());
+        Assert.Equal(Status.InvalidHandle, first.Close());
+        Assert.Equal(Status.Ok, second.Poll(out _));
+        bench.Remove();
+        Assert.Equal(Status.Ok, second.Poll(out _));
+
+        // As many as there may be; those that are gone make room when something changes.
+        var others = Enumerable.Range(1, 15).Select(i => (Signal: Signal(), Status: Status.Ok)).ToArray();
+        for (var i = 0; i < others.Length; i++)
+            Assert.Equal(Status.Ok, bench.User((ulong)i + 1).Watch(others[i].Signal));
+        Assert.Equal(Status.QuotaExceeded, bench.User(100).Watch(Signal()));
+        others[0].Signal.Close();
+        Assert.True(bench.Add(2));
+        Assert.Equal(Status.Ok, bench.User(100).Watch(Signal()));
+    }
+
+    [Fact]
+    public void APingIsAnsweredToWhoAskedForIt()
+    {
+        var bench = new ServiceBench();
+        bench.AddWithAddress();
+        var user = bench.User();
+        var done = Signal();
+        Assert.Equal(Status.Ok, user.BeginPing(0, PeerAddress.Low, 1000, done, out var ping));
+        bench.Arrive(Frames.Arp(2, StackBench.PeerCard, Peer, StackBench.OwnCard, Own));
+        var echo = Frames.DataOf(bench.Sent()[^1], out _, out _, out _);
+        Assert.Equal(Status.WouldBlock, user.EndPing(ping, out _, out _));
+        Assert.Equal(Status.WouldBlock, done.Poll(out _));
+        bench.Work(Second / 2);
+        bench.Arrive(Frames.FromPeer(Frames.Ipv4(Peer, Own, 1, Frames.Icmp(0, 0, echo[4..]))));
+        Assert.Equal(Status.Ok, done.Poll(out _));
+        Assert.Equal(Status.NotFound, bench.User(5).EndPing(ping, out _, out _));
+        Assert.Equal(Status.Ok, user.EndPing(ping, out var result, out var nanoseconds));
+        Assert.Equal((PingResult.Answered, Second / 2), (result, nanoseconds));
+        Assert.Equal(Status.NotFound, user.EndPing(ping, out _, out _));
+    }
+
+    [Fact]
+    public void PingsThatNobodyEndsAreForgotten()
+    {
+        var bench = new ServiceBench();
+        bench.AddWithAddress();
+        var user = bench.User();
+        Assert.Equal(Status.InvalidArgument, user.BeginPing(0, PeerAddress.Low, 0, Signal(), out _));
+        Assert.Equal(Status.InvalidArgument, user.BeginPing(0, PeerAddress.Low, 60_001, Signal(), out _));
+        Assert.Equal(Status.NotFound, user.BeginPing(0, 1, 1000, Signal(), out _));              // ::1, which is not here yet
+        for (var i = 0; i < 32; i++)
+            Assert.Equal(Status.Ok, user.BeginPing(0, PeerAddress.Low, 1000, Signal(), out _));
+        Assert.Equal(Status.QuotaExceeded, user.BeginPing(0, PeerAddress.Low, 1000, Signal(), out _));
+        bench.Work(Second);
+        bench.Work(10 * Second);
+        var done = Signal();
+        Assert.Equal(Status.Ok, user.BeginPing(0, PeerAddress.Low, 1000, done, out var ping));
+        bench.Work(Second);
+        Assert.Equal(Status.Ok, done.Poll(out _));
+        Assert.Equal(Status.Ok, user.EndPing(ping, out var result, out _));
+        Assert.Equal(PingResult.TimedOut, result);
+    }
+
+    [Theory]
+    [InlineData(1000)]
+    [InlineData(1001)]
+    [InlineData(1400)]
+    public void MessagesGoThroughASocket(int length)
+    {
+        var live = PageBuffer.Live;
+        var bench = new ServiceBench();
+        bench.AddWithAddress();
+        var arrived = Signal();
+        Assert.Equal(Status.Ok, bench.User().OpenUdp(0, 0, 0, arrived, out var endpoint, out var port));
+        var socket = new UdpSocketProxy(endpoint);
+        var data = Frames.Bytes(length);
+        Assert.Equal(Status.WouldBlock, socket.Receive(out _, out _, out _, out _));
+        bench.Arrive(Frames.Arp(1, StackBench.PeerCard, Peer, 0, Own), Frames.FromPeer(Frames.Ipv4(Peer, Own, 17, Frames.Udp(Peer, Own, 7, port, data))));
+        Assert.Equal(Status.Ok, arrived.Poll(out _));
+        bench.Sent();
+
+        var buffer = PageBuffer.Allocate(1, out _).Detach();
+        var status = socket.Receive(out _, out var from, out var fromPort, out var got);
+        if (length > IUdpSocket.MaxShortBytes)
+        {
+            Assert.Equal(Status.NoSpace, status);
+            Assert.Equal(Status.Ok, socket.ReceiveLong(buffer, out buffer, out _, out from, out fromPort, out var count));
+            var pages = PageBuffer.Open(buffer, out _);
+            got = new byte[count];
+            pages.Read(0, got);
+            buffer = pages.Detach();
+        }
+
+        Assert.Equal((PeerAddress.Low, (ushort)7), (from, fromPort));
+        Assert.Equal(data, got);
+
+        var filled = PageBuffer.Open(buffer, out _);
+        filled.Write(0, data);
+        Assert.Equal(Status.InvalidArgument, socket.SendLong(0, from, 7, 4097, filled.Detach(), out buffer));
+        Assert.Equal(Status.Ok, socket.SendLong(0, from, 7, (uint)length, buffer, out buffer));
+        var sent = Assert.Single(bench.Sent());
+        Assert.Equal(data, Frames.UdpDataOf(sent, out _, out _, out _, out _));
+        buffer.Close();
+        Assert.Equal(Status.Ok, socket.Close());
+        Assert.Equal(Status.PeerDied, socket.Send(0, from, 7, data.AsSpan(0, 1)));
+        bench.Remove();
+        bench.Driver.Stop();
+        Assert.Equal(live, PageBuffer.Live);
+    }
+
+    [Fact]
+    public void ASocketGoesWithItsOwner()
+    {
+        var bench = new ServiceBench();
+        var arrived = Signal();
+        Assert.Equal(Status.Ok, bench.User().OpenUdp(0, 0, 5000, arrived, out var socket, out _));
+        bench.Work(6 * Second);
+        Assert.Equal(Status.AlreadyExists, bench.User().OpenUdp(0, 0, 5000, Signal(), out _, out _));
+        arrived.Close();
+        bench.Work(6 * Second);
+        Assert.Equal(Status.PeerDied, new UdpSocketProxy(socket).Receive(out _, out _, out _, out _));
+        Assert.Equal(Status.Ok, bench.User().OpenUdp(0, 0, 5000, Signal(), out _, out _));
+    }
+
+    [Fact]
+    public void ManyFramesGoInFewBatchesAndNoneIsLost()
+    {
+        var bench = new ServiceBench();
+        bench.AddWithAddress();
+        bench.Arrive(Frames.Arp(1, StackBench.PeerCard, Peer, 0, Own));
+        bench.Sent();
+        for (var round = 0; round < 50; round++)
+        {
+            for (var i = 0; i < 300; i++)
+                bench.Driver.Received(Frames.FromPeer(Frames.Ipv4(Peer, Own, 1, Frames.Icmp(8, 0, [0, 1, (byte)round, (byte)i, .. Frames.Bytes(100)]))));
+            bench.Driver.EndReceiving();
+            bench.Work();
+            Assert.Equal(300, bench.Sent().Length);
+            bench.Work();
+        }
+
+        Assert.Equal(0UL, bench.Driver.Dropped);
+    }
+
+    [Fact]
+    public void ADriverThatIsGoneIsLeftAlone()
+    {
+        var bench = new ServiceBench();
+        bench.AddWithAddress();
+        bench.Driver.Stop();
+        bench.Work();
+        Assert.Equal(Status.Ok, bench.User().BeginPing(0, PeerAddress.Low, 1000, Signal(), out _));
+        Assert.InRange(bench.Work(), bench.Now, ulong.MaxValue);          // it does not try again and again
+        Assert.Empty(bench.Sent());
+    }
+
+    private static Notification Signal() => Notification.Create(out _);
+}

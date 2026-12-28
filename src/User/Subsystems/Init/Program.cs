@@ -58,6 +58,11 @@ namespace DotKernel.Init
         private const ulong FileSystemThreads = 80;
         private const ulong FileSystemCapabilities = 256;
 
+        // Network's (#88): 16 cards with a megabyte of frames each at the most, and its packets and sockets.
+        private const ulong NetworkMemoryBytes = 32UL * 1024 * 1024;
+        private const ulong NetworkThreads = 12;
+        private const ulong NetworkCapabilities = 384;
+
         // Package's (#78): room for the largest program it hands out (PackageStore.MaxProgramBytes) and its own heap.
         private const ulong PackageMemoryBytes = 24UL * 1024 * 1024;
         private const ulong PackageCapabilities = 128;
@@ -77,7 +82,7 @@ namespace DotKernel.Init
         // Its memory is all that the machine has for programs, but for Init's own: room for a copy of the initrd, for a Device that is started
         // again (#75).
         private const ulong InitMemoryBytes = 64UL * 1024 * 1024;
-        private const ulong ProcessThreads = 672;
+        private const ulong ProcessThreads = 684;
 
         // Log's and Config's (#60): 2048 events and the sections fit in far less than the 16 MiB default, and every MiB they
         // hold is one Process cannot give an app or a driver.
@@ -135,11 +140,13 @@ namespace DotKernel.Init
             var filesEndpoint = Endpoint.Create(out var createdFiles);
             var packageEndpoint = Endpoint.Create(out var createdPackage);
             var powerEndpoint = Endpoint.Create(out var createdPower);
+            var networkEndpoint = Endpoint.Create(out var createdNetwork);
             var driverEndpoint = Endpoint.Create(out var createdDriver);       // where drivers ask ACPI (#67)
             if (created != Status.Ok || createdProcess != Status.Ok || createdApi != Status.Ok || createdInput != Status.Ok
                 || createdTime != Status.Ok || createdConsole != Status.Ok || createdDevice != Status.Ok || createdLog != Status.Ok
                 || createdConfig != Status.Ok || createdAcpi != Status.Ok || createdDriver != Status.Ok
-                || createdStorage != Status.Ok || createdFiles != Status.Ok || createdPackage != Status.Ok || createdPower != Status.Ok)
+                || createdStorage != Status.Ok || createdFiles != Status.Ok || createdPackage != Status.Ok || createdPower != Status.Ok
+                || createdNetwork != Status.Ok)
             {
                 Debug.Print("no endpoints for the subsystems");
                 return 1;
@@ -279,6 +286,11 @@ namespace DotKernel.Init
                 hasPackages = packages != null;
                 if (hasPackages && apiWatch != null)
                     GivePackages(api, packageEndpoint);
+                // Network (#88) follows the cards as Storage follows the disks. The drivers' own tests need the cards for themselves.
+                var hasNetwork = device != null && !Arguments.Are("network-tests");
+                var network = !hasNetwork ? null : Supervise("network", process, StartNetwork(process, networkEndpoint, deviceEndpoint),
+                    () => StartNetwork(process, networkEndpoint, deviceEndpoint), null);
+                ok &= !hasNetwork || network != null;
                 if (ok && deviceTests)
                     ok &= RunDeviceTests(process, deviceEndpoint, args[1]);
                 if (ok && args.Length == 1 && args[0] == "bus-tests")
@@ -291,6 +303,8 @@ namespace DotKernel.Init
                     ok &= RunSessionTests(process, deviceEndpoint, "storage", ServiceRoles.Storage);
                 if (ok && Arguments.Are("network-tests"))
                     ok &= RunSessionTests(process, deviceEndpoint, "network", ServiceRoles.Network);
+                if (ok && Arguments.Are("network-stack-tests"))
+                    ok &= RunNetworkTests(process, network, networkEndpoint, deviceEndpoint);
                 if (ok && args.Length == 1 && args[0] == "volume-tests")
                     ok &= RunVolumeTests(process, storage, device, storageEndpoint, deviceEndpoint, "volumes", "volumes-there", "volumes-device", "volumes-again");
                 if (ok && Arguments.Are("hot-plug-tests"))
@@ -321,6 +335,8 @@ namespace DotKernel.Init
                         shellTests ? default : powerEndpoint), () => StartDeploy(process, deviceEndpoint, packageEndpoint), powerEndpoint, deviceEndpoint, shellTests);
                 if (apiWatch != null)
                     Shutdown.CloseApps(apiEndpoint);
+                // While its cards still work: it gives its addresses back.
+                ok &= !hasNetwork || (network != null && network.Stop(networkEndpoint));
                 // Each before what it writes to: the filesystems' drivers, then the disks'.
                 ok &= packages != null && packages.Stop(packageEndpoint);
                 // What is logged from here on is not on disk: FileSystem's last flush has to be the last change.
@@ -804,6 +820,14 @@ namespace DotKernel.Init
             return run;
         }
 
+        // Network (#88): its endpoint, and Device with the one role that opens network cards.
+        private static ServiceRunInfo StartNetwork(ProcessServiceProxy process, Endpoint networkEndpoint, Endpoint deviceEndpoint)
+        {
+            var cards = deviceEndpoint.ForSending(ServiceRoles.Network, out var made);
+            return made != Status.Ok ? null : StartService(process, "network",
+                new ProgramOptions { MemoryBytes = NetworkMemoryBytes, Threads = NetworkThreads, Capabilities = NetworkCapabilities, CpuWeight = ServiceCpuWeight }, networkEndpoint, cards);
+        }
+
         // FileSystem (#75): its endpoint, to make sessions with too, Storage and Device with the roles that are its own, and Time.
         private static ServiceRunInfo StartFileSystem(ProcessServiceProxy process, Endpoint filesEndpoint, Endpoint storageEndpoint, Endpoint deviceEndpoint, Endpoint timeEndpoint)
         {
@@ -999,6 +1023,26 @@ namespace DotKernel.Init
                 new[] { new Capability(admin.Handle), new Capability(opener.Handle), new Capability(plain.Handle) },
                 new[] { Rights.Send, Rights.Send, Rights.Send }, out var ended);
             return id != 0 && Ended(process, "device-tests", id, ended);
+        }
+
+        // The Network subsystem's tests (#88), with Network as a program that may reach the network, and without a role, and Device as an admin to end
+        // drivers. After the first part Network ends as in a crash.
+        private static bool RunNetworkTests(ProcessServiceProxy process, Supervised network, Endpoint networkEndpoint, Endpoint deviceEndpoint)
+        {
+            foreach (var part in new[] { "stack", "stack-again" })
+            {
+                var user = networkEndpoint.ForSending(ServiceRoles.Network, out var madeUser);
+                var plain = networkEndpoint.ForSending(NoRoleBadge, out var madePlain);
+                var admin = deviceEndpoint.ForSending(ServiceRoles.Admin, out var madeAdmin);
+                if (madeUser != Status.Ok || madePlain != Status.Ok || madeAdmin != Status.Ok)
+                    return false;
+                var id = Spawn(process, "network-tests", new ProgramOptions { Arguments = part },
+                    new[] { new Capability(user.Handle), new Capability(plain.Handle), new Capability(admin.Handle) }, new[] { Rights.Send, Rights.Send, Rights.Send }, out var ended);
+                if (id == 0 || !Ended(process, "network-tests", id, ended) || (part == "stack" && network.Kill() != Status.Ok))
+                    return false;
+            }
+
+            return true;
         }
 
         // The Storage subsystem's tests (#71), with Storage as a filesystem would have it, as an admin and without a role, and Device as an

@@ -1,0 +1,64 @@
+using DotKernel.Abi;
+using DotKernel.Interfaces;
+using DotKernel.Ipc;
+using DotKernel.User.Runtime;
+
+namespace DotKernel.NetworkSubsystem
+{
+    /// <summary>
+    /// The Network subsystem (#88): serves <see cref="INetwork"/> on the endpoint Init gave it until Init closes it. Its other grant is Device,
+    /// with the one role that opens network cards.
+    /// </summary>
+    internal static class Program
+    {
+        // No call waits, so few are enough.
+        private const int ServiceThreads = 2;
+        private const int SocketThreads = 2;
+
+        private static int Main()
+        {
+            // What Init gave it, for the least-privilege check (#59).
+            Debug.Print("holds " + InitialHandles.Describe());
+            var endpoint = new Endpoint(InitialHandles.Get(InitialHandles.FirstGrant));
+            var devices = new Endpoint(InitialHandles.Get(InitialHandles.FirstGrant + 1));
+            var socketEndpoint = Endpoint.Create(out var made);
+            var wake = Notification.Create(out var madeWake);
+            if (!endpoint.IsValid || !devices.IsValid || made != Status.Ok || madeWake != Status.Ok)
+            {
+                Debug.Print("no endpoint to serve, or no Device");
+                return 1;
+            }
+
+            var runner = new StackRunner(wake, () => Clock.MonotonicNanoseconds, Random);
+            var sockets = new UdpSockets(runner, socketEndpoint.ForSending);
+            var service = new NetworkDispatcher(new NetworkService(runner, sockets));
+            var ok = Thread.Start(runner.Run) != null && CardFollower.Start(devices, runner);
+            for (var i = 0; i < SocketThreads; i++)
+                ok = ok && Thread.Start(() => IpcServer.Serve(socketEndpoint, new UdpSocketDispatcher(sockets))) != null;
+            for (var i = 1; i < ServiceThreads; i++)
+                ok = ok && Thread.Start(() => IpcServer.Serve(endpoint, service)) != null;
+            if (!ok)
+            {
+                Debug.Print("no threads");
+                return 1;
+            }
+
+            Debug.Print("serving");
+            var status = IpcServer.Serve(endpoint, service);
+            runner.Finish();
+            Debug.Print("stopped");
+
+            // Its other threads wait for ever, so ending Main would not end the process.
+            CurrentProcess.Exit(status == Status.PeerDied || status == Status.InvalidHandle ? 0 : 1);
+            return 1;
+        }
+
+        private static ulong Random()
+        {
+            // Without random numbers strangers could guess what belongs to a conversation; the kernel always has some.
+            if (CurrentProcess.RandomNumber(out var value) != Status.Ok)
+                CurrentProcess.Exit(1);
+            return value;
+        }
+    }
+}

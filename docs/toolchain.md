@@ -1224,7 +1224,7 @@ edu starts a DMA on a 100 ms timer of QEMU's virtual clock, and reading its regi
 - **Apps:** ApiNative grants what their signed app manifest declares and its policy allows.
 - **Subsystems:** Init's code grants a fixed list, the list below.
 
-At start, each subsystem logs `<name>: holds …` (`InitialHandles.Describe`: each grant's type and rights in slot order, `-` for an empty slot). `SubsystemTests` checks every line against the list.
+At start, each subsystem logs `<name>: holds …` (`InitialHandles.Describe`: each grant's type and rights in slot order, `-` for an empty slot). `SubsystemTests` checks every line against the list; those of `storage`, `filesystem` and `network` are checked by their own tests.
 
 | Subsystem | Holds, in slot order |
 |-----------|----------------------|
@@ -1239,6 +1239,7 @@ At start, each subsystem logs `<name>: holds …` (`InitialHandles.Describe`: ea
 | shell | Console with badge 2 (send); Device as an admin (send); Time (send) (#149, only in a system that stays up); FileSystem to change all but `/System` and `/Apps` (#174), Package as an admin and ApiNative to start apps (send, #78); Power as an admin (send, #79) |
 | power | its endpoint (receive); Device without a role (send); Init's notification (signal) (#79, only in a system that stays up) |
 | package | its endpoint (receive); FileSystem as `/Apps` and as `/Data` (send); its Log writer `system.package` with the audit flag (send) (#78); FileSystem as `/System/Drivers` and Device as the one who brings drivers (send, #80). Init also gives it Console with the prompt role, by a call |
+| network | its endpoint (receive); Device with the role that opens network cards (send) (#88) |
 | deploy | Device without a role (send); Package with badge 3, only to pass on what comes on the line (send) (#78, only in a system that stays up) |
 | device | its endpoint (receive, send, duplicate, transfer); Process with badge 4 (send); the hardware root (manage, duplicate); its Log writer `system.device` (driver delegator, reporter, auditor) and a Config driver delegator (send, #60); FileSystem as `/System/Drivers`, only to read (send, #80) |
 | debug | an endpoint it receives faults on (receive, send, duplicate, transfer); Process with badge 5 (send); Device without a role (send) (#61, the `debug` scenario only) |
@@ -1395,7 +1396,7 @@ All three use one policy, `RestartPolicy` (`DotKernel.Processes`): restart after
 
 **Who starts programs** (#56, plan §2; decided 2026-12-21). Init starts Name and the Process subsystem from its initrd copy, and hands Process a copy (`UsePrograms`). Everything else starts through Process: ApiNative and its apps, Input, Time, Console and the tests. Device will too (#51). Init starts each service with a copy of its endpoint holding Receive (and Transfer, so it can travel through Process), and stops it by revoking and closing its own. The services end in reverse order. A service with helper threads ends itself with `CurrentProcess.Exit`: returning from `Main` ends only the main thread.
 
-**Process** (`src/User/Subsystems/Process`, `IProcessService` 0x0003). Its quota (all the memory Init has but 64 MiB, and 7,424 capabilities, since #78; 672 threads; CPU weight 896) is what every child's is carved from.
+**Process** (`src/User/Subsystems/Process`, `IProcessService` 0x0003). Its quota (all the memory Init has but 64 MiB, and 7,424 capabilities, since #78; 684 threads; CPU weight 896) is what every child's is carved from.
 - **Callers by badge.** Init is 1; ApiNative is 2; `subsystem-tests` is 3. Each sees only the starts its badge made, under ids that name a slot and a generation. Apps never get a Process capability.
 - **Calls.**
   - `Prepare(name, arguments, memory, threads, capabilities, weight, requiredSubsystem, out spawn)` gives `NotFound` for a missing program.
@@ -1795,9 +1796,14 @@ A device counts as its driver's (`List`, `NodeAt`) from when it is bound. Its na
 
 ## Network subsystem
 
-The TCP/IP stack (#88, plan §12) is under construction. So far there is its core, `src/User/Subsystems/Network/Stack`, up to ICMP; no program runs it yet.
+**Role** (#88, plan §12; `src/User/Subsystems/Network`). `network` is the TCP/IP stack, on every card that Device publishes. Init starts it after Package, supervises it, and stops it before the filesystems, while its cards still work. It holds its endpoint (Receive) and Device with the `Network` role, and nothing else. It is under construction: IPv4 with ICMP, UDP and DHCP work; IPv6 and TCP are missing.
 
-**`NetworkStack`** has no threads, makes no system calls and knows no clock. Frames and the time go in, frames come out at each interface's `ILink`, and `NextDeadline` says when it has to be called next. So a test can have hours pass at once. One caller at a time.
+**`INetwork`** (0x001C). With the role `Subscriber` a caller sees the interfaces, addresses and routes, and is told when they change. Only with `Network` can it ping and open sockets. No call waits; a notification says when there is something to fetch.
+- **`IUdpSocket`** (0x001D) is a session of its own, on an endpoint that the subsystem makes itself. So the sockets of an earlier Network reach nobody. Up to 1000 bytes go in the call, more in a memory object. A socket goes when its owner's notification does, which is looked at every five seconds. What is sent to everybody reaches no socket.
+- **Threads:** one gives the stack what arrives, and the time (`StackRunner`). One follows Device's cards (`CardFollower`). Four serve calls. One lock is around the stack.
+- **`CardLink`** gathers what the stack sends, and hands the driver one batch when the stack has done its work. Memory of batches that were sent is used again.
+
+**`NetworkStack`** (`Stack/`) has no threads, makes no system calls and knows no clock. Frames and the time go in, frames come out at each interface's `ILink`, and `NextDeadline` says when it has to be called next. So a test can have hours pass at once. One caller at a time.
 
 - **`Packet`** is made from its data outwards, each protocol putting its header in front. There are at most 512 (`PacketPool`). Without a free one, what was to be sent is dropped.
 - **`IpAddress`** holds both kinds, IPv4 as IPv6 maps it.
@@ -1806,9 +1812,11 @@ The TCP/IP stack (#88, plan §12) is under construction. So far there is its cor
 - **Fragments** (`Reassembly`, `PartialPacket`): 8 packets at a time, 4 of one sender, 64 fragments each, for 60 seconds. A packet with two that overlap is dropped whole.
 - **ICMP** (`Icmp4`): echoes to this machine alone are answered. Redirects, and questions about time and masks, are not. At most 50 to 99 errors are sent in a second, a number that changes each second. An error that arrives goes on to its protocol only if it quotes a packet from this machine's address.
 - **Pings** (`PingTable`): 32 at a time, each known by 64 random bits.
+- **UDP** (`Udp`): 128 ports at most. One that is not chosen is random (RFC 6056). An inbox has room for 256 KiB; the rest is dropped.
+- **DHCP** (`DhcpClient`): an address is used once nobody answered two ARP probes for it in a second, else it is declined. The client renews at half the lease, asks every server at seven eighths, and gives the address up at the end. When the system stops it gives it back. It says nothing of the machine but its card's address. Offers without a usable address, mask or server, or for less than a minute, are ignored, and so is a gateway that is not on the cable. Several cards in the same network are not supported: the first route is taken.
 - **Loopback:** what the machine sends to any address of its own never gets to a card.
 
-Tests: `NeighbourTests` and `Ipv4Tests` (`tests/Analyzers/Network`) against packets that the test writes from the RFCs itself, and 200,000 damaged frames. Each also checks that no packet was lost from the pool.
+Tests: `NeighbourTests`, `Ipv4Tests`, `UdpTests` and `DhcpTests` (`tests/Analyzers/Network`) against packets that the test writes from the RFCs itself, with 200,000 damaged frames and 20,000 exchanges with damaged DHCP answers. `ServiceTests` goes through the real messages, with a card whose driver is the test. `NetworkStackTests` on every architecture has QEMU's three cards, each on a network of its own: an address, a ping and a file of 100 kB by TFTP over each, again after each driver was killed, after the USB adapter was pulled out and put back, and after Network was killed. It runs without an IOMMU; `NetCardTests` has the cards with one.
 
 ## Packages
 
@@ -2758,3 +2766,4 @@ None.
 | 2026-12-28 | Bus drivers | The `e1000e` driver for Intel 82574 cards (#87). |
 | 2026-12-28 | Bus drivers | The `usb-net` driver for USB network adapters, and what the USB bus does for them: the choice of a configuration, and interfaces that belong together (#87). |
 | 2026-12-28 | Network subsystem; User runtime, initrd and Init | The core of the TCP/IP stack: interfaces, ARP, IPv4, ICMP and loopback; `Math.Min` (#88). |
+| 2026-12-28 | Network subsystem; Least privilege; Process, Input, Time and Console | The Network subsystem runs: `INetwork`, UDP sockets and DHCP (#88). |

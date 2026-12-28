@@ -151,7 +151,7 @@ namespace DotKernel.Interfaces
 
         /// <summary>
         /// Device (#86): the Network subsystem, the only one to get sessions to network cards, which see and send every frame whatever the
-        /// firewall allows.
+        /// firewall allows. Network (#88): whoever may reach the network through it.
         /// </summary>
         public const ulong Network = 1UL << 55;
 

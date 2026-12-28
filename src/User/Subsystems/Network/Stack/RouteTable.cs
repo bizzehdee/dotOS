@@ -7,13 +7,11 @@ namespace DotKernel.NetworkSubsystem
     internal sealed class Route
     {
         /// <param name="gateway">Unspecified when the addresses are on the cable themselves.</param>
-        /// <param name="metric">Among routes to the same addresses the lowest is taken.</param>
-        public Route(IpPrefix prefix, NetInterface through, IpAddress gateway, uint metric)
+        public Route(IpPrefix prefix, NetInterface through, IpAddress gateway)
         {
             Prefix = prefix;
             Interface = through;
             Gateway = gateway;
-            Metric = metric;
         }
 
         public IpPrefix Prefix { get; }
@@ -21,8 +19,6 @@ namespace DotKernel.NetworkSubsystem
         public NetInterface Interface { get; }
 
         public IpAddress Gateway { get; }
-
-        public uint Metric { get; }
 
         public IpAddress NextFor(IpAddress destination) => Gateway.IsUnspecified ? destination : Gateway;
     }
@@ -48,7 +44,7 @@ namespace DotKernel.NetworkSubsystem
 
         public void RemoveV4(NetInterface through) => _routes.RemoveAll(route => route.Interface == through && route.Prefix.Address.IsV4);
 
-        /// <summary>The closest route through an interface that is up; null when there is none.</summary>
+        /// <summary>The closest route through an interface that is up, of several the one that was first; null when there is none.</summary>
         public Route? Find(IpAddress destination)
         {
             Route? best = null;
@@ -56,7 +52,7 @@ namespace DotKernel.NetworkSubsystem
             {
                 var route = _routes[i];
                 if (route.Interface.IsUp && route.Prefix.Contains(destination)
-                    && (best == null || route.Prefix.Bits > best.Prefix.Bits || (route.Prefix.Bits == best.Prefix.Bits && route.Metric < best.Metric)))
+                    && (best == null || route.Prefix.Bits > best.Prefix.Bits))
                     best = route;
             }
 

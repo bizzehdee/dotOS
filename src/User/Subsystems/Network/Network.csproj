@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    The Network subsystem (plan §12, M13 #88): the TCP/IP stack, on the cards that Device publishes. Started by Init through Process; safe
+    C#, signed.
+  -->
+  <PropertyGroup>
+    <AssemblyName>network</AssemblyName>
+    <RootNamespace>DotKernel.NetworkSubsystem</RootNamespace>
+    <DotKernelKind>Subsystem</DotKernelKind>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../Interfaces/DotKernel.Interfaces.csproj" />
+    <!-- The batches of frames, as the drivers of the cards read and write them. -->
+    <Compile Include="../../Drivers/Net/Shared/NetBatch.cs" Link="Cards/NetBatch.cs" />
+  </ItemGroup>
+</Project>

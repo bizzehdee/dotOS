@@ -9,8 +9,9 @@ namespace DotKernel.NetworkSubsystem
         private readonly List<InterfaceAddress> _addresses = new List<InterfaceAddress>();
 
         /// <param name="hardwareAddress">The first byte in the lowest, as cards have it.</param>
-        public NetInterface(string name, ulong hardwareAddress, int mtu, ILink link, bool isLoopback, INeighbourQuery arp)
+        public NetInterface(ulong number, string name, ulong hardwareAddress, int mtu, ILink link, bool isLoopback, INeighbourQuery arp)
         {
+            Number = number;
             Name = name;
             HardwareAddress = hardwareAddress;
             Mtu = mtu;
@@ -18,6 +19,9 @@ namespace DotKernel.NetworkSubsystem
             IsLoopback = isLoopback;
             Neighbours4 = new NeighbourCache(this, arp, Ethernet.Ipv4);
         }
+
+        /// <summary>Never used twice; the loopback interface has 1.</summary>
+        public ulong Number { get; }
 
         public string Name { get; }
 
@@ -31,6 +35,12 @@ namespace DotKernel.NetworkSubsystem
         public bool IsLoopback { get; }
 
         public bool IsUp { get; set; }
+
+        /// <summary>An address that it is to get if nobody else has it.</summary>
+        public IpAddress? Wanted { get; set; }
+
+        /// <summary>Somebody has <see cref="Wanted"/>.</summary>
+        public bool IsWantedTaken { get; set; }
 
         public NeighbourCache Neighbours4 { get; }
 

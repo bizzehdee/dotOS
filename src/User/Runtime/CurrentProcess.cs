@@ -21,6 +21,9 @@ namespace DotKernel.User.Runtime
             return status;
         }
 
+        /// <summary>A number that nobody can foresee, from the kernel (#88).</summary>
+        public static Status RandomNumber(out ulong value) => Syscalls.RandomGet(out value);
+
         /// <summary>How much more memory the process may use, or give to those it starts (#75).</summary>
         public static unsafe Status MemoryLeft(out ulong bytes)
         {

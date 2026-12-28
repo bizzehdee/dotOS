@@ -45,7 +45,7 @@ public sealed class NeighbourTests
     public void APacketWaitsUntilTheNeighbourIsKnown()
     {
         var bench = new StackBench();
-        Assert.NotNull(bench.Stack.BeginPing(StackBench.Ip(Peer), Second, bench.Now));
+        Assert.NotNull(bench.Stack.BeginPing(StackBench.Ip(Peer), Second, bench.Now, out _));
         Assert.Equal(Frames.Arp(1, OwnCard, Own, 0, Peer), Assert.Single(bench.Sent()));
         bench.Introduce(Peer, PeerCard);
         var frame = Assert.Single(bench.Sent());
@@ -58,7 +58,7 @@ public sealed class NeighbourTests
     public void WhatIsBeyondTheCableGoesToTheGateway()
     {
         var bench = new StackBench();
-        bench.Stack.BeginPing(StackBench.Ip("198.51.100.7"), Second, bench.Now);
+        bench.Stack.BeginPing(StackBench.Ip("198.51.100.7"), Second, bench.Now, out _);
         Assert.Equal(Frames.Arp(1, OwnCard, Own, 0, StackBench.Gateway), Assert.Single(bench.Sent()));
         bench.Introduce(StackBench.Gateway, OtherCard);
         var frame = Assert.Single(bench.Sent());
@@ -72,7 +72,7 @@ public sealed class NeighbourTests
     {
         var bench = new StackBench();
         for (var i = 0; i < 10; i++)
-            bench.Stack.BeginPing(StackBench.Ip(Peer), 60 * Second, bench.Now);
+            bench.Stack.BeginPing(StackBench.Ip(Peer), 60 * Second, bench.Now, out _);
         bench.Pass(20 * Second);
         Assert.Equal(3, bench.Sent().Length);
         Assert.Equal(0, bench.Card.Neighbours4.Count);
@@ -130,18 +130,18 @@ public sealed class NeighbourTests
         {
             // From the whole of a larger network, so that there are enough of them.
             if (i == 0)
-                bench.Stack.SetAddress4(bench.Card, StackBench.Ip("10.0.0.1"), 8, IpAddress.Any4, 1);
+                bench.Stack.SetAddress4(bench.Card, StackBench.Ip("10.0.0.1"), 8, IpAddress.Any4);
             bench.Receive(Frames.Arp(1, OtherCard, $"10.1.{i / 250}.{(i % 250) + 1}", 0, "10.0.0.1"));
             if (i == 100)
             {
-                bench.Stack.BeginPing(StackBench.Ip("10.9.9.9"), Second, bench.Now);
+                bench.Stack.BeginPing(StackBench.Ip("10.9.9.9"), Second, bench.Now, out _);
                 bench.Receive(Frames.Arp(2, PeerCard, "10.9.9.9", OwnCard, "10.0.0.1"));
             }
         }
 
         bench.Sent();
         Assert.Equal(256, bench.Card.Neighbours4.Count);
-        bench.Stack.BeginPing(StackBench.Ip("10.9.9.9"), Second, bench.Now);
+        bench.Stack.BeginPing(StackBench.Ip("10.9.9.9"), Second, bench.Now, out _);
         Assert.Equal(PeerCard, Frames.To(Assert.Single(bench.Sent())));
     }
 
@@ -149,11 +149,11 @@ public sealed class NeighbourTests
     public void ALinkThatWentTakesItsNeighboursAlong()
     {
         var bench = Acquainted();
-        bench.Stack.BeginPing(StackBench.Ip("192.0.2.30"), Second, bench.Now);
-        bench.Stack.SetLink(bench.Card, false);
+        bench.Stack.BeginPing(StackBench.Ip("192.0.2.30"), Second, bench.Now, out _);
+        bench.Stack.SetLink(bench.Card, false, bench.Now);
         Assert.Equal(0, bench.Card.Neighbours4.Count);
         Assert.Equal(0, bench.Lost);
-        Assert.Null(bench.Stack.BeginPing(StackBench.Ip(Peer), Second, bench.Now));
+        Assert.Null(bench.Stack.BeginPing(StackBench.Ip(Peer), Second, bench.Now, out _));
     }
 
     [Fact]
@@ -173,7 +173,7 @@ public sealed class NeighbourTests
     private static StackBench Acquainted()
     {
         var bench = new StackBench();
-        bench.Stack.BeginPing(StackBench.Ip(Peer), Second, bench.Now);
+        bench.Stack.BeginPing(StackBench.Ip(Peer), Second, bench.Now, out _);
         bench.Introduce(Peer, PeerCard);
         bench.Sent();
         return bench;
@@ -182,7 +182,7 @@ public sealed class NeighbourTests
     private static ulong WhereAPingGoes(StackBench bench)
     {
         bench.Sent();
-        bench.Stack.BeginPing(StackBench.Ip(Peer), Second, bench.Now);
+        bench.Stack.BeginPing(StackBench.Ip(Peer), Second, bench.Now, out _);
         return Frames.To(Assert.Single(bench.Sent()));
     }
 }

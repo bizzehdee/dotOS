@@ -21,6 +21,10 @@ namespace DotKernel.NetworkSubsystem
             return at < bytes.Length ? sum + ((ulong)bytes[at] << 8) : sum;
         }
 
+        /// <summary>What TCP and UDP put in front of theirs, so that a packet at the wrong address is noticed.</summary>
+        public static ulong OfAddresses(IpAddress source, IpAddress destination, byte protocol, int length) =>
+            (ulong)source.V4 + destination.V4 + protocol + (uint)length;
+
         /// <summary>What goes in the checksum's place; 0 when the sum had a right one in it.</summary>
         public static ushort Finish(ulong sum)
         {

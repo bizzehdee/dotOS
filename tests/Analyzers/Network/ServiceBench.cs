@@ -1,0 +1,83 @@
+using DotKernel.Abi;
+using DotKernel.Drivers.Net;
+using DotKernel.Interfaces;
+using DotKernel.Ipc;
+using DotKernel.NetworkSubsystem;
+using DotKernel.Sdk.Testing;
+using Xunit;
+
+namespace DotKernel.Tests.Analyzers.Network;
+
+/// <summary>What the Network subsystem does for others (#88), through the real messages, on a card whose driver is the test.</summary>
+internal sealed class ServiceBench
+{
+    public const ulong Second = StackBench.Second;
+
+    private readonly StackRunner _runner;
+    private readonly byte[] _frame = new byte[4096];
+
+    public ServiceBench()
+    {
+        var random = new Random(1);
+        _runner = new StackRunner(Notification.Create(out _), () => Now, () => (ulong)random.NextInt64());
+        var endpoint = default(Endpoint);
+        var sockets = new UdpSockets(_runner, (ulong badge, out Status status) =>
+        {
+            status = Status.Ok;
+            return HostIpc.WithBadge(endpoint, badge);
+        });
+        endpoint = HostIpc.Serve(new UdpSocketDispatcher(sockets));
+        Service = HostIpc.Serve(new NetworkDispatcher(new NetworkService(_runner, sockets)));
+        Driver = new NetSession(StackBench.OwnCard, 1500, NetOffloads.None, () => { });
+        Driver.SetLink(true, 0);
+    }
+
+    public ulong Now { get; private set; } = 5 * Second;
+
+    public NetSession Driver { get; }
+
+    private Endpoint Service { get; }
+
+    public NetworkProxy As(ulong badge) => new(HostIpc.WithBadge(Service, badge));
+
+    public NetworkProxy User(ulong which = 0) => As(ServiceRoles.Network | which);
+
+    public bool Add(ulong publication = 1) => _runner.AddCard("card.0", publication, HostIpc.Serve(new NetDeviceDispatcher(Driver)));
+
+    public void Remove() => _runner.RemoveCards(_ => true);
+
+    /// <summary>A card with an address that needs no server.</summary>
+    public void AddWithAddress()
+    {
+        Assert.True(Add());
+        Work();
+        _runner.Enter();
+        var card = _runner.Stack.Interfaces[^1];
+        Assert.True(_runner.Stack.SetAddress4(card, StackBench.Ip(StackBench.Own), 24, StackBench.Ip(StackBench.Gateway)));
+        _runner.Leave();
+        Sent();
+    }
+
+    public ulong Work(ulong later = 0)
+    {
+        Now += later;
+        return _runner.Work();
+    }
+
+    public void Arrive(params byte[][] frames)
+    {
+        foreach (var frame in frames)
+            Driver.Received(frame);
+        Driver.EndReceiving();
+        Work();
+    }
+
+    /// <summary>What the driver was given to send.</summary>
+    public byte[][] Sent()
+    {
+        var frames = new List<byte[]>();
+        while (Driver.TryTake(_frame, out var frame))
+            frames.Add(_frame[..frame.Length]);
+        return [.. frames];
+    }
+}

@@ -21,9 +21,9 @@ internal sealed class StackBench
         Stack = new NetworkStack(() => (ulong)_random.NextInt64(long.MinValue, long.MaxValue));
         _link = new RecordingLink(Stack.Packets);
         Card = Stack.AddInterface("card", OwnCard, 1500, _link)!;
-        Stack.SetLink(Card, true);
+        Stack.SetLink(Card, true, Now);
         if (hasAddress)
-            Stack.SetAddress4(Card, Ip(Own), 24, Ip(Gateway), 1);
+            Stack.SetAddress4(Card, Ip(Own), 24, Ip(Gateway));
     }
 
     public NetworkStack Stack { get; }
@@ -58,6 +58,21 @@ internal sealed class StackBench
 
         Now = end;
         Stack.Tick(Now);
+    }
+
+    /// <summary>As <see cref="Pass"/>, until something is sent.</summary>
+    public byte[][] PassUntilSent(ulong most)
+    {
+        var end = Now + most;
+        var sent = Sent();
+        while (sent.Length == 0 && Stack.NextDeadline() <= end)
+        {
+            Now = Math.Max(Now, Stack.NextDeadline());
+            Stack.Tick(Now);
+            sent = Sent();
+        }
+
+        return sent;
     }
 
     /// <summary>Answers for <paramref name="address"/>, as somebody who was asked.</summary>

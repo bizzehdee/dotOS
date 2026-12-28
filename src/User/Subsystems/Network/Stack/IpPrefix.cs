@@ -23,6 +23,9 @@ namespace DotKernel.NetworkSubsystem
         /// <summary>Of the 128 of an <see cref="IpAddress"/>; the more, the closer the match.</summary>
         public int Bits { get; }
 
+        /// <summary>As people write it: of the 32 of an IPv4 address, or of 128.</summary>
+        public int Length => Address.IsV4 && Bits >= V4Start ? Bits - V4Start : Bits;
+
         /// <summary>The highest, which in IPv4 reaches them all.</summary>
         public IpAddress Last => new IpAddress(Address.High | ~_highMask, Address.Low | ~_lowMask);
 

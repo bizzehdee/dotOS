@@ -1,0 +1,100 @@
+using DotKernel.Abi;
+using DotKernel.Ipc;
+
+namespace DotKernel.Interfaces
+{
+    /// <summary>What came of <see cref="INetwork.BeginPing"/>.</summary>
+    public enum PingResult : byte
+    {
+        Answered = 0,
+        TimedOut = 1,
+
+        /// <summary>Somebody on the way said that it cannot arrive.</summary>
+        Unreachable = 2,
+    }
+
+    /// <summary>
+    /// The Network subsystem (#88, plan §12): the TCP/IP stack. An address is two numbers, its first and its last eight bytes with the first
+    /// byte the highest; one of IPv4 is as IPv6 maps it, ::ffff:a.b.c.d. No call waits. A caller with <see cref="ServiceRoles.Subscriber"/>
+    /// sees what the interfaces are; only one with <see cref="ServiceRoles.Network"/> reaches the network.
+    /// </summary>
+    [IpcInterface(Protocol = Protocol)]
+    public interface INetwork
+    {
+        public const ushort Protocol = 0x001C;
+
+        /// <summary>What <see cref="Watch"/>, <see cref="BeginPing"/> and <see cref="OpenUdp"/> signal.</summary>
+        public const ulong SignalBit = 1;
+
+        /// <summary>The longest that a ping may wait.</summary>
+        public const uint MaxPingMilliseconds = 60_000;
+
+        /// <summary>The interface with the lowest number above <paramref name="after"/> (0 to begin); a number is not used twice.</summary>
+        /// <param name="hardwareAddress">The first byte in the lowest; 0 for the loopback interface.</param>
+        [IpcMethod(1)]
+        Status NextInterface(ulong after, out ulong number, out string name, out bool isUp, out ulong hardwareAddress, out uint mtu);
+
+        /// <param name="prefixLength">How many of its bits, 32 or 128, those on the same cable have in common.</param>
+        [IpcMethod(2)]
+        Status AddressAt(ulong networkInterface, uint index, out ulong high, out ulong low, out uint prefixLength);
+
+        /// <param name="gatewayLow">With <paramref name="gatewayHigh"/>, where it leads; the address 0 when to the cable itself.</param>
+        [IpcMethod(3)]
+        Status RouteAt(uint index, out ulong networkInterface, out ulong high, out ulong low, out uint prefixLength, out ulong gatewayHigh, out ulong gatewayLow);
+
+        /// <summary>Signals <paramref name="changed"/> whenever an interface, an address or a route comes or goes, instead of this caller's earlier one.</summary>
+        [IpcMethod(4)]
+        Status Watch(Notification changed);
+
+        /// <summary><paramref name="done"/> is signalled when there is something for <see cref="EndPing"/>, which has to be called within 10 seconds then.</summary>
+        /// <returns><see cref="Status.NotFound"/> when there is no way to the address.</returns>
+        [IpcMethod(5)]
+        Status BeginPing(ulong high, ulong low, uint milliseconds, Notification done, out ulong ping);
+
+        /// <summary><see cref="Status.WouldBlock"/> while nothing has come of it.</summary>
+        [IpcMethod(6)]
+        Status EndPing(ulong ping, out PingResult result, out ulong nanoseconds);
+
+        /// <summary>
+        /// A socket, <see cref="IUdpSocket"/>, at one of this machine's addresses or, with the address 0 of either kind, at all of them. It goes
+        /// when <paramref name="arrived"/>'s owner does. <see cref="Status.AlreadyExists"/> when the port is in use.
+        /// </summary>
+        /// <param name="port">0 for one that nobody can guess.</param>
+        [IpcMethod(7)]
+        Status OpenUdp(ulong high, ulong low, ushort port, Notification arrived, out Endpoint socket, out ushort ownPort);
+    }
+
+    /// <summary>A socket of UDP (#88). Messages can be lost, come twice or in another order, and anybody can send some.</summary>
+    [IpcInterface(Protocol = Protocol)]
+    public interface IUdpSocket
+    {
+        public const ushort Protocol = 0x001D;
+
+        /// <summary>The longest message that goes without a buffer.</summary>
+        public const int MaxShortBytes = 1000;
+
+        public const int MaxBytes = 65507;
+
+        /// <summary><see cref="Status.NotFound"/> when there is no way to the address.</summary>
+        [IpcMethod(1)]
+        Status Send(ulong high, ulong low, ushort port, System.ReadOnlySpan<byte> data);
+
+        /// <summary>
+        /// The next message; <see cref="Status.WouldBlock"/> when there is none, <see cref="Status.NoSpace"/> when it is longer than
+        /// <see cref="MaxShortBytes"/> and has to be fetched with <see cref="ReceiveLong"/>.
+        /// </summary>
+        [IpcMethod(2)]
+        Status Receive(out ulong high, out ulong low, out ushort port, out byte[] data);
+
+        /// <summary>The same for a message of any length, in a buffer that comes back.</summary>
+        [IpcMethod(3)]
+        Status SendLong(ulong high, ulong low, ushort port, uint length, MemoryObject buffer, out MemoryObject returned);
+
+        /// <summary>The next message, whatever its length; <see cref="Status.NoSpace"/>, and it stays, when the buffer is too short.</summary>
+        [IpcMethod(4)]
+        Status ReceiveLong(MemoryObject buffer, out MemoryObject filled, out ulong high, out ulong low, out ushort port, out uint length);
+
+        [IpcMethod(5)]
+        Status Close();
+    }
+}

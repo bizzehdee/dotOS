@@ -31,6 +31,31 @@ internal static class Frames
         return message;
     }
 
+    public static byte[] Udp(string source, string destination, ushort sourcePort, ushort destinationPort, byte[] data, bool hasChecksum = true)
+    {
+        var length = (ushort)(8 + data.Length);
+        byte[] message = [.. Be16(sourcePort), .. Be16(destinationPort), .. Be16(length), 0, 0, .. data];
+        if (hasChecksum)
+        {
+            byte[] all = [.. Ip(source), .. Ip(destination), 0, 17, .. Be16(length), .. message];
+            var sum = Checksum(all);
+            BinaryPrimitives.WriteUInt16BigEndian(message.AsSpan(6), sum == 0 ? (ushort)0xFFFF : sum);
+        }
+
+        return message;
+    }
+
+    /// <summary>What is in a UDP message, after its length and checksum were checked.</summary>
+    public static byte[] UdpDataOf(byte[] frame, out string source, out string destination, out ushort sourcePort, out ushort destinationPort)
+    {
+        var message = DataOf(frame, out source, out destination, out _);
+        Xunit.Assert.Equal(17, frame[23]);
+        sourcePort = BinaryPrimitives.ReadUInt16BigEndian(message);
+        destinationPort = BinaryPrimitives.ReadUInt16BigEndian(message.AsSpan(2));
+        Xunit.Assert.Equal(Udp(source, destination, sourcePort, destinationPort, message[8..]), message);
+        return message[8..];
+    }
+
     /// <summary>From the peer to the machine, at the frame's level too.</summary>
     public static byte[] FromPeer(byte[] packet, ulong? to = null) => Ethernet(to ?? StackBench.OwnCard, StackBench.PeerCard, 0x0800, packet);
 

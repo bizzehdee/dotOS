@@ -32,6 +32,10 @@ namespace DotKernel.NetworkSubsystem
             // Whoever names another as the sender than the frame does has nothing good in mind.
             if (!Ethernet.IsStation(hardware) || hardware != Ethernet.SourceOf(frame))
                 return;
+            var isRequest = Be.Read16(packet.Slice(OperationAt)) == Request;
+            // Also when another machine is just about to take the same address.
+            if (hardware != through.HardwareAddress && through.Wanted is { } wanted && (sender == wanted || (isRequest && sender.IsUnspecified && target == wanted)))
+                through.IsWantedTaken = true;
             var isUsable = !sender.IsUnspecified && !sender.IsMulticast && !through.Has(sender) && through.IsNear(sender) && !through.IsBroadcast(sender);
             switch (Be.Read16(packet.Slice(OperationAt)))
             {
@@ -54,6 +58,12 @@ namespace DotKernel.NetworkSubsystem
             if (through.TryGetV4(out var own))
                 Send(through, Request, own, hardwareAddress == 0 ? Ethernet.Broadcast : hardwareAddress, 0, address);
         }
+
+        /// <summary>Asks whether anybody has an address that this machine is to get, without saying so.</summary>
+        public void Probe(NetInterface through, IpAddress address) => Send(through, Request, IpAddress.Any4, Ethernet.Broadcast, 0, address);
+
+        /// <summary>Tells everybody who has an address now.</summary>
+        public void Announce(NetInterface through, IpAddress address) => Send(through, Request, address, Ethernet.Broadcast, 0, address);
 
         private void Send(NetInterface through, ushort operation, IpAddress sender, ulong destination, ulong targetHardware, IpAddress target)
         {

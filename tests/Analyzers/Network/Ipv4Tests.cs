@@ -219,7 +219,7 @@ public sealed class Ipv4Tests
     public void APingIsTimed()
     {
         var bench = Acquainted();
-        var ping = bench.Stack.BeginPing(StackBench.Ip(Peer), 2 * Second, bench.Now)!;
+        var ping = bench.Stack.BeginPing(StackBench.Ip(Peer), 2 * Second, bench.Now, out _)!;
         var echo = Frames.DataOf(Assert.Single(bench.Sent()), out _, out _, out _);
         Assert.Equal(8, echo[0]);
         bench.Pass(Second / 4);
@@ -237,7 +237,7 @@ public sealed class Ipv4Tests
     public void APingWithoutAnswerEnds()
     {
         var bench = Acquainted();
-        var ping = bench.Stack.BeginPing(StackBench.Ip(Peer), 2 * Second, bench.Now)!;
+        var ping = bench.Stack.BeginPing(StackBench.Ip(Peer), 2 * Second, bench.Now, out _)!;
         bench.Pass(2 * Second);
         Assert.Equal(PingState.TimedOut, ping.State);
     }
@@ -246,7 +246,7 @@ public sealed class Ipv4Tests
     public void ARouterSaysThatAPingCannotArrive()
     {
         var bench = Acquainted();
-        var ping = bench.Stack.BeginPing(StackBench.Ip(Peer), 2 * Second, bench.Now)!;
+        var ping = bench.Stack.BeginPing(StackBench.Ip(Peer), 2 * Second, bench.Now, out _)!;
         var packet = Assert.Single(bench.Sent())[14..];
         var other = (byte[])packet.Clone();
         other[24] ^= 1;                                     // not what was sent
@@ -279,7 +279,7 @@ public sealed class Ipv4Tests
     {
         var bench = Acquainted();
         bench.Receive(Frames.FromPeer(Frames.Ipv4(StackBench.Gateway, Own, 1, Frames.Icmp(5, 1, [192, 0, 2, 66, .. Frames.Ipv4(Own, "198.51.100.1", 6, Frames.Bytes(8))]))));
-        bench.Stack.BeginPing(StackBench.Ip("198.51.100.1"), Second, bench.Now);
+        bench.Stack.BeginPing(StackBench.Ip("198.51.100.1"), Second, bench.Now, out _);
         Assert.Equal(Frames.Arp(1, StackBench.OwnCard, Own, 0, StackBench.Gateway), Assert.Single(bench.Sent()));
     }
 
@@ -290,7 +290,7 @@ public sealed class Ipv4Tests
     public void TheMachineReachesItself(string address)
     {
         var bench = new StackBench();
-        var ping = bench.Stack.BeginPing(StackBench.Ip(address), Second, bench.Now)!;
+        var ping = bench.Stack.BeginPing(StackBench.Ip(address), Second, bench.Now, out _)!;
         bench.Pass(0);
         Assert.Equal(PingState.Answered, ping.State);
         Assert.Empty(bench.Sent());                         // none of it left the machine
@@ -302,7 +302,7 @@ public sealed class Ipv4Tests
     {
         var bench = Acquainted();
         bench.Receive(Fragment(Frames.Bytes(2000), 0, 1480));
-        bench.Stack.RemoveInterface(bench.Card);
+        bench.Stack.RemoveInterface(bench.Card, bench.Now);
         Assert.Empty(bench.Stack.Routes.All);
         Assert.Equal(StackState.Never, bench.Stack.NextDeadline());
         Assert.False(bench.Stack.Ipv4.TryFindSource(StackBench.Ip(Peer), out _));
@@ -310,16 +310,16 @@ public sealed class Ipv4Tests
     }
 
     [Fact]
-    public void TheClosestRouteIsTakenAndThenTheCheapest()
+    public void TheClosestRouteIsTakenAndThenTheFirst()
     {
         var table = new RouteTable();
         var bench = new StackBench(hasAddress: false);
         var other = bench.Stack.AddInterface("other", StackBench.PeerCard, 1500, new Deaf())!;
         other.IsUp = true;
         var everything = IpPrefix.OfV4(IpAddress.Any4, 0);
-        table.TryAdd(new Route(everything, bench.Card, StackBench.Ip("10.0.0.1"), 5));
-        table.TryAdd(new Route(everything, other, StackBench.Ip("10.0.0.2"), 1));
-        table.TryAdd(new Route(IpPrefix.OfV4(StackBench.Ip("198.51.100.0"), 24), bench.Card, IpAddress.Any4, 9));
+        table.TryAdd(new Route(everything, other, StackBench.Ip("10.0.0.2")));
+        table.TryAdd(new Route(everything, bench.Card, StackBench.Ip("10.0.0.1")));
+        table.TryAdd(new Route(IpPrefix.OfV4(StackBench.Ip("198.51.100.0"), 24), bench.Card, IpAddress.Any4));
         Assert.Same(other, table.Find(StackBench.Ip("8.8.8.8"))!.Interface);
         Assert.Same(bench.Card, table.Find(StackBench.Ip("198.51.100.4"))!.Interface);
         other.IsUp = false;
@@ -377,7 +377,7 @@ public sealed class Ipv4Tests
     private static StackBench Acquainted()
     {
         var bench = new StackBench();
-        bench.Stack.BeginPing(StackBench.Ip(Peer), 1, bench.Now);
+        bench.Stack.BeginPing(StackBench.Ip(Peer), 1, bench.Now, out _);
         bench.Introduce(Peer, StackBench.PeerCard);
         bench.Pass(1);
         bench.Sent();

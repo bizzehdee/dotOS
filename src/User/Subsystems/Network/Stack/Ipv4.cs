@@ -127,29 +127,15 @@ namespace DotKernel.NetworkSubsystem
         /// <param name="start">The head of the protocol's own data, with <paramref name="rest"/> behind it.</param>
         public bool Send(byte protocol, IpAddress source, IpAddress destination, ReadOnlySpan<byte> start, ReadOnlySpan<byte> rest)
         {
-            var total = start.Length + rest.Length;
-            if (total > MostPacketBytes - HeaderBytes || !TryFindWay(destination, out var through, out var next))
+            if (start.Length + rest.Length > MostPacketBytes - HeaderBytes || !TryFindWay(destination, out var through, out var next))
                 return false;
-            var most = through.Mtu - HeaderBytes;
-            if (total > most)
-                most -= most % OffsetUnit;
-            var identification = (int)(_state.Random() & 0xFFFF);
-            var offset = 0;
-            do
-            {
-                var packet = _state.Packets.Take();
-                if (packet == null)
-                    return true;
-                var length = Math.Min(most, total - offset);
-                AppendPart(packet, start, rest, offset, length);
-                var isLast = offset + length == total;
-                AddHeader(packet, protocol, source, destination, identification, (offset / OffsetUnit) | (isLast ? 0 : MoreFragments));
-                Transmit(through, packet, next);
-                offset += length;
-            }
-            while (offset < total);
+            SendParts(through, next, protocol, source, destination, start, rest);
             return true;
         }
+
+        /// <summary>Sends to everybody on an interface's cable, also before it has an address.</summary>
+        public void SendToEverybody(NetInterface through, byte protocol, IpAddress source, ReadOnlySpan<byte> start, ReadOnlySpan<byte> rest) =>
+            SendParts(through, IpAddress.Broadcast4, protocol, source, IpAddress.Broadcast4, start, rest);
 
         public void Tick()
         {
@@ -164,6 +150,29 @@ namespace DotKernel.NetworkSubsystem
         public ulong NextDeadline() => _fragments.NextDeadline();
 
         public void Forget(NetInterface through) => _fragments.RemoveAll(through);
+
+        private void SendParts(NetInterface through, IpAddress next, byte protocol, IpAddress source, IpAddress destination, ReadOnlySpan<byte> start, ReadOnlySpan<byte> rest)
+        {
+            var total = start.Length + rest.Length;
+            var most = through.Mtu - HeaderBytes;
+            if (total > most)
+                most -= most % OffsetUnit;
+            var identification = (int)(_state.Random() & 0xFFFF);
+            var offset = 0;
+            do
+            {
+                var packet = _state.Packets.Take();
+                if (packet == null)
+                    return;
+                var length = Math.Min(most, total - offset);
+                AppendPart(packet, start, rest, offset, length);
+                var isLast = offset + length == total;
+                AddHeader(packet, protocol, source, destination, identification, (offset / OffsetUnit) | (isLast ? 0 : MoreFragments));
+                Transmit(through, packet, next);
+                offset += length;
+            }
+            while (offset < total);
+        }
 
         private static bool TryReadHeader(ReadOnlySpan<byte> bytes, out int headerBytes, out int totalBytes)
         {
@@ -265,6 +274,8 @@ namespace DotKernel.NetworkSubsystem
         {
             if (through.IsLoopback)
                 through.Link.Send(packet);
+            else if (next == IpAddress.Broadcast4)
+                Ethernet.Send(through, packet, Ethernet.Broadcast, Ethernet.Ipv4);
             else
                 through.Neighbours4.Send(_state, packet, next);
         }
