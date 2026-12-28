@@ -1011,3 +1011,39 @@ External sources the project relies on. Each entry says what the source is, whic
 - **Blocks** (NCM §3): `NCMH`, header length 12, sequence, length of the block, place of the first table. A table: `NCM0`, or `NCM1` with CRCs behind the frames, its length, the place of the next, then place and length of each frame, ended by zeros. What is behind a frame's 14 bytes of header is to be at the remainder that the function gives.
 - **Notices** (CDC §6.3), on the control's interrupt endpoint: A1h, then 00h for the link (value 1: up) or 2Ah for the speed (8 bytes, the first four from the network).
 - **QEMU's adapter** (`0525:a4a2`): full speed only, RNDIS as its first configuration and ECM as its second.
+
+## RFCs for the Network subsystem
+
+- **What:** the IETF's specifications of the protocols from ARP to TCP, for #88. One file for each, `rfc<number>.txt`.
+- **Version:** as published; an RFC never changes. Retrieved 2026-12-28.
+- **Archived:** `research/sources/rfc-internet/` (unchanged RFCs may be copied and distributed freely).
+- **Origin:** `https://www.rfc-editor.org/rfc/rfc<number>.txt`.
+
+| RFC | Subject | SHA-256 |
+|---|---|---|
+| 768 | UDP | `7dc8880e1ecef9c3f9da0db4b876a16e96bfa4f0953cc9d977d414f8f680c2f0` |
+| 791 | IPv4 | `6cfb387fcecfc1b72f2f69343c5b6951b5d263d708162e2b5c66ab8f394f6265` |
+| 792 | ICMP | `58714393ded142bacf188d7e8977eef98f4110c4c87ac94595f750df5664c2c6` |
+| 826 | ARP | `01bc62fe6a37e90f1246ac43e8e145f1322b4ed1474836145c3da93d2bd3c8a6` |
+| 1122 | requirements for hosts | `9f526e6bebc868324fedb90aebbcf6e5b15c53fd373ca5d5ce1c2cdcd264e04f` |
+| 2018 | TCP selective acknowledgement | `0cc70b98e47b37c1b88f1f31237a580afa2283c7b79714fcf81da6e9772a9b97` |
+| 2131 | DHCP | `a043b705785b81762505ded4cf71d61392b2b1da2b4ce1e32c13bc984de5f4a5` |
+| 2132 | DHCP options | `0cfbedab7cfe859624ae78c07a722bc51bf8ea123a7b43b099fc546ddcf00b90` |
+| 4443 | ICMPv6 | `f20d1de8878e1142000bfeaa3ad1b0540fab7653a395cf7b07e81d2da2f650bf` |
+| 4861 | neighbour discovery for IPv6 | `1a4309c117d765a7c0edfcb2297fc90c3c09f0fcae255f15e53b20748bcc09fb` |
+| 4862 | IPv6 address autoconfiguration | `6d3d2af5d2f6c9109b4ebd038ff7a6cec56771bbb0b5d8bd520357e03f097aa2` |
+| 5681 | TCP congestion control | `a2d99a2421d5c57b248394f26ba44fc364aa546680fbf10ff0aa7034dad8b87d` |
+| 5722 | overlapping IPv6 fragments | `c92412b441d6abeb820b97d05536fd61c89904131273d8e08ec25be72e2bbb8f` |
+| 5961 | TCP against blind attacks within the window | `bba04c91e91f6aa7bd49b491f127bfb3c1280dd22b52f15299d8123f62aab502` |
+| 6298 | TCP's retransmission timer | `f3a6d937c0a7653bd431fdbbdcd7920f4e9d9cdb6134fa9db7a74b90d215edf6` |
+| 6528 | initial sequence numbers | `1de02139d839860eb49ea553acf75e16b93a6326e4b0eda1ef0daa56433b89da` |
+| 6582 | NewReno | `98e24aa8b48d4c8b17b4f51ef7126dae030943cd6e15b658ca99f6c6958650eb` |
+| 6675 | loss recovery with selective acknowledgements | `ffe2625e663954fa45cde28ee971e5190b01b98b3ddc1e742c18bdab36396a8c` |
+| 6724 | choice of addresses | `deab574626b2bc886748401617f29a33cf97927f3690dba2fb183d31315741f6` |
+| 7217 | stable IPv6 addresses that tell nothing | `00c9bbd863d51112268934a456eea2c5d41a8bc9de9d85ee44895ee3965439e0` |
+| 7323 | TCP window scaling and timestamps | `29e07732ea23f4d3e41371be55b767d774b718f054ade161b71f48864f7c2d48` |
+| 8200 | IPv6 | `371ae3f133d562db5d6385e6def4ca9914c4f831be228ea7779fd28799c2f490` |
+| 8201 | path MTU discovery for IPv6 | `96c2ea7ac1bf5810f6b817d4ac372a35f68231d2bd0e2675740f1268eb9ac752` |
+| 8981 | temporary IPv6 addresses | `18f61209d7abc7a9aa8f758ca823de10c1c3a24b272c4262064b84dd703c9a01` |
+| 9293 | TCP | `6d9ac8be4b0286f8c3d337addf442b2eb6a9b14e1366594ea7fbc273f93dc2d9` |
+| 9438 | CUBIC | `baa4dd77295e27b9fa5c79993e962e70f728409bd1a48b9029bae4b551b0348a` |
