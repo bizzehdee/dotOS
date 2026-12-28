@@ -138,3 +138,4 @@
 - [qemu-hides-an-iommu-in-several-ways.md](qemu-hides-an-iommu-in-several-ways.md): a missing device tree node, firmware that hangs and virtio devices that go past it; read before testing with an IOMMU.
 - [exit-33-does-not-mean-that-a-scenario-passed.md](exit-33-does-not-mean-that-a-scenario-passed.md): the kernel exits so whatever Init says; read before repeating a scenario in a script.
 - [read-device-registers-in-whole-words.md](read-device-registers-in-whole-words.md): byte reads of 32-bit registers give 0 on QEMU, without an error; read before writing a driver or a simulated device.
+- [a-shared-to-do-list-finishes-too-early.md](a-shared-to-do-list-finishes-too-early.md): closing or revoking came back before the release was done; read when a range that was just closed cannot be carved.

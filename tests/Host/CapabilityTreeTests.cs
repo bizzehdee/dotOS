@@ -55,6 +55,34 @@ public sealed class CapabilityTreeTests
         Assert.False(Valid(table, dma));
     }
 
+    /// <summary>Whoever closes or revokes may use the hardware again at once, whatever other CPUs remove meanwhile (#176).</summary>
+    [Fact]
+    public void NothingIsLeftOfAnObjectWhenItsLastCapabilityIsGone()
+    {
+        var late = 0;
+        var threads = Enumerable.Range(0, 4).Select(which => new Thread(() =>
+        {
+            var table = new CapabilityTable(4, 100);
+            for (var i = 0; i < 50_000; i++)
+            {
+                var target = new TestObject(ObjectType.MmioRegion);
+                CapabilityTree.Grant(table, target, Rights.All, 0, out var root);
+                CapabilityTree.Derive(table, root, Rights.Duplicate, Rights.All, 0, table, out _);
+                CapabilityTree.Revoke(table, root);
+                if (target.References != 2)
+                    Interlocked.Increment(ref late);
+                CapabilityTree.Close(table, root);
+                if (target.References != 1)
+                    Interlocked.Increment(ref late);
+            }
+        })).ToArray();
+        foreach (var thread in threads)
+            thread.Start();
+        foreach (var thread in threads)
+            thread.Join();
+        Assert.Equal(0, late);
+    }
+
     [Fact]
     public void RevokeRemovesTheSubtreeInEveryTableAndKeepsTheRest()
     {

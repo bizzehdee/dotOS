@@ -18,9 +18,6 @@ namespace DotKernel.Core.Caps
     {
         private static SpinLock s_lock;
 
-        // Capabilities removed under the lock, chained through NextSibling, released once it is dropped.
-        private static Capability s_removed;
-
         /// <summary>A new capability with no parent (an object's first): into <paramref name="table"/>, taking a reference on the object.</summary>
         [KernelAllocates]
         public static Status Grant(CapabilityTable table, KernelObject target, Rights rights, ulong badge, out ulong handle)
@@ -152,12 +149,13 @@ namespace DotKernel.Core.Caps
         /// <summary>Removes one capability; its children move up to its parent.</summary>
         public static Status Close(CapabilityTable table, ulong handle)
         {
+            Capability removed = null;
             var state = SpinLock.Acquire(ref s_lock);
             var status = table.Find(handle, out var capability, alreadyLocked: false);
             if (status == Status.Ok)
-                CloseLocked(capability);
+                CloseLocked(capability, ref removed);
             SpinLock.Release(ref s_lock, state);
-            ReleaseRemoved();
+            ReleaseRemoved(removed);
             table.FreeOutgrown();
             return status;
         }
@@ -165,6 +163,7 @@ namespace DotKernel.Core.Caps
         /// <summary>Removes every capability derived from the one <paramref name="handle"/> names, in every table; it stays.</summary>
         public static Status Revoke(CapabilityTable table, ulong handle)
         {
+            Capability removed = null;
             var state = SpinLock.Acquire(ref s_lock);
             var status = table.Find(handle, out var root, alreadyLocked: false);
             if (status == Status.Ok && (root.Rights & Rights.Revoke) == 0)
@@ -184,34 +183,35 @@ namespace DotKernel.Core.Caps
 
                     var parent = node.Parent;
                     Unlink(node);
-                    Destroy(node);
+                    Destroy(node, ref removed);
                     node = parent == root ? root.FirstChild : parent;
                 }
             }
 
             SpinLock.Release(ref s_lock, state);
-            ReleaseRemoved();
+            ReleaseRemoved(removed);
             return status;
         }
 
         /// <summary>Closes every capability in <paramref name="table"/> (its process is gone, #40).</summary>
         public static void CloseAll(CapabilityTable table)
         {
+            Capability removed = null;
             var state = SpinLock.Acquire(ref s_lock);
             for (uint i = 1; i < table.Capacity; i++)
             {
                 var capability = table.At(i);
                 if (capability != null)
-                    CloseLocked(capability);
+                    CloseLocked(capability, ref removed);
             }
 
             // Sealed (#115): a process's table is closed once it has ended, and nothing may arrive in it afterwards.
             table.TrySetLimit(0);
             SpinLock.Release(ref s_lock, state);
-            ReleaseRemoved();
+            ReleaseRemoved(removed);
         }
 
-        private static void CloseLocked(Capability capability)
+        private static void CloseLocked(Capability capability, ref Capability removed)
         {
             // The children move up to its parent (or become roots), in order.
             var parent = capability.Parent;
@@ -226,32 +226,30 @@ namespace DotKernel.Core.Caps
             }
 
             Unlink(capability);
-            Destroy(capability);
+            Destroy(capability, ref removed);
         }
 
-        // Out of the tree already: out of its table now, and onto the list released once the lock is dropped.
-        private static void Destroy(Capability capability)
+        // Out of the tree already: out of its table now, and onto the caller's list, chained through NextSibling, which it releases once the
+        // lock is dropped.
+        private static void Destroy(Capability capability, ref Capability removed)
         {
             capability.Table?.Remove(capability);
-            capability.NextSibling = s_removed;
-            s_removed = capability;
+            capability.NextSibling = removed;
+            removed = capability;
         }
 
         /// <summary>
-        /// Tells each object that a capability to it is gone, gives back the references and frees the nodes of every capability
-        /// removed so far. No lock held: an endpoint that loses its last Receive capability wakes the threads queued on it (#40).
+        /// Tells each object that a capability to it is gone, gives back the references and frees the nodes of what the caller removed. The
+        /// list is the caller's own, so that all of it is done when the call returns and none of it is left to another CPU (#176): registers
+        /// are unmapped, and what was carved is free again. No lock held: an endpoint that loses its last Receive capability wakes the threads
+        /// queued on it (#40).
         /// </summary>
-        private static void ReleaseRemoved()
+        private static void ReleaseRemoved(Capability removed)
         {
-            while (true)
+            while (removed != null)
             {
-                var state = SpinLock.Acquire(ref s_lock);
-                var capability = s_removed;
-                if (capability != null)
-                    s_removed = capability.NextSibling;
-                SpinLock.Release(ref s_lock, state);
-                if (capability == null)
-                    return;
+                var capability = removed;
+                removed = capability.NextSibling;
                 capability.NextSibling = null;
                 capability.Object.CapabilityRemoved(capability);
                 capability.Object.Release();

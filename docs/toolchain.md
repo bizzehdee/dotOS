@@ -2400,7 +2400,7 @@ FP/SIMD state is not included.
 
 **Transfer.** A memory object's capability travels by `CapabilityTree.Move`, never `Derive`. `IpcCalls.Prepare` unmaps a memory object it is about to send, in the sender's context with no lock held, so the invalidation can wait for other CPUs. At delivery the kernel moves the capability and hands every frame to the receiver's process (`PhysicalMemory.Reassign`, which only its current holder can do). An object mapped again in between stays with the sender (its slot in the receiver's buffer is 0), since it cannot be unmapped under the endpoint's lock.
 
-**Lifetime.** The last release unmaps the object and frees its frames, zeroed on free. Because that can wait for other CPUs, `CapabilityTree` now releases removed capabilities' objects only after dropping its lock (`ReleaseRemoved`). A process's capabilities are closed before its address space is destroyed (`UserProgram.Discard`), so a mapped object's frames are never freed by the space.
+**Lifetime.** The last release unmaps the object and frees its frames, zeroed on free. Because that can wait for other CPUs, `CapabilityTree` now releases removed capabilities' objects only after dropping its lock (`ReleaseRemoved`). Each call releases what it removed itself, before it returns (#176). A process's capabilities are closed before its address space is destroyed (`UserProgram.Discard`), so a mapped object's frames are never freed by the space.
 
 **Tests.** `IpcTests.MemoryObjectsMoveWithTheirContentsAndLeaveTheSender` boots `user-memory` on every architecture, twice, requiring equal free frames after each round: the sender creates 4 pages, is refused `MemCreate(0)`, an oversized count, a duplicate, a misaligned map, a writable-and-executable map and a second map, fills it, makes it read-only and sends it; afterwards its handle is `InvalidHandle` and `DebugPrint` on its old address is `InvalidAddress`. The receiver maps it and finds the pattern, closes it, and maps four fresh 16-page objects that are all zero. `FrameAllocatorTests.ReassignHandsAFrameToAnotherOwnerOnlyFromItsHolder` covers reassignment.
 
@@ -2670,3 +2670,4 @@ None.
 | 2026-12-27 | Shell; Least privilege | File commands, with a role that cannot change `/System` and `/Apps` (#174). |
 | 2026-12-27 | Bus drivers | A card that was pulled out unannounced is noticed under the firmware's hot-plug too, when its slot is looked at (#159). |
 | 2026-12-27 | Bus drivers | The `xhci` driver: USB host controllers, their ports, and the devices on them (#81). |
+| 2026-12-28 | Memory objects | Closing and revoking return only once what they removed is released (#176). |
