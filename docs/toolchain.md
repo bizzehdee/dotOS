@@ -1508,7 +1508,7 @@ When the driver ends, its memory goes at once. Each row looks whether it is stil
 | `rm <name>`, `mkdir <directory>` | removes a file or an empty directory; makes one |
 | `append <file> <text>` | adds a line, and makes the file when it is missing |
 | `shutdown`, `restart` | has Power end everything in order and turn the machine off, or start it again (#79) |
-| `exit` | ends the shell; Init starts a new one |
+| `exit` | ends the shell; Init starts a new one. Apps that it started go on, and nobody says any more how they ended (#185) |
 
 **Files** (#174; `FileCommands`). A path begins at `/`, and goes in double quotes when it has spaces. A target that is a directory keeps the file's name. What a command changed is flushed before it says so. The shell may change everything but `/System` and `/Apps` (the owner's choice, 2026-12-27), which only their subsystems change. FileSystem enforces that by the shell's role, `ServiceRoles.FileEditor`: it holds for what is opened through the shell's sessions too, and for a second name that a volume has for a directory, such as FAT's short names.
 
@@ -3019,3 +3019,4 @@ None.
 | 2026-12-29 | Repositories; Shell; Packages | Package repositories over HTTPS and `pkg update` (#92). |
 | 2026-12-29 | Display; Device drivers; Process, Input, Time and Console | The Display subsystem: compositor, the console on the screen, and the keyboard and mouse through it (#94). |
 | 2026-12-29 | IPC | A signal says when nobody can wait for it any more (#184). |
+| 2026-12-29 | Shell | `exit` ends the shell though an app that it started still runs (#185). |

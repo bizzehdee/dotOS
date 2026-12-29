@@ -61,8 +61,9 @@ namespace DotKernel.ShellSubsystem
             {
                 var session = Open(terminal, ready);
                 terminal.Write("DotKernel shell; type help for the commands\n" + Prompt);
+                // Not by returning: a thread waits for each app that runs, and the process would go on without a shell (#185).
                 if (!Serve(terminal, commands, ready, session))
-                    return 0;
+                    CurrentProcess.Exit(0);
             }
         }
 
