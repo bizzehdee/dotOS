@@ -367,12 +367,14 @@ public sealed class UsbTransferTests
         using var driver = new RunningXhci(device, memory);
         for (var i = 0; i < 3; i++)
         {
-            var client = driver.Client(StickKey);
+            var reported = driver.Find(StickKey);
+            var client = new UsbClient(reported, driver);
             client.Receive(StickIn, 65_536);
             client.Send(StickOut, new byte[5000]);
             Assert.Equal(Status.Ok, client.Next().Result);
             device.Fail();
             driver.Until(() => client.Usb.NextEnded(out _, out _, out _, out _) == Status.DeviceRemoved);
+            driver.Until(() => reported.IsRemoved);         // a moment later, or the next round finds this one again
         }
     }
 
