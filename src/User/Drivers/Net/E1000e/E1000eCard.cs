@@ -308,7 +308,8 @@ namespace DotKernel.Drivers.Net.E1000e
             if ((frame.Flags & NetFrameFlags.NeedsChecksum) != 0)
             {
                 var place = frame.ChecksumStart + frame.ChecksumOffset;
-                if (place > byte.MaxValue)
+                // Some take what fills a short frame up for a part of the segment (#182).
+                if (place > byte.MaxValue || frame.Length < LeastFrame)
                 {
                     FillInChecksum(frame);
                 }
@@ -353,7 +354,7 @@ namespace DotKernel.Drivers.Net.E1000e
             _sendUsed++;
         }
 
-        // The card knows only places in the first 256 bytes. The field holds the sum of what is not in the frame (RFC 1071).
+        // For what the card does not do right: it knows only places in the first 256 bytes. The field holds the sum of what is not in the frame (RFC 1071).
         private void FillInChecksum(NetFrame frame)
         {
             uint sum = 0;

@@ -145,12 +145,14 @@ public sealed class E1000eTests
         }
     }
 
-    /// <summary>Behind headers of more than the card can count the driver works it out: the sum over all is then 0xFFFF (RFC 1071).</summary>
+    /// <summary>Behind headers of more than the card can count, and in a frame that is filled up (#182), the driver works it out: the sum over all is then 0xFFFF (RFC 1071).</summary>
     [Theory]
     [InlineData(240, 16, 700)]
     [InlineData(300, 6, 701)]
     [InlineData(300, 6, 308)]
-    internal void AChecksumFarBehindIsFilledIn(int start, int offset, int length)
+    [InlineData(34, 16, 54)]
+    [InlineData(34, 16, 59)]
+    internal void AChecksumTheCardDoesNotDoIsFilledIn(int start, int offset, int length)
     {
         using var driver = new Driver();
         for (var seed = 0; seed < 100; seed++)
@@ -161,6 +163,8 @@ public sealed class E1000eTests
             var (bytes, at, _, _) = driver.Device.Sent[^1];
             Assert.Equal(-1, at);
             var before = Frame(length, seed);
+            Assert.All(bytes[length..], filling => Assert.Equal(0, filling));
+            bytes = bytes[..length];
             long pseudo = before[start + offset] << 8 | before[start + offset + 1];
             long sum = pseudo;
             for (var i = start; i < length; i++)
