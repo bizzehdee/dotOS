@@ -60,6 +60,12 @@ namespace DotKernel.Sdk.Testing
             _slots[slot] = service;
         }
 
+        /// <summary>
+        /// Gives the app the network (#90), as a manifest with <c>network</c> would: <paramref name="network"/> serves an <see cref="IAppNetwork"/> of the
+        /// test's. Without it <see cref="NativeApi.Network"/> gives NotFound.
+        /// </summary>
+        public void GrantNetwork(Endpoint network) => _app.Session = network;
+
         /// <summary>Tells the app that the machine is about to stop (#79), if it asked with <see cref="NativeApi.Closing"/>. The system would end it 5 s later.</summary>
         public void StopMachine() => _app.Close();
 
@@ -118,6 +124,8 @@ namespace DotKernel.Sdk.Testing
         {
             private Notification _closing;
 
+            public Endpoint Session { get; set; }
+
             public Status WhoAmI(out string me)
             {
                 me = name;
@@ -143,6 +151,14 @@ namespace DotKernel.Sdk.Testing
             public Status UseFiles(Endpoint files) => Status.MissingRights;
 
             public Status UsePackages(Endpoint packages) => Status.MissingRights;
+
+            public Status UseNetwork(Endpoint network) => Status.MissingRights;
+
+            public Status Network(out Endpoint session)
+            {
+                session = Session;
+                return session.IsValid ? Status.Ok : Status.NotFound;
+            }
 
             public Status WatchClosing(Notification closing)
             {

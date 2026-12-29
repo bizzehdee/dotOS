@@ -37,6 +37,7 @@ namespace DotKernel.ApiNative
         private readonly System.Collections.Generic.List<AppRun> _runs = new System.Collections.Generic.List<AppRun>();
         private LogProxy _log;                                          // ApiNative's own writer: app delegator, reporter, auditor (#60)
         private Endpoint _files;                                        // FileSystem, as /Data (#74)
+        private Endpoint _network;                                      // Network, to make sessions for apps (#90)
         private Endpoint _packages;                                     // Package, for installed apps (#78)
         private bool _isCleaning;                                       // what an earlier ApiNative had open is being closed
         private bool _isClean;
@@ -169,6 +170,57 @@ namespace DotKernel.ApiNative
 
             _files = files;
             return Status.Ok;
+        }
+
+        public Status UseNetwork(Endpoint network)
+        {
+            if (IpcServer.CallerBadge != INativeApi.InitBadge || _network.IsValid)
+            {
+                network.Close();
+                return Status.MissingRights;
+            }
+
+            _network = network;
+            return Status.Ok;
+        }
+
+        public Status Network(out Endpoint session)
+        {
+            session = default;
+            s_lock.Enter();
+            var run = RunOf(IpcServer.CallerBadge);
+            var status = run == null ? Status.MissingRights : (run.Manifest.Services & AppServices.Network) == 0 || !_network.IsValid ? Status.NotFound
+                : run.IsReachingNetwork ? Status.WouldBlock : Status.Ok;
+            // One call for each app at a time, as with Data: Network may be starting again.
+            if (status == Status.Ok)
+                run.IsReachingNetwork = true;
+            var life = run == null ? 0 : run.Life;
+            var alive = run == null ? default : run.NetworkLife;
+            s_lock.Exit();
+            if (status != Status.Ok)
+                return status;
+
+            if (!alive.IsValid)
+                alive = Notification.Create(out status);
+            var signaller = status == Status.Ok ? alive.ForSignalling(out status) : default;
+            if (status == Status.Ok)
+            {
+                status = new NetworkProxy(_network).OpenForApp(run.Badge, signaller, out session);
+                signaller.Close();
+            }
+
+            s_lock.Enter();
+            // The app may have ended meanwhile, and nobody closed this for it.
+            var isOver = run.Life != life;
+            if (!isOver)
+                run.NetworkLife = alive;
+            run.IsReachingNetwork = false;
+            s_lock.Exit();
+            if (isOver && alive.IsValid)
+                alive.Close();
+            if (session.IsValid)
+                IpcServer.ReleaseAfterReply(session.Handle);
+            return status;
         }
 
         public Status UsePackages(Endpoint packages)
@@ -514,6 +566,8 @@ namespace DotKernel.ApiNative
                 s_lock.Enter();
                 var files = run.Files;
                 run.Files = default;
+                var network = run.NetworkLife;
+                run.NetworkLife = default;
                 run.Life++;
                 run.Process = 0;
                 var closing = run.Closing;
@@ -521,6 +575,8 @@ namespace DotKernel.ApiNative
                 s_lock.Exit();
                 if (closing.IsValid)
                     closing.Close();
+                if (network.IsValid)
+                    network.Close();
                 // From a thread of its own: supervision must not wait for a disk.
                 if (files.IsValid && Thread.Start(() => EndFiles(files)) == null)
                     EndFiles(files);
@@ -660,6 +716,11 @@ namespace DotKernel.ApiNative
 
             /// <summary>A session to its directory (#74), kept here once it asked for one, except while <see cref="IsOpening"/>; under the lock, as the next two.</summary>
             public Endpoint Files { get; set; }
+
+            /// <summary>Its session at Network (#90) is there as long as this; under the lock, as the next.</summary>
+            public Notification NetworkLife { get; set; }
+
+            public bool IsReachingNetwork { get; set; }
 
             /// <summary>A call has taken <see cref="Files"/> and will put it back.</summary>
             public bool IsOpening { get; set; }

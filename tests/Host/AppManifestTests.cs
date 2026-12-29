@@ -53,6 +53,8 @@ public sealed class AppManifestTests
         Assert.Equal(AppServices.Input | AppServices.Time, manifest.Services);
         Assert.Equal((32UL, 8UL, 128UL), (manifest.MemoryMiB, manifest.Threads, manifest.Capabilities));
         Assert.Equal(AppServices.None, AppManifest.Default.Services);
+        Assert.True(AppManifest.TryParse("services = network\n", out var reaching, out error), error);
+        Assert.Equal(AppServices.Network, reaching.Services);
         Assert.Equal((16UL, 16UL, 64UL), (AppManifest.Default.MemoryMiB, AppManifest.Default.Threads, AppManifest.Default.Capabilities));
     }
 

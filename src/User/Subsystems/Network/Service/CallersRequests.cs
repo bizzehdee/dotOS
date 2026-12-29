@@ -32,6 +32,15 @@ namespace DotKernel.NetworkSubsystem
             return added.Number;
         }
 
+        public int CountOfCaller()
+        {
+            var badge = IpcServer.CallerBadge;
+            var count = 0;
+            for (var i = 0; i < _entries.Count; i++)
+                count += _entries[i].Badge == badge ? 1 : 0;
+            return count;
+        }
+
         /// <summary><see cref="Status.WouldBlock"/> while it is waiting, <see cref="Status.NotFound"/> when the caller has none of that number.</summary>
         public Status TryTake(ulong number, out T? ended)
         {

@@ -241,6 +241,8 @@ public sealed class NetworkCommandTests
             return Status.Ok;
         }
 
+        public Status OpenForApp(ulong app, Notification life, out Endpoint session) => throw new NotSupportedException();
+
         public Status Watch(Notification changed) => throw new NotSupportedException();
 
         public Status OpenUdp(ulong high, ulong low, ushort port, Notification arrived, out Endpoint socket, out ushort ownPort) => throw new NotSupportedException();

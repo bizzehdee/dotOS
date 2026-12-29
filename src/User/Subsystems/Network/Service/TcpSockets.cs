@@ -11,6 +11,7 @@ namespace DotKernel.NetworkSubsystem
     internal sealed class TcpSockets : ITcpSocket
     {
         private const int MostSockets = 128;
+        private const int MostOfOneApp = 16;                // their data takes up to 8 of the 12 MiB for all
 
         private readonly StackRunner _runner;
         private readonly Sessions<Socket> _sockets;
@@ -21,17 +22,18 @@ namespace DotKernel.NetworkSubsystem
         public TcpSockets(StackRunner runner, MintCapability mint)
         {
             _runner = runner;
-            _sockets = new Sessions<Socket>(MostSockets, mint);
+            _sockets = new Sessions<Socket>(MostSockets, MostOfOneApp, mint);
         }
 
         /// <summary>A new connection, whose capability the caller of this method's caller gets. It has <paramref name="changed"/> from now on whatever happens.</summary>
-        public Status Open(IpAddress address, ushort port, Notification changed, out Endpoint capability)
+        /// <param name="app">As <see cref="ISession.App"/>.</param>
+        public Status Open(IpAddress address, ushort port, Notification changed, ulong app, out Endpoint capability)
         {
             capability = default;
             _runner.Enter();
             var connection = _runner.Stack.Connect(address, port, _runner.Now, out var status);
             if (connection != null)
-                status = Add(connection, changed, out capability);
+                status = Add(connection, changed, app, out capability);
             _runner.Leave();
             if (status != Status.Ok)
                 changed.Close();
@@ -39,9 +41,9 @@ namespace DotKernel.NetworkSubsystem
         }
 
         /// <summary>Gives a connection to a program, or ends it when that cannot be; with the lock held.</summary>
-        public Status Add(TcpConnection connection, Notification changed, out Endpoint capability)
+        public Status Add(TcpConnection connection, Notification changed, ulong app, out Endpoint capability)
         {
-            var socket = new Socket(_runner.Stack.Tcp, connection, changed);
+            var socket = new Socket(_runner.Stack.Tcp, connection, changed, app);
             var status = _sockets.TryAdd(socket, out capability);
             if (status != Status.Ok)
             {
@@ -174,6 +176,17 @@ namespace DotKernel.NetworkSubsystem
             return status;
         }
 
+        public Status SetKeepAlive(uint idleSeconds)
+        {
+            if (idleSeconds != 0 && idleSeconds is < ITcpSocket.MinKeepAliveSeconds or > ITcpSocket.MaxKeepAliveSeconds)
+                return Status.InvalidArgument;
+            var status = Enter(out var connection);
+            if (connection != null)
+                connection.KeepAlive = idleSeconds * StackState.Second;
+            _runner.Leave();
+            return status;
+        }
+
         public Status Close()
         {
             _runner.Enter();
@@ -211,8 +224,9 @@ namespace DotKernel.NetworkSubsystem
         {
             private readonly Tcp _tcp;
 
-            public Socket(Tcp tcp, TcpConnection connection, Notification changed)
+            public Socket(Tcp tcp, TcpConnection connection, Notification changed, ulong app)
             {
+                App = app;
                 _tcp = tcp;
                 Connection = connection;
                 Signal = changed;
@@ -221,6 +235,8 @@ namespace DotKernel.NetworkSubsystem
             public TcpConnection Connection { get; }
 
             public Notification Signal { get; }
+
+            public ulong App { get; }
 
             public void End()
             {

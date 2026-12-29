@@ -24,9 +24,10 @@ namespace DotKernel.NetworkSubsystem
             var udpEndpoint = Endpoint.Create(out var madeUdp);
             var tcpEndpoint = Endpoint.Create(out var madeTcp);
             var listenerEndpoint = Endpoint.Create(out var madeListener);
+            var appEndpoint = Endpoint.Create(out var madeApp);
             var wake = Notification.Create(out var madeWake);
             if (!endpoint.IsValid || !devices.IsValid || madeUdp != Status.Ok || madeTcp != Status.Ok || madeListener != Status.Ok
-                || madeWake != Status.Ok)
+                || madeApp != Status.Ok || madeWake != Status.Ok)
             {
                 Debug.Print("no endpoint to serve, or no Device");
                 return 1;
@@ -40,7 +41,9 @@ namespace DotKernel.NetworkSubsystem
             var udp = new UdpSockets(runner, udpEndpoint.ForSending);
             var tcp = new TcpSockets(runner, tcpEndpoint.ForSending);
             var listeners = new TcpListeners(runner, tcp, listenerEndpoint.ForSending);
-            var service = new NetworkDispatcher(new NetworkService(runner, udp, tcp, listeners));
+            var lookups = new Lookups(runner);
+            var apps = new AppSessions(runner, udp, tcp, lookups, appEndpoint.ForSending);
+            var service = new NetworkDispatcher(new NetworkService(runner, udp, tcp, listeners, lookups, apps));
             var ok = Thread.Start(runner.Run) != null && CardFollower.Start(devices, runner, () => AddressSecret.Settle(settings.IsValid ? new ConfigProxy(settings) : null, secret));
             for (var i = 0; i < SocketThreads; i++)
             {
@@ -48,7 +51,8 @@ namespace DotKernel.NetworkSubsystem
                     && Thread.Start(() => IpcServer.Serve(tcpEndpoint, new TcpSocketDispatcher(tcp))) != null;
             }
 
-            ok = ok && Thread.Start(() => IpcServer.Serve(listenerEndpoint, new TcpListenerDispatcher(listeners))) != null;
+            ok = ok && Thread.Start(() => IpcServer.Serve(listenerEndpoint, new TcpListenerDispatcher(listeners))) != null
+                && Thread.Start(() => IpcServer.Serve(appEndpoint, new AppNetworkDispatcher(apps))) != null;
             for (var i = 1; i < ServiceThreads; i++)
                 ok = ok && Thread.Start(() => IpcServer.Serve(endpoint, service)) != null;
             if (!ok)

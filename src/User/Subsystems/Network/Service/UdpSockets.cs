@@ -11,6 +11,7 @@ namespace DotKernel.NetworkSubsystem
     internal sealed class UdpSockets : IUdpSocket
     {
         private const int MostSockets = 64;
+        private const int MostOfOneApp = 8;
 
         private readonly StackRunner _runner;
         private readonly Sessions<Socket> _sockets;
@@ -18,14 +19,15 @@ namespace DotKernel.NetworkSubsystem
         public UdpSockets(StackRunner runner, MintCapability mint)
         {
             _runner = runner;
-            _sockets = new Sessions<Socket>(MostSockets, mint);
+            _sockets = new Sessions<Socket>(MostSockets, MostOfOneApp, mint);
         }
 
         /// <summary>A new socket, whose capability the caller of this method's caller gets. It has <paramref name="arrived"/> from now on whatever happens.</summary>
-        public Status Open(IpAddress address, ref ushort port, Notification arrived, out Endpoint capability)
+        /// <param name="app">As <see cref="ISession.App"/>; an app only hears from whom it wrote to.</param>
+        public Status Open(IpAddress address, ref ushort port, Notification arrived, ulong app, out Endpoint capability)
         {
             capability = default;
-            var socket = new Socket(_runner.Stack.Udp, arrived, address);
+            var socket = new Socket(_runner.Stack.Udp, arrived, address, app);
             _runner.Enter();
             var status = _runner.Stack.Udp.Open(address, ref port, socket.Inbox);
             if (status == Status.Ok)
@@ -49,7 +51,12 @@ namespace DotKernel.NetworkSubsystem
         {
             var status = Enter(out var socket);
             if (status == Status.Ok)
-                status = _runner.Stack.Udp.Send(socket!.Address, socket.Port, new IpAddress(high, low), port, data);
+            {
+                // First, as an answer from this machine itself may be there at once.
+                socket!.Peers?.Add(new IpAddress(high, low), port);
+                status = _runner.Stack.Udp.Send(socket.Address, socket.Port, new IpAddress(high, low), port, data);
+            }
+
             _runner.Leave();
             return status;
         }
@@ -156,15 +163,22 @@ namespace DotKernel.NetworkSubsystem
         {
             private readonly Udp _udp;
 
-            public Socket(Udp udp, Notification arrived, IpAddress address)
+            public Socket(Udp udp, Notification arrived, IpAddress address, ulong app)
             {
                 _udp = udp;
                 Signal = arrived;
                 Address = address;
-                Inbox = new UdpInbox(() => arrived.Signal(INetwork.SignalBit));
+                App = app;
+                Peers = app == 0 ? null : new UdpPeers();
+                Inbox = new UdpInbox(() => arrived.Signal(INetwork.SignalBit), Peers == null ? null : Peers.Has);
             }
 
             public Notification Signal { get; }
+
+            public ulong App { get; }
+
+            /// <summary>Null when anybody can write to it.</summary>
+            public UdpPeers? Peers { get; }
 
             public UdpInbox Inbox { get; }
 

@@ -197,6 +197,7 @@ namespace DotKernel.Init
                     GiveAppServices(api, timeEndpoint, consoleEndpoint, inputEndpoint);
                     GiveAppLogAndConfig(api);
                     GiveAppFiles(api, filesEndpoint);
+                    GiveAppNetwork(api, networkEndpoint);
                     apiWatch = Supervised.Watch("api-native", process, apiNative, watched =>
                     {
                         process.EndAllOf(ApiNativeProcessBadge, out _);         // its apps went with their supervisor
@@ -207,6 +208,7 @@ namespace DotKernel.Init
                             GiveAppServices(api, timeEndpoint, consoleEndpoint, inputEndpoint);
                             GiveAppLogAndConfig(api);
                             GiveAppFiles(api, filesEndpoint);
+                            GiveAppNetwork(api, networkEndpoint);
                             if (hasPackages)
                                 GivePackages(api, packageEndpoint);
                         }
@@ -306,6 +308,8 @@ namespace DotKernel.Init
                     ok &= RunSessionTests(process, deviceEndpoint, "network", ServiceRoles.Network);
                 if (ok && Arguments.Are("network-stack-tests"))
                     ok &= RunNetworkTests(process, network, networkEndpoint, deviceEndpoint, "stack", "stack-again");
+                if (ok && Arguments.Are("network-app-tests"))
+                    ok &= RunNetworkApp(api, network, nameEndpoint);
                 if (ok && Arguments.Are("network-speed-tests"))
                     ok &= RunNetworkTests(process, network, networkEndpoint, deviceEndpoint, "speed");
                 if (ok && args.Length == 1 && args[0] == "volume-tests")
@@ -627,6 +631,17 @@ namespace DotKernel.Init
             CloseSent(data);
             if (status != Status.Ok)
                 Debug.Print("api-native has no files to give apps: " + Describe(status));
+        }
+
+        // #90: ApiNative's capability to have Network make sessions for apps, though that starts later.
+        private static void GiveAppNetwork(NativeApiProxy api, Endpoint network)
+        {
+            var sessions = network.ForSharing(ServiceRoles.AppNetwork, out var status);
+            if (status == Status.Ok)
+                status = api.UseNetwork(sessions);
+            CloseSent(sessions);
+            if (status != Status.Ok)
+                Debug.Print("api-native has no network to give apps: " + Describe(status));
         }
 
         // What Init made only to send, once the call that sent it is over: the receiver has its own copy (#152).
@@ -1055,6 +1070,29 @@ namespace DotKernel.Init
             }
 
             return true;
+        }
+
+        // #90: an app with sockets. Network ends as in a crash once the app has said, with a name, that it is ready for that.
+        private static bool RunNetworkApp(NativeApiProxy api, Supervised network, Endpoint nameEndpoint)
+        {
+            var names = new NameServiceProxy(nameEndpoint.ForSending(NoRoleBadge, out var madeNames));
+            var ended = Notification.Create(out var created);
+            if (api == null || madeNames != Status.Ok || created != Status.Ok)
+                return false;
+            var status = api.StartApp("network-app", string.Empty, ended, out var id);
+            if (status != Status.Ok)
+            {
+                Debug.Print("api-native could not start network-app: " + Describe(status));
+                return false;
+            }
+
+            var isOver = false;
+            while (!isOver && names.Lookup("test.network-app-ready", out var ready) != Status.Ok)
+                isOver = ended.Wait(50_000_000, out _) == Status.Ok;
+            var ok = !isOver && network.Kill() == Status.Ok;
+            if (!isOver)
+                ended.Wait(out _);
+            return api.AppExitStatus(id, out var code) == Status.Ok && code == 0 && ok;
         }
 
         // The Storage subsystem's tests (#71), with Storage as a filesystem would have it, as an admin and without a role, and Device as an

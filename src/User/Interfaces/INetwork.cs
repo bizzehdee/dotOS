@@ -134,6 +134,15 @@ namespace DotKernel.Interfaces
         /// <param name="addresses"><see cref="AddressBytes"/> for each, the first byte the highest, the best to try first.</param>
         [IpcMethod(12)]
         Status EndLookup(ulong lookup, out LookupResult result, out byte[] addresses);
+
+        /// <summary>
+        /// Only for ApiNative (<see cref="ServiceRoles.AppNetwork"/>): the session of an app, an <see cref="IAppNetwork"/>. Another call for the same app gives
+        /// the same.
+        /// </summary>
+        /// <param name="app">Its number, by which it is told from others.</param>
+        /// <param name="life">The session goes when this one's owner does.</param>
+        [IpcMethod(13)]
+        Status OpenForApp(ulong app, Notification life, out Endpoint session);
     }
 
     /// <summary>A socket of UDP (#88). Messages can be lost, come twice or in another order, and anybody can send some.</summary>
@@ -234,6 +243,19 @@ namespace DotKernel.Interfaces
         /// <summary>What was sent still goes out.</summary>
         [IpcMethod(8)]
         Status Close();
+
+        /// <summary>The least and the most seconds for <see cref="SetKeepAlive"/>.</summary>
+        public const uint MinKeepAliveSeconds = 10;
+
+        public const uint MaxKeepAliveSeconds = 7 * 24 * 3600;
+
+        /// <summary>
+        /// Asks the other side whether it is still there when nothing has come from it for so long (RFC 9293 §3.8.4, #90). It breaks with
+        /// <see cref="Status.TimedOut"/> when eight questions get no answer.
+        /// </summary>
+        /// <param name="idleSeconds">0 to leave it, as it is at first.</param>
+        [IpcMethod(9)]
+        Status SetKeepAlive(uint idleSeconds);
     }
 
     /// <summary>A port of TCP where connections come in (#88).</summary>

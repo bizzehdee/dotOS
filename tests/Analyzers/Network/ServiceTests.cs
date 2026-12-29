@@ -30,6 +30,7 @@ public sealed class ServiceTests
             Assert.Equal(mayLook ? Status.NotFound : Status.MissingRights, caller.ServerAt(ServerKind.Names, 0, out _, out _, out _));
             Assert.Equal(expected, caller.Watch(Signal()));
             Assert.Equal(Status.MissingRights, caller.BeginLookup("localhost", AddressKinds.Both, Signal(), out _));
+            Assert.Equal(Status.MissingRights, caller.OpenForApp(1, Signal(), out _));
             Assert.Equal(Status.MissingRights, caller.BeginPing(0, IpAddress.Loopback4.Low, 1000, Signal(), out _));
             Assert.Equal(Status.MissingRights, caller.OpenUdp(0, 0, 0, Signal(), out _, out _));
             Assert.Equal(Status.MissingRights, caller.OpenTcp(0, IpAddress.Loopback4.Low, 80, Signal(), out _));
@@ -126,6 +127,104 @@ public sealed class ServiceTests
         Assert.Equal(Status.Ok, done.Poll(out _));
         Assert.Equal(Status.Ok, user.EndPing(ping, out var result, out _));
         Assert.Equal(PingResult.TimedOut, result);
+    }
+
+    [Fact]
+    public void OnlyApiNativeOpensSessionsForAppsAndDoesNothingElse()
+    {
+        var bench = new ServiceBench();
+        Assert.Equal(Status.MissingRights, bench.User().OpenForApp(1, Signal(), out _));
+        var maker = bench.As(ServiceRoles.AppNetwork);
+        Assert.Equal(Status.InvalidArgument, maker.OpenForApp(0, Signal(), out _));
+        Assert.Equal(Status.MissingRights, maker.OpenTcp(0, IpAddress.Loopback4.Low, 80, Signal(), out _));
+        Assert.Equal(Status.MissingRights, maker.NextInterface(0, out _, out _, out _, out _, out _));
+        Assert.Equal(Status.MissingRights, maker.BeginLookup("localhost", AddressKinds.Both, Signal(), out _));
+    }
+
+    [Fact]
+    public void AppsAreKeptApart()
+    {
+        var bench = new ServiceBench();
+        bench.AddWithAddress();
+        var first = App(bench, 7, out _);
+        var second = App(bench, 8, out _);
+        Assert.Equal(Status.Ok, first.BeginLookup("localhost", AddressKinds.V4, Signal(), out var lookup));
+        Assert.Equal(Status.NotFound, second.EndLookup(lookup, out _, out _));
+        Assert.Equal(Status.Ok, App(bench, 7, out _).EndLookup(lookup, out _, out _));      // the same session
+
+        // Each has its own limits.
+        for (var i = 0; i < 4; i++)
+            Assert.Equal(Status.Ok, first.BeginLookup("localhost", AddressKinds.V4, Signal(), out _));
+        Assert.Equal(Status.QuotaExceeded, first.BeginLookup("localhost", AddressKinds.V4, Signal(), out _));
+        for (var i = 0; i < 16; i++)
+            Assert.Equal(Status.Ok, first.OpenTcp(0, PeerAddress.Low, 80, Signal(), out _));
+        Assert.Equal(Status.QuotaExceeded, first.OpenTcp(0, PeerAddress.Low, 80, Signal(), out _));
+        for (var i = 0; i < 8; i++)
+            Assert.Equal(Status.Ok, first.OpenUdp(Signal(), out _));
+        Assert.Equal(Status.QuotaExceeded, first.OpenUdp(Signal(), out _));
+        Assert.Equal(Status.Ok, second.BeginLookup("localhost", AddressKinds.V4, Signal(), out _));
+        Assert.Equal(Status.Ok, second.OpenTcp(0, PeerAddress.Low, 80, Signal(), out _));
+        Assert.Equal(Status.Ok, second.OpenUdp(Signal(), out _));
+        Assert.Equal(Status.Ok, bench.User().OpenTcp(0, PeerAddress.Low, 80, Signal(), out _));
+    }
+
+    [Fact]
+    public void ASessionGoesWithItsApp()
+    {
+        var bench = new ServiceBench();
+        var app = App(bench, 7, out var life);
+        bench.Work(6 * Second);
+        Assert.Equal(Status.Ok, app.OpenUdp(Signal(), out _));
+        life.Close();
+        bench.Work(6 * Second);
+        Assert.Equal(Status.PeerDied, app.OpenUdp(Signal(), out _));
+        Assert.Equal(Status.PeerDied, app.OpenTcp(0, IpAddress.Loopback4.Low, 80, Signal(), out _));
+        Assert.Equal(Status.PeerDied, app.BeginLookup("localhost", AddressKinds.V4, Signal(), out _));
+
+        // One that was started again has another life, though the first was not missed yet.
+        App(bench, 9, out life);
+        app = App(bench, 9, out _);
+        life.Close();
+        bench.Work(6 * Second);
+        Assert.Equal(Status.Ok, app.OpenUdp(Signal(), out _));
+    }
+
+    [Fact]
+    public void AnAppHearsOnlyFromWhomItWroteTo()
+    {
+        var bench = new ServiceBench();
+        bench.AddWithAddress();
+        var arrived = Signal();
+        Assert.Equal(Status.Ok, App(bench, 7, out _).OpenUdp(arrived, out var endpoint));
+        var socket = new UdpSocketProxy(endpoint);
+        Assert.Equal(Status.Ok, socket.Send(0, PeerAddress.Low, 7, [1]));
+        bench.Arrive(Frames.Arp(2, StackBench.PeerCard, Peer, StackBench.OwnCard, Own));
+        Frames.UdpDataOf(bench.Sent()[^1], out _, out _, out var port, out _);
+        void Give(string from, ushort fromPort, byte data) => bench.Arrive(Frames.FromPeer(Frames.Ipv4(from, Own, 17, Frames.Udp(from, Own, fromPort, port, [data]))));
+        Give(Peer, 8, 1);
+        Give("192.0.2.21", 7, 2);
+        Assert.Equal(Status.WouldBlock, arrived.Poll(out _));
+        Assert.Equal(Status.WouldBlock, socket.Receive(out _, out _, out _, out _));
+        Give(Peer, 7, 3);
+        Assert.Equal(Status.Ok, arrived.Poll(out _));
+        Assert.Equal(Status.Ok, socket.Receive(out _, out var low, out var fromPort, out var data));
+        Assert.Equal((PeerAddress.Low, (ushort)7, (byte)3), (low, fromPort, data[0]));
+
+        // 32 others are remembered, and this one is not any more.
+        for (ushort i = 100; i < 132; i++)
+            Assert.Equal(Status.Ok, socket.Send(0, PeerAddress.Low, i, [1]));
+        Give(Peer, 7, 4);
+        Assert.Equal(Status.WouldBlock, socket.Receive(out _, out _, out _, out _));
+        Give(Peer, 100, 5);
+        Assert.Equal(Status.Ok, socket.Receive(out _, out _, out _, out data));
+        Assert.Equal(5, data[0]);
+    }
+
+    private static AppNetworkProxy App(ServiceBench bench, ulong app, out Notification life)
+    {
+        life = Signal();
+        Assert.Equal(Status.Ok, bench.As(ServiceRoles.AppNetwork).OpenForApp(app, life, out var session));
+        return new AppNetworkProxy(session);
     }
 
     [Fact]

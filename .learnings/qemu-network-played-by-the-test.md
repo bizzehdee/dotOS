@@ -1,6 +1,6 @@
 # A guest test can play the whole network over a Unix socket
 
-Established: 2026-12-30
+Established: 2026-12-29
 
 QEMU's user network forwards the guest's DNS questions to the host's resolver, so a test that looks up a name would send it outside. The
 DNS server cannot be pointed at a test's port: QEMU has no option for that, and refuses its host address as the server. It also names no time server.

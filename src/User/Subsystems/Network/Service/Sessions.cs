@@ -14,6 +14,9 @@ namespace DotKernel.NetworkSubsystem
         /// <summary>The program's; when it is gone so is the program, or it wants no more.</summary>
         Notification Signal { get; }
 
+        /// <summary>The app it counts for (#90); 0 for a program of the system.</summary>
+        ulong App { get; }
+
         /// <summary>With the lock held.</summary>
         void End();
     }
@@ -28,15 +31,17 @@ namespace DotKernel.NetworkSubsystem
         private const ulong SweepNanoseconds = 5 * StackState.Second;
 
         private readonly int _most;
+        private readonly int _mostOfOneApp;
         private readonly MintCapability _mint;
         private readonly Dictionary<ulong, T> _sessions = new Dictionary<ulong, T>();
         private ulong _last;
         private ulong _sweepsAt;
 
         /// <param name="most">Each takes a capability, and without any left what the cards bring could not be taken.</param>
-        public Sessions(int most, MintCapability mint)
+        public Sessions(int most, int mostOfOneApp, MintCapability mint)
         {
             _most = most;
+            _mostOfOneApp = mostOfOneApp;
             _mint = mint;
         }
 
@@ -44,7 +49,7 @@ namespace DotKernel.NetworkSubsystem
         public Status TryAdd(T session, out Endpoint capability)
         {
             capability = default;
-            if (_sessions.Count == _most)
+            if (_sessions.Count == _most || (session.App != 0 && CountOf(session.App) == _mostOfOneApp))
                 return Status.QuotaExceeded;
             capability = _mint(++_last, out var status);
             if (status == Status.Ok)
@@ -79,6 +84,14 @@ namespace DotKernel.NetworkSubsystem
 
             foreach (var badge in gone)
                 Remove(badge);
+        }
+
+        private int CountOf(ulong app)
+        {
+            var count = 0;
+            foreach (var each in _sessions)
+                count += each.Value.App == app ? 1 : 0;
+            return count;
         }
 
         private void Remove(ulong badge)

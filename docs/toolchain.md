@@ -1247,14 +1247,14 @@ At start, each subsystem logs `<name>: holds …` (`InitialHandles.Describe`: ea
 What arrives later by IPC is listed with each subsystem:
 - Process's initrd copy (`UsePrograms`);
 - Device's packages and services (`UsePackages`, `UseServices`);
-- ApiNative's services (`UseServices`, below), FileSystem as `/Data` for apps' own directories (`UseFiles`, #74), and Package for the programs of installed apps (`UsePackages`, #78);
+- ApiNative's services (`UseServices`, below), FileSystem as `/Data` for apps' own directories (`UseFiles`, #74), Network to make apps' sessions (`UseNetwork`, #90), and Package for the programs of installed apps (`UsePackages`, #78);
 - Package's key (`UseKey`, #78).
 
 **The app manifest** (`<program>.manifest` beside the app in the initrd, `AppManifest`). `build.sh` writes one for **every** app from its project properties. Keys:
 
 | Key | Values | Default | Project property |
 |-----|--------|---------|------------------|
-| `services` | `time`, `console`, `input`, comma-separated | none | `DotKernelServices` |
+| `services` | `time`, `console`, `input`, `network`, comma-separated | none | `DotKernelServices` |
 | `memory_mib` | 1–2^20 | 16 | `DotKernelMemoryMiB` |
 | `threads` | 1–2^20 | 16 | `DotKernelThreads` |
 | `capabilities` | 1–2^20 | 64 | `DotKernelCapabilities` |
@@ -1263,7 +1263,7 @@ What arrives later by IPC is listed with each subsystem:
 Any other key, an unknown service or a repeat is refused, so a typo never passes as a default.
 
 **The policy** (`AppPolicy`, built into ApiNative).
-- **Services:** an app may be granted only Time and Console (a client's capability) and Input (a subscriber's), besides its ApiNative endpoint and Name identity. The manifest cannot name a source or admin role, Device or Process.
+- **Services:** an app may be granted only Time and Console (a client's capability), Input (a subscriber's) and the network outwards (#90), besides its ApiNative endpoint and Name identity. The manifest cannot name a source or admin role, Device or Process.
 - **Quota:** at most 64 MiB, 32 threads and 256 capabilities.
 - **Refusal:** a manifest over the quota makes `StartApp` give `MissingRights`, logged as `api-native: <app> is refused by policy: …`.
 
@@ -1808,7 +1808,7 @@ A device counts as its driver's (`List`, `NodeAt`) from when it is bound. Its na
 - **`ITcpSocket`** (0x001E) is a connection, from `OpenTcp` or from an **`ITcpListener`**'s `Accept` (0x001F, `ListenTcp`). `Send` says how much it had room for, and a signal says when there is room again or something to read. `Receive` gives nothing with `Ok` once the other side has finished. When a connection breaks, every call gives the reason. After `Close`, or when the program ends, what was sent still goes out.
 - **`BeginLookup` and `EndLookup`** (#89) find the addresses of a name, as `BeginPing` and `EndPing` do an echo. `NameLookup` waits for it.
 - **Limits:** 64 sockets of UDP, 128 of TCP and 32 listeners for all programs together (`Sessions`), since each takes a capability.
-- **Threads:** one gives the stack what arrives, and the time (`StackRunner`). One follows Device's cards (`CardFollower`). Seven serve calls. One lock is around the stack.
+- **Threads:** one gives the stack what arrives, and the time (`StackRunner`). One follows Device's cards (`CardFollower`). Eight serve calls, one of them those of apps' sessions. One lock is around the stack.
 - **`CardLink`** gathers what the stack sends, and hands the driver one batch when the stack has done its work. While the driver has eight, frames wait in the next. A batch that the driver refuses is lost, as on a cable. Memory of batches that were sent is used again.
 
 **`NetworkStack`** (`Stack/`) has no threads, makes no system calls and knows no clock. Frames and the time go in, frames come out at each interface's `ILink`, and `NextDeadline` says when it has to be called next. So a test can have hours pass at once. One caller at a time.
@@ -1827,7 +1827,8 @@ A device counts as its driver's (`List`, `NodeAt`) from when it is bound. Its na
   - *The way's size:* IPv4 packets are not cut on the way. When three timeouts in a row hit long segments, shorter ones are tried.
   - *Strangers* cannot guess a connection: its number and timestamps begin at an HMAC (RFC 6528), its port is random. A reset or SYN must fit exactly, else it is asked about, at most ten times in a second (RFC 5961). There are 256 connections, 64 of them that strangers began and did not finish opening, and 32 that wait on each listener. A half-open one goes after a minute, a silent one that has something to send after 100 seconds.
   - *Offloads:* a segment leaves TCP with the sum of its pseudo-header alone (`Packet.LeaveChecksum`). The card finishes it if it can, otherwise the stack does just before the frame goes. Segments that follow each other go as one of up to 60 KiB to a card that cuts them (`TcpWriter.Gather`); what the connection knows of each stays the same. What arrives is not checked again when the card found it right. Checksums of UDP and ICMP are always the stack's.
-  - *Not there:* keep-alives, duplicate SACKs, and urgent data, which is taken as any other.
+  - *Keep-alive* (RFC 9293 §3.8.4, #90) is off unless a program sets it (`SetKeepAlive`). When nothing has come for that long and nothing is on its way, the other side is asked, up to eight times, 75 seconds apart at the most. Then the connection ends with `TimedOut`.
+  - *Not there:* duplicate SACKs, and urgent data, which is taken as any other.
 - **DHCP** (`DhcpClient`): an address is used once nobody answered two ARP probes for it in a second, else it is declined. The client renews at half the lease, asks every server at seven eighths, and gives the address up at the end. When the system stops it gives it back. It says nothing of the machine but its card's address. Offers without a usable address, mask or server, or for less than a minute, are ignored, and so is a gateway that is not on the cable. Several cards in the same network are not supported: the first route is taken.
 - **Servers** (`NamedServers`, #89): for names from DHCP and from routers (RFC 8106), for the time from DHCP. At most three of each for an interface and way. They go with the lease, the lifetime or the link. An address that is not another machine's is not taken.
 - **Names** (`Resolver`, `Question`, `DnsMessage`, `DnsName`; RFC 1035): a stub that asks the servers of the networks in turn, up to three rounds and 20 seconds. No server is built in.
@@ -1846,7 +1847,18 @@ A device counts as its driver's (`List`, `NodeAt`) from when it is bound. Its na
 - **Limits of IPv6 so far:** an address for the cable (`fe80::`) has no interface with it, so with several cards the first route is taken. Of several routers the first is used until it is gone. There is no DHCPv6.
 - **Loopback:** what the machine sends to any address of its own never gets to a card.
 
-Tests: `NeighbourTests`, `Ipv4Tests`, `Ipv6Tests`, `UdpTests`, `DhcpTests` and `TcpTests` (`tests/Analyzers/Network`) against packets that the test writes from the RFCs itself, with 200,000 damaged frames for each kind of IP and 20,000 exchanges with damaged DHCP answers. `TcpWireTests` has two stacks talk, also with cards that fill in checksums and cut segments (`OffloadingCard`), over a simulated cable that loses, repeats, reorders, delays and damages frames and forges others, with and without the options of TCP, and checks every byte and how well a narrow and a long way are used. `ServiceTests` goes through the real messages, with a card whose driver is the test. `SystemVolumeTests` finds the secret of the lasting addresses unchanged after a second boot, and nowhere in the output. `NetworkStackTests` on every architecture has QEMU's three cards, each on a network of its own: its addresses, a ping and a file of 100 kB by TFTP, and 1 MiB there and back over TCP with a server in the test, over each, with IPv4 and IPv6, again after each driver was killed, after the USB adapter was pulled out and put back, and after Network was killed, when the lasting address is the same and the temporary one is not. A client in the test also connects to the guest. `NetworkSpeedTests` measures. `DnsTests` has the names, with 300,000 damaged answers, and `NamesAndTimeTests` has them in the guest on every architecture, with the time, on a network that the test plays itself (`PlayedNetwork`), and sees that nobody else is asked. `NetworkCommandTests` has the shell's commands. It runs without an IOMMU; `NetCardTests` has the cards with one.
+**The network for apps** (#90). An app reaches it only when its manifest says `network`, and only outwards; who may be reached, and listening, come with #91.
+- **`NativeApi.Network`** asks ApiNative, which has Network make a session for the app (`INetwork.OpenForApp`, the role `AppNetwork`, which allows nothing else). Without the permission it gives `NotFound`. After Network was restarted every call gives `PeerDied`, and the app asks again.
+- **`IAppNetwork`** (0x0020) has only what an app may do: connect, open UDP, look up a name. It shows no interfaces, addresses or routes, and has no `ListenTcp` or pings. Its endpoint is one of Network's own, and the caller's badge is the app (`AppSessions`), so no app can fetch what another asked for.
+- **Limits for each app:** 16 connections, 8 sockets of UDP, 4 lookups. A session goes with the app's process, within five seconds.
+- **UDP** has a random port and takes messages only from an address and port that the app has written to, the last 32 (`UdpPeers`). A protocol whose server answers from another port does not work.
+- **`DotKernel.Api`:** `NetworkAccess` (`Find`, `Connect`, `OpenUdp`), `TcpSocket`, `UdpSocket` and `NetworkAddress`. Calls take a time limit; those named `Try…` and `BeginConnect` return at once. Sockets can share a `SocketSignal`: one thread waits for it, then tries each of them. A waiting call that took the signal raises it again for the others. `Connect` tries the addresses of a name in turn, each with its share of the time.
+- **What goes over a socket can be read and changed on the way** until TLS is there (#93).
+- **In a unit test,** `HostApi.GrantNetwork` gives the app an `IAppNetwork` that the test plays.
+
+Tests: `AppNetworkTests` has the sockets of `DotKernel.Api` against such a network, and `ServiceTests` the sessions. `NetworkStackTests` runs `network-app` on every architecture against a server on the host, also after Network was killed. `policy-app` checks that it gets no network.
+
+Tests of the stack: `NeighbourTests`, `Ipv4Tests`, `Ipv6Tests`, `UdpTests`, `DhcpTests` and `TcpTests` (`tests/Analyzers/Network`) against packets that the test writes from the RFCs itself, with 200,000 damaged frames for each kind of IP and 20,000 exchanges with damaged DHCP answers. `TcpWireTests` has two stacks talk, also with cards that fill in checksums and cut segments (`OffloadingCard`), over a simulated cable that loses, repeats, reorders, delays and damages frames and forges others, with and without the options of TCP, and checks every byte and how well a narrow and a long way are used. `ServiceTests` goes through the real messages, with a card whose driver is the test. `SystemVolumeTests` finds the secret of the lasting addresses unchanged after a second boot, and nowhere in the output. `NetworkStackTests` on every architecture has QEMU's three cards, each on a network of its own: its addresses, a ping and a file of 100 kB by TFTP, and 1 MiB there and back over TCP with a server in the test, over each, with IPv4 and IPv6, again after each driver was killed, after the USB adapter was pulled out and put back, and after Network was killed, when the lasting address is the same and the temporary one is not. A client in the test also connects to the guest. `NetworkSpeedTests` measures. `DnsTests` has the names, with 300,000 damaged answers, and `NamesAndTimeTests` has them in the guest on every architecture, with the time, on a network that the test plays itself (`PlayedNetwork`), and sees that nobody else is asked. `NetworkCommandTests` has the shell's commands. It runs without an IOMMU; `NetCardTests` has the cards with one.
 
 **Throughput** over `virtio-net`, measured on 2026-12-29 with `NetworkSpeedTests`: 32 MiB each way between a program in the guest and a server on the host, the middle of three rounds, in MiB/s. QEMU 10.2.1 emulates the four processors (no KVM) on a Ryzen 9 5950X. Its user network has no window scaling, so 64 KiB at most are on their way, and it takes no offloads from the card.
 
@@ -2815,5 +2827,6 @@ None.
 | 2026-12-29 | Bus drivers | `e1000e` fills in the checksums of short frames itself (#182). |
 | 2026-12-29 | Network subsystem | The offloads of cards, and the measured throughput (#88). |
 | 2026-12-29 | Shell; Network subsystem; Least privilege | `net` and `ping` (#88). |
-| 2026-12-30 | Network subsystem; Shell | The search for names, and the servers that networks name (#89). |
-| 2026-12-30 | Process, Input, Time and Console; Least privilege | Time from time servers (#89). |
+| 2026-12-29 | Network subsystem; Shell | The search for names, and the servers that networks name (#89). |
+| 2026-12-29 | Process, Input, Time and Console; Least privilege | Time from time servers (#89). |
+| 2026-12-29 | Network subsystem; Least privilege | Sockets for apps, and keep-alive (#90). |

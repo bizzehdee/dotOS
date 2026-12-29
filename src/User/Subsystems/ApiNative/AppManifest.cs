@@ -23,13 +23,16 @@ namespace DotKernel.ApiNative
 
         /// <summary>As a subscriber: it reads input, never feeds it.</summary>
         Input = 4,
+
+        /// <summary>Outwards only (#90): it opens connections, and hears from whom it wrote to.</summary>
+        Network = 8,
     }
 
     /// <summary>
     /// An app's manifest (#58, #59), the <c>&lt;program&gt;.manifest</c> beside it in the initrd and covered by its signature:
     /// <c>key = value</c> lines with <c>;</c> or <c>#</c> comments, in the drivers' form.
     /// <list type="bullet">
-    /// <item><c>services</c>: <c>time</c>, <c>console</c>, <c>input</c>, comma-separated; none by default.</item>
+    /// <item><c>services</c>: <c>time</c>, <c>console</c>, <c>input</c>, <c>network</c>, comma-separated; none by default.</item>
     /// <item><c>memory_mib</c>, <c>threads</c>, <c>capabilities</c>: its quota; 16, 16 and 64 by default.</item>
     /// <item><c>restart</c>: <c>never</c> (the default) or <c>on-crash</c>.</item>
     /// <item><c>config.&lt;key&gt;</c>: a setting (#60), which the Config subsystem checks when its section is made.</item>
@@ -106,7 +109,7 @@ namespace DotKernel.ApiNative
                     for (var i = 0; i < items.Length; i++)
                     {
                         var item = items[i].Trim();
-                        var service = item == "time" ? AppServices.Time : item == "console" ? AppServices.Console : item == "input" ? AppServices.Input : AppServices.None;
+                        var service = item == "time" ? AppServices.Time : item == "console" ? AppServices.Console : item == "input" ? AppServices.Input : item == "network" ? AppServices.Network : AppServices.None;
                         if (service == AppServices.None)
                             return "an unknown service '" + item + "'";
                         if ((manifest.Services & service) != 0)
@@ -168,7 +171,7 @@ namespace DotKernel.ApiNative
 
     /// <summary>
     /// What any app may hold (#59), built into ApiNative: client capabilities to Time and Console and a subscriber's to
-    /// Input, besides its ApiNative endpoint and Name identity (no source or admin role, no Device or Process, which the
+    /// Input, and Network outwards (#90), besides its ApiNative endpoint and Name identity (no source or admin role, no Device or Process, which the
     /// manifest cannot even name); at most <see cref="MaxMemoryMiB"/>, <see cref="MaxThreads"/> and
     /// <see cref="MaxCapabilities"/>. Pure: tested on the host.
     /// </summary>

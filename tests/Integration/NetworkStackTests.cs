@@ -69,6 +69,33 @@ public sealed class NetworkStackTests
         }
     }
 
+    /// <summary>#90: network-app has the permission in its manifest; policy-app, which has not, is in the tests of the subsystems.</summary>
+    [Theory]
+    [MemberData(nameof(Architectures))]
+    public async Task AnAppHasSocketsAlsoAfterNetworkWasRestarted(string arch)
+    {
+        _ = RepositoryLayout.KernelImage(arch);
+        var cancellation = TestContext.Current.CancellationToken;
+        var files = Directory.CreateTempSubdirectory("dk-tftp-");
+        try
+        {
+            using var server = new EchoServer(IPAddress.Loopback);
+            await File.WriteAllBytesAsync(Path.Combine(files.FullName, "ports"), [(byte)server.Port, (byte)(server.Port >> 8)], cancellation);
+            string[] devices = ["-netdev", $"user,id=net0,net=10.0.11.0/24,restrict=off,tftp={files.FullName}", "-device", "virtio-net-pci-non-transitional,netdev=net0"];
+            await using var qemu = Qemu.StartTestImage(arch, qemuArguments: [.. CapabilityTests.FourCpus, .. devices], scenario: "network-app");
+            var result = await qemu.WaitAsync(Qemu.BootTimeout, cancellation);
+            Assert.False(result.TimedOut, $"{arch}: the network-app scenario did not finish.\n{result.Transcript}");
+            var lines = SerialOutput.Lines(result.StandardOutput);
+            foreach (var expected in new[] { "user network-app: reached the network", "user network-app: reached the network again after it was restarted", "init exited with status 0" })
+                Assert.True(SerialOutput.HasLine(lines, expected), $"{arch}: no line '{expected}'.\n{result.Transcript}");
+            Assert.True(result.ExitCode == Qemu.SuccessExitCode, $"{arch}: expected exit {Qemu.SuccessExitCode}.\n{result.Transcript}");
+        }
+        finally
+        {
+            files.Delete(recursive: true);
+        }
+    }
+
     // Sends a mebibyte into the guest, which sends it back.
     private static async Task ExchangeAsync(int port, CancellationToken cancellation)
     {

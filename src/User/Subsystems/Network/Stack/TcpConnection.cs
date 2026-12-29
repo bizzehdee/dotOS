@@ -31,6 +31,8 @@ namespace DotKernel.NetworkSubsystem
         private const ulong AcknowledgmentDelay = 40 * StackState.Millisecond;
         private const ulong TimestampLife = 24 * 24 * 3600 * Second;
         private const int MostChallenges = 10;              // in a second
+        private const ulong QuestionWait = 75 * Second;
+        private const int MostQuestions = 8;                // without an answer; one alone can be lost
         private const int DefaultSegment4 = 536;
         private const int DefaultSegment6 = 1220;
         private const int LeastSegment = 64;
@@ -63,6 +65,10 @@ namespace DotKernel.NetworkSubsystem
         private Status _hint = Status.TimedOut;
         private ulong _challengesUntil;
         private int _challenges;
+        private ulong _keepAlive;
+        private ulong _heardAt;
+        private int _questions;                             // whether anybody is there, since something came
+        private ulong _askedAt;
 
         /// <param name="listener">Where it came in; null for one that this machine opens.</param>
         public TcpConnection(StackState state, Ip ip, TcpWriter writer, ChunkPool pool, ConnectionSecret secret, TcpKey key, TcpListener? listener)
@@ -124,6 +130,17 @@ namespace DotKernel.NetworkSubsystem
         /// <summary>Everything that was written has arrived.</summary>
         public bool IsAllSent => _sender.Room == TcpSender.Capacity;
 
+        /// <summary>After how long without a word to ask whether the other side is there (RFC 9293 §3.8.4); 0 for never.</summary>
+        public ulong KeepAlive
+        {
+            get => _keepAlive;
+            set
+            {
+                _keepAlive = value;
+                _questions = 0;
+            }
+        }
+
         public bool IsPrompt
         {
             set
@@ -167,6 +184,8 @@ namespace DotKernel.NetworkSubsystem
                 return;
             }
 
+            _heardAt = _state.Now;
+            _questions = 0;
             if (segment.Has(TcpFlags.Reset))
             {
                 if (at == _receiver.Next)
@@ -318,7 +337,11 @@ namespace DotKernel.NetworkSubsystem
             _stage == Stage.Lingering && (segment.Flags & (TcpFlags.Synchronize | TcpFlags.Reset | TcpFlags.Acknowledge)) == TcpFlags.Synchronize
             && (_hasTimestamps && segment.HasTimestamps ? (int)(segment.Timestamp - _latestTimestamp) > 0 : (int)(segment.Sequence - _receiver.NextSequence) > 0);
 
-        public ulong NextDeadline() => Math.Min(_sender.Deadline, Math.Min(_acknowledgeAt, _endsAt));
+        public ulong NextDeadline() => Math.Min(Math.Min(_sender.Deadline, AsksAt), Math.Min(_acknowledgeAt, _endsAt));
+
+        // Only when nothing else would bring an answer.
+        private ulong AsksAt => _keepAlive == 0 || _stage != Stage.Open || !_sender.IsIdle ? StackState.Never
+            : _questions == 0 ? _heardAt + _keepAlive : _askedAt + Math.Min(_keepAlive, QuestionWait);
 
         public void Tick()
         {
@@ -334,6 +357,21 @@ namespace DotKernel.NetworkSubsystem
                 Abort();
                 Failure = Status.TimedOut;
                 return;
+            }
+
+            if (now >= AsksAt)
+            {
+                if (_questions == MostQuestions)
+                {
+                    Abort();
+                    Failure = Status.TimedOut;
+                    return;
+                }
+
+                _questions++;
+                _askedAt = now;
+                // An old place, which has to be answered.
+                SendControl(TcpFlags.Acknowledge, _sender.Next - 1);
             }
 
             if (now >= _sender.Deadline)
@@ -439,6 +477,7 @@ namespace DotKernel.NetworkSubsystem
             _sender.HasSelective = _hasSelective;
             _sender.Synchronized(length, window, _receiver.PlaceOf(segment.Sequence));
             _stage = Stage.Open;
+            _heardAt = _state.Now;
             _endsAt = StackState.Never;
             _events |= TcpEvents.Writable;
         }

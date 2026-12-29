@@ -39,6 +39,58 @@ public sealed class TcpTests
         Assert.Equal((0, 0), (peer.Tcp.Count, peer.Bench.Lost));
     }
 
+    [Fact]
+    public void AnIdleConnectionIsAskedOnlyWhenThatIsWanted()
+    {
+        var peer = TcpPeer.Connected();
+        Assert.Empty(peer.TakeAfter(24 * 3600 * Second));   // not unless somebody wants it
+        var start = peer.Bench.Now;
+        peer.Connection.KeepAlive = 100 * Second;
+        var question = Assert.Single(peer.Take());          // it has been silent for longer already
+        Assert.Equal((TcpFlags.Acknowledge, 0), (question.Flags, question.Data.Length));
+        Assert.Equal(peer.Received - 1, question.Sequence);
+        peer.Acknowledge(peer.Received);
+
+        // Data counts as a word too, and each word begins the time again.
+        Assert.Empty(peer.TakeAfter(99 * Second));
+        peer.Send([1]);
+        peer.TakeAfter(Second);
+        Assert.Empty(peer.TakeAfter(98 * Second));
+        Assert.Equal(peer.Received - 1, Assert.Single(peer.TakeAfter(Second)).Sequence);
+        peer.Acknowledge(peer.Received);
+        peer.Connection.KeepAlive = 0;
+        Assert.Empty(peer.TakeAfter(3600 * Second));
+        Assert.Equal((false, Status.Ok), (peer.Connection.IsEnded, peer.Connection.Failure));
+        Assert.True(peer.Bench.Now > start);
+    }
+
+    [Fact]
+    public void AnIdleConnectionEndsAfterSeveralQuestions()
+    {
+        var peer = TcpPeer.Connected();
+        peer.Connection.KeepAlive = 7200 * Second;
+        Assert.Empty(peer.TakeAfter(7199 * Second));
+        Assert.Single(peer.TakeAfter(2 * Second));
+        for (var i = 0; i < 7; i++)
+            Assert.Equal(peer.Received - 1, Assert.Single(peer.TakeAfter(75 * Second)).Sequence);
+        Assert.False(peer.Connection.IsEnded);
+        var last = Assert.Single(peer.TakeAfter(75 * Second));
+        Assert.True((last.Flags & Rst) != 0);
+        Assert.Equal((true, Status.TimedOut), (peer.Connection.IsEnded, peer.Connection.Failure));
+        Assert.Equal((0, 0), (peer.Tcp.Count, peer.Bench.Lost));
+    }
+
+    [Fact]
+    public void WhileSomethingIsOnItsWayNobodyIsAsked()
+    {
+        var peer = TcpPeer.Connected();
+        peer.Connection.KeepAlive = 10 * Second;
+        peer.Connection.Write(Frames.Bytes(5));
+        peer.Take();
+        // It is sent again, but no question in between.
+        Assert.All(peer.TakeAfter(60 * Second), segment => Assert.Equal(5, segment.Data.Length));
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]                                     // it knows no options but its segment

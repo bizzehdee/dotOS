@@ -12,16 +12,24 @@ namespace DotKernel.NetworkSubsystem
 
         private readonly Queue<UdpMessage> _messages = new Queue<UdpMessage>();
         private readonly Action _arrived;
+        private readonly Func<IpAddress, ushort, bool>? _isWelcome;
         private int _bytes;
 
         /// <param name="arrived">Something came. It may not call the stack.</param>
-        public UdpInbox(Action arrived) => _arrived = arrived;
+        /// <param name="isWelcome">Whether to take one from an address and port; null for from everybody.</param>
+        public UdpInbox(Action arrived, Func<IpAddress, ushort, bool>? isWelcome = null)
+        {
+            _arrived = arrived;
+            _isWelcome = isWelcome;
+        }
 
         /// <summary>The next one; null when there is none.</summary>
         public UdpMessage? Next => _messages.Count == 0 ? null : _messages.Peek();
 
         public void Receive(in Datagram datagram, ushort sourcePort, ReadOnlySpan<byte> data)
         {
+            if (_isWelcome != null && !_isWelcome(datagram.Source, sourcePort))
+                return;
             var size = LeastArray;
             while (size < data.Length)
                 size *= 2;

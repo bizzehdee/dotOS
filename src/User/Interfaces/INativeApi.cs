@@ -95,5 +95,16 @@ namespace DotKernel.Interfaces
         /// </summary>
         [IpcMethod(13)]
         Status CloseApps();
+
+        /// <summary>Init only, once (#90): ApiNative's capability to Network with <see cref="ServiceRoles.AppNetwork"/>.</summary>
+        [IpcMethod(14)]
+        Status UseNetwork(Endpoint network);
+
+        /// <summary>
+        /// App: its session at Network (<see cref="IAppNetwork"/>). <see cref="Status.NotFound"/> unless its manifest declares <c>network</c>;
+        /// <see cref="Status.WouldBlock"/> while another call of the app's is under way.
+        /// </summary>
+        [IpcMethod(15)]
+        Status Network(out Endpoint session);
     }
 }

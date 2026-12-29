@@ -1,0 +1,263 @@
+using DotKernel.Abi;
+using DotKernel.Api;
+using DotKernel.Interfaces;
+using DotKernel.Ipc;
+using DotKernel.Sdk.Testing;
+using DotKernel.Tests.Analyzers.Block;
+using Xunit;
+
+namespace DotKernel.Tests.Analyzers;
+
+/// <summary>The sockets of DotKernel.Api (#90), against a network that the test plays.</summary>
+[Collection(BlockCollection.Name)]
+public sealed class AppNetworkTests
+{
+    private const ulong Millisecond = 1_000_000;
+
+    [Fact]
+    public void WithoutThePermissionThereIsNoNetwork()
+    {
+        using var api = HostApi.Start("app");
+        Assert.Equal(Status.NotFound, NativeApi.Network(out var network));
+        Assert.Null(network);
+    }
+
+    [Fact]
+    public void AnAddressIsReadAndWritten()
+    {
+        Assert.True(NetworkAddress.TryParse("192.0.2.1", out var v4) && v4.IsV4);
+        Assert.True(NetworkAddress.TryParse("2001:db8::1", out var v6) && !v6.IsV4);
+        Assert.Equal(("192.0.2.1", "2001:db8::1"), (v4.ToString(), v6.ToString()));
+        Assert.True(v4.Equals(new NetworkAddress(v4.High, v4.Low)) && !v4.Equals(v6));
+        Assert.False(NetworkAddress.TryParse("example.com", out _));
+    }
+
+    [Fact]
+    public void TheNextAddressIsTriedWhenOneDoesNotAnswer()
+    {
+        var (network, played) = Start();
+        played.Addresses = ["2001:db8::1", "192.0.2.1", "192.0.2.2"];
+        played.Silent = "2001:db8::1";
+        played.Refusing = "192.0.2.1";
+        Assert.Equal(Status.Ok, network.Connect("example.com", 80, 600 * Millisecond, out var socket));
+        Assert.Equal(["2001:db8::1", "192.0.2.1", "192.0.2.2"], played.Tried);
+        Assert.Equal(2, played.Closed);
+        socket.Close();
+
+        // The last one's reason is the one given, and nothing is left open.
+        played.Addresses = ["192.0.2.2", "192.0.2.1"];
+        played.Silent = "192.0.2.2";
+        Assert.Equal(Status.PeerDied, network.Connect("example.com", 80, 100 * Millisecond, out socket));
+        Assert.Null(socket);
+        Assert.Equal(5, played.Closed);
+        played.Addresses = [];
+        Assert.Equal(Status.NotFound, network.Connect("example.com", 80, 0, out _));
+        played.Result = LookupResult.NoAnswer;
+        Assert.Equal(Status.TimedOut, network.Connect("example.com", 80, 0, out _));
+        played.Result = LookupResult.NoServer;
+        Assert.Equal(Status.WouldBlock, network.Find("example.com", 0, out _));
+    }
+
+    [Fact]
+    public void WhatDoesNotFitIsKeptForTheNextCall()
+    {
+        var (network, played) = Start();
+        Assert.Equal(Status.Ok, network.Connect("192.0.2.2", 80, 0, out var socket));
+        var into = new byte[3];
+        Assert.Equal(Status.InvalidArgument, socket.TryReceive([], out _));
+        Assert.Equal(Status.WouldBlock, socket.TryReceive(into, out _));
+        Assert.Equal(Status.TimedOut, socket.Receive(into, Millisecond, out _));
+        played.Give([1, 2, 3, 4, 5]);
+        Assert.Equal((Status.Ok, 3), (socket.Receive(into, 0, out var received), received));
+        Assert.Equal([1, 2, 3], into);
+        Assert.Equal((Status.Ok, 2), (socket.TryReceive(new byte[5000], out received), received));       // before anything newer
+        played.Give(new byte[9000]);
+        Assert.Equal((Status.Ok, 4096), (socket.TryReceive(new byte[5000], out received), received));
+        Assert.Equal((Status.Ok, 4904), (socket.TryReceive(new byte[9000], out received), received));
+        socket.Close();
+    }
+
+    [Fact]
+    public void SendingGoesOnWhenThereIsRoomAgain()
+    {
+        var live = PageBuffer.Live;
+        var (network, played) = Start();
+        Assert.Equal(Status.Ok, network.Connect("192.0.2.2", 80, 0, out var socket));
+        var data = Enumerable.Range(0, 200_000).Select(i => (byte)(i * 7)).ToArray();
+        played.Room = 150_000;
+        Assert.Equal(Status.TimedOut, socket.Send(data, 20 * Millisecond, out var sent));
+        Assert.Equal(150_000, sent);
+        played.Room = 60_000;
+        Assert.Equal(Status.Ok, socket.Send(data.AsSpan(sent), 0, out sent));
+        Assert.Equal(data, played.Sent);
+        played.Broken = Status.PeerDied;
+        Assert.Equal((Status.PeerDied, 0), (socket.Send(data, 0, out sent), sent));
+        Assert.Equal(Status.PeerDied, socket.TryReceive(new byte[5000], out _));
+        socket.Close();
+        Assert.Equal(live, PageBuffer.Live);                // none is lost, also when a call fails
+    }
+
+    [Fact]
+    public void ASharedSignalIsRaisedAgainForTheOthers()
+    {
+        var (network, played) = Start();
+        Assert.Equal(Status.Ok, SocketSignal.Create(out var signal));
+        Assert.True(NetworkAddress.TryParse("192.0.2.2", out var address));
+        Assert.Equal(Status.Ok, network.BeginConnect(address, 80, signal, out var socket));
+        signal.Wait(Millisecond);
+        played.GiveLater([1]);
+        Assert.Equal(Status.Ok, socket.Receive(new byte[1], 0, out _));
+        // It may have been for another socket as well.
+        Assert.Equal(Status.Ok, signal.Wait(Millisecond));
+        Assert.Equal(Status.TimedOut, signal.Wait(Millisecond));
+        socket.Close();
+        Assert.Equal(Status.Ok, signal.Raise());            // it is the app's
+        signal.Close();
+    }
+
+    private static (NetworkAccess Network, PlayedApp Played) Start()
+    {
+        var api = HostApi.Start("app");
+        var played = new PlayedApp();
+        api.GrantNetwork(HostIpc.Serve(new AppNetworkDispatcher(played)));
+        Assert.Equal(Status.Ok, NativeApi.Network(out var network));
+        return (network, played);
+    }
+
+    private sealed class PlayedApp : IAppNetwork, ITcpSocket
+    {
+        private readonly List<byte> _received = [];
+        private Notification _changed;
+        private string _peer = "";
+
+        public string[] Addresses { get; set; } = [];
+
+        public LookupResult Result { get; set; } = LookupResult.Found;
+
+        public string Silent { get; set; } = "";
+
+        public string Refusing { get; set; } = "";
+
+        public List<string> Tried { get; } = [];
+
+        public int Closed { get; private set; }
+
+        public int Room { get; set; } = int.MaxValue;
+
+        public List<byte> Sent { get; } = [];
+
+        public Status Broken { get; set; } = Status.Ok;
+
+        public void Give(byte[] data) => _received.AddRange(data);
+
+        public void GiveLater(byte[] data)
+        {
+            var changed = _changed;
+            new Thread(() =>
+            {
+                Thread.Sleep(30);
+                lock (_received)
+                    _received.AddRange(data);
+                changed.Signal(ITcpSocket.ReadableBit);
+            }).Start();
+        }
+
+        public Status OpenTcp(ulong high, ulong low, ushort port, Notification changed, out Endpoint socket)
+        {
+            _peer = AddressText.Write(high, low);
+            _changed = changed.ForSignalling(out _);
+            Tried.Add(_peer);
+            socket = HostIpc.Serve(new TcpSocketDispatcher(this));
+            return Status.Ok;
+        }
+
+        public Status OpenUdp(Notification arrived, out Endpoint socket) => throw new NotSupportedException();
+
+        public Status BeginLookup(string name, AddressKinds kinds, Notification done, out ulong lookup)
+        {
+            lookup = 1;
+            return Status.Ok;
+        }
+
+        public Status EndLookup(ulong lookup, out LookupResult result, out byte[] addresses)
+        {
+            result = Result;
+            addresses = [.. Addresses.SelectMany(text => System.Net.IPAddress.Parse(text).MapToIPv6().GetAddressBytes())];
+            return Status.Ok;
+        }
+
+        public Status GetState(out TcpState state, out ulong ownHigh, out ulong ownLow, out ushort ownPort, out ulong high, out ulong low, out ushort port)
+        {
+            ownHigh = ownLow = high = low = 0;
+            ownPort = port = 0;
+            state = _peer == Silent ? TcpState.Opening : TcpState.Open;
+            return _peer == Refusing ? Status.PeerDied : Status.Ok;
+        }
+
+        public Status Send(ReadOnlySpan<byte> data, out uint sent)
+        {
+            sent = 0;
+            if (Broken != Status.Ok)
+                return Broken;
+            var length = Math.Min(data.Length, Room);
+            if (length == 0)
+                return Status.WouldBlock;
+            Room -= length;
+            Sent.AddRange(data[..length]);
+            sent = (uint)length;
+            return Status.Ok;
+        }
+
+        public Status SendLong(uint length, MemoryObject buffer, out MemoryObject returned, out uint sent)
+        {
+            var pages = PageBuffer.Open(buffer, out _);
+            var data = new byte[length];
+            pages.Read(0, data);
+            returned = pages.Detach();
+            return Send(data, out sent);
+        }
+
+        public Status Receive(out byte[] data)
+        {
+            data = [];
+            if (Broken != Status.Ok)
+                return Broken;
+            lock (_received)
+            {
+                data = [.. _received.Take(ITcpSocket.MaxShortBytes)];
+                _received.RemoveRange(0, data.Length);
+            }
+
+            return data.Length == 0 ? Status.WouldBlock : Status.Ok;
+        }
+
+        public Status ReceiveLong(MemoryObject buffer, out MemoryObject filled, out uint length)
+        {
+            var pages = PageBuffer.Open(buffer, out _);
+            length = 0;
+            var status = Broken;
+            if (status == Status.Ok)
+            {
+                length = (uint)Math.Min(_received.Count, pages.Length);
+                pages.Write(0, _received.Take((int)length).ToArray());
+                _received.RemoveRange(0, (int)length);
+                status = length == 0 ? Status.WouldBlock : Status.Ok;
+            }
+
+            filled = pages.Detach();
+            return status;
+        }
+
+        public Status Finish() => Status.Ok;
+
+        public Status SetPrompt(bool isPrompt) => Status.Ok;
+
+        public Status SetKeepAlive(uint idleSeconds) => Status.Ok;
+
+        public Status Close()
+        {
+            Closed++;
+            return Status.Ok;
+        }
+    }
+}

@@ -149,6 +149,9 @@ namespace DotKernel.Interfaces
         /// </summary>
         public const ulong FileEditor = 1UL << 54;
 
+        /// <summary>Network (#90): ApiNative, which has it make the sessions of apps, and may do nothing else there.</summary>
+        public const ulong AppNetwork = 1UL << 56;
+
         /// <summary>
         /// Device (#86): the Network subsystem, the only one to get sessions to network cards, which see and send every frame whatever the
         /// firewall allows. Network (#88): whoever may reach the network through it.

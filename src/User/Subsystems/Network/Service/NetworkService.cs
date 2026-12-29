@@ -1,5 +1,4 @@
 #nullable enable
-using System;
 using System.Collections.Generic;
 using DotKernel.Abi;
 using DotKernel.Interfaces;
@@ -12,6 +11,7 @@ namespace DotKernel.NetworkSubsystem
     internal sealed class NetworkService : INetwork
     {
         private const int MostWatchers = 16;
+        private const ulong SweepAppsNanoseconds = 5 * StackState.Second;
 
         private readonly StackRunner _runner;
         private readonly UdpSockets _udp;
@@ -19,16 +19,19 @@ namespace DotKernel.NetworkSubsystem
         private readonly TcpListeners _listeners;
         private readonly List<Watcher> _watchers = new List<Watcher>();
         private readonly CallersRequests<Ping> _pings;
-        private readonly CallersRequests<Lookup> _lookups;
+        private readonly Lookups _lookups;
+        private readonly AppSessions _apps;
+        private ulong _appsSweptAt;
 
-        public NetworkService(StackRunner runner, UdpSockets udp, TcpSockets tcp, TcpListeners listeners)
+        public NetworkService(StackRunner runner, UdpSockets udp, TcpSockets tcp, TcpListeners listeners, Lookups lookups, AppSessions apps)
         {
             _runner = runner;
             _udp = udp;
             _tcp = tcp;
             _listeners = listeners;
             _pings = new CallersRequests<Ping>(runner.Stack.EndPing);
-            _lookups = new CallersRequests<Lookup>(runner.Stack.Resolver.End);
+            _lookups = lookups;
+            _apps = apps;
             runner.Changed = TellWatchers;
             runner.Worked = Sweep;
         }
@@ -206,40 +209,27 @@ namespace DotKernel.NetworkSubsystem
 
         public Status BeginLookup(string name, AddressKinds kinds, Notification done, out ulong lookup)
         {
+            if (MayReach())
+                return _lookups.Begin(name, kinds, done, int.MaxValue, out lookup);
             lookup = 0;
-            var status = MayReach() ? Status.Ok : Status.MissingRights;
-            if (status == Status.Ok)
-            {
-                _runner.Enter();
-                var begun = _runner.Stack.Resolver.Begin(name ?? string.Empty, kinds, out status);
-                if (begun != null)
-                {
-                    lookup = _lookups.Add(begun, done);
-                    // It may be known already, and then nothing wakes the thread.
-                    _lookups.Sweep(_runner.Now);
-                }
-
-                _runner.Leave();
-            }
-
-            if (status != Status.Ok)
-                done.Close();
-            return status;
+            done.Close();
+            return Status.MissingRights;
         }
 
-        public Status EndLookup(ulong lookup, out LookupResult result, out byte[] addresses)
+        public Status EndLookup(ulong lookup, out LookupResult result, out byte[] addresses) => _lookups.End(lookup, out result, out addresses);
+
+        public Status OpenForApp(ulong app, Notification life, out Endpoint session)
         {
-            result = LookupResult.NoAnswer;
-            addresses = Array.Empty<byte>();
-            _runner.Enter();
-            var status = _lookups.TryTake(lookup, out var ended);
-            _runner.Leave();
-            if (ended == null)
-                return status;
-            result = ended.Result;
-            addresses = new byte[ended.Addresses.Count * INetwork.AddressBytes];
-            for (var i = 0; i < ended.Addresses.Count; i++)
-                ended.Addresses[i].WriteV6(addresses.AsSpan(i * INetwork.AddressBytes));
+            session = default;
+            if (!ServiceRoles.Has(IpcServer.CallerBadge, ServiceRoles.AppNetwork))
+            {
+                life.Close();
+                return Status.MissingRights;
+            }
+
+            var status = _apps.Open(app, life, out session);
+            if (status == Status.Ok)
+                IpcServer.ReleaseAfterReply(session.Handle);
             return status;
         }
 
@@ -253,7 +243,7 @@ namespace DotKernel.NetworkSubsystem
                 return Status.MissingRights;
             }
 
-            var status = _udp.Open(new IpAddress(high, low), ref ownPort, arrived, out socket);
+            var status = _udp.Open(new IpAddress(high, low), ref ownPort, arrived, 0, out socket);
             if (status == Status.Ok)
                 IpcServer.ReleaseAfterReply(socket.Handle);
             return status;
@@ -268,7 +258,7 @@ namespace DotKernel.NetworkSubsystem
                 return Status.MissingRights;
             }
 
-            var status = _tcp.Open(new IpAddress(high, low), port, changed, out socket);
+            var status = _tcp.Open(new IpAddress(high, low), port, changed, 0, out socket);
             if (status == Status.Ok)
                 IpcServer.ReleaseAfterReply(socket.Handle);
             return status;
@@ -309,6 +299,12 @@ namespace DotKernel.NetworkSubsystem
         {
             _pings.Sweep(now);
             _lookups.Sweep(now);
+            if (now >= _appsSweptAt + SweepAppsNanoseconds)
+            {
+                _appsSweptAt = now;
+                _apps.Sweep();
+            }
+
             _udp.SweepSometimes(now);
             _listeners.SweepSometimes(now);
             _tcp.SweepSometimes(now);

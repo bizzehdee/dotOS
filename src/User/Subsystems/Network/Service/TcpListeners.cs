@@ -18,7 +18,7 @@ namespace DotKernel.NetworkSubsystem
         {
             _runner = runner;
             _sockets = sockets;
-            _listeners = new Sessions<Listener>(MostListeners, mint);
+            _listeners = new Sessions<Listener>(MostListeners, 0, mint);
         }
 
         /// <summary>As <see cref="UdpSockets.Open"/>.</summary>
@@ -52,7 +52,7 @@ namespace DotKernel.NetworkSubsystem
             _runner.Enter();
             var status = _listeners.Find(out var listener);
             if (listener != null)
-                status = listener.Port.Take() is { } connection ? _sockets.Add(connection, changed, out socket) : Status.WouldBlock;
+                status = listener.Port.Take() is { } connection ? _sockets.Add(connection, changed, listener.App, out socket) : Status.WouldBlock;
             _runner.Leave();
             if (status == Status.Ok)
                 IpcServer.ReleaseAfterReply(socket.Handle);
@@ -83,6 +83,8 @@ namespace DotKernel.NetworkSubsystem
             public TcpListener Port { get; }
 
             public Notification Signal { get; }
+
+            public ulong App => 0;
 
             public void End() => _tcp.Close(Port);
         }

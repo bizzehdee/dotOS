@@ -86,6 +86,9 @@ namespace DotKernel.NetworkSubsystem
         /// <summary>The program wrote no more than up to this place, so the other side need not wait for more either.</summary>
         public bool HasNothingAfter(long at) => at >= _written;
 
+        /// <summary>All that was written has arrived, and what was not need not be.</summary>
+        public bool IsIdle => Acknowledged == Next && HasNothingAfter(Next) && (!IsFinishing || IsFinished);
+
         /// <summary>The other side knows that nothing more comes.</summary>
         public bool IsFinished => Acknowledged > _finish;
 

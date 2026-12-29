@@ -1015,7 +1015,7 @@ External sources the project relies on. Each entry says what the source is, whic
 ## RFCs for the Network subsystem
 
 - **What:** the IETF's specifications of the protocols from ARP to TCP, for #88, and of DNS and NTP, for #89. One file for each, `rfc<number>.txt`.
-- **Version:** as published; an RFC never changes. Retrieved 2026-12-28 to 2026-12-30.
+- **Version:** as published; an RFC never changes. Retrieved 2026-12-28 and 2026-12-29.
 - **Archived:** `research/sources/rfc-internet/` (unchanged RFCs may be copied and distributed freely).
 - **Origin:** `https://www.rfc-editor.org/rfc/rfc<number>.txt`.
 

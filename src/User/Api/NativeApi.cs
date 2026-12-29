@@ -93,6 +93,18 @@ namespace DotKernel.Api
             return status;
         }
 
+        /// <summary>
+        /// The network (#90), outwards only; <see cref="Status.NotFound"/> unless the manifest declares <c>network</c>. After
+        /// <see cref="Status.PeerDied"/> from <see cref="NetworkAccess"/> itself, ask again: the Network subsystem was restarted.
+        /// </summary>
+        public static Status Network(out NetworkAccess network)
+        {
+            Endpoint session = default;
+            var status = FileCalls.UntilNotBusy(() => Api.Network(out session));
+            network = status == Status.Ok ? new NetworkAccess(session) : null;
+            return status;
+        }
+
         private static NativeApiProxy Api => new NativeApiProxy(new Endpoint(InitialHandles.Get(ApiHandle)));
 
         /// <summary>The program name ApiNative started this app as.</summary>

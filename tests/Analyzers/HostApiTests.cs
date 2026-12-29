@@ -1,5 +1,6 @@
 using DotKernel.Abi;
 using DotKernel.Api;
+using DotKernel.Interfaces;
 using DotKernel.Ipc;
 using DotKernel.Sdk.Testing;
 using Xunit;
@@ -23,6 +24,16 @@ public sealed class HostApiTests
         api.StopMachine();
         Assert.Equal(Status.Ok, closing.Wait(out var bits));
         Assert.Equal(1ul, bits);
+    }
+
+    /// <summary>A bit that two roles share would give whoever has one the other too, without a word.</summary>
+    [Fact]
+    public void EachRoleIsABitOfItsOwn()
+    {
+        var roles = typeof(ServiceRoles).GetFields().Where(field => field.IsLiteral).Select(field => (ulong)field.GetRawConstantValue()!).ToArray();
+        Assert.True(roles.Length > 10);
+        Assert.All(roles, role => Assert.Equal(1, System.Numerics.BitOperations.PopCount(role)));
+        Assert.Equal(roles.Length, roles.Distinct().Count());
     }
 
     [Fact]

@@ -141,6 +141,8 @@ namespace DotKernel.Core
                 ? "network-tests"
                 : CommandLine.HasToken("dk.test-scenario=network-stack")
                 ? "network-stack-tests"
+                : CommandLine.HasToken("dk.test-scenario=network-app")
+                ? "network-app-tests"
                 : CommandLine.HasToken("dk.test-scenario=network-speed")
                 ? "network-speed-tests"
                 : InitProcess.ArgumentsFor(CommandLine.HasToken("dk.test-scenario=init-crash"), CommandLine.HasToken("dk.test-scenario=name"),

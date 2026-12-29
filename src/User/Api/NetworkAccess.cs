@@ -1,0 +1,187 @@
+using System;
+using DotKernel.Abi;
+using DotKernel.Interfaces;
+using DotKernel.Ipc;
+using DotKernel.User.Runtime;
+
+namespace DotKernel.Api
+{
+    /// <summary>
+    /// The network, outwards (#90), from <see cref="NativeApi.Network"/>. An app may have 16 connections, 8 sockets of UDP and 4 searches for a name at once;
+    /// beyond that it gets <see cref="Status.QuotaExceeded"/>.
+    /// </summary>
+    public sealed class NetworkAccess
+    {
+        private readonly Endpoint _session;
+        private readonly AppNetworkProxy _network;
+
+        internal NetworkAccess(Endpoint session)
+        {
+            _session = session;
+            _network = new AppNetworkProxy(session);
+        }
+
+        /// <summary>
+        /// The addresses of a name, the best to try first; <see cref="Status.NotFound"/> when it has none, <see cref="Status.TimedOut"/> when no server for names
+        /// answers, <see cref="Status.WouldBlock"/> when the network has not named one, as before it is up. Only encryption with a certificate shows that
+        /// the machine there is the one that was meant.
+        /// </summary>
+        public Status Find(string name, ulong timeoutNanoseconds, out NetworkAddress[] addresses)
+        {
+            addresses = Array.Empty<NetworkAddress>();
+            if (NetworkAddress.TryParse(name, out var address))
+            {
+                addresses = new[] { address };
+                return Status.Ok;
+            }
+
+            var status = SocketSignal.Create(out var signal);
+            if (status != Status.Ok)
+                return status;
+            var wait = new SocketWait(signal, false, timeoutNanoseconds);
+            var done = signal.ForSocket(out status);
+            if (status == Status.Ok)
+            {
+                status = _network.BeginLookup(name, AddressKinds.Both, done, out var lookup);
+                done.Close();
+                if (status == Status.Ok)
+                {
+                    LookupResult result;
+                    byte[] bytes;
+                    while ((status = _network.EndLookup(lookup, out result, out bytes)) == Status.WouldBlock && (status = wait.Next()) == Status.Ok)
+                    {
+                    }
+
+                    if (status == Status.Ok)
+                        status = Read(result, bytes, out addresses);
+                }
+            }
+
+            signal.Close();
+            return status;
+        }
+
+        /// <summary>Opens a connection to a machine by its name or address, trying each address that it has.</summary>
+        /// <param name="timeoutNanoseconds">For all of it; 0 for as long as it takes.</param>
+        public Status Connect(string host, ushort port, ulong timeoutNanoseconds, out TcpSocket socket)
+        {
+            socket = null;
+            var start = Clock.MonotonicNanoseconds;
+            var until = timeoutNanoseconds == 0 || timeoutNanoseconds > ulong.MaxValue - start ? 0 : start + timeoutNanoseconds;
+            var status = Find(host, timeoutNanoseconds, out var addresses);
+            for (var i = 0; status == Status.Ok && i < addresses.Length; i++)
+            {
+                var left = 0UL;
+                if (until != 0)
+                {
+                    var now = Clock.MonotonicNanoseconds;
+                    if (now >= until)
+                        return Status.TimedOut;
+                    // The first may be silent, and the others are to have their turn.
+                    left = ((until - now) / (ulong)(addresses.Length - i)) + 1;
+                }
+
+                var opened = Connect(addresses[i], port, left, out socket);
+                if (opened == Status.Ok || i == addresses.Length - 1)
+                    return opened;
+            }
+
+            return status;
+        }
+
+        /// <summary>Opens a connection, and waits until it is open.</summary>
+        /// <param name="timeoutNanoseconds">0 for as long as it takes.</param>
+        public Status Connect(NetworkAddress address, ushort port, ulong timeoutNanoseconds, out TcpSocket socket)
+        {
+            var status = SocketSignal.Create(out var signal);
+            socket = null;
+            if (status != Status.Ok)
+                return status;
+            status = BeginConnect(address, port, signal, false, out socket);
+            if (status != Status.Ok)
+            {
+                signal.Close();
+                return status;
+            }
+
+            status = socket.WaitUntilOpen(timeoutNanoseconds);
+            if (status == Status.Ok)
+                return status;
+            socket.Close();
+            socket = null;
+            return status;
+        }
+
+        /// <summary>Begins to open a connection. <paramref name="signal"/> tells when <see cref="TcpSocket.GetState"/> gives something else, and later all that happens at it.</summary>
+        public Status BeginConnect(NetworkAddress address, ushort port, SocketSignal signal, out TcpSocket socket) => BeginConnect(address, port, signal, true, out socket);
+
+        public Status OpenUdp(out UdpSocket socket)
+        {
+            socket = null;
+            var status = SocketSignal.Create(out var signal);
+            if (status != Status.Ok)
+                return status;
+            status = OpenUdp(signal, false, out socket);
+            if (status != Status.Ok)
+                signal.Close();
+            return status;
+        }
+
+        /// <param name="signal">Tells when a message has come.</param>
+        public Status OpenUdp(SocketSignal signal, out UdpSocket socket) => OpenUdp(signal, true, out socket);
+
+        /// <summary>The sockets stay.</summary>
+        public void Close() => _session.Close();
+
+        private static Status Read(LookupResult result, byte[] bytes, out NetworkAddress[] addresses)
+        {
+            addresses = new NetworkAddress[bytes.Length / INetwork.AddressBytes];
+            for (var i = 0; i < addresses.Length; i++)
+            {
+                ulong high = 0;
+                ulong low = 0;
+                for (var j = 0; j < INetwork.AddressBytes / 2; j++)
+                {
+                    high = (high << 8) | bytes[(i * INetwork.AddressBytes) + j];
+                    low = (low << 8) | bytes[(i * INetwork.AddressBytes) + (INetwork.AddressBytes / 2) + j];
+                }
+
+                addresses[i] = new NetworkAddress(high, low);
+            }
+
+            return result switch
+            {
+                LookupResult.Found when addresses.Length != 0 => Status.Ok,
+                LookupResult.NoAnswer => Status.TimedOut,
+                LookupResult.NoServer => Status.WouldBlock,
+                _ => Status.NotFound,
+            };
+        }
+
+        private Status BeginConnect(NetworkAddress address, ushort port, SocketSignal signal, bool isShared, out TcpSocket socket)
+        {
+            socket = null;
+            var changed = signal.ForSocket(out var status);
+            if (status != Status.Ok)
+                return status;
+            status = _network.OpenTcp(address.High, address.Low, port, changed, out var endpoint);
+            changed.Close();
+            if (status == Status.Ok)
+                socket = new TcpSocket(endpoint, signal, isShared);
+            return status;
+        }
+
+        private Status OpenUdp(SocketSignal signal, bool isShared, out UdpSocket socket)
+        {
+            socket = null;
+            var arrived = signal.ForSocket(out var status);
+            if (status != Status.Ok)
+                return status;
+            status = _network.OpenUdp(arrived, out var endpoint);
+            arrived.Close();
+            if (status == Status.Ok)
+                socket = new UdpSocket(endpoint, signal, isShared);
+            return status;
+        }
+    }
+}
