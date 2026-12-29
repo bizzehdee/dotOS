@@ -170,6 +170,20 @@ public sealed class NeighbourTests
         Assert.Equal(0, bench.Card.Neighbours4.Count);
     }
 
+    [Fact]
+    public void ANeighbourWhoseAnswersAreLostStaysWhileDataArrives()
+    {
+        var peer = TcpPeer.Connected();
+        for (var i = 0; i < 100; i++)
+        {
+            peer.Connection.Write([1]);
+            peer.Bench.Pass(Second);
+            var sent = peer.Bench.Sent();
+            Assert.DoesNotContain(sent, frame => Frames.TypeOf(frame) == 0x0806);
+            peer.Acknowledge(peer.Received + 1);
+        }
+    }
+
     private static StackBench Acquainted()
     {
         var bench = new StackBench();

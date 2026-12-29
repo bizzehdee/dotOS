@@ -1,6 +1,5 @@
 #nullable enable
 using System;
-using System.Collections.Generic;
 using DotKernel.Abi;
 using DotKernel.Interfaces;
 using DotKernel.Ipc;
@@ -8,49 +7,33 @@ using DotKernel.User.Runtime;
 
 namespace DotKernel.NetworkSubsystem
 {
-    /// <summary>A capability to an endpoint, by whose badge its caller is known.</summary>
-    internal delegate Endpoint MintCapability(ulong badge, out Status status);
-
-    /// <summary>
-    /// The sockets of UDP (#88), on an endpoint of their own: each caller's badge names its socket. The endpoint goes with this process, so a
-    /// socket of an earlier Network subsystem reaches nobody.
-    /// </summary>
+    /// <summary>The sockets of UDP (#88).</summary>
     internal sealed class UdpSockets : IUdpSocket
     {
-        private const ulong SweepNanoseconds = 5 * StackState.Second;
+        private const int MostSockets = 64;
 
         private readonly StackRunner _runner;
-        private readonly MintCapability _mint;
-        private readonly Dictionary<ulong, Socket> _sockets = new Dictionary<ulong, Socket>();
-        private ulong _last;
-        private ulong _sweepsAt;
+        private readonly Sessions<Socket> _sockets;
 
         public UdpSockets(StackRunner runner, MintCapability mint)
         {
             _runner = runner;
-            _mint = mint;
+            _sockets = new Sessions<Socket>(MostSockets, mint);
         }
 
         /// <summary>A new socket, whose capability the caller of this method's caller gets. It has <paramref name="arrived"/> from now on whatever happens.</summary>
         public Status Open(IpAddress address, ref ushort port, Notification arrived, out Endpoint capability)
         {
             capability = default;
-            var socket = new Socket(arrived);
+            var socket = new Socket(_runner.Stack.Udp, arrived, address);
             _runner.Enter();
             var status = _runner.Stack.Udp.Open(address, ref port, socket.Inbox);
             if (status == Status.Ok)
             {
-                capability = _mint(++_last, out status);
-                if (status == Status.Ok)
-                {
-                    socket.Port = port;
-                    socket.Address = address;
-                    _sockets.Add(_last, socket);
-                }
-                else
-                {
-                    _runner.Stack.Udp.Close(socket.Inbox);
-                }
+                socket.Port = port;
+                status = _sockets.TryAdd(socket, out capability);
+                if (status != Status.Ok)
+                    socket.End();
             }
 
             _runner.Leave();
@@ -59,22 +42,8 @@ namespace DotKernel.NetworkSubsystem
             return status;
         }
 
-        /// <summary>Now and then closes the sockets whose owners are gone; with the lock held.</summary>
-        public void SweepSometimes(ulong now)
-        {
-            if (now < _sweepsAt)
-                return;
-            _sweepsAt = now + SweepNanoseconds;
-            var gone = new List<ulong>();
-            foreach (var each in _sockets)
-            {
-                if (each.Value.Arrived.Signal(0) != Status.Ok)
-                    gone.Add(each.Key);
-            }
-
-            foreach (var badge in gone)
-                Remove(badge);
-        }
+        /// <summary>With the lock held.</summary>
+        public void SweepSometimes(ulong now) => _sockets.SweepSometimes(now);
 
         public Status Send(ulong high, ulong low, ushort port, ReadOnlySpan<byte> data)
         {
@@ -153,9 +122,8 @@ namespace DotKernel.NetworkSubsystem
 
         public Status Close()
         {
-            var status = Enter(out _);
-            if (status == Status.Ok)
-                Remove(IpcServer.CallerBadge);
+            _runner.Enter();
+            var status = _sockets.Close();
             _runner.Leave();
             return status;
         }
@@ -164,7 +132,7 @@ namespace DotKernel.NetworkSubsystem
         private Status Enter(out Socket? socket)
         {
             _runner.Enter();
-            return _sockets.TryGetValue(IpcServer.CallerBadge, out socket) ? Status.Ok : Status.PeerDied;
+            return _sockets.Find(out socket);
         }
 
         private Status Peek(out ulong high, out ulong low, out ushort port, out UdpMessage? message, out Socket? socket)
@@ -184,30 +152,27 @@ namespace DotKernel.NetworkSubsystem
             return Status.Ok;
         }
 
-        private void Remove(ulong badge)
+        private sealed class Socket : ISession
         {
-            if (!_sockets.TryGetValue(badge, out var socket))
-                return;
-            _sockets.Remove(badge);
-            _runner.Stack.Udp.Close(socket.Inbox);
-            socket.Arrived.Close();
-        }
+            private readonly Udp _udp;
 
-        private sealed class Socket
-        {
-            public Socket(Notification arrived)
+            public Socket(Udp udp, Notification arrived, IpAddress address)
             {
-                Arrived = arrived;
+                _udp = udp;
+                Signal = arrived;
+                Address = address;
                 Inbox = new UdpInbox(() => arrived.Signal(INetwork.SignalBit));
             }
 
-            public Notification Arrived { get; }
+            public Notification Signal { get; }
 
             public UdpInbox Inbox { get; }
 
-            public IpAddress Address { get; set; }
+            public IpAddress Address { get; }
 
             public ushort Port { get; set; }
+
+            public void End() => _udp.Close(Inbox);
         }
     }
 }

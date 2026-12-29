@@ -62,6 +62,7 @@ namespace DotKernel.Init
         private const ulong NetworkMemoryBytes = 32UL * 1024 * 1024;
         private const ulong NetworkThreads = 12;
         private const ulong NetworkCapabilities = 384;
+        private const ulong NetworkTestsCapabilities = 128;
 
         // Package's (#78): room for the largest program it hands out (PackageStore.MaxProgramBytes) and its own heap.
         private const ulong PackageMemoryBytes = 24UL * 1024 * 1024;
@@ -1036,7 +1037,7 @@ namespace DotKernel.Init
                 var admin = deviceEndpoint.ForSending(ServiceRoles.Admin, out var madeAdmin);
                 if (madeUser != Status.Ok || madePlain != Status.Ok || madeAdmin != Status.Ok)
                     return false;
-                var id = Spawn(process, "network-tests", new ProgramOptions { Arguments = part },
+                var id = Spawn(process, "network-tests", new ProgramOptions { Arguments = part, Capabilities = NetworkTestsCapabilities },
                     new[] { new Capability(user.Handle), new Capability(plain.Handle), new Capability(admin.Handle) }, new[] { Rights.Send, Rights.Send, Rights.Send }, out var ended);
                 if (id == 0 || !Ended(process, "network-tests", id, ended) || (part == "stack" && network.Kill() != Status.Ok))
                     return false;

@@ -95,6 +95,18 @@ namespace DotKernel.NetworkSubsystem
             SendWaiting(neighbour);
         }
 
+        /// <summary>
+        /// What was sent through a neighbour arrived (RFC 4861 §7.3.1): it need not be asked. On a cable that is full, its answers could be lost.
+        /// </summary>
+        public void Confirm(StackState state, IpAddress address)
+        {
+            var neighbour = Find(address);
+            if (neighbour == null || neighbour.State == State.Incomplete)
+                return;
+            neighbour.State = State.Reachable;
+            neighbour.Deadline = state.Now + ReachableNanoseconds;
+        }
+
         /// <summary>A neighbour asked for this machine and named itself; <paramref name="isNew"/>: worth an entry when it has none.</summary>
         public void Heard(StackState state, IpAddress address, ulong hardwareAddress, bool isNew)
         {

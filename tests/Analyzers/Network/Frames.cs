@@ -56,6 +56,14 @@ internal static class Frames
         return message[8..];
     }
 
+    public static byte[] Tcp(string source, string destination, ushort sourcePort, ushort destinationPort, uint sequence, uint acknowledgment, TcpFlags flags, ushort window, byte[] data, byte[]? options = null)
+    {
+        byte[] all = options ?? [];
+        byte[] message = [.. Be16(sourcePort), .. Be16(destinationPort), .. Be32(sequence), .. Be32(acknowledgment), (byte)((20 + all.Length) / 4 << 4), (byte)flags, .. Be16(window), 0, 0, 0, 0, .. all, .. data];
+        BinaryPrimitives.WriteUInt16BigEndian(message.AsSpan(16), Checksum([.. Ip(source), .. Ip(destination), 0, 6, .. Be16((ushort)message.Length), .. message]));
+        return message;
+    }
+
     /// <summary>From the peer to the machine, at the frame's level too.</summary>
     public static byte[] FromPeer(byte[] packet, ulong? to = null) => Ethernet(to ?? StackBench.OwnCard, StackBench.PeerCard, 0x0800, packet);
 
@@ -136,6 +144,8 @@ internal static class Frames
     public static byte[] Ip(string address) => IPAddress.Parse(address).GetAddressBytes();
 
     private static byte[] Be16(ushort value) => [(byte)(value >> 8), (byte)value];
+
+    public static byte[] Be32(uint value) => [(byte)(value >> 24), (byte)(value >> 16), (byte)(value >> 8), (byte)value];
 
     private static void PutChecksum(byte[] bytes, int at) => BinaryPrimitives.WriteUInt16BigEndian(bytes.AsSpan(at), Checksum(bytes));
 }

@@ -6,6 +6,8 @@ namespace System
     {
         public static int Min(int left, int right) => left < right ? left : right;
 
+        public static long Min(long left, long right) => left < right ? left : right;
+
         public static ulong Min(ulong left, ulong right) => left < right ? left : right;
 
         // ILC calls these by name for checked floating-point to integer conversions. They fail fast: the
@@ -15,5 +17,9 @@ namespace System
         internal static uint ConvertToUInt32Checked(double value) => FailFast.NotImplemented<uint>();
         internal static long ConvertToInt64Checked(double value) => FailFast.NotImplemented<long>();
         internal static ulong ConvertToUInt64Checked(double value) => FailFast.NotImplemented<ulong>();
+
+        public static int Max(int left, int right) => left > right ? left : right;
+
+        public static long Max(long left, long right) => left > right ? left : right;
     }
 }

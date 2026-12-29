@@ -49,7 +49,11 @@ namespace DotKernel.NetworkSubsystem
 
         public ulong Now => _clock();
 
-        public void Enter() => _lock.Enter();
+        public void Enter()
+        {
+            _lock.Enter();
+            Stack.SetTime(_clock());
+        }
 
         /// <summary>Sends what the stack has for the cards, and lets others in.</summary>
         public void Leave()

@@ -14,15 +14,19 @@ namespace DotKernel.NetworkSubsystem
         private const ulong KeepNanoseconds = 10 * StackState.Second;
 
         private readonly StackRunner _runner;
-        private readonly UdpSockets _sockets;
+        private readonly UdpSockets _udp;
+        private readonly TcpSockets _tcp;
+        private readonly TcpListeners _listeners;
         private readonly List<Watcher> _watchers = new List<Watcher>();
         private readonly List<CallersPing> _pings = new List<CallersPing>();
         private ulong _lastPing;
 
-        public NetworkService(StackRunner runner, UdpSockets sockets)
+        public NetworkService(StackRunner runner, UdpSockets udp, TcpSockets tcp, TcpListeners listeners)
         {
             _runner = runner;
-            _sockets = sockets;
+            _udp = udp;
+            _tcp = tcp;
+            _listeners = listeners;
             runner.Changed = TellWatchers;
             runner.Worked = Sweep;
         }
@@ -193,9 +197,40 @@ namespace DotKernel.NetworkSubsystem
                 return Status.MissingRights;
             }
 
-            var status = _sockets.Open(new IpAddress(high, low), ref ownPort, arrived, out socket);
+            var status = _udp.Open(new IpAddress(high, low), ref ownPort, arrived, out socket);
             if (status == Status.Ok)
                 IpcServer.ReleaseAfterReply(socket.Handle);
+            return status;
+        }
+
+        public Status OpenTcp(ulong high, ulong low, ushort port, Notification changed, out Endpoint socket)
+        {
+            socket = default;
+            if (!MayReach())
+            {
+                changed.Close();
+                return Status.MissingRights;
+            }
+
+            var status = _tcp.Open(new IpAddress(high, low), port, changed, out socket);
+            if (status == Status.Ok)
+                IpcServer.ReleaseAfterReply(socket.Handle);
+            return status;
+        }
+
+        public Status ListenTcp(ulong high, ulong low, ushort port, Notification arrived, out Endpoint listener, out ushort ownPort)
+        {
+            listener = default;
+            ownPort = port;
+            if (!MayReach())
+            {
+                arrived.Close();
+                return Status.MissingRights;
+            }
+
+            var status = _listeners.Open(new IpAddress(high, low), ref ownPort, arrived, out listener);
+            if (status == Status.Ok)
+                IpcServer.ReleaseAfterReply(listener.Handle);
             return status;
         }
 
@@ -232,7 +267,9 @@ namespace DotKernel.NetworkSubsystem
                 }
             }
 
-            _sockets.SweepSometimes(now);
+            _udp.SweepSometimes(now);
+            _listeners.SweepSometimes(now);
+            _tcp.SweepSometimes(now);
         }
 
         private void EndPingAt(int index)

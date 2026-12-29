@@ -1,3 +1,5 @@
+using System.Net;
+using System.Net.Sockets;
 using System.Text.RegularExpressions;
 using DotKernel.Tests.Integration.Infrastructure;
 using Xunit;
@@ -25,15 +27,22 @@ public sealed class NetworkStackTests
         try
         {
             await File.WriteAllBytesAsync(Path.Combine(files.FullName, "file"), [.. Enumerable.Range(0, FileBytes).Select(i => (byte)((i * 7) + (i >> 8)))], cancellation);
+            // What the guest sends to its network's host arrives here.
+            using var server4 = new EchoServer(IPAddress.Loopback);
+            using var server6 = new EchoServer(IPAddress.IPv6Loopback);
+            await File.WriteAllBytesAsync(Path.Combine(files.FullName, "ports"), [(byte)server4.Port, (byte)(server4.Port >> 8), (byte)server6.Port, (byte)(server6.Port >> 8)], cancellation);
+            var servedPort = FreeLoopbackPort();
             var socket = Qmp.NewSocketPath();
             string[] devices =
             [
-                .. Enumerable.Range(0, 3).SelectMany(i => (string[])["-netdev", $"user,id=net{i},net=10.0.{11 + i}.0/24,restrict=off,ipv6-prefix=fd00:{11 + i}::,tftp={files.FullName}"]),
+                .. Enumerable.Range(0, 3).SelectMany(i => (string[])["-netdev", $"user,id=net{i},net=10.0.{11 + i}.0/24,restrict=off,ipv6-prefix=fd00:{11 + i}::,tftp={files.FullName}{(i == 0 ? $",hostfwd=tcp:127.0.0.1:{servedPort}-:7000" : string.Empty)}"]),
                 "-device", "virtio-net-pci-non-transitional,netdev=net0", "-device", "e1000e,netdev=net1",
                 "-device", "qemu-xhci,id=usb", "-device", "usb-net,id=card,bus=usb.0,port=1,netdev=net2",
             ];
             await using var qemu = Qemu.StartTestImage(arch, qemuArguments: [.. CapabilityTests.FourCpus, .. Qmp.Arguments(socket), .. devices], scenario: "network-stack");
             await using var qmp = await Qmp.ConnectAsync(socket, Qemu.BootTimeout, cancellation);
+            await SeeAsync("user network-tests: waits for a connection");
+            await ExchangeAsync(servedPort, cancellation);
             await SeeAsync("user network-tests: every card has its address and reaches the host, also with a new driver");
             await qmp.AskToUnplugAsync("card", cancellation);
             await SeeAsync("user network-tests: the adapter's interface is gone");
@@ -57,6 +66,75 @@ public sealed class NetworkStackTests
         finally
         {
             files.Delete(recursive: true);
+        }
+    }
+
+    // Sends a mebibyte into the guest, which sends it back.
+    private static async Task ExchangeAsync(int port, CancellationToken cancellation)
+    {
+        using var client = new TcpClient();
+        await client.ConnectAsync(IPAddress.Loopback, port, cancellation);
+        var stream = client.GetStream();
+        var data = new byte[1024 * 1024];
+        new Random(88).NextBytes(data);
+        var received = new MemoryStream();
+        var receiving = stream.CopyToAsync(received, cancellation);
+        await stream.WriteAsync(data, cancellation);
+        client.Client.Shutdown(SocketShutdown.Send);
+        await receiving.WaitAsync(Qemu.BootTimeout, cancellation);
+        Assert.True(data.AsSpan().SequenceEqual(received.ToArray()), $"{received.Length} bytes came back from the guest, or others");
+    }
+
+    private static int FreeLoopbackPort()
+    {
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        return ((IPEndPoint)listener.LocalEndpoint).Port;
+    }
+
+    /// <summary>Sends everything back, on the host's loopback interface alone.</summary>
+    private sealed class EchoServer : IDisposable
+    {
+        private readonly TcpListener _listener;
+
+        public EchoServer(IPAddress address)
+        {
+            _listener = new TcpListener(address, 0);
+            _listener.Start();
+            _ = ServeAsync();
+        }
+
+        public int Port => ((IPEndPoint)_listener.LocalEndpoint).Port;
+
+        public void Dispose() => _listener.Dispose();
+
+        private async Task ServeAsync()
+        {
+            try
+            {
+                while (true)
+                    _ = EchoAsync(await _listener.AcceptTcpClientAsync());
+            }
+            catch (Exception e) when (e is SocketException or ObjectDisposedException)
+            {
+                // The test is over.
+            }
+        }
+
+        private static async Task EchoAsync(TcpClient client)
+        {
+            using (client)
+            {
+                try
+                {
+                    await client.GetStream().CopyToAsync(client.GetStream());
+                    client.Client.Shutdown(SocketShutdown.Send);
+                }
+                catch (Exception e) when (e is IOException or SocketException)
+                {
+                    // The guest says what it missed.
+                }
+            }
         }
     }
 }

@@ -20,14 +20,19 @@ internal sealed class ServiceBench
     {
         var random = new Random(1);
         _runner = new StackRunner(Notification.Create(out _), () => Now, () => (ulong)random.NextInt64(), StackBench.Secret);
-        var endpoint = default(Endpoint);
-        var sockets = new UdpSockets(_runner, (ulong badge, out Status status) =>
+        var endpoints = new Endpoint[3];
+        MintCapability Mint(int which) => (ulong badge, out Status status) =>
         {
             status = Status.Ok;
-            return HostIpc.WithBadge(endpoint, badge);
-        });
-        endpoint = HostIpc.Serve(new UdpSocketDispatcher(sockets));
-        Service = HostIpc.Serve(new NetworkDispatcher(new NetworkService(_runner, sockets)));
+            return HostIpc.WithBadge(endpoints[which], badge);
+        };
+        var udp = new UdpSockets(_runner, Mint(0));
+        var tcp = new TcpSockets(_runner, Mint(1));
+        var listeners = new TcpListeners(_runner, tcp, Mint(2));
+        endpoints[0] = HostIpc.Serve(new UdpSocketDispatcher(udp));
+        endpoints[1] = HostIpc.Serve(new TcpSocketDispatcher(tcp));
+        endpoints[2] = HostIpc.Serve(new TcpListenerDispatcher(listeners));
+        Service = HostIpc.Serve(new NetworkDispatcher(new NetworkService(_runner, udp, tcp, listeners)));
         Driver = new NetSession(StackBench.OwnCard, 1500, NetOffloads.None, () => { });
         Driver.SetLink(true, 0);
     }

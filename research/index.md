@@ -1046,5 +1046,6 @@ External sources the project relies on. Each entry says what the source is, whic
 | 8200 | IPv6 | `371ae3f133d562db5d6385e6def4ca9914c4f831be228ea7779fd28799c2f490` |
 | 8201 | path MTU discovery for IPv6 | `96c2ea7ac1bf5810f6b817d4ac372a35f68231d2bd0e2675740f1268eb9ac752` |
 | 8981 | temporary IPv6 addresses | `18f61209d7abc7a9aa8f758ca823de10c1c3a24b272c4262064b84dd703c9a01` |
+| 8985 | finding losses by time, and a probe for the last segment (RACK-TLP) | `5b947b1dad18d60ed4550e36e0f474d1678412a413b4664feb5d1428e27d7c5f` |
 | 9293 | TCP | `6d9ac8be4b0286f8c3d337addf442b2eb6a9b14e1366594ea7fbc273f93dc2d9` |
 | 9438 | CUBIC | `baa4dd77295e27b9fa5c79993e962e70f728409bd1a48b9029bae4b551b0348a` |

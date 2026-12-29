@@ -49,6 +49,8 @@ namespace DotKernel.NetworkSubsystem
             var ip = new Ip(Ipv4, Ipv6);
             Udp = new Udp(_state, ip);
             ip.Register(Udp.Protocol, Udp);
+            Tcp = new Tcp(_state, ip);
+            ip.Register(Tcp.Protocol, Tcp);
         }
 
         public Ipv4 Ipv4 { get; }
@@ -56,6 +58,8 @@ namespace DotKernel.NetworkSubsystem
         public Ipv6 Ipv6 { get; }
 
         public Udp Udp { get; }
+
+        public Tcp Tcp { get; }
 
         /// <summary>Goes up whenever an interface, an address or a route comes or goes.</summary>
         public ulong Changes => _state.Changes;
@@ -200,6 +204,9 @@ namespace DotKernel.NetworkSubsystem
             ReceiveOwn();
         }
 
+        /// <summary>What time it is, before anything is done from outside.</summary>
+        public void SetTime(ulong now) => _state.Now = now;
+
         /// <summary>Does what is due, also what calls for the machine itself left behind.</summary>
         public void Tick(ulong now)
         {
@@ -220,6 +227,7 @@ namespace DotKernel.NetworkSubsystem
             for (var i = 0; i < _dhcp.Count; i++)
                 _dhcp[i].Tick();
             ReceiveOwn();
+            Tcp.Tick();
         }
 
         /// <summary>When <see cref="Tick"/> has something to do, or <see cref="StackState.Never"/>.</summary>
@@ -234,7 +242,7 @@ namespace DotKernel.NetworkSubsystem
                 next = Math.Min(next, _ipv6[i].NextDeadline());
             for (var i = 0; i < _dhcp.Count; i++)
                 next = Math.Min(next, _dhcp[i].NextDeadline);
-            return next;
+            return Math.Min(next, Tcp.NextDeadline());
         }
 
         /// <summary>Asks for an echo; to be ended with <see cref="EndPing"/>.</summary>
@@ -252,6 +260,13 @@ namespace DotKernel.NetworkSubsystem
                 return ping;
             _state.Pings.End(ping);
             return null;
+        }
+
+        /// <summary>As <see cref="Tcp.Connect"/>.</summary>
+        public TcpConnection? Connect(IpAddress destination, ushort port, ulong now, out Status status)
+        {
+            _state.Now = now;
+            return Tcp.Connect(destination, port, out status);
         }
 
         public void EndPing(Ping ping) => _state.Pings.End(ping);

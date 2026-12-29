@@ -21,9 +21,12 @@ namespace DotKernel.NetworkSubsystem
             Debug.Print("holds " + InitialHandles.Describe());
             var endpoint = new Endpoint(InitialHandles.Get(InitialHandles.FirstGrant));
             var devices = new Endpoint(InitialHandles.Get(InitialHandles.FirstGrant + 1));
-            var socketEndpoint = Endpoint.Create(out var made);
+            var udpEndpoint = Endpoint.Create(out var madeUdp);
+            var tcpEndpoint = Endpoint.Create(out var madeTcp);
+            var listenerEndpoint = Endpoint.Create(out var madeListener);
             var wake = Notification.Create(out var madeWake);
-            if (!endpoint.IsValid || !devices.IsValid || made != Status.Ok || madeWake != Status.Ok)
+            if (!endpoint.IsValid || !devices.IsValid || madeUdp != Status.Ok || madeTcp != Status.Ok || madeListener != Status.Ok
+                || madeWake != Status.Ok)
             {
                 Debug.Print("no endpoint to serve, or no Device");
                 return 1;
@@ -34,11 +37,18 @@ namespace DotKernel.NetworkSubsystem
                 secret[i] = (byte)Random();
             var settings = new Endpoint(InitialHandles.Get(InitialHandles.FirstGrant + 2));
             var runner = new StackRunner(wake, () => Clock.MonotonicNanoseconds, Random, secret);
-            var sockets = new UdpSockets(runner, socketEndpoint.ForSending);
-            var service = new NetworkDispatcher(new NetworkService(runner, sockets));
+            var udp = new UdpSockets(runner, udpEndpoint.ForSending);
+            var tcp = new TcpSockets(runner, tcpEndpoint.ForSending);
+            var listeners = new TcpListeners(runner, tcp, listenerEndpoint.ForSending);
+            var service = new NetworkDispatcher(new NetworkService(runner, udp, tcp, listeners));
             var ok = Thread.Start(runner.Run) != null && CardFollower.Start(devices, runner, () => AddressSecret.Settle(settings.IsValid ? new ConfigProxy(settings) : null, secret));
             for (var i = 0; i < SocketThreads; i++)
-                ok = ok && Thread.Start(() => IpcServer.Serve(socketEndpoint, new UdpSocketDispatcher(sockets))) != null;
+            {
+                ok = ok && Thread.Start(() => IpcServer.Serve(udpEndpoint, new UdpSocketDispatcher(udp))) != null
+                    && Thread.Start(() => IpcServer.Serve(tcpEndpoint, new TcpSocketDispatcher(tcp))) != null;
+            }
+
+            ok = ok && Thread.Start(() => IpcServer.Serve(listenerEndpoint, new TcpListenerDispatcher(listeners))) != null;
             for (var i = 1; i < ServiceThreads; i++)
                 ok = ok && Thread.Start(() => IpcServer.Serve(endpoint, service)) != null;
             if (!ok)

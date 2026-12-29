@@ -8,8 +8,8 @@ namespace DotKernel.Tests.NetworkTests
 {
     /// <summary>
     /// The Network subsystem in the guest (#88). Initial handles: 3 Network as a program that may reach the network, 4 without a role, 5 Device as
-    /// an admin. Each of three cards has a network of QEMU's: 10.0.11.0/24 with fd00:11::/64, and the next two, where the host is 2 and gives the guest 15. "stack"
-    /// ends with Init killing Network; "stack-again" finds everything working again.
+    /// an admin. Each of three cards has a network of QEMU's: 10.0.11.0/24 with fd00:11::/64, and the next two, where the host is 2 and gives the
+    /// guest 15. "stack" ends with Init killing Network; "stack-again" finds everything working again.
     /// </summary>
     internal static class Program
     {
@@ -19,6 +19,7 @@ namespace DotKernel.Tests.NetworkTests
         private const ulong FirstNetwork6 = 0xFD00_0011_0000_0000;      // fd00:11::/64
         private const uint Host = 2;
         private const uint Own = 15;
+        private const ushort ServedPort = 7000;
         private const int FileBytes = 100_000;
         private const uint PingMilliseconds = 5000;
         private const ulong WaitNanoseconds = 60_000_000_000;
@@ -53,6 +54,11 @@ namespace DotKernel.Tests.NetworkTests
                     return 1;
             }
 
+            // The host reads this line, and connects.
+            var failure = Connections.Serve(s_network, ServedPort, () => Debug.Print("waits for a connection"));
+            if (!Check(failure == null, "from the host: " + failure))
+                return 1;
+
             // The host reads these lines, and pulls the adapter out and puts it back.
             var last = s_drivers.Length - 1;
             Debug.Print("every card has its address and reaches the host, also with a new driver");
@@ -71,7 +77,9 @@ namespace DotKernel.Tests.NetworkTests
             return plain.NextInterface(0, out _, out _, out _, out _, out _) == Status.MissingRights
                 && plain.Watch(signal.ForSignalling(out _)) == Status.MissingRights
                 && plain.BeginPing(0, Loopback, PingMilliseconds, signal.ForSignalling(out _), out _) == Status.MissingRights
-                && plain.OpenUdp(0, 0, 0, signal.ForSignalling(out _), out _, out _) == Status.MissingRights;
+                && plain.OpenUdp(0, 0, 0, signal.ForSignalling(out _), out _, out _) == Status.MissingRights
+                && plain.OpenTcp(0, Loopback, 80, signal.ForSignalling(out _), out _) == Status.MissingRights
+                && plain.ListenTcp(0, 0, 0, signal.ForSignalling(out _), out _, out _) == Status.MissingRights;
         }
 
         // A ping, and the longest message there is, which goes in fragments.
@@ -87,7 +95,7 @@ namespace DotKernel.Tests.NetworkTests
             var pages = PageBuffer.Allocate(IUdpSocket.MaxBytes / PageBuffer.PageBytes + 1, out _);
             var data = new byte[IUdpSocket.MaxBytes];
             for (var i = 0; i < data.Length; i++)
-                data[i] = Tftp.Expected(i);
+                data[i] = Expected(i);
             pages.Write(0, data);
             if (socket.SendLong(0, Loopback, port, IUdpSocket.MaxBytes, pages.Detach(), out var buffer) != Status.Ok || arrived.Wait(WaitNanoseconds, out _) != Status.Ok
                 || socket.Receive(out _, out _, out _, out _) != Status.NoSpace
@@ -98,7 +106,7 @@ namespace DotKernel.Tests.NetworkTests
             pages.Close();
             var isRight = from == Loopback && fromPort == port && length == IUdpSocket.MaxBytes;
             for (var i = 0; i < data.Length; i++)
-                isRight &= data[i] == Tftp.Expected(i);
+                isRight &= data[i] == Expected(i);
             isRight &= socket.Close() == Status.Ok && socket.Close() == Status.PeerDied;
             endpoint.Close();
             return isRight;
@@ -114,8 +122,7 @@ namespace DotKernel.Tests.NetworkTests
             number = found;
             if (!Check(hasAddress, name + " got no address") || !Check(Ping(0, network | Host), name + ": the host does not answer a ping"))
                 return false;
-            var length = Tftp.Fetch(s_network, 0, network | Host, "file");
-            return Check(length == FileBytes, name + ": the file did not come: " + length) && Works6(name, found, FirstNetwork6 + ((ulong)card << 32), card == 0 && before == 0);
+            return Transfers(name, 0, network | Host, 0) && Works6(name, found, FirstNetwork6 + ((ulong)card << 32), card == 0 && before == 0);
         }
 
         // The same in the network that its router told of, where the interface gave itself two addresses.
@@ -126,9 +133,27 @@ namespace DotKernel.Tests.NetworkTests
                 return false;
             if (tells)
                 AddressesIn(number, network, tells: true);
-            var length = Tftp.Fetch(s_network, network, Host, "file");
-            return Check(length == FileBytes, name + ": the file did not come over IPv6: " + length);
+            return Transfers(name + " over IPv6", network, Host, 2);
         }
+
+        // A file by UDP, and a connection to the server whose port is at a place in the file "ports".
+        private static bool Transfers(string name, ulong high, ulong low, int place)
+        {
+            var file = new byte[FileBytes];
+            var length = Tftp.Fetch(s_network, high, low, "file", file);
+            var isRight = length == FileBytes;
+            for (var i = 0; i < length; i++)
+                isRight &= file[i] == Expected(i);
+            if (!Check(isRight, name + ": the file did not come: " + length))
+                return false;
+            var ports = new byte[4];
+            if (!Check(Tftp.Fetch(s_network, high, low, "ports", ports) == ports.Length, name + ": no ports"))
+                return false;
+            var failure = Connections.Echo(s_network, high, low, (ushort)(ports[place] | ports[place + 1] << 8));
+            return Check(failure == null, name + ": " + failure);
+        }
+
+        private static byte Expected(int at) => (byte)((at * 7) + (at >> 8));
 
         private static int AddressesIn(ulong number, ulong network, bool tells)
         {

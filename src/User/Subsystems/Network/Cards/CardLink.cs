@@ -51,10 +51,13 @@ namespace DotKernel.NetworkSubsystem
             _packets.Return(packet);
         }
 
-        /// <summary>Hands the driver what was sent since the last time.</summary>
+        /// <summary>
+        /// Hands the driver what was sent since the last time. While it has enough to do, that waits for the next time and gathers more: many frames
+        /// in few batches, and none is lost before it is on the cable.
+        /// </summary>
         public void Flush()
         {
-            if (_filling == null || _filling.Count == 0)
+            if (_filling == null || _filling.Count == 0 || _sending >= MostSending)
                 return;
             var frames = (uint)_filling.Count;
             var memory = _filling.Detach();
@@ -131,7 +134,7 @@ namespace DotKernel.NetworkSubsystem
                 batch!.Close();
         }
 
-        private NetBatch? TakeFree() => _free.TryPop(out var batch) ? batch : _sending >= MostSending ? null : NetBatch.Allocate(BatchPages, out _);
+        private NetBatch? TakeFree() => _free.TryPop(out var batch) ? batch : NetBatch.Allocate(BatchPages, out _);
 
         private bool GiveToFill(NetBatch batch)
         {

@@ -22,6 +22,7 @@ namespace DotKernel.NetworkSubsystem
         private const int ChecksumAt = 10;
         private const int SourceAt = 12;
         private const int DestinationAt = 16;
+        private const int DoNotFragment = 0x4000;
         private const int MoreFragments = 0x2000;
         private const int OffsetMask = 0x1FFF;
         private const int OffsetUnit = 8;
@@ -132,6 +133,29 @@ namespace DotKernel.NetworkSubsystem
             SendParts(through, next, protocol, source, destination, start, rest);
             return true;
         }
+
+        /// <summary>Sends what fits into one packet, which no router may cut: one for which it is too long says so. False as with <see cref="Send"/>.</summary>
+        public bool SendWhole(byte protocol, IpAddress source, IpAddress destination, ReadOnlySpan<byte> start, ReadOnlySpan<byte> rest)
+        {
+            if (!TryFindWay(destination, out var through, out var next))
+                return false;
+            var packet = _state.Packets.Take();
+            if (packet == null || HeaderBytes + start.Length + rest.Length > through.Mtu)
+            {
+                if (packet != null)
+                    _state.Packets.Return(packet);
+                return true;                                // as if it was lost on its way
+            }
+
+            packet.Append(start);
+            packet.Append(rest);
+            AddHeader(packet, protocol, source, destination, 0, DoNotFragment);
+            Transmit(through, packet, next);
+            return true;
+        }
+
+        /// <summary>The longest packet that the interface towards a machine takes; 0 when there is no way.</summary>
+        public int MtuTo(IpAddress destination) => TryFindWay(destination, out var through, out _) ? through.Mtu : 0;
 
         /// <summary>Sends to everybody on an interface's cable, also before it has an address.</summary>
         public void SendToEverybody(NetInterface through, byte protocol, IpAddress source, ReadOnlySpan<byte> start, ReadOnlySpan<byte> rest) =>

@@ -105,6 +105,14 @@ namespace DotKernel.NetworkSubsystem
             return true;
         }
 
+        /// <summary>The longest packet that is known to get to a machine; 0 when there is no way.</summary>
+        public int MtuTo(IpAddress destination)
+        {
+            if (destination.IsLoopback || _state.IsOwn(destination))
+                return _state.Loopback.Mtu6;
+            return _state.Routes.Find(destination) is { } route ? Paths.Find(destination, route.Interface.Mtu6, _state.Now) : 0;
+        }
+
         /// <summary>Sends to a station on an interface's cable, or to a group there, whatever the routes are.</summary>
         /// <param name="hardware">The station's, as it may not be in the cache, or as another; 0 for a group.</param>
         public void SendOnCable(NetInterface through, byte protocol, byte hopLimit, IpAddress source, IpAddress destination, ulong hardware, ReadOnlySpan<byte> data)

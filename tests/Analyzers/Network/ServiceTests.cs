@@ -29,6 +29,8 @@ public sealed class ServiceTests
             Assert.Equal(expected, caller.Watch(Signal()));
             Assert.Equal(Status.MissingRights, caller.BeginPing(0, IpAddress.Loopback4.Low, 1000, Signal(), out _));
             Assert.Equal(Status.MissingRights, caller.OpenUdp(0, 0, 0, Signal(), out _, out _));
+            Assert.Equal(Status.MissingRights, caller.OpenTcp(0, IpAddress.Loopback4.Low, 80, Signal(), out _));
+            Assert.Equal(Status.MissingRights, caller.ListenTcp(0, 0, 0, Signal(), out _, out _));
         }
     }
 
@@ -185,6 +187,123 @@ public sealed class ServiceTests
     }
 
     [Fact]
+    public void ThereAreOnlySoManySockets()
+    {
+        var bench = new ServiceBench();
+        var first = Signal();
+        Assert.Equal(Status.Ok, bench.User().OpenUdp(0, 0, 0, first, out _, out _));
+        for (var i = 1; i < 64; i++)
+            Assert.Equal(Status.Ok, bench.User().OpenUdp(0, 0, 0, Signal(), out _, out _));
+        Assert.Equal(Status.QuotaExceeded, bench.User().OpenUdp(0, 0, 0, Signal(), out _, out _));
+        first.Close();
+        bench.Work(6 * Second);
+        Assert.Equal(Status.Ok, bench.User().OpenUdp(0, 0, 0, Signal(), out _, out _));
+    }
+
+    [Fact]
+    public void AConnectionGoesThroughItsSockets()
+    {
+        var live = PageBuffer.Live;
+        var bench = new ServiceBench();
+        var user = bench.User();
+        var (heard, changed, arrived) = (Signal(), Signal(), Signal());
+        Assert.Equal(Status.Ok, user.ListenTcp(0, 0, 0, arrived, out var listenerEndpoint, out var port));
+        var listener = new TcpListenerProxy(listenerEndpoint);
+        Assert.Equal(Status.WouldBlock, listener.Accept(Signal(), out _));
+        Assert.Equal(Status.Ok, user.OpenTcp(0, IpAddress.Loopback4.Low, port, changed, out var fromEndpoint));
+        var from = new TcpSocketProxy(fromEndpoint);
+        Assert.Equal(Status.Ok, from.GetState(out var state, out _, out _, out _, out _, out _, out _));
+        Assert.Equal(TcpState.Opening, state);
+        Assert.Equal(Status.WouldBlock, from.Receive(out _));
+        bench.Work(1);
+        bench.Work(1);
+        Assert.Equal(Status.Ok, arrived.Poll(out _));
+        Assert.Equal(Status.Ok, changed.Poll(out var bits));
+        Assert.Equal(ITcpSocket.WritableBit, bits);
+        Assert.Equal(Status.Ok, listener.Accept(heard, out var toEndpoint));
+        var to = new TcpSocketProxy(toEndpoint);
+        Assert.Equal(Status.Ok, from.GetState(out state, out _, out var own, out var ownPort, out _, out var low, out var theirPort));
+        Assert.Equal((TcpState.Open, IpAddress.Loopback4.Low, IpAddress.Loopback4.Low, port), (state, own, low, theirPort));
+        Assert.Equal(Status.Ok, to.GetState(out _, out _, out _, out _, out _, out _, out var seen));
+        Assert.Equal(ownPort, seen);
+
+        Assert.Equal(Status.WouldBlock, to.Receive(out _));
+        var data = Frames.Bytes(100_000);
+        var (sent, got) = (0, new List<byte>());
+        var pages = PageBuffer.Allocate(16, out _);
+        while (got.Count < data.Length)
+        {
+            var count = Math.Min(data.Length - sent, pages.Length);
+            pages.Write(0, data.AsSpan(sent, count));
+            Assert.Equal(Status.Ok, from.SendLong((uint)count, pages.Detach(), out var buffer, out var taken));
+            sent += (int)taken;
+            bench.Work(1);
+            var status = to.ReceiveLong(buffer, out buffer, out var length);
+            Assert.True(status is Status.Ok or Status.WouldBlock);
+            pages = PageBuffer.Open(buffer, out _);
+            var read = new byte[length];
+            pages.Read(0, read);
+            got.AddRange(read);
+        }
+
+        pages.Close();
+        Assert.Equal(data, got);
+        Assert.Equal(Status.Ok, heard.Poll(out bits));
+        Assert.Equal(ITcpSocket.ReadableBit, bits & ITcpSocket.ReadableBit);
+
+        Assert.Equal(Status.Ok, to.Send([1, 2], out var two));
+        Assert.Equal(2u, two);
+        Assert.Equal(Status.Ok, to.Finish());
+        Assert.Equal(Status.InvalidArgument, to.Send([3], out _));
+        bench.Work(1);
+        Assert.Equal(Status.Ok, from.Receive(out var answer));
+        Assert.Equal([1, 2], answer);
+        Assert.Equal(Status.Ok, from.Receive(out answer));
+        Assert.Empty(answer);                               // it has finished
+        Assert.Equal(Status.Ok, from.Close());
+        Assert.Equal(Status.PeerDied, from.Send([1], out _));
+        bench.Work(1);
+        bench.Work(61 * Second);
+        Assert.Equal(Status.Ok, to.GetState(out state, out _, out _, out _, out _, out _, out _));
+        Assert.Equal(TcpState.Finished, state);
+        Assert.Equal(Status.Ok, to.Close());
+        Assert.Equal(Status.Ok, listener.Close());
+        Assert.Equal(live, PageBuffer.Live);
+    }
+
+    [Fact]
+    public void AConnectionBreaksWithItsOwnerOrWhenItIsRefused()
+    {
+        var bench = new ServiceBench();
+        var user = bench.User();
+        var changed = Signal();
+        Assert.Equal(Status.Ok, user.OpenTcp(0, IpAddress.Loopback4.Low, 9, changed, out var endpoint));
+        bench.Work(1);
+        bench.Work(1);
+        Assert.Equal(Status.Ok, changed.Poll(out _));
+        var socket = new TcpSocketProxy(endpoint);
+        Assert.Equal(Status.PeerDied, socket.GetState(out var state, out _, out _, out _, out _, out _, out _));
+        Assert.Equal((TcpState.Broken, Status.PeerDied, Status.PeerDied), (state, socket.Send([1], out _), socket.Receive(out _)));
+        Assert.Equal(Status.NotFound, user.OpenTcp(0, PeerAddress.Low, 9, Signal(), out _));
+
+        var (arrived, owner) = (Signal(), Signal());
+        Assert.Equal(Status.Ok, user.ListenTcp(0, 0, 80, arrived, out var listener, out _));
+        Assert.Equal(Status.AlreadyExists, user.ListenTcp(0, 0, 80, Signal(), out _, out _));
+        Assert.Equal(Status.Ok, user.OpenTcp(0, IpAddress.Loopback4.Low, 80, owner, out _));
+        bench.Work(1);
+        bench.Work(1);
+        Assert.Equal(Status.Ok, new TcpListenerProxy(listener).Accept(Signal(), out endpoint));
+        owner.Close();
+        arrived.Close();
+        bench.Work(6 * Second);
+        bench.Work(1);
+        bench.Work(1);
+        Assert.Equal(Status.Ok, new TcpSocketProxy(endpoint).Receive(out var none));     // what a program that ends had to say is said
+        Assert.Empty(none);
+        Assert.Equal(Status.Ok, user.ListenTcp(0, 0, 80, Signal(), out _, out _));
+    }
+
+    [Fact]
     public void ACardWhoseDriverHadNoRoomGoesOn()
     {
         var bench = new ServiceBench();
@@ -207,6 +326,20 @@ public sealed class ServiceTests
             bench.Arrive(Ping(i));
             Assert.Single(bench.Sent());
         }
+    }
+
+    [Fact]
+    public void WhatDoesNotFitWaitsForTheDriver()
+    {
+        var bench = new ServiceBench();
+        bench.AddWithAddress();
+        bench.Arrive(Frames.Arp(1, StackBench.PeerCard, Peer, 0, Own));
+        bench.Sent();
+        for (var i = 0; i < 40; i++)                        // the driver takes none of them meanwhile
+            bench.Arrive(Frames.FromPeer(Frames.Ipv4(Peer, Own, 1, Frames.Icmp(8, 0, [0, 1, 0, (byte)i, .. Frames.Bytes(100)]))));
+        var sent = bench.Sent().Length;
+        bench.Work();
+        Assert.Equal(40, sent + bench.Sent().Length);
     }
 
     [Fact]

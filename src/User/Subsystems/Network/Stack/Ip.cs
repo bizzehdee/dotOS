@@ -31,6 +31,21 @@ namespace DotKernel.NetworkSubsystem
         public bool Send(byte protocol, IpAddress source, IpAddress destination, ReadOnlySpan<byte> start, ReadOnlySpan<byte> rest) =>
             source.IsV4 == destination.IsV4 && (destination.IsV4 ? V4.Send(protocol, source, destination, start, rest) : V6.Send(protocol, source, destination, start, rest));
 
+        /// <summary>Sends what fits into one packet, never in fragments.</summary>
+        public bool SendWhole(byte protocol, IpAddress source, IpAddress destination, ReadOnlySpan<byte> start, ReadOnlySpan<byte> rest) =>
+            destination.IsV4 ? V4.SendWhole(protocol, source, destination, start, rest) : V6.Send(protocol, source, destination, start, rest);
+
+        /// <summary>The longest packet that is known to get to a machine; 0 when there is no way.</summary>
+        public int MtuTo(IpAddress destination) => destination.IsV4 ? V4.MtuTo(destination) : V6.MtuTo(destination);
+
+        /// <summary>What was sent to a machine arrived, so whoever takes packets for it on the cable is there.</summary>
+        public void Confirm(StackState state, IpAddress destination)
+        {
+            if (state.Routes.Find(destination) is not { } route || route.Interface.IsLoopback)
+                return;
+            (destination.IsV4 ? route.Interface.Neighbours4 : route.Interface.Neighbours6).Confirm(state, route.NextFor(destination));
+        }
+
         /// <summary>Tells the sender of a packet to this machine alone why it was not taken.</summary>
         public void SendError(in Datagram datagram, IpFailure failure)
         {

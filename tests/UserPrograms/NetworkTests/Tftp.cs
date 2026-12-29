@@ -14,8 +14,8 @@ namespace DotKernel.Tests.NetworkTests
         private const int MostTries = 10;
         private const ulong WaitNanoseconds = 1_000_000_000;
 
-        /// <summary>The file's length, or -1. Its byte at <c>i</c> has to be what <see cref="Expected"/> says.</summary>
-        public static int Fetch(INetwork network, ulong high, ulong low, string name)
+        /// <summary>The file's length, or -1 when it did not come or is longer than <paramref name="into"/>.</summary>
+        public static int Fetch(INetwork network, ulong high, ulong low, string name, byte[] into)
         {
             var arrived = Notification.Create(out _);
             var signaller = arrived.ForSignalling(out _);
@@ -24,16 +24,14 @@ namespace DotKernel.Tests.NetworkTests
             if (opened != Status.Ok)
                 return -1;
             var socket = new UdpSocketProxy(endpoint);
-            var length = Fetch(socket, arrived, high, low, Request(name));
+            var length = Fetch(socket, arrived, high, low, Request(name), into);
             socket.Close();
             endpoint.Close();
             arrived.Close();
             return length;
         }
 
-        public static byte Expected(int at) => (byte)((at * 7) + (at >> 8));
-
-        private static int Fetch(IUdpSocket socket, Notification arrived, ulong high, ulong low, byte[] request)
+        private static int Fetch(IUdpSocket socket, Notification arrived, ulong high, ulong low, byte[] request, byte[] into)
         {
             var next = request;
             var port = ServerPort;
@@ -49,11 +47,10 @@ namespace DotKernel.Tests.NetworkTests
                     {
                         if (fromHigh != high || from != low || data.Length < HeaderBytes || data[1] != 3 || ((data[2] << 8) | data[3]) != block)
                             continue;
+                        if (length + data.Length - HeaderBytes > into.Length)
+                            return -1;
                         for (var i = HeaderBytes; i < data.Length; i++)
-                        {
-                            if (data[i] != Expected(length++))
-                                return -1;
-                        }
+                            into[length++] = data[i];
 
                         port = fromPort;
                         next = new byte[] { 0, 4, data[2], data[3] };

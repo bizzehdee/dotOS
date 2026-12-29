@@ -23,7 +23,7 @@ namespace DotKernel.Interfaces
     {
         public const ushort Protocol = 0x001C;
 
-        /// <summary>What <see cref="Watch"/>, <see cref="BeginPing"/> and <see cref="OpenUdp"/> signal.</summary>
+        /// <summary>What <see cref="Watch"/>, <see cref="BeginPing"/>, <see cref="OpenUdp"/> and <see cref="ListenTcp"/> signal.</summary>
         public const ulong SignalBit = 1;
 
         /// <summary>The longest that a ping may wait.</summary>
@@ -63,6 +63,21 @@ namespace DotKernel.Interfaces
         /// <param name="port">0 for one that nobody can guess.</param>
         [IpcMethod(7)]
         Status OpenUdp(ulong high, ulong low, ushort port, Notification arrived, out Endpoint socket, out ushort ownPort);
+
+        /// <summary>
+        /// Opens a connection, whose <see cref="ITcpSocket"/> this gives at once; <paramref name="changed"/> says when it is open or has failed. It
+        /// ends when that notification's owner does. <see cref="Status.NotFound"/> when there is no way to the address.
+        /// </summary>
+        [IpcMethod(8)]
+        Status OpenTcp(ulong high, ulong low, ushort port, Notification changed, out Endpoint socket);
+
+        /// <summary>
+        /// Lets connections come in, at one of this machine's addresses or, with the address 0 of either kind, at all of them: an
+        /// <see cref="ITcpListener"/>, that goes when <paramref name="arrived"/>'s owner does.
+        /// </summary>
+        /// <param name="port">0 for a random one.</param>
+        [IpcMethod(9)]
+        Status ListenTcp(ulong high, ulong low, ushort port, Notification arrived, out Endpoint listener, out ushort ownPort);
     }
 
     /// <summary>A socket of UDP (#88). Messages can be lost, come twice or in another order, and anybody can send some.</summary>
@@ -96,6 +111,87 @@ namespace DotKernel.Interfaces
         Status ReceiveLong(MemoryObject buffer, out MemoryObject filled, out ulong high, out ulong low, out ushort port, out uint length);
 
         [IpcMethod(5)]
+        Status Close();
+    }
+
+    public enum TcpState : byte
+    {
+        Opening = 0,
+        Open = 1,
+
+        /// <summary>Both sides have finished, and everything arrived.</summary>
+        Finished = 2,
+
+        /// <summary>It was refused or broken off, or nobody answers.</summary>
+        Broken = 3,
+    }
+
+    /// <summary>
+    /// A connection of TCP (#88): bytes in order, both ways. No call waits. When it is broken, calls give the reason: <see cref="Status.PeerDied"/>
+    /// when the other side did it, <see cref="Status.TimedOut"/> when nobody answers, <see cref="Status.NotFound"/> when there is no way there.
+    /// </summary>
+    [IpcInterface(Protocol = Protocol)]
+    public interface ITcpSocket
+    {
+        public const ushort Protocol = 0x001E;
+
+        /// <summary>Signalled when there is something to receive, or nothing more will come.</summary>
+        public const ulong ReadableBit = 1;
+
+        /// <summary>Signalled when it is open, or there is room again after there was too little.</summary>
+        public const ulong WritableBit = 2;
+
+        /// <summary>The most that goes without a buffer.</summary>
+        public const int MaxShortBytes = 1000;
+
+        /// <summary>The most that goes with one.</summary>
+        public const int MaxLongBytes = 65536;
+
+        /// <summary>Where it stands, and between which addresses it is; the reason as the status when it is broken.</summary>
+        [IpcMethod(1)]
+        Status GetState(out TcpState state, out ulong ownHigh, out ulong ownLow, out ushort ownPort, out ulong high, out ulong low, out ushort port);
+
+        /// <summary><see cref="Status.WouldBlock"/> when there is no room.</summary>
+        /// <param name="taken">How much of it there was room for.</param>
+        [IpcMethod(2)]
+        Status Send(System.ReadOnlySpan<byte> data, out uint taken);
+
+        /// <summary>What has come; nothing with <see cref="Status.Ok"/> when the other side has finished, <see cref="Status.WouldBlock"/> when nothing is there yet.</summary>
+        [IpcMethod(3)]
+        Status Receive(out byte[] data);
+
+        /// <summary>The same for more, in a buffer that comes back.</summary>
+        [IpcMethod(4)]
+        Status SendLong(uint length, MemoryObject buffer, out MemoryObject returned, out uint taken);
+
+        [IpcMethod(5)]
+        Status ReceiveLong(MemoryObject buffer, out MemoryObject filled, out uint length);
+
+        /// <summary>Nothing more is sent after what was. The other side can go on.</summary>
+        [IpcMethod(6)]
+        Status Finish();
+
+        /// <summary>Whether small pieces are sent at once instead of being gathered: for what somebody waits for.</summary>
+        [IpcMethod(7)]
+        Status SetPrompt(bool isPrompt);
+
+        /// <summary>What was sent still goes out.</summary>
+        [IpcMethod(8)]
+        Status Close();
+    }
+
+    /// <summary>A port of TCP where connections come in (#88).</summary>
+    [IpcInterface(Protocol = Protocol)]
+    public interface ITcpListener
+    {
+        public const ushort Protocol = 0x001F;
+
+        /// <summary>The next one, an <see cref="ITcpSocket"/> as from <see cref="INetwork.OpenTcp"/>; <see cref="Status.WouldBlock"/> when there is none.</summary>
+        [IpcMethod(1)]
+        Status Accept(Notification changed, out Endpoint socket);
+
+        /// <summary>Those that nobody accepted are broken off.</summary>
+        [IpcMethod(2)]
         Status Close();
     }
 }
