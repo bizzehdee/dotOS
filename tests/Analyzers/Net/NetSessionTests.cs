@@ -63,6 +63,16 @@ public sealed class NetSessionTests
         Assert.Equal(Status.DeviceRemoved, card.Device.NextEnded(out _, out _, out _));
     }
 
+    // What a call looks like whose memory this process could not pay for (#181).
+    [Fact]
+    public void ABatchThatDidNotComeIsNoSignThatTheCardIsGone()
+    {
+        using var card = new Card();
+        Assert.Equal(Status.QuotaExceeded, card.Device.Receive(default));
+        Assert.Equal(Status.QuotaExceeded, card.Device.Send(default, 1));
+        Assert.Equal(Status.Ok, card.Device.GetLink(out _, out _));
+    }
+
     [Fact]
     public void WithoutMemoryFramesAreDroppedAndCounted()
     {

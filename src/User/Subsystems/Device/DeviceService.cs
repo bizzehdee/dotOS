@@ -45,6 +45,10 @@ namespace DotKernel.DeviceSubsystem
         // The driver of one volume (#76). It has objects of many sizes, and the heap has 256 KiB, and a capability, for each size there is.
         private const ulong VolumeDriverMemoryBytes = 16UL * 1024 * 1024;
         private const ulong VolumeDriverCapabilities = 128;
+
+        // A driver whose clients hand it much memory (#181): 32 batches of 64 KiB to a network card's, 8 transfers of as much for each USB
+        // interface. Its heap grows by 4 MiB before it is collected, and without room for more a call comes without its memory.
+        private const ulong BufferDriverMemoryBytes = 16UL * 1024 * 1024;
         private const int MaxWork = MaxNodes + 64;       // every node can be waiting to be bound
         private const ulong StopWaitNanoseconds = 3_000_000_000;
         private const ulong DriverBadge = 1UL << 50;
@@ -1641,7 +1645,8 @@ namespace DotKernel.DeviceSubsystem
             ulong spawn = 0;
             if (status == Status.Ok)
             {
-                var memory = isOfVolume ? VolumeDriverMemoryBytes : DriverMemoryBytes;
+                var memory = isOfVolume ? VolumeDriverMemoryBytes
+                    : driver.Kind == DriverKind.Bus || driver.ClientRole == ServiceRoles.Network ? BufferDriverMemoryBytes : DriverMemoryBytes;
                 var threads = hasMany ? ManyDevicesThreads : DriverThreads;
                 var capabilities = hasMany ? ManyDevicesCapabilities : isOfVolume ? VolumeDriverCapabilities : DriverCapabilities;
                 if (driver.IsBoot)

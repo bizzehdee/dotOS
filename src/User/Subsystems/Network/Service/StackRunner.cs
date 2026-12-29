@@ -92,7 +92,7 @@ namespace DotKernel.NetworkSubsystem
             if (added != null)
             {
                 _cards.Add(new Card(publication, session, link, added));
-                link.Begin();
+                link.Provide();
                 Stack.ConfigureIpv4(added, _clock());
                 Stack.ConfigureIpv6(added, _clock());
             }

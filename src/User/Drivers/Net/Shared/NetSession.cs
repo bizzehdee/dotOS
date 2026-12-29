@@ -231,6 +231,9 @@ namespace DotKernel.Drivers.Net
 
         private Status HandIn(MemoryObject memory, uint frames, Queue<NetBatch> queue, ref int count)
         {
+            // This process could not pay for it, so it stayed with the client.
+            if (!memory.IsValid)
+                return Status.QuotaExceeded;
             var batch = NetBatch.Open(memory, frames, out var status);
             if (batch == null)
                 return status;

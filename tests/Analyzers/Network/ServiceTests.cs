@@ -2,10 +2,12 @@ using DotKernel.Abi;
 using DotKernel.Interfaces;
 using DotKernel.Ipc;
 using DotKernel.NetworkSubsystem;
+using DotKernel.Tests.Analyzers.Block;
 using Xunit;
 
 namespace DotKernel.Tests.Analyzers.Network;
 
+[Collection(BlockCollection.Name)]
 public sealed class ServiceTests
 {
     private const string Own = StackBench.Own;
@@ -180,6 +182,31 @@ public sealed class ServiceTests
         bench.Work(6 * Second);
         Assert.Equal(Status.PeerDied, new UdpSocketProxy(socket).Receive(out _, out _, out _, out _));
         Assert.Equal(Status.Ok, bench.User().OpenUdp(0, 0, 5000, Signal(), out _, out _));
+    }
+
+    [Fact]
+    public void ACardWhoseDriverHadNoRoomGoesOn()
+    {
+        var bench = new ServiceBench();
+        bench.AddWithAddress();
+        bench.Arrive(Frames.Arp(1, StackBench.PeerCard, Peer, 0, Own));
+        bench.Sent();
+        byte[] Ping(int number) => Frames.FromPeer(Frames.Ipv4(Peer, Own, 1, Frames.Icmp(8, 0, [0, 1, 0, (byte)number, .. Frames.Bytes(100)])));
+        bench.Refuses = true;
+        for (var i = 0; i < 20; i++)
+        {
+            bench.Arrive(Ping(i));
+            Assert.Empty(bench.Sent());
+        }
+
+        Assert.NotEqual(0UL, bench.Driver.Dropped);         // it has no memory left for what arrives
+        bench.Refuses = false;
+        bench.Work();
+        for (var i = 0; i < 20; i++)
+        {
+            bench.Arrive(Ping(i));
+            Assert.Single(bench.Sent());
+        }
     }
 
     [Fact]

@@ -32,7 +32,8 @@ namespace DotKernel.Interfaces
     /// <summary>
     /// A network card (#86, plan §12): Ethernet frames, many in each batch. A batch is a memory object of at most <see cref="MaxBatchBytes"/>
     /// that is moved to the driver and back, never shared; <c>NetBatch</c> has its format. No call waits: a signal says that a batch has
-    /// ended or that the link changed. A batch that is refused is lost, which only a mistake of the caller's or a card that is gone does.
+    /// ended or that the link changed. A batch that is refused is lost. A mistake of the caller's does that, a card that is gone,
+    /// or for a moment a driver without room for it: <see cref="Status.QuotaExceeded"/>, and the next one may do.
     /// Once the card is gone every call is <see cref="Status.DeviceRemoved"/>. Only a caller with <see cref="ServiceRoles.Network"/> gets a
     /// session, and there is one at a time.
     /// </summary>

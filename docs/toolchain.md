@@ -2041,7 +2041,7 @@ Tests: `StorageDriverTests` (`tests/Analyzers/Usb`) has a simulated stick and ca
 **Network cards** (#86, plan §12) are published as an `INetDevice` (protocol 001Bh), for the Network subsystem alone: Device gives a session, and tells who comes and goes, only to a caller with `ServiceRoles.Network`.
 
 - **Batches:** frames go both ways in memory objects of at most 64 KiB, which are moved and never shared. A batch begins with a table of 128 entries of 16 bytes: place (4) and length (4) of the frame, flags, start and place of the checksum, and size of the segments (2 each). The frames are behind it. `NetBatch` (`src/User/Drivers/Net/Shared`) reads and writes it for both sides, and believes nothing that is in it.
-- **Calls** never wait. `Send` hands in a full batch and `Receive` an empty one, up to 16 of each; `NextEnded` gives them back. A signal says that there is something to fetch, or that the link changed.
+- **Calls** never wait. `Send` hands in a full batch and `Receive` an empty one, up to 16 of each; `NextEnded` gives them back. A driver without room for a batch says `QuotaExceeded`, and the next one may do (#181). A signal says that there is something to fetch, or that the link changed.
 - **`NetSession`** is a driver's side. Its thread calls `TryTake` when the card has room, `Received` for each frame that arrived, and `EndReceiving` once there are no more. A frame that is not well-formed, or asks for an offload that was not offered, is left out and counted; one that arrives while the client gave no memory is dropped and counted. While the client has batches to fetch, the next one goes on being filled.
 
 Tests: `NetSessionTests` (`tests/Analyzers/Net`), with a client that goes through the real messages: every limit, 40,000 damaged tables, and four comparisons with a model while client and driver take turns at random.
@@ -2073,7 +2073,7 @@ With each device, Device gives the driver a copy of exactly those capabilities (
 - `SerialConsole.Attach` serves `IConsoleDevice` on a thread and attaches it to Console;
 - `RealTimeClock.SetUtc` gives Time the time read.
 
-**Driver quotas.** Device starts every instance with 8 MiB, 8 threads, 64 capabilities (32 until #60) and CPU weight 16, carved from Process's pools. Init gives Process CPU weight 896 (of Init's 1024) and 7,424 capabilities (#78). When a device is removed, the SDK closes every capability its context still holds (`DeviceContext.CloseAll`): the grant, the subsystems it feeds, and its Log writer and Config section, which Device does not revoke. With the service-sized default (weight 64), Process's weight ran out after three drivers. When a carve fails, the loader now says what was asked and what was left.
+**Driver quotas.** Device starts every instance with 8 MiB, 8 threads, 64 capabilities (32 until #60) and CPU weight 16, carved from Process's pools. The driver of a volume (#76), of a bus or of network cards (#181) has 16 MiB: clients hand these much memory, their heap grows by 4 MiB before it is collected, and a call to a driver without room comes without its memory. Init gives Process CPU weight 896 (of Init's 1024) and 7,424 capabilities (#78). When a device is removed, the SDK closes every capability its context still holds (`DeviceContext.CloseAll`): the grant, the subsystems it feeds, and its Log writer and Config section, which Device does not revoke. With the service-sized default (weight 64), Process's weight ran out after three drivers. When a carve fails, the loader now says what was asked and what was left.
 
 **UARTs.** The kernel keeps the UART it logs to, so the drivers drive the others.
 - On riscv64 the kernel also reserves the UART the device tree's `/chosen` `stdout-path` names (a path or an alias), where SBI's console writes (`FirmwareConsole`).
@@ -2775,3 +2775,4 @@ None.
 | 2026-12-28 | Network subsystem; User runtime, initrd and Init | The core of the TCP/IP stack: interfaces, ARP, IPv4, ICMP and loopback; `Math.Min` (#88). |
 | 2026-12-28 | Network subsystem; Least privilege; Process, Input, Time and Console | The Network subsystem runs: `INetwork`, UDP sockets and DHCP (#88). |
 | 2026-12-28 | Network subsystem; Least privilege | IPv6, neighbour discovery, and the addresses an interface gives itself; Network has a Config section (#88). |
+| 2026-12-29 | Device drivers; Bus drivers | Drivers of buses and of network cards have 16 MiB, and a network card whose driver was short of memory goes on (#181). |

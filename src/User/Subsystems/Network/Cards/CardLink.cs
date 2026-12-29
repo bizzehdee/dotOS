@@ -25,6 +25,7 @@ namespace DotKernel.NetworkSubsystem
         private readonly Stack<NetBatch> _free = new Stack<NetBatch>();
         private NetBatch? _filling;
         private int _sending;
+        private int _receiving;
 
         public CardLink(INetDevice device, PacketPool packets, Func<ulong> clock)
         {
@@ -62,15 +63,14 @@ namespace DotKernel.NetworkSubsystem
                 _sending++;
         }
 
-        /// <summary>The first call: memory for what arrives.</summary>
-        public void Begin()
+        /// <summary>Gives the driver memory for what arrives, as far as it has too little; also what it refused before (#181).</summary>
+        public void Provide()
         {
-            for (var i = 0; i < BatchesToFill && !IsGone; i++)
+            while (_receiving < BatchesToFill && !IsGone)
             {
                 var batch = NetBatch.Allocate(BatchPages, out _);
-                if (batch == null)
+                if (batch == null || !GiveToFill(batch))
                     return;
-                GiveToFill(batch);
             }
         }
 
@@ -85,6 +85,7 @@ namespace DotKernel.NetworkSubsystem
             }
 
             stack.SetLink(card, isUp, _clock());
+            Provide();
             for (var i = 0; i < MostAtOnce; i++)
             {
                 var status = _device.NextEnded(out var kind, out var frames, out var memory);
@@ -97,6 +98,8 @@ namespace DotKernel.NetworkSubsystem
                 var batch = NetBatch.Open(memory, kind == NetBatchKind.Received ? frames : 0, out _);
                 if (kind == NetBatchKind.Sent)
                     _sending--;
+                else
+                    _receiving--;
                 if (batch == null)
                     continue;
                 if (kind == NetBatchKind.Sent)
@@ -130,16 +133,18 @@ namespace DotKernel.NetworkSubsystem
 
         private NetBatch? TakeFree() => _free.TryPop(out var batch) ? batch : _sending >= MostSending ? null : NetBatch.Allocate(BatchPages, out _);
 
-        private void GiveToFill(NetBatch batch)
+        private bool GiveToFill(NetBatch batch)
         {
             var memory = batch.Detach();
-            Give(_device.Receive(memory), memory);
+            var isTaken = Give(_device.Receive(memory), memory);
+            _receiving += isTaken ? 1 : 0;
+            return isTaken;
         }
 
-        // A call that did not reach the driver left the memory here.
+        // Memory that did not reach the driver is still here; otherwise closing it does nothing.
         private bool Give(Status status, MemoryObject memory)
         {
-            if (status == Status.PeerDied || status == Status.InvalidHandle)
+            if (status != Status.Ok)
                 memory.Close();
             IsGone |= status is Status.PeerDied or Status.InvalidHandle or Status.DeviceRemoved;
             return status == Status.Ok;

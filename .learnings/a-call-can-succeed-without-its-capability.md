@@ -13,5 +13,12 @@ The error names neither the quota nor the call that used it up. It looks like a 
 and its reads of some disks then failed with `QuotaExceeded` once and `InvalidHandle` ever after. The drivers had never seen those
 requests. Raising the drivers' memory quota changed nothing.
 
-**Apply:** close what a poll opened before it polls again. When a call gives `InvalidHandle`, find out first which side gave it, and
+**Also seen:** 2026-12-29, #181. Here it was the server's memory. `usb-net` had 62 KB of its 8 MiB left when Network handed it a batch of
+64 KiB, and 2 MB more after a collection. Garbage counts against the quota, and a heap collects only when it is due (every 4 MiB) or when
+its own allocation is refused, never for a message that arrives. The server saw handle 0, answered `InvalidHandle`, and the client took
+that for a server that is gone.
+
+**Apply:** a server that takes buffers needs room for all that its clients may have with it, for what it uses itself, and for 4 MiB of
+garbage; measure the least of `CurrentProcess.MemoryLeft` under load. For a buffer that did not come it answers `QuotaExceeded`, not `InvalidHandle`.
+Also, close what a poll opened before it polls again. When a call gives `InvalidHandle`, find out first which side gave it, and
 look at the caller's capabilities (`CurrentProcess.CapabilitiesHeld`) before the server's.

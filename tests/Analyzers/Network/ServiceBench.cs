@@ -36,13 +36,16 @@ internal sealed class ServiceBench
 
     public NetSession Driver { get; }
 
+    /// <summary>The driver has no room for batches.</summary>
+    public bool Refuses { get; set; }
+
     private Endpoint Service { get; }
 
     public NetworkProxy As(ulong badge) => new(HostIpc.WithBadge(Service, badge));
 
     public NetworkProxy User(ulong which = 0) => As(ServiceRoles.Network | which);
 
-    public bool Add(ulong publication = 1) => _runner.AddCard("card.0", publication, HostIpc.Serve(new NetDeviceDispatcher(Driver)));
+    public bool Add(ulong publication = 1) => _runner.AddCard("card.0", publication, HostIpc.Serve(new NetDeviceDispatcher(new ShortOfMemory(this))));
 
     public void Remove() => _runner.RemoveCards(_ => true);
 
@@ -79,5 +82,25 @@ internal sealed class ServiceBench
         while (Driver.TryTake(_frame, out var frame))
             frames.Add(_frame[..frame.Length]);
         return [.. frames];
+    }
+
+    private sealed class ShortOfMemory(ServiceBench bench) : INetDevice
+    {
+        public Status Open(Notification changed, ulong bits, out ulong address, out uint mtu, out NetOffloads offloads) =>
+            bench.Driver.Open(changed, bits, out address, out mtu, out offloads);
+
+        public Status GetLink(out bool isUp, out ulong bitsPerSecond) => bench.Driver.GetLink(out isUp, out bitsPerSecond);
+
+        public Status Send(MemoryObject batch, uint frames) => bench.Refuses ? Refuse(batch) : bench.Driver.Send(batch, frames);
+
+        public Status Receive(MemoryObject batch) => bench.Refuses ? Refuse(batch) : bench.Driver.Receive(batch);
+
+        public Status NextEnded(out NetBatchKind kind, out uint frames, out MemoryObject batch) => bench.Driver.NextEnded(out kind, out frames, out batch);
+
+        private static Status Refuse(MemoryObject batch)
+        {
+            batch.Close();
+            return Status.QuotaExceeded;
+        }
     }
 }
