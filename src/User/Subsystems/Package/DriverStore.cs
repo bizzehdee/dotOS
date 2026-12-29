@@ -13,6 +13,8 @@ namespace DotKernel.PackageSubsystem
         Status Check(string name, MemoryObject archive, bool anyVersion, out string problem);
 
         Status Use(string name, MemoryObject archive, bool reload, out string problem);
+
+        Status Installed(string name, out string version, out bool isPartOfSystem);
     }
 
     /// <summary>
@@ -38,6 +40,9 @@ namespace DotKernel.PackageSubsystem
             _device = device;
             _architecture = architecture;
         }
+
+        /// <summary>The version that is installed, also while an older one runs; <see cref="Status.NotFound"/> for none.</summary>
+        public Status Installed(string name, out string version, out bool isPartOfSystem) => _device.Installed(name, out version, out isPartOfSystem);
 
         /// <summary>
         /// Installs the driver in <paramref name="package"/>, whose files begin at <paramref name="contents"/>. Device sees it first, so what it

@@ -68,7 +68,7 @@ public sealed class TrustCommandsTests
         return path is "/Home/my own.pem" or "/Home/x" ? Status.Ok : Status.NotFound;
     }
 
-    private sealed class FakePackages : IPackages
+    private sealed class FakePackages : PlayedPackages
     {
         public List<(string Name, bool IsAdded, bool IsTrusted)> Roots { get; } = [];
 
@@ -76,49 +76,25 @@ public sealed class TrustCommandsTests
 
         public (string, bool) Set { get; private set; }
 
-        public Status RootAt(uint index, out string name, out string fingerprint, out bool isAdded, out bool isTrusted)
+        public override Status RootAt(uint index, out string name, out string fingerprint, out bool isAdded, out bool isTrusted)
         {
             (name, isAdded, isTrusted) = index < Roots.Count ? Roots[(int)index] : ("", false, false);
             fingerprint = Number;
             return Answer != Status.Ok ? Answer : index < Roots.Count ? Status.Ok : Status.NotFound;
         }
 
-        public Status AddRoot(Endpoint file, out string name, out string problem)
+        public override Status AddRoot(Endpoint file, out string name, out string problem)
         {
             name = "Own";
             problem = Answer == Status.Ok ? "" : "it is no certificate";
             return Answer;
         }
 
-        public Status SetRootTrusted(string fingerprint, bool isTrusted, out string name)
+        public override Status SetRootTrusted(string fingerprint, bool isTrusted, out string name)
         {
             Set = (fingerprint, isTrusted);
             name = "First";
             return Answer;
         }
-
-        public Status UseRoots(MemoryObject list, uint length) => throw new NotSupportedException();
-
-        public Status TrustedRoot(ReadOnlySpan<byte> subjectHash, uint index, out byte[] key, out ulong notAfter, out ulong lastIssue) => throw new NotSupportedException();
-
-        public Status Install(Endpoint file, out string name, out string version, out string problem) => throw new NotSupportedException();
-
-        public Status Rollback(string name, out string version) => throw new NotSupportedException();
-
-        public Status Uninstall(string name, bool withData) => throw new NotSupportedException();
-
-        public Status At(uint index, out string name, out string version, out string previous) => throw new NotSupportedException();
-
-        public Status Program(string name, out MemoryObject program) => throw new NotSupportedException();
-
-        public Status UseKey(string pem) => throw new NotSupportedException();
-
-        public Status UsePrompt(Endpoint console) => throw new NotSupportedException();
-
-        public Status BeginDeploy(ulong length) => throw new NotSupportedException();
-
-        public Status DeployPart(ReadOnlySpan<byte> data) => throw new NotSupportedException();
-
-        public Status EndDeploy(out string name, out string version, out string problem) => throw new NotSupportedException();
     }
 }

@@ -29,7 +29,7 @@ namespace DotKernel.PackageSubsystem
             Debug.Print("serving");
             var service = new PackageService(key => new PackageStore(new OpenedDirectory(apps), new OpenedDirectory(data), key, Platform.Architecture),
                 new DriverStore(new OpenedDirectory(drivers), new DeviceSide(new DeviceManagerProxy(device)), Platform.Architecture), new PackageInbox(new OpenedDirectory(apps)),
-                new TrustStore(new OpenedDirectory(apps)), what => log.Audit(what));
+                new TrustStore(new OpenedDirectory(apps)), new RepositoryList(new OpenedDirectory(apps)), what => log.Audit(what));
             var status = IpcServer.Serve(endpoint, new PackagesDispatcher(service));
             Debug.Print("stopped");
             return status == Status.PeerDied || status == Status.InvalidHandle ? 0 : 1;
@@ -44,6 +44,8 @@ namespace DotKernel.PackageSubsystem
             public Status Check(string name, MemoryObject archive, bool anyVersion, out string problem) => _device.CheckDriver(name, archive, anyVersion, out problem);
 
             public Status Use(string name, MemoryObject archive, bool reload, out string problem) => _device.UseDriver(name, archive, reload, out problem);
+
+            public Status Installed(string name, out string version, out bool isPartOfSystem) => _device.InstalledDriver(name, out version, out isPartOfSystem);
         }
     }
 }

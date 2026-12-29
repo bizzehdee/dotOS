@@ -286,6 +286,24 @@ namespace DotKernel.DeviceSubsystem
             return status;
         }
 
+        public Status InstalledDriver(string name, out string version, out bool isPartOfSystem)
+        {
+            version = string.Empty;
+            isPartOfSystem = false;
+            if (!ServiceRoles.Has(IpcServer.CallerBadge, ServiceRoles.DriverInstaller))
+                return Status.MissingRights;
+            s_lock.Enter();
+            var driver = _index.Find(name);
+            if (driver != null)
+            {
+                version = driver.Version;
+                isPartOfSystem = driver.IsBoot;
+            }
+
+            s_lock.Exit();
+            return driver != null ? Status.Ok : _disk == null || !_disk.IsRead ? Status.WouldBlock : Status.NotFound;
+        }
+
         // `theirs` was moved here, and is `own` when the driver may be used.
         private Status Accept(string name, MemoryObject theirs, bool anyVersion, out IndexedDriver driver, out ProgramArchive own, out string problem)
         {

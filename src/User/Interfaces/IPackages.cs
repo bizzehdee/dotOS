@@ -4,6 +4,20 @@ using DotKernel.Ipc;
 
 namespace DotKernel.Interfaces
 {
+    /// <summary>What a package of a repository (#92) is to what is installed.</summary>
+    public enum PackageStanding : byte
+    {
+        /// <summary>Nothing by its name is installed.</summary>
+        New,
+        Newer,
+
+        /// <summary>The same version is installed, or a newer one.</summary>
+        NotNewer,
+
+        /// <summary>A driver of the initrd's, which only a new system replaces.</summary>
+        PartOfSystem,
+    }
+
     /// <summary>
     /// The Package subsystem (#78, plan §14.4): the apps that are installed on the system volume. Those with <see cref="ServiceRoles.Admin"/> manage
     /// them; <see cref="ApiNativeBadge"/> gets their programs. A call waits for the disk and for the ones before it. <see cref="Status.WouldBlock"/> until
@@ -120,5 +134,42 @@ namespace DotKernel.Interfaces
         /// </summary>
         [IpcMethod(15)]
         Status SetRootTrusted(string fingerprint, bool isTrusted, out string name);
+
+        /// <summary>The longest index of a repository.</summary>
+        public const ulong MaxIndexBytes = 256 * 1024;
+
+        /// <summary>
+        /// The repository at <paramref name="index"/> of those that the owner added (#92); <see cref="Status.NotFound"/> past the last. This and what follows are for
+        /// <see cref="ServiceRoles.Admin"/>. <see cref="Status.DeviceError"/> when the list is there and cannot be read.
+        /// </summary>
+        /// <param name="name">What its index said; empty until there was one.</param>
+        [IpcMethod(16)]
+        Status RepositoryAt(uint index, out string address, out string name);
+
+        /// <summary>Adds the repository at <paramref name="address"/>, a directory over HTTPS. <paramref name="added"/> is how it is kept.</summary>
+        [IpcMethod(17)]
+        Status AddRepository(string address, out string added);
+
+        [IpcMethod(18)]
+        Status RemoveRepository(string address);
+
+        /// <summary>
+        /// Takes the index in <paramref name="file"/>, an open file as for <see cref="Install"/>, for that of the repository at <paramref name="address"/>, in place of the
+        /// one before it. Not after anything but Ok, and <paramref name="problem"/> says why: the build key did not sign it, it has expired, it is older than one that was
+        /// here before, or it is another repository's.
+        /// </summary>
+        /// <param name="unixSeconds">What time it is; 0 when nobody knows, and then no index is taken.</param>
+        [IpcMethod(19)]
+        Status UseIndex(string address, Endpoint file, ulong unixSeconds, out string name, out string problem);
+
+        /// <summary>The package at <paramref name="index"/> of the index in use, each in its newest version; <see cref="Status.NotFound"/> past the last.</summary>
+        /// <param name="file">Its name beside the index.</param>
+        /// <param name="installed">The version that is installed; empty for none.</param>
+        [IpcMethod(20)]
+        Status OfferedAt(uint index, out bool isDriver, out string name, out string version, out string file, out ulong length, out string installed, out PackageStanding standing);
+
+        /// <summary>As <see cref="Install"/>, but only the package that the index in use has by this name and version.</summary>
+        [IpcMethod(21)]
+        Status InstallOffered(bool isDriver, string name, string version, Endpoint file, out string problem);
     }
 }

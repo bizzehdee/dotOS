@@ -138,6 +138,12 @@ namespace DotKernel.ShellSubsystem
             _writeLine("drv eject <device>    make a device safe to take out, by its name in devices");
             _writeLine("pkg list              the installed apps");
             _writeLine("pkg install <file>    install or update an app from a .dkpkg file, such as /Volumes/<disk>/<name>.dkpkg");
+            _writeLine("pkg install <name>    install an app or a driver from a repository");
+            _writeLine("pkg available         what the repositories have");
+            _writeLine("pkg update            install what is newer in the repositories");
+            _writeLine("pkg repo list         the repositories");
+            _writeLine("pkg repo add <address> take packages from one, such as https://example.org/packages/");
+            _writeLine("pkg repo remove <address> take none from it any more");
             _writeLine("pkg rollback <app>    go back to the version before");
             _writeLine("pkg uninstall <app>   remove an app; asks about its data");
             _writeLine("trust list            whose certificates apps believe when they connect to a server");

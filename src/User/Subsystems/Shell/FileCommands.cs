@@ -20,8 +20,8 @@ namespace DotKernel.ShellSubsystem
         private const int SizeWidth = 12;
 
         // The program that fetches (#93), and where it keeps what it was told to save.
-        private const string Fetcher = "fetch";
-        private const string Fetched = "/Data/fetch/fetched";
+        public const string Fetcher = "fetch";
+        public const string Fetched = "/Data/fetch/fetched";
 
         private readonly OpenedDirectory _files;
         private readonly Action<string> _writeLine;

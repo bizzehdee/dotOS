@@ -56,15 +56,13 @@ namespace DotKernel.PackageSubsystem
         // "DKROOTS1"
         private static readonly byte[] s_magic = { 0x44, 0x4B, 0x52, 0x4F, 0x4F, 0x54, 0x53, 0x31 };
 
-        private readonly OpenedDirectory _files;
-        private readonly TwoCopies _changes = new TwoCopies(CopiesName);
+        private readonly OwnersFile _changes;
         private readonly List<Authority> _own = new List<Authority>();
         private readonly List<Authority> _added = new List<Authority>();
         private readonly List<string> _removed = new List<string>();
-        private bool _isLoaded;
 
         /// <param name="files"><c>/Apps</c>.</param>
-        public TrustStore(OpenedDirectory files) => _files = files;
+        public TrustStore(OpenedDirectory files) => _changes = new OwnersFile(files, DirectoryName, CopiesName);
 
         /// <summary>The image's list, as <c>dk-roots</c> made it. False when it is not whole; then nobody of it is trusted.</summary>
         public bool Use(byte[] list)
@@ -219,31 +217,12 @@ namespace DotKernel.PackageSubsystem
 
         private bool IsRemoved(Authority authority) => !authority.IsAdded && _removed.Contains(authority.Fingerprint);
 
-        // The owner's changes, once. While there is no system volume there are none.
-        private Status Load()
+        private Status Load() => _changes.Load(Clear, TryRead);
+
+        private void Clear()
         {
-            if (_isLoaded)
-                return Status.Ok;
             _added.Clear();
             _removed.Clear();
-            var status = _files.OpenDirectory(DirectoryName, FileRights.Read, out var directory);
-            if (status == Status.NotFound)
-                return Status.Ok;
-            if (status != Status.Ok)
-                return status;
-            status = _changes.Load(directory, out var content, out var isDamaged);
-            directory.Close();
-            if (status != Status.Ok)
-                return status;
-            if (isDamaged || (content != null && !TryRead(content)))
-            {
-                _added.Clear();
-                _removed.Clear();
-                return Status.DeviceError;
-            }
-
-            _isLoaded = true;
-            return Status.Ok;
         }
 
         private Status Save()
@@ -264,26 +243,7 @@ namespace DotKernel.PackageSubsystem
                 Append(content, each.Certificate.Encoded);
             }
 
-            var status = _isLoaded ? Status.Ok : _files.MakeDirectory(DirectoryName);
-            if (status == Status.AlreadyExists)
-                status = Status.Ok;
-            OpenedDirectory? directory = null;
-            if (status == Status.Ok)
-                status = _files.OpenDirectory(DirectoryName, FileRights.Read | FileRights.Write, out directory);
-            if (status == Status.Ok && !_isLoaded)
-            {
-                // The volume may have come since, with changes from before: those count, and the caller has to try again.
-                status = _changes.Load(directory!, out var before, out var isDamaged);
-                if (status == Status.Ok && (before != null || isDamaged))
-                    status = Status.WouldBlock;
-            }
-
-            if (status == Status.Ok)
-                status = _changes.Save(directory!, content.ToArray());
-            directory?.Close();
-            // After a failure the disk says what counts.
-            _isLoaded = status == Status.Ok;
-            return status;
+            return _changes.Save(content.ToArray());
         }
 
         private bool TryRead(byte[] content)

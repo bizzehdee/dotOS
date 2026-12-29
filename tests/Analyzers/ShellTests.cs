@@ -20,7 +20,7 @@ public sealed class ShellTests
     private readonly List<string> _ejected = [];
     private Status _ejection;
 
-    private PackageCommands Packages => new(null!, (string _, out Endpoint file) => { file = default; return Status.NotFound; }, _ => { }, (_, _) => Status.NotFound, _lines.Add);
+    private PackageCommands Packages => new(null!, (string _, out Endpoint file) => { file = default; return Status.NotFound; }, _ => { }, (_, _) => Status.NotFound, null!, _lines.Add);
 
     // FileCommandTests has these.
     private FileCommands Files => new(null!, (_, _) => false, _lines.Add);
@@ -271,6 +271,8 @@ public sealed class ShellTests
 
     private sealed class FakeDevice : IDeviceManager
     {
+        public Status InstalledDriver(string name, out string version, out bool isPartOfSystem) => throw new NotSupportedException();
+
         public List<(ulong Id, ulong Parent, string Key, string Driver, string Name)> Nodes { get; } = [];
 
         public List<(string Name, string Version, bool Running, uint Devices)> Drivers { get; } = [];

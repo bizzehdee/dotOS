@@ -220,6 +220,8 @@ public sealed class DriverStoreTests : IDisposable
             return Status.Ok;
         }
 
+        public Status Installed(string name, out string version, out bool isPartOfSystem) => throw new NotSupportedException();
+
         private static string Read(MemoryObject archive)
         {
             var pages = PageBuffer.Open(archive, out var status);

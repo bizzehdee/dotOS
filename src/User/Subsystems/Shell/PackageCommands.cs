@@ -16,19 +16,21 @@ namespace DotKernel.ShellSubsystem
     internal sealed class PackageCommands
     {
         private const uint MaxListed = 1024;
-        private const string Usage = "usage: pkg list | pkg install <file> | pkg rollback|uninstall <app>";
+        private const string Usage = "usage: pkg list | pkg available | pkg update | pkg install <file or name> | pkg rollback|uninstall <app> | pkg repo list|add|remove";
 
         private readonly IPackages _packages;
         private readonly FileOpener _open;
         private readonly Action<Endpoint> _close;
         private readonly Func<string, string, Status> _start;
+        private readonly RepositoryCommands _repositories;
         private readonly Action<string> _writeLine;
         private string? _uninstalling;              // the app whose data is being asked about
 
         /// <param name="close">Ends a file's session.</param>
         /// <param name="start">Starts an app with arguments, and says later how it ended.</param>
-        public PackageCommands(IPackages packages, FileOpener open, Action<Endpoint> close, Func<string, string, Status> start, Action<string> writeLine)
+        public PackageCommands(IPackages packages, FileOpener open, Action<Endpoint> close, Func<string, string, Status> start, RepositoryCommands repositories, Action<string> writeLine)
         {
+            _repositories = repositories;
             _packages = packages;
             _open = open;
             _close = close;
@@ -55,6 +57,14 @@ namespace DotKernel.ShellSubsystem
         {
             if (words.Length == 2 && words[1] == "list")
                 List();
+            else if (words.Length >= 2 && words[1] == "repo")
+                _repositories.Run(words);
+            else if (words.Length == 2 && words[1] == "available")
+                _repositories.ShowAvailable();
+            else if (words.Length == 2 && words[1] == "update")
+                _repositories.Update();
+            else if (words.Length == 3 && words[1] == "install" && words[2][0] != '/')
+                _repositories.Install(words[2]);
             else if (words.Length >= 3 && words[1] == "install")
                 Install(Rest(words));
             else if (words.Length == 3 && words[1] == "rollback")

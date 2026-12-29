@@ -21,6 +21,8 @@ namespace DotKernel.PackageSubsystem
         private readonly PackageInbox _inbox;
         private readonly OwnerConsent _deploying;
         private readonly TrustStore _trust;
+        private readonly RepositoryList _repositories;
+        private RepositoryIndex? _offered;                  // of the repository that was asked last
         private Lock _trustLock = new Lock();               // of its own, as an app that connects must not wait for one that is installed
         private bool _hasRoots;
         private Lock _lock = new Lock();
@@ -30,9 +32,10 @@ namespace DotKernel.PackageSubsystem
 
         /// <param name="open">The store that takes what a key signed.</param>
         /// <param name="inbox">Where a package is put together that is deployed.</param>
-        public PackageService(Func<P384PublicKey, PackageStore> open, DriverStore drivers, PackageInbox inbox, TrustStore trust, Action<string> audit)
+        public PackageService(Func<P384PublicKey, PackageStore> open, DriverStore drivers, PackageInbox inbox, TrustStore trust, RepositoryList repositories, Action<string> audit)
         {
             _trust = trust;
+            _repositories = repositories;
             _drivers = drivers;
             _inbox = inbox;
             _deploying = new OwnerConsent(Question, yes => Report(yes ? "developer mode: apps and drivers may be deployed until restart" : "developer mode: deploying refused"));
@@ -267,22 +270,7 @@ namespace DotKernel.PackageSubsystem
                 return Status.MissingRights;
             }
 
-            var status = OpenedFile.From(file, out var certificate);
-            if (status != Status.Ok)
-            {
-                file.Close();
-                problem = "it cannot be read";
-                return status;
-            }
-
-            status = certificate.Length(out var length);
-            var bytes = new byte[length <= Certificate.MaxBytes * 2 ? length : 0];      // as text it is a third longer
-            var read = 0;
-            if (status == Status.Ok)
-                status = certificate.Read(bytes, out read);
-            certificate.Leave();
-            if (status == Status.Ok && read != bytes.Length)
-                status = Status.DeviceError;
+            var status = ReadWhole(file, Certificate.MaxBytes * 2, out var bytes);        // as text it is a third longer
             if (status != Status.Ok)
             {
                 problem = "it cannot be read";
@@ -313,6 +301,188 @@ namespace DotKernel.PackageSubsystem
         }
 
         // Whatever is wrong with a package, the apps' store says.
+        public Status RepositoryAt(uint index, out string address, out string name)
+        {
+            address = name = string.Empty;
+            if (!IsAdmin())
+                return Status.MissingRights;
+            _lock.Enter();
+            var status = _repositories.At(index, out var repository);
+            if (repository != null)
+            {
+                address = repository.Address;
+                name = repository.Name;
+            }
+
+            _lock.Exit();
+            return status;
+        }
+
+        public Status AddRepository(string address, out string added)
+        {
+            added = string.Empty;
+            if (!IsAdmin())
+                return Status.MissingRights;
+            _lock.Enter();
+            var status = _repositories.Add(address, out added);
+            _lock.Exit();
+            if (status == Status.Ok)
+                Report("takes packages from " + added);
+            return status;
+        }
+
+        public Status RemoveRepository(string address)
+        {
+            if (!IsAdmin())
+                return Status.MissingRights;
+            _lock.Enter();
+            var status = _repositories.Remove(address);
+            _offered = null;
+            _lock.Exit();
+            if (status == Status.Ok)
+                Report("no longer takes packages from " + address);
+            return status;
+        }
+
+        public Status UseIndex(string address, Endpoint file, ulong unixSeconds, out string name, out string problem)
+        {
+            name = problem = string.Empty;
+            if (!IsAdmin() || _key == null)
+            {
+                file.Close();
+                return IsAdmin() ? Status.WouldBlock : Status.MissingRights;
+            }
+
+            var status = ReadWhole(file, IPackages.MaxIndexBytes, out var text);
+            if (status != Status.Ok)
+            {
+                problem = "its index cannot be read";
+                return status;
+            }
+
+            _lock.Enter();
+            _offered = null;
+            var index = RepositoryIndex.Read(text, _key, out problem);
+            status = index == null ? Status.MissingRights : _repositories.Accept(address, index, (long)unixSeconds, out problem);
+            if (status == Status.Ok)
+            {
+                _offered = index;
+                name = index!.Name;
+            }
+
+            _lock.Exit();
+            if (status != Status.Ok)
+                Report("did not take the index of " + address + ": " + problem);
+            return status;
+        }
+
+        public Status OfferedAt(uint index, out bool isDriver, out string name, out string version, out string file, out ulong length, out string installed, out PackageStanding standing)
+        {
+            isDriver = false;
+            name = version = file = installed = string.Empty;
+            length = 0;
+            standing = PackageStanding.New;
+            if (!IsAdmin())
+                return Status.MissingRights;
+            if (_store is not { } store)
+                return Status.WouldBlock;
+            _lock.Enter();
+            var status = Status.NotFound;
+            if (_offered is { } offered && index < (uint)offered.Packages.Count)
+            {
+                var package = offered.Packages[(int)index];
+                isDriver = package.Kind == DriverStore.Kind;
+                name = package.Name;
+                version = package.Version.ToString();
+                file = package.File;
+                length = package.Length;
+                var isPartOfSystem = false;
+                status = isDriver ? _drivers.Installed(name, out installed, out isPartOfSystem) : store.Installed(name, out installed);
+                if (status == Status.Ok)
+                {
+                    standing = isPartOfSystem ? PackageStanding.PartOfSystem
+                        : PackageVersion.TryParse(installed, out var present) && present.CompareTo(package.Version) >= 0 ? PackageStanding.NotNewer : PackageStanding.Newer;
+                }
+
+                if (status == Status.NotFound)
+                    status = Status.Ok;
+            }
+
+            _lock.Exit();
+            return status;
+        }
+
+        public Status InstallOffered(bool isDriver, string name, string version, Endpoint file, out string problem)
+        {
+            problem = string.Empty;
+            var store = _store;
+            if (!IsAdmin() || store == null)
+            {
+                file.Close();
+                return IsAdmin() ? Status.WouldBlock : Status.MissingRights;
+            }
+
+            var status = OpenedFile.From(file, out var package);
+            if (status != Status.Ok)
+            {
+                file.Close();
+                problem = "the package cannot be read";
+                return status;
+            }
+
+            _lock.Enter();
+            var offered = _offered?.Find(isDriver ? DriverStore.Kind : PackageStore.Kind, name);
+            PackageHeader? header = null;
+            if (offered == null || offered.Version.ToString() != version)
+            {
+                status = Status.NotFound;
+                problem = "the repository does not have it";
+            }
+            else
+            {
+                status = PackageReader.Open(package, _key!, out header, out _, out problem);
+                if (status == Status.Ok && !offered.Is(header!))
+                {
+                    status = Status.InvalidArgument;
+                    problem = "it is not the package that the repository's index has";
+                }
+
+                if (status == Status.Ok)
+                    status = Install(store, package, false, out header, out problem);
+            }
+
+            _lock.Exit();
+            package.Leave();
+            ReportInstalled(status, header, "install", "installed", problem, out _, out _);
+            return status;
+        }
+
+        // Closes the file. Status.InvalidArgument when it is longer than that.
+        private static Status ReadWhole(Endpoint file, ulong most, out byte[] bytes)
+        {
+            bytes = Array.Empty<byte>();
+            var status = OpenedFile.From(file, out var opened);
+            if (status != Status.Ok)
+            {
+                file.Close();
+                return status;
+            }
+
+            status = opened.Length(out var length);
+            if (status == Status.Ok && length > most)
+                status = Status.InvalidArgument;
+            if (status == Status.Ok)
+            {
+                bytes = new byte[length];
+                status = opened.Read(bytes, out var read);
+                if (status == Status.Ok && read != bytes.Length)
+                    status = Status.DeviceError;
+            }
+
+            opened.Leave();
+            return status;
+        }
+
         private Status Install(PackageStore store, OpenedFile package, bool isDeployed, out PackageHeader? header, out string problem) =>
             PackageReader.Open(package, _key!, out header, out var contents, out problem) == Status.Ok && header?.Kind == DriverStore.Kind
                 ? _drivers.Install(package, header, contents, isDeployed, out problem)

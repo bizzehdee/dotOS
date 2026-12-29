@@ -1470,6 +1470,10 @@ All three use one policy, `RestartPolicy` (`DotKernel.Processes`): restart after
 | `drv eject <device>` | has a device, by its name in `devices`, made ready to be taken out (#72); waits, and says whether it can be |
 | `pkg list` | the installed apps, each with its version and the one it can go back to (#78) |
 | `pkg install <file>` | installs or updates an app from a `.dkpkg` file on any volume |
+| `pkg install <name>` | installs an app or a driver from the first repository that has it (#92) |
+| `pkg available` | what the repositories have, and what of it is installed |
+| `pkg update` | installs what is newer in the repositories |
+| `pkg repo list`, `add`, `remove <address>` | the repositories, each a directory over HTTPS |
 | `pkg rollback <app>` | makes the version before current again |
 | `pkg uninstall <app>` | asks whether the app's data goes too; only `yes` and `no` remove the app |
 | `run <app> [arguments]` | starts an app of the initrd's or an installed one, and says later how it ended |
@@ -2029,6 +2033,44 @@ dotnet dk deploy my-app.dkpkg            # from another terminal
 **What it does not do:** somebody with the disk in their hands can put an older signed version back, since nothing in the system remembers versions elsewhere.
 
 **Tests.** `PackageHeaderTests` (host): a change of any byte, any length, another key, wrong text that is signed. `PackageStoreTests` (host, through FileSystem over memory): the whole cycle, a package changed in any byte, and each change with a loss of power at every write. `PackageTests` (every architecture) types it all at the shell, with the packages on a second disk, and changes an installed program from outside between two boots. `build.sh` makes its packages in `out/app-packages` from `package-app`, which is in no initrd. `DeployTests` (host) runs both ends of the line against each other, with a slow owner, a sender that stops, and noise; `DeployTests` (every architecture) deploys into a running machine after a yes, and is refused after a no.
+
+## Repositories
+
+**What it is** (#92, plan §14.4). A repository is a directory on any HTTPS server, with `.dkpkg` packages and a signed `index`. A new system knows none and contacts nobody (the owner's choices, 2026-12-29). The owner adds each one, and the system looks only when somebody types a command.
+
+**The index** is a text signed like a package's header (`SignedText`), at most 256 KiB:
+
+```
+dotkernel-repository 1
+algorithm ecdsa-p384-sha384
+key <fingerprint>
+name <name>
+number <n>
+expires <seconds since 1970>
+package <App or Driver> <name> <version> <length> <SHA-384 of the package's text> <file>
+signature <Base64>
+```
+
+**Making one:** put the packages in a directory, then run `dk-sign index <directory> <name> <number> [days]`. Each new index needs a higher number. It is good for 30 days unless told otherwise, so it has to be signed again before that, also when nothing changed.
+
+**Who does what**
+- The shell (`RepositoryCommands`) has the app `fetch` get each file, with the most bytes that it may have.
+- The shell passes the file to Package, which believes neither the server nor the download.
+
+**What Package refuses**
+- An index that the build key did not sign, that is longer than it may be, or that has expired. Without a clock that was set none is taken.
+- An index with a lower number than one before it, or with another name than the first had at that address. Both are kept in `/Apps/known repositories` (`TwoCopies`). When they cannot be read, no repository is used.
+- A package that is not exactly the one in the index, even when the build key signed it. After that it is checked like every package.
+
+**What an update does.** `pkg update` installs what is newer than the installed apps and the drivers from the disk. After one that fails it goes on with the next. A driver that runs keeps its old version until `drv reload`. Drivers of the initrd are part of the system (#166).
+
+**Limits**
+- Removing a repository also forgets its number.
+- Whoever can set the machine's clock back can make an expired index count again, but not an older one than the last.
+- The server sees the machine's address and which packages it gets.
+- There are no dependencies between packages.
+
+**Tests.** `RepositoryTests` (host) changes each byte of an index, cuts it at every length, signs wrong texts, and loses power at each write of the list. `RepositoryCommandsTests` (host) covers the shell's side. `RepositoryTests` (integration, every architecture) adds a repository on the host, installs an app by name, updates it and a driver, and has a wrong package and an old, an expired, a changed and an oversized index refused.
 
 ## Drivers on the disk
 
@@ -2948,3 +2990,4 @@ None.
 | 2026-12-29 | Network subsystem; Least privilege; Shell | Permissions of apps for the network, and the owner's say in them (#91). |
 | 2026-12-29 | Cryptography for TLS; Driver signatures in user mode | Encryption, key agreement and more signatures (#93). |
 | 2026-12-29 | TLS; Trusted authorities; Shell | The TLS 1.3 client, whose certificates are believed, `fetch` and `trust` (#93). |
+| 2026-12-29 | Repositories; Shell; Packages | Package repositories over HTTPS and `pkg update` (#92). |

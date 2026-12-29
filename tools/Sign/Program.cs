@@ -3,7 +3,8 @@ using DotKernel.Tools.Sign;
 // dk-sign keygen | sign <image> <il.dll> <kind> <name> [--manifest <driver.manifest>]
 //         | verify <image> <image.sig> <public-key.pem> [--manifest <driver.manifest>]
 //         | package <package> <name> <version> <architecture>=<image>... [resources=<directory>]
-//         | driver <file> <name> <image>  (#45, #50, #78, #80)
+//         | driver <file> <name> <image>
+//         | index <directory> <name> <number> [days]  (#45, #50, #78, #80, #92)
 if (args.Length == 1 && args[0] == "keygen")
 {
     var directory = Signer.KeyDirectory();
@@ -86,5 +87,21 @@ if (args.Length >= 5 && args[0] == "package")
     return 0;
 }
 
-Console.Error.WriteLine("usage: dk-sign keygen | sign <image> <il.dll> <kind> <name> [--manifest <path>] | verify <image> <image.sig> <public-key.pem> [--manifest <path>] | package <package> <name> <version> <architecture>=<image>... [resources=<directory>] | driver <file> <name> <image>");
+// The index of a repository (#92) with all packages in a directory, which that directory gets.
+if (args.Length is 4 or 5 && args[0] == "index" && uint.TryParse(args[3], out var number) && uint.TryParse(args.ElementAtOrDefault(4) ?? "30", out var days) && days is > 0 and < 3650)
+{
+    try
+    {
+        var packages = Directory.EnumerateFiles(args[1], "*.dkpkg").Order(StringComparer.Ordinal).ToDictionary(path => Path.GetFileName(path), File.ReadAllBytes);
+        File.WriteAllBytes(Path.Combine(args[1], "index"), Packager.Index(args[2], number, DateTimeOffset.UtcNow.AddDays(days), packages, Signer.KeyDirectory()));
+        return 0;
+    }
+    catch (InvalidDataException problem)
+    {
+        Console.Error.WriteLine("dk-sign: " + problem.Message);
+        return 2;
+    }
+}
+
+Console.Error.WriteLine("usage: dk-sign keygen | sign <image> <il.dll> <kind> <name> [--manifest <path>] | verify <image> <image.sig> <public-key.pem> [--manifest <path>] | package <package> <name> <version> <architecture>=<image>... [resources=<directory>] | driver <file> <name> <image> | index <directory> <name> <number> [days]");
 return 64;

@@ -61,9 +61,7 @@ namespace DotKernel.PackageSubsystem
         public const string ProgramPath = "program.tar";
 
         private const string FormatLine = "dotkernel-package 1";
-        private const string AlgorithmLine = "algorithm ecdsa-p384-sha384";
-        private const string SignatureStart = "signature ";
-        private const int FirstFileLine = 6;
+        private const int FirstFileLine = SignedText.FirstLine + 3;
         private const int MaxFiles = 256;
         private const int MaxPathLength = 128;
         private const int MaxLengthDigits = 9;
@@ -116,23 +114,11 @@ namespace DotKernel.PackageSubsystem
         /// <summary>The header when <paramref name="key"/> signed it and it says nothing wrong; otherwise null, and why.</summary>
         public static PackageHeader? Read(ReadOnlySpan<byte> text, P384PublicKey key, out string problem)
         {
-            var signed = SignedBytes(text);
-            if (signed == 0)
-                return Refuse("it has no signature", out problem);
-            var signature = Encodings.FromBase64(Readable(text.Slice(signed + SignatureStart.Length, text.Length - 1 - signed - SignatureStart.Length)));
-            if (signature == null || signature.Length != P384.SignatureBytes)
-                return Refuse("its signature is not 96 bytes of Base64", out problem);
-            var start = FormatLine + "\n" + AlgorithmLine + "\n";
-            if (!StartsWith(text, start))
-                return Refuse("its format or algorithm is not one that this system knows", out problem);
-            if (!StartsWith(text.Slice(start.Length), "key " + key.Fingerprint + "\n"))
-                return Refuse("it is signed with another key", out problem);
-            if (!key.Verifies(text.Slice(0, signed), signature))
-                return Refuse("its signature does not verify", out problem);
-
-            var lines = Readable(text.Slice(0, signed - 1)).Split('\n');
-            if (lines.Length <= FirstFileLine || !TryValue(lines[3], "kind ", out var kind) || !TryValue(lines[4], "name ", out var name)
-                || !TryValue(lines[5], "version ", out var versionText))
+            var lines = SignedText.Read(text, FormatLine, key, out problem);
+            if (lines == null)
+                return null;
+            if (lines.Length <= FirstFileLine || !SignedText.TryValue(lines[SignedText.FirstLine], "kind ", out var kind) || !SignedText.TryValue(lines[SignedText.FirstLine + 1], "name ", out var name)
+                || !SignedText.TryValue(lines[SignedText.FirstLine + 2], "version ", out var versionText))
                 return Refuse("it lacks its kind, name, version or files", out problem);
             if (!FileNames.IsSafe(name))
                 return Refuse("its name may not be '" + name + "'", out problem);
@@ -174,7 +160,7 @@ namespace DotKernel.PackageSubsystem
         {
             var parts = line.Split(' ');
             if (parts.Length != 5 || parts[0] != "file" || !IsArchitecture(parts[1]) || !Decimal.TryParse(parts[2], MaxLengthDigits, out var length)
-                || length > MaxFileBytes || !IsHash(parts[3]) || !IsPath(parts[4]))
+                || length > MaxFileBytes || !SignedText.IsHash(parts[3]) || !IsPath(parts[4]))
                 return false;
             // No two that one system would unpack to one place, or one below the other.
             foreach (var other in Files)
@@ -191,19 +177,6 @@ namespace DotKernel.PackageSubsystem
 
         private static bool IsArchitecture(string text) => text == AnyArchitecture || text == "x64" || text == "arm64" || text == "riscv64";
 
-        private static bool IsHash(string text)
-        {
-            if (text.Length != 2 * Sha384.HashBytes)
-                return false;
-            for (var i = 0; i < text.Length; i++)
-            {
-                if (!((text[i] >= '0' && text[i] <= '9') || (text[i] >= 'a' && text[i] <= 'f')))
-                    return false;
-            }
-
-            return true;
-        }
-
         // Relative, and never upwards: a safe name does not begin with a dot.
         private static bool IsPath(string text)
         {
@@ -216,46 +189,6 @@ namespace DotKernel.PackageSubsystem
             }
 
             return true;
-        }
-
-        // How much is before the signature's line, which is the last and has its end; 0 when there is no such line.
-        private static int SignedBytes(ReadOnlySpan<byte> text)
-        {
-            if (text.Length == 0 || text[text.Length - 1] != '\n')
-                return 0;
-            var start = text.Length - 1;
-            while (start > 0 && text[start - 1] != '\n')
-                start--;
-            return StartsWith(text.Slice(start), SignatureStart) ? start : 0;
-        }
-
-        private static bool StartsWith(ReadOnlySpan<byte> text, string start)
-        {
-            if (text.Length < start.Length)
-                return false;
-            for (var i = 0; i < start.Length; i++)
-            {
-                if (text[i] != start[i])
-                    return false;
-            }
-
-            return true;
-        }
-
-        private static bool TryValue(string line, string start, out string value)
-        {
-            var isThere = line.StartsWith(start) && line.Length > start.Length;
-            value = isThere ? line.Substring(start.Length) : string.Empty;
-            return isThere;
-        }
-
-        // What is not printable ASCII becomes something that no field may have.
-        private static string Readable(ReadOnlySpan<byte> bytes)
-        {
-            var chars = new char[bytes.Length];
-            for (var i = 0; i < bytes.Length; i++)
-                chars[i] = bytes[i] == '\n' || (bytes[i] >= 0x20 && bytes[i] < 0x7F) ? (char)bytes[i] : '?';
-            return new string(chars);
         }
     }
 }

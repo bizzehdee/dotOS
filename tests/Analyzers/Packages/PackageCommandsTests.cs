@@ -16,7 +16,7 @@ public sealed class PackageCommandsTests
     private int _open;
     private Status _start;
 
-    public PackageCommandsTests() => _commands = new PackageCommands(_packages, Open, _ => _open--, Start, _lines.Add);
+    public PackageCommandsTests() => _commands = new PackageCommands(_packages, Open, _ => _open--, Start, null!, _lines.Add);
 
     [Fact]
     public void InstallOpensTheFileAndClosesItWhateverComesOfIt()
@@ -106,7 +106,7 @@ public sealed class PackageCommandsTests
         return _start;
     }
 
-    private sealed class FakePackages : IPackages
+    private sealed class FakePackages : PlayedPackages
     {
         public Status Status { get; set; }
 
@@ -114,55 +114,45 @@ public sealed class PackageCommandsTests
 
         public List<string> Asked { get; } = [];
 
-        public Status Install(Endpoint file, out string name, out string version, out string problem)
+        public override Status Install(Endpoint file, out string name, out string version, out string problem)
         {
             (name, version, problem) = ("greeter", "1.0.0", Problem);
             return Status;
         }
 
-        public Status Rollback(string name, out string version)
+        public override Status Rollback(string name, out string version)
         {
             version = "1.0.0";
             return Status;
         }
 
-        public Status Uninstall(string name, bool withData)
+        public override Status Uninstall(string name, bool withData)
         {
             Asked.Add($"uninstall {name} {withData}");
             return Status;
         }
 
-        public Status At(uint index, out string name, out string version, out string previous)
+        public override Status At(uint index, out string name, out string version, out string previous)
         {
             (name, version, previous) = ("greeter", "1.1.0", "1.0.0");
             return index == 0 ? Status : Status.NotFound;
         }
 
-        public Status Program(string name, out MemoryObject program)
+        public override Status Program(string name, out MemoryObject program)
         {
             program = default;
             return Status.MissingRights;
         }
 
-        public Status UseKey(string pem) => Status.MissingRights;
+        public override Status UseKey(string pem) => Status.MissingRights;
 
-        public Status UsePrompt(Endpoint console) => Status.NotImplemented;
+        public override Status UsePrompt(Endpoint console) => Status.NotImplemented;
 
-        public Status BeginDeploy(ulong length) => Status.NotImplemented;
+        public override Status BeginDeploy(ulong length) => Status.NotImplemented;
 
-        public Status DeployPart(ReadOnlySpan<byte> data) => Status.NotImplemented;
+        public override Status DeployPart(ReadOnlySpan<byte> data) => Status.NotImplemented;
 
-        public Status UseRoots(MemoryObject list, uint length) => throw new NotSupportedException();
-
-        public Status TrustedRoot(ReadOnlySpan<byte> subjectHash, uint index, out byte[] key, out ulong notAfter, out ulong lastIssue) => throw new NotSupportedException();
-
-        public Status RootAt(uint index, out string name, out string fingerprint, out bool isAdded, out bool isTrusted) => throw new NotSupportedException();
-
-        public Status AddRoot(Endpoint file, out string name, out string problem) => throw new NotSupportedException();
-
-        public Status SetRootTrusted(string fingerprint, bool isTrusted, out string name) => throw new NotSupportedException();
-
-        public Status EndDeploy(out string name, out string version, out string problem)
+        public override Status EndDeploy(out string name, out string version, out string problem)
         {
             name = version = problem = "";
             return Status.NotImplemented;

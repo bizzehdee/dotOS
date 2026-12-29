@@ -50,7 +50,9 @@ namespace DotKernel.ShellSubsystem
                 return status;
             };
             Action<Endpoint> close = file => new OpenedDirectory(file).Close();
-            var packageCommands = new PackageCommands(installed, open, close, (name, arguments) => AppRunner.Start(apps, name, arguments, writeLine), writeLine);
+            var repositories = new RepositoryCommands(installed, new TimeProxy(time), arguments => AppRunner.Run(apps, FileCommands.Fetcher, arguments, writeLine), open, close,
+                path => top.Remove(path), writeLine);
+            var packageCommands = new PackageCommands(installed, open, close, (name, arguments) => AppRunner.Start(apps, name, arguments, writeLine), repositories, writeLine);
             var commands = new Commands(manager, new TimeProxy(time), writeLine, session => session.Close(), name => Ejection.Run(manager, name), packageCommands, new TrustCommands(installed, open, close, writeLine),
                 new FileCommands(top, (name, arguments) => AppRunner.Run(apps, name, arguments, writeLine), writeLine),
                 new NetworkCommands(network.IsValid ? new NetworkProxy(network) : null, apps, index => installed.At(index, out var name, out _, out _) == Status.Ok ? name : null, writeLine),

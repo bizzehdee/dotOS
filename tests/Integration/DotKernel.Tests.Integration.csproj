@@ -11,7 +11,7 @@
   <ItemGroup>
     <PackageReference Include="xunit.v3" />
     <!-- The signing tool's verifier (#45), to check the signatures the build made. -->
-    <Compile Include="../../tools/Sign/Signer.cs" Link="Sign/Signer.cs" />
+    <Compile Include="../../tools/Sign/Signer.cs;../../tools/Sign/Packager.cs" Link="Sign/%(Filename)%(Extension)" />
     <Compile Include="../../tools/Dk/Deployer.cs" Link="Dk/Deployer.cs" />
     <Compile Include="../Analyzers/Tls/TestAuthority.cs" Link="Tls/TestAuthority.cs" />
     <!-- The assembler for the firmware tables that PowerDriverTests gives QEMU (#67). -->

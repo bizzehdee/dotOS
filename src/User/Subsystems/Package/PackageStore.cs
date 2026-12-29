@@ -17,10 +17,26 @@ namespace DotKernel.PackageSubsystem
     /// </summary>
     internal sealed class PackageStore
     {
+        /// <summary>The app's current version; <see cref="Status.NotFound"/> when it is not installed.</summary>
+        public Status Installed(string name, out string version)
+        {
+            version = string.Empty;
+            for (uint i = 0; ; i++)
+            {
+                var status = At(i, out var app);
+                if (status != Status.Ok)
+                    return status;
+                if (app!.Name != name || app.Current == null)
+                    continue;
+                version = app.Current.Header.Version.ToString();
+                return Status.Ok;
+            }
+        }
+
         /// <summary>What ApiNative, which passes programs on, has room for.</summary>
         public const ulong MaxProgramBytes = 16 * 1024 * 1024;
 
-        private const string AppKind = "App";
+        public const string Kind = "App";
         private const string HeaderName = "package";
         private const string FilesName = "files";
         private const int BufferBytes = 64 * 1024;
@@ -65,7 +81,7 @@ namespace DotKernel.PackageSubsystem
                 status = PackageReader.Open(package, _key, out header, out contents, out problem);
             if (status != Status.Ok || header == null)
                 return status;
-            if (header.Kind != AppKind)
+            if (header.Kind != Kind)
                 return Refuse(Status.NotImplemented, "this is no app but '" + header.Kind + "'", out problem);
             var program = header.Find(_architecture, PackageHeader.ProgramPath);
             if (program == null || program.Architecture != _architecture)
@@ -358,7 +374,7 @@ namespace DotKernel.PackageSubsystem
             if (status != Status.Ok)
                 return status;
             var header = read == text.Length ? PackageHeader.Read(text, _key, out _) : null;
-            if (header != null && header.Name == name && header.Kind == AppKind)
+            if (header != null && header.Name == name && header.Kind == Kind)
                 version = new InstalledVersion(number, header);
             else
                 Debug.Print("version " + number.ToString() + " of " + name + " is damaged");

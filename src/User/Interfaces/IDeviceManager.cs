@@ -330,6 +330,14 @@ namespace DotKernel.Interfaces
         /// </summary>
         [IpcMethod(35)]
         Status UseDriver(string name, MemoryObject archive, bool reload, out string problem);
+
+        /// <summary>
+        /// Package (#92): the version of the driver <paramref name="name"/> that is installed, though an older one may still run. <see cref="Status.NotFound"/> without
+        /// one, and <see cref="Status.WouldBlock"/> until those on the disk have been read.
+        /// </summary>
+        /// <param name="isPartOfSystem">From the initrd, so that it cannot be replaced.</param>
+        [IpcMethod(36)]
+        Status InstalledDriver(string name, out string version, out bool isPartOfSystem);
     }
 
     /// <summary>What Device calls on a driver instance (#51): served by <c>DotKernel.Drivers.DriverHost</c>.</summary>

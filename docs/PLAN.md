@@ -585,7 +585,7 @@ Security, memory safety and fault isolation (P1–P4) are not a phase: every mil
 - [x] **DNS resolver** (stub resolver with cache) inside the Network subsystem; **SNTP** client in the Time subsystem.
 - [x] **Sockets in the native API**: TCP/UDP socket objects in `DotKernel.Api`, async-friendly; each socket is a capability.
 - [x] **Network permissions and firewall** (P1): apps declare network access in their manifest (outbound, listening ports, local network only); the Network subsystem enforces it per app identity, and inbound connections are denied by default.
-- [ ] **Package repositories over HTTPS**: a signed index plus signed packages; `pkg update` for apps, drivers and system components (§14.4).
+- [x] **Package repositories over HTTPS**: a signed index plus signed packages; `pkg update` for apps and drivers (§14.4). System components come with #166.
 - [x] **Crypto library** in the SDK, completing the M11 primitives (safe C#, constant-time where it matters): HKDF, AES-GCM, ChaCha20-Poly1305, X25519 and Ed25519 (signing and verification). **TLS 1.3** client library on top, for apps.
 - **Exit:** on all three architectures under QEMU: DHCP configures IPv4 and SLAAC configures IPv6; the shell resolves names, pings, and fetches a file over HTTP and HTTPS (TLS 1.3); a TCP throughput test over virtio-net is recorded; unplugging and re-plugging a USB Ethernet adapter, or killing a NIC driver or the Network subsystem, drops and then restores connectivity without affecting other apps; an app without network permission can't open a socket. Packet-parsing code is fuzzed in CI.
 
@@ -1369,3 +1369,6 @@ Almost everything the kernel uses is architectural and identical on both vendors
 | The firewall (#91) | **For each app: nothing comes in that was not allowed, and the owner can block an app; no rules by address** | The owner's choice |
 | Whose certificates are trusted (#93) | **Mozilla's list, pinned by version and checksum and fetched when the image is built; the owner can add and remove some, an app can bring its own** | The owner's choice, over none by default and over a short list of our own |
 | Signatures of certificates (#93) | **RSA of 2048 to 4096 bits and ECDSA P-256 besides P-384 and Ed25519, only to check; no SHA-1** | The owner's choice. Almost every web server has one of the two. What is checked is public, so timing tells nothing |
+| Where packages come from (#92) | **Only repositories that the owner adds; a new system knows none** | The owner's choice, over an address set when the image is built |
+| When updates are looked for (#92) | **Only when asked, by `pkg update`** | The owner's choice, over a daily check. No server learns when a machine is on |
+| How long a repository's index counts (#92) | **Until a date in it, 30 days by default, and never one older than the last** | The owner's choice. Nobody can hide updates for ever; whoever keeps the repository has to sign regularly |

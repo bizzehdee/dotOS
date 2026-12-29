@@ -9,7 +9,7 @@ using DotKernel.Tls;
 namespace DotKernel.Fetch
 {
     /// <summary>
-    /// <c>fetch &lt;address&gt; [save]</c> (#93): shows what is there as text, or with <c>save</c> puts it into <see cref="FileName"/> in its own directory, where the shell
+    /// <c>fetch &lt;address&gt; [save [the most bytes]]</c> (#93): shows what is there as text, or with <c>save</c> puts it into <see cref="FileName"/> in its own directory, where the shell
     /// takes it from. What went wrong it writes to the console, and gives a status other than 0.
     /// </summary>
     internal static class Program
@@ -19,6 +19,7 @@ namespace DotKernel.Fetch
 
         private const string Save = "save";
         private const int MaxMoves = 5;
+        private const ulong MaxLimit = ulong.MaxValue / 100;
         private const int LineCharacters = 200;
         private const ulong Second = 1_000_000_000;
         private const ulong ConnectLimit = 30 * Second;
@@ -30,12 +31,12 @@ namespace DotKernel.Fetch
         {
             if (NativeApi.Console(out s_console) != Status.Ok)
                 return 1;
-            if (args.Length is 0 or > 2 || (args.Length == 2 && args[1] != Save) || WebAddress.Read(args[0]) is not { } address)
+            if (args.Length is 0 or > 3 || (args.Length >= 2 && args[1] != Save) || !TryReadLimit(args, out var most) || WebAddress.Read(args[0]) is not { } address)
                 return Fail("that is no address; one is like https://example.org/file");
             var status = NativeApi.Network(out var network);
             if (status != Status.Ok)
                 return Fail(status == Status.MissingRights ? "the owner has blocked the network for it; see net apps" : "there is no network");
-            IOutput? output = args.Length == 2 ? FileOutput.Open(FileName) : new TextOutput();
+            IOutput? output = args.Length >= 2 ? FileOutput.Open(FileName, most) : new TextOutput();
             if (output == null)
                 return Fail("there is no system disk to keep a file on");
 
@@ -55,7 +56,7 @@ namespace DotKernel.Fetch
                 if (problem.Length == 0 && reply.Code != 200)
                     problem = address.Host + " answered with status " + reply.Code.ToString();
                 if (problem.Length == 0 && !output.End())
-                    problem = "the disk did not take all of it";
+                    problem = output.Problem;
                 return problem.Length == 0 ? 0 : Fail(problem);
             }
         }
@@ -101,7 +102,7 @@ namespace DotKernel.Fetch
             }
 
             connection.Close();
-            return !isTaken ? "the disk did not take all of it"
+            return !isTaken ? output.Problem
                 : reply.IsWhole ? string.Empty
                 : reply.IsWrong ? address.Host + " gave an answer that is not HTTP, or not whole"
                 : Describe(address, status);
@@ -116,6 +117,23 @@ namespace DotKernel.Fetch
             Status.MissingRights => "the network does not let it reach " + address.Host,
             _ => address.Host + " cannot be reached: status " + ((ulong)status).ToString(),
         };
+
+        // A third argument is the most bytes that it may be.
+        private static bool TryReadLimit(string[] args, out ulong most)
+        {
+            most = ulong.MaxValue;
+            if (args.Length < 3)
+                return true;
+            most = 0;
+            foreach (var each in args[2].AsSpan())
+            {
+                if (each is < '0' or > '9' || most > MaxLimit)
+                    return false;
+                most = most * 10 + (ulong)(each - '0');
+            }
+
+            return args[2].Length != 0;
+        }
 
         private static int Fail(string problem)
         {
@@ -170,6 +188,9 @@ namespace DotKernel.Fetch
         {
             bool Write(ReadOnlySpan<byte> part);
 
+            /// <summary>Why it did not take something.</summary>
+            string Problem { get; }
+
             /// <summary>That was all; whether it is where it should be.</summary>
             bool End();
         }
@@ -178,16 +199,34 @@ namespace DotKernel.Fetch
         {
             private readonly OpenedFile _file;
 
-            private FileOutput(OpenedFile file) => _file = file;
+            private ulong _left;
 
-            public static FileOutput? Open(string name)
+            private FileOutput(OpenedFile file, ulong most)
+            {
+                _file = file;
+                _left = most;
+            }
+
+            public string Problem { get; private set; } = "the disk did not take all of it";
+
+            public static FileOutput? Open(string name, ulong most)
             {
                 if (NativeApi.Data(out var directory) != Status.Ok)
                     return null;
-                return directory.OpenFile(name, FileRights.Write, FileCreation.Always, out var file) == Status.Ok ? new FileOutput(file) : null;
+                return directory.OpenFile(name, FileRights.Write, FileCreation.Always, out var file) == Status.Ok ? new FileOutput(file, most) : null;
             }
 
-            public bool Write(ReadOnlySpan<byte> part) => _file.Write(part) == Status.Ok;
+            public bool Write(ReadOnlySpan<byte> part)
+            {
+                if ((ulong)part.Length > _left)
+                {
+                    Problem = "it is longer than it should be";
+                    return false;
+                }
+
+                _left -= (ulong)part.Length;
+                return _file.Write(part) == Status.Ok;
+            }
 
             public bool End()
             {
@@ -201,6 +240,8 @@ namespace DotKernel.Fetch
         private sealed class TextOutput : IOutput
         {
             private readonly StringBuilder _line = new StringBuilder();
+
+            public string Problem => string.Empty;
 
             public bool Write(ReadOnlySpan<byte> part)
             {
