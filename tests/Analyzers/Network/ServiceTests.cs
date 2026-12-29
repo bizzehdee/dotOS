@@ -332,7 +332,7 @@ public sealed class ServiceTests
     private static AppNetworkProxy App(ServiceBench bench, ulong app, out Notification life, AppAccess access = AppAccess.Machine | AppAccess.Local | AppAccess.Internet, byte[]? ports = null)
     {
         life = Signal();
-        Assert.Equal(Status.Ok, bench.As(ServiceRoles.AppNetwork).OpenForApp(app, access, ports ?? [], life, out var session));
+        Assert.Equal(Status.Ok, bench.As(ServiceRoles.AppNetwork).OpenForApp(app, access, ports ?? [], life.ForSignalling(out _), out var session));
         return new AppNetworkProxy(session);
     }
 

@@ -28,15 +28,20 @@ namespace DotKernel.Core.Ipc
             return status;
         }
 
-        /// <summary>ORs <paramref name="bits"/> and the capability's badge into the word.</summary>
+        /// <summary>
+        /// ORs <paramref name="bits"/> and the capability's badge into the word. <see cref="Status.PeerDied"/> when nobody can wait for them any more (#184); a thread that
+        /// waits already gets them all the same.
+        /// </summary>
         public static Status Signal(KernelThread self, ulong handle, ulong bits)
         {
             var status = self.Process.Capabilities.Lookup(handle, ObjectType.Notification, Rights.Signal, out var target, out _, out var badge);
             if (status != Status.Ok)
                 return status;
-            ((Notification)target).Signal(bits | badge);
+            var notification = (Notification)target;
+            notification.Signal(bits | badge);
+            status = notification.IsAbandoned ? Status.PeerDied : Status.Ok;
             target.Release();
-            return Status.Ok;
+            return status;
         }
 
         /// <summary>

@@ -10,7 +10,7 @@ namespace DotKernel.Core.Ipc
     /// <summary>
     /// An asynchronous signal (#36): a 64-bit word that signals OR into, and threads wait on. A signal with a waiter queued
     /// hands the whole word to the first waiter and wakes it; otherwise the bits accumulate until the next wait, which takes
-    /// and clears them. Safe to signal from interrupt context (an IRQ, <see cref="IrqHandler"/>).
+    /// and clears them. Once no capability with the Wait right is left, <c>NotifySignal</c> says so (#184). Safe to signal from interrupt context (an IRQ, <see cref="IrqHandler"/>).
     /// </summary>
     internal sealed class Notification : KernelObject
     {
@@ -26,7 +26,26 @@ namespace DotKernel.Core.Ipc
 
         public override ObjectType Type => ObjectType.Notification;
 
+        // Capabilities to it that carry the Wait right (#184). It only falls: a new one is derived from one still counted.
+        private int _waitCapabilities;
+        private int _abandoned;
+
+        /// <summary>Whether its last capability with the Wait right has gone (#184), so that nobody can wait for it ever again.</summary>
+        public bool IsAbandoned => HalCpu.LoadAcquire(ref _abandoned) != 0;
+
         protected override void Unreferenced() => Kernel.Free(this);
+
+        public override void CapabilityAdded(Rights rights)
+        {
+            if ((rights & Rights.Wait) != 0)
+                Interlocked.Add(ref _waitCapabilities, 1);
+        }
+
+        public override void CapabilityRemoved(Capability capability)
+        {
+            if ((capability.Rights & Rights.Wait) != 0 && Interlocked.Add(ref _waitCapabilities, -1) == 0)
+                Volatile.Write(ref _abandoned, 1);
+        }
 
         public void Signal(ulong bits)
         {

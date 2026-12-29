@@ -36,11 +36,28 @@ namespace DotKernel.Tests.KernelTests
             ok &= Kernel.Check(Kernel.Call(SyscallNumber.NotifyWait, out var pending, own, 0, TimeoutNanoseconds) == Status.Ok && pending == 4,
                 "notify-waiter: a timed wait missed a pending bit");
             ok &= Kernel.Check(Kernel.Call(SyscallNumber.NotifyWait, out _, own, 1) == Status.WouldBlock, "notify-waiter: a non-blocking wait blocked");
+            ok &= EndsWithItsLastWaiter();
             Debug.Print(ok ? "notify: every signal arrived with its badge" : "notify: failed");
             return ok ? 0 : 1;
         }
 
         private const ulong TimeoutNanoseconds = 20_000_000;
+
+        // Whoever only signals learns that nobody can wait any more (#184): a service sweeps what belongs to those that ended by that.
+        private static bool EndsWithItsLastWaiter()
+        {
+            Kernel.Call(SyscallNumber.NotificationCreate, out var first);
+            Kernel.Call(SyscallNumber.CapDuplicate, out var second, first, (ulong)Rights.Wait);
+            Kernel.Call(SyscallNumber.CapDuplicate, out var signaller, first, (ulong)Rights.Signal);
+            var ok = Kernel.Check(second != 0 && signaller != 0, "notify-waiter: CapDuplicate failed");
+            if (!ok)
+                return false;
+            ok &= Kernel.Check(Kernel.Call(SyscallNumber.CapClose, out _, first) == Status.Ok && Kernel.Call(SyscallNumber.NotifySignal, out _, signaller, 0) == Status.Ok,
+                "notify-waiter: a signal failed though somebody could wait");
+            ok &= Kernel.Check(Kernel.Call(SyscallNumber.CapClose, out _, second) == Status.Ok && Kernel.Call(SyscallNumber.NotifySignal, out _, signaller, 0) == Status.PeerDied,
+                "notify-waiter: a signal nobody can wait for was accepted");
+            return ok;
+        }
 
         public static int Signaller()
         {

@@ -329,7 +329,7 @@ namespace DotKernel.Init
                 if (ok && Arguments.Are("network-stack-tests"))
                     ok &= RunNetworkTests(process, network, networkEndpoint, deviceEndpoint, "stack", "stack-again");
                 if (ok && Arguments.Are("network-app-tests"))
-                    ok &= RunNetworkApp(api, network, nameEndpoint, inputEndpoint);
+                    ok &= RunNetworkApp(api, network, nameEndpoint, inputEndpoint, networkEndpoint);
                 if (ok && Arguments.Are("network-speed-tests"))
                     ok &= RunNetworkTests(process, network, networkEndpoint, deviceEndpoint, "speed");
                 if (ok && args.Length == 1 && args[0] == "volume-tests")
@@ -1168,7 +1168,7 @@ namespace DotKernel.Init
 
         // #90, #91: an app with sockets, and the owner, who answers its question with yes. Network ends as in a crash, and later the app is blocked, once the app
         // has said with a name that it is ready for that.
-        private static bool RunNetworkApp(NativeApiProxy api, Supervised network, Endpoint nameEndpoint, Endpoint inputEndpoint)
+        private static bool RunNetworkApp(NativeApiProxy api, Supervised network, Endpoint nameEndpoint, Endpoint inputEndpoint, Endpoint networkEndpoint)
         {
             var names = new NameServiceProxy(nameEndpoint.ForSending(NoRoleBadge, out var madeNames));
             var ended = Notification.Create(out var created);
@@ -1198,7 +1198,34 @@ namespace DotKernel.Init
             ok &= !isOver && api.SetNetworkBlocked("network-app", true) == Status.Ok;
             if (!isOver)
                 ended.Wait(out _);
-            return api.AppExitStatus(id, out var code) == Status.Ok && code == 0 && ok;
+            ok &= api.AppExitStatus(id, out var code) == Status.Ok && code == 0;
+            return ok && LeavesNothing(api, new NetworkProxy(networkEndpoint.ForSending(ServiceRoles.Network, out _)), owner);
+        }
+
+        // An app that ends without closing its port leaves it to others (#184).
+        private static bool LeavesNothing(NativeApiProxy api, NetworkProxy network, InputProxy owner)
+        {
+            const ushort port = 7000;
+            var ended = Notification.Create(out _);
+            if (api.SetNetworkBlocked("network-app", false) != Status.Ok || api.StartApp("network-app", "leave", ended, out var id) != Status.Ok)
+                return false;
+            while (ended.Wait(500_000_000, out _) != Status.Ok)
+            {
+                DebugTests.Type(owner, KeyCode.Y);
+                DebugTests.Type(owner, KeyCode.Enter);
+            }
+
+            var ok = api.AppExitStatus(id, out var code) == Status.Ok && code == 0;
+            var arrived = Notification.Create(out _);
+            var status = Status.AlreadyExists;
+            for (var tries = 0; ok && status == Status.AlreadyExists && tries < 200; tries++)
+            {
+                Thread.Sleep(100);
+                status = network.ListenTcp(0, 0, port, arrived.ForSignalling(out _), out _, out _);
+            }
+
+            Debug.Print(status == Status.Ok ? "the port of an app that ended is free" : "the port of an app that ended is not free: " + Describe(status));
+            return status == Status.Ok;
         }
 
         // The Storage subsystem's tests (#71), with Storage as a filesystem would have it, as an admin and without a role, and Device as an

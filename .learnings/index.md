@@ -152,3 +152,4 @@
 - [a-role-shares-a-bit-silently.md](a-role-shares-a-bit-silently.md): how a new role in `ServiceRoles` once was the same as another; read before adding a role.
 - [x509-pss-parameters-have-two-forms.md](x509-pss-parameters-have-two-forms.md): the same algorithm or name is written in more than one way in certificates; read before comparing any part of one as bytes.
 - [qemu-usb-mouse-adds-up-moves.md](qemu-usb-mouse-adds-up-moves.md): why a move sent through QMP seems to be lost after many others; read before a guest test that moves the pointer.
+- [closing-a-capability-leaves-its-copies.md](closing-a-capability-leaves-its-copies.md): how a service learns that a client has ended, and why the test for it once proved nothing; read before writing code that cleans up after somebody else.

@@ -31,6 +31,9 @@ namespace DotKernel.Tests.NetworkApp
             if (!Check(InitialHandles.Describe() == "endpoint(send) endpoint(send) - - -", "holds " + InitialHandles.Describe())
                 || !Check(NativeApi.Network(out var network) == Status.Ok, "has no network"))
                 return 1;
+            // As an app does that crashes: what it has open is for the system to close (#184).
+            if (Arguments.Are("leave"))
+                return Check(network.ListenTcp(OwnPort, out _) == Status.Ok, "may not listen") ? 0 : 1;
             NetworkAddress.TryParse(Host, out var host);
             if (!Check(FetchPort(network, host, out var port), "got no port by UDP")
                 || !Check(EchoesOne(network, port), "lost something on one connection")

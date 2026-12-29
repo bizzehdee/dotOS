@@ -39,9 +39,9 @@ namespace DotKernel.Ipc
             {
                 own.Word.Bits |= bits;
                 Monitor.PulseAll(own.Word);
+                // As the kernel says it: nobody can wait for them any more.
+                return own.Word.Waiters == 0 ? Status.PeerDied : Status.Ok;
             }
-
-            return Status.Ok;
         }
 
         public Status Wait(out ulong bits) => Wait(0, out bits);
@@ -51,10 +51,19 @@ namespace DotKernel.Ipc
 
         public Status Poll(out ulong bits) => Take(TimeSpan.Zero, Status.WouldBlock, out bits);
 
-        public Status Close() => s_all.TryRemove(Handle, out _) ? Status.Ok : Status.InvalidHandle;
+        public Status Close()
+        {
+            if (!s_all.TryRemove(Handle, out var own))
+                return Status.InvalidHandle;
+            lock (own.Word)
+                own.Word.Waiters -= own.MayWait ? 1 : 0;
+            return Status.Ok;
+        }
 
         private static Notification Add(Word word, bool mayWait)
         {
+            lock (word)
+                word.Waiters += mayWait ? 1 : 0;
             var handle = Interlocked.Increment(ref s_next);
             s_all[handle] = (word, mayWait);
             return new Notification(handle);
@@ -87,6 +96,8 @@ namespace DotKernel.Ipc
         private sealed class Word
         {
             public ulong Bits { get; set; }
+
+            public int Waiters { get; set; }
         }
     }
 }

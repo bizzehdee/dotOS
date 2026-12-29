@@ -94,9 +94,10 @@ public sealed class NetworkStackTests
             var result = await qemu.WaitAsync(Qemu.BootTimeout, cancellation);
             Assert.False(result.TimedOut, $"{arch}: the network-app scenario did not finish.\n{result.Transcript}");
             var lines = SerialOutput.Lines(result.StandardOutput);
-            foreach (var expected in new[] { "user network-app: reached the network", "user network-app: reached the network again after it was restarted", "user network-app: lost the network when it was blocked", "init exited with status 0" })
+            foreach (var expected in new[] { "user network-app: reached the network", "user network-app: reached the network again after it was restarted", "user network-app: lost the network when it was blocked", "user init: the port of an app that ended is free", "init exited with status 0" })
                 Assert.True(SerialOutput.HasLine(lines, expected), $"{arch}: no line '{expected}'.\n{result.Transcript}");
-            Assert.Single(Regex.Matches(result.StandardOutput, "May machines on the local network connect to the app network-app, at TCP 7000\\?"));
+            // Once at first, and again after the block was taken back.
+            Assert.Equal(2, Regex.Count(result.StandardOutput, "May machines on the local network connect to the app network-app, at TCP 7000\\?"));
             Assert.True(result.ExitCode == Qemu.SuccessExitCode, $"{arch}: expected exit {Qemu.SuccessExitCode}.\n{result.Transcript}");
         }
         finally
