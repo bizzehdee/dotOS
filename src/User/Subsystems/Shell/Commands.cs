@@ -22,6 +22,7 @@ namespace DotKernel.ShellSubsystem
         private readonly Action<Endpoint> _close;
         private readonly Func<string, Status> _eject;
         private readonly PackageCommands _packages;
+        private readonly TrustCommands _trust;
         private readonly FileCommands _files;
         private readonly NetworkCommands _network;
         private readonly IPower? _stop;
@@ -29,11 +30,12 @@ namespace DotKernel.ShellSubsystem
         /// <param name="stop">The Power subsystem; null in a test system, which has none.</param>
         /// <param name="close">Ends a session with a device.</param>
         /// <param name="eject">Has Device eject the device of that name, and waits for the end (<see cref="Ejection"/>).</param>
-        public Commands(IDeviceManager device, ITime time, Action<string> writeLine, Action<Endpoint> close, Func<string, Status> eject, PackageCommands packages, FileCommands files, NetworkCommands network, IPower? stop)
+        public Commands(IDeviceManager device, ITime time, Action<string> writeLine, Action<Endpoint> close, Func<string, Status> eject, PackageCommands packages, TrustCommands trust, FileCommands files, NetworkCommands network, IPower? stop)
         {
             _network = network;
             _files = files;
             _packages = packages;
+            _trust = trust;
             _stop = stop;
             _eject = eject;
             _close = close;
@@ -83,6 +85,9 @@ namespace DotKernel.ShellSubsystem
                     break;
                 case "pkg":
                     _packages.Run(words);
+                    break;
+                case "trust":
+                    _trust.Run(words);
                     break;
                 case "run":
                     _packages.Start(words);
@@ -135,7 +140,13 @@ namespace DotKernel.ShellSubsystem
             _writeLine("pkg install <file>    install or update an app from a .dkpkg file, such as /Volumes/<disk>/<name>.dkpkg");
             _writeLine("pkg rollback <app>    go back to the version before");
             _writeLine("pkg uninstall <app>   remove an app; asks about its data");
+            _writeLine("trust list            whose certificates apps believe when they connect to a server");
+            _writeLine("trust add <file>      believe one more, by its certificate");
+            _writeLine("trust remove <number> believe one no more, by the start of its number in the list");
+            _writeLine("trust restore <number> take that back");
             _writeLine("run <app> [arguments] start an app");
+            _writeLine("fetch <address>       show what is at an address of the web, such as https://example.org/file");
+            _writeLine("fetch <address> <file> put it into a file");
             _writeLine("ls [directory]        what is in it; / without one, and other disks are in /Volumes");
             _writeLine("cat <file>            show a file as text");
             _writeLine("cp <file> <to>        copy a file, to a new name or into a directory");

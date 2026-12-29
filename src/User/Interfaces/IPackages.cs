@@ -86,5 +86,39 @@ namespace DotKernel.Interfaces
         /// </summary>
         [IpcMethod(10)]
         Status EndDeploy(out string name, out string version, out string problem);
+
+        /// <summary>Init only, once (#93): the image's list of authorities that are trusted for who a server is, of <paramref name="length"/> bytes, as <c>dk-roots</c> made it.</summary>
+        [IpcMethod(11)]
+        Status UseRoots(MemoryObject list, uint length);
+
+        /// <summary>
+        /// ApiNative, and those with <see cref="ServiceRoles.Admin"/> (#93): the authority at <paramref name="index"/> of those that are trusted by one name; <see cref="Status.NotFound"/>
+        /// past the last. Anything else means that it is not known who is trusted, so nobody is.
+        /// </summary>
+        /// <param name="subjectHash">The SHA-256 of the name as certificates have it.</param>
+        /// <param name="key">Its SubjectPublicKeyInfo.</param>
+        /// <param name="notAfter">Until when it is trusted, in seconds since 1970.</param>
+        /// <param name="lastIssue">The latest beginning of a server's certificate under it that is believed.</param>
+        [IpcMethod(12)]
+        Status TrustedRoot(ReadOnlySpan<byte> subjectHash, uint index, out byte[] key, out ulong notAfter, out ulong lastIssue);
+
+        /// <summary>The authority at <paramref name="index"/>, trusted or not, those that the owner added first; <see cref="Status.NotFound"/> past the last.</summary>
+        /// <param name="fingerprint">The SHA-256 of its certificate, in hexadecimal.</param>
+        [IpcMethod(13)]
+        Status RootAt(uint index, out string name, out string fingerprint, out bool isAdded, out bool isTrusted);
+
+        /// <summary>
+        /// Trusts the authority whose certificate is in <paramref name="file"/>, an open file as for <see cref="Install"/>. The caller closes it. After anything but Ok
+        /// <paramref name="problem"/> says why not.
+        /// </summary>
+        [IpcMethod(14)]
+        Status AddRoot(Endpoint file, out string name, out string problem);
+
+        /// <summary>
+        /// Takes the trust from an authority, or gives it back. One that was added is gone then. <see cref="Status.AlreadyExists"/> when it is so, and
+        /// <see cref="Status.NotFound"/> unless <paramref name="fingerprint"/>, 8 digits or more, is the start of exactly one's.
+        /// </summary>
+        [IpcMethod(15)]
+        Status SetRootTrusted(string fingerprint, bool isTrusted, out string name);
     }
 }

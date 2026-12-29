@@ -1458,6 +1458,10 @@ All three use one policy, `RestartPolicy` (`DotKernel.Processes`): restart after
 | `net apps` | which apps that run or are installed may use the network, and how (#91) |
 | `net block <app>` | takes the network from an app at once and for good, with all that it has open |
 | `net unblock <app>` | gives it back; the owner is asked again before others can connect to it |
+| `fetch <address> [file]` | gets a file over HTTPS or HTTP (#93) and shows it as `cat` does, or saves it; replaces nothing |
+| `trust list` | the authorities whose certificates apps believe (#93), with their numbers and what the owner changed |
+| `trust add <file>` | adds one from a file with its certificate |
+| `trust remove`, `trust restore <number>` | takes one away or gives it back, by the start of its number |
 | `ping <name>` | asks a machine, by name (#89) or address, for an answer four times, over IPv4 or IPv6 |
 | `drv list` | the drivers, and which run |
 | `drv load`, `unload`, `reload <driver>` | asks Device; it acts after the call returns. `reload` reads a driver that is not the initrd's from the disk again (#80) |
@@ -1479,6 +1483,8 @@ All three use one policy, `RestartPolicy` (`DotKernel.Processes`): restart after
 | `exit` | ends the shell; Init starts a new one |
 
 **Files** (#174; `FileCommands`). A path begins at `/`, and goes in double quotes when it has spaces. A target that is a directory keeps the file's name. What a command changed is flushed before it says so. The shell may change everything but `/System` and `/Apps` (the owner's choice, 2026-12-27), which only their subsystems change. FileSystem enforces that by the shell's role, `ServiceRoles.FileEditor`: it holds for what is opened through the shell's sessions too, and for a second name that a volume has for a directory, such as FAT's short names.
+
+**Fetching** (#93). The shell starts the app `fetch` (`src/User/Apps/Fetch`), so what a server sends is read by a program that has only the network, the console, the time and a directory of its own. It keeps the file in `/Data/fetch`, and the shell moves it. An address without `https://` or `http://` is taken for HTTPS. A server may send it on to another address, but not from HTTPS to HTTP.
 
 **The serial port.** Init carves the port the kernel logs to from the hardware root (`HardwareCreate(root, Serial)`, once; object type `SerialConsole`) and gives it to Console alone. The receive interrupt is off until then, so a test boot never turns it on. The kernel keeps logging to the same port:
 - a log line that arrives in the middle of a written line starts on a new line, and can so split a prompt or an answer;
@@ -1692,6 +1698,59 @@ The script compiles every module that makes a table for 32-bit and 64-bit intege
 So a client asks for ChaCha20-Poly1305 first. The processors' own AES instructions are not used.
 
 **Tests.** `EncryptionTests` (tooling) uses random input beside .NET's implementations. .NET has no X25519 or Ed25519 that is used here, so `Crypto25519Reference` computes them once more with big integers, from the formulas of the RFCs. The tests also change every bit of a message, its nonce and its tag, and make a forged RSA padding with a private key. `CryptoVectors` holds the published vectors, which `user-bcl` also checks in the guest on every architecture.
+
+## TLS
+
+**What it is** (#93). `DotKernel.Tls` (`src/User/Tls`, safe C#, in the SDK) is the client's side of TLS 1.3 (RFC 8446). `TlsClient` works on bytes and knows no socket. `TlsStream` in `DotKernel.Api` puts it on a TCP socket.
+
+**For an app:** `NetworkAccess.ConnectSecurely(host, port, timeout, out stream, out failure, protocols)`.
+- The manifest needs `time` among its services, as certificates run out.
+- `failure` says why a server was refused; `Describe()` gives it in words.
+- With a `RootList` the app says itself whose word counts, for a server of its own.
+- `Receive` gives nothing with `Ok` only when the server said that this was all. A connection that just ends is `PeerDied`.
+
+**What is spoken**
+
+| Part | Taken |
+|---|---|
+| Version | 1.3 alone |
+| Ciphers, best first | ChaCha20-Poly1305, AES-128-GCM, AES-256-GCM |
+| Key agreement | X25519 |
+| Server's signature | ECDSA with P-256 or P-384, Ed25519, RSA-PSS |
+| Also | names (SNI), protocols (ALPN), new keys, a server's cookie, the compatibility mode for old devices on the way |
+
+There is no resumption, no early data, no certificate of the client's and no key agreement against quantum computers. A server that can only do P-256 key agreement cannot be reached.
+
+**A certificate** is always checked (`CertificateChain`, RFC 5280 and 9525); nothing turns that off.
+- The name must be among the certificate's alternative names. A name in the subject does not count. A star stands for one whole part.
+- Every signature up to a trusted root, the times, the uses, the lengths of paths and the limits on names are checked. A critical extension that is not known refuses it.
+- RSA keys below 2048 bits and SHA-1 are refused.
+- The certificates may come in any order. Every way to a root is tried, with at most 64 signatures and 250,000 comparisons of names. A server could otherwise keep the client busy without end.
+- Without a clock that was set, no certificate is valid.
+- **Whether a certificate was revoked is not asked**, and neither certificate transparency.
+
+## Trusted authorities
+
+**Whose certificates apps believe** (#93): Mozilla's list, from a release of NSS.
+
+| | |
+|---|---|
+| Version | NSS 3.135 (`NSS_3_135_RTM`), pinned in `build/roots.env` |
+| File | `lib/ckfw/builtins/certdata.txt` |
+| SHA-256 | `6d177e33ab54b338edfee24dc3868585833636716a320a725137ab4a15927292` |
+| Trusted for servers | 113 of 168 certificates |
+| Licence | MPL 2.0; the file is fetched and not in this repository |
+
+`build/lib/roots.sh` downloads the file into `.cache/roots/<version>/` and checks its SHA-256 on every build. `tools/TrustedRoots` (`dk-roots`) takes those for servers, with the last date that Mozilla gives for some, and writes `out/trusted-roots`. It refuses a list with anything that it does not expect. The image has the result as the initrd's `trusted-roots`.
+
+When the pin was set (2026-12-29) the file was compared with the one in `nss-3.135.tar.gz` from `ftp.mozilla.org`: they are the same. That archive's SHA-256 matches Mozilla's `SHA256SUMS`. **To take a newer list:** do the same comparison, then change the version and the hash in `build/roots.env` and here. An image keeps the list that it was built with.
+
+**In the system.** Init gives the list to the Package subsystem, once. An app asks ApiNative for the authority with a certain name, and gets its key and its dates (`INativeApi.TrustedRoot`).
+
+**The owner's changes** are in `/Apps/trusted authorities` as two copies (`TwoCopies`), and count from the next connection on. Each is in the audit log.
+- `trust add <file>` takes one certificate, as text (PEM) or bytes (DER), and says whose it is.
+- One that is good only for some names is refused, as those limits would not be kept with it.
+- When the changes cannot be read, nobody is trusted: a removed authority must not come back through a damaged disk.
 
 ## Device subsystem
 
@@ -2888,3 +2947,4 @@ None.
 | 2026-12-29 | Network subsystem; Least privilege | Sockets for apps, and keep-alive (#90). |
 | 2026-12-29 | Network subsystem; Least privilege; Shell | Permissions of apps for the network, and the owner's say in them (#91). |
 | 2026-12-29 | Cryptography for TLS; Driver signatures in user mode | Encryption, key agreement and more signatures (#93). |
+| 2026-12-29 | TLS; Trusted authorities; Shell | The TLS 1.3 client, whose certificates are believed, `fetch` and `trust` (#93). |

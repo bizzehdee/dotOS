@@ -69,6 +69,8 @@ namespace DotKernel.Init
         private const ulong PackageCapabilities = 128;
         private const string BuildKeyMember = "dotkernel-build.pub";
         private const int MaxKeyBytes = 4096;
+        private const string RootsMember = "trusted-roots";             // the authorities whose certificates are believed (#93)
+        private const int MaxRootsBytes = 1024 * 1024;
 
         // A badge with no role (#56): a capability that may only read from a subsystem.
         internal const ulong NoRoleBadge = 1;
@@ -918,7 +920,28 @@ namespace DotKernel.Init
             CloseSent(caller);
             if (status != Status.Ok)
                 Debug.Print("package cannot ask the owner, so nothing can be deployed: " + Describe(status));
+            status = GiveRoots(archive, packageEndpoint);
+            if (status != Status.Ok)
+                Debug.Print("package has no authorities, so no server's certificate is believed: " + Describe(status));
             return run;
+        }
+
+        private static Status GiveRoots(ProgramArchive archive, Endpoint packageEndpoint)
+        {
+            var roots = archive.Read(RootsMember, MaxRootsBytes);
+            if (roots == null)
+                return Status.NotFound;
+            var memory = PageBuffer.Allocate((roots.Length + PageBuffer.PageBytes - 1) / PageBuffer.PageBytes, out var status);
+            if (memory == null)
+                return status;
+            status = memory.Write(0, roots);
+            var caller = packageEndpoint.ForSending(IPackages.InitBadge, out var made);
+            if (status == Status.Ok && made == Status.Ok)
+                status = new PackagesProxy(caller).UseRoots(memory.Detach(), (uint)roots.Length);
+            else
+                memory.Close();
+            CloseSent(caller);
+            return made == Status.Ok ? status : made;
         }
 
         // ApiNative's capability to Package (#78), with which it gets the programs of installed apps and nothing else.

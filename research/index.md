@@ -1094,3 +1094,16 @@ External sources the project relies on. Each entry says what the source is, whic
 | `nistspecialpublication800-38d.pdf` | GCM (2007) | `d99f3921ccebca049e7522426553aba071dae14ec3d5b6041e8c111a6cb57bba` |
 
 **Test vectors for GCM.** SP 800-38D has none. The two in `CryptoVectors.cs` are cases 4 and 16 of the paper that proposed GCM (McGrew and Viega). The paper is not archived; .NET's `AesGcm` gives the same results.
+
+## Mozilla: the authorities that Firefox trusts
+
+- **What:** `certdata.txt`, NSS's list of authorities, and the form it is written in, for #93.
+- **Version:** NSS 3.135, tag `NSS_3_135_RTM` (its list calls itself 2.94). Retrieved 2026-12-29.
+- **Origin:** `https://hg-edge.mozilla.org/projects/nss/raw-file/NSS_3_135_RTM/lib/ckfw/builtins/certdata.txt`
+- **SHA-256:** `6d177e33ab54b338edfee24dc3868585833636716a320a725137ab4a15927292`; the same file is in `nss-3.135.tar.gz` from `ftp.mozilla.org`.
+- **Archived:** no. The build fetches it; its licence is MPL 2.0.
+
+**Extract:**
+- A certificate and the trust in it are two objects. They belong together by issuer and serial number, and the second has the SHA-1 of the first.
+- `CKA_TRUST_SERVER_AUTH` with `CKT_NSS_TRUSTED_DELEGATOR` is trust for servers.
+- `CKA_NSS_SERVER_DISTRUST_AFTER` is a time as text. Certificates that begin after it are not believed, older ones are. 7 of the 113 have one. Whoever takes only the certificates loses that.

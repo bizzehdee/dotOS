@@ -128,5 +128,9 @@ namespace DotKernel.Interfaces
         /// </summary>
         [IpcMethod(19)]
         Status SetNetworkBlocked(string name, bool isBlocked);
+
+        /// <summary>Any app: whose word counts for who a server is (#93), as <see cref="IPackages.TrustedRoot"/> has it.</summary>
+        [IpcMethod(20)]
+        Status TrustedRoot(System.ReadOnlySpan<byte> subjectHash, uint index, out byte[] key, out ulong notAfter, out ulong lastIssue);
     }
 }

@@ -118,6 +118,9 @@ namespace DotKernel.Api
             return FileCalls.UntilNotBusy(() => Api.AllowListening());
         }
 
+        /// <summary>The authorities that the system trusts (#93), as the owner has them. An app can use a <c>RootList</c> of its own instead.</summary>
+        internal static SystemRoots Roots() => new SystemRoots(Api);
+
         private static NativeApiProxy Api => new NativeApiProxy(new Endpoint(InitialHandles.Get(ApiHandle)));
 
         /// <summary>The program name ApiNative started this app as.</summary>

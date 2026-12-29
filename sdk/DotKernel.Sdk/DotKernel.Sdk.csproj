@@ -22,6 +22,7 @@
     <None Include="$(DkRoot)src/User/Interfaces/bin/Release/net11.0/DotKernel.Interfaces.dll" Pack="true" PackagePath="libraries/" />
     <None Include="$(DkRoot)src/User/Api/bin/Release/net11.0/DotKernel.Api.dll" Pack="true" PackagePath="libraries/" />
     <None Include="$(DkRoot)src/User/Crypto/bin/Release/net11.0/DotKernel.Crypto.dll" Pack="true" PackagePath="libraries/" />
+    <None Include="$(DkRoot)src/User/Tls/bin/Release/net11.0/DotKernel.Tls.dll" Pack="true" PackagePath="libraries/" />
     <None Include="$(DkRoot)src/User/Sdk.Drivers/bin/Release/net11.0/DotKernel.Drivers.dll" Pack="true" PackagePath="libraries/" />
     <None Include="$(DkRoot)tools/Analyzers/bin/Release/netstandard2.0/DotKernel.Analyzers.dll" Pack="true" PackagePath="analyzers/" />
     <None Include="$(DkRoot)tools/IpcGenerator/bin/Release/netstandard2.0/DotKernel.IpcGenerator.dll" Pack="true" PackagePath="analyzers/" />

@@ -152,6 +152,16 @@ public sealed class PackageCommandsTests
 
         public Status DeployPart(ReadOnlySpan<byte> data) => Status.NotImplemented;
 
+        public Status UseRoots(MemoryObject list, uint length) => throw new NotSupportedException();
+
+        public Status TrustedRoot(ReadOnlySpan<byte> subjectHash, uint index, out byte[] key, out ulong notAfter, out ulong lastIssue) => throw new NotSupportedException();
+
+        public Status RootAt(uint index, out string name, out string fingerprint, out bool isAdded, out bool isTrusted) => throw new NotSupportedException();
+
+        public Status AddRoot(Endpoint file, out string name, out string problem) => throw new NotSupportedException();
+
+        public Status SetRootTrusted(string fingerprint, bool isTrusted, out string name) => throw new NotSupportedException();
+
         public Status EndDeploy(out string name, out string version, out string problem)
         {
             name = version = problem = "";

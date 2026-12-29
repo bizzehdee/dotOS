@@ -19,13 +19,20 @@ namespace DotKernel.ShellSubsystem
         private const int LineCharacters = 200;
         private const int SizeWidth = 12;
 
+        // The program that fetches (#93), and where it keeps what it was told to save.
+        private const string Fetcher = "fetch";
+        private const string Fetched = "/Data/fetch/fetched";
+
         private readonly OpenedDirectory _files;
         private readonly Action<string> _writeLine;
+        private readonly Func<string, string, bool> _run;
 
         /// <param name="files">The directory <c>/</c>.</param>
+        /// <param name="run">Runs a program with arguments to its end; whether it did what it should. If not, somebody has said why.</param>
         /// <param name="writeLine">Shows a line.</param>
-        public FileCommands(OpenedDirectory files, Action<string> writeLine)
+        public FileCommands(OpenedDirectory files, Func<string, string, bool> run, Action<string> writeLine)
         {
+            _run = run;
             _files = files;
             _writeLine = writeLine;
         }
@@ -63,6 +70,10 @@ namespace DotKernel.ShellSubsystem
                 case "append":
                     usage = "append <file> <text>";
                     break;
+                case "fetch":
+                    usage = "fetch <address> [file or directory]";
+                    names = 2;
+                    break;
                 default:
                     return false;
             }
@@ -74,6 +85,8 @@ namespace DotKernel.ShellSubsystem
             var rest = isWhole ? line.Substring(at).Trim() : string.Empty;
             if (command == "ls" && isWhole && paths.Count == 0)
                 paths.Add("/");
+            if (command == "fetch" && isWhole && paths.Count == 1)
+                names = 1;
             if (!isWhole || paths.Count != names || (rest.Length != 0) != (command == "append"))
             {
                 _writeLine("usage: " + usage + "; a name with spaces goes in \"quotes\"");
@@ -96,6 +109,9 @@ namespace DotKernel.ShellSubsystem
                     break;
                 case "rm":
                     Finish("removed ", paths[0], _files.Remove(paths[0]));
+                    break;
+                case "fetch":
+                    Fetch(paths[0], names == 2 ? paths[1] : string.Empty);
                     break;
                 case "mkdir":
                     Finish("made ", paths[0], _files.MakeDirectory(paths[0]));
@@ -286,6 +302,39 @@ namespace DotKernel.ShellSubsystem
 
             Failed(path, status);
             _writeLine(_files.Remove(to) == Status.Ok ? "it was not moved" : "it is in both places now");
+        }
+
+        // The program that talks to the server may write only into its own directory. What it brought is moved from there.
+        private void Fetch(string address, string to)
+        {
+            if (address.IndexOf(' ') >= 0)
+            {
+                _writeLine("an address has no spaces");
+                return;
+            }
+
+            if (!_run(Fetcher, to.Length == 0 ? address : address + " save") || to.Length == 0)
+                return;
+            to = Target(NameOf(address), to);
+            var status = Status.Ok;
+            var isThere = VolumeOf(to).Length == 0 ? (status = _files.Rename(Fetched, to)) == Status.Ok && (status = Flush(to)) == Status.Ok : CopyFile(Fetched, to);
+            if (isThere)
+                _writeLine("saved " + to);
+            else if (status != Status.Ok)
+                Failed(to, status);
+            _files.Remove(Fetched);
+        }
+
+        // The last part of the path in an address, without what is asked; "fetched" when it has none.
+        private static string NameOf(string address)
+        {
+            var end = 0;
+            while (end < address.Length && address[end] is not ('?' or '#'))
+                end++;
+            var start = end;
+            while (start > 0 && address[start - 1] != '/')
+                start--;
+            return start < end && start > "https://".Length ? address.Substring(start, end - start) : "fetched";
         }
 
         private void Append(string path, string text)

@@ -1,3 +1,4 @@
+using System;
 using DotKernel.Abi;
 using DotKernel.Interfaces;
 using DotKernel.Ipc;
@@ -259,6 +260,13 @@ namespace DotKernel.ApiNative
 
             _packages = packages;
             return Status.Ok;
+        }
+
+        public Status TrustedRoot(ReadOnlySpan<byte> subjectHash, uint index, out byte[] key, out ulong notAfter, out ulong lastIssue)
+        {
+            key = Array.Empty<byte>();
+            notAfter = lastIssue = 0;
+            return _packages.IsValid ? new PackagesProxy(_packages).TrustedRoot(subjectHash, index, out key, out notAfter, out lastIssue) : Status.WouldBlock;
         }
 
         private static bool MayStart(ulong badge) => badge is INativeApi.InitBadge or INativeApi.ShellBadge;

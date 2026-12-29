@@ -2,6 +2,7 @@ using System;
 using DotKernel.Abi;
 using DotKernel.Interfaces;
 using DotKernel.Ipc;
+using DotKernel.Tls;
 using DotKernel.User.Runtime;
 
 namespace DotKernel.Api
@@ -13,6 +14,8 @@ namespace DotKernel.Api
     /// </summary>
     public sealed class NetworkAccess
     {
+        private const ulong NanosecondsPerSecond = 1_000_000_000;
+
         private readonly Endpoint _session;
         private readonly AppNetworkProxy _network;
 
@@ -111,6 +114,50 @@ namespace DotKernel.Api
             socket.Close();
             socket = null;
             return status;
+        }
+
+        /// <summary>
+        /// Opens a connection with TLS (#93) to a server that shows by its certificate that it is <paramref name="host"/>, a name or an address. The app's manifest needs
+        /// <c>time</c> among its services, as certificates run out: <see cref="Status.NotFound"/> without it. The statuses are those of <see cref="Connect(string, ushort, ulong, out TcpSocket)"/> and
+        /// <see cref="TlsStream.Open"/>.
+        /// </summary>
+        /// <param name="timeoutNanoseconds">For all of it; 0 for as long as it takes.</param>
+        /// <param name="protocols">What can be spoken inside, best first, such as "http/1.1".</param>
+        public Status ConnectSecurely(string host, ushort port, ulong timeoutNanoseconds, out TlsStream stream, out TlsFailure failure, params string[] protocols)
+        {
+            var roots = NativeApi.Roots();
+            var status = ConnectSecurely(host, port, roots, timeoutNanoseconds, out stream, out failure, protocols);
+            // That nobody could be asked is not the server's fault.
+            if (failure.Certificate != CertificateProblem.NotTrusted || roots.Status == Status.Ok)
+                return status;
+            failure = default;
+            return roots.Status;
+        }
+
+        /// <param name="roots">Whose word counts, instead of the system's authorities: for an app that has its own server.</param>
+        public Status ConnectSecurely(string host, ushort port, ITrustedRoots roots, ulong timeoutNanoseconds, out TlsStream stream, out TlsFailure failure, params string[] protocols)
+        {
+            stream = null;
+            failure = default;
+            var name = NetworkAddress.TryParse(host, out var address) ? ServerName.FromAddress(address.ToBytes()) : ServerName.FromName(host);
+            if (name == null)
+                return Status.InvalidArgument;
+            var status = NativeApi.Time(out var time);
+            if (status != Status.Ok)
+                return status;
+            var limit = new TimeLimit(timeoutNanoseconds);
+            status = Connect(host, port, timeoutNanoseconds, out var socket);
+            if (status != Status.Ok)
+                return status;
+            if (!limit.TryGet(out var left))
+            {
+                socket.Close();
+                return Status.TimedOut;
+            }
+
+            // Without a clock that was set no certificate is valid, and the failure says so.
+            var now = time.UtcNow(out var nanoseconds) == Status.Ok ? (long)(nanoseconds / NanosecondsPerSecond) : 0;
+            return TlsStream.Open(socket, name, roots, now, left, out stream, out failure, protocols);
         }
 
         /// <summary>Begins to open a connection. <paramref name="signal"/> tells when <see cref="TcpSocket.GetState"/> gives something else, and later all that happens at it.</summary>

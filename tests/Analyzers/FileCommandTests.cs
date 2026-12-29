@@ -28,7 +28,7 @@ public sealed class FileCommandTests
         Assert.Equal(Status.Ok, SystemLayout.Make(_files.Mount(_system), _files.Time));
         _files.Mount(_other, "Volumes", "other");
         _admin = _files.Directory(ServiceRoles.Admin);
-        _commands = new(_files.Directory(ServiceRoles.FileEditor), _lines.Add);
+        _commands = new(_files.Directory(ServiceRoles.FileEditor), Fetch, _lines.Add);
     }
 
     [Fact]
@@ -53,6 +53,49 @@ public sealed class FileCommandTests
         Assert.Equal(new string('x', 5000), string.Concat(Run("cat /Home/long")));
         Assert.True(_lines.Count > 1);
         Assert.Equal(["/Home is not the right kind: a file where a directory is needed, or the other way round"], Run("cat /Home"));
+    }
+
+    private string? _fetched;
+    private readonly List<string> _started = [];
+
+    // What the program does that the shell starts for it.
+    private bool Fetch(string program, string arguments)
+    {
+        _started.Add(program + " " + arguments);
+        if (_fetched == null)
+            return false;
+        if (arguments.EndsWith(" save", StringComparison.Ordinal))
+        {
+            _ = _admin.MakeDirectory("/Data/fetch");
+            Put("/Data/fetch/fetched", System.Text.Encoding.ASCII.GetBytes(_fetched));
+        }
+
+        return true;
+    }
+
+    [Fact]
+    public void WhatWasFetchedIsPutWhereItShouldBe()
+    {
+        Assert.Empty(Run("fetch https://example.org/a/b.txt /Home/b"));     // it has said why itself
+        Assert.Equal(["fetch https://example.org/a/b.txt save"], _started);
+        _fetched = "first";
+        Assert.Empty(Run("fetch example.org"));
+        Assert.Equal("fetch example.org", _started[^1]);
+        Assert.Equal(["saved /Home/b"], Run("fetch https://example.org/a/b.txt /Home/b"));
+        Assert.Equal(["first"], Run("cat /Home/b"));
+        // Into a directory by the name that it has there, also on another volume.
+        Assert.Equal(["saved /Home/b.txt"], Run("fetch https://example.org/a/b.txt?x=/y /Home"));
+        Assert.Equal(["saved /Home/fetched"], Run("fetch https://example.org/ /Home"));
+        Assert.Equal(["saved " + Other + "/b.txt"], Run("fetch https://example.org/a/b.txt " + Other));
+        Assert.Equal(["first"], Run("cat " + Other + "/b.txt"));
+        _fetched = "second";
+        Assert.Equal(["/Home/b is there already"], Run("fetch https://example.org/a/b.txt /Home/b"));
+        Assert.Equal(["first"], Run("cat /Home/b"));
+        Assert.Equal(["there is no /Data/fetch/fetched"], Run("cat /Data/fetch/fetched"));
+        Assert.StartsWith("/System/b may not be changed", Assert.Single(Run("fetch https://example.org/a/b.txt /System/b")));
+        Assert.Equal(["an address has no spaces"], Run("fetch \"https://example.org/a b\" /Home/c"));
+        Assert.StartsWith("usage: fetch", Assert.Single(Run("fetch")));
+        Assert.StartsWith("usage: fetch", Assert.Single(Run("fetch a b c")));
     }
 
     [Theory]

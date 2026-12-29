@@ -27,6 +27,19 @@ namespace DotKernel.Api
             return isAddress;
         }
 
+        /// <summary>4 bytes for IPv4, 16 for IPv6.</summary>
+        internal byte[] ToBytes()
+        {
+            var bytes = new byte[IsV4 ? 4 : 16];
+            for (var i = 0; i < bytes.Length; i++)
+            {
+                var fromEnd = bytes.Length - 1 - i;
+                bytes[i] = (byte)(fromEnd < 8 ? Low >> (8 * fromEnd) : High >> (8 * (fromEnd - 8)));
+            }
+
+            return bytes;
+        }
+
         public override string ToString() => AddressText.Write(High, Low);
 
         public bool Equals(NetworkAddress other) => High == other.High && Low == other.Low;

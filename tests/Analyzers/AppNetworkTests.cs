@@ -124,7 +124,7 @@ public sealed class AppNetworkTests
         return (network, played);
     }
 
-    private sealed class PlayedApp : IAppNetwork, ITcpSocket
+    internal sealed class PlayedApp : IAppNetwork, ITcpSocket
     {
         private readonly List<byte> _received = [];
         private Notification _changed;
@@ -147,6 +147,18 @@ public sealed class AppNetworkTests
         public List<byte> Sent { get; } = [];
 
         public Status Broken { get; set; } = Status.Ok;
+
+        /// <summary>The other side has sent its last.</summary>
+        public bool HasFinished { get; set; }
+
+        public Action<byte[]>? OnSent { get; set; }
+
+        public void GiveNow(byte[] data)
+        {
+            lock (_received)
+                _received.AddRange(data);
+            _changed.Signal(ITcpSocket.ReadableBit);
+        }
 
         public void Give(byte[] data) => _received.AddRange(data);
 
@@ -209,6 +221,7 @@ public sealed class AppNetworkTests
             Room -= length;
             Sent.AddRange(data[..length]);
             sent = (uint)length;
+            OnSent?.Invoke(data[..length].ToArray());
             return Status.Ok;
         }
 
@@ -232,7 +245,7 @@ public sealed class AppNetworkTests
                 _received.RemoveRange(0, data.Length);
             }
 
-            return data.Length == 0 ? Status.WouldBlock : Status.Ok;
+            return data.Length == 0 && !HasFinished ? Status.WouldBlock : Status.Ok;
         }
 
         public Status ReceiveLong(MemoryObject buffer, out MemoryObject filled, out uint length)
@@ -242,10 +255,14 @@ public sealed class AppNetworkTests
             var status = Broken;
             if (status == Status.Ok)
             {
-                length = (uint)Math.Min(_received.Count, pages.Length);
-                pages.Write(0, _received.Take((int)length).ToArray());
-                _received.RemoveRange(0, (int)length);
-                status = length == 0 ? Status.WouldBlock : Status.Ok;
+                lock (_received)
+                {
+                    length = (uint)Math.Min(_received.Count, pages.Length);
+                    pages.Write(0, _received.Take((int)length).ToArray());
+                    _received.RemoveRange(0, (int)length);
+                }
+
+                status = length == 0 && !HasFinished ? Status.WouldBlock : Status.Ok;
             }
 
             filled = pages.Detach();

@@ -17,6 +17,8 @@
   <ItemGroup>
     <ProjectReference Include="../../tools/Analyzers/DotKernel.Analyzers.csproj" />
     <ProjectReference Include="../../sdk/DotKernel.Sdk.Testing/DotKernel.Sdk.Testing.csproj" />
+    <Compile Include="../../tools/TrustedRoots/CertData.cs;../../tools/TrustedRoots/RootsFile.cs" Link="TrustedRoots/%(Filename)%(Extension)" />
+    <Compile Include="../../src/User/Apps/Fetch/WebAddress.cs;../../src/User/Apps/Fetch/HttpReply.cs" Link="Fetch/%(Filename)%(Extension)" />
     <Compile Include="../../tools/Sign/Signer.cs;../../tools/Sign/Packager.cs" Link="Sign/%(Filename)%(Extension)" />
     <!-- What it tests, DotKernel.Crypto, comes with DotKernel.Sdk.Testing (#108). -->
     <Compile Include="../UserPrograms/Shared/CryptoVectors.cs" Link="Crypto/CryptoVectors.cs" />
@@ -40,7 +42,7 @@
     <Compile Include="../../src/User/Subsystems/FileSystem/Mounts/*.cs;../../src/User/Subsystems/FileSystem/Sessions/FileRequests.cs;../../src/User/Subsystems/FileSystem/Sessions/Session.cs;../../src/User/Subsystems/FileSystem/Sessions/SessionTable.cs" Link="FileSystemSubsystem/%(Filename)%(Extension)" />
     <Compile Include="../UserPrograms/TestFileSystem/MemoryTree.cs" Link="FileSystemSubsystem/MemoryTree.cs" />
     <!-- Packages (#78): what Packager writes, read as the system does. -->
-    <Compile Include="../../src/User/Subsystems/Package/PackageHeader.cs;../../src/User/Subsystems/Package/InstalledApp.cs;../../src/User/Subsystems/Package/PackageStore.cs;../../src/User/Subsystems/Package/PackageReader.cs;../../src/User/Subsystems/Package/DriverStore.cs;../../src/User/Subsystems/Device/DriverDisk.cs;../../src/User/Subsystems/Package/PackageInbox.cs;../../src/User/Subsystems/Deploy/DeployReceiver.cs;../../src/User/Subsystems/Package/PackageVersion.cs" Link="Packages/%(Filename)%(Extension)" />
+    <Compile Include="../../src/User/Subsystems/Package/PackageHeader.cs;../../src/User/Subsystems/Package/TrustStore.cs;../../src/User/Subsystems/Package/InstalledApp.cs;../../src/User/Subsystems/Package/PackageStore.cs;../../src/User/Subsystems/Package/PackageReader.cs;../../src/User/Subsystems/Package/DriverStore.cs;../../src/User/Subsystems/Device/DriverDisk.cs;../../src/User/Subsystems/Package/PackageInbox.cs;../../src/User/Subsystems/Deploy/DeployReceiver.cs;../../src/User/Subsystems/Package/PackageVersion.cs" Link="Packages/%(Filename)%(Extension)" />
     <!-- Log and Config on disk (#78), through the FileSystem subsystem over memory. -->
     <Compile Include="../../src/User/Subsystems/Shared/ByteText.cs;../../src/User/Subsystems/Shared/TwoCopies.cs;../../src/User/Subsystems/Shared/FileNames.cs;../../src/User/Subsystems/Shared/NumberedNames.cs;../../src/User/Subsystems/Log/LogBook.cs;../../src/User/Subsystems/Log/LogDisk.cs;../../src/User/Subsystems/Config/ConfigStore.cs;../../src/User/Subsystems/Config/ConfigDisk.cs" Link="Persistence/%(Filename)%(Extension)" />
     <!-- The filesystem drivers (#76), on volumes that Linux's tools make and check. -->
@@ -49,14 +51,14 @@
     <!-- What ApiNative gives apps of the network (#91), against a fake Config, Console and Network. -->
     <Compile Include="../../src/User/Subsystems/ApiNative/AppManifest.cs;../../src/User/Subsystems/ApiNative/NetworkAnswer.cs;../../src/User/Subsystems/ApiNative/AppNetworks.cs" Link="ApiNative/%(Filename)%(Extension)" />
     <!-- The shell's commands (#149), against fake subsystems. -->
-    <Compile Include="../../src/User/Subsystems/Shell/Commands.cs;../../src/User/Subsystems/Shell/DeviceTree.cs;../../src/User/Subsystems/Shell/UtcText.cs;../../src/User/Subsystems/Shell/PowerReport.cs;../../src/User/Subsystems/Shell/PackageCommands.cs;../../src/User/Subsystems/Shell/FileCommands.cs;../../src/User/Subsystems/Shell/NetworkCommands.cs" Link="Shell/%(Filename)%(Extension)" />
+    <Compile Include="../../src/User/Subsystems/Shell/Commands.cs;../../src/User/Subsystems/Shell/DeviceTree.cs;../../src/User/Subsystems/Shell/UtcText.cs;../../src/User/Subsystems/Shell/PowerReport.cs;../../src/User/Subsystems/Shell/PackageCommands.cs;../../src/User/Subsystems/Shell/TrustCommands.cs;../../src/User/Subsystems/Shell/FileCommands.cs;../../src/User/Subsystems/Shell/NetworkCommands.cs" Link="Shell/%(Filename)%(Extension)" />
     <!-- When the machine is stopped (#79). -->
     <Compile Include="../../src/User/Subsystems/Power/PowerService.cs;../../src/User/Subsystems/Power/FirmwareWatcher.cs" Link="Power/%(Filename)%(Extension)" />
     <!-- What the ACPI drivers make of the firmware's answers (#67), against a fake ACPI subsystem. -->
     <Compile Include="../../src/User/Drivers/Acpi/Shared/WatchedDevice.cs;../../src/User/Drivers/Acpi/AcpiButton/Button.cs;../../src/User/Drivers/Acpi/AcpiBattery/Battery.cs;../../src/User/Drivers/Acpi/AcpiAc/AcAdapter.cs;../../src/User/Drivers/Acpi/AcpiEvents/EventLine.cs;../../src/User/Drivers/Acpi/AcpiThermal/ThermalZone.cs" Link="AcpiDrivers/%(Filename)%(Extension)" />
     <!-- The Debug subsystem's protocol (#61), which GdbServerTests also runs real GDB against. -->
     <Compile Include="../../src/User/Subsystems/Debug/GdbServer.cs;../../src/User/Subsystems/Debug/PacketReader.cs;../../src/User/Subsystems/Debug/RegisterLayout.cs;../../src/User/Subsystems/Debug/IDebugTarget.cs" Link="Debug/%(Filename)%(Extension)" />
-    <Compile Include="../Integration/Infrastructure/ExternalProcess.cs;../Integration/Infrastructure/FsckReport.cs" Link="Infrastructure/%(Filename)%(Extension)" />
+    <Compile Include="../Integration/Infrastructure/RepositoryLayout.cs;../Integration/Infrastructure/ExternalProcess.cs;../Integration/Infrastructure/FsckReport.cs" Link="Infrastructure/%(Filename)%(Extension)" />
     <Compile Include="../../tools/DriverManifest/ManifestReader.cs" Link="DriverManifest/ManifestReader.cs" />
     <ProjectReference Include="../../tools/IpcGenerator/DotKernel.IpcGenerator.csproj" />
   </ItemGroup>

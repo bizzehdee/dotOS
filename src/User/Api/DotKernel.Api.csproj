@@ -10,5 +10,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Interfaces/DotKernel.Interfaces.csproj" />
+    <ProjectReference Include="../Crypto/DotKernel.Crypto.csproj" />
+    <ProjectReference Include="../Tls/DotKernel.Tls.csproj" />
   </ItemGroup>
 </Project>

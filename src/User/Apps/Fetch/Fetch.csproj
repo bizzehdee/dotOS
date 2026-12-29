@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    The shell's fetch (M13 #93): gets a file over HTTP or HTTPS. An app of its own, so that what a server sends is read by a program that may do
+    nothing but use the network, write to the console and keep a file of its own; the shell may do much more.
+  -->
+  <PropertyGroup>
+    <AssemblyName>fetch</AssemblyName>
+    <RootNamespace>DotKernel.Fetch</RootNamespace>
+    <DotKernelKind>App</DotKernelKind>
+    <DotKernelServices>time, console</DotKernelServices>
+    <DotKernelNetwork>machine, local, internet</DotKernelNetwork>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../Api/DotKernel.Api.csproj" />
+    <ProjectReference Include="../../Interfaces/DotKernel.Interfaces.csproj" />
+    <ProjectReference Include="../../Tls/DotKernel.Tls.csproj" />
+  </ItemGroup>
+</Project>

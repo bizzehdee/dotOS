@@ -1,10 +1,13 @@
 using System;
+using System.Collections.Generic;
 using System.Threading;
 using DotKernel.Abi;
 using DotKernel.Api;
+using DotKernel.Crypto;
 using DotKernel.Interfaces;
 using DotKernel.Ipc;
 using DotKernel.Name;
+using DotKernel.Tls;
 using DotKernel.User.Runtime;
 
 namespace DotKernel.Sdk.Testing
@@ -65,6 +68,16 @@ namespace DotKernel.Sdk.Testing
         /// test's. Without it <see cref="NativeApi.Network"/> gives NotFound.
         /// </summary>
         public void GrantNetwork(Endpoint network) => _app.Session = network;
+
+        /// <summary>Makes an authority one that the system trusts (#93), for <see cref="NetworkAccess.ConnectSecurely(string, ushort, ulong, out TlsStream, out TlsFailure, string[])"/>. There are none at first.</summary>
+        /// <param name="certificate">Its certificate; false when it cannot be one.</param>
+        public bool TrustAuthority(byte[] certificate)
+        {
+            if (Certificate.Read(certificate) is not { CanBeRoot: true } root)
+                return false;
+            _app.Roots.Add(root);
+            return true;
+        }
 
         /// <summary>Tells the app that the machine is about to stop (#79), if it asked with <see cref="NativeApi.Closing"/>. The system would end it 5 s later.</summary>
         public void StopMachine() => _app.Close();
@@ -170,6 +183,25 @@ namespace DotKernel.Sdk.Testing
             }
 
             public Status SetNetworkBlocked(string app, bool isBlocked) => Status.MissingRights;
+
+            public List<Certificate> Roots { get; } = [];
+
+            public Status TrustedRoot(ReadOnlySpan<byte> subjectHash, uint index, out byte[] key, out ulong notAfter, out ulong lastIssue)
+            {
+                key = [];
+                notAfter = lastIssue = 0;
+                foreach (var each in Roots)
+                {
+                    if (!subjectHash.SequenceEqual(Sha256.Hash(each.Subject)) || index-- != 0)
+                        continue;
+                    key = each.KeyInfo;
+                    notAfter = (ulong)each.NotAfter;
+                    lastIssue = long.MaxValue;
+                    return Status.Ok;
+                }
+
+                return Status.NotFound;
+            }
 
             public Status Network(out Endpoint session)
             {

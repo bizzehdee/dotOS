@@ -60,14 +60,14 @@ public sealed class NativeApiTests
     public async Task EveryUserImageNamesTheNativeSubsystem(string arch)
     {
         _ = RepositoryLayout.KernelImage(arch);
-        // The programs the initrd carries: its members without an extension (the rest are signatures and the public key).
+        // The programs the initrd carries: its members without an extension (the rest are signatures and the public key), except the list of authorities (#93).
         var images = new List<string>();
         await using (var initrd = File.OpenRead(Path.Combine(RepositoryLayout.OutDirectory, arch, "initrd.tar")))
         {
             var reader = new System.Formats.Tar.TarReader(initrd);
             while (await reader.GetNextEntryAsync(cancellationToken: TestContext.Current.CancellationToken) is { } entry)
             {
-                if (Path.GetExtension(entry.Name).Length == 0)
+                if (Path.GetExtension(entry.Name).Length == 0 && entry.Name != "trusted-roots")
                     images.Add(Path.Combine(RepositoryLayout.OutDirectory, arch, "user", entry.Name));
             }
         }

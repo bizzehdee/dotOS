@@ -5,6 +5,7 @@ using DotKernel.Crypto;
 using DotKernel.Interfaces;
 using DotKernel.Ipc;
 using DotKernel.Subsystems;
+using DotKernel.Tls;
 using DotKernel.User.Runtime;
 
 namespace DotKernel.PackageSubsystem
@@ -19,6 +20,9 @@ namespace DotKernel.PackageSubsystem
         private readonly Action<string> _audit;
         private readonly PackageInbox _inbox;
         private readonly OwnerConsent _deploying;
+        private readonly TrustStore _trust;
+        private Lock _trustLock = new Lock();               // of its own, as an app that connects must not wait for one that is installed
+        private bool _hasRoots;
         private Lock _lock = new Lock();
         private readonly DriverStore _drivers;
         private PackageStore? _store;
@@ -26,8 +30,9 @@ namespace DotKernel.PackageSubsystem
 
         /// <param name="open">The store that takes what a key signed.</param>
         /// <param name="inbox">Where a package is put together that is deployed.</param>
-        public PackageService(Func<P384PublicKey, PackageStore> open, DriverStore drivers, PackageInbox inbox, Action<string> audit)
+        public PackageService(Func<P384PublicKey, PackageStore> open, DriverStore drivers, PackageInbox inbox, TrustStore trust, Action<string> audit)
         {
+            _trust = trust;
             _drivers = drivers;
             _inbox = inbox;
             _deploying = new OwnerConsent(Question, yes => Report(yes ? "developer mode: apps and drivers may be deployed until restart" : "developer mode: deploying refused"));
@@ -192,6 +197,118 @@ namespace DotKernel.PackageSubsystem
             _inbox.Discard();
             _lock.Exit();
             ReportInstalled(status, header, "deploy", "deployed", problem, out name, out version);
+            return status;
+        }
+
+        public Status UseRoots(MemoryObject list, uint length)
+        {
+            if (IpcServer.CallerBadge != IPackages.InitBadge || _hasRoots)
+            {
+                list.Close();
+                return Status.MissingRights;
+            }
+
+            var memory = PageBuffer.Open(list, out var status);
+            if (memory == null)
+                return status;
+            var bytes = new byte[length <= Math.Min((uint)memory.Length, TrustStore.MaxListBytes) ? length : 0];
+            status = memory.Read(0, bytes);
+            memory.Close();
+            _trustLock.Enter();
+            _hasRoots = true;
+            if (status == Status.Ok && !_trust.Use(bytes))
+                status = Status.InvalidArgument;
+            _trustLock.Exit();
+            return status;
+        }
+
+        public Status TrustedRoot(ReadOnlySpan<byte> subjectHash, uint index, out byte[] key, out ulong notAfter, out ulong lastIssue)
+        {
+            key = Array.Empty<byte>();
+            notAfter = lastIssue = 0;
+            if (IpcServer.CallerBadge != IPackages.ApiNativeBadge && !IsAdmin())
+                return Status.MissingRights;
+            if (!_hasRoots)
+                return Status.WouldBlock;
+            _trustLock.Enter();
+            var status = _trust.Find(subjectHash, index, out var authority);
+            _trustLock.Exit();
+            if (authority == null)
+                return status;
+            key = authority.Certificate.KeyInfo;
+            notAfter = (ulong)authority.Certificate.NotAfter;
+            lastIssue = (ulong)authority.LastIssue;
+            return status;
+        }
+
+        public Status RootAt(uint index, out string name, out string fingerprint, out bool isAdded, out bool isTrusted)
+        {
+            name = fingerprint = string.Empty;
+            isAdded = isTrusted = false;
+            if (!IsAdmin())
+                return Status.MissingRights;
+            _trustLock.Enter();
+            var status = _trust.At(index, out var authority, out isTrusted);
+            _trustLock.Exit();
+            if (authority == null)
+                return status;
+            name = authority.Certificate.DisplayName;
+            fingerprint = authority.Fingerprint;
+            isAdded = authority.IsAdded;
+            return status;
+        }
+
+        public Status AddRoot(Endpoint file, out string name, out string problem)
+        {
+            name = problem = string.Empty;
+            if (!IsAdmin())
+            {
+                file.Close();
+                return Status.MissingRights;
+            }
+
+            var status = OpenedFile.From(file, out var certificate);
+            if (status != Status.Ok)
+            {
+                file.Close();
+                problem = "it cannot be read";
+                return status;
+            }
+
+            status = certificate.Length(out var length);
+            var bytes = new byte[length <= Certificate.MaxBytes * 2 ? length : 0];      // as text it is a third longer
+            var read = 0;
+            if (status == Status.Ok)
+                status = certificate.Read(bytes, out read);
+            certificate.Leave();
+            if (status == Status.Ok && read != bytes.Length)
+                status = Status.DeviceError;
+            if (status != Status.Ok)
+            {
+                problem = "it cannot be read";
+                return status;
+            }
+
+            _trustLock.Enter();
+            status = _trust.Add(bytes, out var authority, out problem);
+            _trustLock.Exit();
+            name = authority?.Certificate.DisplayName ?? string.Empty;
+            if (authority != null)
+                Report((status == Status.Ok ? "trusts the authority " : "did not add the authority ") + name + " " + authority.Fingerprint);
+            return status;
+        }
+
+        public Status SetRootTrusted(string fingerprint, bool isTrusted, out string name)
+        {
+            name = string.Empty;
+            if (!IsAdmin())
+                return Status.MissingRights;
+            _trustLock.Enter();
+            var status = _trust.SetTrusted(fingerprint, isTrusted, out var authority);
+            _trustLock.Exit();
+            name = authority?.Certificate.DisplayName ?? string.Empty;
+            if (authority != null && status != Status.NotFound)
+                Report((status == Status.Ok ? (isTrusted ? "trusts again " : "no longer trusts ") : "did not change the trust in ") + name + " " + authority.Fingerprint);
             return status;
         }
 

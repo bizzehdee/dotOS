@@ -28,7 +28,8 @@ namespace DotKernel.PackageSubsystem
 
             Debug.Print("serving");
             var service = new PackageService(key => new PackageStore(new OpenedDirectory(apps), new OpenedDirectory(data), key, Platform.Architecture),
-                new DriverStore(new OpenedDirectory(drivers), new DeviceSide(new DeviceManagerProxy(device)), Platform.Architecture), new PackageInbox(new OpenedDirectory(apps)), what => log.Audit(what));
+                new DriverStore(new OpenedDirectory(drivers), new DeviceSide(new DeviceManagerProxy(device)), Platform.Architecture), new PackageInbox(new OpenedDirectory(apps)),
+                new TrustStore(new OpenedDirectory(apps)), what => log.Audit(what));
             var status = IpcServer.Serve(endpoint, new PackagesDispatcher(service));
             Debug.Print("stopped");
             return status == Status.PeerDied || status == Status.InvalidHandle ? 0 : 1;

@@ -365,6 +365,8 @@ public sealed class AppNetworksTests
             return Status.Ok;
         }
 
+        public Status TrustedRoot(ReadOnlySpan<byte> subjectHash, uint index, out byte[] key, out ulong notAfter, out ulong lastIssue) => throw new NotSupportedException();
+
         public Status SetNetworkBlocked(string name, bool isBlocked)
         {
             if (name.Contains('/'))

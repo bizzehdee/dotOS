@@ -12,5 +12,6 @@
     <Compile Include="../Shared/ByteText.cs;../Shared/FileNames.cs;../Shared/NumberedNames.cs;../Shared/OwnerConsent.cs;../Shared/TwoCopies.cs" Link="Shared/%(Filename)%(Extension)" />
     <ProjectReference Include="../../Interfaces/DotKernel.Interfaces.csproj" />
     <ProjectReference Include="../../Crypto/DotKernel.Crypto.csproj" />
+    <ProjectReference Include="../../Tls/DotKernel.Tls.csproj" />
   </ItemGroup>
 </Project>
