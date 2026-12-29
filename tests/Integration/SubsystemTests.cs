@@ -23,7 +23,7 @@ public sealed class SubsystemTests
         ("log", "endpoint(receive,send,duplicate,transfer) hardware-root(read) endpoint(send)"),
         ("config", "endpoint(receive,send,duplicate,transfer) endpoint(send)"),
         ("input", "endpoint(receive) endpoint(send)"),
-        ("time", "endpoint(receive)"),
+        ("time", "endpoint(receive) endpoint(send) endpoint(send)"),
         ("console", "endpoint(receive) endpoint(send) endpoint(send)"),
         ("package", "endpoint(receive) endpoint(send) endpoint(send) endpoint(send) endpoint(send) endpoint(send)"),
         ("device", "endpoint(receive,send,duplicate,transfer) endpoint(send) hardware-root(manage,duplicate) endpoint(send) endpoint(send) endpoint(send)"),

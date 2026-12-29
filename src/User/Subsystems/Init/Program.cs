@@ -240,8 +240,8 @@ namespace DotKernel.Init
                 // what drivers gave it, so Device reloads those drivers (#58).
                 var input = Supervise("input", process, StartService(process, "input", inputEndpoint, InputSection()),
                     () => StartService(process, "input", inputEndpoint, InputSection()), null);
-                var time = Supervise("time", process, StartService(process, "time", timeEndpoint),
-                    () => StartService(process, "time", timeEndpoint), () => Refeed(deviceEndpoint, FeedsTime));
+                var time = Supervise("time", process, StartTime(process, timeEndpoint, networkEndpoint),
+                    () => StartTime(process, timeEndpoint, networkEndpoint), () => Refeed(deviceEndpoint, FeedsTime));
                 // Only a system that stays up types on the kernel's serial port (#149).
                 var serial = stays ? CarveSerial() : default;
                 var console = Supervise("console", process,
@@ -826,6 +826,13 @@ namespace DotKernel.Init
         }
 
         // Network (#88): its endpoint, Device with the one role that opens network cards, and its Config section.
+        // With Network to see and reach it, though that starts later: for time servers (#89).
+        private static ServiceRunInfo StartTime(ProcessServiceProxy process, Endpoint timeEndpoint, Endpoint networkEndpoint)
+        {
+            var network = networkEndpoint.ForSending(ServiceRoles.Network | ServiceRoles.Subscriber, out var made);
+            return made != Status.Ok ? null : StartService(process, "time", timeEndpoint, network, SystemLog.Section("time", "config.time-servers = string"));
+        }
+
         private static ServiceRunInfo StartNetwork(ProcessServiceProxy process, Endpoint networkEndpoint, Endpoint deviceEndpoint)
         {
             var cards = deviceEndpoint.ForSending(ServiceRoles.Network, out var made);

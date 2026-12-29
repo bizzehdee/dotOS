@@ -130,6 +130,41 @@ public sealed class SubsystemLogicTests
     }
 
     [Fact]
+    public void TheNetworkMovesAClockByADayAtMost()
+    {
+        const ulong Day = WallClock.MostFromClock;
+        var clock = new WallClock();
+        Assert.True(clock.TrySet(100 * Day, 0));
+        Assert.True(clock.TrySetFromNetwork(101 * Day, 0));
+        Assert.True(clock.FromNetwork && clock.TryRead(0, out var now) && now == 101 * Day);
+        Assert.False(clock.TrySetFromNetwork(101 * Day + 1, 0));            // not by one day after the other
+        Assert.False(clock.TrySetFromNetwork(99 * Day - 1, 0));
+        Assert.True(clock.TryRead(0, out now) && now == 101 * Day);
+        Assert.True(clock.TrySetFromNetwork(99 * Day, 0));
+        Assert.True(clock.TryRead(0, out now) && now == 99 * Day);
+
+        // A driver that starts again says what the clock shows; the network's time stays while it is near.
+        Assert.True(clock.TrySet(100 * Day + 5, 5));
+        Assert.True(clock.FromNetwork && clock.TryRead(5, out now) && now == 99 * Day + 5);
+        Assert.True(clock.TrySet(200 * Day, 5));
+        Assert.True(!clock.FromNetwork && clock.TryRead(5, out now) && now == 200 * Day);
+    }
+
+    [Fact]
+    public void WithoutAClockTheNetworkSetsAnyTime()
+    {
+        var clock = new WallClock();
+        Assert.True(clock.TrySeed(5_000, 0, out _));
+        Assert.False(clock.TrySetFromNetwork(5, 10));                       // before boot
+        Assert.True(clock.TrySetFromNetwork(1_000 * WallClock.MostFromClock, 10));
+        Assert.True(clock.TrySeed(6_000, 0, out var applied) && !applied && clock.FromNetwork);
+
+        // A clock that comes late and is far off counts for more.
+        Assert.True(clock.TrySet(100 * WallClock.MostFromClock, 20));
+        Assert.True(!clock.FromNetwork && clock.TryRead(20, out var now) && now == 100 * WallClock.MostFromClock);
+    }
+
+    [Fact]
     public void TheWallClockFollowsMonotonicTimeOnceSet()
     {
         var clock = new WallClock();

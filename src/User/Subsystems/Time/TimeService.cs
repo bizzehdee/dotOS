@@ -49,10 +49,25 @@ namespace DotKernel.TimeSubsystem
             return !valid ? Status.InvalidArgument : applied ? Status.Ok : Status.AlreadyExists;
         }
 
+        /// <summary>For the thread that asks time servers, no caller: <paramref name="unixNanoseconds"/> is what they said it was at <paramref name="monotonic"/>.</summary>
+        /// <returns>False when it is too far from the machine's own clock.</returns>
+        public bool SetFromNetwork(ulong unixNanoseconds, ulong monotonic)
+        {
+            s_lock.Enter();
+            var isFirst = !_clock.FromNetwork;
+            var isTaken = _clock.TrySetFromNetwork(unixNanoseconds, monotonic);
+            s_lock.Exit();
+            if (!isTaken)
+                Debug.Print("a time server is more than a day from this machine's clock; the clock stands");
+            else if (isFirst)
+                Debug.Print("the time is from the network");
+            return isTaken;
+        }
+
         public Status Source(out UtcSource source)
         {
             s_lock.Enter();
-            source = !_clock.IsSet ? UtcSource.None : _clock.FromClock ? UtcSource.Clock : UtcSource.Seed;
+            source = !_clock.IsSet ? UtcSource.None : _clock.FromNetwork ? UtcSource.Network : _clock.FromClock ? UtcSource.Clock : UtcSource.Seed;
             s_lock.Exit();
             return Status.Ok;
         }

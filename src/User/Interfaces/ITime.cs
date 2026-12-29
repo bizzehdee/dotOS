@@ -5,7 +5,7 @@ namespace DotKernel.Interfaces
 {
     /// <summary>
     /// The Time subsystem (#56, plan §2): monotonic time from the kernel clock, and wall-clock UTC once a clock source (an
-    /// RTC driver, later SNTP) has set it. No time zones yet (M11, M13).
+    /// RTC driver, or a time server, #89) has set it. No time zones.
     /// </summary>
     [IpcInterface(Protocol = Protocol)]
     public interface ITime
@@ -32,7 +32,7 @@ namespace DotKernel.Interfaces
         [IpcMethod(4)]
         Status SeedUtc(ulong unixNanoseconds);
 
-        /// <summary>Where UTC came from (#142): none yet, a seed, or a clock.</summary>
+        /// <summary>Where UTC came from (#142): none yet, a seed, a clock, or the network.</summary>
         [IpcMethod(5)]
         Status Source(out UtcSource source);
     }
@@ -47,5 +47,8 @@ namespace DotKernel.Interfaces
 
         /// <summary><see cref="ITime.SetUtc"/>: a clock driver.</summary>
         Clock = 2,
+
+        /// <summary>A time server (#89), whose answers anybody on the way can forge: within a day of the clock's, if there is one.</summary>
+        Network = 3,
     }
 }

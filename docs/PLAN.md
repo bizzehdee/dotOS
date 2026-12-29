@@ -582,7 +582,7 @@ Security, memory safety and fault isolation (P1–P4) are not a phase: every mil
 - [x] **`INetDevice` driver interface** (§12): frame transmit/receive as batched buffer transfers (P4), MAC address, link-state events, optional checksum/segmentation offloads.
 - [x] NIC drivers: **VirtioNet** (all architectures under QEMU), **E1000e** (QEMU `e1000e` and real Intel gigabit NICs), and **UsbNet** (USB CDC-ECM/NCM Ethernet adapters, hot-pluggable). Igc and R8169/R8125 are in M17 (#178), as QEMU has neither.
 - [x] **Network subsystem**: Ethernet, ARP, IPv4, IPv6 (NDP, SLAAC), ICMP/ICMPv6, UDP, TCP (NewReno first, then CUBIC; SACK, window scaling, timestamps), loopback, DHCPv4 client (DHCPv6 later), routing table, multiple interfaces, interface hot-plug and link changes.
-- [ ] **DNS resolver** (stub resolver with cache) inside the Network subsystem; **SNTP** client in the Time subsystem.
+- [x] **DNS resolver** (stub resolver with cache) inside the Network subsystem; **SNTP** client in the Time subsystem.
 - [ ] **Sockets in the native API**: TCP/UDP socket objects in `DotKernel.Api`, async-friendly; each socket is a capability.
 - [ ] **Network permissions and firewall** (P1): apps declare network access in their manifest (outbound, listening ports, local network only); the Network subsystem enforces it per app identity, and inbound connections are denied by default.
 - [ ] **Package repositories over HTTPS**: a signed index plus signed packages; `pkg update` for apps, drivers and system components (§14.4).
@@ -1359,3 +1359,6 @@ Almost everything the kernel uses is architectural and identical on both vendors
 | What keeps two USB devices from answering to address 0 (#82) | **`xhci` lets one port at a time be reset, and turns that port off itself unless its device comes up** | Over leaving that to `usb-hub`, which can be killed between the reset and the address |
 | EHCI (#85) | **Moved from M12 to M17, still only if a machine needs it** | The owner's choice, over dropping it or writing it now. xHCI is in every newer PC, and the Pis need DWC2 |
 | Igc and Realtek network drivers (#178) | **In M17, with the PCs** | The owner's choice, over writing them in M13 against a simulation only: QEMU emulates neither card |
+| Which time servers are asked (#89) | **Those that the network names by DHCP, or that the owner sets; no others** | The owner's choice, over a public server as a fallback. Whoever runs a server sees the machine's address and when it is on. On a network that names none the hardware clock's time stands |
+| How far SNTP moves a clock (#89) | **By a day at most when a hardware clock had set it; a larger difference is refused and logged** | The owner's choice. The answers are not authenticated, and a forged date makes expired certificates valid. A day also mends a hardware clock that runs on local time |
+| TCP keep-alive (#90) | **An option of sockets in the native API, off by default (RFC 9293 §3.8.4); the stack gets it with them** | The owner's choice; #88 left it out |

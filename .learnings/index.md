@@ -148,3 +148,4 @@
 - [qemu-q35-has-an-e1000e.md](qemu-q35-has-an-e1000e.md): x64 guests have a network card that nobody asked for; read before wondering why `e1000e` is in a test.
 - [qemu-restricted-networks-drop-udp-over-ipv6.md](qemu-restricted-networks-drop-udp-over-ipv6.md): why a guest's UDP over IPv6 gets no answer with `restrict=on`, and how to record a card's frames; read before testing a network protocol.
 - [qemu-e1000e-counts-padding-into-the-checksum.md](qemu-e1000e-counts-padding-into-the-checksum.md): why short segments with an offloaded checksum are dropped; read when a TCP connection stalls with both sides repeating themselves.
+- [qemu-network-played-by-the-test.md](qemu-network-played-by-the-test.md): a guest test whose DNS, DHCP and other servers the test plays itself; read before a guest test that looks up names or needs a server that QEMU's user network lacks.

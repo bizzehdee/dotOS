@@ -95,9 +95,11 @@ public sealed class ShellTests
         _time.Status = Status.WouldBlock;
         Assert.Equal(["no clock has set the time yet"], Run("time"));
         _time.Status = Status.Ok;
-        Assert.Equal(["2026-12-22 11:12:28 UTC"], Run("time"));
+        Assert.Equal(["2026-12-22 11:12:28 UTC (from the machine's clock)"], Run("time"));
         _time.From = UtcSource.Seed;
         Assert.Equal(["2026-12-22 11:12:28 UTC (from the boot loader)"], Run("time"));
+        _time.From = UtcSource.Network;
+        Assert.Equal(["2026-12-22 11:12:28 UTC (from the network)"], Run("time"));
         _time.Status = Status.PeerDied;
         Assert.Equal(["time failed: status 9"], Run("time"));
     }

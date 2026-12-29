@@ -213,7 +213,12 @@ namespace DotKernel.ShellSubsystem
             else if (status != Status.Ok)
                 Failed("time", status);
             else
-                _writeLine(UtcText.Format(now) + (_time.Source(out var source) == Status.Ok && source == UtcSource.Seed ? " (from the boot loader)" : string.Empty));
+                _writeLine(UtcText.Format(now) + (_time.Source(out var source) != Status.Ok ? string.Empty : source switch
+                {
+                    UtcSource.Seed => " (from the boot loader)",
+                    UtcSource.Network => " (from the network)",
+                    _ => " (from the machine's clock)",
+                }));
         }
 
         private void Driver(string[] words)
