@@ -391,7 +391,7 @@ Always rooted: ILC's IL scanner requires these in every image, whether or not th
 | Type | Methods | Implementation |
 |---|---|---|
 | `System.Buffer` | `BulkMoveWithWriteBarrier` | A plain move: the kernel has no GC (plan D4). |
-| `System.SpanHelpers` | `Memmove`, `Fill(ref byte, byte, nuint)`, `ClearWithoutReferences` | Byte loops in the corlib. |
+| `System.SpanHelpers` | `Memmove`, `Fill(ref byte, byte, nuint)`, `ClearWithoutReferences` | In the corlib, in words of 8 bytes, each of them aligned (#88): riscv64 need not take others. `Span<T>.CopyTo` and `Clear` use them for everything without references. `SpanHelpersTests` (host) compares them with a loop over bytes at every place in a word, overlapping too. |
 | `System.Runtime.TypeCast` | `CheckCastAny`, `CheckCastInterface`, `CheckCastClass`, `CheckCastClassSpecial`, `IsInstanceOfAny`, `IsInstanceOfInterface`, `IsInstanceOfClass`, `IsInstanceOfException` | `DkCheckCast` and `DkIsInstanceOf`, over `Core/Rt/Casting.cs`. |
 
 Required by a feature: ILC stops if the code uses the feature and the member is missing.
@@ -2785,3 +2785,4 @@ None.
 | 2026-12-28 | Network subsystem; Least privilege | IPv6, neighbour discovery, and the addresses an interface gives itself; Network has a Config section (#88). |
 | 2026-12-29 | Device drivers; Bus drivers | Drivers of buses and of network cards have 16 MiB, and a network card whose driver was short of memory goes on (#181). |
 | 2026-12-29 | Network subsystem | TCP: connections and listeners, for programs with the `Network` role (#88). |
+| 2026-12-29 | Runtime helpers | Copies and fills go in words (#88). |

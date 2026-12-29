@@ -52,8 +52,7 @@ namespace System
         public T[] ToArray()
         {
             var array = new T[_length];
-            for (var i = 0; i < _length; i++)
-                array[i] = Unsafe.Add(ref _reference, i);
+            CopyTo(array);
             return array;
         }
 
@@ -133,6 +132,12 @@ namespace System
 
         public void Clear()
         {
+            if (!RuntimeHelpers.IsReferenceOrContainsReferences<T>())
+            {
+                SpanHelpers.ClearWithoutReferences(ref Unsafe.As<T, byte>(ref _reference), (nuint)(uint)_length * (nuint)Unsafe.SizeOf<T>());
+                return;
+            }
+
             for (var i = 0; i < _length; i++)
                 Unsafe.Add(ref _reference, (nint)(uint)i) = default;
         }

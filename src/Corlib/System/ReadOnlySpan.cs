@@ -48,8 +48,7 @@ namespace System
         public T[] ToArray()
         {
             var array = new T[_length];
-            for (var i = 0; i < _length; i++)
-                array[i] = Unsafe.Add(ref _reference, i);
+            CopyTo(array);
             return array;
         }
 

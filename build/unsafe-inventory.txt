@@ -26,7 +26,6 @@ src/Corlib/System/ReadOnlySpan.cs | System.ReadOnlySpan..ctor(T[]) | Unsafe call
 src/Corlib/System/ReadOnlySpan.cs | System.ReadOnlySpan..ctor(void*, int) | unsafe, pointer types 1, Unsafe calls 1
 src/Corlib/System/ReadOnlySpan.cs | System.ReadOnlySpan.Slice(int) | Unsafe calls 1
 src/Corlib/System/ReadOnlySpan.cs | System.ReadOnlySpan.Slice(int, int) | Unsafe calls 1
-src/Corlib/System/ReadOnlySpan.cs | System.ReadOnlySpan.ToArray() | Unsafe calls 1
 src/Corlib/System/ReadOnlySpan.cs | System.ReadOnlySpan.this[int] | Unsafe calls 1
 src/Corlib/System/Runtime/CompilerServices/ClassConstructorRunner.cs | System.Runtime.CompilerServices.ClassConstructorRunner | unsafe
 src/Corlib/System/Runtime/CompilerServices/ClassConstructorRunner.cs | System.Runtime.CompilerServices.ClassConstructorRunner.CheckStaticClassConstructionReturnGCStaticBase(nint*, object) | pointer types 1
@@ -63,15 +62,19 @@ src/Corlib/System/Runtime/TypeCast.cs | System.Runtime.TypeCast.IsInstanceOfInte
 src/Corlib/System/Runtime/TypeCast.cs | System.Runtime.TypeCast.LdelemaRef(object[], nint, void*) | pointer types 1, Unsafe calls 1
 src/Corlib/System/Span.cs | System.Span..ctor(T[]) | Unsafe calls 1
 src/Corlib/System/Span.cs | System.Span..ctor(void*, int) | unsafe, pointer types 1, Unsafe calls 1
-src/Corlib/System/Span.cs | System.Span.Clear() | Unsafe calls 1
+src/Corlib/System/Span.cs | System.Span.Clear() | Unsafe calls 3
 src/Corlib/System/Span.cs | System.Span.Fill(T) | Unsafe calls 1
 src/Corlib/System/Span.cs | System.Span.Slice(int) | Unsafe calls 1
 src/Corlib/System/Span.cs | System.Span.Slice(int, int) | Unsafe calls 1
-src/Corlib/System/Span.cs | System.Span.ToArray() | Unsafe calls 1
 src/Corlib/System/Span.cs | System.Span.this[int] | Unsafe calls 1
-src/Corlib/System/SpanCopy.cs | System.SpanCopy.Copy(T, T, int) | Unsafe calls 6
-src/Corlib/System/SpanHelpers.cs | System.SpanHelpers.Fill(byte, byte, nuint) | Unsafe calls 1
-src/Corlib/System/SpanHelpers.cs | System.SpanHelpers.Memmove(byte, byte, nuint) | Unsafe calls 6
+src/Corlib/System/SpanCopy.cs | System.SpanCopy.Copy(T, T, int) | Unsafe calls 9
+src/Corlib/System/SpanHelpers.cs | System.SpanHelpers | unsafe
+src/Corlib/System/SpanHelpers.cs | System.SpanHelpers.Backwards(byte, byte, nuint, bool) | Unsafe calls 4
+src/Corlib/System/SpanHelpers.cs | System.SpanHelpers.Fill(byte, byte, nuint) | Unsafe calls 2
+src/Corlib/System/SpanHelpers.cs | System.SpanHelpers.Forwards(byte, byte, nuint) | Unsafe calls 6
+src/Corlib/System/SpanHelpers.cs | System.SpanHelpers.IsAligned(byte, nuint) | Unsafe calls 2
+src/Corlib/System/SpanHelpers.cs | System.SpanHelpers.Memmove(byte, byte, nuint) | Unsafe calls 3
+src/Corlib/System/SpanHelpers.cs | System.SpanHelpers.Word(byte, nuint) | Unsafe calls 2
 src/Corlib/System/String.cs | System.String..ctor(char*, int, int) | unsafe, pointer types 1
 src/Corlib/System/String.cs | System.String.Ctor(ReadOnlySpan<char>) | unsafe, fixed 1, pointer types 1
 src/Corlib/System/String.cs | System.String.Ctor(char*, int, int) | unsafe, pointer types 1
