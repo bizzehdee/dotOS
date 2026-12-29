@@ -23,13 +23,15 @@ namespace DotKernel.ShellSubsystem
         private readonly Func<string, Status> _eject;
         private readonly PackageCommands _packages;
         private readonly FileCommands _files;
+        private readonly NetworkCommands _network;
         private readonly IPower? _stop;
 
         /// <param name="stop">The Power subsystem; null in a test system, which has none.</param>
         /// <param name="close">Ends a session with a device.</param>
         /// <param name="eject">Has Device eject the device of that name, and waits for the end (<see cref="Ejection"/>).</param>
-        public Commands(IDeviceManager device, ITime time, Action<string> writeLine, Action<Endpoint> close, Func<string, Status> eject, PackageCommands packages, FileCommands files, IPower? stop)
+        public Commands(IDeviceManager device, ITime time, Action<string> writeLine, Action<Endpoint> close, Func<string, Status> eject, PackageCommands packages, FileCommands files, NetworkCommands network, IPower? stop)
         {
+            _network = network;
             _files = files;
             _packages = packages;
             _stop = stop;
@@ -66,6 +68,12 @@ namespace DotKernel.ShellSubsystem
                     break;
                 case "drv":
                     Driver(words);
+                    break;
+                case "net":
+                    _network.Show();
+                    break;
+                case "ping":
+                    _network.Ping(words);
                     break;
                 case "shutdown":
                     Stop(PowerRequest.TurnOff);
@@ -111,6 +119,8 @@ namespace DotKernel.ShellSubsystem
             _writeLine("devices               the device tree, with each node's driver");
             _writeLine("power                 batteries, adapters, buttons, lids and temperatures");
             _writeLine("time                  the date and time");
+            _writeLine("net                   the network interfaces, their addresses, and the ways out");
+            _writeLine("ping <address>        whether a machine answers, and how soon");
             _writeLine("drv list              the drivers, and which run");
             _writeLine("drv load <driver>     start a driver");
             _writeLine("drv unload <driver>   remove its devices and stop it");

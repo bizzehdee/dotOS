@@ -1236,7 +1236,7 @@ At start, each subsystem logs `<name>: holds …` (`InitialHandles.Describe`: ea
 | input | its endpoint (receive); its Config section `system.input` (send, #60) |
 | time | its endpoint (receive) |
 | console | its endpoint (receive); Input as a subscriber (send); its Log writer `system.console` with the audit flag (send, #60); in a system that stays up, the kernel's serial port (read, write, #149) |
-| shell | Console with badge 2 (send); Device as an admin (send); Time (send) (#149, only in a system that stays up); FileSystem to change all but `/System` and `/Apps` (#174), Package as an admin and ApiNative to start apps (send, #78); Power as an admin (send, #79) |
+| shell | Console with badge 2 (send); Device as an admin (send); Time (send) (#149, only in a system that stays up); FileSystem to change all but `/System` and `/Apps` (#174), Package as an admin and ApiNative to start apps (send, #78); Power as an admin (send, #79); Network to see and reach it (send, #88) |
 | power | its endpoint (receive); Device without a role (send); Init's notification (signal) (#79, only in a system that stays up) |
 | package | its endpoint (receive); FileSystem as `/Apps` and as `/Data` (send); its Log writer `system.package` with the audit flag (send) (#78); FileSystem as `/System/Drivers` and Device as the one who brings drivers (send, #80). Init also gives it Console with the prompt role, by a call |
 | network | its endpoint (receive); Device with the role that opens network cards (send); its Config section `system.network` (send) (#88) |
@@ -1449,6 +1449,8 @@ All three use one policy, `RestartPolicy` (`DotKernel.Processes`): restart after
 | `devices` | the device tree (`NodeAt`): each node's first match key, its driver or `-`, its published name |
 | `power` | what the ACPI drivers publish (#67): batteries, adapters, buttons, lids, thermal zones |
 | `time` | UTC, with `(from the boot loader)` when no clock driver has set it |
+| `net` | the network interfaces with their addresses, and the ways out (#88) |
+| `ping <address>` | asks a machine for an answer four times, over IPv4 or IPv6; names come with #89 |
 | `drv list` | the drivers, and which run |
 | `drv load`, `unload`, `reload <driver>` | asks Device; it acts after the call returns. `reload` reads a driver that is not the initrd's from the disk again (#80) |
 | `drv install <file>` | installs a driver from a `.dkpkg` file (#80); one that runs goes on in its old version until `drv reload` |
@@ -1796,7 +1798,7 @@ A device counts as its driver's (`List`, `NodeAt`) from when it is bound. Its na
 
 ## Network subsystem
 
-**Role** (#88, plan §12; `src/User/Subsystems/Network`). `network` is the TCP/IP stack, on every card that Device publishes. Init starts it after Package, supervises it, and stops it before the filesystems, while its cards still work. It holds its endpoint (Receive), Device with the `Network` role, and its Config section `system.network`.
+**Role** (#88, plan §12; `src/User/Subsystems/Network`). `network` is the TCP/IP stack, on every card that Device publishes. Init starts it after Package, supervises it, and stops it before the filesystems, while its cards still work. It holds its endpoint (Receive), Device with the `Network` role, and its Config section `system.network`. The shell shows it with `net` and `ping`.
 
 **`INetwork`** (0x001C). With the role `Subscriber` a caller sees the interfaces, addresses and routes, and is told when they change. Only with `Network` can it ping and open sockets. No call waits; a notification says when there is something to fetch.
 - **`IUdpSocket`** (0x001D) is a session of its own, on an endpoint that the subsystem makes itself. So the sockets of an earlier Network reach nobody. Up to 1000 bytes go in the call, more in a memory object. A socket goes when its owner's notification does, which is looked at every five seconds. What is sent to everybody reaches no socket.
@@ -1832,7 +1834,7 @@ A device counts as its driver's (`List`, `NodeAt`) from when it is bound. Its na
 - **Limits of IPv6 so far:** an address for the cable (`fe80::`) has no interface with it, so with several cards the first route is taken. Of several routers the first is used until it is gone. There is no DHCPv6.
 - **Loopback:** what the machine sends to any address of its own never gets to a card.
 
-Tests: `NeighbourTests`, `Ipv4Tests`, `Ipv6Tests`, `UdpTests`, `DhcpTests` and `TcpTests` (`tests/Analyzers/Network`) against packets that the test writes from the RFCs itself, with 200,000 damaged frames for each kind of IP and 20,000 exchanges with damaged DHCP answers. `TcpWireTests` has two stacks talk, also with cards that fill in checksums and cut segments (`OffloadingCard`), over a simulated cable that loses, repeats, reorders, delays and damages frames and forges others, with and without the options of TCP, and checks every byte and how well a narrow and a long way are used. `ServiceTests` goes through the real messages, with a card whose driver is the test. `SystemVolumeTests` finds the secret of the lasting addresses unchanged after a second boot, and nowhere in the output. `NetworkStackTests` on every architecture has QEMU's three cards, each on a network of its own: its addresses, a ping and a file of 100 kB by TFTP, and 1 MiB there and back over TCP with a server in the test, over each, with IPv4 and IPv6, again after each driver was killed, after the USB adapter was pulled out and put back, and after Network was killed, when the lasting address is the same and the temporary one is not. A client in the test also connects to the guest. `NetworkSpeedTests` measures. It runs without an IOMMU; `NetCardTests` has the cards with one.
+Tests: `NeighbourTests`, `Ipv4Tests`, `Ipv6Tests`, `UdpTests`, `DhcpTests` and `TcpTests` (`tests/Analyzers/Network`) against packets that the test writes from the RFCs itself, with 200,000 damaged frames for each kind of IP and 20,000 exchanges with damaged DHCP answers. `TcpWireTests` has two stacks talk, also with cards that fill in checksums and cut segments (`OffloadingCard`), over a simulated cable that loses, repeats, reorders, delays and damages frames and forges others, with and without the options of TCP, and checks every byte and how well a narrow and a long way are used. `ServiceTests` goes through the real messages, with a card whose driver is the test. `SystemVolumeTests` finds the secret of the lasting addresses unchanged after a second boot, and nowhere in the output. `NetworkStackTests` on every architecture has QEMU's three cards, each on a network of its own: its addresses, a ping and a file of 100 kB by TFTP, and 1 MiB there and back over TCP with a server in the test, over each, with IPv4 and IPv6, again after each driver was killed, after the USB adapter was pulled out and put back, and after Network was killed, when the lasting address is the same and the temporary one is not. A client in the test also connects to the guest. `NetworkSpeedTests` measures. `NetworkCommandTests` has the shell's commands. It runs without an IOMMU; `NetCardTests` has the cards with one.
 
 **Throughput** over `virtio-net`, measured on 2026-12-29 with `NetworkSpeedTests`: 32 MiB each way between a program in the guest and a server on the host, the middle of three rounds, in MiB/s. QEMU 10.2.1 emulates the four processors (no KVM) on a Ryzen 9 5950X. Its user network has no window scaling, so 64 KiB at most are on their way, and it takes no offloads from the card.
 
@@ -2800,3 +2802,4 @@ None.
 | 2026-12-29 | Runtime helpers | Copies and fills go in words (#88). |
 | 2026-12-29 | Bus drivers | `e1000e` fills in the checksums of short frames itself (#182). |
 | 2026-12-29 | Network subsystem | The offloads of cards, and the measured throughput (#88). |
+| 2026-12-29 | Shell; Network subsystem; Least privilege | `net` and `ping` (#88). |

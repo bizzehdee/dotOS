@@ -16,6 +16,9 @@ public sealed class ShellTests
     private static readonly TimeSpan StepTimeout = TimeSpan.FromSeconds(90);
     private static readonly TimeSpan AnswerTimeout = TimeSpan.FromSeconds(15);
 
+    // QEMU itself answers DHCP and pings, and leads nowhere else.
+    private static readonly string[] Network = ["-netdev", "user,id=net0,net=10.0.11.0/24,restrict=on", "-device", "virtio-net-pci-non-transitional,netdev=net0"];
+
     public static TheoryData<string> Architectures => ["x64", "arm64", "riscv64"];
 
     [Theory]
@@ -25,18 +28,23 @@ public sealed class ShellTests
         _ = RepositoryLayout.KernelImage(arch);
         var cancellation = TestContext.Current.CancellationToken;
         var socket = Qmp.NewSocketPath();
-        await using var qemu = Qemu.StartTestImage(arch, qemuArguments: Qmp.Arguments(socket), scenario: "shell", interactive: true);
+        await using var qemu = Qemu.StartTestImage(arch, qemuArguments: [.. Qmp.Arguments(socket), .. Network], scenario: "shell", interactive: true);
         await using var qmp = await Qmp.ConnectAsync(socket, StepTimeout, cancellation);
         var shell = new TypedShell(qemu, arch);
 
         await shell.SeeAsync("user init: the system is up");
         await shell.SeeAsync("user console: holds endpoint\\(receive\\) endpoint\\(send\\) endpoint\\(send\\) serial-console\\(read,write\\)");
-        await shell.SeeAsync("user shell: holds( endpoint\\(send\\)){6} -");
+        await shell.SeeAsync("user shell: holds( endpoint\\(send\\)){6} - endpoint\\(send\\)");
         await shell.SeeAsync($"user device: {Killed} added node .*");
         await shell.AskAsync("time", Utc);
         await shell.AskAsync("devices", " *bus:pci-host +pci");
         await shell.AskAsync("devices", " *pci:[0-9a-f:]+ +-");
         await shell.AskAsync("drv list", $"(dk> )?{Killed} [0-9.]+ running, devices: 1");
+
+        // Its address comes by DHCP, so it may still be on its way.
+        await shell.AskAsync("net", " *10\\.0\\.11\\.15/24");
+        await shell.AskAsync("ping 10.0.11.2", "4 of 4 answered");
+        await shell.AskAsync("ping ::1", "answer from ::1 after [0-9]+\\.[0-9][0-9] ms");
 
         // Pasted text, longer than any UART's FIFO: receiving must survive it (#151).
         for (var i = 0; i < Pastes; i++)

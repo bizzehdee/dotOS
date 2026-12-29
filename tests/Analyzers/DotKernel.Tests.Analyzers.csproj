@@ -46,7 +46,7 @@
     <Compile Include="../../src/User/Drivers/Fs/Shared/VolumeBytes.cs;../../src/User/Drivers/Fs/Shared/IServedVolume.cs;../../src/User/Drivers/Fs/Shared/Le.cs;../../src/User/Drivers/Fs/Fat32/*.cs;../../src/User/Drivers/Fs/RamFs/*.cs" Exclude="../../src/User/Drivers/Fs/*/Program.cs" Link="FsDrivers/%(Filename)%(Extension)" />
     <Content Include="Storage/Fixtures/*.gz" CopyToOutputDirectory="PreserveNewest" />
     <!-- The shell's commands (#149), against fake subsystems. -->
-    <Compile Include="../../src/User/Subsystems/Shell/Commands.cs;../../src/User/Subsystems/Shell/DeviceTree.cs;../../src/User/Subsystems/Shell/UtcText.cs;../../src/User/Subsystems/Shell/PowerReport.cs;../../src/User/Subsystems/Shell/PackageCommands.cs;../../src/User/Subsystems/Shell/FileCommands.cs" Link="Shell/%(Filename)%(Extension)" />
+    <Compile Include="../../src/User/Subsystems/Shell/Commands.cs;../../src/User/Subsystems/Shell/DeviceTree.cs;../../src/User/Subsystems/Shell/UtcText.cs;../../src/User/Subsystems/Shell/PowerReport.cs;../../src/User/Subsystems/Shell/PackageCommands.cs;../../src/User/Subsystems/Shell/FileCommands.cs;../../src/User/Subsystems/Shell/NetworkCommands.cs;../../src/User/Subsystems/Shell/AddressText.cs" Link="Shell/%(Filename)%(Extension)" />
     <!-- When the machine is stopped (#79). -->
     <Compile Include="../../src/User/Subsystems/Power/PowerService.cs;../../src/User/Subsystems/Power/FirmwareWatcher.cs" Link="Power/%(Filename)%(Extension)" />
     <!-- What the ACPI drivers make of the firmware's answers (#67), against a fake ACPI subsystem. -->

@@ -581,7 +581,7 @@ Security, memory safety and fault isolation (P1–P4) are not a phase: every mil
 ### M13: Networking
 - [x] **`INetDevice` driver interface** (§12): frame transmit/receive as batched buffer transfers (P4), MAC address, link-state events, optional checksum/segmentation offloads.
 - [x] NIC drivers: **VirtioNet** (all architectures under QEMU), **E1000e** (QEMU `e1000e` and real Intel gigabit NICs), and **UsbNet** (USB CDC-ECM/NCM Ethernet adapters, hot-pluggable). Igc and R8169/R8125 are in M17 (#178), as QEMU has neither.
-- [ ] **Network subsystem**: Ethernet, ARP, IPv4, IPv6 (NDP, SLAAC), ICMP/ICMPv6, UDP, TCP (NewReno first, then CUBIC; SACK, window scaling, timestamps), loopback, DHCPv4 client (DHCPv6 later), routing table, multiple interfaces, interface hot-plug and link changes.
+- [x] **Network subsystem**: Ethernet, ARP, IPv4, IPv6 (NDP, SLAAC), ICMP/ICMPv6, UDP, TCP (NewReno first, then CUBIC; SACK, window scaling, timestamps), loopback, DHCPv4 client (DHCPv6 later), routing table, multiple interfaces, interface hot-plug and link changes.
 - [ ] **DNS resolver** (stub resolver with cache) inside the Network subsystem; **SNTP** client in the Time subsystem.
 - [ ] **Sockets in the native API**: TCP/UDP socket objects in `DotKernel.Api`, async-friendly; each socket is a capability.
 - [ ] **Network permissions and firewall** (P1): apps declare network access in their manifest (outbound, listening ports, local network only); the Network subsystem enforces it per app identity, and inbound connections are denied by default.

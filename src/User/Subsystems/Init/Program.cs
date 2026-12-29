@@ -335,7 +335,7 @@ namespace DotKernel.Init
                     WatchPointer(process, inputEndpoint);
                 if (stays)
                     StayUp(process, console, acpi, () => StartShell(process, consoleEndpoint, deviceEndpoint, timeEndpoint, filesEndpoint, packageEndpoint, apiEndpoint,
-                        shellTests ? default : powerEndpoint), () => StartDeploy(process, deviceEndpoint, packageEndpoint), powerEndpoint, deviceEndpoint, shellTests);
+                        shellTests ? default : powerEndpoint, hasNetwork ? networkEndpoint : default), () => StartDeploy(process, deviceEndpoint, packageEndpoint), powerEndpoint, deviceEndpoint, shellTests);
                 if (apiWatch != null)
                     Shutdown.CloseApps(apiEndpoint);
                 // While its cards still work: it gives its addresses back.
@@ -396,9 +396,9 @@ namespace DotKernel.Init
         }
 
         // The shell (#149): Console with its own badge, Device as an admin, and Time; and FileSystem to change all but /System and /Apps (#174), Package as an admin ApiNative to
-        // start apps (#78), and Power as an admin (#79).
+        // start apps (#78), Power as an admin (#79), and Network to see and reach it (#88).
         private static ServiceRunInfo StartShell(ProcessServiceProxy process, Endpoint consoleEndpoint, Endpoint deviceEndpoint, Endpoint timeEndpoint,
-            Endpoint filesEndpoint, Endpoint packageEndpoint, Endpoint apiEndpoint, Endpoint powerEndpoint)
+            Endpoint filesEndpoint, Endpoint packageEndpoint, Endpoint apiEndpoint, Endpoint powerEndpoint, Endpoint networkEndpoint)
         {
             var console = consoleEndpoint.ForSending(IConsole.ShellBadge, out var madeConsole);
             var device = deviceEndpoint.ForSending(ServiceRoles.Admin, out var madeDevice);
@@ -408,8 +408,10 @@ namespace DotKernel.Init
             var api = apiEndpoint.ForSending(INativeApi.ShellBadge, out var madeApi);
             var madePower = Status.Ok;
             var power = powerEndpoint.IsValid ? powerEndpoint.ForSending(ServiceRoles.Admin, out madePower) : default;
+            var madeNetwork = Status.Ok;
+            var network = networkEndpoint.IsValid ? networkEndpoint.ForSending(ServiceRoles.Network | ServiceRoles.Subscriber, out madeNetwork) : default;
             if (madeConsole != Status.Ok || madeDevice != Status.Ok || madeTime != Status.Ok || madeFiles != Status.Ok || madePackages != Status.Ok || madeApi != Status.Ok
-                || madePower != Status.Ok)
+                || madePower != Status.Ok || madeNetwork != Status.Ok)
             {
                 Debug.Print("no capabilities for the shell");
                 return null;
@@ -419,9 +421,9 @@ namespace DotKernel.Init
                 new[]
                 {
                     new Capability(console.Handle), new Capability(device.Handle), new Capability(time.Handle), new Capability(files.Handle), new Capability(packages.Handle),
-                    new Capability(api.Handle), new Capability(power.Handle),
+                    new Capability(api.Handle), new Capability(power.Handle), new Capability(network.Handle),
                 },
-                new[] { Rights.Send, Rights.Send, Rights.Send, Rights.Send, Rights.Send, Rights.Send, Rights.Send }, out var ended);
+                new[] { Rights.Send, Rights.Send, Rights.Send, Rights.Send, Rights.Send, Rights.Send, Rights.Send, Rights.Send }, out var ended);
             return id == 0 ? null : new ServiceRunInfo("shell", id, ended);
         }
 
