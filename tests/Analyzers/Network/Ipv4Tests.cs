@@ -1,3 +1,4 @@
+using DotKernel.Interfaces;
 using DotKernel.NetworkSubsystem;
 using Xunit;
 
@@ -419,6 +420,8 @@ public sealed class Ipv4Tests
 
     private sealed class Deaf : ILink
     {
+        public NetOffloads Offloads => NetOffloads.None;
+
         public void Send(Packet packet)
         {
         }

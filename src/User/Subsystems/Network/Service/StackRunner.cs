@@ -86,12 +86,12 @@ namespace DotKernel.NetworkSubsystem
             var signaller = _wake.ForSignalling(out var status);
             if (status != Status.Ok)
                 return false;
-            status = device.Open(signaller, CardBit, out var address, out var mtu, out _);
+            status = device.Open(signaller, CardBit, out var address, out var mtu, out var offloads);
             signaller.Close();
             if (status != Status.Ok)
                 return false;
             Enter();
-            var link = new CardLink(device, Stack.Packets, _clock);
+            var link = new CardLink(device, offloads, Stack.Packets, _clock);
             var added = _cards.Count == MostCards ? null : Stack.AddInterface(name, address, (int)Math.Min(mtu, int.MaxValue), link);
             if (added != null)
             {

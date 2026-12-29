@@ -1,3 +1,4 @@
+using DotKernel.Interfaces;
 using DotKernel.NetworkSubsystem;
 
 namespace DotKernel.Tests.Analyzers.Network;
@@ -82,6 +83,8 @@ internal sealed class StackBench
     private sealed class RecordingLink(PacketPool packets) : ILink
     {
         private readonly List<byte[]> _frames = [];
+
+        public NetOffloads Offloads => NetOffloads.None;
 
         public void Send(Packet packet)
         {

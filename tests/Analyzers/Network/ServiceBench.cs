@@ -14,9 +14,9 @@ internal sealed class ServiceBench
     public const ulong Second = StackBench.Second;
 
     private readonly StackRunner _runner;
-    private readonly byte[] _frame = new byte[4096];
+    private readonly byte[] _frame = new byte[INetDevice.MaxBatchBytes];
 
-    public ServiceBench()
+    public ServiceBench(NetOffloads offloads = NetOffloads.None)
     {
         var random = new Random(1);
         _runner = new StackRunner(Notification.Create(out _), () => Now, () => (ulong)random.NextInt64(), StackBench.Secret);
@@ -33,7 +33,7 @@ internal sealed class ServiceBench
         endpoints[1] = HostIpc.Serve(new TcpSocketDispatcher(tcp));
         endpoints[2] = HostIpc.Serve(new TcpListenerDispatcher(listeners));
         Service = HostIpc.Serve(new NetworkDispatcher(new NetworkService(_runner, udp, tcp, listeners)));
-        Driver = new NetSession(StackBench.OwnCard, 1500, NetOffloads.None, () => { });
+        Driver = new NetSession(StackBench.OwnCard, 1500, offloads, () => { });
         Driver.SetLink(true, 0);
     }
 
@@ -79,6 +79,9 @@ internal sealed class ServiceBench
         Driver.EndReceiving();
         Work();
     }
+
+    /// <summary>The next of what the driver was given to send, with what the card is to do to it.</summary>
+    public byte[]? NextSent(out NetFrame frame) => Driver.TryTake(_frame, out frame) ? _frame[..frame.Length] : null;
 
     /// <summary>What the driver was given to send.</summary>
     public byte[][] Sent()

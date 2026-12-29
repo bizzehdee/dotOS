@@ -83,6 +83,9 @@ namespace DotKernel.NetworkSubsystem
 
         public bool IsFinishing => _finish != long.MaxValue;
 
+        /// <summary>The program wrote no more than up to this place, so the other side need not wait for more either.</summary>
+        public bool HasNothingAfter(long at) => at >= _written;
+
         /// <summary>The other side knows that nothing more comes.</summary>
         public bool IsFinished => Acknowledged > _finish;
 

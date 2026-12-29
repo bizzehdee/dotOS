@@ -1,5 +1,6 @@
 #nullable enable
 using System;
+using DotKernel.Interfaces;
 
 namespace DotKernel.NetworkSubsystem
 {
@@ -57,6 +58,8 @@ namespace DotKernel.NetworkSubsystem
             WriteAddress(header, destination);
             WriteAddress(header.Slice(SourceAt), through.HardwareAddress);
             Be.Write16(header.Slice(TypeAt), type);
+            if ((through.Link.Offloads & NetOffloads.SendChecksum) == 0)
+                packet.FinishChecksum();
             through.Link.Send(packet);
         }
     }

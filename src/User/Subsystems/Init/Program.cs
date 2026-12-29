@@ -305,7 +305,9 @@ namespace DotKernel.Init
                 if (ok && Arguments.Are("network-tests"))
                     ok &= RunSessionTests(process, deviceEndpoint, "network", ServiceRoles.Network);
                 if (ok && Arguments.Are("network-stack-tests"))
-                    ok &= RunNetworkTests(process, network, networkEndpoint, deviceEndpoint);
+                    ok &= RunNetworkTests(process, network, networkEndpoint, deviceEndpoint, "stack", "stack-again");
+                if (ok && Arguments.Are("network-speed-tests"))
+                    ok &= RunNetworkTests(process, network, networkEndpoint, deviceEndpoint, "speed");
                 if (ok && args.Length == 1 && args[0] == "volume-tests")
                     ok &= RunVolumeTests(process, storage, device, storageEndpoint, deviceEndpoint, "volumes", "volumes-there", "volumes-device", "volumes-again");
                 if (ok && Arguments.Are("hot-plug-tests"))
@@ -1027,10 +1029,10 @@ namespace DotKernel.Init
         }
 
         // The Network subsystem's tests (#88), with Network as a program that may reach the network, and without a role, and Device as an admin to end
-        // drivers. After the first part Network ends as in a crash.
-        private static bool RunNetworkTests(ProcessServiceProxy process, Supervised network, Endpoint networkEndpoint, Endpoint deviceEndpoint)
+        // drivers. After "stack" Network ends as in a crash. "speed" is a measurement, on one card.
+        private static bool RunNetworkTests(ProcessServiceProxy process, Supervised network, Endpoint networkEndpoint, Endpoint deviceEndpoint, params string[] parts)
         {
-            foreach (var part in new[] { "stack", "stack-again" })
+            foreach (var part in parts)
             {
                 var user = networkEndpoint.ForSending(ServiceRoles.Network, out var madeUser);
                 var plain = networkEndpoint.ForSending(NoRoleBadge, out var madePlain);

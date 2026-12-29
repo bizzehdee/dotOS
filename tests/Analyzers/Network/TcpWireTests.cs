@@ -1,4 +1,5 @@
 using DotKernel.Abi;
+using DotKernel.Interfaces;
 using DotKernel.NetworkSubsystem;
 using Xunit;
 
@@ -38,6 +39,20 @@ public sealed class TcpWireTests
     {
         for (var seed = 1; seed <= 10; seed++)
             Exchange(new Wire(seed, 5 * Millisecond) { IsPlain = true, Lost = lost, Late = late, Twice = late }, isV6: seed % 2 == 0, 300_000, 200_000);
+    }
+
+    [Theory]
+    [InlineData(NetOffloads.SendChecksum, 0)]
+    [InlineData(NetOffloads.SendChecksum | NetOffloads.Segment4 | NetOffloads.Segment6, 0)]
+    [InlineData(NetOffloads.SendChecksum | NetOffloads.Segment4 | NetOffloads.Segment6, 5)]
+    public void CardsCanFinishTheWork(NetOffloads offloads, int amiss)
+    {
+        for (var seed = 1; seed <= 10; seed++)
+        {
+            var wire = new Wire(seed, 5 * Millisecond) { Offloads = offloads, Lost = amiss, Late = amiss, Damaged = amiss, IsPlain = seed % 5 == 0 };
+            Exchange(wire, isV6: seed % 2 == 0, 400_000, 150_000);
+            Assert.Equal((offloads & NetOffloads.Segment4) != 0, wire.LongPackets != 0);
+        }
     }
 
     [Fact]
@@ -262,6 +277,11 @@ public sealed class TcpWireTests
 
         public ulong Now { get; private set; } = 5 * Second;
 
+        /// <summary>Of the cards at both ends.</summary>
+        public NetOffloads Offloads { get; init; }
+
+        public int LongPackets { get; private set; }
+
         /// <summary>Neither side hears what the other can do beyond the first TCP.</summary>
         public bool IsPlain { get; init; }
 
@@ -395,9 +415,13 @@ public sealed class TcpWireTests
 
         private sealed class End(Wire wire, int side, PacketPool packets) : ILink
         {
+            public NetOffloads Offloads => wire.Offloads;
+
             public void Send(Packet packet)
             {
-                wire.Carry(side, packet.Content.ToArray());
+                wire.LongPackets += packet.SegmentBytes != 0 ? 1 : 0;
+                foreach (var frame in OffloadingCard.Frames(packet))
+                    wire.Carry(side, frame);
                 packets.Return(packet);
             }
         }

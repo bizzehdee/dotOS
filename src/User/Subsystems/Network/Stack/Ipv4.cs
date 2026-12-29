@@ -10,7 +10,7 @@ namespace DotKernel.NetworkSubsystem
     /// </summary>
     internal sealed class Ipv4
     {
-        private const int HeaderBytes = 20;
+        public const int HeaderBytes = 20;
         private const int MostPacketBytes = 65535;
         private const byte VersionAndLength = 0x45;
         private const byte TimeToLive = 64;
@@ -134,25 +134,19 @@ namespace DotKernel.NetworkSubsystem
             return true;
         }
 
-        /// <summary>Sends what fits into one packet, which no router may cut: one for which it is too long says so. False as with <see cref="Send"/>.</summary>
-        public bool SendWhole(byte protocol, IpAddress source, IpAddress destination, ReadOnlySpan<byte> start, ReadOnlySpan<byte> rest)
-        {
-            if (!TryFindWay(destination, out var through, out var next))
-                return false;
-            var packet = _state.Packets.Take();
-            if (packet == null || HeaderBytes + start.Length + rest.Length > through.Mtu)
-            {
-                if (packet != null)
-                    _state.Packets.Return(packet);
-                return true;                                // as if it was lost on its way
-            }
+        /// <summary>The packets of the whole stack.</summary>
+        public PacketPool Packets => _state.Packets;
 
-            packet.Append(start);
-            packet.Append(rest);
+        /// <summary>Sends a packet that no router may cut: one for which it is too long says so.</summary>
+        public void SendWhole(NetInterface through, IpAddress next, byte protocol, IpAddress source, IpAddress destination, Packet packet)
+        {
             AddHeader(packet, protocol, source, destination, 0, DoNotFragment);
             Transmit(through, packet, next);
-            return true;
         }
+
+        /// <summary>What takes packets of either kind for a machine; null when there is no way.</summary>
+        public ILink? LinkTo(IpAddress destination) =>
+            destination.IsLoopback || _state.IsOwn(destination) ? _state.Loopback.Link : _state.Routes.Find(destination)?.Interface.Link;
 
         /// <summary>The longest packet that the interface towards a machine takes; 0 when there is no way.</summary>
         public int MtuTo(IpAddress destination) => TryFindWay(destination, out var through, out _) ? through.Mtu : 0;
@@ -266,7 +260,8 @@ namespace DotKernel.NetworkSubsystem
                 _icmp.SendError(datagram.Packet, IpFailure.ProtocolUnreachable);
         }
 
-        private bool TryFindWay(IpAddress destination, out NetInterface through, out IpAddress next)
+        /// <summary>The interface towards a machine, and who takes packets for it there.</summary>
+        public bool TryFindWay(IpAddress destination, out NetInterface through, out IpAddress next)
         {
             next = destination;
             through = _state.Loopback;

@@ -1,4 +1,5 @@
 using DotKernel.Abi;
+using DotKernel.Drivers.Net;
 using DotKernel.Interfaces;
 using DotKernel.Ipc;
 using DotKernel.NetworkSubsystem;
@@ -269,6 +270,41 @@ public sealed class ServiceTests
         Assert.Equal(Status.Ok, to.Close());
         Assert.Equal(Status.Ok, listener.Close());
         Assert.Equal(live, PageBuffer.Live);
+    }
+
+    // The driver's session takes no frame that asks for something wrong, or that was not offered.
+    [Theory]
+    [InlineData(NetOffloads.None)]
+    [InlineData(NetOffloads.SendChecksum)]
+    [InlineData(NetOffloads.SendChecksum | NetOffloads.Segment4 | NetOffloads.Segment6)]
+    public void TheDriverGetsWhatItsCardCanFinish(NetOffloads offloads)
+    {
+        var bench = new ServiceBench(offloads);
+        bench.AddWithAddress();
+        bench.Arrive(Frames.Arp(1, StackBench.PeerCard, Peer, 0, Own));
+        bench.Sent();
+        Assert.Equal(Status.Ok, bench.User().OpenTcp(0, PeerAddress.Low, 80, Signal(), out var endpoint));
+        bench.Work(1);
+        var frame = bench.NextSent(out var asked)!;
+        var hasChecksum = offloads != NetOffloads.None;
+        Assert.Equal(hasChecksum ? (NetFrameFlags.NeedsChecksum, 34, 16) : (NetFrameFlags.None, 0, 0), (asked.Flags, asked.ChecksumStart, asked.ChecksumOffset));
+        var port = (ushort)((frame[34] << 8) | frame[35]);
+        var first = ((uint)frame[38] << 24) | ((uint)frame[39] << 16) | ((uint)frame[40] << 8) | frame[41];
+        bench.Arrive(Frames.FromPeer(Frames.Ipv4(Peer, Own, 6, Frames.Tcp(Peer, Own, 80, port, 1, first + 1, TcpFlags.Synchronize | TcpFlags.Acknowledge, 65535, [], [2, 4, 5, 180]))));
+        bench.Sent();
+        var pages = PageBuffer.Allocate(16, out _);
+        Assert.Equal(Status.Ok, new TcpSocketProxy(endpoint).SendLong(20_000, pages.Detach(), out var buffer, out _));
+        buffer.Close();
+        bench.Work(1);
+        var lengths = new List<(int, int, NetFrameFlags)>();
+        while (bench.NextSent(out asked) is { } sent)
+            lengths.Add((sent.Length - 54, asked.SegmentBytes, asked.Flags));
+        // Ten segments may go at first.
+        if ((offloads & NetOffloads.Segment4) != 0)
+            Assert.Equal([(14_600, 1460, NetFrameFlags.NeedsChecksum | NetFrameFlags.Segment4)], lengths);
+        else
+            Assert.Equal(Enumerable.Repeat((1460, 0, hasChecksum ? NetFrameFlags.NeedsChecksum : NetFrameFlags.None), 10), lengths);
+        Assert.Equal(0UL, bench.Driver.Refused);
     }
 
     [Fact]

@@ -27,23 +27,29 @@ namespace DotKernel.NetworkSubsystem
         private int _sending;
         private int _receiving;
 
-        public CardLink(INetDevice device, PacketPool packets, Func<ulong> clock)
+        public CardLink(INetDevice device, NetOffloads offloads, PacketPool packets, Func<ulong> clock)
         {
+            Offloads = offloads;
             _clock = clock;
             _device = device;
             _packets = packets;
         }
+
+        public NetOffloads Offloads { get; }
 
         /// <summary>The card or its driver is gone; a driver that starts again is another card.</summary>
         public bool IsGone { get; private set; }
 
         public void Send(Packet packet)
         {
-            var frame = packet.Content;
+            var bytes = packet.Content;
+            var flags = (packet.NeedsChecksum ? NetFrameFlags.NeedsChecksum : NetFrameFlags.None)
+                | (packet.SegmentBytes == 0 ? NetFrameFlags.None : Ethernet.TypeOf(bytes) == Ethernet.Ipv4 ? NetFrameFlags.Segment4 : NetFrameFlags.Segment6);
+            var frame = packet.NeedsChecksum ? new NetFrame(bytes.Length, flags, packet.ChecksumStart, packet.ChecksumOffset, packet.SegmentBytes) : new NetFrame(bytes.Length);
             for (var isAgain = false; !IsGone; isAgain = true)
             {
                 _filling ??= TakeFree();
-                if (_filling == null || _filling.TryAdd(frame, new NetFrame(frame.Length)) || isAgain)
+                if (_filling == null || _filling.TryAdd(bytes, frame) || isAgain)
                     break;
                 Flush();
             }

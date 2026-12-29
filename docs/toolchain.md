@@ -1796,7 +1796,7 @@ A device counts as its driver's (`List`, `NodeAt`) from when it is bound. Its na
 
 ## Network subsystem
 
-**Role** (#88, plan §12; `src/User/Subsystems/Network`). `network` is the TCP/IP stack, on every card that Device publishes. Init starts it after Package, supervises it, and stops it before the filesystems, while its cards still work. It holds its endpoint (Receive), Device with the `Network` role, and its Config section `system.network`. It is under construction: the shell has no commands for it, and the offloads of cards are not used.
+**Role** (#88, plan §12; `src/User/Subsystems/Network`). `network` is the TCP/IP stack, on every card that Device publishes. Init starts it after Package, supervises it, and stops it before the filesystems, while its cards still work. It holds its endpoint (Receive), Device with the `Network` role, and its Config section `system.network`.
 
 **`INetwork`** (0x001C). With the role `Subscriber` a caller sees the interfaces, addresses and routes, and is told when they change. Only with `Network` can it ping and open sockets. No call waits; a notification says when there is something to fetch.
 - **`IUdpSocket`** (0x001D) is a session of its own, on an endpoint that the subsystem makes itself. So the sockets of an earlier Network reach nobody. Up to 1000 bytes go in the call, more in a memory object. A socket goes when its owner's notification does, which is looked at every five seconds. What is sent to everybody reaches no socket.
@@ -1820,6 +1820,7 @@ A device counts as its driver's (`List`, `NodeAt`) from when it is bound. Its na
   - *How much is on its way* follows CUBIC (RFC 9438), from 10 segments on. Small pieces are gathered while others are on their way (Nagle), unless the program asks for each at once (`SetPrompt`).
   - *The way's size:* IPv4 packets are not cut on the way. When three timeouts in a row hit long segments, shorter ones are tried.
   - *Strangers* cannot guess a connection: its number and timestamps begin at an HMAC (RFC 6528), its port is random. A reset or SYN must fit exactly, else it is asked about, at most ten times in a second (RFC 5961). There are 256 connections, 64 of them that strangers began and did not finish opening, and 32 that wait on each listener. A half-open one goes after a minute, a silent one that has something to send after 100 seconds.
+  - *Offloads:* a segment leaves TCP with the sum of its pseudo-header alone (`Packet.LeaveChecksum`). The card finishes it if it can, otherwise the stack does just before the frame goes. Segments that follow each other go as one of up to 60 KiB to a card that cuts them (`TcpWriter.Gather`); what the connection knows of each stays the same. What arrives is not checked again when the card found it right. Checksums of UDP and ICMP are always the stack's.
   - *Not there:* keep-alives, duplicate SACKs, and urgent data, which is taken as any other.
 - **DHCP** (`DhcpClient`): an address is used once nobody answered two ARP probes for it in a second, else it is declined. The client renews at half the lease, asks every server at seven eighths, and gives the address up at the end. When the system stops it gives it back. It says nothing of the machine but its card's address. Offers without a usable address, mask or server, or for less than a minute, are ignored, and so is a gateway that is not on the cable. Several cards in the same network are not supported: the first route is taken.
 - **IPv6** (`Ipv6`): as for IPv4, a packet is taken only on the interface that has its address. At most 8 headers in front of the data are read. Dropped are routing headers with a way still to go, options for the way that are not at the front, fragments of fragments, and IPv4 addresses written as IPv6. Longer packets than a way allows are sent in fragments. What a router says of that is believed only about a packet that this machine can have sent, for ten minutes, for 64 machines, and never for less than 1280 bytes (`PathMtus`).
@@ -1831,7 +1832,18 @@ A device counts as its driver's (`List`, `NodeAt`) from when it is bound. Its na
 - **Limits of IPv6 so far:** an address for the cable (`fe80::`) has no interface with it, so with several cards the first route is taken. Of several routers the first is used until it is gone. There is no DHCPv6.
 - **Loopback:** what the machine sends to any address of its own never gets to a card.
 
-Tests: `NeighbourTests`, `Ipv4Tests`, `Ipv6Tests`, `UdpTests`, `DhcpTests` and `TcpTests` (`tests/Analyzers/Network`) against packets that the test writes from the RFCs itself, with 200,000 damaged frames for each kind of IP and 20,000 exchanges with damaged DHCP answers. `TcpWireTests` has two stacks talk over a simulated cable that loses, repeats, reorders, delays and damages frames and forges others, with and without the options of TCP, and checks every byte and how well a narrow and a long way are used. `ServiceTests` goes through the real messages, with a card whose driver is the test. `SystemVolumeTests` finds the secret of the lasting addresses unchanged after a second boot, and nowhere in the output. `NetworkStackTests` on every architecture has QEMU's three cards, each on a network of its own: its addresses, a ping and a file of 100 kB by TFTP, and 1 MiB there and back over TCP with a server in the test, over each, with IPv4 and IPv6, again after each driver was killed, after the USB adapter was pulled out and put back, and after Network was killed, when the lasting address is the same and the temporary one is not. A client in the test also connects to the guest. It runs without an IOMMU; `NetCardTests` has the cards with one.
+Tests: `NeighbourTests`, `Ipv4Tests`, `Ipv6Tests`, `UdpTests`, `DhcpTests` and `TcpTests` (`tests/Analyzers/Network`) against packets that the test writes from the RFCs itself, with 200,000 damaged frames for each kind of IP and 20,000 exchanges with damaged DHCP answers. `TcpWireTests` has two stacks talk, also with cards that fill in checksums and cut segments (`OffloadingCard`), over a simulated cable that loses, repeats, reorders, delays and damages frames and forges others, with and without the options of TCP, and checks every byte and how well a narrow and a long way are used. `ServiceTests` goes through the real messages, with a card whose driver is the test. `SystemVolumeTests` finds the secret of the lasting addresses unchanged after a second boot, and nowhere in the output. `NetworkStackTests` on every architecture has QEMU's three cards, each on a network of its own: its addresses, a ping and a file of 100 kB by TFTP, and 1 MiB there and back over TCP with a server in the test, over each, with IPv4 and IPv6, again after each driver was killed, after the USB adapter was pulled out and put back, and after Network was killed, when the lasting address is the same and the temporary one is not. A client in the test also connects to the guest. `NetworkSpeedTests` measures. It runs without an IOMMU; `NetCardTests` has the cards with one.
+
+**Throughput** over `virtio-net`, measured on 2026-12-29 with `NetworkSpeedTests`: 32 MiB each way between a program in the guest and a server on the host, the middle of three rounds, in MiB/s. QEMU 10.2.1 emulates the four processors (no KVM) on a Ryzen 9 5950X. Its user network has no window scaling, so 64 KiB at most are on their way, and it takes no offloads from the card.
+
+| | x64 | arm64 | riscv64 |
+|---|---|---|---|
+| Sent | 12.4 | 11.8 | 8.2 |
+| Received | 15.9 | 14.6 | 8.3 |
+| Sent, before copies went in words (and the offloads) | 10.3 | 10.0 | 7.5 |
+| Received, the same | 13.3 | 12.8 | 7.8 |
+
+These figures compare the system with itself; they say little of a real machine. Segmentation by the card was tried only against simulated cards, as QEMU offers it only with a tap device.
 
 ## Packages
 
@@ -2787,3 +2799,4 @@ None.
 | 2026-12-29 | Network subsystem | TCP: connections and listeners, for programs with the `Network` role (#88). |
 | 2026-12-29 | Runtime helpers | Copies and fills go in words (#88). |
 | 2026-12-29 | Bus drivers | `e1000e` fills in the checksums of short frames itself (#182). |
+| 2026-12-29 | Network subsystem | The offloads of cards, and the measured throughput (#88). |

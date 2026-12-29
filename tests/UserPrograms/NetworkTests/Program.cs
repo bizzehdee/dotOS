@@ -9,7 +9,7 @@ namespace DotKernel.Tests.NetworkTests
     /// <summary>
     /// The Network subsystem in the guest (#88). Initial handles: 3 Network as a program that may reach the network, 4 without a role, 5 Device as
     /// an admin. Each of three cards has a network of QEMU's: 10.0.11.0/24 with fd00:11::/64, and the next two, where the host is 2 and gives the
-    /// guest 15. "stack" ends with Init killing Network; "stack-again" finds everything working again.
+    /// guest 15. "stack" ends with Init killing Network; "stack-again" finds everything working again. "speed" measures instead, on the first card alone.
     /// </summary>
     internal static class Program
     {
@@ -31,6 +31,8 @@ namespace DotKernel.Tests.NetworkTests
         private static int Main(string[] args)
         {
             s_network = new NetworkProxy(new Endpoint(InitialHandles.Get(InitialHandles.FirstGrant)));
+            if (args.Length == 1 && args[0] == "speed")
+                return Speed.Measure(s_network, V4 | FirstNetwork | Host) ? 0 : 1;
             var plain = new NetworkProxy(new Endpoint(InitialHandles.Get(InitialHandles.FirstGrant + 1)));
             var devices = new DeviceManagerProxy(new Endpoint(InitialHandles.Get(InitialHandles.FirstGrant + 2)));
             if (!Check(IsRefused(plain), "a caller without a role reaches the network") || !Check(ReachesItself(), "the machine does not reach itself"))
@@ -205,7 +207,7 @@ namespace DotKernel.Tests.NetworkTests
             return isAnswered;
         }
 
-        private static bool Eventually(Func<bool> condition)
+        internal static bool Eventually(Func<bool> condition)
         {
             var deadline = Clock.MonotonicNanoseconds + WaitNanoseconds;
             while (Clock.MonotonicNanoseconds < deadline)
@@ -218,7 +220,7 @@ namespace DotKernel.Tests.NetworkTests
             return false;
         }
 
-        private static bool Check(bool condition, string failure)
+        internal static bool Check(bool condition, string failure)
         {
             if (!condition)
                 Debug.Print(failure);

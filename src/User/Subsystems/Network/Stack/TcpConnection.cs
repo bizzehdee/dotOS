@@ -359,10 +359,12 @@ namespace DotKernel.NetworkSubsystem
             while (_sender.TryTakeNext(out var at, out var length, out var hasFinish))
             {
                 _sender.Read(at, _writer.Data.Slice(0, length));
-                var flags = TcpFlags.Acknowledge | (hasFinish ? TcpFlags.Finish : TcpFlags.None) | (at + length == _sender.Next && length != 0 ? TcpFlags.Push : TcpFlags.None);
+                var flags = TcpFlags.Acknowledge | (hasFinish ? TcpFlags.Finish : TcpFlags.None) | (length != 0 && _sender.HasNothingAfter(at + length) ? TcpFlags.Push : TcpFlags.None);
                 var options = WriteTimestamps();
-                Transmit(at, flags, options, length);
+                Transmit(at, flags, options, length, isGathered: true);
             }
+
+            _writer.Flush();
 
             if (_mustAcknowledge)
                 SendControl(TcpFlags.Acknowledge, _sender.Next);
@@ -605,12 +607,16 @@ namespace DotKernel.NetworkSubsystem
             Be.Write32(option.Slice(6), _latestTimestamp);
         }
 
-        private void Transmit(long at, TcpFlags flags, int optionBytes, int length)
+        private void Transmit(long at, TcpFlags flags, int optionBytes, int length, bool isGathered = false)
         {
             var isFirst = (flags & TcpFlags.Synchronize) != 0;
             var window = _stage == Stage.Opening ? (int)Math.Min(TcpReceiver.Capacity, ushort.MaxValue) : _receiver.Allow(_hasScale && !isFirst ? TcpReceiver.Scale : 0);
             var hasAcknowledgment = (flags & TcpFlags.Acknowledge) != 0;
-            _writer.Send(Key, _sender.SequenceOf(at), hasAcknowledgment ? _receiver.NextSequence : 0, flags, window, optionBytes, length);
+            var acknowledgment = hasAcknowledgment ? _receiver.NextSequence : 0;
+            if (isGathered)
+                _writer.Gather(Key, _sender.SequenceOf(at), acknowledgment, flags, window, optionBytes, length);
+            else
+                _writer.Send(Key, _sender.SequenceOf(at), acknowledgment, flags, window, optionBytes, length);
             if (!hasAcknowledgment)
                 return;
             _acknowledged = _receiver.Next;

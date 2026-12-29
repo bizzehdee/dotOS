@@ -90,28 +90,26 @@ namespace DotKernel.NetworkSubsystem
         {
             if (start.Length + rest.Length > MostData || destination.IsMulticast || destination.IsUnspecified)
                 return false;
-            var through = _state.Loopback;
-            var next = destination;
-            if (!destination.IsLoopback && !_state.IsOwn(destination))
-            {
-                var route = _state.Routes.Find(destination);
-                if (route == null)
-                    return false;
-                through = route.Interface;
-                next = route.NextFor(destination);
-            }
-
+            if (!TryFindWay(destination, out var through, out var next))
+                return false;
             SendParts(through, next, protocol, source, destination, start, rest);
             return true;
+        }
+
+        /// <summary>Sends a packet that is not too long.</summary>
+        public void SendWhole(NetInterface through, IpAddress next, byte protocol, IpAddress source, IpAddress destination, Packet packet)
+        {
+            AddHeader(packet, protocol, HopLimit, source, destination);
+            Transmit(through, packet, next);
         }
 
         /// <summary>The longest packet that is known to get to a machine; 0 when there is no way.</summary>
         public int MtuTo(IpAddress destination)
         {
-            if (destination.IsLoopback || _state.IsOwn(destination))
-                return _state.Loopback.Mtu6;
-            return _state.Routes.Find(destination) is { } route ? Paths.Find(destination, route.Interface.Mtu6, _state.Now) : 0;
+            return TryFindWay(destination, out var through, out _) ? MtuTo(destination, through) : 0;
         }
+
+        public int MtuTo(IpAddress destination, NetInterface through) => through.IsLoopback ? through.Mtu6 : Paths.Find(destination, through.Mtu6, _state.Now);
 
         /// <summary>Sends to a station on an interface's cable, or to a group there, whatever the routes are.</summary>
         /// <param name="hardware">The station's, as it may not be in the cache, or as another; 0 for a group.</param>
@@ -335,6 +333,21 @@ namespace DotKernel.NetworkSubsystem
                 offset += length;
             }
             while (offset < total);
+        }
+
+        /// <summary>The interface towards a machine, and who takes packets for it there.</summary>
+        public bool TryFindWay(IpAddress destination, out NetInterface through, out IpAddress next)
+        {
+            through = _state.Loopback;
+            next = destination;
+            if (destination.IsLoopback || _state.IsOwn(destination))
+                return true;
+            var route = _state.Routes.Find(destination);
+            if (route == null)
+                return false;
+            through = route.Interface;
+            next = route.NextFor(destination);
+            return true;
         }
 
         private static void AddHeader(Packet packet, byte next, byte hopLimit, IpAddress source, IpAddress destination)
