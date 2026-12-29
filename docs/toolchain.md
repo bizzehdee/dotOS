@@ -1636,7 +1636,7 @@ The script compiles every module that makes a table for 32-bit and 64-bit intege
 - **`Sha256`, `Sha384`, `Sha512`** (FIPS 180-4) hash data that is all there; `Sha256Hasher` and `Sha512Hasher` take it in parts. Their constants were computed exactly from the primes' roots, not copied.
 - **`HmacSha256`, `HmacSha384`, `HmacSha512`** (RFC 2104, #108): `Tag` and `Verifies`. The time taken depends on the lengths of key and data and not on what they hold. What was made of the key is cleared afterwards, but a copy that the garbage collector left when it moved something is not.
 - **`ConstantTime.AreEqual`** compares secrets, looking at every byte whatever the first ones are. A tag must never be compared with a loop that stops early.
-- **`P384`** (FIPS 186-5, SP 800-186): ECDSA verification of IEEE P1363 signatures over SHA-384. `MontgomeryField` does 384-bit arithmetic in 12 32-bit limbs (CIOS) modulo the field prime and the group order, with inversion by Fermat. Points are Jacobian with a = -3 (dbl-2001-b, add-2007-bl, the special cases handled), and u1·G + u2·Q uses Shamir's trick. `r` and `s` must lie in [1, n), and the key on the curve.
+- **`P384`** (FIPS 186-5, SP 800-186): ECDSA verification of IEEE P1363 signatures over SHA-384. `MontgomeryField` does its arithmetic in 32-bit limbs (CIOS) modulo the field prime and the group order, with inversion by Fermat. Points are Jacobian with a = -3 (dbl-2001-b, add-2007-bl, the special cases handled), and u1·G + u2·Q uses Shamir's trick. `r` and `s` must lie in [1, n), and the key on the curve.
 - **`P384PublicKey`** reads the SubjectPublicKeyInfo DER (exactly a P-384 key, its point on the curve) or its PEM. Its fingerprint is the SHA-256 of that DER, as `dk-sign` names it.
 - **`DriverSignature.Failure`** checks a package's record as `Signer.VerificationFailure` does: format and algorithm lines, the key's fingerprint, the ELF's and the manifest's SHA-384, then the signature over every line before it. It names the first mismatch.
 - **Tests.** `CryptoTests` (tooling) checks it against System.Security.Cryptography:
@@ -1647,6 +1647,51 @@ The script compiles every module that makes a table for 32-bit and 64-bit intege
   - 40 random keys and messages, each with a changed message, a changed signature and another key;
   - `r` or `s` of 0 or n, keys off the curve or on another curve;
   - records made by `dk-sign`'s own `Signer`.
+
+## Cryptography for TLS
+
+`DotKernel.Crypto` has what a TLS 1.3 client needs since #93. All of it is safe C# in the SDK, for every kind of project.
+
+| Class | What it does | Specification |
+|---|---|---|
+| `ChaCha20Poly1305`, `AesGcm` (128 and 256 bits) | encrypt, and show any change; both are an `Aead` | RFC 8439; FIPS 197, SP 800-38D |
+| `Hkdf` | makes keys from a secret | RFC 5869 |
+| `X25519` | makes a secret with the other side | RFC 7748 |
+| `Ed25519` | signs, and checks signatures | RFC 8032 |
+| `P256`, `P384` | check ECDSA signatures of a hash of any length | FIPS 186-5 |
+| `RsaPublicKey` | checks PKCS #1 v1.5 and PSS signatures: 2048 to 4096 bits, SHA-256 or longer | RFC 8017 |
+
+**Rules for secrets.**
+- No table is read at a place that depends on a secret, and no branch depends on one. Others on the same machine can measure both.
+- AES has no S-box table. `Aes` keeps 64 bytes as eight planes of bits and computes the S-box, as x^254 and a map of its bits.
+- GHASH has no table either. It makes products without carries from ordinary ones, whose digits are four bits apart.
+- X25519 and Ed25519 do the same steps for every key, with swaps by a mask.
+- This assumes that the processor multiplies in the same time whatever the numbers are. It is not measured on a real processor.
+- Keys and what was made of them are cleared after use. Copies that the garbage collector left when it moved something are not.
+- What checks signatures (P-256, P-384, RSA) handles only public values and is not constant in time.
+
+**What is refused.**
+- `Aead.TryOpen` checks the tag first. After a change nothing is written.
+- `X25519.Agree` gives null for a point that gives everybody the same secret.
+- `Ed25519.Verify` takes no S past the order and no second encoding of a point.
+- `RsaPublicKey.VerifiesPkcs1` makes the whole expected block and compares it. It never reads the padding.
+- RSA keys with an exponent below 65537 are refused.
+- A key of the wrong length gives null.
+
+**Nonces.** The caller must never use a nonce twice with one key. `Aead` cannot check that.
+
+**Speed**, from `user-bcl` in QEMU's emulator. It only compares them with each other.
+
+| | x64 | arm64 | riscv64 |
+|---|---|---|---|
+| ChaCha20-Poly1305 | 5.4 MiB/s | 6.0 MiB/s | 2.5 MiB/s |
+| AES-128-GCM | 0.9 MiB/s | 1.0 MiB/s | 0.8 MiB/s |
+| AES-256-GCM | 0.6 MiB/s | 0.7 MiB/s | 0.6 MiB/s |
+| X25519, one multiplication | 6.8 ms | 6.5 ms | 6.3 ms |
+
+So a client asks for ChaCha20-Poly1305 first. The processors' own AES instructions are not used.
+
+**Tests.** `EncryptionTests` (tooling) uses random input beside .NET's implementations. .NET has no X25519 or Ed25519 that is used here, so `Crypto25519Reference` computes them once more with big integers, from the formulas of the RFCs. The tests also change every bit of a message, its nonce and its tag, and make a forged RSA padding with a private key. `CryptoVectors` holds the published vectors, which `user-bcl` also checks in the guest on every architecture.
 
 ## Device subsystem
 
@@ -2842,3 +2887,4 @@ None.
 | 2026-12-29 | Process, Input, Time and Console; Least privilege | Time from time servers (#89). |
 | 2026-12-29 | Network subsystem; Least privilege | Sockets for apps, and keep-alive (#90). |
 | 2026-12-29 | Network subsystem; Least privilege; Shell | Permissions of apps for the network, and the owner's say in them (#91). |
+| 2026-12-29 | Cryptography for TLS; Driver signatures in user mode | Encryption, key agreement and more signatures (#93). |

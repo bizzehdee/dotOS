@@ -1014,7 +1014,7 @@ External sources the project relies on. Each entry says what the source is, whic
 
 ## RFCs for the Network subsystem
 
-- **What:** the IETF's specifications of the protocols from ARP to TCP, for #88, of DNS and NTP, for #89, and of which addresses are local, for #91. One file for each, `rfc<number>.txt`.
+- **What:** the IETF's specifications of the protocols from ARP to TCP, for #88, of DNS and NTP, for #89, of which addresses are local, for #91, and of cryptography, certificates and TLS, for #93. One file for each, `rfc<number>.txt`.
 - **Version:** as published; an RFC never changes. Retrieved 2026-12-28 and 2026-12-29.
 - **Archived:** `research/sources/rfc-internet/` (unchanged RFCs may be copied and distributed freely).
 - **Origin:** `https://www.rfc-editor.org/rfc/rfc<number>.txt`.
@@ -1039,12 +1039,17 @@ External sources the project relies on. Each entry says what the source is, whic
 | 4443 | ICMPv6 | `f20d1de8878e1142000bfeaa3ad1b0540fab7653a395cf7b07e81d2da2f650bf` |
 | 4861 | neighbour discovery for IPv6 | `1a4309c117d765a7c0edfcb2297fc90c3c09f0fcae255f15e53b20748bcc09fb` |
 | 4862 | IPv6 address autoconfiguration | `6d3d2af5d2f6c9109b4ebd038ff7a6cec56771bbb0b5d8bd520357e03f097aa2` |
+| 5116 | encryption that shows changes, as one interface | `8762fee7c85e682fce609c75e0f5040ee7efa8fca96969ffd85df37585e0eda1` |
+| 5280 | X.509 certificates and how a chain is checked | `a2f2628c0a83b873fc4786abd921f9b2c02395954b655d190bf16b831633345d` |
 | 5452 | DNS against forged answers | `53af0365af1c491204ae27b523699b7732f79cf606ce84fab3b032df7a966c6b` |
+| 5480 | keys of elliptic curves in certificates | `593bf29fd0da2ff8b903c3ebf1c9d189a770039159e2ba46a0c3b91355037f26` |
 | 5681 | TCP congestion control | `a2d99a2421d5c57b248394f26ba44fc364aa546680fbf10ff0aa7034dad8b87d` |
 | 5722 | overlapping IPv6 fragments | `c92412b441d6abeb820b97d05536fd61c89904131273d8e08ec25be72e2bbb8f` |
+| 5869 | HKDF | `7a40eb3835b35fc947eb12a2ed614db079d43b26e50dbc537c31fba16397089c` |
 | 5905 | NTP, and SNTP in §14 | `8b7abd903c60202e2953ee012fefa6916666c3b0c71825c748cdd262024fb268` |
 | 5961 | TCP against blind attacks within the window | `bba04c91e91f6aa7bd49b491f127bfb3c1280dd22b52f15299d8123f62aab502` |
 | 6052 | IPv4 addresses inside IPv6 ones | `f64b4695a351fe5f26698d12e8baefc609c30a8c36d259ace79d0f6e087e4bac` |
+| 6066 | TLS's extensions, among them the server's name | `6a33cceaa5e1b6518923d9d04ffaa738bad0417806b3c94a995484e140f5cbc0` |
 | 6298 | TCP's retransmission timer | `f3a6d937c0a7653bd431fdbbdcd7920f4e9d9cdb6134fa9db7a74b90d215edf6` |
 | 6528 | initial sequence numbers | `1de02139d839860eb49ea553acf75e16b93a6326e4b0eda1ef0daa56433b89da` |
 | 6582 | NewReno | `98e24aa8b48d4c8b17b4f51ef7126dae030943cd6e15b658ca99f6c6958650eb` |
@@ -1052,15 +1057,40 @@ External sources the project relies on. Each entry says what the source is, whic
 | 6675 | loss recovery with selective acknowledgements | `ffe2625e663954fa45cde28ee971e5190b01b98b3ddc1e742c18bdab36396a8c` |
 | 6724 | choice of addresses | `deab574626b2bc886748401617f29a33cf97927f3690dba2fb183d31315741f6` |
 | 6761 | names with a special use | `549f6635f34eb0da627568657401f0115e8e33c2ba1ba7e37bf14ab27651339e` |
+| 6979 | ECDSA without random numbers; only its test vectors are used | `456e8f17558fdbd206f968b96fc6f1b4a71ea331ab30ad17f711ab3adaa7d701` |
 | 7217 | stable IPv6 addresses that tell nothing | `00c9bbd863d51112268934a456eea2c5d41a8bc9de9d85ee44895ee3965439e0` |
+| 7301 | ALPN, the protocol inside TLS | `ba122aee58871c604c9e98e2c9f81d5042e4056bd497cd41e23ad80fe3123222` |
 | 7323 | TCP window scaling and timestamps | `29e07732ea23f4d3e41371be55b767d774b718f054ade161b71f48864f7c2d48` |
 | 7346 | how far groups of IPv6 reach | `59d84b87e1c8619ca356e9635d927de9ac8b623d45b67f68d7cacbed283dd707` |
+| 7748 | X25519 | `279ca0ecc5e92e2962e27b846986aeb74729d9dd34bd4a04a362f80dcb596ad3` |
 | 7766 | DNS over TCP | `9fbf70d43e5c423c2464eafd724ef164490b4d8e341e5d9b5fe1023402bb404f` |
+| 8017 | RSA, PKCS #1 v2.2 | `1e72dc473d18df3fc5598cdc12795a9f18f36f1aef15abc23a55eb0d58151d11` |
+| 8032 | Ed25519 | `ed63657ff389301282b169b0abde9b5dd2c7e4d524fdfa5da6ff3094fc93c4c3` |
 | 8106 | servers for names from an IPv6 router | `9a44a5e06d36506da358fa0d62d02f484dd76b4e6ca75920ebda2cfed315ef2f` |
 | 8200 | IPv6 | `371ae3f133d562db5d6385e6def4ca9914c4f831be228ea7779fd28799c2f490` |
 | 8201 | path MTU discovery for IPv6 | `96c2ea7ac1bf5810f6b817d4ac372a35f68231d2bd0e2675740f1268eb9ac752` |
 | 8215 | a prefix for NAT64 inside a network | `119b8f1bc92b600052bb4393f4ea7ff0ee966b473c205f7e8658b4fd54524e1f` |
+| 8410 | Ed25519 and X25519 in certificates | `90a0ff0b3dd661d3e26e1873f40f2ca8b41709a7bbd755a1ed3599c4746313d2` |
+| 8439 | ChaCha20-Poly1305 | `25bef70fbf7a07ff45c2fe4cb7c6ce954eac687413d8610603268b4e4415324c` |
+| 8446 | TLS 1.3 | `47871bc8820a2c3b6ea89f061055577058862cf543686b82d10131239702b3bd` |
+| 8448 | whole recorded handshakes of TLS 1.3 | `6564d1376d1ec744fc7a9993da15ebc1b9be361908b166091f47ef605c537fba` |
 | 8981 | temporary IPv6 addresses | `18f61209d7abc7a9aa8f758ca823de10c1c3a24b272c4262064b84dd703c9a01` |
 | 8985 | finding losses by time, and a probe for the last segment (RACK-TLP) | `5b947b1dad18d60ed4550e36e0f474d1678412a413b4664feb5d1428e27d7c5f` |
 | 9293 | TCP | `6d9ac8be4b0286f8c3d337addf442b2eb6a9b14e1366594ea7fbc273f93dc2d9` |
 | 9438 | CUBIC | `baa4dd77295e27b9fa5c79993e962e70f728409bd1a48b9029bae4b551b0348a` |
+| 9525 | checking a server's name against its certificate | `ed8116c2435376dffe37ec2ca688c3a8515e36820852b29e0b6cdfbe92abd2c5` |
+
+## NIST: signatures, AES and GCM
+
+- **What:** the standards behind `DotKernel.Crypto` that are no RFCs, for #93.
+- **Version:** as below. Retrieved 2026-12-29.
+- **Archived:** `research/sources/nist-crypto/` (works of the United States government, not subject to copyright).
+- **Origin:** `https://nvlpubs.nist.gov/nistpubs/`, under `FIPS/` and `Legacy/SP/`.
+
+| File | Subject | SHA-256 |
+|---|---|---|
+| `NIST.FIPS.186-5.pdf` | ECDSA, and the limits for RSA keys (2023) | `fbb9c7c2ba442f03c57b63b43c888311903c9d0f29f89b06efdebd9b619140c5` |
+| `NIST.FIPS.197-upd1.pdf` | AES (2001, updated 2023) | `62c86eb567f13edb8f71826e985da870b04ef6381634f303cdb16e84d47becd1` |
+| `nistspecialpublication800-38d.pdf` | GCM (2007) | `d99f3921ccebca049e7522426553aba071dae14ec3d5b6041e8c111a6cb57bba` |
+
+**Test vectors for GCM.** SP 800-38D has none. The two in `CryptoVectors.cs` are cases 4 and 16 of the paper that proposed GCM (McGrew and Viega). The paper is not archived; .NET's `AesGcm` gives the same results.

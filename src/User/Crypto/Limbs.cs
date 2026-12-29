@@ -5,23 +5,20 @@ using System;
 namespace DotKernel.Crypto
 {
     /// <summary>
-    /// 384-bit unsigned integers as 12 little-endian 32-bit limbs (#51): what P-384's field elements and scalars are made
-    /// of. Plain helpers, no secrets: a verifier only handles public values.
+    /// Unsigned integers as little-endian 32-bit limbs (#51): what the field elements and scalars of the curves and the numbers of RSA (#93) are made
+    /// of. Those that are used together have as many limbs as each other. Plain helpers, no secrets: a verifier only handles public values.
     /// </summary>
     internal static class Limbs
     {
-        public const int Count = 12;
-        public const int Bytes = 48;
+        public const int LimbBytes = 4;
 
-        public static uint[] New() => new uint[Count];
-
-        /// <summary>48 big-endian bytes as limbs.</summary>
+        /// <summary>Big-endian bytes, a multiple of 4, as limbs.</summary>
         public static uint[] FromBigEndian(ReadOnlySpan<byte> bytes)
         {
-            var value = New();
-            for (var i = 0; i < Count; i++)
+            var value = new uint[bytes.Length / LimbBytes];
+            for (var i = 0; i < value.Length; i++)
             {
-                var at = Bytes - 4 * (i + 1);
+                var at = bytes.Length - 4 * (i + 1);
                 value[i] = (uint)bytes[at] << 24 | (uint)bytes[at + 1] << 16 | (uint)bytes[at + 2] << 8 | bytes[at + 3];
             }
 
@@ -30,9 +27,9 @@ namespace DotKernel.Crypto
 
         public static void ToBigEndian(uint[] value, Span<byte> bytes)
         {
-            for (var i = 0; i < Count; i++)
+            for (var i = 0; i < value.Length; i++)
             {
-                var at = Bytes - 4 * (i + 1);
+                var at = bytes.Length - 4 * (i + 1);
                 bytes[at] = (byte)(value[i] >> 24);
                 bytes[at + 1] = (byte)(value[i] >> 16);
                 bytes[at + 2] = (byte)(value[i] >> 8);
@@ -42,15 +39,15 @@ namespace DotKernel.Crypto
 
         public static uint[] Copy(uint[] value)
         {
-            var copy = New();
-            for (var i = 0; i < Count; i++)
+            var copy = new uint[value.Length];
+            for (var i = 0; i < copy.Length; i++)
                 copy[i] = value[i];
             return copy;
         }
 
         public static bool IsZero(uint[] value)
         {
-            for (var i = 0; i < Count; i++)
+            for (var i = 0; i < value.Length; i++)
             {
                 if (value[i] != 0)
                     return false;
@@ -62,7 +59,7 @@ namespace DotKernel.Crypto
         /// <summary>-1, 0 or 1 as <paramref name="a"/> is below, equal to or above <paramref name="b"/>.</summary>
         public static int Compare(uint[] a, uint[] b)
         {
-            for (var i = Count - 1; i >= 0; i--)
+            for (var i = a.Length - 1; i >= 0; i--)
             {
                 if (a[i] != b[i])
                     return a[i] < b[i] ? -1 : 1;
@@ -75,7 +72,7 @@ namespace DotKernel.Crypto
         public static uint Add(uint[] a, uint[] b, uint[] result)
         {
             ulong carry = 0;
-            for (var i = 0; i < Count; i++)
+            for (var i = 0; i < a.Length; i++)
             {
                 var sum = (ulong)a[i] + b[i] + carry;
                 result[i] = (uint)sum;
@@ -89,7 +86,7 @@ namespace DotKernel.Crypto
         public static uint Subtract(uint[] a, uint[] b, uint[] result)
         {
             long borrow = 0;
-            for (var i = 0; i < Count; i++)
+            for (var i = 0; i < a.Length; i++)
             {
                 var difference = (long)a[i] - b[i] - borrow;
                 result[i] = (uint)difference;
@@ -103,9 +100,9 @@ namespace DotKernel.Crypto
     }
 
     /// <summary>
-    /// Arithmetic modulo an odd 384-bit number in Montgomery form (#51; Koç, Acar and Kaliski, "Analyzing and comparing
-    /// Montgomery multiplication algorithms", CIOS): P-384's field prime and its group order. An element x is held as
-    /// xR mod m, R = 2^384.
+    /// Arithmetic modulo an odd number in Montgomery form (#51; Koç, Acar and Kaliski, "Analyzing and comparing
+    /// Montgomery multiplication algorithms", CIOS): a curve's field prime and its group order, or the modulus of RSA. An
+    /// element x is held as xR mod m, where R is the first power of two past the limbs.
     /// </summary>
     internal sealed class MontgomeryField
     {
@@ -123,10 +120,10 @@ namespace DotKernel.Crypto
                 inverse *= 2 - modulus[0] * inverse;
             _inverse = 0u - inverse;
 
-            // R^2 mod m = 2^768 mod m, by doubling 1 that many times.
-            var value = Limbs.New();
+            // R^2 mod m by doubling 1 that many times.
+            var value = new uint[modulus.Length];
             value[0] = 1;
-            for (var i = 0; i < 2 * 32 * Limbs.Count; i++)
+            for (var i = 0; i < 2 * 32 * modulus.Length; i++)
                 Add(value, value, value);
             _rSquared = value;
         }
@@ -138,15 +135,13 @@ namespace DotKernel.Crypto
 
         public uint[] FromMontgomery(uint[] value)
         {
-            var one = Limbs.New();
-            one[0] = 1;
-            return Multiply(value, one);
+            return Multiply(value, One());
         }
 
         /// <summary>a·b·R^-1 mod m, for a and b below the modulus.</summary>
         public uint[] Multiply(uint[] a, uint[] b)
         {
-            const int s = Limbs.Count;
+            var s = _modulus.Length;
             var t = new uint[s + 2];
             for (var i = 0; i < s; i++)
             {
@@ -177,7 +172,7 @@ namespace DotKernel.Crypto
                 t[s] = t[s + 1] + (uint)(top >> 32);
             }
 
-            var result = Limbs.New();
+            var result = new uint[_modulus.Length];
             for (var i = 0; i < s; i++)
                 result[i] = t[i];
             if (t[s] != 0 || Limbs.Compare(result, _modulus) >= 0)
@@ -197,16 +192,30 @@ namespace DotKernel.Crypto
 
         public uint[] Add(uint[] a, uint[] b)
         {
-            var result = Limbs.New();
+            var result = new uint[_modulus.Length];
             Add(a, b, result);
             return result;
         }
 
         public uint[] Subtract(uint[] a, uint[] b)
         {
-            var result = Limbs.New();
+            var result = new uint[_modulus.Length];
             if (Limbs.Subtract(a, b, result) != 0)
                 Limbs.Add(result, _modulus, result);
+            return result;
+        }
+
+        /// <summary>a^<paramref name="exponent"/>, all in Montgomery form; for a small exponent, as RSA's public ones are.</summary>
+        public uint[] Power(uint[] a, uint exponent)
+        {
+            var result = ToMontgomery(One());
+            for (var bit = 31; bit >= 0; bit--)
+            {
+                result = Square(result);
+                if (((exponent >> bit) & 1) != 0)
+                    result = Multiply(result, a);
+            }
+
             return result;
         }
 
@@ -214,11 +223,11 @@ namespace DotKernel.Crypto
         public uint[] Invert(uint[] a)
         {
             var exponent = Limbs.Copy(_modulus);
-            var two = Limbs.New();
+            var two = new uint[_modulus.Length];
             two[0] = 2;
             Limbs.Subtract(exponent, two, exponent);
             var result = ToMontgomery(One());
-            for (var bit = 32 * Limbs.Count - 1; bit >= 0; bit--)
+            for (var bit = (32 * _modulus.Length) - 1; bit >= 0; bit--)
             {
                 result = Square(result);
                 if (Limbs.Bit(exponent, bit))
@@ -228,9 +237,9 @@ namespace DotKernel.Crypto
             return result;
         }
 
-        private static uint[] One()
+        private uint[] One()
         {
-            var one = Limbs.New();
+            var one = new uint[_modulus.Length];
             one[0] = 1;
             return one;
         }

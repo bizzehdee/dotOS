@@ -106,11 +106,11 @@ public sealed class CryptoTests : IDisposable
     {
         using var key = ECDsa.Create(ECCurve.NamedCurves.nistP384);
         var curve = key.ExportExplicitParameters(false).Curve;
-        Assert.Equal(curve.Prime, Bytes(P384.Prime));
-        Assert.Equal(curve.Order, Bytes(P384.Order));
-        Assert.Equal(curve.B, Bytes(P384.B));
-        Assert.Equal(curve.G.X, Bytes(P384.Gx));
-        Assert.Equal(curve.G.Y, Bytes(P384.Gy));
+        Assert.Equal(curve.Prime, Bytes(P384.Curve.Prime));
+        Assert.Equal(curve.Order, Bytes(P384.Curve.Order));
+        Assert.Equal(curve.B, Bytes(P384.Curve.B));
+        Assert.Equal(curve.G.X, Bytes(P384.Curve.Gx));
+        Assert.Equal(curve.G.Y, Bytes(P384.Curve.Gy));
         Assert.True(P384.IsOnCurve(curve.G.X, curve.G.Y));
     }
 
@@ -151,7 +151,7 @@ public sealed class CryptoTests : IDisposable
         var key = P384PublicKey.FromSpki(signer.ExportSubjectPublicKeyInfo())!;
         var message = "a message"u8.ToArray();
         var signature = signer.SignData(message, HashAlgorithmName.SHA384, DSASignatureFormat.IeeeP1363FixedFieldConcatenation);
-        var order = Bytes(P384.Order);
+        var order = Bytes(P384.Curve.Order);
 
         Assert.False(key.Verifies(message, [.. new byte[48], .. signature[48..]]));       // r = 0
         Assert.False(key.Verifies(message, [.. signature[..48], .. new byte[48]]));       // s = 0

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
 using DotKernel.Abi;
+using DotKernel.Crypto;
 using DotKernel.User.Runtime;
 
 namespace DotKernel.Tests.KernelTests
@@ -33,7 +34,30 @@ namespace DotKernel.Tests.KernelTests
         {
             var failure = DotKernel.Tests.Crypto.CryptoVectors.FirstFailure();
             Debug.Print(failure.Length == 0 ? "crypto: every published vector is right" : $"crypto: wrong: {failure}");
+            Debug.Print("crypto: " + Speeds());
             return failure.Length == 0 ? 0 : 1;
+        }
+
+        // Nothing depends on it; in an emulator it only compares them with each other.
+        private static string Speeds()
+        {
+            const int bytes = 64 * 1024;
+            var key = new byte[32];
+            var data = new byte[bytes + Aead.TagBytes];
+            var text = string.Empty;
+            foreach (var aead in new Aead[] { ChaCha20Poly1305.Create(key)!, AesGcm.Create(key.AsSpan(0, 16))!, AesGcm.Create(key)! })
+            {
+                var from = Clock.MonotonicNanoseconds;
+                aead.TrySeal(new byte[Aead.NonceBytes], key, data.AsSpan(0, bytes), data);
+                text += (bytes * 1_000_000UL / 1024 / ((Clock.MonotonicNanoseconds - from) / 1000)).ToString() + " KiB/s, ";
+            }
+
+            var began = Clock.MonotonicNanoseconds;
+            X25519.PublicKey(key);
+            text += "agree " + ((Clock.MonotonicNanoseconds - began) / 1000).ToString() + " us, ";
+            began = Clock.MonotonicNanoseconds;
+            Ed25519.Verify(Ed25519.PublicKey(key), key, Ed25519.Sign(key, key));
+            return text + "Ed25519 " + ((Clock.MonotonicNanoseconds - began) / 1000).ToString() + " us";
         }
 
         public static int Hash()

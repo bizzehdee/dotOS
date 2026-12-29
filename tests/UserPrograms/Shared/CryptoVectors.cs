@@ -5,7 +5,7 @@ namespace DotKernel.Tests.Crypto
 {
     /// <summary>
     /// Published vectors (#108), which run on the host and in the guest: the messages of NIST's examples for FIPS 180-4, and RFC 4231's seven
-    /// cases for HMAC, the fifth of which has only the start of each tag.
+    /// cases for HMAC, the fifth of which has only the start of each tag. Since #93 also encryption, HKDF, key agreement and signatures.
     /// </summary>
     public static class CryptoVectors
     {
@@ -103,6 +103,106 @@ namespace DotKernel.Tests.Crypto
             },
         };
 
+        // For each: which, the key, the nonce, what is associated, the text, and the text encrypted with its tag. RFC 8439 §2.8.2, and cases 4 and 16 of the paper on GCM.
+        private static readonly string[][] Encrypted =
+        {
+            new[]
+            {
+                "ChaCha20-Poly1305",
+                "808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9f",
+                "070000004041424344454647",
+                "50515253c0c1c2c3c4c5c6c7",
+                "4c616469657320616e642047656e746c656d656e206f662074686520636c617373206f66202739393a204966204920636f756c64206f6666657220796f75206f"
+                + "6e6c79206f6e652074697020666f7220746865206675747572652c2073756e73637265656e20776f756c642062652069742e",
+                "d31a8d34648e60db7b86afbc53ef7ec2a4aded51296e08fea9e2b5a736ee62d63dbea45e8ca9671282fafb69da92728b1a71de0a9e060b2905d6a5b67ecd3b36"
+                + "92ddbd7f2d778b8c9803aee328091b58fab324e4fad675945585808b4831d7bc3ff4def08e4b7a9de576d26586cec64b61161ae10b594f09e26a7e902ecbd060"
+                + "0691",
+            },
+            new[]
+            {
+                "AES-128-GCM",
+                "feffe9928665731c6d6a8f9467308308",
+                "cafebabefacedbaddecaf888",
+                "feedfacedeadbeeffeedfacedeadbeefabaddad2",
+                "d9313225f88406e5a55909c5aff5269a86a7a9531534f7da2e4c303d8a318a721c3c0c95956809532fcf0e2449a6b525b16aedf5aa0de657ba637b39",
+                "42831ec2217774244b7221b784d0d49ce3aa212f2c02a4e035c17e2329aca12e21d514b25466931c7d8f6a5aac84aa051ba30b396a0aac973d58e0915bc94fbc"
+                + "3221a5db94fae95ae7121a47",
+            },
+            new[]
+            {
+                "AES-256-GCM",
+                "feffe9928665731c6d6a8f9467308308feffe9928665731c6d6a8f9467308308",
+                "cafebabefacedbaddecaf888",
+                "feedfacedeadbeeffeedfacedeadbeefabaddad2",
+                "d9313225f88406e5a55909c5aff5269a86a7a9531534f7da2e4c303d8a318a721c3c0c95956809532fcf0e2449a6b525b16aedf5aa0de657ba637b39",
+                "522dc1f099567d07f47f37a32a84427d643a8cdcbfe5c0c97598a2bd2555d1aa8cb08e48590dbb3da7b08b1056828838c5f61e6393ba7a0abcc9f66276fc6ece"
+                + "0f4e1768cddf8853bb2d551b",
+            },
+        };
+
+        // A secret, a salt, an info, the key made of the first two, and what is made of that; all with SHA-256. RFC 5869 A.1 and A.3.
+        private static readonly string[][] Derived =
+        {
+            new[]
+            {
+                "0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b",
+                "000102030405060708090a0b0c",
+                "f0f1f2f3f4f5f6f7f8f9",
+                "077709362c2e32df0ddc3f0dc47bba6390b6c73bb50f9c3122ec844ad7c2b3e5",
+                "3cb25f25faacd57a90434f64d0362f2a2d2d0a90cf1a5a4c5db02d56ecc4c5bf34007208d5b887185865",
+            },
+            new[]
+            {
+                "0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b",
+                "",
+                "",
+                "19ef24a32c717b167f33a91d6f648bdf96596776afdb6377ac434c1c293ccb04",
+                "8da4e775a563c18f715f802a063c5a31b8a11f5c5ee1879ec3454e5f3c738d2d9d201395faa4b61a96c8",
+            },
+        };
+
+        // RFC 7748 §6.1: one side's private key, the other's public one, and what both have.
+        private static readonly string[] Agreed =
+        {
+            "77076d0a7318a57d3c16c17251b26645df4c2f87ebc0992ab177fba51db92c2a",
+            "de9edb7d7b7dc1b4d35b61c2ece435373f8343c85b78674dadfc7e146f882b4f",
+            "4a5d9d5ba4ce2de1728e3bf480350f25e07e21c947d19e3376f09b3c1e161742",
+        };
+
+        // RFC 8032 §7.1, the third: the private key, the public one, the message and its signature.
+        private static readonly string[] Signed =
+        {
+            "c5aa8df43f9f837bedb7442f31dcb7b166d38535076f094b85ce3a2e0b4458f7",
+            "fc51cd8e6218a1a38da47ed00230f0580816ed13ba3303ac5deb911548908025",
+            "af82",
+            "6291d657deec24024827e69c3abe01a30ce548a284743a445e3680d7db5ac3ac18ff9b538d16f290ae67f760984dc6594a7c15e9716ed28dc027beceea1ec40a",
+        };
+
+        // RFC 6979 A.2.5: a key of P-256, and its signature of "sample" with SHA-256.
+        private static readonly string[] SignedP256 =
+        {
+            "60fed4ba255a9d31c961eb74c6356d68c049b8923b61fa6ce669622e60f29fb6",
+            "7903fe1008b8bc99a41ae9e95628bc64f2f1b20c2d7e9f5177a3c294d4462299",
+            "efd48b2aacb6a8fd1140dd9cd45e81d69d2c877b56aaf991c34d0ea84eaf3716f7cb1c942d657c41d436c7a1b6e29f65f3e900dbb9aff4064dc4ab2f843acda8",
+        };
+
+        // Made with OpenSSL for this test: a modulus of 2048 bits, and the signatures of "DotKernel" with SHA-256, PKCS #1 v1.5 and PSS. Its private key is gone.
+        private static readonly string[] SignedRsa =
+        {
+            "96629751e0cad0540dc6fc28db8165c91a905992c9cf7929e350d99cd3bdbdfe7c91a7245c0a2c538d377912308a2646c43181afc4cf065fd0e87a86ca79a582"
+            + "672bb51bf51fc1d9bc3fa7a67d6f9e072d1c4921ddd7525f3956bc589ae67391ce7f21fc3ea1c7a361a6ad3fdab59fc0295de12d3882eb7b83a53f49765667c3"
+            + "724b62fead0f84b0c26f8ed220c6c5a656515bcf294b8cbe0433345f3304dbccb55938da257d36975834ec1fc9deb065345145bf268049579d894dc14e4a5e59"
+            + "bb2d3e6dedbb264da37b9dc91aad957952b2892770473c29e6e680b3b1af27c0591d7d0910b44158b0ffc9038638f71b6dcdd924b29c7e90b5a21ed7eee1b303",
+            "502b9d581013b5bab47ecd050288cb73172122a9d9c9ca4a8d466f03747e06d5a97f2c2b6d3653a65e7b05d0a5784f49beaf8eef38011f7e11cbcbf361c564d1"
+            + "f451eabe3bd0aab7f3fbc345fbb777b27589193a45b4fd8e4d692cd5f7ea12f83c7aef32d12a23b25c22f5cc0ad1ba2c0eebd2a16c2307f66cfb0aa5cd308f22"
+            + "1af9c9e0ab24a3816a7096f00171672070a88795607fb4a8d20793fee612e9f22141963a57c497f5add9ee38779f9b884431418a7829bc8a4c8589a87a55046e"
+            + "dfa38b1efce31f8a283eb20f60f2ce309f011f26e4ffdfdb2c7273d4f1806daeb5dc042261e42ceee3fb219e4b51cb6e50325c01c3bdca85a144a474dbd69476",
+            "6e418e358bc930c62fa0be7c59ffbbdd3b0db7055d737cb6df541740a12a06d60b28545e5f4f2999c8b10f8ba3405ab3f73784635b4875280f353411fedbbaee"
+            + "d517ee87118a01230e200fdd600537581aff48010e00700b4f2e79430f751259b25ede8b84bc1e45b4abb5aaacb02ab98a81a7b4ff95151a12896201969fa260"
+            + "a2624eebd85bef4930dfc4d245a1091b3d59cfd02748a43879d4a14658c1044038a2523ec6fc97d513a552f8b46c74d2be62730608b2b366b2b99fc4426d354d"
+            + "359973fb9691a4eddef21d92d397b18525500f34a79ac2382973ffd7e7abc1ea4075d80bf5dfb1f0b4a00a5dadc98c99621601079384065f27a06cd8d0cd98e4",
+        };
+
         /// <summary>Which vector the library gets wrong; empty when none.</summary>
         public static string FirstFailure()
         {
@@ -130,7 +230,53 @@ namespace DotKernel.Tests.Crypto
                     return $"HMAC {i + 1}'s changed tag";
             }
 
+            for (var i = 0; i < Encrypted.Length; i++)
+            {
+                var each = Encrypted[i];
+                var key = FromHex(each[1]);
+                Aead aead = i == 0 ? ChaCha20Poly1305.Create(key)! : AesGcm.Create(key)!;
+                var output = new byte[each[5].Length / 2];
+                if (!aead.TrySeal(FromHex(each[2]), FromHex(each[3]), FromHex(each[4]), output) || !Is(output, each[5]))
+                    return each[0];
+                var text = new byte[output.Length - Aead.TagBytes];
+                if (!aead.TryOpen(FromHex(each[2]), FromHex(each[3]), output, text) || !Is(text, each[4]))
+                    return each[0] + " back";
+                output[0] ^= 1;
+                if (aead.TryOpen(FromHex(each[2]), FromHex(each[3]), output, text))
+                    return each[0] + " changed";
+            }
+
+            for (var i = 0; i < Derived.Length; i++)
+            {
+                var key = Hkdf.Extract(HashKind.Sha256, FromHex(Derived[i][1]), FromHex(Derived[i][0]));
+                var output = new byte[Derived[i][4].Length / 2];
+                if (!Is(key, Derived[i][3]) || !Hkdf.TryExpand(HashKind.Sha256, key, FromHex(Derived[i][2]), output) || !Is(output, Derived[i][4]))
+                    return $"HKDF {i + 1}";
+            }
+
+            var agreed = X25519.Agree(FromHex(Agreed[0]), FromHex(Agreed[1]));
+            if (agreed == null || !Is(agreed, Agreed[2]))
+                return "X25519";
+            var signature = Ed25519.Sign(FromHex(Signed[0]), FromHex(Signed[2]));
+            if (signature == null || !Is(signature, Signed[3]) || !Ed25519.Verify(FromHex(Signed[1]), FromHex(Signed[2]), signature)
+                || Ed25519.Verify(FromHex(Signed[1]), FromHex(Signed[2] + "00"), signature))
+                return "Ed25519";
+            if (!P256.Verify(Sha256.Hash(Ascii("sample")), FromHex(SignedP256[2]), FromHex(SignedP256[0]), FromHex(SignedP256[1])))
+                return "P-256";
+            var digest = Sha256.Hash(Ascii("DotKernel"));
+            var rsa = RsaPublicKey.Create(FromHex(SignedRsa[0]), new byte[] { 1, 0, 1 });
+            if (rsa == null || !rsa.VerifiesPkcs1(HashKind.Sha256, digest, FromHex(SignedRsa[1])) || !rsa.VerifiesPss(HashKind.Sha256, digest, FromHex(SignedRsa[2]))
+                || rsa.VerifiesPss(HashKind.Sha256, digest, FromHex(SignedRsa[1])))
+                return "RSA";
             return string.Empty;
+        }
+
+        private static byte[] Ascii(string text)
+        {
+            var bytes = new byte[text.Length];
+            for (var i = 0; i < bytes.Length; i++)
+                bytes[i] = (byte)text[i];
+            return bytes;
         }
 
         private static bool Is(byte[] tag, string hex) => Encodings.ToHex(tag).StartsWith(hex);
