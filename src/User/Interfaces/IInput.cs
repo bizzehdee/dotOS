@@ -56,5 +56,12 @@ namespace DotKernel.Interfaces
         /// <summary>Admin: the keymap, <c>us</c> or <c>uk</c>.</summary>
         [IpcMethod(10)]
         Status SetKeymap(string name);
+
+        /// <summary>
+        /// Admin (#94): Display runs, or no longer does. While it does, only it gets events (<see cref="ServiceRoles.Display"/>), and what comes before it has subscribed
+        /// is dropped: a key may be meant for a window. When it does not, its subscriptions end and every other subscriber gets events again.
+        /// </summary>
+        [IpcMethod(11)]
+        Status SetDisplay(bool isRunning);
     }
 }

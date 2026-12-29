@@ -1107,3 +1107,13 @@ External sources the project relies on. Each entry says what the source is, whic
 - A certificate and the trust in it are two objects. They belong together by issuer and serial number, and the second has the SHA-1 of the first.
 - `CKA_TRUST_SERVER_AUTH` with `CKT_NSS_TRUSTED_DELEGATOR` is trust for servers.
 - `CKA_NSS_SERVER_DISTRUST_AFTER` is a time as text. Certificates that begin after it are not believed, older ones are. 7 of the 113 have one. Whoever takes only the certificates loses that.
+
+## Spleen 2.3.0, the console's font
+
+- **What:** the 8x16 bitmap font of Frederic Cambus's Spleen, BSD 2-Clause licence. A dependency of the image, not a source of facts.
+- **Version:** tag `2.3.0`, commit `b2d04a6180d44f47396dc530f3b2ca46b87e618b` (2026-11-17). Retrieved 2026-12-29.
+- **Origin:** `https://raw.githubusercontent.com/fcambus/spleen/2.3.0/spleen-8x16.bdf`, SHA-256 `3be74111b39d48647a9a944528bd0bfaf0b926817cf85ff3746658c3f7532147`; `LICENSE` beside it, SHA-256 `f33fe8679d5b2abecc4f1313ce6c6bfa58262964de5f7bca146596a7318047af`.
+- **Taken:** the glyphs of the 95 printable ASCII characters, as the table in `src/User/Subsystems/Display/Font.cs`, with the licence there and as `SPLEEN-LICENSE`, which `build/lib/image.sh` puts on every image. The licence asks for both.
+- **Why this one:** a licence that allows it in a GPL work, glyphs of exactly 8x16 with no kerning, and still maintained.
+
+**Extract:** in the BDF every glyph has `BBX 8 16 0 -4` and 16 rows of one byte, the highest bit on the left. The font has 1018 characters, for when more than ASCII is wanted.

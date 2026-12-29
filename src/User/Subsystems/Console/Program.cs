@@ -28,11 +28,19 @@ namespace DotKernel.ConsoleSubsystem
                 return 1;
             }
 
+            // One waits while a trusted prompt is up, and the keys that answer it can come through the other (#94).
+            var dispatcher = new ConsoleDispatcher(service);
+            if (Thread.Start(() => IpcServer.Serve(endpoint, dispatcher)) == null)
+            {
+                Debug.Print("no thread");
+                return 1;
+            }
+
             Debug.Print("serving");
-            var status = IpcServer.Serve(endpoint, new ConsoleDispatcher(service));
+            var status = IpcServer.Serve(endpoint, dispatcher);
             Debug.Print("stopped");
 
-            // Its helper thread waits for ever, so ending Main would not end the process.
+            // Its helper threads wait for ever, so ending Main would not end the process.
             CurrentProcess.Exit(status == Status.PeerDied || status == Status.InvalidHandle ? 0 : 1);
             return 1;
         }

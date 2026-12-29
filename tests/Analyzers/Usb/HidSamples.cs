@@ -101,6 +101,8 @@ internal sealed class NotedInput : IInput
 
     public Status SetKeymap(string name) => throw new NotSupportedException();
 
+    public Status SetDisplay(bool isRunning) => Status.NotImplemented;
+
     private Status Note(string what)
     {
         lock (_events)

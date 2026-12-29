@@ -158,6 +158,12 @@ namespace DotKernel.Interfaces
         /// </summary>
         public const ulong Network = 1UL << 55;
 
+        /// <summary>
+        /// The Display subsystem's (#94). Device: the only one to get sessions to displays. Input: while it reads its events, nobody else gets any. Console: it passes on
+        /// what is typed, and shows the text.
+        /// </summary>
+        public const ulong Display = 1UL << 57;
+
         public static bool Has(ulong badge, ulong role) => (badge & role) != 0;
     }
 }

@@ -49,6 +49,9 @@ namespace DotKernel.Init
         /// <summary>Its program ends with status 0 when a person asks it to (#149, the shell): not a crash, so it starts again at once, however often.</summary>
         public bool MayExit { get; set; }
 
+        /// <summary>Called when it has ended by itself, before it is started again (#94).</summary>
+        public Action Ended { get; set; }
+
         /// <summary>It ended and stays down.</summary>
         public bool HasEnded => _done;
 
@@ -146,6 +149,7 @@ namespace DotKernel.Init
                     return;
                 }
 
+                Ended?.Invoke();
                 if (MayExit && code == 0)
                 {
                     if (!_restart(this))

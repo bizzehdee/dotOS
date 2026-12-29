@@ -1,4 +1,5 @@
 using DotKernel.Abi;
+using DotKernel.Hardware;
 using DotKernel.Interfaces;
 using DotKernel.Ipc;
 using DotKernel.User.Runtime;
@@ -7,8 +8,8 @@ namespace DotKernel.Tests.DeviceTests
 {
     /// <summary>
     /// The device drivers' checks (#55, the drivers scenario). Initial handles from Init: 3 Device (admin), 4 Console,
-    /// 5 Input (subscriber), 6 Time. On every architecture: the clock driver set UTC (the harness compares it with the
-    /// host's), and boot-framebuffer draws three squares (the harness reads them from a screendump). On x64 also: a
+    /// 5 Input (subscriber), 6 Time, 7 Device (Display). On every architecture: the clock driver set UTC (the harness compares it with the
+    /// host's), and boot-framebuffer's memory, handed over, gets three squares (the harness reads them from a screendump). On x64 also: a
     /// Console write reaches the second UART (the harness reads its file), and keys and mouse events the harness injects
     /// through QMP reach Console and Input from ps2.
     /// </summary>
@@ -46,24 +47,38 @@ namespace DotKernel.Tests.DeviceTests
             return 1;
         }
 
+        // The framebuffer is handed to Display alone, and to one holder at a time (#94).
         private static bool Framebuffer(DeviceManagerProxy device)
         {
+            var displays = new DeviceManagerProxy(new Endpoint(InitialHandles.Get(InitialHandles.FirstGrant + 4)));
             Endpoint endpoint = default;
-            if (!Program.Check(Program.Eventually(() => device.OpenSession("boot-framebuffer.0", out endpoint) == Status.Ok), "boot-framebuffer never published the framebuffer"))
+            if (!Program.Check(Program.Eventually(() => displays.OpenSession("boot-framebuffer.0", out endpoint) == Status.Ok), "boot-framebuffer never published the framebuffer"))
                 return false;
+            var ok = Program.Check(device.OpenSession("boot-framebuffer.0", out _) == Status.MissingRights, "somebody other than Display got a session to the framebuffer");
             var display = new DisplayDeviceProxy(endpoint);
-            var ok = Program.Check(display.Geometry(out var width, out var height, out var pitch, out var bits) == Status.Ok && width >= 3 * Square && height >= Square,
+            ok &= Program.Check(display.Geometry(out var width, out var height, out var pitch, out var bits) == Status.Ok && width >= 3 * Square && height >= Square,
                 "the framebuffer's geometry was refused or too small");
-            ok &= Program.Check(display.Fill(0, 0, Square, Square, 0xFF0000) == Status.Ok && display.Fill(Square, 0, Square, Square, 0x00FF00) == Status.Ok,
-                "Fill was refused");
-            var blue = new byte[3 * Square];
-            for (var i = 0; i < Square; i++)
-                blue[3 * i + 2] = 0xFF;
-            for (uint row = 0; row < Square && ok; row++)
-                ok &= Program.Check(display.WriteRow(2 * Square, row, blue) == Status.Ok, "WriteRow was refused");
-            ok &= Program.Check(display.Fill(width - 1, height - 1, 1000, 1000, 0) == Status.Ok, "a fill past the edge was not clipped");
-            if (ok)
-                Debug.Print("framebuffer " + width + "x" + height + ", " + bits + " bits per pixel, pitch " + pitch + ", squares drawn");
+            ok &= Program.Check(display.Colours(out var redSize, out var redShift, out var greenSize, out var greenShift, out var blueSize, out var blueShift) == Status.Ok
+                && redSize + greenSize + blueSize <= bits, "the framebuffer's colours were refused");
+            ok &= Program.Check(display.Take(out var first, out _) == Status.Ok, "the framebuffer was refused");
+            ok &= Program.Check(display.Take(out var region, out var start) == Status.Ok, "the framebuffer was refused the second time");
+            ok &= Program.Check(first.Duplicate(Rights.Read, out var stale).Handle == 0 && stale == Status.InvalidHandle, "who had the framebuffer first has it still");
+            var memory = ok ? RegisterWindow.Map(new MmioRegion(region.Handle), true, out _) : null;
+            if (!Program.Check(memory != null, "the framebuffer could not be mapped"))
+                return false;
+
+            uint[] colours = [((1u << redSize) - 1) << redShift, ((1u << greenSize) - 1) << greenShift, ((1u << blueSize) - 1) << blueShift];
+            var bytes = bits / 8;
+            for (uint y = 0; y < Square; y++)
+            {
+                for (uint x = 0; x < 3 * Square; x++)
+                {
+                    for (uint i = 0; i < bytes; i++)
+                        memory.Write8(start + (ulong)y * pitch + x * bytes + i, (byte)(colours[x / Square] >> (int)(8 * i)));
+                }
+            }
+
+            Debug.Print("framebuffer " + width + "x" + height + ", " + bits + " bits per pixel, pitch " + pitch + ", squares drawn");
             return ok;
         }
 

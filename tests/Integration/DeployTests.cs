@@ -13,7 +13,7 @@ namespace DotKernel.Tests.Integration;
 public sealed class DeployTests
 {
     private const string App = "package-app";
-    private const string Question = "Let a computer on this machine's debug port install and replace apps and drivers until it restarts?";
+    internal const string Question = "Let a computer on this machine's debug port install and replace apps and drivers until it restarts?";
     private const string Asking = "waiting for the owner's answer at the machine";
     private static readonly TimeSpan Limit = TimeSpan.FromMinutes(4);
 
@@ -80,7 +80,7 @@ public sealed class DeployTests
         Assert.True(qemu.OutputSoFar.Split(Question).Length == 2, $"{arch}: the owner was not asked once.\n{qemu.OutputSoFar}");
     }
 
-    private static (ExternalProcess Qemu, int Port) Start(string arch)
+    internal static (ExternalProcess Qemu, int Port) Start(string arch, params string[] qemuArguments)
     {
         _ = RepositoryLayout.KernelImage(arch);
         int port;
@@ -90,10 +90,10 @@ public sealed class DeployTests
             port = ((IPEndPoint)free.LocalEndpoint).Port;
         }
 
-        return (Qemu.StartTestImage(arch, scenario: "shell", interactive: true, deployPort: port), port);
+        return (Qemu.StartTestImage(arch, qemuArguments: qemuArguments, scenario: "shell", interactive: true, deployPort: port), port);
     }
 
-    private static async Task<(bool IsInstalled, string Last)> DeployAsync(int port, string package, TaskCompletionSource? asked = null)
+    internal static async Task<(bool IsInstalled, string Last)> DeployAsync(int port, string package, TaskCompletionSource? asked = null)
     {
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
         limit.CancelAfter(Limit);

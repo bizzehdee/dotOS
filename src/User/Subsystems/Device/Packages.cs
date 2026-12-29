@@ -96,6 +96,7 @@ namespace DotKernel.DeviceSubsystem
                 ManifestText = text,
                 IsPerDevice = parsed.Instances == DriverInstances.PerDevice,
                 ProvidesBlockDevices = parsed.Interfaces.Contains(nameof(DotKernel.Interfaces.IBlockDevice)),
+                ProvidesDisplays = parsed.Interfaces.Contains(nameof(DotKernel.Interfaces.IDisplayDevice)),
                 ProvidesNetDevices = parsed.Interfaces.Contains(nameof(DotKernel.Interfaces.INetDevice)),
             };
             return null;

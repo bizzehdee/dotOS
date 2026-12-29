@@ -1087,6 +1087,8 @@ src/User/Runtime/Hardware/RegisterWindow.cs | DotKernel.Hardware.RegisterWindow.
 src/User/Runtime/Hardware/RegisterWindow.cs | DotKernel.Hardware.RegisterWindow.Read32(ulong) | pointer types 1
 src/User/Runtime/Hardware/RegisterWindow.cs | DotKernel.Hardware.RegisterWindow.Read64(ulong) | pointer types 1
 src/User/Runtime/Hardware/RegisterWindow.cs | DotKernel.Hardware.RegisterWindow.Read8(ulong) | pointer types 1
+src/User/Runtime/Hardware/RegisterWindow.cs | DotKernel.Hardware.RegisterWindow.Write(ulong, System.ReadOnlySpan<byte>) | pointer types 1
+src/User/Runtime/Hardware/RegisterWindow.cs | DotKernel.Hardware.RegisterWindow.Write(ulong, System.ReadOnlySpan<uint>) | pointer types 1
 src/User/Runtime/Hardware/RegisterWindow.cs | DotKernel.Hardware.RegisterWindow.Write16(ulong, ushort) | pointer types 1
 src/User/Runtime/Hardware/RegisterWindow.cs | DotKernel.Hardware.RegisterWindow.Write32(ulong, uint) | pointer types 1
 src/User/Runtime/Hardware/RegisterWindow.cs | DotKernel.Hardware.RegisterWindow.Write64(ulong, ulong) | pointer types 1

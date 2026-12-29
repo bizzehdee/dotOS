@@ -9,7 +9,7 @@ namespace DotKernel.InputSubsystem
     /// <see cref="IInput"/> (#56). Sources' events update one <see cref="Keyboard"/>, get their character from the keymap,
     /// and go to every subscriber's <see cref="EventQueue"/>, whose ready notification is then signalled. A thread repeats
     /// the held key (<see cref="RepeatSchedule"/>), woken early by each key event. Each call checks its role
-    /// (<see cref="ServiceRoles"/>); a subscription answers only the badge that made it.
+    /// (<see cref="ServiceRoles"/>); a subscription answers only the badge that made it. While Display runs only it gets events (#94).
     /// </summary>
     internal sealed class InputService : IInput
     {
@@ -25,6 +25,7 @@ namespace DotKernel.InputSubsystem
         private readonly Subscription[] _subscribers = new Subscription[MaxSubscribers];
         private readonly Notification _wake;
         private string _keymap = Keymaps.Us;
+        private bool _hasDisplay;
         // Starts from the boot time this instance started at, not 0 (#58): a restarted Input on the same endpoint must not
         // give a new subscriber an id an old one still holds, since subscribers of one role share a badge.
         private ulong _generation = Clock.MonotonicNanoseconds >> 10;
@@ -166,6 +167,24 @@ namespace DotKernel.InputSubsystem
             return Status.Ok;
         }
 
+        public Status SetDisplay(bool isRunning)
+        {
+            if (!ServiceRoles.Has(IpcServer.CallerBadge, ServiceRoles.Admin))
+                return Status.MissingRights;
+            s_lock.Enter();
+            _hasDisplay = isRunning;
+            for (var i = 0; i < MaxSubscribers && !isRunning; i++)
+            {
+                if (_subscribers[i] == null || !ServiceRoles.Has(_subscribers[i].Owner, ServiceRoles.Display))
+                    continue;
+                _subscribers[i].Ready.Close();
+                _subscribers[i] = null;
+            }
+
+            s_lock.Exit();
+            return Status.Ok;
+        }
+
         private Status Pointer(in InputEvent value)
         {
             if (!ServiceRoles.Has(IpcServer.CallerBadge, ServiceRoles.Source))
@@ -214,7 +233,7 @@ namespace DotKernel.InputSubsystem
             for (var i = 0; i < MaxSubscribers; i++)
             {
                 var subscriber = _subscribers[i];
-                if (subscriber == null)
+                if (subscriber == null || (_hasDisplay && !ServiceRoles.Has(subscriber.Owner, ServiceRoles.Display)))
                     continue;
                 subscriber.Queue.Add(value);
                 subscriber.Ready.Signal(ReadyBit);

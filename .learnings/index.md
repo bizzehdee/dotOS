@@ -151,3 +151,4 @@
 - [qemu-network-played-by-the-test.md](qemu-network-played-by-the-test.md): a guest test whose DNS, DHCP and other servers the test plays itself; read before a guest test that looks up names or needs a server that QEMU's user network lacks.
 - [a-role-shares-a-bit-silently.md](a-role-shares-a-bit-silently.md): how a new role in `ServiceRoles` once was the same as another; read before adding a role.
 - [x509-pss-parameters-have-two-forms.md](x509-pss-parameters-have-two-forms.md): the same algorithm or name is written in more than one way in certificates; read before comparing any part of one as bytes.
+- [qemu-usb-mouse-adds-up-moves.md](qemu-usb-mouse-adds-up-moves.md): why a move sent through QMP seems to be lost after many others; read before a guest test that moves the pointer.

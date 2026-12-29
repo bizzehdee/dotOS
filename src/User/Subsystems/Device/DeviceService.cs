@@ -91,6 +91,7 @@ namespace DotKernel.DeviceSubsystem
         private ulong _lastPublication;
         private Notification _blockWatcher;      // Storage's (#71)
         private Notification _volumeWatcher;     // FileSystem's (#75)
+        private Notification _displayWatcher;    // Display's (#94)
         private Notification _netWatcher;        // Network's (#86)
         private Work _asked;                     // the ejection that Eject is about to queue, under the lock
         private readonly System.Collections.Generic.List<Work> _ejections = new System.Collections.Generic.List<Work>();   // the worker's
@@ -479,6 +480,8 @@ namespace DotKernel.DeviceSubsystem
                 _blockWatcher = changed;
             else if (role == ServiceRoles.FileSystem)
                 _volumeWatcher = changed;
+            else if (role == ServiceRoles.Display)
+                _displayWatcher = changed;
             else
                 _netWatcher = changed;
             TellWatcher(role);
@@ -491,10 +494,11 @@ namespace DotKernel.DeviceSubsystem
         // The one of the roles that follow published devices which the caller has; 0 for none.
         private static ulong FollowerRole(ulong badge) => ServiceRoles.Has(badge, ServiceRoles.Storage) ? ServiceRoles.Storage
             : ServiceRoles.Has(badge, ServiceRoles.FileSystem) ? ServiceRoles.FileSystem
+            : ServiceRoles.Has(badge, ServiceRoles.Display) ? ServiceRoles.Display
             : ServiceRoles.Has(badge, ServiceRoles.Network) ? ServiceRoles.Network : 0;
 
         private Notification WatcherOf(ulong role) => role == ServiceRoles.Storage ? _blockWatcher : role == ServiceRoles.FileSystem ? _volumeWatcher
-            : role == ServiceRoles.Network ? _netWatcher : default;
+            : role == ServiceRoles.Display ? _displayWatcher : role == ServiceRoles.Network ? _netWatcher : default;
 
         private static bool IsPublishedFor(Node node, ulong role) =>
             node != null && node.Published.IsValid && node.Instance != null && node.Instance.Driver.ClientRole == role;
@@ -1484,7 +1488,7 @@ namespace DotKernel.DeviceSubsystem
                 }
                 else if (node.Resources[i].IsValid)
                 {
-                    child = node.Resources[i].Duplicate(RightsFor(kind), out made);
+                    child = node.Resources[i].Duplicate(RightsFor(kind) | (driver.ProvidesDisplays && kind == ResourceKind.Mmio ? ForHandingOn : 0), out made);
                 }
 
                 var index = node.Indexes[i];
@@ -2052,6 +2056,9 @@ namespace DotKernel.DeviceSubsystem
             ResourceKind.Firmware => true,         // only nodes Device makes itself carry one: Carve refuses the kind
             _ => false,
         };
+
+        // A display's driver lends the framebuffer to Display, and takes it back for the next one (#94).
+        private const Rights ForHandingOn = Rights.Duplicate | Rights.Revoke;
 
         private static Rights RightsFor(ResourceKind kind) => kind switch
         {

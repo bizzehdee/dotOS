@@ -1423,6 +1423,7 @@ All three use one policy, `RestartPolicy` (`DotKernel.Processes`): restart after
   - Alt and Gui give none.
 - **`RepeatSchedule`** repeats the last key held down that gives a character: after 500 ms, then every 33 ms, as `KeyRepeat` events, with no burst when the repeat thread falls behind. That thread sleeps on `NotifyWait`'s timeout until the next repeat is due, and each key event wakes it.
 - **`PointerAcceleration`** doubles relative motion past 4 units per event; absolute positions pass unchanged.
+- **With a screen** only Display gets events ([Display](#display), #94).
 - **Subscribers** call `Subscribe(ready)`, then `Next(…)` until `WouldBlock`. Each has an `EventQueue` of 256 events that drops its oldest when full and counts the drops (`Dropped`). Bit 1 of `ready` is signalled for each new event. At most 16 subscribers.
 
 **Time** (`src/User/Subsystems/Time`, `ITime` 0x0005). `Monotonic` is `ClockGet`. `UtcNow` gives `WouldBlock` until a source calls `SetUtc` (a clock) or `SeedUtc` (a weak source such as the boot loader's date, ignored once a clock has set it, #142); `Source` says which. `WallClock` keeps UTC as an offset from monotonic time, so it never jumps unless set again, and refuses a time before boot. No time zones.
@@ -1431,7 +1432,7 @@ All three use one policy, `RestartPolicy` (`DotKernel.Processes`): restart after
 - **Tests:** `NetworkTimeTests` and `SubsystemLogicTests` with a played network and clock; `NamesAndTimeTests` in the guest.
 
 **Console** (`src/User/Subsystems/Console`, `IConsole` 0x0006).
-- **Output.** `Write(text)` goes to every device attached with `AttachDevice(endpoint)` (admin only, at most 4), each serving `IConsoleDevice` (0x0007). A device that fails is dropped. With none attached, text goes through `DebugPrint`, which reaches the serial line. In a system that stays up, the kernel's serial port counts as attached (#149).
+- **Output.** `Write(text)` goes to every device attached with `AttachDevice(endpoint)` (admin only, at most 4), each serving `IConsoleDevice` (0x0007). A device that fails is dropped. With none attached, text goes through `DebugPrint`, which reaches the serial line. The screen is one more ([Display](#display), #94). In a system that stays up, the kernel's serial port counts as attached (#149).
 - **Input.** Console subscribes to Input (Init gives it a Subscriber capability) and feeds each key's character to the foreground session's `LineEditor`: printable characters append, backspace removes, Enter ends the line, and a line stops at 256 characters. Typed characters are echoed to attached devices only, not to the debug-log fallback, which would print a line per key.
 - **Serial typing** (#149). A thread waits in `SerialConsole.Read` and feeds what `SerialKeys` makes of the bytes to the same place as a key: CR, LF or CR LF is Enter, BS or DEL is Backspace, escape sequences are dropped whole.
 - **Sessions.** `Open(ready, out session)` makes a session and puts it in the foreground (the last opened). `Read(session, out line)` takes a finished line, or gives `WouldBlock`; a session keeps 16 lines. `Close` ends it. The shell's badge (`IConsole.ShellBadge`) has one session: opening another replaces the one a crashed shell left.
@@ -1443,6 +1444,29 @@ All three use one policy, `RestartPolicy` (`DotKernel.Processes`): restart after
 - Console: a write through the debug log and through a test device; keys typed as a source become the line `hi` for a new session, echoed to the device.
 
 `SubsystemLogicTests` (host) covers the keymaps, the keyboard state, repeat, acceleration, the queue, the wall clock and the line editor. The `name`, `NativeApiTests` and Init runs now go through Process unchanged.
+
+## Display
+
+The Display subsystem (`src/User/Subsystems/Display`, #94, plan §10) owns the screen, the keyboard and the mouse. Init starts it in a system that stays up and has a boot framebuffer, with 16 MiB of memory and 4 bytes for each pixel. It gets its endpoint, and Device, Input and Console each with `ServiceRoles.Display`. The test boots with a name of their own run without it, since their tests read the input and draw themselves; the shell's test boot has it.
+
+**The screen.** `ScreenFollower` takes the first display that Device publishes, and again when Display, the driver or Device was started again. `Framebuffer` checks what the driver says against the memory it got, maps it write-combining and writes whole rows (`RegisterWindow.Write`, only for write-combining windows). It never reads the framebuffer. Formats of 16, 24 and 32 bits come from `PixelFormat`.
+
+When the driver ends, its memory goes at once. Each row looks whether it is still there. A write in the short time between the two is a fault that ends Display, and Init starts it again.
+
+**Drawing.** `Compositor` keeps the surfaces in their order, a back buffer with 32 bits per pixel in normal memory, and up to 16 areas of `Damage`. `Draw` puts only those areas together again, from the highest opaque surface that covers one, and copies them to the screen. The pointer is laid over each row on its way there. One thread draws (`Scene.Draw`): at most 60 times a second, and never more than half of the time, so on a slow machine those who write are not held up.
+
+**The console's text.** `TextScreen` has a cell for each 8x16 letter of the Spleen font (`Font.cs`, BSD 2-Clause; every image has the licence as `EFI/BOOT/SPLEEN-LICENSE`). It understands newline, tab, backspace and the two sequences of the trusted prompt, and scrolls. Characters outside ASCII are question marks.
+
+**Between Display and Console** (`ConsoleLink`):
+- Display gives Console an endpoint that serves `IConsoleScreen` (0x0022) with `IConsole.UseScreen`. Console first writes its last 16 KiB of text there (`RecentText`), then everything it writes to its other devices. Display asks every second whether Console still has a screen, which one that was started again has not.
+- Display passes each typed character on with `IConsole.Type`, in order. While a prompt is up (`IConsoleScreen.SetPrompting`) the console is above every window and gets all keys.
+- Console serves with two threads, because a prompt keeps one waiting, and the keys that answer it come through the other. What is written during a prompt is held back up to 64 Ki characters; past that a write gives `QuotaExceeded`.
+
+**Input goes to Display alone.** Init tells Input with `IInput.SetDisplay` when Display starts and when it has ended, and again when Input was started again. While it runs, only subscribers with `ServiceRoles.Display` get events, and what comes before it has subscribed is dropped, since it may be meant for a window. When it has ended, Console and the other subscribers get events again. An app that may read the input therefore gets none while Display runs; windows get theirs with #95.
+
+`IDisplay` (0x0021) has only `Size` until then.
+
+**Tests.** `CompositorTests` compares the compositor with a model that draws everything again after each change; `TextScreenTests` covers the text, the formats and the text kept. `DriverTests` checks in the guest that only Display's role opens the framebuffer and that a second `Take` ends the first. `DisplayTests` uses the console on every architecture through QEMU's keyboard, mouse and screenshots, from which `ScreenText` reads the letters back: typing, the pointer, a trusted prompt, and all again after the driver, Console, Display and Input were killed. `device-tests pointer` beside the shell says when an event reaches a subscriber without the role.
 
 ## Shell
 
@@ -2301,8 +2325,8 @@ With each device, Device gives the driver a copy of exactly those capabilities (
 **`boot-framebuffer`** (`bus:boot-framebuffer`).
 - **The node:** the kernel keeps Limine's first framebuffer (`HardwareCreate(root, Firmware, 3)`: 56 bytes, magic `DKFB1`, then the physical base, width, height, pitch, bits per pixel, memory model, and each colour's mask size and shift). Device carves the framebuffer's pages and makes the node.
 - **Checks:** RGB, 16, 24 or 32 bits per pixel, a plausible size, a pitch that holds a row, masks inside the pixel, and the whole framebuffer inside the carved region at the described base.
-- **Mapping:** write-combining (`DeviceContext.MapRegisters(index, out block, writeCombining: true)`).
-- **`IDisplayDevice`** (protocol 0x000A): `Geometry`, `Fill(x, y, width, height, rgb)` and `WriteRow(x, y, pixels)`. Colours are 0xRRGGBB, packed to the framebuffer's masks; every call is clipped to the screen. The Display subsystem (M14) will take the region over.
+- **`IDisplayDevice`** (protocol 0x000A): `Geometry`, `Colours` (each colour's size and place in a pixel) and `Take(out region, out start)`. `Take` first revokes what it gave before, then gives a copy of the region's capability (`DeviceContext.TakeRegion`): one holder at a time, and none once the driver has ended. The driver never maps the region and draws nothing.
+- **Who gets it:** a driver that provides `IDisplayDevice` publishes for `ServiceRoles.Display` alone (`IndexedDriver.ClientRole`). Whoever could draw could show a false trusted prompt, so an admin is refused too. Only such a driver's MMIO regions carry `Duplicate` and `Revoke`.
 - QEMU's std VGA (x64) and ramfb (arm64, riscv64) are not PCI devices the driver drives: on x64 the VGA's BAR is the framebuffer, so pci's report of it is refused a carving.
 
 **`ps2`** (`acpi:PNP0303`, x64; `I8042`, `ScanCodeSet2`, `MousePackets`).
@@ -2991,3 +3015,4 @@ None.
 | 2026-12-29 | Cryptography for TLS; Driver signatures in user mode | Encryption, key agreement and more signatures (#93). |
 | 2026-12-29 | TLS; Trusted authorities; Shell | The TLS 1.3 client, whose certificates are believed, `fetch` and `trust` (#93). |
 | 2026-12-29 | Repositories; Shell; Packages | Package repositories over HTTPS and `pkg update` (#92). |
+| 2026-12-29 | Display; Device drivers; Process, Input, Time and Console | The Display subsystem: compositor, the console on the screen, and the keyboard and mouse through it (#94). |

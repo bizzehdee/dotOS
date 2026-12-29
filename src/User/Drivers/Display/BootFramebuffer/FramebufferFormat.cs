@@ -79,12 +79,6 @@ namespace DotKernel.Drivers.BootFramebuffer
             return true;
         }
 
-        /// <summary>0xRRGGBB packed into this framebuffer's pixel, each channel cut to its mask's size.</summary>
-        public uint Pack(uint rgb) =>
-            Channel(rgb >> 16, RedSize, RedShift) | Channel(rgb >> 8, GreenSize, GreenShift) | Channel(rgb, BlueSize, BlueShift);
-
-        private static uint Channel(uint value, byte size, byte shift) => size == 0 ? 0 : ((value & 0xFF) >> (8 - size)) << shift;
-
         private static bool Mask(byte size, byte shift, uint bits) => size <= 8 && shift + size <= bits;
 
         private static bool Fail(string text, out string problem)

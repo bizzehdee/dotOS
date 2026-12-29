@@ -328,6 +328,12 @@ public sealed class AppNetworksTests
 
         private sealed class PlayedConsole(PlayedSystem system) : IConsole
         {
+            public Status Type(char character) => throw new NotSupportedException();
+
+            public Status HasScreen(out bool hasScreen) => throw new NotSupportedException();
+
+            public Status UseScreen(Endpoint screen) => throw new NotSupportedException();
+
             public Status Prompt(string question, out bool yes)
             {
                 system.Questions.Add(question);

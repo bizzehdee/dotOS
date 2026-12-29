@@ -64,6 +64,12 @@ namespace DotKernel.Init
         private const ulong NetworkCapabilities = 384;
         private const ulong NetworkTestsCapabilities = 128;
 
+        // Display's (#94), beside 4 bytes for each pixel of the screen.
+        private const ulong DisplayMemoryBytes = 16UL * 1024 * 1024;
+        private const ulong DisplayThreads = 16;
+        private const ulong DisplayCapabilities = 128;
+        private const ulong FramebufferDescription = 3;                // HardwareRoot.CopyFirmware
+
         // Package's (#78): room for the largest program it hands out (PackageStore.MaxProgramBytes) and its own heap.
         private const ulong PackageMemoryBytes = 24UL * 1024 * 1024;
         private const ulong PackageCapabilities = 128;
@@ -144,12 +150,13 @@ namespace DotKernel.Init
             var packageEndpoint = Endpoint.Create(out var createdPackage);
             var powerEndpoint = Endpoint.Create(out var createdPower);
             var networkEndpoint = Endpoint.Create(out var createdNetwork);
+            var displayEndpoint = Endpoint.Create(out var createdDisplay);
             var driverEndpoint = Endpoint.Create(out var createdDriver);       // where drivers ask ACPI (#67)
             if (created != Status.Ok || createdProcess != Status.Ok || createdApi != Status.Ok || createdInput != Status.Ok
                 || createdTime != Status.Ok || createdConsole != Status.Ok || createdDevice != Status.Ok || createdLog != Status.Ok
                 || createdConfig != Status.Ok || createdAcpi != Status.Ok || createdDriver != Status.Ok
                 || createdStorage != Status.Ok || createdFiles != Status.Ok || createdPackage != Status.Ok || createdPower != Status.Ok
-                || createdNetwork != Status.Ok)
+                || createdNetwork != Status.Ok || createdDisplay != Status.Ok)
             {
                 Debug.Print("no endpoints for the subsystems");
                 return 1;
@@ -243,7 +250,7 @@ namespace DotKernel.Init
                 // Input, Time and Console (#56); Console follows Input as a subscriber. A restarted Time or Console has lost
                 // what drivers gave it, so Device reloads those drivers (#58).
                 var input = Supervise("input", process, StartService(process, "input", inputEndpoint, InputSection()),
-                    () => StartService(process, "input", inputEndpoint, InputSection()), null);
+                    () => StartService(process, "input", inputEndpoint, InputSection()), () => TellInput(inputEndpoint));
                 var time = Supervise("time", process, StartTime(process, timeEndpoint, networkEndpoint),
                     () => StartTime(process, timeEndpoint, networkEndpoint), () => Refeed(deviceEndpoint, FeedsTime));
                 // Only a system that stays up types on the kernel's serial port (#149).
@@ -296,6 +303,17 @@ namespace DotKernel.Init
                 var network = !hasNetwork ? null : Supervise("network", process, StartNetwork(process, networkEndpoint, deviceEndpoint),
                     () => StartNetwork(process, networkEndpoint, deviceEndpoint), null);
                 ok &= !hasNetwork || network != null;
+                // Display (#94) takes the framebuffer when Device has it. In a named test boot the test reads the input and has the framebuffer.
+                var pixels = stays ? BootPixels() : 0;
+                var display = pixels == 0 || device == null ? null : Supervise("display", process, StartDisplay(process, displayEndpoint, deviceEndpoint, inputEndpoint, consoleEndpoint, pixels),
+                    () => StartDisplay(process, displayEndpoint, deviceEndpoint, inputEndpoint, consoleEndpoint, pixels), () => TellInput(inputEndpoint, true));
+                if (display != null)
+                {
+                    display.Ended = () => TellInput(inputEndpoint, false);
+                    TellInput(inputEndpoint, true);
+                }
+
+                ok &= pixels == 0 || display != null;
                 if (ok && deviceTests)
                     ok &= RunDeviceTests(process, deviceEndpoint, args[1]);
                 if (ok && args.Length == 1 && args[0] == "bus-tests")
@@ -340,12 +358,14 @@ namespace DotKernel.Init
                 if (shellTests)
                     WatchPointer(process, inputEndpoint);
                 if (stays)
-                    StayUp(process, console, acpi, () => StartShell(process, consoleEndpoint, deviceEndpoint, timeEndpoint, filesEndpoint, packageEndpoint, apiEndpoint,
+                    StayUp(process, new[] { new[] { console, acpi }, new[] { display }, new[] { input } }, () => StartShell(process, consoleEndpoint, deviceEndpoint, timeEndpoint, filesEndpoint, packageEndpoint, apiEndpoint,
                         shellTests ? default : powerEndpoint, hasNetwork ? networkEndpoint : default), () => StartDeploy(process, deviceEndpoint, packageEndpoint), powerEndpoint, deviceEndpoint, shellTests);
                 if (apiWatch != null)
                     Shutdown.CloseApps(apiEndpoint);
                 // While its cards still work: it gives its addresses back.
                 ok &= !hasNetwork || (network != null && network.Stop(networkEndpoint));
+                // Before Device takes the framebuffer back.
+                ok &= display == null || display.Stop(displayEndpoint);
                 // Each before what it writes to: the filesystems' drivers, then the disks'.
                 ok &= packages != null && packages.Stop(packageEndpoint);
                 // What is logged from here on is not on disk: FileSystem's last flush has to be the last change.
@@ -462,7 +482,7 @@ namespace DotKernel.Init
 
         // A normal boot's end state (#149): the shell runs, and the watchers restart whatever ends, until Power says that the machine is to stop (#79). A
         // subsystem that did not start leaves the rest running.
-        private static void StayUp(ProcessServiceProxy process, Supervised console, Supervised acpi, Func<ServiceRunInfo> startShell, Func<ServiceRunInfo> startDeploy,
+        private static void StayUp(ProcessServiceProxy process, Supervised[][] killedInTests, Func<ServiceRunInfo> startShell, Func<ServiceRunInfo> startDeploy,
             Endpoint powerEndpoint, Endpoint deviceEndpoint, bool isTest)
         {
             var wanted = Notification.Create(out var made);
@@ -476,13 +496,13 @@ namespace DotKernel.Init
             Debug.Print(shell != null ? "the system is up" : "the system is up, without a shell");
 
             // The shell's test ends the shell twice, using it in between; then Console goes too, and the shell must find it again;
-            // and ACPI, whose events must go on (#66).
-            while (isTest && shell != null && shell.Restarts < 2)
-                Thread.Sleep(50);
-            if (isTest)
+            // and ACPI, whose events must go on (#66). The next time it is Display, whose picture must come back, and then Input (#94).
+            for (var i = 0; isTest && shell != null && i < killedInTests.Length; i++)
             {
-                console?.Kill();
-                acpi?.Kill();
+                while (shell.Restarts < i + 2)
+                    Thread.Sleep(50);
+                foreach (var each in killedInTests[i])
+                    each?.Kill();
             }
 
             ulong how;
@@ -858,6 +878,56 @@ namespace DotKernel.Init
                 new ProgramOptions { MemoryBytes = NetworkMemoryBytes, Threads = NetworkThreads, Capabilities = NetworkCapabilities, CpuWeight = ServiceCpuWeight }, networkEndpoint, cards, SystemLog.Section("network", "config.address-secret = string"));
         }
 
+        // How many pixels the boot framebuffer has, from the kernel's copy of its description (#55); 0 without one.
+        private static ulong BootPixels()
+        {
+            if (new HardwareRoot(InitialHandles.Get(InitialHandles.FirstGrant + 1)).CopyFirmware(FramebufferDescription, out var copy) != Status.Ok)
+                return 0;
+            var bytes = copy.ReadAll(out _);
+            copy.Close();
+            if (bytes == null || bytes.Length < 32)
+                return 0;
+            var width = bytes[16] | (ulong)bytes[17] << 8;           // both fit in two bytes, or its driver refuses it
+            var height = bytes[24] | (ulong)bytes[25] << 8;
+            return width * height;
+        }
+
+        // Display (#94): its endpoint, and Device, Input and Console with the roles that are its own.
+        private static ServiceRunInfo StartDisplay(ProcessServiceProxy process, Endpoint displayEndpoint, Endpoint deviceEndpoint, Endpoint inputEndpoint, Endpoint consoleEndpoint,
+            ulong pixels)
+        {
+            var devices = deviceEndpoint.ForSending(ServiceRoles.Display, out var madeDevices);
+            var input = inputEndpoint.ForSending(ServiceRoles.Subscriber | ServiceRoles.Display, out var madeInput);
+            var console = consoleEndpoint.ForSending(ServiceRoles.Display, out var madeConsole);
+            if (madeDevices != Status.Ok || madeInput != Status.Ok || madeConsole != Status.Ok)
+                return null;
+            var quota = new ProgramOptions
+            {
+                Arguments = pixels.ToString(), MemoryBytes = DisplayMemoryBytes + pixels * sizeof(uint), Threads = DisplayThreads, Capabilities = DisplayCapabilities,
+                CpuWeight = ServiceCpuWeight,
+            };
+            return StartService(process, "display", quota, displayEndpoint, devices, input, console);
+        }
+
+        // Whether Display runs, for Input, which gives events to nobody else then (#94); again when Input was started again.
+        private static void TellInput(Endpoint inputEndpoint, bool isRunning)
+        {
+            s_displayRuns = isRunning;
+            TellInput(inputEndpoint);
+        }
+
+        private static void TellInput(Endpoint inputEndpoint)
+        {
+            var admin = inputEndpoint.ForSending(ServiceRoles.Admin, out var status);
+            if (status == Status.Ok)
+                status = new InputProxy(admin).SetDisplay(s_displayRuns);
+            CloseSent(admin);
+            if (status != Status.Ok)
+                Debug.Print("input does not know of display: " + Describe(status));
+        }
+
+        private static volatile bool s_displayRuns;
+
         // FileSystem (#75): its endpoint, to make sessions with too, Storage and Device with the roles that are its own, and Time.
         private static ServiceRunInfo StartFileSystem(ProcessServiceProxy process, Endpoint filesEndpoint, Endpoint storageEndpoint, Endpoint deviceEndpoint, Endpoint timeEndpoint)
         {
@@ -1199,20 +1269,24 @@ namespace DotKernel.Init
             var reader = console.ForSending(0, out var madeConsole);
             var subscriber = input.ForSending(ServiceRoles.Subscriber, out var madeInput);
             var clock = time.ForSending(0, out var madeTime);
-            if (madeAdmin != Status.Ok || madeConsole != Status.Ok || madeInput != Status.Ok || madeTime != Status.Ok)
+            var display = device.ForSending(ServiceRoles.Display, out var madeDisplay);
+            if (madeDisplay != Status.Ok || madeAdmin != Status.Ok || madeConsole != Status.Ok || madeInput != Status.Ok || madeTime != Status.Ok)
                 return false;
             var id = Spawn(process, "device-tests", new ProgramOptions { Arguments = "drivers" },
-                new[] { new Capability(admin.Handle), new Capability(reader.Handle), new Capability(subscriber.Handle), new Capability(clock.Handle) },
-                new[] { Rights.Send, Rights.Send, Rights.Send, Rights.Send }, out var ended);
+                new[] { new Capability(admin.Handle), new Capability(reader.Handle), new Capability(subscriber.Handle), new Capability(clock.Handle), new Capability(display.Handle) },
+                new[] { Rights.Send, Rights.Send, Rights.Send, Rights.Send, Rights.Send }, out var ended);
             return id != 0 && Ended(process, "device-tests", id, ended);
         }
 
         // Beside the shell in its test (#83): what the pointer does goes to the log, as nothing else shows it.
         private static void WatchPointer(ProcessServiceProxy process, Endpoint input)
         {
-            var subscriber = input.ForSending(ServiceRoles.Subscriber, out var made);
-            if (made == Status.Ok)
-                Spawn(process, "device-tests", new ProgramOptions { Arguments = "pointer" }, new[] { new Capability(subscriber.Handle) }, new[] { Rights.Send }, out _);
+            // With Display's role, as nobody else gets events; and without it, to see that (#94).
+            var subscriber = input.ForSending(ServiceRoles.Subscriber | ServiceRoles.Display | NoRoleBadge, out var made);
+            var other = input.ForSending(ServiceRoles.Subscriber | NoRoleBadge, out var madeOther);
+            if (made == Status.Ok && madeOther == Status.Ok)
+                Spawn(process, "device-tests", new ProgramOptions { Arguments = "pointer" }, new[] { new Capability(subscriber.Handle), new Capability(other.Handle) },
+                    new[] { Rights.Send, Rights.Send }, out _);
         }
 
         // The Device tests (#51), with Device as a source and admin, Device without a role, and the hardware root, which

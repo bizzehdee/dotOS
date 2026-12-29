@@ -135,36 +135,6 @@ public sealed class DeviceDriverTests
     }
 
     [Fact]
-    public void PixelsArePackedByTheDescriptionsMasks()
-    {
-        Assert.True(FramebufferFormat.TryParse(Framebuffer(0, 4, 4, 16, 32), 0, 64, out var xrgb, out _));
-        Assert.Equal(0x00FF8001u, xrgb!.Pack(0xFF8001));
-        // RGB 5:6:5.
-        Assert.True(FramebufferFormat.TryParse(Framebuffer(0, 4, 4, 8, 16, 5, 11, 6, 5, 5, 0), 0, 32, out var rgb565, out _));
-        Assert.Equal(0xF800u, rgb565!.Pack(0xFF0000));
-        Assert.Equal(0x07E0u, rgb565.Pack(0x00FF00));
-        Assert.Equal(0x001Fu, rgb565.Pack(0x0000FF));
-    }
-
-    [Fact]
-    public void FillsAndRowsAreClippedToTheScreen()
-    {
-        Assert.True(FramebufferFormat.TryParse(Framebuffer(0, 4, 3, 16, 32), 0, 48, out var format, out _));
-        var memory = new Recorder();
-        var painter = new FramebufferPainter(memory, format!);
-
-        painter.Fill(2, 1, 100, 100, 0x123456);
-        Assert.Equal([(24UL, 0x123456u), (28, 0x123456), (40, 0x123456), (44, 0x123456)], memory.Writes);
-
-        memory.Writes.Clear();
-        painter.WriteRow(3, 0, [1, 2, 3, 4, 5, 6]);
-        Assert.Equal([(12UL, 0x010203u)], memory.Writes);
-        memory.Writes.Clear();
-        painter.Fill(4, 0, 1, 1, 0);
-        Assert.Empty(memory.Writes);
-    }
-
-    [Fact]
     public void ScanCodeSet2GivesPressesReleasesAndExtendedKeys()
     {
         var decoder = new ScanCodeSet2();

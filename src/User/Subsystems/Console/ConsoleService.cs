@@ -1,3 +1,4 @@
+using System;
 using DotKernel.Abi;
 using DotKernel.Hardware;
 using DotKernel.Interfaces;
@@ -22,7 +23,11 @@ namespace DotKernel.ConsoleSubsystem
         private const int SlotBits = 16;
         private const ulong ReadyBit = 1;
 
+        private const int MaxHeldCharacters = 64 * 1024;       // during a prompt
+        private const int PieceCharacters = 256;               // of the recent text in one message
+
         private static Lock s_lock;
+        private static Lock s_output;       // taken before the other
 
         private readonly ConsoleDeviceProxy[] _devices = new ConsoleDeviceProxy[MaxDevices];
         private readonly Session[] _sessions = new Session[MaxSessions];
@@ -32,6 +37,10 @@ namespace DotKernel.ConsoleSubsystem
         private readonly SerialConsole _serial;
         private const int SerialReadBytes = 64;
         private readonly System.Collections.Generic.List<string> _held = new System.Collections.Generic.List<string>();
+        private readonly RecentText _recent = new RecentText();
+        private int _heldCharacters;
+        private ConsoleScreenProxy _screen;
+        private Endpoint _screenEndpoint;
         private ulong _generation;
         private ulong _order;
         private volatile bool _prompting;
@@ -78,12 +87,17 @@ namespace DotKernel.ConsoleSubsystem
             text = TrustedPrompt.Clean(text);
             s_lock.Enter();
             var held = _prompting;
-            if (held)
+            var fits = !held || text.Length <= MaxHeldCharacters - _heldCharacters;
+            if (held && fits)
+            {
                 _held.Add(text);
+                _heldCharacters += text.Length;
+            }
+
             s_lock.Exit();
             if (!held)
                 Output(text);
-            return Status.Ok;
+            return fits ? Status.Ok : Status.QuotaExceeded;
         }
 
         public Status Prompt(string question, out bool yes)
@@ -106,6 +120,7 @@ namespace DotKernel.ConsoleSubsystem
             if (busy)
                 return Status.WouldBlock;
 
+            TellPrompting();
             Output(TrustedPrompt.Line(question));
             var deadline = Clock.MonotonicNanoseconds + PromptTimeoutNanoseconds;
             while (!_answered && Clock.MonotonicNanoseconds < deadline)
@@ -113,15 +128,88 @@ namespace DotKernel.ConsoleSubsystem
             s_lock.Enter();
             var isAnswered = _answered;
             yes = isAnswered && _pending == 'y';
-            _prompting = false;
-            var held = _held.ToArray();
-            _held.Clear();
             s_lock.Exit();
             Output(yes ? "yes\n" : "no\n");
             _log?.Audit("trusted prompt: " + TrustedPrompt.Strip(question) + " answered " + (yes ? "yes" : isAnswered ? "no" : "no (timed out)"));
-            for (var i = 0; i < held.Length; i++)
-                Output(held[i]);
+            FinishPrompt();
             return isAnswered ? Status.Ok : Status.TimedOut;
+        }
+
+        public Status Type(char character)
+        {
+            if (!ServiceRoles.Has(IpcServer.CallerBadge, ServiceRoles.Display))
+                return Status.MissingRights;
+            Typed(character);
+            return Status.Ok;
+        }
+
+        public Status HasScreen(out bool hasScreen)
+        {
+            hasScreen = false;
+            if (!ServiceRoles.Has(IpcServer.CallerBadge, ServiceRoles.Display))
+                return Status.MissingRights;
+            s_lock.Enter();
+            hasScreen = _screen != null;
+            s_lock.Exit();
+            return Status.Ok;
+        }
+
+        public Status UseScreen(Endpoint screen)
+        {
+            if (!ServiceRoles.Has(IpcServer.CallerBadge, ServiceRoles.Display))
+            {
+                screen.Close();
+                return Status.MissingRights;
+            }
+
+            var proxy = new ConsoleScreenProxy(screen);
+            s_output.Enter();
+            var status = Status.Ok;
+            var recent = _recent.Read();
+            for (var i = 0; i < recent.Length && status == Status.Ok; i += PieceCharacters)
+                status = proxy.Write(recent.Substring(i, Math.Min(PieceCharacters, recent.Length - i)));
+
+            if (status == Status.Ok)
+                status = proxy.SetPrompting(_prompting);
+            s_lock.Enter();
+            var old = _screenEndpoint;
+            _screen = status == Status.Ok ? proxy : null;
+            _screenEndpoint = status == Status.Ok ? screen : default;
+            s_lock.Exit();
+            s_output.Exit();
+            if (old.IsValid)
+                old.Close();
+            if (status != Status.Ok)
+                screen.Close();
+            return status;
+        }
+
+        // The screen's keys and order follow the prompt. The state is read with the lock that orders all that is sent there.
+        private void TellPrompting()
+        {
+            s_output.Enter();
+            _screen?.SetPrompting(_prompting);
+            s_output.Exit();
+        }
+
+        // What was held back goes out before anything new does.
+        private void FinishPrompt()
+        {
+            while (true)
+            {
+                s_lock.Enter();
+                var held = _held.ToArray();
+                _held.Clear();
+                _heldCharacters = 0;
+                _prompting = held.Length != 0;
+                s_lock.Exit();
+                if (held.Length == 0)
+                    break;
+                foreach (var text in held)
+                    Output(text);
+            }
+
+            TellPrompting();
         }
 
         // To every attached device, or the debug log while none is.
@@ -132,8 +220,7 @@ namespace DotKernel.ConsoleSubsystem
             s_lock.Exit();
             if (devices == 0)
                 Debug.Print(text);
-            else
-                WriteToDevices(text);
+            WriteToDevices(text);
         }
 
         // Under the lock: a key while the prompt is up: y or n, then Enter; Backspace clears. Nothing reaches a session. The
@@ -312,17 +399,34 @@ namespace DotKernel.ConsoleSubsystem
             if (line != null)
                 foreground.Add(line);
             var echo = foreground != null && foreground.Editor.Changed;
-            var devices = Snapshot();
             s_lock.Exit();
             // The echo first: what the reader answers comes after the line it answers.
-            if (devices != 0 && echo)
+            if (echo)
                 WriteToDevices(character == '\b' ? "\b \b" : character.ToString());
             if (line != null)
                 foreground.Ready.Signal(ReadyBit);
         }
 
+        // One text after the other: several threads write.
         private void WriteToDevices(string text)
         {
+            s_output.Enter();
+            _recent.Add(text);
+            Send(text);
+            s_output.Exit();
+        }
+
+        private void Send(string text)
+        {
+            if (_screen != null && _screen.Write(text) != Status.Ok)
+            {
+                s_lock.Enter();
+                _screenEndpoint.Close();
+                _screenEndpoint = default;
+                _screen = null;                 // Display ended: the next one gives its own
+                s_lock.Exit();
+            }
+
             if (_serial.IsValid)
                 WriteSerial(text);
             for (var i = 0; i < MaxDevices; i++)
@@ -340,10 +444,10 @@ namespace DotKernel.ConsoleSubsystem
             }
         }
 
-        // Under the lock: how many devices are attached, the kernel's serial port among them.
+        // Under the lock: how many devices are attached, the kernel's serial port and the screen among them.
         private int Snapshot()
         {
-            var count = _serial.IsValid ? 1 : 0;
+            var count = (_serial.IsValid ? 1 : 0) + (_screen != null ? 1 : 0);
             for (var i = 0; i < MaxDevices; i++)
             {
                 if (_devices[i] != null)

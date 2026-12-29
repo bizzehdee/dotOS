@@ -17,8 +17,11 @@ namespace DotKernel.Hardware
         private readonly ulong _address;
         private long _handle;              // 0 once closed; long for Interlocked
 
-        private RegisterWindow(ulong handle, ulong address, ulong bytes)
+        private readonly bool _isWriteCombining;
+
+        private RegisterWindow(ulong handle, ulong address, ulong bytes, bool isWriteCombining)
         {
+            _isWriteCombining = isWriteCombining;
             _handle = (long)handle;
             _address = address;
             Length = bytes;
@@ -54,7 +57,7 @@ namespace DotKernel.Hardware
                 return null;
             }
 
-            return new RegisterWindow(region.Handle, address, pages * PageHeap.PageBytes);
+            return new RegisterWindow(region.Handle, address, pages * PageHeap.PageBytes, writeCombining);
         }
 
         /// <summary>Whether the capability it was mapped through is gone: closed, revoked or never there.</summary>
@@ -89,12 +92,41 @@ namespace DotKernel.Hardware
 
         public void Write64(ulong offset, ulong value) => Volatile.Write(ref *(ulong*)At(offset, 8), value);
 
+        /// <summary>
+        /// Many at once (#94), in no order and of no particular width, so only for write-combining memory: a framebuffer's pixels.
+        /// </summary>
+        public void Write(ulong offset, System.ReadOnlySpan<uint> values)
+        {
+            var to = (uint*)Range(offset, (ulong)values.Length * sizeof(uint), sizeof(uint));
+            for (var i = 0; i < values.Length; i++)
+                to[i] = values[i];
+        }
+
+        /// <summary>The same, byte by byte.</summary>
+        public void Write(ulong offset, System.ReadOnlySpan<byte> values)
+        {
+            var to = (byte*)Range(offset, (ulong)values.Length, 1);
+            for (var i = 0; i < values.Length; i++)
+                to[i] = values[i];
+        }
+
         /// <summary>Gives up the capability, which unmaps the window; its addresses stay reserved.</summary>
         public void Close()
         {
             var handle = Interlocked.Exchange(ref _handle, 0);
             if (handle != 0)
                 Syscalls.CapClose((ulong)handle);
+        }
+
+        private ulong Range(ulong offset, ulong bytes, ulong width)
+        {
+            if (!_isWriteCombining)
+                RuntimeFailure.Now("many registers written at once");
+            if (offset > Length || bytes > Length - offset || offset % width != 0)
+                RuntimeFailure.Now("a write outside its window, or not aligned to its width");
+            if (Volatile.Read(ref _handle) == 0)
+                RuntimeFailure.Now("a write after its window was closed");
+            return _address + offset;
         }
 
         private ulong At(ulong offset, ulong width)

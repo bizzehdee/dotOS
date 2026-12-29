@@ -43,6 +43,20 @@ namespace DotKernel.Interfaces
         /// </summary>
         [IpcMethod(6)]
         Status Prompt(string question, out bool yes);
+
+        /// <summary>Display (#94): a key's character, typed while no window had the focus or while a trusted prompt was up.</summary>
+        [IpcMethod(7)]
+        Status Type(char character);
+
+        /// <summary>Display (#94): whether Console writes to its screen. A Console that was started again does not.</summary>
+        [IpcMethod(8)]
+        Status HasScreen(out bool hasScreen);
+
+        /// <summary>
+        /// Display (#94): writes go to <paramref name="screen"/> too, which serves <see cref="IConsoleScreen"/>, instead of an earlier one. It gets the last text first.
+        /// </summary>
+        [IpcMethod(9)]
+        Status UseScreen(Endpoint screen);
     }
 
     /// <summary>A text output device Console writes to (#56): a UART driver, later the framebuffer.</summary>

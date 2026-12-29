@@ -60,6 +60,15 @@ namespace DotKernel.Drivers
         }
 
         /// <summary>
+        /// The <paramref name="index"/>th MMIO region itself, not mapped, for a driver that lends it on (#94): Device lets only those of displays do that.
+        /// </summary>
+        public Status TakeRegion(int index, out Capability region)
+        {
+            region = new Capability(Take(ResourceKind.Mmio, index));
+            return region.IsValid ? Status.Ok : Status.NotFound;
+        }
+
+        /// <summary>
         /// The memory BAR <paramref name="bar"/> of the function whose configuration space is <paramref name="config"/>, mapped (#70).
         /// Memory resources are numbered in BAR order, not by BAR, so it is found by its address. Once, as every resource.
         /// </summary>

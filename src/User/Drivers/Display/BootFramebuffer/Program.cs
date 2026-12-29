@@ -8,18 +8,20 @@ namespace DotKernel.Drivers.BootFramebuffer
     /// <summary>
     /// The framebuffer the boot loader left (#55; plan §10). Device makes its node from the kernel's copy of Limine's
     /// description, with the framebuffer's memory carved as Mmio 0 and the description as its firmware. The driver never
-    /// calls firmware: it checks the description against the carved region, maps the region write-combining, and
-    /// serves <see cref="IDisplayDevice"/> to each session. The Display subsystem (M14) will take the region over.
+    /// calls firmware: it checks the description against the carved region, and serves <see cref="IDisplayDevice"/> to the
+    /// Display subsystem, which gets the region itself (#94). It never maps it.
     /// </summary>
-    [Driver("boot-framebuffer", Version = "0.1.0")]
+    [Driver("boot-framebuffer", Version = "0.2.0")]
     [MatchBus("boot-framebuffer")]
+    [Provides(typeof(IDisplayDevice))]
     [BootStart]
     [Requires(DriverResources.Mmio)]
     internal sealed class BootFramebufferDriver : IDriver, IDisplayDevice
     {
+        private const ulong PageBytes = 4096;
+
         private FramebufferFormat _format;
-        private FramebufferPainter _painter;
-        private Lock _lock;
+        private Capability _region;
 
         private static int Main() => DriverHost.Run(new BootFramebufferDriver());
 
@@ -27,7 +29,7 @@ namespace DotKernel.Drivers.BootFramebuffer
 
         public Status AddDevice(DeviceContext device)
         {
-            if (_painter != null)
+            if (_format != null)
                 return Status.AlreadyExists;
             if (!device.TryDescribe(ResourceKind.Mmio, 0, out var regionBase, out var regionBytes))
                 return Status.NotFound;
@@ -40,11 +42,10 @@ namespace DotKernel.Drivers.BootFramebuffer
                 return Status.InvalidArgument;
             }
 
-            status = device.MapRegisters(0, out var memory, writeCombining: true);
+            status = device.TakeRegion(0, out _region);
             if (status != Status.Ok)
                 return status;
             _format = format;
-            _painter = new FramebufferPainter(memory, format);
             var endpoint = Endpoint.Create(out status);
             if (status != Status.Ok)
                 return status;
@@ -70,22 +71,28 @@ namespace DotKernel.Drivers.BootFramebuffer
             return Status.Ok;
         }
 
-        public Status Fill(uint x, uint y, uint width, uint height, uint rgb)
+        public Status Colours(out byte redSize, out byte redShift, out byte greenSize, out byte greenShift, out byte blueSize, out byte blueShift)
         {
-            _lock.Enter();
-            _painter.Fill(x, y, width, height, rgb);
-            _lock.Exit();
+            redSize = _format.RedSize;
+            redShift = _format.RedShift;
+            greenSize = _format.GreenSize;
+            greenShift = _format.GreenShift;
+            blueSize = _format.BlueSize;
+            blueShift = _format.BlueShift;
             return Status.Ok;
         }
 
-        public Status WriteRow(uint x, uint y, byte[] pixels)
+        // One thread serves this, so no two take it at once.
+        public Status Take(out Capability region, out uint start)
         {
-            if (pixels == null || pixels.Length % 3 != 0)
-                return Status.InvalidArgument;
-            _lock.Enter();
-            _painter.WriteRow(x, y, pixels);
-            _lock.Exit();
-            return Status.Ok;
+            region = default;
+            start = (uint)(_format.Base % PageBytes);        // the region begins with a page
+            var status = _region.Revoke();
+            if (status == Status.Ok)
+                region = _region.Duplicate(Rights.Read | Rights.Write | Rights.Transfer, out status);
+            if (status == Status.Ok)
+                IpcServer.ReleaseAfterReply(region.Handle);
+            return status;
         }
     }
 }
