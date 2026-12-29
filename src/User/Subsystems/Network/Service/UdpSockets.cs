@@ -23,19 +23,19 @@ namespace DotKernel.NetworkSubsystem
         }
 
         /// <summary>A new socket, whose capability the caller of this method's caller gets. It has <paramref name="arrived"/> from now on whatever happens.</summary>
-        /// <param name="app">As <see cref="ISession.App"/>; an app only hears from whom it wrote to.</param>
-        public Status Open(IpAddress address, ref ushort port, Notification arrived, ulong app, out Endpoint capability)
+        /// <param name="app">As <see cref="ISession.App"/>; an app hears only from whom it may talk to, and without a port of its own only from whom it wrote to.</param>
+        public Status Open(IpAddress address, ref ushort port, Notification arrived, NetworkApp? app, out Endpoint capability)
         {
             capability = default;
-            var socket = new Socket(_runner.Stack.Udp, arrived, address, app);
+            var socket = new Socket(_runner.Stack.Udp, arrived, address, app, port == 0);
             _runner.Enter();
-            var status = _runner.Stack.Udp.Open(address, ref port, socket.Inbox);
+            var status = app != null && port != 0 && !app.MayListen(ListenPorts.Udp, port) ? Status.MissingRights : _runner.Stack.Udp.Open(address, ref port, socket.Inbox);
             if (status == Status.Ok)
             {
                 socket.Port = port;
                 status = _sockets.TryAdd(socket, out capability);
                 if (status != Status.Ok)
-                    socket.End();
+                    socket.End(isTakenAway: false);
             }
 
             _runner.Leave();
@@ -47,9 +47,14 @@ namespace DotKernel.NetworkSubsystem
         /// <summary>With the lock held.</summary>
         public void SweepSometimes(ulong now) => _sockets.SweepSometimes(now);
 
+        /// <summary>With the lock held.</summary>
+        public void CloseAllOf(NetworkApp app) => _sockets.CloseAllOf(app);
+
         public Status Send(ulong high, ulong low, ushort port, ReadOnlySpan<byte> data)
         {
             var status = Enter(out var socket);
+            if (status == Status.Ok && socket!.App is { } app && !app.MayTalkTo(new IpAddress(high, low)))
+                status = Status.MissingRights;
             if (status == Status.Ok)
             {
                 // First, as an answer from this machine itself may be there at once.
@@ -163,19 +168,19 @@ namespace DotKernel.NetworkSubsystem
         {
             private readonly Udp _udp;
 
-            public Socket(Udp udp, Notification arrived, IpAddress address, ulong app)
+            public Socket(Udp udp, Notification arrived, IpAddress address, NetworkApp? app, bool isPrivate)
             {
                 _udp = udp;
                 Signal = arrived;
                 Address = address;
                 App = app;
-                Peers = app == 0 ? null : new UdpPeers();
-                Inbox = new UdpInbox(() => arrived.Signal(INetwork.SignalBit), Peers == null ? null : Peers.Has);
+                Peers = app == null || !isPrivate ? null : new UdpPeers();
+                Inbox = new UdpInbox(() => arrived.Signal(INetwork.SignalBit), app == null ? null : (from, port) => app.MayTalkTo(from) && (Peers == null || Peers.Has(from, port)));
             }
 
             public Notification Signal { get; }
 
-            public ulong App { get; }
+            public NetworkApp? App { get; }
 
             /// <summary>Null when anybody can write to it.</summary>
             public UdpPeers? Peers { get; }
@@ -186,7 +191,7 @@ namespace DotKernel.NetworkSubsystem
 
             public ushort Port { get; set; }
 
-            public void End() => _udp.Close(Inbox);
+            public void End(bool isTakenAway) => _udp.Close(Inbox);
         }
     }
 }

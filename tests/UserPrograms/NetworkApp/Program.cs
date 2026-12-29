@@ -8,7 +8,7 @@ using DotKernel.User.Runtime;
 namespace DotKernel.Tests.NetworkApp
 {
     /// <summary>
-    /// The network from inside an app (#90): UDP, connections one by one and several with one signal, names, limits, and what happens when the Network
+    /// The network from inside an app (#90): UDP, connections one by one and several with one signal, names, limits, a port of its own (#91), and what happens when the Network
     /// subsystem is killed, which Init does once the name <see cref="Ready"/> is there. The host is 10.0.11.2; the port of its echo server is in
     /// the file "ports", which QEMU serves. Exits 0 when all of that works.
     /// </summary>
@@ -16,6 +16,8 @@ namespace DotKernel.Tests.NetworkApp
     {
         private const string Host = "10.0.11.2";
         private const string Ready = "test.network-app-ready";
+        private const string Again = "test.network-app-again";
+        private const ushort OwnPort = 7000;
         private const ulong Second = 1_000_000_000;
         private const ulong Patience = 60 * Second;
         private const int Together = 4;
@@ -34,12 +36,17 @@ namespace DotKernel.Tests.NetworkApp
                 || !Check(EchoesOne(network, port), "lost something on one connection")
                 || !Check(EchoesTogether(network, host, port), "lost something on several connections")
                 || !Check(KnowsNames(network), "does not find names")
-                || !Check(HasLimits(network, host, port), "has other limits"))
+                || !Check(HasLimits(network, host, port), "has other limits")
+                || !Check(StaysInside(network), "reaches the internet, or another port")
+                || !Check(LetsOneIn(network), "was not reached from outside"))
                 return 1;
             Debug.Print("reached the network");
             if (!Check(SurvivesNetwork(network, port), "did not get over the end of Network"))
                 return 1;
             Debug.Print("reached the network again after it was restarted");
+            if (!Check(IsBlocked(), "kept the network after it was blocked"))
+                return 1;
+            Debug.Print("lost the network when it was blocked");
             return 0;
         }
 
@@ -159,7 +166,7 @@ namespace DotKernel.Tests.NetworkApp
 
         private static bool KnowsNames(NetworkAccess network) =>
             network.Find("localhost", Patience, out var own) == Status.Ok && own.Length == 2 && own[0].ToString() == "::1" && own[1].ToString() == "127.0.0.1"
-            && network.Find("no name", Patience, out _) == Status.InvalidArgument && network.Find("printer.local", Patience, out _) == Status.NotFound
+            && network.Find("example.com", Patience, out _) == Status.MissingRights          // that needs the internet
             && network.Connect("localhost", 1, Patience, out _) == Status.PeerDied;                 // nobody listens there
 
         // 16 connections and 8 sockets of UDP, and again as many once they are closed.
@@ -188,12 +195,52 @@ namespace DotKernel.Tests.NetworkApp
             return isRight;
         }
 
+        // Its manifest names neither.
+        private static bool StaysInside(NetworkAccess network) =>
+            network.Connect("192.0.2.1", 80, Patience, out _) == Status.MissingRights && network.ListenTcp(OwnPort + 1, out _) == Status.MissingRights
+            && network.ListenUdp(OwnPort, out _) == Status.MissingRights;
+
+        // The test on the host connects once it sees the line, and wants back what it sends.
+        private static bool LetsOneIn(NetworkAccess network)
+        {
+            if (network.ListenTcp(OwnPort, out var server) != Status.Ok)
+                return false;
+            Debug.Print("waits for a connection");
+            var status = server.Accept(Patience, out var socket);
+            while (status == Status.Ok)
+            {
+                status = socket.Receive(s_piece, Patience, out var length);
+                if (status == Status.Ok && length == 0)
+                    break;
+                if (status == Status.Ok)
+                    status = socket.Send(s_piece.AsSpan(0, length), Patience, out _);
+            }
+
+            if (status == Status.Ok)
+                status = socket.Finish();
+            socket?.Close();
+            server.Close();
+            return status == Status.Ok;
+        }
+
+        private static bool Tell(string name)
+        {
+            var service = Endpoint.Create(out var made);
+            return made == Status.Ok && Names.Register(name, service.ForSending(0, out _)) == Status.Ok;
+        }
+
+        private static bool IsBlocked()
+        {
+            if (NativeApi.Network(out var network) != Status.Ok || network.ListenTcp(OwnPort, out var server) != Status.Ok || !Tell(Again))
+                return false;
+            return server.Accept(Patience, out _) == Status.PeerDied && NativeApi.Network(out _) == Status.MissingRights && NativeApi.AllowListening() == Status.MissingRights;
+        }
+
         private static bool SurvivesNetwork(NetworkAccess network, ushort port)
         {
             if (network.Connect(Host, port, Patience, out var socket) != Status.Ok)
                 return false;
-            var service = Endpoint.Create(out var made);
-            if (made != Status.Ok || Names.Register(Ready, service.ForSending(0, out _)) != Status.Ok)
+            if (!Tell(Ready))
                 return false;
             Status status;
             for (var tries = 0; (status = socket.TryReceive(s_piece, out _)) == Status.WouldBlock && tries < 3000; tries++)
@@ -208,7 +255,7 @@ namespace DotKernel.Tests.NetworkApp
                 if (NativeApi.Network(out network) == Status.Ok && network.Connect(Host, port, 10 * Second, out socket) == Status.Ok)
                 {
                     socket.Close();
-                    return EchoesOne(network, port);
+                    return EchoesOne(network, port) && LetsOneIn(network);
                 }
 
                 Thread.Sleep(100);

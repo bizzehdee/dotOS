@@ -8,7 +8,7 @@ namespace DotKernel.Api
 {
     /// <summary>
     /// A socket of UDP (#90), from <see cref="NetworkAccess"/>. It gets messages only from an address and port that the app has sent one to, the last 32 of
-    /// them. Messages can be lost, come twice or in another order, and their sender can be forged. For one thread at a time.
+    /// them; one of <see cref="NetworkAccess.ListenUdp(ushort, out UdpSocket)"/> also from others. Messages can be lost, come twice or in another order, and their sender can be forged. For one thread at a time.
     /// </summary>
     public sealed class UdpSocket
     {

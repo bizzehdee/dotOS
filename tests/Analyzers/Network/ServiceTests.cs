@@ -30,7 +30,7 @@ public sealed class ServiceTests
             Assert.Equal(mayLook ? Status.NotFound : Status.MissingRights, caller.ServerAt(ServerKind.Names, 0, out _, out _, out _));
             Assert.Equal(expected, caller.Watch(Signal()));
             Assert.Equal(Status.MissingRights, caller.BeginLookup("localhost", AddressKinds.Both, Signal(), out _));
-            Assert.Equal(Status.MissingRights, caller.OpenForApp(1, Signal(), out _));
+            Assert.Equal(Status.MissingRights, caller.OpenForApp(1, AppAccess.Local, [], Signal(), out _));
             Assert.Equal(Status.MissingRights, caller.BeginPing(0, IpAddress.Loopback4.Low, 1000, Signal(), out _));
             Assert.Equal(Status.MissingRights, caller.OpenUdp(0, 0, 0, Signal(), out _, out _));
             Assert.Equal(Status.MissingRights, caller.OpenTcp(0, IpAddress.Loopback4.Low, 80, Signal(), out _));
@@ -133,9 +133,9 @@ public sealed class ServiceTests
     public void OnlyApiNativeOpensSessionsForAppsAndDoesNothingElse()
     {
         var bench = new ServiceBench();
-        Assert.Equal(Status.MissingRights, bench.User().OpenForApp(1, Signal(), out _));
+        Assert.Equal(Status.MissingRights, bench.User().OpenForApp(1, AppAccess.Local, [], Signal(), out _));
         var maker = bench.As(ServiceRoles.AppNetwork);
-        Assert.Equal(Status.InvalidArgument, maker.OpenForApp(0, Signal(), out _));
+        Assert.Equal(Status.InvalidArgument, maker.OpenForApp(0, AppAccess.Local, [], Signal(), out _));
         Assert.Equal(Status.MissingRights, maker.OpenTcp(0, IpAddress.Loopback4.Low, 80, Signal(), out _));
         Assert.Equal(Status.MissingRights, maker.NextInterface(0, out _, out _, out _, out _, out _));
         Assert.Equal(Status.MissingRights, maker.BeginLookup("localhost", AddressKinds.Both, Signal(), out _));
@@ -220,10 +220,119 @@ public sealed class ServiceTests
         Assert.Equal(5, data[0]);
     }
 
-    private static AppNetworkProxy App(ServiceBench bench, ulong app, out Notification life)
+    [Fact]
+    public void AnAppReachesOnlyWhomItMayTalkTo()
+    {
+        var bench = new ServiceBench();
+        bench.AddWithAddress();
+        var outside = StackBench.Ip("8.8.8.8");
+        var own = StackBench.Ip(Own);
+        (AppAccess Access, IpAddress Address)[] all = [(AppAccess.Machine, IpAddress.Loopback4), (AppAccess.Machine, own), (AppAccess.Local, PeerAddress), (AppAccess.Internet, outside)];
+        foreach (var access in new[] { AppAccess.Machine, AppAccess.Local, AppAccess.Internet })
+        {
+            var app = App(bench, (ulong)access, out _, access);
+            Assert.Equal(Status.Ok, app.OpenUdp(Signal(), out var endpoint));
+            foreach (var (needed, address) in all)
+            {
+                Assert.Equal(needed != access, app.OpenTcp(address.High, address.Low, 80, Signal(), out _) == Status.MissingRights);
+                Assert.Equal(needed != access, new UdpSocketProxy(endpoint).Send(address.High, address.Low, 80, [1]) == Status.MissingRights);
+            }
+
+            // A question about a name goes to a server outside.
+            Assert.Equal(Status.Ok, app.BeginLookup("LocalHost.", AddressKinds.Both, Signal(), out _));
+            Assert.Equal(access != AppAccess.Internet, app.BeginLookup("example.com", AddressKinds.Both, Signal(), out _) == Status.MissingRights);
+        }
+    }
+
+    [Fact]
+    public void OnlyThoseWhomAnAppMayTalkToConnectToIt()
+    {
+        var bench = new ServiceBench();
+        bench.AddWithAddress();
+        byte[] ports = [6, 0, 80, 17, 0, 53];
+        var waiting = App(bench, 1, out _, AppAccess.Local, ports);
+        Assert.Equal(Status.MissingRights, waiting.ListenTcp(80, Signal(), out _));                  // the owner has not agreed
+        Assert.Equal(Status.MissingRights, waiting.ListenUdp(53, Signal(), out _));
+        var app = App(bench, 1, out _, AppAccess.Local | AppAccess.Listen, ports);
+        Assert.Equal(Status.MissingRights, app.ListenTcp(53, Signal(), out _));                      // that is the one of UDP
+        Assert.Equal(Status.MissingRights, app.ListenUdp(80, Signal(), out _));
+        Assert.Equal(Status.InvalidArgument, app.ListenTcp(0, Signal(), out _));
+        var arrived = Signal();
+        Assert.Equal(Status.Ok, app.ListenTcp(80, arrived, out _));
+        Assert.Equal(Status.AlreadyExists, app.ListenTcp(80, Signal(), out _));
+
+        // From the internet it looks like a port where nobody listens; the peer gets an answer to its SYN.
+        bench.Arrive(Frames.Arp(1, StackBench.PeerCard, Peer, StackBench.OwnCard, Own), Frames.Arp(1, StackBench.PeerCard, StackBench.Gateway, StackBench.OwnCard, Own));
+        Assert.Equal(TcpFlags.Reset | TcpFlags.Acknowledge, AnswerToSyn(bench, "8.8.8.8", 80));
+        Assert.Equal(TcpFlags.Reset | TcpFlags.Acknowledge, AnswerToSyn(bench, Peer, 81));
+        Assert.Equal(TcpFlags.Synchronize | TcpFlags.Acknowledge, AnswerToSyn(bench, Peer, 80));
+
+        Assert.Equal(Status.Ok, app.ListenUdp(53, Signal(), out var endpoint));
+        var socket = new UdpSocketProxy(endpoint);
+        bench.Arrive(Frames.FromPeer(Frames.Ipv4("8.8.8.8", Own, 17, Frames.Udp("8.8.8.8", Own, 7, 53, [1]))));
+        Assert.Equal(Status.WouldBlock, socket.Receive(out _, out _, out _, out _));
+        bench.Arrive(Frames.FromPeer(Frames.Ipv4(Peer, Own, 17, Frames.Udp(Peer, Own, 7, 53, [2]))));  // to whom it never wrote
+        Assert.Equal(Status.Ok, socket.Receive(out _, out _, out _, out var data));
+        Assert.Equal([2], data);
+    }
+
+    [Fact]
+    public void WhatAnAppMayNoLongerDoEndsAtOnce()
+    {
+        var bench = new ServiceBench();
+        bench.AddWithAddress();
+        byte[] ports = [6, 0, 80];
+        const AppAccess all = AppAccess.Local | AppAccess.Listen;
+        var app = App(bench, 7, out _, all, ports);
+        var other = App(bench, 8, out _);
+        var changed = Signal();
+        Assert.Equal(Status.Ok, app.OpenTcp(0, PeerAddress.Low, 80, changed.ForSignalling(out _), out var connection));
+        Assert.Equal(Status.Ok, app.ListenTcp(80, Signal(), out var listener));
+        Assert.Equal(Status.Ok, app.OpenUdp(Signal(), out var udp));
+        Assert.Equal(Status.Ok, other.OpenUdp(Signal(), out var others));
+        changed.Poll(out _);
+        App(bench, 7, out _, all | AppAccess.Internet, ports);                                       // more: everything stays
+        Assert.Equal(Status.Ok, new TcpSocketProxy(connection).GetState(out _, out _, out _, out _, out _, out _, out _));
+
+        Assert.Equal(Status.MissingRights, bench.User().EndApp(7));
+        Assert.Equal(Status.Ok, bench.As(ServiceRoles.AppNetwork).EndApp(7));
+        Assert.Equal(Status.Ok, changed.Poll(out _));                                                // whoever waits hears of it
+        Assert.Equal(Status.PeerDied, new TcpSocketProxy(connection).GetState(out _, out _, out _, out _, out _, out _, out _));
+        Assert.Equal(Status.PeerDied, new TcpListenerProxy(listener).Accept(Signal(), out _));
+        Assert.Equal(Status.PeerDied, new UdpSocketProxy(udp).Send(0, PeerAddress.Low, 7, [1]));
+        Assert.Equal(Status.PeerDied, app.OpenUdp(Signal(), out _));
+        Assert.Equal(Status.Ok, new UdpSocketProxy(others).Send(0, PeerAddress.Low, 7, [1]));
+
+        // With less than before the same happens, but the session stays.
+        app = App(bench, 7, out _, all, ports);
+        Assert.Equal(Status.Ok, app.ListenTcp(80, Signal(), out listener));
+        App(bench, 7, out _, AppAccess.Local, ports);
+        Assert.Equal(Status.PeerDied, new TcpListenerProxy(listener).Accept(Signal(), out _));
+        Assert.Equal(Status.Ok, app.OpenUdp(Signal(), out _));
+    }
+
+    private static TcpFlags AnswerToSyn(ServiceBench bench, string from, ushort port)
+    {
+        bench.Sent();
+        bench.Arrive(Frames.FromPeer(Frames.Ipv4(from, Own, 6, Syn(from, port))));
+        bench.Work(Second);
+        var answer = bench.Sent().First(frame => frame[12] == 8 && frame[13] == 0 && frame[23] == 6);
+        return (TcpFlags)answer[14 + 20 + 13];
+    }
+
+    private static byte[] Syn(string from, ushort port)
+    {
+        byte[] segment = [0x30, 0x39, (byte)(port >> 8), (byte)port, 0, 0, 0, 1, 0, 0, 0, 0, 0x50, 2, 0x20, 0, 0, 0, 0, 0];
+        var checksum = InternetChecksum.Finish(InternetChecksum.Add(InternetChecksum.OfAddresses(StackBench.Ip(from), StackBench.Ip(Own), 6, segment.Length), segment));
+        segment[16] = (byte)(checksum >> 8);
+        segment[17] = (byte)checksum;
+        return segment;
+    }
+
+    private static AppNetworkProxy App(ServiceBench bench, ulong app, out Notification life, AppAccess access = AppAccess.Machine | AppAccess.Local | AppAccess.Internet, byte[]? ports = null)
     {
         life = Signal();
-        Assert.Equal(Status.Ok, bench.As(ServiceRoles.AppNetwork).OpenForApp(app, life, out var session));
+        Assert.Equal(Status.Ok, bench.As(ServiceRoles.AppNetwork).OpenForApp(app, access, ports ?? [], life, out var session));
         return new AppNetworkProxy(session);
     }
 

@@ -87,13 +87,13 @@ for program in $user_programs; do
     dotnet build "$(program_dir "${program#*=}")" --nologo --verbosity quiet -c "$configuration" \
         || dk_die "C# build failed for ${program%%=*}"
     properties=$(dotnet msbuild "$(program_dir "${program#*=}")" -nologo -getProperty:DotKernelKind -getProperty:DotKernelServices \
-        -getProperty:DotKernelMemoryMiB -getProperty:DotKernelThreads -getProperty:DotKernelCapabilities -getProperty:DotKernelRestart \
+        -getProperty:DotKernelMemoryMiB -getProperty:DotKernelThreads -getProperty:DotKernelCapabilities -getProperty:DotKernelRestart -getProperty:DotKernelNetwork -getProperty:DotKernelListen \
         -getProperty:DotKernelSettings)
     program_kinds[${program%%=*}]=$(app_property "$properties" DotKernelKind)
     if [ "${program_kinds[${program%%=*}]}" = "App" ]; then
         manifest=""
         for pair in services:DotKernelServices memory_mib:DotKernelMemoryMiB threads:DotKernelThreads \
-            capabilities:DotKernelCapabilities restart:DotKernelRestart; do
+            capabilities:DotKernelCapabilities restart:DotKernelRestart network:DotKernelNetwork listen:DotKernelListen; do
             value=$(app_property "$properties" "${pair#*:}")
             [ -n "$value" ] && manifest+="${pair%%:*} = $value"$'\n'
         done

@@ -9,6 +9,7 @@ namespace DotKernel.NetworkSubsystem
     internal sealed class TcpListeners : ITcpListener
     {
         private const int MostListeners = 32;
+        private const int MostOfOneApp = ListenPorts.Most;
 
         private readonly StackRunner _runner;
         private readonly TcpSockets _sockets;
@@ -18,23 +19,25 @@ namespace DotKernel.NetworkSubsystem
         {
             _runner = runner;
             _sockets = sockets;
-            _listeners = new Sessions<Listener>(MostListeners, 0, mint);
+            _listeners = new Sessions<Listener>(MostListeners, MostOfOneApp, mint);
         }
 
         /// <summary>As <see cref="UdpSockets.Open"/>.</summary>
-        public Status Open(IpAddress address, ref ushort port, Notification arrived, out Endpoint capability)
+        public Status Open(IpAddress address, ref ushort port, Notification arrived, NetworkApp? app, out Endpoint capability)
         {
             capability = default;
             _runner.Enter();
             var tcp = _runner.Stack.Tcp;
-            var listener = tcp.Listen(address, port, () => arrived.Signal(INetwork.SignalBit), out var status);
+            var status = Status.MissingRights;
+            var listener = app != null && !app.MayListen(ListenPorts.Tcp, port) ? null
+                : tcp.Listen(address, port, () => arrived.Signal(INetwork.SignalBit), out status, app == null ? null : app.MayTalkTo);
             if (listener != null)
             {
                 port = listener.Port;
-                var session = new Listener(tcp, listener, arrived);
+                var session = new Listener(tcp, listener, arrived, app);
                 status = _listeners.TryAdd(session, out capability);
                 if (status != Status.Ok)
-                    session.End();
+                    session.End(isTakenAway: false);
             }
 
             _runner.Leave();
@@ -45,6 +48,9 @@ namespace DotKernel.NetworkSubsystem
 
         /// <summary>With the lock held.</summary>
         public void SweepSometimes(ulong now) => _listeners.SweepSometimes(now);
+
+        /// <summary>With the lock held.</summary>
+        public void CloseAllOf(NetworkApp app) => _listeners.CloseAllOf(app);
 
         public Status Accept(Notification changed, out Endpoint socket)
         {
@@ -73,8 +79,9 @@ namespace DotKernel.NetworkSubsystem
         {
             private readonly Tcp _tcp;
 
-            public Listener(Tcp tcp, TcpListener port, Notification arrived)
+            public Listener(Tcp tcp, TcpListener port, Notification arrived, NetworkApp? app)
             {
+                App = app;
                 _tcp = tcp;
                 Port = port;
                 Signal = arrived;
@@ -84,9 +91,9 @@ namespace DotKernel.NetworkSubsystem
 
             public Notification Signal { get; }
 
-            public ulong App => 0;
+            public NetworkApp? App { get; }
 
-            public void End() => _tcp.Close(Port);
+            public void End(bool isTakenAway) => _tcp.Close(Port);
         }
     }
 }

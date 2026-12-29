@@ -197,6 +197,9 @@ namespace DotKernel.ConfigSubsystem
                 : null;
             if (prefix == null)
                 return Refuse("only a delegator may mint", out error);
+            // What the owner decided about an app (#91), which the app must not reach.
+            if (prefix == "app." && name.StartsWith("net."))
+                prefix = "net.";
             if (name.Length <= prefix.Length || name.Length > 64 || !name.StartsWith(prefix))
                 return Refuse("'" + name + "' is not a name under '" + prefix + "'", out error);
             if (!TryParseSchema(schema, out var settings, out error))

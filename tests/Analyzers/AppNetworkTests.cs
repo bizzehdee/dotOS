@@ -173,6 +173,10 @@ public sealed class AppNetworkTests
 
         public Status OpenUdp(Notification arrived, out Endpoint socket) => throw new NotSupportedException();
 
+        public Status ListenTcp(ushort port, Notification arrived, out Endpoint listener) => throw new NotSupportedException();
+
+        public Status ListenUdp(ushort port, Notification arrived, out Endpoint socket) => throw new NotSupportedException();
+
         public Status BeginLookup(string name, AddressKinds kinds, Notification done, out ulong lookup)
         {
             lookup = 1;

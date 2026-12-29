@@ -111,16 +111,17 @@ namespace DotKernel.ConsoleSubsystem
             while (!_answered && Clock.MonotonicNanoseconds < deadline)
                 Thread.Sleep(10);
             s_lock.Enter();
-            yes = _answered && _pending == 'y';
+            var isAnswered = _answered;
+            yes = isAnswered && _pending == 'y';
             _prompting = false;
             var held = _held.ToArray();
             _held.Clear();
             s_lock.Exit();
             Output(yes ? "yes\n" : "no\n");
-            _log?.Audit("trusted prompt: " + TrustedPrompt.Strip(question) + " answered " + (yes ? "yes" : _answered ? "no" : "no (timed out)"));
+            _log?.Audit("trusted prompt: " + TrustedPrompt.Strip(question) + " answered " + (yes ? "yes" : isAnswered ? "no" : "no (timed out)"));
             for (var i = 0; i < held.Length; i++)
                 Output(held[i]);
-            return Status.Ok;
+            return isAnswered ? Status.Ok : Status.TimedOut;
         }
 
         // To every attached device, or the debug log while none is.

@@ -340,7 +340,9 @@ public sealed class NetworkTimeTests
             return Status.Ok;
         }
 
-        public Status OpenForApp(ulong app, Notification life, out Endpoint session) => throw new NotSupportedException();
+        public Status OpenForApp(ulong app, AppAccess access, ReadOnlySpan<byte> ports, Notification life, out Endpoint session) => throw new NotSupportedException();
+
+        public Status EndApp(ulong app) => throw new NotSupportedException();
 
         public Status NextInterface(ulong after, out ulong number, out string name, out bool isUp, out ulong hardwareAddress, out uint mtu) => throw new NotSupportedException();
 

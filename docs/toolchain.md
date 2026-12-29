@@ -1254,16 +1254,18 @@ What arrives later by IPC is listed with each subsystem:
 
 | Key | Values | Default | Project property |
 |-----|--------|---------|------------------|
-| `services` | `time`, `console`, `input`, `network`, comma-separated | none | `DotKernelServices` |
+| `services` | `time`, `console`, `input`, comma-separated | none | `DotKernelServices` |
 | `memory_mib` | 1–2^20 | 16 | `DotKernelMemoryMiB` |
 | `threads` | 1–2^20 | 16 | `DotKernelThreads` |
 | `capabilities` | 1–2^20 | 64 | `DotKernelCapabilities` |
 | `restart` | `never`, `on-crash` | `never` | `DotKernelRestart` |
+| `network` | `machine`, `local`, `internet`, comma-separated: with whom it may talk (#91) | none | `DotKernelNetwork` |
+| `listen` | at most 8 of `tcp/<port>` and `udp/<port>`: where those may begin; needs `network` | none | `DotKernelListen` |
 
 Any other key, an unknown service or a repeat is refused, so a typo never passes as a default.
 
 **The policy** (`AppPolicy`, built into ApiNative).
-- **Services:** an app may be granted only Time and Console (a client's capability), Input (a subscriber's) and the network outwards (#90), besides its ApiNative endpoint and Name identity. The manifest cannot name a source or admin role, Device or Process.
+- **Services:** an app may be granted only Time and Console (a client's capability) and Input (a subscriber's), and the network as far as its manifest and the owner allow (#91), besides its ApiNative endpoint and Name identity. The manifest cannot name a source or admin role, Device or Process.
 - **Quota:** at most 64 MiB, 32 threads and 256 capabilities.
 - **Refusal:** a manifest over the quota makes `StartApp` give `MissingRights`, logged as `api-native: <app> is refused by policy: …`.
 
@@ -1453,6 +1455,9 @@ All three use one policy, `RestartPolicy` (`DotKernel.Processes`): restart after
 | `power` | what the ACPI drivers publish (#67): batteries, adapters, buttons, lids, thermal zones |
 | `time` | UTC, and whether it is from the machine's clock, the network (#89) or the boot loader |
 | `net` | the network interfaces with their addresses, the ways out (#88), and the servers that the networks name (#89) |
+| `net apps` | which apps that run or are installed may use the network, and how (#91) |
+| `net block <app>` | takes the network from an app at once and for good, with all that it has open |
+| `net unblock <app>` | gives it back; the owner is asked again before others can connect to it |
 | `ping <name>` | asks a machine, by name (#89) or address, for an answer four times, over IPv4 or IPv6 |
 | `drv list` | the drivers, and which run |
 | `drv load`, `unload`, `reload <driver>` | asks Device; it acts after the call returns. `reload` reads a driver that is not the initrd's from the disk again (#80) |
@@ -1847,16 +1852,22 @@ A device counts as its driver's (`List`, `NodeAt`) from when it is bound. Its na
 - **Limits of IPv6 so far:** an address for the cable (`fe80::`) has no interface with it, so with several cards the first route is taken. Of several routers the first is used until it is gone. There is no DHCPv6.
 - **Loopback:** what the machine sends to any address of its own never gets to a card.
 
-**The network for apps** (#90). An app reaches it only when its manifest says `network`, and only outwards; who may be reached, and listening, come with #91.
-- **`NativeApi.Network`** asks ApiNative, which has Network make a session for the app (`INetwork.OpenForApp`, the role `AppNetwork`, which allows nothing else). Without the permission it gives `NotFound`. After Network was restarted every call gives `PeerDied`, and the app asks again.
-- **`IAppNetwork`** (0x0020) has only what an app may do: connect, open UDP, look up a name. It shows no interfaces, addresses or routes, and has no `ListenTcp` or pings. Its endpoint is one of Network's own, and the caller's badge is the app (`AppSessions`), so no app can fetch what another asked for.
-- **Limits for each app:** 16 connections, 8 sockets of UDP, 4 lookups. A session goes with the app's process, within five seconds.
-- **UDP** has a random port and takes messages only from an address and port that the app has written to, the last 32 (`UdpPeers`). A protocol whose server answers from another port does not work.
-- **`DotKernel.Api`:** `NetworkAccess` (`Find`, `Connect`, `OpenUdp`), `TcpSocket`, `UdpSocket` and `NetworkAddress`. Calls take a time limit; those named `Try…` and `BeginConnect` return at once. Sockets can share a `SocketSignal`: one thread waits for it, then tries each of them. A waiting call that took the signal raises it again for the others. `Connect` tries the addresses of a name in turn, each with its share of the time.
+**The network for apps** (#90, #91). An app reaches it as far as its manifest says and the owner has not taken away. The Network subsystem enforces that; nothing comes in to an app that may not listen.
+- **With whom** (`network`), in both directions: `machine` is this machine itself, `local` the local network, `internet` everything else. `Reach` tells them apart. Local are private, link-local and unique local addresses, those on a cable of this machine, its routers, and groups that stay in a network. An IPv4 address inside one of IPv6 (NAT64, 6to4) counts as what is inside. In doubt an address is local, so that an app for the internet does not reach a device at home.
+- **When it is looked at:** as a connection is opened or comes in, and for each message of UDP. Otherwise the call gives `MissingRights`. A stranger who may not come in gets the same answer as from a closed port.
+- **Names** need `internet`, besides `localhost`, as a question leaves the network. So an app with `local` alone has to be told addresses.
+- **Listening** (`listen`): `NetworkAccess.ListenTcp` and `ListenUdp`, at a port of the manifest's. If others than this machine can come in, the trusted prompt asks the owner the first time. The answer counts for exactly these networks and ports, so a new version of the app that wants others is asked about again. When nobody answers in two minutes, the app is refused until it is started again.
+- **The owner:** `net apps` in the shell shows what the apps that run or are installed may do. `net block <app>` takes the network from one at once, with all that it has open, and `net unblock <app>` gives it back and forgets the answer about listening.
+- **Where the decisions are:** in Config, `net.<app>`, which ApiNative (`AppNetworks`) mints and no app can reach; its own section is `app.<app>`. When they cannot be read, or say something unknown, the app gets no network. An app that starts before the system volume is there has what its manifest says until Config has read it.
+- **`NativeApi.Network`** asks ApiNative, which has Network make a session for the app (`INetwork.OpenForApp`, the role `AppNetwork`, which allows nothing else). Without the permission it gives `NotFound`, and `MissingRights` when the app is blocked. After Network was restarted every call gives `PeerDied`, and the app asks again.
+- **`IAppNetwork`** (0x0020) has only what an app may do: connect, listen, use UDP, look up a name. It shows no interfaces, addresses or routes, and has no pings. Its endpoint is one of Network's own, and the caller's badge is the app (`AppSessions`), so no app can fetch what another asked for.
+- **Limits for each app:** 16 connections, 8 sockets of UDP, 8 listeners, 4 lookups. A session goes with the app's process, within five seconds.
+- **UDP** without a port of the manifest's has a random one and takes messages only from an address and port that the app has written to, the last 32 (`UdpPeers`). A protocol whose server answers from another port needs a port in `listen`.
+- **`DotKernel.Api`:** `NetworkAccess` (`Find`, `Connect`, `OpenUdp`, `ListenTcp`, `ListenUdp`), `TcpServer`, `TcpSocket`, `UdpSocket` and `NetworkAddress`. Calls take a time limit; those named `Try…` and `BeginConnect` return at once. Sockets can share a `SocketSignal`: one thread waits for it, then tries each of them. A waiting call that took the signal raises it again for the others. `Connect` tries the addresses of a name in turn, each with its share of the time.
 - **What goes over a socket can be read and changed on the way** until TLS is there (#93).
 - **In a unit test,** `HostApi.GrantNetwork` gives the app an `IAppNetwork` that the test plays.
 
-Tests: `AppNetworkTests` has the sockets of `DotKernel.Api` against such a network, and `ServiceTests` the sessions. `NetworkStackTests` runs `network-app` on every architecture against a server on the host, also after Network was killed. `policy-app` checks that it gets no network.
+Tests: `AppNetworkTests` has the sockets of `DotKernel.Api` against such a network, and `ServiceTests` the sessions. `ReachTests` has which addresses are local. `AppNetworksTests` and `AppManifestTests` have the owner's decisions. `NetworkStackTests` runs `network-app` on every architecture against a server and a client on the host, with a yes at the prompt, also after Network was killed, and blocks it at the end. `policy-app` checks that it gets no network.
 
 Tests of the stack: `NeighbourTests`, `Ipv4Tests`, `Ipv6Tests`, `UdpTests`, `DhcpTests` and `TcpTests` (`tests/Analyzers/Network`) against packets that the test writes from the RFCs itself, with 200,000 damaged frames for each kind of IP and 20,000 exchanges with damaged DHCP answers. `TcpWireTests` has two stacks talk, also with cards that fill in checksums and cut segments (`OffloadingCard`), over a simulated cable that loses, repeats, reorders, delays and damages frames and forges others, with and without the options of TCP, and checks every byte and how well a narrow and a long way are used. `ServiceTests` goes through the real messages, with a card whose driver is the test. `SystemVolumeTests` finds the secret of the lasting addresses unchanged after a second boot, and nowhere in the output. `NetworkStackTests` on every architecture has QEMU's three cards, each on a network of its own: its addresses, a ping and a file of 100 kB by TFTP, and 1 MiB there and back over TCP with a server in the test, over each, with IPv4 and IPv6, again after each driver was killed, after the USB adapter was pulled out and put back, and after Network was killed, when the lasting address is the same and the temporary one is not. A client in the test also connects to the guest. `NetworkSpeedTests` measures. `DnsTests` has the names, with 300,000 damaged answers, and `NamesAndTimeTests` has them in the guest on every architecture, with the time, on a network that the test plays itself (`PlayedNetwork`), and sees that nobody else is asked. `NetworkCommandTests` has the shell's commands. It runs without an IOMMU; `NetCardTests` has the cards with one.
 
@@ -2830,3 +2841,4 @@ None.
 | 2026-12-29 | Network subsystem; Shell | The search for names, and the servers that networks name (#89). |
 | 2026-12-29 | Process, Input, Time and Console; Least privilege | Time from time servers (#89). |
 | 2026-12-29 | Network subsystem; Least privilege | Sockets for apps, and keep-alive (#90). |
+| 2026-12-29 | Network subsystem; Least privilege; Shell | Permissions of apps for the network, and the owner's say in them (#91). |

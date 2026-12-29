@@ -152,7 +152,24 @@ namespace DotKernel.Sdk.Testing
 
             public Status UsePackages(Endpoint packages) => Status.MissingRights;
 
-            public Status UseNetwork(Endpoint network) => Status.MissingRights;
+            public Status UseNetwork(Endpoint network, Endpoint prompt) => Status.MissingRights;
+
+            public Status AllowListening() => Session.IsValid ? Status.Ok : Status.MissingRights;
+
+            public Status RunningApp(uint index, out string running)
+            {
+                running = string.Empty;
+                return Status.MissingRights;
+            }
+
+            public Status NetworkOf(string app, out string declared, out NetworkDecision decision)
+            {
+                declared = string.Empty;
+                decision = NetworkDecision.None;
+                return Status.MissingRights;
+            }
+
+            public Status SetNetworkBlocked(string app, bool isBlocked) => Status.MissingRights;
 
             public Status Network(out Endpoint session)
             {

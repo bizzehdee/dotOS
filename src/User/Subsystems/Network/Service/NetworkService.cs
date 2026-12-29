@@ -218,7 +218,7 @@ namespace DotKernel.NetworkSubsystem
 
         public Status EndLookup(ulong lookup, out LookupResult result, out byte[] addresses) => _lookups.End(lookup, out result, out addresses);
 
-        public Status OpenForApp(ulong app, Notification life, out Endpoint session)
+        public Status OpenForApp(ulong app, AppAccess access, System.ReadOnlySpan<byte> ports, Notification life, out Endpoint session)
         {
             session = default;
             if (!ServiceRoles.Has(IpcServer.CallerBadge, ServiceRoles.AppNetwork))
@@ -227,10 +227,18 @@ namespace DotKernel.NetworkSubsystem
                 return Status.MissingRights;
             }
 
-            var status = _apps.Open(app, life, out session);
+            var status = _apps.Open(app, access, ports, life, out session);
             if (status == Status.Ok)
                 IpcServer.ReleaseAfterReply(session.Handle);
             return status;
+        }
+
+        public Status EndApp(ulong app)
+        {
+            if (!ServiceRoles.Has(IpcServer.CallerBadge, ServiceRoles.AppNetwork))
+                return Status.MissingRights;
+            _apps.End(app);
+            return Status.Ok;
         }
 
         public Status OpenUdp(ulong high, ulong low, ushort port, Notification arrived, out Endpoint socket, out ushort ownPort)
@@ -243,7 +251,7 @@ namespace DotKernel.NetworkSubsystem
                 return Status.MissingRights;
             }
 
-            var status = _udp.Open(new IpAddress(high, low), ref ownPort, arrived, 0, out socket);
+            var status = _udp.Open(new IpAddress(high, low), ref ownPort, arrived, null, out socket);
             if (status == Status.Ok)
                 IpcServer.ReleaseAfterReply(socket.Handle);
             return status;
@@ -258,7 +266,7 @@ namespace DotKernel.NetworkSubsystem
                 return Status.MissingRights;
             }
 
-            var status = _tcp.Open(new IpAddress(high, low), port, changed, 0, out socket);
+            var status = _tcp.Open(new IpAddress(high, low), port, changed, null, out socket);
             if (status == Status.Ok)
                 IpcServer.ReleaseAfterReply(socket.Handle);
             return status;
@@ -274,7 +282,7 @@ namespace DotKernel.NetworkSubsystem
                 return Status.MissingRights;
             }
 
-            var status = _listeners.Open(new IpAddress(high, low), ref ownPort, arrived, out listener);
+            var status = _listeners.Open(new IpAddress(high, low), ref ownPort, arrived, null, out listener);
             if (status == Status.Ok)
                 IpcServer.ReleaseAfterReply(listener.Handle);
             return status;

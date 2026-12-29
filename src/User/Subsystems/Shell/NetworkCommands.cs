@@ -17,17 +17,86 @@ namespace DotKernel.ShellSubsystem
         private const ulong BetweenNanoseconds = 500 * NanosecondsPerMillisecond;
 
         private readonly INetwork? _network;
+        private readonly INativeApi? _apps;
+        private readonly Func<uint, string?> _installed;
         private readonly Action<string> _writeLine;
 
         /// <param name="network">Null in a test system, which has none.</param>
-        public NetworkCommands(INetwork? network, Action<string> writeLine)
+        /// <param name="apps">Null as well.</param>
+        /// <param name="installed">The name of the installed app at an index; null past the last.</param>
+        public NetworkCommands(INetwork? network, INativeApi? apps, Func<uint, string?> installed, Action<string> writeLine)
         {
+            _apps = apps;
+            _installed = installed;
             _network = network;
             _writeLine = writeLine;
         }
 
-        /// <summary><c>net</c>.</summary>
-        public void Show()
+        /// <summary>What begins with <c>net</c>.</summary>
+        public void Run(string[] words)
+        {
+            var command = words.Length == 1 ? string.Empty : words[1];
+            if (command.Length == 0)
+                Show();
+            else if (command == "apps" && words.Length == 2)
+                ShowApps();
+            else if (command is "block" or "unblock" && words.Length == 3)
+                Block(words[2], command == "block");
+            else
+                _writeLine("usage: net, net apps, net block <app> or net unblock <app>");
+        }
+
+        private void ShowApps()
+        {
+            if (_apps == null)
+            {
+                _writeLine("this system has no apps");
+                return;
+            }
+
+            var names = new System.Collections.Generic.List<string>();
+            for (uint i = 0; i < MaxListed && _apps.RunningApp(i, out var name) == Status.Ok; i++)
+                Add(names, name);
+            for (uint i = 0; i < MaxListed && _installed(i) is { } name; i++)
+                Add(names, name);
+            var count = 0;
+            foreach (var name in names)
+            {
+                var status = _apps.NetworkOf(name, out var declared, out var decision);
+                if (status == Status.Ok && declared.Length == 0 && decision != NetworkDecision.Blocked)
+                    continue;
+                count++;
+                _writeLine(name + ": " + (status != Status.Ok ? "its manifest cannot be read" : (declared.Length == 0 ? "nothing" : declared) + decision switch
+                {
+                    NetworkDecision.Blocked => ", but it is blocked",
+                    NetworkDecision.MayListen => ", which was allowed",
+                    NetworkDecision.MayNotListen => ", but others were refused",
+                    _ => string.Empty,
+                }));
+            }
+
+            if (count == 0)
+                _writeLine("no app that runs or is installed asks for the network");
+        }
+
+        private static void Add(System.Collections.Generic.List<string> names, string name)
+        {
+            if (!names.Contains(name))
+                names.Add(name);
+        }
+
+        private void Block(string app, bool isBlocked)
+        {
+            var status = _apps == null ? Status.NotFound : _apps.SetNetworkBlocked(app, isBlocked);
+            _writeLine(status switch
+            {
+                Status.Ok => app + (isBlocked ? " has no network any more" : " has what its manifest says, and has to ask again before others can connect to it"),
+                Status.InvalidArgument => app + " is no name of an app",
+                _ => "that could not be kept, and is forgotten when the system stops: status " + ((ulong)status).ToString(),
+            });
+        }
+
+        private void Show()
         {
             if (!TryGet(out var network))
                 return;

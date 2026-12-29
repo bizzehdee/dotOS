@@ -67,8 +67,9 @@ namespace DotKernel.NetworkSubsystem
         }
 
         /// <param name="port">0 for a random one.</param>
+        /// <param name="isWelcome">As <see cref="TcpListener"/> has it.</param>
         /// <returns>Null with <see cref="Status.AlreadyExists"/> when another has the port, or <see cref="Status.QuotaExceeded"/> when there are too many.</returns>
-        public TcpListener? Listen(IpAddress address, ushort port, Action arrived, out Status status)
+        public TcpListener? Listen(IpAddress address, ushort port, Action arrived, out Status status, Func<IpAddress, bool>? isWelcome = null)
         {
             status = Status.NotFound;
             if (!address.IsUnspecified && !address.IsLoopback && !_state.IsOwn(address))
@@ -85,7 +86,7 @@ namespace DotKernel.NetworkSubsystem
                 port = IsListening(chosen) ? (ushort)0 : chosen;
             }
 
-            var listener = new TcpListener(address, port, arrived);
+            var listener = new TcpListener(address, port, arrived, isWelcome);
             _listeners.Add(listener);
             status = Status.Ok;
             return listener;
@@ -124,7 +125,7 @@ namespace DotKernel.NetworkSubsystem
                 Remove(connection);
             }
 
-            var listener = _listeners.Find(one => one.Takes(key.Local, key.LocalPort));
+            var listener = _listeners.Find(one => one.Takes(key.Local, key.LocalPort, key.Remote));
             if (listener == null || segment.Has(TcpFlags.Acknowledge) || !segment.Has(TcpFlags.Synchronize))
             {
                 if (!segment.Has(TcpFlags.Reset) && _refusals.TrySpend())

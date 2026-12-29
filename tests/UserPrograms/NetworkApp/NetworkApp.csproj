@@ -4,7 +4,8 @@
     <AssemblyName>network-app</AssemblyName>
     <RootNamespace>DotKernel.Tests.NetworkApp</RootNamespace>
     <DotKernelKind>App</DotKernelKind>
-    <DotKernelServices>network</DotKernelServices>
+    <DotKernelNetwork>machine, local</DotKernelNetwork>
+    <DotKernelListen>tcp/7000</DotKernelListen>
     <DotKernelCapabilities>128</DotKernelCapabilities>
   </PropertyGroup>
   <ItemGroup>

@@ -27,11 +27,12 @@ namespace DotKernel.NetworkSubsystem
 
         /// <summary>A new connection, whose capability the caller of this method's caller gets. It has <paramref name="changed"/> from now on whatever happens.</summary>
         /// <param name="app">As <see cref="ISession.App"/>.</param>
-        public Status Open(IpAddress address, ushort port, Notification changed, ulong app, out Endpoint capability)
+        public Status Open(IpAddress address, ushort port, Notification changed, NetworkApp? app, out Endpoint capability)
         {
             capability = default;
             _runner.Enter();
-            var connection = _runner.Stack.Connect(address, port, _runner.Now, out var status);
+            var status = Status.MissingRights;
+            var connection = app != null && !app.MayTalkTo(address) ? null : _runner.Stack.Connect(address, port, _runner.Now, out status);
             if (connection != null)
                 status = Add(connection, changed, app, out capability);
             _runner.Leave();
@@ -41,13 +42,13 @@ namespace DotKernel.NetworkSubsystem
         }
 
         /// <summary>Gives a connection to a program, or ends it when that cannot be; with the lock held.</summary>
-        public Status Add(TcpConnection connection, Notification changed, ulong app, out Endpoint capability)
+        public Status Add(TcpConnection connection, Notification changed, NetworkApp? app, out Endpoint capability)
         {
             var socket = new Socket(_runner.Stack.Tcp, connection, changed, app);
             var status = _sockets.TryAdd(socket, out capability);
             if (status != Status.Ok)
             {
-                socket.End();
+                socket.End(isTakenAway: false);
                 return status;
             }
 
@@ -57,6 +58,9 @@ namespace DotKernel.NetworkSubsystem
 
         /// <summary>With the lock held.</summary>
         public void SweepSometimes(ulong now) => _sockets.SweepSometimes(now);
+
+        /// <summary>With the lock held.</summary>
+        public void CloseAllOf(NetworkApp app) => _sockets.CloseAllOf(app);
 
         public Status GetState(out TcpState state, out ulong ownHigh, out ulong ownLow, out ushort ownPort, out ulong high, out ulong low, out ushort port)
         {
@@ -224,7 +228,7 @@ namespace DotKernel.NetworkSubsystem
         {
             private readonly Tcp _tcp;
 
-            public Socket(Tcp tcp, TcpConnection connection, Notification changed, ulong app)
+            public Socket(Tcp tcp, TcpConnection connection, Notification changed, NetworkApp? app)
             {
                 App = app;
                 _tcp = tcp;
@@ -236,11 +240,15 @@ namespace DotKernel.NetworkSubsystem
 
             public Notification Signal { get; }
 
-            public ulong App { get; }
+            public NetworkApp? App { get; }
 
-            public void End()
+            public void End(bool isTakenAway)
             {
-                Connection.Abandon();
+                Connection.Changed = null;
+                if (isTakenAway)
+                    Connection.Abort();
+                else
+                    Connection.Abandon();
                 _tcp.Touch(Connection);
             }
         }

@@ -96,15 +96,37 @@ namespace DotKernel.Interfaces
         [IpcMethod(13)]
         Status CloseApps();
 
-        /// <summary>Init only, once (#90): ApiNative's capability to Network with <see cref="ServiceRoles.AppNetwork"/>.</summary>
+        /// <summary>Init only, once (#90, #91): ApiNative's capabilities to Network with <see cref="ServiceRoles.AppNetwork"/>, and to Console with the prompt role.</summary>
         [IpcMethod(14)]
-        Status UseNetwork(Endpoint network);
+        Status UseNetwork(Endpoint network, Endpoint prompt);
 
         /// <summary>
-        /// App: its session at Network (<see cref="IAppNetwork"/>). <see cref="Status.NotFound"/> unless its manifest declares <c>network</c>;
-        /// <see cref="Status.WouldBlock"/> while another call of the app's is under way.
+        /// App: its session at Network (<see cref="IAppNetwork"/>). <see cref="Status.NotFound"/> unless its manifest declares <c>network</c>, <see cref="Status.MissingRights"/>
+        /// when the owner blocked the app, <see cref="Status.WouldBlock"/> while another call of the app's is under way.
         /// </summary>
         [IpcMethod(15)]
         Status Network(out Endpoint session);
+
+        /// <summary>
+        /// App (#91): whether it may let others connect to it, at the ports in its manifest. Unless only programs of this machine can, the owner is asked the first time:
+        /// <see cref="Status.WouldBlock"/> until they answer, then <see cref="Status.Ok"/> or <see cref="Status.MissingRights"/>. After Ok its session allows it.
+        /// </summary>
+        [IpcMethod(16)]
+        Status AllowListening();
+
+        /// <summary>Init and the shell: the name of the app at <paramref name="index"/> of those that run; <see cref="Status.NotFound"/> past the last.</summary>
+        [IpcMethod(17)]
+        Status RunningApp(uint index, out string name);
+
+        /// <summary>Init and the shell (#91): what an app's manifest says of the network, empty for nothing, and what the owner decided.</summary>
+        [IpcMethod(18)]
+        Status NetworkOf(string name, out string declared, out NetworkDecision decision);
+
+        /// <summary>
+        /// Init and the shell (#91): takes the network from an app at once and for good, or gives it back and forgets what the owner said about listening. Anything but
+        /// <see cref="Status.Ok"/> means that it will not outlast ApiNative.
+        /// </summary>
+        [IpcMethod(19)]
+        Status SetNetworkBlocked(string name, bool isBlocked);
     }
 }

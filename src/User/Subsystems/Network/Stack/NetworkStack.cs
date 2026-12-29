@@ -73,6 +73,8 @@ namespace DotKernel.NetworkSubsystem
 
         public RouteTable Routes => _state.Routes;
 
+        public bool IsOwn(IpAddress address) => _state.IsOwn(address);
+
         /// <summary>Where a link gives back what it has sent.</summary>
         public PacketPool Packets => _state.Packets;
 

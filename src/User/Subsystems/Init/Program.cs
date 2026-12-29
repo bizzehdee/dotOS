@@ -197,7 +197,7 @@ namespace DotKernel.Init
                     GiveAppServices(api, timeEndpoint, consoleEndpoint, inputEndpoint);
                     GiveAppLogAndConfig(api);
                     GiveAppFiles(api, filesEndpoint);
-                    GiveAppNetwork(api, networkEndpoint);
+                    GiveAppNetwork(api, networkEndpoint, consoleEndpoint);
                     apiWatch = Supervised.Watch("api-native", process, apiNative, watched =>
                     {
                         process.EndAllOf(ApiNativeProcessBadge, out _);         // its apps went with their supervisor
@@ -208,7 +208,7 @@ namespace DotKernel.Init
                             GiveAppServices(api, timeEndpoint, consoleEndpoint, inputEndpoint);
                             GiveAppLogAndConfig(api);
                             GiveAppFiles(api, filesEndpoint);
-                            GiveAppNetwork(api, networkEndpoint);
+                            GiveAppNetwork(api, networkEndpoint, consoleEndpoint);
                             if (hasPackages)
                                 GivePackages(api, packageEndpoint);
                         }
@@ -309,7 +309,7 @@ namespace DotKernel.Init
                 if (ok && Arguments.Are("network-stack-tests"))
                     ok &= RunNetworkTests(process, network, networkEndpoint, deviceEndpoint, "stack", "stack-again");
                 if (ok && Arguments.Are("network-app-tests"))
-                    ok &= RunNetworkApp(api, network, nameEndpoint);
+                    ok &= RunNetworkApp(api, network, nameEndpoint, inputEndpoint);
                 if (ok && Arguments.Are("network-speed-tests"))
                     ok &= RunNetworkTests(process, network, networkEndpoint, deviceEndpoint, "speed");
                 if (ok && args.Length == 1 && args[0] == "volume-tests")
@@ -633,13 +633,14 @@ namespace DotKernel.Init
                 Debug.Print("api-native has no files to give apps: " + Describe(status));
         }
 
-        // #90: ApiNative's capability to have Network make sessions for apps, though that starts later.
-        private static void GiveAppNetwork(NativeApiProxy api, Endpoint network)
+        // #90: ApiNative's capability to have Network make sessions for apps, though that starts later, and to ask the owner about them (#91).
+        private static void GiveAppNetwork(NativeApiProxy api, Endpoint network, Endpoint console)
         {
             var sessions = network.ForSharing(ServiceRoles.AppNetwork, out var status);
+            var prompt = console.ForSharing(ServiceRoles.Prompt, out var madePrompt);
             if (status == Status.Ok)
-                status = api.UseNetwork(sessions);
-            CloseSent(sessions);
+                status = madePrompt == Status.Ok ? api.UseNetwork(sessions, prompt) : madePrompt;
+            CloseSent(sessions, prompt);
             if (status != Status.Ok)
                 Debug.Print("api-native has no network to give apps: " + Describe(status));
         }
@@ -1072,8 +1073,9 @@ namespace DotKernel.Init
             return true;
         }
 
-        // #90: an app with sockets. Network ends as in a crash once the app has said, with a name, that it is ready for that.
-        private static bool RunNetworkApp(NativeApiProxy api, Supervised network, Endpoint nameEndpoint)
+        // #90, #91: an app with sockets, and the owner, who answers its question with yes. Network ends as in a crash, and later the app is blocked, once the app
+        // has said with a name that it is ready for that.
+        private static bool RunNetworkApp(NativeApiProxy api, Supervised network, Endpoint nameEndpoint, Endpoint inputEndpoint)
         {
             var names = new NameServiceProxy(nameEndpoint.ForSending(NoRoleBadge, out var madeNames));
             var ended = Notification.Create(out var created);
@@ -1086,10 +1088,21 @@ namespace DotKernel.Init
                 return false;
             }
 
+            var owner = new InputProxy(inputEndpoint.ForSending(ServiceRoles.Source, out _));
             var isOver = false;
-            while (!isOver && names.Lookup("test.network-app-ready", out var ready) != Status.Ok)
+            while (!isOver && names.Lookup("test.network-app-ready", out _) != Status.Ok)
+            {
+                // Without a question these reach nobody.
+                DebugTests.Type(owner, KeyCode.Y);
+                DebugTests.Type(owner, KeyCode.Enter);
+                isOver = ended.Wait(500_000_000, out _) == Status.Ok;
+            }
+
+            var ok = !isOver && api.NetworkOf("network-app", out var declared, out var decision) == Status.Ok && declared == "machine, local; TCP 7000"
+                && decision == NetworkDecision.MayListen && network.Kill() == Status.Ok;
+            while (!isOver && names.Lookup("test.network-app-again", out _) != Status.Ok)
                 isOver = ended.Wait(50_000_000, out _) == Status.Ok;
-            var ok = !isOver && network.Kill() == Status.Ok;
+            ok &= !isOver && api.SetNetworkBlocked("network-app", true) == Status.Ok;
             if (!isOver)
                 ended.Wait(out _);
             return api.AppExitStatus(id, out var code) == Status.Ok && code == 0 && ok;

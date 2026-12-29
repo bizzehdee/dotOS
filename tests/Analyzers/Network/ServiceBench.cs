@@ -33,7 +33,7 @@ internal sealed class ServiceBench
         endpoints[1] = HostIpc.Serve(new TcpSocketDispatcher(tcp));
         endpoints[2] = HostIpc.Serve(new TcpListenerDispatcher(listeners));
         var lookups = new Lookups(_runner);
-        var apps = new AppSessions(_runner, udp, tcp, lookups, Mint(3));
+        var apps = new AppSessions(_runner, udp, tcp, listeners, lookups, Mint(3));
         endpoints[3] = HostIpc.Serve(new AppNetworkDispatcher(apps));
         Service = HostIpc.Serve(new NetworkDispatcher(new NetworkService(_runner, udp, tcp, listeners, lookups, apps)));
         Driver = new NetSession(StackBench.OwnCard, 1500, offloads, () => { });

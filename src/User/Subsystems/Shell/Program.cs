@@ -42,7 +42,8 @@ namespace DotKernel.ShellSubsystem
             Action<string> writeLine = line => terminal.Write(line + "\n");
             var top = new OpenedDirectory(files);
             var apps = new NativeApiProxy(api);
-            var packageCommands = new PackageCommands(new PackagesProxy(packages), (string path, out Endpoint file) =>
+            var installed = new PackagesProxy(packages);
+            var packageCommands = new PackageCommands(installed, (string path, out Endpoint file) =>
             {
                 var status = top.OpenFile(path, FileRights.Read, FileCreation.Never, out var opened);
                 file = status == Status.Ok ? opened.Session : default;
@@ -50,7 +51,7 @@ namespace DotKernel.ShellSubsystem
             }, file => new OpenedDirectory(file).Close(), (name, arguments) => AppRunner.Start(apps, name, arguments, writeLine), writeLine);
             var commands = new Commands(manager, new TimeProxy(time), writeLine, session => session.Close(), name => Ejection.Run(manager, name), packageCommands,
                 new FileCommands(top, writeLine),
-                new NetworkCommands(network.IsValid ? new NetworkProxy(network) : null, writeLine),
+                new NetworkCommands(network.IsValid ? new NetworkProxy(network) : null, apps, index => installed.At(index, out var name, out _, out _) == Status.Ok ? name : null, writeLine),
                 power.IsValid ? new PowerProxy(power) : null);
             while (true)
             {

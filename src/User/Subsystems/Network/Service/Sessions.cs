@@ -1,6 +1,7 @@
 #nullable enable
 using System.Collections.Generic;
 using DotKernel.Abi;
+using DotKernel.Interfaces;
 using DotKernel.Ipc;
 
 namespace DotKernel.NetworkSubsystem
@@ -14,11 +15,12 @@ namespace DotKernel.NetworkSubsystem
         /// <summary>The program's; when it is gone so is the program, or it wants no more.</summary>
         Notification Signal { get; }
 
-        /// <summary>The app it counts for (#90); 0 for a program of the system.</summary>
-        ulong App { get; }
+        /// <summary>The app it counts for (#90); null for a program of the system, which may do everything.</summary>
+        NetworkApp? App { get; }
 
         /// <summary>With the lock held.</summary>
-        void End();
+        /// <param name="isTakenAway">The program did not want it: nothing more goes out.</param>
+        void End(bool isTakenAway);
     }
 
     /// <summary>
@@ -49,7 +51,7 @@ namespace DotKernel.NetworkSubsystem
         public Status TryAdd(T session, out Endpoint capability)
         {
             capability = default;
-            if (_sessions.Count == _most || (session.App != 0 && CountOf(session.App) == _mostOfOneApp))
+            if (_sessions.Count == _most || (session.App != null && CountOf(session.App) == _mostOfOneApp))
                 return Status.QuotaExceeded;
             capability = _mint(++_last, out var status);
             if (status == Status.Ok)
@@ -86,7 +88,23 @@ namespace DotKernel.NetworkSubsystem
                 Remove(badge);
         }
 
-        private int CountOf(ulong app)
+        /// <summary>Ends all that an app has.</summary>
+        public void CloseAllOf(NetworkApp app)
+        {
+            var all = new List<ulong>();
+            foreach (var each in _sessions)
+            {
+                if (each.Value.App != app)
+                    continue;
+                all.Add(each.Key);
+                each.Value.Signal.Signal(INetwork.SignalBit);
+            }
+
+            foreach (var badge in all)
+                Remove(badge, isTakenAway: true);
+        }
+
+        private int CountOf(NetworkApp app)
         {
             var count = 0;
             foreach (var each in _sessions)
@@ -94,11 +112,11 @@ namespace DotKernel.NetworkSubsystem
             return count;
         }
 
-        private void Remove(ulong badge)
+        private void Remove(ulong badge, bool isTakenAway = false)
         {
             var session = _sessions[badge];
             _sessions.Remove(badge);
-            session.End();
+            session.End(isTakenAway);
             session.Signal.Close();
         }
     }

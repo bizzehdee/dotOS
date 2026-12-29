@@ -1,5 +1,6 @@
 #nullable enable
 using System;
+using DotKernel.Interfaces;
 
 namespace DotKernel.ApiNative
 {
@@ -23,16 +24,15 @@ namespace DotKernel.ApiNative
 
         /// <summary>As a subscriber: it reads input, never feeds it.</summary>
         Input = 4,
-
-        /// <summary>Outwards only (#90): it opens connections, and hears from whom it wrote to.</summary>
-        Network = 8,
     }
 
     /// <summary>
     /// An app's manifest (#58, #59), the <c>&lt;program&gt;.manifest</c> beside it in the initrd and covered by its signature:
     /// <c>key = value</c> lines with <c>;</c> or <c>#</c> comments, in the drivers' form.
     /// <list type="bullet">
-    /// <item><c>services</c>: <c>time</c>, <c>console</c>, <c>input</c>, <c>network</c>, comma-separated; none by default.</item>
+    /// <item><c>services</c>: <c>time</c>, <c>console</c>, <c>input</c>, comma-separated; none by default.</item>
+    /// <item><c>network</c>: with whom it may talk (#91): <c>machine</c>, <c>local</c>, <c>internet</c>, comma-separated; nobody by default.</item>
+    /// <item><c>listen</c>: at which ports those may begin, such as <c>tcp/8080, udp/5353</c>.</item>
     /// <item><c>memory_mib</c>, <c>threads</c>, <c>capabilities</c>: its quota; 16, 16 and 64 by default.</item>
     /// <item><c>restart</c>: <c>never</c> (the default) or <c>on-crash</c>.</item>
     /// <item><c>config.&lt;key&gt;</c>: a setting (#60), which the Config subsystem checks when its section is made.</item>
@@ -47,6 +47,8 @@ namespace DotKernel.ApiNative
         public const ulong DefaultCapabilities = 64;
         private const ulong MaxNumber = 1UL << 20;
 
+        private static readonly string[] s_reaches = { "machine", "local", "internet" };       // in the order of the bits
+
         public AppRestart Restart { get; private set; }
 
         public AppServices Services { get; private set; }
@@ -56,6 +58,41 @@ namespace DotKernel.ApiNative
         public ulong Threads { get; private set; } = DefaultThreads;
 
         public ulong Capabilities { get; private set; } = DefaultCapabilities;
+
+        /// <summary>With whom it may talk (#91), without <see cref="AppAccess.Listen"/>.</summary>
+        public AppAccess Network { get; private set; }
+
+        /// <summary>Where those may begin, as <see cref="ListenPorts"/> has them, in order.</summary>
+        public byte[] Ports { get; private set; } = new byte[0];
+
+        /// <summary>The ports as text, such as <c>TCP 8080 and UDP 5353</c>.</summary>
+        public string PortsText
+        {
+            get
+            {
+                var text = string.Empty;
+                for (var i = 0; i < Ports.Length; i += ListenPorts.EntryBytes)
+                    text += (i == 0 ? string.Empty : i + ListenPorts.EntryBytes == Ports.Length ? " and " : ", ") + (Ports[i] == ListenPorts.Tcp ? "TCP " : "UDP ")
+                        + ((Ports[i + 1] << 8) | Ports[i + 2]).ToString();
+                return text;
+            }
+        }
+
+        /// <summary>All of it as text, the same for manifests that say the same.</summary>
+        public string NetworkText
+        {
+            get
+            {
+                var text = string.Empty;
+                for (var i = 0; i < s_reaches.Length; i++)
+                {
+                    if ((Network & (AppAccess)(1 << i)) != 0)
+                        text += (text.Length == 0 ? string.Empty : ", ") + s_reaches[i];
+                }
+
+                return Ports.Length == 0 ? text : text + "; " + PortsText;
+            }
+        }
 
         /// <summary>The manifest's text, the schema of the app's Config section (#60).</summary>
         public string Text { get; private set; } = string.Empty;
@@ -91,7 +128,7 @@ namespace DotKernel.ApiNative
                     return Fail(problem, out error);
             }
 
-            return true;
+            return manifest.Ports.Length == 0 || manifest.Network != AppAccess.None || Fail("'listen' needs 'network' to say to whom", out error);
         }
 
         private static string Apply(AppManifest manifest, string key, string value)
@@ -109,7 +146,7 @@ namespace DotKernel.ApiNative
                     for (var i = 0; i < items.Length; i++)
                     {
                         var item = items[i].Trim();
-                        var service = item == "time" ? AppServices.Time : item == "console" ? AppServices.Console : item == "input" ? AppServices.Input : item == "network" ? AppServices.Network : AppServices.None;
+                        var service = item == "time" ? AppServices.Time : item == "console" ? AppServices.Console : item == "input" ? AppServices.Input : AppServices.None;
                         if (service == AppServices.None)
                             return "an unknown service '" + item + "'";
                         if ((manifest.Services & service) != 0)
@@ -118,6 +155,24 @@ namespace DotKernel.ApiNative
                     }
 
                     return string.Empty;
+                case "network":
+                    var reaches = value.Split(',');
+                    for (var i = 0; i < reaches.Length; i++)
+                    {
+                        var name = reaches[i].Trim();
+                        var bit = AppAccess.None;
+                        for (var j = 0; j < s_reaches.Length; j++)
+                            bit |= s_reaches[j] == name ? (AppAccess)(1 << j) : AppAccess.None;
+                        if (bit == AppAccess.None)
+                            return "an unknown network '" + name + "'";
+                        if ((manifest.Network & bit) != 0)
+                            return "the network '" + name + "' appears twice";
+                        manifest.Network |= bit;
+                    }
+
+                    return string.Empty;
+                case "listen":
+                    return Listen(manifest, value.Split(','));
                 case "memory_mib":
                     return Number(value, out var memory) ? Set(() => manifest.MemoryMiB = memory) : "a bad memory_mib value";
                 case "threads":
@@ -127,6 +182,41 @@ namespace DotKernel.ApiNative
                 default:
                     return key.StartsWith("config.") && key.Length > 7 ? string.Empty : "an unknown key '" + key + "'";
             }
+        }
+
+        private static string Listen(AppManifest manifest, string[] items)
+        {
+            if (items.Length > ListenPorts.Most)
+                return "more than " + ListenPorts.Most.ToString() + " ports";
+            var entries = new int[items.Length];
+            for (var i = 0; i < items.Length; i++)
+            {
+                var item = items[i].Trim();
+                var isTcp = item.StartsWith("tcp/");
+                if ((!isTcp && !item.StartsWith("udp/")) || !Number(item.Substring(4), out var port) || port > ushort.MaxValue)
+                    return "a bad port '" + item + "'";
+                var entry = ((isTcp ? ListenPorts.Tcp : ListenPorts.Udp) << 16) | (int)port;
+                var at = i;
+                for (; at > 0 && entries[at - 1] >= entry; at--)
+                {
+                    if (entries[at - 1] == entry)
+                        return "the port '" + item + "' appears twice";
+                    entries[at] = entries[at - 1];
+                }
+
+                entries[at] = entry;
+            }
+
+            var ports = new byte[items.Length * ListenPorts.EntryBytes];
+            for (var i = 0; i < entries.Length; i++)
+            {
+                ports[i * ListenPorts.EntryBytes] = (byte)(entries[i] >> 16);
+                ports[(i * ListenPorts.EntryBytes) + 1] = (byte)(entries[i] >> 8);
+                ports[(i * ListenPorts.EntryBytes) + 2] = (byte)entries[i];
+            }
+
+            manifest.Ports = ports;
+            return string.Empty;
         }
 
         private static string Set(Action apply)
@@ -171,7 +261,7 @@ namespace DotKernel.ApiNative
 
     /// <summary>
     /// What any app may hold (#59), built into ApiNative: client capabilities to Time and Console and a subscriber's to
-    /// Input, and Network outwards (#90), besides its ApiNative endpoint and Name identity (no source or admin role, no Device or Process, which the
+    /// Input, besides its ApiNative endpoint and Name identity (no source or admin role, no Device or Process, which the
     /// manifest cannot even name); at most <see cref="MaxMemoryMiB"/>, <see cref="MaxThreads"/> and
     /// <see cref="MaxCapabilities"/>. Pure: tested on the host.
     /// </summary>

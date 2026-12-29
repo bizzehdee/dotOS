@@ -70,7 +70,7 @@ namespace DotKernel.ShellSubsystem
                     Driver(words);
                     break;
                 case "net":
-                    _network.Show();
+                    _network.Run(words);
                     break;
                 case "ping":
                     _network.Ping(words);
@@ -120,6 +120,9 @@ namespace DotKernel.ShellSubsystem
             _writeLine("power                 batteries, adapters, buttons, lids and temperatures");
             _writeLine("time                  the date and time");
             _writeLine("net                   the network interfaces, their addresses, and the ways out");
+            _writeLine("net apps              which apps may use the network, and how");
+            _writeLine("net block <app>       take the network from an app, now and for good");
+            _writeLine("net unblock <app>     give it back");
             _writeLine("ping <name>           whether a machine answers, by its name or address, and how soon");
             _writeLine("drv list              the drivers, and which run");
             _writeLine("drv load <driver>     start a driver");

@@ -7,7 +7,8 @@ using DotKernel.User.Runtime;
 namespace DotKernel.Api
 {
     /// <summary>
-    /// The network, outwards (#90), from <see cref="NativeApi.Network"/>. An app may have 16 connections, 8 sockets of UDP and 4 searches for a name at once;
+    /// The network (#90), from <see cref="NativeApi.Network"/>, as far as the manifest's <c>network</c> goes (#91): elsewhere calls give
+    /// <see cref="Status.MissingRights"/>. Names need <c>internet</c>, besides <c>localhost</c>. An app may have 16 connections, 8 sockets of UDP and 4 searches for a name at once;
     /// beyond that it gets <see cref="Status.QuotaExceeded"/>.
     /// </summary>
     public sealed class NetworkAccess
@@ -130,6 +131,42 @@ namespace DotKernel.Api
         /// <param name="signal">Tells when a message has come.</param>
         public Status OpenUdp(SocketSignal signal, out UdpSocket socket) => OpenUdp(signal, true, out socket);
 
+        /// <summary>
+        /// Lets others connect at a port in the manifest's <c>listen</c> (#91). Unless only programs of this machine can, the owner is asked the first time, and this waits
+        /// for the answer, two minutes at most. <see cref="Status.MissingRights"/> when it was not a yes, or for another port;
+        /// <see cref="Status.AlreadyExists"/> when somebody has the port.
+        /// </summary>
+        public Status ListenTcp(ushort port, out TcpServer server)
+        {
+            server = null;
+            var status = SocketSignal.Create(out var signal);
+            if (status != Status.Ok)
+                return status;
+            status = ListenTcp(port, signal, false, out server);
+            if (status != Status.Ok)
+                signal.Close();
+            return status;
+        }
+
+        /// <param name="signal">Tells when somebody has connected.</param>
+        public Status ListenTcp(ushort port, SocketSignal signal, out TcpServer server) => ListenTcp(port, signal, true, out server);
+
+        /// <summary>The same for UDP: a socket at a port in the manifest's <c>listen</c>, to which others can write first.</summary>
+        public Status ListenUdp(ushort port, out UdpSocket socket)
+        {
+            socket = null;
+            var status = SocketSignal.Create(out var signal);
+            if (status != Status.Ok)
+                return status;
+            status = ListenUdp(port, signal, false, out socket);
+            if (status != Status.Ok)
+                signal.Close();
+            return status;
+        }
+
+        /// <param name="signal">Tells when a message has come.</param>
+        public Status ListenUdp(ushort port, SocketSignal signal, out UdpSocket socket) => ListenUdp(port, signal, true, out socket);
+
         /// <summary>The sockets stay.</summary>
         public void Close() => _session.Close();
 
@@ -168,6 +205,38 @@ namespace DotKernel.Api
             changed.Close();
             if (status == Status.Ok)
                 socket = new TcpSocket(endpoint, signal, isShared);
+            return status;
+        }
+
+        private Status ListenTcp(ushort port, SocketSignal signal, bool isShared, out TcpServer server)
+        {
+            server = null;
+            var arrived = default(Notification);
+            var status = NativeApi.WaitForListening();
+            if (status == Status.Ok)
+                arrived = signal.ForSocket(out status);
+            if (status != Status.Ok)
+                return status;
+            status = _network.ListenTcp(port, arrived, out var endpoint);
+            arrived.Close();
+            if (status == Status.Ok)
+                server = new TcpServer(endpoint, signal, isShared);
+            return status;
+        }
+
+        private Status ListenUdp(ushort port, SocketSignal signal, bool isShared, out UdpSocket socket)
+        {
+            socket = null;
+            var arrived = default(Notification);
+            var status = NativeApi.WaitForListening();
+            if (status == Status.Ok)
+                arrived = signal.ForSocket(out status);
+            if (status != Status.Ok)
+                return status;
+            status = _network.ListenUdp(port, arrived, out var endpoint);
+            arrived.Close();
+            if (status == Status.Ok)
+                socket = new UdpSocket(endpoint, signal, isShared);
             return status;
         }
 

@@ -39,6 +39,7 @@ namespace DotKernel.Interfaces
         /// Prompt role (#60): asks the owner <paramref name="question"/> through the trusted prompt. While it is up, every
         /// other write is held back and keys reach only the prompt; it is framed by a marker Console strips from all other
         /// output. <paramref name="yes"/> is the answer (<c>y</c> or <c>n</c>, then Enter); question and answer are audited.
+        /// <see cref="Status.TimedOut"/> when there was none in two minutes, <see cref="Status.WouldBlock"/> while there is another question.
         /// </summary>
         [IpcMethod(6)]
         Status Prompt(string question, out bool yes);

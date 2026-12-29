@@ -83,7 +83,7 @@ public sealed class NetworkCommandTests
     [Fact]
     public void NetShowsInterfacesAddressesAndWaysOut()
     {
-        Commands().Show();
+        Commands().Run(["net"]);
         Assert.Equal(
         [
             "loopback up, MTU 65535",
@@ -100,7 +100,7 @@ public sealed class NetworkCommandTests
         ], _lines);
         _lines.Clear();
         _network.Answer = Status.PeerDied;
-        Commands().Show();
+        Commands().Run(["net"]);
         Assert.Equal(["net failed: status 9"], _lines);
     }
 
@@ -124,7 +124,7 @@ public sealed class NetworkCommandTests
         _network.Answer = Status.PeerDied;
         Ping("2001:db8::1");
         Ping("example");
-        new NetworkCommands(null, _lines.Add).Ping(["ping", "::1"]);
+        new NetworkCommands(null, null, _ => null, _lines.Add).Ping(["ping", "::1"]);
         Assert.Equal(["there is no way to 2001:db8::1", "ping failed: status 9"], _lines[..2]);
         Assert.Equal("the search for the name failed: status 9", _lines[2]);
         Assert.Equal("this system has no Network subsystem", _lines[3]);
@@ -151,7 +151,7 @@ public sealed class NetworkCommandTests
         Assert.Equal(["example has no address", "no server for names has answered", "no network has named a server for names", "a b is neither a name nor an address"], _lines);
     }
 
-    private NetworkCommands Commands() => new(_network, _lines.Add);
+    private NetworkCommands Commands() => new(_network, null, _ => null, _lines.Add);
 
     private void Ping(string address) => Commands().Ping(["ping", address]);
 
@@ -241,7 +241,9 @@ public sealed class NetworkCommandTests
             return Status.Ok;
         }
 
-        public Status OpenForApp(ulong app, Notification life, out Endpoint session) => throw new NotSupportedException();
+        public Status OpenForApp(ulong app, AppAccess access, ReadOnlySpan<byte> ports, Notification life, out Endpoint session) => throw new NotSupportedException();
+
+        public Status EndApp(ulong app) => throw new NotSupportedException();
 
         public Status Watch(Notification changed) => throw new NotSupportedException();
 

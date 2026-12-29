@@ -137,12 +137,18 @@ namespace DotKernel.Interfaces
 
         /// <summary>
         /// Only for ApiNative (<see cref="ServiceRoles.AppNetwork"/>): the session of an app, an <see cref="IAppNetwork"/>. Another call for the same app gives
-        /// the same.
+        /// the same, with what it may do now; when that is less than before, all that it has open ends.
         /// </summary>
         /// <param name="app">Its number, by which it is told from others.</param>
+        /// <param name="access">With whom it may talk, and whether those may begin (#91).</param>
+        /// <param name="ports">Where they may, as <see cref="ListenPorts"/> has them.</param>
         /// <param name="life">The session goes when this one's owner does.</param>
         [IpcMethod(13)]
-        Status OpenForApp(ulong app, Notification life, out Endpoint session);
+        Status OpenForApp(ulong app, AppAccess access, System.ReadOnlySpan<byte> ports, Notification life, out Endpoint session);
+
+        /// <summary>Only for ApiNative (#91): ends the session of an app, and at once all that it has open.</summary>
+        [IpcMethod(14)]
+        Status EndApp(ulong app);
     }
 
     /// <summary>A socket of UDP (#88). Messages can be lost, come twice or in another order, and anybody can send some.</summary>

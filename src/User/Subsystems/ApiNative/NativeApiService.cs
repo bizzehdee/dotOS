@@ -37,7 +37,7 @@ namespace DotKernel.ApiNative
         private readonly System.Collections.Generic.List<AppRun> _runs = new System.Collections.Generic.List<AppRun>();
         private LogProxy _log;                                          // ApiNative's own writer: app delegator, reporter, auditor (#60)
         private Endpoint _files;                                        // FileSystem, as /Data (#74)
-        private Endpoint _network;                                      // Network, to make sessions for apps (#90)
+        private readonly AppNetworks _networks = new AppNetworks(work => Thread.Start(() => work()) != null);
         private Endpoint _packages;                                     // Package, for installed apps (#78)
         private bool _isCleaning;                                       // what an earlier ApiNative had open is being closed
         private bool _isClean;
@@ -70,12 +70,7 @@ namespace DotKernel.ApiNative
             }
 
             // The manifest says what the app may hold; the policy bounds it (#59). Process checks it was signed with the app.
-            var manifest = AppManifest.Default;
-            var program = default(MemoryObject);
-            var found = _process.Manifest(name, out var text);
-            var fetched = found == Status.Ok ? Check(name, text, out manifest)
-                : found == Status.NotFound && _packages.IsValid ? Fetch(name, out program, out manifest)
-                : Status.Ok;                    // Process says what is wrong with it
+            var fetched = FindManifest(name, out var program, out var manifest, out _);       // what is wrong with one that is not known, Process says
             if (fetched != Status.Ok)
             {
                 ended.Close();
@@ -157,6 +152,7 @@ namespace DotKernel.ApiNative
 
             _log = new LogProxy(log);
             _config = new ConfigProxy(config);
+            _networks.UseConfig(_config);
             return Status.Ok;
         }
 
@@ -172,54 +168,84 @@ namespace DotKernel.ApiNative
             return Status.Ok;
         }
 
-        public Status UseNetwork(Endpoint network)
+        public Status UseNetwork(Endpoint network, Endpoint prompt)
         {
-            if (IpcServer.CallerBadge != INativeApi.InitBadge || _network.IsValid)
-            {
-                network.Close();
-                return Status.MissingRights;
-            }
-
-            _network = network;
-            return Status.Ok;
+            if (IpcServer.CallerBadge == INativeApi.InitBadge && _networks.Use(new NetworkProxy(network), new ConsoleProxy(prompt)))
+                return Status.Ok;
+            network.Close();
+            prompt.Close();
+            return Status.MissingRights;
         }
 
         public Status Network(out Endpoint session)
         {
             session = default;
-            s_lock.Enter();
-            var run = RunOf(IpcServer.CallerBadge);
-            var status = run == null ? Status.MissingRights : (run.Manifest.Services & AppServices.Network) == 0 || !_network.IsValid ? Status.NotFound
-                : run.IsReachingNetwork ? Status.WouldBlock : Status.Ok;
-            // One call for each app at a time, as with Data: Network may be starting again.
-            if (status == Status.Ok)
-                run.IsReachingNetwork = true;
-            var life = run == null ? 0 : run.Life;
-            var alive = run == null ? default : run.NetworkLife;
-            s_lock.Exit();
-            if (status != Status.Ok)
-                return status;
-
-            if (!alive.IsValid)
-                alive = Notification.Create(out status);
-            var signaller = status == Status.Ok ? alive.ForSignalling(out status) : default;
-            if (status == Status.Ok)
-            {
-                status = new NetworkProxy(_network).OpenForApp(run.Badge, signaller, out session);
-                signaller.Close();
-            }
-
-            s_lock.Enter();
-            // The app may have ended meanwhile, and nobody closed this for it.
-            var isOver = run.Life != life;
-            if (!isOver)
-                run.NetworkLife = alive;
-            run.IsReachingNetwork = false;
-            s_lock.Exit();
-            if (isOver && alive.IsValid)
-                alive.Close();
+            var run = RunOfCaller(out var manifest);
+            var status = run == null ? Status.MissingRights : _networks.Open(run.Network, manifest, out session);
             if (session.IsValid)
                 IpcServer.ReleaseAfterReply(session.Handle);
+            return status;
+        }
+
+        public Status AllowListening()
+        {
+            var run = RunOfCaller(out var manifest);
+            return run == null ? Status.MissingRights : _networks.AllowListening(run.Network, manifest);
+        }
+
+        public Status RunningApp(uint index, out string name)
+        {
+            name = string.Empty;
+            if (!MayStart(IpcServer.CallerBadge))
+                return Status.MissingRights;
+            s_lock.Enter();
+            var isThere = index < (uint)_runs.Count;
+            if (isThere)
+                name = _runs[(int)index].Name;
+            s_lock.Exit();
+            return isThere ? Status.Ok : Status.NotFound;
+        }
+
+        public Status NetworkOf(string name, out string declared, out NetworkDecision decision)
+        {
+            declared = string.Empty;
+            decision = NetworkDecision.None;
+            if (!MayStart(IpcServer.CallerBadge))
+                return Status.MissingRights;
+            var status = FindManifest(name ?? string.Empty, out var program, out var manifest, out var isKnown);
+            if (!isKnown)
+                return Status.NotFound;
+            if (program.IsValid)
+                program.Close();
+            if (status != Status.Ok)
+                return status;
+            declared = manifest.NetworkText;
+            decision = _networks.Decision(name, manifest);
+            return status;
+        }
+
+        public Status SetNetworkBlocked(string name, bool isBlocked) =>
+            !MayStart(IpcServer.CallerBadge) ? Status.MissingRights : FileNames.IsSafe(name ?? string.Empty) ? _networks.SetBlocked(name, isBlocked) : Status.InvalidArgument;
+
+        private AppRun RunOfCaller(out AppManifest manifest)
+        {
+            s_lock.Enter();
+            var run = RunOf(IpcServer.CallerBadge);
+            manifest = run?.Manifest;
+            s_lock.Exit();
+            return run;
+        }
+
+        // The manifest of a program of the initrd or else of an installed app, and that one's program.
+        private Status FindManifest(string name, out MemoryObject program, out AppManifest manifest, out bool isKnown)
+        {
+            program = default;
+            manifest = AppManifest.Default;
+            var found = _process.Manifest(name, out var text);
+            var status = found == Status.Ok ? Check(name, text, out manifest)
+                : found == Status.NotFound && _packages.IsValid ? Fetch(name, out program, out manifest)
+                : Status.Ok;
+            isKnown = found == Status.Ok || program.IsValid || status != Status.Ok;
             return status;
         }
 
@@ -566,8 +592,6 @@ namespace DotKernel.ApiNative
                 s_lock.Enter();
                 var files = run.Files;
                 run.Files = default;
-                var network = run.NetworkLife;
-                run.NetworkLife = default;
                 run.Life++;
                 run.Process = 0;
                 var closing = run.Closing;
@@ -575,8 +599,7 @@ namespace DotKernel.ApiNative
                 s_lock.Exit();
                 if (closing.IsValid)
                     closing.Close();
-                if (network.IsValid)
-                    network.Close();
+                _networks.End(run.Network);
                 // From a thread of its own: supervision must not wait for a disk.
                 if (files.IsValid && Thread.Start(() => EndFiles(files)) == null)
                     EndFiles(files);
@@ -693,6 +716,7 @@ namespace DotKernel.ApiNative
                 Arguments = arguments;
                 Badge = badge;
                 Manifest = manifest;
+                Network = new NetworkRun(badge, name);
             }
 
             public string Name { get; }
@@ -717,10 +741,7 @@ namespace DotKernel.ApiNative
             /// <summary>A session to its directory (#74), kept here once it asked for one, except while <see cref="IsOpening"/>; under the lock, as the next two.</summary>
             public Endpoint Files { get; set; }
 
-            /// <summary>Its session at Network (#90) is there as long as this; under the lock, as the next.</summary>
-            public Notification NetworkLife { get; set; }
-
-            public bool IsReachingNetwork { get; set; }
+            public NetworkRun Network { get; }
 
             /// <summary>A call has taken <see cref="Files"/> and will put it back.</summary>
             public bool IsOpening { get; set; }

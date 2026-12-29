@@ -113,7 +113,7 @@ namespace DotKernel.Init
             Program.StartServer(process, "debug", port, processEndpoint.ForSending(IProcessService.DebugBadge, out _),
                 deviceEndpoint.ForSending(Program.NoRoleBadge, out _));
 
-        private static void Type(InputProxy source, KeyCode key)
+        internal static void Type(InputProxy source, KeyCode key)
         {
             source.Key(key, true);
             source.Key(key, false);

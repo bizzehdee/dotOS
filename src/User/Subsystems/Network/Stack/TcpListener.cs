@@ -11,11 +11,14 @@ namespace DotKernel.NetworkSubsystem
 
         private readonly Queue<TcpConnection> _waiting = new Queue<TcpConnection>();
         private readonly Action _arrived;
+        private readonly Func<IpAddress, bool>? _isWelcome;
 
         /// <param name="address">One of this machine's; unspecified for all.</param>
         /// <param name="arrived">A connection came. It may not call the stack.</param>
-        public TcpListener(IpAddress address, ushort port, Action arrived)
+        /// <param name="isWelcome">Whether somebody at an address may connect; null for everybody.</param>
+        public TcpListener(IpAddress address, ushort port, Action arrived, Func<IpAddress, bool>? isWelcome)
         {
+            _isWelcome = isWelcome;
             Address = address;
             Port = port;
             _arrived = arrived;
@@ -25,7 +28,9 @@ namespace DotKernel.NetworkSubsystem
 
         public ushort Port { get; }
 
-        public bool Takes(IpAddress address, ushort port) => Port == port && (Address.IsUnspecified || Address == address);
+        /// <param name="from">For whom it is not there it is as if nobody listened.</param>
+        public bool Takes(IpAddress address, ushort port, IpAddress from) =>
+            Port == port && (Address.IsUnspecified || Address == address) && (_isWelcome == null || _isWelcome(from));
 
         /// <summary>One that is open now; false when there are too many.</summary>
         public bool TryAdd(TcpConnection connection)
