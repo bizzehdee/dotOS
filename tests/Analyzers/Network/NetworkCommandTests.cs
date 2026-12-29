@@ -94,6 +94,9 @@ public sealed class NetworkCommandTests
             "usb-net.0 down, 52:54:00:12:34:58, MTU 1500",
             "everything else of IPv4 through 10.0.2.2 on virtio-net.0",
             "everything else of IPv6 through fe80::2 on virtio-net.0",
+            "names from 10.0.2.3",
+            "names from fd00::3",
+            "the time from 10.0.2.4",
         ], _lines);
         _lines.Clear();
         _network.Answer = Status.PeerDied;
@@ -123,8 +126,29 @@ public sealed class NetworkCommandTests
         Ping("example");
         new NetworkCommands(null, _lines.Add).Ping(["ping", "::1"]);
         Assert.Equal(["there is no way to 2001:db8::1", "ping failed: status 9"], _lines[..2]);
-        Assert.StartsWith("usage: ping <address>", _lines[2]);
+        Assert.Equal("the search for the name failed: status 9", _lines[2]);
         Assert.Equal("this system has no Network subsystem", _lines[3]);
+    }
+
+    [Fact]
+    public void PingFindsTheAddressOfAName()
+    {
+        _network.Results = new(Enumerable.Repeat((PingResult.Answered, 1_000_000UL), 4));
+        _network.Found = [.. IPAddress.Parse("2001:db8::7").GetAddressBytes(), .. IPAddress.Parse("::ffff:10.0.2.2").GetAddressBytes()];
+        Ping("example");
+        Assert.Equal(("example is 2001:db8::7", "4 of 4 answered"), (_lines[0], _lines[^1]));
+        Assert.Equal(StackBench.Ip("2001:db8::7"), _network.Asked);
+        _lines.Clear();
+        _network.Found = [];
+        foreach (var result in new[] { LookupResult.NoAddress, LookupResult.NoAnswer, LookupResult.NoServer })
+        {
+            _network.Lookup = result;
+            Ping("example");
+        }
+
+        _network.Answer = Status.InvalidArgument;
+        Ping("a b");
+        Assert.Equal(["example has no address", "no server for names has answered", "no network has named a server for names", "a b is neither a name nor an address"], _lines);
     }
 
     private NetworkCommands Commands() => new(_network, _lines.Add);
@@ -145,6 +169,10 @@ public sealed class NetworkCommandTests
         public Queue<(PingResult Result, ulong Nanoseconds)> Results { get; set; } = [];
 
         internal IpAddress Asked { get; private set; }
+
+        public LookupResult Lookup { get; set; }
+
+        public byte[] Found { get; set; } = [];
 
         public Status NextInterface(ulong after, out ulong number, out string name, out bool isUp, out ulong hardwareAddress, out uint mtu)
         {
@@ -188,6 +216,28 @@ public sealed class NetworkCommandTests
         public Status EndPing(ulong ping, out PingResult result, out ulong nanoseconds)
         {
             (result, nanoseconds) = Results.Dequeue();
+            return Status.Ok;
+        }
+
+        public Status ServerAt(ServerKind kind, uint index, out ulong networkInterface, out ulong high, out ulong low)
+        {
+            string[] servers = kind == ServerKind.Names ? ["10.0.2.3", "fd00::3"] : ["10.0.2.4"];
+            networkInterface = 2;
+            var address = index < servers.Length ? StackBench.Ip(servers[index]) : default;
+            (high, low) = (address.High, address.Low);
+            return Answer != Status.Ok ? Answer : index < servers.Length ? Status.Ok : Status.NotFound;
+        }
+
+        public Status BeginLookup(string name, AddressKinds kinds, Notification done, out ulong lookup)
+        {
+            lookup = 1;
+            done.Signal(INetwork.SignalBit);
+            return Answer;
+        }
+
+        public Status EndLookup(ulong lookup, out LookupResult result, out byte[] addresses)
+        {
+            (result, addresses) = (Lookup, Found);
             return Status.Ok;
         }
 

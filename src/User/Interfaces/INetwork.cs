@@ -13,6 +13,39 @@ namespace DotKernel.Interfaces
         Unreachable = 2,
     }
 
+    /// <summary>What a server is for (<see cref="INetwork.ServerAt"/>).</summary>
+    public enum ServerKind : byte
+    {
+        /// <summary>DNS.</summary>
+        Names = 0,
+
+        /// <summary>NTP.</summary>
+        Time = 1,
+    }
+
+    [System.Flags]
+    public enum AddressKinds : byte
+    {
+        V4 = 1,
+        V6 = 2,
+        Both = V4 | V6,
+    }
+
+    /// <summary>What came of <see cref="INetwork.BeginLookup"/>.</summary>
+    public enum LookupResult : byte
+    {
+        Found = 0,
+
+        /// <summary>There is no such name, or it has no address of that kind.</summary>
+        NoAddress = 1,
+
+        /// <summary>No server answered, or none could say.</summary>
+        NoAnswer = 2,
+
+        /// <summary>No network has named a server for names.</summary>
+        NoServer = 3,
+    }
+
     /// <summary>
     /// The Network subsystem (#88, plan §12): the TCP/IP stack. An address is two numbers, its first and its last eight bytes with the first
     /// byte the highest; one of IPv4 is as IPv6 maps it, ::ffff:a.b.c.d. No call waits. A caller with <see cref="ServiceRoles.Subscriber"/>
@@ -23,11 +56,17 @@ namespace DotKernel.Interfaces
     {
         public const ushort Protocol = 0x001C;
 
-        /// <summary>What <see cref="Watch"/>, <see cref="BeginPing"/>, <see cref="OpenUdp"/> and <see cref="ListenTcp"/> signal.</summary>
+        /// <summary>What <see cref="Watch"/>, <see cref="BeginPing"/>, <see cref="BeginLookup"/>, <see cref="OpenUdp"/> and <see cref="ListenTcp"/> signal.</summary>
         public const ulong SignalBit = 1;
 
         /// <summary>The longest that a ping may wait.</summary>
         public const uint MaxPingMilliseconds = 60_000;
+
+        /// <summary>What an address takes in the answer of <see cref="EndLookup"/>.</summary>
+        public const int AddressBytes = 16;
+
+        /// <summary>By then a lookup has ended.</summary>
+        public const uint MaxLookupMilliseconds = 21_000;
 
         /// <summary>The interface with the lowest number above <paramref name="after"/> (0 to begin); a number is not used twice.</summary>
         /// <param name="hardwareAddress">The first byte in the lowest; 0 for the loopback interface.</param>
@@ -43,7 +82,7 @@ namespace DotKernel.Interfaces
         [IpcMethod(3)]
         Status RouteAt(uint index, out ulong networkInterface, out ulong high, out ulong low, out uint prefixLength, out ulong gatewayHigh, out ulong gatewayLow);
 
-        /// <summary>Signals <paramref name="changed"/> whenever an interface, an address or a route comes or goes, instead of this caller's earlier one.</summary>
+        /// <summary>Signals <paramref name="changed"/> whenever an interface, an address, a route or a server comes or goes, instead of this caller's earlier one.</summary>
         [IpcMethod(4)]
         Status Watch(Notification changed);
 
@@ -78,6 +117,23 @@ namespace DotKernel.Interfaces
         /// <param name="port">0 for a random one.</param>
         [IpcMethod(9)]
         Status ListenTcp(ulong high, ulong low, ushort port, Notification arrived, out Endpoint listener, out ushort ownPort);
+
+        /// <summary>A server that a network named (#89): by DHCP, or a router. Nobody has checked who runs it.</summary>
+        [IpcMethod(10)]
+        Status ServerAt(ServerKind kind, uint index, out ulong networkInterface, out ulong high, out ulong low);
+
+        /// <summary>
+        /// Asks for the addresses of a name (#89); <paramref name="done"/> is as with <see cref="BeginPing"/>. The answers of servers are not
+        /// authenticated: only what encrypts and checks whom it talks to is safe from a forged one.
+        /// </summary>
+        /// <returns><see cref="Status.InvalidArgument"/> when it is no name: letters, digits, hyphens and underscores between dots.</returns>
+        [IpcMethod(11)]
+        Status BeginLookup(string name, AddressKinds kinds, Notification done, out ulong lookup);
+
+        /// <summary><see cref="Status.WouldBlock"/> while nothing has come of it.</summary>
+        /// <param name="addresses"><see cref="AddressBytes"/> for each, the first byte the highest, the best to try first.</param>
+        [IpcMethod(12)]
+        Status EndLookup(ulong lookup, out LookupResult result, out byte[] addresses);
     }
 
     /// <summary>A socket of UDP (#88). Messages can be lost, come twice or in another order, and anybody can send some.</summary>

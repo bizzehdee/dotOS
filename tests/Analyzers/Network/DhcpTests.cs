@@ -294,6 +294,64 @@ public sealed class DhcpTests
         return bench;
     }
 
+    [Fact]
+    public void ServersComeWithTheLeaseAndGoWithIt()
+    {
+        var bench = Begin();
+        bench.Stack.SetTime(bench.Now);
+        var asked = Assert.Single(bench.Sent());
+        Assert.Equal(new byte[] { 1, 3, 6, 42, 58, 59 }, OptionOf(asked, 55));
+        Answer(bench, Read(asked), Offer, more: Servers(["192.0.2.9"], []));
+        // The offer is not used yet, and three of each are enough; an address that is no other machine's is not taken.
+        Assert.Empty(bench.Stack.Servers.All);
+        Answer(bench, Read(Assert.Single(bench.Sent())), Ack, more: Servers(["127.0.0.1", "192.0.2.53", "0.0.0.0", "192.0.2.53", "198.51.100.1", "224.0.0.1", "192.0.2.54", "192.0.2.55"], ["192.0.2.123"]));
+        Assert.Empty(bench.Stack.Servers.All);
+        bench.Pass(Second);
+        Assert.Equal(["Names 192.0.2.53", "Names 198.51.100.1", "Names 192.0.2.54", "Time 192.0.2.123"], ServersOf(bench));
+
+        // The same again is no change; others are.
+        bench.Sent();
+        var changes = bench.Stack.Changes;
+        Assert.True(Renewed(bench, Servers(["192.0.2.53", "198.51.100.1", "192.0.2.54"], ["192.0.2.123"])));
+        Assert.Equal(changes, bench.Stack.Changes);
+        Assert.True(Renewed(bench, Servers(["198.51.100.1", "192.0.2.53"], [])));
+        Assert.Equal(["Names 198.51.100.1", "Names 192.0.2.53"], ServersOf(bench));
+        Assert.NotEqual(changes, bench.Stack.Changes);
+        bench.Stack.SetLink(bench.Card, false, bench.Now);
+        Assert.Empty(bench.Stack.Servers.All);
+    }
+
+    /// <summary>A machine that got its address and these servers.</summary>
+    internal static StackBench BoundWith(string[] names, string[] times)
+    {
+        var bench = Begin();
+        Answer(bench, Read(Assert.Single(bench.Sent())), Offer, lease: uint.MaxValue);
+        Answer(bench, Read(Assert.Single(bench.Sent())), Ack, lease: uint.MaxValue, more: Servers(names, times));
+        bench.Pass(Second);
+        bench.Sent();
+        return bench;
+    }
+
+    private static bool Renewed(StackBench bench, byte[] more)
+    {
+        var sent = bench.PassUntilSent(Hour * Second);
+        if (Frames.TypeOf(sent[^1]) == 0x0806)
+        {
+            bench.Introduce(Server, StackBench.PeerCard);
+            sent = bench.Sent();
+        }
+
+        var request = Read(sent[^1]);
+        Answer(bench, request, Ack, more: more);
+        return request.Kind == Request;
+    }
+
+    private static string[] ServersOf(StackBench bench) => [.. bench.Stack.Servers.All.Select(server => $"{server.Kind} {new IPAddress(Frames.Be32(server.Address.V4))}")];
+
+    private static byte[] Servers(string[] names, string[] times) => [.. List(6, names), .. List(42, times)];
+
+    private static byte[] List(byte option, string[] addresses) => addresses.Length == 0 ? [] : [option, (byte)(4 * addresses.Length), .. addresses.SelectMany(Frames.Ip)];
+
     private static StackBench Bound(uint lease)
     {
         var bench = Begin();
@@ -306,9 +364,9 @@ public sealed class DhcpTests
     }
 
     private static void Answer(StackBench bench, Asked asked, byte kind, string server = Server, uint lease = Hour, string mask = "255.255.255.0", string address = Given,
-        string gateway = Server, bool isForAnother = false)
+        string gateway = Server, bool isForAnother = false, byte[]? more = null)
     {
-        var message = Message(asked, kind, server, lease, mask, address, gateway);
+        var message = Message(asked, kind, server, lease, mask, address, gateway, more);
         if (isForAnother)
             message[33] ^= 1;
         Deliver(bench, message, server is "" or "255.255.255.255" ? Server : server);
@@ -317,14 +375,14 @@ public sealed class DhcpTests
     private static void Deliver(StackBench bench, byte[] message, string server) =>
         bench.Receive(Frames.FromPeer(Frames.Ipv4(server, "255.255.255.255", 17, Frames.Udp(server, "255.255.255.255", 67, 68, message)), Frames.Everybody));
 
-    private static byte[] Message(Asked asked, byte kind, string server, uint lease, string mask, string address, string gateway)
+    private static byte[] Message(Asked asked, byte kind, string server, uint lease, string mask, string address, string gateway, byte[]? more = null)
     {
-        var message = new byte[300];
+        var message = new byte[400];
         (message[0], message[1], message[2]) = (2, 1, 6);
         BinaryPrimitives.WriteUInt32BigEndian(message.AsSpan(4), asked.Transaction);
         IPAddress.Parse(address).GetAddressBytes().CopyTo(message, 16);
         asked.Card.CopyTo(message, 28);
-        byte[] options = [99, 130, 83, 99, 53, 1, kind, .. Address(54, server), .. Address(1, mask), .. Address(3, gateway), 51, 4, (byte)(lease >> 24), (byte)(lease >> 16), (byte)(lease >> 8), (byte)lease, 0, 255];
+        byte[] options = [99, 130, 83, 99, 53, 1, kind, .. Address(54, server), .. Address(1, mask), .. Address(3, gateway), 51, 4, (byte)(lease >> 24), (byte)(lease >> 16), (byte)(lease >> 8), (byte)lease, 0, .. more ?? [], 255];
         options.CopyTo(message, 236);
         return message;
     }
@@ -337,11 +395,19 @@ public sealed class DhcpTests
         Assert.Equal((68, 67), (source, destination));
         Assert.Equal([1, 1, 6, 0], message[..4]);
         Assert.Equal(new byte[] { 99, 130, 83, 99 }, message[236..240]);
+        var options = OptionsOf(message);
+        return new Asked(options[53][0], BinaryPrimitives.ReadUInt32BigEndian(message.AsSpan(4)), from, to, (message[10] & 0x80) != 0, new IPAddress(message[12..16]).ToString(),
+            Text(options, 50), Text(options, 54), message[28..34]);
+    }
+
+    private static byte[] OptionOf(byte[] frame, byte option) => OptionsOf(Frames.UdpDataOf(frame, out _, out _, out _, out _))[option];
+
+    private static Dictionary<byte, byte[]> OptionsOf(byte[] message)
+    {
         var options = new Dictionary<byte, byte[]>();
         for (var at = 240; message[at] != 255; at += 2 + message[at + 1])
             options.Add(message[at], message[(at + 2)..(at + 2 + message[at + 1])]);
-        return new Asked(options[53][0], BinaryPrimitives.ReadUInt32BigEndian(message.AsSpan(4)), from, to, (message[10] & 0x80) != 0, new IPAddress(message[12..16]).ToString(),
-            Text(options, 50), Text(options, 54), message[28..34]);
+        return options;
     }
 
     private static string Text(Dictionary<byte, byte[]> options, byte option) => options.TryGetValue(option, out var value) ? new IPAddress(value).ToString() : "0.0.0.0";

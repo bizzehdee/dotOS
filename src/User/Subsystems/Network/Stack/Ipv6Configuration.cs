@@ -34,6 +34,8 @@ namespace DotKernel.NetworkSubsystem
         private const byte SourceLink = 1;
         private const byte PrefixOption = 3;
         private const byte MtuOption = 5;
+        private const byte ServersOption = 25;              // RFC 8106 §5.1
+        private const int ServersAt = 6;
         private const int PrefixValueBytes = 30;
         private const byte IsOnLink = 0x80;
         private const byte IsAutonomous = 0x40;
@@ -75,6 +77,7 @@ namespace DotKernel.NetworkSubsystem
             _own.Clear();
             _solicitsAt = StackState.Never;
             _state.Routes.RemoveAll(route => route.Interface == Interface && !route.Prefix.Address.IsV4);
+            _state.Servers.Remove(_state, Interface, isV4: false);
             _state.Changes++;
             Interface.Mtu6 = Interface.Mtu;
             Groups.Clear();
@@ -125,6 +128,8 @@ namespace DotKernel.NetworkSubsystem
                     TakeMtu(Be.Read32(value.Slice(2)));
                 else if (kind == PrefixOption && value.Length == PrefixValueBytes)
                     TakePrefix(value);
+                else if (kind == ServersOption)
+                    TakeServers(value);
             }
         }
 
@@ -146,6 +151,17 @@ namespace DotKernel.NetworkSubsystem
         {
             if (mtu >= Ipv6.LeastMtu && mtu <= (uint)Interface.Mtu)
                 Interface.Mtu6 = (int)mtu;
+        }
+
+        private void TakeServers(ReadOnlySpan<byte> value)
+        {
+            var until = Later(_state.Now, Be.Read32(value.Slice(2)));
+            for (var at = ServersAt; at + IpAddress.V6Bytes <= value.Length; at += IpAddress.V6Bytes)
+            {
+                var server = IpAddress.ReadV6(value.Slice(at));
+                if (server.CanBeAnother && !server.IsV4)
+                    _state.Servers.Heard(_state, Interface, server, until);
+            }
         }
 
         private void TakePrefix(ReadOnlySpan<byte> value)

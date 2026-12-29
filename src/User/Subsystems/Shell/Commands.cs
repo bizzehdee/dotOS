@@ -120,7 +120,7 @@ namespace DotKernel.ShellSubsystem
             _writeLine("power                 batteries, adapters, buttons, lids and temperatures");
             _writeLine("time                  the date and time");
             _writeLine("net                   the network interfaces, their addresses, and the ways out");
-            _writeLine("ping <address>        whether a machine answers, and how soon");
+            _writeLine("ping <name>           whether a machine answers, by its name or address, and how soon");
             _writeLine("drv list              the drivers, and which run");
             _writeLine("drv load <driver>     start a driver");
             _writeLine("drv unload <driver>   remove its devices and stop it");

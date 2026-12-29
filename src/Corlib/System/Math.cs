@@ -4,6 +4,8 @@ namespace System
 {
     public static class Math
     {
+        public static uint Min(uint left, uint right) => left < right ? left : right;
+
         public static int Min(int left, int right) => left < right ? left : right;
 
         public static long Min(long left, long right) => left < right ? left : right;

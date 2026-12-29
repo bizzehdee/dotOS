@@ -52,6 +52,8 @@ namespace DotKernel.ShellSubsystem
                     + " through " + AddressText.Write(gatewayHigh, gatewayLow) + (names.TryGetValue(through, out var name) ? " on " + name : string.Empty));
             }
 
+            ShowServers(network, ServerKind.Names, "names");
+            ShowServers(network, ServerKind.Time, "the time");
             if (status != Status.NotFound)
                 _writeLine("net failed: status " + ((ulong)status).ToString());
         }
@@ -59,13 +61,15 @@ namespace DotKernel.ShellSubsystem
         /// <summary><c>ping</c>.</summary>
         public void Ping(string[] words)
         {
-            if (words.Length != 2 || !AddressText.TryRead(words[1], out var high, out var low))
+            if (words.Length != 2)
             {
-                _writeLine("usage: ping <address>, such as 192.0.2.1 or 2001:db8::1; names are not known yet");
+                _writeLine("usage: ping <name or address>, such as 192.0.2.1 or 2001:db8::1");
                 return;
             }
 
             if (!TryGet(out var network))
+                return;
+            if (!AddressText.TryRead(words[1], out var high, out var low) && !Find(network, words[1], out high, out low))
                 return;
             var done = Notification.Create(out var status);
             var answered = 0;
@@ -93,6 +97,33 @@ namespace DotKernel.ShellSubsystem
                 _writeLine("ping failed: status " + ((ulong)status).ToString());
             else
                 _writeLine(answered.ToString() + " of " + Pings.ToString() + " answered");
+        }
+
+        private void ShowServers(INetwork network, ServerKind kind, string what)
+        {
+            for (uint i = 0; i < MaxListed && network.ServerAt(kind, i, out _, out var high, out var low) == Status.Ok; i++)
+                _writeLine(what + " from " + AddressText.Write(high, low));
+        }
+
+        // False when it has no address, and it has said so.
+        private bool Find(INetwork network, string name, out ulong high, out ulong low)
+        {
+            var status = NameLookup.Find(network, name, out var result, out high, out low);
+            var isFound = status == Status.Ok && result == LookupResult.Found;
+            if (isFound)
+                _writeLine(name + " is " + AddressText.Write(high, low));
+            else if (status == Status.InvalidArgument)
+                _writeLine(name + " is neither a name nor an address");
+            else if (status != Status.Ok)
+                _writeLine("the search for the name failed: status " + ((ulong)status).ToString());
+            else
+                _writeLine(result switch
+                {
+                    LookupResult.NoServer => "no network has named a server for names",
+                    LookupResult.NoAnswer => "no server for names has answered",
+                    _ => name + " has no address",
+                });
+            return isFound;
         }
 
         private static Status Ask(INetwork network, ulong high, ulong low, Notification done, out PingResult result, out ulong nanoseconds)

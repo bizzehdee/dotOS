@@ -24,7 +24,7 @@ namespace DotKernel.NetworkSubsystem
         /// <summary>Nanoseconds since the system started.</summary>
         public ulong Now { get; set; }
 
-        /// <summary>Goes up whenever an interface, an address or a route comes or goes.</summary>
+        /// <summary>Goes up whenever an interface, an address, a route or a server comes or goes.</summary>
         public ulong Changes { get; set; }
 
         public PacketPool Packets { get; }
@@ -32,6 +32,8 @@ namespace DotKernel.NetworkSubsystem
         public RouteTable Routes { get; } = new RouteTable();
 
         public List<NetInterface> Interfaces { get; } = new List<NetInterface>();
+
+        public NamedServers Servers { get; } = new NamedServers();
 
         public PingTable Pings { get; } = new PingTable();
 

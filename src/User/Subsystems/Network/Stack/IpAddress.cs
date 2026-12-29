@@ -51,6 +51,9 @@ namespace DotKernel.NetworkSubsystem
 
         public bool IsMulticast => IsV4 ? V4 >> 28 == 0xE : High >> 56 == 0xFF;
 
+        /// <summary>Whether it is one that another machine could have.</summary>
+        public bool CanBeAnother => !IsLoopback && !IsMulticast && (IsV4 ? V4 >> 24 != 0 && this != Broadcast4 : High != 0);
+
         /// <summary>IPv6: only good on one cable, as the groups there.</summary>
         public bool IsLinkLocal => High >> 54 == 0x3FA || High >> 48 == CableGroup >> 48;
 

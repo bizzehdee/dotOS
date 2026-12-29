@@ -1,13 +1,13 @@
 #nullable enable
 using System;
 
-namespace DotKernel.ShellSubsystem
+namespace DotKernel.Interfaces
 {
     /// <summary>
-    /// IP addresses as people write them (#88), and as INetwork has them: two numbers, with IPv4 as ::ffff:a.b.c.d. IPv6 is written as RFC 5952
+    /// IP addresses as people write them (#88), and as <see cref="INetwork"/> has them: two numbers, with IPv4 as ::ffff:a.b.c.d. IPv6 is written as RFC 5952
     /// says, and read in every way of RFC 4291 §2.2, but for a zone.
     /// </summary>
-    internal static class AddressText
+    public static class AddressText
     {
         private const ulong Mapped = 0xFFFF_0000_0000;
         private const int Groups = 8;

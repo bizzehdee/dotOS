@@ -1,4 +1,5 @@
 #nullable enable
+using System;
 using System.Collections.Generic;
 using DotKernel.Abi;
 using DotKernel.Interfaces;
@@ -11,15 +12,14 @@ namespace DotKernel.NetworkSubsystem
     internal sealed class NetworkService : INetwork
     {
         private const int MostWatchers = 16;
-        private const ulong KeepNanoseconds = 10 * StackState.Second;
 
         private readonly StackRunner _runner;
         private readonly UdpSockets _udp;
         private readonly TcpSockets _tcp;
         private readonly TcpListeners _listeners;
         private readonly List<Watcher> _watchers = new List<Watcher>();
-        private readonly List<CallersPing> _pings = new List<CallersPing>();
-        private ulong _lastPing;
+        private readonly CallersRequests<Ping> _pings;
+        private readonly CallersRequests<Lookup> _lookups;
 
         public NetworkService(StackRunner runner, UdpSockets udp, TcpSockets tcp, TcpListeners listeners)
         {
@@ -27,6 +27,8 @@ namespace DotKernel.NetworkSubsystem
             _udp = udp;
             _tcp = tcp;
             _listeners = listeners;
+            _pings = new CallersRequests<Ping>(runner.Stack.EndPing);
+            _lookups = new CallersRequests<Lookup>(runner.Stack.Resolver.End);
             runner.Changed = TellWatchers;
             runner.Worked = Sweep;
         }
@@ -150,8 +152,7 @@ namespace DotKernel.NetworkSubsystem
                 var begun = _runner.Stack.BeginPing(new IpAddress(high, low), milliseconds * StackState.Millisecond, _runner.Now, out status);
                 if (begun != null)
                 {
-                    ping = ++_lastPing;
-                    _pings.Add(new CallersPing(ping, IpcServer.CallerBadge, begun, done));
+                    ping = _pings.Add(begun, done);
                 }
 
                 _runner.Leave();
@@ -166,24 +167,79 @@ namespace DotKernel.NetworkSubsystem
         {
             result = PingResult.TimedOut;
             nanoseconds = 0;
-            var badge = IpcServer.CallerBadge;
             _runner.Enter();
-            var index = _pings.FindIndex(each => each.Number == ping && each.Badge == badge);
-            var status = index < 0 ? Status.NotFound : _pings[index].Ping.State == PingState.Waiting ? Status.WouldBlock : Status.Ok;
-            if (status == Status.Ok)
+            var status = _pings.TryTake(ping, out var ended);
+            _runner.Leave();
+            if (ended == null)
+                return status;
+            result = ended.State switch
             {
-                var ended = _pings[index].Ping;
-                result = ended.State switch
-                {
-                    PingState.Answered => PingResult.Answered,
-                    PingState.Failed => PingResult.Unreachable,
-                    _ => PingResult.TimedOut,
-                };
-                nanoseconds = ended.Nanoseconds;
-                EndPingAt(index);
+                PingState.Answered => PingResult.Answered,
+                PingState.Failed => PingResult.Unreachable,
+                _ => PingResult.TimedOut,
+            };
+            nanoseconds = ended.Nanoseconds;
+            return status;
+        }
+
+        public Status ServerAt(ServerKind kind, uint index, out ulong networkInterface, out ulong high, out ulong low)
+        {
+            networkInterface = high = low = 0;
+            if (!MayLook())
+                return Status.MissingRights;
+            var status = Status.NotFound;
+            _runner.Enter();
+            foreach (var server in _runner.Stack.Servers.All)
+            {
+                if (server.Kind != kind || index-- != 0)
+                    continue;
+                networkInterface = server.Interface.Number;
+                high = server.Address.High;
+                low = server.Address.Low;
+                status = Status.Ok;
+                break;
             }
 
             _runner.Leave();
+            return status;
+        }
+
+        public Status BeginLookup(string name, AddressKinds kinds, Notification done, out ulong lookup)
+        {
+            lookup = 0;
+            var status = MayReach() ? Status.Ok : Status.MissingRights;
+            if (status == Status.Ok)
+            {
+                _runner.Enter();
+                var begun = _runner.Stack.Resolver.Begin(name ?? string.Empty, kinds, out status);
+                if (begun != null)
+                {
+                    lookup = _lookups.Add(begun, done);
+                    // It may be known already, and then nothing wakes the thread.
+                    _lookups.Sweep(_runner.Now);
+                }
+
+                _runner.Leave();
+            }
+
+            if (status != Status.Ok)
+                done.Close();
+            return status;
+        }
+
+        public Status EndLookup(ulong lookup, out LookupResult result, out byte[] addresses)
+        {
+            result = LookupResult.NoAnswer;
+            addresses = Array.Empty<byte>();
+            _runner.Enter();
+            var status = _lookups.TryTake(lookup, out var ended);
+            _runner.Leave();
+            if (ended == null)
+                return status;
+            result = ended.Result;
+            addresses = new byte[ended.Addresses.Count * INetwork.AddressBytes];
+            for (var i = 0; i < ended.Addresses.Count; i++)
+                ended.Addresses[i].WriteV6(addresses.AsSpan(i * INetwork.AddressBytes));
             return status;
         }
 
@@ -251,32 +307,11 @@ namespace DotKernel.NetworkSubsystem
 
         private void Sweep(ulong now)
         {
-            for (var i = _pings.Count - 1; i >= 0; i--)
-            {
-                var each = _pings[i];
-                if (each.Ping.State == PingState.Waiting)
-                    continue;
-                if (each.KeptUntil == 0)
-                {
-                    each.KeptUntil = now + KeepNanoseconds;
-                    each.Done.Signal(INetwork.SignalBit);
-                }
-                else if (now >= each.KeptUntil)
-                {
-                    EndPingAt(i);
-                }
-            }
-
+            _pings.Sweep(now);
+            _lookups.Sweep(now);
             _udp.SweepSometimes(now);
             _listeners.SweepSometimes(now);
             _tcp.SweepSometimes(now);
-        }
-
-        private void EndPingAt(int index)
-        {
-            _runner.Stack.EndPing(_pings[index].Ping);
-            _pings[index].Done.Close();
-            _pings.RemoveAt(index);
         }
 
         private sealed class Watcher
@@ -290,28 +325,6 @@ namespace DotKernel.NetworkSubsystem
             public ulong Badge { get; }
 
             public Notification Changed { get; }
-        }
-
-        private sealed class CallersPing
-        {
-            public CallersPing(ulong number, ulong badge, Ping ping, Notification done)
-            {
-                Number = number;
-                Badge = badge;
-                Ping = ping;
-                Done = done;
-            }
-
-            public ulong Number { get; }
-
-            public ulong Badge { get; }
-
-            public Ping Ping { get; }
-
-            public Notification Done { get; }
-
-            /// <summary>0 until its caller was told that it has ended.</summary>
-            public ulong KeptUntil { get; set; }
         }
     }
 }

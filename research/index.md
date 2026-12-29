@@ -1014,8 +1014,8 @@ External sources the project relies on. Each entry says what the source is, whic
 
 ## RFCs for the Network subsystem
 
-- **What:** the IETF's specifications of the protocols from ARP to TCP, for #88. One file for each, `rfc<number>.txt`.
-- **Version:** as published; an RFC never changes. Retrieved 2026-12-28.
+- **What:** the IETF's specifications of the protocols from ARP to TCP, for #88, and of DNS and NTP, for #89. One file for each, `rfc<number>.txt`.
+- **Version:** as published; an RFC never changes. Retrieved 2026-12-28 to 2026-12-30.
 - **Archived:** `research/sources/rfc-internet/` (unchanged RFCs may be copied and distributed freely).
 - **Origin:** `https://www.rfc-editor.org/rfc/rfc<number>.txt`.
 
@@ -1025,24 +1025,31 @@ External sources the project relies on. Each entry says what the source is, whic
 | 791 | IPv4 | `6cfb387fcecfc1b72f2f69343c5b6951b5d263d708162e2b5c66ab8f394f6265` |
 | 792 | ICMP | `58714393ded142bacf188d7e8977eef98f4110c4c87ac94595f750df5664c2c6` |
 | 826 | ARP | `01bc62fe6a37e90f1246ac43e8e145f1322b4ed1474836145c3da93d2bd3c8a6` |
+| 1035 | DNS | `d14ae809fc9b41bbcae26bb38c937c9515808b944f3252b00de9fe0e95f4fdfb` |
 | 1122 | requirements for hosts | `9f526e6bebc868324fedb90aebbcf6e5b15c53fd373ca5d5ce1c2cdcd264e04f` |
 | 2018 | TCP selective acknowledgement | `0cc70b98e47b37c1b88f1f31237a580afa2283c7b79714fcf81da6e9772a9b97` |
 | 2131 | DHCP | `a043b705785b81762505ded4cf71d61392b2b1da2b4ce1e32c13bc984de5f4a5` |
 | 2132 | DHCP options | `0cfbedab7cfe859624ae78c07a722bc51bf8ea123a7b43b099fc546ddcf00b90` |
+| 2308 | how long it is known that a name is not there | `7fdfca474a92f7dfee13e70998c40c263104087da46cac91944f643562ce3fba` |
 | 3810 | which groups a host listens to (MLDv2) | `510adaf152cc854cd3d0c6f734bd98c77561e70cbaec5ce4ce594fe9daec771d` |
 | 4443 | ICMPv6 | `f20d1de8878e1142000bfeaa3ad1b0540fab7653a395cf7b07e81d2da2f650bf` |
 | 4861 | neighbour discovery for IPv6 | `1a4309c117d765a7c0edfcb2297fc90c3c09f0fcae255f15e53b20748bcc09fb` |
 | 4862 | IPv6 address autoconfiguration | `6d3d2af5d2f6c9109b4ebd038ff7a6cec56771bbb0b5d8bd520357e03f097aa2` |
+| 5452 | DNS against forged answers | `53af0365af1c491204ae27b523699b7732f79cf606ce84fab3b032df7a966c6b` |
 | 5681 | TCP congestion control | `a2d99a2421d5c57b248394f26ba44fc364aa546680fbf10ff0aa7034dad8b87d` |
 | 5722 | overlapping IPv6 fragments | `c92412b441d6abeb820b97d05536fd61c89904131273d8e08ec25be72e2bbb8f` |
+| 5905 | NTP, and SNTP in §14 | `8b7abd903c60202e2953ee012fefa6916666c3b0c71825c748cdd262024fb268` |
 | 5961 | TCP against blind attacks within the window | `bba04c91e91f6aa7bd49b491f127bfb3c1280dd22b52f15299d8123f62aab502` |
 | 6298 | TCP's retransmission timer | `f3a6d937c0a7653bd431fdbbdcd7920f4e9d9cdb6134fa9db7a74b90d215edf6` |
 | 6528 | initial sequence numbers | `1de02139d839860eb49ea553acf75e16b93a6326e4b0eda1ef0daa56433b89da` |
 | 6582 | NewReno | `98e24aa8b48d4c8b17b4f51ef7126dae030943cd6e15b658ca99f6c6958650eb` |
 | 6675 | loss recovery with selective acknowledgements | `ffe2625e663954fa45cde28ee971e5190b01b98b3ddc1e742c18bdab36396a8c` |
 | 6724 | choice of addresses | `deab574626b2bc886748401617f29a33cf97927f3690dba2fb183d31315741f6` |
+| 6761 | names with a special use | `549f6635f34eb0da627568657401f0115e8e33c2ba1ba7e37bf14ab27651339e` |
 | 7217 | stable IPv6 addresses that tell nothing | `00c9bbd863d51112268934a456eea2c5d41a8bc9de9d85ee44895ee3965439e0` |
 | 7323 | TCP window scaling and timestamps | `29e07732ea23f4d3e41371be55b767d774b718f054ade161b71f48864f7c2d48` |
+| 7766 | DNS over TCP | `9fbf70d43e5c423c2464eafd724ef164490b4d8e341e5d9b5fe1023402bb404f` |
+| 8106 | servers for names from an IPv6 router | `9a44a5e06d36506da358fa0d62d02f484dd76b4e6ca75920ebda2cfed315ef2f` |
 | 8200 | IPv6 | `371ae3f133d562db5d6385e6def4ca9914c4f831be228ea7779fd28799c2f490` |
 | 8201 | path MTU discovery for IPv6 | `96c2ea7ac1bf5810f6b817d4ac372a35f68231d2bd0e2675740f1268eb9ac752` |
 | 8981 | temporary IPv6 addresses | `18f61209d7abc7a9aa8f758ca823de10c1c3a24b272c4262064b84dd703c9a01` |

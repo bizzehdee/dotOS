@@ -1,5 +1,6 @@
 #nullable enable
 using System;
+using DotKernel.Interfaces;
 
 namespace DotKernel.NetworkSubsystem
 {
@@ -160,7 +161,7 @@ namespace DotKernel.NetworkSubsystem
                 }
                 else if (isSame)
                 {
-                    KeepTime();
+                    Keep();
                 }
                 else
                 {
@@ -228,13 +229,16 @@ namespace DotKernel.NetworkSubsystem
         private void Use()
         {
             if (_stack.SetAddress4(_interface, _offer.Address, _offer.PrefixLength, _offer.UsableGateway))
-                KeepTime();
+                Keep();
             else
                 Go(Step.Paused, _state.Now + LongestWait);
         }
 
-        private void KeepTime()
+        // The address is in use: until when, and what servers came with it.
+        private void Keep()
         {
+            _state.Servers.SetLeased(_state, _interface, ServerKind.Names, _offer.NameServers);
+            _state.Servers.SetLeased(_state, _interface, ServerKind.Time, _offer.TimeServers);
             if (_offer.LeaseSeconds == DhcpOffer.Forever)
             {
                 _endsAt = _rebindAt = _renewAt = StackState.Never;

@@ -27,7 +27,9 @@ public sealed class ServiceTests
             Assert.Equal(expected, caller.NextInterface(0, out var number, out _, out _, out _, out _));
             Assert.Equal(expected, caller.AddressAt(mayLook ? number : 1, 0, out _, out _, out _));
             Assert.Equal(mayLook ? Status.NotFound : Status.MissingRights, caller.RouteAt(0, out _, out _, out _, out _, out _, out _));
+            Assert.Equal(mayLook ? Status.NotFound : Status.MissingRights, caller.ServerAt(ServerKind.Names, 0, out _, out _, out _));
             Assert.Equal(expected, caller.Watch(Signal()));
+            Assert.Equal(Status.MissingRights, caller.BeginLookup("localhost", AddressKinds.Both, Signal(), out _));
             Assert.Equal(Status.MissingRights, caller.BeginPing(0, IpAddress.Loopback4.Low, 1000, Signal(), out _));
             Assert.Equal(Status.MissingRights, caller.OpenUdp(0, 0, 0, Signal(), out _, out _));
             Assert.Equal(Status.MissingRights, caller.OpenTcp(0, IpAddress.Loopback4.Low, 80, Signal(), out _));
@@ -124,6 +126,35 @@ public sealed class ServiceTests
         Assert.Equal(Status.Ok, done.Poll(out _));
         Assert.Equal(Status.Ok, user.EndPing(ping, out var result, out _));
         Assert.Equal(PingResult.TimedOut, result);
+    }
+
+    [Fact]
+    public void ANameIsLookedUpForWhoAskedForIt()
+    {
+        var bench = new ServiceBench();
+        var user = bench.User();
+        var done = Signal();
+        Assert.Equal(Status.InvalidArgument, user.BeginLookup("no name", AddressKinds.Both, Signal(), out _));
+        // What is known at once is told at once.
+        Assert.Equal(Status.Ok, user.BeginLookup("localhost", AddressKinds.Both, done, out var lookup));
+        Assert.Equal(Status.Ok, done.Poll(out _));
+        Assert.Equal(Status.NotFound, bench.User(5).EndLookup(lookup, out _, out _));
+        Assert.Equal(Status.Ok, user.EndLookup(lookup, out var result, out var addresses));
+        Assert.Equal(LookupResult.Found, result);
+        Assert.Equal([.. new byte[15], 1, .. new byte[10], 255, 255, 127, 0, 0, 1], addresses);
+        Assert.Equal(Status.NotFound, user.EndLookup(lookup, out _, out _));
+
+        // No network has named a server.
+        var other = Signal();
+        Assert.Equal(Status.Ok, user.BeginLookup("example", AddressKinds.V4, other, out lookup));
+        Assert.Equal(Status.Ok, other.Poll(out _));
+        bench.Work(9 * Second);
+        Assert.Equal(Status.Ok, user.EndLookup(lookup, out result, out addresses));
+        Assert.Equal((LookupResult.NoServer, 0), (result, addresses.Length));
+
+        Assert.Equal(Status.Ok, user.BeginLookup("example", AddressKinds.V4, Signal(), out lookup));
+        bench.Work(11 * Second);
+        Assert.Equal(Status.NotFound, user.EndLookup(lookup, out _, out _));        // nobody came for it
     }
 
     [Theory]

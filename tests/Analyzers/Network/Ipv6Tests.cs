@@ -130,6 +130,29 @@ public sealed class Ipv6Tests
     }
 
     [Fact]
+    public void ARouterNamesServersForAWhile()
+    {
+        var bench = WithRouter();
+        void Name(uint seconds, params string[] servers) => bench.Receive(Frames.FromPeer6(Frames.Ipv6(Router, AllNodes, 58, Frames.Icmp6(Router, AllNodes, 134, 0,
+            [64, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 25, (byte)(1 + (2 * servers.Length)), 0, 0, .. Be32(seconds), .. servers.SelectMany(Frames.Ip)]), 255), RouterCard));
+        IpAddress[] Known() => [.. bench.Stack.Servers.All.Select(server => server.Address)];
+        Name(600, Router, "::1", "ff02::1", "::ffff:192.0.2.1", "2001:db8:1::53");
+        Assert.Equal([StackBench.Ip(Router), StackBench.Ip("2001:db8:1::53")], Known());
+        var changes = bench.Stack.Changes;
+        Name(1200, "2001:db8:1::53");
+        Assert.Equal(changes, bench.Stack.Changes);
+        Name(1200, "2001:db8:1::54", "2001:db8:1::55");     // three at the most
+        Assert.Equal([StackBench.Ip(Router), StackBench.Ip("2001:db8:1::53"), StackBench.Ip("2001:db8:1::54")], Known());
+        bench.Pass(600 * Second);
+        Assert.Equal([StackBench.Ip("2001:db8:1::53"), StackBench.Ip("2001:db8:1::54")], Known());
+        Name(0, "2001:db8:1::53");
+        Assert.Equal([StackBench.Ip("2001:db8:1::54")], Known());
+        Name(1200);                                         // none in it
+        bench.Stack.SetLink(bench.Card, false, bench.Now);
+        Assert.Empty(Known());
+    }
+
+    [Fact]
     public void WithoutNewsFromTheRouterEverythingEnds()
     {
         var bench = WithRouter();

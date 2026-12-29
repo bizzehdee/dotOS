@@ -1,5 +1,6 @@
 #nullable enable
 using System;
+using System.Collections.Generic;
 
 namespace DotKernel.NetworkSubsystem
 {
@@ -38,6 +39,8 @@ namespace DotKernel.NetworkSubsystem
         private const byte Pad = 0;
         private const byte SubnetMask = 1;
         private const byte Router = 3;
+        private const byte NameServers = 6;
+        private const byte TimeServers = 42;
         private const byte RequestedAddress = 50;
         private const byte LeaseTime = 51;
         private const byte Overload = 52;
@@ -73,9 +76,11 @@ namespace DotKernel.NetworkSubsystem
             if (kind is DhcpKind.Discover or DhcpKind.Request)
             {
                 to[at++] = ParameterList;
-                to[at++] = 4;
+                to[at++] = 6;
                 to[at++] = SubnetMask;
                 to[at++] = Router;
+                to[at++] = NameServers;
+                to[at++] = TimeServers;
                 to[at++] = RenewalTime;
                 to[at++] = RebindingTime;
             }
@@ -132,11 +137,28 @@ namespace DotKernel.NetworkSubsystem
                     overload = value[0];
                 else if (option == Router && value.Length >= IpAddress.V4Bytes)
                     offer.Gateway = IpAddress.ReadV4(value);
+                else if (option == NameServers)
+                    offer.NameServers = ReadServers(value);
+                else if (option == TimeServers)
+                    offer.TimeServers = ReadServers(value);
                 else if (value.Length == IpAddress.V4Bytes)
                     ReadNumber(option, Be.Read32(value), ref offer);
             }
 
             return true;
+        }
+
+        private static IpAddress[] ReadServers(ReadOnlySpan<byte> value)
+        {
+            var servers = new List<IpAddress>();
+            for (var at = 0; at + IpAddress.V4Bytes <= value.Length && servers.Count < NetworkSubsystem.NamedServers.Most; at += IpAddress.V4Bytes)
+            {
+                var server = IpAddress.ReadV4(value.Slice(at));
+                if (server.CanBeAnother && !servers.Contains(server))
+                    servers.Add(server);
+            }
+
+            return servers.ToArray();
         }
 
         private static void ReadNumber(byte option, uint value, ref DhcpOffer offer)
@@ -187,6 +209,12 @@ namespace DotKernel.NetworkSubsystem
         public uint LeaseSeconds;
         public uint RenewalSeconds;
         public uint RebindingSeconds;
+
+        /// <summary>Null when it names none.</summary>
+        public IpAddress[]? NameServers;
+
+        /// <summary>The same for the time.</summary>
+        public IpAddress[]? TimeServers;
 
         /// <summary>Whether a machine can use it.</summary>
         public readonly bool IsUsable

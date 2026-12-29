@@ -51,6 +51,7 @@ namespace DotKernel.NetworkSubsystem
             ip.Register(Udp.Protocol, Udp);
             Tcp = new Tcp(_state, ip);
             ip.Register(Tcp.Protocol, Tcp);
+            Resolver = new Resolver(_state, ip, Udp, Tcp);
         }
 
         public Ipv4 Ipv4 { get; }
@@ -61,7 +62,11 @@ namespace DotKernel.NetworkSubsystem
 
         public Tcp Tcp { get; }
 
-        /// <summary>Goes up whenever an interface, an address or a route comes or goes.</summary>
+        public Resolver Resolver { get; }
+
+        public NamedServers Servers => _state.Servers;
+
+        /// <summary>Goes up whenever an interface, an address, a route or a server comes or goes.</summary>
         public ulong Changes => _state.Changes;
 
         public IReadOnlyList<NetInterface> Interfaces => _state.Interfaces;
@@ -173,6 +178,7 @@ namespace DotKernel.NetworkSubsystem
                 return;
             _state.Changes++;
             _state.Routes.RemoveAll(route => route.Interface == changed && route.Prefix.Address.IsV4);
+            _state.Servers.Remove(_state, changed, isV4: true);
             changed.Neighbours4.Clear(_state);
             Ipv4.Forget(changed);
             changed.Remove(address);
@@ -226,7 +232,9 @@ namespace DotKernel.NetworkSubsystem
             _state.Pings.Tick(now);
             for (var i = 0; i < _dhcp.Count; i++)
                 _dhcp[i].Tick();
+            _state.Servers.Tick(_state);
             ReceiveOwn();
+            Resolver.Tick();
             Tcp.Tick();
         }
 
@@ -242,6 +250,7 @@ namespace DotKernel.NetworkSubsystem
                 next = Math.Min(next, _ipv6[i].NextDeadline());
             for (var i = 0; i < _dhcp.Count; i++)
                 next = Math.Min(next, _dhcp[i].NextDeadline);
+            next = Math.Min(next, Math.Min(_state.Servers.NextDeadline(), Resolver.NextDeadline()));
             return Math.Min(next, Tcp.NextDeadline());
         }
 

@@ -13,7 +13,7 @@ namespace DotKernel.NetworkSubsystem
     }
 
     /// <summary>A ping, from when it is sent until whoever asked for it has taken what came of it.</summary>
-    internal sealed class Ping
+    internal sealed class Ping : IRequest
     {
         public Ping(ulong number, IpAddress destination, ulong sent, ulong deadline)
         {
@@ -33,6 +33,8 @@ namespace DotKernel.NetworkSubsystem
         public ulong Deadline { get; }
 
         public PingState State { get; set; }
+
+        public bool IsWaiting => State == PingState.Waiting;
 
         /// <summary>When <see cref="PingState.Answered"/>: how long it took.</summary>
         public ulong Nanoseconds { get; set; }
