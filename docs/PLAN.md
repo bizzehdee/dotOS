@@ -591,7 +591,7 @@ Security, memory safety and fault isolation (P1–P4) are not a phase: every mil
 
 ### M14: GUI layer
 - [x] **Display subsystem (compositor)**, design in §10: drives the framebuffer through the `IDisplayDevice` interface of the BootFramebuffer driver (mapped write-combining), double buffering, damage tracking, window stacking and focus, a software cursor, and input routing from the Input subsystem.
-- [ ] Window protocol over IPC: create/destroy/move/resize a window, a **swap chain** of 2–3 surface buffers per window passed by ownership transfer (`Present(buffer, damageRects)` gives a buffer to the compositor, which hands back a released one), and input events delivered to the focused window.
+- [x] Window protocol over IPC: create/destroy/move/resize a window, a **swap chain** of 2–3 surface buffers per window passed by ownership transfer (`Present(buffer, damageRects)` gives a buffer to the compositor, which hands back a released one), and input events delivered to the focused window.
 - [ ] **Gui toolkit** (`src/User/Gui`): a 2D drawing library (fills, lines, rounded rectangles, alpha blending, image blits), fonts (PSF bitmap fonts first, then TrueType rasterization with greyscale anti-aliasing), widgets (Window, Button, Label, TextBox, List, Menu, ScrollView, FileDialog), simple layout (stack/grid), and theming.
 - [ ] Desktop shell: wallpaper, taskbar/launcher, window decorations (move, resize, minimize, close).
 - [ ] **Trusted prompt in the GUI** (drawn only by the Display subsystem, with a trusted indicator), the optional **screen lock**, and a package manager UI (§14).
@@ -1374,3 +1374,5 @@ Almost everything the kernel uses is architectural and identical on both vendors
 | How long a repository's index counts (#92) | **Until a date in it, 30 days by default, and never one older than the last** | The owner's choice. Nobody can hide updates for ever; whoever keeps the repository has to sign regularly |
 | Who gets the keys once there are windows (#94) | **Display alone reads the input and hands keys to the window with the focus, or to the text console when none has it** | The owner's choice, over switching between the two with a key. What is typed into a window never reaches the shell |
 | What the screen shows without windows (#94) | **The text console** | The owner's choice, over a plain background. A PC without a serial line has a shell and the trusted prompt, also when the desktop fails |
+| Which apps may open windows (#95) | **Those whose manifest says so, without a question** | The owner's choice, over every app and over asking each time. An app that has no business on the screen cannot imitate one that has |
+| An app's access to all input (#95) | **None: the permission goes** | The owner's choice, over keeping it for machines without a screen. No app can read what is typed into another; shortcuts for the whole system need a narrower design of their own |

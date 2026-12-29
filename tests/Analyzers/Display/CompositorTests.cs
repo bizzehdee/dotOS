@@ -113,17 +113,15 @@ public sealed class CompositorTests
     }
 
     [Fact]
-    public void TheHighestAtAPointIsHitAndTheFocusFollowsTheOrder()
+    public void TheHighestAtAPointIsHit()
     {
         var compositor = new Compositor(new Screen());
-        var background = Make(0, 0, Width, Height, false);
-        var first = Make(10, 10, 20, 20, true);
-        var second = Make(20, 20, 20, 20, true);
+        var background = Make(0, 0, Width, Height);
+        var first = Make(10, 10, 20, 20);
+        var second = Make(20, 20, 20, 20);
         compositor.Add(background);
-        Assert.Null(compositor.Focus);
         compositor.Add(first);
         compositor.Add(second);
-        Assert.Same(second, compositor.Focus);
         Assert.Same(second, compositor.At(25, 25));
         Assert.Same(first, compositor.At(19, 19));
         Assert.Same(second, compositor.At(39, 39));
@@ -131,15 +129,12 @@ public sealed class CompositorTests
         Assert.Null(compositor.At(Width, 0));
         Assert.Null(compositor.At(-1, 5));
         compositor.Raise(first);
-        Assert.Same(first, compositor.Focus);
         Assert.Same(first, compositor.At(25, 25));
         compositor.Remove(second);
-        Assert.Same(first, compositor.Focus);
         compositor.Remove(first);
-        Assert.Null(compositor.Focus);
 
-        Surface Make(int x, int y, int width, int height, bool takesFocus) =>
-            new(new Picture(new Random(3), width, height), x, y, width, height, true) { TakesFocus = takesFocus };
+        Surface Make(int x, int y, int width, int height) =>
+            new(new Picture(new Random(3), width, height), x, y, width, height, true);
     }
 
     [Fact]

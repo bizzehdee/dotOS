@@ -32,21 +32,24 @@ namespace DotKernel.DisplaySubsystem
             IsOpaque = isOpaque;
         }
 
-        public IPixels Pixels { get; }
+        public IPixels Pixels { get; internal set; }
+
+        /// <summary>Whose it is, for whoever made it.</summary>
+        public object? Tag { get; set; }
 
         public Area Area { get; private set; }
 
         /// <summary>Its alpha is not looked at, and nothing below it is drawn.</summary>
         public bool IsOpaque { get; }
 
-        public bool TakesFocus { get; set; }
+        internal void ResizeTo(int width, int height) => Area = new Area(Area.Left, Area.Top, Area.Left + width, Area.Top + height);
 
         internal void MoveTo(int x, int y) => Area = new Area(x, y, x + Area.Width, y + Area.Height);
     }
 
     /// <summary>
     /// Puts the surfaces together (#94, plan §10): only what changed, in a buffer in normal memory, and from there to the screen with the pointer laid over it. The screen
-    /// is never read, as that is slow, and never has anything on it that is taken away again. It also knows which surface has the focus. For one thread at a time. Pure:
+    /// is never read, as that is slow, and never has anything on it that is taken away again. For one thread at a time. Pure:
     /// tested on the host.
     /// </summary>
     internal sealed class Compositor
@@ -71,9 +74,6 @@ namespace DotKernel.DisplaySubsystem
             _damage.Add(_bounds);
         }
 
-        /// <summary>What keys are for; null for nobody.</summary>
-        public Surface? Focus { get; private set; }
-
         public bool HasDamage => _damage.Count != 0;
 
         /// <summary>Another screen of the same size, on which nothing is yet.</summary>
@@ -83,7 +83,7 @@ namespace DotKernel.DisplaySubsystem
             _damage.Add(_bounds);
         }
 
-        /// <summary>Puts it below all others. The focus stays.</summary>
+        /// <summary>Puts it below all others.</summary>
         public void Lower(Surface surface)
         {
             if (!_surfaces.Remove(surface))
@@ -92,29 +92,18 @@ namespace DotKernel.DisplaySubsystem
             _damage.Add(surface.Area);
         }
 
-        /// <summary>Puts it above all others, and gives it the focus when it takes that.</summary>
+        /// <summary>Puts it above all others.</summary>
         public void Add(Surface surface)
         {
             _surfaces.Add(surface);
             _damage.Add(surface.Area);
-            if (surface.TakesFocus)
-                Focus = surface;
         }
 
-        /// <summary>The focus goes to the highest that is left and takes it.</summary>
         public void Remove(Surface surface)
         {
             if (!_surfaces.Remove(surface))
                 return;
             _damage.Add(surface.Area);
-            if (Focus != surface)
-                return;
-            Focus = null;
-            for (var i = _surfaces.Count - 1; i >= 0 && Focus == null; i--)
-            {
-                if (_surfaces[i].TakesFocus)
-                    Focus = _surfaces[i];
-            }
         }
 
         public void Raise(Surface surface)
@@ -123,8 +112,6 @@ namespace DotKernel.DisplaySubsystem
                 return;
             _surfaces.Add(surface);
             _damage.Add(surface.Area);
-            if (surface.TakesFocus)
-                Focus = surface;
         }
 
         public void Move(Surface surface, int x, int y)
@@ -134,6 +121,21 @@ namespace DotKernel.DisplaySubsystem
             _damage.Add(surface.Area);
             surface.MoveTo(x, y);
             _damage.Add(surface.Area);
+        }
+
+        /// <summary>It has other pixels from now on. Whether its size is another too: then all of it is drawn again, and else only what <see cref="Changed"/> says.</summary>
+        public bool Replace(Surface surface, IPixels pixels, int width, int height)
+        {
+            surface.Pixels = pixels;
+            if (surface.Area.Width == width && surface.Area.Height == height)
+                return false;
+            var isThere = _surfaces.Contains(surface);
+            if (isThere)
+                _damage.Add(surface.Area);
+            surface.ResizeTo(width, height);
+            if (isThere)
+                _damage.Add(surface.Area);
+            return true;
         }
 
         /// <summary>Part of a surface has other pixels now.</summary>

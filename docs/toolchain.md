@@ -1254,7 +1254,7 @@ What arrives later by IPC is listed with each subsystem:
 
 | Key | Values | Default | Project property |
 |-----|--------|---------|------------------|
-| `services` | `time`, `console`, `input`, comma-separated | none | `DotKernelServices` |
+| `services` | `time`, `console`, `windows` (#95), comma-separated | none | `DotKernelServices` |
 | `memory_mib` | 1–2^20 | 16 | `DotKernelMemoryMiB` |
 | `threads` | 1–2^20 | 16 | `DotKernelThreads` |
 | `capabilities` | 1–2^20 | 64 | `DotKernelCapabilities` |
@@ -1273,10 +1273,10 @@ Any other key, an unknown service or a repeat is refused, so a typo never passes
 - **Signing:** an app's signature covers its ELF and its manifest (`dk-sign sign … App <name> --manifest`), as a driver's does.
 - **Verifying:** when ApiNative (Process badge 2, `IProcessService.ApiNativeBadge`) asks Process to start a program, Process first verifies `<program>.sig` with `dotkernel-build.pub` in user mode (`AppSignatures`, `DotKernel.Crypto`). The record must name the program and kind `App` (`DriverSignature.Failure(…, name, kind)`) and match both files. Otherwise the start is refused with `MissingRights`, logged as `process: refused to start <app>: …`.
 
-**Delivery** (`INativeApi.UseServices(time, console, input)`, Init only, once). Init gives ApiNative capabilities with Duplicate, again after ApiNative restarts. An app's initial handles are:
+**Delivery** (`INativeApi.UseServices(time, console)`, Init only, once). Init gives ApiNative capabilities with Duplicate, again after ApiNative restarts. An app's initial handles are:
 1. its ApiNative endpoint;
 2. its Name identity;
-3. Time, Console and Input, each a send-only copy if declared, or an empty slot.
+3. Time and Console, each a send-only copy if declared, or an empty slot. Windows are asked for ([Display](#display)). There was a service `input`, every key of the whole system; by the owner's decision (#95) no app gets that any more.
 
 `ProgramOptions.GrantEmpty`, and the loader's acceptance of an empty grant, keep the later slots fixed. `NativeApi.Time`, `Console` and `Input` (`DotKernel.Api`) give a proxy, or `NotFound` for an empty slot.
 
@@ -1462,11 +1462,20 @@ When the driver ends, its memory goes at once. Each row looks whether it is stil
 - Display passes each typed character on with `IConsole.Type`, in order. While a prompt is up (`IConsoleScreen.SetPrompting`) the console is above every window and gets all keys.
 - Console serves with two threads, because a prompt keeps one waiting, and the keys that answer it come through the other. What is written during a prompt is held back up to 64 Ki characters; past that a write gives `QuotaExceeded`.
 
-**Input goes to Display alone.** Init tells Input with `IInput.SetDisplay` when Display starts and when it has ended, and again when Input was started again. While it runs, only subscribers with `ServiceRoles.Display` get events, and what comes before it has subscribed is dropped, since it may be meant for a window. When it has ended, Console and the other subscribers get events again. An app that may read the input therefore gets none while Display runs; windows get theirs with #95.
+**Input goes to Display alone.** Init tells Input with `IInput.SetDisplay` when Display starts and when it has ended, and again when Input was started again. While it runs, only subscribers with `ServiceRoles.Display` get events, and what comes before it has subscribed is dropped, since it may be meant for a window. When it has ended, Console and the other subscribers get events again. Apps get what is typed into their windows.
 
-`IDisplay` (0x0021) has only `Size` until then.
+**Windows** (#95). An app whose manifest has `services = windows` gets a session of its own, `IAppDisplay` (0x0023), from `INativeApi.Windows`; ApiNative asks Display for it (`IDisplay.OpenForApp`, 0x0021, `ServiceRoles.AppDisplay`) and says the app's number and name, so no app can pass for another (`AppScreens`). Nobody is asked, by the owner's decision.
+- **Pictures.** `Present` moves a buffer of 32-bit pixels to Display and gives back the one it replaces in the same reply. Display copies out of it row by row; the app cannot reach it meanwhile. The first `Present` shows the window, and one with another size changes its size. When a picture is on the screen the window's notification gets `ShownBit`. Windows are always opaque: one that lets another shine through could mislead.
+- **Limits** (`Desktop`): the size of the screen; 16 windows for an app and 64 in all; buffers of two screens for an app and eight in all, counted by what a buffer has and not by what is shown of it. Display's memory is 16 MiB and eleven screens.
+- **Keys** go to the window with the focus, or to the console. The release and the repeats of a key go only where the press went; what is held when the focus changes is nobody's.
+- **The focus** goes to a window that is clicked. A new window gets it when nobody has typed or clicked since its app got its session, or when its app has it already; otherwise it comes below the one that has it. When a window closes, another one of the same app gets it, or the console, never a stranger's.
+- **The pointer's** events go to the window under it, and while a button is held to the one where it was pressed.
+- **During a trusted prompt** the console is above all, and no window gets anything. The one with the focus hears `FocusLost` and afterwards `FocusGained`.
+- **The end.** Every 250 ms Display takes away the windows of apps that have ended (`Sweep`).
 
-**Tests.** `CompositorTests` compares the compositor with a model that draws everything again after each change; `TextScreenTests` covers the text, the formats and the text kept. `DriverTests` checks in the guest that only Display's role opens the framebuffer and that a second `Take` ends the first. `DisplayTests` uses the console on every architecture through QEMU's keyboard, mouse and screenshots, from which `ScreenText` reads the letters back: typing, the pointer, a trusted prompt, and all again after the driver, Console, Display and Input were killed. `device-tests pointer` beside the shell says when an event reaches a subscriber without the role.
+`DotKernel.Api.Window` is the app's side: an array of pixels, `Show` for the part that changed, `Next` and `Wait` for events. It keeps the two buffers in step, and when Display was started again it opens the window anew with the last picture. In a host test, `HostApi.GrantWindows` gives the app a display of the test's.
+
+**Tests.** `CompositorTests` compares the compositor with a model that draws everything again after each change; `DesktopTests` covers windows and `Window` against the real desktop; `TextScreenTests` covers the text, the formats and the text kept. `DriverTests` checks in the guest that only Display's role opens the framebuffer and that a second `Take` ends the first. `DisplayTests` uses the console on every architecture through QEMU's keyboard, mouse and screenshots, from which `ScreenText` reads the letters back: typing, the pointer, a trusted prompt, and all again after the driver, Console, Display and Input were killed; and with `window-app` two windows, their order and keys, the prompt above them, an app that ends, and a Display that was killed under a window. `device-tests pointer` beside the shell says when an event reaches a subscriber without the role.
 
 ## Shell
 
@@ -3020,3 +3029,4 @@ None.
 | 2026-12-29 | Display; Device drivers; Process, Input, Time and Console | The Display subsystem: compositor, the console on the screen, and the keyboard and mouse through it (#94). |
 | 2026-12-29 | IPC | A signal says when nobody can wait for it any more (#184). |
 | 2026-12-29 | Shell | `exit` ends the shell though an app that it started still runs (#185). |
+| 2026-12-29 | Display; ApiNative and DotKernel.Api; Least privilege | Windows for apps: `IAppDisplay`, `DotKernel.Api.Window` and the service `windows`; the service `input` is gone (#95). |

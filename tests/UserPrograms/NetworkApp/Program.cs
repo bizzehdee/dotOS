@@ -28,7 +28,7 @@ namespace DotKernel.Tests.NetworkApp
 
         public static int Main()
         {
-            if (!Check(InitialHandles.Describe() == "endpoint(send) endpoint(send) - - -", "holds " + InitialHandles.Describe())
+            if (!Check(InitialHandles.Describe() == "endpoint(send) endpoint(send) - -", "holds " + InitialHandles.Describe())
                 || !Check(NativeApi.Network(out var network) == Status.Ok, "has no network"))
                 return 1;
             // As an app does that crashes: what it has open is for the system to close (#184).

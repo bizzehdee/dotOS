@@ -101,6 +101,27 @@ namespace DotKernel.Ipc
             return status;
         }
 
+        /// <summary>The same for pixels and other words, the lowest byte first (#95); the offset is a multiple of 4.</summary>
+        public Status Write(int offset, ReadOnlySpan<uint> source)
+        {
+            _lock.Enter();
+            var status = CheckWords(offset, source.Length);
+            if (status == Status.Ok)
+                source.CopyTo(new Span<uint>((byte*)_address + offset, source.Length));
+            _lock.Exit();
+            return status;
+        }
+
+        public Status Read(int offset, Span<uint> destination)
+        {
+            _lock.Enter();
+            var status = CheckWords(offset, destination.Length);
+            if (status == Status.Ok)
+                new ReadOnlySpan<uint>((byte*)_address + offset, destination.Length).CopyTo(destination);
+            _lock.Exit();
+            return status;
+        }
+
         /// <summary>Unmaps it and gives the memory back, to be sent; the buffer is of no more use. An invalid one when it was detached already.</summary>
         public MemoryObject Detach()
         {
@@ -122,6 +143,8 @@ namespace DotKernel.Ipc
             if (memory.IsValid)
                 memory.Close();
         }
+
+        private Status CheckWords(int offset, int count) => offset % sizeof(uint) != 0 || count > Length / sizeof(uint) ? Status.InvalidArgument : Check(offset, count * sizeof(uint));
 
         private Status Check(int offset, int length) => _address == 0 ? Status.InvalidHandle
             : offset < 0 || offset > Length || length > Length - offset ? Status.InvalidArgument : Status.Ok;

@@ -38,11 +38,10 @@ namespace DotKernel.Interfaces
         Status WhoAmI(out string name);
 
         /// <summary>
-        /// Init only, once (#59): ApiNative's capabilities to Time and Console (a client's) and Input (a subscriber's), each
-        /// with Duplicate, copies of which go to an app whose manifest declares the service.
+        /// Init only, once (#59): ApiNative's capabilities to Time and Console (a client's), each with Duplicate, copies of which go to an app whose manifest declares the service.
         /// </summary>
         [IpcMethod(5)]
-        Status UseServices(Endpoint time, Endpoint console, Endpoint input);
+        Status UseServices(Endpoint time, Endpoint console);
 
         /// <summary>
         /// Init only, once (#60): ApiNative's capabilities to Log and Config, each with the app delegator's bit, to mint every
@@ -132,5 +131,16 @@ namespace DotKernel.Interfaces
         /// <summary>Any app: whose word counts for who a server is (#93), as <see cref="IPackages.TrustedRoot"/> has it.</summary>
         [IpcMethod(20)]
         Status TrustedRoot(System.ReadOnlySpan<byte> subjectHash, uint index, out byte[] key, out ulong notAfter, out ulong lastIssue);
+
+        /// <summary>Init only, once (#95): ApiNative's capability to Display with <see cref="ServiceRoles.AppDisplay"/>, on a machine with a screen.</summary>
+        [IpcMethod(21)]
+        Status UseDisplay(Endpoint display);
+
+        /// <summary>
+        /// App (#95): its session at Display (<see cref="IAppDisplay"/>). <see cref="Status.NotFound"/> unless its manifest's <c>services</c> have <c>windows</c>, and on a
+        /// machine without a screen; <see cref="Status.WouldBlock"/> while there is none yet.
+        /// </summary>
+        [IpcMethod(22)]
+        Status Windows(out Endpoint session);
     }
 }

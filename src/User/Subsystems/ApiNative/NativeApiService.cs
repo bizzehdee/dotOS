@@ -34,10 +34,11 @@ namespace DotKernel.ApiNative
         private readonly NameServiceProxy _names;
         private readonly ProcessServiceProxy _process;
         private readonly AppTable _apps = new AppTable();
-        private readonly Endpoint[] _services = new Endpoint[3];       // Time, Console, Input (#59)
+        private readonly Endpoint[] _services = new Endpoint[2];       // Time, Console (#59)
         private readonly System.Collections.Generic.List<AppRun> _runs = new System.Collections.Generic.List<AppRun>();
         private LogProxy _log;                                          // ApiNative's own writer: app delegator, reporter, auditor (#60)
         private Endpoint _files;                                        // FileSystem, as /Data (#74)
+        private readonly AppScreens _screens = new AppScreens();
         private readonly AppNetworks _networks = new AppNetworks(work => Thread.Start(() => work()) != null);
         private Endpoint _packages;                                     // Package, for installed apps (#78)
         private bool _isCleaning;                                       // what an earlier ApiNative had open is being closed
@@ -126,19 +127,17 @@ namespace DotKernel.ApiNative
             return status;
         }
 
-        public Status UseServices(Endpoint time, Endpoint console, Endpoint input)
+        public Status UseServices(Endpoint time, Endpoint console)
         {
             if (IpcServer.CallerBadge != INativeApi.InitBadge || _services[0].IsValid)
             {
                 time.Close();
                 console.Close();
-                input.Close();
                 return Status.MissingRights;
             }
 
             _services[0] = time;
             _services[1] = console;
-            _services[2] = input;
             return Status.Ok;
         }
 
@@ -183,6 +182,24 @@ namespace DotKernel.ApiNative
             session = default;
             var run = RunOfCaller(out var manifest);
             var status = run == null ? Status.MissingRights : _networks.Open(run.Network, manifest, out session);
+            if (session.IsValid)
+                IpcServer.ReleaseAfterReply(session.Handle);
+            return status;
+        }
+
+        public Status UseDisplay(Endpoint display)
+        {
+            if (IpcServer.CallerBadge == INativeApi.InitBadge && _screens.Use(new DisplayProxy(display)))
+                return Status.Ok;
+            display.Close();
+            return Status.MissingRights;
+        }
+
+        public Status Windows(out Endpoint session)
+        {
+            session = default;
+            var run = RunOfCaller(out var manifest);
+            var status = run == null ? Status.MissingRights : _screens.Open(run.Screen, manifest, out session);
             if (session.IsValid)
                 IpcServer.ReleaseAfterReply(session.Handle);
             return status;
@@ -501,7 +518,7 @@ namespace DotKernel.ApiNative
         }
 
         // The app's capabilities, made here for Process, which gets copies, so each one closes after its call (#152). Its
-        // ApiNative endpoint and Name identity, then Time, Console and Input, each only if its manifest declares it, or an
+        // ApiNative endpoint and Name identity, then Time and Console, each only if its manifest declares it, or an
         // empty slot (#59). Process signals bit 1 of `appEnded`, made here, when the app ends.
         private Status Start(AppRun run, System.Action beforeItRuns, out ulong process, out Notification appEnded)
         {
@@ -523,7 +540,7 @@ namespace DotKernel.ApiNative
             }
             for (var i = 0; status == Status.Ok && i < _services.Length; i++)
             {
-                var service = i == 0 ? AppServices.Time : i == 1 ? AppServices.Console : AppServices.Input;
+                var service = i == 0 ? AppServices.Time : AppServices.Console;
                 var copy = default(Endpoint);
                 if ((manifest.Services & service) != 0 && _services[i].IsValid)
                     copy = _services[i].Duplicate(Rights.Send | Rights.Transfer, out status);
@@ -608,6 +625,7 @@ namespace DotKernel.ApiNative
                 if (closing.IsValid)
                     closing.Close();
                 _networks.End(run.Network);
+                _screens.End(run.Screen);
                 // From a thread of its own: supervision must not wait for a disk.
                 if (files.IsValid && Thread.Start(() => EndFiles(files)) == null)
                     EndFiles(files);
@@ -725,9 +743,12 @@ namespace DotKernel.ApiNative
                 Badge = badge;
                 Manifest = manifest;
                 Network = new NetworkRun(badge, name);
+                Screen = new ScreenRun(badge, name);
             }
 
             public string Name { get; }
+
+            public ScreenRun Screen { get; }
 
             public string Arguments { get; }
 

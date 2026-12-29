@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- An app with a window (#95), used by a test at QEMU's keyboard, mouse and screen. -->
+  <PropertyGroup>
+    <AssemblyName>window-app</AssemblyName>
+    <RootNamespace>DotKernel.Tests.WindowApp</RootNamespace>
+    <DotKernelKind>App</DotKernelKind>
+    <DotKernelServices>windows</DotKernelServices>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../src/User/Api/DotKernel.Api.csproj" />
+    <ProjectReference Include="../../../src/User/Interfaces/DotKernel.Interfaces.csproj" />
+  </ItemGroup>
+</Project>

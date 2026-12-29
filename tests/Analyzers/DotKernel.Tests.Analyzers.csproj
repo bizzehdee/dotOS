@@ -17,7 +17,7 @@
   <ItemGroup>
     <ProjectReference Include="../../tools/Analyzers/DotKernel.Analyzers.csproj" />
     <ProjectReference Include="../../sdk/DotKernel.Sdk.Testing/DotKernel.Sdk.Testing.csproj" />
-    <Compile Include="../../src/User/Subsystems/Display/PixelFormat.cs;../../src/User/Subsystems/Display/TextScreen.cs;../../src/User/Subsystems/Display/Font.cs;../../src/User/Subsystems/Display/PointerPicture.cs;../../src/User/Subsystems/Console/RecentText.cs;../../src/User/Subsystems/Display/Area.cs;../../src/User/Subsystems/Display/Damage.cs;../../src/User/Subsystems/Display/Compositor.cs" Link="Display/%(Filename)%(Extension)" />
+    <Compile Include="../../src/User/Subsystems/Display/Desktop.cs;../../src/User/Subsystems/Display/Window.cs;../../src/User/Subsystems/Display/WindowEvents.cs;../../src/User/Subsystems/Display/PixelFormat.cs;../../src/User/Subsystems/Display/TextScreen.cs;../../src/User/Subsystems/Display/Font.cs;../../src/User/Subsystems/Display/PointerPicture.cs;../../src/User/Subsystems/Console/RecentText.cs;../../src/User/Subsystems/Display/Area.cs;../../src/User/Subsystems/Display/Damage.cs;../../src/User/Subsystems/Display/Compositor.cs" Link="Display/%(Filename)%(Extension)" />
     <Compile Include="../../tools/TrustedRoots/CertData.cs;../../tools/TrustedRoots/RootsFile.cs" Link="TrustedRoots/%(Filename)%(Extension)" />
     <Compile Include="../../src/User/Apps/Fetch/WebAddress.cs;../../src/User/Apps/Fetch/HttpReply.cs" Link="Fetch/%(Filename)%(Extension)" />
     <Compile Include="../../tools/Sign/Signer.cs;../../tools/Sign/Packager.cs" Link="Sign/%(Filename)%(Extension)" />

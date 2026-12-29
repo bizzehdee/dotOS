@@ -64,7 +64,8 @@ namespace DotKernel.Init
         private const ulong NetworkCapabilities = 384;
         private const ulong NetworkTestsCapabilities = 128;
 
-        // Display's (#94), beside 4 bytes for each pixel of the screen.
+        // Display's (#94), beside 4 bytes for each pixel of so many screens: what it puts together, the eight that apps may give it (#95), and what is on its way.
+        private const ulong DisplayScreens = 11;
         private const ulong DisplayMemoryBytes = 16UL * 1024 * 1024;
         private const ulong DisplayThreads = 16;
         private const ulong DisplayCapabilities = 128;
@@ -201,9 +202,10 @@ namespace DotKernel.Init
                 var api = new NativeApiProxy(apiEndpoint.ForSending(INativeApi.InitBadge, out var madeApi));
                 Supervised apiWatch = null;
                 var hasPackages = false;
+                var hasDisplay = false;
                 if (apiNative != null && madeApi == Status.Ok)
                 {
-                    GiveAppServices(api, timeEndpoint, consoleEndpoint, inputEndpoint);
+                    GiveAppServices(api, timeEndpoint, consoleEndpoint);
                     GiveAppLogAndConfig(api);
                     GiveAppFiles(api, filesEndpoint);
                     GiveAppNetwork(api, networkEndpoint, consoleEndpoint);
@@ -214,12 +216,14 @@ namespace DotKernel.Init
                         if (watched.Run != null)
                         {
                             // The same endpoint, so the capability from the first start still reaches it.
-                            GiveAppServices(api, timeEndpoint, consoleEndpoint, inputEndpoint);
+                            GiveAppServices(api, timeEndpoint, consoleEndpoint);
                             GiveAppLogAndConfig(api);
                             GiveAppFiles(api, filesEndpoint);
                             GiveAppNetwork(api, networkEndpoint, consoleEndpoint);
                             if (hasPackages)
                                 GivePackages(api, packageEndpoint);
+                            if (hasDisplay)
+                                GiveDisplay(api, displayEndpoint);
                         }
 
                         return watched.Run != null;
@@ -311,6 +315,9 @@ namespace DotKernel.Init
                 {
                     display.Ended = () => TellInput(inputEndpoint, false);
                     TellInput(inputEndpoint, true);
+                    hasDisplay = true;
+                    if (apiWatch != null)
+                        GiveDisplay(api, displayEndpoint);
                 }
 
                 ok &= pixels == 0 || display != null;
@@ -697,14 +704,13 @@ namespace DotKernel.Init
         }
 
         // #59: ApiNative's capabilities to the services an app may declare, with Duplicate to pass copies on.
-        private static void GiveAppServices(NativeApiProxy api, Endpoint time, Endpoint console, Endpoint input)
+        private static void GiveAppServices(NativeApiProxy api, Endpoint time, Endpoint console)
         {
             var clock = time.ForSharing(0, out var madeTime);
             var terminal = console.ForSharing(0, out var madeConsole);
-            var keys = input.ForSharing(ServiceRoles.Subscriber, out var madeInput);
-            var status = api.UseServices(clock, terminal, keys);
-            CloseSent(clock, terminal, keys);
-            if (madeTime != Status.Ok || madeConsole != Status.Ok || madeInput != Status.Ok)
+            var status = api.UseServices(clock, terminal);
+            CloseSent(clock, terminal);
+            if (madeTime != Status.Ok || madeConsole != Status.Ok)
                 status = Status.InvalidHandle;
             if (status != Status.Ok)
                 Debug.Print("api-native has no services to give apps: " + Describe(status));
@@ -903,10 +909,21 @@ namespace DotKernel.Init
                 return null;
             var quota = new ProgramOptions
             {
-                Arguments = pixels.ToString(), MemoryBytes = DisplayMemoryBytes + pixels * sizeof(uint), Threads = DisplayThreads, Capabilities = DisplayCapabilities,
+                Arguments = pixels.ToString(), MemoryBytes = DisplayMemoryBytes + pixels * sizeof(uint) * DisplayScreens, Threads = DisplayThreads, Capabilities = DisplayCapabilities,
                 CpuWeight = ServiceCpuWeight,
             };
             return StartService(process, "display", quota, displayEndpoint, devices, input, console);
+        }
+
+        // Display (#95) for ApiNative, which may have it make the sessions of apps.
+        private static void GiveDisplay(NativeApiProxy api, Endpoint displayEndpoint)
+        {
+            var display = displayEndpoint.ForSending(ServiceRoles.AppDisplay, out var status);
+            if (status == Status.Ok)
+                status = api.UseDisplay(display);
+            CloseSent(display);
+            if (status != Status.Ok)
+                Debug.Print("api-native has no windows to give apps: " + Describe(status));
         }
 
         // Whether Display runs, for Input, which gives events to nobody else then (#94); again when Input was started again.

@@ -49,7 +49,8 @@ namespace DotKernel.DisplaySubsystem
 
         public Status SetPrompting(bool isPrompting)
         {
-            _scene.SetPrompting(isPrompting);
+            _scene.Enter()?.SetPrompting(isPrompting);
+            _scene.Leave();
             return Status.Ok;
         }
 
@@ -84,8 +85,8 @@ namespace DotKernel.DisplaySubsystem
             while (true)
             {
                 Status status;
-                while ((status = _input.Next(subscription, out var kind, out _, out _, out var character, out var x, out var y, out _)) == Status.Ok)
-                    PassOn(kind, character, x, y);
+                while ((status = _input.Next(subscription, out var kind, out var code, out var modifiers, out var character, out var x, out var y, out var button)) == Status.Ok)
+                    PassOn(kind, code, modifiers, character, x, y, button);
                 if (status == Status.WouldBlock)
                 {
                     ready.Wait(LookNanoseconds, out _);
@@ -104,20 +105,34 @@ namespace DotKernel.DisplaySubsystem
             }
         }
 
-        private void PassOn(InputEventKind kind, char character, int x, int y)
+        private void PassOn(InputEventKind kind, KeyCode code, Modifiers modifiers, char character, int x, int y, byte button)
         {
+            var isForConsole = false;
+            var desktop = _scene.Enter();
             switch (kind)
             {
+                case InputEventKind.KeyDown or InputEventKind.KeyRepeat or InputEventKind.KeyUp:
+                    // Without a screen there are no windows either.
+                    isForConsole = desktop?.Key(kind, code, modifiers, character) ?? (kind != InputEventKind.KeyUp && character != '\0');
+                    break;
                 case InputEventKind.PointerMove:
-                    _scene.MovePointer(x, y);
+                    desktop?.PointerBy(x, y, modifiers);
                     break;
                 case InputEventKind.PointerAbsolute:
-                    _scene.PlacePointer(x, y);
+                    desktop?.PointerAt(x, y, modifiers);
                     break;
-                case InputEventKind.KeyDown or InputEventKind.KeyRepeat when character != '\0' && _scene.IsTypingToConsole:
-                    _console.Type(character);
+                case InputEventKind.Button:
+                    desktop?.Button(button, y != 0, modifiers);
+                    break;
+                case InputEventKind.Wheel:
+                    desktop?.Wheel(x, y, modifiers);
                     break;
             }
+
+            _scene.Leave();
+            // Not with the lock: Console answers with text for the screen.
+            if (isForConsole)
+                _console.Type(character);
         }
     }
 }

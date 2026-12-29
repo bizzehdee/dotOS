@@ -77,6 +77,12 @@ namespace DotKernel.Ipc
             }
         }
 
+        public Status Write(int offset, ReadOnlySpan<uint> source) =>
+            offset % sizeof(uint) != 0 ? Status.InvalidArgument : Write(offset, System.Runtime.InteropServices.MemoryMarshal.AsBytes(source));
+
+        public Status Read(int offset, Span<uint> destination) =>
+            offset % sizeof(uint) != 0 ? Status.InvalidArgument : Read(offset, System.Runtime.InteropServices.MemoryMarshal.AsBytes(destination));
+
         public Status Read(int offset, Span<byte> destination)
         {
             lock (_lock)

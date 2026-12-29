@@ -28,14 +28,15 @@ namespace DotKernel.DisplaySubsystem
             }
 
             var scene = new Scene(changed);
-            if (Thread.Start(scene.Draw) == null || !ScreenFollower.Start(devices, scene, maxPixels) || !ConsoleLink.Start(console, input, scene))
+            var apps = AppSessions.Start(scene);
+            if (apps == null || Thread.Start(scene.Draw) == null || !ScreenFollower.Start(devices, scene, maxPixels) || !ConsoleLink.Start(console, input, scene))
             {
                 Debug.Print("no threads");
                 return 1;
             }
 
             Debug.Print("serving");
-            var status = IpcServer.Serve(endpoint, new DisplayDispatcher(new DisplayService(scene)));
+            var status = IpcServer.Serve(endpoint, new DisplayDispatcher(new DisplayService(scene, apps)));
             Debug.Print("stopped");
 
             // Its other threads wait for ever, so ending Main would not end the process.
@@ -43,9 +44,24 @@ namespace DotKernel.DisplaySubsystem
             return 1;
         }
 
-        private sealed class DisplayService(Scene scene) : IDisplay
+        private sealed class DisplayService(Scene scene, AppSessions apps) : IDisplay
         {
             public Status Size(out uint width, out uint height) => scene.TryGetSize(out width, out height) ? Status.Ok : Status.NotFound;
+
+            public Status OpenForApp(ulong app, string name, Notification life, out Endpoint session)
+            {
+                session = default;
+                if (!ServiceRoles.Has(IpcServer.CallerBadge, ServiceRoles.AppDisplay))
+                {
+                    life.Close();
+                    return Status.MissingRights;
+                }
+
+                var status = apps.OpenForApp(app, name, life, out session);
+                if (status == Status.Ok)
+                    IpcServer.ReleaseAfterReply(session.Handle);
+                return status;
+            }
         }
     }
 }

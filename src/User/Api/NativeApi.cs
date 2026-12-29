@@ -8,7 +8,7 @@ namespace DotKernel.Api
     /// <summary>
     /// The app's view of the Native API subsystem (#49). An app ApiNative started holds its own endpoint to ApiNative
     /// (<see cref="ApiHandle"/>) and its Name identity (<see cref="NameHandle"/>), then (#59) a capability to each service its
-    /// manifest declares and policy allows, in fixed slots: Time, Console and Input; a slot it may not have is empty, and
+    /// manifest declares and policy allows, in fixed slots: Time and Console; a slot it may not have is empty, and
     /// asking for it gives <see cref="Status.NotFound"/>.
     /// </summary>
     public static class NativeApi
@@ -28,17 +28,11 @@ namespace DotKernel.Api
         /// <summary>The initial handle of the app's capability to Console (#59), 0 unless its manifest declares <c>console</c>.</summary>
         public const int ConsoleHandle = InitialHandles.FirstGrant + 3;
 
-        /// <summary>The initial handle of the app's subscriber capability to Input (#59), 0 unless its manifest declares <c>input</c>.</summary>
-        public const int InputHandle = InitialHandles.FirstGrant + 4;
-
         /// <summary>Time, when the manifest declares it; <see cref="Status.NotFound"/> otherwise.</summary>
         public static Status Time(out TimeProxy time) => Service(TimeHandle, handle => new TimeProxy(new Endpoint(handle)), out time);
 
         /// <summary>Console, when the manifest declares it; <see cref="Status.NotFound"/> otherwise.</summary>
         public static Status Console(out ConsoleProxy console) => Service(ConsoleHandle, handle => new ConsoleProxy(new Endpoint(handle)), out console);
-
-        /// <summary>Input, as a subscriber, when the manifest declares it; <see cref="Status.NotFound"/> otherwise.</summary>
-        public static Status Input(out InputProxy input) => Service(InputHandle, handle => new InputProxy(new Endpoint(handle)), out input);
 
         /// <summary>The app's own Log writer (#60), recorded as <c>app.&lt;name&gt;</c>.</summary>
         public static Status Log(out LogProxy log)
@@ -103,6 +97,18 @@ namespace DotKernel.Api
             Endpoint session = default;
             var status = FileCalls.UntilNotBusy(() => Api.Network(out session));
             network = status == Status.Ok ? new NetworkAccess(session) : null;
+            return status;
+        }
+
+        /// <summary>
+        /// The app's session at the screen (#95), for <see cref="Window"/>; <see cref="Status.NotFound"/> unless the manifest's <c>services</c> have <c>windows</c>, and on a
+        /// machine without a screen.
+        /// </summary>
+        internal static Status Windows(out AppDisplayProxy display)
+        {
+            Endpoint session = default;
+            var status = FileCalls.UntilNotBusy(() => Api.Windows(out session));
+            display = status == Status.Ok ? new AppDisplayProxy(session) : null;
             return status;
         }
 

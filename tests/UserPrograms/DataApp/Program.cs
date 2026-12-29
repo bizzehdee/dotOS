@@ -16,7 +16,7 @@ namespace DotKernel.Tests.DataApp
 
         public static int Main()
         {
-            if (!Check(InitialHandles.Describe() == "endpoint(send) endpoint(send) - - -", "holds " + InitialHandles.Describe()))
+            if (!Check(InitialHandles.Describe() == "endpoint(send) endpoint(send) - -", "holds " + InitialHandles.Describe()))
                 return 1;
             // Its volume may still be on its way after a restart.
             OpenedFile file = null;

@@ -27,6 +27,7 @@ public sealed class AppManifestTests
     [InlineData("restart = on-crash\nrestart = never", "appears twice")]
     [InlineData("devices = all", "an unknown key")]
     [InlineData("services = time, device", "an unknown service 'device'")]
+    [InlineData("services = input", "an unknown service 'input'")]
     [InlineData("services = time, time", "the service 'time' appears twice")]
     [InlineData("memory_mib = 0", "a bad memory_mib value")]
     [InlineData("services = network", "an unknown service 'network'")]
@@ -103,8 +104,8 @@ public sealed class AppManifestTests
     [Fact]
     public void ServicesAndQuotaAreReadAndDefaultToNoneAndTheUsualQuota()
     {
-        Assert.True(AppManifest.TryParse("services = input, time\nmemory_mib = 32\nthreads = 8\ncapabilities = 128\n", out var manifest, out var error), error);
-        Assert.Equal(AppServices.Input | AppServices.Time, manifest.Services);
+        Assert.True(AppManifest.TryParse("services = windows, time\nmemory_mib = 32\nthreads = 8\ncapabilities = 128\n", out var manifest, out var error), error);
+        Assert.Equal(AppServices.Windows | AppServices.Time, manifest.Services);
         Assert.Equal((32UL, 8UL, 128UL), (manifest.MemoryMiB, manifest.Threads, manifest.Capabilities));
         Assert.Equal(AppServices.None, AppManifest.Default.Services);
         Assert.Equal((16UL, 16UL, 64UL), (AppManifest.Default.MemoryMiB, AppManifest.Default.Threads, AppManifest.Default.Capabilities));

@@ -387,7 +387,11 @@ public sealed class AppNetworksTests
 
         public Status WhoAmI(out string name) => throw new NotSupportedException();
 
-        public Status UseServices(Endpoint time, Endpoint console, Endpoint input) => throw new NotSupportedException();
+        public Status UseServices(Endpoint time, Endpoint console) => throw new NotSupportedException();
+
+        public Status UseDisplay(Endpoint display) => throw new NotSupportedException();
+
+        public Status Windows(out Endpoint session) => throw new NotSupportedException();
 
         public Status UseLogAndConfig(Endpoint log, Endpoint config) => throw new NotSupportedException();
 

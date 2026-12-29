@@ -22,15 +22,15 @@ namespace DotKernel.ApiNative
         Time = 1,
         Console = 2,
 
-        /// <summary>As a subscriber: it reads input, never feeds it.</summary>
-        Input = 4,
+        /// <summary>Windows on the screen, with what is typed into them (#95). Bit 4 was all input of the system.</summary>
+        Windows = 8,
     }
 
     /// <summary>
     /// An app's manifest (#58, #59), the <c>&lt;program&gt;.manifest</c> beside it in the initrd and covered by its signature:
     /// <c>key = value</c> lines with <c>;</c> or <c>#</c> comments, in the drivers' form.
     /// <list type="bullet">
-    /// <item><c>services</c>: <c>time</c>, <c>console</c>, <c>input</c>, comma-separated; none by default.</item>
+    /// <item><c>services</c>: <c>time</c>, <c>console</c>, <c>windows</c>, comma-separated; none by default.</item>
     /// <item><c>network</c>: with whom it may talk (#91): <c>machine</c>, <c>local</c>, <c>internet</c>, comma-separated; nobody by default.</item>
     /// <item><c>listen</c>: at which ports those may begin, such as <c>tcp/8080, udp/5353</c>.</item>
     /// <item><c>memory_mib</c>, <c>threads</c>, <c>capabilities</c>: its quota; 16, 16 and 64 by default.</item>
@@ -146,7 +146,7 @@ namespace DotKernel.ApiNative
                     for (var i = 0; i < items.Length; i++)
                     {
                         var item = items[i].Trim();
-                        var service = item == "time" ? AppServices.Time : item == "console" ? AppServices.Console : item == "input" ? AppServices.Input : AppServices.None;
+                        var service = item == "time" ? AppServices.Time : item == "console" ? AppServices.Console : item == "windows" ? AppServices.Windows : AppServices.None;
                         if (service == AppServices.None)
                             return "an unknown service '" + item + "'";
                         if ((manifest.Services & service) != 0)
@@ -260,8 +260,7 @@ namespace DotKernel.ApiNative
     }
 
     /// <summary>
-    /// What any app may hold (#59), built into ApiNative: client capabilities to Time and Console and a subscriber's to
-    /// Input, besides its ApiNative endpoint and Name identity (no source or admin role, no Device or Process, which the
+    /// What any app may hold (#59), built into ApiNative: client capabilities to Time and Console, besides its ApiNative endpoint and Name identity (no source or admin role, no Device or Process, which the
     /// manifest cannot even name); at most <see cref="MaxMemoryMiB"/>, <see cref="MaxThreads"/> and
     /// <see cref="MaxCapabilities"/>. Pure: tested on the host.
     /// </summary>

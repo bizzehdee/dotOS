@@ -53,12 +53,12 @@ namespace DotKernel.Sdk.Testing
         public void Use() => InitialHandles.Use(_slots);
 
         /// <summary>
-        /// Gives the app a service its manifest would declare, in its slot (<see cref="NativeApi.TimeHandle"/>,
-        /// <see cref="NativeApi.ConsoleHandle"/> or <see cref="NativeApi.InputHandle"/>); ungranted ones are NotFound.
+        /// Gives the app a service its manifest would declare, in its slot (<see cref="NativeApi.TimeHandle"/> or
+        /// <see cref="NativeApi.ConsoleHandle"/>); ungranted ones are NotFound.
         /// </summary>
         public void Grant(int slot, Endpoint service)
         {
-            if (slot != NativeApi.TimeHandle && slot != NativeApi.ConsoleHandle && slot != NativeApi.InputHandle)
+            if (slot != NativeApi.TimeHandle && slot != NativeApi.ConsoleHandle)
                 throw new ArgumentOutOfRangeException(nameof(slot));
             _slots[slot] = service;
         }
@@ -68,6 +68,12 @@ namespace DotKernel.Sdk.Testing
         /// test's. Without it <see cref="NativeApi.Network"/> gives NotFound.
         /// </summary>
         public void GrantNetwork(Endpoint network) => _app.Session = network;
+
+        /// <summary>
+        /// Gives the app a screen (#95), as a manifest with the service <c>windows</c> would: <paramref name="display"/> serves an <see cref="IAppDisplay"/> of the test's.
+        /// Without it <see cref="Window.Open"/> gives NotFound.
+        /// </summary>
+        public void GrantWindows(Endpoint display) => _app.Screen = display;
 
         /// <summary>Makes an authority one that the system trusts (#93), for <see cref="NetworkAccess.ConnectSecurely(string, ushort, ulong, out TlsStream, out TlsFailure, string[])"/>. There are none at first.</summary>
         /// <param name="certificate">Its certificate; false when it cannot be one.</param>
@@ -139,6 +145,8 @@ namespace DotKernel.Sdk.Testing
 
             public Endpoint Session { get; set; }
 
+            public Endpoint Screen { get; set; }
+
             public Status WhoAmI(out string me)
             {
                 me = name;
@@ -157,7 +165,7 @@ namespace DotKernel.Sdk.Testing
                 return Status.MissingRights;
             }
 
-            public Status UseServices(Endpoint time, Endpoint console, Endpoint input) => Status.MissingRights;
+            public Status UseServices(Endpoint time, Endpoint console) => Status.MissingRights;
 
             public Status UseLogAndConfig(Endpoint log, Endpoint config) => Status.MissingRights;
 
@@ -166,6 +174,14 @@ namespace DotKernel.Sdk.Testing
             public Status UsePackages(Endpoint packages) => Status.MissingRights;
 
             public Status UseNetwork(Endpoint network, Endpoint prompt) => Status.MissingRights;
+
+            public Status UseDisplay(Endpoint display) => Status.MissingRights;
+
+            public Status Windows(out Endpoint session)
+            {
+                session = Screen;
+                return session.IsValid ? Status.Ok : Status.NotFound;
+            }
 
             public Status AllowListening() => Session.IsValid ? Status.Ok : Status.MissingRights;
 

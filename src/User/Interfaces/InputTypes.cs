@@ -164,6 +164,9 @@ namespace DotKernel.Interfaces
         /// </summary>
         public const ulong Display = 1UL << 57;
 
+        /// <summary>Display (#95): ApiNative, which has it make the sessions of apps, and may do nothing else there.</summary>
+        public const ulong AppDisplay = 1UL << 58;
+
         public static bool Has(ulong badge, ulong role) => (badge & role) != 0;
     }
 }
