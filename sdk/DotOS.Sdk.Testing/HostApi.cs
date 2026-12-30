@@ -24,6 +24,7 @@ namespace DotOS.Sdk.Testing
 
         private readonly Services _services;
         private readonly AppApi _app;
+        private readonly ManualResetEventSlim _mayWork = new(true);
         private readonly EventLoop _loop;
         private ulong _advanced;
         private readonly Endpoint[] _slots = new Endpoint[InitialHandles.SlotCount];
@@ -56,13 +57,29 @@ namespace DotOS.Sdk.Testing
         public void Use()
         {
             InitialHandles.Use(_slots);
-            AppPlatform.Use(_loop);
+            AppPlatform.Use(_loop, _mayWork);
         }
 
         /// <summary>
         /// Raises the events for all that happened so far (#218), as <see cref="App.Run"/> does each time that it wakes up, and returns. Then the windows show what is new.
         /// </summary>
         public void RunEvents() => _loop.Turn(ulong.MaxValue);
+
+        /// <summary>
+        /// While this is true what the app gives to <see cref="App.RunInBackground"/> does not begin, so that a test can look at the app meanwhile. It begins when this is false
+        /// again.
+        /// </summary>
+        public bool HoldsBackgroundWork
+        {
+            get => !_mayWork.IsSet;
+            set
+            {
+                if (value)
+                    _mayWork.Reset();
+                else
+                    _mayWork.Set();
+            }
+        }
 
         /// <summary>The app's timers find that much time has passed; they run with the next <see cref="RunEvents"/>.</summary>
         public void Advance(ulong nanoseconds) => _advanced += nanoseconds;

@@ -61,6 +61,7 @@ namespace DotOS.SoftwareSubsystem
             SoftwareWindow? window = null;
             if (status == Status.Ok)
                 status = SoftwareWindow.Open(catalogue, Theme.Light(sans.At(SystemFonts.UsualPixels), mono.At(SystemFonts.UsualPixels)), out window);
+            window?.Show();
             Debug.Print(status == Status.Ok ? "is open" : "no window: " + ((ulong)status).ToString());
             return window;
         }

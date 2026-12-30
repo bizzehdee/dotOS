@@ -9,6 +9,8 @@ namespace DotOS.Tests.Integration.Infrastructure;
 internal sealed class PersonAtScreen : IAsyncDisposable
 {
     public const string Showing = "user display: showing on boot-framebuffer.0, [0-9]+x[0-9]+";
+    /// <summary>Until Display says so, what is typed goes nowhere: the screen could be locked.</summary>
+    public const string KnowsTheLock = "user display: knows whether there is a lock";
     private const int Largest = 40;
     private static readonly TimeSpan StepTimeout = TimeSpan.FromSeconds(60);
 
@@ -45,6 +47,7 @@ internal sealed class PersonAtScreen : IAsyncDisposable
         var shell = person.Shell;
         await shell.SeeAsync("user init: the system is up");
         await shell.SeeAsync(Showing);
+        await shell.SeeAsync(KnowsTheLock);
         if (image == null)
             await shell.SeeAsync("user deploy: listening on virtio-console.0");
         await shell.SeeAsync("user device: the drivers on the disk are known");
@@ -68,6 +71,14 @@ internal sealed class PersonAtScreen : IAsyncDisposable
 
     /// <summary>Keys pressed together, by QEMU's names.</summary>
     public Task PressAsync(params string[] keys) => Qmp.ChordAsync(_cancellation, keys);
+
+    /// <summary>Opens the launcher, and waits until it is there: what is pressed before goes nowhere.</summary>
+    public async Task OpenLauncherAsync()
+    {
+        var height = (await LookAsync()).Height;
+        await PressAsync("meta_l");
+        await SeeAsync(screen => screen.At(2, height - 38) == (0x20, 0x24, 0x2B), "the launcher");
+    }
 
     public Task<Screen> LookAsync() => Qmp.ScreendumpAsync(_cancellation);
 

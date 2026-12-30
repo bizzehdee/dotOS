@@ -130,8 +130,8 @@ namespace DotOS.DisplaySubsystem
                     _grabbed = null;
                 if (_focus != null)
                     Tell(_focus, new WindowEvent { Kind = isCovered ? WindowEventKind.FocusLost : WindowEventKind.FocusGained });
-                // Display begins covered, until it knows whether there is a lock, and windows come back meanwhile (#218). Not when somebody typed or clicked since.
-                else if (!isCovered && _expected != null && _expected.App.OpenedAt == _presses)
+                // Display begins covered, until it knows whether there is a lock, and windows come meanwhile (#218). What was typed until now went to none of them.
+                else if (!isCovered && _expected != null)
                     SetFocus(_expected);
                 _expected = isCovered ? _expected : null;
                 MovedUnderPointer();

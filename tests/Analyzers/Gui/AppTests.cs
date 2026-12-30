@@ -235,6 +235,20 @@ public sealed class AppTests : IDisposable
     }
 
     [Fact]
+    public void ATestCanHoldBackgroundWork()
+    {
+        var hasBegun = false;
+        _app.HoldsBackgroundWork = true;
+        Assert.Equal(Status.Ok, App.RunInBackground(() => hasBegun = true, _ => _said.Add("done")));
+        Thread.Sleep(20);
+        _app.RunEvents();
+        Assert.Equal((true, false, 0), (_app.HoldsBackgroundWork, hasBegun, _said.Count));
+        _app.HoldsBackgroundWork = false;
+        Assert.Equal(Status.Ok, App.Run());
+        Assert.Equal((true, 1), (hasBegun, _said.Count));
+    }
+
+    [Fact]
     public void AllWindowsComeBackAtOnce()
     {
         var service = HostIpc.Serve(new AppDisplayDispatcher(new GuiWindowTests.Screen()));

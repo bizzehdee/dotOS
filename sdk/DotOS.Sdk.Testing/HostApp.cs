@@ -9,14 +9,25 @@ namespace DotOS.Api
     internal static class AppPlatform
     {
         private static readonly AsyncLocal<EventLoop> s_loop = new();
+        private static readonly AsyncLocal<ManualResetEventSlim> s_mayWork = new();
 
         public static EventLoop Loop => s_loop.Value ??= new EventLoop(() => Clock.MonotonicNanoseconds);
 
-        public static void Use(EventLoop loop) => s_loop.Value = loop;
+        /// <param name="mayWork">Background work begins once this is set.</param>
+        public static void Use(EventLoop loop, ManualResetEventSlim mayWork)
+        {
+            s_loop.Value = loop;
+            s_mayWork.Value = mayWork;
+        }
 
         public static bool StartThread(Action work)
         {
-            new Thread(() => work()) { IsBackground = true }.Start();
+            var mayWork = s_mayWork.Value;
+            new Thread(() =>
+            {
+                mayWork?.Wait();
+                work();
+            }) { IsBackground = true }.Start();
             return true;
         }
     }

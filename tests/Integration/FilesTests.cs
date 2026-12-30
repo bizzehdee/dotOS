@@ -19,7 +19,7 @@ public sealed class FilesTests
         await shell.SeeAsync("user desktop: is there");
         await shell.AskAsync("mkdir /Home/letters", Prompt + "(made /Home/letters|/Home/letters is there already)");
         await shell.AskAsync("append /Home/a.txt hello", Prompt + "appended to /Home/a.txt");
-        await person.PressAsync("meta_l");
+        await person.OpenLauncherAsync();
         await person.PressAsync("tab");
         await person.PressAsync("ret");
         await shell.SeeAsync("user files: holds endpoint\\(send\\) - - - endpoint\\(send\\)");

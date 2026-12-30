@@ -61,6 +61,8 @@ namespace DotOS.DisplaySubsystem
             }
 
             Read();
+            // Until now what is typed goes nowhere.
+            Debug.Print("knows whether there is a lock");
             while (true)
             {
                 if (_changed.Wait(LookNanoseconds, out _) == Status.Ok)

@@ -25,7 +25,7 @@ public sealed class LockTests
         await SeeNoCoverAsync(person);
 
         // Allowed by keyboard, and then by mouse. Each stands for the machine's time, so there is one of each kind.
-        await person.PressAsync("meta_l");
+        await person.OpenLauncherAsync();
         await person.PressAsync("ret");
         await shell.SeeAsync(App + "is open");
         await SetAsync(person);

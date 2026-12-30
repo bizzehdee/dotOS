@@ -20,9 +20,7 @@ public sealed class SettingsTests
         await shell.SeeAsync("user input: keymap us");
 
         // The second program in the launcher, and there the second button.
-        var height = (await person.LookAsync()).Height;
-        await person.PressAsync("meta_l");
-        await person.SeeAsync(screen => screen.At(2, height - 38) == (0x20, 0x24, 0x2B), "the launcher");
+        await person.OpenLauncherAsync();
         await person.PressAsync("tab");
         await person.PressAsync("tab");
         await person.PressAsync("ret");

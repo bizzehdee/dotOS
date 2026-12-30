@@ -75,7 +75,7 @@ namespace DotOS.Init
         {
             var settings = new ConfigProxy(SystemLog.ConfigDelegator(LogBadges.OwnerSettings));
             var ok = Check(settings.GetFor(OwnerSettings.Input, OwnerSettings.Keymap, out var keymap) == Status.Ok && keymap == "uk", "Settings could not read the keymap");
-            ok &= Check(settings.SetFor(OwnerSettings.Input, OwnerSettings.Keymap, "us") == Status.Ok, "Settings could not set the keymap");
+            ok &= Check(settings.SetFor(OwnerSettings.Input, OwnerSettings.PointerSpeed, "150") == Status.Ok, "Settings could not set the speed");
             ok &= Check(settings.SetFor("system.storage", "write-back-seconds", "60") == Status.MissingRights, "Settings changed what is not the owner's");
             ok &= Check(settings.GetFor("app.log-app", "greeting", out var greeting) == Status.MissingRights && greeting.Length == 0, "Settings read an app's setting");
             ok &= Check(settings.Section("mine", "config.a = int 1", out _) == Status.MissingRights, "Settings got a section");

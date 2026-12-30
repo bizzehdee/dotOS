@@ -214,6 +214,8 @@ public sealed class FilesTests : IDisposable
 
     private void Open()
     {
+        // Not before Finish, or it could be over before a test has looked.
+        _app.HoldsBackgroundWork = true;
         _app.GrantScreen(HostIpc.Serve(new AppDisplayDispatcher(_screen)));
         Assert.Equal(Status.Ok, TrueTypeFont.Read(FontTests.SystemFont("sans.ttf"), out var sans));
         Assert.Equal(Status.Ok, FilesWindow.Open(_files.Directory(ServiceRoles.FileEditor), _work, Theme.Light(sans.At(14), sans.At(14)), out _window));
@@ -223,6 +225,7 @@ public sealed class FilesTests : IDisposable
     private void Finish()
     {
         Assert.True(Window.IsBusy);
+        _app.HoldsBackgroundWork = false;
         Assert.True(SpinWait.SpinUntil(
             () =>
             {
@@ -230,6 +233,7 @@ public sealed class FilesTests : IDisposable
                 return !Window.IsBusy;
             },
             10_000));
+        _app.HoldsBackgroundWork = true;
     }
 
     private void Press(params KeyCode[] codes)

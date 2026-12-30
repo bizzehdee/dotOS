@@ -32,6 +32,9 @@ public sealed class UsbHidTests
         await using var qmp = await Qmp.ConnectAsync(socket, Qemu.BootTimeout, cancellation);
         var shell = new TypedShell(qemu, arch);
         await shell.SeeAsync("user init: the system is up");
+        // Not every machine here has a screen.
+        if (qemu.OutputSoFar.Contains("user init: started display", StringComparison.Ordinal))
+            await shell.SeeAsync(PersonAtScreen.KnowsTheLock);
         await shell.SeeAsync("user xhci: device [0-9]+: 8 ports");
         await shell.SeeAsync("user device: indexed usb-hid 0.1.0 from the disk");
         Assert.Equal(0, qemu.CountLines(Started));

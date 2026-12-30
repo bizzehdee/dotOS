@@ -73,6 +73,9 @@ namespace DotOS.SoftwareSubsystem
             return Status.Ok;
         }
 
+        /// <summary>Shows it now, not when the app has nothing else to do.</summary>
+        public void Show() => _window.Show();
+
         public void Close() => _window.Close();
 
         // What ran has ended.

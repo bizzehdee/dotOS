@@ -673,10 +673,8 @@ public sealed class DesktopTests : IDisposable
         }
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void AWindowThatCameWhileTheScreenWasCoveredGetsTheKeysAfterThat(bool isUsed)
+    [Fact]
+    public void AWindowThatCameWhileTheScreenWasCoveredGetsTheKeysAfterThat()
     {
         // As at the start, until Display knows whether there is a lock.
         var starting = new ScreenLock();
@@ -686,12 +684,11 @@ public sealed class DesktopTests : IDisposable
         Assert.Equal(Status.Ok, desktop.Open(First, "", WindowKind.Fixed, Changed(), out var window));
         Assert.Equal(Status.Ok, desktop.Present(First, window, Filled(10, 10, 3), 10, 10, default, out _));
         Assert.Equal(Status.WouldBlock, desktop.NextEvent(First, window, out _));
-        if (isUsed)
-            desktop.Key(InputEventKind.KeyDown, KeyCode.X, default, 'x');
+        desktop.Key(InputEventKind.KeyDown, KeyCode.X, default, 'x');
         starting.Set(string.Empty, 0);
         desktop.LockChanged();
-        Assert.Equal(isUsed ? Status.WouldBlock : Status.Ok, desktop.NextEvent(First, window, out var value));
-        Assert.Equal(isUsed ? WindowEventKind.None : WindowEventKind.FocusGained, value.Kind);
+        Assert.Equal(Status.Ok, desktop.NextEvent(First, window, out var value));
+        Assert.Equal(WindowEventKind.FocusGained, value.Kind);
         desktop.EndAll();
     }
 

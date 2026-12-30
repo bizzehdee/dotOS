@@ -17,6 +17,7 @@ namespace DotOS.TextEditor
             if (status == Status.Ok)
             {
                 var editor = new Editor(window);
+                window.Show();                      // it is seen before it says so
                 Debug.Print("is open");
                 status = App.Run();
                 editor.End();
