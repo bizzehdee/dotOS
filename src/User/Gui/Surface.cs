@@ -29,6 +29,9 @@ namespace DotOS.Gui
 
         public int Height { get; private set; }
 
+        /// <summary>What was cut or copied in it, for its widgets. No other app sees it, and it sees none of theirs.</summary>
+        public string Clipboard { get; set; } = string.Empty;
+
         /// <summary>Who gets the keys; null for nobody.</summary>
         public Widget Focused { get; private set; }
 

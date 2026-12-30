@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The Text Editor (#99). It may have windows and nothing else: a file comes from the system's file dialog, as the person picked it. -->
+  <PropertyGroup>
+    <AssemblyName>text-editor</AssemblyName>
+    <RootNamespace>DotOS.TextEditor</RootNamespace>
+    <Nullable>enable</Nullable>
+    <DotOSKind>App</DotOSKind>
+    <DotOSServices>windows</DotOSServices>
+    <!-- A text of 1 MiB, some copies of it, and what can be undone. -->
+    <DotOSMemoryMiB>32</DotOSMemoryMiB>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../Gui/DotOS.Gui.csproj" />
+    <ProjectReference Include="../../Api/DotOS.Api.csproj" />
+    <ProjectReference Include="../../Interfaces/DotOS.Interfaces.csproj" />
+  </ItemGroup>
+</Project>

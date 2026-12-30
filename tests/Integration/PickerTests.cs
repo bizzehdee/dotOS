@@ -59,7 +59,7 @@ public sealed class PickerTests
         }
     }
 
-    private static bool IsAsking(Screen screen)
+    internal static bool IsAsking(Screen screen)
     {
         for (var left = 64; left < 400; left += 32)
         {

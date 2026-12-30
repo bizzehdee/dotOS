@@ -115,11 +115,7 @@ public sealed class SystemVolumeTests
             return secret.Groups[1].Value;
         }
 
-        async Task RunAsync(string program, params string[] arguments)
-        {
-            var result = await ExternalProcess.RunAsync(program, arguments, directory, TimeSpan.FromSeconds(60), cancellation);
-            Assert.True(result.ExitCode == 0, $"{program} {string.Join(' ', arguments)}: {result.Transcript}");
-        }
+        Task RunAsync(string program, params string[] arguments) => SystemDisk.RunToolAsync(directory, program, arguments);
 
         async Task CheckAsync(string image, long sectors, string transcripts, bool wasKilled, params string[] files)
         {

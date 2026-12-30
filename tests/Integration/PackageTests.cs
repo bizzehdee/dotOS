@@ -134,11 +134,7 @@ public sealed class PackageTests
             Directory.Delete(directory, recursive: true);
         }
 
-        async Task RunAsync(string program, params string[] arguments)
-        {
-            var result = await ExternalProcess.RunAsync(program, arguments, directory, TimeSpan.FromSeconds(60), cancellation);
-            Assert.True(result.ExitCode == 0, $"{program} {string.Join(' ', arguments)}: {result.Transcript}");
-        }
+        Task RunAsync(string program, params string[] arguments) => SystemDisk.RunToolAsync(directory, program, arguments);
     }
 
     // Typed again when its answer was split: then the version is there already.

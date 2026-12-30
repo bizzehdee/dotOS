@@ -111,15 +111,15 @@ public sealed class GuiWindowTests : IDisposable
 
     internal sealed class Screen : IAppDisplay
     {
-        private readonly Queue<(WindowEventKind Kind, int X, int Y, byte Button, char Character, KeyCode Code)> _events = [];
+        private readonly Queue<(WindowEventKind Kind, int X, int Y, byte Button, char Character, KeyCode Code, Modifiers Modifiers)> _events = [];
         private PageBuffer? _picture;
 
         public (int, int, int, int) Shown { get; private set; }
 
         public bool IsClosed { get; private set; }
 
-        public void Tell(WindowEventKind kind, int x = 0, int y = 0, byte button = 0, char character = '\0', KeyCode code = KeyCode.X) =>
-            _events.Enqueue((kind, x, y, button, character, code));
+        public void Tell(WindowEventKind kind, int x = 0, int y = 0, byte button = 0, char character = '\0', KeyCode code = KeyCode.X,
+            Modifiers modifiers = Modifiers.None) => _events.Enqueue((kind, x, y, button, character, code, modifiers));
 
         public Status ScreenSize(out uint width, out uint height)
         {
@@ -140,7 +140,13 @@ public sealed class GuiWindowTests : IDisposable
             return Status.Ok;
         }
 
-        public Status SetTitle(ulong window, string title) => Status.Ok;
+        public string Title { get; private set; } = string.Empty;
+
+        public Status SetTitle(ulong window, string title)
+        {
+            Title = title;
+            return Status.Ok;
+        }
 
         public Status Move(ulong window, int x, int y) => Status.Ok;
 
@@ -154,9 +160,8 @@ public sealed class GuiWindowTests : IDisposable
 
         public Status NextEvent(ulong window, out WindowEventKind kind, out KeyCode code, out Modifiers modifiers, out char character, out int x, out int y, out byte button)
         {
-            modifiers = Modifiers.None;
             var isThere = _events.TryDequeue(out var next);
-            (kind, x, y, button, character, code) = next;
+            (kind, x, y, button, character, code, modifiers) = next;
             return isThere ? Status.Ok : Status.WouldBlock;
         }
     }

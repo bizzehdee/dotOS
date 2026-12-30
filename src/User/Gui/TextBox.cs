@@ -3,7 +3,8 @@ using DotOS.Interfaces;
 
 namespace DotOS.Gui
 {
-    /// <summary>One line of text to type into. Shift with a key that moves selects, Control moves by words, and Control+A selects all.</summary>
+    /// <summary>One line of text to type into. Shift with a key that moves selects, Control moves by words, and Control with A, C, X and V
+    /// selects all, copies, cuts and pastes.</summary>
     public sealed class TextBox : Widget
     {
         private const int CaretRoom = 2;
@@ -118,6 +119,18 @@ namespace DotOS.Gui
                 case KeyCode.A when isByWord && !key.Has(Modifiers.Alt):
                     Select(0, _text.Length);
                     return true;
+                case KeyCode.C when isByWord && !key.Has(Modifiers.Alt):
+                    Copy();
+                    return true;
+                case KeyCode.X when isByWord && !key.Has(Modifiers.Alt):
+                    Copy();
+                    if (_caret != _anchor)
+                        Replace(string.Empty);
+                    return true;
+                case KeyCode.V when isByWord && !key.Has(Modifiers.Alt):
+                    // It has one line.
+                    Replace(Surface.Clipboard.Replace('\n', ' '));
+                    return true;
             }
 
             // Control and Alt are for shortcuts; AltGr types.
@@ -140,6 +153,12 @@ namespace DotOS.Gui
         {
             if (_isHeld)
                 MoveTo(IndexAt(x), true);
+        }
+
+        private void Copy()
+        {
+            if (_caret != _anchor)
+                Surface.Clipboard = Selected;
         }
 
         private ReadOnlySpan<char> Before(int index) => _text.AsSpan().Slice(0, index);
