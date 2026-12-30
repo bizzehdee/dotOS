@@ -57,7 +57,10 @@ namespace DotOS.Tests.KernelTests
             text += "agree " + ((Clock.MonotonicNanoseconds - began) / 1000).ToString() + " us, ";
             began = Clock.MonotonicNanoseconds;
             Ed25519.Verify(Ed25519.PublicKey(key), key, Ed25519.Sign(key, key));
-            return text + "Ed25519 " + ((Clock.MonotonicNanoseconds - began) / 1000).ToString() + " us";
+            text += "Ed25519 " + ((Clock.MonotonicNanoseconds - began) / 1000).ToString() + " us, ";
+            began = Clock.MonotonicNanoseconds;
+            Argon2id.TryHash(key, key, 1024, 4, 1, key);
+            return text + "Argon2id " + ((Clock.MonotonicNanoseconds - began) / 4_000_000).ToString() + " ms for a MiB";
         }
 
         public static int Hash()

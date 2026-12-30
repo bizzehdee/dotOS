@@ -1076,6 +1076,7 @@ External sources the project relies on. Each entry says what the source is, whic
 | 7301 | ALPN, the protocol inside TLS | `ba122aee58871c604c9e98e2c9f81d5042e4056bd497cd41e23ad80fe3123222` |
 | 7323 | TCP window scaling and timestamps | `29e07732ea23f4d3e41371be55b767d774b718f054ade161b71f48864f7c2d48` |
 | 7346 | how far groups of IPv6 reach | `59d84b87e1c8619ca356e9635d927de9ac8b623d45b67f68d7cacbed283dd707` |
+| 7693 | BLAKE2 | `c943754888364fe29bbd0bb3c71c6658ef392371497eaa4a9d9dde015b0721e5` |
 | 7748 | X25519 | `279ca0ecc5e92e2962e27b846986aeb74729d9dd34bd4a04a362f80dcb596ad3` |
 | 7766 | DNS over TCP | `9fbf70d43e5c423c2464eafd724ef164490b4d8e341e5d9b5fe1023402bb404f` |
 | 8017 | RSA, PKCS #1 v2.2 | `1e72dc473d18df3fc5598cdc12795a9f18f36f1aef15abc23a55eb0d58151d11` |

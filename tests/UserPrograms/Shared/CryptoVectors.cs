@@ -268,6 +268,21 @@ namespace DotOS.Tests.Crypto
             if (rsa == null || !rsa.VerifiesPkcs1(HashKind.Sha256, digest, FromHex(SignedRsa[1])) || !rsa.VerifiesPss(HashKind.Sha256, digest, FromHex(SignedRsa[2]))
                 || rsa.VerifiesPss(HashKind.Sha256, digest, FromHex(SignedRsa[1])))
                 return "RSA";
+
+            // RFC 7693, appendix A, and RFC 9106, section 5.3.
+            var hash = new byte[Blake2b.MaxHashBytes];
+            var hasher = new Blake2b(hash.Length);
+            hasher.Append(Ascii("abc"));
+            hasher.Finish(hash);
+            if (!Is(hash, "ba80a53f981c4d0d6a2797b69f12f6e94c212f14685ac4b74b12bb6fdbffa2d1"
+                + "7d87c5392aab792dc252d5de4533cc9518d38aa8dbf1925ab92386edd4009923"))
+                return "BLAKE2b";
+            var password = new byte[32];
+            password.AsSpan().Fill(1);
+            var argon = new byte[32];
+            var isHashed = Argon2id.TryHash(password, FromHex("02020202020202020202020202020202"), 32, 3, 4, argon, FromHex("0303030303030303"), FromHex("040404040404040404040404"));
+            if (!isHashed || !Is(argon, "0d640df58d78766c08c037a34a8b53c9d01ef0452d75b65eb52520e96b01e659"))
+                return "Argon2id";
             return string.Empty;
         }
 

@@ -37,6 +37,49 @@ public sealed class CryptoTests : IDisposable
     [Fact]
     public void ThePublishedVectorsAreRight() => Assert.Empty(DotOS.Tests.Crypto.CryptoVectors.FirstFailure());
 
+    // Made with Python's hashlib.
+    [Theory]
+    [InlineData(0, "786a02f742015903c6c6fd852552d272912f4740e15847618a86e217f71f5419d25e1031afee585313896444934eb04b903a685b1448b755d56f701afe9be2ce")]
+    [InlineData(3, "3d8c3d594928271f44aad7a04b177154806867bcf918e1549c0bc16f9da2b09b")]
+    [InlineData(128, "2319e3789c47e2daa5fe807f61bec2a1a6537fa03f19ff32e87eecbfd64b7e0e8ccff439ac333b040f19b0c4ddd11a61e24ac1fe0f10a039806c5dcc0da3d115")]
+    [InlineData(129, "a7bf25f1599102ab631e3052e8303a2c097d1a7e")]
+    [InlineData(1000, "c11e1c0340bd7e5a1b275f1230c962fad215ecb1391486e74e31b960a2f2996381a5fad092da06841d5f26e38f6ecfeaf441acbcd1c2de61aef121e7927175f5")]
+    public void Blake2bIsThatOfOthers(int length, string expected)
+    {
+        var data = Enumerable.Range(0, length).Select(i => (byte)(i % 251)).ToArray();
+        foreach (var part in (int[])[1, 7, 128, 1000])
+        {
+            var hash = new byte[expected.Length / 2];
+            var hasher = new Blake2b(hash.Length);
+            for (var at = 0; at < length; at += part)
+                hasher.Append(data.AsSpan(at, Math.Min(part, length - at)));
+            hasher.Finish(hash);
+            Assert.Equal(expected, Convert.ToHexStringLower(hash));
+        }
+    }
+
+    // Made with OpenSSL 3.5's "kdf" command.
+    [Theory]
+    [InlineData("pin1234", "0102030405060708090a0b0c0d0e0f10", 64, 3, 1, "BB48C8CE8AF9BB5C32C8CA9F803A762C2071CB91CAAD3296559AB6AE3B53BFC8")]
+    [InlineData("x", "0102030405060708", 1024, 1, 1, "9C99DF9D5453F2D4EC760F684B34C9D7A050D8058DA62D32023D62C20186C34E")]
+    [InlineData("correct-horse", "0102030405060708090a0b0c0d0e0f10", 777, 2, 3,
+        "1BFFB629DDC3BFF476F04EB98B56821108D80EC0C284A8340D4C81374EFB64D0D21019A0DFE47C5C55BB710BF4330FB201293D84F55EAEA1B6E1C0BB27B2186D57F58F0EF0F21057FA7748CF141DC4B4")]
+    public void Argon2idIsThatOfOthers(string password, string salt, int kibibytes, int passes, int lanes, string expected)
+    {
+        var tag = new byte[expected.Length / 2];
+        Assert.True(Argon2id.TryHash(Encoding.ASCII.GetBytes(password), Convert.FromHexString(salt), kibibytes, passes, lanes, tag));
+        Assert.Equal(expected, Convert.ToHexString(tag));
+    }
+
+    [Fact]
+    public void Argon2idTakesNoWeakInput()
+    {
+        Assert.False(Argon2id.TryHash([1], new byte[7], 64, 1, 1, new byte[32]));
+        Assert.False(Argon2id.TryHash([1], new byte[8], 7, 1, 1, new byte[32]));
+        Assert.False(Argon2id.TryHash([1], new byte[8], 64, 0, 1, new byte[32]));
+        Assert.False(Argon2id.TryHash([1], new byte[8], 64, 1, 1, new byte[3]));
+    }
+
     [Fact]
     public void PartsOfAnySizeGiveTheHashOfTheWhole()
     {
