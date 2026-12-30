@@ -37,8 +37,8 @@ public sealed class DesktopTests
         await shell.AskAsync("time", ".*20[0-9][0-9]-.* UTC.*");
         Assert.Equal(0, person.Qemu.CountLines(".*window-app.*(open|started).*"));
 
-        // The first of the list, by keyboard alone.
-        await OpenFirstAsync();
+        // From the list, by keyboard alone.
+        await person.OpenGuiAppAsync();
         await person.SeeAsync(screen => IsWindow(screen, Corner, Corner, AppWidth, AppHeight), "the window at its place");
         await person.TypeLineAsync("milk");
         await shell.SeeAsync(App + "added milk");
@@ -110,9 +110,8 @@ public sealed class DesktopTests
         // By mouse alone: the button, and then the one below the list, whose first app is chosen already.
         await person.ClickAtAsync(30, height - 26);
         await person.SeeAsync(IsLauncher, "the launcher by mouse");
-        var opened = person.Qemu.CountLines(App + "is open");
         await person.ClickAtAsync(40, height - Bar - 25);
-        await shell.SeeAsync(App + "is open", opened + 1);
+        await shell.SeeAsync("user count-app: is open");
         await person.PressAsync("meta_l");
         await person.SeeAsync(IsLauncher, "the launcher");
         // The last button of its last row.
@@ -121,15 +120,6 @@ public sealed class DesktopTests
         var result = await person.Qemu.WaitAsync(TimeSpan.FromSeconds(60), TestContext.Current.CancellationToken);
         Assert.False(result.TimedOut, $"{arch}: the machine did not stop.\n{result.Transcript}");
         Assert.DoesNotContain("panic: ", result.StandardOutput);
-
-        async Task OpenFirstAsync()
-        {
-            var open = person.Qemu.CountLines(App + "is open");
-            await person.PressAsync("meta_l");
-            await person.SeeAsync(IsLauncher, "the launcher");
-            await person.PressAsync("ret");
-            await shell.SeeAsync(App + "is open", open + 1);
-        }
 
         // Of no window, and with the bar.
         bool IsDesktop(Screen screen) => screen.At(width - 10, height / 2) is var (red, green, blue) && red < green && green < blue && blue is > 0x20 and < 0x60

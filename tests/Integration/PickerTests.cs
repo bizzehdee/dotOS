@@ -22,9 +22,7 @@ public sealed class PickerTests
         var shell = person.Shell;
         await shell.SeeAsync("user picker: holds endpoint\\(send\\) - - - endpoint\\(receive\\) endpoint\\(send\\)");
         await shell.SeeAsync("user desktop: is there");
-        await person.OpenLauncherAsync();
-        await person.PressAsync("ret");
-        await shell.SeeAsync(App + "is open");
+        await person.OpenGuiAppAsync();
         await person.TypeLineAsync("milk");
         await shell.SeeAsync(App + "added milk");
 

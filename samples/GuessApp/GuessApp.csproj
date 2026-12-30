@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- An app in the terminal: it reads what is typed and answers. Safe C#, signed, built by build/build.sh into every initrd (#212). -->
+  <PropertyGroup>
+    <AssemblyName>guess-app</AssemblyName>
+    <RootNamespace>DotOS.Samples.GuessApp</RootNamespace>
+    <DotOSKind>App</DotOSKind>
+    <DotOSServices>console</DotOSServices>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/User/Api/DotOS.Api.csproj" />
+    <ProjectReference Include="../../src/User/Interfaces/DotOS.Interfaces.csproj" />
+  </ItemGroup>
+</Project>

@@ -91,6 +91,15 @@ internal sealed class PersonAtScreen : IAsyncDisposable
         await SeeAsync(screen => screen.At(2, height - 38) == (0x20, 0x24, 0x2B), "the launcher");
     }
 
+    /// <summary>Opens gui-app from the launcher, where it is the second in the list.</summary>
+    public async Task OpenGuiAppAsync()
+    {
+        await OpenLauncherAsync();
+        await PressAsync("down");
+        await PressAsync("ret");
+        await Shell.SeeAsync("user gui-app: is open");
+    }
+
     public Task<Screen> LookAsync() => Qmp.ScreendumpAsync(_cancellation);
 
     public async Task SeeAsync(Func<Screen, bool> isIt, string what)

@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- An app in a window: widgets, events and a timer. Safe C#, signed, built by build/build.sh into every initrd (#212). -->
+  <PropertyGroup>
+    <AssemblyName>stopwatch-app</AssemblyName>
+    <RootNamespace>DotOS.Samples.StopwatchApp</RootNamespace>
+    <DotOSKind>App</DotOSKind>
+    <DotOSServices>gui</DotOSServices>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/User/Api/DotOS.Api.csproj" />
+    <ProjectReference Include="../../src/User/Interfaces/DotOS.Interfaces.csproj" />
+    <ProjectReference Include="../../src/User/Gui/DotOS.Gui.csproj" />
+  </ItemGroup>
+</Project>

@@ -22,6 +22,7 @@
     <Compile Include="../../src/User/Apps/Fetch/WebAddress.cs;../../src/User/Apps/Fetch/HttpReply.cs" Link="Fetch/%(Filename)%(Extension)" />
     <Compile Include="../../tools/Sign/Signer.cs;../../tools/Sign/Packager.cs" Link="Sign/%(Filename)%(Extension)" />
     <!-- What it tests, DotOS.Crypto, comes with DotOS.Sdk.Testing (#108). -->
+    <Compile Include="../../samples/GuessApp/Game.cs;../../samples/StopwatchApp/Stopwatch*.cs;../../samples/CountApp/TextCount.cs;../../samples/CountApp/CountWindow.cs" Link="Samples/%(Filename)%(Extension)" />
     <Compile Include="../UserPrograms/Shared/VectorCheck.cs" Link="Display/VectorCheck.cs" />
     <Compile Include="../UserPrograms/Shared/CryptoVectors.cs" Link="Crypto/CryptoVectors.cs" />
     <Compile Include="../../tools/Dk/DkCommandLine.cs;../../tools/Dk/Deployer.cs" Link="Dk/DkCommandLine.cs" />

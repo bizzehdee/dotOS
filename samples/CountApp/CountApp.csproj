@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- An app in the terminal or in a window, depending on how it is started. Safe C#, signed, built by build/build.sh into every initrd (#212). -->
+  <PropertyGroup>
+    <AssemblyName>count-app</AssemblyName>
+    <RootNamespace>DotOS.Samples.CountApp</RootNamespace>
+    <DotOSKind>App</DotOSKind>
+    <DotOSServices>console, gui</DotOSServices>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/User/Api/DotOS.Api.csproj" />
+    <ProjectReference Include="../../src/User/Interfaces/DotOS.Interfaces.csproj" />
+    <ProjectReference Include="../../src/User/Gui/DotOS.Gui.csproj" />
+  </ItemGroup>
+</Project>
