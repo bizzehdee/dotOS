@@ -101,6 +101,13 @@ namespace DotOS.DisplaySubsystem
             {
                 app.Life.Close();
                 app.Life = life;
+                // The desktop's session outlives it. What one left that has ended would take the room of the next one's.
+                for (var i = app.Windows.Count - 1; i >= 0; i--)
+                {
+                    if (app.Windows[i].Changed.Signal(0) != Status.Ok)
+                        Close(app.Windows[i]);
+                }
+
                 return;
             }
 

@@ -375,6 +375,26 @@ public sealed class DesktopTests : IDisposable
     }
 
     [Fact]
+    public void ADesktopThatEndedBeforeItWasKnownLeavesNothing()
+    {
+        // Display was started again, and the desktop brought its windows before it said that it is the desktop. Then it ended. ApiNative does not know that.
+        const ulong desktop = INativeApi.DesktopBadge;
+        Start(desktop);
+        var first = Notification.Create(out _);
+        Assert.Equal(Status.Ok, _desktop.Open(desktop, "", WindowKind.Background, first.ForSignalling(out _), out var window));
+        Assert.Equal(Status.Ok, _desktop.Present(desktop, window, Filled(Width, Height, 3), Width, Height, default, out _));
+        Assert.Equal(Status.Ok, _desktop.Open(desktop, "", WindowKind.Bar, first.ForSignalling(out _), out window));
+        Assert.Equal(Status.Ok, _desktop.Present(desktop, window, Filled(Width, 20, 4), Width, 20, default, out _));
+        first.Close();
+
+        Assert.Equal(Status.Ok, _desktop.AsDesktop(Changed().ForSignalling(out _)));
+        Start(desktop);
+        Show(desktop, Width, Height, 5, WindowKind.Background);
+        Show(desktop, Width, 20, 6, WindowKind.Bar);
+        Assert.Equal((5u, 6u), (Seen(300, 100), Seen(0, 199)));
+    }
+
+    [Fact]
     public void TheArrowsWithSuperDoWhatTheMouseDoes()
     {
         Assert.Equal(Status.Ok, _desktop.AsDesktop(Changed().ForSignalling(out _)));
