@@ -178,7 +178,7 @@ namespace DotOS.Sdk.Testing
 
             public Status UsePackages(Endpoint packages) => Status.MissingRights;
 
-            public Status UseNetwork(Endpoint network, Endpoint prompt) => Status.MissingRights;
+            public Status UseNetwork(Endpoint network) => Status.MissingRights;
 
             public Status UseDisplay(Endpoint display) => Status.MissingRights;
 
@@ -213,14 +213,20 @@ namespace DotOS.Sdk.Testing
                 return Status.MissingRights;
             }
 
-            public Status NetworkOf(string app, out string declared, out NetworkDecision decision)
+            public Status UsePermissions(Endpoint permissions) => Status.MissingRights;
+
+            public Status Service(AppPermissions service, out Endpoint endpoint)
             {
-                declared = string.Empty;
-                decision = NetworkDecision.None;
-                return Status.MissingRights;
+                endpoint = default;
+                return Status.NotFound;
             }
 
-            public Status SetNetworkBlocked(string app, bool isBlocked) => Status.MissingRights;
+            public Status DeclaredBy(string app, out AppPermissions declared, out string listening)
+            {
+                declared = AppPermissions.None;
+                listening = string.Empty;
+                return Status.MissingRights;
+            }
 
             public List<Certificate> Roots { get; } = [];
 

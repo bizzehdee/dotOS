@@ -12,6 +12,7 @@ namespace DotOS.DisplaySubsystem
         private Surface? _coverSurface;
         private ulong _prompt;                              // 0 for none
         private string _question = string.Empty;
+        private bool _canBeOnce;
         private bool _isTextPrompt;                         // it is on the console, as there is no desktop
         private ulong _answered;
         private ConsolePlace _consolePlace = ConsolePlace.Below;
@@ -24,12 +25,13 @@ namespace DotOS.DisplaySubsystem
         }
 
         /// <summary>A trusted prompt is up from now on, or none with number 0. It is above all but the lock, and no window gets anything until it is gone.</summary>
-        public void SetPrompting(ulong number, string question)
+        public void SetPrompting(ulong number, string question, bool canBeOnce = false)
         {
             if (_prompt == number)
                 return;
             _prompt = number;
             _question = question;
+            _canBeOnce = canBeOnce;
             _isTextPrompt = number != 0 && !_hasDesktop;
             // A key that was held must not become part of the answer.
             ForgetKeys();
@@ -37,14 +39,14 @@ namespace DotOS.DisplaySubsystem
         }
 
         /// <summary>The answer that was given on the screen, once.</summary>
-        public bool TakeAnswer(out ulong prompt, out bool isYes)
+        public bool TakeAnswer(out ulong prompt, out PromptAnswer answer)
         {
             prompt = 0;
-            isYes = false;
+            answer = PromptAnswer.No;
             if (_cover is not PromptCover { IsAnswered: true } cover || cover.Number != _prompt || _answered == _prompt)
                 return false;
             _answered = prompt = _prompt;
-            isYes = cover.IsYes;
+            answer = cover.Answer;
             return true;
         }
 
@@ -102,7 +104,7 @@ namespace DotOS.DisplaySubsystem
             var next = _lock.IsCovering ? _cover as LockCover ?? new LockCover(_width, _height, _lock)
                 : _prompt == 0 || _isTextPrompt ? null
                 : _cover is PromptCover shown && shown.Number == _prompt ? _cover
-                : (Cover)new PromptCover(_width, _height, _prompt, _question);
+                : (Cover)new PromptCover(_width, _height, _prompt, _question, _canBeOnce);
             (next as LockCover)?.Update();
             if (next != _cover)
             {

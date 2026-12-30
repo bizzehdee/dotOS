@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- An app that says again and again what it can do (#213), while the owner changes that. -->
+  <PropertyGroup>
+    <AssemblyName>permission-app</AssemblyName>
+    <RootNamespace>DotOS.Tests.PermissionApp</RootNamespace>
+    <DotOSKind>App</DotOSKind>
+    <DotOSServices>time, console, windows</DotOSServices>
+    <DotOSNetwork>machine, local</DotOSNetwork>
+    <DotOSListen>tcp/7100</DotOSListen>
+    <DotOSMemoryMiB>8</DotOSMemoryMiB>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../src/User/Api/DotOS.Api.csproj" />
+    <ProjectReference Include="../../../src/User/Interfaces/DotOS.Interfaces.csproj" />
+  </ItemGroup>
+</Project>

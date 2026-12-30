@@ -46,6 +46,8 @@ public sealed class SupervisionTests
             "user init: supervision: Time has UTC again from the clock drivers",
             "user init: supervision: Device runs the platform's drivers again",
             "user init: supervision: ApiNative starts an app",
+            "user init: supervision: Permissions lets an app have what the owner does",
+            "user init: supervision: Restarting permissions leaves Init no extra capabilities",
             "user init: supervision: ApiNative starts one app after another without keeping capabilities",
             "user init: supervision: Restarting input leaves Init no extra capabilities",
             "user init: supervision: Restarting console leaves Init no extra capabilities",

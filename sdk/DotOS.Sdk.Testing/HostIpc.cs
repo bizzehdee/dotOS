@@ -76,6 +76,13 @@ namespace DotOS.Ipc
 {
     public readonly partial struct Endpoint
     {
+        /// <summary>On the host a capability carries no rights (#213).</summary>
+        public Status GetRights(out DotOS.Abi.Rights rights)
+        {
+            rights = DotOS.Abi.Rights.None;
+            return IsValid ? Status.Ok : Status.InvalidHandle;
+        }
+
         /// <summary>Gives up this capability, on the host (#75): calls through it give PeerDied, those through others go on.</summary>
         public Status Close()
         {

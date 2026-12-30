@@ -47,11 +47,11 @@ namespace DotOS.DisplaySubsystem
             return Status.Ok;
         }
 
-        public Status SetPrompting(ulong prompt, string question)
+        public Status SetPrompting(ulong prompt, string question, bool canBeOnce)
         {
             if (question == null)
                 return Status.InvalidArgument;
-            _scene.Enter()?.SetPrompting(prompt, question);
+            _scene.Enter()?.SetPrompting(prompt, question, canBeOnce);
             _scene.Leave();
             return Status.Ok;
         }
@@ -131,13 +131,13 @@ namespace DotOS.DisplaySubsystem
                     break;
             }
 
-            var isYes = false;
+            var answer = PromptAnswer.No;
             var prompt = 0UL;
-            var isAnswer = desktop != null && desktop.TakeAnswer(out prompt, out isYes);
+            var isAnswer = desktop != null && desktop.TakeAnswer(out prompt, out answer);
             _scene.Leave();
             // Not with the lock: Console answers with text for the screen.
             if (isAnswer)
-                _console.Answer(prompt, isYes);
+                _console.Answer(prompt, answer);
             if (isForConsole)
                 _console.Type(character);
         }

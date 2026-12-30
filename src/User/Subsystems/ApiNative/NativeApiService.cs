@@ -43,7 +43,10 @@ namespace DotOS.ApiNative
         private readonly ScreenRun _desktop = new ScreenRun(INativeApi.DesktopBadge, "desktop");      // these are no apps, but have windows (#97, #98)
         private readonly ScreenRun _software = new ScreenRun(INativeApi.SoftwareBadge, INativeApi.SoftwareName);
         private readonly AppFonts _fonts = new AppFonts();
-        private readonly AppNetworks _networks = new AppNetworks(work => Thread.Start(() => work()) != null);
+        private readonly AppGrants _grants = new AppGrants();           // what the owner lets apps have (#213)
+        private readonly AppNetworks _networks;
+        private Notification _changed;                                  // when that is another
+        private ConsoleProxy _console;                                  // to end an app's sessions
         private Endpoint _packages;                                     // Package, for installed apps (#78)
         private bool _isCleaning;                                       // what an earlier ApiNative had open is being closed
         private bool _isClean;
@@ -58,6 +61,7 @@ namespace DotOS.ApiNative
             _endpoint = endpoint;
             _names = names;
             _process = process;
+            _networks = new AppNetworks(_grants);
         }
 
         public Status StartApp(string name, string arguments, Notification ended, out ulong app)
@@ -142,6 +146,7 @@ namespace DotOS.ApiNative
 
             _services[0] = time;
             _services[1] = console;
+            _console = new ConsoleProxy(console.ForSending(IConsole.ApiNativeBadge, out _));
             return Status.Ok;
         }
 
@@ -156,7 +161,6 @@ namespace DotOS.ApiNative
 
             _log = new LogProxy(log);
             _config = new ConfigProxy(config);
-            _networks.UseConfig(_config);
             return Status.Ok;
         }
 
@@ -172,13 +176,124 @@ namespace DotOS.ApiNative
             return Status.Ok;
         }
 
-        public Status UseNetwork(Endpoint network, Endpoint prompt)
+        public Status UseNetwork(Endpoint network)
         {
-            if (IpcServer.CallerBadge == INativeApi.InitBadge && _networks.Use(new NetworkProxy(network), new ConsoleProxy(prompt)))
+            if (IpcServer.CallerBadge == INativeApi.InitBadge && _networks.Use(new NetworkProxy(network)))
                 return Status.Ok;
             network.Close();
-            prompt.Close();
             return Status.MissingRights;
+        }
+
+        public Status UsePermissions(Endpoint permissions)
+        {
+            if (IpcServer.CallerBadge != INativeApi.InitBadge)
+            {
+                permissions.Close();
+                return Status.MissingRights;
+            }
+
+            var status = Status.Ok;
+            if (!_changed.IsValid)
+            {
+                _changed = Notification.Create(out status);
+                if (status == Status.Ok && Thread.Start(FollowGrants) == null)
+                    status = Status.QuotaExceeded;
+            }
+
+            if (status == Status.Ok)
+                status = _grants.Use(new PermissionsProxy(permissions), _changed);
+            // One that was started anew may say something else.
+            _changed.Signal(EndedBit);
+            return status;
+        }
+
+        public Status Service(AppPermissions service, out Endpoint endpoint)
+        {
+            endpoint = default;
+            var run = RunOfCaller(out _);
+            if (run == null || service is not (AppPermissions.Time or AppPermissions.Console))
+                return run == null ? Status.MissingRights : Status.InvalidArgument;
+            var status = Lend(run, service == AppPermissions.Time ? 0 : 1, out endpoint);
+            if (status != Status.Ok)
+                return status;
+            IpcServer.ReleaseAfterReply(endpoint.Handle);
+            Check(run);
+            return Status.Ok;
+        }
+
+        public Status DeclaredBy(string name, out AppPermissions declared, out string listening)
+        {
+            declared = AppPermissions.None;
+            listening = string.Empty;
+            if (IpcServer.CallerBadge is not (INativeApi.InitBadge or INativeApi.ShellBadge))
+                return Status.MissingRights;
+            var status = FindManifest(name ?? string.Empty, out var program, out var manifest, out var isKnown);
+            if (program.IsValid)
+                program.Close();
+            if (!isKnown || status != Status.Ok)
+                return isKnown ? status : Status.NotFound;
+            declared = manifest.Permissions;
+            listening = manifest.NetworkText;
+            return Status.Ok;
+        }
+
+        // Time or Console for an app, as its own copy of one that is kept here, with which it can be taken back.
+        private Status Lend(AppRun run, int index, out Endpoint copy)
+        {
+            copy = default;
+            var permission = index == 0 ? AppPermissions.Time : AppPermissions.Console;
+            if ((run.Manifest.Permissions & permission) == 0 || !_services[index].IsValid)
+                return Status.NotFound;
+            if ((_grants.Allowed(run.Name, run.Manifest) & permission) == 0)
+                return Status.MissingRights;
+            var status = Status.Ok;
+            s_lock.Enter();
+            // Console tells apps apart by the badge (#216): what is typed for one is not for another.
+            if (!run.Lent[index].IsValid)
+                run.Lent[index] = _services[index].ForLending(index == 0 ? 0 : run.Badge, out status);
+            if (status == Status.Ok)
+                copy = run.Lent[index].Duplicate(Rights.Send | Rights.Transfer, out status);
+            s_lock.Exit();
+            return status;
+        }
+
+        // Takes from an app that runs what the owner does not let it have any more (#213). It is gone when this returns.
+        private void Check(AppRun run)
+        {
+            if (!_grants.TryAllowed(run.Name, run.Manifest, out var allowed))
+                return;
+            if ((allowed & AppPermissions.Time) == 0)
+                TakeBack(run, 0);
+            if ((allowed & AppPermissions.Console) == 0 && TakeBack(run, 1))
+                _console.EndApp(run.Badge);
+            if ((allowed & AppPermissions.Windows) == 0)
+                _screens.End(run.Screen);
+            _networks.Check(run.Network, run.Manifest);
+        }
+
+        private static bool TakeBack(AppRun run, int index)
+        {
+            s_lock.Enter();
+            var lent = run.Lent[index];
+            run.Lent[index] = default;
+            s_lock.Exit();
+            if (!lent.IsValid)
+                return false;
+            lent.Revoke();
+            lent.Close();
+            return true;
+        }
+
+        private void FollowGrants()
+        {
+            while (_changed.Wait(out _) == Status.Ok)
+            {
+                s_lock.Enter();
+                var runs = _runs.ToArray();
+                s_lock.Exit();
+                foreach (var run in runs)
+                    Check(run);
+            }
         }
 
         public Status Network(out Endpoint session)
@@ -207,7 +322,11 @@ namespace DotOS.ApiNative
             var status = own != null ? _screens.Open(own, out session)
                 : run == null ? Status.MissingRights
                 : (manifest.Services & AppServices.Windows) == 0 ? Status.NotFound
+                : (_grants.Allowed(run.Name, manifest) & AppPermissions.Windows) == 0 ? Status.MissingRights
                 : _screens.Open(run.Screen, out session);
+            // It may have been taken away just now.
+            if (run != null && session.IsValid)
+                Check(run);
             if (session.IsValid)
                 IpcServer.ReleaseAfterReply(session.Handle);
             return status;
@@ -235,7 +354,10 @@ namespace DotOS.ApiNative
         public Status AllowListening()
         {
             var run = RunOfCaller(out var manifest);
-            return run == null ? Status.MissingRights : _networks.AllowListening(run.Network, manifest);
+            if (run == null)
+                return Status.MissingRights;
+            run.HasAsked = true;
+            return _networks.AllowListening(run.Network, manifest);
         }
 
         public Status RunningApp(uint index, out string name)
@@ -250,27 +372,6 @@ namespace DotOS.ApiNative
             s_lock.Exit();
             return isThere ? Status.Ok : Status.NotFound;
         }
-
-        public Status NetworkOf(string name, out string declared, out NetworkDecision decision)
-        {
-            declared = string.Empty;
-            decision = NetworkDecision.None;
-            if (!MayStart(IpcServer.CallerBadge))
-                return Status.MissingRights;
-            var status = FindManifest(name ?? string.Empty, out var program, out var manifest, out var isKnown);
-            if (!isKnown)
-                return Status.NotFound;
-            if (program.IsValid)
-                program.Close();
-            if (status != Status.Ok)
-                return status;
-            declared = manifest.NetworkText;
-            decision = _networks.Decision(name, manifest);
-            return status;
-        }
-
-        public Status SetNetworkBlocked(string name, bool isBlocked) =>
-            !MayStart(IpcServer.CallerBadge) ? Status.MissingRights : FileNames.IsSafe(name ?? string.Empty) ? _networks.SetBlocked(name, isBlocked) : Status.InvalidArgument;
 
         private AppRun RunOfCaller(out AppManifest manifest)
         {
@@ -567,14 +668,10 @@ namespace DotOS.ApiNative
             }
             for (var i = 0; status == Status.Ok && i < _services.Length; i++)
             {
-                var service = i == 0 ? AppServices.Time : AppServices.Console;
-                var copy = default(Endpoint);
-                if ((manifest.Services & service) != 0 && _services[i].IsValid)
-                {
-                    // Console tells apps apart by it (#216): what is typed for one is not for another.
-                    copy = service == AppServices.Console ? _services[i].ForSending(run.Badge, out status) : _services[i].Duplicate(Rights.Send | Rights.Transfer, out status);
-                }
-
+                // Not one that was taken away or never asked for.
+                var lent = Lend(run, i, out var copy);
+                if (lent is not (Status.Ok or Status.NotFound or Status.MissingRights))
+                    status = lent;
                 if (status == Status.Ok)
                     status = Give(spawn, copy);
             }
@@ -589,11 +686,16 @@ namespace DotOS.ApiNative
                     beforeItRuns?.Invoke();
                     status = _process.Run(spawn, watched, out process);
                     watched.Close();
+                    // What the owner changed before it was in the list did not find it there.
+                    if (status == Status.Ok && manifest.Permissions != AppPermissions.None)
+                        Check(run);
                 }
             }
 
             if (status != Status.Ok)
             {
+                TakeBack(run, 0);
+                TakeBack(run, 1);
                 _process.Kill(spawn);       // discards the prepared start and what it was given
                 if (appEnded.IsValid)
                     appEnded.Close();
@@ -657,6 +759,12 @@ namespace DotOS.ApiNative
                     closing.Close();
                 _networks.End(run.Network);
                 _screens.End(run.Screen);
+                TakeBack(run, 0);
+                TakeBack(run, 1);
+                // "Only this time" is over.
+                if (run.HasAsked)
+                    _grants.End(run.Badge);
+                run.HasAsked = false;
                 // From a thread of its own: supervision must not wait for a disk.
                 if (files.IsValid && Thread.Start(() => EndFiles(files)) == null)
                     EndFiles(files);
@@ -807,6 +915,12 @@ namespace DotOS.ApiNative
             public Endpoint Files { get; set; }
 
             public NetworkRun Network { get; }
+
+            /// <summary>Time and Console as it has copies of them (#213); under the lock.</summary>
+            public Endpoint[] Lent { get; } = new Endpoint[2];
+
+            /// <summary>The owner may have been asked about it.</summary>
+            public bool HasAsked { get; set; }
 
             /// <summary>A call has taken <see cref="Files"/> and will put it back.</summary>
             public bool IsOpening { get; set; }

@@ -61,6 +61,6 @@ namespace DotOS.ConsoleSubsystem
         }
 
         /// <summary>The prompt's line for <paramref name="question"/>, itself stripped of the marker.</summary>
-        public static string Line(string question) => Frame + " " + Clean(question) + " (y/n) ";
+        public static string Line(string question, bool canBeOnce = false) => Frame + " " + Clean(question) + (canBeOnce ? " (y/n, or o for only this time) " : " (y/n) ");
     }
 }

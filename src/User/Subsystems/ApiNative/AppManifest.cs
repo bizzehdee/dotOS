@@ -65,6 +65,13 @@ namespace DotOS.ApiNative
         /// <summary>Where those may begin, as <see cref="ListenPorts"/> has them, in order.</summary>
         public byte[] Ports { get; private set; } = new byte[0];
 
+        /// <summary>What of it the owner can refuse (#213).</summary>
+        public AppPermissions Permissions => ((Services & AppServices.Time) != 0 ? AppPermissions.Time : AppPermissions.None)
+            | ((Services & AppServices.Console) != 0 ? AppPermissions.Console : AppPermissions.None)
+            | ((Services & AppServices.Windows) != 0 ? AppPermissions.Windows : AppPermissions.None)
+            | (AppPermissions)((uint)Network << PermissionList.NetworkShift)
+            | (NetworkQuestion.IsNeeded(this) ? AppPermissions.Listen : AppPermissions.None);
+
         /// <summary>The ports as text, such as <c>TCP 8080 and UDP 5353</c>.</summary>
         public string PortsText
         {

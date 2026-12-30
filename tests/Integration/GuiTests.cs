@@ -25,7 +25,7 @@ public sealed class GuiTests
         await using var person = await PersonAtScreen.StartAsync(arch);
         var shell = person.Shell;
         await shell.AskAsync("run gui-app poor", App + "without memory it got 8, with it 0");
-        await shell.SeeAsync("gui-app ended with status 0");
+        await shell.SeeAsync("(dk> )?gui-app ended with status 0");
 
         await person.TypeLineAsync("run gui-app");
         await shell.SeeAsync(App + "is open");

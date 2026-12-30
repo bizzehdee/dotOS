@@ -61,30 +61,13 @@ public sealed class AppManifestTests
         Assert.False(ListenPorts.Has(manifest.Ports, ListenPorts.Udp, 443) || ListenPorts.Has(manifest.Ports, ListenPorts.Tcp, 444));
     }
 
-    [Fact]
-    public void AnAnswerCountsForWhatWasAsked()
-    {
-        var asked = Parse("network = local\nlisten = tcp/80");
-        var same = Parse("listen=tcp/80\nnetwork=local\nthreads = 3");
-        var yes = NetworkAnswer.For(true, asked);
-        var no = NetworkAnswer.For(false, asked);
-        Assert.Equal((NetworkDecision.MayListen, NetworkDecision.MayNotListen), (NetworkAnswer.Read(yes, same), NetworkAnswer.Read(no, same)));
-        foreach (var other in new[] { "network = local\nlisten = tcp/81", "network = local\nlisten = tcp/80, tcp/81", "network = local, internet\nlisten = tcp/80", "network = local" })
-            Assert.Equal((NetworkDecision.None, NetworkDecision.None), (NetworkAnswer.Read(yes, Parse(other)), NetworkAnswer.Read(no, Parse(other))));
-        Assert.Equal(NetworkDecision.None, NetworkAnswer.Read("", asked));
-        // Whatever cannot be read is the stricter one.
-        Assert.All(new[] { NetworkAnswer.Blocked, "Blocked", "may", "yes" }, stored => Assert.Equal(NetworkDecision.Blocked, NetworkAnswer.Read(stored, asked)));
-    }
-
     [Theory]
-    [InlineData("network = machine\nlisten = tcp/80", NetworkDecision.None, AppAccess.Machine | AppAccess.Listen)]         // nobody outside can come in
-    [InlineData("network = machine, local\nlisten = tcp/80", NetworkDecision.None, AppAccess.Machine | AppAccess.Local)]
-    [InlineData("network = local\nlisten = tcp/80", NetworkDecision.MayListen, AppAccess.Local | AppAccess.Listen)]
-    [InlineData("network = local\nlisten = tcp/80", NetworkDecision.MayNotListen, AppAccess.Local)]
-    [InlineData("network = internet", NetworkDecision.MayListen, AppAccess.Internet)]
-    [InlineData("network = machine\nlisten = tcp/80", NetworkDecision.Blocked, AppAccess.None)]
-    public void AnAppGetsWhatItsManifestSaysLessWhatTheOwnerTookAway(string text, NetworkDecision decision, AppAccess expected) =>
-        Assert.Equal(expected, NetworkAnswer.Access(Parse(text), decision));
+    [InlineData("", AppPermissions.None)]
+    [InlineData("services = time, console, windows", AppPermissions.Time | AppPermissions.Console | AppPermissions.Windows)]
+    [InlineData("network = machine\nlisten = tcp/80", AppPermissions.NetworkMachine)]                                     // nobody outside can come in
+    [InlineData("network = local, internet\nlisten = tcp/80", AppPermissions.NetworkLocal | AppPermissions.NetworkInternet | AppPermissions.Listen)]
+    [InlineData("network = internet", AppPermissions.NetworkInternet)]
+    public void TheManifestSaysWhatTheOwnerCanRefuse(string text, AppPermissions expected) => Assert.Equal(expected, Parse(text).Permissions);
 
     private static AppManifest Parse(string text)
     {

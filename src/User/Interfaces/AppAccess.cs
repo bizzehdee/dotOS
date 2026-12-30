@@ -21,22 +21,6 @@ namespace DotOS.Interfaces
         Listen = 1 << 3,
     }
 
-    /// <summary>What the owner decided about an app and the network (#91).</summary>
-    public enum NetworkDecision : byte
-    {
-        /// <summary>Nothing: it has what its manifest says, but was not allowed to listen to others.</summary>
-        None = 0,
-
-        /// <summary>It may listen, too.</summary>
-        MayListen = 1,
-
-        /// <summary>It may not listen.</summary>
-        MayNotListen = 2,
-
-        /// <summary>It gets no network at all.</summary>
-        Blocked = 3,
-    }
-
     /// <summary>The ports of a manifest's <c>listen</c> on their way to the Network subsystem.</summary>
     public static class ListenPorts
     {

@@ -194,12 +194,11 @@ namespace DotOS.ConfigSubsystem
             var prefix = LogBadges.Has(caller, LogBadges.SystemDelegator) ? "system."
                 : LogBadges.Has(caller, LogBadges.AppDelegator) ? "app."
                 : LogBadges.Has(caller, LogBadges.DriverDelegator) ? "driver."
+                // The second is where decisions about the network were before (#91).
+                : LogBadges.Has(caller, LogBadges.PermissionDelegator) ? name.StartsWith("net.") ? "net." : "permission."
                 : null;
             if (prefix == null)
                 return Refuse("only a delegator may mint", out error);
-            // What the owner decided about an app (#91), which the app must not reach.
-            if (prefix == "app." && name.StartsWith("net."))
-                prefix = "net.";
             if (name.Length <= prefix.Length || name.Length > 64 || !name.StartsWith(prefix))
                 return Refuse("'" + name + "' is not a name under '" + prefix + "'", out error);
             if (!TryParseSchema(schema, out var settings, out error))

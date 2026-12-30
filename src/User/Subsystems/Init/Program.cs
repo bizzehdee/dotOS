@@ -73,6 +73,7 @@ namespace DotOS.Init
         private const ulong DesktopScreens = 4;
         private const ulong DesktopMemoryBytes = 24UL * 1024 * 1024;
         private const ulong SoftwareMemoryBytes = 16UL * 1024 * 1024;       // as an app with a window has (#98)
+        private const ulong PermissionThreads = 8;               // one for each question besides the two that serve
         private const ulong FirstTestBadge = 1UL << 32;          // two callers of Console without a role, as apps are
         private const int MaxAppManifestBytes = 4096;
         private const ulong DisplayCapabilities = 128;
@@ -102,7 +103,7 @@ namespace DotOS.Init
         // Its memory is all that the machine has for programs, but for Init's own: room for a copy of the initrd, for a Device that is started
         // again (#75).
         private const ulong InitMemoryBytes = 64UL * 1024 * 1024;
-        private const ulong ProcessThreads = 684;
+        private const ulong ProcessThreads = 900;       // of the root's 1024: Init has one for each program that it watches, and Name its own
 
         // Log's and Config's (#60): 2048 events and the sections fit in far less than the 16 MiB default, and every MiB they
         // hold is one Process cannot give an app or a driver.
@@ -162,10 +163,11 @@ namespace DotOS.Init
             var powerEndpoint = Endpoint.Create(out var createdPower);
             var networkEndpoint = Endpoint.Create(out var createdNetwork);
             var displayEndpoint = Endpoint.Create(out var createdDisplay);
+            var permissionsEndpoint = Endpoint.Create(out var createdPermissions);
             var driverEndpoint = Endpoint.Create(out var createdDriver);       // where drivers ask ACPI (#67)
             if (created != Status.Ok || createdProcess != Status.Ok || createdApi != Status.Ok || createdInput != Status.Ok
                 || createdTime != Status.Ok || createdConsole != Status.Ok || createdDevice != Status.Ok || createdLog != Status.Ok
-                || createdConfig != Status.Ok || createdAcpi != Status.Ok || createdDriver != Status.Ok
+                || createdConfig != Status.Ok || createdAcpi != Status.Ok || createdDriver != Status.Ok || createdPermissions != Status.Ok
                 || createdStorage != Status.Ok || createdFiles != Status.Ok || createdPackage != Status.Ok || createdPower != Status.Ok
                 || createdNetwork != Status.Ok || createdDisplay != Status.Ok)
             {
@@ -211,6 +213,11 @@ namespace DotOS.Init
                     process.UseLog(auditor);
                     CloseSent(auditor);
                 }
+                // What the owner lets apps have (#213). Without it an app gets nothing that can be refused.
+                NativeApiProxy appApi = null;
+                var permissions = log == null || config == null ? null : Supervise("permissions", process, StartPermissions(process, permissionsEndpoint, configEndpoint, consoleEndpoint, timeEndpoint),
+                    () => StartPermissions(process, permissionsEndpoint, configEndpoint, consoleEndpoint, timeEndpoint), () => GiveAppPermissions(appApi, permissionsEndpoint));
+                ok &= permissions != null;
                 var apiNative = StartApiNative(process, apiEndpoint, nameEndpoint, processEndpoint);
                 var api = new NativeApiProxy(apiEndpoint.ForSending(INativeApi.InitBadge, out var madeApi));
                 Supervised apiWatch = null;
@@ -221,7 +228,10 @@ namespace DotOS.Init
                     GiveAppServices(api, timeEndpoint, consoleEndpoint);
                     GiveAppLogAndConfig(api);
                     GiveAppFiles(api, filesEndpoint);
-                    GiveAppNetwork(api, networkEndpoint, consoleEndpoint);
+                    GiveAppNetwork(api, networkEndpoint);
+                    if (permissions != null)
+                        GiveAppPermissions(api, permissionsEndpoint);
+                    appApi = api;
                     apiWatch = Supervised.Watch("api-native", process, apiNative, watched =>
                     {
                         process.EndAllOf(ApiNativeProcessBadge, out _);         // its apps went with their supervisor
@@ -232,7 +242,9 @@ namespace DotOS.Init
                             GiveAppServices(api, timeEndpoint, consoleEndpoint);
                             GiveAppLogAndConfig(api);
                             GiveAppFiles(api, filesEndpoint);
-                            GiveAppNetwork(api, networkEndpoint, consoleEndpoint);
+                            GiveAppNetwork(api, networkEndpoint);
+                            if (permissions != null)
+                                GiveAppPermissions(api, permissionsEndpoint);
                             if (hasPackages)
                                 GivePackages(api, packageEndpoint);
                             if (hasDisplay)
@@ -355,7 +367,7 @@ namespace DotOS.Init
                 if (ok && Arguments.Are("network-stack-tests"))
                     ok &= RunNetworkTests(process, network, networkEndpoint, deviceEndpoint, "stack", "stack-again");
                 if (ok && Arguments.Are("network-app-tests"))
-                    ok &= RunNetworkApp(api, network, nameEndpoint, inputEndpoint, networkEndpoint);
+                    ok &= RunNetworkApp(api, new PermissionsProxy(permissionsEndpoint.ForSending(IPermissions.OwnerBadge, out _)), network, nameEndpoint, inputEndpoint, networkEndpoint);
                 if (ok && Arguments.Are("network-speed-tests"))
                     ok &= RunNetworkTests(process, network, networkEndpoint, deviceEndpoint, "speed");
                 if (ok && args.Length == 1 && args[0] == "volume-tests")
@@ -373,7 +385,7 @@ namespace DotOS.Init
                         && SupervisionTests.Restarted(apiWatch, () => RunApp(api, "data-app"))        // a new ApiNative gives it the same directory (#74)
                         && LogConfigTests.IsSettingKept();
                 if (ok && Arguments.Are("supervision-tests"))
-                    ok &= SupervisionTests.Run(process, nameWatch, apiWatch, input, time, console, device, acpi, nameEndpoint, apiEndpoint, inputEndpoint,
+                    ok &= SupervisionTests.Run(process, nameWatch, apiWatch, permissions, input, time, console, device, acpi, nameEndpoint, apiEndpoint, permissionsEndpoint, inputEndpoint,
                         timeEndpoint, consoleEndpoint, deviceEndpoint, acpiEndpoint, processEndpoint);
                 if (ok && Arguments.Are("log-config-tests"))
                     ok &= LogConfigTests.Run(api, logEndpoint, inputEndpoint, consoleEndpoint);
@@ -384,7 +396,7 @@ namespace DotOS.Init
                 if (shellTests)
                     WatchPointer(process, inputEndpoint);
                 if (stays)
-                    StayUp(process, shellTests ? new[] { new[] { console, acpi }, new[] { display }, new[] { input } } : desktopTests ? new[] { new[] { desktop }, new[] { display } } : null, () => StartShell(process, consoleEndpoint, deviceEndpoint, timeEndpoint, filesEndpoint, packageEndpoint, apiEndpoint,
+                    StayUp(process, shellTests ? new[] { new[] { console, acpi }, new[] { display }, new[] { input } } : desktopTests ? new[] { new[] { desktop }, new[] { display } } : null, () => StartShell(process, consoleEndpoint, deviceEndpoint, timeEndpoint, filesEndpoint, packageEndpoint, apiEndpoint, permissionsEndpoint,
                         shellTests ? default : powerEndpoint, hasNetwork ? networkEndpoint : default), () => StartDeploy(process, deviceEndpoint, packageEndpoint), powerEndpoint, deviceEndpoint, shellTests);
                 if (apiWatch != null)
                     Shutdown.CloseApps(apiEndpoint);
@@ -408,6 +420,7 @@ namespace DotOS.Init
                     Shutdown.PrepareFirmware(acpiEndpoint);
                 ok &= acpi == null || acpi.Stop(acpiEndpoint);
                 ok &= apiWatch != null && apiWatch.Stop(apiEndpoint);
+                ok &= permissions != null && permissions.Stop(permissionsEndpoint);
                 ok &= config != null && config.Stop(configEndpoint);
                 ok &= log != null && log.Stop(logEndpoint);
                 ok &= processWatch.Stop(processEndpoint);
@@ -450,9 +463,9 @@ namespace DotOS.Init
         }
 
         // The shell (#149): Console with its own badge, Device as an admin, and Time; and FileSystem to change all but /System and /Apps (#174), Package as an admin ApiNative to
-        // start apps (#78), Power as an admin (#79), and Network to see and reach it (#88).
+        // start apps (#78), Power as an admin (#79), Network to see and reach it (#88), and Permissions for the owner's word (#213).
         private static ServiceRunInfo StartShell(ProcessServiceProxy process, Endpoint consoleEndpoint, Endpoint deviceEndpoint, Endpoint timeEndpoint,
-            Endpoint filesEndpoint, Endpoint packageEndpoint, Endpoint apiEndpoint, Endpoint powerEndpoint, Endpoint networkEndpoint)
+            Endpoint filesEndpoint, Endpoint packageEndpoint, Endpoint apiEndpoint, Endpoint permissionsEndpoint, Endpoint powerEndpoint, Endpoint networkEndpoint)
         {
             var console = consoleEndpoint.ForSending(IConsole.ShellBadge, out var madeConsole);
             var device = deviceEndpoint.ForSending(ServiceRoles.Admin, out var madeDevice);
@@ -460,12 +473,13 @@ namespace DotOS.Init
             var files = filesEndpoint.ForSending(ServiceRoles.FileEditor, out var madeFiles);
             var packages = packageEndpoint.ForSending(ServiceRoles.Admin, out var madePackages);
             var api = apiEndpoint.ForSending(INativeApi.ShellBadge, out var madeApi);
+            var permissions = permissionsEndpoint.ForSending(IPermissions.OwnerBadge, out var madePermissions);
             var madePower = Status.Ok;
             var power = powerEndpoint.IsValid ? powerEndpoint.ForSending(ServiceRoles.Admin, out madePower) : default;
             var madeNetwork = Status.Ok;
             var network = networkEndpoint.IsValid ? networkEndpoint.ForSending(ServiceRoles.Network | ServiceRoles.Subscriber, out madeNetwork) : default;
             if (madeConsole != Status.Ok || madeDevice != Status.Ok || madeTime != Status.Ok || madeFiles != Status.Ok || madePackages != Status.Ok || madeApi != Status.Ok
-                || madePower != Status.Ok || madeNetwork != Status.Ok)
+                || madePower != Status.Ok || madeNetwork != Status.Ok || madePermissions != Status.Ok)
             {
                 Debug.Print("no capabilities for the shell");
                 return null;
@@ -475,9 +489,9 @@ namespace DotOS.Init
                 new[]
                 {
                     new Capability(console.Handle), new Capability(device.Handle), new Capability(time.Handle), new Capability(files.Handle), new Capability(packages.Handle),
-                    new Capability(api.Handle), new Capability(power.Handle), new Capability(network.Handle),
+                    new Capability(api.Handle), new Capability(power.Handle), new Capability(network.Handle), new Capability(permissions.Handle),
                 },
-                new[] { Rights.Send, Rights.Send, Rights.Send, Rights.Send, Rights.Send, Rights.Send, Rights.Send, Rights.Send }, out var ended);
+                new[] { Rights.Send, Rights.Send, Rights.Send, Rights.Send, Rights.Send, Rights.Send, Rights.Send, Rights.Send, Rights.Send }, out var ended);
             return id == 0 ? null : new ServiceRunInfo("shell", id, ended);
         }
 
@@ -684,16 +698,38 @@ namespace DotOS.Init
                 Debug.Print("api-native has no files to give apps: " + Describe(status));
         }
 
-        // #90: ApiNative's capability to have Network make sessions for apps, though that starts later, and to ask the owner about them (#91).
-        private static void GiveAppNetwork(NativeApiProxy api, Endpoint network, Endpoint console)
+        // #90: ApiNative's capability to have Network make sessions for apps, though that starts later.
+        private static void GiveAppNetwork(NativeApiProxy api, Endpoint network)
         {
             var sessions = network.ForSharing(ServiceRoles.AppNetwork, out var status);
-            var prompt = console.ForSharing(ServiceRoles.Prompt, out var madePrompt);
             if (status == Status.Ok)
-                status = madePrompt == Status.Ok ? api.UseNetwork(sessions, prompt) : madePrompt;
-            CloseSent(sessions, prompt);
+                status = api.UseNetwork(sessions);
+            CloseSent(sessions);
             if (status != Status.Ok)
                 Debug.Print("api-native has no network to give apps: " + Describe(status));
+        }
+
+        // #213: ApiNative asks Permissions what an app may have. Nothing to do when Permissions was started again before there is an ApiNative.
+        private static void GiveAppPermissions(NativeApiProxy api, Endpoint permissions)
+        {
+            if (api == null)
+                return;
+            var asking = permissions.ForSending(IPermissions.ApiNativeBadge, out var status);
+            if (status == Status.Ok)
+                status = api.UsePermissions(asking);
+            CloseSent(asking);
+            if (status != Status.Ok)
+                Debug.Print("api-native cannot ask what apps may have: " + Describe(status));
+        }
+
+        // Permissions (#213): Config for what the owner decided and nothing else, Console to ask, Time to know how long ago something was used, and its Log writer for the audit.
+        private static ServiceRunInfo StartPermissions(ProcessServiceProxy process, Endpoint permissionsEndpoint, Endpoint configEndpoint, Endpoint consoleEndpoint, Endpoint timeEndpoint)
+        {
+            var config = configEndpoint.ForSending(LogBadges.PermissionDelegator, out var madeConfig);
+            var prompt = consoleEndpoint.ForSending(ServiceRoles.Prompt, out var madePrompt);
+            var time = timeEndpoint.ForSending(NoRoleBadge, out var madeTime);
+            return madeConfig != Status.Ok || madePrompt != Status.Ok || madeTime != Status.Ok ? null
+                : StartService(process, "permissions", new ProgramOptions { MemoryBytes = LogMemoryBytes, Threads = PermissionThreads, CpuWeight = ServiceCpuWeight }, permissionsEndpoint, config, prompt, time, SystemLog.Writer("permissions", LogBadges.Auditor));
         }
 
         // What Init made only to send, once the call that sent it is over: the receiver has its own copy (#152).
@@ -725,11 +761,11 @@ namespace DotOS.Init
             }, restarted);
         }
 
-        // #59: ApiNative's capabilities to the services an app may declare, with Duplicate to pass copies on.
+        // #59: ApiNative's capabilities to the services an app may declare, with Duplicate to pass copies on and Revoke to take them back (#213).
         private static void GiveAppServices(NativeApiProxy api, Endpoint time, Endpoint console)
         {
-            var clock = time.ForSharing(0, out var madeTime);
-            var terminal = console.ForSharing(0, out var madeConsole);
+            var clock = time.ForLending(0, out var madeTime);
+            var terminal = console.ForLending(0, out var madeConsole);
             var status = api.UseServices(clock, terminal);
             CloseSent(clock, terminal);
             if (madeTime != Status.Ok || madeConsole != Status.Ok)
@@ -1302,7 +1338,7 @@ namespace DotOS.Init
 
         // #90, #91: an app with sockets, and the owner, who answers its question with yes. Network ends as in a crash, and later the app is blocked, once the app
         // has said with a name that it is ready for that.
-        private static bool RunNetworkApp(NativeApiProxy api, Supervised network, Endpoint nameEndpoint, Endpoint inputEndpoint, Endpoint networkEndpoint)
+        private static bool RunNetworkApp(NativeApiProxy api, PermissionsProxy permissions, Supervised network, Endpoint nameEndpoint, Endpoint inputEndpoint, Endpoint networkEndpoint)
         {
             var names = new NameServiceProxy(nameEndpoint.ForSending(NoRoleBadge, out var madeNames));
             var ended = Notification.Create(out var created);
@@ -1325,23 +1361,33 @@ namespace DotOS.Init
                 isOver = ended.Wait(500_000_000, out _) == Status.Ok;
             }
 
-            var ok = !isOver && api.NetworkOf("network-app", out var declared, out var decision) == Status.Ok && declared == "machine, local; TCP 7000"
-                && decision == NetworkDecision.MayListen && network.Kill() == Status.Ok;
+            var ok = !isOver && api.DeclaredBy("network-app", out var declared, out var listening) == Status.Ok && listening == "machine, local; TCP 7000"
+                && declared == (AppPermissions.NetworkMachine | AppPermissions.NetworkLocal | AppPermissions.Listen)
+                && permissions.StateOf("network-app", AppPermissions.Listen, listening, out var state) == Status.Ok && state == PermissionState.Allowed && network.Kill() == Status.Ok;
             while (!isOver && names.Lookup("test.network-app-again", out _) != Status.Ok)
                 isOver = ended.Wait(50_000_000, out _) == Status.Ok;
-            ok &= !isOver && api.SetNetworkBlocked("network-app", true) == Status.Ok;
+            ok &= !isOver && Decide(permissions, PermissionState.Refused);
             if (!isOver)
                 ended.Wait(out _);
             ok &= api.AppExitStatus(id, out var code) == Status.Ok && code == 0;
-            return ok && LeavesNothing(api, new NetworkProxy(networkEndpoint.ForSending(ServiceRoles.Network, out _)), owner);
+            return ok && LeavesNothing(api, permissions, new NetworkProxy(networkEndpoint.ForSending(ServiceRoles.Network, out _)), owner);
+        }
+
+        // As net block and net unblock do it.
+        private static bool Decide(PermissionsProxy permissions, PermissionState state)
+        {
+            var ok = true;
+            foreach (var each in new[] { AppPermissions.NetworkMachine, AppPermissions.NetworkLocal, AppPermissions.Listen })
+                ok &= permissions.Decide("network-app", each, string.Empty, state) == Status.Ok;
+            return ok;
         }
 
         // An app that ends without closing its port leaves it to others (#184).
-        private static bool LeavesNothing(NativeApiProxy api, NetworkProxy network, InputProxy owner)
+        private static bool LeavesNothing(NativeApiProxy api, PermissionsProxy permissions, NetworkProxy network, InputProxy owner)
         {
             const ushort port = 7000;
             var ended = Notification.Create(out _);
-            if (api.SetNetworkBlocked("network-app", false) != Status.Ok || api.StartApp("network-app", "leave", ended, out var id) != Status.Ok)
+            if (!Decide(permissions, PermissionState.NotDecided) || api.StartApp("network-app", "leave", ended, out var id) != Status.Ok)
                 return false;
             while (ended.Wait(500_000_000, out _) != Status.Ok)
             {

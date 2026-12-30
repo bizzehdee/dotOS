@@ -16,6 +16,7 @@ namespace DotOS.Init
     /// - Time has UTC again from the clock drivers Device reloaded;
     /// - Device runs the platform's drivers again;
     /// - ApiNative starts an app;
+    /// - Permissions (#213) lets an app have what the owner does, and no more;
     /// - ACPI, where the machine has it, loads the firmware's tables again (#62).
     /// Neither ApiNative's app starts nor Init's restarts may cost a capability for good (#152).
     /// Then: Time ended until it is given up on, with the others still working, and started again; crash-app restarted
@@ -31,8 +32,8 @@ namespace DotOS.Init
         private const ulong LostSupervisorBadge = 98;   // one no component has
         private const int LostSupervisors = 40;
 
-        public static bool Run(ProcessServiceProxy process, Supervised name, Supervised api, Supervised input, Supervised time, Supervised console,
-            Supervised device, Supervised acpi, Endpoint nameEndpoint, Endpoint apiEndpoint, Endpoint inputEndpoint, Endpoint timeEndpoint, Endpoint consoleEndpoint,
+        public static bool Run(ProcessServiceProxy process, Supervised name, Supervised api, Supervised permissions, Supervised input, Supervised time, Supervised console,
+            Supervised device, Supervised acpi, Endpoint nameEndpoint, Endpoint apiEndpoint, Endpoint permissionsEndpoint, Endpoint inputEndpoint, Endpoint timeEndpoint, Endpoint consoleEndpoint,
             Endpoint deviceEndpoint, Endpoint acpiEndpoint, Endpoint processEndpoint)
         {
             // Every capability is made now, before any subsystem ends.
@@ -43,6 +44,7 @@ namespace DotOS.Init
             var terminal = new ConsoleProxy(consoleEndpoint.ForSending(0, out _));
             var devices = new DeviceManagerProxy(deviceEndpoint.ForSending(ServiceRoles.Admin, out _));
             var apps = new NativeApiProxy(apiEndpoint.ForSending(INativeApi.InitBadge, out _));
+            var owner = new PermissionsProxy(permissionsEndpoint.ForSending(IPermissions.OwnerBadge, out _));
             var service = Endpoint.Create(out _);
             var firmware = new AcpiProxy(acpiEndpoint.ForSending(IAcpi.InitBadge, out _));
 
@@ -55,6 +57,8 @@ namespace DotOS.Init
             ok &= Check(Restarted(time, () => clock.UtcNow(out _) == Status.Ok), "Time", "has UTC again from the clock drivers");
             ok &= Check(Restarted(device, () => Running(devices, "pci")), "Device", "runs the platform's drivers again");
             ok &= Check(Restarted(api, () => Program.RunApp(apps, "greeter-app", out var code) && code == 0), "ApiNative", "starts an app");
+            ok &= Check(Restarted(permissions, () => HasTime(owner, apps, PermissionState.NotDecided, true)) && HasTime(owner, apps, PermissionState.Refused, false)
+                && HasTime(owner, apps, PermissionState.NotDecided, true), "Permissions", "lets an app have what the owner does");
 
             // Not on a machine without ACPI tables (#62).
             if (acpi != null)
@@ -67,7 +71,7 @@ namespace DotOS.Init
 
             ok &= Check(StartsWithoutLeaks(apps), "ApiNative", "starts one app after another without keeping capabilities");
             // Each has restarted once already, so what a first restart makes and keeps is there; Time goes last, for its give-up.
-            ok &= RestartsWithoutLeaks(input) & RestartsWithoutLeaks(console) & RestartsWithoutLeaks(device) & RestartsWithoutLeaks(api)
+            ok &= RestartsWithoutLeaks(input) & RestartsWithoutLeaks(console) & RestartsWithoutLeaks(device) & RestartsWithoutLeaks(api) & RestartsWithoutLeaks(permissions)
                 & RestartsWithoutLeaks(time);
 
             ok &= Check(LeavesNoPlacesTaken(process, processEndpoint), "Process", "has room again after a supervisor's programs were ended");
@@ -78,6 +82,10 @@ namespace DotOS.Init
             Debug.Print(ok ? "supervision: passed" : "supervision: failed");
             return ok;
         }
+
+        // The app ends with 0 only when it has Time.
+        private static bool HasTime(PermissionsProxy owner, NativeApiProxy apps, PermissionState state, bool isExpected) =>
+            owner.Decide("policy-app", AppPermissions.Time, string.Empty, state) == Status.Ok && Program.RunApp(apps, "policy-app", out var code) && code == 0 == isExpected;
 
         // A program that serves nobody takes no notice of being stopped (#79).
         private static bool EndsWhatHangs(ProcessServiceProxy process)

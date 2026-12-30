@@ -9,10 +9,11 @@ namespace DotOS.ShellSubsystem
 {
     /// <summary>
     /// The text shell (#149). Init gives it Console (with <see cref="IConsole.ShellBadge"/>), Device as an admin, Time, FileSystem to
-    /// read (#78), Package as an admin, ApiNative to start apps, Power as an admin (#79) and Network to see and reach it (#88), and starts it again when it ends. There are no user accounts yet, so whoever is at the console can manage drivers and apps, and turn the machine off.
+    /// read (#78), Package as an admin, ApiNative to start apps, Power as an admin (#79), Network to see and reach it (#88) and Permissions for the owner's word (#213), and starts it again when it ends. There are no user accounts yet, so whoever is at the console can manage drivers and apps, and turn the machine off.
     /// </summary>
     internal static class Program
     {
+        private const int PermissionsHandle = InitialHandles.FirstGrant + 8;
         private const string Prompt = "dk> ";
 
         // A restarted Console has forgotten the session and signals nothing, so the shell looks this often.
@@ -55,9 +56,11 @@ namespace DotOS.ShellSubsystem
                 path => top.Remove(path), writeLine);
             var repositories = new RepositoryCommands(installed, fetching, writeLine);
             var packageCommands = new PackageCommands(installed, open, close, (name, arguments) => AppRunner.Start(apps, name, arguments, writeLine), repositories, writeLine);
+            var permissions = new PermissionCommands(new PermissionsProxy(new Endpoint(InitialHandles.Get(PermissionsHandle))), apps,
+                index => installed.At(index, out var name, out _, out _) == Status.Ok ? name : null, writeLine);
             var commands = new Commands(manager, new TimeProxy(time), writeLine, session => session.Close(), name => Ejection.Run(manager, name), packageCommands, new TrustCommands(installed, open, close, writeLine),
                 new FileCommands(top, (name, arguments) => AppRunner.Run(apps, name, arguments, writeLine), writeLine),
-                new NetworkCommands(network.IsValid ? new NetworkProxy(network) : null, apps, index => installed.At(index, out var name, out _, out _) == Status.Ok ? name : null, writeLine),
+                new NetworkCommands(network.IsValid ? new NetworkProxy(network) : null, permissions, apps, writeLine), permissions,
                 power.IsValid ? new PowerProxy(power) : null);
             while (true)
             {

@@ -47,7 +47,7 @@ namespace DotOS.Interfaces
         Status WhoAmI(out string name);
 
         /// <summary>
-        /// Init only, once (#59): ApiNative's capabilities to Time and Console (a client's), each with Duplicate, copies of which go to an app whose manifest declares the service.
+        /// Init only, once (#59): ApiNative's capabilities to Time and Console (a client's), each with Duplicate and Revoke, copies of which go to an app whose manifest declares the service.
         /// </summary>
         [IpcMethod(5)]
         Status UseServices(Endpoint time, Endpoint console);
@@ -104,9 +104,9 @@ namespace DotOS.Interfaces
         [IpcMethod(13)]
         Status CloseApps();
 
-        /// <summary>Init only, once (#90, #91): ApiNative's capabilities to Network with <see cref="ServiceRoles.AppNetwork"/>, and to Console with the prompt role.</summary>
+        /// <summary>Init only, once (#90): ApiNative's capability to Network with <see cref="ServiceRoles.AppNetwork"/>.</summary>
         [IpcMethod(14)]
-        Status UseNetwork(Endpoint network, Endpoint prompt);
+        Status UseNetwork(Endpoint network);
 
         /// <summary>
         /// App: its session at Network (<see cref="IAppNetwork"/>). <see cref="Status.NotFound"/> unless its manifest declares <c>network</c>, <see cref="Status.MissingRights"/>
@@ -116,7 +116,7 @@ namespace DotOS.Interfaces
         Status Network(out Endpoint session);
 
         /// <summary>
-        /// App (#91): whether it may let others connect to it, at the ports in its manifest. Unless only programs of this machine can, the owner is asked the first time:
+        /// App (#91): whether it may let others connect to it, at the ports in its manifest. Unless only programs of this machine can, the owner is asked the first time (<see cref="IPermissions"/>):
         /// <see cref="Status.WouldBlock"/> until they answer, then <see cref="Status.Ok"/> or <see cref="Status.MissingRights"/>. After Ok its session allows it.
         /// </summary>
         [IpcMethod(16)]
@@ -125,17 +125,6 @@ namespace DotOS.Interfaces
         /// <summary>Init and the shell: the name of the app at <paramref name="index"/> of those that run; <see cref="Status.NotFound"/> past the last.</summary>
         [IpcMethod(17)]
         Status RunningApp(uint index, out string name);
-
-        /// <summary>Init and the shell (#91): what an app's manifest says of the network, empty for nothing, and what the owner decided.</summary>
-        [IpcMethod(18)]
-        Status NetworkOf(string name, out string declared, out NetworkDecision decision);
-
-        /// <summary>
-        /// Init and the shell (#91): takes the network from an app at once and for good, or gives it back and forgets what the owner said about listening. Anything but
-        /// <see cref="Status.Ok"/> means that it will not outlast ApiNative.
-        /// </summary>
-        [IpcMethod(19)]
-        Status SetNetworkBlocked(string name, bool isBlocked);
 
         /// <summary>Any app: whose word counts for who a server is (#93), as <see cref="IPackages.TrustedRoot"/> has it.</summary>
         [IpcMethod(20)]
@@ -162,5 +151,28 @@ namespace DotOS.Interfaces
         /// </summary>
         [IpcMethod(24)]
         Status Font(FontKind kind, out MemoryObject font, out uint length);
+
+        // 18 and 19 were the network's own decisions (#91), before there were permissions.
+
+        /// <summary>
+        /// Init only (#213): Permissions with <see cref="IPermissions.ApiNativeBadge"/>, also again each time that was started anew. Until then an app gets nothing that the
+        /// owner can refuse.
+        /// </summary>
+        [IpcMethod(25)]
+        Status UsePermissions(Endpoint permissions);
+
+        /// <summary>
+        /// App (#213): a capability to Time or Console, for one that did not get it when it started or lost it. <see cref="Status.NotFound"/> unless its manifest declares the
+        /// service, <see cref="Status.MissingRights"/> when the owner took it away.
+        /// </summary>
+        [IpcMethod(26)]
+        Status Service(AppPermissions service, out Endpoint endpoint);
+
+        /// <summary>
+        /// Init and the shell (#213): what an app's manifest asks for, and with whom and where it would listen, which is what an answer about
+        /// <see cref="AppPermissions.Listen"/> is about.
+        /// </summary>
+        [IpcMethod(27)]
+        Status DeclaredBy(string name, out AppPermissions declared, out string listening);
     }
 }

@@ -18,3 +18,6 @@ service starts, whatever is used of it, so a buffer that is needed for a second 
 `virtio-net` no longer started on x64 and no app on arm64, though most of the memory was free. The services' own tests did
 not notice. After raising a quota run what starts most programs at once: `RepositoryTests` and `SoftwareTests`. #215 is
 about the budget as a whole.
+
+**Threads too (2026-12-30, #213):** one more service with the default of 16 threads left 8 for apps and late drivers, with 39 MiB of memory still there.
+`fat32` for a USB stick and `gui-app` no longer started. The message names all four quotas: read each of them.

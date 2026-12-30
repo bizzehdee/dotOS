@@ -8,16 +8,17 @@ namespace DotOS.DisplaySubsystem
     /// </summary>
     internal sealed class PromptCover : Cover
     {
-        private const int Yes = 1;
         private const int RestTicks = 4;
 
         private readonly string _question;
+        private readonly bool _canBeOnce;
         private int _ticks;
 
-        public PromptCover(int width, int height, ulong number, string question) : base(width, height)
+        public PromptCover(int width, int height, ulong number, string question, bool canBeOnce) : base(width, height)
         {
             Number = number;
             _question = question;
+            _canBeOnce = canBeOnce;
             Show(0);
         }
 
@@ -25,7 +26,10 @@ namespace DotOS.DisplaySubsystem
 
         public bool IsAnswered { get; private set; }
 
-        public bool IsYes { get; private set; }
+        public PromptAnswer Answer { get; private set; }
+
+        // The last of the buttons.
+        private int Yes => _canBeOnce ? 2 : 1;
 
         private bool IsResting => _ticks < RestTicks;
 
@@ -35,6 +39,8 @@ namespace DotOS.DisplaySubsystem
                 return;
             if (character is 'y' or 'n')
                 Show(character == 'y' ? Yes : 0);
+            else if (character == 'o' && _canBeOnce)
+                Show(1);
             else if (code == KeyCode.Escape)
                 Push(0);
             else
@@ -55,10 +61,10 @@ namespace DotOS.DisplaySubsystem
             if (IsResting || IsAnswered)
                 return;
             IsAnswered = true;
-            IsYes = button == Yes;
+            Answer = button == 0 ? PromptAnswer.No : button == Yes ? PromptAnswer.Yes : PromptAnswer.OnlyThisTime;
         }
 
         private void Show(int chosen) => Show("[ dotOS trusted prompt ]",
-            new[] { _question, "Only dotOS itself can cover the whole screen. No answer within two minutes is a no." }, new[] { "Don't allow", "Allow" }, chosen, IsResting);
+            new[] { _question, "Only dotOS itself can cover the whole screen. No answer within two minutes is a no." }, _canBeOnce ? new[] { "Don't allow", "Only this time", "Allow" } : new[] { "Don't allow", "Allow" }, chosen, IsResting);
     }
 }

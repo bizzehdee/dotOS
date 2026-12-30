@@ -8,8 +8,7 @@ namespace DotOS.Api
     /// <summary>
     /// The app's view of the Native API subsystem (#49). An app ApiNative started holds its own endpoint to ApiNative
     /// (<see cref="ApiHandle"/>) and its Name identity (<see cref="NameHandle"/>), then (#59) a capability to each service its
-    /// manifest declares and policy allows, in fixed slots: Time and Console; a slot it may not have is empty, and
-    /// asking for it gives <see cref="Status.NotFound"/>.
+    /// manifest declares and policy allows, in fixed slots: Time and Console; a slot it may not have is empty.
     /// </summary>
     public static class NativeApi
     {
@@ -28,11 +27,14 @@ namespace DotOS.Api
         /// <summary>The initial handle of the app's capability to Console (#59), 0 unless its manifest declares <c>console</c>.</summary>
         public const int ConsoleHandle = InitialHandles.FirstGrant + 3;
 
-        /// <summary>Time, when the manifest declares it; <see cref="Status.NotFound"/> otherwise.</summary>
-        public static Status Time(out TimeProxy time) => Service(TimeHandle, handle => new TimeProxy(new Endpoint(handle)), out time);
+        /// <summary>
+        /// Time, when the manifest declares it; <see cref="Status.NotFound"/> otherwise, and <see cref="Status.MissingRights"/> when the owner took it away (#213). That can happen
+        /// at any time: calls through what the app has give <see cref="Status.InvalidHandle"/> from then on, and asking here again says why.
+        /// </summary>
+        public static Status Time(out TimeProxy time) => Service(TimeHandle, AppPermissions.Time, handle => new TimeProxy(new Endpoint(handle)), out time);
 
-        /// <summary>Console, when the manifest declares it; <see cref="Status.NotFound"/> otherwise.</summary>
-        public static Status Console(out ConsoleProxy console) => Service(ConsoleHandle, handle => new ConsoleProxy(new Endpoint(handle)), out console);
+        /// <summary>Console, as <see cref="Time"/>. After it was taken away its sessions are over, too.</summary>
+        public static Status Console(out ConsoleProxy console) => Service(ConsoleHandle, AppPermissions.Console, handle => new ConsoleProxy(new Endpoint(handle)), out console);
 
         /// <summary>The app's own Log writer (#60), recorded as <c>app.&lt;name&gt;</c>.</summary>
         public static Status Log(out LogProxy log)
@@ -163,12 +165,26 @@ namespace DotOS.Api
         public static Status WhoAmI(out string name) =>
             new NativeApiProxy(new Endpoint(InitialHandles.Get(ApiHandle))).WhoAmI(out name);
 
-        private static Status Service<T>(int slot, System.Func<ulong, T> make, out T proxy)
+        // What was given after the start (#213), kept so that asking again does not make another.
+        private static readonly ulong[] s_later = new ulong[2];
+
+        // What the app got when it started, as long as it has that, and else a new one.
+        private static Status Service<T>(int slot, AppPermissions service, System.Func<ulong, T> make, out T proxy)
             where T : class
         {
-            var handle = InitialHandles.Get(slot);
-            proxy = handle == 0 ? null : make(handle);
-            return handle == 0 ? Status.NotFound : Status.Ok;
+            var endpoint = new Endpoint(InitialHandles.Get(slot));
+            var later = slot - TimeHandle;
+            if (!endpoint.IsValid || endpoint.GetRights(out _) != Status.Ok)
+                endpoint = new Endpoint(s_later[later]);
+            var status = endpoint.IsValid ? endpoint.GetRights(out _) : Status.InvalidHandle;
+            if (status != Status.Ok)
+            {
+                status = IsAvailable ? Api.Service(service, out endpoint) : Status.NotFound;
+                s_later[later] = status == Status.Ok ? endpoint.Handle : 0;
+            }
+
+            proxy = status == Status.Ok ? make(endpoint.Handle) : null;
+            return status;
         }
     }
 }

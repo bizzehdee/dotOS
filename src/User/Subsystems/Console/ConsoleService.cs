@@ -47,6 +47,7 @@ namespace DotOS.ConsoleSubsystem
         private volatile bool _answered;
         private ulong _prompt = Clock.MonotonicNanoseconds;        // the number of the one that is up; not one that an earlier Console gave
         private string _question = string.Empty;
+        private bool _canBeOnce;
         private char _pending;
 
         /// <param name="log">Console's Log writer, with the audit flag, for the prompt's questions and answers; null without one.</param>
@@ -104,7 +105,16 @@ namespace DotOS.ConsoleSubsystem
 
         public Status Prompt(string question, out bool yes)
         {
-            yes = false;
+            var status = Ask(question, canBeOnce: false, out var answer);
+            yes = status == Status.Ok && answer == PromptAnswer.Yes;
+            return status;
+        }
+
+        public Status Ask(string question, out PromptAnswer answer) => Ask(question, canBeOnce: true, out answer);
+
+        private Status Ask(string question, bool canBeOnce, out PromptAnswer answer)
+        {
+            answer = PromptAnswer.No;
             if (!ServiceRoles.Has(IpcServer.CallerBadge, ServiceRoles.Prompt))
                 return Status.MissingRights;
             if (question == null)
@@ -118,6 +128,7 @@ namespace DotOS.ConsoleSubsystem
                 _pending = '\0';
                 _prompt++;
                 _question = TrustedPrompt.Clean(question);
+                _canBeOnce = canBeOnce;
             }
 
             s_lock.Exit();
@@ -125,16 +136,18 @@ namespace DotOS.ConsoleSubsystem
                 return Status.WouldBlock;
 
             TellPrompting();
-            Output(TrustedPrompt.Line(question));
+            Output(TrustedPrompt.Line(question, canBeOnce));
             var deadline = Clock.MonotonicNanoseconds + PromptTimeoutNanoseconds;
             while (!_answered && Clock.MonotonicNanoseconds < deadline)
                 Thread.Sleep(10);
             s_lock.Enter();
             var isAnswered = _answered;
-            yes = isAnswered && _pending == 'y';
+            if (isAnswered)
+                answer = _pending == 'y' ? PromptAnswer.Yes : _pending == 'o' ? PromptAnswer.OnlyThisTime : PromptAnswer.No;
             s_lock.Exit();
-            Output(yes ? "yes\n" : "no\n");
-            _log?.Audit("trusted prompt: " + TrustedPrompt.Strip(question) + " answered " + (yes ? "yes" : isAnswered ? "no" : "no (timed out)"));
+            var text = answer == PromptAnswer.Yes ? "yes" : answer == PromptAnswer.OnlyThisTime ? "only this time" : "no";
+            Output(text + "\n");
+            _log?.Audit("trusted prompt: " + TrustedPrompt.Strip(question) + " answered " + text + (isAnswered ? string.Empty : " (timed out)"));
             FinishPrompt();
             return isAnswered ? Status.Ok : Status.TimedOut;
         }
@@ -147,16 +160,16 @@ namespace DotOS.ConsoleSubsystem
             return Status.Ok;
         }
 
-        public Status Answer(ulong prompt, bool yes)
+        public Status Answer(ulong prompt, PromptAnswer answer)
         {
             if (!ServiceRoles.Has(IpcServer.CallerBadge, ServiceRoles.Display))
                 return Status.MissingRights;
             s_lock.Enter();
             // The first answer counts, from wherever it comes.
-            var isTaken = _prompting && !_answered && prompt == _prompt;
+            var isTaken = _prompting && !_answered && prompt == _prompt && (answer != PromptAnswer.OnlyThisTime || _canBeOnce);
             if (isTaken)
             {
-                _pending = yes ? 'y' : 'n';
+                _pending = answer == PromptAnswer.Yes ? 'y' : answer == PromptAnswer.OnlyThisTime ? 'o' : 'n';
                 _answered = true;
             }
 
@@ -191,7 +204,7 @@ namespace DotOS.ConsoleSubsystem
                 status = proxy.Write(recent.Substring(i, Math.Min(PieceCharacters, recent.Length - i)));
 
             if (status == Status.Ok)
-                status = proxy.SetPrompting(_prompting ? _prompt : 0, _question);
+                status = proxy.SetPrompting(_prompting ? _prompt : 0, _question, _canBeOnce);
             s_lock.Enter();
             var old = _screenEndpoint;
             _screen = status == Status.Ok ? proxy : null;
@@ -209,7 +222,7 @@ namespace DotOS.ConsoleSubsystem
         private void TellPrompting()
         {
             s_output.Enter();
-            _screen?.SetPrompting(_prompting ? _prompt : 0, _question);
+            _screen?.SetPrompting(_prompting ? _prompt : 0, _question, _canBeOnce);
             s_output.Exit();
         }
 
@@ -244,13 +257,13 @@ namespace DotOS.ConsoleSubsystem
             WriteToDevices(text);
         }
 
-        // Under the lock: a key while the prompt is up: y or n, then Enter; Backspace clears. Nothing reaches a session. The
+        // Under the lock: a key while the prompt is up: y or n, or o when it can be only this time, then Enter; Backspace clears. Nothing reaches a session. The
         // first Enter settles it: a pasted "n, Enter, y" must not become a yes before Prompt looks.
         private void PromptKey(char character)
         {
             if (_answered)
                 return;
-            if (character == 'y' || character == 'n')
+            if (character == 'y' || character == 'n' || (character == 'o' && _canBeOnce))
                 _pending = character;
             else if (character == '\b')
                 _pending = '\0';
@@ -329,6 +342,23 @@ namespace DotOS.ConsoleSubsystem
             var status = found == null ? Status.InvalidArgument : found.TryTake(out line) ? Status.Ok : Status.WouldBlock;
             s_lock.Exit();
             return status;
+        }
+
+        public Status EndApp(ulong app)
+        {
+            if (IpcServer.CallerBadge != IConsole.ApiNativeBadge)
+                return Status.MissingRights;
+            s_lock.Enter();
+            for (var i = 0; i < MaxSessions; i++)
+            {
+                if (_sessions[i] == null || _sessions[i].Owner != app)
+                    continue;
+                _sessions[i].Ready.Close();
+                _sessions[i] = null;
+            }
+
+            s_lock.Exit();
+            return Status.Ok;
         }
 
         public Status Close(ulong session)

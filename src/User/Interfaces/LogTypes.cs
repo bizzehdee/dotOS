@@ -39,6 +39,9 @@ namespace DotOS.Interfaces
         /// <summary>Read every stream, and check the audit chain.</summary>
         public const ulong Reader = 1UL << 55;
 
+        /// <summary>Mint Config sections for what the owner decided about apps (#213), which no app reaches: Permissions'.</summary>
+        public const ulong PermissionDelegator = 1UL << 56;
+
         /// <summary>The flags Init may add to a writer it mints.</summary>
         public const ulong Flags = AppDelegator | DriverDelegator | Reporter | Auditor | Reader;
 

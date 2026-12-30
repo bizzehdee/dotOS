@@ -46,8 +46,8 @@ public sealed class CoverTests : IDisposable
 
         // Enter alone is a no.
         Press(KeyCode.Enter, '\n');
-        Assert.True(_desktop.TakeAnswer(out var prompt, out var isYes));
-        Assert.Equal((7ul, false), (prompt, isYes));
+        Assert.True(_desktop.TakeAnswer(out var prompt, out var answer));
+        Assert.Equal((7ul, PromptAnswer.No), (prompt, answer));
         Assert.False(_desktop.TakeAnswer(out _, out _));
 
         // What comes after the answer is none for the next question.
@@ -58,14 +58,14 @@ public sealed class CoverTests : IDisposable
         Wait(1);
         Press(KeyCode.Tab, '\t');
         Press(KeyCode.Enter, '\n');
-        Assert.True(_desktop.TakeAnswer(out prompt, out isYes));
-        Assert.Equal((8ul, true), (prompt, isYes));
+        Assert.True(_desktop.TakeAnswer(out prompt, out answer));
+        Assert.Equal((8ul, PromptAnswer.Yes), (prompt, answer));
         _desktop.SetPrompting(9, "A third?");
         Wait(1);
         Press(KeyCode.Y, 'y');
         Press(KeyCode.Escape, '\0');
-        Assert.True(_desktop.TakeAnswer(out _, out isYes));
-        Assert.False(isYes);
+        Assert.True(_desktop.TakeAnswer(out _, out answer));
+        Assert.Equal(PromptAnswer.No, answer);
         _desktop.SetPrompting(0, string.Empty);
         Assert.DoesNotContain("dotOS", Text());
     }
@@ -86,8 +86,34 @@ public sealed class CoverTests : IDisposable
         _desktop.Button(0, false, default);
         Assert.False(_desktop.TakeAnswer(out _, out _));
         Click(allow);
-        Assert.True(_desktop.TakeAnswer(out _, out var isYes));
-        Assert.True(isYes);
+        Assert.True(_desktop.TakeAnswer(out _, out var answer));
+        Assert.Equal(PromptAnswer.Yes, answer);
+    }
+
+    [Theory]
+    [InlineData(KeyCode.O, 'o', PromptAnswer.OnlyThisTime)]
+    [InlineData(KeyCode.Y, 'y', PromptAnswer.Yes)]
+    [InlineData(KeyCode.N, 'n', PromptAnswer.No)]
+    [InlineData(KeyCode.Tab, '\t', PromptAnswer.OnlyThisTime)]
+    public void WhatAnAppMayDoCanBeOnlyThisTime(KeyCode key, char letter, PromptAnswer expected)
+    {
+        Open();
+        _desktop.SetPrompting(1, "May it?", canBeOnce: true);
+        Assert.Contains("Only this time", Text());
+        Wait(1);
+        Press(key, letter);
+        Press(KeyCode.Enter, '\n');
+        Assert.True(_desktop.TakeAnswer(out _, out var answer));
+        Assert.Equal(expected, answer);
+
+        // Where it cannot, the letter is none of the answers.
+        _desktop.SetPrompting(2, "May it?");
+        Assert.DoesNotContain("Only this time", Text());
+        Wait(1);
+        Press(KeyCode.O, 'o');
+        Press(KeyCode.Enter, '\n');
+        Assert.True(_desktop.TakeAnswer(out _, out answer));
+        Assert.Equal(PromptAnswer.No, answer);
     }
 
     [Fact]

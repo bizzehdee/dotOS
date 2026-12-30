@@ -88,9 +88,10 @@ namespace DotOS.Interfaces
 
         /// <summary>
         /// A trusted prompt is up, or none any more with number 0. On the desktop (#98) Display shows the question and gives the answer with
-        /// <see cref="IConsole.Answer"/>; without one the text is above every window, and all keys go to Console.
+        /// <see cref="IConsole.Answer"/>; without one the text is above every window, and all keys go to Console. With
+        /// <paramref name="canBeOnce"/> "only this time" is an answer too (#213).
         /// </summary>
         [IpcMethod(2)]
-        Status SetPrompting(ulong prompt, string question);
+        Status SetPrompting(ulong prompt, string question, bool canBeOnce);
     }
 }

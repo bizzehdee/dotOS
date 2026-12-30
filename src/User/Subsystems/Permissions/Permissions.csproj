@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    The Permissions subsystem (#213): what the owner decided about apps, kept in Config, and the one place that asks. Started by Init with the core; safe C#, signed.
+  -->
+  <PropertyGroup>
+    <AssemblyName>permissions</AssemblyName>
+    <RootNamespace>DotOS.PermissionsSubsystem</RootNamespace>
+    <DotOSKind>Subsystem</DotOSKind>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../Interfaces/DotOS.Interfaces.csproj" />
+  </ItemGroup>
+</Project>

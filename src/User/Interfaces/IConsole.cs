@@ -16,6 +16,9 @@ namespace DotOS.Interfaces
         /// <summary>The shell's badge (#149): opening a session with it replaces the one a crashed shell left open.</summary>
         public const ulong ShellBadge = 2;
 
+        /// <summary>ApiNative's, for <see cref="EndApp"/> (#213).</summary>
+        public const ulong ApiNativeBadge = 3;
+
         [IpcMethod(1)]
         Status Write(string text);
 
@@ -60,7 +63,25 @@ namespace DotOS.Interfaces
 
         /// <summary>Display (#98): the answer to the trusted prompt with this number, which it had from <see cref="IConsoleScreen.SetPrompting"/>. <see cref="Status.NotFound"/> when that one is over.</summary>
         [IpcMethod(10)]
-        Status Answer(ulong prompt, bool yes);
+        Status Answer(ulong prompt, PromptAnswer answer);
+
+        /// <summary>As <see cref="Prompt"/>, for what an app can be allowed (#213): the owner can also allow it for this time only.</summary>
+        [IpcMethod(11)]
+        Status Ask(string question, out PromptAnswer answer);
+
+        /// <summary>ApiNative (#213): ends the sessions of the app with this badge, which goes on running but may not use the terminal any more.</summary>
+        [IpcMethod(12)]
+        Status EndApp(ulong app);
+    }
+
+    /// <summary>What the owner says at the trusted prompt (#213).</summary>
+    public enum PromptAnswer : byte
+    {
+        No = 0,
+        Yes = 1,
+
+        /// <summary>Only when <see cref="IConsole.Ask"/> asked.</summary>
+        OnlyThisTime = 2,
     }
 
     /// <summary>A text output device Console writes to (#56): a UART driver, later the framebuffer.</summary>

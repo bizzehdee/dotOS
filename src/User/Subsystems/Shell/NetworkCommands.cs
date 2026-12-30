@@ -18,16 +18,15 @@ namespace DotOS.ShellSubsystem
 
         private readonly INetwork? _network;
         private readonly INativeApi? _apps;
-        private readonly Func<uint, string?> _installed;
+        private readonly PermissionCommands _permissions;
         private readonly Action<string> _writeLine;
 
         /// <param name="network">Null in a test system, which has none.</param>
         /// <param name="apps">Null as well.</param>
-        /// <param name="installed">The name of the installed app at an index; null past the last.</param>
-        public NetworkCommands(INetwork? network, INativeApi? apps, Func<uint, string?> installed, Action<string> writeLine)
+        public NetworkCommands(INetwork? network, PermissionCommands permissions, INativeApi? apps, Action<string> writeLine)
         {
             _apps = apps;
-            _installed = installed;
+            _permissions = permissions;
             _network = network;
             _writeLine = writeLine;
         }
@@ -54,40 +53,31 @@ namespace DotOS.ShellSubsystem
                 return;
             }
 
-            var names = new System.Collections.Generic.List<string>();
-            for (uint i = 0; i < MaxListed && _apps.RunningApp(i, out var name) == Status.Ok; i++)
-                Add(names, name);
-            for (uint i = 0; i < MaxListed && _installed(i) is { } name; i++)
-                Add(names, name);
             var count = 0;
-            foreach (var name in names)
+            foreach (var name in _permissions.Names())
             {
-                var status = _apps.NetworkOf(name, out var declared, out var decision);
-                if (status == Status.Ok && declared.Length == 0 && decision != NetworkDecision.Blocked)
+                var status = _apps.DeclaredBy(name, out var declared, out var listening);
+                declared &= AppPermissions.Network | AppPermissions.Listen;
+                if (status == Status.Ok && declared == AppPermissions.None)
                     continue;
                 count++;
-                _writeLine(name + ": " + (status != Status.Ok ? "its manifest cannot be read" : (declared.Length == 0 ? "nothing" : declared) + decision switch
+                var text = status == Status.Ok ? string.Empty : "its manifest cannot be read";
+                for (var i = 0; i < PermissionList.Count; i++)
                 {
-                    NetworkDecision.Blocked => ", but it is blocked",
-                    NetworkDecision.MayListen => ", which was allowed",
-                    NetworkDecision.MayNotListen => ", but others were refused",
-                    _ => string.Empty,
-                }));
+                    if ((declared & PermissionList.At(i)) != 0)
+                        text += (text.Length == 0 ? string.Empty : ", ") + PermissionList.NameAt(i) + ": " + _permissions.StateText(name, PermissionList.At(i), listening);
+                }
+
+                _writeLine(name + ": " + text);
             }
 
             if (count == 0)
                 _writeLine("no app that runs or is installed asks for the network");
         }
 
-        private static void Add(System.Collections.Generic.List<string> names, string name)
-        {
-            if (!names.Contains(name))
-                names.Add(name);
-        }
-
         private void Block(string app, bool isBlocked)
         {
-            var status = _apps == null ? Status.NotFound : _apps.SetNetworkBlocked(app, isBlocked);
+            var status = _permissions.Decide(app, AppPermissions.Network | AppPermissions.Listen, isBlocked ? PermissionState.Refused : PermissionState.NotDecided);
             _writeLine(status switch
             {
                 Status.Ok => app + (isBlocked ? " has no network any more" : " has what its manifest says, and has to ask again before others can connect to it"),
