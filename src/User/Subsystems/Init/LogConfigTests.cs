@@ -133,6 +133,7 @@ namespace DotOS.Init
             ok &= Check(Answer(asker, source, "Enable the test setting?", KeyCode.Y, KeyCode.Enter), "the prompt did not take the typed yes");
             // The first Enter settles it (#149): what comes with it, as in a paste, cannot turn a no into a yes.
             ok &= Check(!Answer(asker, source, "Refuse the test setting?", KeyCode.N, KeyCode.Enter, KeyCode.Y), "a key after the answer changed it");
+            ok &= Check(!Answer(asker, source, "Refuse it in a word?", KeyCode.Y, KeyCode.D, KeyCode.Enter, KeyCode.N, KeyCode.O, KeyCode.Enter), "a line that is no answer counted as one");
             ok &= Check(reader.Read(session, out _) == Status.WouldBlock, "a session saw the keys typed into the prompt");
             reader.Close(session);
             ok &= Check(reader.Write("log-config: marker \u001b[7mstripped\n") == Status.Ok, "Console refused a write");
@@ -149,7 +150,7 @@ namespace DotOS.Init
                 yes = asker.Prompt(question, out var answer) == Status.Ok && answer;
                 answered = true;
             });
-            Thread.Sleep(500);
+            Thread.Sleep(1500);             // what is typed at once does not count (#224)
             foreach (var key in keys)
             {
                 source.Key(key, true);

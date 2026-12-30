@@ -29,6 +29,7 @@ namespace DotOS.ConsoleSubsystem
         private readonly ConsoleDeviceProxy[] _devices = new ConsoleDeviceProxy[MaxDevices];
         private readonly LineSessions _sessions = new LineSessions();        // under the first lock
         private const ulong PromptTimeoutNanoseconds = 120_000_000_000;
+        private const ulong DeafNanoseconds = 1_000_000_000;       // as Display's prompt: nobody has read the question yet
 
         private readonly LogProxy _log;
         private readonly SerialConsole _serial;
@@ -43,7 +44,9 @@ namespace DotOS.ConsoleSubsystem
         private ulong _prompt = Clock.MonotonicNanoseconds;        // the number of the one that is up; not one that an earlier Console gave
         private string _question = string.Empty;
         private bool _canBeOnce;
-        private char _pending;
+        private PromptLine _typed = new PromptLine(false);
+        private PromptAnswer _answer;
+        private ulong _askedAt;
 
         /// <param name="log">Console's Log writer, with the audit flag, for the prompt's questions and answers; null without one.</param>
         /// <param name="serial">The kernel's serial port (#149), written to like a device and typed on; invalid in a test boot.</param>
@@ -120,7 +123,8 @@ namespace DotOS.ConsoleSubsystem
             {
                 _prompting = true;
                 _answered = false;
-                _pending = '\0';
+                _typed = new PromptLine(canBeOnce);
+                _askedAt = Clock.MonotonicNanoseconds;
                 _prompt++;
                 _question = TrustedPrompt.Clean(question);
                 _canBeOnce = canBeOnce;
@@ -138,7 +142,7 @@ namespace DotOS.ConsoleSubsystem
             s_lock.Enter();
             var isAnswered = _answered;
             if (isAnswered)
-                answer = _pending == 'y' ? PromptAnswer.Yes : _pending == 'o' ? PromptAnswer.OnlyThisTime : PromptAnswer.No;
+                answer = _answer;
             s_lock.Exit();
             var text = answer == PromptAnswer.Yes ? "yes" : answer == PromptAnswer.OnlyThisTime ? "only this time" : "no";
             Output(text + "\n");
@@ -164,7 +168,7 @@ namespace DotOS.ConsoleSubsystem
             var isTaken = _prompting && !_answered && prompt == _prompt && (answer != PromptAnswer.OnlyThisTime || _canBeOnce);
             if (isTaken)
             {
-                _pending = answer == PromptAnswer.Yes ? 'y' : answer == PromptAnswer.OnlyThisTime ? 'o' : 'n';
+                _answer = answer;
                 _answered = true;
             }
 
@@ -252,18 +256,13 @@ namespace DotOS.ConsoleSubsystem
             WriteToDevices(text);
         }
 
-        // Under the lock: a key while the prompt is up: y or n, or o when it can be only this time, then Enter; Backspace clears. Nothing reaches a session. The
-        // first Enter settles it: a pasted "n, Enter, y" must not become a yes before Prompt looks.
+        // Under the lock: a key while the prompt is up. Nothing reaches a session. The first answer settles it: a pasted "n, Enter, y" must not become a yes before Prompt looks.
         private void PromptKey(char character)
         {
-            if (_answered)
+            if (_answered || !_typed.Type(character, Clock.MonotonicNanoseconds - _askedAt < DeafNanoseconds, out var answer))
                 return;
-            if (character == 'y' || character == 'n' || (character == 'o' && _canBeOnce))
-                _pending = character;
-            else if (character == '\b')
-                _pending = '\0';
-            else if (character == '\n' && _pending != '\0')
-                _answered = true;
+            _answer = answer;
+            _answered = true;
         }
 
         public Status AttachDevice(Endpoint device)

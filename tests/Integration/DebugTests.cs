@@ -38,6 +38,8 @@ public sealed class DebugTests
         Assert.True(before.Transcript.Contains("ttaching to", StringComparison.Ordinal) && before.Transcript.Contains("failed", StringComparison.Ordinal),
             $"{arch}: attaching was not refused.\n{before.Transcript}");
         Assert.True(Count(before, "the owner is being asked") >= 1, $"{arch}: the owner was not asked.\n{before.Transcript}");
+        // For its first second the prompt takes no answer. On the others Init types one until it counts.
+        await Task.Delay(TimeSpan.FromSeconds(1.5), cancellation);
         if (arch == "x64")
             await qmp.TypeAsync(["y", "ret"], cancellation);
         Assert.True(await qemu.WaitForLineAsync("user process: developer mode: on until restart", StepTimeout, cancellation), $"{arch}: developer mode never came on.");

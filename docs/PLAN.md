@@ -1427,3 +1427,4 @@ Almost everything the kernel uses is architectural and identical on both vendors
 | Who starts a Terminal's shell (#99) | **Init, with an endpoint made for that window; Terminal gets none of the shell's rights** | A mistake in what draws text then gives nobody the rights of an administrator. A new endpoint each time keeps apps of a closed window out of the next one. |
 | Which console an app writes to (#99) | **That of the shell that started it, which ApiNative knows by the shell's badge** | The shell could name one itself, but then it could name any. |
 | `Vector256` for drawing (#100) | **Not for now** | Measured: it saves 0.4 ms of a full-HD frame that is translucent all over, and needs each loop compiled twice and a choice at run time. |
+| What answers the prompt in text mode (#224) | **A whole line that is an answer, begun a second or more after the question** | A command that somebody is typing must not allow anything. |

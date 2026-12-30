@@ -163,6 +163,8 @@ public sealed partial class DisplayTests
         await person.SeeAsync(screen => ScreenText.Lines(screen, isInverse: true).Any(line => line.Trim() == Prompt), "the trusted prompt");
         if (meanwhile != null)
             await meanwhile();
+        // For its first second it takes no answer.
+        await Task.Delay(TimeSpan.FromSeconds(1.5), TestContext.Current.CancellationToken);
         await person.TypeLineAsync("n");
         Assert.Equal((false, "not installed: the owner did not allow it"), await asked);
     }
