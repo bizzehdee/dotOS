@@ -17,6 +17,9 @@ src/Corlib/System/Array.cs | System.Array.Clear(Array, int, int) | unsafe, point
 src/Corlib/System/Array.cs | System.Array.Copy(Array, int, Array, int, int) | unsafe, pointer types 3, Unsafe calls 4
 src/Corlib/System/Array.cs | System.Array.GetRawData() | Unsafe calls 1
 src/Corlib/System/ArrayOfT.cs | System.Array.Items | Unsafe calls 1
+src/Corlib/System/Delegate.Combining.cs | System.Delegate.IsSameType(Delegate) | unsafe
+src/Corlib/System/Delegate.Combining.cs | System.Delegate.New(MethodTable*) | unsafe, pointer types 1
+src/Corlib/System/Delegate.Combining.cs | System.Delegate.WithTargets(Wrapper[]) | unsafe, Unsafe calls 1
 src/Corlib/System/MemoryExtensions.cs | System.MemoryExtensions.AsSpan(string) | Unsafe calls 1
 src/Corlib/System/PrimitiveTypes.cs | System.IntPtr | unsafe
 src/Corlib/System/PrimitiveTypes.cs | System.IntPtr._value | pointer types 1
@@ -84,6 +87,7 @@ src/Corlib/System/String.cs | System.String.Replace(char, char) | unsafe, fixed 
 src/Corlib/System/String.cs | System.String.ToLowerInvariant() | unsafe, fixed 1, pointer types 1
 src/Corlib/System/String.cs | System.String.ToUpperInvariant() | unsafe, fixed 1, pointer types 1
 src/Corlib/System/String.cs | System.String.this[int] | Unsafe calls 1
+src/Corlib/System/Threading/Interlocked.cs | System.Threading.Interlocked.CompareExchange(T, T, T) | Unsafe calls 4
 src/Corlib/System/Threading/Volatile.cs | System.Threading.Volatile.Read(byte) | Unsafe calls 1
 src/Corlib/System/Threading/Volatile.cs | System.Threading.Volatile.Read(int) | Unsafe calls 1
 src/Corlib/System/Threading/Volatile.cs | System.Threading.Volatile.Read(long) | Unsafe calls 1

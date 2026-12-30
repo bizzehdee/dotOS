@@ -16,6 +16,14 @@ namespace System.Threading
         public static long CompareExchange(ref long location1, long value, long comparand) =>
             CompareExchange(ref location1, value, comparand);
 
+        /// <summary>For references, which are 64 bits and stored without a barrier on every architecture. What <c>event</c> uses to add and remove handlers (#218).</summary>
+        public static T CompareExchange<T>(ref T location1, T value, T comparand)
+            where T : class
+        {
+            var before = CompareExchange(ref Unsafe.As<T, long>(ref location1), Unsafe.As<T, long>(ref value), Unsafe.As<T, long>(ref comparand));
+            return Unsafe.As<long, T>(ref before);
+        }
+
         [Intrinsic]
         public static int Exchange(ref int location1, int value) => Exchange(ref location1, value);
 

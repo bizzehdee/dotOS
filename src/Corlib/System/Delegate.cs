@@ -4,7 +4,7 @@ using Internal.Runtime.CompilerHelpers;
 
 namespace System
 {
-    public abstract class Delegate
+    public abstract partial class Delegate
     {
 #pragma warning disable CS0169, CS0414, CS0649
         // The NativeAOT runtime's delegate fields, names and order unchanged. ILC's generated delegate

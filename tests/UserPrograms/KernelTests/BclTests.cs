@@ -250,6 +250,59 @@ namespace DotOS.Tests.KernelTests
             return ok;
         }
 
+        private static event Action<string> Raised;
+
+        // Several handlers in one delegate (#218).
+        private static bool Events()
+        {
+            var heard = string.Empty;
+            Action<string> first = text => heard += "1" + text;
+            Action<string> second = text => heard += "2" + text;
+            var ok = Kernel.Check(Raised == null, "bcl: an event has a handler from nowhere");
+            Raised += first;
+            Raised += second;
+            Raised += first;
+            Raised += null;
+            Raised("a");
+            ok &= Kernel.Check(heard == "1a2a1a", "bcl: the handlers of an event");
+            heard = string.Empty;
+            // The last one that is the same goes, and what is not there does not matter.
+            Raised -= first;
+            Raised -= text => heard += "3";
+            Raised("b");
+            ok &= Kernel.Check(heard == "1b2b", "bcl: a handler is taken from an event");
+            Raised -= second;
+            Raised -= first;
+            ok &= Kernel.Check(Raised == null, "bcl: an event without handlers");
+
+            // Method groups are equal when they are the same method of the same object; the last result counts.
+            var list = new List<int> { 5 };
+            Action<int> add = list.Add;
+            add += list.Add;
+            add += new List<int>().Add;
+            add -= list.Add;
+            add(6);
+            ok &= Kernel.Check(list.Count == 2, "bcl: a method of an object is taken from an event");
+            Func<int> last = () => 1;
+            last += () => 2;
+            last += () => 3;
+            Func<int> both = last;
+            last += both;
+            ok &= Kernel.Check(last() == 3 && (last - both)() == 3 && last - last == null, "bcl: delegates combined with others");
+            Collected();
+            ok &= Kernel.Check(both() == 3 && !both.Equals(last) && both.Equals(last - both), "bcl: combined delegates after a collection");
+            return ok;
+        }
+
+        private static void Collected()
+        {
+            for (var i = 0; i < 2000; i++)
+            {
+                var garbage = new byte[4096];
+                garbage[i] = 1;
+            }
+        }
+
         private static bool Delegates()
         {
             var captured = 10;
@@ -267,7 +320,7 @@ namespace DotOS.Tests.KernelTests
             ok &= Kernel.Check(Wrap<string>("q")() == "q" && Wrap(5)() == 5, "bcl: a closure in shared generic code");
             Predicate<int> even = IsEven;
             ok &= Kernel.Check(even(4) && !even(3), "bcl: a method group");
-            return ok;
+            return ok & Events();
         }
 
         private static bool SmallCollections()
