@@ -32,9 +32,9 @@ namespace DotOS.SettingsSubsystem
                 return 1;
             }
 
-            settings.Window.Update();
+            settings.Window.Show();
             Debug.Print("is open");
-            return settings.Window.Run() == Status.Ok ? 0 : 1;
+            return App.Run() == Status.Ok ? 0 : 1;
         }
     }
 }

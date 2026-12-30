@@ -36,6 +36,9 @@ namespace DotOS.Interfaces
 
         /// <summary>The person wants it closed (#97). The app closes it, or asks about what is not saved. It has 2 s to take this event before it can be stopped.</summary>
         CloseWanted = 12,
+
+        /// <summary>The last picture is on the screen.</summary>
+        Shown = 13,
     }
 
     /// <summary>What a window is for (#97).</summary>
@@ -73,9 +76,8 @@ namespace DotOS.Interfaces
         public const int AreaBytes = 8;
         public const int BytesPerPixel = 4;
 
-        /// <summary>What a window's notification gets: an event waits, or the last picture is on the screen.</summary>
+        /// <summary>What a window's notification gets: an event waits, or Display has the window no more and <see cref="NextEvent"/> says so.</summary>
         public const ulong EventBit = 1;
-        public const ulong ShownBit = 2;
 
         /// <summary>The screen, which is the largest that a window can be; <see cref="Status.NotFound"/> while there is none.</summary>
         [IpcMethod(1)]

@@ -1,4 +1,5 @@
 #nullable enable
+using System.Collections.Generic;
 using DotOS.Abi;
 using DotOS.Interfaces;
 using DotOS.Ipc;
@@ -19,8 +20,11 @@ namespace DotOS.ApiNative
 
         public string Name { get; }
 
-        /// <summary>Its windows are there for as long as this. This and the next under the lock of <see cref="AppScreens"/>.</summary>
+        /// <summary>Its windows are there for as long as this. This and those that follow under the lock of <see cref="AppScreens"/>.</summary>
         public Notification Life { get; set; }
+
+        /// <summary>Hears when Display or the file dialog was started again (#218).</summary>
+        public Notification Returned { get; set; }
 
         /// <summary>How often it ended.</summary>
         public int Ends { get; set; }
@@ -30,6 +34,7 @@ namespace DotOS.ApiNative
     internal sealed class AppScreens
     {
         private Lock _lock = new Lock();
+        private readonly List<ScreenRun> _watching = new List<ScreenRun>();             // whose Returned is valid; under the lock
         private IDisplay? _display;
 
         /// <summary>Once; false when it was done already.</summary>
@@ -42,11 +47,18 @@ namespace DotOS.ApiNative
             return isFirst;
         }
 
-        public Status Open(ScreenRun run, out Endpoint session)
+        /// <param name="returned">This one's from now on.</param>
+        public Status Open(ScreenRun run, Notification returned, out Endpoint session)
         {
             session = default;
             if (_display == null)
+            {
+                returned.Close();
                 return Status.NotFound;
+            }
+
+            // Before the session is made, so that no Display is missed.
+            Watch(run, returned);
             // One of its own for each call, so that none has to wait for another while Display starts again.
             var life = Notification.Create(out var status);
             if (status != Status.Ok)
@@ -67,7 +79,10 @@ namespace DotOS.ApiNative
             var old = isKept ? run.Life : life;
             if (isKept)
                 run.Life = life;
+            var isOver = run.Ends != ends;
             _lock.Exit();
+            if (isOver)
+                End(run);
             if (old.IsValid)
                 old.Close();
             return status;
@@ -91,11 +106,36 @@ namespace DotOS.ApiNative
         {
             _lock.Enter();
             var life = run.Life;
-            run.Life = default;
+            var returned = run.Returned;
+            run.Life = run.Returned = default;
             run.Ends++;
+            _watching.Remove(run);
             _lock.Exit();
             if (life.IsValid)
                 life.Close();
+            if (returned.IsValid)
+                returned.Close();
+        }
+
+        /// <summary>Tells all that have windows that Display or the file dialog was started again.</summary>
+        public void TellReturned()
+        {
+            _lock.Enter();
+            foreach (var run in _watching)
+                run.Returned.Signal(INativeApi.ReturnedBit);
+            _lock.Exit();
+        }
+
+        private void Watch(ScreenRun run, Notification returned)
+        {
+            _lock.Enter();
+            var old = run.Returned;
+            run.Returned = returned;
+            if (!_watching.Contains(run))
+                _watching.Add(run);
+            _lock.Exit();
+            if (old.IsValid)
+                old.Close();
         }
     }
 }

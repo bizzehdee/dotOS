@@ -87,6 +87,9 @@ namespace DotOS.DisplaySubsystem
 
         /// <summary>Its last picture is not on the screen yet.</summary>
         public bool IsWaiting { get; set; }
+
+        /// <summary>It is by now, and the app was not told.</summary>
+        public bool IsShown { get; set; }
     }
 
     /// <summary>One app's windows (#95).</summary>

@@ -1,4 +1,5 @@
 using DotOS.Abi;
+using DotOS.Api;
 using DotOS.Gui;
 using DotOS.User.Runtime;
 
@@ -17,7 +18,7 @@ namespace DotOS.TextEditor
             {
                 var editor = new Editor(window);
                 Debug.Print("is open");
-                status = window.Run();
+                status = App.Run();
                 editor.End();
             }
 

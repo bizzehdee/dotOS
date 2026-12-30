@@ -1,6 +1,7 @@
 #nullable enable
 using System;
 using DotOS.Abi;
+using DotOS.Api;
 using DotOS.Gui;
 using DotOS.Interfaces;
 using DotOS.Ipc;
@@ -23,25 +24,26 @@ namespace DotOS.PickerSubsystem
         private readonly PickRequests _requests;
         private readonly OpenedDirectory _root;
         private readonly GuiWindow _window;
-        private readonly Func<ulong> _clock;
-        private readonly ulong _since;
         private readonly Label _label;
         private bool _isAsking;
         private bool _isAnswered;
 
-        private PickWindow(PickRequest request, PickRequests requests, OpenedDirectory root, GuiWindow window, Func<ulong> clock)
+        private PickWindow(PickRequest request, PickRequests requests, OpenedDirectory root, GuiWindow window)
         {
             _request = request;
             _requests = requests;
             _root = root;
             _window = window;
-            _clock = clock;
-            _since = clock();
             _label = new Label(Question) { Wraps = true };
             var all = Stack.Down().Add(_label);
             all.Padding = -1;
             window.Content = all;
+            window.Closed += () => Answer(default, string.Empty);
+            App.After(QuietNanoseconds, Begin);
         }
+
+        /// <summary>It has gone, and the question was answered.</summary>
+        public event Action? Closed;
 
         /// <summary>It waits for its first moments to pass.</summary>
         public bool IsQuiet => !_isAsking && !_isAnswered;
@@ -55,34 +57,29 @@ namespace DotOS.PickerSubsystem
         };
 
         /// <param name="root">As FileSystem gives it with <see cref="ServiceRoles.PickedFiles"/>. It stays the caller's.</param>
-        /// <param name="changed">As for <see cref="GuiWindow.Open"/>.</param>
-        public static Status Open(PickRequest request, PickRequests requests, OpenedDirectory root, Theme theme, Notification changed, Func<ulong> clock, out PickWindow? opened)
+        public static Status Open(PickRequest request, PickRequests requests, OpenedDirectory root, Theme theme, out PickWindow? opened)
         {
             opened = null;
-            var status = GuiWindow.Open(request.AppName + (request.Kind == PickKind.Folder ? " asks for a folder" : " asks for a file"), Width, Height, out var window, theme,
-                WindowKind.Resizable, changed);
+            var status = GuiWindow.Open(request.AppName + (request.Kind == PickKind.Folder ? " asks for a folder" : " asks for a file"), Width, Height, out var window, theme);
             if (status == Status.Ok)
-                opened = new PickWindow(request, requests, root, window, clock);
+                opened = new PickWindow(request, requests, root, window);
             return status;
         }
 
-        /// <summary>Deals with what happened; false once the window has gone and the question was answered.</summary>
-        public bool Update()
+        /// <summary>It goes when the app has ended.</summary>
+        public void CloseIfOver()
         {
-            _window.Update();
-            if (!_isAnswered && !_isAsking && _clock() - _since >= QuietNanoseconds)
-            {
-                _isAsking = true;
-                _label.Text = string.Empty;         // the dialog says it
-                Ask(First, _request.Name, null);
-                _window.Update();
-            }
+            if (_requests.IsOver(_request))
+                _window.Close();
+        }
 
-            if (!_isAnswered && (_window.IsClosed || _requests.IsOver(_request)))
-                Answer(default, string.Empty);
+        private void Begin()
+        {
             if (_isAnswered)
-                _window.End();
-            return !_isAnswered;
+                return;
+            _isAsking = true;
+            _label.Text = string.Empty;             // the dialog says it
+            Ask(First, _request.Name, null);
         }
 
         private void Ask(string directory, string name, string? message) => FileDialog.Ask(_window.Surface, _root, Question, directory, name,
@@ -126,8 +123,13 @@ namespace DotOS.PickerSubsystem
 
         private void Answer(Endpoint session, string name)
         {
+            // Once: the window that goes answers too, with nothing.
+            if (_isAnswered)
+                return;
             _isAnswered = true;
             _requests.Answer(_request, session, name);
+            _window.Close();
+            Closed?.Invoke();
         }
     }
 }

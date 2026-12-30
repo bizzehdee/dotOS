@@ -2,20 +2,20 @@
 using System;
 using System.Collections.Generic;
 using DotOS.Abi;
+using DotOS.Api;
 using DotOS.Gui;
 using DotOS.Interfaces;
-using DotOS.Ipc;
+using DotOS.User.Runtime;
 
 namespace DotOS.SoftwareSubsystem
 {
-    /// <summary>The window of Software (#98). What takes long runs beside it, one thing at a time, and what that gave is shown with <see cref="Finish"/>. Tested on the host.</summary>
+    /// <summary>The window of Software (#98). What takes long runs beside it, one thing at a time. Tested on the host.</summary>
     internal sealed class SoftwareWindow
     {
         private const int Width = 620;
         private const int Height = 400;
 
         private readonly Catalogue _catalogue;
-        private readonly Action<Func<string>> _start;
         private readonly GuiWindow _window;
         private readonly ListBox _list = new ListBox(12);
         private readonly Button _install = new Button("Install");
@@ -32,11 +32,10 @@ namespace DotOS.SoftwareSubsystem
         private Entry? _removing;
         private bool _isBusy;
 
-        private SoftwareWindow(GuiWindow window, Catalogue catalogue, Action<Func<string>> start)
+        private SoftwareWindow(GuiWindow window, Catalogue catalogue)
         {
             _window = window;
             _catalogue = catalogue;
-            _start = start;
             _install.Clicked = () => With(entry => Run("Getting " + entry.Name + "…", () => _catalogue.Install(entry)));
             _back.Clicked = () => With(entry => Run("Going back…", () => _catalogue.Rollback(entry)));
             _remove.Clicked = () => With(AskToRemove);
@@ -63,27 +62,26 @@ namespace DotOS.SoftwareSubsystem
         /// <summary>What is written below everything.</summary>
         public string Message => _message.Text;
 
-        /// <param name="start">Runs something beside this, and has <see cref="Finish"/> called with what it gave.</param>
-        /// <param name="changed">As for <see cref="GuiWindow.Open"/>.</param>
-        public static Status Open(Catalogue catalogue, Action<Func<string>> start, Theme? theme, Notification changed, out SoftwareWindow? software)
+        public static Status Open(Catalogue catalogue, Theme? theme, out SoftwareWindow? software)
         {
             software = null;
-            var status = GuiWindow.Open("Apps and updates", Width, Height, out var window, theme, WindowKind.Resizable, changed);
+            var status = GuiWindow.Open("Apps and updates", Width, Height, out var window, theme);
             if (status != Status.Ok)
                 return status;
-            software = new SoftwareWindow(window, catalogue, start);
+            software = new SoftwareWindow(window, catalogue);
             software.Run("Reading what is installed…", catalogue.Refresh);
             return Status.Ok;
         }
 
-        public Status Update() => _window.Update();
+        public void Close() => _window.Close();
 
-        public void End() => _window.End();
-
-        /// <summary>What ran has ended.</summary>
-        public void Finish(string message)
+        // What ran has ended.
+        private void Finish(string message)
         {
+            Debug.Print("says: " + message);
             _isBusy = false;
+            if (IsClosed)
+                return;
             _message.Text = message.Length != 0 ? message : _catalogue.Entries.Count == 0 ? "No app is installed yet. Look for updates to see what the repositories have." : " ";
             // The same one stays chosen, wherever it is now.
             var chosen = Selected;
@@ -169,7 +167,8 @@ namespace DotOS.SoftwareSubsystem
                 return;
             _isBusy = true;
             _message.Text = says;
-            _start(what);
+            if (App.RunInBackground(what, Finish) != Status.Ok)
+                Finish("There is no memory for that now.");
         }
     }
 }

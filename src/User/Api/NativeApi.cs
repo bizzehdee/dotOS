@@ -106,13 +106,7 @@ namespace DotOS.Api
         /// The app's session at the screen (#95), for <see cref="Window"/>; <see cref="Status.NotFound"/> unless the manifest's <c>services</c> have <c>windows</c>, and on a
         /// machine without a screen.
         /// </summary>
-        internal static Status Windows(out AppDisplayProxy display)
-        {
-            Endpoint session = default;
-            var status = FileCalls.UntilNotBusy(() => Api.Windows(out session));
-            display = status == Status.Ok ? new AppDisplayProxy(session) : null;
-            return status;
-        }
+        internal static Status Windows(Notification returned, out Endpoint session) => Api.Windows(returned, out session);
 
         /// <summary>
         /// One of the system's fonts (#96), as a TrueType file; <see cref="Status.NotFound"/> on a machine without a screen, <see cref="Status.QuotaExceeded"/> when the app has
@@ -148,8 +142,8 @@ namespace DotOS.Api
         /// Asks the person for a file or folder outside the app's own directory (#186), as <see cref="INativeApi.PickFile"/>, and returns at once.
         /// <c>GuiWindow.PickFile</c> does this and the rest.
         /// </summary>
-        /// <param name="done">Stays the caller's. <see cref="IPicker.DoneBit"/> is signalled when there is an answer. Ask <see cref="Picked"/> every second or so all the same:
-        /// nobody signals when the system's dialog had to be started again.</param>
+        /// <param name="done">Stays the caller's. <see cref="IPicker.DoneBit"/> is signalled when there is an answer. Nobody signals when
+        /// the system's dialog had to be started again; an app with windows hears of that, and uses <see cref="Window.PickFile"/>.</param>
         public static Status PickFile(PickKind kind, string name, Notification done)
         {
             var signaller = done.ForSignalling(out var status);

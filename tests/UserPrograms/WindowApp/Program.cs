@@ -7,12 +7,11 @@ using DotOS.User.Runtime;
 namespace DotOS.Tests.WindowApp
 {
     /// <summary>
-    /// A window from inside an app (#95), of the colour that its argument names. It says in the log what comes to the window. The key r makes it larger, m moves it, and q ends
+    /// A window from inside an app (#95), of the colour that its argument names. It says in the log what comes to the window. The key r makes it larger, m moves it, w says how often it woke since the last w, and q ends
     /// the app without closing it.
     /// </summary>
     public static class Program
     {
-        private const ulong Second = 1_000_000_000;
         private const int Width = 200;
         private const int Height = 120;
 
@@ -24,42 +23,40 @@ namespace DotOS.Tests.WindowApp
             if (status == Status.Ok)
                 status = Paint(window, colour);
             Debug.Print(name + (status == Status.Ok ? " is open" : " has no window: " + ((ulong)status).ToString()));
-            while (status == Status.Ok)
+            if (status != Status.Ok)
+                return 1;
+            window.Shown += () => Debug.Print(name + " is on the screen");
+            window.ButtonDown += at => Debug.Print(name + " pressed at " + at.X.ToString() + " " + at.Y.ToString());
+            window.FocusChanged += hasFocus => Debug.Print(name + (hasFocus ? " has the keys" : " lost the keys"));
+            window.Restored += () => Debug.Print(name + " is back");
+            // Once each time that it wakes up.
+            var wakes = 0;
+            window.Painting += () => wakes++;
+            window.KeyDown += key =>
             {
-                window.Wait(Second, out var bits);
-                if ((bits & IAppDisplay.ShownBit) != 0)
-                    Debug.Print(name + " is on the screen");
-                while ((status = window.Next(out var input)) == Status.Ok)
+                if (key.IsRepeat)
+                    return;
+                Debug.Print(name + " key " + key.Character.ToString());
+                if (key.Character == 'q')
+                    App.Stop();
+                if (key.Character == 'w')
                 {
-                    var what = input.Kind switch
-                    {
-                        WindowEventKind.KeyDown => "key " + input.Character.ToString(),
-                        WindowEventKind.ButtonDown => "pressed at " + input.X.ToString() + " " + input.Y.ToString(),
-                        WindowEventKind.FocusGained => "has the keys",
-                        WindowEventKind.FocusLost => "lost the keys",
-                        _ => null,
-                    };
-                    if (what != null)
-                        Debug.Print(name + " " + what);
-                    if (input.Kind != WindowEventKind.KeyDown)
-                        continue;
-                    if (input.Character == 'q')
-                        return 0;
-                    if (input.Character == 'm')
-                        window.Move(420, 300);
-                    if (input.Character == 'r')
-                    {
-                        window.Resize(Width + 100, Height + 100);
-                        Paint(window, colour);
-                    }
+                    Debug.Print(name + " woke " + wakes.ToString() + " times");
+                    wakes = 0;
                 }
 
-                if (status is Status.WouldBlock or Status.PeerDied)
-                    status = Status.Ok;
-            }
-
-            Debug.Print(name + " ends: " + ((ulong)status).ToString());
-            return 1;
+                if (key.Character == 'm')
+                    window.Move(420, 300);
+                if (key.Character == 'r')
+                {
+                    window.Resize(Width + 100, Height + 100);
+                    Paint(window, colour);
+                }
+            };
+            status = App.Run();
+            if (window.IsClosed)
+                Debug.Print(name + " ends: " + ((ulong)status).ToString());
+            return window.IsClosed ? 1 : 0;
         }
 
         private static Status Paint(Window window, uint colour)

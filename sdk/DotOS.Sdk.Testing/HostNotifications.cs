@@ -15,20 +15,22 @@ namespace DotOS.Ipc
         private const ulong FirstHandle = 0x4000_0000;
         private const ulong NanosecondsPerMillisecond = 1_000_000;
 
-        private static readonly ConcurrentDictionary<ulong, (Word Word, bool MayWait)> s_all = new();
+        private static readonly ConcurrentDictionary<ulong, (Word Word, bool MayWait, ulong Always)> s_all = new();
         private static ulong s_next = FirstHandle;
 
         public static Notification Create(out Status status)
         {
             status = Status.Ok;
-            return Add(new Word(), true);
+            return Add(new Word(), true, 0);
         }
 
-        public Notification ForSignalling(out Status status)
+        public Notification ForSignalling(out Status status) => ForSignalling(0, out status);
+
+        public Notification ForSignalling(ulong always, out Status status)
         {
             var isKnown = s_all.TryGetValue(Handle, out var own);
             status = isKnown ? Status.Ok : Status.InvalidHandle;
-            return isKnown ? Add(own.Word, false) : default;
+            return isKnown ? Add(own.Word, false, always | own.Always) : default;
         }
 
         public Status Signal(ulong bits)
@@ -37,7 +39,7 @@ namespace DotOS.Ipc
                 return Status.InvalidHandle;
             lock (own.Word)
             {
-                own.Word.Bits |= bits;
+                own.Word.Bits |= bits | own.Always;
                 Monitor.PulseAll(own.Word);
                 // As the kernel says it: nobody can wait for them any more.
                 return own.Word.Waiters == 0 ? Status.PeerDied : Status.Ok;
@@ -60,12 +62,12 @@ namespace DotOS.Ipc
             return Status.Ok;
         }
 
-        private static Notification Add(Word word, bool mayWait)
+        private static Notification Add(Word word, bool mayWait, ulong always)
         {
             lock (word)
                 word.Waiters += mayWait ? 1 : 0;
             var handle = Interlocked.Increment(ref s_next);
-            s_all[handle] = (word, mayWait);
+            s_all[handle] = (word, mayWait, always);
             return new Notification(handle);
         }
 

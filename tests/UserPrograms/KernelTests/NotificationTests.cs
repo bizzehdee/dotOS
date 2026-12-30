@@ -36,12 +36,28 @@ namespace DotOS.Tests.KernelTests
             ok &= Kernel.Check(Kernel.Call(SyscallNumber.NotifyWait, out var pending, own, 0, TimeoutNanoseconds) == Status.Ok && pending == 4,
                 "notify-waiter: a timed wait missed a pending bit");
             ok &= Kernel.Check(Kernel.Call(SyscallNumber.NotifyWait, out _, own, 1) == Status.WouldBlock, "notify-waiter: a non-blocking wait blocked");
-            ok &= EndsWithItsLastWaiter();
+            ok &= EndsWithItsLastWaiter() & AnEmptySignalWakesNobody();
             Debug.Print(ok ? "notify: every signal arrived with its badge" : "notify: failed");
             return ok ? 0 : 1;
         }
 
         private const ulong TimeoutNanoseconds = 20_000_000;
+
+        private static ulong s_waited;
+        private static ulong s_woken;
+
+        // A service asks that way whether an app is still there, several times a second (#218).
+        private static bool AnEmptySignalWakesNobody()
+        {
+            Kernel.Call(SyscallNumber.NotificationCreate, out s_waited);
+            var waiter = Thread.Start(() => Kernel.Call(SyscallNumber.NotifyWait, out s_woken, s_waited));
+            Thread.Sleep(50);
+            var ok = Kernel.Check(waiter != null && Kernel.Call(SyscallNumber.NotifySignal, out _, s_waited, 0) == Status.Ok, "notify-waiter: an empty signal failed");
+            Thread.Sleep(50);
+            Kernel.Call(SyscallNumber.NotifySignal, out _, s_waited, 4);
+            waiter?.Join();
+            return ok & Kernel.Check(s_woken == 4, "notify-waiter: an empty signal woke a waiter");
+        }
 
         // Whoever only signals learns that nobody can wait any more (#184): a service sweeps what belongs to those that ended by that.
         private static bool EndsWithItsLastWaiter()

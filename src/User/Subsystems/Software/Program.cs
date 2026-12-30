@@ -22,7 +22,6 @@ namespace DotOS.SoftwareSubsystem
         private const int FilesHandle = InitialHandles.FirstGrant + 5;
         private const string Fetcher = "fetch";
         private const string Fetched = "fetched";
-        private const ulong LookNanoseconds = 1_000_000_000;
 
         private static int Main()
         {
@@ -31,8 +30,7 @@ namespace DotOS.SoftwareSubsystem
             var api = new NativeApiProxy(new Endpoint(InitialHandles.Get(NativeApi.ApiHandle)));
             var packages = new PackagesProxy(new Endpoint(InitialHandles.Get(PackagesHandle)));
             var files = new OpenedDirectory(new Endpoint(InitialHandles.Get(FilesHandle)));
-            var changed = Notification.Create(out var made);
-            if (made != Status.Ok || NativeApi.Time(out var time) != Status.Ok)
+            if (NativeApi.Time(out var time) != Status.Ok)
             {
                 Debug.Print("something that Init gives is missing");
                 return 1;
@@ -48,38 +46,21 @@ namespace DotOS.SoftwareSubsystem
             var repositories = new Repositories(packages, time, arguments => AppRunner.Run(api, Fetcher, arguments, said.Add), Fetched, open, file => new OpenedDirectory(file).Close(),
                 path => files.Remove(path), said.Add);
             var catalogue = new Catalogue(packages, repositories, said);
-            var work = new BackgroundWork(changed);
-            var window = Open(catalogue, work.Start, changed);
+            var window = Open(catalogue);
             if (window == null)
                 return 1;
             // What was begun is brought to its end, also when nobody looks any more.
-            while (!window.IsClosed || work.IsBusy)
-            {
-                changed.Wait(LookNanoseconds, out _);
-                if (work.TryTake(out var result))
-                {
-                    Debug.Print("says: " + result);
-                    if (!window.IsClosed)
-                        window.Finish(result);
-                }
-
-                if (window.IsClosed)
-                    continue;
-                window.Update();
-                if (window.IsClosed)
-                    window.End();
-            }
-
+            App.Run();
             CurrentProcess.Exit(0);
             return 0;
         }
 
-        private static SoftwareWindow? Open(Catalogue catalogue, Action<Func<string>> start, Notification changed)
+        private static SoftwareWindow? Open(Catalogue catalogue)
         {
             var status = SystemFonts.Load(out var sans, out var mono);
             SoftwareWindow? window = null;
             if (status == Status.Ok)
-                status = SoftwareWindow.Open(catalogue, start, Theme.Light(sans.At(SystemFonts.UsualPixels), mono.At(SystemFonts.UsualPixels)), changed, out window);
+                status = SoftwareWindow.Open(catalogue, Theme.Light(sans.At(SystemFonts.UsualPixels), mono.At(SystemFonts.UsualPixels)), out window);
             Debug.Print(status == Status.Ok ? "is open" : "no window: " + ((ulong)status).ToString());
             return window;
         }

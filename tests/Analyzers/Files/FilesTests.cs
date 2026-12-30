@@ -23,7 +23,6 @@ public sealed class FilesTests : IDisposable
     private readonly OpenedDirectory _admin;
     private readonly FileWork _work;
     private FilesWindow? _window;
-    private Func<string>? _running;
 
     public FilesTests()
     {
@@ -41,7 +40,7 @@ public sealed class FilesTests : IDisposable
 
     public void Dispose()
     {
-        _window?.End();
+        _window?.Close();
         _app.Dispose();
     }
 
@@ -171,7 +170,7 @@ public sealed class FilesTests : IDisposable
         Assert.Equal("It is called newer now.", Window.Message);
         Press(KeyCode.Delete, KeyCode.Enter);       // Keep it has the keys
         Press(KeyCode.Delete, KeyCode.Escape);
-        Assert.Null(_running);
+        Assert.False(Window.IsBusy);
         Press(KeyCode.Delete, KeyCode.Tab, KeyCode.Enter);
         Finish();
         Assert.Equal("Removed newer.", Window.Message);
@@ -194,7 +193,7 @@ public sealed class FilesTests : IDisposable
         Press(KeyCode.End);
         Control(KeyCode.X);
         Control(KeyCode.V);                         // where it is
-        Assert.Null(_running);
+        Assert.False(Window.IsBusy);
         Press(KeyCode.Home, KeyCode.Enter);
         Control(KeyCode.V);
         Press(KeyCode.Tab, KeyCode.Enter);
@@ -217,35 +216,40 @@ public sealed class FilesTests : IDisposable
     {
         _app.GrantWindows(HostIpc.Serve(new AppDisplayDispatcher(_screen)));
         Assert.Equal(Status.Ok, TrueTypeFont.Read(FontTests.SystemFont("sans.ttf"), out var sans));
-        Assert.Equal(Status.Ok, FilesWindow.Open(_files.Directory(ServiceRoles.FileEditor), _work, work => _running = work, Theme.Light(sans.At(14), sans.At(14)), Notification.Create(out _), out _window));
+        Assert.Equal(Status.Ok, FilesWindow.Open(_files.Directory(ServiceRoles.FileEditor), _work, Theme.Light(sans.At(14), sans.At(14)), out _window));
     }
 
+    // What was begun is brought to its end beside this.
     private void Finish()
     {
-        Assert.NotNull(_running);
-        var result = _running();
-        _running = null;
-        Window.Finish(result);
+        Assert.True(Window.IsBusy);
+        Assert.True(SpinWait.SpinUntil(
+            () =>
+            {
+                _app.RunEvents();
+                return !Window.IsBusy;
+            },
+            10_000));
     }
 
     private void Press(params KeyCode[] codes)
     {
         foreach (var code in codes)
             _screen.Tell(WindowEventKind.KeyDown, code: code);
-        Window.Update();
+        _app.RunEvents();
     }
 
     private void Control(KeyCode code)
     {
         _screen.Tell(WindowEventKind.KeyDown, code: code, modifiers: Modifiers.Control);
-        Window.Update();
+        _app.RunEvents();
     }
 
     private void Type(string text)
     {
         foreach (var letter in text)
             _screen.Tell(WindowEventKind.KeyDown, character: letter);
-        Window.Update();
+        _app.RunEvents();
     }
 
     private void Put(string path, string text)

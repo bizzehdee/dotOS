@@ -350,7 +350,11 @@ namespace DotOS.Init
                 // Display (#94) takes the framebuffer when Device has it. In a named test boot the test reads the input and has the framebuffer.
                 var pixels = stays ? BootPixels() : 0;
                 var display = pixels == 0 || device == null ? null : Supervise("display", process, StartDisplay(process, displayEndpoint, deviceEndpoint, inputEndpoint, consoleEndpoint, pixels),
-                    () => StartDisplay(process, displayEndpoint, deviceEndpoint, inputEndpoint, consoleEndpoint, pixels), () => TellInput(inputEndpoint, true));
+                    () => StartDisplay(process, displayEndpoint, deviceEndpoint, inputEndpoint, consoleEndpoint, pixels), () =>
+                    {
+                        TellInput(inputEndpoint, true);
+                        TellReturned(api, "display");
+                    });
                 if (display != null)
                 {
                     display.Ended = () => TellInput(inputEndpoint, false);
@@ -369,7 +373,7 @@ namespace DotOS.Init
                 programs?.Add(SystemPrograms.Settings, () => StartSettings(process, apiEndpoint, packageEndpoint, configEndpoint, permissionsEndpoint));
                 programs?.Begin();
                 Func<ServiceRunInfo> startPicker = () => StartPicker(process, apiEndpoint, pickerEndpoint, filesEndpoint);
-                var picker = ownApps == null ? null : Supervise("picker", process, startPicker(), startPicker, null);
+                var picker = ownApps == null ? null : Supervise("picker", process, startPicker(), startPicker, () => TellReturned(api, "picker"));
                 if (picker != null)
                 {
                     hasPicker = true;
@@ -1127,6 +1131,14 @@ namespace DotOS.Init
             }
 
             return apps;
+        }
+
+        // #218: whoever has windows waits for what happens, and would not see that one of these was started again.
+        private static void TellReturned(NativeApiProxy api, string name)
+        {
+            var status = api.ServiceReturned();
+            if (status != Status.Ok)
+                Debug.Print("apps were not told that " + name + " is back: " + Describe(status));
         }
 
         // Display (#95) for ApiNative, which may have it make the sessions of apps.

@@ -51,11 +51,11 @@ public sealed class SoftwareTests
             var address = $"https://{Host}:{server.Port}/main/";
             await shell.AskAsync($"pkg repo add {address}", Prompt + $"(added {address}; .*|{address} is there already)");
 
-            // The launcher's second button in the first row below its list.
+            // The launcher's third button in the first row below its list.
             var height = (await person.LookAsync()).Height;
             await person.PressAsync("meta_l");
             await person.SeeAsync(screen => screen.At(2, height - 38) == (0x20, 0x24, 0x2B), "the launcher");
-            await person.ClickAtAsync(120, height - 36 - 86);
+            await person.ClickAtAsync(223, height - 36 - 86);
             await shell.SeeAsync("user software: holds endpoint\\(send\\) - endpoint\\(send\\) - endpoint\\(send\\) endpoint\\(send\\)");
             await shell.SeeAsync("user software: is open");
             await shell.SeeAsync(Says);
@@ -87,7 +87,7 @@ public sealed class SoftwareTests
             await shell.AskAsync("memory", "left for more programs: .*");
             await person.PressAsync("meta_l");
             await person.SeeAsync(screen => screen.At(2, height - 38) == (0x20, 0x24, 0x2B), "the launcher");
-            await person.ClickAtAsync(120, height - 36 - 86);
+            await person.ClickAtAsync(223, height - 36 - 86);
             await shell.SeeAsync("user software: is open", 2);
             Assert.DoesNotContain("panic: ", person.Qemu.OutputSoFar);
 

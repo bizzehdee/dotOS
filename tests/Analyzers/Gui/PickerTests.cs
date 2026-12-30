@@ -26,7 +26,7 @@ public sealed class PickerTests : IDisposable
     private readonly PickerProxy _picker;
     private readonly PickerProxy _stranger;
     private readonly OpenedDirectory _admin;
-    private ulong _now = 1_000_000_000;
+    private bool _isClosed;
 
     public PickerTests()
     {
@@ -112,13 +112,13 @@ public sealed class PickerTests : IDisposable
         Ask(App, PickKind.Save, "new.txt");
         var window = Open(isQuiet: true);
         Press(window, KeyCode.Enter, KeyCode.Enter);
-        _now += PickWindow.QuietNanoseconds - 1;
+        _app.Advance(PickWindow.QuietNanoseconds / 2);
         Press(window, KeyCode.Enter);
         Assert.True(window.IsQuiet);
         Assert.Equal(Status.WouldBlock, _picker.Take(App, out _, out _));
         Assert.Equal(Status.NotFound, _admin.Stat("/Home/new.txt", out _));
-        _now++;
-        window.Update();
+        _app.Advance(PickWindow.QuietNanoseconds);
+        _app.RunEvents();
         Assert.False(window.IsQuiet);
         Press(window, KeyCode.Enter);
         Assert.Equal(Status.Ok, _picker.Take(App, out _, out _));
@@ -130,12 +130,13 @@ public sealed class PickerTests : IDisposable
     public void WhoeverPicksNothingGivesNothing(bool byKey)
     {
         var done = Ask(App, PickKind.Change);
-        var window = Open();
+        Open();
         if (byKey)
             _screen.Tell(WindowEventKind.KeyDown, code: KeyCode.Escape);
         else
             _screen.Tell(WindowEventKind.CloseWanted);
-        Assert.False(window.Update());
+        _app.RunEvents();
+        Assert.True(_isClosed);
         Assert.True(_screen.IsClosed);
         Assert.Equal(Status.Ok, done.Wait(1, out _));
         Assert.Equal(Status.NotFound, _picker.Take(App, out var session, out _));
@@ -150,7 +151,8 @@ public sealed class PickerTests : IDisposable
         Ask(App, PickKind.Read);
         var window = Open();
         Assert.Equal(Status.Ok, _picker.End(App));
-        Assert.False(window.Update());
+        window.CloseIfOver();
+        Assert.True(_isClosed);
         Assert.True(_screen.IsClosed);
         Assert.Equal(Status.NotFound, _picker.Take(App, out _, out _));
 
@@ -213,14 +215,17 @@ public sealed class PickerTests : IDisposable
         Assert.NotNull(request);
         Assert.Equal(Status.Ok, TrueTypeFont.Read(FontTests.SystemFont("sans.ttf"), out var sans));
         var font = sans.At(14);
-        Assert.Equal(Status.Ok, PickWindow.Open(request, _requests, _files.Directory(ServiceRoles.PickedFiles), Theme.Light(font, font), default, () => _now, out var window));
-        Assert.True(window!.Update());
+        Assert.Equal(Status.Ok, PickWindow.Open(request, _requests, _files.Directory(ServiceRoles.PickedFiles), Theme.Light(font, font), out var window));
+        _isClosed = false;
+        window!.Closed += () => _isClosed = true;
+        _app.RunEvents();
         if (!isQuiet)
         {
-            _now += PickWindow.QuietNanoseconds;
-            Assert.True(window.Update());
+            _app.Advance(PickWindow.QuietNanoseconds);
+            _app.RunEvents();
         }
 
+        Assert.False(_isClosed);
         return window;
     }
 
@@ -229,7 +234,7 @@ public sealed class PickerTests : IDisposable
         foreach (var key in keys)
         {
             _screen.Tell(WindowEventKind.KeyDown, code: key);
-            window.Update();
+            _app.RunEvents();
         }
     }
 }

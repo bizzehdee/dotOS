@@ -78,8 +78,8 @@ public sealed class SettingsTests : IDisposable
         Assert.Equal(Status.Ok, TrueTypeFont.Read(FontTests.SystemFont("sans.ttf"), out var sans));
         var rights = new AppRights(_owner.Deciding, new AppNetworksTests.PlayedApps(), index => index == 0 ? "quiet" : null);
         Assert.Equal(Status.Ok, SettingsWindow.Open(_config, rights, Theme.Light(sans.At(14), sans.At(14)), out var window));
-        window!.Window.Update();
-        return window;
+        _app.RunEvents();
+        return window!;
     }
 
     private static string[] Chosen(SettingsWindow window) => [.. All(window.Window.Content).OfType<Button>().Where(button => button.IsOn).Select(button => button.Text)];
@@ -101,7 +101,7 @@ public sealed class SettingsTests : IDisposable
     {
         foreach (var code in codes)
             _screen.Tell(WindowEventKind.KeyDown, code: code);
-        window.Window.Update();
+        _app.RunEvents();
     }
 
     private sealed class PlayedConfig : IConfig

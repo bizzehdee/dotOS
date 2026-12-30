@@ -8,7 +8,7 @@
     <DotOSKind>Subsystem</DotOSKind>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="../Shared/Files/*.cs;../Shared/Programs/*.cs" Link="Shared/%(Filename)%(Extension)" />
+    <Compile Include="../Shared/Files/*.cs" Link="Shared/%(Filename)%(Extension)" />
     <ProjectReference Include="../../Interfaces/DotOS.Interfaces.csproj" />
     <ProjectReference Include="../../Api/DotOS.Api.csproj" />
     <ProjectReference Include="../../Gui/DotOS.Gui.csproj" />

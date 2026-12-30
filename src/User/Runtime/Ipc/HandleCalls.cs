@@ -98,6 +98,7 @@ namespace DotOS.Ipc
             return new Notification(status == Status.Ok ? handle : 0);
         }
 
+        /// <summary><see cref="Status.PeerDied"/> when nobody can wait for it any more. 0 asks only that, and wakes nobody.</summary>
         public Status Signal(ulong bits) => Syscalls.NotifySignal(Handle, bits);
 
         /// <summary>
@@ -107,6 +108,13 @@ namespace DotOS.Ipc
         public Notification ForSignalling(out Status status)
         {
             status = Syscalls.CapDuplicate(Handle, Rights.Signal | Rights.Transfer, 0, out var duplicate);
+            return new Notification(status == Status.Ok ? duplicate : 0);
+        }
+
+        /// <summary>As <see cref="ForSignalling(out Status)"/>, with bits that each signal through it sets besides its own (#218): so whoever waits knows which one it was.</summary>
+        public Notification ForSignalling(ulong always, out Status status)
+        {
+            status = Syscalls.CapDuplicate(Handle, Rights.Signal | Rights.Transfer | Rights.Duplicate, always, out var duplicate);
             return new Notification(status == Status.Ok ? duplicate : 0);
         }
 

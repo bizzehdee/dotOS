@@ -154,6 +154,7 @@
 - [qemu-usb-mouse-adds-up-moves.md](qemu-usb-mouse-adds-up-moves.md): why a move sent through QMP seems to be lost after many others; read before a guest test that moves the pointer.
 - [closing-a-capability-leaves-its-copies.md](closing-a-capability-leaves-its-copies.md): how a service learns that a client has ended, and why the test for it once proved nothing; read before writing code that cleans up after somebody else.
 - [a-question-on-the-serial-line-is-not-a-line-yet.md](a-question-on-the-serial-line-is-not-a-line-yet.md): why a test never sees the trusted prompt, and answers it with no; read before a guest test that answers one.
-- [an-empty-signal-wakes-the-one-who-waits.md](an-empty-signal-wakes-the-one-who-waits.md): what `Signal(0)` does besides telling whether the other side is there; read before using it as a probe.
+- [ask-with-signal-zero-whether-anybody-is-there.md](ask-with-signal-zero-whether-anybody-is-there.md): what `Signal(0)` does and does not do; read before using or signalling a notification with no bits.
+- [windows-share-one-session.md](windows-share-one-session.md): why a restarted service can lose one of several users of a handle; read before you share or replace a capability inside a program.
 - [host-tests-do-not-check-rights.md](host-tests-do-not-check-rights.md): what passes on the host and is refused in a guest; read before you hand a capability on.
 - [a-readonly-lock-field-locks-nothing.md](a-readonly-lock-field-locks-nothing.md): why `readonly Lock` compiles and does nothing, and why the host tests do not notice; read before giving a class a lock.

@@ -61,6 +61,7 @@ namespace DotOS.DisplaySubsystem
         private int _opened;
         private long _bytes;
         private ulong _presses;
+        private Window? _expected;                          // came while the screen was covered, and would have had the keys
         private ulong _dialogFor;                           // the app that has the system's file dialog opened (#186); 0 without one
 
         public Desktop(IScreen screen, IPixels console, ScreenLock screenLock)
@@ -88,9 +89,11 @@ namespace DotOS.DisplaySubsystem
             {
                 foreach (var window in app.Windows)
                 {
-                    if (window.IsWaiting)
-                        window.Changed.Signal(IAppDisplay.ShownBit);
+                    if (!window.IsWaiting)
+                        continue;
                     window.IsWaiting = false;
+                    window.IsShown = true;
+                    window.Changed.Signal(IAppDisplay.EventBit);
                 }
             }
         }
@@ -129,6 +132,11 @@ namespace DotOS.DisplaySubsystem
         {
             while (_apps.Count != 0)
                 End(_apps[_apps.Count - 1]);
+            // The desktop is not known to the next one either.
+            TellDesktop(IDisplay.WindowsBit);
+            if (_desktop.IsValid)
+                _desktop.Close();
+            _desktop = default;
         }
 
         /// <summary>Takes away what belongs to apps that have ended. Four times a second.</summary>
@@ -369,7 +377,14 @@ namespace DotOS.DisplaySubsystem
             if (found == null)
                 return status;
             if (!found.Events.TryTake(out value))
-                return Status.WouldBlock;
+            {
+                // Not one of the ring's, where the oldest are lost: an animation would stop for good.
+                var isShown = found.IsShown;
+                found.IsShown = false;
+                value.Kind = isShown ? WindowEventKind.Shown : WindowEventKind.None;
+                return isShown ? Status.Ok : Status.WouldBlock;
+            }
+
             if (value.Kind == WindowEventKind.CloseWanted)
                 found.SweepsDeaf = -1;
             return Status.Ok;
@@ -525,6 +540,8 @@ namespace DotOS.DisplaySubsystem
 
             if (window.Surface != null)
                 _compositor.Remove(window.Surface);
+            if (_expected == window)
+                _expected = null;
             if (_under == window)
                 _under = null;
             if (_grabbed == window)
@@ -552,6 +569,8 @@ namespace DotOS.DisplaySubsystem
             }
 
             window.Buffer?.Close();
+            // Whoever still has it hears that it is gone when it asks what happened.
+            window.Changed.Signal(IAppDisplay.EventBit);
             window.Changed.Close();
             TellDesktop(IDisplay.WindowsBit);
             MovedUnderPointer();
@@ -565,8 +584,10 @@ namespace DotOS.DisplaySubsystem
             window.Surface = surface;
             window.WantedWidth = width;
             window.WantedHeight = height;
-            var takesFocus = !_isCovered && (window.Kind == WindowKind.Popup
-                || (window.HasFrame && (_presses == window.App.OpenedAt || (_focus != null && _focus.App == window.App))));
+            var isExpected = window.HasFrame && _presses == window.App.OpenedAt;
+            var takesFocus = !_isCovered && (window.Kind == WindowKind.Popup || isExpected || (window.HasFrame && _focus != null && _focus.App == window.App));
+            if (_isCovered && isExpected && _focus == null)
+                _expected = window;
             if (window.App.Id == INativeApi.PickerBadge)
             {
                 // Not over what somebody types elsewhere, however new it is.

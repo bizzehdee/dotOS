@@ -144,6 +144,15 @@ public sealed partial class DisplayTests
         await person.SeeAsync(screen => Count(screen, s_red) > 250 * 220, "the red window of the new Display");
         await person.TypeAsync('c');
         await shell.SeeAsync(App + "red key c");
+
+        // Nothing happens, and it sleeps: what is counted is the key itself, down and up.
+        await person.TypeAsync('w');
+        await shell.SeeAsync(App + "red woke [0-9]+ times");
+        await Task.Delay(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+        await person.TypeAsync('w');
+        await shell.SeeAsync(App + "red woke [0-9]+ times", 2);
+        Assert.Equal(2, person.Qemu.CountLines(App + "red woke [0-9]+ times"));
+        await shell.SeeAsync(App + "red woke [0-3] times");
         Assert.DoesNotContain("panic: ", person.Qemu.OutputSoFar);
     }
 

@@ -30,7 +30,7 @@ namespace DotKernel.Core.Ipc
 
         /// <summary>
         /// ORs <paramref name="bits"/> and the capability's badge into the word. <see cref="Status.PeerDied"/> when nobody can wait for them any more (#184); a thread that
-        /// waits already gets them all the same.
+        /// waits already gets them all the same. With 0 it changes nothing, and only gives that answer.
         /// </summary>
         public static Status Signal(KernelThread self, ulong handle, ulong bits)
         {
@@ -38,7 +38,9 @@ namespace DotKernel.Core.Ipc
             if (status != Status.Ok)
                 return status;
             var notification = (Notification)target;
-            notification.Signal(bits | badge);
+            // 0 only asks whether anybody is there, and wake nobody (#218).
+            if (bits != 0)
+                notification.Signal(bits | badge);
             status = notification.IsAbandoned ? Status.PeerDied : Status.Ok;
             target.Release();
             return status;

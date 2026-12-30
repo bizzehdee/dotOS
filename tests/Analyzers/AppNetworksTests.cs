@@ -251,7 +251,9 @@ public sealed class AppNetworksTests
 
         public Status UseDisplay(Endpoint display) => throw new NotSupportedException();
 
-        public Status Windows(out Endpoint session) => throw new NotSupportedException();
+        public Status Windows(Notification returned, out Endpoint session) => throw new NotSupportedException();
+
+        public Status ServiceReturned() => throw new NotSupportedException();
 
         public Status UseFont(FontKind kind, MemoryObject font, uint length) => throw new NotSupportedException();
 

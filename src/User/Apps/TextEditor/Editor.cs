@@ -37,10 +37,12 @@ namespace DotOS.TextEditor
             var all = Stack.Down().Add(menus).Add(_text, fills: true).Add(_message);
             all.Spacing = 0;
             window.Content = all;
-            window.Closing = () =>
+            window.CloseRequested += request =>
             {
+                if (!_isChanged)
+                    return;
+                request.Cancel();
                 Leave(window.Close);
-                return window.IsClosed;
             };
             window.Surface.Focus(_text);
             ShowTitle();

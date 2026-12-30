@@ -20,7 +20,9 @@ public sealed class SettingsTests
         await shell.SeeAsync("user input: keymap us");
 
         // The second program in the launcher, and there the second button.
+        var height = (await person.LookAsync()).Height;
         await person.PressAsync("meta_l");
+        await person.SeeAsync(screen => screen.At(2, height - 38) == (0x20, 0x24, 0x2B), "the launcher");
         await person.PressAsync("tab");
         await person.PressAsync("tab");
         await person.PressAsync("ret");
@@ -34,6 +36,8 @@ public sealed class SettingsTests
 
         // Shift and 2 are @ on a US keyboard.
         await shell.AskAsync("run gui-app", App + "is open");
+        // What is typed before it is there goes nowhere: its list is white.
+        await person.SeeAsync(screen => screen.At(100, 200) == (0xFF, 0xFF, 0xFF), "the notes");
         await person.PressAsync("shift", "2");
         await person.PressAsync("ret");
         await shell.SeeAsync(App + "added \"");

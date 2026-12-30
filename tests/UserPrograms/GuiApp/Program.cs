@@ -60,7 +60,7 @@ namespace DotOS.Tests.GuiApp
             s_window.Content = all;
             s_window.Surface.Focus(s_text);
             Debug.Print("is open");
-            status = s_window.Run();
+            status = App.Run();
             Debug.Print("closed: " + ((ulong)status).ToString());
             return status == Status.Ok ? 0 : 1;
         }

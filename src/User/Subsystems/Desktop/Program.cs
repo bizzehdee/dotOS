@@ -28,8 +28,7 @@ namespace DotOS.DesktopSubsystem
             var packages = new Endpoint(InitialHandles.Get(PackagesHandle));
             var power = new Endpoint(InitialHandles.Get(PowerHandle));
             var programs = new Notification(InitialHandles.Get(ProgramsHandle));
-            var changed = Notification.Create(out var status);
-            if (status != Status.Ok || NativeApi.Time(out var time) != Status.Ok)
+            if (NativeApi.Time(out var time) != Status.Ok)
             {
                 Debug.Print("something that Init gives is missing");
                 return 1;
@@ -37,16 +36,15 @@ namespace DotOS.DesktopSubsystem
 
             // There is no screen before its driver runs.
             uint width = 0, height = 0;
-            while (!TryBecomeDesktop(display, changed) || display.Size(out width, out height) != Status.Ok)
+            while (display.Size(out width, out height) != Status.Ok)
                 Thread.Sleep(RetryMilliseconds);
 
             var starter = new NativeApiProxy(new Endpoint(InitialHandles.Get(NativeApi.ApiHandle)));
-            status = SystemFonts.Load(out var sans, out var mono);
+            var status = SystemFonts.Load(out var sans, out var mono);
             var theme = status == Status.Ok ? Theme.Dark(sans.At(SystemFonts.UsualPixels), mono.At(SystemFonts.UsualPixels)) : null;
-            Shell shell = null;
             if (status == Status.Ok)
             {
-                shell = new Shell(display, new Launching(starter, packages.IsValid ? new PackagesProxy(packages) : null, args), time, power.IsValid ? new PowerProxy(power) : null, theme, changed, programs);
+                var shell = new Shell(display, new Launching(starter, packages.IsValid ? new PackagesProxy(packages) : null, args), time, power.IsValid ? new PowerProxy(power) : null, theme, programs);
                 status = shell.Open((int)width, (int)height);
             }
 
@@ -57,28 +55,9 @@ namespace DotOS.DesktopSubsystem
             }
 
             Debug.Print("is there");
-            while (true)
-            {
-                changed.Wait(Shell.LookNanoseconds, out var bits);
-                status = shell.Update(bits);
-                if (status is Status.Ok or Status.WouldBlock)
-                    continue;
-                // Display was started again, or has another screen. The windows come back by themselves, but it has to know whose they are.
-                if (status != Status.PeerDied || !TryBecomeDesktop(display, changed))
-                    Thread.Sleep(RetryMilliseconds);
-                else if (display.Size(out var newWidth, out var newHeight) == Status.Ok && (newWidth != width || newHeight != height))
-                    return 1;                               // Init starts it again, for that size
-            }
-        }
-
-        private static bool TryBecomeDesktop(DisplayProxy display, Notification changed)
-        {
-            var signaller = changed.ForSignalling(out var status);
-            if (status != Status.Ok)
-                return false;
-            status = display.AsDesktop(signaller);
-            signaller.Close();
-            return status == Status.Ok;
+            // It ends for a screen of another size, or when its windows are lost for good; Init starts it again then.
+            App.Run();
+            return 1;
         }
     }
 }

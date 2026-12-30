@@ -9,12 +9,11 @@ using DotOS.User.Runtime;
 
 namespace DotOS.DesktopSubsystem
 {
-    /// <summary>The windows of the desktop itself (#97), all for one thread, with one notification.</summary>
+    /// <summary>The windows of the desktop itself (#97), all for the app's thread (#218).</summary>
     internal sealed class Shell
     {
-        /// <summary>How often the clock, and a Display that was started again, are looked at.</summary>
-        public const ulong LookNanoseconds = 1_000_000_000;
-
+        private const ulong Minute = 60_000_000_000;
+        private const ulong RetryNanoseconds = 250_000_000;
         private const int BarHeight = 36;
         private const int LauncherWidth = 340;
         private const int LauncherHeight = 400;
@@ -25,72 +24,85 @@ namespace DotOS.DesktopSubsystem
         private readonly ITime _time;
         private readonly IPower _power;                     // null in the shell's own tests
         private readonly Theme _theme;
-        private readonly Notification _changed;
+        private AppSignal _changed;                         // Display's word about the windows
         private readonly Notification _programs;           // Init's, who starts what is opened (SystemPrograms)
         private readonly TaskList _tasks = new TaskList();
         private readonly Label _clock = new Label("     ");
         private Window _background;
         private GuiWindow _bar;
         private GuiWindow _launcher;                        // null while it is closed
-        private bool _closesLauncher;
         private ListBox _apps;
         private Label _message;
+        private int _width;
         private int _height;
 
-        public Shell(IDisplay display, Launching launching, ITime time, IPower power, Theme theme, Notification changed, Notification programs)
+        public Shell(IDisplay display, Launching launching, ITime time, IPower power, Theme theme, Notification programs)
         {
             _display = display;
             _launching = launching;
             _time = time;
             _power = power;
             _theme = theme;
-            _changed = changed;
             _programs = programs;
         }
 
+        /// <summary>Once there is a screen. Not Ok when it cannot be there.</summary>
         public Status Open(int width, int height)
         {
+            _width = width;
             _height = height;
-            var status = Window.Open("background", width, height, out _background, WindowKind.Background, _changed);
+            _changed = App.Watch(Changed);
+            var status = _changed == null ? Status.QuotaExceeded : _display.AsDesktop(_changed.Notification);
+            if (status == Status.Ok)
+                status = Window.Open("background", width, height, out _background, WindowKind.Background);
             if (status != Status.Ok)
                 return status;
             Wallpaper.Paint(_background.Pixels, width, height);
             status = _background.Show();
             if (status == Status.Ok)
-                status = GuiWindow.Open("bar", width, BarHeight, out _bar, _theme, WindowKind.Bar, _changed);
+                status = GuiWindow.Open("bar", width, BarHeight, out _bar, _theme, WindowKind.Bar);
             if (status != Status.Ok)
                 return status;
             _tasks.Chosen = Choose;
             var all = Stack.Across().Add(new Button("Apps", ToggleLauncher)).Add(_tasks, fills: true).Add(_clock);
             all.Padding = 4;
             _bar.Content = all;
+            _background.Restored += BecomeDesktop;
+            _background.Closed += () => Lost("background", _background.Failure);
+            _bar.Closed += () => Lost("bar", _bar.Failure);
             ShowTime();
+            _bar.Show();
             return Refresh();
         }
 
-        /// <summary>Everything that happened. <see cref="Status.PeerDied"/> when Display does not know the desktop.</summary>
-        public Status Update(ulong bits)
+        // Init starts it again: half a desktop helps nobody.
+        private static void Lost(string name, Status why)
+        {
+            Debug.Print("lost its " + name + ": " + ((ulong)why).ToString());
+            App.Stop();
+        }
+
+        private void Changed(ulong bits)
         {
             if ((bits & IDisplay.LauncherBit) != 0)
                 ToggleLauncher();
-            // Nothing is expected, but a Display that was started again is noticed here.
-            while (_background.Next(out _) == Status.Ok)
-            {
-            }
+            if ((bits & IDisplay.WindowsBit) != 0 && Refresh() == Status.PeerDied)
+                BecomeDesktop();
+        }
 
-            ShowTime();
-            var status = _bar.Update();
-            if (_launcher != null)
-            {
-                _launcher.Update();
-                if (_closesLauncher || _launcher.IsClosed)
-                    CloseLauncher();
-            }
-
-            var known = Refresh();
-            // What the last lines changed.
-            _bar.Update();
-            return known != Status.Ok ? known : status;
+        // Display was started again, or has another screen. The windows come back by themselves, but it has to know whose they are.
+        private void BecomeDesktop()
+        {
+            var status = _display.AsDesktop(_changed.Notification);
+            uint width = 0, height = 0;
+            if (status == Status.Ok)
+                status = _display.Size(out width, out height);
+            if (status != Status.Ok)
+                App.After(RetryNanoseconds, BecomeDesktop);
+            else if (width != _width || height != _height)
+                App.Stop();                                 // Init starts it again, for that size
+            else
+                Refresh();
         }
 
         private Status Refresh()
@@ -141,26 +153,29 @@ namespace DotOS.DesktopSubsystem
                 .Add(new Button("Software", () => OpenProgram(INativeApi.SoftwareName, SystemPrograms.Software)));
             var all = Stack.Down().Add(new Label("Apps")).Add(_apps, fills: true).Add(_message).Add(programs).Add(locking).Add(buttons);
             all.Padding = -1;
-            var status = GuiWindow.Open("launcher", LauncherWidth, Math.Min(LauncherHeight, _height - BarHeight), out _launcher, _theme, WindowKind.Popup, _changed);
+            var status = GuiWindow.Open("launcher", LauncherWidth, Math.Min(LauncherHeight, _height - BarHeight), out _launcher, _theme, WindowKind.Popup);
             if (status != Status.Ok)
             {
                 Debug.Print("no launcher: " + ((ulong)status).ToString());
                 return;
             }
 
-            _closesLauncher = false;
             _launcher.Content = all;
-            _launcher.FocusChanged = hasFocus => _closesLauncher |= !hasFocus;
-            _launcher.KeyPressed = key => _closesLauncher |= key.Code == KeyCode.Escape;
+            _launcher.FocusChanged += hasFocus =>
+            {
+                if (!hasFocus)
+                    CloseLauncher();
+            };
+            _launcher.KeyPressed += key =>
+            {
+                if (key.Code == KeyCode.Escape)
+                    CloseLauncher();
+            };
+            _launcher.Closed += () => _launcher = null;
             _launcher.Surface.Focus(_apps);
-            _launcher.Update();
         }
 
-        private void CloseLauncher()
-        {
-            _launcher?.End();
-            _launcher = null;
-        }
+        private void CloseLauncher() => _launcher?.Close();
 
         private void StartSelected()
         {
@@ -168,7 +183,7 @@ namespace DotOS.DesktopSubsystem
                 return;
             var problem = _launching.Start(_apps.Selected);
             if (problem == null)
-                _closesLauncher = true;
+                CloseLauncher();
             else
                 _message.Text = problem;
         }
@@ -191,7 +206,7 @@ namespace DotOS.DesktopSubsystem
         private void Leave(Status status)
         {
             if (status == Status.Ok)
-                _closesLauncher = true;
+                CloseLauncher();
             else
                 _message.Text = "That does not work now (" + ((ulong)status).ToString() + ")";
         }
@@ -202,12 +217,14 @@ namespace DotOS.DesktopSubsystem
             _message.Text = status == Status.Ok ? "Closing the apps…" : "That does not work now (" + ((ulong)status).ToString() + ")";
         }
 
+        // Again when the next minute begins.
         private void ShowTime()
         {
-            if (_time.UtcNow(out var now) != Status.Ok)
+            var status = _time.UtcNow(out var now);
+            App.After(status == Status.Ok ? Minute - now % Minute : Minute, ShowTime);
+            if (status != Status.Ok)
                 return;
-            const ulong minute = 60_000_000_000;
-            var minutes = (int)(now / minute % (24 * 60));
+            var minutes = (int)(now / Minute % (24 * 60));
             var text = Two(minutes / 60) + ":" + Two(minutes % 60) + " UTC";
             if (_clock.Text != text)
                 _clock.Text = text;

@@ -6,29 +6,67 @@ using DotOS.User.Runtime;
 
 namespace DotOS.Api
 {
-    /// <summary>What happened to a <see cref="Window"/> (#95).</summary>
-    public struct WindowInput
+    /// <summary>A key that went down in a <see cref="Window"/>, is held there, or came up.</summary>
+    public readonly struct KeyInput
     {
-        public WindowEventKind Kind;
-        public KeyCode Code;
-        public Modifiers Modifiers;
+        internal KeyInput(KeyCode code, Modifiers modifiers, char character, bool isRepeat)
+        {
+            Code = code;
+            Modifiers = modifiers;
+            Character = character;
+            IsRepeat = isRepeat;
+        }
 
-        /// <summary>What the key types; 0 for none.</summary>
-        public char Character;
-        public int X;
-        public int Y;
-        public byte Button;
+        public KeyCode Code { get; }
+
+        public Modifiers Modifiers { get; }
+
+        /// <summary>What it types; 0 for nothing.</summary>
+        public char Character { get; }
+
+        /// <summary>It was down already.</summary>
+        public bool IsRepeat { get; }
+    }
+
+    /// <summary>Where the pointer is, from the window's corner, and for a button which one: 0 is the left one.</summary>
+    public readonly struct PointerInput
+    {
+        internal PointerInput(int x, int y, byte button, Modifiers modifiers)
+        {
+            X = x;
+            Y = y;
+            Button = button;
+            Modifiers = modifiers;
+        }
+
+        public int X { get; }
+
+        public int Y { get; }
+
+        public byte Button { get; }
+
+        public Modifiers Modifiers { get; }
+    }
+
+    /// <summary>The person wants a window closed. It closes unless somebody calls <see cref="Cancel"/>.</summary>
+    public sealed class CloseRequest
+    {
+        internal bool IsCancelled { get; private set; }
+
+        public void Cancel() => IsCancelled = true;
     }
 
     /// <summary>
-    /// A window (#95). The app draws into <see cref="Pixels"/> and calls <see cref="Show"/> with what it changed. It outlives a Display subsystem that was started again: the
-    /// next call that needs one opens it anew with the last picture. For one thread at a time, but for <see cref="Wait"/>.
+    /// A window (#95), which raises its events while <see cref="App.Run"/> runs. The app draws into <see cref="Pixels"/> and calls <see cref="Show()"/> with what it changed. When the
+    /// Display subsystem is started again the window comes back by itself with the last picture. For the app's thread.
     /// </summary>
     public sealed class Window
     {
+        private const ulong RetryNanoseconds = 250_000_000;
+        private const int MostRetries = 40;                 // for what may pass and may not: 10 s
+
+        private readonly EventLoop _loop;
         private readonly WindowKind _kind;
-        private Notification _changed;
-        private bool _isShared;                     // the notification is the caller's
         private IAppDisplay _display;
         private string _title;
         private ulong _id;
@@ -37,13 +75,61 @@ namespace DotOS.Api
         private int _spareTop;
         private int _spareRight;
         private int _spareBottom;
+        private bool _isSeen;                       // it has had a picture
+        private bool _isLost;                       // Display does not have it, and it is tried again
+        private int _tries;
+        private AppTimer _retry;
 
-        private Window(string title, int width, int height, WindowKind kind)
+        private Window(EventLoop loop, string title, int width, int height, WindowKind kind)
         {
+            _loop = loop;
             _title = title;
             _kind = kind;
             Resize(width, height);
         }
+
+        /// <summary>Also for a key that is held.</summary>
+        public event Action<KeyInput> KeyDown;
+
+        /// <summary>Not for a key that was held when the window lost the keys.</summary>
+        public event Action<KeyInput> KeyUp;
+
+        /// <summary>Also outside the window while a button that was pressed in it is held.</summary>
+        public event Action<PointerInput> PointerMoved;
+
+        public event Action PointerLeft;
+
+        public event Action<PointerInput> ButtonDown;
+
+        public event Action<PointerInput> ButtonUp;
+
+        /// <summary>Steps to the right, and towards the person.</summary>
+        public event Action<int, int> WheelTurned;
+
+        /// <summary>Whether the keys come here from now on.</summary>
+        public event Action<bool> FocusChanged;
+
+        /// <summary>The person wants this width and height. Answer with <see cref="Resize"/> to that, or to the nearest that you can, and draw. Only for <see cref="WindowKind.Resizable"/>.</summary>
+        public event Action<int, int> ResizeRequested;
+
+        public event Action<CloseRequest> CloseRequested;
+
+        /// <summary>The last picture is on the screen: the time to draw the next one of an animation.</summary>
+        public event Action Shown;
+
+        /// <summary>After the events of a moment, once for all of them: what they changed can be drawn here.</summary>
+        public event Action Painting;
+
+        /// <summary>Display was started again, and the window is back.</summary>
+        public event Action Restored;
+
+        /// <summary>It is closed, by the app or because it was lost (<see cref="Failure"/>).</summary>
+        public event Action Closed;
+
+        public bool IsClosed { get; private set; }
+
+        /// <summary>Why it was lost, as when the owner took the permission away; Ok otherwise.</summary>
+        public Status Failure { get; private set; }
 
         public int Width { get; private set; }
 
@@ -57,28 +143,37 @@ namespace DotOS.Api
         /// machine without a screen; <see cref="Status.InvalidArgument"/> for one that is larger than the screen, unless it is resizable: then it gets the screen's
         /// size, and <see cref="Width"/> and <see cref="Height"/> say so.
         /// </summary>
-        /// <param name="kind">With <see cref="WindowKind.Resizable"/> the app has to answer <see cref="WindowEventKind.ResizeWanted"/> with <see cref="Resize"/>.</param>
-        /// <param name="changed">For an app that waits for several windows at once: the notification that all of them signal, which stays the caller's.</param>
-        public static Status Open(string title, int width, int height, out Window window, WindowKind kind = WindowKind.Fixed, Notification changed = default)
+        /// <param name="kind">With <see cref="WindowKind.Resizable"/> the app has to answer <see cref="ResizeRequested"/>.</param>
+        public static Status Open(string title, int width, int height, out Window window, WindowKind kind = WindowKind.Fixed)
         {
             window = null;
             if (width <= 0 || height <= 0 || title == null)
                 return Status.InvalidArgument;
-            var status = NativeApi.Windows(out var display);
-            if (status == Status.Ok)
+            var loop = AppPlatform.Loop;
+            IAppDisplay lost = null;
+            var status = Status.PeerDied;
+            // The session of the windows before this one may be of a Display that has ended.
+            for (var i = 0; i < 2 && status == Status.PeerDied; i++)
+            {
+                AppDisplayProxy display = null;
+                Notification changed = default;
+                status = FileCalls.UntilNotBusy(() => loop.Connect(lost, out display, out changed));
+                if (status != Status.Ok)
+                    return status;
                 status = Fit(display, kind, ref width, ref height);
-            if (status != Status.Ok)
-                return status;
-            var made = new Window(title, width, height, kind) { _changed = changed, _isShared = changed.IsValid };
-            if (!made._isShared)
-                made._changed = Notification.Create(out status);
-            if (status != Status.Ok)
-                return status;
-            status = made.Connect(display);
-            if (status == Status.Ok)
-                window = made;
-            else if (!made._isShared)
-                made._changed.Close();
+                if (status == Status.Ok)
+                {
+                    var made = new Window(loop, title, width, height, kind);
+                    status = made.OpenAt(display, changed);
+                    window = status == Status.Ok ? made : null;
+                }
+
+                changed.Close();
+                lost = display;
+            }
+
+            if (window != null)
+                loop.Add(window);
             return status;
         }
 
@@ -106,50 +201,43 @@ namespace DotOS.Api
 
         public Status Show() => Show(0, 0, Width, Height);
 
-        /// <summary>Puts the picture on the screen, of which this part is another than the last time.</summary>
+        /// <summary>Puts the picture on the screen, of which this part is another than the last time. While Display starts again this is Ok, and the picture comes later.</summary>
         public Status Show(int left, int top, int width, int height)
         {
+            if (IsClosed)
+                return Status.PeerDied;
             var right = Math.Min(Width, left + width);
             var bottom = Math.Min(Height, top + height);
             left = Math.Max(0, left);
             top = Math.Max(0, top);
             if (right <= left || bottom <= top)
                 return Status.Ok;
-            var status = Present(left, top, right, bottom);
-            if (status != Status.PeerDied)
-                return status;
-            status = Reopen();
-            return status == Status.Ok ? Present(0, 0, Width, Height) : status;
-        }
+            _isSeen = true;
+            if (_isLost)
+            {
+                Restore();
+                return Failure;
+            }
 
-        /// <summary>The oldest thing that happened and was not asked for; <see cref="Status.WouldBlock"/> when there is none.</summary>
-        public Status Next(out WindowInput input)
-        {
-            input = default;
-            var status = _display.NextEvent(_id, out input.Kind, out input.Code, out input.Modifiers, out input.Character, out input.X, out input.Y, out input.Button);
-            if (status != Status.PeerDied)
+            var status = Present(left, top, right, bottom);
+            if (!IsLoss(status))
                 return status;
-            // The picture comes back by itself.
-            status = Reopen();
-            if (status == Status.Ok)
-                status = Present(0, 0, Width, Height);
-            return status == Status.Ok ? Status.WouldBlock : status;
+            Lose();
+            return Failure;
         }
 
         /// <summary>
-        /// Until something happens (<see cref="IAppDisplay.EventBit"/>) or the last picture is on the screen (<see cref="IAppDisplay.ShownBit"/>), or for so long. Whoever
-        /// waits for ever does not hear of a Display that was started again: wait a second at a time, and then ask <see cref="Next"/>.
+        /// Asks the person for a file or folder outside the app's own directory (#186), as <see cref="NativeApi.PickFile"/>, and returns at once. One at a time for the app.
         /// </summary>
-        public Status Wait(ulong nanoseconds, out ulong bits) => _changed.Wait(nanoseconds, out bits);
+        /// <param name="picked">Called with a session for <see cref="OpenedFile.From"/> or <see cref="OpenedDirectory"/>, and its name; with an invalid one when the person
+        /// picked nothing.</param>
+        public Status PickFile(PickKind kind, string name, Action<Endpoint, string> picked) => _loop.Pick(kind, name, picked);
 
-        /// <summary>As <see cref="NativeApi.PickFile"/> (#186): <see cref="Wait"/> ends when there is an answer.</summary>
-        public Status PickFile(PickKind kind, string name) => NativeApi.PickFile(kind, name, _changed);
-
-        public Status Move(int x, int y) => _display.Move(_id, x, y);
+        public Status Move(int x, int y) => _isLost ? Status.PeerDied : _display.Move(_id, x, y);
 
         public Status SetTitle(string title)
         {
-            var status = _display.SetTitle(_id, title);
+            var status = _isLost ? Status.PeerDied : _display.SetTitle(_id, title);
             if (status is Status.Ok or Status.PeerDied)
                 _title = title;                     // for the next Display
             return status;
@@ -157,30 +245,147 @@ namespace DotOS.Api
 
         public void Close()
         {
-            _display.Close(_id);
-            if (!_isShared)
-                _changed.Close();
-            _spare?.Close();
-            _spare = null;
+            if (IsClosed)
+                return;
+            if (!_isLost)
+                _display.Close(_id);
+            End(Status.Ok);
         }
 
-        private Status Reopen()
+        /// <summary>The session that all windows share was closed for another one: this must not be asked through it any more.</summary>
+        internal void LoseSession()
         {
-            _spare?.Close();
-            _spare = null;
-            var status = NativeApi.Windows(out var display);
-            return status == Status.Ok ? Connect(display) : status;
+            _isLost = true;
+            _tries = 0;
         }
 
-        private Status Connect(IAppDisplay display)
+        /// <summary>Raises the events for all that happened.</summary>
+        internal void TakeEvents()
         {
-            var signaller = _changed.ForSignalling(out var status);
-            if (status != Status.Ok)
-                return status;
-            status = display.Open(_title, _kind, signaller, out _id);
-            signaller.Close();
+            Restore();
+            while (!IsClosed && !_isLost)
+            {
+                var status = _display.NextEvent(_id, out var kind, out var code, out var modifiers, out var character, out var x, out var y, out var button);
+                if (status == Status.WouldBlock)
+                    return;
+                if (IsLoss(status))
+                    Lose();
+                else if (status != Status.Ok)
+                    End(status);
+                else
+                    Raise(kind, new KeyInput(code, modifiers, character, kind == WindowEventKind.KeyRepeat), new PointerInput(x, y, button, modifiers));
+            }
+        }
+
+        internal void Paint()
+        {
+            if (!IsClosed)
+                Painting?.Invoke();
+        }
+
+        private void Raise(WindowEventKind kind, KeyInput key, PointerInput pointer)
+        {
+            switch (kind)
+            {
+                case WindowEventKind.KeyDown:
+                case WindowEventKind.KeyRepeat:
+                    KeyDown?.Invoke(key);
+                    break;
+                case WindowEventKind.KeyUp:
+                    KeyUp?.Invoke(key);
+                    break;
+                case WindowEventKind.PointerMove:
+                    PointerMoved?.Invoke(pointer);
+                    break;
+                case WindowEventKind.PointerLeft:
+                    PointerLeft?.Invoke();
+                    break;
+                case WindowEventKind.ButtonDown:
+                    ButtonDown?.Invoke(pointer);
+                    break;
+                case WindowEventKind.ButtonUp:
+                    ButtonUp?.Invoke(pointer);
+                    break;
+                case WindowEventKind.Wheel:
+                    WheelTurned?.Invoke(pointer.X, pointer.Y);
+                    break;
+                case WindowEventKind.FocusGained:
+                    FocusChanged?.Invoke(true);
+                    break;
+                case WindowEventKind.FocusLost:
+                    FocusChanged?.Invoke(false);
+                    break;
+                case WindowEventKind.ResizeWanted:
+                    ResizeRequested?.Invoke(pointer.X, pointer.Y);
+                    break;
+                case WindowEventKind.Shown:
+                    Shown?.Invoke();
+                    break;
+                case WindowEventKind.CloseWanted:
+                    var request = new CloseRequest();
+                    CloseRequested?.Invoke(request);
+                    if (!request.IsCancelled)
+                        Close();
+                    break;
+            }
+        }
+
+        // Display does not know it any more: it was started again, or has another screen.
+        private static bool IsLoss(Status status) => status is Status.PeerDied or Status.NotFound;
+
+        private void Lose()
+        {
+            LoseSession();
+            Restore();
+        }
+
+        // Nothing unless it is lost.
+        private void Restore()
+        {
+            if (IsClosed || !_isLost)
+                return;
+            _spare?.Close();
+            _spare = null;
+            var status = _loop.Connect(_display, out var display, out var changed);
+            if (status == Status.Ok)
+            {
+                status = OpenAt(display, changed);
+                changed.Close();
+            }
+
+            if (status == Status.Ok && _isSeen)
+                status = Present(0, 0, Width, Height);
+            if (status == Status.Ok)
+            {
+                _isLost = false;
+                _loop.Post(() => Restored?.Invoke());
+            }
+            else if (status == Status.WouldBlock || (IsLoss(status) && _tries++ < MostRetries))
+            {
+                // Not there yet. Without a screen that can take as long as it likes.
+                _retry?.Cancel();
+                _retry = _loop.AddTimer(RetryNanoseconds, 0, Restore);
+            }
+            else
+            {
+                End(status);
+            }
+        }
+
+        private void End(Status failure)
+        {
+            IsClosed = true;
+            Failure = failure;
+            _spare?.Close();
+            _spare = null;
+            _loop.Remove(this, failure);
+            Closed?.Invoke();
+        }
+
+        private Status OpenAt(IAppDisplay display, Notification changed)
+        {
             _display = display;
-            return status;
+            return display.Open(_title, _kind, changed, out _id);
         }
 
         private Status Present(int left, int top, int right, int bottom)

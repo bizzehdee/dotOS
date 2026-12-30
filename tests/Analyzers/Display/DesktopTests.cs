@@ -543,7 +543,7 @@ public sealed class DesktopTests : IDisposable
         Gui(InputEventKind.KeyUp);
         Assert.Equal(Status.Ok, changed.Wait(1, out var bits));
         Assert.Equal(IDisplay.LauncherBit, bits & IDisplay.LauncherBit);
-        Assert.Equal(0ul, (IDisplay.LauncherBit | IDisplay.WindowsBit) & (IAppDisplay.EventBit | IAppDisplay.ShownBit));
+        Assert.Equal(0ul, (IDisplay.LauncherBit | IDisplay.WindowsBit) & IAppDisplay.EventBit);
         Gui(InputEventKind.KeyDown);
         Press(KeyCode.B, 'b');
         Gui(InputEventKind.KeyUp);
@@ -638,19 +638,23 @@ public sealed class DesktopTests : IDisposable
             Check(window.Width, window.Height, pixels);
         }
 
-        Assert.Equal(Status.Ok, window.Wait(1_000_000_000, out var bits));
-        Assert.Equal(IAppDisplay.EventBit | IAppDisplay.ShownBit, bits);
-        Assert.Equal(Status.Ok, window.Next(out var input));
-        Assert.Equal(WindowEventKind.FocusGained, input.Kind);
-        Assert.Equal(Status.WouldBlock, window.Next(out _));
+        var heard = new List<string>();
+        window.FocusChanged += hasFocus => heard.Add("focus " + hasFocus);
+        window.Shown += () => heard.Add("shown");
+        window.Restored += () => heard.Add("restored");
+        app.RunEvents();
+        app.RunEvents();
+        Assert.Equal(["focus True", "shown"], heard);
 
-        // Display ends, and the picture is back with the next call.
+        // Display ends, and the picture is back once the app hears of it.
         _desktop.EndAll();
         Start(First);
         HostIpc.Stop(endpoint);
         app.GrantWindows(HostIpc.Serve(new AppDisplayDispatcher(new PlayedDisplay(_desktop, First))));
-        Assert.Equal(Status.WouldBlock, window.Next(out _));
+        app.RunEvents();
         Check(60, 50, pixels, 64);
+        Assert.Equal("restored", heard[^1]);
+        Assert.False(window.IsClosed);
 
         window.Resize(20, 10);
         Array.Fill(window.Pixels, 9u);
@@ -667,6 +671,56 @@ public sealed class DesktopTests : IDisposable
             for (var i = 0; i < expected.Length; i++)
                 Assert.Equal(expected[i], _screen.Pixels[((at + (i / width)) * Width) + at + (i % width)]);
         }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AWindowThatCameWhileTheScreenWasCoveredGetsTheKeysAfterThat(bool isUsed)
+    {
+        // As at the start, until Display knows whether there is a lock.
+        var starting = new ScreenLock();
+        var desktop = new Desktop(_screen, new Plain(), starting);
+        var life = Notification.Create(out _);
+        desktop.OpenApp(First, "first", life.ForSignalling(out _));
+        Assert.Equal(Status.Ok, desktop.Open(First, "", WindowKind.Fixed, Changed(), out var window));
+        Assert.Equal(Status.Ok, desktop.Present(First, window, Filled(10, 10, 3), 10, 10, default, out _));
+        Assert.Equal(Status.WouldBlock, desktop.NextEvent(First, window, out _));
+        if (isUsed)
+            desktop.Key(InputEventKind.KeyDown, KeyCode.X, default, 'x');
+        starting.Set(string.Empty, 0);
+        desktop.LockChanged();
+        Assert.Equal(isUsed ? Status.WouldBlock : Status.Ok, desktop.NextEvent(First, window, out var value));
+        Assert.Equal(isUsed ? WindowEventKind.None : WindowEventKind.FocusGained, value.Kind);
+        desktop.EndAll();
+    }
+
+    [Fact]
+    public void AnAppHearsOnceThatItsPictureIsShown()
+    {
+        var changed = Changed();
+        Assert.Equal(Status.Ok, _desktop.Open(First, "", WindowKind.Fixed, changed.ForSignalling(out _), out var window));
+        Assert.Equal(Status.Ok, _desktop.Present(First, window, Filled(10, 10, 3), 10, 10, default, out _));
+        while (_desktop.NextEvent(First, window, out var before) == Status.Ok)
+            Assert.NotEqual(WindowEventKind.Shown, before.Kind);
+        changed.Poll(out _);
+        _desktop.Draw();
+        Assert.Equal((Status.Ok, IAppDisplay.EventBit), (changed.Poll(out var bits), bits));
+        // Whatever comes after it does not push it out.
+        for (var i = 0; i < WindowEvents.Capacity + 10; i++)
+            _desktop.Key(i % 2 == 0 ? InputEventKind.KeyDown : InputEventKind.KeyUp, KeyCode.X, default, 'x');
+        var shown = 0;
+        while (_desktop.NextEvent(First, window, out var each) == Status.Ok)
+            shown += each.Kind == WindowEventKind.Shown ? 1 : 0;
+        Assert.Equal(1, shown);
+        _desktop.Draw();
+        Assert.Equal(Status.WouldBlock, _desktop.NextEvent(First, window, out _));
+
+        // The app waits, and is woken when its window goes.
+        changed.Poll(out _);
+        _desktop.EndAll();
+        Assert.Equal((Status.Ok, IAppDisplay.EventBit), (changed.Poll(out bits), bits));
+        Assert.Equal(Status.PeerDied, _desktop.NextEvent(First, window, out _));
     }
 
     private void Start(ulong app)
@@ -727,6 +781,9 @@ public sealed class DesktopTests : IDisposable
         var all = new List<string>();
         while (_desktop.NextEvent(app, window, out var each) == Status.Ok)
         {
+            // That a picture is on the screen depends on when this draws.
+            if (each.Kind == WindowEventKind.Shown)
+                continue;
             all.Add(each.Kind switch
             {
                 WindowEventKind.KeyDown or WindowEventKind.KeyRepeat => $"{each.Kind} {each.Code} {each.Character}",

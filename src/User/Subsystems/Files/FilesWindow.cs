@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using DotOS.Abi;
+using DotOS.Api;
 using DotOS.Gui;
 using DotOS.Interfaces;
 using DotOS.Ipc;
@@ -15,6 +16,7 @@ namespace DotOS.FilesSubsystem
         private const int Width = 560;
         private const int Height = 420;
         private const int MostShown = 4096;
+        private const ulong ProgressNanoseconds = 200_000_000;
         private const string Home = "/Home";
         private const string Volumes = "/Volumes";
 
@@ -24,7 +26,7 @@ namespace DotOS.FilesSubsystem
         private readonly GuiWindow _window;
         private readonly OpenedDirectory _files;
         private readonly FileWork _work;
-        private readonly Action<Func<string>> _start;
+        private AppTimer? _progress;                        // while something runs
         private readonly Label _place = new Label(string.Empty);
         private readonly ListBox _list = new ListBox(12);
         private readonly Label _details = new Label(" ");
@@ -36,12 +38,11 @@ namespace DotOS.FilesSubsystem
         private bool _isCut;
         private bool _isBusy;
 
-        private FilesWindow(GuiWindow window, OpenedDirectory files, FileWork work, Action<Func<string>> start)
+        private FilesWindow(GuiWindow window, OpenedDirectory files, FileWork work)
         {
             _window = window;
             _files = files;
             _work = work;
-            _start = start;
             _stop = new Button("Stop", () => _work.Stop()) { IsVisible = false };
             _list.Activated = Enter;
             _list.SelectionChanged = ShowDetails;
@@ -58,9 +59,10 @@ namespace DotOS.FilesSubsystem
             all.Spacing = 0;
             window.Content = all;
             window.Surface.Focus(_list);
-            window.KeyPressed = Press;
+            window.KeyPressed += Press;
+            window.Closed += _work.Stop;
             // Somebody else may have changed it meanwhile.
-            window.FocusChanged = hasFocus =>
+            window.FocusChanged += hasFocus =>
             {
                 if (hasFocus && !_isBusy)
                     Show(_directory, Selected?.Name);
@@ -68,6 +70,9 @@ namespace DotOS.FilesSubsystem
         }
 
         public bool IsClosed => _window.IsClosed;
+
+        /// <summary>Something runs beside it.</summary>
+        public bool IsBusy => _isBusy;
 
         public string Directory => _directory;
 
@@ -80,32 +85,28 @@ namespace DotOS.FilesSubsystem
         private FileEntry? Selected => _list.SelectedIndex < 0 ? null : _shown[_list.SelectedIndex];
 
         /// <param name="files">The directory <c>/</c>.</param>
-        /// <param name="start">Runs something beside this, and has <see cref="Finish"/> called with what it gave.</param>
-        /// <param name="changed">As for <see cref="GuiWindow.Open"/>.</param>
-        public static Status Open(OpenedDirectory files, FileWork work, Action<Func<string>> start, Theme? theme, Notification changed, out FilesWindow? opened)
+        public static Status Open(OpenedDirectory files, FileWork work, Theme? theme, out FilesWindow? opened)
         {
             opened = null;
-            var status = GuiWindow.Open("Files", Width, Height, out var window, theme, WindowKind.Resizable, changed);
+            var status = GuiWindow.Open("Files", Width, Height, out var window, theme);
             if (status != Status.Ok)
                 return status;
-            opened = new FilesWindow(window, files, work, start);
+            opened = new FilesWindow(window, files, work);
             opened.Show(Home, null);
             return Status.Ok;
         }
 
-        public Status Update()
-        {
-            if (_isBusy && _work.Progress.Length != 0)
-                _message.Text = _work.Progress;
-            return _window.Update();
-        }
+        public void Show() => _window.Show();
 
-        public void End() => _window.End();
+        public void Close() => _window.Close();
 
-        /// <summary>What was begun is done.</summary>
-        public void Finish(string result)
+        // What was begun is done.
+        private void Finish(string result)
         {
+            _progress?.Cancel();
             _isBusy = false;
+            if (IsClosed)
+                return;
             _stop.IsVisible = false;
             Show(_directory, Selected?.Name);
             _message.Text = result;
@@ -326,7 +327,13 @@ namespace DotOS.FilesSubsystem
             _isBusy = true;
             _stop.IsVisible = true;
             _message.Text = "Working…";
-            _start(action);
+            _progress = App.Every(ProgressNanoseconds, () =>
+            {
+                if (_work.Progress.Length != 0)
+                    _message.Text = _work.Progress;
+            });
+            if (App.RunInBackground(action, Finish) != Status.Ok)
+                Finish("There is no memory for that now.");
         }
     }
 }

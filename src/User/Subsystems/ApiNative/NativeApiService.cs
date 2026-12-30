@@ -336,16 +336,28 @@ namespace DotOS.ApiNative
             return null;
         }
 
-        public Status Windows(out Endpoint session)
+        public Status ServiceReturned()
+        {
+            if (IpcServer.CallerBadge != INativeApi.InitBadge)
+                return Status.MissingRights;
+            _screens.TellReturned();
+            return Status.Ok;
+        }
+
+        public Status Windows(Notification returned, out Endpoint session)
         {
             session = default;
             var run = RunOfCaller(out var manifest);
             var own = CallingProgram();
-            var status = own != null ? _screens.Open(own, out session)
-                : run == null ? Status.MissingRights
+            var status = !returned.IsValid ? Status.InvalidArgument
+                : own != null || run == null ? (own != null ? Status.Ok : Status.MissingRights)
                 : (manifest.Services & AppServices.Windows) == 0 ? Status.NotFound
                 : (_grants.Allowed(run.Name, manifest) & AppPermissions.Windows) == 0 ? Status.MissingRights
-                : _screens.Open(run.Screen, out session);
+                : Status.Ok;
+            if (status == Status.Ok)
+                status = _screens.Open(own ?? run.Screen, returned, out session);
+            else if (returned.IsValid)
+                returned.Close();
             // It may have been taken away just now.
             if (run != null && session.IsValid)
                 Check(run);

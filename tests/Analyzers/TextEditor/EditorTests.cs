@@ -31,13 +31,13 @@ public sealed class EditorTests : IDisposable
         Assert.Equal(Status.Ok, TrueTypeFont.Read(FontTests.SystemFont("sans.ttf"), out var sans));
         Assert.Equal(Status.Ok, GuiWindow.Open("editor", 400, 300, out _window, Theme.Light(sans.At(14), sans.At(14))));
         _editor = new Editor(_window);
-        Assert.Equal(Status.Ok, _window.Step(1));
+        _app.RunEvents();
     }
 
     public void Dispose()
     {
         _editor.End();
-        _window.End();
+        _window.Close();
         _app.Dispose();
     }
 
@@ -167,25 +167,25 @@ public sealed class EditorTests : IDisposable
     {
         foreach (var letter in text)
             _screen.Tell(WindowEventKind.KeyDown, character: letter);
-        _window.Step(1);
+        _app.RunEvents();
     }
 
     private void Tell(KeyCode code)
     {
         _screen.Tell(WindowEventKind.KeyDown, code: code);
-        _window.Step(1);
+        _app.RunEvents();
     }
 
     private void Press(KeyCode code)
     {
         _screen.Tell(WindowEventKind.KeyDown, code: code, modifiers: Modifiers.Control);
-        _window.Step(1);
-        _window.Step(1);                            // for what was picked
+        _app.RunEvents();
+        _app.RunEvents();                            // for what was picked
     }
 
     private void Close()
     {
         _screen.Tell(WindowEventKind.CloseWanted);
-        _window.Step(1);
+        _app.RunEvents();
     }
 }

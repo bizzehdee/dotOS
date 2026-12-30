@@ -9,7 +9,7 @@ using Xunit;
 
 namespace DotOS.Tests.Analyzers.Gui;
 
-/// <summary>A window with widgets (#96) at a display that the test plays: its loop, the system's fonts, and a Display subsystem that was started again.</summary>
+/// <summary>A window with widgets (#96) at a display that the test plays: its events, the system's fonts, and a Display subsystem that was started again.</summary>
 [Collection(BlockCollection.Name)]
 public sealed class GuiWindowTests : IDisposable
 {
@@ -38,17 +38,17 @@ public sealed class GuiWindowTests : IDisposable
         _app.GrantWindows(HostIpc.Serve(new AppDisplayDispatcher(new Screen())));
         Assert.Equal(Status.Ok, GuiWindow.Open("one", Width, Height, out var window));
         window.Close();
-        Assert.Equal(Status.Ok, window.Run());
+        Assert.Equal(Status.Ok, App.Run());
 
         // Larger than the screen: only one that can have another size.
         Assert.Equal(Status.Ok, GuiWindow.Open("large", 1000, 100, out window));
         Assert.Equal((640, 100), (window.Surface.Width, window.Surface.Height));
-        window.End();
+        window.Close();
         Assert.Equal(Status.InvalidArgument, GuiWindow.Open("large", 100, 900, out _, null, WindowKind.Fixed));
     }
 
     [Fact]
-    public void TheLoopTakesEventsAndShowsWhatChanged()
+    public void WidgetsGetTheEventsAndWhatChangedIsShown()
     {
         var screen = new Screen();
         var service = HostIpc.Serve(new AppDisplayDispatcher(screen));
@@ -61,24 +61,24 @@ public sealed class GuiWindowTests : IDisposable
         var button = new Button("Go", () => clicks++);
         window.Content = Stack.Down().Add(box).Add(button);
         window.Surface.Focus(box);
-        Assert.Equal(Status.Ok, window.Step(1));
+        _app.RunEvents();
         Assert.Equal((0, 0, Width, Height), screen.Shown);
 
         screen.Tell(WindowEventKind.KeyDown, character: 'a');
         screen.Tell(WindowEventKind.KeyRepeat, character: 'a');
         screen.Tell(WindowEventKind.KeyUp, character: 'a');
-        window.Step(1);
+        _app.RunEvents();
         Assert.Equal("aa", box.Text);
         Assert.Equal((0, 0, Width, box.Bounds.Height), screen.Shown);
         var y = button.Bounds.Top + 3;
         // The right button is not the left one.
         screen.Tell(WindowEventKind.ButtonDown, 20, y, 1);
         screen.Tell(WindowEventKind.ButtonUp, 20, y, 1);
-        window.Step(1);
+        _app.RunEvents();
         Assert.Equal(0, clicks);
         screen.Tell(WindowEventKind.ButtonDown, 20, y);
         screen.Tell(WindowEventKind.ButtonUp, 20, y);
-        window.Step(1);
+        _app.RunEvents();
         Assert.Equal(1, clicks);
 
         // Another Display, which knows nothing of the window: it gets all of it.
@@ -86,32 +86,34 @@ public sealed class GuiWindowTests : IDisposable
         screen.Close(1);
         var next = new Screen();
         _app.GrantWindows(HostIpc.Serve(new AppDisplayDispatcher(next)));
-        window.Step(1);
-        window.Step(1);
+        _app.RunEvents();
+        _app.RunEvents();
         Assert.Equal((0, 0, Width, Height), next.Shown);
         window.Resize(Width + 10, Height);
         next.Tell(WindowEventKind.KeyDown, character: 'b');
-        window.Step(1);
+        _app.RunEvents();
         Assert.Equal(((0, 0, Width + 10, Height), "aa"), (next.Shown, box.Text));
 
         // The person pulls at it, and wants it closed: the app may say no.
         next.Tell(WindowEventKind.ResizeWanted, Width + 30, Height + 20);
-        window.Step(1);
+        _app.RunEvents();
         Assert.Equal((0, 0, Width + 30, Height + 20), next.Shown);
         var asked = 0;
-        window.Closing = () => ++asked == 2;
+        window.CloseRequested += request =>
+        {
+            asked++;
+            request.Cancel();
+        };
         next.Tell(WindowEventKind.CloseWanted);
-        window.Step(1);
+        _app.RunEvents();
         Assert.Equal((1, false), (asked, window.IsClosed));
-        next.Tell(WindowEventKind.CloseWanted);
-        window.Closing = () => false;
-        window.Step(1);
-
         // The button has the focus. Closed from within, it ends.
         button.Clicked = window.Close;
         next.Tell(WindowEventKind.KeyDown, character: '\n', code: KeyCode.Enter);
         next.Tell(WindowEventKind.KeyDown, character: '\n', code: KeyCode.Enter);
-        Assert.Equal(Status.Ok, window.Run());
+        _app.RunEvents();
+        Assert.True(window.IsClosed);
+        Assert.Equal(Status.Ok, App.Run());
         Assert.True(next.IsClosed);
     }
 
@@ -123,6 +125,8 @@ public sealed class GuiWindowTests : IDisposable
         public (int, int, int, int) Shown { get; private set; }
 
         public bool IsClosed { get; private set; }
+
+        public int Opened { get; private set; }
 
         public void Tell(WindowEventKind kind, int x = 0, int y = 0, byte button = 0, char character = '\0', KeyCode code = KeyCode.X,
             Modifiers modifiers = Modifiers.None) => _events.Enqueue((kind, x, y, button, character, code, modifiers));
@@ -136,6 +140,7 @@ public sealed class GuiWindowTests : IDisposable
         public Status Open(string title, WindowKind kind, Notification changed, out ulong window)
         {
             window = 1;
+            Opened++;
             return Status.Ok;
         }
 

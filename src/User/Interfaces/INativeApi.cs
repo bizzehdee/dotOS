@@ -151,8 +151,15 @@ namespace DotOS.Interfaces
         /// App (#95): its session at Display (<see cref="IAppDisplay"/>). <see cref="Status.NotFound"/> unless its manifest's <c>services</c> have <c>windows</c>, and on a
         /// machine without a screen; <see cref="Status.WouldBlock"/> while there is none yet.
         /// </summary>
+        /// <param name="returned">Gets <see cref="ReturnedBit"/> when Display or the file dialog was started again (#218). The one of the last call counts.</param>
         [IpcMethod(22)]
-        Status Windows(out Endpoint session);
+        Status Windows(Notification returned, out Endpoint session);
+
+        public const ulong ReturnedBit = 1UL << 14;
+
+        /// <summary>Init only (#218): Display or Picker was started again. Whoever has windows is told.</summary>
+        [IpcMethod(31)]
+        Status ServiceReturned();
 
         /// <summary>Init only, once for each (#96): a font file for apps. The memory is ApiNative's when it is Ok.</summary>
         [IpcMethod(23)]

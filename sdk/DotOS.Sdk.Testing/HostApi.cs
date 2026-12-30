@@ -24,11 +24,14 @@ namespace DotOS.Sdk.Testing
 
         private readonly Services _services;
         private readonly AppApi _app;
+        private readonly EventLoop _loop;
+        private ulong _advanced;
         private readonly Endpoint[] _slots = new Endpoint[InitialHandles.SlotCount];
 
         private HostApi(Services services, string appName)
         {
             _services = services;
+            _loop = new EventLoop(() => Clock.MonotonicNanoseconds + _advanced);
             var badge = FirstBadge + (ulong)Interlocked.Increment(ref services.Apps);
             _app = new AppApi(appName);
             _slots[NativeApi.ApiHandle] = HostIpc.Serve(new NativeApiDispatcher(_app), badge);
@@ -50,7 +53,19 @@ namespace DotOS.Sdk.Testing
         public HostApi StartAnother(string appName) => new(_services, appName);
 
         /// <summary>The calling test, and every task or thread it starts, is this app from now on.</summary>
-        public void Use() => InitialHandles.Use(_slots);
+        public void Use()
+        {
+            InitialHandles.Use(_slots);
+            AppPlatform.Use(_loop);
+        }
+
+        /// <summary>
+        /// Raises the events for all that happened so far (#218), as <see cref="App.Run"/> does each time that it wakes up, and returns. Then the windows show what is new.
+        /// </summary>
+        public void RunEvents() => _loop.Turn(ulong.MaxValue);
+
+        /// <summary>The app's timers find that much time has passed; they run with the next <see cref="RunEvents"/>.</summary>
+        public void Advance(ulong nanoseconds) => _advanced += nanoseconds;
 
         /// <summary>
         /// Gives the app a service its manifest would declare, in its slot (<see cref="NativeApi.TimeHandle"/> or
@@ -74,6 +89,12 @@ namespace DotOS.Sdk.Testing
         /// Without it <see cref="Window.Open"/> gives NotFound.
         /// </summary>
         public void GrantWindows(Endpoint display) => _app.Screen = display;
+
+        /// <summary>How often the app asked for its session at the screen: once, unless that ended.</summary>
+        public int WindowSessions => _app.WindowSessions;
+
+        /// <summary>The screen was started again (#218): the app asks for its windows once more, at the one that <see cref="GrantWindows"/> gave last.</summary>
+        public void RestartWindows() => _app.TellReturned();
 
         /// <summary>Gives the app one of the system's fonts (#96), a TrueType file. Without it <see cref="NativeApi.Font"/> gives NotFound.</summary>
         public void GrantFont(FontKind kind, byte[] file) => _app.Fonts[kind] = file;
@@ -192,8 +213,18 @@ namespace DotOS.Sdk.Testing
 
             public Status UseDisplay(Endpoint display) => Status.MissingRights;
 
-            public Status Windows(out Endpoint session)
+            private Notification _returned;
+
+            public int WindowSessions { get; private set; }
+
+            public void TellReturned() => _returned.Signal(INativeApi.ReturnedBit);
+
+            public Status ServiceReturned() => Status.MissingRights;
+
+            public Status Windows(Notification returned, out Endpoint session)
             {
+                WindowSessions++;
+                _returned = returned.ForSignalling(out _);
                 session = Screen;
                 return session.IsValid ? Status.Ok : Status.NotFound;
             }
