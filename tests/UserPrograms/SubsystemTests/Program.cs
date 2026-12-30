@@ -98,6 +98,9 @@ namespace DotOS.Tests.SubsystemTests
             ok &= Program.Check(process.Run(posix, refused.ForSignalling(out _), out _) != Status.Ok, "a native program was started as posix");
             ok &= Program.Check(process.ExitStatus(0x1_0001, out _) == Status.InvalidArgument, "another caller's or a made-up process was read");
             ok &= Program.Check(process.Kill(0x1_0001) == Status.InvalidArgument, "a made-up process was killed");
+            // What programs use is for the shell alone (#215).
+            ok &= Program.Check(process.Running(0, out _, out var seen) == Status.MissingRights && seen.Length == 0
+                && process.Use(IProcessService.Pool, QuotaPart.Memory, out var limit, out _, out _) == Status.MissingRights && limit == 0, "a caller without the badge saw what programs use");
             if (ok)
                 Debug.Print("Process started, granted to, waited for and killed children, and refused the rest");
             return ok;

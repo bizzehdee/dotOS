@@ -64,6 +64,24 @@ public sealed class QuotaTests
     }
 
     [Fact]
+    public void ThePeakStaysWhenTheUseGoesDown()
+    {
+        var root = Root(out var table, out _);
+        Assert.True(root.TryCharge(500, 4));
+        Assert.True(root.TryCharge(300, 1));
+        root.Refund(700, 5);
+        Assert.False(root.TryCharge(Memory, 0));        // what was refused was never in use
+        root.TryCarve(1000, 3, 20, 100, new CapabilityTable(4, 4096), new SchedGroup("child", 0), out _);
+
+        var quota = root.Describe();
+        Assert.Equal(100UL, quota.MemoryUsed);
+        Assert.Equal(800UL, quota.MemoryPeak);
+        Assert.Equal(0UL, quota.ThreadsUsed);
+        Assert.Equal(5UL, quota.ThreadsPeak);
+        Assert.Equal(table.Peak, (uint)quota.CapabilitiesPeak);
+    }
+
+    [Fact]
     public void DeathReturnsTheUnusedPartAndLaterRefundsFollow()
     {
         var root = Root(out var table, out var group);

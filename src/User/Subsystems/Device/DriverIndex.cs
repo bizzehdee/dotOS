@@ -51,6 +51,9 @@ namespace DotOS.DeviceSubsystem
         /// <summary>It drives network cards (#86): only a caller with <c>ServiceRoles.Network</c> gets a session to its devices.</summary>
         public bool ProvidesNetDevices { get; set; }
 
+        /// <summary>Its clients send it buffers of their own (#215).</summary>
+        public bool ProvidesByteStreams { get; set; }
+
         /// <summary>It drives displays (#94): only Display gets a session to its devices.</summary>
         public bool ProvidesDisplays { get; set; }
 

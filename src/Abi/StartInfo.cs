@@ -13,13 +13,13 @@ namespace DotOS.Abi
         /// <summary>"DKSTART\0" as a little-endian word.</summary>
         public const ulong ExpectedMagic = 0x0054_5241_5453_4B44;
 
-        public const ulong CurrentVersion = 5;
+        public const ulong CurrentVersion = 6;
 
         /// <summary>The longest argument string the kernel passes.</summary>
         public const int ArgumentsCapacity = 128;
 
-        /// <summary>The most initial handles a process is given (#33); version 5 (#78) has room for twelve.</summary>
-        public const int InitialHandlesCapacity = 12;
+        /// <summary>The most initial handles a process is given (#33); version 6 (#215) has room for sixteen.</summary>
+        public const int InitialHandlesCapacity = 16;
 
         /// <summary>Initial handle slots, in order: the process itself, its address space, its main thread; then what its creator granted.</summary>
         public const int ProcessHandle = 0;
@@ -29,8 +29,8 @@ namespace DotOS.Abi
         /// <summary>Byte offsets of later fields, for writing them into a process's memory (tests/Host checks them).</summary>
         public const int InitialHandleCountOffset = 200;
         public const int InitialHandlesOffset = 208;
-        public const int AddressBitsOffset = 304;
-        public const int BootVolumeOffset = 312;
+        public const int AddressBitsOffset = 336;
+        public const int BootVolumeOffset = 344;
 
         public ulong Magic;
         public ulong Version;

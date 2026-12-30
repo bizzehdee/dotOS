@@ -33,6 +33,12 @@ namespace DotOS.Interfaces
         /// </summary>
         public const ulong DebugBadge = 5;
 
+        /// <summary>The shell's badge (#215): it may see what the programs use, and nothing else.</summary>
+        public const ulong ViewerBadge = 6;
+
+        /// <summary>The <see cref="Use"/> of this is what Process has left for programs that are not started yet.</summary>
+        public const ulong Pool = 0;
+
         /// <summary>Init only: the archive of programs, moved to Process. Once only.</summary>
         [IpcMethod(1)]
         Status UsePrograms(MemoryObject programs);
@@ -122,5 +128,26 @@ namespace DotOS.Interfaces
         [IpcMethod(16)]
         Status PrepareInstalled(MemoryObject program, string name, string arguments, ulong memoryBytes, ulong threads, ulong capabilities, ulong cpuWeight,
             string requiredSubsystem, out ulong spawn);
+
+        /// <summary><see cref="ViewerBadge"/> only (#215): the running program at <paramref name="index"/>, whoever started it; <see cref="Status.NotFound"/> past the last.</summary>
+        [IpcMethod(17)]
+        Status Running(uint index, out ulong process, out string name);
+
+        /// <summary>
+        /// <see cref="ViewerBadge"/> only (#215): one part of a program's quota, what it uses of that and the most that it used; or of the
+        /// <see cref="Pool"/>. A CPU weight is a share and not used up: all three are the weight.
+        /// </summary>
+        [IpcMethod(18)]
+        Status Use(ulong process, QuotaPart part, out ulong limit, out ulong used, out ulong peak);
+    }
+
+    /// <summary>What a quota is made of (#38).</summary>
+    public enum QuotaPart : uint
+    {
+        /// <summary>In bytes.</summary>
+        Memory = 0,
+        Threads = 1,
+        Capabilities = 2,
+        CpuWeight = 3,
     }
 }

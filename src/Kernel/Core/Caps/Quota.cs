@@ -45,6 +45,11 @@ namespace DotKernel.Core.Caps
 
         public ulong MemoryUsed { get; private set; }
 
+        /// <summary>The most memory that was in use at once, and the most threads (#215): what a program needs, to set its quota by.</summary>
+        public ulong MemoryPeak { get; private set; }
+
+        public ulong ThreadsPeak { get; private set; }
+
         public ulong ThreadLimit { get; private set; }
 
         public ulong ThreadsUsed { get; private set; }
@@ -108,6 +113,10 @@ namespace DotKernel.Core.Caps
             {
                 MemoryUsed += bytes;
                 ThreadsUsed += threads;
+                if (MemoryUsed > MemoryPeak)
+                    MemoryPeak = MemoryUsed;
+                if (ThreadsUsed > ThreadsPeak)
+                    ThreadsPeak = ThreadsUsed;
                 _references++;
             }
 
@@ -191,6 +200,9 @@ namespace DotKernel.Core.Caps
                 CapabilityLimit = CapabilityLimit,
                 CapabilitiesUsed = Table?.Count ?? 0,
                 CpuWeight = Group?.Weight ?? 0,
+                MemoryPeak = MemoryPeak,
+                ThreadsPeak = ThreadsPeak,
+                CapabilitiesPeak = Table?.Peak ?? 0,
             };
             SpinLock.Release(ref s_lock, state);
             return info;

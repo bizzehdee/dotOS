@@ -24,6 +24,15 @@ namespace DotOS.User.Runtime
         /// <summary>A number that nobody can foresee, from the kernel (#88).</summary>
         public static Status RandomNumber(out ulong value) => Syscalls.RandomGet(out value);
 
+        /// <summary>Its own quota (#215). What it gave to those it started is not in the limits any more.</summary>
+        public static unsafe Status Quota(out QuotaInfo quota)
+        {
+            QuotaInfo info = default;
+            var status = Syscalls.QuotaGet(0, &info);
+            quota = info;
+            return status;
+        }
+
         /// <summary>How much more memory the process may use, or give to those it starts (#75).</summary>
         public static unsafe Status MemoryLeft(out ulong bytes)
         {

@@ -1046,6 +1046,7 @@ src/User/Runtime/CorlibSupport.cs | DotOS.User.Runtime.CorlibSupport | unsafe
 src/User/Runtime/CorlibSupport.cs | DotOS.User.Runtime.CorlibSupport.StringHashKey(ulong*) | pointer types 2
 src/User/Runtime/CurrentProcess.cs | DotOS.User.Runtime.CurrentProcess.CapabilitiesHeld(ulong) | unsafe, address-of 1
 src/User/Runtime/CurrentProcess.cs | DotOS.User.Runtime.CurrentProcess.MemoryLeft(ulong) | unsafe, address-of 1
+src/User/Runtime/CurrentProcess.cs | DotOS.User.Runtime.CurrentProcess.Quota(QuotaInfo) | unsafe, address-of 1
 src/User/Runtime/Debug.cs | DotOS.User.Runtime.Debug | unsafe
 src/User/Runtime/Debug.cs | DotOS.User.Runtime.Debug.Print(byte*, int) | pointer types 1
 src/User/Runtime/Gc/Collector.cs | DotOS.User.Runtime.Gc.Collector | unsafe
@@ -1153,6 +1154,7 @@ src/User/Runtime/PageHeap.cs | DotOS.User.Runtime.PageHeap.GrowTable() | pointer
 src/User/Runtime/PageHeap.cs | DotOS.User.Runtime.PageHeap.Initialise(int, ulong) | pointer types 2
 src/User/Runtime/Platform.cs | DotOS.User.Runtime.Platform | unsafe
 src/User/Runtime/Platform.cs | DotOS.User.Runtime.Platform.Architecture | pointer types 1
+src/User/Runtime/Processes/ChildProcess.cs | DotOS.Processes.ChildProcess.Quota(QuotaInfo) | unsafe, address-of 1
 src/User/Runtime/Processes/ChildProcess.cs | DotOS.Processes.ChildProcess.ReadRecord() | unsafe, address-of 1
 src/User/Runtime/Processes/DebuggedProcess.cs | DotOS.Processes.DebuggedProcess | unsafe
 src/User/Runtime/Processes/DebuggedProcess.cs | DotOS.Processes.DebuggedProcess.NextThread(ulong, DebuggedThread) | address-of 1

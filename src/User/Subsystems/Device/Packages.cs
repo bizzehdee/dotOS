@@ -97,6 +97,7 @@ namespace DotOS.DeviceSubsystem
                 IsPerDevice = parsed.Instances == DriverInstances.PerDevice,
                 ProvidesBlockDevices = parsed.Interfaces.Contains(nameof(DotOS.Interfaces.IBlockDevice)),
                 ProvidesDisplays = parsed.Interfaces.Contains(nameof(DotOS.Interfaces.IDisplayDevice)),
+                ProvidesByteStreams = parsed.Interfaces.Contains(nameof(DotOS.Interfaces.IByteStream)),
                 ProvidesNetDevices = parsed.Interfaces.Contains(nameof(DotOS.Interfaces.INetDevice)),
             };
             return null;

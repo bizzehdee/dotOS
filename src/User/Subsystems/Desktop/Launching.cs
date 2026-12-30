@@ -60,7 +60,7 @@ namespace DotOS.DesktopSubsystem
                 Status.Ok => null,
                 Status.NotFound => name + " is not there any more",
                 Status.MissingRights => name + " may not run",
-                Status.QuotaExceeded => "Too many apps are open",
+                Status.QuotaExceeded => "There is no room for " + name + ": close another app first",
                 _ => name + " does not start (" + ((ulong)status).ToString() + ")",
             };
         }

@@ -31,11 +31,11 @@ namespace DotOS.DeviceSubsystem
         private const ulong IdleCheckNanoseconds = 1_000_000_000;
 
         // Every driver instance's quota (#55), carved from Process's: drivers are small, and a service-sized default for each
-        // would use Process's CPU weight up after a few of them. 64 capabilities since #60: each live device also holds its
+        // would use Process's CPU weight up after a few of them. 64 capabilities since #60, and 96 since virtio-console was seen with 58 (#215): each live device also holds its
         // driver's Log writer and Config section, and edu-driver's MSI, threads and mappings had used 32 up.
         private const ulong DriverMemoryBytes = 8UL * 1024 * 1024;
-        private const ulong DriverThreads = 8;
-        private const ulong DriverCapabilities = 64;
+        private const ulong DriverThreads = 10;
+        private const ulong DriverCapabilities = 96;
         private const ulong DriverCpuWeight = 16;
 
         // A driver of disks (#70), volumes (#75), buses or USB interfaces (#82): it has several, each with a thread, an endpoint, a Log writer and a Config section.
@@ -49,6 +49,9 @@ namespace DotOS.DeviceSubsystem
         // A driver whose clients hand it much memory (#181): 32 batches of 64 KiB to a network card's, 8 transfers of as much for each USB
         // interface. Its heap grows by 4 MiB before it is collected, and without room for more a call comes without its memory.
         private const ulong BufferDriverMemoryBytes = 16UL * 1024 * 1024;
+
+        // One that carries bytes for somebody: virtio-console used 7.6 MiB for a package sent to it (#215).
+        private const ulong StreamDriverMemoryBytes = 12UL * 1024 * 1024;
         private const int MaxWork = MaxNodes + 64;       // every node can be waiting to be bound
         private const ulong StopWaitNanoseconds = 3_000_000_000;
         private const ulong DriverBadge = 1UL << 50;
@@ -1668,7 +1671,8 @@ namespace DotOS.DeviceSubsystem
             if (status == Status.Ok)
             {
                 var memory = isOfVolume ? VolumeDriverMemoryBytes
-                    : driver.Kind == DriverKind.Bus || driver.ClientRole == ServiceRoles.Network ? BufferDriverMemoryBytes : DriverMemoryBytes;
+                    : driver.Kind == DriverKind.Bus || driver.ClientRole == ServiceRoles.Network ? BufferDriverMemoryBytes
+                    : driver.ProvidesByteStreams ? StreamDriverMemoryBytes : DriverMemoryBytes;
                 var threads = hasMany ? ManyDevicesThreads : DriverThreads;
                 var capabilities = hasMany ? ManyDevicesCapabilities : isOfVolume ? VolumeDriverCapabilities : DriverCapabilities;
                 if (driver.IsBoot)

@@ -89,7 +89,7 @@ public sealed class ShellTests
     [Fact]
     public void ExitEndsTheShellAndNothingElseDoes()
     {
-        Assert.False(new Commands(_device, _time, _lines.Add, _closed.Add, Eject, Packages, Trust, Files, new NetworkCommands(null, NoPermissions, null, _lines.Add), NoPermissions, Power).Run(" exit "));
+        Assert.False(new Commands(_device, _time, _lines.Add, _closed.Add, Eject, Packages, Trust, Files, new NetworkCommands(null, NoPermissions, null, _lines.Add), NoPermissions, new MemoryCommand(null, _lines.Add), Power).Run(" exit "));
         Assert.Equal(["nonsense: no such command; try help"], Run("nonsense"));
         Assert.Contains(Run("help"), line => line.StartsWith("drv kill <driver>", StringComparison.Ordinal));
     }
@@ -242,7 +242,7 @@ public sealed class ShellTests
     private List<string> Run(string line)
     {
         _lines.Clear();
-        Assert.True(new Commands(_device, _time, _lines.Add, _closed.Add, Eject, Packages, Trust, Files, new NetworkCommands(null, NoPermissions, null, _lines.Add), NoPermissions, Power).Run(line));
+        Assert.True(new Commands(_device, _time, _lines.Add, _closed.Add, Eject, Packages, Trust, Files, new NetworkCommands(null, NoPermissions, null, _lines.Add), NoPermissions, new MemoryCommand(null, _lines.Add), Power).Run(line));
         return [.. _lines];
     }
 

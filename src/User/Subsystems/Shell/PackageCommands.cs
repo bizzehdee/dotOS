@@ -87,6 +87,7 @@ namespace DotOS.ShellSubsystem
                 Status.Ok => "started " + words[1],
                 Status.NotFound => "no app is called " + words[1],
                 Status.MissingRights => words[1] + " may not run: its signature does not hold, or it asks for more than an app may have",
+                Status.QuotaExceeded => Room.NoneFor(words[1]),
                 _ => Failed("run", status),
             });
         }

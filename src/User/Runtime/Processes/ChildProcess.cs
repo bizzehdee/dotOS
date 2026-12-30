@@ -55,6 +55,15 @@ namespace DotOS.Processes
             return new Capability(status == Status.Ok ? handle : 0);
         }
 
+        /// <summary>Its quota, with what it uses and the most that it used (#215); <see cref="Status.PeerDied"/> once it has ended.</summary>
+        public unsafe Status Quota(out QuotaInfo quota)
+        {
+            QuotaInfo info = default;
+            var status = _hasEnded ? Status.PeerDied : Syscalls.QuotaGet(_process, &info);
+            quota = info;
+            return status;
+        }
+
         /// <summary>
         /// Waits until the child has ended, then gives back everything it held for it. <paramref name="exitCode"/> is its
         /// main thread's exit code, or <see cref="KilledExitCode"/> when the kernel killed it. Later calls return the same.

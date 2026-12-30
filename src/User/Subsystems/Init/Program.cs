@@ -44,7 +44,7 @@ namespace DotOS.Init
         private const ulong DeviceThreads = 48;
 
         // Storage's (#71): 2 MiB of cache for each of 16 disks, with room for the collector, and a thread for each.
-        private const ulong StorageMemoryBytes = 64UL * 1024 * 1024;
+        private const ulong StorageMemoryBytes = 44UL * 1024 * 1024;
         private const ulong StorageThreads = 24;
         private const ulong StorageCapabilities = 256;
 
@@ -54,25 +54,25 @@ namespace DotOS.Init
 
         // FileSystem's (#75): its threads for up to 16 volumes (VolumeFollower, MountedVolume), and a capability or two for each of 1024
         // sessions while they are given out.
-        private const ulong FileSystemMemoryBytes = 32UL * 1024 * 1024;
+        private const ulong FileSystemMemoryBytes = 20UL * 1024 * 1024;
         private const ulong FileSystemThreads = 80;
         private const ulong FileSystemCapabilities = 256;
 
         // Network's (#88): 16 cards with a megabyte of frames each at the most, and its packets and sockets.
         private const ulong NetworkMemoryBytes = 32UL * 1024 * 1024;
-        private const ulong NetworkThreads = 12;
+        private const ulong NetworkThreads = 16;
         private const ulong NetworkCapabilities = 384;
         private const ulong NetworkTestsCapabilities = 128;
 
         // Display's (#94), beside 4 bytes for each pixel of so many screens: what it puts together, the eight that apps may give it (#95), and what is on its way.
         private const ulong DisplayScreens = 11;
-        private const ulong DisplayMemoryBytes = 56UL * 1024 * 1024;       // 32 of it for the lock's hash (LockHash), while it is computed
+        private const ulong DisplayMemoryBytes = 64UL * 1024 * 1024;       // 32 of it for the lock's hash (LockHash), of which there can be two until the first is collected
         private const ulong DisplayThreads = 16;
 
         // The desktop's (#97), beside its background, which it has twice while it paints, and what the collector needs to move it.
         private const ulong DesktopScreens = 4;
-        private const ulong DesktopMemoryBytes = 24UL * 1024 * 1024;
-        private const ulong SoftwareMemoryBytes = 16UL * 1024 * 1024;       // as an app with a window has (#98)
+        private const ulong DesktopMemoryBytes = 8UL * 1024 * 1024;
+        private const ulong SoftwareMemoryBytes = 14UL * 1024 * 1024;
         private const ulong PermissionThreads = 8;               // one for each question besides the two that serve
         private const ulong FirstTestBadge = 1UL << 32;          // two callers of Console without a role, as apps are
         private const int MaxAppManifestBytes = 4096;
@@ -80,7 +80,7 @@ namespace DotOS.Init
         private const ulong FramebufferDescription = 3;                // HardwareRoot.CopyFirmware
 
         // Package's (#78): room for the largest program it hands out (PackageStore.MaxProgramBytes) and its own heap.
-        private const ulong PackageMemoryBytes = 24UL * 1024 * 1024;
+        private const ulong PackageMemoryBytes = 20UL * 1024 * 1024;
         private const ulong PackageCapabilities = 128;
         private const string BuildKeyMember = "dotos-build.pub";
         private const int MaxKeyBytes = 4096;
@@ -105,17 +105,25 @@ namespace DotOS.Init
         private const ulong InitMemoryBytes = 64UL * 1024 * 1024;
         private const ulong ProcessThreads = 900;       // of the root's 1024: Init has one for each program that it watches, and Name its own
 
-        // Log's and Config's (#60): 2048 events and the sections fit in far less than the 16 MiB default, and every MiB they
-        // hold is one Process cannot give an app or a driver.
-        private const ulong LogMemoryBytes = 8UL * 1024 * 1024;
+        // Measured (#215): the most that each used in all integration tests, and about half as much again. What a service holds and does not use is missing for apps and
+        // drivers. `memory` in the shell shows what each uses; MemoryTests fails when too little is left.
+        private const ulong LogMemoryBytes = 10UL * 1024 * 1024;        // Config's too (#60)
+        private const ulong LogCapabilities = 96;
+        private const ulong PermissionMemoryBytes = 8UL * 1024 * 1024;
+        private const ulong InputMemoryBytes = 6UL * 1024 * 1024;
+        private const ulong TimeMemoryBytes = 5UL * 1024 * 1024;
+        private const ulong PowerMemoryBytes = 5UL * 1024 * 1024;
+        private const ulong ConsoleMemoryBytes = 8UL * 1024 * 1024;
+        private const ulong ShellMemoryBytes = 8UL * 1024 * 1024;
+        private const ulong DeployMemoryBytes = 10UL * 1024 * 1024;
         private const ulong ProcessCapabilities = 7424;
         private const ulong ProcessCpuWeight = 896;
 
         // ApiNative's own: apps' quotas come from Process now, so a waiting thread per app and a capability or two each.
-        private const ulong ApiNativeMemoryBytes = 32UL * 1024 * 1024;
+        private const ulong ApiNativeMemoryBytes = 12UL * 1024 * 1024;
         private const ulong ApiNativeThreads = 64;
         private const ulong ApiNativeCapabilities = 256;
-        private const ulong ApiNativeCpuWeight = 128;
+        private const ulong ApiNativeCpuWeight = 32;
 
         private const string SampleApp = "greeter-app";
         private const ulong AppEndedBit = 1;
@@ -278,8 +286,8 @@ namespace DotOS.Init
 
                 // Input, Time and Console (#56); Console follows Input as a subscriber. A restarted Time or Console has lost
                 // what drivers gave it, so Device reloads those drivers (#58).
-                var input = Supervise("input", process, StartService(process, "input", inputEndpoint, InputSection()),
-                    () => StartService(process, "input", inputEndpoint, InputSection()), () => TellInput(inputEndpoint));
+                var input = Supervise("input", process, StartInput(process, inputEndpoint),
+                    () => StartInput(process, inputEndpoint), () => TellInput(inputEndpoint));
                 var time = Supervise("time", process, StartTime(process, timeEndpoint, networkEndpoint),
                     () => StartTime(process, timeEndpoint, networkEndpoint), () => Refeed(deviceEndpoint, FeedsTime));
                 // Only a system that stays up types on the kernel's serial port (#149).
@@ -397,7 +405,7 @@ namespace DotOS.Init
                     WatchPointer(process, inputEndpoint);
                 if (stays)
                     StayUp(process, shellTests ? new[] { new[] { console, acpi }, new[] { display }, new[] { input } } : desktopTests ? new[] { new[] { desktop }, new[] { display } } : null, () => StartShell(process, consoleEndpoint, deviceEndpoint, timeEndpoint, filesEndpoint, packageEndpoint, apiEndpoint, permissionsEndpoint,
-                        shellTests ? default : powerEndpoint, hasNetwork ? networkEndpoint : default), () => StartDeploy(process, deviceEndpoint, packageEndpoint), powerEndpoint, deviceEndpoint, shellTests);
+                        shellTests ? default : powerEndpoint, hasNetwork ? networkEndpoint : default, processEndpoint), () => StartDeploy(process, deviceEndpoint, packageEndpoint), powerEndpoint, deviceEndpoint, shellTests);
                 if (apiWatch != null)
                     Shutdown.CloseApps(apiEndpoint);
                 // While its cards still work: it gives its addresses back.
@@ -451,21 +459,21 @@ namespace DotOS.Init
             var input = inputEndpoint.ForSending(ServiceRoles.Subscriber, out _);
             var writer = SystemLog.Writer("console", LogBadges.Auditor);
             if (!serial.IsValid)
-                return StartService(process, "console", consoleEndpoint, input, writer);
+                return StartService(process, "console", new ProgramOptions { MemoryBytes = ConsoleMemoryBytes, CpuWeight = ServiceCpuWeight }, consoleEndpoint, input, writer);
             var own = consoleEndpoint.Duplicate(Rights.Receive | Rights.Transfer, out var status);
             var port = new Capability(serial.Handle).Duplicate(Rights.Read | Rights.Write | Rights.Transfer, out var copied);
             if (status != Status.Ok || copied != Status.Ok)
                 return null;
-            var id = Spawn(process, "console", new ProgramOptions { CpuWeight = ServiceCpuWeight },
+            var id = Spawn(process, "console", new ProgramOptions { MemoryBytes = ConsoleMemoryBytes, CpuWeight = ServiceCpuWeight },
                 new[] { new Capability(own.Handle), new Capability(input.Handle), new Capability(writer.Handle), port },
                 new[] { Rights.Receive, Rights.Send, Rights.Send, Rights.Read | Rights.Write }, out var ended);
             return id == 0 ? null : new ServiceRunInfo("console", id, ended);
         }
 
         // The shell (#149): Console with its own badge, Device as an admin, and Time; and FileSystem to change all but /System and /Apps (#174), Package as an admin ApiNative to
-        // start apps (#78), Power as an admin (#79), Network to see and reach it (#88), and Permissions for the owner's word (#213).
+        // start apps (#78), Power as an admin (#79), Network to see and reach it (#88), Permissions for the owner's word (#213), and Process to see what programs use (#215).
         private static ServiceRunInfo StartShell(ProcessServiceProxy process, Endpoint consoleEndpoint, Endpoint deviceEndpoint, Endpoint timeEndpoint,
-            Endpoint filesEndpoint, Endpoint packageEndpoint, Endpoint apiEndpoint, Endpoint permissionsEndpoint, Endpoint powerEndpoint, Endpoint networkEndpoint)
+            Endpoint filesEndpoint, Endpoint packageEndpoint, Endpoint apiEndpoint, Endpoint permissionsEndpoint, Endpoint powerEndpoint, Endpoint networkEndpoint, Endpoint processEndpoint)
         {
             var console = consoleEndpoint.ForSending(IConsole.ShellBadge, out var madeConsole);
             var device = deviceEndpoint.ForSending(ServiceRoles.Admin, out var madeDevice);
@@ -474,24 +482,26 @@ namespace DotOS.Init
             var packages = packageEndpoint.ForSending(ServiceRoles.Admin, out var madePackages);
             var api = apiEndpoint.ForSending(INativeApi.ShellBadge, out var madeApi);
             var permissions = permissionsEndpoint.ForSending(IPermissions.OwnerBadge, out var madePermissions);
+            var processes = processEndpoint.ForSending(IProcessService.ViewerBadge, out var madeProcesses);
             var madePower = Status.Ok;
             var power = powerEndpoint.IsValid ? powerEndpoint.ForSending(ServiceRoles.Admin, out madePower) : default;
             var madeNetwork = Status.Ok;
             var network = networkEndpoint.IsValid ? networkEndpoint.ForSending(ServiceRoles.Network | ServiceRoles.Subscriber, out madeNetwork) : default;
             if (madeConsole != Status.Ok || madeDevice != Status.Ok || madeTime != Status.Ok || madeFiles != Status.Ok || madePackages != Status.Ok || madeApi != Status.Ok
-                || madePower != Status.Ok || madeNetwork != Status.Ok || madePermissions != Status.Ok)
+                || madePower != Status.Ok || madeNetwork != Status.Ok || madePermissions != Status.Ok || madeProcesses != Status.Ok)
             {
                 Debug.Print("no capabilities for the shell");
                 return null;
             }
 
-            var id = Spawn(process, "shell", new ProgramOptions { CpuWeight = ServiceCpuWeight },
+            var id = Spawn(process, "shell", new ProgramOptions { MemoryBytes = ShellMemoryBytes, CpuWeight = ServiceCpuWeight },
                 new[]
                 {
                     new Capability(console.Handle), new Capability(device.Handle), new Capability(time.Handle), new Capability(files.Handle), new Capability(packages.Handle),
                     new Capability(api.Handle), new Capability(power.Handle), new Capability(network.Handle), new Capability(permissions.Handle),
+                    new Capability(processes.Handle),
                 },
-                new[] { Rights.Send, Rights.Send, Rights.Send, Rights.Send, Rights.Send, Rights.Send, Rights.Send, Rights.Send, Rights.Send }, out var ended);
+                new[] { Rights.Send, Rights.Send, Rights.Send, Rights.Send, Rights.Send, Rights.Send, Rights.Send, Rights.Send, Rights.Send, Rights.Send }, out var ended);
             return id == 0 ? null : new ServiceRunInfo("shell", id, ended);
         }
 
@@ -502,7 +512,7 @@ namespace DotOS.Init
             var packages = packageEndpoint.ForSending(IPackages.DeployBadge, out var madePackages);
             if (madeDevice != Status.Ok || madePackages != Status.Ok)
                 return null;
-            var id = Spawn(process, "deploy", new ProgramOptions { CpuWeight = ServiceCpuWeight },
+            var id = Spawn(process, "deploy", new ProgramOptions { MemoryBytes = DeployMemoryBytes, CpuWeight = ServiceCpuWeight },
                 new[] { new Capability(device.Handle), new Capability(packages.Handle) }, new[] { Rights.Send, Rights.Send }, out var ended);
             return id == 0 ? null : new ServiceRunInfo("deploy", id, ended);
         }
@@ -516,7 +526,7 @@ namespace DotOS.Init
             var signaller = wanted.ForSignalling(out var made);
             if (copied != Status.Ok || madeDevice != Status.Ok || made != Status.Ok)
                 return null;
-            var id = Spawn(process, "power", new ProgramOptions { CpuWeight = ServiceCpuWeight },
+            var id = Spawn(process, "power", new ProgramOptions { MemoryBytes = PowerMemoryBytes, CpuWeight = ServiceCpuWeight },
                 new[] { new Capability(own.Handle), new Capability(device.Handle), new Capability(signaller.Handle) }, new[] { Rights.Receive, Rights.Send, Rights.Signal },
                 out var ended);
             return id == 0 ? null : new ServiceRunInfo("power", id, ended);
@@ -560,6 +570,9 @@ namespace DotOS.Init
         private const ulong IdleMilliseconds = 60_000;
 
         // Input's Config section (#60): its keymap, US by default.
+        private static ServiceRunInfo StartInput(ProcessServiceProxy process, Endpoint inputEndpoint) =>
+            StartService(process, "input", new ProgramOptions { MemoryBytes = InputMemoryBytes, CpuWeight = ServiceCpuWeight }, inputEndpoint, InputSection());
+
         private static Endpoint InputSection() => SystemLog.Section("input", "config.keymap = string us");
 
         // The kernel's copy of the ACPI tables (#62); false on a machine without them.
@@ -643,7 +656,7 @@ namespace DotOS.Init
                 return null;
             }
 
-            var id = Spawn(process, "log", new ProgramOptions { MemoryBytes = LogMemoryBytes, CpuWeight = ServiceCpuWeight }, new[] { new Capability(own.Handle), reader, new Capability(files.Handle) },
+            var id = Spawn(process, "log", new ProgramOptions { MemoryBytes = LogMemoryBytes, Capabilities = LogCapabilities, CpuWeight = ServiceCpuWeight }, new[] { new Capability(own.Handle), reader, new Capability(files.Handle) },
                 new[] { ServerRights, Rights.Read, Rights.Send }, out var ended);
             return id == 0 ? null : new ServiceRunInfo("log", id, ended);
         }
@@ -729,7 +742,7 @@ namespace DotOS.Init
             var prompt = consoleEndpoint.ForSending(ServiceRoles.Prompt, out var madePrompt);
             var time = timeEndpoint.ForSending(NoRoleBadge, out var madeTime);
             return madeConfig != Status.Ok || madePrompt != Status.Ok || madeTime != Status.Ok ? null
-                : StartService(process, "permissions", new ProgramOptions { MemoryBytes = LogMemoryBytes, Threads = PermissionThreads, CpuWeight = ServiceCpuWeight }, permissionsEndpoint, config, prompt, time, SystemLog.Writer("permissions", LogBadges.Auditor));
+                : StartService(process, "permissions", new ProgramOptions { MemoryBytes = PermissionMemoryBytes, Threads = PermissionThreads, CpuWeight = ServiceCpuWeight }, permissionsEndpoint, config, prompt, time, SystemLog.Writer("permissions", LogBadges.Auditor));
         }
 
         // What Init made only to send, once the call that sent it is over: the receiver has its own copy (#152).
@@ -932,7 +945,7 @@ namespace DotOS.Init
         private static ServiceRunInfo StartTime(ProcessServiceProxy process, Endpoint timeEndpoint, Endpoint networkEndpoint)
         {
             var network = networkEndpoint.ForSending(ServiceRoles.Network | ServiceRoles.Subscriber, out var made);
-            return made != Status.Ok ? null : StartService(process, "time", timeEndpoint, network, SystemLog.Section("time", "config.time-servers = string"));
+            return made != Status.Ok ? null : StartService(process, "time", new ProgramOptions { MemoryBytes = TimeMemoryBytes, CpuWeight = ServiceCpuWeight }, timeEndpoint, network, SystemLog.Section("time", "config.time-servers = string"));
         }
 
         private static ServiceRunInfo StartNetwork(ProcessServiceProxy process, Endpoint networkEndpoint, Endpoint deviceEndpoint)

@@ -26,13 +26,15 @@ namespace DotOS.ShellSubsystem
         private readonly FileCommands _files;
         private readonly NetworkCommands _network;
         private readonly PermissionCommands _permissions;
+        private readonly MemoryCommand _memory;
         private readonly IPower? _stop;
 
         /// <param name="stop">The Power subsystem; null in a test system, which has none.</param>
         /// <param name="close">Ends a session with a device.</param>
         /// <param name="eject">Has Device eject the device of that name, and waits for the end (<see cref="Ejection"/>).</param>
-        public Commands(IDeviceManager device, ITime time, Action<string> writeLine, Action<Endpoint> close, Func<string, Status> eject, PackageCommands packages, TrustCommands trust, FileCommands files, NetworkCommands network, PermissionCommands permissions, IPower? stop)
+        public Commands(IDeviceManager device, ITime time, Action<string> writeLine, Action<Endpoint> close, Func<string, Status> eject, PackageCommands packages, TrustCommands trust, FileCommands files, NetworkCommands network, PermissionCommands permissions, MemoryCommand memory, IPower? stop)
         {
+            _memory = memory;
             _network = network;
             _permissions = permissions;
             _files = files;
@@ -72,6 +74,9 @@ namespace DotOS.ShellSubsystem
                     break;
                 case "drv":
                     Driver(words);
+                    break;
+                case "memory":
+                    _memory.Run();
                     break;
                 case "app":
                     _permissions.Run(words);
@@ -129,6 +134,7 @@ namespace DotOS.ShellSubsystem
             _writeLine("devices               the device tree, with each node's driver");
             _writeLine("power                 batteries, adapters, buttons, lids and temperatures");
             _writeLine("time                  the date and time");
+            _writeLine("memory                what each program uses, and what is left for more");
             _writeLine("app permissions [<app>]  what apps may do");
             _writeLine("app allow|deny|forget <app> <permission>  change that; forget has the app ask again");
             _writeLine("net                   the network interfaces, their addresses, and the ways out");

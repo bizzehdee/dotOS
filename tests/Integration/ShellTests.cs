@@ -34,7 +34,7 @@ public sealed class ShellTests
 
         await shell.SeeAsync("user init: the system is up");
         await shell.SeeAsync("user console: holds endpoint\\(receive\\) endpoint\\(send\\) endpoint\\(send\\) serial-console\\(read,write\\)");
-        await shell.SeeAsync("user shell: holds( endpoint\\(send\\)){6} - endpoint\\(send\\) endpoint\\(send\\)");
+        await shell.SeeAsync("user shell: holds( endpoint\\(send\\)){6} -( endpoint\\(send\\)){3}");
         await shell.SeeAsync($"user device: {Killed} added node .*");
         await shell.AskAsync("time", Utc);
         await shell.AskAsync("devices", " *bus:pci-host +pci");

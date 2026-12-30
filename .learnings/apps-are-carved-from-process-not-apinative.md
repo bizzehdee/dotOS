@@ -21,3 +21,7 @@ about the budget as a whole.
 
 **Threads too (2026-12-30, #213):** one more service with the default of 16 threads left 8 for apps and late drivers, with 39 MiB of memory still there.
 `fat32` for a USB stick and `gui-app` no longer started. The message names all four quotas: read each of them.
+
+**Measured (2026-12-30, #215):** most services held two to six times what they ever used, but Display on arm64 had come within 0.4 MiB of its limit, and
+`virtio-console` used 7.6 of 8 MiB. So measure before a quota goes down. The kernel keeps the peaks (`QuotaGet`, `memory` in the shell), and `MemoryTests` guards
+what is left. A peak depends on the collector, which lets a heap grow by 4 MiB, or by what was live, before it collects: a large array counts twice.

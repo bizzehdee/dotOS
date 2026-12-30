@@ -14,6 +14,7 @@ namespace DotOS.ShellSubsystem
     internal static class Program
     {
         private const int PermissionsHandle = InitialHandles.FirstGrant + 8;
+        private const int ProcessesHandle = InitialHandles.FirstGrant + 9;
         private const string Prompt = "dk> ";
 
         // A restarted Console has forgotten the session and signals nothing, so the shell looks this often.
@@ -61,6 +62,7 @@ namespace DotOS.ShellSubsystem
             var commands = new Commands(manager, new TimeProxy(time), writeLine, session => session.Close(), name => Ejection.Run(manager, name), packageCommands, new TrustCommands(installed, open, close, writeLine),
                 new FileCommands(top, (name, arguments) => AppRunner.Run(apps, name, arguments, writeLine), writeLine),
                 new NetworkCommands(network.IsValid ? new NetworkProxy(network) : null, permissions, apps, writeLine), permissions,
+                new MemoryCommand(new ProcessServiceProxy(new Endpoint(InitialHandles.Get(ProcessesHandle))), writeLine),
                 power.IsValid ? new PowerProxy(power) : null);
             while (true)
             {

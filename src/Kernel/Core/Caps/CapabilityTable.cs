@@ -25,6 +25,7 @@ namespace DotKernel.Core.Caps
         private uint[] _nextFree;
         private uint _freeHead;
         private uint _used;
+        private uint _peak;
         private Outgrown _outgrown;
 
         [KernelAllocates]
@@ -40,6 +41,9 @@ namespace DotKernel.Core.Caps
 
         /// <summary>The most capabilities it may hold.</summary>
         public uint Limit { get; private set; }
+
+        /// <summary>The most capabilities it held at once (#215).</summary>
+        public uint Peak => _peak;
 
         public uint Count
         {
@@ -81,6 +85,8 @@ namespace DotKernel.Core.Caps
             _freeHead = _nextFree[index];
             _slots[index] = capability;
             _used++;
+            if (_used > _peak)
+                _peak = _used;
             capability.Table = this;
             capability.Index = index;
             handle = (_generations[index] << IndexBits) | index;

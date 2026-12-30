@@ -18,7 +18,7 @@ namespace DotOS.Subsystems
             var status = Begin(api, name, arguments, out var app, out var ended);
             if (status != Status.Ok)
             {
-                writeLine(name + " could not be started: status " + ((ulong)status).ToString());
+                writeLine(status == Status.QuotaExceeded ? Room.NoneFor(name) : name + " could not be started: status " + ((ulong)status).ToString());
                 return false;
             }
 
