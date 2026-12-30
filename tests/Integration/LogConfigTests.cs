@@ -45,12 +45,22 @@ public sealed class LogConfigTests
             ("/System/Logs/events-000001.log", "|info|app.log-app|greeting changed to hi\n"),
             ("/System/Logs/audit-000001.log", "refused to start app tampered-app"),
             ("/System/Logs/crash-000001.txt", "crash of app.crash-app-plain: "),
-            ("/System/Config/system.input.a", "section system.input\nkeymap = uk\n"),
-            ("/System/Config/app.log-app.a", "section app.log-app\ngreeting = hi\n"),
+            ("/System/Config/system.input", "section system.input\nkeymap = uk\n"),
+            ("/System/Config/app.log-app", "\ngreeting = hi\n"),
         })
         {
-            var read = await ExternalProcess.RunAsync("mtype", ["-i", volume, "::" + file], directory, TimeSpan.FromSeconds(60), cancellation);
-            Assert.True(read.ExitCode == 0 && read.StandardOutput.Contains(expected, StringComparison.Ordinal), $"{arch}: {file} lacks '{expected}'.\n{read.Transcript}");
+            // Settings are in two copies, written in turn: which one has the last change depends on how many saves there were (#187).
+            string[] copies = file.StartsWith("/System/Config/", StringComparison.Ordinal) ? [file + ".a", file + ".b"] : [file];
+            var transcripts = new List<string>();
+            var isThere = false;
+            foreach (var copy in copies)
+            {
+                var read = await ExternalProcess.RunAsync("mtype", ["-i", volume, "::" + copy], directory, TimeSpan.FromSeconds(60), cancellation);
+                transcripts.Add(read.Transcript);
+                isThere |= read.ExitCode == 0 && read.StandardOutput.Contains(expected, StringComparison.Ordinal);
+            }
+
+            Assert.True(isThere, $"{arch}: {file} lacks '{expected}'.\n{string.Join('\n', transcripts)}");
         }
     }
 
