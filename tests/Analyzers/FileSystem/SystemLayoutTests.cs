@@ -12,7 +12,7 @@ namespace DotOS.Tests.Analyzers.FileSystem;
 [Collection(BlockCollection.Name)]
 public sealed class SystemLayoutTests
 {
-    private static readonly string[] Directories = ["System", "System/Logs", "System/Config", "Apps", "Data", "Home"];
+    private static readonly string[] Directories = ["System", "System/Logs", "System/Config", "Apps", "Data", "Shared", "Home"];
     private readonly FileSystemHarness _files = new();
     private readonly CountingTree _tree = new(1000);
 

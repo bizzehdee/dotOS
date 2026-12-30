@@ -33,6 +33,7 @@ namespace DotOS.ApiNative
     /// <item><c>services</c>: <c>time</c>, <c>console</c>, <c>gui</c>, comma-separated; none by default.</item>
     /// <item><c>network</c>: with whom it may talk (#91): <c>machine</c>, <c>local</c>, <c>internet</c>, comma-separated; nobody by default.</item>
     /// <item><c>listen</c>: at which ports those may begin, such as <c>tcp/8080, udp/5353</c>.</item>
+    /// <item><c>data</c>: what it does with files besides reading its own (#227): <c>write</c>, <c>shared-read</c>, <c>shared-write</c>, comma-separated; nothing by default.</item>
     /// <item><c>memory_mib</c>, <c>threads</c>, <c>capabilities</c>: its quota; 16, 16 and 64 by default.</item>
     /// <item><c>restart</c>: <c>never</c> (the default) or <c>on-crash</c>.</item>
     /// <item><c>config.&lt;key&gt;</c>: a setting (#60), which the Config subsystem checks when its section is made.</item>
@@ -65,11 +66,15 @@ namespace DotOS.ApiNative
         /// <summary>Where those may begin, as <see cref="ListenPorts"/> has them, in order.</summary>
         public byte[] Ports { get; private set; } = new byte[0];
 
+        /// <summary>What it may do with files besides reading its own (#227).</summary>
+        public AppPermissions Files { get; private set; }
+
         /// <summary>What of it the owner can refuse (#213).</summary>
         public AppPermissions Permissions => ((Services & AppServices.Time) != 0 ? AppPermissions.Time : AppPermissions.None)
             | ((Services & AppServices.Console) != 0 ? AppPermissions.Console : AppPermissions.None)
             | ((Services & AppServices.Gui) != 0 ? AppPermissions.Gui : AppPermissions.None)
-            | (AppPermissions)((uint)Network << PermissionList.NetworkShift)
+            | PermissionList.Of(Network)
+            | Files
             | (Ports.Length != 0 ? AppPermissions.Listen : AppPermissions.None);
 
         /// <summary>The ports as text, such as <c>TCP 8080 and UDP 5353</c>.</summary>
@@ -175,6 +180,21 @@ namespace DotOS.ApiNative
                         if ((manifest.Network & bit) != 0)
                             return "the network '" + name + "' appears twice";
                         manifest.Network |= bit;
+                    }
+
+                    return string.Empty;
+                case "data":
+                    var uses = value.Split(',');
+                    for (var i = 0; i < uses.Length; i++)
+                    {
+                        var use = uses[i].Trim();
+                        var permission = use == "write" ? AppPermissions.DataWrite : use == "shared-read" ? AppPermissions.SharedRead
+                            : use == "shared-write" ? AppPermissions.SharedWrite : AppPermissions.None;
+                        if (permission == AppPermissions.None)
+                            return "an unknown use of data '" + use + "'";
+                        if ((manifest.Files & permission) != 0)
+                            return "the use of data '" + use + "' appears twice";
+                        manifest.Files |= permission;
                     }
 
                     return string.Empty;

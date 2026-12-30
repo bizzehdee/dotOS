@@ -4,6 +4,7 @@
     <AssemblyName>gui-app</AssemblyName>
     <RootNamespace>DotOS.Tests.GuiApp</RootNamespace>
     <DotOSKind>App</DotOSKind>
+    <DotOSData>write</DotOSData>
     <DotOSServices>gui</DotOSServices>
   </PropertyGroup>
   <ItemGroup>

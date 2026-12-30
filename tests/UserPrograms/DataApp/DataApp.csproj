@@ -1,9 +1,10 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- An app that keeps a file in its own directory (#74), counts its runs there, and tries to get out of it. Its manifest declares nothing. -->
+  <!-- An app that keeps a file in its own directory (#74), counts its runs there, and tries to get out of it. Its manifest declares nothing else. -->
   <PropertyGroup>
     <AssemblyName>data-app</AssemblyName>
     <RootNamespace>DotOS.Tests.DataApp</RootNamespace>
     <DotOSKind>App</DotOSKind>
+    <DotOSData>write</DotOSData>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../../src/User/Api/DotOS.Api.csproj" />

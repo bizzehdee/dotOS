@@ -59,7 +59,7 @@ namespace DotOS.ApiNative
             allowed = AppAccess.None;
             if ((manifest.Network & wanted) == AppAccess.None || _network == null)
                 return Status.NotFound;
-            if (!_grants.HasAsked(run.Name, run.App, manifest, wanted))
+            if (!_grants.HasAsked(run.Name, run.App, PermissionList.Of(manifest.Network & wanted)))
                 return Status.WouldBlock;
             _lock.Enter();
             var isBusy = run.IsOpening;
@@ -104,7 +104,7 @@ namespace DotOS.ApiNative
         /// </summary>
         public Status AllowListening(NetworkRun run, AppManifest manifest)
         {
-            if (manifest.Ports.Length == 0 || (_grants.TryReaches(run.Name, run.App, manifest, out var reaches) && reaches == AppAccess.None))
+            if (manifest.Ports.Length == 0 || (TryReaches(run, manifest, out var reaches) && reaches == AppAccess.None))
                 return Status.MissingRights;
             var status = _grants.Listening(run.Name, run.App, manifest, mayAsk: true);
             return status == Status.Ok ? Renew(run, manifest) : status;
@@ -141,13 +141,21 @@ namespace DotOS.ApiNative
         // What it may do now; false when Permissions did not answer.
         private bool TryAccess(NetworkRun run, AppManifest manifest, out AppAccess access)
         {
-            var isKnown = _grants.TryReaches(run.Name, run.App, manifest, out access);
+            var isKnown = TryReaches(run, manifest, out access);
             if (access == AppAccess.None || manifest.Ports.Length == 0)
                 return isKnown;
             var status = _grants.Listening(run.Name, run.App, manifest, mayAsk: false);
             if (status == Status.Ok)
                 access |= AppAccess.Listen;
             return isKnown && status is (Status.Ok or Status.NotFound or Status.MissingRights);
+        }
+
+        // With whom it may talk now.
+        private bool TryReaches(NetworkRun run, AppManifest manifest, out AppAccess allowed)
+        {
+            var isKnown = _grants.TryAsked(run.Name, run.App, PermissionList.Of(manifest.Network), out var permissions);
+            allowed = PermissionList.Reaches(permissions);
+            return isKnown;
         }
 
         // The session that the app has may be from before it was allowed to listen.

@@ -38,7 +38,7 @@ public sealed class FileCommandTests
         Assert.Equal(["made /Home/sub"], Run("mkdir /Home/sub"));
         Assert.Equal(["2023-11-14 22:13:20 UTC           -  sub/", "2023-11-14 22:13:20 UTC        1234  a file"], Run("ls /Home").Order(StringComparer.Ordinal));
         Assert.Equal(["2023-11-14 22:13:20 UTC        1234  a file"], Run("ls \"/Home/a file\""));
-        Assert.Equal(["Apps/", "Data/", "Home/", "System/", "Volumes/"], Run("ls").Select(line => line[(line.LastIndexOf(' ') + 1)..]).Order(StringComparer.Ordinal));
+        Assert.Equal(["Apps/", "Data/", "Home/", "Shared/", "System/", "Volumes/"], Run("ls").Select(line => line[(line.LastIndexOf(' ') + 1)..]).Order(StringComparer.Ordinal));
         Assert.EndsWith("  other/", Assert.Single(Run("ls /Volumes")));
         Assert.Equal(["there is no /nothing"], Run("ls /nothing"));
         Assert.Empty(Run("ls " + Other));

@@ -57,7 +57,8 @@ namespace DotOS.Api
         }
 
         /// <summary>
-        /// The app's own directory (#74), to read and write; paths in it start there and cannot leave it. <see cref="Status.NotFound"/> while
+        /// The app's own directory (#74): to read, and with <c>write</c> in the manifest's <c>data</c> to write, unless the owner took that away (#227); a change gives
+        /// <see cref="Status.MissingRights"/> then. Paths in it start there and cannot leave it. <see cref="Status.NotFound"/> while
         /// there is no system volume. After <see cref="Status.PeerDied"/> or <see cref="Status.DeviceRemoved"/> from something in it, ask again.
         /// </summary>
         public static Status Data(out OpenedDirectory directory)
@@ -65,6 +66,23 @@ namespace DotOS.Api
             Endpoint session = default;
             var status = FileCalls.UntilNotBusy(() => Api.Data(out session));
             directory = status == Status.Ok ? new OpenedDirectory(session) : null;
+            return status;
+        }
+
+        /// <summary>
+        /// The directory that apps have in common (#227), with what the owner lets the app have of <paramref name="wanted"/>. They are asked the first time, which can take as long
+        /// as they do. Any app that may change what is in there can change this one's files as well, so nothing private belongs there, and nothing in there is to be trusted.
+        /// <see cref="Status.NotFound"/> unless the manifest's <c>data</c> has some of it, and while there is no system volume; <see cref="Status.MissingRights"/> when the app may have
+        /// nothing of it. After <see cref="Status.PeerDied"/> from something in it, ask again: the owner may have changed their mind.
+        /// </summary>
+        /// <param name="allowed">What the app can do there, perhaps less than it wanted.</param>
+        public static Status SharedData(FileRights wanted, out OpenedDirectory directory, out FileRights allowed)
+        {
+            Endpoint session = default;
+            var given = FileRights.None;
+            var status = FileCalls.UntilNotBusy(() => Api.SharedData(wanted, out session, out given));
+            directory = status == Status.Ok ? new OpenedDirectory(session) : null;
+            allowed = given;
             return status;
         }
 

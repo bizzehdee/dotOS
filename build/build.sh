@@ -89,13 +89,13 @@ for program in $user_programs; do
     dotnet build "$(program_dir "${program#*=}")" --nologo --verbosity quiet -c "$configuration" \
         || dk_die "C# build failed for ${program%%=*}"
     properties=$(dotnet msbuild "$(program_dir "${program#*=}")" -nologo -getProperty:DotOSKind -getProperty:DotOSServices \
-        -getProperty:DotOSMemoryMiB -getProperty:DotOSThreads -getProperty:DotOSCapabilities -getProperty:DotOSRestart -getProperty:DotOSNetwork -getProperty:DotOSListen \
+        -getProperty:DotOSMemoryMiB -getProperty:DotOSThreads -getProperty:DotOSCapabilities -getProperty:DotOSRestart -getProperty:DotOSNetwork -getProperty:DotOSListen -getProperty:DotOSData \
         -getProperty:DotOSSettings)
     program_kinds[${program%%=*}]=$(app_property "$properties" DotOSKind)
     if [ "${program_kinds[${program%%=*}]}" = "App" ]; then
         manifest=""
         for pair in services:DotOSServices memory_mib:DotOSMemoryMiB threads:DotOSThreads \
-            capabilities:DotOSCapabilities restart:DotOSRestart network:DotOSNetwork listen:DotOSListen; do
+            capabilities:DotOSCapabilities restart:DotOSRestart network:DotOSNetwork listen:DotOSListen data:DotOSData; do
             value=$(app_property "$properties" "${pair#*:}")
             [ -n "$value" ] && manifest+="${pair%%:*} = $value"$'\n'
         done

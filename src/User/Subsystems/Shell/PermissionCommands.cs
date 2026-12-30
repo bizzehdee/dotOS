@@ -54,6 +54,7 @@ namespace DotOS.ShellSubsystem
             if (!TryDeclared(app, out var declared, out var listening))
                 return;
             _writeLine(app + (declared == AppPermissions.None ? " asks for nothing" : string.Empty));
+            _writeLine("  " + PermissionList.Always + ": always   (" + PermissionList.AlwaysText + ")");
             for (var i = 0; i < PermissionList.Count; i++)
             {
                 var permission = PermissionList.At(i);
@@ -64,6 +65,12 @@ namespace DotOS.ShellSubsystem
 
         private void Decide(string app, string name, PermissionState state)
         {
+            if (name == PermissionList.Always)
+            {
+                _writeLine("every app can " + PermissionList.AlwaysText + "; that cannot be changed");
+                return;
+            }
+
             var index = PermissionList.IndexOf(name);
             if (index < 0)
             {

@@ -197,8 +197,8 @@ public sealed class AppNetworksTests
         permissions.Run(["app", "permissions"]);
         Assert.Equal(
         [
-            "server", "  console: yes   (use the terminal)", "  network-local: asks first   (talk to the local network)", "  listen: asks first   (let others connect to it)",
-            "blocked", "  network-internet: asks first   (talk to the internet)", "quiet asks for nothing",
+            "server", "  data-read: always   (read its own files)", "  console: yes   (use the terminal)", "  network-local: asks first   (talk to the local network)", "  listen: asks first   (let others connect to it)",
+            "blocked", "  data-read: always   (read its own files)", "  network-internet: asks first   (talk to the internet)", "quiet asks for nothing", "  data-read: always   (read its own files)",
         ], lines);
         lines.Clear();
         permissions.Run(["app", "deny", "server", "console"]);
@@ -351,9 +351,11 @@ public sealed class AppNetworksTests
 
         public Status Config(out Endpoint section) => throw new NotSupportedException();
 
-        public Status UseFiles(Endpoint files) => throw new NotSupportedException();
+        public Status UseFiles(Endpoint files, Endpoint shared) => throw new NotSupportedException();
 
         public Status Data(out Endpoint session) => throw new NotSupportedException();
+
+        public Status SharedData(FileRights wanted, out Endpoint session, out FileRights allowed) => throw new NotSupportedException();
 
         public Status UsePackages(Endpoint packages) => throw new NotSupportedException();
 

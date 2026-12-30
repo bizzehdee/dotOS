@@ -30,7 +30,7 @@ namespace DotOS.Tests.FileTests
 
             ok = Program.Check(system == "/", "the system volume is at " + system)
                 && Program.Check(decoy.AsSpan().StartsWith("/Volumes/".AsSpan()), "the other EFI partition is at " + decoy);
-            foreach (var name in new[] { "System", "Apps", "Data", "Home" })
+            foreach (var name in new[] { "System", "Apps", "Data", "Shared", "Home" })
             {
                 ok = ok && Program.Check(top.Stat("/" + name, out var entry) == Status.Ok && entry.IsDirectory, "there is no directory /" + name)
                     && Program.Check(top.Stat(decoy + "/" + name, out _) == Status.NotFound, "the other volume has " + name);

@@ -179,6 +179,9 @@ namespace DotOS.Interfaces
         /// </summary>
         public const ulong PickedFiles = 1UL << 61;
 
+        /// <summary>FileSystem (#227): the directory <c>/Shared</c> and nothing outside it: ApiNative's, for the apps that may use what apps share.</summary>
+        public const ulong SharedFiles = 1UL << 62;
+
         public static bool Has(ulong badge, ulong role) => (badge & role) != 0;
     }
 }

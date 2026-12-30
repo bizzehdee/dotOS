@@ -89,15 +89,15 @@ namespace DotOS.Interfaces
         Status Config(out Endpoint section);
 
         /// <summary>
-        /// Init only, once (#74): ApiNative's capability to FileSystem with <see cref="ServiceRoles.AppData"/>. What an earlier ApiNative had
+        /// Init only, once (#74): ApiNative's capabilities to FileSystem with <see cref="ServiceRoles.AppData"/> and with <see cref="ServiceRoles.SharedFiles"/> (#227). What an earlier ApiNative had
         /// open for its apps is closed when one first asks for its directory.
         /// </summary>
         [IpcMethod(9)]
-        Status UseFiles(Endpoint files);
+        Status UseFiles(Endpoint files, Endpoint shared);
 
         /// <summary>
-        /// App: a session (<see cref="IFileSystem"/>) to its own directory <c>/Data/&lt;name&gt;</c>, made when it is missing, to read and write
-        /// (#74). Each call gives one of its own; all count against the app's limit, and end with the app. <see cref="Status.NotFound"/> while there is
+        /// App: a session (<see cref="IFileSystem"/>) to its own directory <c>/Data/&lt;name&gt;</c>, made when it is missing (#74), to read,
+        /// and to write when its manifest's <c>data</c> has <c>write</c> and the owner did not take that away (#227): otherwise a change gives <see cref="Status.MissingRights"/>. Each call gives one of its own; all count against the app's limit, and end with the app. <see cref="Status.NotFound"/> while there is
         /// no system volume, <see cref="Status.WouldBlock"/> when it is busy: try again shortly; <see cref="Status.InvalidArgument"/> when the
         /// app's name is none for a directory.
         /// </summary>
@@ -229,5 +229,15 @@ namespace DotOS.Interfaces
         /// </summary>
         [IpcMethod(30)]
         Status Picked(out Endpoint session, out string name);
+
+        /// <summary>
+        /// App (#227): a session to the directory <c>/Shared</c>, which apps have in common, with what the owner lets it have of <paramref name="wanted"/>. They are asked about each
+        /// part that is in its manifest and not decided: <see cref="Status.WouldBlock"/> until they answer, and while another such call of the app's is under way.
+        /// <see cref="Status.NotFound"/> when its manifest has nothing of that, and while there is no system volume; <see cref="Status.MissingRights"/> when it may have
+        /// nothing. When the owner takes something away the session ends with all that was opened through it.
+        /// </summary>
+        /// <param name="allowed">What the session can do.</param>
+        [IpcMethod(33)]
+        Status SharedData(FileRights wanted, out Endpoint session, out FileRights allowed);
     }
 }

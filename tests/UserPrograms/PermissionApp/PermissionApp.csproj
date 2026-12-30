@@ -4,6 +4,7 @@
     <AssemblyName>permission-app</AssemblyName>
     <RootNamespace>DotOS.Tests.PermissionApp</RootNamespace>
     <DotOSKind>App</DotOSKind>
+    <DotOSData>write, shared-read, shared-write</DotOSData>
     <DotOSServices>time, console, gui</DotOSServices>
     <DotOSNetwork>machine, local</DotOSNetwork>
     <DotOSListen>tcp/7100</DotOSListen>

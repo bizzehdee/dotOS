@@ -13,11 +13,14 @@ namespace DotOS.FileSystemSubsystem
     /// </summary>
     internal sealed class SessionTable
     {
-        public const int MaxSessions = 1024;
+        public const int MaxSessions = 1280;
         public const int MaxForHolder = 256;
 
         /// <summary>For each app (#74) and for each other that is no admin (#78): as many as ApiNative has apps leave an admin's share free.</summary>
         public const int MaxForApp = 48;
+
+        /// <summary>For each app, in the directory that apps share (#227), beside those.</summary>
+        public const int MaxShared = 16;
 
         // Tells a session's badge from one that was given out from outside, whose bits are roles.
         private const ulong SessionBit = 1UL << 63;
@@ -93,14 +96,15 @@ namespace DotOS.FileSystemSubsystem
         {
             var isRoot = (parent.Badge & SessionBit) == 0;
             var isForApp = !IsAdmin(parent.Root);
-            // What is opened with the badge for all apps is one app's directory, or what was picked for it (#186), and what is opened through that counts for it.
-            var isAppsOwn = isRoot && isForApp && (ServiceRoles.Has(parent.Root, ServiceRoles.AppData) || ServiceRoles.Has(parent.Root, ServiceRoles.PickedFiles));
+            // What is opened with a badge for all apps is one app's directory, or its way to the shared one (#227), or what was picked for it (#186), and what is opened through that counts for it.
+            var isAppsOwn = isRoot && isForApp && (ServiceRoles.Has(parent.Root, ServiceRoles.AppData) || ServiceRoles.Has(parent.Root, ServiceRoles.SharedFiles)
+                || ServiceRoles.Has(parent.Root, ServiceRoles.PickedFiles));
             Session? session = null;
             _lock.Enter();
             var held = 0;
             foreach (var each in _sessions.Values)
                 held += !isAppsOwn && each.Holder == parent.Holder ? 1 : 0;
-            if (held < (isForApp ? MaxForApp : MaxForHolder) && _sessions.Count < MaxSessions && !parent.IsClosed)
+            if (held < (!isForApp ? MaxForHolder : ServiceRoles.Has(parent.Root, ServiceRoles.SharedFiles) ? MaxShared : MaxForApp) && _sessions.Count < MaxSessions && !parent.IsClosed)
             {
                 var now = _clock();
                 _last = now > _last ? now : _last + 1;

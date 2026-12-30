@@ -107,6 +107,23 @@ namespace DotOS.Sdk.Testing
         }
 
         /// <summary>
+        /// Gives the app its own directory (#74): <paramref name="files"/> serves an <see cref="IFileSystem"/> of the test's, which refuses changes itself when it plays an app
+        /// without <c>data-write</c>. Without it <see cref="NativeApi.Data"/> gives NotFound.
+        /// </summary>
+        public void GrantFiles(Endpoint files) => _app.OwnFiles = files;
+
+        /// <summary>
+        /// Gives the app the directory that apps share (#227), as a manifest with <c>shared-read</c> or <c>shared-write</c> would. Without it
+        /// <see cref="NativeApi.SharedData"/> gives NotFound.
+        /// </summary>
+        /// <param name="allowed">What the owner allowed; with <see cref="FileRights.None"/> they refused.</param>
+        public void GrantSharedFiles(Endpoint files, FileRights allowed)
+        {
+            _app.SharedFiles = files;
+            _app.SharedRights = allowed;
+        }
+
+        /// <summary>
         /// Gives the app a screen (#95), as a manifest with the service <c>gui</c> would: <paramref name="display"/> serves an <see cref="IAppDisplay"/> of the test's.
         /// Without it <see cref="Window.Open"/> gives NotFound.
         /// </summary>
@@ -203,6 +220,12 @@ namespace DotOS.Sdk.Testing
 
             public AppAccess Reaches { get; set; }
 
+            public Endpoint OwnFiles { get; set; }
+
+            public Endpoint SharedFiles { get; set; }
+
+            public FileRights SharedRights { get; set; }
+
             public Endpoint Screen { get; set; }
 
             public Dictionary<FontKind, byte[]> Fonts { get; } = [];
@@ -231,7 +254,7 @@ namespace DotOS.Sdk.Testing
 
             public Status UseLogAndConfig(Endpoint log, Endpoint config) => Status.MissingRights;
 
-            public Status UseFiles(Endpoint files) => Status.MissingRights;
+            public Status UseFiles(Endpoint files, Endpoint shared) => Status.MissingRights;
 
             public Status UsePackages(Endpoint packages) => Status.MissingRights;
 
@@ -360,8 +383,15 @@ namespace DotOS.Sdk.Testing
 
             public Status Data(out Endpoint session)
             {
-                session = default;
-                return Status.NotFound;
+                session = OwnFiles;
+                return session.IsValid ? Status.Ok : Status.NotFound;
+            }
+
+            public Status SharedData(FileRights wanted, out Endpoint session, out FileRights allowed)
+            {
+                session = SharedFiles;
+                allowed = wanted & SharedRights;
+                return !session.IsValid ? Status.NotFound : allowed == FileRights.None ? Status.MissingRights : Status.Ok;
             }
 
             public Status Log(out Endpoint writer)

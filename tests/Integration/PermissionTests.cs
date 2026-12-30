@@ -15,6 +15,62 @@ public sealed class PermissionTests
 
     public static TheoryData<string> Architectures => ["x64", "arm64", "riscv64"];
 
+    /// <summary>#227: an app that uses its files and those that apps share, while the owner changes what it may do with them.</summary>
+    [Theory]
+    [MemberData(nameof(Architectures))]
+    public async Task TheOwnerDecidesWhatAnAppDoesWithFiles(string arch)
+    {
+        _ = RepositoryLayout.KernelImage(arch);
+        var directory = Directory.CreateDirectory(Path.Combine(RepositoryLayout.OutDirectory, $"test-permissions-{Guid.NewGuid():N}")).FullName;
+        try
+        {
+            var disk = Path.Combine(directory, "disk.img");
+            File.Copy(RepositoryLayout.RequireBuilt(Path.Combine(RepositoryLayout.OutDirectory, "disk.img")), disk);
+            await using (var person = await PersonAtScreen.StartAsync(arch, "", disk))
+            {
+                var shell = person.Shell;
+                await shell.SeeAsync("user desktop: is there");
+                await person.Qemu.WriteInputAsync("run permission-app files\r");
+                await AnswerAsync(person, "y", "read the files that apps share?");
+                await AnswerAsync(person, "n", "change and delete the files that apps share?");
+                await shell.SeeAsync(App + "own read yes write yes, shared read yes write not allowed");
+                await shell.AskAsync("app permissions permission-app", "  data-read: always .*");
+                await shell.SeeAsync("  data-write: yes .*");
+                await shell.SeeAsync("  data-shared-read: yes .*");
+                await shell.SeeAsync("  data-shared-write: no .*");
+
+                await shell.AskAsync("app deny permission-app data-write", App + "own read yes write not allowed, shared read yes write not allowed");
+                await shell.AskAsync("app deny permission-app data-read", "(dk> )?every app can read its own files; that cannot be changed");
+                await shell.AskAsync("app deny permission-app data-shared-read", App + "own read yes write not allowed, shared not allowed");
+                await shell.AskAsync("app allow permission-app data-shared-write", App + "own read yes write not allowed, shared read not allowed write yes");
+                await shell.AskAsync("ls /Shared", "(dk> )?.*from-permission-app\\.txt.*");
+                await shell.AskAsync("shutdown", "user power: turning the machine off: asked for at the shell");
+                var result = await person.Qemu.WaitAsync(TimeSpan.FromSeconds(60), TestContext.Current.CancellationToken);
+                Assert.False(result.TimedOut, $"the machine did not stop.\n{result.Transcript}");
+            }
+
+            await using (var person = await PersonAtScreen.StartAsync(arch, "", disk))
+            {
+                await person.Shell.SeeAsync("user desktop: is there");
+                await person.Shell.AskAsync("run permission-app files", App + "own read yes write not allowed, shared read not allowed write yes", 60);
+                Assert.Equal(0, person.Qemu.CountLines(".*May .* permission-app.*"));
+                Assert.DoesNotContain("panic: ", person.Qemu.OutputSoFar);
+            }
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    private static async Task AnswerAsync(PersonAtScreen person, string answer, string question)
+    {
+        await person.SeeAsync(screen => DesktopTests.CanAnswer(screen) && string.Join(' ', ScreenText.Lines(screen).Select(line => line.Trim())).Contains(question, StringComparison.Ordinal), question);
+        // By then the first second is over, in which nothing counts.
+        await Task.Delay(500, TestContext.Current.CancellationToken);
+        await person.Qemu.WriteInputAsync(answer + "\r");
+    }
+
     [Theory]
     [MemberData(nameof(Architectures))]
     public async Task TheOwnerDecidesWhatAnAppMayDo(string arch)
@@ -33,8 +89,8 @@ public sealed class PermissionTests
                 await shell.SeeAsync("user desktop: is there");
                 // Each part of the network by itself (#223).
                 await person.Qemu.WriteInputAsync("run permission-app\r");
-                await AnswerAsync("y", Machine);
-                await AnswerAsync("n", Local);
+                await AnswerAsync(person, "y", Machine);
+                await AnswerAsync(person, "n", Local);
                 await shell.SeeAsync(App + "time yes, console yes, windows yes, network yes");
                 await shell.AskAsync("app permissions permission-app", "  gui: yes   \\(show windows\\)");
                 await shell.SeeAsync("  network-machine: yes .*");
@@ -51,8 +107,8 @@ public sealed class PermissionTests
                 await shell.AskAsync("app allow permission-app console", App + "time not allowed, console yes, windows not allowed, network not allowed");
                 await shell.AskAsync("app allow permission-app time", App + "time yes, console yes, windows not allowed, network not allowed");
                 await person.Qemu.WriteInputAsync("net unblock permission-app\r");
-                await AnswerAsync("y", Machine);
-                await AnswerAsync("yes", Local);
+                await AnswerAsync(person, "y", Machine);
+                await AnswerAsync(person, "yes", Local);
                 await shell.SeeAsync(App + "time yes, console yes, windows not allowed, network yes");
                 await shell.AskAsync("app allow permission-app gui", App + "time yes, console yes, windows yes, network yes");
 
@@ -60,16 +116,8 @@ public sealed class PermissionTests
                 foreach (var answer in new[] { "o", "y" })
                 {
                     await shell.AskAsync("run permission-app listen", App + "asks to listen", 60);
-                    await AnswerAsync(answer, Listen);
+                    await AnswerAsync(person, answer, Listen);
                     await shell.SeeAsync(App + "listens: yes", answer == "o" ? 1 : 2);
-                }
-
-                async Task AnswerAsync(string answer, string question)
-                {
-                    await person.SeeAsync(screen => DesktopTests.CanAnswer(screen) && string.Join(' ', ScreenText.Lines(screen).Select(line => line.Trim())).Contains(question, StringComparison.Ordinal), question);
-                    // By then the first second is over, in which nothing counts.
-                    await Task.Delay(500, TestContext.Current.CancellationToken);
-                    await person.Qemu.WriteInputAsync(answer + "\r");
                 }
 
                 Assert.Equal(2, person.Qemu.CountLines(Asked));

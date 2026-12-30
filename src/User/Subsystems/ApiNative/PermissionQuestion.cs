@@ -3,11 +3,11 @@ using DotOS.Interfaces;
 
 namespace DotOS.ApiNative
 {
-    /// <summary>What the owner is asked before an app gets some of the network (#91, #223). Pure: tested on the host.</summary>
-    internal static class NetworkQuestion
+    /// <summary>What the owner is asked before an app gets some of the network (#91, #223) or of the files that apps share (#227). Pure: tested on the host.</summary>
+    internal static class PermissionQuestion
     {
-        /// <summary>Whether it may talk to those: <paramref name="permission"/> is one of <see cref="AppPermissions.Network"/>.</summary>
-        public static string ForReach(string app, AppPermissions permission) => "May the app " + app + " " + PermissionList.TextAt(PermissionList.IndexOf(permission)) + "?";
+        /// <summary>Whether it may do that; not for <see cref="AppPermissions.Listen"/>.</summary>
+        public static string For(string app, AppPermissions permission) => "May the app " + app + " " + PermissionList.TextAt(PermissionList.IndexOf(permission)) + "?";
 
         /// <summary>Whether others may connect to it, at the ports in its manifest.</summary>
         public static string ForListening(string app, AppManifest manifest)

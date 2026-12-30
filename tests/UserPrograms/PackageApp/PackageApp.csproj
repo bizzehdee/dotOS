@@ -7,6 +7,7 @@
     <AssemblyName>package-app</AssemblyName>
     <RootNamespace>DotOS.Tests.PackageApp</RootNamespace>
     <DotOSKind>App</DotOSKind>
+    <DotOSData>write</DotOSData>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../../src/User/Api/DotOS.Api.csproj" />

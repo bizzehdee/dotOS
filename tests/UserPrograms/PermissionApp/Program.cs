@@ -11,6 +11,7 @@ namespace DotOS.Tests.PermissionApp
     /// What an app can do while the owner changes it (#213). Without arguments it holds the terminal, a window and the network, and says each time that one is lost or there
     /// again, until its window is closed or two minutes are over. <c>listen</c> asks whether others may connect. <c>hold</c> takes the keyboard for a moment, and <c>peek</c>
     /// tries to reach the session of an app that does. <c>read</c> reads a line and says how long it was.
+    /// <c>files</c> uses its own files and those that apps share, and says each time what it can do with them (#227), for two minutes.
     /// </summary>
     public static class Program
     {
@@ -22,7 +23,7 @@ namespace DotOS.Tests.PermissionApp
         public static int Main(string[] args)
         {
             var what = args.Length == 0 ? string.Empty : args[0];
-            return what == "listen" ? Listen() : what == "hold" ? Hold() : what == "peek" ? Peek() : what == "read" ? Read() : Watch();
+            return what == "listen" ? Listen() : what == "hold" ? Hold() : what == "peek" ? Peek() : what == "read" ? Read() : what == "files" ? Files() : Watch();
         }
 
         private static int Watch()
@@ -62,6 +63,48 @@ namespace DotOS.Tests.PermissionApp
             }
 
             return 0;
+        }
+
+        private static int Files()
+        {
+            OpenedDirectory own = null;
+            OpenedDirectory shared = null;
+            var before = string.Empty;
+            for (var until = Clock.MonotonicNanoseconds + Patience; Clock.MonotonicNanoseconds < until; Thread.Sleep(100))
+            {
+                // What it has, it goes on with. What it lost, it asks for again.
+                var ownFiles = own == null ? NativeApi.Data(out own) : Status.Ok;
+                var sharedFiles = shared == null ? NativeApi.SharedData(FileRights.Read | FileRights.Write, out shared, out _) : Status.Ok;
+                var now = "own " + Uses(ownFiles, ref own) + ", shared " + Uses(sharedFiles, ref shared);
+                if (now.Contains("closed"))
+                    continue;
+                if (now != before)
+                    Debug.Print(now);
+                before = now;
+            }
+
+            return 0;
+        }
+
+        private static string Uses(Status status, ref OpenedDirectory directory)
+        {
+            if (status != Status.Ok)
+                return Text(status);
+            var listed = directory.Stat(string.Empty, out _);
+            var written = directory.OpenFile("from-permission-app.txt", FileRights.Write, FileCreation.IfMissing, out var file);
+            if (written == Status.Ok)
+            {
+                written = file.Write(new byte[] { (byte)'x' });
+                file.Close();
+            }
+
+            if (listed == Status.PeerDied || written == Status.PeerDied)
+            {
+                directory = null;
+                return "closed";
+            }
+
+            return "read " + Text(listed) + " write " + Text(written);
         }
 
         private static string Text(Status status) => status == Status.Ok ? "yes" : status == Status.MissingRights ? "not allowed" : ((ulong)status).ToString();

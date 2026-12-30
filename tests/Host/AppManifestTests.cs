@@ -41,6 +41,9 @@ public sealed class AppManifestTests
     [InlineData("network = local\nlisten = tcp/65536", "a bad port 'tcp/65536'")]
     [InlineData("network = local\nlisten = udp/53, tcp/80, udp/53", "the port 'udp/53' appears twice")]
     [InlineData("network = local\nlisten = tcp/1,tcp/2,tcp/3,tcp/4,tcp/5,tcp/6,tcp/7,tcp/8,tcp/9", "more than 8 ports")]
+    [InlineData("data = read", "an unknown use of data 'read'")]
+    [InlineData("data = write, write", "the use of data 'write' appears twice")]
+    [InlineData("data =", "an unknown use of data ''")]
     [InlineData("threads = -1", "a bad threads value")]
     [InlineData("capabilities = 12x", "a bad capabilities value")]
     [InlineData("restart", "is not 'key = value'")]
@@ -68,6 +71,8 @@ public sealed class AppManifestTests
     [InlineData("network = machine\nlisten = tcp/80", AppPermissions.NetworkMachine | AppPermissions.Listen)]
     [InlineData("network = local, internet\nlisten = tcp/80", AppPermissions.NetworkLocal | AppPermissions.NetworkInternet | AppPermissions.Listen)]
     [InlineData("network = internet", AppPermissions.NetworkInternet)]
+    [InlineData("data = write", AppPermissions.DataWrite)]
+    [InlineData("data = shared-write, shared-read", AppPermissions.SharedRead | AppPermissions.SharedWrite)]
     public void TheManifestSaysWhatTheOwnerCanRefuse(string text, AppPermissions expected) => Assert.Equal(expected, Parse(text).Permissions);
 
     private static AppManifest Parse(string text)

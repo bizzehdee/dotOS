@@ -11,6 +11,9 @@ namespace DotOS.FileSystemSubsystem
         /// <summary>Where each app has its own directory (#74).</summary>
         public const string Data = "Data";
 
+        /// <summary>What apps have in common (#227), as far as the owner lets them.</summary>
+        public const string Shared = "Shared";
+
         private const string System = "System";
         private const string Logs = "Logs";
         private const string Config = "Config";
@@ -21,7 +24,7 @@ namespace DotOS.FileSystemSubsystem
         // Each after the one that it is in.
         private static readonly string[][] s_directories =
         {
-            new[] { System }, new[] { System, Logs }, new[] { System, Config }, new[] { System, Drivers }, new[] { Apps }, new[] { Data }, new[] { "Home" },
+            new[] { System }, new[] { System, Logs }, new[] { System, Config }, new[] { System, Drivers }, new[] { Apps }, new[] { Data }, new[] { Shared }, new[] { "Home" },
         };
 
         /// <summary>What <see cref="ServiceRoles.FileEditor"/> cannot change (#174): only their subsystems do.</summary>
@@ -33,6 +36,7 @@ namespace DotOS.FileSystemSubsystem
         /// <summary>The one that a badge from outside with a role for it is; null for a badge without such a role.</summary>
         public static string[]? DirectoryOf(ulong badge) =>
             ServiceRoles.Has(badge, ServiceRoles.AppData) ? new[] { Data }
+            : ServiceRoles.Has(badge, ServiceRoles.SharedFiles) ? new[] { Shared }
             : ServiceRoles.Has(badge, ServiceRoles.AppFiles) ? new[] { Apps }
             : ServiceRoles.Has(badge, ServiceRoles.LogFiles) ? new[] { System, Logs }
             : ServiceRoles.Has(badge, ServiceRoles.ConfigFiles) ? new[] { System, Config }

@@ -763,13 +763,16 @@ namespace DotOS.Init
                 Debug.Print("api-native has no Log or Config: " + Describe(status));
         }
 
-        // #74: ApiNative's capability to /Data, where each app has its own directory.
+        // #74, #227: ApiNative's capabilities to /Data, where each app has its own directory, and to /Shared.
         private static void GiveAppFiles(NativeApiProxy api, Endpoint files)
         {
             var data = files.ForSharing(ServiceRoles.AppData, out var status);
+            var shared = files.ForSharing(ServiceRoles.SharedFiles, out var madeShared);
             if (status == Status.Ok)
-                status = api.UseFiles(data);
-            CloseSent(data);
+                status = madeShared;
+            if (status == Status.Ok)
+                status = api.UseFiles(data, shared);
+            CloseSent(data, shared);
             if (status != Status.Ok)
                 Debug.Print("api-native has no files to give apps: " + Describe(status));
         }
