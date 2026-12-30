@@ -53,6 +53,8 @@
     <Compile Include="../../src/User/Subsystems/ApiNative/AppManifest.cs;../../src/User/Subsystems/ApiNative/NetworkQuestion.cs;../../src/User/Subsystems/ApiNative/AppGrants.cs;../../src/User/Subsystems/ApiNative/AppNetworks.cs" Link="ApiNative/%(Filename)%(Extension)" />
     <Compile Include="../../src/User/Subsystems/Permissions/Decision.cs;../../src/User/Subsystems/Permissions/DecisionFile.cs;../../src/User/Subsystems/Permissions/PermissionService.cs" Link="Permissions/%(Filename)%(Extension)" />
     <Compile Include="../../src/User/Apps/TextEditor/TextFormat.cs;../../src/User/Apps/TextEditor/Editor.cs" Link="TextEditor/%(Filename)%(Extension)" />
+    <Compile Include="../../src/User/Subsystems/Terminal/Terminal*.cs" Link="Terminal/%(Filename)%(Extension)" />
+    <Compile Include="../../src/User/Subsystems/Shared/Terminals/*.cs" Link="Shared/Terminals/%(Filename)%(Extension)" />
     <Compile Include="../../src/User/Subsystems/Settings/SettingsWindow.cs" Link="Settings/SettingsWindow.cs" />
     <Compile Include="../../src/User/Subsystems/Files/FileWork.cs;../../src/User/Subsystems/Files/FilesWindow.cs" Link="Files/%(Filename)%(Extension)" />
     <Compile Include="../../src/User/Subsystems/Picker/PickRequests.cs;../../src/User/Subsystems/Picker/PickWindow.cs" Link="Picker/%(Filename)%(Extension)" />

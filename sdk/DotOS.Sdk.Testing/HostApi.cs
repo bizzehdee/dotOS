@@ -218,6 +218,8 @@ namespace DotOS.Sdk.Testing
                 return Status.MissingRights;
             }
 
+            public Status UseTerminal(uint number, Endpoint console) => Status.MissingRights;
+
             public Status UseServices(Endpoint time, Endpoint console) => Status.MissingRights;
 
             public Status UseLogAndConfig(Endpoint log, Endpoint config) => Status.MissingRights;

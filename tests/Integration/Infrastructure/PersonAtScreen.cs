@@ -65,7 +65,18 @@ internal sealed class PersonAtScreen : IAsyncDisposable
     }
 
     /// <summary>Lower-case letters, spaces and dashes, then Enter.</summary>
-    public Task TypeLineAsync(string text) => Qmp.TypeAsync([.. text.Select(Key), "ret"], _cancellation);
+    public async Task TypeLineAsync(string text)
+    {
+        foreach (var letter in text)
+        {
+            if (char.IsUpper(letter))
+                await PressAsync("shift", Key(char.ToLowerInvariant(letter)));
+            else
+                await TypeAsync(letter);
+        }
+
+        await PressAsync("ret");
+    }
 
     public Task TypeAsync(char letter) => Qmp.TypeAsync([Key(letter)], _cancellation);
 
@@ -162,5 +173,5 @@ internal sealed class PersonAtScreen : IAsyncDisposable
         await Qemu.DisposeAsync();
     }
 
-    private static string Key(char letter) => letter switch { ' ' => "spc", '-' => "minus", _ => letter.ToString() };
+    private static string Key(char letter) => letter switch { ' ' => "spc", '/' => "slash", '-' => "minus", _ => letter.ToString() };
 }

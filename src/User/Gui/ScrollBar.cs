@@ -3,18 +3,20 @@ using DotOS.Interfaces;
 
 namespace DotOS.Gui
 {
-    /// <summary>Says which part of something is seen, and moves it by the pointer. Its owner moves by keys and wheel.</summary>
-    internal sealed class ScrollBar : Widget
+    /// <summary>For a widget that scrolls: says which part of something is seen, and moves it by the pointer. Its owner places it, and moves it by keys and wheel. What it counts in is up to the owner.</summary>
+    public sealed class ScrollBar : Widget
     {
         private const int MinThumb = 16;
         private readonly Action _moved;
         private int _grabbedAt = -1;                // where on the thumb
 
+        /// <param name="moved">Called after <see cref="Position"/> changed.</param>
         public ScrollBar(Action moved) => _moved = moved;
 
-        /// <summary>How much there is, and how much is seen of it.</summary>
+        /// <summary>How much there is.</summary>
         public int Total { get; private set; }
 
+        /// <summary>How much of it fits.</summary>
         public int Seen { get; private set; }
 
         /// <summary>What is above of what is seen.</summary>
@@ -26,6 +28,7 @@ namespace DotOS.Gui
 
         private int ThumbTop => Last == 0 ? 0 : (int)((long)(Bounds.Height - ThumbHeight) * Position / Last);
 
+        /// <summary>There is so much now.</summary>
         public void Set(int total, int seen)
         {
             if (total == Total && seen == Seen)

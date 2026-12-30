@@ -36,12 +36,20 @@ namespace DotOS.Interfaces
         /// <summary>Settings (#99), which has the same, and hears which apps there are and what they ask for.</summary>
         public const ulong SettingsBadge = 7;
 
+        /// <summary>The first of the Terminals (#99), which each have a badge of their own (<see cref="SystemPrograms.MostTerminals"/>) and the same as Picker.</summary>
+        public const ulong TerminalBadge = 8;
+
+        /// <summary>The first of the shells in those, in the same order: each as <see cref="ShellBadge"/>, but what it starts has its Terminal for a console.</summary>
+        public const ulong TerminalShellBadge = 16;
+
         /// <summary>The names in the frames of their windows. An app can be called so too; the desktop only goes by them to bring a window to the front.</summary>
         public const string SoftwareName = "software";
 
         public const string FilesName = "files";
 
         public const string SettingsName = "settings";
+
+        public const string TerminalName = "terminal";
 
         /// <summary>
         /// Init and the shell: starts the program <paramref name="name"/> as an app with <paramref name="arguments"/>; bit 1 of
@@ -160,6 +168,10 @@ namespace DotOS.Interfaces
         /// <summary>Init only (#218): Display or Picker was started again. Whoever has windows is told.</summary>
         [IpcMethod(31)]
         Status ServiceReturned();
+
+        /// <summary>Init only (#99): the console of the Terminal with this number, as <see cref="UseServices"/>, instead of an earlier one.</summary>
+        [IpcMethod(32)]
+        Status UseTerminal(uint number, Endpoint console);
 
         /// <summary>Init only, once for each (#96): a font file for apps. The memory is ApiNative's when it is Ok.</summary>
         [IpcMethod(23)]

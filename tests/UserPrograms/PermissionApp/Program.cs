@@ -10,7 +10,7 @@ namespace DotOS.Tests.PermissionApp
     /// <summary>
     /// What an app can do while the owner changes it (#213). Without arguments it holds the terminal, a window and the network, and says each time that one is lost or there
     /// again, until its window is closed or two minutes are over. <c>listen</c> asks whether others may connect. <c>hold</c> takes the keyboard for a moment, and <c>peek</c>
-    /// tries to reach the session of an app that does.
+    /// tries to reach the session of an app that does. <c>read</c> reads a line and says how long it was.
     /// </summary>
     public static class Program
     {
@@ -22,7 +22,7 @@ namespace DotOS.Tests.PermissionApp
         public static int Main(string[] args)
         {
             var what = args.Length == 0 ? string.Empty : args[0];
-            return what == "listen" ? Listen() : what == "hold" ? Hold() : what == "peek" ? Peek() : Watch();
+            return what == "listen" ? Listen() : what == "hold" ? Hold() : what == "peek" ? Peek() : what == "read" ? Read() : Watch();
         }
 
         private static int Watch()
@@ -87,6 +87,20 @@ namespace DotOS.Tests.PermissionApp
             Thread.Sleep(3000);
             console.Close(session);
             Debug.Print("held the keyboard");
+            return 0;
+        }
+
+        private static int Read()
+        {
+            var ready = Notification.Create(out _);
+            if (NativeApi.Console(out var console) != Status.Ok || console.Open(ready.ForSignalling(out _), out var session) != Status.Ok)
+                return 1;
+            console.Write("say something: ");
+            Debug.Print("waits for a line");
+            if (ready.Wait(60 * Second, out _) != Status.Ok || console.Read(session, out var line) != Status.Ok)
+                return 1;
+            Debug.Print("read a line of " + line.Length.ToString());
+            console.Close(session);
             return 0;
         }
 

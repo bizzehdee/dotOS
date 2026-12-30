@@ -35,7 +35,9 @@ namespace DotOS.ApiNative
         private readonly NameServiceProxy _names;
         private readonly ProcessServiceProxy _process;
         private readonly AppTable _apps = new AppTable();
-        private readonly Endpoint[] _services = new Endpoint[2];       // Time, Console (#59)
+        private Endpoint _time;                                         // to give to apps (#59)
+        private AppConsole _console;
+        private readonly AppConsole[] _terminals = new AppConsole[SystemPrograms.MostTerminals];       // those of the shells in windows (#99); under the lock
         private readonly System.Collections.Generic.List<AppRun> _runs = new System.Collections.Generic.List<AppRun>();
         private LogProxy _log;                                          // ApiNative's own writer: app delegator, reporter, auditor (#60)
         private Endpoint _files;                                        // FileSystem, as /Data (#74)
@@ -44,6 +46,8 @@ namespace DotOS.ApiNative
         {
             new ScreenRun(INativeApi.DesktopBadge, "desktop"), new ScreenRun(INativeApi.SoftwareBadge, INativeApi.SoftwareName), new ScreenRun(INativeApi.PickerBadge, "file-dialog"),
             new ScreenRun(INativeApi.FilesBadge, INativeApi.FilesName), new ScreenRun(INativeApi.SettingsBadge, INativeApi.SettingsName),
+            new ScreenRun(INativeApi.TerminalBadge, INativeApi.TerminalName), new ScreenRun(INativeApi.TerminalBadge + 1, INativeApi.TerminalName),
+            new ScreenRun(INativeApi.TerminalBadge + 2, INativeApi.TerminalName), new ScreenRun(INativeApi.TerminalBadge + 3, INativeApi.TerminalName),
         };
 
         private IPicker _picker;                    // under the lock, as the next
@@ -52,7 +56,6 @@ namespace DotOS.ApiNative
         private readonly AppGrants _grants = new AppGrants();           // what the owner lets apps have (#213)
         private readonly AppNetworks _networks;
         private Notification _changed;                                  // when that is another
-        private ConsoleProxy _console;                                  // to end an app's sessions
         private Endpoint _packages;                                     // Package, for installed apps (#78)
         private bool _isCleaning;                                       // what an earlier ApiNative had open is being closed
         private bool _isClean;
@@ -105,7 +108,7 @@ namespace DotOS.ApiNative
             }
 
             // Before it runs, since it may ask for any of this at once (#163).
-            var run = new AppRun(name, arguments, badge, manifest) { Program = program, IsInstalled = program.IsValid };
+            var run = new AppRun(name, arguments, badge, manifest, ConsoleOf(IpcServer.CallerBadge)) { Program = program, IsInstalled = program.IsValid };
             var status = Start(run, () =>
             {
                 MintLogAndConfig(run);
@@ -143,17 +146,43 @@ namespace DotOS.ApiNative
 
         public Status UseServices(Endpoint time, Endpoint console)
         {
-            if (IpcServer.CallerBadge != INativeApi.InitBadge || _services[0].IsValid)
+            if (IpcServer.CallerBadge != INativeApi.InitBadge || _time.IsValid)
             {
                 time.Close();
                 console.Close();
                 return Status.MissingRights;
             }
 
-            _services[0] = time;
-            _services[1] = console;
-            _console = new ConsoleProxy(console.ForSending(IConsole.ApiNativeBadge, out _));
+            _time = time;
+            _console = new AppConsole(console);
             return Status.Ok;
+        }
+
+        public Status UseTerminal(uint number, Endpoint console)
+        {
+            if (IpcServer.CallerBadge != INativeApi.InitBadge || number >= (uint)_terminals.Length)
+            {
+                console.Close();
+                return IpcServer.CallerBadge != INativeApi.InitBadge ? Status.MissingRights : Status.InvalidArgument;
+            }
+
+            s_lock.Enter();
+            // An app that was started in the earlier one runs on without it.
+            _terminals[number]?.End();
+            _terminals[number] = new AppConsole(console);
+            s_lock.Exit();
+            return Status.Ok;
+        }
+
+        private AppConsole ConsoleOf(ulong starter)
+        {
+            var number = starter - INativeApi.TerminalShellBadge;
+            if (number >= SystemPrograms.MostTerminals)
+                return _console;
+            s_lock.Enter();
+            var console = _terminals[number];
+            s_lock.Exit();
+            return console;
         }
 
         public Status UseLogAndConfig(Endpoint log, Endpoint config)
@@ -231,7 +260,7 @@ namespace DotOS.ApiNative
         {
             declared = AppPermissions.None;
             listening = string.Empty;
-            if (IpcServer.CallerBadge is not (INativeApi.InitBadge or INativeApi.ShellBadge or INativeApi.SettingsBadge))
+            if (IpcServer.CallerBadge is not (INativeApi.InitBadge or INativeApi.SettingsBadge) && !IsShell(IpcServer.CallerBadge))
                 return Status.MissingRights;
             var status = FindManifest(name ?? string.Empty, out var program, out var manifest, out var isKnown);
             if (program.IsValid)
@@ -248,7 +277,7 @@ namespace DotOS.ApiNative
         {
             copy = default;
             var permission = index == 0 ? AppPermissions.Time : AppPermissions.Console;
-            if ((run.Manifest.Permissions & permission) == 0 || !_services[index].IsValid)
+            if ((run.Manifest.Permissions & permission) == 0 || (index == 0 ? !_time.IsValid : run.Console == null))
                 return Status.NotFound;
             if ((_grants.Allowed(run.Name, run.Manifest) & permission) == 0)
                 return Status.MissingRights;
@@ -256,7 +285,7 @@ namespace DotOS.ApiNative
             s_lock.Enter();
             // Console tells apps apart by the badge (#216): what is typed for one is not for another.
             if (!run.Lent[index].IsValid)
-                run.Lent[index] = _services[index].ForLending(index == 0 ? 0 : run.Badge, out status);
+                run.Lent[index] = index == 0 ? _time.ForLending(0, out status) : run.Console.Lend(run.Badge, out status);
             if (status == Status.Ok)
                 copy = run.Lent[index].Duplicate(Rights.Send | Rights.Transfer, out status);
             s_lock.Exit();
@@ -271,7 +300,7 @@ namespace DotOS.ApiNative
             if ((allowed & AppPermissions.Time) == 0)
                 TakeBack(run, 0);
             if ((allowed & AppPermissions.Console) == 0 && TakeBack(run, 1))
-                _console.EndApp(run.Badge);
+                EndReading(run);
             if ((allowed & AppPermissions.Gui) == 0)
             {
                 _screens.End(run.Screen);
@@ -279,6 +308,18 @@ namespace DotOS.ApiNative
             }
 
             _networks.Check(run.Network, run.Manifest);
+        }
+
+        // What the app reads at its console is over. The call is not under the lock.
+        private static void EndReading(AppRun run)
+        {
+            s_lock.Enter();
+            var own = run.Console.LendOwn(out var status);
+            s_lock.Exit();
+            if (status != Status.Ok)
+                return;
+            new ConsoleProxy(own).EndApp(run.Badge);
+            own.Close();
         }
 
         private static bool TakeBack(AppRun run, int index)
@@ -527,7 +568,9 @@ namespace DotOS.ApiNative
             return _packages.IsValid ? new PackagesProxy(_packages).TrustedRoot(subjectHash, index, out key, out notAfter, out lastIssue) : Status.WouldBlock;
         }
 
-        private static bool MayStart(ulong badge) => badge is INativeApi.InitBadge or INativeApi.ShellBadge or INativeApi.DesktopBadge or INativeApi.SoftwareBadge;
+        private static bool MayStart(ulong badge) => badge is INativeApi.InitBadge or INativeApi.DesktopBadge or INativeApi.SoftwareBadge || IsShell(badge);
+
+        private static bool IsShell(ulong badge) => badge == INativeApi.ShellBadge || badge - INativeApi.TerminalShellBadge < SystemPrograms.MostTerminals;
 
         // What an app asks for, when it may have that.
         private Status Check(string name, string text, out AppManifest manifest)
@@ -779,7 +822,7 @@ namespace DotOS.ApiNative
                 if (status == Status.Ok)
                     status = Give(spawn, identity);
             }
-            for (var i = 0; status == Status.Ok && i < _services.Length; i++)
+            for (var i = 0; status == Status.Ok && i < run.Lent.Length; i++)
             {
                 // Not one that was taken away or never asked for.
                 var lent = Lend(run, i, out var copy);
@@ -996,8 +1039,9 @@ namespace DotOS.ApiNative
         // What it takes to start an app again (#58).
         private sealed class AppRun
         {
-            public AppRun(string name, string arguments, ulong badge, AppManifest manifest)
+            public AppRun(string name, string arguments, ulong badge, AppManifest manifest, AppConsole console)
             {
+                Console = console;
                 Name = name;
                 Arguments = arguments;
                 Badge = badge;
@@ -1031,6 +1075,9 @@ namespace DotOS.ApiNative
             public Endpoint Files { get; set; }
 
             public NetworkRun Network { get; }
+
+            /// <summary>Of whoever started it; null when there is none.</summary>
+            public AppConsole Console { get; }
 
             /// <summary>Time and Console as it has copies of them (#213); under the lock.</summary>
             public Endpoint[] Lent { get; } = new Endpoint[2];

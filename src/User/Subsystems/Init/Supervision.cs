@@ -279,5 +279,8 @@ namespace DotOS.Init
         public ulong Id { get; }
 
         public Notification Ended { get; }
+
+        /// <summary>For <see cref="OnDemand"/>: what goes with it.</summary>
+        public Action WhenOver { get; set; }
     }
 }

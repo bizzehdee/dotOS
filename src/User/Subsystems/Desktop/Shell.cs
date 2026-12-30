@@ -15,7 +15,7 @@ namespace DotOS.DesktopSubsystem
         private const ulong Minute = 60_000_000_000;
         private const ulong RetryNanoseconds = 250_000_000;
         private const int BarHeight = 36;
-        private const int LauncherWidth = 340;
+        private const int LauncherWidth = 384;
         private const int LauncherHeight = 400;
         private const int MaxShown = 64;                    // as many as Display has
 
@@ -150,7 +150,8 @@ namespace DotOS.DesktopSubsystem
             var locking = Stack.Across().Add(new Button("Lock", () => Leave(_display.LockScreen()))).Add(new Button("Screen lock…", () => Leave(_display.ChangeLock())));
             var programs = Stack.Across().Add(new Button("Files", () => OpenProgram(INativeApi.FilesName, SystemPrograms.Files)))
                 .Add(new Button("Settings", () => OpenProgram(INativeApi.SettingsName, SystemPrograms.Settings)))
-                .Add(new Button("Software", () => OpenProgram(INativeApi.SoftwareName, SystemPrograms.Software)));
+                .Add(new Button("Software", () => OpenProgram(INativeApi.SoftwareName, SystemPrograms.Software)))
+                .Add(new Button("Terminal", () => OpenProgram(INativeApi.TerminalName, SystemPrograms.Terminal, SystemPrograms.MostTerminals)));
             var all = Stack.Down().Add(new Label("Apps")).Add(_apps, fills: true).Add(_message).Add(programs).Add(locking).Add(buttons);
             all.Padding = -1;
             var status = GuiWindow.Open("launcher", LauncherWidth, Math.Min(LauncherHeight, _height - BarHeight), out _launcher, _theme, WindowKind.Popup);
@@ -189,17 +190,18 @@ namespace DotOS.DesktopSubsystem
         }
 
         // Its window comes to the front, or Init starts it.
-        private void OpenProgram(string name, ulong bit)
+        private void OpenProgram(string name, ulong bit, int most = 1)
         {
+            ulong last = 0;
             for (uint i = 0; i < MaxShown && _display.WindowAt(i, out var window, out var app, out _, out _) == Status.Ok; i++)
             {
                 if (app != name)
                     continue;
-                Leave(_display.Activate(window));
-                return;
+                last = window;
+                most--;
             }
 
-            Leave(_programs.Signal(bit));
+            Leave(most > 0 ? _programs.Signal(bit) : _display.Activate(last));
         }
 
         // Display asks for all that there is to know.

@@ -1,6 +1,7 @@
 using DotOS.ConsoleSubsystem;
 using DotOS.InputSubsystem;
 using DotOS.Interfaces;
+using DotOS.Subsystems;
 using DotOS.TimeSubsystem;
 using Xunit;
 

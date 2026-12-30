@@ -3,6 +3,7 @@ using DotOS.Abi;
 using DotOS.Hardware;
 using DotOS.Interfaces;
 using DotOS.Ipc;
+using DotOS.Subsystems;
 using DotOS.User.Runtime;
 
 namespace DotOS.ConsoleSubsystem
@@ -10,18 +11,14 @@ namespace DotOS.ConsoleSubsystem
     /// <summary>
     /// <see cref="IConsole"/> (#56). Writes go to every attached device, or through <c>DebugPrint</c> while none is attached
     /// (it reaches the serial line). A thread reads Input's events for Console's subscription: each key's character goes to
-    /// the foreground session's <see cref="LineEditor"/>, and is echoed to the attached devices; a finished line joins the
-    /// session's queue and its ready notification is signalled. A session answers only the badge that opened it. Since #60 it
+    /// the foreground session of <see cref="LineSessions"/>, and is echoed to the attached devices; a finished line joins the
+    /// session's queue and its ready notification is signalled. Since #60 it
     /// draws the trusted prompt: ordinary writes lose the prompt's marker and are held back while a prompt is up, and keys
     /// reach only the prompt then.
     /// </summary>
     internal sealed class ConsoleService : IConsole
     {
         private const int MaxDevices = 4;
-        private const int MaxSessions = 8;
-        private const int MaxLines = 16;
-        private const int SlotBits = 16;
-        private const ulong ReadyBit = 1;
 
         private const int MaxHeldCharacters = 64 * 1024;       // during a prompt
         private const int PieceCharacters = 256;               // of the recent text in one message
@@ -30,7 +27,7 @@ namespace DotOS.ConsoleSubsystem
         private static Lock s_output;       // taken before the other
 
         private readonly ConsoleDeviceProxy[] _devices = new ConsoleDeviceProxy[MaxDevices];
-        private readonly Session[] _sessions = new Session[MaxSessions];
+        private readonly LineSessions _sessions = new LineSessions();        // under the first lock
         private const ulong PromptTimeoutNanoseconds = 120_000_000_000;
 
         private readonly LogProxy _log;
@@ -41,8 +38,6 @@ namespace DotOS.ConsoleSubsystem
         private int _heldCharacters;
         private ConsoleScreenProxy _screen;
         private Endpoint _screenEndpoint;
-        private ulong _generation;
-        private ulong _order;
         private volatile bool _prompting;
         private volatile bool _answered;
         private ulong _prompt = Clock.MonotonicNanoseconds;        // the number of the one that is up; not one that an earlier Console gave
@@ -298,48 +293,17 @@ namespace DotOS.ConsoleSubsystem
 
         public Status Open(Notification ready, out ulong session)
         {
-            session = 0;
             var owner = IpcServer.CallerBadge;
-            var left = default(Notification);
             s_lock.Enter();
-            var slot = -1;
-            for (var i = 0; owner == IConsole.ShellBadge && i < MaxSessions; i++)
-            {
-                if (_sessions[i] == null || _sessions[i].Owner != owner)
-                    continue;
-                left = _sessions[i].Ready;      // a shell that crashed left it
-                _sessions[i] = null;
-            }
-
-            for (var i = 0; i < MaxSessions && slot < 0; i++)
-            {
-                if (_sessions[i] == null)
-                    slot = i;
-            }
-
-            if (slot >= 0)
-            {
-                _generation++;
-                _order++;
-                session = (_generation << SlotBits) | (uint)(slot + 1);
-                _sessions[slot] = new Session(session, owner, ready, _order);
-            }
-
+            var status = _sessions.Open(owner, ready, replaces: owner == IConsole.ShellBadge, out session);
             s_lock.Exit();
-            if (left.IsValid)
-                left.Close();
-            if (slot >= 0)
-                return Status.Ok;
-            ready.Close();
-            return Status.QuotaExceeded;
+            return status;
         }
 
         public Status Read(ulong session, out string line)
         {
-            line = string.Empty;
             s_lock.Enter();
-            var found = Find(session);
-            var status = found == null ? Status.InvalidArgument : found.TryTake(out line) ? Status.Ok : Status.WouldBlock;
+            var status = _sessions.Read(IpcServer.CallerBadge, session, out line);
             s_lock.Exit();
             return status;
         }
@@ -349,14 +313,7 @@ namespace DotOS.ConsoleSubsystem
             if (IpcServer.CallerBadge != IConsole.ApiNativeBadge)
                 return Status.MissingRights;
             s_lock.Enter();
-            for (var i = 0; i < MaxSessions; i++)
-            {
-                if (_sessions[i] == null || _sessions[i].Owner != app)
-                    continue;
-                _sessions[i].Ready.Close();
-                _sessions[i] = null;
-            }
-
+            _sessions.End(app);
             s_lock.Exit();
             return Status.Ok;
         }
@@ -364,14 +321,9 @@ namespace DotOS.ConsoleSubsystem
         public Status Close(ulong session)
         {
             s_lock.Enter();
-            var found = Find(session);
-            if (found != null)
-                _sessions[(int)(session & ((1UL << SlotBits) - 1)) - 1] = null;
+            var status = _sessions.Close(IpcServer.CallerBadge, session);
             s_lock.Exit();
-            if (found == null)
-                return Status.InvalidArgument;
-            found.Ready.Close();
-            return Status.Ok;
+            return status;
         }
 
         // Console's reader: each key's character to the foreground session. It looks every second even when not signalled:
@@ -445,36 +397,16 @@ namespace DotOS.ConsoleSubsystem
                 return;
             }
 
-            var foreground = Foreground();
-            var line = foreground?.Editor.Feed(character);
-            if (line != null)
-                foreground.Add(line);
-            var echo = foreground != null && foreground.Editor.Changed;
+            var reader = _sessions.Type(character, out var echo, out var line);
             s_lock.Exit();
             // The echo first: what the reader answers comes after the line it answers.
             if (echo)
                 WriteToDevices(character == '\b' ? "\b \b" : character.ToString());
-            // One whose owner has ended without closing it goes (#216), and the line is for the one before it. Not looked at earlier, as any signal wakes a reader, who would
-            // then answer before the echo.
-            while (line != null && foreground != null && foreground.Ready.Signal(ReadyBit) != Status.Ok)
+            while (reader != null && reader.Ready.Signal(LineSessions.ReadyBit) != Status.Ok)
             {
                 s_lock.Enter();
-                Drop(foreground);
-                foreground = Foreground();
-                foreground?.Add(line);
+                reader = _sessions.PassOn(reader, line);
                 s_lock.Exit();
-            }
-        }
-
-        // Under the lock, unless somebody has closed it by now.
-        private void Drop(Session session)
-        {
-            for (var i = 0; i < MaxSessions; i++)
-            {
-                if (_sessions[i] != session)
-                    continue;
-                session.Ready.Close();
-                _sessions[i] = null;
             }
         }
 
@@ -526,79 +458,6 @@ namespace DotOS.ConsoleSubsystem
             }
 
             return count;
-        }
-
-        // Under the lock: the session opened last.
-        private Session Foreground()
-        {
-            Session newest = null;
-            for (var i = 0; i < MaxSessions; i++)
-            {
-                if (_sessions[i] != null && (newest == null || _sessions[i].Order > newest.Order))
-                    newest = _sessions[i];
-            }
-
-            return newest;
-        }
-
-        // Under the lock: the session `id` names, if the caller opened it.
-        private Session Find(ulong id)
-        {
-            var slot = (long)(id & ((1UL << SlotBits) - 1)) - 1;
-            if (slot < 0 || slot >= MaxSessions)
-                return null;
-            var session = _sessions[slot];
-            return session != null && session.Id == id && session.Owner == IpcServer.CallerBadge ? session : null;
-        }
-
-        private sealed class Session
-        {
-            private readonly string[] _lines = new string[MaxLines];
-            private int _head;
-            private int _count;
-
-            public Session(ulong id, ulong owner, Notification ready, ulong order)
-            {
-                Id = id;
-                Owner = owner;
-                Ready = ready;
-                Order = order;
-            }
-
-            public ulong Id { get; }
-
-            public ulong Owner { get; }
-
-            public Notification Ready { get; }
-
-            public ulong Order { get; }
-
-            public LineEditor Editor { get; } = new LineEditor();
-
-            // A full queue drops its oldest line.
-            public void Add(string line)
-            {
-                if (_count == MaxLines)
-                {
-                    _head = (_head + 1) % MaxLines;
-                    _count--;
-                }
-
-                _lines[(_head + _count) % MaxLines] = line;
-                _count++;
-            }
-
-            public bool TryTake(out string line)
-            {
-                line = string.Empty;
-                if (_count == 0)
-                    return false;
-                line = _lines[_head];
-                _lines[_head] = null;
-                _head = (_head + 1) % MaxLines;
-                _count--;
-                return true;
-            }
         }
     }
 }

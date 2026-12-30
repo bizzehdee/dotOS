@@ -9,7 +9,7 @@ namespace DotOS.Init
 {
     /// <summary>
     /// The system's programs with windows (#99, <see cref="SystemPrograms"/>). Each is started when the desktop asks for it, unless it runs, and is not started again when it
-    /// ends: the person closed it, or opens it again.
+    /// ends: the person closed it, or opens it again. Those with the same bit are started one after the other, as many as there are.
     /// </summary>
     internal sealed class OnDemand
     {
@@ -64,13 +64,14 @@ namespace DotOS.Init
             {
                 foreach (var entry in _entries)
                 {
-                    if ((bits & entry.Bit) != 0)
-                        Start(entry);
+                    // One at a time of those that share a bit.
+                    if ((bits & entry.Bit) != 0 && Start(entry))
+                        bits &= ~entry.Bit;
                 }
             }
         }
 
-        private void Start(Entry entry)
+        private bool Start(Entry entry)
         {
             _lock.Enter();
             var isStarting = !_isStopping && entry.Run == null;
@@ -80,12 +81,14 @@ namespace DotOS.Init
             _lock.Exit();
             if (isStarting && Thread.Start(() => Watch(entry)) == null)
                 Watch(entry);
+            return isStarting;
         }
 
         private void Watch(Entry entry)
         {
             var run = entry.Run;
             var code = Supervised.WaitForEnd(_process, run, out var fault);
+            run.WhenOver?.Invoke();
             _lock.Enter();
             entry.Run = null;
             var isExpected = _isStopping || code == 0;

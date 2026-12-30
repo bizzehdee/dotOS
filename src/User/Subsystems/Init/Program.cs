@@ -119,6 +119,7 @@ namespace DotOS.Init
         private const ulong ShellMemoryBytes = 8UL * 1024 * 1024;
         private const ulong DeployMemoryBytes = 10UL * 1024 * 1024;
         private const ulong PickerMemoryBytes = 12UL * 1024 * 1024;
+        private const ulong TerminalMemoryBytes = 14UL * 1024 * 1024;
         private const ulong ProcessCapabilities = 7424;
         private const ulong ProcessCpuWeight = 896;
 
@@ -236,6 +237,7 @@ namespace DotOS.Init
                 var hasPackages = false;
                 var hasDisplay = false;
                 var hasPicker = false;
+                Terminals terminals = null;
                 if (apiNative != null && madeApi == Status.Ok)
                 {
                     GiveAppServices(api, timeEndpoint, consoleEndpoint);
@@ -264,6 +266,7 @@ namespace DotOS.Init
                                 GiveDisplay(api, displayEndpoint, archive);
                             if (hasPicker)
                                 GivePicker(api, pickerEndpoint);
+                            terminals?.GiveAll();
                         }
 
                         return watched.Run != null;
@@ -371,6 +374,18 @@ namespace DotOS.Init
                 programs?.Add(SystemPrograms.Software, () => StartSoftware(process, apiEndpoint, timeEndpoint, packageEndpoint, filesEndpoint));
                 programs?.Add(SystemPrograms.Files, () => StartFiles(process, apiEndpoint, filesEndpoint));
                 programs?.Add(SystemPrograms.Settings, () => StartSettings(process, apiEndpoint, packageEndpoint, configEndpoint, permissionsEndpoint));
+                if (programs != null)
+                {
+                    terminals = new Terminals(process, api, (number, endpoint, ended) => StartTerminal(process, apiEndpoint, number, endpoint, ended),
+                        (number, console) => StartShell(process, console, deviceEndpoint, timeEndpoint, filesEndpoint, packageEndpoint, apiEndpoint, INativeApi.TerminalShellBadge + number,
+                            permissionsEndpoint, powerEndpoint, networkEndpoint, processEndpoint));
+                    for (uint i = 0; i < SystemPrograms.MostTerminals; i++)
+                    {
+                        var number = i;
+                        programs.Add(SystemPrograms.Terminal, () => terminals.Start(number));
+                    }
+                }
+
                 programs?.Begin();
                 Func<ServiceRunInfo> startPicker = () => StartPicker(process, apiEndpoint, pickerEndpoint, filesEndpoint);
                 var picker = ownApps == null ? null : Supervise("picker", process, startPicker(), startPicker, () => TellReturned(api, "picker"));
@@ -426,7 +441,7 @@ namespace DotOS.Init
                 if (shellTests)
                     WatchPointer(process, inputEndpoint);
                 if (stays)
-                    StayUp(process, shellTests ? new[] { new[] { console, acpi }, new[] { display }, new[] { input } } : desktopTests ? new[] { new[] { desktop }, new[] { display } } : null, () => StartShell(process, consoleEndpoint, deviceEndpoint, timeEndpoint, filesEndpoint, packageEndpoint, apiEndpoint, permissionsEndpoint,
+                    StayUp(process, shellTests ? new[] { new[] { console, acpi }, new[] { display }, new[] { input } } : desktopTests ? new[] { new[] { desktop }, new[] { display } } : null, () => StartShell(process, consoleEndpoint, deviceEndpoint, timeEndpoint, filesEndpoint, packageEndpoint, apiEndpoint, INativeApi.ShellBadge, permissionsEndpoint,
                         shellTests ? default : powerEndpoint, hasNetwork ? networkEndpoint : default, processEndpoint), () => StartDeploy(process, deviceEndpoint, packageEndpoint), powerEndpoint, deviceEndpoint, shellTests);
                 if (apiWatch != null)
                     Shutdown.CloseApps(apiEndpoint);
@@ -496,14 +511,14 @@ namespace DotOS.Init
         // The shell (#149): Console with its own badge, Device as an admin, and Time; and FileSystem to change all but /System and /Apps (#174), Package as an admin ApiNative to
         // start apps (#78), Power as an admin (#79), Network to see and reach it (#88), Permissions for the owner's word (#213), and Process to see what programs use (#215).
         private static ServiceRunInfo StartShell(ProcessServiceProxy process, Endpoint consoleEndpoint, Endpoint deviceEndpoint, Endpoint timeEndpoint,
-            Endpoint filesEndpoint, Endpoint packageEndpoint, Endpoint apiEndpoint, Endpoint permissionsEndpoint, Endpoint powerEndpoint, Endpoint networkEndpoint, Endpoint processEndpoint)
+            Endpoint filesEndpoint, Endpoint packageEndpoint, Endpoint apiEndpoint, ulong apiBadge, Endpoint permissionsEndpoint, Endpoint powerEndpoint, Endpoint networkEndpoint, Endpoint processEndpoint)
         {
             var console = consoleEndpoint.ForSending(IConsole.ShellBadge, out var madeConsole);
             var device = deviceEndpoint.ForSending(ServiceRoles.Admin, out var madeDevice);
             var time = timeEndpoint.ForSending(NoRoleBadge, out var madeTime);
             var files = filesEndpoint.ForSending(ServiceRoles.FileEditor, out var madeFiles);
             var packages = packageEndpoint.ForSending(ServiceRoles.Admin, out var madePackages);
-            var api = apiEndpoint.ForSending(INativeApi.ShellBadge, out var madeApi);
+            var api = apiEndpoint.ForSending(apiBadge, out var madeApi);
             var permissions = permissionsEndpoint.ForSending(IPermissions.OwnerBadge, out var madePermissions);
             var processes = processEndpoint.ForSending(IProcessService.ViewerBadge, out var madeProcesses);
             var madePower = Status.Ok;
@@ -1082,6 +1097,20 @@ namespace DotOS.Init
                 },
                 new[] { Rights.Send, Rights.Send, Rights.Send, Rights.Send, Rights.Send, Rights.Send, Rights.Send }, out var ended);
             return id == 0 ? null : new ServiceRunInfo("settings", id, ended);
+        }
+
+        // Terminal (#99), when the desktop asks for it: ApiNative for its window and fonts; the endpoint where it is a console; and what says that its shell has ended.
+        private static ServiceRunInfo StartTerminal(ProcessServiceProxy process, Endpoint apiEndpoint, uint number, Endpoint consoleEndpoint, Notification shellEnded)
+        {
+            var api = apiEndpoint.ForSending(INativeApi.TerminalBadge + number, out var madeApi);
+            var own = consoleEndpoint.Duplicate(Rights.Receive | Rights.Transfer, out var madeOwn);
+            var ended = new Capability(shellEnded.Handle).Duplicate(Rights.Wait | Rights.Transfer, out var madeEnded);
+            if (madeApi != Status.Ok || madeOwn != Status.Ok || madeEnded != Status.Ok)
+                return null;
+            var id = Spawn(process, "terminal", new ProgramOptions { MemoryBytes = TerminalMemoryBytes, CpuWeight = ServiceCpuWeight },
+                new[] { new Capability(api.Handle), default, default, default, new Capability(own.Handle), ended },
+                new[] { Rights.Send, Rights.Send, Rights.Send, Rights.Send, Rights.Receive, Rights.Wait }, out var over);
+            return id == 0 ? null : new ServiceRunInfo("terminal", id, over);
         }
 
         // Picker (#186): ApiNative for its windows and fonts, where NativeApi looks for it; its endpoint; and the files without those of the system and of apps.

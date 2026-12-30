@@ -9,6 +9,7 @@
     <DotOSKind>Subsystem</DotOSKind>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../Shared/Terminals/*.cs" LinkBase="Shared" />
     <ProjectReference Include="../../Interfaces/DotOS.Interfaces.csproj" />
   </ItemGroup>
 </Project>

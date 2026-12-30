@@ -1,6 +1,6 @@
 #nullable enable
 
-namespace DotOS.ConsoleSubsystem
+namespace DotOS.Subsystems
 {
     /// <summary>
     /// One line being typed (#56): printable characters append, backspace removes the last, Enter ends the line. Other

@@ -247,6 +247,8 @@ public sealed class AppNetworksTests
 
         public Status WhoAmI(out string name) => throw new NotSupportedException();
 
+        public Status UseTerminal(uint number, Endpoint console) => Status.MissingRights;
+
         public Status UseServices(Endpoint time, Endpoint console) => throw new NotSupportedException();
 
         public Status UseDisplay(Endpoint display) => throw new NotSupportedException();
