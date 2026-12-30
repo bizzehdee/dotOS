@@ -24,15 +24,24 @@ namespace DotOS.DisplaySubsystem
     /// <summary>A window of an app (#95).</summary>
     internal sealed class Window
     {
-        public Window(ulong id, AppWindows app, string title, Notification changed)
+        public Window(ulong id, ulong number, AppWindows app, string title, WindowKind kind, Notification changed)
         {
             Id = id;
+            Number = number;
             App = app;
             Title = title;
+            Kind = kind;
             Changed = changed;
         }
 
         public ulong Id { get; }
+
+        /// <summary>Among those of all apps, for the desktop.</summary>
+        public ulong Number { get; }
+
+        public WindowKind Kind { get; }
+
+        public bool HasFrame => Kind is WindowKind.Fixed or WindowKind.Resizable;
 
         public AppWindows App { get; }
 
@@ -46,6 +55,32 @@ namespace DotOS.DisplaySubsystem
         public PageBuffer? Buffer { get; set; }
 
         public Surface? Surface { get; set; }
+
+        /// <summary>What <see cref="Surface"/> shows; there when that is.</summary>
+        public Frame? Frame { get; set; }
+
+        /// <summary>When it had the keys last.</summary>
+        public ulong LastUsed { get; set; }
+
+        public bool IsMinimized { get; set; }
+
+        public bool IsMaximized { get; set; }
+
+        /// <summary>Where it was before it was maximized, and how large its picture.</summary>
+        public Area Restored { get; set; }
+
+        /// <summary>The size that was asked for last.</summary>
+        public int WantedWidth { get; set; }
+
+        public int WantedHeight { get; set; }
+
+        /// <summary>That side stays where it is when the size changes, as the other one was pulled.</summary>
+        public bool KeepsRight { get; set; }
+
+        public bool KeepsBottom { get; set; }
+
+        /// <summary>How often <see cref="Desktop.Sweep"/> has come since it was asked to close and did not hear it; -1 when it was not or did.</summary>
+        public int SweepsDeaf { get; set; } = -1;
 
         /// <summary>Its last picture is not on the screen yet.</summary>
         public bool IsWaiting { get; set; }

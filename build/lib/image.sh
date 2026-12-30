@@ -9,7 +9,7 @@ dk_esp_offset_bytes=$((dk_esp_first_sector * 512))
 
 # The deliberate faults and stress runs the kernel runs when its command line holds dk.test-scenario=<name>
 # (src/Kernel/Core/Boot/TestScenario.cs). build.sh makes out/disk-test-<name>.img for each.
-dk_test_scenarios="page-fault write-code execute-data invalid-instruction fail-fast frame-stress map-stress cache-modes heap-stress heap-overrun heap-double-free ownership free-reserved runtime bad-cast array-store throw stack-overrun write-cookie write-code-alias fp-trap tick serial-receive spinlock spinlock-unmasked threads preempt stack-overflow smp smp-panic topology sched-busy sched-groups sched-latency sched-rt sched-affinity sched-tickless user-threads user-faults user-syscalls init init-crash syscall-fuzz syscall-fuzz-random user-caps user-revoke user-ipc ipc-pingpong ipc-pingpong-deferred user-lend user-lend-exit user-peer-died user-kill user-kill-storm user-kill-lend user-kill-chain user-notify user-irq user-memory user-thread-create user-spawn user-quota user-exception user-suspend user-futex user-runtime user-suspend-stress user-kill-suspended user-bcl user-ipc-generated user-app user-gc user-gc-stress user-gc-stress-long name hardware dma user-ioports driver-sdk subsystems devices buses drivers supervision core-loss log-config debug shell sharing storage volumes hot-plug file-hot-plug files fat system network network-stack network-app network-speed"
+dk_test_scenarios="page-fault write-code execute-data invalid-instruction fail-fast frame-stress map-stress cache-modes heap-stress heap-overrun heap-double-free ownership free-reserved runtime bad-cast array-store throw stack-overrun write-cookie write-code-alias fp-trap tick serial-receive spinlock spinlock-unmasked threads preempt stack-overflow smp smp-panic topology sched-busy sched-groups sched-latency sched-rt sched-affinity sched-tickless user-threads user-faults user-syscalls init init-crash syscall-fuzz syscall-fuzz-random user-caps user-revoke user-ipc ipc-pingpong ipc-pingpong-deferred user-lend user-lend-exit user-peer-died user-kill user-kill-storm user-kill-lend user-kill-chain user-notify user-irq user-memory user-thread-create user-spawn user-quota user-exception user-suspend user-futex user-runtime user-suspend-stress user-kill-suspended user-bcl user-ipc-generated user-app user-gc user-gc-stress user-gc-stress-long name hardware dma user-ioports driver-sdk subsystems devices buses drivers supervision core-loss log-config debug shell desktop sharing storage volumes hot-plug file-hot-plug files fat system network network-stack network-app network-speed"
 
 # dk_build_esp <esp dir> <limine loader dir> <arch>...: the files every image's ESP holds.
 dk_build_esp() {
@@ -40,10 +40,13 @@ dk_build_esp() {
     cp "$dk_repo_root/out/fonts/LICENSE" "$esp/EFI/BOOT/DEJAVU-LICENSE"
 }
 
-# dk_build_disk <esp dir> <kernel command line> <output image>: a GPT disk with one FAT32 ESP holding
-# the ESP tree and a limine.conf with the given command line.
+# How long the boot menu waits for a key before it starts the first entry.
+dk_menu_seconds=2
+
+# dk_build_disk <esp dir> <kernel command line> <output image> [<seconds>]: a GPT disk with one FAT32 ESP holding
+# the ESP tree and a limine.conf with the given command line, whose menu waits that long; without them not at all.
 dk_build_disk() {
-    local esp="$1" cmdline="$2" image="$3"
+    local esp="$1" cmdline="$2" image="$3" seconds="${4:-0}"
     local scratch="$image.part"
     rm -f "$scratch"
     dd if=/dev/zero of="$scratch" bs=1048576 count=0 seek="$dk_disk_size_mib" 2>/dev/null \
@@ -62,7 +65,7 @@ dk_build_disk() {
         || dk_die "copying the ESP tree into $scratch failed"
 
     local config="$scratch.limine.conf"
-    sed "s|@CMDLINE@|$cmdline|" "$dk_repo_root/build/limine.conf.in" > "$config"
+    sed -e "s|@CMDLINE@|$cmdline|" -e "s|@SECONDS@|$seconds|" "$dk_repo_root/build/limine.conf.in" > "$config"
     mcopy -i "$partition" -Q "$config" ::/EFI/BOOT/limine.conf \
         || dk_die "copying limine.conf into $scratch failed"
     rm -f "$config"

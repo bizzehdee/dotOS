@@ -30,6 +30,31 @@ namespace DotOS.Interfaces
 
         /// <summary>No key comes any more, not even the release of one that is held. Also while the owner answers a trusted prompt.</summary>
         FocusLost = 10,
+
+        /// <summary>The person wants the picture to be x wide and y high (#97). The app gives one of that size, or of the nearest that it can.</summary>
+        ResizeWanted = 11,
+
+        /// <summary>The person wants it closed (#97). The app closes it, or asks about what is not saved. It has 2 s to take this event before it can be stopped.</summary>
+        CloseWanted = 12,
+    }
+
+    /// <summary>What a window is for (#97).</summary>
+    public enum WindowKind : byte
+    {
+        /// <summary>With a frame. The person cannot change its size.</summary>
+        Fixed = 0,
+
+        /// <summary>With a frame, and <see cref="WindowEventKind.ResizeWanted"/> comes.</summary>
+        Resizable = 1,
+
+        /// <summary>The desktop's alone, as those that follow: below all others, and where it is put does not count.</summary>
+        Background = 2,
+
+        /// <summary>At the bottom of the screen, above the others, and none is as large that it needs the place. It never gets the keys.</summary>
+        Bar = 3,
+
+        /// <summary>Above all.</summary>
+        Popup = 4,
     }
 
     /// <summary>
@@ -56,9 +81,12 @@ namespace DotOS.Interfaces
         [IpcMethod(1)]
         Status ScreenSize(out uint width, out uint height);
 
-        /// <summary>A window, which nobody sees before its first <see cref="Present"/>. <see cref="Status.QuotaExceeded"/> when there are too many.</summary>
+        /// <summary>
+        /// A window, which nobody sees before its first <see cref="Present"/>. <see cref="Status.QuotaExceeded"/> when there are too many, <see cref="Status.MissingRights"/>
+        /// for a kind that is not for apps.
+        /// </summary>
         [IpcMethod(2)]
-        Status Open(string title, Notification changed, out ulong window);
+        Status Open(string title, WindowKind kind, Notification changed, out ulong window);
 
         [IpcMethod(3)]
         Status Close(ulong window);
@@ -66,7 +94,7 @@ namespace DotOS.Interfaces
         [IpcMethod(4)]
         Status SetTitle(ulong window, string title);
 
-        /// <summary>Puts its corner there, or as near as leaves some of it on the screen.</summary>
+        /// <summary>Puts the corner of its picture there, or as near as leaves some of it and all of its title bar's height on the screen. A maximized one stays.</summary>
         [IpcMethod(5)]
         Status Move(ulong window, int x, int y);
 

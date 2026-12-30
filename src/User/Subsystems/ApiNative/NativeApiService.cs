@@ -22,6 +22,7 @@ namespace DotOS.ApiNative
         private const ulong AppCpuWeight = 32;
         private const ulong BytesPerMiB = 1024 * 1024;
         private const ulong EndedBit = 1;
+        private const ulong LookNanoseconds = 1_000_000_000;    // whether the person wants an app stopped
         private const ulong ClosingNanoseconds = 5_000_000_000;
         private const ulong KillingNanoseconds = 3_000_000_000;
         private const ulong CloseLookMilliseconds = 20;
@@ -39,6 +40,7 @@ namespace DotOS.ApiNative
         private LogProxy _log;                                          // ApiNative's own writer: app delegator, reporter, auditor (#60)
         private Endpoint _files;                                        // FileSystem, as /Data (#74)
         private readonly AppScreens _screens = new AppScreens();
+        private readonly ScreenRun _desktop = new ScreenRun(INativeApi.DesktopBadge, "desktop");      // it is no app, but has windows (#97)
         private readonly AppFonts _fonts = new AppFonts();
         private readonly AppNetworks _networks = new AppNetworks(work => Thread.Start(() => work()) != null);
         private Endpoint _packages;                                     // Package, for installed apps (#78)
@@ -200,7 +202,10 @@ namespace DotOS.ApiNative
         {
             session = default;
             var run = RunOfCaller(out var manifest);
-            var status = run == null ? Status.MissingRights : _screens.Open(run.Screen, manifest, out session);
+            var status = IpcServer.CallerBadge == INativeApi.DesktopBadge ? _screens.Open(_desktop, out session)
+                : run == null ? Status.MissingRights
+                : (manifest.Services & AppServices.Windows) == 0 ? Status.NotFound
+                : _screens.Open(run.Screen, out session);
             if (session.IsValid)
                 IpcServer.ReleaseAfterReply(session.Handle);
             return status;
@@ -218,7 +223,7 @@ namespace DotOS.ApiNative
         {
             font = default;
             length = 0;
-            var status = RunOfCaller(out _) == null ? Status.MissingRights : _fonts.Copy(kind, out font, out length);
+            var status = RunOfCaller(out _) == null && IpcServer.CallerBadge != INativeApi.DesktopBadge ? Status.MissingRights : _fonts.Copy(kind, out font, out length);
             // It stays here when the app cannot pay for it.
             if (font.IsValid)
                 IpcServer.ReleaseAfterReply(font.Handle);
@@ -306,7 +311,7 @@ namespace DotOS.ApiNative
             return _packages.IsValid ? new PackagesProxy(_packages).TrustedRoot(subjectHash, index, out key, out notAfter, out lastIssue) : Status.WouldBlock;
         }
 
-        private static bool MayStart(ulong badge) => badge is INativeApi.InitBadge or INativeApi.ShellBadge;
+        private static bool MayStart(ulong badge) => badge is INativeApi.InitBadge or INativeApi.ShellBadge or INativeApi.DesktopBadge;
 
         // What an app asks for, when it may have that.
         private Status Check(string name, string text, out AppManifest manifest)
@@ -633,7 +638,7 @@ namespace DotOS.ApiNative
             ulong code;
             while (true)
             {
-                code = WaitForEnd(process, appEnded, out var fault);
+                code = WaitForEnd(run, process, appEnded, out var fault);
                 s_lock.Enter();
                 var files = run.Files;
                 run.Files = default;
@@ -649,7 +654,7 @@ namespace DotOS.ApiNative
                 // From a thread of its own: supervision must not wait for a disk.
                 if (files.IsValid && Thread.Start(() => EndFiles(files)) == null)
                     EndFiles(files);
-                if (_isClosing)
+                if (_isClosing || run.IsStopped)
                     break;
                 var crashed = code == ChildProcess.KilledExitCode || code == RuntimeFailureExitCode;
                 // From a thread of its own: supervision must never wait on Log.
@@ -689,15 +694,20 @@ namespace DotOS.ApiNative
 
         // Waits for Process to say the app ended, then reads how (#60: the fault, for a crash report) and its exit code; the
         // killed code when it cannot.
-        private ulong WaitForEnd(ulong process, Notification appEnded, out string fault)
+        private ulong WaitForEnd(AppRun run, ulong process, Notification appEnded, out string fault)
         {
             ulong bits;
             Status status;
             do
             {
-                status = appEnded.Wait(out bits);
+                status = appEnded.Wait(LookNanoseconds, out bits);
+                if (status != Status.TimedOut || !_screens.IsStopWanted(run.Screen))
+                    continue;
+                Debug.Print(run.Name + " does not answer, and is stopped");
+                run.IsStopped = true;
+                _process.Kill(process);
             }
-            while (status == Status.Ok && (bits & EndedBit) == 0);
+            while (status == Status.TimedOut || (status == Status.Ok && (bits & EndedBit) == 0));
             appEnded.Close();
             fault = "ended";
             if (status == Status.Ok && _process.ExitRecord(process, out var end, out var trap, out var pc, out var address) == Status.Ok)
@@ -807,6 +817,9 @@ namespace DotOS.ApiNative
             public bool IsTold { get; set; }
 
             public bool IsKilled { get; set; }
+
+            /// <summary>The person had it stopped (#97), so it is not started again.</summary>
+            public bool IsStopped { get; set; }
 
             public RestartPolicy Policy { get; } = new RestartPolicy();
         }

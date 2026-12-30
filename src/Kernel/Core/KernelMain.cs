@@ -121,6 +121,8 @@ namespace DotKernel.Core
                 ? "debug-tests"
                 : CommandLine.HasToken("dk.test-scenario=shell")
                 ? "shell-tests"
+                : CommandLine.HasToken("dk.test-scenario=desktop")
+                ? "desktop-tests"
                 : CommandLine.HasToken("dk.test-scenario=sharing")
                 ? "sharing-tests"
                 : CommandLine.HasToken("dk.test-scenario=storage")

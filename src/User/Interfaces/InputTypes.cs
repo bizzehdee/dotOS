@@ -167,6 +167,9 @@ namespace DotOS.Interfaces
         /// <summary>Display (#95): ApiNative, which has it make the sessions of apps, and may do nothing else there.</summary>
         public const ulong AppDisplay = 1UL << 58;
 
+        /// <summary>The desktop (#97), whom Display tells which windows there are, and Package which apps.</summary>
+        public const ulong Desktop = 1UL << 59;
+
         public static bool Has(ulong badge, ulong role) => (badge & role) != 0;
     }
 }

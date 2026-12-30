@@ -1,4 +1,5 @@
 #nullable enable
+using System;
 using DotOS.Abi;
 using DotOS.Interfaces;
 using DotOS.Ipc;
@@ -60,6 +61,46 @@ namespace DotOS.DisplaySubsystem
                 var status = apps.OpenForApp(app, name, life, out session);
                 if (status == Status.Ok)
                     IpcServer.ReleaseAfterReply(session.Handle);
+                return status;
+            }
+
+            public Status AsDesktop(Notification changed)
+            {
+                var status = IsDesktop ? scene.Enter()?.AsDesktop(changed) ?? Status.WouldBlock : Status.MissingRights;
+                if (IsDesktop)
+                    scene.Leave();
+                if (status != Status.Ok)
+                    changed.Close();
+                return status;
+            }
+
+            public Status WindowAt(uint index, out ulong window, out string app, out string title, out WindowStates states)
+            {
+                window = 0;
+                app = title = string.Empty;
+                states = WindowStates.None;
+                if (!IsDesktop)
+                    return Status.MissingRights;
+                var status = scene.Enter()?.WindowAt(index, out window, out app, out title, out states) ?? Status.PeerDied;
+                scene.Leave();
+                return status;
+            }
+
+            public Status Activate(ulong window) => With(window, (desktop, number) => desktop.Activate(number));
+
+            public Status Minimize(ulong window) => With(window, (desktop, number) => desktop.Minimize(number));
+
+            public Status AskToClose(ulong window) => With(window, (desktop, number) => desktop.AskToClose(number));
+
+            private static bool IsDesktop => ServiceRoles.Has(IpcServer.CallerBadge, ServiceRoles.Desktop);
+
+            private Status With(ulong window, Func<Desktop, ulong, Status> what)
+            {
+                if (!IsDesktop)
+                    return Status.MissingRights;
+                var desktop = scene.Enter();
+                var status = desktop == null ? Status.PeerDied : what(desktop, window);
+                scene.Leave();
                 return status;
             }
         }

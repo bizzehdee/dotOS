@@ -130,24 +130,25 @@ namespace DotOS.Gui
             }
         }
 
-        public void KeyDown(KeyPress key)
+        /// <summary>Whether anybody wanted it.</summary>
+        public bool KeyDown(KeyPress key)
         {
             Layout();
             var top = Top;
             if (top == null)
-                return;
+                return false;
             if (Focused != null && !Focused.CanBeUsed())
                 Focus(null);
             for (var widget = Focused ?? top; widget != null; widget = widget.Parent)
             {
                 if (widget.KeyDown(key))
-                    return;
+                    return true;
             }
 
-            if (key.Code == KeyCode.Tab)
-                MoveFocus(key.Has(Modifiers.Shift));
-            else
-                top.Shortcut(key);
+            if (key.Code != KeyCode.Tab)
+                return top.Shortcut(key);
+            MoveFocus(key.Has(Modifiers.Shift));
+            return true;
         }
 
         public void PointerDown(int x, int y, Modifiers modifiers = Modifiers.None)

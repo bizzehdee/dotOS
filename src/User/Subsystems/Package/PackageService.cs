@@ -103,7 +103,7 @@ namespace DotOS.PackageSubsystem
         public Status At(uint index, out string name, out string version, out string previous)
         {
             name = version = previous = string.Empty;
-            if (!IsAdmin())
+            if (!IsAdmin() && !ServiceRoles.Has(IpcServer.CallerBadge, ServiceRoles.Desktop))
                 return Status.MissingRights;
             if (_store is not { } store)
                 return Status.WouldBlock;

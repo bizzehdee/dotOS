@@ -158,7 +158,7 @@ public sealed class DesktopTests : IDisposable
     [Fact]
     public void BuffersGoBackAndForth()
     {
-        Assert.Equal(Status.Ok, _desktop.Open(First, "a", Changed(), out var window));
+        Assert.Equal(Status.Ok, _desktop.Open(First, "a", WindowKind.Resizable, Changed(), out var window));
         var one = Filled(64, 64, 1);
         Assert.Equal(Status.Ok, _desktop.Present(First, window, one, 64, 64, default, out var back));
         Assert.Null(back);
@@ -213,13 +213,13 @@ public sealed class DesktopTests : IDisposable
 
         for (var i = 1; i < Desktop.MaxAppWindows; i++)
             Open(First);
-        Assert.Equal(Status.QuotaExceeded, _desktop.Open(First, "", Changed(), out _));
-        Assert.Equal(Status.InvalidArgument, _desktop.Open(Second, new string('x', 65), Changed(), out _));
+        Assert.Equal(Status.QuotaExceeded, _desktop.Open(First, "", WindowKind.Resizable, Changed(), out _));
+        Assert.Equal(Status.InvalidArgument, _desktop.Open(Second, new string('x', 65), WindowKind.Resizable, Changed(), out _));
         var opened = 0;
         for (ulong app = 200; app < 210; app++)
         {
             Start(app);
-            while (_desktop.Open(app, "", Changed(), out _) == Status.Ok)
+            while (_desktop.Open(app, "", WindowKind.Resizable, Changed(), out _) == Status.Ok)
                 opened++;
         }
 
@@ -263,7 +263,266 @@ public sealed class DesktopTests : IDisposable
         {
             Assert.Equal(Status.Ok, _desktop.Move(First, window, x, y));
             _desktop.Draw();
-            Assert.True(_screen.Pixels.Count(pixel => pixel == 1) >= 32 * 32, $"{x}, {y}");
+            Assert.True(_screen.Pixels.Count(pixel => pixel != Paper) >= 32 * 32, $"{x}, {y}");
+        }
+    }
+
+    [Fact]
+    public void AFrameMovesResizesAndCloses()
+    {
+        var window = Show(First, 100, 60, 1);               // its picture is at 32, 32
+        Events(First, window);
+
+        // By its title bar. The app hears nothing of it, as the pointer is not over the picture.
+        Drag((33, 15), (63, 35));
+        Assert.Equal((1u, 1u), (Seen(62, 52), Seen(161, 111)));
+        Assert.Empty(Events(First, window));
+        Drag((63, 35), (63, -100));                         // never above the screen
+        Assert.Equal(1u, Seen(62, 28));
+        _desktop.Move(First, window, 62, 52);
+        Events(First, window);
+
+        // At the corner on the right, and then the left edge: the right one stays where it is once the app gives the new size.
+        Drag((163, 113), (183, 123));
+        Assert.Equal(["ResizeWanted 120,70"], Events(First, window));
+        Give(window, 120, 70);
+        Drag((59, 90), (39, 95));
+        Assert.Equal(["ResizeWanted 140,70"], Events(First, window));
+        Give(window, 140, 70);
+        Assert.Equal((1u, 1u), (Seen(42, 60), Seen(181, 60)));
+        Drag((39, 90), (300, 90));                          // no smaller than its buttons
+        Assert.Equal(["ResizeWanted 120,70"], Events(First, window));
+
+        // It counts where the button is let go: 183 is the right edge, and close is the button beside it.
+        Drag((165, 40), (60, 40));
+        Assert.DoesNotContain("CloseWanted", Events(First, window));
+        Click(165, 40);
+        Assert.Contains("CloseWanted", Events(First, window));
+
+        // One that keeps its size has no edges to pull and no button for it.
+        _desktop.Close(First, window);
+        var second = Show(Second, 100, 60, 2, WindowKind.Fixed);
+        Events(Second, second);
+        Drag((163, 125), (200, 150));
+        Assert.DoesNotContain(Events(Second, second), each => each.StartsWith("ResizeWanted", StringComparison.Ordinal));
+
+        void Give(ulong which, int width, int height)
+        {
+            Assert.Equal(Status.Ok, _desktop.Present(First, which, Filled(width, height, 1), (uint)width, (uint)height, default, out var old));
+            old?.Close();
+        }
+    }
+
+    [Fact]
+    public void OneThatDoesNotAnswerIsStopped()
+    {
+        var window = Show(First, 50, 50, 1);
+        PressAltF4();
+        PressAltF4();
+        Assert.Equal(["FocusGained", "CloseWanted"], Events(First, window));
+        PressAltF4();
+        for (var i = 0; i < 7; i++)
+            _desktop.Sweep();
+        PressAltF4();
+        Assert.NotEqual(Status.Ok, _lives[First].Wait(1, out _));
+        _desktop.Sweep();
+        PressAltF4();
+        Assert.Equal(Status.Ok, _lives[First].Wait(1, out var bits));
+        Assert.Equal(IDisplay.StopBit, bits);
+
+        void PressAltF4() => Assert.False(_desktop.Key(InputEventKind.KeyDown, KeyCode.F4, Modifiers.Alt, '\0'));
+    }
+
+    [Fact]
+    public void AltAndTabGoThroughTheWindows()
+    {
+        var one = Show(First, 50, 50, 1);
+        var two = Show(First, 50, 50, 2);
+        var three = Show(First, 50, 50, 3);
+        ulong[] all = [one, two, three];
+        Assert.Equal(three, Focused());
+        Tab();
+        Assert.Equal(two, Focused());
+        Release();
+        // The one before is the next, and with more steps those further back.
+        Tab();
+        Assert.Equal(three, Focused());
+        Tab();
+        Assert.Equal(one, Focused());
+        Tab(Modifiers.Shift);
+        Assert.Equal(three, Focused());
+        Release();
+        Assert.All(all, each => Assert.DoesNotContain(Events(First, each), what => what.StartsWith("Key", StringComparison.Ordinal)));
+        // A key that was held does not come to the window that has the focus then.
+        Assert.False(_desktop.Key(InputEventKind.KeyUp, KeyCode.Tab, default, '\0'));
+        Assert.Empty(Events(First, three));
+
+        ulong Focused()
+        {
+            foreach (var each in all)
+            {
+                _desktop.Key(InputEventKind.KeyDown, KeyCode.Q, Modifiers.Alt, 'q');
+                if (Events(First, each).Contains("KeyDown Q q"))
+                    return each;
+            }
+
+            return 0;
+        }
+
+        void Tab(Modifiers more = default) => Assert.False(_desktop.Key(InputEventKind.KeyDown, KeyCode.Tab, Modifiers.Alt | more, '\t'));
+
+        void Release() => _desktop.Key(InputEventKind.KeyUp, KeyCode.LeftAlt, default, '\0');
+    }
+
+    [Fact]
+    public void TheArrowsWithSuperDoWhatTheMouseDoes()
+    {
+        Assert.Equal(Status.Ok, _desktop.AsDesktop(Changed().ForSignalling(out _)));
+        var window = Show(First, 130, 60, 1, WindowKind.Resizable);
+        var place = (X: 32, Y: 32);
+        Assert.Equal((1u, 1u), (Seen(place.X, place.Y), Seen(place.X + 129, place.Y + 59)));
+        Events(First, window);
+        Arrow(KeyCode.Right, Modifiers.Shift);
+        Arrow(KeyCode.Down, Modifiers.Shift);
+        Assert.Equal((1u, 1u), (Seen(64, 64), Seen(64 + 129, 64 + 59)));
+        Assert.NotEqual(1u, Seen(40, 70));
+        Assert.Empty(Events(First, window));
+
+        Arrow(KeyCode.Right, Modifiers.Control);
+        Assert.Equal(["ResizeWanted 162,60"], Events(First, window));
+        Arrow(KeyCode.Up, default);
+        Assert.Equal([$"ResizeWanted {Width},{Height - 28}"], Events(First, window));
+        // Neither moved nor resized while it has all of the screen.
+        Arrow(KeyCode.Left, Modifiers.Shift);
+        Arrow(KeyCode.Left, Modifiers.Control);
+        Arrow(KeyCode.Up, default);
+        Assert.Empty(Events(First, window));
+        Arrow(KeyCode.Down, default);
+        Assert.Equal(["ResizeWanted 130,60"], Events(First, window));
+        Assert.Equal(1u, Seen(64, 64));
+        Arrow(KeyCode.Down, default);
+        Assert.Equal((Status.Ok, WindowStates.Minimized), (_desktop.WindowAt(0, out _, out _, out _, out var states), states));
+
+        void Arrow(KeyCode code, Modifiers more)
+        {
+            Assert.False(_desktop.Key(InputEventKind.KeyDown, code, Modifiers.Gui | more, '\0'));
+            Assert.False(_desktop.Key(InputEventKind.KeyUp, code, Modifiers.Gui | more, '\0'));
+        }
+    }
+
+    [Fact]
+    public void TheDesktopIsThereInsteadOfTheConsole()
+    {
+        const ulong desktop = INativeApi.DesktopBadge;
+        var window = Show(First, 50, 50, 1);
+        Assert.Equal(Status.MissingRights, _desktop.Open(First, "", WindowKind.Bar, Changed(), out _));
+        Assert.Equal(Status.PeerDied, _desktop.WindowAt(0, out _, out _, out _, out _));
+        var changed = Changed();
+        Assert.Equal(Status.Ok, _desktop.AsDesktop(changed.ForSignalling(out _)));
+        Start(desktop);
+        Assert.Equal(0u, Seen(300, 100));                   // no console any more
+        Show(desktop, Width, Height, 5, WindowKind.Background);
+        var bar = Show(desktop, Width, 20, 6, WindowKind.Bar);
+        Assert.Equal((1u, 5u, 6u), (Seen(40, 40), Seen(300, 100), Seen(0, 199)));
+
+        // Typed for nobody.
+        Click(300, 100);
+        Assert.False(Press(KeyCode.A, 'a'));
+
+        // The bar is always there, and a click on it takes the keys from nobody.
+        Assert.Equal(Status.Ok, _desktop.WindowAt(0, out var number, out var name, out _, out var states));
+        Assert.Equal(("app 7", WindowStates.None), (name, states));
+        Assert.Equal(Status.NotFound, _desktop.WindowAt(1, out _, out _, out _, out _));
+        Assert.Equal(Status.Ok, _desktop.Activate(number));
+        Click(5, 190);
+        Assert.Contains("ButtonUp 0 5,10", Events(desktop, bar));
+        Assert.Equal((Status.Ok, WindowStates.Focused), (_desktop.WindowAt(0, out _, out _, out _, out states), states));
+        _desktop.Move(First, window, 32, 1000);
+        Assert.Equal(6u, Seen(40, 185));
+        Events(First, window);
+
+        // Maximized it leaves the bar its place, and comes back to where it was.
+        _desktop.Move(First, window, 32, 32);
+        Click(32 + 50 - 32 - 16, 15);
+        Assert.Equal([$"ResizeWanted {Width},{Height - 20 - 28}"], Events(First, window));
+        Click(32 + 50 - 32 - 16 - 32, 15);
+        Assert.Equal(["ResizeWanted 50,50"], Events(First, window));
+        Assert.Equal((1u, 5u), (Seen(32, 32), Seen(20, 32)));
+
+        // Minimized it is still known.
+        Assert.Equal(Status.Ok, _desktop.Minimize(number));
+        Assert.Equal(5u, Seen(40, 40));
+        Assert.Equal((Status.Ok, WindowStates.Minimized), (_desktop.WindowAt(0, out _, out _, out _, out states), states));
+        Assert.Equal(Status.Ok, _desktop.Activate(number));
+        Assert.Equal(1u, Seen(40, 40));
+
+        // The key alone is for the launcher, and with another it is not.
+        changed.Wait(1, out _);
+        Gui(InputEventKind.KeyDown);
+        Gui(InputEventKind.KeyUp);
+        Assert.Equal(Status.Ok, changed.Wait(1, out var bits));
+        Assert.Equal(IDisplay.LauncherBit, bits & IDisplay.LauncherBit);
+        Assert.Equal(0ul, (IDisplay.LauncherBit | IDisplay.WindowsBit) & (IAppDisplay.EventBit | IAppDisplay.ShownBit));
+        Gui(InputEventKind.KeyDown);
+        Press(KeyCode.B, 'b');
+        Gui(InputEventKind.KeyUp);
+        Assert.NotEqual(Status.Ok, changed.Wait(1, out _));
+
+        // A trusted prompt is above all of it, also above what comes then.
+        _desktop.SetPrompting(true);
+        Assert.Equal((Paper, Paper), (Seen(40, 40), Seen(0, 199)));
+        Show(desktop, 30, 30, 7, WindowKind.Popup);
+        Assert.Equal(Paper, Seen(5, 170));
+        Assert.True(Press(KeyCode.Y, 'y'));
+        _desktop.SetPrompting(false);
+        Assert.Equal((1u, 7u), (Seen(40, 40), Seen(5, 170)));
+
+        // Without the desktop the windows stay, and after ten seconds the console is back.
+        changed.Close();
+        _desktop.Sweep();
+        Assert.Equal((1u, 0u), (Seen(40, 40), Seen(0, 199)));
+        for (var i = 0; i < 40; i++)
+            _desktop.Sweep();
+        Assert.Equal((1u, Paper), (Seen(40, 40), Seen(0, 199)));
+        Click(300, 100);
+        Assert.True(Press(KeyCode.A, 'a'));
+
+        void Gui(InputEventKind kind) => Assert.False(_desktop.Key(kind, KeyCode.LeftGui, default, '\0'));
+    }
+
+    [Fact]
+    public void AFrameSaysWhichAppItIs()
+    {
+        var frame = new Frame("notes", new Plain(), 200, 40, false, true) { Title = "of somebody\nelse", IsActive = true };
+        var plain = new Frame("notes", new Plain(), 200, 40, false, true) { IsActive = true };
+        var other = new Frame("mail", new Plain(), 200, 40, false, true) { IsActive = true };
+        Assert.Equal(Row(frame, 0, 52), Row(plain, 0, 52));
+        Assert.NotEqual(Row(frame, 52, 80), Row(plain, 52, 80));
+        Assert.NotEqual(Row(other, 0, 52), Row(plain, 0, 52));
+
+        // In parts of any width it is the same.
+        var random = new Random(97);
+        for (var y = 0; y < frame.Height; y++)
+        {
+            var whole = new uint[frame.Width];
+            frame.CopyRow(0, y, whole);
+            var from = random.Next(frame.Width);
+            var part = new uint[random.Next(1, frame.Width - from + 1)];
+            frame.CopyRow(from, y, part);
+            Assert.Equal(whole[from..(from + part.Length)], part);
+        }
+
+        static uint[] Row(Frame frame, int from, int to)
+        {
+            var all = new List<uint>();
+            for (var y = 0; y < Frame.TitleHeight; y++)
+            {
+                var row = new uint[to - from];
+                frame.CopyRow(from, y, row);
+                all.AddRange(row);
+            }
+
+            return [.. all];
         }
     }
 
@@ -341,17 +600,17 @@ public sealed class DesktopTests : IDisposable
         _desktop.Sweep();
     }
 
-    private ulong Open(ulong app)
+    private ulong Open(ulong app, WindowKind kind = WindowKind.Resizable)
     {
-        Assert.Equal(Status.Ok, _desktop.Open(app, "", Changed(), out var window));
+        Assert.Equal(Status.Ok, _desktop.Open(app, "", kind, Changed(), out var window));
         return window;
     }
 
     private Status Present(ulong app, ulong window, PageBuffer buffer) => _desktop.Present(app, window, buffer, 1, 1, default, out _);
 
-    private ulong Show(ulong app, int width, int height, uint colour)
+    private ulong Show(ulong app, int width, int height, uint colour, WindowKind kind = WindowKind.Resizable)
     {
-        var window = Open(app);
+        var window = Open(app, kind);
         Assert.Equal(Status.Ok, _desktop.Present(app, window, Filled(width, height, colour), (uint)width, (uint)height, default, out _));
         return window;
     }
@@ -363,6 +622,15 @@ public sealed class DesktopTests : IDisposable
         _desktop.PointerBy(-10_000, -10_000, default);
         _desktop.PointerBy(x, y, default);
         _desktop.Button(0, true, default);
+        _desktop.Button(0, false, default);
+    }
+
+    private void Drag((int X, int Y) from, (int X, int Y) to)
+    {
+        _desktop.PointerBy(-10_000, -10_000, default);
+        _desktop.PointerBy(from.X, from.Y, default);
+        _desktop.Button(0, true, default);
+        _desktop.PointerBy(to.X - from.X, to.Y - from.Y, default);
         _desktop.Button(0, false, default);
     }
 
@@ -382,7 +650,7 @@ public sealed class DesktopTests : IDisposable
                 WindowEventKind.KeyDown or WindowEventKind.KeyRepeat => $"{each.Kind} {each.Code} {each.Character}",
                 WindowEventKind.KeyUp => $"{each.Kind} {each.Code}",
                 WindowEventKind.ButtonDown or WindowEventKind.ButtonUp => $"{each.Kind} {each.Button} {each.X},{each.Y}",
-                WindowEventKind.PointerMove or WindowEventKind.Wheel => $"{each.Kind} {each.X},{each.Y}",
+                WindowEventKind.PointerMove or WindowEventKind.Wheel or WindowEventKind.ResizeWanted => $"{each.Kind} {each.X},{each.Y}",
                 _ => each.Kind.ToString(),
             });
         }
@@ -426,7 +694,7 @@ public sealed class DesktopTests : IDisposable
             return Status.Ok;
         }
 
-        public Status Open(string title, Notification changed, out ulong window) => desktop.Open(app, title, changed.ForSignalling(out _), out window);
+        public Status Open(string title, WindowKind kind, Notification changed, out ulong window) => desktop.Open(app, title, kind, changed.ForSignalling(out _), out window);
 
         public Status Close(ulong window) => desktop.Close(app, window);
 

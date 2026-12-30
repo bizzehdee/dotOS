@@ -80,7 +80,9 @@ public sealed class DeployTests
         Assert.True(qemu.OutputSoFar.Split(Question).Length == 2, $"{arch}: the owner was not asked once.\n{qemu.OutputSoFar}");
     }
 
-    internal static (ExternalProcess Qemu, int Port) Start(string arch, params string[] qemuArguments)
+    internal static (ExternalProcess Qemu, int Port) Start(string arch, params string[] qemuArguments) => Start(arch, "shell", qemuArguments);
+
+    internal static (ExternalProcess Qemu, int Port) Start(string arch, string scenario, string[] qemuArguments)
     {
         _ = RepositoryLayout.KernelImage(arch);
         int port;
@@ -90,7 +92,7 @@ public sealed class DeployTests
             port = ((IPEndPoint)free.LocalEndpoint).Port;
         }
 
-        return (Qemu.StartTestImage(arch, qemuArguments: qemuArguments, scenario: "shell", interactive: true, deployPort: port), port);
+        return (Qemu.StartTestImage(arch, qemuArguments: qemuArguments, scenario: scenario, interactive: true, deployPort: port), port);
     }
 
     internal static async Task<(bool IsInstalled, string Last)> DeployAsync(int port, string package, TaskCompletionSource? asked = null)

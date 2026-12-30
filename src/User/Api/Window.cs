@@ -26,7 +26,9 @@ namespace DotOS.Api
     /// </summary>
     public sealed class Window
     {
+        private readonly WindowKind _kind;
         private Notification _changed;
+        private bool _isShared;                     // the notification is the caller's
         private IAppDisplay _display;
         private string _title;
         private ulong _id;
@@ -36,9 +38,10 @@ namespace DotOS.Api
         private int _spareRight;
         private int _spareBottom;
 
-        private Window(string title, int width, int height)
+        private Window(string title, int width, int height, WindowKind kind)
         {
             _title = title;
+            _kind = kind;
             Resize(width, height);
         }
 
@@ -53,7 +56,9 @@ namespace DotOS.Api
         /// A window, which is seen from the first <see cref="Show"/> on. <see cref="Status.NotFound"/> unless the manifest's <c>services</c> have <c>windows</c>, and on a
         /// machine without a screen; <see cref="Status.InvalidArgument"/> for one that is larger than the screen.
         /// </summary>
-        public static Status Open(string title, int width, int height, out Window window)
+        /// <param name="kind">With <see cref="WindowKind.Resizable"/> the app has to answer <see cref="WindowEventKind.ResizeWanted"/> with <see cref="Resize"/>.</param>
+        /// <param name="changed">For an app that waits for several windows at once: the notification that all of them signal, which stays the caller's.</param>
+        public static Status Open(string title, int width, int height, out Window window, WindowKind kind = WindowKind.Fixed, Notification changed = default)
         {
             window = null;
             if (width <= 0 || height <= 0 || title == null)
@@ -63,14 +68,15 @@ namespace DotOS.Api
                 status = display.ScreenSize(out var most, out var highest) is var asked && asked == Status.Ok && (width > most || height > highest) ? Status.InvalidArgument : asked;
             if (status != Status.Ok)
                 return status;
-            var made = new Window(title, width, height);
-            made._changed = Notification.Create(out status);
+            var made = new Window(title, width, height, kind) { _changed = changed, _isShared = changed.IsValid };
+            if (!made._isShared)
+                made._changed = Notification.Create(out status);
             if (status != Status.Ok)
                 return status;
             status = made.Connect(display);
             if (status == Status.Ok)
                 window = made;
-            else
+            else if (!made._isShared)
                 made._changed.Close();
             return status;
         }
@@ -136,7 +142,8 @@ namespace DotOS.Api
         public void Close()
         {
             _display.Close(_id);
-            _changed.Close();
+            if (!_isShared)
+                _changed.Close();
             _spare?.Close();
             _spare = null;
         }
@@ -154,7 +161,7 @@ namespace DotOS.Api
             var signaller = _changed.ForSignalling(out var status);
             if (status != Status.Ok)
                 return status;
-            status = display.Open(_title, signaller, out _id);
+            status = display.Open(_title, _kind, signaller, out _id);
             signaller.Close();
             _display = display;
             return status;

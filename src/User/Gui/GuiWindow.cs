@@ -2,6 +2,7 @@ using System;
 using DotOS.Abi;
 using DotOS.Api;
 using DotOS.Interfaces;
+using DotOS.Ipc;
 
 namespace DotOS.Gui
 {
@@ -26,6 +27,17 @@ namespace DotOS.Gui
             _canvas = new Canvas(window.Pixels, window.Width, window.Height);
         }
 
+        /// <summary>The person wants the window closed: whether it is. False for an app that asks first, and calls <see cref="Close"/> later. Without this it is.</summary>
+        public Func<bool> Closing { get; set; }
+
+        /// <summary>It gets the keys from now on, or it does not.</summary>
+        public Action<bool> FocusChanged { get; set; }
+
+        /// <summary>A key that no widget wanted.</summary>
+        public Action<KeyPress> KeyPressed { get; set; }
+
+        public bool IsClosed => _isClosed;
+
         /// <summary>What is in it, and what is open above that.</summary>
         public Surface Surface { get; }
 
@@ -39,7 +51,10 @@ namespace DotOS.Gui
         /// A window, seen once <see cref="Run"/> begins. As <see cref="Window.Open"/> gives it, and what <see cref="NativeApi.Font"/> gives when there is no
         /// <paramref name="theme"/>: then it is a light one with the system's fonts.
         /// </summary>
-        public static Status Open(string title, int width, int height, out GuiWindow window, Theme theme = null)
+        /// <param name="kind">The person can give it another size unless this is <see cref="WindowKind.Fixed"/>.</param>
+        /// <param name="changed">As for <see cref="Window.Open"/>, for an app that calls <see cref="Update"/> and not <see cref="Run"/>.</param>
+        public static Status Open(string title, int width, int height, out GuiWindow window, Theme theme = null, WindowKind kind = WindowKind.Resizable,
+            Notification changed = default)
         {
             window = null;
             if (theme == null)
@@ -50,7 +65,7 @@ namespace DotOS.Gui
                 theme = Theme.Light(sans.At(SystemFonts.UsualPixels), mono.At(SystemFonts.UsualPixels));
             }
 
-            var status = Window.Open(title, width, height, out var opened);
+            var status = Window.Open(title, width, height, out var opened, kind, changed);
             if (status == Status.Ok)
                 window = new GuiWindow(opened, theme);
             return status;
@@ -67,6 +82,13 @@ namespace DotOS.Gui
 
         /// <summary><see cref="Run"/> returns after what is being done now.</summary>
         public void Close() => _isClosed = true;
+
+        /// <summary>For an app with a loop of its own: the window goes now.</summary>
+        public void End()
+        {
+            _isClosed = true;
+            _window.Close();
+        }
 
         /// <summary>Until <see cref="Close"/>: Ok then, or why there is no window any more.</summary>
         public Status Run()
@@ -86,6 +108,13 @@ namespace DotOS.Gui
             if (!IsUsable(status))
                 return status;
             _window.Wait(nanoseconds, out _);
+            return Update();
+        }
+
+        /// <summary>For an app that waits by itself: deals with all that happened, and shows what changed.</summary>
+        public Status Update()
+        {
+            var status = Status.Ok;
             while (!_isClosed && (status = _window.Next(out var input)) == Status.Ok)
                 Take(input);
             return IsUsable(status) ? Show() : status;
@@ -106,7 +135,9 @@ namespace DotOS.Gui
             {
                 case WindowEventKind.KeyDown:
                 case WindowEventKind.KeyRepeat:
-                    Surface.KeyDown(new KeyPress(input.Code, input.Modifiers, input.Character));
+                    var key = new KeyPress(input.Code, input.Modifiers, input.Character);
+                    if (!Surface.KeyDown(key))
+                        KeyPressed?.Invoke(key);
                     break;
                 case WindowEventKind.PointerMove:
                     Surface.PointerMove(input.X, input.Y);
@@ -123,6 +154,18 @@ namespace DotOS.Gui
                     break;
                 case WindowEventKind.PointerLeft:
                     Surface.PointerMove(-1, -1);
+                    break;
+                case WindowEventKind.FocusGained:
+                    FocusChanged?.Invoke(true);
+                    break;
+                case WindowEventKind.FocusLost:
+                    FocusChanged?.Invoke(false);
+                    break;
+                case WindowEventKind.ResizeWanted:
+                    Resize(input.X, input.Y);
+                    break;
+                case WindowEventKind.CloseWanted:
+                    _isClosed |= Closing == null || Closing();
                     break;
             }
         }

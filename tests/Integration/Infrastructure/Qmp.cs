@@ -172,9 +172,12 @@ public sealed class Qmp : IAsyncDisposable
     /// <summary>A button (<c>left</c>, <c>right</c>, <c>middle</c>, <c>wheel-up</c>, <c>wheel-down</c>) pressed and released.</summary>
     public async Task ClickAsync(string button, CancellationToken cancellationToken)
     {
-        await SendEventsAsync([Event("btn", new JsonObject { ["down"] = true, ["button"] = button })], cancellationToken);
-        await SendEventsAsync([Event("btn", new JsonObject { ["down"] = false, ["button"] = button })], cancellationToken);
+        await PressAsync(button, true, cancellationToken);
+        await PressAsync(button, false, cancellationToken);
     }
+
+    public Task PressAsync(string button, bool isDown, CancellationToken cancellationToken) =>
+        SendEventsAsync([Event("btn", new JsonObject { ["down"] = isDown, ["button"] = button })], cancellationToken);
 
     /// <summary>The display as QEMU shows it, read back from a PPM screendump.</summary>
     public async Task<Screen> ScreendumpAsync(CancellationToken cancellationToken)

@@ -57,10 +57,10 @@ namespace DotOS.DisplaySubsystem
 
         public Status ScreenSize(out uint width, out uint height) => _scene.TryGetSize(out width, out height) ? Status.Ok : Status.NotFound;
 
-        public Status Open(string title, Notification changed, out ulong window)
+        public Status Open(string title, WindowKind kind, Notification changed, out ulong window)
         {
             window = 0;
-            var status = _scene.Enter()?.Open(IpcServer.CallerBadge, title, changed, out window) ?? Status.PeerDied;
+            var status = _scene.Enter()?.Open(IpcServer.CallerBadge, title, kind, changed, out window) ?? Status.PeerDied;
             _scene.Leave();
             if (status != Status.Ok)
                 changed.Close();

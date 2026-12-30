@@ -68,6 +68,11 @@ namespace DotOS.Init
         private const ulong DisplayScreens = 11;
         private const ulong DisplayMemoryBytes = 16UL * 1024 * 1024;
         private const ulong DisplayThreads = 16;
+
+        // The desktop's (#97), beside its background, which it has twice while it paints, and what the collector needs to move it.
+        private const ulong DesktopScreens = 4;
+        private const ulong DesktopMemoryBytes = 24UL * 1024 * 1024;
+        private const int MaxAppManifestBytes = 4096;
         private const ulong DisplayCapabilities = 128;
         private const ulong FramebufferDescription = 3;                // HardwareRoot.CopyFirmware
 
@@ -178,7 +183,10 @@ namespace DotOS.Init
 
             // The kernel names every test boot (#149); without a name, or in the shell's own test, the system stays up.
             var shellTests = Arguments.Are("shell-tests");
-            var stays = args.Length == 0 || shellTests;
+            // Without a name there is the desktop (#97), and with this one the text console as before it.
+            var isConsole = Arguments.Are("console");
+            var desktopTests = Arguments.Are("desktop-tests");
+            var stays = args.Length == 0 || isConsole || shellTests || desktopTests;
             var ok = true;
             var process = StartProcess(archive, processEndpoint, out var processChild);
             if (process != null)
@@ -324,6 +332,9 @@ namespace DotOS.Init
                 }
 
                 ok &= pixels == 0 || display != null;
+                var ownApps = display == null || isConsole || shellTests || apiWatch == null ? null : AppsWithWindows(archive);
+                Func<ServiceRunInfo> startDesktop = () => StartDesktop(process, apiEndpoint, timeEndpoint, displayEndpoint, packageEndpoint, powerEndpoint, pixels, ownApps);
+                var desktop = ownApps == null ? null : Supervise("desktop", process, startDesktop(), startDesktop, null);
                 if (ok && deviceTests)
                     ok &= RunDeviceTests(process, deviceEndpoint, args[1]);
                 if (ok && args.Length == 1 && args[0] == "bus-tests")
@@ -368,12 +379,13 @@ namespace DotOS.Init
                 if (shellTests)
                     WatchPointer(process, inputEndpoint);
                 if (stays)
-                    StayUp(process, new[] { new[] { console, acpi }, new[] { display }, new[] { input } }, () => StartShell(process, consoleEndpoint, deviceEndpoint, timeEndpoint, filesEndpoint, packageEndpoint, apiEndpoint,
+                    StayUp(process, shellTests ? new[] { new[] { console, acpi }, new[] { display }, new[] { input } } : desktopTests ? new[] { new[] { desktop }, new[] { display } } : null, () => StartShell(process, consoleEndpoint, deviceEndpoint, timeEndpoint, filesEndpoint, packageEndpoint, apiEndpoint,
                         shellTests ? default : powerEndpoint, hasNetwork ? networkEndpoint : default), () => StartDeploy(process, deviceEndpoint, packageEndpoint), powerEndpoint, deviceEndpoint, shellTests);
                 if (apiWatch != null)
                     Shutdown.CloseApps(apiEndpoint);
                 // While its cards still work: it gives its addresses back.
                 ok &= !hasNetwork || (network != null && network.Stop(networkEndpoint));
+                desktop?.End();
                 // Before Device takes the framebuffer back.
                 ok &= display == null || display.Stop(displayEndpoint);
                 // Each before what it writes to: the filesystems' drivers, then the disks'.
@@ -493,12 +505,12 @@ namespace DotOS.Init
         // A normal boot's end state (#149): the shell runs, and the watchers restart whatever ends, until Power says that the machine is to stop (#79). A
         // subsystem that did not start leaves the rest running.
         private static void StayUp(ProcessServiceProxy process, Supervised[][] killedInTests, Func<ServiceRunInfo> startShell, Func<ServiceRunInfo> startDeploy,
-            Endpoint powerEndpoint, Endpoint deviceEndpoint, bool isTest)
+            Endpoint powerEndpoint, Endpoint deviceEndpoint, bool isShellTest)
         {
             var wanted = Notification.Create(out var made);
             Func<ServiceRunInfo> startPower = () => StartPower(process, powerEndpoint, deviceEndpoint, wanted);
             // The shell's test presses the power button and gets the machine hot, and goes on.
-            var power = isTest || made != Status.Ok ? null : Supervise("power", process, startPower(), startPower, null);
+            var power = isShellTest || made != Status.Ok ? null : Supervise("power", process, startPower(), startPower, null);
             var deploy = Supervise("deploy", process, startDeploy(), startDeploy, null);
             var shell = Supervise("shell", process, startShell(), startShell, null);
             if (shell != null)
@@ -506,8 +518,9 @@ namespace DotOS.Init
             Debug.Print(shell != null ? "the system is up" : "the system is up, without a shell");
 
             // The shell's test ends the shell twice, using it in between; then Console goes too, and the shell must find it again;
-            // and ACPI, whose events must go on (#66). The next time it is Display, whose picture must come back, and then Input (#94).
-            for (var i = 0; isTest && shell != null && i < killedInTests.Length; i++)
+            // and ACPI, whose events must go on (#66). The next time it is Display, whose picture must come back, and then Input (#94). In the desktop's test (#97) it is
+            // the desktop, and then Display.
+            for (var i = 0; killedInTests != null && shell != null && i < killedInTests.Length; i++)
             {
                 while (shell.Restarts < i + 2)
                     Thread.Sleep(50);
@@ -916,6 +929,54 @@ namespace DotOS.Init
                 CpuWeight = ServiceCpuWeight,
             };
             return StartService(process, "display", quota, displayEndpoint, devices, input, console);
+        }
+
+        // The desktop (#97): ApiNative as the shell has it, but with windows; Time; Display and Package with its own role; Power. The two empty places are where an
+        // app has its name and Console.
+        private static ServiceRunInfo StartDesktop(ProcessServiceProxy process, Endpoint apiEndpoint, Endpoint timeEndpoint, Endpoint displayEndpoint, Endpoint packageEndpoint,
+            Endpoint powerEndpoint, ulong pixels, string apps)
+        {
+            var api = apiEndpoint.ForSending(INativeApi.DesktopBadge, out var madeApi);
+            var time = timeEndpoint.ForSending(NoRoleBadge, out var madeTime);
+            var display = displayEndpoint.ForSending(ServiceRoles.Desktop, out var madeDisplay);
+            var packages = packageEndpoint.ForSending(ServiceRoles.Desktop, out var madePackages);
+            var power = powerEndpoint.ForSending(ServiceRoles.Admin, out var madePower);
+            if (madeApi != Status.Ok || madeTime != Status.Ok || madeDisplay != Status.Ok || madePackages != Status.Ok || madePower != Status.Ok)
+                return null;
+            var options = new ProgramOptions { Arguments = apps, MemoryBytes = DesktopMemoryBytes + pixels * sizeof(uint) * DesktopScreens, CpuWeight = ServiceCpuWeight };
+            var id = Spawn(process, "desktop", options,
+                new[]
+                {
+                    new Capability(api.Handle), default, new Capability(time.Handle), default, new Capability(display.Handle), new Capability(packages.Handle),
+                    new Capability(power.Handle),
+                },
+                new[] { Rights.Send, Rights.Send, Rights.Send, Rights.Send, Rights.Send, Rights.Send, Rights.Send }, out var ended);
+            return id == 0 ? null : new ServiceRunInfo("desktop", id, ended);
+        }
+
+        // Those of the initrd whose manifests ask for windows, with spaces between them, as many as an argument has room for.
+        private static string AppsWithWindows(ProgramArchive archive)
+        {
+            const string suffix = ".manifest";
+            const string services = "services";
+            var apps = string.Empty;
+            foreach (var member in archive.Names(string.Empty))
+            {
+                if (!member.EndsWith(suffix) || member.IndexOf('/') >= 0)
+                    continue;
+                var bytes = archive.Read(member, MaxAppManifestBytes) ?? Array.Empty<byte>();
+                var chars = new char[bytes.Length];
+                for (var i = 0; i < bytes.Length; i++)
+                    chars[i] = (char)bytes[i];
+                foreach (var line in new string(chars).Split('\n'))
+                {
+                    var name = member.Substring(0, member.Length - suffix.Length);
+                    if (line.StartsWith(services) && line.IndexOf("windows") >= 0 && apps.Length + 1 + name.Length <= ProgramOptions.MaxArgumentsLength)
+                        apps += (apps.Length == 0 ? string.Empty : " ") + name;
+                }
+            }
+
+            return apps;
         }
 
         // Display (#95) for ApiNative, which may have it make the sessions of apps.

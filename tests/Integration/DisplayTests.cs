@@ -97,7 +97,7 @@ public sealed partial class DisplayTests
         // The next one was asked for after that, and lies above the first.
         await shell.AskAsync("run window-app blue", App + "blue is open");
         await shell.SeeAsync(App + "red lost the keys");
-        await person.SeeAsync(screen => Count(screen, s_blue) == 200 * 120 && Is(screen, 64, 64, s_blue) && Is(screen, 63, 64, s_red), "the blue window above the red one");
+        await person.SeeAsync(screen => Count(screen, s_blue) == 200 * 120 && Is(screen, 64, 64, s_blue) && Is(screen, 58, 64, s_red), "the blue window above the red one");
         await person.TypeAsync('b');
         await shell.SeeAsync(App + "blue key b");
 

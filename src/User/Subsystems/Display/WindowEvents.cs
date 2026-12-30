@@ -16,7 +16,7 @@ namespace DotOS.DisplaySubsystem
     }
 
     /// <summary>
-    /// What waits for an app (#95): a ring, made when the first comes. Moves of the pointer one after the other become one; when it is full the oldest goes. For one thread at
+    /// What waits for an app (#95): a ring, made when the first comes. Moves of the pointer one after the other become one, and so do sizes; when it is full the oldest goes. For one thread at
     /// a time.
     /// </summary>
     internal sealed class WindowEvents
@@ -31,7 +31,7 @@ namespace DotOS.DisplaySubsystem
         {
             _events ??= new WindowEvent[Capacity];
             var last = (_head + _count - 1 + Capacity) % Capacity;
-            if (value.Kind == WindowEventKind.PointerMove && _count != 0 && _events[last].Kind == WindowEventKind.PointerMove)
+            if (value.Kind is WindowEventKind.PointerMove or WindowEventKind.ResizeWanted && _count != 0 && _events[last].Kind == value.Kind)
             {
                 _events[last] = value;
                 return;

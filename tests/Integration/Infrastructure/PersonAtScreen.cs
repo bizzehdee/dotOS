@@ -33,11 +33,11 @@ internal sealed class PersonAtScreen : IAsyncDisposable
     public TypedShell Shell { get; }
 
     /// <summary>A machine that is up, with its screen, keyboard and mouse at work.</summary>
-    public static async Task<PersonAtScreen> StartAsync(string arch)
+    public static async Task<PersonAtScreen> StartAsync(string arch, string scenario = "shell")
     {
         var socket = Qmp.NewSocketPath();
         string[] devices = arch == "x64" ? [] : ["-device", "qemu-xhci,id=dkusb", "-device", "usb-kbd,bus=dkusb.0", "-device", "usb-mouse,bus=dkusb.0"];
-        var (qemu, port) = DeployTests.Start(arch, [.. Qmp.Arguments(socket), .. devices]);
+        var (qemu, port) = DeployTests.Start(arch, scenario, [.. Qmp.Arguments(socket), .. devices]);
         var person = new PersonAtScreen(arch, qemu, port, await Qmp.ConnectAsync(socket, StepTimeout, TestContext.Current.CancellationToken));
         var shell = person.Shell;
         await shell.SeeAsync("user init: the system is up");
@@ -112,11 +112,27 @@ internal sealed class PersonAtScreen : IAsyncDisposable
     /// <summary>Clicks at a place, or within a few pixels of it.</summary>
     public async Task ClickAtAsync(int x, int y)
     {
+        await PointAtAsync(x, y);
+        await Qmp.ClickAsync("left", _cancellation);
+    }
+
+    /// <summary>Pulls what is there to another place, or within a few pixels of it, and says how far the pointer went.</summary>
+    public async Task<(int X, int Y)> PullAsync((int X, int Y) from, (int X, int Y) to)
+    {
+        var begin = await PointAtAsync(from.X, from.Y);
+        await Qmp.PressAsync("left", true, _cancellation);
+        var end = await PointAtAsync(to.X, to.Y);
+        await Qmp.PressAsync("left", false, _cancellation);
+        return (end.X - begin.X, end.Y - begin.Y);
+    }
+
+    private async Task<(int X, int Y)> PointAtAsync(int x, int y)
+    {
         var at = ScreenText.Pointer(await LookAsync()) ?? await MoveAsync(1, 1, null);
         for (var tries = 0; tries < 60 && (Math.Abs(at.X - x) > 4 || Math.Abs(at.Y - y) > 4); tries++)
             at = await MoveAsync(Step(x - at.X), Step(y - at.Y), at);
         Assert.True(Math.Abs(at.X - x) <= 4 && Math.Abs(at.Y - y) <= 4, $"{_arch}: the pointer is at {at}, not at {x}, {y}.\n{Qemu.OutputSoFar}");
-        await Qmp.ClickAsync("left", _cancellation);
+        return at;
 
         // Large steps go twice as far.
         static int Step(int distance) => Math.Abs(distance) <= 4 ? distance : Math.Clamp(distance / 2, -Largest, Largest);

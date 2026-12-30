@@ -21,6 +21,9 @@ namespace DotOS.Interfaces
         /// <summary>The shell's (#78), which may start apps and hear how they ended.</summary>
         public const ulong ShellBadge = 2;
 
+        /// <summary>The desktop (#97), which starts apps too, and has windows and fonts as they do.</summary>
+        public const ulong DesktopBadge = 3;
+
         /// <summary>
         /// Init and the shell: starts the program <paramref name="name"/> as an app with <paramref name="arguments"/>; bit 1 of
         /// <paramref name="ended"/> is signalled when it ends. It is one of the initrd's or, when that has none by the name, an installed one

@@ -22,7 +22,8 @@ namespace DotKernel.Core.Boot
         /// <c>boot-test</c> for any other test boot, or nothing for a normal boot, which Init never ends (#149).
         /// </summary>
         public static string ArgumentsFor(bool crash, bool nameTests, bool subsystemTests) =>
-            crash ? "crash" : nameTests ? "name-tests" : subsystemTests ? "subsystem-tests" : TestMode.Enabled ? "boot-test" : "";
+            crash ? "crash" : nameTests ? "name-tests" : subsystemTests ? "subsystem-tests" : TestMode.Enabled ? "boot-test"
+            : CommandLine.HasToken("dk.console") ? "console" : "";
 
         public static void Run(string arguments)
         {

@@ -11,7 +11,7 @@ namespace DotOS.DisplaySubsystem
     /// The console and the windows of apps on one screen (#95): who has which, who gets what is typed, and where the pointer is. For one thread at a time
     /// (<see cref="Scene"/> has the lock). Tested on the host.
     /// </summary>
-    internal sealed class Desktop
+    internal sealed partial class Desktop
     {
         public const int MaxAppWindows = 16;
         public const int MaxWindows = 64;
@@ -28,6 +28,9 @@ namespace DotOS.DisplaySubsystem
         private const int CascadeLength = 8;
         private const int MaxKeys = 256;
         private const int MaxButtons = 8;
+        private const byte LeftButton = 0;
+        private const int DeafSweeps = 8;                   // of AppSessions, four a second
+        private const int LostSweeps = 40;                  // without a desktop, before the console comes back
 
         private readonly int _width;
         private readonly int _height;
@@ -43,6 +46,15 @@ namespace DotOS.DisplaySubsystem
         private bool _isGrabbed;                            // one is held, over a window or not
         private bool _isPrompting;
         private bool _hasPointer;                           // once a mouse has moved
+        private Window? _pulled;                            // by its frame, with the button that is held
+        private Notification _desktop;                      // the program that has the bar and the background (#97)
+        private bool _hasDesktop;                           // it is there instead of the console
+        private int _sweepsLost;
+        private int _barHeight;
+        private List<Window>? _switching;                   // while Alt is held after Alt+Tab: the one used last first
+        private bool _isGuiAlone;                           // nothing else since the key was pressed
+        private ulong _uses;
+        private ulong _numbers;
         private int _x;
         private int _y;
         private int _count;
@@ -103,18 +115,115 @@ namespace DotOS.DisplaySubsystem
                 End(_apps[_apps.Count - 1]);
         }
 
-        /// <summary>Takes away what belongs to apps that have ended.</summary>
+        /// <summary>Takes away what belongs to apps that have ended. Four times a second.</summary>
         public void Sweep()
         {
             for (var i = _apps.Count - 1; i >= 0; i--)
             {
                 if (_apps[i].Life.Signal(0) != Status.Ok)
+                {
                     End(_apps[i]);
+                    continue;
+                }
+
+                foreach (var window in _apps[i].Windows)
+                {
+                    if (window.SweepsDeaf is >= 0 and < DeafSweeps)
+                        window.SweepsDeaf++;
+                }
             }
+
+            SweepDesktop();
+        }
+
+        /// <summary>From now on the one that owns <paramref name="changed"/> is the desktop.</summary>
+        /// <param name="changed">This one's from now on.</param>
+        public Status AsDesktop(Notification changed)
+        {
+            // Those of one that has ended. After Display was started again the windows can be here before this.
+            if (_desktop.IsValid && _desktop.Signal(0) != Status.Ok)
+                EndDesktop();
+            if (_desktop.IsValid)
+                _desktop.Close();
+            _desktop = changed;
+            _sweepsLost = 0;
+            if (!_hasDesktop)
+            {
+                _hasDesktop = true;
+                ForgetKeys();
+                if (!_isPrompting)
+                    _compositor.Remove(_console);
+            }
+
+            return Status.Ok;
+        }
+
+        public Status WindowAt(uint index, out ulong window, out string app, out string title, out WindowStates states)
+        {
+            window = 0;
+            app = title = string.Empty;
+            states = WindowStates.None;
+            if (!_desktop.IsValid)
+                return Status.PeerDied;
+            // By their numbers: which app is the first does not matter to anybody.
+            Window? found = null;
+            var before = 0UL;
+            for (var i = 0U; i <= index; i++)
+            {
+                found = null;
+                foreach (var each in _apps)
+                {
+                    foreach (var candidate in each.Windows)
+                    {
+                        if (candidate.HasFrame && candidate.Surface != null && candidate.Number > before && (found == null || candidate.Number < found.Number))
+                            found = candidate;
+                    }
+                }
+
+                if (found == null)
+                    return Status.NotFound;
+                before = found.Number;
+            }
+
+            window = found!.Number;
+            app = found.App.Name;
+            title = found.Title;
+            states = (found == _focus ? WindowStates.Focused : 0) | (found.IsMinimized ? WindowStates.Minimized : 0) | (found.IsMaximized ? WindowStates.Maximized : 0);
+            return Status.Ok;
+        }
+
+        public Status Activate(ulong window)
+        {
+            var found = WithNumber(window);
+            if (found == null)
+                return Status.NotFound;
+            EndSwitch();
+            Unminimize(found);
+            Raise(found);
+            if (!_isPrompting)
+                SetFocus(found);
+            MovedUnderPointer();
+            return Status.Ok;
+        }
+
+        public Status Minimize(ulong window)
+        {
+            var found = WithNumber(window);
+            if (found != null)
+                Minimize(found);
+            return found == null ? Status.NotFound : Status.Ok;
+        }
+
+        public Status AskToClose(ulong window)
+        {
+            var found = WithNumber(window);
+            if (found != null)
+                AskToClose(found);
+            return found == null ? Status.NotFound : Status.Ok;
         }
 
         /// <param name="changed">This one's when it is Ok.</param>
-        public Status Open(ulong id, string title, Notification changed, out ulong window)
+        public Status Open(ulong id, string title, WindowKind kind, Notification changed, out ulong window)
         {
             window = 0;
             var app = Find(id);
@@ -122,10 +231,14 @@ namespace DotOS.DisplaySubsystem
                 return Status.PeerDied;
             if (title == null || title.Length > IAppDisplay.MaxTitle)
                 return Status.InvalidArgument;
+            if (kind > WindowKind.Resizable && id != INativeApi.DesktopBadge)
+                return Status.MissingRights;
+            if (kind > WindowKind.Popup)
+                return Status.InvalidArgument;
             if (app.Windows.Count == MaxAppWindows || _count == MaxWindows)
                 return Status.QuotaExceeded;
             window = ++app.LastWindow;
-            app.Windows.Add(new Window(window, app, title, changed));
+            app.Windows.Add(new Window(window, ++_numbers, app, title, kind, changed));
             _count++;
             return Status.Ok;
         }
@@ -146,6 +259,9 @@ namespace DotOS.DisplaySubsystem
             if (title == null || title.Length > IAppDisplay.MaxTitle)
                 return Status.InvalidArgument;
             found.Title = title;
+            if (found.Frame != null)
+                found.Frame.Title = title;
+            FrameChanged(found);
             return Status.Ok;
         }
 
@@ -156,7 +272,11 @@ namespace DotOS.DisplaySubsystem
                 return status;
             if (found.Surface == null)
                 return Status.WouldBlock;
-            Place(found.Surface, x, y);
+            if (found.Kind is WindowKind.Background or WindowKind.Bar)
+                return Status.InvalidArgument;
+            if (found.IsMaximized)
+                return Status.Ok;
+            Place(found, (long)x - found.Frame!.Left, (long)y - found.Frame.Top);
             MovedUnderPointer();
             return Status.Ok;
         }
@@ -189,20 +309,25 @@ namespace DotOS.DisplaySubsystem
                 return Status.Ok;
             }
 
-            if (_compositor.Replace(found.Surface, picture, (int)width, (int)height))
+            var frame = found.Frame!;
+            var before = found.Surface.Area;
+            frame.Show(picture, (int)width, (int)height);
+            if (_compositor.Replace(found.Surface, frame, frame.Width, frame.Height))
             {
-                Place(found.Surface, found.Surface.Area.Left, found.Surface.Area.Top);
+                if (found.Kind == WindowKind.Bar)
+                    _barHeight = (int)height;
+                Place(found, found.KeepsRight ? before.Right - frame.Width : before.Left, found.KeepsBottom ? before.Bottom - frame.Height : before.Top);
                 MovedUnderPointer();
             }
             else if (areas.Length == 0)
             {
-                _compositor.Changed(found.Surface, new Area(0, 0, (int)width, (int)height));
+                _compositor.Changed(found.Surface, new Area(frame.Left, frame.Top, frame.Left + (int)width, frame.Top + (int)height));
             }
 
             for (var i = 0; i < areas.Length; i += IAppDisplay.AreaBytes)
             {
-                var left = Number(areas, i);
-                var top = Number(areas, i + 2);
+                var left = frame.Left + Number(areas, i);
+                var top = frame.Top + Number(areas, i + 2);
                 _compositor.Changed(found.Surface, new Area(left, top, left + Number(areas, i + 4), top + Number(areas, i + 6)));
             }
 
@@ -213,13 +338,25 @@ namespace DotOS.DisplaySubsystem
         {
             value = default;
             var status = Find(id, window, out var found);
-            return found == null ? status : found.Events.TryTake(out value) ? Status.Ok : Status.WouldBlock;
+            if (found == null)
+                return status;
+            if (!found.Events.TryTake(out value))
+                return Status.WouldBlock;
+            if (value.Kind == WindowEventKind.CloseWanted)
+                found.SweepsDeaf = -1;
+            return Status.Ok;
         }
 
         /// <summary>A key; whether it is one to give to the console.</summary>
         public bool Key(InputEventKind kind, KeyCode code, Modifiers modifiers, char character)
         {
             var key = (int)code;
+            if (!_isPrompting && IsForDesktop(kind, code, modifiers))
+            {
+                _presses++;
+                return false;
+            }
+
             if (kind == InputEventKind.KeyDown)
             {
                 _presses++;
@@ -236,8 +373,9 @@ namespace DotOS.DisplaySubsystem
             }
 
             var target = _isPrompting ? null : _focus;
+            // What is typed on the desktop is for nobody.
             if (target == null)
-                return kind != InputEventKind.KeyUp && character != '\0';
+                return (_isPrompting || !_hasDesktop) && kind != InputEventKind.KeyUp && character != '\0';
             Tell(target, new WindowEvent
             {
                 Kind = kind == InputEventKind.KeyDown ? WindowEventKind.KeyDown : kind == InputEventKind.KeyUp ? WindowEventKind.KeyUp : WindowEventKind.KeyRepeat,
@@ -263,12 +401,18 @@ namespace DotOS.DisplaySubsystem
             if (isDown && !_isGrabbed)
             {
                 _isGrabbed = true;
-                _grabbed = WindowUnderPointer();
+                var window = WindowUnderPointer(out var part);
+                _grabbed = part == FramePart.Content ? window : null;
                 if (!_isPrompting)
                 {
-                    if (_grabbed != null)
-                        _compositor.Raise(_grabbed.Surface!);
-                    SetFocus(_grabbed);
+                    EndSwitch();
+                    if (window != null)
+                        Raise(window);
+                    // A click on the bar is about another window, which should not lose the keys for it.
+                    if (window?.Kind != WindowKind.Bar)
+                        SetFocus(window?.Kind == WindowKind.Background ? null : window);
+                    if (window != null && part != FramePart.Content && button == LeftButton)
+                        Pull(window, part);
                 }
             }
 
@@ -282,12 +426,13 @@ namespace DotOS.DisplaySubsystem
 
             _isGrabbed = false;
             _grabbed = null;
+            LetGo();
             MovedUnderPointer();
         }
 
         public void Wheel(int dx, int dy, Modifiers modifiers)
         {
-            var target = _isGrabbed ? _grabbed : WindowUnderPointer();
+            var target = _isGrabbed ? _grabbed : ContentUnderPointer();
             if (target != null)
                 Tell(target, new WindowEvent { Kind = WindowEventKind.Wheel, Modifiers = modifiers, X = dx, Y = dy });
         }
@@ -297,6 +442,9 @@ namespace DotOS.DisplaySubsystem
         {
             if (_isPrompting == isPrompting)
                 return;
+            EndSwitch();
+            _pulled = null;
+            _isGuiAlone = false;
             // A key that was held must not become part of the answer, nor one of the answer part of the window's.
             ForgetKeys();
             if (isPrompting)
@@ -305,12 +453,15 @@ namespace DotOS.DisplaySubsystem
                     Tell(_focus, new WindowEvent { Kind = WindowEventKind.FocusLost });
                 _isPrompting = true;
                 _grabbed = null;
-                _compositor.Raise(_console);
+                ShowConsole();
             }
             else
             {
                 _isPrompting = false;
-                _compositor.Lower(_console);
+                if (_hasDesktop)
+                    _compositor.Remove(_console);
+                else
+                    _compositor.Lower(_console);
                 if (_focus != null)
                     Tell(_focus, new WindowEvent { Kind = WindowEventKind.FocusGained });
             }
@@ -372,6 +523,12 @@ namespace DotOS.DisplaySubsystem
                 _under = null;
             if (_grabbed == window)
                 _grabbed = null;
+            if (_pulled == window)
+                _pulled = null;
+            if (_switching != null && _switching.Contains(window))
+                _switching = null;
+            if (window.Kind == WindowKind.Bar)
+                _barHeight = 0;
             // The keys go to another window of the same app, as after a dialogue, or to the console. Not to whichever window is next: nobody chose that one.
             if (_focus == window)
             {
@@ -379,51 +536,205 @@ namespace DotOS.DisplaySubsystem
                 ForgetKeys();
                 for (var i = window.App.Windows.Count - 1; i >= 0 && _focus == null && !_isPrompting; i--)
                 {
-                    if (window.App.Windows[i].Surface != null)
+                    if (window.App.Windows[i].Surface != null && !window.App.Windows[i].IsMinimized && window.App.Windows[i].Kind is not (WindowKind.Background or WindowKind.Bar))
                         SetFocus(window.App.Windows[i]);
                 }
             }
 
             window.Buffer?.Close();
             window.Changed.Close();
+            TellDesktop(IDisplay.WindowsBit);
             MovedUnderPointer();
         }
 
         private void Show(Window window, WindowPicture picture, int width, int height)
         {
-            var step = _opened++ % CascadeLength * CascadeStep + CascadeStep;
-            var surface = new Surface(picture, 0, 0, width, height, true) { Tag = window };
+            var frame = new Frame(window.App.Name, picture, width, height, !window.HasFrame, window.Kind == WindowKind.Resizable) { Title = window.Title };
+            var surface = new Surface(frame, 0, 0, frame.Width, frame.Height, true) { Tag = window };
+            window.Frame = frame;
             window.Surface = surface;
-            var takesFocus = !_isPrompting && (_presses == window.App.OpenedAt || (_focus != null && _focus.App == window.App));
+            window.WantedWidth = width;
+            window.WantedHeight = height;
+            var takesFocus = !_isPrompting && (window.Kind == WindowKind.Popup
+                || (window.HasFrame && (_presses == window.App.OpenedAt || (_focus != null && _focus.App == window.App))));
             _compositor.Add(surface);
-            Place(surface, step, step);
+            if (window.HasFrame)
+            {
+                var step = _opened++ % CascadeLength * CascadeStep + CascadeStep;
+                Place(window, step - frame.Left, step - frame.Top);
+            }
+            else if (window.Kind == WindowKind.Bar)
+            {
+                _barHeight = height;
+                Place(window, 0, 0);
+            }
+            else if (window.Kind == WindowKind.Popup)
+            {
+                Place(window, 0, _height - _barHeight - height);
+            }
+
+            Raise(window);
             if (takesFocus)
                 SetFocus(window);
             else if (_focus != null)
-                _compositor.Raise(_focus.Surface!);
-            if (_isPrompting)
-                _compositor.Raise(_console);
+                Raise(_focus);
+            TellDesktop(IDisplay.WindowsBit);
             MovedUnderPointer();
         }
 
-        private void Place(Surface surface, int x, int y) =>
-            _compositor.Move(surface, Within(x, StaysVisible - surface.Area.Width, _width - StaysVisible), Within(y, 0, _height - StaysVisible));
+        // Of all there is above each: a trusted prompt, the popups of the desktop, its bar, the windows, its background.
+        private void Raise(Window window)
+        {
+            if (window.Surface == null)
+                return;
+            if (window.Kind == WindowKind.Background)
+            {
+                _compositor.Lower(window.Surface);
+                return;
+            }
+
+            _compositor.Raise(window.Surface);
+            var desktop = Find(INativeApi.DesktopBadge);
+            for (var kind = WindowKind.Bar; desktop != null && kind > window.Kind && kind <= WindowKind.Popup; kind++)
+                RaiseAll(desktop, kind);
+            if (desktop != null && window.HasFrame)
+                RaiseAll(desktop, WindowKind.Popup);
+            if (_isPrompting)
+                ShowConsole();
+        }
+
+        private void RaiseAll(AppWindows app, WindowKind kind)
+        {
+            foreach (var window in app.Windows)
+            {
+                if (window.Kind == kind && window.Surface != null)
+                    _compositor.Raise(window.Surface);
+            }
+        }
+
+        private void ShowConsole()
+        {
+            _compositor.Remove(_console);
+            _compositor.Add(_console);
+        }
+
+        // The corner of its frame, as near as leaves enough of it to take hold of.
+        private void Place(Window window, long x, long y)
+        {
+            var surface = window.Surface!;
+            if (window.Kind == WindowKind.Bar)
+                _compositor.Move(surface, 0, _height - surface.Area.Height);
+            else if (window.IsMaximized)
+                _compositor.Move(surface, -Frame.EdgeWidth, 0);
+            else if (window.Kind != WindowKind.Background)
+                _compositor.Move(surface, Within(x, StaysVisible - surface.Area.Width, _width - StaysVisible), Within(y, 0, _height - _barHeight - StaysVisible));
+        }
 
         private void SetFocus(Window? window)
         {
+            if (window != null && _switching == null)
+                window.LastUsed = ++_uses;
             if (_focus == window)
                 return;
             ForgetKeys();
             if (_focus != null)
+            {
                 Tell(_focus, new WindowEvent { Kind = WindowEventKind.FocusLost });
+                SetActive(_focus, false);
+            }
+
             _focus = window;
             if (window != null)
+            {
                 Tell(window, new WindowEvent { Kind = WindowEventKind.FocusGained });
+                SetActive(window, true);
+            }
+
+            TellDesktop(IDisplay.WindowsBit);
+        }
+
+        private void SetActive(Window window, bool isActive)
+        {
+            if (window.Frame == null)
+                return;
+            window.Frame.IsActive = isActive;
+            FrameChanged(window);
+        }
+
+        private void FrameChanged(Window window)
+        {
+            if (window.Surface == null || !window.HasFrame)
+                return;
+            var frame = window.Frame!;
+            _compositor.Changed(window.Surface, new Area(0, 0, frame.Width, frame.Top));
+            _compositor.Changed(window.Surface, new Area(0, frame.Top, frame.Left, frame.Height));
+            _compositor.Changed(window.Surface, new Area(frame.Width - frame.Left, frame.Top, frame.Width, frame.Height));
+            _compositor.Changed(window.Surface, new Area(0, frame.Height - frame.Left, frame.Width, frame.Height));
+            TellDesktop(IDisplay.WindowsBit);
+        }
+
+        private Window? WithNumber(ulong number)
+        {
+            foreach (var app in _apps)
+            {
+                foreach (var window in app.Windows)
+                {
+                    if (window.Number == number && window.HasFrame && window.Surface != null)
+                        return window;
+                }
+            }
+
+            return null;
+        }
+
+        private void TellDesktop(ulong bits)
+        {
+            if (_desktop.IsValid)
+                _desktop.Signal(bits);
+        }
+
+        private void EndDesktop()
+        {
+            _desktop.Close();
+            _desktop = default;
+            if (Find(INativeApi.DesktopBadge) is { } app)
+                End(app);
+        }
+
+        // Init starts it again. When that does not help either, somebody has to be able to type.
+        private void SweepDesktop()
+        {
+            if (!_hasDesktop)
+                return;
+            if (_desktop.IsValid && _desktop.Signal(0) != Status.Ok)
+                EndDesktop();
+            if (_desktop.IsValid || ++_sweepsLost < LostSweeps)
+                return;
+            _hasDesktop = false;
+            if (!_isPrompting)
+            {
+                _compositor.Add(_console);
+                _compositor.Lower(_console);
+            }
         }
 
         private void ForgetKeys() => Array.Clear(_isDown, 0, _isDown.Length);
 
-        private Window? WindowUnderPointer() => _hasPointer ? _compositor.At(_x, _y)?.Tag as Window : null;
+        private Window? WindowUnderPointer(out FramePart part)
+        {
+            part = FramePart.Content;
+            var surface = _hasPointer ? _compositor.At(_x, _y) : null;
+            if (surface?.Tag is not Window window)
+                return null;
+            part = window.Frame!.At(_x - surface.Area.Left, _y - surface.Area.Top);
+            return window;
+        }
+
+        private Window? ContentUnderPointer()
+        {
+            var window = WindowUnderPointer(out var part);
+            return part == FramePart.Content ? window : null;
+        }
 
         private void PointerTo(long x, long y, Modifiers modifiers)
         {
@@ -431,6 +742,8 @@ namespace DotOS.DisplaySubsystem
             _x = Within(x, 0, _width - 1);
             _y = Within(y, 0, _height - 1);
             _compositor.SetPointer(_picture, new Area(_x, _y, _x + PointerPicture.Width, _y + PointerPicture.Height));
+            if (_pulled != null)
+                PullTo();
             MovedUnderPointer();
             var target = _isGrabbed ? _grabbed : _under;
             if (target != null)
@@ -442,7 +755,7 @@ namespace DotOS.DisplaySubsystem
         {
             if (_isGrabbed && _grabbed != null)
                 return;
-            var under = WindowUnderPointer();
+            var under = ContentUnderPointer();
             if (_under != null && _under != under)
                 Tell(_under, new WindowEvent { Kind = WindowEventKind.PointerLeft });
             _under = under;
@@ -450,7 +763,7 @@ namespace DotOS.DisplaySubsystem
 
         private WindowEvent AtPointer(Window window, WindowEventKind kind, Modifiers modifiers, byte button) => new WindowEvent
         {
-            Kind = kind, Modifiers = modifiers, X = _x - window.Surface!.Area.Left, Y = _y - window.Surface.Area.Top, Button = button,
+            Kind = kind, Modifiers = modifiers, X = _x - window.Surface!.Area.Left - window.Frame!.Left, Y = _y - window.Surface.Area.Top - window.Frame.Top, Button = button,
         };
 
         private static void Tell(Window window, in WindowEvent value)

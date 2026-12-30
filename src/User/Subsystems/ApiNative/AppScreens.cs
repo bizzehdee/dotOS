@@ -42,10 +42,10 @@ namespace DotOS.ApiNative
             return isFirst;
         }
 
-        public Status Open(ScreenRun run, AppManifest manifest, out Endpoint session)
+        public Status Open(ScreenRun run, out Endpoint session)
         {
             session = default;
-            if ((manifest.Services & AppServices.Windows) == 0 || _display == null)
+            if (_display == null)
                 return Status.NotFound;
             // One of its own for each call, so that none has to wait for another while Display starts again.
             var life = Notification.Create(out var status);
@@ -71,6 +71,16 @@ namespace DotOS.ApiNative
             if (old.IsValid)
                 old.Close();
             return status;
+        }
+
+        /// <summary>Whether the person wants it stopped, as it does not answer (#97). Says so once.</summary>
+        public bool IsStopWanted(ScreenRun run)
+        {
+            const ulong atOnce = 1;
+            _lock.Enter();
+            var isWanted = run.Life.IsValid && run.Life.Wait(atOnce, out var bits) == Status.Ok && (bits & IDisplay.StopBit) != 0;
+            _lock.Exit();
+            return isWanted;
         }
 
         /// <summary>The app has ended, and its windows go.</summary>

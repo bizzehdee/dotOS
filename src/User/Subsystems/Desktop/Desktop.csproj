@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    The desktop (plan §10, M14 #97): the background, the bar and the launcher, with the toolkit that apps have. Started by Init through Process on a machine with a
+    screen; safe C#, signed.
+  -->
+  <PropertyGroup>
+    <AssemblyName>desktop</AssemblyName>
+    <RootNamespace>DotOS.DesktopSubsystem</RootNamespace>
+    <DotOSKind>Subsystem</DotOSKind>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../Interfaces/DotOS.Interfaces.csproj" />
+    <ProjectReference Include="../../Api/DotOS.Api.csproj" />
+    <ProjectReference Include="../../Gui/DotOS.Gui.csproj" />
+  </ItemGroup>
+</Project>

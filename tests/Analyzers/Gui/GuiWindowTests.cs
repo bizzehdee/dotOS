@@ -88,6 +88,19 @@ public sealed class GuiWindowTests : IDisposable
         window.Step(1);
         Assert.Equal(((0, 0, Width + 10, Height), "aa"), (next.Shown, box.Text));
 
+        // The person pulls at it, and wants it closed: the app may say no.
+        next.Tell(WindowEventKind.ResizeWanted, Width + 30, Height + 20);
+        window.Step(1);
+        Assert.Equal((0, 0, Width + 30, Height + 20), next.Shown);
+        var asked = 0;
+        window.Closing = () => ++asked == 2;
+        next.Tell(WindowEventKind.CloseWanted);
+        window.Step(1);
+        Assert.Equal((1, false), (asked, window.IsClosed));
+        next.Tell(WindowEventKind.CloseWanted);
+        window.Closing = () => false;
+        window.Step(1);
+
         // The button has the focus. Closed from within, it ends.
         button.Clicked = window.Close;
         next.Tell(WindowEventKind.KeyDown, character: '\n', code: KeyCode.Enter);
@@ -114,7 +127,7 @@ public sealed class GuiWindowTests : IDisposable
             return Status.Ok;
         }
 
-        public Status Open(string title, Notification changed, out ulong window)
+        public Status Open(string title, WindowKind kind, Notification changed, out ulong window)
         {
             window = 1;
             return Status.Ok;
