@@ -24,6 +24,10 @@ namespace DotOS.Tests.KernelTests
             ok &= Parsing();
             ok &= Delegates();
             ok &= SmallCollections();
+            var vectors = VectorCheck.Run();
+            ok &= Kernel.Check(vectors == VectorCheck.Expected, "bcl: Vector128 gives another result than .NET's");
+            // Only where there are instructions for it: the loops choose by that.
+            ok &= Kernel.Check(System.Runtime.Intrinsics.Vector128.IsHardwareAccelerated == (TestThreads.Machine() != TestThreads.MachineRiscV), "bcl: Vector128 is not what this machine has");
             if (ok)
                 Debug.Print("bcl: lists, dictionaries, strings, formatting, parsing and delegates work");
             return ok ? 0 : 1;

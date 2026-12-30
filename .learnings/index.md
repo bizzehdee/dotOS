@@ -159,3 +159,4 @@
 - [host-tests-do-not-check-rights.md](host-tests-do-not-check-rights.md): what passes on the host and is refused in a guest; read before you hand a capability on.
 - [a-readonly-lock-field-locks-nothing.md](a-readonly-lock-field-locks-nothing.md): why `readonly Lock` compiles and does nothing, and why the host tests do not notice; read before giving a class a lock.
 - [a-window-gets-no-keys-before-its-first-picture.md](a-window-gets-no-keys-before-its-first-picture.md): why keys get lost right after a start or before a window is seen; read before you write a test that types.
+- [vector128-is-known-by-its-name.md](vector128-is-known-by-its-name.md): how `Vector128` becomes instructions, how to see that it did, and what it gave; read before you add to it or speed up a loop.

@@ -12,6 +12,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../Shared/CryptoVectors.cs" Link="CryptoVectors.cs" />
+    <Compile Include="../Shared/VectorCheck.cs" Link="VectorCheck.cs" />
     <ProjectReference Include="../../../src/User/Crypto/DotOS.Crypto.csproj" />
   </ItemGroup>
 </Project>

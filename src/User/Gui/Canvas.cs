@@ -58,8 +58,7 @@ namespace DotOS.Gui
                     continue;
                 }
 
-                for (var x = 0; x < row.Length; x++)
-                    row[x] = Blend(row[x], colour, colour >> 24);
+                PixelBlend.Fill(row, colour);
             }
         }
 
@@ -152,15 +151,12 @@ namespace DotOS.Gui
         public void Draw(Picture picture, int left, int top)
         {
             var part = new Rect(left + _x, top + _y, picture.Width, picture.Height).Intersect(_clip);
+            if (part.IsEmpty)
+                return;
             for (var y = part.Top; y < part.Bottom; y++)
             {
                 var from = ((y - top - _y) * picture.Width) + part.Left - left - _x;
-                var to = (y * _stride) + part.Left;
-                for (var x = 0; x < part.Width; x++)
-                {
-                    var colour = picture.Pixels[from + x];
-                    _pixels[to + x] = Blend(_pixels[to + x], colour, colour >> 24);
-                }
+                PixelBlend.Draw(new Span<uint>(_pixels).Slice((y * _stride) + part.Left, part.Width), new ReadOnlySpan<uint>(picture.Pixels).Slice(from, part.Width));
             }
         }
 
@@ -183,38 +179,17 @@ namespace DotOS.Gui
             return x;
         }
 
-        internal static uint Blend(uint below, uint colour, uint alpha)
-        {
-            if (alpha == 0xFF)
-                return colour & 0xFFFFFF;
-            if (alpha == 0)
-                return below;
-            return Mix(below >> 16 & 0xFF, colour >> 16 & 0xFF, alpha) << 16 | Mix(below >> 8 & 0xFF, colour >> 8 & 0xFF, alpha) << 8 | Mix(below & 0xFF, colour & 0xFF, alpha);
-        }
-
-        // Rounded division by 255, right for all that can come.
-        private static uint Mix(uint below, uint above, uint alpha)
-        {
-            var sum = (above * alpha) + (below * (0xFF - alpha)) + 128;
-            return (sum + (sum >> 8)) >> 8;
-        }
-
         private void Draw(Glyph glyph, int x, int baseline, uint colour)
         {
             var left = x + glyph.Left + _x;
             var top = baseline - glyph.Top + _y;
             var part = new Rect(left, top, glyph.Width, glyph.Height).Intersect(_clip);
-            var alpha = colour >> 24;
+            if (part.IsEmpty)
+                return;
             for (var row = part.Top; row < part.Bottom; row++)
             {
                 var from = ((row - top) * glyph.Width) + part.Left - left;
-                var to = (row * _stride) + part.Left;
-                for (var i = 0; i < part.Width; i++)
-                {
-                    uint covered = glyph.Coverage[from + i];
-                    if (covered != 0)
-                        _pixels[to + i] = Blend(_pixels[to + i], colour, alpha == 0xFF ? covered : Mix(0, covered, alpha));
-                }
+                PixelBlend.Cover(new Span<uint>(_pixels).Slice((row * _stride) + part.Left, part.Width), new ReadOnlySpan<byte>(glyph.Coverage).Slice(from, part.Width), colour);
             }
         }
 
@@ -223,7 +198,7 @@ namespace DotOS.Gui
             x += _x;
             y += _y;
             if (_clip.Contains(x, y))
-                _pixels[(y * _stride) + x] = Blend(_pixels[(y * _stride) + x], colour, colour >> 24);
+                _pixels[(y * _stride) + x] = PixelBlend.Blend(_pixels[(y * _stride) + x], colour, colour >> 24);
         }
 
         // How many samples of the pixel that ends this far from the corner's centre lie in the circle.

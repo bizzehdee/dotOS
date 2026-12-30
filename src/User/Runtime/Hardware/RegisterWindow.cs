@@ -97,9 +97,7 @@ namespace DotOS.Hardware
         /// </summary>
         public void Write(ulong offset, System.ReadOnlySpan<uint> values)
         {
-            var to = (uint*)Range(offset, (ulong)values.Length * sizeof(uint), sizeof(uint));
-            for (var i = 0; i < values.Length; i++)
-                to[i] = values[i];
+            Pixels.Copy(values, (uint*)Range(offset, (ulong)values.Length * sizeof(uint), sizeof(uint)));
         }
 
         /// <summary>The same, byte by byte.</summary>

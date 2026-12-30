@@ -225,35 +225,9 @@ namespace DotOS.DisplaySubsystem
                 var count = target.Length - done < _source.Length ? target.Length - done : _source.Length;
                 var source = _source.AsSpan(0, count);
                 pixels.CopyRow(part.Left - at.Left + done, y - at.Top, source);
-                for (var i = 0; i < count; i++)
-                    target[done + i] = Over(source[i], target[done + i]);
+                PixelRow.Over(source, target.Slice(done, count));
                 done += count;
             }
-        }
-
-        /// <summary>A pixel whose colours are multiplied by its alpha, over another.</summary>
-        internal static uint Over(uint top, uint below)
-        {
-            var alpha = top >> 24;
-            if (alpha == 255)
-                return top;
-            if (alpha == 0)
-                return below;
-            // Two channels at a time. x * a / 255, rounded, is (x * a + 128 + (x * a + 128 >> 8)) >> 8.
-            var rest = 255 - alpha;
-            var even = (below & 0x00FF00FF) * rest + 0x00800080;
-            even = (even + ((even >> 8) & 0x00FF00FF)) >> 8 & 0x00FF00FF;
-            var odd = (below >> 8 & 0x00FF00FF) * rest + 0x00800080;
-            odd = odd + ((odd >> 8) & 0x00FF00FF) & 0xFF00FF00;
-            return Added(top & 0x00FF00FF, even) | Added(top >> 8 & 0x00FF00FF, odd >> 8) << 8;
-        }
-
-        // An app can say that a colour is more than its alpha: such a one is as bright as it gets, and does not run into the next.
-        private static uint Added(uint a, uint b)
-        {
-            var sum = a + b;
-            var over = sum & 0x01000100;
-            return (sum | over - (over >> 8)) & 0x00FF00FF;
         }
     }
 }

@@ -41,6 +41,15 @@ src/Corlib/System/Runtime/CompilerServices/RuntimeHelpers.cs | System.Runtime.Co
 src/Corlib/System/Runtime/CompilerServices/Unsafe.cs | System.Runtime.CompilerServices.Unsafe | unsafe
 src/Corlib/System/Runtime/CompilerServices/Unsafe.cs | System.Runtime.CompilerServices.Unsafe.AsPointer(T) | pointer types 1
 src/Corlib/System/Runtime/CompilerServices/Unsafe.cs | System.Runtime.CompilerServices.Unsafe.AsRef(void*) | pointer types 1
+src/Corlib/System/Runtime/Intrinsics/Vector128.Generic.cs | System.Runtime.Intrinsics.Lane.Bits(T) | Unsafe calls 5
+src/Corlib/System/Runtime/Intrinsics/Vector128.Generic.cs | System.Runtime.Intrinsics.Lane.From(ulong) | Unsafe calls 1
+src/Corlib/System/Runtime/Intrinsics/Vector128.Generic.cs | System.Runtime.Intrinsics.Lane.IsLess(T, T) | Unsafe calls 1
+src/Corlib/System/Runtime/Intrinsics/Vector128.Generic.cs | System.Runtime.Intrinsics.Vector128.Count | Unsafe calls 1
+src/Corlib/System/Runtime/Intrinsics/Vector128.Generic.cs | System.Runtime.Intrinsics.Vector128.operator <<(Vector128<T>, int) | Unsafe calls 1
+src/Corlib/System/Runtime/Intrinsics/Vector128.Generic.cs | System.Runtime.Intrinsics.Vector128.operator >>>(Vector128<T>, int) | Unsafe calls 1
+src/Corlib/System/Runtime/Intrinsics/Vector128.cs | System.Runtime.Intrinsics.Vector128.At(Vector128<T>, int) | Unsafe calls 2
+src/Corlib/System/Runtime/Intrinsics/Vector128.cs | System.Runtime.Intrinsics.Vector128.LoadUnsafe(T) | Unsafe calls 2
+src/Corlib/System/Runtime/Intrinsics/Vector128.cs | System.Runtime.Intrinsics.Vector128.StoreUnsafe(Vector128<T>, T) | Unsafe calls 1
 src/Corlib/System/Runtime/RuntimeExports.cs | System.Runtime.RuntimeExports | unsafe
 src/Corlib/System/Runtime/RuntimeExports.cs | System.Runtime.RuntimeExports.Box(void*, void*) | pointer types 2
 src/Corlib/System/Runtime/RuntimeExports.cs | System.Runtime.RuntimeExports.RhBox(void*, byte) | pointer types 1, Unsafe calls 1
@@ -1144,9 +1153,9 @@ src/User/Runtime/Ipc/IpcMessage.cs | DotOS.Ipc.IpcWriter.WriteBytes(ReadOnlySpan
 src/User/Runtime/Ipc/IpcMessage.cs | DotOS.Ipc.IpcWriter.WriteString(string) | fixed 1, pointer types 1, address-of 1
 src/User/Runtime/Ipc/PageBuffer.cs | DotOS.Ipc.PageBuffer | unsafe
 src/User/Runtime/Ipc/PageBuffer.cs | DotOS.Ipc.PageBuffer.Read(int, Span<byte>) | pointer types 1
-src/User/Runtime/Ipc/PageBuffer.cs | DotOS.Ipc.PageBuffer.Read(int, Span<uint>) | pointer types 1
+src/User/Runtime/Ipc/PageBuffer.cs | DotOS.Ipc.PageBuffer.Read(int, Span<uint>) | pointer types 2
 src/User/Runtime/Ipc/PageBuffer.cs | DotOS.Ipc.PageBuffer.Write(int, ReadOnlySpan<byte>) | pointer types 1
-src/User/Runtime/Ipc/PageBuffer.cs | DotOS.Ipc.PageBuffer.Write(int, ReadOnlySpan<uint>) | pointer types 1
+src/User/Runtime/Ipc/PageBuffer.cs | DotOS.Ipc.PageBuffer.Write(int, ReadOnlySpan<uint>) | pointer types 2
 src/User/Runtime/KernelLogReader.cs | DotOS.User.Runtime.KernelLogReader | unsafe
 src/User/Runtime/KernelLogReader.cs | DotOS.User.Runtime.KernelLogReader.Read(byte[], int) | fixed 1, pointer types 1, address-of 1
 src/User/Runtime/Lock.cs | DotOS.User.Runtime.Lock | unsafe
@@ -1156,6 +1165,9 @@ src/User/Runtime/PageHeap.cs | DotOS.User.Runtime.PageHeap | unsafe
 src/User/Runtime/PageHeap.cs | DotOS.User.Runtime.PageHeap.GrowRanges() | pointer types 1
 src/User/Runtime/PageHeap.cs | DotOS.User.Runtime.PageHeap.GrowTable() | pointer types 1
 src/User/Runtime/PageHeap.cs | DotOS.User.Runtime.PageHeap.Initialise(int, ulong) | pointer types 2
+src/User/Runtime/Pixels.cs | DotOS.User.Runtime.Pixels | unsafe
+src/User/Runtime/Pixels.cs | DotOS.User.Runtime.Pixels.Copy(ReadOnlySpan<uint>, uint*) | pointer types 1
+src/User/Runtime/Pixels.cs | DotOS.User.Runtime.Pixels.Copy(uint*, Span<uint>) | pointer types 1
 src/User/Runtime/Platform.cs | DotOS.User.Runtime.Platform | unsafe
 src/User/Runtime/Platform.cs | DotOS.User.Runtime.Platform.Architecture | pointer types 1
 src/User/Runtime/Processes/ChildProcess.cs | DotOS.Processes.ChildProcess.Quota(QuotaInfo) | unsafe, address-of 1

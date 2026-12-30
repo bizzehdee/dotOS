@@ -58,7 +58,7 @@ public sealed class CanvasTests
         for (var alpha = 0u; alpha < 256; alpha++)
         {
             for (var below = 0u; below < 256; below += 5)
-                Assert.Equal((uint)Math.Round(((200 * alpha) + (below * (255 - alpha))) / 255.0), Canvas.Blend(below, 200, alpha));
+                Assert.Equal((uint)Math.Round(((200 * alpha) + (below * (255 - alpha))) / 255.0), PixelBlend.Blend(below, 200, alpha));
         }
 
         Assert.Equal(Status.Ok, Picture.Create(2, 2, [Red, 0, 0x800000FF, 0xFF00FF00], out var picture));

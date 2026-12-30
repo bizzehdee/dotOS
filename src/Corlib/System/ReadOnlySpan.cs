@@ -73,6 +73,8 @@ namespace System
 
         public int Length => _length;
 
+        internal ref T Reference => ref _reference;
+
         public bool IsEmpty => _length == 0;
 
         public ref readonly T this[int index]

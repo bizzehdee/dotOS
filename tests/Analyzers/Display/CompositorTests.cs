@@ -144,16 +144,16 @@ public sealed class CompositorTests
         {
             for (uint below = 0; below < 256; below++)
             {
-                var result = Compositor.Over(alpha << 24, below * 0x01010101);
+                var result = PixelRow.Over(alpha << 24, below * 0x01010101);
                 var expected = (uint)Math.Round(below * (255 - alpha) / 255.0, MidpointRounding.AwayFromZero);
                 Assert.Equal((expected, expected, expected), (result & 0xFF, result >> 8 & 0xFF, result >> 16 & 0xFF));
             }
         }
 
         // Colours that are more than the alpha.
-        Assert.Equal(0xFFFFFFFFu, Compositor.Over(0x01FFFFFF, 0xFFFFFFFF));
-        Assert.Equal(0xFFFF00FFu, Compositor.Over(0x01FF00FF, 0xFFFF00FF));
-        Assert.Equal(0xFF00FF00u, Compositor.Over(0x0100FF00, 0xFF00FF00));
+        Assert.Equal(0xFFFFFFFFu, PixelRow.Over(0x01FFFFFF, 0xFFFFFFFF));
+        Assert.Equal(0xFFFF00FFu, PixelRow.Over(0x01FF00FF, 0xFFFF00FF));
+        Assert.Equal(0xFF00FF00u, PixelRow.Over(0x0100FF00, 0xFF00FF00));
     }
 
     [Fact]
@@ -213,7 +213,7 @@ public sealed class CompositorTests
                     if (!area.Contains(x, y))
                         continue;
                     var top = picture.Pixels[(y - area.Top) * picture.Width + x - area.Left];
-                    pixels[y * Width + x] = isOpaque ? top : Compositor.Over(top, pixels[y * Width + x]);
+                    pixels[y * Width + x] = isOpaque ? top : PixelRow.Over(top, pixels[y * Width + x]);
                 }
             }
         }

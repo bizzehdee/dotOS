@@ -107,7 +107,7 @@ namespace DotOS.Ipc
             _lock.Enter();
             var status = CheckWords(offset, source.Length);
             if (status == Status.Ok)
-                source.CopyTo(new Span<uint>((byte*)_address + offset, source.Length));
+                Pixels.Copy(source, (uint*)((byte*)_address + offset));
             _lock.Exit();
             return status;
         }
@@ -117,7 +117,7 @@ namespace DotOS.Ipc
             _lock.Enter();
             var status = CheckWords(offset, destination.Length);
             if (status == Status.Ok)
-                new ReadOnlySpan<uint>((byte*)_address + offset, destination.Length).CopyTo(destination);
+                Pixels.Copy((uint*)((byte*)_address + offset), destination);
             _lock.Exit();
             return status;
         }
