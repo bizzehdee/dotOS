@@ -75,6 +75,9 @@ namespace DotKernel.Sdk.Testing
         /// </summary>
         public void GrantWindows(Endpoint display) => _app.Screen = display;
 
+        /// <summary>Gives the app one of the system's fonts (#96), a TrueType file. Without it <see cref="NativeApi.Font"/> gives NotFound.</summary>
+        public void GrantFont(FontKind kind, byte[] file) => _app.Fonts[kind] = file;
+
         /// <summary>Makes an authority one that the system trusts (#93), for <see cref="NetworkAccess.ConnectSecurely(string, ushort, ulong, out TlsStream, out TlsFailure, string[])"/>. There are none at first.</summary>
         /// <param name="certificate">Its certificate; false when it cannot be one.</param>
         public bool TrustAuthority(byte[] certificate)
@@ -147,6 +150,8 @@ namespace DotKernel.Sdk.Testing
 
             public Endpoint Screen { get; set; }
 
+            public Dictionary<FontKind, byte[]> Fonts { get; } = [];
+
             public Status WhoAmI(out string me)
             {
                 me = name;
@@ -181,6 +186,23 @@ namespace DotKernel.Sdk.Testing
             {
                 session = Screen;
                 return session.IsValid ? Status.Ok : Status.NotFound;
+            }
+
+            public Status UseFont(FontKind kind, MemoryObject font, uint length) => Status.MissingRights;
+
+            public Status Font(FontKind kind, out MemoryObject font, out uint length)
+            {
+                font = default;
+                length = 0;
+                if (!Fonts.TryGetValue(kind, out var file))
+                    return Status.NotFound;
+                var memory = PageBuffer.Allocate((file.Length + PageBuffer.PageBytes - 1) / PageBuffer.PageBytes, out var status);
+                if (memory == null)
+                    return status;
+                memory.Write(0, file);
+                font = memory.Detach();
+                length = (uint)file.Length;
+                return Status.Ok;
             }
 
             public Status AllowListening() => Session.IsValid ? Status.Ok : Status.MissingRights;

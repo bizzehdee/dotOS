@@ -1117,3 +1117,29 @@ External sources the project relies on. Each entry says what the source is, whic
 - **Why this one:** a licence that allows it in a GPL work, glyphs of exactly 8x16 with no kerning, and still maintained.
 
 **Extract:** in the BDF every glyph has `BBX 8 16 0 -4` and 16 rows of one byte, the highest bit on the left. The font has 1018 characters, for when more than ASCII is wanted.
+
+## DejaVu 2.37, the fonts of windows
+
+- **What:** DejaVu Sans and DejaVu Sans Mono. A dependency of the image, not a source of facts.
+- **Version:** 2.37. Retrieved 2026-12-29.
+- **Origin:** `https://github.com/dejavu-fonts/dejavu-fonts/releases/download/version_2_37/dejavu-fonts-ttf-2.37.tar.bz2`, SHA-256 `fa9ca4d13871dd122f61258a80d01751d603b4d3ee14095d65453b4e846e17d7`.
+- **Archived:** no. The build fetches it. The licence is Bitstream Vera's and Arev's, and DejaVu's own changes are in the public domain; it has to go with the fonts, and a changed font may have neither name in its own.
+
+## OpenType 1.9.1: the tables of a TrueType font
+
+- **What:** the chapters `otff`, `head`, `hhea`, `maxp`, `hmtx`, `loca`, `glyf`, `cmap` and `kern`, for #96.
+- **Version:** 1.9.1. Retrieved 2026-12-29.
+- **Origin:** `https://learn.microsoft.com/en-us/typography/opentype/spec/` and the chapter's name.
+- **Archived:** `research/local/opentype-1.9.1/` (not in the repository).
+
+**Extract:**
+- Between two points that are both off the curve there is one on it, in the middle. A contour may have none on it at all.
+- `cmap` 4: the first segment whose end is not below the character; `idRangeOffset` counts from its own place. The header's `searchRange` and the like are not to be believed.
+- A composite's offset is not scaled with the part unless `SCALED_COMPONENT_OFFSET` says so.
+
+## PSF: fonts of pixels
+
+- **What:** the headers and the Unicode table of PSF 1 and 2, for #96.
+- **Origin:** `https://www.win.tue.nl/~aeb/linux/kbd/font-formats-1.html`. Retrieved 2026-12-29. Not archived.
+
+**Extract:** version 1 is always 8 pixels wide, with 256 or 512 characters. After the bitmaps comes, for each one, the list of its characters, ended by 0xFFFF (UTF-8 and 0xFF in version 2); after 0xFFFE (0xFE) come sequences.

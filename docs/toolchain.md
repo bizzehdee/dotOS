@@ -55,6 +55,7 @@ C# 15's `updated-memory-safety-rules` feature is not set: SDKs 11.0.100 and 11.0
 |---|---|---|
 | `clang` | Assembling `src/Kernel/Hal/**/*.S` | 21.1.8 |
 | `ld.lld` | Linking `kernel.elf` | 21.1.8 |
+| `bzip2` | Unpacking the fonts of windows | 1.0.8 |
 | `sgdisk` | Partitioning the disk image | 1.0.10 |
 | `mformat`, `mcopy` (mtools) | Formatting the ESP and copying files into it, without mounting anything | 4.0.49 |
 | `curl`, `sha256sum` or `shasum` | Fetching and checking Limine | |
@@ -1476,6 +1477,27 @@ When the driver ends, its memory goes at once. Each row looks whether it is stil
 `DotKernel.Api.Window` is the app's side: an array of pixels, `Show` for the part that changed, `Next` and `Wait` for events. It keeps the two buffers in step, and when Display was started again it opens the window anew with the last picture. In a host test, `HostApi.GrantWindows` gives the app a display of the test's.
 
 **Tests.** `CompositorTests` compares the compositor with a model that draws everything again after each change; `DesktopTests` covers windows and `Window` against the real desktop; `TextScreenTests` covers the text, the formats and the text kept. `DriverTests` checks in the guest that only Display's role opens the framebuffer and that a second `Take` ends the first. `DisplayTests` uses the console on every architecture through QEMU's keyboard, mouse and screenshots, from which `ScreenText` reads the letters back: typing, the pointer, a trusted prompt, and all again after the driver, Console, Display and Input were killed; and with `window-app` two windows, their order and keys, the prompt above them, an app that ends, and a Display that was killed under a window. `device-tests pointer` beside the shell says when an event reaches a subscriber without the role.
+
+## Gui toolkit
+
+`DotKernel.Gui` (#96, `src/User/Gui`, safe C#, in the SDK) is what apps draw and build windows with. It runs in the app with the app's rights and is no boundary: the system trusts nothing that it draws.
+
+**Drawing.** `Canvas` draws into `Window.Pixels`: fills, lines, frames, round corners, pictures with alpha and text, all inside a clip that only gets smaller. Colours are 0xAARRGGBB. There is no floating point in the corlib, so all of it is in whole numbers. Painting allocates nothing once the characters in use are known.
+
+**Fonts.**
+- `TrueTypeFont` reads `glyf` (simple and composite), `cmap` 4 and 12, `hmtx` and `kern`. `OutlineRaster` works out how much of each pixel an outline covers. Hinting, `GPOS` and `GSUB` are not read, so scripts that need shaping are not laid out properly. Widths are whole pixels.
+- `BitmapFont` reads PSF 1 and 2.
+- A font file is not trusted. Reading outside a table gives 0, and a character has at most 10,000 points, 64 parts and 1024 pixels on a side; one beyond that is empty.
+- **Where they come from:** DejaVu 2.37, pinned in `build/fonts.env`. `build/lib/fonts.sh` downloads the release into `.cache/fonts/<version>/`, checks its SHA-256 on every build, and writes `out/fonts`. When pinned, both fonts were the same files as in the npm package `dejavu-fonts-ttf` 2.37.3. To take a newer one, change the file and compare in the same way. The licence is on every image as `DEJAVU-LICENSE`.
+- **How an app gets one:** Init reads both from the initrd and gives them to ApiNative (`INativeApi.UseFont`) on a machine with a screen. `INativeApi.Font` moves a copy to the app, which pays for it; one that cannot gets `QuotaExceeded`. Nothing is shared, so no app can change what another one reads.
+
+**Widgets.** A `Widget` says how large it would like to be (`Measure`), is placed (`Place`), and paints itself. `Surface` has the tree, the focus, what is open above the rest, and the area to paint again. `GuiWindow` has the loop. There are `Label`, `Button`, `TextBox`, `ListBox`, `ScrollView`, `MenuBar`, `FileDialog`, and the layouts `Stack` and `Grid`.
+- All work without a mouse: Tab and Shift+Tab, Enter and Space, the arrows, Escape, F10 for menus, and Control with a letter for a menu's shortcut.
+- `FileDialog` shows one directory that the app has open and those in it, and gives a path; it opens nothing. With `NativeApi.Data` that is the app's own directory. Files elsewhere are #186.
+- `Theme` has the colours, fonts and sizes. `Theme.Light` and `Theme.Dark` are there, and `Surface.Theme` can be set at any time.
+- All of a window is for one thread.
+
+**Tests.** `CanvasTests`, `FontTests` (outlines of known area, every character of both fonts, damaged files), `WidgetTests` and `GuiWindowTests` on the host; `HostApi.GrantFont` gives an app a font there. `GuiTests` uses `gui-app` by keyboard and mouse on every architecture.
 
 ## Shell
 
@@ -3030,3 +3052,4 @@ None.
 | 2026-12-29 | IPC | A signal says when nobody can wait for it any more (#184). |
 | 2026-12-29 | Shell | `exit` ends the shell though an app that it started still runs (#185). |
 | 2026-12-29 | Display; ApiNative and DotKernel.Api; Least privilege | Windows for apps: `IAppDisplay`, `DotKernel.Api.Window` and the service `windows`; the service `input` is gone (#95). |
+| 2026-12-29 | Gui toolkit; ApiNative and DotKernel.Api; Driver SDK | `DotKernel.Gui`: drawing, TrueType and PSF fonts, widgets, layouts and themes; the DejaVu fonts, which apps get from ApiNative (#96). |

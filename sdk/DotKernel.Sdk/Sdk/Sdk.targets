@@ -16,6 +16,7 @@
     <Reference Include="$(DotKernelSdkRoot)libraries/DotKernel.Crypto.dll" Private="true" />
     <Reference Include="$(DotKernelSdkRoot)libraries/DotKernel.Tls.dll" Private="true" />
     <Reference Include="$(DotKernelSdkRoot)libraries/DotKernel.Api.dll" Private="true" Condition="'$(DotKernelKind)' == 'App' or '$(DotKernelKind)' == 'Library'" />
+    <Reference Include="$(DotKernelSdkRoot)libraries/DotKernel.Gui.dll" Private="true" Condition="'$(DotKernelKind)' == 'App' or '$(DotKernelKind)' == 'Library'" />
     <Reference Include="$(DotKernelSdkRoot)libraries/DotKernel.Drivers.dll" Private="true" Condition="'$(DotKernelKind)' == 'Driver'" />
     <Analyzer Include="$(DotKernelSdkRoot)analyzers/DotKernel.Analyzers.dll" />
     <Analyzer Include="$(DotKernelSdkRoot)analyzers/DotKernel.IpcGenerator.dll" />

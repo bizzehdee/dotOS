@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- An app with widgets (#96), used by a test at QEMU's keyboard, mouse and screen. -->
+  <PropertyGroup>
+    <AssemblyName>gui-app</AssemblyName>
+    <RootNamespace>DotKernel.Tests.GuiApp</RootNamespace>
+    <DotKernelKind>App</DotKernelKind>
+    <DotKernelServices>windows</DotKernelServices>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../src/User/Gui/DotKernel.Gui.csproj" />
+    <ProjectReference Include="../../../src/User/Api/DotKernel.Api.csproj" />
+    <ProjectReference Include="../../../src/User/Interfaces/DotKernel.Interfaces.csproj" />
+  </ItemGroup>
+</Project>

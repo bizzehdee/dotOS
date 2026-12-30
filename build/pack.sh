@@ -36,7 +36,7 @@ output=$(cd "$output" && pwd)
 
 configuration=Release
 dk_info "building what the SDK carries"
-for project in src/Corlib.Safe src/User/Runtime src/User/Interfaces src/User/Crypto src/User/Tls src/User/Api src/User/Sdk.Drivers tools/Analyzers tools/IpcGenerator; do
+for project in src/Corlib.Safe src/User/Runtime src/User/Interfaces src/User/Crypto src/User/Tls src/User/Api src/User/Gui src/User/Sdk.Drivers tools/Analyzers tools/IpcGenerator; do
     dotnet build "$dk_repo_root/$project" --nologo --verbosity quiet -c "$configuration" || dk_die "C# build failed for $project"
 done
 

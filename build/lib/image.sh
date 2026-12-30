@@ -36,6 +36,8 @@ dk_build_esp() {
     cp "$loaders/LICENSE" "$esp/EFI/BOOT/LIMINE-LICENSE"
     # The console's font (#94) asks that its licence comes with it.
     cp "$dk_repo_root/src/User/Subsystems/Display/SPLEEN-LICENSE" "$esp/EFI/BOOT/SPLEEN-LICENSE"
+    # As that of windows does (#96), and build.sh put it there.
+    cp "$dk_repo_root/out/fonts/LICENSE" "$esp/EFI/BOOT/DEJAVU-LICENSE"
 }
 
 # dk_build_disk <esp dir> <kernel command line> <output image>: a GPT disk with one FAT32 ESP holding

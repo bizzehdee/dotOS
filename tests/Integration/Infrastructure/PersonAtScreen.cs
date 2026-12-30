@@ -62,6 +62,9 @@ internal sealed class PersonAtScreen : IAsyncDisposable
 
     public Task TypeAsync(char letter) => Qmp.TypeAsync([Key(letter)], _cancellation);
 
+    /// <summary>Keys pressed together, by QEMU's names.</summary>
+    public Task PressAsync(params string[] keys) => Qmp.ChordAsync(_cancellation, keys);
+
     public Task<Screen> LookAsync() => Qmp.ScreendumpAsync(_cancellation);
 
     public async Task SeeAsync(Func<Screen, bool> isIt, string what)

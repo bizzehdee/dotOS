@@ -28,6 +28,7 @@
     <InternalsVisibleTo Include="DotKernel.Tests.Analyzers" />
     <Compile Include="../../src/User/Crypto/*.cs" Link="Crypto/%(Filename)%(Extension)" />
     <Compile Include="../../src/User/Tls/*.cs" Link="Tls/%(Filename)%(Extension)" />
+    <Compile Include="../../src/User/Gui/*.cs" Link="Gui/%(Filename)%(Extension)" />
     <Compile Include="../../src/User/Sdk.Drivers/RegisterBlock.cs;../../src/User/Sdk.Drivers/PciConfig.cs;../../src/User/Sdk.Drivers/DmaBuffer.cs;../../src/User/Sdk.Drivers/Irq.cs;../../src/User/Sdk.Drivers/Virtqueue.cs;../../src/User/Sdk.Drivers/VirtioPciDevice.cs" Link="Drivers/%(Filename)%(Extension)" />
     <Compile Include="../../src/User/Subsystems/Name/NameRegistry.cs" Link="Name/%(Filename)%(Extension)" />
     <ProjectReference Include="../../tools/IpcGenerator/DotKernel.IpcGenerator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" PrivateAssets="all" />

@@ -39,6 +39,7 @@ namespace DotKernel.ApiNative
         private LogProxy _log;                                          // ApiNative's own writer: app delegator, reporter, auditor (#60)
         private Endpoint _files;                                        // FileSystem, as /Data (#74)
         private readonly AppScreens _screens = new AppScreens();
+        private readonly AppFonts _fonts = new AppFonts();
         private readonly AppNetworks _networks = new AppNetworks(work => Thread.Start(() => work()) != null);
         private Endpoint _packages;                                     // Package, for installed apps (#78)
         private bool _isCleaning;                                       // what an earlier ApiNative had open is being closed
@@ -202,6 +203,25 @@ namespace DotKernel.ApiNative
             var status = run == null ? Status.MissingRights : _screens.Open(run.Screen, manifest, out session);
             if (session.IsValid)
                 IpcServer.ReleaseAfterReply(session.Handle);
+            return status;
+        }
+
+        public Status UseFont(FontKind kind, MemoryObject font, uint length)
+        {
+            if (IpcServer.CallerBadge == INativeApi.InitBadge && _fonts.Use(kind, font, length))
+                return Status.Ok;
+            font.Close();
+            return Status.MissingRights;
+        }
+
+        public Status Font(FontKind kind, out MemoryObject font, out uint length)
+        {
+            font = default;
+            length = 0;
+            var status = RunOfCaller(out _) == null ? Status.MissingRights : _fonts.Copy(kind, out font, out length);
+            // It stays here when the app cannot pay for it.
+            if (font.IsValid)
+                IpcServer.ReleaseAfterReply(font.Handle);
             return status;
         }
 

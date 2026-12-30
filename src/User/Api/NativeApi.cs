@@ -113,6 +113,36 @@ namespace DotKernel.Api
         }
 
         /// <summary>
+        /// One of the system's fonts (#96), as a TrueType file; <see cref="Status.NotFound"/> on a machine without a screen, <see cref="Status.QuotaExceeded"/> when the app has
+        /// not the memory for it, which takes twice the size of the file for a moment.
+        /// </summary>
+        public static Status Font(FontKind kind, out byte[] file)
+        {
+            file = null;
+            MemoryObject memory = default;
+            var length = 0u;
+            var status = FileCalls.UntilNotBusy(() => Api.Font(kind, out memory, out length));
+            if (status != Status.Ok)
+                return status;
+            // What an app cannot pay for does not arrive.
+            var buffer = memory.IsValid ? PageBuffer.Open(memory, out status) : null;
+            if (buffer == null)
+            {
+                memory.Close();
+                return status == Status.Ok ? Status.QuotaExceeded : status;
+            }
+
+            if (length <= buffer.Length)
+            {
+                file = new byte[length];
+                status = buffer.Read(0, file);
+            }
+
+            buffer.Close();
+            return file == null ? Status.InvalidArgument : status;
+        }
+
+        /// <summary>
         /// Whether others may connect to the app (#91), without waiting: <see cref="Status.WouldBlock"/> while the owner is asked.
         /// <see cref="NetworkAccess.ListenTcp(ushort, out TcpServer)"/> does this itself, and waits.
         /// </summary>

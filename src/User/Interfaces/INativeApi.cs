@@ -142,5 +142,16 @@ namespace DotKernel.Interfaces
         /// </summary>
         [IpcMethod(22)]
         Status Windows(out Endpoint session);
+
+        /// <summary>Init only, once for each (#96): a font file for apps. The memory is ApiNative's when it is Ok.</summary>
+        [IpcMethod(23)]
+        Status UseFont(FontKind kind, MemoryObject font, uint length);
+
+        /// <summary>
+        /// App (#96): a copy of a font file, for which the app pays: <see cref="Status.QuotaExceeded"/> or no memory when it cannot. <see cref="Status.NotFound"/> on a machine
+        /// without a screen.
+        /// </summary>
+        [IpcMethod(24)]
+        Status Font(FontKind kind, out MemoryObject font, out uint length);
     }
 }

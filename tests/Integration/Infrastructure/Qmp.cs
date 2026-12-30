@@ -62,6 +62,14 @@ public sealed class Qmp : IAsyncDisposable
         }
     }
 
+    /// <summary>Presses keys together, such as ctrl and s.</summary>
+    public async Task ChordAsync(CancellationToken cancellationToken, params string[] keys)
+    {
+        var together = new JsonArray([.. keys.Select(key => new JsonObject { ["type"] = "qcode", ["data"] = key })]);
+        await ExecuteAsync("send-key", new JsonObject { ["keys"] = together }, cancellationToken);
+        await Task.Delay(150, cancellationToken);
+    }
+
     /// <summary>Presses the machine's power button once.</summary>
     public Task PowerButtonAsync(CancellationToken cancellationToken) => ExecuteAsync("system_powerdown", null, cancellationToken);
 

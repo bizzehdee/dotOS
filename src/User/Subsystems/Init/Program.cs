@@ -78,6 +78,9 @@ namespace DotKernel.Init
         private const int MaxKeyBytes = 4096;
         private const string RootsMember = "trusted-roots";             // the authorities whose certificates are believed (#93)
         private const int MaxRootsBytes = 1024 * 1024;
+        private const string SansMember = "fonts/sans.ttf";              // what windows write with (#96)
+        private const string MonoMember = "fonts/mono.ttf";
+        private const int MaxFontBytes = 2 * 1024 * 1024;
 
         // A badge with no role (#56): a capability that may only read from a subsystem.
         internal const ulong NoRoleBadge = 1;
@@ -223,7 +226,7 @@ namespace DotKernel.Init
                             if (hasPackages)
                                 GivePackages(api, packageEndpoint);
                             if (hasDisplay)
-                                GiveDisplay(api, displayEndpoint);
+                                GiveDisplay(api, displayEndpoint, archive);
                         }
 
                         return watched.Run != null;
@@ -317,7 +320,7 @@ namespace DotKernel.Init
                     TellInput(inputEndpoint, true);
                     hasDisplay = true;
                     if (apiWatch != null)
-                        GiveDisplay(api, displayEndpoint);
+                        GiveDisplay(api, displayEndpoint, archive);
                 }
 
                 ok &= pixels == 0 || display != null;
@@ -916,7 +919,7 @@ namespace DotKernel.Init
         }
 
         // Display (#95) for ApiNative, which may have it make the sessions of apps.
-        private static void GiveDisplay(NativeApiProxy api, Endpoint displayEndpoint)
+        private static void GiveDisplay(NativeApiProxy api, Endpoint displayEndpoint, ProgramArchive archive)
         {
             var display = displayEndpoint.ForSending(ServiceRoles.AppDisplay, out var status);
             if (status == Status.Ok)
@@ -924,6 +927,32 @@ namespace DotKernel.Init
             CloseSent(display);
             if (status != Status.Ok)
                 Debug.Print("api-native has no windows to give apps: " + Describe(status));
+            status = GiveFont(api, FontKind.Sans, archive.Read(SansMember, MaxFontBytes));
+            if (status == Status.Ok)
+                status = GiveFont(api, FontKind.Mono, archive.Read(MonoMember, MaxFontBytes));
+            if (status != Status.Ok)
+                Debug.Print("api-native has no fonts to give apps: " + Describe(status));
+        }
+
+        private static Status GiveFont(NativeApiProxy api, FontKind kind, byte[] file)
+        {
+            var memory = InMemory(file, out var status);
+            return memory == null ? status : api.UseFont(kind, memory.Detach(), (uint)file.Length);
+        }
+
+        // Memory with these bytes, to be sent; NotFound for none.
+        private static PageBuffer InMemory(byte[] bytes, out Status status)
+        {
+            status = Status.NotFound;
+            if (bytes == null)
+                return null;
+            var memory = PageBuffer.Allocate((bytes.Length + PageBuffer.PageBytes - 1) / PageBuffer.PageBytes, out status);
+            if (memory != null)
+                status = memory.Write(0, bytes);
+            if (memory == null || status == Status.Ok)
+                return memory;
+            memory.Close();
+            return null;
         }
 
         // Whether Display runs, for Input, which gives events to nobody else then (#94); again when Input was started again.
@@ -1016,12 +1045,9 @@ namespace DotKernel.Init
         private static Status GiveRoots(ProgramArchive archive, Endpoint packageEndpoint)
         {
             var roots = archive.Read(RootsMember, MaxRootsBytes);
-            if (roots == null)
-                return Status.NotFound;
-            var memory = PageBuffer.Allocate((roots.Length + PageBuffer.PageBytes - 1) / PageBuffer.PageBytes, out var status);
+            var memory = InMemory(roots, out var status);
             if (memory == null)
                 return status;
-            status = memory.Write(0, roots);
             var caller = packageEndpoint.ForSending(IPackages.InitBadge, out var made);
             if (status == Status.Ok && made == Status.Ok)
                 status = new PackagesProxy(caller).UseRoots(memory.Detach(), (uint)roots.Length);

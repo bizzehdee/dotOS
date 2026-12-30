@@ -393,6 +393,10 @@ public sealed class AppNetworksTests
 
         public Status Windows(out Endpoint session) => throw new NotSupportedException();
 
+        public Status UseFont(FontKind kind, MemoryObject font, uint length) => throw new NotSupportedException();
+
+        public Status Font(FontKind kind, out MemoryObject font, out uint length) => throw new NotSupportedException();
+
         public Status UseLogAndConfig(Endpoint log, Endpoint config) => throw new NotSupportedException();
 
         public Status Log(out Endpoint writer) => throw new NotSupportedException();
