@@ -23,11 +23,11 @@ public sealed class UsbStorageTests
     private const string Gone = "user storage: usb-storage\\S+ is gone.*";
     private const string Killed = "user device: usb-storage ended unexpectedly; restarting it";
 
-    public static TheoryData<string, bool> Machines => Iommu.WithAndWithout;
+    public static TheoryData<string, IommuKind> Machines => Iommu.WithAndWithout;
 
     [Theory]
     [MemberData(nameof(Machines))]
-    public async Task AStickIsUsedEjectedAndPulledOut(string arch, bool iommu)
+    public async Task AStickIsUsedEjectedAndPulledOut(string arch, IommuKind iommu)
     {
         _ = RepositoryLayout.KernelImage(arch);
         var cancellation = TestContext.Current.CancellationToken;

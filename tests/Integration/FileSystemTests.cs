@@ -49,7 +49,7 @@ public sealed class FileSystemTests
             await SeeAsync("plug the disk in now");
             for (var end = DateTime.UtcNow + TimeSpan.FromSeconds(20); await qmp.HasDeviceAsync("nvme", cancellation); await Task.Delay(20, cancellation))
                 Assert.True(DateTime.UtcNow < end, $"{arch}: the drive did not leave its slot.\n{qemu.OutputSoFar}");
-            await qmp.PlugInDiskAsync("nvme", "nvme", "slot-nvme", PathOf(directory.FullName, "nvme"), null, false, cancellation);
+            await qmp.PlugInDiskAsync("nvme", "nvme", "slot-nvme", PathOf(directory.FullName, "nvme"), null, IommuKind.None, cancellation);
 
             var result = await qemu.WaitAsync(Qemu.BootTimeout, cancellation);
             Assert.False(result.TimedOut, $"{arch}: the files scenario did not finish.\n{result.Transcript}");

@@ -18,11 +18,11 @@ public sealed class BlockDeviceTests
     // Each disk's block size and the most bytes its driver moves at once.
     private static readonly (int BlockBytes, int Most)[] Disks = [(512, 131072), (512, 131072), (512, 131072), (4096, 131072), (512, 65536), (512, 65536)];
 
-    public static TheoryData<string, bool> Machines => Iommu.WithAndWithout;
+    public static TheoryData<string, IommuKind> Machines => Iommu.WithAndWithout;
 
     [Theory]
     [MemberData(nameof(Machines))]
-    public async Task EveryKindOfDiskIsReadAndWritten(string arch, bool iommu)
+    public async Task EveryKindOfDiskIsReadAndWritten(string arch, IommuKind iommu)
     {
         _ = RepositoryLayout.KernelImage(arch);
         // In the build's own directory: a system's temporary one can be in memory.
@@ -66,7 +66,7 @@ public sealed class BlockDeviceTests
     }
 
     // Two virtio disks, the second read-only; two namespaces of an NVMe controller; two disks on an AHCI controller.
-    private static string[] Devices(string[] files, bool iommu)
+    private static string[] Devices(string[] files, IommuKind iommu)
     {
         List<string> arguments = [];
         for (var i = 0; i < files.Length; i++)

@@ -25,11 +25,11 @@ public sealed class HotPlugTests
     private static readonly string[] Names = ["virtio", "nvme"];
     private static readonly string[] Drivers = ["virtio-blk-pci", "nvme"];
 
-    public static TheoryData<string, bool, bool> Machines
+    public static TheoryData<string, bool, IommuKind> Machines
     {
         get
         {
-            var machines = new TheoryData<string, bool, bool> { { "x64", false, false } };
+            var machines = new TheoryData<string, bool, IommuKind> { { "x64", false, IommuKind.None } };
             foreach (var row in Iommu.WithAndWithout)
                 machines.Add(row.Data.Item1, true, row.Data.Item2);
             return machines;
@@ -38,7 +38,7 @@ public sealed class HotPlugTests
 
     [Theory]
     [MemberData(nameof(Machines))]
-    public async Task DisksAreUsedAsTheyComeAndGo(string arch, bool isNative, bool iommu)
+    public async Task DisksAreUsedAsTheyComeAndGo(string arch, bool isNative, IommuKind iommu)
     {
         _ = RepositoryLayout.KernelImage(arch);
         var cancellation = TestContext.Current.CancellationToken;

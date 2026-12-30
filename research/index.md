@@ -887,6 +887,20 @@ External sources the project relies on. Each entry says what the source is, whic
 - **Fault record** of 16 bytes: page 63:12; in the second word source 15:0, reason 39:32, type 62 (1 is a read), present 63, which writing 1 clears.
 - **`DMAR`:** structures from byte 48, each with type at 0 and length at 2. Unit (0): flags 4 (bit 0: all that no other has), segment 6, registers 8, scopes from 16. Reserved memory (1): segment 6, first byte 8, last 16, scopes from 24. A scope: type 0, length 1, start bus 5, then pairs of device and function; every pair but the last is a bridge whose secondary bus the next is on.
 
+## AMD I/O Virtualization Technology (IOMMU) Specification, 48882 revision 3.05
+
+- **What:** the specification of AMD's IOMMU, and of the ACPI table `IVRS`.
+- **Version:** January 2020, revision 3.05-PUB. There are later ones. Supplied by the owner on 2026-12-30, as AMD's site needs a browser.
+- **Archived locally only:** `research/local/amd-iommu-48882-3.05/48882_3.05.pdf`, SHA-256 `157168f89db237da86c36eeb21f62ffeb100415558407d0aab61f40d3186d255`.
+- **Origin:** AMD's documentation site, publication 48882.
+
+**No extract:** the document's terms do not allow parts of it to be passed on. Where the kernel's IOMMU driver (#73) took what from:
+- **Memory formats** (`AmdViFormat`): sections 2.2.2 (device table, and in which order an entry may change), 2.2.3 (page tables), 2.4 (commands), 2.5 with Tables 44 and 55 (events). Table 44 says that an entry without a translation refuses, and logs it.
+- **Registers** (`AmdViIommu`): chapter 3, sections 3.3 (capability) and 3.4 (memory-mapped registers). Section 2.5.1 says how the log starts again after an overflow.
+- **The ACPI table** (`Ivrs`): chapter 5, with Table 86 (flags of a unit) and Table 95 (settings of a device).
+
+**QEMU 10.2.1** (`https://github.com/qemu/qemu/blob/v10.2.1/hw/i386/amd_iommu.c`): what it does with this is in `.learnings/qemu-hides-an-iommu-in-several-ways.md`.
+
 ## Arm System Memory Management Unit version 3, IHI 0070 D.a
 
 - **What:** the specification of the SMMUv3, versions 3.0 to 3.3.

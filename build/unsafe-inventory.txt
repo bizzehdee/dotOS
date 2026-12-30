@@ -625,6 +625,19 @@ src/Kernel/Hal/Common/Acpi/Iort.cs | DotKernel.Hal.Acpi.Iort..ctor(byte*, uint) 
 src/Kernel/Hal/Common/Acpi/Iort.cs | DotKernel.Hal.Acpi.Iort.IsListWhole(byte*, uint, uint, uint, uint) | pointer types 1
 src/Kernel/Hal/Common/Acpi/Iort.cs | DotKernel.Hal.Acpi.Iort.TryRead(byte*, uint, Iort) | pointer types 1
 src/Kernel/Hal/Common/Acpi/Iort.cs | DotKernel.Hal.Acpi.Iort._table | pointer types 1
+src/Kernel/Hal/Common/Acpi/Ivrs.cs | DotKernel.Hal.Acpi.Ivrs | unsafe
+src/Kernel/Hal/Common/Acpi/Ivrs.cs | DotKernel.Hal.Acpi.Ivrs..ctor(byte*, uint, delegate*<uint, uint, uint>) | pointer types 1, function pointers 1
+src/Kernel/Hal/Common/Acpi/Ivrs.cs | DotKernel.Hal.Acpi.Ivrs.AreEntriesWhole(byte*, uint) | pointer types 1
+src/Kernel/Hal/Common/Acpi/Ivrs.cs | DotKernel.Hal.Acpi.Ivrs.EntriesOf(byte*) | pointer types 1
+src/Kernel/Hal/Common/Acpi/Ivrs.cs | DotKernel.Hal.Acpi.Ivrs.EntryBytes(byte*, uint) | pointer types 1
+src/Kernel/Hal/Common/Acpi/Ivrs.cs | DotKernel.Hal.Acpi.Ivrs.HasNewer(byte*) | pointer types 1
+src/Kernel/Hal/Common/Acpi/Ivrs.cs | DotKernel.Hal.Acpi.Ivrs.IsMemory(byte*) | pointer types 1
+src/Kernel/Hal/Common/Acpi/Ivrs.cs | DotKernel.Hal.Acpi.Ivrs.IsUnit(byte*) | pointer types 1
+src/Kernel/Hal/Common/Acpi/Ivrs.cs | DotKernel.Hal.Acpi.Ivrs.TryFindUnit(int, byte*, uint) | pointer types 1
+src/Kernel/Hal/Common/Acpi/Ivrs.cs | DotKernel.Hal.Acpi.Ivrs.TryNext(uint, byte*, uint) | pointer types 1
+src/Kernel/Hal/Common/Acpi/Ivrs.cs | DotKernel.Hal.Acpi.Ivrs.TryRead(byte*, uint, delegate*<uint, uint, uint>, Ivrs) | pointer types 1, function pointers 1
+src/Kernel/Hal/Common/Acpi/Ivrs.cs | DotKernel.Hal.Acpi.Ivrs._readConfiguration | function pointers 1
+src/Kernel/Hal/Common/Acpi/Ivrs.cs | DotKernel.Hal.Acpi.Ivrs._table | pointer types 1
 src/Kernel/Hal/Common/Acpi/LittleEndian.cs | DotKernel.Hal.Acpi.LittleEndian | unsafe
 src/Kernel/Hal/Common/Acpi/LittleEndian.cs | DotKernel.Hal.Acpi.LittleEndian.ReadUInt16(byte*) | pointer types 1
 src/Kernel/Hal/Common/Acpi/LittleEndian.cs | DotKernel.Hal.Acpi.LittleEndian.ReadUInt32(byte*) | pointer types 1
@@ -896,6 +909,16 @@ src/Kernel/Hal/RiscV64/Sbi.cs | DotKernel.Hal.RiscV64.Sbi.Call(ulong, ulong, ulo
 src/Kernel/Hal/RiscV64/Sbi.cs | DotKernel.Hal.RiscV64.Sbi.SendIpi(ulong) | address-of 1
 src/Kernel/Hal/RiscV64/SvPageTable.cs | DotKernel.Hal.RiscV64.SvPageTable | unsafe
 src/Kernel/Hal/RiscV64/SvPageTable.cs | DotKernel.Hal.RiscV64.SvPageTable.TryFindLeaf(ulong, ulong, ulong, ulong) | pointer types 1
+src/Kernel/Hal/X64/AmdViIommu.cs | DotKernel.Hal.X64.AmdViIommu | unsafe
+src/Kernel/Hal/X64/AmdViIommu.cs | DotKernel.Hal.X64.AmdViIommu..ctor(PlatformAccess*, ulong, Ivrs, int, uint, uint) | pointer types 1
+src/Kernel/Hal/X64/AmdViIommu.cs | DotKernel.Hal.X64.AmdViIommu.EntryOf(uint) | pointer types 1
+src/Kernel/Hal/X64/AmdViIommu.cs | DotKernel.Hal.X64.AmdViIommu.TryStart(PlatformAccess*, ulong, Ivrs, int, uint, uint, byte, string) | pointer types 1
+src/Kernel/Hal/X64/AmdViIommu.cs | DotKernel.Hal.X64.AmdViIommu.TryTurnOn(byte) | pointer types 4
+src/Kernel/Hal/X64/AmdViIommu.cs | DotKernel.Hal.X64.AmdViIommu._commands | pointer types 1
+src/Kernel/Hal/X64/AmdViIommu.cs | DotKernel.Hal.X64.AmdViIommu._devices | pointer types 1
+src/Kernel/Hal/X64/AmdViIommu.cs | DotKernel.Hal.X64.AmdViIommu._events | pointer types 1
+src/Kernel/Hal/X64/AmdViIommu.cs | DotKernel.Hal.X64.AmdViIommu._platform | pointer types 1
+src/Kernel/Hal/X64/AmdViIommu.cs | DotKernel.Hal.X64.AmdViIommu._status | pointer types 1
 src/Kernel/Hal/X64/CpuidFeatures.cs | DotKernel.Hal.X64.CpuidFeatures | unsafe
 src/Kernel/Hal/X64/CpuidFeatures.cs | DotKernel.Hal.X64.CpuidFeatures.ReadFeatures(uint) | address-of 4
 src/Kernel/Hal/X64/CpuidFeatures.cs | DotKernel.Hal.X64.CpuidFeatures.ReadSignature() | address-of 1
@@ -944,8 +967,9 @@ src/Kernel/Hal/X64/X64Cpu.cs | DotKernel.Hal.X64.X64Cpu.SetIoPermissions(byte*, 
 src/Kernel/Hal/X64/X64Cpu.cs | DotKernel.Hal.X64.X64Cpu.Speculation | address-of 1
 src/Kernel/Hal/X64/X64Cpu.cs | DotKernel.Hal.X64.X64Cpu.TryReadHardwareRandom(ulong, string) | address-of 2
 src/Kernel/Hal/X64/X64Iommu.cs | DotKernel.Hal.X64.X64Iommu | unsafe
-src/Kernel/Hal/X64/X64Iommu.cs | DotKernel.Hal.X64.X64Iommu.TryGetReservation(PlatformAccess*, int, uint, ulong, ulong) | pointer types 1, address-of 1
+src/Kernel/Hal/X64/X64Iommu.cs | DotKernel.Hal.X64.X64Iommu.TryGetReservation(PlatformAccess*, int, uint, ulong, ulong) | pointer types 1, address-of 2
 src/Kernel/Hal/X64/X64Iommu.cs | DotKernel.Hal.X64.X64Iommu.TryStart(PlatformAccess*, int, IIommu, string) | pointer types 1, address-of 1
+src/Kernel/Hal/X64/X64Iommu.cs | DotKernel.Hal.X64.X64Iommu.TryStartAmd(PlatformAccess*, int, IIommu, string) | pointer types 1, address-of 1
 src/Kernel/Hal/X64/X64Irq.cs | DotKernel.Hal.X64.X64Irq | unsafe
 src/Kernel/Hal/X64/X64Irq.cs | DotKernel.Hal.X64.X64Irq.Acknowledge(TrapFrame*) | pointer types 2
 src/Kernel/Hal/X64/X64Irq.cs | DotKernel.Hal.X64.X64Irq.Initialise(PlatformAccess*) | pointer types 1, address-of 1

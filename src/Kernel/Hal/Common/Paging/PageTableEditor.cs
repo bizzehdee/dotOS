@@ -54,7 +54,7 @@ namespace DotKernel.Hal.Paging
                         return MapResult.OutOfTableMemory;
                     }
 
-                    *slot = TFormat.EncodeTable(created);
+                    *slot = TFormat.EncodeTable(created, current);
                     if (firstCreatedSlot == null)
                     {
                         firstCreatedSlot = slot;
@@ -200,7 +200,7 @@ namespace DotKernel.Hal.Paging
                 var created = memory.AllocateZeroedFrame();
                 if (created == 0)
                     return false;
-                table[i] = TFormat.EncodeTable(created);
+                table[i] = TFormat.EncodeTable(created, TFormat.Levels - 1);
             }
 
             return true;

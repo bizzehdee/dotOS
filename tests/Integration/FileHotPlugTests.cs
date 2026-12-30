@@ -78,7 +78,7 @@ public sealed class FileHotPlugTests
             {
                 await SeeAsync("user file-tests: plug it in now", count);
                 await GoneAsync();
-                await qmp.PlugInDiskAsync("virtio-blk-pci", Disk, "slot-plugged", image, failsOnceAt, iommu: false, cancellation);
+                await qmp.PlugInDiskAsync("virtio-blk-pci", Disk, "slot-plugged", image, failsOnceAt, iommu: IommuKind.None, cancellation);
             }
 
             // The system says that it is done with a disk a moment before the slot loses its power, which is when QEMU takes it out.

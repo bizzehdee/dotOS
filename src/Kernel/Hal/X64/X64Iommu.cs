@@ -5,7 +5,7 @@ using DotKernel.Hal.Contracts;
 
 namespace DotKernel.Hal.X64
 {
-    /// <summary>Finds the machine's IOMMUs (#73): Intel's in the ACPI table <c>DMAR</c>.</summary>
+    /// <summary>Finds the machine's IOMMUs (#73): Intel's in the ACPI table <c>DMAR</c>, AMD's in <c>IVRS</c>.</summary>
     internal sealed unsafe class X64Iommu : IHalIommu
     {
         private const ulong CacheLine = 64;             // on every x86-64 CPU
@@ -19,9 +19,11 @@ namespace DotKernel.Hal.X64
         {
             iommu = null;
             problem = string.Empty;
-            if (!platform->HasAcpi || !platform->Acpi.TryFind(Dmar.Signature, out var table, out var length))
+            if (!platform->HasAcpi)
                 return false;
-            if (!Dmar.TryRead(table, length, &ReadConfiguration, out var dmar) || dmar.IsOptedOut)
+            if (!platform->Acpi.TryFind(Dmar.Signature, out var table, out var length))
+                return TryStartAmd(platform, index, out iommu, out problem);
+            if (!Dmar.TryRead(table, length, &PciConfiguration.Read, out var dmar) || dmar.IsOptedOut)
             {
                 problem = dmar.IsOptedOut ? "the firmware asks not to" : "its ACPI table is damaged";
                 return index == 0;
@@ -29,7 +31,7 @@ namespace DotKernel.Hal.X64
 
             if (!dmar.TryGetUnit(index, out var registers, out var bytes))
                 return false;
-            if (registers == 0 || registers % 4096 != 0 || registers + bytes < registers || registers + bytes > 1UL << 48)
+            if (!IsPlace(registers, bytes))
                 problem = "its registers are nowhere";
             else
                 iommu = VtdIommu.TryStart(platform, platform->MapDevice(new PhysAddr(registers), bytes).Value, bytes, dmar, index, out problem);
@@ -41,8 +43,15 @@ namespace DotKernel.Hal.X64
             requesterId = 0;
             first = 1;
             last = 0;
-            return platform->HasAcpi && platform->Acpi.TryFind(Dmar.Signature, out var table, out var length)
-                && Dmar.TryRead(table, length, &ReadConfiguration, out var dmar) && dmar.TryGetReservation(index, out requesterId, out first, out last);
+            if (!platform->HasAcpi)
+                return false;
+            if (!platform->Acpi.TryFind(Dmar.Signature, out var table, out var length))
+            {
+                return platform->Acpi.TryFind(Ivrs.Signature, out table, out length) && Ivrs.TryRead(table, length, &PciConfiguration.Read, out var ivrs)
+                    && ivrs.TryGetReservation(index, out requesterId, out first, out last);
+            }
+
+            return Dmar.TryRead(table, length, &PciConfiguration.Read, out var dmar) && dmar.TryGetReservation(index, out requesterId, out first, out last);
         }
 
         public static void Clean(ulong address, ulong bytes)
@@ -53,13 +62,29 @@ namespace DotKernel.Hal.X64
             Interlocked.MemoryBarrier();
         }
 
-        // Through the configuration ports, which the kernel keeps for itself (HardwareRules). The caller holds the lock around the IOMMUs.
-        private static uint ReadConfiguration(uint requesterId, uint offset)
+        [KernelAllocates]
+        private static bool TryStartAmd(PlatformAccess* platform, int index, out IIommu iommu, out string problem)
         {
-            const ushort address = 0xCF8;
-            const ushort data = 0xCFC;
-            Instructions.OutDword(address, 1U << 31 | requesterId << 8 | offset);
-            return Instructions.InDword(data);
+            iommu = null;
+            problem = string.Empty;
+            if (!platform->Acpi.TryFind(Ivrs.Signature, out var table, out var length))
+                return false;
+            if (!Ivrs.TryRead(table, length, &PciConfiguration.Read, out var ivrs))
+            {
+                problem = "its ACPI table is damaged";
+                return index == 0;
+            }
+
+            if (!ivrs.TryGetUnit(index, out var registers, out var function, out var capability, out var flags))
+                return false;
+            if (!IsPlace(registers, AmdViIommu.RegisterBytes))
+                problem = "its registers are nowhere";
+            else
+                iommu = AmdViIommu.TryStart(platform, platform->MapDevice(new PhysAddr(registers), AmdViIommu.RegisterBytes).Value, ivrs, index, function, capability, flags, out problem);
+            return true;
         }
+
+        private static bool IsPlace(ulong registers, ulong bytes) =>
+            registers != 0 && registers % 4096 == 0 && registers + bytes > registers && registers + bytes <= 1UL << 48;
     }
 }

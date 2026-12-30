@@ -15,11 +15,11 @@ public sealed class XhciTests
     private const string Mouse = "0627:0001, full speed";
     private const string Stick = "46f4:0001, super speed";
 
-    public static TheoryData<string, bool> Machines => Iommu.WithAndWithout;
+    public static TheoryData<string, IommuKind> Machines => Iommu.WithAndWithout;
 
     [Theory]
     [MemberData(nameof(Machines))]
-    public async Task DevicesAreFoundAsTheyComeAndGo(string arch, bool iommu)
+    public async Task DevicesAreFoundAsTheyComeAndGo(string arch, IommuKind iommu)
     {
         _ = RepositoryLayout.KernelImage(arch);
         var cancellation = TestContext.Current.CancellationToken;
@@ -61,7 +61,7 @@ public sealed class XhciTests
     /// </summary>
     [Theory]
     [MemberData(nameof(Machines))]
-    public async Task AKeyboardBehindAHubComesAndGoes(string arch, bool iommu)
+    public async Task AKeyboardBehindAHubComesAndGoes(string arch, IommuKind iommu)
     {
         _ = RepositoryLayout.KernelImage(arch);
         var cancellation = TestContext.Current.CancellationToken;

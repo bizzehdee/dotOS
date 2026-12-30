@@ -93,10 +93,10 @@ public sealed class Qmp : IAsyncDisposable
         ExecuteAsync("device_add", new JsonObject { ["driver"] = driver, ["id"] = id, ["bus"] = bus }, cancellationToken);
 
     /// <summary>The same for a network card, whose cable is <paramref name="network"/>.</summary>
-    public Task PlugInCardAsync(string driver, string id, string bus, string network, bool iommu, CancellationToken cancellationToken)
+    public Task PlugInCardAsync(string driver, string id, string bus, string network, IommuKind iommu, CancellationToken cancellationToken)
     {
         var arguments = new JsonObject { ["driver"] = driver, ["id"] = id, ["bus"] = bus, ["netdev"] = network };
-        if (iommu && driver.StartsWith("virtio-", StringComparison.Ordinal))
+        if (iommu != IommuKind.None && driver.StartsWith("virtio-", StringComparison.Ordinal))
             arguments["iommu_platform"] = true;
         return ExecuteAsync("device_add", arguments, cancellationToken);
     }
@@ -116,7 +116,7 @@ public sealed class Qmp : IAsyncDisposable
     /// <summary>
     /// The same for a disk whose data is in the file <paramref name="path"/>. The first write to its sector <paramref name="failsOnceAt"/> fails.
     /// </summary>
-    public async Task PlugInDiskAsync(string driver, string id, string bus, string path, int? failsOnceAt, bool iommu, CancellationToken cancellationToken, string? port = null)
+    public async Task PlugInDiskAsync(string driver, string id, string bus, string path, int? failsOnceAt, IommuKind iommu, CancellationToken cancellationToken, string? port = null)
     {
         // Opened anew each time: QEMU 10.2.1 keeps an NVMe drive's block device after the drive was unplugged, and its lock on the file.
         var node = $"dk{Guid.NewGuid():N}"[..20];
@@ -133,7 +133,7 @@ public sealed class Qmp : IAsyncDisposable
             arguments["port"] = port;
         if (driver == "nvme")
             arguments["serial"] = id;
-        else if (iommu && driver.StartsWith("virtio-", StringComparison.Ordinal))
+        else if (iommu != IommuKind.None && driver.StartsWith("virtio-", StringComparison.Ordinal))
             arguments["iommu_platform"] = true;
         await ExecuteAsync("device_add", arguments, cancellationToken);
     }

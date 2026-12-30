@@ -110,7 +110,7 @@ namespace DotKernel.Hal.RiscV64
 
         public static ulong Address(ulong entry, int level) => SvEntry.Address(entry);
 
-        public static ulong EncodeTable(ulong table) => SvEntry.EncodeTable(table);
+        public static ulong EncodeTable(ulong table, int level) => SvEntry.EncodeTable(table);
 
         public static ulong EncodeLeaf(ulong physical, PageFlags flags, int level) => SvEntry.EncodeLeaf(physical, flags);
 
@@ -131,7 +131,7 @@ namespace DotKernel.Hal.RiscV64
 
         public static ulong Address(ulong entry, int level) => SvEntry.Address(entry);
 
-        public static ulong EncodeTable(ulong table) => SvEntry.EncodeTable(table);
+        public static ulong EncodeTable(ulong table, int level) => SvEntry.EncodeTable(table);
 
         public static ulong EncodeLeaf(ulong physical, PageFlags flags, int level) => SvEntry.EncodeLeaf(physical, flags);
 

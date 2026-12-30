@@ -17,11 +17,11 @@ public sealed class UsbHidTests
     private const string Started = "user device: started usb-hid 0.1.0";
     private static readonly TimeSpan AnswerTimeout = TimeSpan.FromSeconds(10);
 
-    public static TheoryData<string, bool> Machines => Iommu.WithAndWithout;
+    public static TheoryData<string, IommuKind> Machines => Iommu.WithAndWithout;
 
     [Theory]
     [MemberData(nameof(Machines))]
-    public async Task KeysAndMouseWorkHoweverTheyComeAndGo(string arch, bool iommu)
+    public async Task KeysAndMouseWorkHoweverTheyComeAndGo(string arch, IommuKind iommu)
     {
         _ = RepositoryLayout.KernelImage(arch);
         var cancellation = TestContext.Current.CancellationToken;

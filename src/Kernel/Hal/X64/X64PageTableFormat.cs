@@ -57,7 +57,7 @@ namespace DotKernel.Hal.X64
         }
 
         // Intermediate tables allow everything; each leaf decides.
-        public static ulong EncodeTable(ulong table) => table | Present | Writable | UserAccessible;
+        public static ulong EncodeTable(ulong table, int level) => table | Present | Writable | UserAccessible;
 
         public static ulong EncodeLeaf(ulong physical, PageFlags flags, int level)
         {

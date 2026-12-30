@@ -45,7 +45,7 @@ namespace DotKernel.Hal.Arm64
 
         public static ulong Address(ulong entry, int level) => entry & AddressMask;
 
-        public static ulong EncodeTable(ulong table) => table | Valid | TableOrPage;
+        public static ulong EncodeTable(ulong table, int level) => table | Valid | TableOrPage;
 
         public static ulong EncodeLeaf(ulong physical, PageFlags flags, int level)
         {

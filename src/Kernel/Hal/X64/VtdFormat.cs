@@ -81,7 +81,7 @@ namespace DotKernel.Hal.X64
 
         public static ulong Address(ulong entry, int level) => VtdEntry.Address(entry);
 
-        public static ulong EncodeTable(ulong table) => VtdEntry.Encode(table);
+        public static ulong EncodeTable(ulong table, int level) => VtdEntry.Encode(table);
 
         public static ulong EncodeLeaf(ulong physical, PageFlags flags, int level) => VtdEntry.Encode(physical);
 
@@ -103,7 +103,7 @@ namespace DotKernel.Hal.X64
 
         public static ulong Address(ulong entry, int level) => VtdEntry.Address(entry);
 
-        public static ulong EncodeTable(ulong table) => VtdEntry.Encode(table);
+        public static ulong EncodeTable(ulong table, int level) => VtdEntry.Encode(table);
 
         public static ulong EncodeLeaf(ulong physical, PageFlags flags, int level) => VtdEntry.Encode(physical);
 

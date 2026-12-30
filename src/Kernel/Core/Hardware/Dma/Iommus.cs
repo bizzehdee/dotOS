@@ -228,7 +228,7 @@ namespace DotKernel.Core.Hardware
         {
             KernelLog.Write("iommu: device ");
             WriteDevice(fault.RequesterId);
-            KernelLog.Write(!fault.HasAddress ? " was refused an access" : fault.IsWrite ? " was refused writing at " : " was refused reading at ");
+            KernelLog.Write(!fault.HasAddress ? " was refused an access" : !fault.HasDirection ? " was refused an access at " : fault.IsWrite ? " was refused writing at " : " was refused reading at ");
             if (fault.HasAddress)
                 KernelLog.WriteHex(fault.Address, 16);
             KernelLog.Write(" (cause ");

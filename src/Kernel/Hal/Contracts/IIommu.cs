@@ -61,8 +61,20 @@ namespace DotKernel.Hal.Contracts
         {
             RequesterId = requesterId;
             HasAddress = true;
+            HasDirection = true;
             Address = address;
             IsWrite = isWrite;
+            Cause = cause;
+        }
+
+        /// <summary>One that may have been reading or writing.</summary>
+        public IommuFault(uint requesterId, ulong address, uint cause)
+        {
+            RequesterId = requesterId;
+            HasAddress = true;
+            HasDirection = false;
+            Address = address;
+            IsWrite = false;
             Cause = cause;
         }
 
@@ -71,6 +83,7 @@ namespace DotKernel.Hal.Contracts
         {
             RequesterId = requesterId;
             HasAddress = false;
+            HasDirection = false;
             Address = 0;
             IsWrite = false;
             Cause = cause;
@@ -78,8 +91,11 @@ namespace DotKernel.Hal.Contracts
 
         public uint RequesterId { get; }
 
-        /// <summary>Whether <see cref="Address"/> and <see cref="IsWrite"/> say anything.</summary>
+        /// <summary>Whether <see cref="Address"/> says anything.</summary>
         public bool HasAddress { get; }
+
+        /// <summary>Whether <see cref="IsWrite"/> does.</summary>
+        public bool HasDirection { get; }
 
         public ulong Address { get; }
 
@@ -90,6 +106,6 @@ namespace DotKernel.Hal.Contracts
 
         /// <summary>The same device at the same page for the same reason.</summary>
         public bool IsLike(in IommuFault other) =>
-            RequesterId == other.RequesterId && HasAddress == other.HasAddress && Address >> 12 == other.Address >> 12 && IsWrite == other.IsWrite && Cause == other.Cause;
+            RequesterId == other.RequesterId && HasAddress == other.HasAddress && HasDirection == other.HasDirection && Address >> 12 == other.Address >> 12 && IsWrite == other.IsWrite && Cause == other.Cause;
     }
 }

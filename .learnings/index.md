@@ -135,7 +135,7 @@
 - [removing-an-app-can-bring-an-old-version-back.md](removing-an-app-can-bring-an-old-version-back.md): with the newer of two copies gone the older one counts again; read before removing something that `TwoCopies` names, or adding a multi-step change on disk.
 - [a-server-can-be-answered-and-still-asleep.md](a-server-can-be-answered-and-still-asleep.md): an answered caller runs only when the loan comes back, and how such a lost wake was found with gdb; read before changing lending, recall or replies, or when a guest hangs without an error.
 
-- [qemu-hides-an-iommu-in-several-ways.md](qemu-hides-an-iommu-in-several-ways.md): a missing device tree node, firmware that hangs and virtio devices that go past it; read before testing with an IOMMU.
+- [qemu-hides-an-iommu-in-several-ways.md](qemu-hides-an-iommu-in-several-ways.md): a missing device tree node, firmware that hangs, virtio devices that go past it, and an AMD one that lets everything through; read before testing with an IOMMU.
 - [exit-33-does-not-mean-that-a-scenario-passed.md](exit-33-does-not-mean-that-a-scenario-passed.md): the kernel exits so whatever Init says; read before repeating a scenario in a script.
 - [read-device-registers-in-whole-words.md](read-device-registers-in-whole-words.md): byte reads of 32-bit registers give 0 on QEMU, without an error; read before writing a driver or a simulated device.
 - [usb-devices-without-an-address.md](usb-devices-without-an-address.md): a device that failed, or whose driver was killed, answers for the next one; read before changing how USB ports are reset.

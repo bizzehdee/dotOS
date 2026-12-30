@@ -19,28 +19,29 @@ public sealed class DriverSdkTests
 {
     private static readonly string[] Edu = ["-device", "edu,dma_mask=0xffffffffffffffff"];
 
-    public static TheoryData<string, string, string[], string, bool> Machines => new()
+    public static TheoryData<string, string, string[], string, IommuKind> Machines => new()
     {
-        { "x64", "local APIC", [], "msi", false },
-        { "arm64", "GICv3 ITS", [], "msi", false },
-        { "arm64", "GICv2m", ["-machine", "virt,gic-version=2"], "msi", false },
-        { "riscv64", "IMSIC", ["-machine", "virt,aia=aplic-imsic"], "msi", false },
-        { "riscv64", "PLIC", [], "no-msi", false },
-        { "x64", "local APIC", [], "msi", true },
-        { "arm64", "GICv3 ITS", [], "msi", true },
-        { "arm64", "GICv2m", ["-machine", "virt,gic-version=2"], "msi", true },
-        { "riscv64", "IMSIC", ["-machine", "virt,aia=aplic-imsic"], "msi", true },
-        { "riscv64", "PLIC", [], "no-msi", true },
+        { "x64", "local APIC", [], "msi", IommuKind.None },
+        { "arm64", "GICv3 ITS", [], "msi", IommuKind.None },
+        { "arm64", "GICv2m", ["-machine", "virt,gic-version=2"], "msi", IommuKind.None },
+        { "riscv64", "IMSIC", ["-machine", "virt,aia=aplic-imsic"], "msi", IommuKind.None },
+        { "riscv64", "PLIC", [], "no-msi", IommuKind.None },
+        { "x64", "local APIC", [], "msi", IommuKind.Usual },
+        { "x64", "local APIC", [], "msi", IommuKind.Amd },
+        { "arm64", "GICv3 ITS", [], "msi", IommuKind.Usual },
+        { "arm64", "GICv2m", ["-machine", "virt,gic-version=2"], "msi", IommuKind.Usual },
+        { "riscv64", "IMSIC", ["-machine", "virt,aia=aplic-imsic"], "msi", IommuKind.Usual },
+        { "riscv64", "PLIC", [], "no-msi", IommuKind.Usual },
     };
 
     [Theory]
     [MemberData(nameof(Machines))]
-    public async Task ASafeDriverDrivesItsDeviceThroughTheSdk(string arch, string controller, string[] machine, string msi, bool iommu)
+    public async Task ASafeDriverDrivesItsDeviceThroughTheSdk(string arch, string controller, string[] machine, string msi, IommuKind iommu)
     {
         _ = RepositoryLayout.KernelImage(arch);
         await using var qemu = Qemu.StartTestImage(arch, qemuArguments: [.. CapabilityTests.FourCpus, .. machine, .. Edu], scenario: "driver-sdk", iommu: iommu);
         var result = await qemu.WaitAsync(Qemu.BootTimeout, TestContext.Current.CancellationToken);
-        var what = $"{arch} ({controller}{(iommu ? ", IOMMU" : "")})";
+        var what = $"{arch} ({controller}{(iommu != IommuKind.None ? $", IOMMU {iommu}" : "")})";
         Assert.False(result.TimedOut, $"{what} driver-sdk did not finish.\n{result.Transcript}");
         var lines = SerialOutput.Lines(result.StandardOutput);
 

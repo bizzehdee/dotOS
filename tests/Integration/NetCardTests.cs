@@ -18,11 +18,11 @@ public sealed class NetCardTests
     private static readonly (string Driver, string Device, bool IsUsb)[] Cards =
         [("virtio-net", "virtio-net-pci-non-transitional", false), ("e1000e", "e1000e", false), ("usb-net", "usb-net", true)];
 
-    public static TheoryData<string, bool> Machines => Iommu.WithAndWithout;
+    public static TheoryData<string, IommuKind> Machines => Iommu.WithAndWithout;
 
     [Theory]
     [MemberData(nameof(Machines))]
-    public async Task EveryFrameGoesBothWays(string arch, bool iommu)
+    public async Task EveryFrameGoesBothWays(string arch, IommuKind iommu)
     {
         _ = RepositoryLayout.KernelImage(arch);
         var cancellation = TestContext.Current.CancellationToken;
@@ -32,7 +32,7 @@ public sealed class NetCardTests
             var socket = Qmp.NewSocketPath();
             // QEMU 10.2.1's RISC-V IOMMU takes a device's number when the machine is made. Behind a port that is before the bus has one, so the card
             // would be known by a wrong one for good.
-            var isLate = arch == "riscv64" && iommu;
+            var isLate = arch == "riscv64" && iommu != IommuKind.None;
             string[] devices =
             [
                 "-device", "qemu-xhci,id=usb",

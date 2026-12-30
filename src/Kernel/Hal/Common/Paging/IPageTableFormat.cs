@@ -25,7 +25,8 @@ namespace DotKernel.Hal.Paging
         // memory. The level matters on x64, where bit 12 of a large leaf is the PAT bit.
         static abstract ulong Address(ulong entry, int level);
 
-        static abstract ulong EncodeTable(ulong table);
+        // Of an entry at level; AMD's IOMMU wants to know the level in it.
+        static abstract ulong EncodeTable(ulong table, int level);
 
         static abstract ulong EncodeLeaf(ulong physical, PageFlags flags, int level);
 

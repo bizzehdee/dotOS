@@ -51,11 +51,11 @@ public sealed class VolumeTests
         new("whole", 512, null, [(0, 5000)]),
     ];
 
-    public static TheoryData<string, bool> Machines => Iommu.WithAndWithout;
+    public static TheoryData<string, IommuKind> Machines => Iommu.WithAndWithout;
 
     [Theory]
     [MemberData(nameof(Machines))]
-    public async Task VolumesAreFoundUsedAndKept(string arch, bool iommu)
+    public async Task VolumesAreFoundUsedAndKept(string arch, IommuKind iommu)
     {
         _ = RepositoryLayout.KernelImage(arch);
         var cancellation = TestContext.Current.CancellationToken;
@@ -119,7 +119,7 @@ public sealed class VolumeTests
         }
     }
 
-    private static IEnumerable<string> Devices(string directory, bool iommu)
+    private static IEnumerable<string> Devices(string directory, IommuKind iommu)
     {
         foreach (var disk in Disks)
             yield return $"-drive|if=none,id=dk{disk.Name},format=raw,file={disk.PathIn(directory)}{(disk.Volumes.Length == 0 ? ",readonly=on" : "")}";
