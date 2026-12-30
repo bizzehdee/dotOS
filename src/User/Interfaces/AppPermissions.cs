@@ -17,12 +17,12 @@ namespace DotOS.Interfaces
         /// <summary>To show windows, and get what is typed into them.</summary>
         Gui = 1 << 2,
 
-        /// <summary>The next three as the first three of <see cref="AppAccess"/>, in the same order.</summary>
+        /// <summary>The next three as the first three of <see cref="AppAccess"/>, in the same order. These and <see cref="Listen"/> are asked for (#223).</summary>
         NetworkMachine = 1 << 3,
         NetworkLocal = 1 << 4,
         NetworkInternet = 1 << 5,
 
-        /// <summary>To let other machines connect to it, at the ports in its manifest. Only this one is asked for.</summary>
+        /// <summary>To let others connect to it, at the ports in its manifest.</summary>
         Listen = 1 << 6,
 
         Network = NetworkMachine | NetworkLocal | NetworkInternet,
@@ -49,7 +49,7 @@ namespace DotOS.Interfaces
         public const int NetworkShift = 3;
 
         /// <summary>Those that the owner is asked about when an app first needs them. The others are given on installation.</summary>
-        public const AppPermissions Asked = AppPermissions.Listen;
+        public const AppPermissions Asked = AppPermissions.Network | AppPermissions.Listen;
 
         private static readonly string[] s_names = { "time", "console", "gui", "network-machine", "network-local", "network-internet", "listen" };
 
@@ -61,7 +61,7 @@ namespace DotOS.Interfaces
             "talk to other programs on this machine",
             "talk to the local network",
             "talk to the internet",
-            "let other machines connect to it",
+            "let others connect to it",
         };
 
         public static int Count => s_names.Length;

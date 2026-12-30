@@ -7,7 +7,11 @@ namespace DotOS.Tests.Integration;
 public sealed class PermissionTests
 {
     private const string App = "user permission-app: ";
-    private const string Asked = ".*May machines on the local network connect to the app permission-app, at TCP 7100\\? \\(y/n, or o for only this time\\) .*";
+    private const string Asked = ".*May others on this machine or the local network connect to the app permission-app, at TCP 7100\\? \\(y/n, or o for only this time\\) .*";
+
+    private const string Machine = "talk to other programs on this machine?";
+    private const string Local = "talk to the local network?";
+    private const string Listen = "connect to the app permission-app, at TCP 7100?";
 
     public static TheoryData<string> Architectures => ["x64", "arm64", "riscv64"];
 
@@ -27,9 +31,16 @@ public sealed class PermissionTests
                 var shell = person.Shell;
                 await shell.SeeAsync("user permissions: holds endpoint\\(receive\\) endpoint\\(send\\) endpoint\\(send\\) endpoint\\(send\\) endpoint\\(send\\)");
                 await shell.SeeAsync("user desktop: is there");
-                await shell.AskAsync("run permission-app", App + "time yes, console yes, windows yes, network yes", 60);
+                // Each part of the network by itself (#223).
+                await person.Qemu.WriteInputAsync("run permission-app\r");
+                await AnswerAsync("y", Machine);
+                await AnswerAsync("n", Local);
+                await shell.SeeAsync(App + "time yes, console yes, windows yes, network yes");
                 await shell.AskAsync("app permissions permission-app", "  gui: yes   \\(show windows\\)");
+                await shell.SeeAsync("  network-machine: yes .*");
+                await shell.SeeAsync("  network-local: no .*");
                 await shell.SeeAsync("  listen: asks first .*");
+                await shell.AskAsync("app allow permission-app network-local", "(dk> )?permission-app: network-local: yes");
 
                 // While it runs, one after the other.
                 await shell.AskAsync("app deny permission-app console", App + "time yes, console not allowed, windows yes, network yes");
@@ -39,15 +50,26 @@ public sealed class PermissionTests
                 // And back.
                 await shell.AskAsync("app allow permission-app console", App + "time not allowed, console yes, windows not allowed, network not allowed");
                 await shell.AskAsync("app allow permission-app time", App + "time yes, console yes, windows not allowed, network not allowed");
-                await shell.AskAsync("net unblock permission-app", App + "time yes, console yes, windows not allowed, network yes");
+                await person.Qemu.WriteInputAsync("net unblock permission-app\r");
+                await AnswerAsync("y", Machine);
+                await AnswerAsync("yes", Local);
+                await shell.SeeAsync(App + "time yes, console yes, windows not allowed, network yes");
                 await shell.AskAsync("app allow permission-app gui", App + "time yes, console yes, windows yes, network yes");
 
                 // Only this time is over with the run. A yes is not.
                 foreach (var answer in new[] { "o", "y" })
                 {
                     await shell.AskAsync("run permission-app listen", App + "asks to listen", 60);
-                    await person.SeeAsync(DesktopTests.CanAnswer, "the question");
-                    await shell.AskAsync(answer, App + "listens: yes");
+                    await AnswerAsync(answer, Listen);
+                    await shell.SeeAsync(App + "listens: yes", answer == "o" ? 1 : 2);
+                }
+
+                async Task AnswerAsync(string answer, string question)
+                {
+                    await person.SeeAsync(screen => DesktopTests.CanAnswer(screen) && string.Join(' ', ScreenText.Lines(screen).Select(line => line.Trim())).Contains(question, StringComparison.Ordinal), question);
+                    // By then the first second is over, in which nothing counts.
+                    await Task.Delay(500, TestContext.Current.CancellationToken);
+                    await person.Qemu.WriteInputAsync(answer + "\r");
                 }
 
                 Assert.Equal(2, person.Qemu.CountLines(Asked));
@@ -72,7 +94,7 @@ public sealed class PermissionTests
                 await shell.SeeAsync("  listen: yes   .*");
                 await shell.AskAsync("run permission-app listen", App + "listens: yes", 60);
                 await shell.AskAsync("run permission-app", App + "time yes, console not allowed, windows yes, network yes", 60);
-                Assert.Equal(0, person.Qemu.CountLines(Asked));
+                Assert.Equal(0, person.Qemu.CountLines(".*May .* permission-app.*"));
                 Assert.DoesNotContain("panic: ", person.Qemu.OutputSoFar);
             }
         }

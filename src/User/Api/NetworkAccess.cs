@@ -8,8 +8,8 @@ using DotOS.User.Runtime;
 namespace DotOS.Api
 {
     /// <summary>
-    /// The network (#90), from <see cref="NativeApi.Network"/>, as far as the manifest's <c>network</c> goes (#91): elsewhere calls give
-    /// <see cref="Status.MissingRights"/>. Names need <c>internet</c>, besides <c>localhost</c>. An app may have 16 connections, 8 sockets of UDP and 4 searches for a name at once;
+    /// The network (#90), from <see cref="NativeApi.Network"/>, as far as the manifest's <c>network</c> goes and the owner allowed (<see cref="Reaches"/>): elsewhere calls
+    /// give <see cref="Status.MissingRights"/>. Names need <c>internet</c>, besides <c>localhost</c>. An app may have 16 connections, 8 sockets of UDP and 4 searches for a name at once;
     /// beyond that it gets <see cref="Status.QuotaExceeded"/>.
     /// </summary>
     public sealed class NetworkAccess
@@ -19,11 +19,15 @@ namespace DotOS.Api
         private readonly Endpoint _session;
         private readonly AppNetworkProxy _network;
 
-        internal NetworkAccess(Endpoint session)
+        internal NetworkAccess(Endpoint session, AppAccess reaches)
         {
             _session = session;
+            Reaches = reaches;
             _network = new AppNetworkProxy(session);
         }
+
+        /// <summary>With whom the app may talk (#223). When the owner takes something of it away, everything here gives <see cref="Status.PeerDied"/>, and a new one says what is left.</summary>
+        public AppAccess Reaches { get; }
 
         /// <summary>
         /// The addresses of a name, the best to try first; <see cref="Status.NotFound"/> when it has none, <see cref="Status.TimedOut"/> when no server for names
@@ -179,7 +183,7 @@ namespace DotOS.Api
         public Status OpenUdp(SocketSignal signal, out UdpSocket socket) => OpenUdp(signal, true, out socket);
 
         /// <summary>
-        /// Lets others connect at a port in the manifest's <c>listen</c> (#91). Unless only programs of this machine can, the owner is asked the first time, and this waits
+        /// Lets others connect at a port in the manifest's <c>listen</c> (#91). The owner is asked the first time, and this waits
         /// for the answer, two minutes at most. <see cref="Status.MissingRights"/> when it was not a yes, or for another port;
         /// <see cref="Status.AlreadyExists"/> when somebody has the port.
         /// </summary>

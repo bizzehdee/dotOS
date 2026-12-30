@@ -26,7 +26,8 @@ namespace DotOS.Interfaces
         /// <summary>
         /// Whether the app may use a permission that is asked for. An answer counts for exactly <paramref name="what"/> it was about, such as the ports. With a
         /// <paramref name="question"/> the owner is asked when they have not decided: <see cref="Status.WouldBlock"/> until then. Without one that is
-        /// <see cref="Status.NotFound"/>. <see cref="Status.MissingRights"/> after a no, and until the app starts anew when there was no answer.
+        /// <see cref="Status.NotFound"/>. <see cref="Status.MissingRights"/> after a no, and until the app starts anew when there was no answer. Anything else means that
+        /// nobody knows.
         /// </summary>
         /// <param name="run">The number of this run of the app, for <see cref="EndRun"/>.</param>
         [IpcMethod(2)]

@@ -1463,7 +1463,7 @@ namespace DotOS.Init
             return true;
         }
 
-        // #90, #91: an app with sockets, and the owner, who answers its question with yes. Network ends as in a crash, and later the app is blocked, once the app
+        // #90, #91: an app with sockets, and the owner, who answers its questions with yes. Network ends as in a crash, and later the app is blocked, once the app
         // has said with a name that it is ready for that.
         private static bool RunNetworkApp(NativeApiProxy api, PermissionsProxy permissions, Supervised network, Endpoint nameEndpoint, Endpoint inputEndpoint, Endpoint networkEndpoint)
         {
@@ -1490,7 +1490,8 @@ namespace DotOS.Init
 
             var ok = !isOver && api.DeclaredBy("network-app", out var declared, out var listening) == Status.Ok && listening == "machine, local; TCP 7000"
                 && declared == (AppPermissions.NetworkMachine | AppPermissions.NetworkLocal | AppPermissions.Listen)
-                && permissions.StateOf("network-app", AppPermissions.Listen, listening, out var state) == Status.Ok && state == PermissionState.Allowed && network.Kill() == Status.Ok;
+                && permissions.StateOf("network-app", AppPermissions.Listen, listening, out var state) == Status.Ok && state == PermissionState.Allowed
+                && permissions.StateOf("network-app", AppPermissions.NetworkLocal, string.Empty, out state) == Status.Ok && state == PermissionState.Allowed && network.Kill() == Status.Ok;
             while (!isOver && names.Lookup("test.network-app-again", out _) != Status.Ok)
                 isOver = ended.Wait(50_000_000, out _) == Status.Ok;
             ok &= !isOver && Decide(permissions, PermissionState.Refused);

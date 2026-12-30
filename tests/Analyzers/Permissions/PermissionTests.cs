@@ -11,7 +11,7 @@ public sealed class PermissionTests
     private const string App = "app";
     private const string Ports = "local; TCP 80";
     private const string Key = "permission.app/listen";
-    private const AppPermissions Harmless = AppPermissions.Time | AppPermissions.Console | AppPermissions.NetworkInternet;
+    private const AppPermissions Harmless = AppPermissions.Time | AppPermissions.Console | AppPermissions.Gui;
 
     private readonly PlayedOwner _owner = new();
 
@@ -19,7 +19,7 @@ public sealed class PermissionTests
     public void WhatIsGivenOnInstallationCanBeSwitchedOff()
     {
         // What is asked for is never among it.
-        Assert.Equal(Harmless, Allowed(Harmless | AppPermissions.Listen));
+        Assert.Equal(Harmless, Allowed(Harmless | AppPermissions.Network | AppPermissions.Listen));
         Decide(AppPermissions.Console, PermissionState.Refused);
         Assert.True(_owner.WasChanged());
         Assert.Equal(Harmless & ~AppPermissions.Console, Allowed(Harmless));
@@ -179,28 +179,30 @@ public sealed class PermissionTests
         _owner.IsConfigBroken = true;
         Assert.Equal(Status.DeviceError, _owner.Asking.Allowed(App, Harmless, out var allowed));
         Assert.Equal(AppPermissions.None, allowed);
-        Assert.Equal(Status.MissingRights, Ask(1));
+        Assert.Equal(Status.DeviceError, Ask(1));
     }
 
     [Theory]
-    [InlineData("blocked", AppPermissions.Time | AppPermissions.Console, PermissionState.NotDecided)]
-    [InlineData("what is this", AppPermissions.Time | AppPermissions.Console, PermissionState.NotDecided)]
-    [InlineData("may listen: " + Ports, Harmless, PermissionState.Allowed)]
-    [InlineData("may not listen: " + Ports, Harmless, PermissionState.Refused)]
-    public void WhatWasDecidedAboutTheNetworkBeforeStays(string old, AppPermissions allowed, PermissionState listening)
+    [InlineData("blocked", PermissionState.Refused, PermissionState.NotDecided)]
+    [InlineData("what is this", PermissionState.Refused, PermissionState.NotDecided)]
+    [InlineData("may listen: " + Ports, PermissionState.NotDecided, PermissionState.Allowed)]
+    [InlineData("may not listen: " + Ports, PermissionState.NotDecided, PermissionState.Refused)]
+    public void WhatWasDecidedAboutTheNetworkBeforeStays(string old, PermissionState internet, PermissionState listening)
     {
         _owner.Stored["net.app/access"] = old;
         _owner.IsLoaded = false;
         Allowed(Harmless);
         Assert.Equal(old, _owner.Stored["net.app/access"]);
         _owner.IsLoaded = true;
-        Assert.Equal(allowed, Allowed(Harmless));
+        Allowed(Harmless);
+        Assert.Equal(internet, State("", AppPermissions.NetworkInternet));
         Assert.Equal(listening, State(Ports));
         Assert.Equal("", _owner.Stored["net.app/access"]);
         // Once: what is decided from now on counts.
         Decide(AppPermissions.NetworkInternet, PermissionState.NotDecided);
         _owner.Restart();
-        Assert.Equal(Harmless, Allowed(Harmless));
+        Allowed(Harmless);
+        Assert.Equal(PermissionState.NotDecided, State("", AppPermissions.NetworkInternet));
     }
 
     [Theory]
@@ -240,9 +242,9 @@ public sealed class PermissionTests
 
     private void Decide(AppPermissions permission, PermissionState state) => Assert.Equal(Status.Ok, _owner.Deciding.Decide(App, permission, Ports, state));
 
-    private PermissionState State(string what)
+    private PermissionState State(string what, AppPermissions permission = AppPermissions.Listen)
     {
-        Assert.Equal(Status.Ok, _owner.Deciding.StateOf(App, AppPermissions.Listen, what, out var state));
+        Assert.Equal(Status.Ok, _owner.Deciding.StateOf(App, permission, what, out var state));
         return state;
     }
 }

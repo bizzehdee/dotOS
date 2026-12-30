@@ -52,6 +52,16 @@ public sealed class FetchTests
             await shell.AskAsync("net", ".*10\\.0\\.2\\.15.*");
 
             // Over HTTP, and then the authority that it brought is added: until that nobody knows it.
+            // The owner is asked first (#223), and only about where this is.
+            // The line of the question is there once it is answered, and in its first second it takes no answer: this one is given until one counts.
+            await qemu.WriteInputAsync($"fetch http://{Host}:{plain.Port}/root.pem /Home\r");
+            await Task.Delay(TimeSpan.FromSeconds(3), TestContext.Current.CancellationToken);
+            await shell.AskAsync("no", Prompt + "fetch: it may not use that part of the network; see app permissions fetch");
+            Assert.Equal(1, qemu.CountLines(".*May the app fetch talk to .*"));
+            Assert.Equal(1, qemu.CountLines(".*May the app fetch talk to the local network\\? \\(y/n, or o for only this time\\) no"));
+            await shell.AskAsync("app permissions fetch", "  network-local: no .*");
+            await shell.SeeAsync("  network-internet: asks first .*");
+            await shell.AskAsync("app allow fetch network-local", Prompt + "fetch: network-local: yes");
             await shell.AskAsync($"fetch http://{Host}:{plain.Port}/root.pem /Home", Prompt + "(saved /Home/root.pem|/Home/root.pem is there already)", 60);
             await shell.AskAsync($"fetch https://{Host}:{secure.Port}/words.txt", Prompt + $"fetch: {Host} has a certificate of an authority that is not trusted", 60);
             await shell.AskAsync("trust add /Home/root.pem", Prompt + "(apps believe Test Root from now on|.* it is there already)");

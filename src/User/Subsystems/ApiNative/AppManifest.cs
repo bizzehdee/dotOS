@@ -70,7 +70,7 @@ namespace DotOS.ApiNative
             | ((Services & AppServices.Console) != 0 ? AppPermissions.Console : AppPermissions.None)
             | ((Services & AppServices.Gui) != 0 ? AppPermissions.Gui : AppPermissions.None)
             | (AppPermissions)((uint)Network << PermissionList.NetworkShift)
-            | (NetworkQuestion.IsNeeded(this) ? AppPermissions.Listen : AppPermissions.None);
+            | (Ports.Length != 0 ? AppPermissions.Listen : AppPermissions.None);
 
         /// <summary>The ports as text, such as <c>TCP 8080 and UDP 5353</c>.</summary>
         public string PortsText

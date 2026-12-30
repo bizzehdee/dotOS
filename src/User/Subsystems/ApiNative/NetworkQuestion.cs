@@ -3,18 +3,26 @@ using DotOS.Interfaces;
 
 namespace DotOS.ApiNative
 {
-    /// <summary>What the owner is asked about listening (#91). Pure: tested on the host.</summary>
+    /// <summary>What the owner is asked before an app gets some of the network (#91, #223). Pure: tested on the host.</summary>
     internal static class NetworkQuestion
     {
-        /// <summary>Between programs of one machine the manifest is enough.</summary>
-        public static bool IsNeeded(AppManifest manifest) => manifest.Ports.Length != 0 && (manifest.Network & (AppAccess.Local | AppAccess.Internet)) != 0;
+        /// <summary>Whether it may talk to those: <paramref name="permission"/> is one of <see cref="AppPermissions.Network"/>.</summary>
+        public static string ForReach(string app, AppPermissions permission) => "May the app " + app + " " + PermissionList.TextAt(PermissionList.IndexOf(permission)) + "?";
 
-        public static string For(string app, AppManifest manifest)
+        /// <summary>Whether others may connect to it, at the ports in its manifest.</summary>
+        public static string ForListening(string app, AppManifest manifest)
         {
-            var isLocal = (manifest.Network & AppAccess.Local) != 0;
-            var isInternet = (manifest.Network & AppAccess.Internet) != 0;
-            var who = isLocal && isInternet ? "the local network and the internet" : isLocal ? "the local network" : "the internet";
-            return "May machines on " + who + " connect to the app " + app + ", at " + manifest.PortsText + "?";
+            var who = string.Empty;
+            Add(ref who, manifest, AppAccess.Machine, "this machine");
+            Add(ref who, manifest, AppAccess.Local, "the local network");
+            Add(ref who, manifest, AppAccess.Internet, "the internet");
+            return "May others on " + who + " connect to the app " + app + ", at " + manifest.PortsText + "?";
+        }
+
+        private static void Add(ref string who, AppManifest manifest, AppAccess reach, string name)
+        {
+            if ((manifest.Network & reach) != 0)
+                who += (who.Length == 0 ? string.Empty : " or ") + name;
         }
     }
 }

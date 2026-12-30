@@ -83,8 +83,10 @@ namespace DotOS.PermissionsSubsystem
             if (isNew)
                 _asking.Add(name);
             _lock.Exit();
-            if (status != Status.Ok || state != PermissionState.NotDecided)
-                return status == Status.Ok && state != PermissionState.Refused ? Status.Ok : Status.MissingRights;
+            if (status != Status.Ok)
+                return status;
+            if (state != PermissionState.NotDecided)
+                return state != PermissionState.Refused ? Status.Ok : Status.MissingRights;
             if (!mayAsk)
                 return Status.NotFound;
             // On a thread of its own: the owner may take two minutes.

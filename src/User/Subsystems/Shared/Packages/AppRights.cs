@@ -47,7 +47,7 @@ namespace DotOS.Subsystems
         public string StateText(string app, AppPermissions permission, string listening)
         {
             var isAsked = (permission & PermissionList.Asked) != 0;
-            if (_permissions == null || _permissions.StateOf(app, permission, isAsked ? listening : string.Empty, out var state) != Status.Ok)
+            if (_permissions == null || _permissions.StateOf(app, permission, About(permission, listening), out var state) != Status.Ok)
                 return "not known";
             return state switch
             {
@@ -58,7 +58,7 @@ namespace DotOS.Subsystems
         }
 
         /// <summary>The owner's word about each of these. As <see cref="IPermissions.Decide"/>, and the last status that is not Ok.</summary>
-        /// <param name="listening">As <see cref="Declared"/> gave it; only for <see cref="PermissionList.Asked"/>.</param>
+        /// <param name="listening">As <see cref="Declared"/> gave it; only for <see cref="AppPermissions.Listen"/>.</param>
         public Status Decide(string app, AppPermissions permissions, string listening, PermissionState state)
         {
             if (_permissions == null)
@@ -67,13 +67,16 @@ namespace DotOS.Subsystems
             for (var i = 0; i < PermissionList.Count; i++)
             {
                 var permission = PermissionList.At(i);
-                var status = (permissions & permission) == 0 ? Status.Ok : _permissions.Decide(app, permission, (permission & PermissionList.Asked) != 0 ? listening : string.Empty, state);
+                var status = (permissions & permission) == 0 ? Status.Ok : _permissions.Decide(app, permission, About(permission, listening), state);
                 if (status != Status.Ok)
                     result = status;
             }
 
             return result;
         }
+
+        // An answer about listening is about those ports, and one about the rest about all of it.
+        private static string About(AppPermissions permission, string listening) => permission == AppPermissions.Listen ? listening : string.Empty;
 
         private static void Add(List<string> names, string name)
         {

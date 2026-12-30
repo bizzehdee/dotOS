@@ -121,6 +121,7 @@ public sealed class AppNetworkTests
         var played = new PlayedApp();
         api.GrantNetwork(HostIpc.Serve(new AppNetworkDispatcher(played)));
         Assert.Equal(Status.Ok, NativeApi.Network(out var network));
+        Assert.Equal(AppAccess.Machine | AppAccess.Local | AppAccess.Internet, network.Reaches);
         return (network, played);
     }
 

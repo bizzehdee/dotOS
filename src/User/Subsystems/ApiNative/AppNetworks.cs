@@ -31,7 +31,7 @@ namespace DotOS.ApiNative
         public bool IsOpening { get; set; }
     }
 
-    /// <summary>What apps get of the network (#90, #91): what their manifests say, less what the owner took away (<see cref="AppGrants"/>).</summary>
+    /// <summary>What apps get of the network (#90, #91): what their manifests say and the owner allowed (<see cref="AppGrants"/>).</summary>
     internal sealed class AppNetworks
     {
         private readonly AppGrants _grants;
@@ -51,14 +51,16 @@ namespace DotOS.ApiNative
         }
 
         /// <summary>
-        /// A session for the app. <see cref="Status.NotFound"/> when its manifest does not have the network, <see cref="Status.MissingRights"/> when the owner took it away,
-        /// <see cref="Status.WouldBlock"/> when that was changed just now.
+        /// A session for the app, as <see cref="INativeApi.Network"/>. <see cref="Status.WouldBlock"/> also when what it may have was changed just now.
         /// </summary>
-        public Status Open(NetworkRun run, AppManifest manifest, out Endpoint session)
+        public Status Open(NetworkRun run, AppManifest manifest, AppAccess wanted, out Endpoint session, out AppAccess allowed)
         {
             session = default;
-            if (manifest.Network == AppAccess.None || _network == null)
+            allowed = AppAccess.None;
+            if ((manifest.Network & wanted) == AppAccess.None || _network == null)
                 return Status.NotFound;
+            if (!_grants.HasAsked(run.Name, run.App, manifest, wanted))
+                return Status.WouldBlock;
             _lock.Enter();
             var isBusy = run.IsOpening;
             run.IsOpening = true;
@@ -73,7 +75,7 @@ namespace DotOS.ApiNative
             if (!life.IsValid)
                 life = Notification.Create(out status);
             if (status == Status.Ok)
-                status = Give(run, manifest, life, out session);
+                status = Give(run, manifest, life, out session, out allowed);
 
             _lock.Enter();
             // It may have ended meanwhile, and nobody closed this for it.
@@ -92,6 +94,7 @@ namespace DotOS.ApiNative
                 return Status.WouldBlock;
             }
 
+            allowed &= ~AppAccess.Listen;
             return status;
         }
 
@@ -101,9 +104,9 @@ namespace DotOS.ApiNative
         /// </summary>
         public Status AllowListening(NetworkRun run, AppManifest manifest)
         {
-            if (manifest.Ports.Length == 0 || (_grants.Allowed(run.Name, manifest) & AppPermissions.Network) == 0)
+            if (manifest.Ports.Length == 0 || (_grants.TryReaches(run.Name, run.App, manifest, out var reaches) && reaches == AppAccess.None))
                 return Status.MissingRights;
-            var status = NetworkQuestion.IsNeeded(manifest) ? _grants.Listening(run.Name, run.App, manifest, mayAsk: true) : Status.Ok;
+            var status = _grants.Listening(run.Name, run.App, manifest, mayAsk: true);
             return status == Status.Ok ? Renew(run, manifest) : status;
         }
 
@@ -138,11 +141,10 @@ namespace DotOS.ApiNative
         // What it may do now; false when Permissions did not answer.
         private bool TryAccess(NetworkRun run, AppManifest manifest, out AppAccess access)
         {
-            var isKnown = _grants.TryAllowed(run.Name, manifest, out var allowed);
-            access = (AppAccess)((uint)(allowed & AppPermissions.Network) >> PermissionList.NetworkShift);
+            var isKnown = _grants.TryReaches(run.Name, run.App, manifest, out access);
             if (access == AppAccess.None || manifest.Ports.Length == 0)
                 return isKnown;
-            var status = NetworkQuestion.IsNeeded(manifest) ? _grants.Listening(run.Name, run.App, manifest, mayAsk: false) : Status.Ok;
+            var status = _grants.Listening(run.Name, run.App, manifest, mayAsk: false);
             if (status == Status.Ok)
                 access |= AppAccess.Listen;
             return isKnown && status is (Status.Ok or Status.NotFound or Status.MissingRights);
@@ -156,16 +158,16 @@ namespace DotOS.ApiNative
             _lock.Exit();
             if (!life.IsValid)
                 return Status.PeerDied;
-            var status = Give(run, manifest, life, out var session);
+            var status = Give(run, manifest, life, out var session, out _);
             if (status == Status.Ok)
                 session.Close();                            // a second capability to the same
             return status;
         }
 
-        private Status Give(NetworkRun run, AppManifest manifest, Notification life, out Endpoint session)
+        private Status Give(NetworkRun run, AppManifest manifest, Notification life, out Endpoint session, out AppAccess access)
         {
             session = default;
-            TryAccess(run, manifest, out var access);
+            TryAccess(run, manifest, out access);
             if (access == AppAccess.None)
                 return Status.MissingRights;
             var signaller = life.ForSignalling(out var status);

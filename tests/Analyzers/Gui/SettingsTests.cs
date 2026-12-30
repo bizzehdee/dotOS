@@ -59,13 +59,13 @@ public sealed class SettingsTests : IDisposable
         // blocked, quiet, server
         window.Window.Surface.Focus(Lists(window)[0]);
         Press(window, KeyCode.End);
-        Assert.Equal(["yes: use the terminal", "yes: talk to the local network", "asks first: let other machines connect to it"], Lines(window));
+        Assert.Equal(["yes: use the terminal", "asks first: talk to the local network", "asks first: let others connect to it"], Lines(window));
         Press(window, KeyCode.Tab, KeyCode.Down);
         Press(window, KeyCode.Tab, KeyCode.Tab, KeyCode.Enter);
         Assert.Equal("no: talk to the local network", Lines(window)[1]);
         Assert.Equal((Status.Ok, PermissionState.Refused), (_owner.Deciding.StateOf("server", AppPermissions.NetworkLocal, "", out var state), state));
         Press(window, KeyCode.Tab, KeyCode.Enter);
-        Assert.Equal("yes: talk to the local network", Lines(window)[1]);
+        Assert.Equal("asks first: talk to the local network", Lines(window)[1]);
         window.Window.Surface.Focus(Lists(window)[0]);
         Press(window, KeyCode.Up);
         Assert.Equal("quiet asks for nothing.", window.Message);

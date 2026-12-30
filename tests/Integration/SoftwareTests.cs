@@ -46,6 +46,7 @@ public sealed class SoftwareTests
             var shell = person.Shell;
             await shell.SeeAsync("user desktop: is there");
             await shell.AskAsync("net", ".*10\\.0\\.2\\.15.*");
+            await shell.AskAsync("app allow fetch network-local", Prompt + "fetch: network-local: yes");
             await shell.AskAsync($"fetch http://{Host}:{plain.Port}/root.pem /Home", Prompt + "(saved /Home/root.pem|/Home/root.pem is there already)", 60);
             await shell.AskAsync("trust add /Home/root.pem", Prompt + "(apps believe Test Root from now on|.* it is there already)");
             var address = $"https://{Host}:{server.Port}/main/";

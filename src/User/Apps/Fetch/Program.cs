@@ -25,6 +25,8 @@ namespace DotOS.Fetch
         private const ulong ConnectLimit = 30 * Second;
         private const ulong SilenceLimit = 60 * Second;
 
+        private const string NotAllowed = "it may not use that part of the network; see app permissions fetch";
+
         private static ConsoleProxy? s_console;
 
         private static int Main(string[] args)
@@ -33,9 +35,6 @@ namespace DotOS.Fetch
                 return 1;
             if (args.Length is 0 or > 3 || (args.Length >= 2 && args[1] != Save) || !TryReadLimit(args, out var most) || WebAddress.Read(args[0]) is not { } address)
                 return Fail("that is no address; one is like https://example.org/file");
-            var status = NativeApi.Network(out var network);
-            if (status != Status.Ok)
-                return Fail(status == Status.MissingRights ? "the owner has blocked the network for it; see net apps" : "there is no network");
             IOutput? output = args.Length >= 2 ? FileOutput.Open(FileName, most) : new TextOutput();
             if (output == null)
                 return Fail("there is no system disk to keep a file on");
@@ -43,7 +42,22 @@ namespace DotOS.Fetch
             for (var moves = 0; ; moves++)
             {
                 var reply = new HttpReply();
+                // Only what this address needs, so that the owner is not asked about more (#223).
+                var status = NativeApi.Network(WebReach.Of(address.Host), out var network);
+                if (status != Status.Ok || network == null)
+                    return Fail(status == Status.MissingRights ? NotAllowed : "there is no network");
                 var problem = Get(network, address, reply, output);
+                // A name can turn out to be of a machine nearby.
+                if (problem == NotAllowed && (network.Reaches & AppAccess.Internet) != 0 && (network.Reaches & AppAccess.Local) == 0)
+                {
+                    network.Close();
+                    if (NativeApi.Network(AppAccess.Local, out network) != Status.Ok || network == null)
+                        return Fail(NotAllowed);
+                    if ((network.Reaches & AppAccess.Local) != 0)
+                        problem = Get(network, address, reply, output);
+                }
+
+                network.Close();
                 if (problem.Length == 0 && reply.Code is 301 or 302 or 303 or 307 or 308)
                 {
                     var next = address.Follow(reply.Location);
@@ -114,7 +128,7 @@ namespace DotOS.Fetch
             Status.TimedOut => address.Host + " does not answer",
             Status.WouldBlock => "the network is not up, or has named no server for names",
             Status.PeerDied => address.Host + " did not take the connection, or broke it off",
-            Status.MissingRights => "the network does not let it reach " + address.Host,
+            Status.MissingRights => NotAllowed,
             _ => address.Host + " cannot be reached: status " + ((ulong)status).ToString(),
         };
 

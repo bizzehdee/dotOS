@@ -161,3 +161,4 @@
 - [a-window-gets-no-keys-before-its-first-picture.md](a-window-gets-no-keys-before-its-first-picture.md): why keys get lost right after a start or before a window is seen; read before you write a test that types.
 - [vector128-is-known-by-its-name.md](vector128-is-known-by-its-name.md): how `Vector128` becomes instructions, how to see that it did, and what it gave; read before you add to it or speed up a loop.
 - [each-copy-of-the-initrd-costs-its-size.md](each-copy-of-the-initrd-costs-its-size.md): why a larger initrd takes memory from apps several times over, and broke the restart of Device; read before you add programs or hand the archive to a service.
+- [a-question-of-the-prompt-has-no-line-of-its-own.md](a-question-of-the-prompt-has-no-line-of-its-own.md): how a test answers the trusted prompt, and why it cannot wait for its line; read before you test anything that asks the owner.

@@ -65,7 +65,7 @@ public sealed class AppManifestTests
     [Theory]
     [InlineData("", AppPermissions.None)]
     [InlineData("services = time, console, gui", AppPermissions.Time | AppPermissions.Console | AppPermissions.Gui)]
-    [InlineData("network = machine\nlisten = tcp/80", AppPermissions.NetworkMachine)]                                     // nobody outside can come in
+    [InlineData("network = machine\nlisten = tcp/80", AppPermissions.NetworkMachine | AppPermissions.Listen)]
     [InlineData("network = local, internet\nlisten = tcp/80", AppPermissions.NetworkLocal | AppPermissions.NetworkInternet | AppPermissions.Listen)]
     [InlineData("network = internet", AppPermissions.NetworkInternet)]
     public void TheManifestSaysWhatTheOwnerCanRefuse(string text, AppPermissions expected) => Assert.Equal(expected, Parse(text).Permissions);

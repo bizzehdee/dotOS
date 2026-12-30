@@ -1,5 +1,6 @@
 using System.Text;
 using DotOS.Fetch;
+using DotOS.Interfaces;
 using Xunit;
 
 namespace DotOS.Tests.Analyzers.Tls;
@@ -21,6 +22,24 @@ public sealed class HttpReplyTests
         var address = WebAddress.Read(text)!;
         Assert.Equal((isSecure, host, (ushort)port, path, authority), (address.IsSecure, address.Host, address.Port, address.Path, address.Authority));
     }
+
+    // What the owner is asked about (#223).
+    [Theory]
+    [InlineData("example.org", AppAccess.Internet)]
+    [InlineData("localhost", AppAccess.Machine)]
+    [InlineData("a.localhost", AppAccess.Machine)]
+    [InlineData("127.0.0.2", AppAccess.Machine)]
+    [InlineData("::1", AppAccess.Machine)]
+    [InlineData("10.0.2.2", AppAccess.Local)]
+    [InlineData("172.31.0.1", AppAccess.Local)]
+    [InlineData("172.32.0.1", AppAccess.Internet)]
+    [InlineData("192.168.1.1", AppAccess.Local)]
+    [InlineData("169.254.1.1", AppAccess.Local)]
+    [InlineData("192.0.2.1", AppAccess.Internet)]
+    [InlineData("fe80::1", AppAccess.Local)]
+    [InlineData("fd00::1", AppAccess.Local)]
+    [InlineData("2001:db8::1", AppAccess.Internet)]
+    public void OnlyWhatAnAddressNeedsIsAskedFor(string host, AppAccess expected) => Assert.Equal(expected, WebReach.Of(host));
 
     [Theory]
     [InlineData("")]

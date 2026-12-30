@@ -130,14 +130,16 @@ namespace DotOS.Interfaces
         Status UseNetwork(Endpoint network);
 
         /// <summary>
-        /// App: its session at Network (<see cref="IAppNetwork"/>). <see cref="Status.NotFound"/> unless its manifest declares <c>network</c>, <see cref="Status.MissingRights"/>
-        /// when the owner blocked the app, <see cref="Status.WouldBlock"/> while another call of the app's is under way.
+        /// App: its session at Network (<see cref="IAppNetwork"/>), with what the owner lets it have. They are asked about each part of <paramref name="wanted"/> that is in its
+        /// manifest and not decided (#223): <see cref="Status.WouldBlock"/> until they answer, and while another call of the app's is under way.
+        /// <see cref="Status.NotFound"/> when its manifest has nothing of that, <see cref="Status.MissingRights"/> when it may have no network at all.
         /// </summary>
+        /// <param name="allowed">Everything that it may reach, asked for now or before.</param>
         [IpcMethod(15)]
-        Status Network(out Endpoint session);
+        Status Network(AppAccess wanted, out Endpoint session, out AppAccess allowed);
 
         /// <summary>
-        /// App (#91): whether it may let others connect to it, at the ports in its manifest. Unless only programs of this machine can, the owner is asked the first time (<see cref="IPermissions"/>):
+        /// App (#91): whether it may let others connect to it, at the ports in its manifest. The owner is asked the first time (<see cref="IPermissions"/>):
         /// <see cref="Status.WouldBlock"/> until they answer, then <see cref="Status.Ok"/> or <see cref="Status.MissingRights"/>. After Ok its session allows it.
         /// </summary>
         [IpcMethod(16)]

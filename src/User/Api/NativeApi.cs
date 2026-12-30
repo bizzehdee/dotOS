@@ -90,15 +90,22 @@ namespace DotOS.Api
         }
 
         /// <summary>
-        /// The network (#90); <see cref="Status.NotFound"/> unless the manifest declares <c>network</c>, <see cref="Status.MissingRights"/> when the owner blocked the
-        /// app (#91). After
+        /// The network (#90): as <see cref="Network(AppAccess, out NetworkAccess)"/>, with all that the manifest's <c>network</c> has.
+        /// </summary>
+        public static Status Network(out NetworkAccess network) => Network(AppAccess.Machine | AppAccess.Local | AppAccess.Internet, out network);
+
+        /// <summary>
+        /// The network, for an app that needs only some of it now (#223). The owner is asked about each part of <paramref name="wanted"/> that they have not decided about, one after
+        /// the other, and this waits for the answers, two minutes at most for each. What the app has then is in <see cref="NetworkAccess.Reaches"/>, and it may be less than it asked for.
+        /// <see cref="Status.NotFound"/> unless the manifest's <c>network</c> has some of it, <see cref="Status.MissingRights"/> when the app may have no network at all. After
         /// <see cref="Status.PeerDied"/> from <see cref="NetworkAccess"/> itself, ask again: the Network subsystem was restarted.
         /// </summary>
-        public static Status Network(out NetworkAccess network)
+        public static Status Network(AppAccess wanted, out NetworkAccess network)
         {
             Endpoint session = default;
-            var status = FileCalls.UntilNotBusy(() => Api.Network(out session));
-            network = status == Status.Ok ? new NetworkAccess(session) : null;
+            var allowed = AppAccess.None;
+            var status = FileCalls.UntilNotBusy(() => Api.Network(wanted, out session, out allowed));
+            network = status == Status.Ok ? new NetworkAccess(session, allowed) : null;
             return status;
         }
 

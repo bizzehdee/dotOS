@@ -97,7 +97,8 @@ public sealed class NetworkStackTests
             foreach (var expected in new[] { "user network-app: reached the network", "user network-app: reached the network again after it was restarted", "user network-app: lost the network when it was blocked", "user init: the port of an app that ended is free", "init exited with status 0" })
                 Assert.True(SerialOutput.HasLine(lines, expected), $"{arch}: no line '{expected}'.\n{result.Transcript}");
             // Once at first, and again after the block was taken back.
-            Assert.Equal(2, Regex.Count(result.StandardOutput, "May machines on the local network connect to the app network-app, at TCP 7000\\?"));
+            foreach (var question in new[] { "May the app network-app talk to other programs on this machine\\?", "May the app network-app talk to the local network\\?", "May others on this machine or the local network connect to the app network-app, at TCP 7000\\?" })
+                Assert.True(Regex.Count(result.StandardOutput, question) == 2, $"{arch}: not twice '{question}'.\n{result.Transcript}");
             Assert.True(result.ExitCode == Qemu.SuccessExitCode, $"{arch}: expected exit {Qemu.SuccessExitCode}.\n{result.Transcript}");
         }
         finally

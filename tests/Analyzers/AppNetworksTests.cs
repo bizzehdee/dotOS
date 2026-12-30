@@ -14,6 +14,7 @@ public sealed class AppNetworksTests
 {
     private const string Server = "network = machine, local\nlisten = tcp/80";
     private const AppAccess Reaches = AppAccess.Machine | AppAccess.Local;
+    private const AppAccess All = Reaches | AppAccess.Internet;
 
     private readonly PlayedOwner _owner = new();
     private readonly List<(ulong App, AppAccess Access)> _given = [];
@@ -25,9 +26,71 @@ public sealed class AppNetworksTests
     [Fact]
     public void WithoutAManifestThatSaysSoThereIsNone()
     {
-        Assert.Equal(Status.NotFound, _networks.Open(Run(1), Parse("services = time"), out _));
+        Assert.Equal(Status.NotFound, Try(Run(1), "services = time", out _));
+        Assert.Equal(Status.NotFound, Try(Run(1), Server, out _, AppAccess.Internet));
         Assert.Empty(_given);
-        Assert.Equal(Status.NotFound, new AppNetworks(_owner.Grants).Open(Run(1), Parse(Server), out _));
+        Assert.Empty(_owner.Questions);
+        Assert.Equal(Status.NotFound, new AppNetworks(_owner.Grants).Open(Run(1), Parse(Server), All, out _, out _));
+    }
+
+    // #223: each part is off until the owner says yes to it.
+    [Fact]
+    public void EachPartIsAskedAboutByItself()
+    {
+        const string everywhere = "network = machine, local, internet";
+        var run = Run(1);
+        Assert.Equal(Status.WouldBlock, Try(run, everywhere, out _));
+        Assert.Empty(_given);
+        _owner.RunThreads();
+        // One question at a time, and the app has nothing before the last is answered.
+        Assert.Single(_owner.Questions);
+        _owner.Answer = PromptAnswer.No;
+        Assert.Equal(Status.WouldBlock, Try(run, everywhere, out _));
+        _owner.RunThreads();
+        Assert.Empty(_given);
+        _owner.Answer = PromptAnswer.OnlyThisTime;
+        Assert.Equal(Status.WouldBlock, Try(run, everywhere, out _));
+        _owner.RunThreads();
+        Assert.Equal(["May the app app talk to other programs on this machine?", "May the app app talk to the local network?", "May the app app talk to the internet?"], _owner.Questions);
+        Assert.Equal(Status.Ok, Try(run, everywhere, out var allowed));
+        Assert.Equal(AppAccess.Machine | AppAccess.Internet, allowed);
+        Assert.Equal((1UL, AppAccess.Machine | AppAccess.Internet), _given.Single());
+
+        // The yes and the no are for the next run, too. The third was for this one.
+        _owner.Grants.End(1);
+        Assert.Equal(Status.WouldBlock, Try(Run(2), everywhere, out _));
+        _owner.RunThreads();
+        Assert.Equal(4, _owner.Questions.Count);
+        Assert.Equal("May the app app talk to the internet?", _owner.Questions[^1]);
+    }
+
+    [Fact]
+    public void AnAppCanAskForNoMoreThanItNeeds()
+    {
+        var run = Run(1);
+        Assert.Equal(AppAccess.Local, Open(run, Server, AppAccess.Local));
+        Assert.Equal(["May the app app talk to the local network?"], _owner.Questions);
+        Assert.Equal((1UL, AppAccess.Local), _given.Single());
+        // Later it wants the other as well, and what it had stays.
+        Assert.Equal(Reaches, Open(run, Server, AppAccess.Machine));
+        Assert.Equal((1UL, Reaches), _given[^1]);
+        Assert.Empty(_ended);
+    }
+
+    [Fact]
+    public void WithoutAYesThereIsNoNetwork()
+    {
+        _owner.Answer = PromptAnswer.No;
+        Assert.Equal(Status.MissingRights, Answered(Run(1), Server, out _));
+        Assert.Equal(Status.MissingRights, Try(Run(2), Server, out _));
+        Assert.Equal(2, _owner.Questions.Count);
+        // Nobody answered: the same, until the app starts anew.
+        Decide(AppPermissions.NetworkLocal, PermissionState.NotDecided);
+        _owner.Answered = Status.TimedOut;
+        Assert.Equal(Status.MissingRights, Answered(Run(3), Server, out _));
+        Assert.Equal(Status.MissingRights, Try(Run(3), Server, out _));
+        Assert.Equal(Status.WouldBlock, Try(Run(4), Server, out _));
+        Assert.Empty(_given);
     }
 
     [Fact]
@@ -35,9 +98,10 @@ public sealed class AppNetworksTests
     {
         var run = Open(1, Server);
         Assert.Equal((1UL, Reaches), _given.Single());
+        _owner.Questions.Clear();
         Assert.Equal(Status.WouldBlock, Allow(run));
         _owner.RunThreads();
-        Assert.Equal(["May machines on the local network connect to the app app, at TCP 80?"], _owner.Questions);
+        Assert.Equal(["May others on this machine or the local network connect to the app app, at TCP 80?"], _owner.Questions);
         Assert.Equal(Status.Ok, Allow(run));
         Assert.Equal((1UL, Reaches | AppAccess.Listen), _given[^1]);
 
@@ -50,32 +114,37 @@ public sealed class AppNetworksTests
     }
 
     [Fact]
-    public void ProgramsOfThisMachineNeedNoQuestion()
+    public void ListeningIsAskedAboutForThisMachineToo()
     {
-        var run = Open(1, "network = machine\nlisten = tcp/80");
-        Assert.Equal((1UL, AppAccess.Machine | AppAccess.Listen), _given.Single());
-        Assert.Equal(Status.Ok, Allow(run, "network = machine\nlisten = tcp/80"));
+        const string inside = "network = machine\nlisten = tcp/80";
+        var run = Open(1, inside);
+        Assert.Equal((1UL, AppAccess.Machine), _given.Single());
         Assert.Equal(Status.MissingRights, Allow(run, "network = machine"));         // no port
-        Assert.Empty(_owner.Questions);
+        Assert.Equal(Status.WouldBlock, Allow(run, inside));
+        _owner.RunThreads();
+        Assert.Equal("May others on this machine connect to the app app, at TCP 80?", _owner.Questions[^1]);
+        Assert.Equal(Status.Ok, Allow(run, inside));
+        Assert.Equal((1UL, AppAccess.Machine | AppAccess.Listen), _given[^1]);
     }
 
     [Fact]
     public void WhatTheOwnerTakesAwayIsGoneAtOnce()
     {
         var run = Open(1, Server);
+        _owner.Questions.Clear();
         Assert.False(_networks.Check(run, Parse(Server)));
         Decide(AppPermissions.NetworkLocal, PermissionState.Refused);
         Assert.True(_owner.WasChanged());
         Assert.True(_networks.Check(run, Parse(Server)));
         Assert.Equal([1UL], _ended);
         // The rest it still gets.
-        Open(run, Server);
+        Assert.Equal(AppAccess.Machine, Open(run, Server));
         Assert.Equal((1UL, AppAccess.Machine), _given[^1]);
         Assert.False(_networks.Check(run, Parse(Server)));
 
         Decide(AppPermissions.NetworkMachine, PermissionState.Refused);
         Assert.True(_networks.Check(run, Parse(Server)));
-        Assert.Equal(Status.MissingRights, _networks.Open(run, Parse(Server), out _));
+        Assert.Equal(Status.MissingRights, Try(run, Server, out _));
         Assert.Equal(Status.MissingRights, Allow(run));
         Assert.Empty(_owner.Questions);
     }
@@ -98,7 +167,7 @@ public sealed class AppNetworksTests
     public void WhenTheDecisionCannotBeReadThereIsNoNetwork()
     {
         _owner.IsConfigBroken = true;
-        Assert.Equal(Status.MissingRights, _networks.Open(Run(1), Parse(Server), out _));
+        Assert.Equal(Status.MissingRights, Try(Run(1), Server, out _));
         Assert.Empty(_given);
         // One that runs keeps what it has until it is known again.
         _owner.IsConfigBroken = false;
@@ -117,7 +186,7 @@ public sealed class AppNetworksTests
         var commands = new NetworkCommands(null, permissions, apps, lines.Add);
         commands.Run(["net", "block", "blocked"]);
         commands.Run(["net", "apps"]);
-        Assert.Equal(["blocked has no network any more", "server: network-local: yes, listen: asks first", "blocked: network-internet: no"], lines);
+        Assert.Equal(["blocked has no network any more", "server: network-local: asks first, listen: asks first", "blocked: network-internet: no"], lines);
         lines.Clear();
         commands.Run(["net", "unblock", "blocked"]);
         commands.Run(["net", "block"]);
@@ -128,8 +197,8 @@ public sealed class AppNetworksTests
         permissions.Run(["app", "permissions"]);
         Assert.Equal(
         [
-            "server", "  console: yes   (use the terminal)", "  network-local: yes   (talk to the local network)", "  listen: asks first   (let other machines connect to it)",
-            "blocked", "  network-internet: yes   (talk to the internet)", "quiet asks for nothing",
+            "server", "  console: yes   (use the terminal)", "  network-local: asks first   (talk to the local network)", "  listen: asks first   (let others connect to it)",
+            "blocked", "  network-internet: asks first   (talk to the internet)", "quiet asks for nothing",
         ], lines);
         lines.Clear();
         permissions.Run(["app", "deny", "server", "console"]);
@@ -164,7 +233,22 @@ public sealed class AppNetworksTests
         return run;
     }
 
-    private void Open(NetworkRun run, string manifest) => Assert.Equal(Status.Ok, _networks.Open(run, Parse(manifest), out _));
+    // The owner answers everything.
+    private AppAccess Open(NetworkRun run, string manifest, AppAccess wanted = All)
+    {
+        Assert.Equal(Status.Ok, Answered(run, manifest, out var allowed, wanted));
+        return allowed;
+    }
+
+    private Status Answered(NetworkRun run, string manifest, out AppAccess allowed, AppAccess wanted = All)
+    {
+        Status status;
+        for (var questions = 0; (status = Try(run, manifest, out allowed, wanted)) == Status.WouldBlock && questions < 3; questions++)
+            _owner.RunThreads();
+        return status;
+    }
+
+    private Status Try(NetworkRun run, string manifest, out AppAccess allowed, AppAccess wanted = All) => _networks.Open(run, Parse(manifest), wanted, out _, out allowed);
 
     private Status Allow(NetworkRun run, string manifest = Server) => _networks.AllowListening(run, Parse(manifest));
 
@@ -279,7 +363,7 @@ public sealed class AppNetworksTests
 
         public Status UseNetwork(Endpoint network) => throw new NotSupportedException();
 
-        public Status Network(out Endpoint session) => throw new NotSupportedException();
+        public Status Network(AppAccess wanted, out Endpoint session, out AppAccess allowed) => throw new NotSupportedException();
 
         public Status AllowListening() => throw new NotSupportedException();
     }

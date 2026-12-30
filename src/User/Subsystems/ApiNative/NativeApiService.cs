@@ -347,11 +347,14 @@ namespace DotOS.ApiNative
             }
         }
 
-        public Status Network(out Endpoint session)
+        public Status Network(AppAccess wanted, out Endpoint session, out AppAccess allowed)
         {
             session = default;
+            allowed = AppAccess.None;
             var run = RunOfCaller(out var manifest);
-            var status = run == null ? Status.MissingRights : _networks.Open(run.Network, manifest, out session);
+            if (run != null)
+                run.HasAsked = true;
+            var status = run == null ? Status.MissingRights : _networks.Open(run.Network, manifest, wanted, out session, out allowed);
             if (session.IsValid)
                 IpcServer.ReleaseAfterReply(session.Handle);
             return status;

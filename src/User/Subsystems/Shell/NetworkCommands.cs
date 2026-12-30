@@ -80,7 +80,7 @@ namespace DotOS.ShellSubsystem
             var status = _permissions.Rights.Decide(app, AppPermissions.Network | AppPermissions.Listen, string.Empty, isBlocked ? PermissionState.Refused : PermissionState.NotDecided);
             _writeLine(status switch
             {
-                Status.Ok => app + (isBlocked ? " has no network any more" : " has what its manifest says, and has to ask again before others can connect to it"),
+                Status.Ok => app + (isBlocked ? " has no network any more" : " has to ask again before it gets any of the network"),
                 Status.InvalidArgument => app + " is no name of an app",
                 _ => "that could not be kept, and is forgotten when the system stops: status " + ((ulong)status).ToString(),
             });

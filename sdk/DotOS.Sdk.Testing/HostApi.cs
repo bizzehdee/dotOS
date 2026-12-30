@@ -99,7 +99,12 @@ namespace DotOS.Sdk.Testing
         /// Gives the app the network (#90), as a manifest with <c>network</c> would: <paramref name="network"/> serves an <see cref="IAppNetwork"/> of the
         /// test's. Without it <see cref="NativeApi.Network"/> gives NotFound.
         /// </summary>
-        public void GrantNetwork(Endpoint network) => _app.Session = network;
+        /// <param name="reaches">What the owner allowed, for <see cref="NetworkAccess.Reaches"/>. What is served has to refuse the rest itself.</param>
+        public void GrantNetwork(Endpoint network, AppAccess reaches = AppAccess.Machine | AppAccess.Local | AppAccess.Internet)
+        {
+            _app.Session = network;
+            _app.Reaches = reaches;
+        }
 
         /// <summary>
         /// Gives the app a screen (#95), as a manifest with the service <c>gui</c> would: <paramref name="display"/> serves an <see cref="IAppDisplay"/> of the test's.
@@ -195,6 +200,8 @@ namespace DotOS.Sdk.Testing
             private Notification _closing;
 
             public Endpoint Session { get; set; }
+
+            public AppAccess Reaches { get; set; }
 
             public Endpoint Screen { get; set; }
 
@@ -333,9 +340,10 @@ namespace DotOS.Sdk.Testing
                 return Status.NotFound;
             }
 
-            public Status Network(out Endpoint session)
+            public Status Network(AppAccess wanted, out Endpoint session, out AppAccess allowed)
             {
                 session = Session;
+                allowed = Reaches;
                 return session.IsValid ? Status.Ok : Status.NotFound;
             }
 
