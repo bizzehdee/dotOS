@@ -213,6 +213,7 @@ namespace DotOS.Fetch
             {
                 if (NativeApi.Data(out var directory) != Status.Ok)
                     return null;
+                directory.Remove(name);             // what an earlier run left that did not get it all (#225)
                 return directory.OpenFile(name, FileRights.Write, FileCreation.Always, out var file) == Status.Ok ? new FileOutput(file, most) : null;
             }
 
