@@ -82,7 +82,7 @@ public sealed class SystemVolumeTests
             var events = Path.Combine(directory, "events.log");
             await RunAsync("mcopy", "-i", system + ".fat", "::/System/Logs/events-000001.log", events);
             var logged = await File.ReadAllTextAsync(events, cancellation);
-            Assert.Equal(2, logged.Split("|system.log|the log begins here\n").Length - 1);
+            Assert.True(Regex.Count(logged, "\\|system\\.log\\|the log begins here\n") == 2, $"{arch}: the log did not begin once in each boot.\n{logged}\n{transcripts}");
             Assert.Equal(2, Regex.Count(logged, "\\|kernel\\|user file-tests: system 4: everything was as it should be"));
             Assert.DoesNotContain("events were lost", logged);
             var audit = Path.Combine(directory, "audit.log");
