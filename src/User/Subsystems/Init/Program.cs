@@ -73,6 +73,7 @@ namespace DotOS.Init
         private const ulong DesktopScreens = 4;
         private const ulong DesktopMemoryBytes = 24UL * 1024 * 1024;
         private const ulong SoftwareMemoryBytes = 16UL * 1024 * 1024;       // as an app with a window has (#98)
+        private const ulong FirstTestBadge = 1UL << 32;          // two callers of Console without a role, as apps are
         private const int MaxAppManifestBytes = 4096;
         private const ulong DisplayCapabilities = 128;
         private const ulong FramebufferDescription = 3;                // HardwareRoot.CopyFirmware
@@ -1482,15 +1483,17 @@ namespace DotOS.Init
                 new Capability(time.ForSending(ServiceRoles.Source, out var madeTime).Handle),
                 new Capability(time.ForSending(NoRoleBadge, out var madePlain).Handle),
                 new Capability(console.ForSending(ServiceRoles.Admin, out var madeConsole).Handle),
+                new Capability(console.ForSending(FirstTestBadge, out var madeFirst).Handle),
+                new Capability(console.ForSending(FirstTestBadge + 1, out var madeSecond).Handle),
             };
-            if (made != Status.Ok || madeInput != Status.Ok || madeTime != Status.Ok || madePlain != Status.Ok || madeConsole != Status.Ok)
+            if (madeFirst != Status.Ok || madeSecond != Status.Ok || made != Status.Ok || madeInput != Status.Ok || madeTime != Status.Ok || madePlain != Status.Ok || madeConsole != Status.Ok)
             {
                 Debug.Print("no capabilities for subsystem-tests");
                 return false;
             }
 
             var id = Spawn(process, "subsystem-tests", new ProgramOptions(), grants,
-                new[] { Rights.Send, Rights.Send, Rights.Send, Rights.Send, Rights.Send }, out var ended);
+                new[] { Rights.Send, Rights.Send, Rights.Send, Rights.Send, Rights.Send, Rights.Send, Rights.Send }, out var ended);
             return id != 0 && Ended(process, "subsystem-tests", id, ended);
         }
 

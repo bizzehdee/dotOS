@@ -44,6 +44,37 @@ namespace DotOS.Tests.SubsystemTests
             return ok;
         }
 
+        /// <summary>What is typed for one app is not for another (#216), and an app that ended does not keep the keyboard.</summary>
+        public static bool KeepsAppsApart(ConsoleProxy first, ConsoleProxy second, InputProxy input)
+        {
+            var firstReady = Notification.Create(out _);
+            var secondReady = Notification.Create(out _);
+            var ok = Program.Check(first.Open(firstReady.ForSignalling(out _), out var below) == Status.Ok, "Console refused the first app");
+            ok &= Program.Check(second.Open(secondReady.ForSignalling(out _), out var above) == Status.Ok, "Console refused the second app");
+            Type(input, KeyCode.A);
+            ok &= Program.Check(Program.WaitFor(secondReady, ReadyBit), "no line reached the app in front");
+            ok &= Program.Check(first.Read(above, out _) == Status.InvalidArgument && first.Close(above) == Status.InvalidArgument, "an app reached another's session");
+            ok &= Program.Check(second.Read(above, out var line) == Status.Ok && line == "a", "the app in front did not get its line");
+
+            // As when the second one ended without closing its session.
+            secondReady.Close();
+            Type(input, KeyCode.B);
+            ok &= Program.Check(Program.WaitFor(firstReady, ReadyBit) && first.Read(below, out line) == Status.Ok && line == "b", "an app that ended kept the keyboard");
+            ok &= Program.Check(second.Read(above, out _) == Status.InvalidArgument && first.Close(below) == Status.Ok, "the session of an app that ended is still there");
+            if (ok)
+                Debug.Print("Console keeps apps apart");
+            return ok;
+        }
+
+        private static void Type(InputProxy input, KeyCode key)
+        {
+            foreach (var each in new[] { key, KeyCode.Enter })
+            {
+                input.Key(each, true);
+                input.Key(each, false);
+            }
+        }
+
         // Records everything Console writes to it, in order.
         private sealed class TestDevice : IConsoleDevice
         {

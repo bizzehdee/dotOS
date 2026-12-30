@@ -570,7 +570,11 @@ namespace DotOS.ApiNative
                 var service = i == 0 ? AppServices.Time : AppServices.Console;
                 var copy = default(Endpoint);
                 if ((manifest.Services & service) != 0 && _services[i].IsValid)
-                    copy = _services[i].Duplicate(Rights.Send | Rights.Transfer, out status);
+                {
+                    // Console tells apps apart by it (#216): what is typed for one is not for another.
+                    copy = service == AppServices.Console ? _services[i].ForSending(run.Badge, out status) : _services[i].Duplicate(Rights.Send | Rights.Transfer, out status);
+                }
+
                 if (status == Status.Ok)
                     status = Give(spawn, copy);
             }

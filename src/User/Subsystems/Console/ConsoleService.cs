@@ -424,8 +424,28 @@ namespace DotOS.ConsoleSubsystem
             // The echo first: what the reader answers comes after the line it answers.
             if (echo)
                 WriteToDevices(character == '\b' ? "\b \b" : character.ToString());
-            if (line != null)
-                foreground.Ready.Signal(ReadyBit);
+            // One whose owner has ended without closing it goes (#216), and the line is for the one before it. Not looked at earlier, as any signal wakes a reader, who would
+            // then answer before the echo.
+            while (line != null && foreground != null && foreground.Ready.Signal(ReadyBit) != Status.Ok)
+            {
+                s_lock.Enter();
+                Drop(foreground);
+                foreground = Foreground();
+                foreground?.Add(line);
+                s_lock.Exit();
+            }
+        }
+
+        // Under the lock, unless somebody has closed it by now.
+        private void Drop(Session session)
+        {
+            for (var i = 0; i < MaxSessions; i++)
+            {
+                if (_sessions[i] != session)
+                    continue;
+                session.Ready.Close();
+                _sessions[i] = null;
+            }
         }
 
         // One text after the other: several threads write.

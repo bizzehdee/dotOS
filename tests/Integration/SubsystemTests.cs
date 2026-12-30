@@ -47,6 +47,7 @@ public sealed class SubsystemTests
             "Input gave US and UK characters, Caps Lock, repeat, acceleration and a bounded queue",
             "Time kept monotonic time, and UTC once a source set it",
             "Console wrote through the debug log and a device, and read a typed line",
+            "Console keeps apps apart",
         })
         {
             Assert.True(SerialOutput.HasLine(lines, "user subsystem-tests: " + passed), $"{arch}: {passed} failed.\n{result.Transcript}");

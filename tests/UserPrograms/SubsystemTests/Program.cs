@@ -8,7 +8,7 @@ namespace DotOS.Tests.SubsystemTests
 {
     /// <summary>
     /// The subsystem tests (#56). From Init: initial handles 3 Process, 4 Input (source, subscriber and admin), 5 Time
-    /// (source), 6 Time (no role), 7 Console (admin). As Process's child: <c>child &lt;code&gt;</c> signals bit 2 of the
+    /// (source), 6 Time (no role), 7 Console (admin), 8 and 9 Console as two apps have it. As Process's child: <c>child &lt;code&gt;</c> signals bit 2 of the
     /// notification it was granted and exits with that code; <c>wait</c> waits until killed.
     /// </summary>
     internal static class Program
@@ -42,6 +42,8 @@ namespace DotOS.Tests.SubsystemTests
             ok &= InputTests.Run(input);
             ok &= TimeTests.Run(time, plainTime);
             ok &= ConsoleTests.Run(console, input);
+            ok &= ConsoleTests.KeepsAppsApart(new ConsoleProxy(new Endpoint(InitialHandles.Get(InitialHandles.FirstGrant + 5))),
+                new ConsoleProxy(new Endpoint(InitialHandles.Get(InitialHandles.FirstGrant + 6))), input);
             Debug.Print(ok ? "Process, Input, Time and Console all passed" : "failed");
 
             // The test device's thread serves for ever: end the whole process.
