@@ -155,3 +155,4 @@
 - [closing-a-capability-leaves-its-copies.md](closing-a-capability-leaves-its-copies.md): how a service learns that a client has ended, and why the test for it once proved nothing; read before writing code that cleans up after somebody else.
 - [a-question-on-the-serial-line-is-not-a-line-yet.md](a-question-on-the-serial-line-is-not-a-line-yet.md): why a test never sees the trusted prompt, and answers it with no; read before a guest test that answers one.
 - [an-empty-signal-wakes-the-one-who-waits.md](an-empty-signal-wakes-the-one-who-waits.md): what `Signal(0)` does besides telling whether the other side is there; read before using it as a probe.
+- [host-tests-do-not-check-rights.md](host-tests-do-not-check-rights.md): what passes on the host and is refused in a guest; read before you hand a capability on.

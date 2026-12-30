@@ -133,6 +133,59 @@ public sealed class RoleTests
         Assert.Equal(Status.MissingRights, files.WithBadge(ServiceRoles.FileEditor).NextVolume(0, out _, out _, out _, out _, out _, out _, out _));
     }
 
+    /// <summary>For Picker (#186) the system's own directories and the apps' are not there, by no name and through no session.</summary>
+    [Fact]
+    public void WhoeverPicksDoesNotSeeTheSystemsOwn()
+    {
+        var files = new FileSystemHarness();
+        files.Mount(new AliasedTree());
+        files.Mount(new MemoryTree(100_000), "Volumes", "other");
+        var admin = files.Directory(ServiceRoles.Admin);
+        foreach (var path in new[] { "/System", "/System/Config", "/Apps", "/Data", "/Data/app", "/Home" })
+            Assert.Equal(Status.Ok, admin.MakeDirectory(path));
+        foreach (var path in new[] { "/System/Config/it", "/Apps/it", "/Data/app/it", "/Home/it" })
+        {
+            Assert.Equal(Status.Ok, admin.OpenFile(path, FileRights.Write, FileCreation.Always, out var made));
+            made.Close();
+        }
+
+        var picker = files.Directory(ServiceRoles.PickedFiles);
+        Assert.Equal(Status.Ok, picker.OpenDirectory("/", FileRights.Read | FileRights.Write, out var top));
+        foreach (var from in new[] { picker, top })
+        {
+            var names = new List<string>();
+            for (var position = 0UL; from.Next(ref position, out var entry) == Status.Ok;)
+                names.Add(entry.Name);
+            Assert.Equal(["Home", "Volumes"], names.Order());
+
+            foreach (var directory in new[] { "/System", "system", "/./SYSTEM", "SYSTEM~1", "/System/Config", "/SYSTEM~1/Config", "/Apps", "APPS~1", "//apps/.", "/Data", "data/app" })
+            {
+                Assert.Equal(Status.NotFound, from.OpenDirectory(directory, FileRights.Read, out _));
+                Assert.Equal(Status.NotFound, from.Stat(directory, out _));
+                Assert.Equal(Status.NotFound, from.Remove(directory));
+                Assert.Equal(Status.NotFound, from.Rename(directory, "/Home/taken"));
+                Assert.Equal(Status.NotFound, from.Rename("/Home/it", directory + "/it2"));
+                Assert.Equal(Status.NotFound, from.MakeDirectory(directory + "/new"));
+                foreach (var creation in new[] { FileCreation.Never, FileCreation.IfMissing, FileCreation.Always })
+                    Assert.Equal(Status.NotFound, from.OpenFile(directory + "/it", FileRights.Read | FileRights.Write, creation, out _));
+            }
+
+            Assert.Equal(Status.Ok, from.OpenFile("/Home/it", FileRights.Read, FileCreation.Never, out var file));
+            Assert.Equal(Status.MissingRights, file.Write("no"u8));
+            file.Close();
+            Assert.Equal(Status.Ok, from.MakeDirectory("/Volumes/other/System"));
+            Assert.Equal(Status.Ok, from.Remove("/Volumes/other/System"));
+        }
+
+        // What a folder that was picked for one app has open does not count for another's.
+        Assert.Equal(Status.Ok, picker.OpenDirectory("/Home", FileRights.Read, out var folder));
+        var status = Status.Ok;
+        while (status == Status.Ok)
+            status = folder.OpenFile("it", FileRights.Read, FileCreation.Never, out _);
+        Assert.Equal(Status.QuotaExceeded, status);
+        Assert.Equal(Status.Ok, picker.OpenFile("/Home/it", FileRights.Read, FileCreation.Never, out _));
+    }
+
     /// <summary>One that is not there is not made either.</summary>
     [Fact]
     public void TheEditorDoesNotMakeTheSystemsOwn()

@@ -129,6 +129,9 @@ namespace DotOS.Api
         /// </summary>
         public Status Wait(ulong nanoseconds, out ulong bits) => _changed.Wait(nanoseconds, out bits);
 
+        /// <summary>As <see cref="NativeApi.PickFile"/> (#186): <see cref="Wait"/> ends when there is an answer.</summary>
+        public Status PickFile(PickKind kind, string name) => NativeApi.PickFile(kind, name, _changed);
+
         public Status Move(int x, int y) => _display.Move(_id, x, y);
 
         public Status SetTitle(string title)

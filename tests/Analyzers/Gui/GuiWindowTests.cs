@@ -109,7 +109,7 @@ public sealed class GuiWindowTests : IDisposable
         Assert.True(next.IsClosed);
     }
 
-    private sealed class Screen : IAppDisplay
+    internal sealed class Screen : IAppDisplay
     {
         private readonly Queue<(WindowEventKind Kind, int X, int Y, byte Button, char Character, KeyCode Code)> _events = [];
         private PageBuffer? _picture;

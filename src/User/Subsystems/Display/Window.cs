@@ -47,6 +47,9 @@ namespace DotOS.DisplaySubsystem
 
         public string Title { get; set; }
 
+        /// <summary>For the system's file dialog (#186): who had the keys, and gets them back.</summary>
+        public Window? OpenedOver { get; set; }
+
         public Notification Changed { get; }
 
         public WindowEvents Events { get; } = new WindowEvents();

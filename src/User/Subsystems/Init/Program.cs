@@ -116,6 +116,7 @@ namespace DotOS.Init
         private const ulong ConsoleMemoryBytes = 8UL * 1024 * 1024;
         private const ulong ShellMemoryBytes = 8UL * 1024 * 1024;
         private const ulong DeployMemoryBytes = 10UL * 1024 * 1024;
+        private const ulong PickerMemoryBytes = 12UL * 1024 * 1024;
         private const ulong ProcessCapabilities = 7424;
         private const ulong ProcessCpuWeight = 896;
 
@@ -171,13 +172,14 @@ namespace DotOS.Init
             var powerEndpoint = Endpoint.Create(out var createdPower);
             var networkEndpoint = Endpoint.Create(out var createdNetwork);
             var displayEndpoint = Endpoint.Create(out var createdDisplay);
+            var pickerEndpoint = Endpoint.Create(out var createdPicker);
             var permissionsEndpoint = Endpoint.Create(out var createdPermissions);
             var driverEndpoint = Endpoint.Create(out var createdDriver);       // where drivers ask ACPI (#67)
             if (created != Status.Ok || createdProcess != Status.Ok || createdApi != Status.Ok || createdInput != Status.Ok
                 || createdTime != Status.Ok || createdConsole != Status.Ok || createdDevice != Status.Ok || createdLog != Status.Ok
                 || createdConfig != Status.Ok || createdAcpi != Status.Ok || createdDriver != Status.Ok || createdPermissions != Status.Ok
                 || createdStorage != Status.Ok || createdFiles != Status.Ok || createdPackage != Status.Ok || createdPower != Status.Ok
-                || createdNetwork != Status.Ok || createdDisplay != Status.Ok)
+                || createdNetwork != Status.Ok || createdDisplay != Status.Ok || createdPicker != Status.Ok)
             {
                 Debug.Print("no endpoints for the subsystems");
                 return 1;
@@ -231,6 +233,7 @@ namespace DotOS.Init
                 Supervised apiWatch = null;
                 var hasPackages = false;
                 var hasDisplay = false;
+                var hasPicker = false;
                 if (apiNative != null && madeApi == Status.Ok)
                 {
                     GiveAppServices(api, timeEndpoint, consoleEndpoint);
@@ -257,6 +260,8 @@ namespace DotOS.Init
                                 GivePackages(api, packageEndpoint);
                             if (hasDisplay)
                                 GiveDisplay(api, displayEndpoint, archive);
+                            if (hasPicker)
+                                GivePicker(api, pickerEndpoint);
                         }
 
                         return watched.Run != null;
@@ -358,6 +363,14 @@ namespace DotOS.Init
                 var showSoftware = ownApps == null ? default : Notification.Create(out _);
                 Func<ServiceRunInfo> startSoftware = () => StartSoftware(process, apiEndpoint, timeEndpoint, packageEndpoint, filesEndpoint, showSoftware);
                 var software = ownApps == null ? null : Supervise("software", process, startSoftware(), startSoftware, null);
+                Func<ServiceRunInfo> startPicker = () => StartPicker(process, apiEndpoint, pickerEndpoint, filesEndpoint);
+                var picker = ownApps == null ? null : Supervise("picker", process, startPicker(), startPicker, null);
+                if (picker != null)
+                {
+                    hasPicker = true;
+                    GivePicker(api, pickerEndpoint);
+                }
+
                 Func<ServiceRunInfo> startDesktop = () => StartDesktop(process, apiEndpoint, timeEndpoint, displayEndpoint, packageEndpoint, powerEndpoint, showSoftware, pixels, ownApps);
                 var desktop = ownApps == null ? null : Supervise("desktop", process, startDesktop(), startDesktop, null);
                 if (ok && deviceTests)
@@ -412,6 +425,7 @@ namespace DotOS.Init
                 ok &= !hasNetwork || (network != null && network.Stop(networkEndpoint));
                 desktop?.End();
                 software?.End();
+                picker?.End();
                 // Before Device takes the framebuffer back.
                 ok &= display == null || display.Stop(displayEndpoint);
                 // Each before what it writes to: the filesystems' drivers, then the disks'.
@@ -1031,6 +1045,30 @@ namespace DotOS.Init
                 },
                 new[] { Rights.Send, Rights.Send, Rights.Send, Rights.Send, Rights.Send, Rights.Send, all }, out var ended);
             return id == 0 ? null : new ServiceRunInfo("software", id, ended);
+        }
+
+        // Picker (#186): ApiNative for its windows and fonts, where NativeApi looks for it; its endpoint; and the files without those of the system and of apps.
+        private static ServiceRunInfo StartPicker(ProcessServiceProxy process, Endpoint apiEndpoint, Endpoint pickerEndpoint, Endpoint filesEndpoint)
+        {
+            var api = apiEndpoint.ForSending(INativeApi.PickerBadge, out var madeApi);
+            var own = pickerEndpoint.Duplicate(Rights.Receive | Rights.Transfer, out var madeOwn);
+            var files = filesEndpoint.ForSending(ServiceRoles.PickedFiles, out var madeFiles);
+            if (madeApi != Status.Ok || madeOwn != Status.Ok || madeFiles != Status.Ok)
+                return null;
+            var id = Spawn(process, "picker", new ProgramOptions { MemoryBytes = PickerMemoryBytes, CpuWeight = ServiceCpuWeight },
+                new[] { new Capability(api.Handle), default, default, default, new Capability(own.Handle), new Capability(files.Handle) },
+                new[] { Rights.Send, Rights.Send, Rights.Send, Rights.Send, Rights.Receive, Rights.Send }, out var ended);
+            return id == 0 ? null : new ServiceRunInfo("picker", id, ended);
+        }
+
+        private static void GivePicker(NativeApiProxy api, Endpoint pickerEndpoint)
+        {
+            var picker = pickerEndpoint.ForSending(IPicker.ApiNativeBadge, out var status);
+            if (status == Status.Ok)
+                status = api.UsePicker(picker);
+            CloseSent(picker);
+            if (status != Status.Ok)
+                Debug.Print("apps cannot ask for files: " + Describe(status));
         }
 
         // Those of the initrd whose manifests ask for windows, with spaces between them, as many as an argument has room for.

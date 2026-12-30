@@ -145,6 +145,28 @@ namespace DotOS.Api
         }
 
         /// <summary>
+        /// Asks the person for a file or folder outside the app's own directory (#186), as <see cref="INativeApi.PickFile"/>, and returns at once.
+        /// <c>GuiWindow.PickFile</c> does this and the rest.
+        /// </summary>
+        /// <param name="done">Stays the caller's. <see cref="IPicker.DoneBit"/> is signalled when there is an answer. Ask <see cref="Picked"/> every second or so all the same:
+        /// nobody signals when the system's dialog had to be started again.</param>
+        public static Status PickFile(PickKind kind, string name, Notification done)
+        {
+            var signaller = done.ForSignalling(out var status);
+            if (status != Status.Ok)
+                return status;
+            status = Api.PickFile(kind, name, signaller);
+            signaller.Close();
+            return status;
+        }
+
+        /// <summary>
+        /// The answer, once: a session to what was picked, for <see cref="OpenedFile.From"/> or <see cref="OpenedDirectory"/>, and its name. <see cref="Status.WouldBlock"/>
+        /// while the person chooses; <see cref="Status.NotFound"/> when they picked nothing.
+        /// </summary>
+        public static Status Picked(out Endpoint session, out string name) => Api.Picked(out session, out name);
+
+        /// <summary>
         /// Whether others may connect to the app (#91), without waiting: <see cref="Status.WouldBlock"/> while the owner is asked.
         /// <see cref="NetworkAccess.ListenTcp(ushort, out TcpServer)"/> does this itself, and waits.
         /// </summary>

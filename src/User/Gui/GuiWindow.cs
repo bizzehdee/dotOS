@@ -19,6 +19,7 @@ namespace DotOS.Gui
         private readonly Window _window;
         private Canvas _canvas;
         private bool _isClosed;
+        private Action<Endpoint, string> _picked;       // waits for what the person picks
 
         private GuiWindow(Window window, Theme theme)
         {
@@ -80,6 +81,26 @@ namespace DotOS.Gui
             Surface.Resize(width, height);
         }
 
+        /// <summary>
+        /// Asks the person for a file outside the app's own directory (#186), in a window of the system's, and returns at once. The app gets that file and no other, for as long
+        /// as it has it open. Not Ok as <see cref="NativeApi.PickFile"/>; then nothing is called.
+        /// </summary>
+        /// <param name="kind">Any but <see cref="PickKind.Folder"/>.</param>
+        /// <param name="name">What to call a file that is saved, as a proposal.</param>
+        /// <param name="picked">Called on the window's thread with the file, which the app closes, and its name; with null when the person picked none.</param>
+        public Status PickFile(PickKind kind, string name, Action<OpenedFile, string> picked) => kind == PickKind.Folder ? Status.InvalidArgument
+            : Pick(kind, name ?? string.Empty, (session, given) =>
+            {
+                OpenedFile file = null;
+                if (session.IsValid && OpenedFile.From(session, out file) != Status.Ok)
+                    new OpenedDirectory(session).Close();
+                picked(file, given);
+            });
+
+        /// <summary>As <see cref="PickFile"/> for a folder, in which the app can read and change everything.</summary>
+        public Status PickFolder(Action<OpenedDirectory, string> picked) =>
+            Pick(PickKind.Folder, string.Empty, (session, given) => picked(session.IsValid ? new OpenedDirectory(session) : null, given));
+
         /// <summary><see cref="Run"/> returns after what is being done now.</summary>
         public void Close() => _isClosed = true;
 
@@ -117,7 +138,31 @@ namespace DotOS.Gui
             var status = Status.Ok;
             while (!_isClosed && (status = _window.Next(out var input)) == Status.Ok)
                 Take(input);
+            TakePicked();
             return IsUsable(status) ? Show() : status;
+        }
+
+        private Status Pick(PickKind kind, string name, Action<Endpoint, string> picked)
+        {
+            if (_picked != null)
+                return Status.AlreadyExists;
+            var status = _window.PickFile(kind, name);
+            if (status == Status.Ok)
+                _picked = picked;
+            return status;
+        }
+
+        private void TakePicked()
+        {
+            if (_picked == null || _isClosed)
+                return;
+            var status = NativeApi.Picked(out var session, out var name);
+            if (status == Status.WouldBlock)
+                return;
+            // Before the call, which may ask for another.
+            var picked = _picked;
+            _picked = null;
+            picked(session, name);
         }
 
         // Without a Display for a moment, or no event left.

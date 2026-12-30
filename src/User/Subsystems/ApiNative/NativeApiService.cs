@@ -42,6 +42,9 @@ namespace DotOS.ApiNative
         private readonly AppScreens _screens = new AppScreens();
         private readonly ScreenRun _desktop = new ScreenRun(INativeApi.DesktopBadge, "desktop");      // these are no apps, but have windows (#97, #98)
         private readonly ScreenRun _software = new ScreenRun(INativeApi.SoftwareBadge, INativeApi.SoftwareName);
+        private readonly ScreenRun _pickers = new ScreenRun(INativeApi.PickerBadge, "file-dialog");
+        private IPicker _picker;                    // under the lock, as the next
+        private ulong _lastPicks;
         private readonly AppFonts _fonts = new AppFonts();
         private readonly AppGrants _grants = new AppGrants();           // what the owner lets apps have (#213)
         private readonly AppNetworks _networks;
@@ -267,7 +270,11 @@ namespace DotOS.ApiNative
             if ((allowed & AppPermissions.Console) == 0 && TakeBack(run, 1))
                 _console.EndApp(run.Badge);
             if ((allowed & AppPermissions.Windows) == 0)
+            {
                 _screens.End(run.Screen);
+                EndPicks(TakePicks(run));
+            }
+
             _networks.Check(run.Network, run.Manifest);
         }
 
@@ -318,7 +325,13 @@ namespace DotOS.ApiNative
         {
             session = default;
             var run = RunOfCaller(out var manifest);
-            var own = IpcServer.CallerBadge == INativeApi.DesktopBadge ? _desktop : IpcServer.CallerBadge == INativeApi.SoftwareBadge ? _software : null;
+            var own = IpcServer.CallerBadge switch
+            {
+                INativeApi.DesktopBadge => _desktop,
+                INativeApi.SoftwareBadge => _software,
+                INativeApi.PickerBadge => _pickers,
+                _ => null,
+            };
             var status = own != null ? _screens.Open(own, out session)
                 : run == null ? Status.MissingRights
                 : (manifest.Services & AppServices.Windows) == 0 ? Status.NotFound
@@ -330,6 +343,85 @@ namespace DotOS.ApiNative
             if (session.IsValid)
                 IpcServer.ReleaseAfterReply(session.Handle);
             return status;
+        }
+
+        public Status UsePicker(Endpoint picker)
+        {
+            s_lock.Enter();
+            var isFirst = IpcServer.CallerBadge == INativeApi.InitBadge && _picker == null;
+            if (isFirst)
+                _picker = new PickerProxy(picker);
+            s_lock.Exit();
+            if (!isFirst)
+            {
+                picker.Close();
+                return Status.MissingRights;
+            }
+
+            // Those that an ApiNative before this one asked for: their apps ended with it. Init does not wait for that.
+            Thread.Start(() => _picker.End(IPicker.AllApps));
+            return Status.Ok;
+        }
+
+        public Status PickFile(PickKind kind, string name, Notification done)
+        {
+            var run = RunOfCaller(out var manifest);
+            var status = run == null ? Status.MissingRights
+                : (manifest.Services & AppServices.Windows) == 0 || _picker == null ? Status.NotFound
+                : (_grants.Allowed(run.Name, manifest) & AppPermissions.Windows) == 0 ? Status.MissingRights
+                : Status.Ok;
+            if (status == Status.Ok)
+            {
+                // Another number for each run: what is ended for one that has gone is not the next one's.
+                s_lock.Enter();
+                if (run.Picks == 0)
+                    run.Picks = ++_lastPicks;
+                var picks = run.Picks;
+                s_lock.Exit();
+                _screens.ExpectFileDialog(run.Screen);
+                status = _picker.Ask(picks, run.Name, kind, name, done);
+                s_lock.Enter();
+                var isOver = run.Picks != picks;
+                s_lock.Exit();
+                if (isOver)
+                    EndPicks(picks);
+                else
+                    Check(run);
+            }
+
+            if (done.IsValid)
+                done.Close();
+            return status;
+        }
+
+        public Status Picked(out Endpoint session, out string name)
+        {
+            session = default;
+            name = string.Empty;
+            s_lock.Enter();
+            var run = RunOf(IpcServer.CallerBadge);
+            var picks = run?.Picks ?? 0;
+            s_lock.Exit();
+            var status = run == null ? Status.MissingRights : picks == 0 ? Status.NotFound : _picker.Take(picks, out session, out name);
+            if (session.IsValid)
+                IpcServer.ReleaseAfterReply(session.Handle);
+            return status;
+        }
+
+        // The number of what a run picked, which it has no more; 0 when it never asked.
+        private static ulong TakePicks(AppRun run)
+        {
+            s_lock.Enter();
+            var picks = run.Picks;
+            run.Picks = 0;
+            s_lock.Exit();
+            return picks;
+        }
+
+        private void EndPicks(ulong picks)
+        {
+            if (picks != 0)
+                _picker.End(picks);
         }
 
         public Status UseFont(FontKind kind, MemoryObject font, uint length)
@@ -344,7 +436,7 @@ namespace DotOS.ApiNative
         {
             font = default;
             length = 0;
-            var status = RunOfCaller(out _) == null && IpcServer.CallerBadge is not (INativeApi.DesktopBadge or INativeApi.SoftwareBadge) ? Status.MissingRights : _fonts.Copy(kind, out font, out length);
+            var status = RunOfCaller(out _) == null && IpcServer.CallerBadge is not (INativeApi.DesktopBadge or INativeApi.SoftwareBadge or INativeApi.PickerBadge) ? Status.MissingRights : _fonts.Copy(kind, out font, out length);
             // It stays here when the app cannot pay for it.
             if (font.IsValid)
                 IpcServer.ReleaseAfterReply(font.Handle);
@@ -759,6 +851,7 @@ namespace DotOS.ApiNative
                     closing.Close();
                 _networks.End(run.Network);
                 _screens.End(run.Screen);
+                var picks = TakePicks(run);
                 TakeBack(run, 0);
                 TakeBack(run, 1);
                 // "Only this time" is over.
@@ -768,6 +861,8 @@ namespace DotOS.ApiNative
                 // From a thread of its own: supervision must not wait for a disk.
                 if (files.IsValid && Thread.Start(() => EndFiles(files)) == null)
                     EndFiles(files);
+                if (picks != 0 && Thread.Start(() => EndPicks(picks)) == null)
+                    EndPicks(picks);
                 if (_isClosing || run.IsStopped)
                     break;
                 var crashed = code == ChildProcess.KilledExitCode || code == RuntimeFailureExitCode;
@@ -918,6 +1013,9 @@ namespace DotOS.ApiNative
 
             /// <summary>Time and Console as it has copies of them (#213); under the lock.</summary>
             public Endpoint[] Lent { get; } = new Endpoint[2];
+
+            /// <summary>What Picker calls this run (#186), once it asked for a file; under the lock.</summary>
+            public ulong Picks { get; set; }
 
             /// <summary>The owner may have been asked about it.</summary>
             public bool HasAsked { get; set; }

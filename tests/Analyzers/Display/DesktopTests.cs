@@ -97,6 +97,46 @@ public sealed class DesktopTests : IDisposable
         Assert.Equal(["FocusGained"], Events(9, Show(9, 10, 10, 4)));
     }
 
+    /// <summary>The system's file dialog (#186), each time: over the app that asked while that has the keys, which it gets back; and never over what is typed elsewhere.</summary>
+    [Fact]
+    public void AFileDialogBorrowsTheKeysOfWhoeverAsked()
+    {
+        Start(First);
+        var first = Show(First, 100, 100, 1);
+        Start(INativeApi.PickerBadge);
+        for (var i = 0; i < 2; i++)
+        {
+            Press(KeyCode.A, 'a');
+            Events(First, first);
+            _desktop.ExpectFileDialog(First);
+            var dialog = Show(INativeApi.PickerBadge, 50, 50, 2);
+            Assert.Equal(["FocusGained"], Events(INativeApi.PickerBadge, dialog));
+            Assert.Equal(["FocusLost"], Events(First, first));
+            Press(KeyCode.B, 'b');
+            Assert.Equal(Status.Ok, _desktop.Close(INativeApi.PickerBadge, dialog));
+            Assert.Equal(["FocusGained"], Events(First, first));
+        }
+
+        // Asked for by an app that somebody has left, or by nobody.
+        Start(Second);
+        foreach (var app in new[] { Second, 0UL })
+        {
+            _desktop.ExpectFileDialog(app);
+            var below = Show(INativeApi.PickerBadge, 50, 50, 3);
+            Assert.Empty(Events(INativeApi.PickerBadge, below));
+            Assert.Empty(Events(First, first));
+            _desktop.Close(INativeApi.PickerBadge, below);
+        }
+
+        // The app has gone meanwhile: nobody gets them.
+        _desktop.ExpectFileDialog(First);
+        var last = Show(INativeApi.PickerBadge, 50, 50, 4);
+        var other = Show(Second, 60, 60, 5);
+        Assert.Equal(Status.Ok, _desktop.Close(First, first));
+        Assert.Equal(Status.Ok, _desktop.Close(INativeApi.PickerBadge, last));
+        Assert.Empty(Events(Second, other));
+    }
+
     [Fact]
     public void AButtonThatIsHeldKeepsThePointer()
     {

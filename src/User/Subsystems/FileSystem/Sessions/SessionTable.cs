@@ -55,7 +55,7 @@ namespace DotOS.FileSystemSubsystem
                 var isAdmin = IsAdmin(badge);
                 var directory = isAdmin ? null : SystemLayout.DirectoryOf(badge);
                 var isReader = !isAdmin && ServiceRoles.Has(badge, ServiceRoles.FileReader);
-                if (!isAdmin && directory == null && !isReader && !ServiceRoles.Has(badge, ServiceRoles.FileEditor))
+                if (!isAdmin && directory == null && !isReader && !ServiceRoles.Has(badge, ServiceRoles.FileEditor) && !ServiceRoles.Has(badge, ServiceRoles.PickedFiles))
                     return Status.MissingRights;
                 session = new Session(badge, badge, badge, null, isReader ? FileRights.Read : FileRights.Read | FileRights.Write);
                 if (directory != null)
@@ -93,8 +93,8 @@ namespace DotOS.FileSystemSubsystem
         {
             var isRoot = (parent.Badge & SessionBit) == 0;
             var isForApp = !IsAdmin(parent.Root);
-            // What is opened with the badge for all apps is one app's directory, and what is opened through that counts for it.
-            var isAppsOwn = isRoot && isForApp && ServiceRoles.Has(parent.Root, ServiceRoles.AppData);
+            // What is opened with the badge for all apps is one app's directory, or what was picked for it (#186), and what is opened through that counts for it.
+            var isAppsOwn = isRoot && isForApp && (ServiceRoles.Has(parent.Root, ServiceRoles.AppData) || ServiceRoles.Has(parent.Root, ServiceRoles.PickedFiles));
             Session? session = null;
             _lock.Enter();
             var held = 0;

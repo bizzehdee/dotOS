@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Picker (plan §14, M14 #186): the system's file dialog. It opens what the person picks and gives the app that and nothing else. Started by Init through Process on a machine
+    with a desktop; safe C#, signed.
+  -->
+  <PropertyGroup>
+    <AssemblyName>picker</AssemblyName>
+    <RootNamespace>DotOS.PickerSubsystem</RootNamespace>
+    <DotOSKind>Subsystem</DotOSKind>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../Interfaces/DotOS.Interfaces.csproj" />
+    <ProjectReference Include="../../Api/DotOS.Api.csproj" />
+    <ProjectReference Include="../../Gui/DotOS.Gui.csproj" />
+  </ItemGroup>
+</Project>

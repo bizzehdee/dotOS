@@ -60,6 +60,7 @@ namespace DotOS.DisplaySubsystem
         private int _opened;
         private long _bytes;
         private ulong _presses;
+        private ulong _dialogFor;                           // the app that has the system's file dialog opened (#186); 0 without one
 
         public Desktop(IScreen screen, IPixels console, ScreenLock screenLock)
         {
@@ -116,6 +117,9 @@ namespace DotOS.DisplaySubsystem
                 End(app);
             _apps.Add(new AppWindows(id, name, life, _presses));
         }
+
+        /// <summary>The next window of the system's file dialog is for this app (#186).</summary>
+        public void ExpectFileDialog(ulong app) => _dialogFor = app;
 
         public void EndAll()
         {
@@ -525,6 +529,10 @@ namespace DotOS.DisplaySubsystem
                     if (window.App.Windows[i].Surface != null && !window.App.Windows[i].IsMinimized && window.App.Windows[i].Kind is not (WindowKind.Background or WindowKind.Bar))
                         SetFocus(window.App.Windows[i]);
                 }
+
+                // But whoever had a file picked goes on where they were (#186).
+                if (_focus == null && !_isCovered && window.OpenedOver is { IsMinimized: false } before && before.App.Windows.Contains(before))
+                    SetFocus(before);
             }
 
             window.Buffer?.Close();
@@ -543,6 +551,14 @@ namespace DotOS.DisplaySubsystem
             window.WantedHeight = height;
             var takesFocus = !_isCovered && (window.Kind == WindowKind.Popup
                 || (window.HasFrame && (_presses == window.App.OpenedAt || (_focus != null && _focus.App == window.App))));
+            if (window.App.Id == INativeApi.PickerBadge)
+            {
+                // Not over what somebody types elsewhere, however new it is.
+                takesFocus = !_isCovered && _dialogFor != 0 && _focus?.App.Id == _dialogFor;
+                window.OpenedOver = takesFocus ? _focus : null;
+                _dialogFor = 0;
+            }
+
             _compositor.Add(surface);
             if (window.HasFrame)
             {

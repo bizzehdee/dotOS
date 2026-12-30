@@ -173,6 +173,12 @@ namespace DotOS.Interfaces
         /// <summary>FileSystem (#98): the directory <c>/Data/fetch</c> and nothing outside it, where <c>fetch</c> leaves what it got: Software's.</summary>
         public const ulong FetchedFiles = 1UL << 60;
 
+        /// <summary>
+        /// FileSystem (#186): <c>/</c> without <c>/System</c>, <c>/Apps</c> and <c>/Data</c>, which are not there for it, whatever they are called: Picker's. What is opened
+        /// with it goes to apps.
+        /// </summary>
+        public const ulong PickedFiles = 1UL << 61;
+
         public static bool Has(ulong badge, ulong role) => (badge & role) != 0;
     }
 }

@@ -44,6 +44,8 @@ namespace DotOS.Tests.GuiApp
             var menus = new MenuBar(
                 new Menu("File", new MenuItem("Open…", () => FileDialog.Open(s_window.Surface, s_files, Open), KeyCode.O),
                     new MenuItem("Save as…", () => FileDialog.Save(s_window.Surface, s_files, "notes.txt", Save), KeyCode.S), new MenuItem("Quit", s_window.Close, KeyCode.Q)),
+                new Menu("Elsewhere", new MenuItem("Open…", () => Ask(PickKind.Read, string.Empty, OpenPicked), KeyCode.E),
+                    new MenuItem("Save as…", () => Ask(PickKind.Save, "notes.txt", SavePicked), KeyCode.R)),
                 new Menu("View", new MenuItem("Light or dark", () =>
                 {
                     isDark = !isDark;
@@ -73,7 +75,50 @@ namespace DotOS.Tests.GuiApp
             s_window.Surface.Focus(s_text);
         }
 
+        // By the system's dialog (#186), which gives a file that this app could not reach.
+        private static void Ask(PickKind kind, string name, Action<OpenedFile, string> picked)
+        {
+            var status = s_window.PickFile(kind, name, picked);
+            Say(status == Status.Ok ? "asks for a file" : "cannot ask for a file: " + ((ulong)status).ToString());
+        }
+
+        private static void SavePicked(OpenedFile file, string name)
+        {
+            if (file == null)
+            {
+                Say("nothing was picked");
+                return;
+            }
+
+            var status = Write(file);
+            Say(status == Status.Ok ? "saved " + name + " elsewhere" : "not saved: " + ((ulong)status).ToString());
+        }
+
+        private static void OpenPicked(OpenedFile file, string name)
+        {
+            if (file == null)
+            {
+                Say("nothing was picked");
+                return;
+            }
+
+            // It was asked for to read, and the rest of the disk is not there.
+            var written = file.Write(new byte[1]);
+            var listed = new OpenedDirectory(file.Session).OpenFile("notes.txt", FileRights.Read, FileCreation.Never, out _);
+            var status = Read(file);
+            Say(status == Status.Ok ? "opened " + name + " elsewhere with " + s_notes.Count.ToString() + ", writing gives " + ((ulong)written).ToString() + ", others "
+                + ((ulong)listed).ToString() : "not opened: " + ((ulong)status).ToString());
+        }
+
         private static void Save(string path)
+        {
+            var status = s_files.OpenFile(path, FileRights.Read | FileRights.Write, FileCreation.IfMissing, out var file);
+            if (status == Status.Ok)
+                status = Write(file);
+            Say(status == Status.Ok ? "saved " + path : "not saved: " + ((ulong)status).ToString());
+        }
+
+        private static Status Write(OpenedFile file)
         {
             var bytes = new List<byte>();
             for (var i = 0; i < s_notes.Count; i++)
@@ -83,34 +128,31 @@ namespace DotOS.Tests.GuiApp
                 bytes.Add((byte)'\n');
             }
 
-            var status = s_files.OpenFile(path, FileRights.Read | FileRights.Write, FileCreation.IfMissing, out var file);
+            var status = file.SetLength(0);
             if (status == Status.Ok)
-            {
-                status = file.SetLength(0);
-                if (status == Status.Ok)
-                    status = file.Write(bytes.ToArray());
-                file.Close();
-            }
-
-            Say(status == Status.Ok ? "saved " + path : "not saved: " + ((ulong)status).ToString());
+                status = file.Write(bytes.ToArray());
+            file.Close();
+            return status;
         }
 
         private static void Open(string path)
         {
-            var bytes = new byte[4096];
-            var length = 0;
             var status = s_files.OpenFile(path, FileRights.Read, FileCreation.Never, out var file);
             if (status == Status.Ok)
-            {
-                status = file.Read(bytes, out length);
-                file.Close();
-            }
+                status = Read(file);
+            Say(status == Status.Ok ? "opened " + path + " with " + s_notes.Count.ToString() : "not opened: " + ((ulong)status).ToString());
+        }
 
+        private static Status Read(OpenedFile file)
+        {
+            var bytes = new byte[4096];
+            var status = file.Read(bytes, out var length);
+            file.Close();
             var text = new char[length];
             for (var i = 0; i < length; i++)
                 text[i] = (char)bytes[i];
             s_notes.Set(new string(text).TrimEnd('\n').Split('\n'));
-            Say(status == Status.Ok ? "opened " + path + " with " + s_notes.Count.ToString() : "not opened: " + ((ulong)status).ToString());
+            return status;
         }
 
         private static void Say(string message)

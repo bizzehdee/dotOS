@@ -442,6 +442,21 @@ public sealed class WidgetTests
         Assert.Empty(Heard());
         Press(KeyCode.Enter);
         Assert.Equal(["b.txt"], Heard());
+
+        // A folder (#186): the one that is shown, whatever is chosen in the list, and without files.
+        FileDialog.Ask(_surface, root, "Which?", "notes", string.Empty, FileChoice.Folder, _heard.Add, () => _heard.Add("none"), "Again");
+        Assert.Equal(["..", "old/"], Listed());
+        Press(KeyCode.Down);
+        Press(KeyCode.Down);
+        Press(KeyCode.Enter);
+        Assert.Equal([".."], Listed());
+        Press(KeyCode.Tab);
+        Press(KeyCode.Tab);
+        Press(KeyCode.Enter);
+        Assert.Equal(["notes/old"], Heard());
+        FileDialog.Ask(_surface, root, "Which?", string.Empty, string.Empty, FileChoice.Folder, _heard.Add, () => _heard.Add("none"));
+        Press(KeyCode.Escape);
+        Assert.Equal(["none"], Heard());
         root.Close();
     }
 

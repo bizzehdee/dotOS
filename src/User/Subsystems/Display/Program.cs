@@ -66,6 +66,15 @@ namespace DotOS.DisplaySubsystem
                 return status;
             }
 
+            public Status ExpectFileDialog(ulong app)
+            {
+                if (!ServiceRoles.Has(IpcServer.CallerBadge, ServiceRoles.AppDisplay))
+                    return Status.MissingRights;
+                scene.Enter()?.ExpectFileDialog(app);
+                scene.Leave();
+                return Status.Ok;
+            }
+
             public Status AsDesktop(Notification changed)
             {
                 var status = IsDesktop ? scene.Enter()?.AsDesktop(changed) ?? Status.WouldBlock : Status.MissingRights;

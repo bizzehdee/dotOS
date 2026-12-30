@@ -78,6 +78,16 @@ namespace DotOS.Sdk.Testing
         /// <summary>Gives the app one of the system's fonts (#96), a TrueType file. Without it <see cref="NativeApi.Font"/> gives NotFound.</summary>
         public void GrantFont(FontKind kind, byte[] file) => _app.Fonts[kind] = file;
 
+        /// <summary>What the person picks when the app asks the next time (#186): a session to a file or folder. Without it they pick nothing.</summary>
+        public void WillPick(Endpoint session, string name)
+        {
+            _app.PickedSession = session;
+            _app.PickedName = name;
+        }
+
+        /// <summary>What the app asked for last, and the name that it proposed.</summary>
+        public (PickKind Kind, string Name)? AskedFor => _app.AskedFor;
+
         /// <summary>Makes an authority one that the system trusts (#93), for <see cref="NetworkAccess.ConnectSecurely(string, ushort, ulong, out TlsStream, out TlsFailure, string[])"/>. There are none at first.</summary>
         /// <param name="certificate">Its certificate; false when it cannot be one.</param>
         public bool TrustAuthority(byte[] certificate)
@@ -189,6 +199,32 @@ namespace DotOS.Sdk.Testing
             }
 
             public Status UseFont(FontKind kind, MemoryObject font, uint length) => Status.MissingRights;
+
+            public Endpoint PickedSession { get; set; }
+
+            public string PickedName { get; set; } = string.Empty;
+
+            public (PickKind Kind, string Name)? AskedFor { get; private set; }
+
+            public Status UsePicker(Endpoint picker) => Status.MissingRights;
+
+            public Status PickFile(PickKind kind, string name, Notification done)
+            {
+                if (!Screen.IsValid)
+                    return Status.NotFound;
+                AskedFor = (kind, name);
+                done.Signal(IPicker.DoneBit);
+                return Status.Ok;
+            }
+
+            public Status Picked(out Endpoint session, out string name)
+            {
+                session = PickedSession;
+                name = session.IsValid ? PickedName : string.Empty;
+                PickedSession = default;
+                PickedName = string.Empty;
+                return session.IsValid ? Status.Ok : Status.NotFound;
+            }
 
             public Status Font(FontKind kind, out MemoryObject font, out uint length)
             {

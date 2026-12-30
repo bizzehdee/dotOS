@@ -27,6 +27,9 @@ namespace DotOS.FileSystemSubsystem
         /// <summary>What <see cref="ServiceRoles.FileEditor"/> cannot change (#174): only their subsystems do.</summary>
         public static readonly string[] Protected = { System, Apps };
 
+        /// <summary>What is not there for <see cref="ServiceRoles.PickedFiles"/> (#186): the settings, the logs, and what belongs to one app.</summary>
+        public static readonly string[] Hidden = { System, Apps, Data };
+
         /// <summary>The one that a badge from outside with a role for it is; null for a badge without such a role.</summary>
         public static string[]? DirectoryOf(ulong badge) =>
             ServiceRoles.Has(badge, ServiceRoles.AppData) ? new[] { Data }

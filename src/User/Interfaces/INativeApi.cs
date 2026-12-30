@@ -27,6 +27,9 @@ namespace DotOS.Interfaces
         /// <summary>Software (#98), which has the same for its window, and starts <c>fetch</c>.</summary>
         public const ulong SoftwareBadge = 4;
 
+        /// <summary>Picker (#186), which has windows and fonts as apps do, and nothing else here.</summary>
+        public const ulong PickerBadge = 5;
+
         /// <summary>Its name in the frame of its window. An app can be called so too; the desktop only goes by it to bring a window to the front.</summary>
         public const string SoftwareName = "software";
 
@@ -174,5 +177,26 @@ namespace DotOS.Interfaces
         /// </summary>
         [IpcMethod(27)]
         Status DeclaredBy(string name, out AppPermissions declared, out string listening);
+
+        /// <summary>Init only (#186): Picker, once; on a machine with a desktop.</summary>
+        [IpcMethod(28)]
+        Status UsePicker(Endpoint picker);
+
+        /// <summary>
+        /// App (#186): asks the person for a file or folder outside its own directory, and returns at once. <see cref="Status.NotFound"/> unless its manifest's
+        /// <c>services</c> have <c>windows</c>, and on a machine without a desktop; <see cref="Status.MissingRights"/> when the owner took its windows away;
+        /// <see cref="Status.AlreadyExists"/> while it asks already, <see cref="Status.QuotaExceeded"/> when it has too many open or too many apps ask.
+        /// </summary>
+        /// <param name="name">What to call a file that is saved, as a proposal; may be empty.</param>
+        /// <param name="done"><see cref="IPicker.DoneBit"/> is signalled when <see cref="Picked"/> has the answer.</param>
+        [IpcMethod(29)]
+        Status PickFile(PickKind kind, string name, Notification done);
+
+        /// <summary>
+        /// App (#186): the answer, once: a session to what was picked, and its name without where it is. <see cref="Status.WouldBlock"/> while the person chooses,
+        /// <see cref="Status.NotFound"/> when they picked nothing or were not asked.
+        /// </summary>
+        [IpcMethod(30)]
+        Status Picked(out Endpoint session, out string name);
     }
 }

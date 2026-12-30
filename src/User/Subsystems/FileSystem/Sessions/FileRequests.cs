@@ -120,7 +120,7 @@ namespace DotOS.FileSystemSubsystem
             Place place = default;
             status = from!.IsDirectory ? Locate(from, string.Empty, out place) : Status.WrongType;
             if (status == Status.Ok)
-                status = ReadDirectory(place, position, out next, out name, out isDirectory, out length, out modified);
+                status = ReadDirectory(place, HidesTheSystems(from), position, out next, out name, out isDirectory, out length, out modified);
             _sessions.Leave(from);
             return status;
         }
@@ -270,8 +270,10 @@ namespace DotOS.FileSystemSubsystem
             // What this session is on already may have gone, and another be mounted in its place.
             place = from.Volume != null && volume.Path.Length <= from.Path.Length ? new Place(full, from.Volume, from.Node, names)
                 : new Place(full, volume, IFileSystemDriver.RootNode, FilePath.Skip(full, volume.Path.Length), isStart: names.Length == 0);
-            return Status.Ok;
+            return HidesTheSystems(from) ? KeepOut(place, SystemLayout.Hidden, Status.NotFound) : Status.Ok;
         }
+
+        private static bool HidesTheSystems(Session from) => ServiceRoles.Has(from.Root, ServiceRoles.PickedFiles);
 
         // Within the volume: what the first `count` names lead to. The node is held, unless it is where the place starts (LetGo).
         private static Status Follow(Place place, int count, out ulong node)
@@ -291,16 +293,20 @@ namespace DotOS.FileSystemSubsystem
 
         // Whether whoever has `from` may change what is at the place (ServiceRoles.FileEditor, #174), also with a session that was opened through
         // the badge with that role.
-        private static Status MayChange(Session from, Place place)
+        private static Status MayChange(Session from, Place place) =>
+            ServiceRoles.Has(from.Root, ServiceRoles.FileEditor) ? KeepOut(place, SystemLayout.Protected, Status.MissingRights) : Status.Ok;
+
+        // `refusal` for what is one of these directories of the system volume, or in one.
+        private static Status KeepOut(Place place, string[] directories, Status refusal)
         {
-            if (!ServiceRoles.Has(from.Root, ServiceRoles.FileEditor) || place.Volume == null || place.Volume.Path.Length != 0 || place.Path.Length == 0)
+            if (place.Volume == null || place.Volume.Path.Length != 0 || place.Path.Length == 0)
                 return Status.Ok;
             var top = place.Path[0];
-            foreach (var name in SystemLayout.Protected)
+            foreach (var name in directories)
             {
                 // Also when there is none: nobody else makes it.
                 if (FilePath.AreAlike(top, name))
-                    return Status.MissingRights;
+                    return refusal;
             }
 
             return Within(place.Volume, () =>
@@ -310,13 +316,13 @@ namespace DotOS.FileSystemSubsystem
                 var status = driver.Lookup(IFileSystemDriver.RootNode, top, out var node);
                 if (status != Status.Ok)
                     return status == Status.NotFound ? Status.Ok : status;
-                for (var i = 0; status == Status.Ok && i < SystemLayout.Protected.Length; i++)
+                for (var i = 0; status == Status.Ok && i < directories.Length; i++)
                 {
-                    status = driver.Lookup(IFileSystemDriver.RootNode, SystemLayout.Protected[i], out var other);
+                    status = driver.Lookup(IFileSystemDriver.RootNode, directories[i], out var other);
                     if (status == Status.Ok)
                     {
                         place.Volume.Release(other);
-                        status = other == node ? Status.MissingRights : Status.Ok;
+                        status = other == node ? refusal : Status.Ok;
                     }
                     else if (status == Status.NotFound)
                     {
@@ -459,7 +465,7 @@ namespace DotOS.FileSystemSubsystem
         }
 
         // The volume's own entries, then what is mounted in the directory.
-        private Status ReadDirectory(Place place, ulong position, out ulong next, out string name, out bool isDirectory, out ulong length, out ulong modified)
+        private Status ReadDirectory(Place place, bool hidesTheSystems, ulong position, out ulong next, out string name, out bool isDirectory, out ulong length, out ulong modified)
         {
             next = length = modified = 0;
             name = string.Empty;
@@ -476,7 +482,7 @@ namespace DotOS.FileSystemSubsystem
                     if (status == Status.Ok && (next <= position || next > IFileSystemDriver.LastPosition))
                         status = Status.DeviceError;                                // or this would never end
                     // A name that nobody could open, or that something mounted hides, is not given.
-                    if (status == Status.Ok && FilePath.IsName(name) && !_mounts.Hides(place.Path, name))
+                    if (status == Status.Ok && FilePath.IsName(name) && !_mounts.Hides(place.Path, name) && !(hidesTheSystems && IsHidden(place, name)))
                         break;
                 }
 
@@ -492,6 +498,14 @@ namespace DotOS.FileSystemSubsystem
                 return Status.NotFound;
             next = MountedBit | number;
             return Status.Ok;
+        }
+
+        private static bool IsHidden(Place place, string name)
+        {
+            var isHidden = false;
+            foreach (var each in SystemLayout.Hidden)
+                isHidden |= place.Path.Length == 0 && FilePath.AreAlike(each, name);
+            return isHidden;
         }
 
         private delegate Status Request(Session file, out MemoryObject returned);

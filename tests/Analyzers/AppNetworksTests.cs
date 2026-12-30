@@ -215,6 +215,12 @@ public sealed class AppNetworksTests
 
     private sealed class PlayedApps : INativeApi
     {
+        public Status UsePicker(Endpoint picker) => throw new NotSupportedException();
+
+        public Status PickFile(PickKind kind, string name, Notification done) => throw new NotSupportedException();
+
+        public Status Picked(out Endpoint session, out string name) => throw new NotSupportedException();
+
         public Status RunningApp(uint index, out string name)
         {
             name = index == 0 ? "server" : "blocked";

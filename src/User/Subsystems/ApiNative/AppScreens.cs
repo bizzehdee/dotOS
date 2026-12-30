@@ -73,6 +73,9 @@ namespace DotOS.ApiNative
             return status;
         }
 
+        /// <summary>The system's file dialog comes for this one (#186).</summary>
+        public void ExpectFileDialog(ScreenRun run) => _display?.ExpectFileDialog(run.App);
+
         /// <summary>Whether the person wants it stopped, as it does not answer (#97). Says so once.</summary>
         public bool IsStopWanted(ScreenRun run)
         {

@@ -74,6 +74,13 @@ namespace DotOS.Interfaces
         /// <summary>Desktop (#98): lets the person set another PIN, or remove the lock. Display asks for all of it itself, and nobody learns what is typed.</summary>
         [IpcMethod(9)]
         Status ChangeLock();
+
+        /// <summary>
+        /// Only for ApiNative (<see cref="ServiceRoles.AppDisplay"/>, #186): the next window of the system's file dialog is for this app. It gets the keys when the app has them,
+        /// and gives them back when it closes. When somebody types elsewhere, it comes below that.
+        /// </summary>
+        [IpcMethod(10)]
+        Status ExpectFileDialog(ulong app);
     }
 
     /// <summary>What Display is to Console (#94): the screen that its text is on.</summary>

@@ -33,12 +33,13 @@ namespace DotOS.DeviceSubsystem
         // Every driver instance's quota (#55), carved from Process's: drivers are small, and a service-sized default for each
         // would use Process's CPU weight up after a few of them. 64 capabilities since #60, and 96 since virtio-console was seen with 58 (#215): each live device also holds its
         // driver's Log writer and Config section, and edu-driver's MSI, threads and mappings had used 32 up.
-        private const ulong DriverMemoryBytes = 8UL * 1024 * 1024;
+        private const ulong DriverMemoryBytes = 6UL * 1024 * 1024;       // the most that one was seen with is 3.6 (#215)
         private const ulong DriverThreads = 10;
         private const ulong DriverCapabilities = 96;
         private const ulong DriverCpuWeight = 16;
 
         // A driver of disks (#70), volumes (#75), buses or USB interfaces (#82): it has several, each with a thread, an endpoint, a Log writer and a Config section.
+        private const ulong ManyDevicesMemoryBytes = 8UL * 1024 * 1024;
         private const ulong ManyDevicesThreads = 24;
         private const ulong ManyDevicesCapabilities = 192;
 
@@ -1672,7 +1673,7 @@ namespace DotOS.DeviceSubsystem
             {
                 var memory = isOfVolume ? VolumeDriverMemoryBytes
                     : driver.Kind == DriverKind.Bus || driver.ClientRole == ServiceRoles.Network ? BufferDriverMemoryBytes
-                    : driver.ProvidesByteStreams ? StreamDriverMemoryBytes : DriverMemoryBytes;
+                    : driver.ProvidesByteStreams ? StreamDriverMemoryBytes : hasMany ? ManyDevicesMemoryBytes : DriverMemoryBytes;
                 var threads = hasMany ? ManyDevicesThreads : DriverThreads;
                 var capabilities = hasMany ? ManyDevicesCapabilities : isOfVolume ? VolumeDriverCapabilities : DriverCapabilities;
                 if (driver.IsBoot)
