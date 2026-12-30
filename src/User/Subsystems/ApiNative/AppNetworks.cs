@@ -35,7 +35,7 @@ namespace DotOS.ApiNative
     internal sealed class AppNetworks
     {
         private readonly AppGrants _grants;
-        private readonly Lock _lock = new Lock();
+        private Lock _lock = new Lock();
         private INetwork? _network;
 
         public AppNetworks(AppGrants grants) => _grants = grants;

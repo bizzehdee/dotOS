@@ -29,7 +29,7 @@ namespace DotOS.ApiNative
     /// <summary>Windows for the apps whose manifests ask for them (#95). There are none before Init has given Display, as on a machine without a screen.</summary>
     internal sealed class AppScreens
     {
-        private readonly Lock _lock = new Lock();
+        private Lock _lock = new Lock();
         private IDisplay? _display;
 
         /// <summary>Once; false when it was done already.</summary>

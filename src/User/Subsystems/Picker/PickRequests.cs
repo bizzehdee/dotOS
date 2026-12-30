@@ -51,7 +51,7 @@ namespace DotOS.PickerSubsystem
 
         private const int MaxNameLength = 255;
 
-        private readonly Lock _lock = new Lock();
+        private Lock _lock = new Lock();
         private readonly Notification _asked;
         private readonly List<PickRequest> _requests = new List<PickRequest>();         // until they are answered and that was taken
         private readonly List<PickRequest> _new = new List<PickRequest>();              // without a window

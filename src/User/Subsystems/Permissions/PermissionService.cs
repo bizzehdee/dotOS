@@ -23,7 +23,7 @@ namespace DotOS.PermissionsSubsystem
         private readonly Func<bool> _mayWait;
         private readonly Func<Action, bool> _startThread;
         private readonly Action<string> _audit;
-        private readonly Lock _lock = new Lock();            // held for each decision that is read or written
+        private Lock _lock = new Lock();            // held for each decision that is read or written
         private readonly List<RunAnswer> _answers = new List<RunAnswer>();
         private readonly List<string> _asking = new List<string>();
         private Notification _watcher;

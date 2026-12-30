@@ -11,7 +11,7 @@ namespace DotOS.Subsystems
         private const ulong DoneBit = 1 << 11;              // none of IAppDisplay's, as the window has the same notification
 
         private readonly Notification _changed;
-        private readonly Lock _lock = new Lock();
+        private Lock _lock = new Lock();
         private string? _result;                            // under the lock
 
         public BackgroundWork(Notification changed) => _changed = changed;

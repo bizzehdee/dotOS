@@ -16,7 +16,7 @@ namespace DotOS.Init
         private readonly ProcessServiceProxy _process;
         private readonly Notification _wanted;
         private readonly List<Entry> _entries = new List<Entry>();
-        private readonly Lock _lock = new Lock();
+        private Lock _lock = new Lock();
         private bool _isStopping;                   // under the lock, as each Run
 
         /// <param name="wanted">Of which the desktop has a copy to signal.</param>
