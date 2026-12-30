@@ -54,7 +54,7 @@ namespace DotOS.ShellSubsystem
             }
 
             var count = 0;
-            foreach (var name in _permissions.Names())
+            foreach (var name in _permissions.Rights.Names())
             {
                 var status = _apps.DeclaredBy(name, out var declared, out var listening);
                 declared &= AppPermissions.Network | AppPermissions.Listen;
@@ -65,7 +65,7 @@ namespace DotOS.ShellSubsystem
                 for (var i = 0; i < PermissionList.Count; i++)
                 {
                     if ((declared & PermissionList.At(i)) != 0)
-                        text += (text.Length == 0 ? string.Empty : ", ") + PermissionList.NameAt(i) + ": " + _permissions.StateText(name, PermissionList.At(i), listening);
+                        text += (text.Length == 0 ? string.Empty : ", ") + PermissionList.NameAt(i) + ": " + _permissions.Rights.StateText(name, PermissionList.At(i), listening);
                 }
 
                 _writeLine(name + ": " + text);
@@ -77,7 +77,7 @@ namespace DotOS.ShellSubsystem
 
         private void Block(string app, bool isBlocked)
         {
-            var status = _permissions.Decide(app, AppPermissions.Network | AppPermissions.Listen, isBlocked ? PermissionState.Refused : PermissionState.NotDecided);
+            var status = _permissions.Rights.Decide(app, AppPermissions.Network | AppPermissions.Listen, string.Empty, isBlocked ? PermissionState.Refused : PermissionState.NotDecided);
             _writeLine(status switch
             {
                 Status.Ok => app + (isBlocked ? " has no network any more" : " has what its manifest says, and has to ask again before others can connect to it"),

@@ -64,8 +64,22 @@ namespace DotOS.Init
             ok &= Check(config.SetFor("system.input", "keymap", "uk") == Status.Ok
                 && Eventually(() => Has(log, "kernel", "user input: keymap uk")), "Input did not follow its keymap setting");
 
+            ok &= ReachesOnlyTheOwnersSettings();
+
             Debug.Print(ok ? "log-config: passed" : "log-config: failed");
             return ok;
+        }
+
+        // What the program Settings (#99) has, against Config's own check: the owner's settings, and neither others nor a section of its own.
+        private static bool ReachesOnlyTheOwnersSettings()
+        {
+            var settings = new ConfigProxy(SystemLog.ConfigDelegator(LogBadges.OwnerSettings));
+            var ok = Check(settings.GetFor(OwnerSettings.Input, OwnerSettings.Keymap, out var keymap) == Status.Ok && keymap == "uk", "Settings could not read the keymap");
+            ok &= Check(settings.SetFor(OwnerSettings.Input, OwnerSettings.Keymap, "us") == Status.Ok, "Settings could not set the keymap");
+            ok &= Check(settings.SetFor("system.storage", "write-back-seconds", "60") == Status.MissingRights, "Settings changed what is not the owner's");
+            ok &= Check(settings.GetFor("app.log-app", "greeting", out var greeting) == Status.MissingRights && greeting.Length == 0, "Settings read an app's setting");
+            ok &= Check(settings.Section("mine", "config.a = int 1", out _) == Status.MissingRights, "Settings got a section");
+            return ok & Check(settings.Get(OwnerSettings.Keymap, out _) == Status.MissingRights, "Settings read as a section");
         }
 
         /// <summary>A setting over two boots (#78, the system scenario): the first changes it, the second finds it changed.</summary>

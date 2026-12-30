@@ -122,6 +122,8 @@ internal sealed class PlayedOwner
 
         public Status SetFor(string section, string key, string value) => throw new NotSupportedException();
 
+        public Status GetFor(string section, string key, out string value) => throw new NotSupportedException();
+
         public Status Finish(Notification done) => throw new NotSupportedException();
     }
 
@@ -155,6 +157,8 @@ internal sealed class PlayedOwner
         }
 
         public Status SetFor(string section, string key, string value) => throw new NotSupportedException();
+
+        public Status GetFor(string section, string key, out string value) => throw new NotSupportedException();
 
         public Status Finish(Notification done) => throw new NotSupportedException();
     }

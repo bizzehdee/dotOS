@@ -73,6 +73,7 @@ namespace DotOS.Init
         private const ulong DesktopScreens = 4;
         private const ulong DesktopMemoryBytes = 8UL * 1024 * 1024;
         private const ulong SoftwareMemoryBytes = 14UL * 1024 * 1024;
+        private const ulong SettingsMemoryBytes = 12UL * 1024 * 1024;
         private const ulong FilesMemoryBytes = 16UL * 1024 * 1024;        // with the names of FileWork.MostEntries
         private const ulong PermissionThreads = 8;               // one for each question besides the two that serve
         private const ulong FirstTestBadge = 1UL << 32;          // two callers of Console without a role, as apps are
@@ -365,6 +366,7 @@ namespace DotOS.Init
                 var programs = ownApps == null ? null : new OnDemand(process, wanted);
                 programs?.Add(SystemPrograms.Software, () => StartSoftware(process, apiEndpoint, timeEndpoint, packageEndpoint, filesEndpoint));
                 programs?.Add(SystemPrograms.Files, () => StartFiles(process, apiEndpoint, filesEndpoint));
+                programs?.Add(SystemPrograms.Settings, () => StartSettings(process, apiEndpoint, packageEndpoint, configEndpoint, permissionsEndpoint));
                 programs?.Begin();
                 Func<ServiceRunInfo> startPicker = () => StartPicker(process, apiEndpoint, pickerEndpoint, filesEndpoint);
                 var picker = ownApps == null ? null : Supervise("picker", process, startPicker(), startPicker, null);
@@ -590,7 +592,7 @@ namespace DotOS.Init
         private static ServiceRunInfo StartInput(ProcessServiceProxy process, Endpoint inputEndpoint) =>
             StartService(process, "input", new ProgramOptions { MemoryBytes = InputMemoryBytes, CpuWeight = ServiceCpuWeight }, inputEndpoint, InputSection());
 
-        private static Endpoint InputSection() => SystemLog.Section("input", "config.keymap = string us");
+        private static Endpoint InputSection() => SystemLog.Section("input", "config.keymap = string us\nconfig.pointer-speed = int 100");
 
         // The kernel's copy of the ACPI tables (#62); false on a machine without them.
         private static bool TryCopyAcpiTables(out MemoryObject tables) =>
@@ -1057,6 +1059,25 @@ namespace DotOS.Init
                 new[] { new Capability(api.Handle), default, default, default, new Capability(files.Handle) },
                 new[] { Rights.Send, Rights.Send, Rights.Send, Rights.Send, Rights.Send }, out var ended);
             return id == 0 ? null : new ServiceRunInfo("files", id, ended);
+        }
+
+        // Settings (#99), when the desktop asks for it: ApiNative for its windows and which apps there are; Package only to list them; Config for the owner's settings alone; and
+        // Permissions as the shell has it.
+        private static ServiceRunInfo StartSettings(ProcessServiceProxy process, Endpoint apiEndpoint, Endpoint packageEndpoint, Endpoint configEndpoint, Endpoint permissionsEndpoint)
+        {
+            var api = apiEndpoint.ForSending(INativeApi.SettingsBadge, out var madeApi);
+            var packages = packageEndpoint.ForSending(ServiceRoles.Desktop, out var madePackages);
+            var config = configEndpoint.ForSending(LogBadges.OwnerSettings, out var madeConfig);
+            var permissions = permissionsEndpoint.ForSending(IPermissions.OwnerBadge, out var madePermissions);
+            if (madeApi != Status.Ok || madePackages != Status.Ok || madeConfig != Status.Ok || madePermissions != Status.Ok)
+                return null;
+            var id = Spawn(process, "settings", new ProgramOptions { MemoryBytes = SettingsMemoryBytes, CpuWeight = ServiceCpuWeight },
+                new[]
+                {
+                    new Capability(api.Handle), default, default, default, new Capability(packages.Handle), new Capability(config.Handle), new Capability(permissions.Handle),
+                },
+                new[] { Rights.Send, Rights.Send, Rights.Send, Rights.Send, Rights.Send, Rights.Send, Rights.Send }, out var ended);
+            return id == 0 ? null : new ServiceRunInfo("settings", id, ended);
         }
 
         // Picker (#186): ApiNative for its windows and fonts, where NativeApi looks for it; its endpoint; and the files without those of the system and of apps.

@@ -81,12 +81,25 @@ namespace DotOS.ConfigSubsystem
 
         public Status SetFor(string section, string key, string value)
         {
-            if (!LogBadges.Has(IpcServer.CallerBadge, LogBadges.SystemDelegator))
+            if (!MayReach(section, key))
                 return Status.MissingRights;
             _store.Enter();
             var found = _store.Named(section ?? string.Empty);
             _store.Exit();
             return found == null ? Status.NotFound : Change(found, key, value);
+        }
+
+        public Status GetFor(string section, string key, out string value)
+        {
+            value = string.Empty;
+            if (!MayReach(section, key))
+                return Status.MissingRights;
+            _store.Enter();
+            var setting = _store.Named(section ?? string.Empty)?.Find(key ?? string.Empty);
+            if (setting != null)
+                value = setting.Value;
+            _store.Exit();
+            return setting == null ? Status.NotFound : Status.Ok;
         }
 
         public Status Finish(Notification done)
@@ -140,6 +153,9 @@ namespace DotOS.ConfigSubsystem
             ready.Close();
             return section == null ? Status.MissingRights : Status.QuotaExceeded;
         }
+
+        private static bool MayReach(string section, string key) => LogBadges.Has(IpcServer.CallerBadge, LogBadges.SystemDelegator)
+            || (LogBadges.Has(IpcServer.CallerBadge, LogBadges.OwnerSettings) && OwnerSettings.Has(section, key));
 
         // The section a badge names, 0 for none.
         private ulong Number(ulong badge)

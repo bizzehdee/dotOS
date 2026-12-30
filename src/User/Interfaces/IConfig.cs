@@ -33,7 +33,7 @@ namespace DotOS.Interfaces
         [IpcMethod(4)]
         Status Watch(Notification ready);
 
-        /// <summary>Init (the system delegator): overrides a setting in any section, as Settings will by policy.</summary>
+        /// <summary>Init (the system delegator): overrides a setting in any section. Settings (<see cref="LogBadges.OwnerSettings"/>, #99): one of <see cref="OwnerSettings"/>.</summary>
         [IpcMethod(5)]
         Status SetFor(string section, string key, string value);
 
@@ -48,5 +48,9 @@ namespace DotOS.Interfaces
         /// <summary>Section (#98): whether what was set earlier has been read from the disk. Until then <see cref="Get"/> gives defaults.</summary>
         [IpcMethod(7)]
         Status IsLoaded(out bool isLoaded);
+
+        /// <summary>Who may use <see cref="SetFor"/> for a setting may read it.</summary>
+        [IpcMethod(8)]
+        Status GetFor(string section, string key, out string value);
     }
 }

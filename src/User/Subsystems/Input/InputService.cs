@@ -24,6 +24,7 @@ namespace DotOS.InputSubsystem
         private readonly RepeatSchedule _repeat = new RepeatSchedule();
         private readonly Subscription[] _subscribers = new Subscription[MaxSubscribers];
         private readonly Notification _wake;
+        private readonly PointerSpeed _speed = new PointerSpeed();
         private string _keymap = Keymaps.Us;
         private bool _hasDisplay;
         // Starts from the boot time this instance started at, not 0 (#58): a restarted Input on the same endpoint must not
@@ -62,8 +63,7 @@ namespace DotOS.InputSubsystem
             return Status.Ok;
         }
 
-        public Status PointerMove(int dx, int dy) =>
-            Pointer(new InputEvent { Kind = InputEventKind.PointerMove, X = PointerAcceleration.Apply(dx), Y = PointerAcceleration.Apply(dy) });
+        public Status PointerMove(int dx, int dy) => Pointer(new InputEvent { Kind = InputEventKind.PointerMove, X = dx, Y = dy });
 
         public Status PointerAbsolute(int x, int y) => Pointer(new InputEvent { Kind = InputEventKind.PointerAbsolute, X = x, Y = y });
 
@@ -155,6 +155,15 @@ namespace DotOS.InputSubsystem
             return true;
         }
 
+        /// <summary>The percentage that Input's section names (#99).</summary>
+        public bool UseSpeed(int percent)
+        {
+            s_lock.Enter();
+            var isGood = _speed.Use(percent);
+            s_lock.Exit();
+            return isGood;
+        }
+
         public Status SetKeymap(string name)
         {
             if (!ServiceRoles.Has(IpcServer.CallerBadge, ServiceRoles.Admin))
@@ -192,6 +201,12 @@ namespace DotOS.InputSubsystem
             s_lock.Enter();
             var withModifiers = value;
             withModifiers.Modifiers = _keyboard.Modifiers;
+            if (value.Kind == InputEventKind.PointerMove)
+            {
+                withModifiers.X = _speed.X(value.X);
+                withModifiers.Y = _speed.Y(value.Y);
+            }
+
             Publish(withModifiers);
             s_lock.Exit();
             return Status.Ok;

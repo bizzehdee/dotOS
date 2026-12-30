@@ -43,7 +43,7 @@ namespace DotOS.ApiNative
         private readonly ScreenRun[] _programs =                       // no apps, but they have windows and fonts (#97, #98, #99)
         {
             new ScreenRun(INativeApi.DesktopBadge, "desktop"), new ScreenRun(INativeApi.SoftwareBadge, INativeApi.SoftwareName), new ScreenRun(INativeApi.PickerBadge, "file-dialog"),
-            new ScreenRun(INativeApi.FilesBadge, INativeApi.FilesName),
+            new ScreenRun(INativeApi.FilesBadge, INativeApi.FilesName), new ScreenRun(INativeApi.SettingsBadge, INativeApi.SettingsName),
         };
 
         private IPicker _picker;                    // under the lock, as the next
@@ -231,7 +231,7 @@ namespace DotOS.ApiNative
         {
             declared = AppPermissions.None;
             listening = string.Empty;
-            if (IpcServer.CallerBadge is not (INativeApi.InitBadge or INativeApi.ShellBadge))
+            if (IpcServer.CallerBadge is not (INativeApi.InitBadge or INativeApi.ShellBadge or INativeApi.SettingsBadge))
                 return Status.MissingRights;
             var status = FindManifest(name ?? string.Empty, out var program, out var manifest, out var isKnown);
             if (program.IsValid)
@@ -464,7 +464,7 @@ namespace DotOS.ApiNative
         public Status RunningApp(uint index, out string name)
         {
             name = string.Empty;
-            if (!MayStart(IpcServer.CallerBadge))
+            if (!MayStart(IpcServer.CallerBadge) && IpcServer.CallerBadge != INativeApi.SettingsBadge)
                 return Status.MissingRights;
             s_lock.Enter();
             var isThere = index < (uint)_runs.Count;

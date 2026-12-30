@@ -1,6 +1,7 @@
 using DotOS.Abi;
 using DotOS.ApiNative;
 using DotOS.Interfaces;
+using DotOS.Subsystems;
 using DotOS.Ipc;
 using DotOS.ShellSubsystem;
 using DotOS.Tests.Analyzers.Permissions;
@@ -112,7 +113,7 @@ public sealed class AppNetworksTests
     {
         var lines = new List<string>();
         var apps = new PlayedApps();
-        var permissions = new PermissionCommands(_owner.Deciding, apps, index => index == 0 ? "quiet" : index == 1 ? "server" : null, lines.Add);
+        var permissions = new PermissionCommands(new AppRights(_owner.Deciding, apps, index => index == 0 ? "quiet" : index == 1 ? "server" : null), lines.Add);
         var commands = new NetworkCommands(null, permissions, apps, lines.Add);
         commands.Run(["net", "block", "blocked"]);
         commands.Run(["net", "apps"]);
@@ -213,7 +214,7 @@ public sealed class AppNetworksTests
         public Status EndLookup(ulong lookup, out LookupResult result, out byte[] addresses) => throw new NotSupportedException();
     }
 
-    private sealed class PlayedApps : INativeApi
+    internal sealed class PlayedApps : INativeApi
     {
         public Status UsePicker(Endpoint picker) => throw new NotSupportedException();
 

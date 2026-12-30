@@ -8,5 +8,6 @@ namespace DotOS.Interfaces
     {
         public const ulong Software = 1 << 0;
         public const ulong Files = 1 << 1;
+        public const ulong Settings = 1 << 2;
     }
 }

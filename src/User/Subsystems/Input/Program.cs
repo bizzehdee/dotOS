@@ -22,7 +22,7 @@ namespace DotOS.InputSubsystem
 
             var section = InitialHandles.Get(InitialHandles.FirstGrant + 1);
             if (section != 0)
-                Thread.Start(() => FollowKeymap(service, new ConfigProxy(new Endpoint(section))));
+                Thread.Start(() => FollowSettings(service, new ConfigProxy(new Endpoint(section))));
             Debug.Print("serving");
             var status = IpcServer.Serve(endpoint, new InputDispatcher(service));
             Debug.Print("stopped");
@@ -32,15 +32,17 @@ namespace DotOS.InputSubsystem
             return 1;
         }
 
-        // Its keymap setting (#60): read now, then again after each change to its Config section.
-        private static void FollowKeymap(InputService service, ConfigProxy config)
+        // Its settings (#60, #99): read now, then again after each change to its Config section.
+        private static void FollowSettings(InputService service, ConfigProxy config)
         {
             var changed = Notification.Create(out var created);
             if (created != Status.Ok || config.Watch(changed.ForSignalling(out _)) != Status.Ok)
                 return;
             while (true)
             {
-                if (config.Get("keymap", out var keymap) == Status.Ok)
+                if (config.Get(OwnerSettings.PointerSpeed, out var speed) == Status.Ok && int.TryParse(speed, out var percent) && !service.UseSpeed(percent))
+                    Debug.Print("the pointer cannot have a speed of " + speed + " %");
+                if (config.Get(OwnerSettings.Keymap, out var keymap) == Status.Ok)
                     Debug.Print(service.UseKeymap(keymap) ? "keymap " + keymap : "no keymap called " + keymap);
                 if (changed.Wait(out _) != Status.Ok)
                     return;

@@ -108,6 +108,12 @@ public sealed class AddressSecretTests
 
         public Status SetFor(string section, string key, string value) => Status.MissingRights;
 
+        public Status GetFor(string section, string key, out string value)
+        {
+            value = string.Empty;
+            return Status.MissingRights;
+        }
+
         public Status Finish(Notification done) => Status.MissingRights;
     }
 }

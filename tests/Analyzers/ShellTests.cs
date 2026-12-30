@@ -33,7 +33,7 @@ public sealed class ShellTests
 
     private IPower? Power { get; set; }
 
-    private PermissionCommands NoPermissions => new(null, null, _ => null, _lines.Add);
+    private PermissionCommands NoPermissions => new(new AppRights(null, null, _ => null), _lines.Add);
 
     [Fact]
     public void ShutdownAndRestartAskPower()

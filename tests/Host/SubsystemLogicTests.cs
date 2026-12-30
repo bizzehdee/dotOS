@@ -96,6 +96,24 @@ public sealed class SubsystemLogicTests
     [InlineData(0, 0)]
     public void PointerMotionDoublesPastTheThreshold(int delta, int expected) => Assert.Equal(expected, PointerAcceleration.Apply(delta));
 
+    /// <summary>What the owner chose (#99), and nothing of a slow hand is lost.</summary>
+    [Fact]
+    public void ThePointerGoesAsFarAsTheOwnerSays()
+    {
+        var speed = new PointerSpeed();
+        Assert.Equal((3, -20), (speed.X(3), speed.Y(-10)));
+        Assert.True(speed.Use(50));
+        Assert.Equal([0, 1, 0, 1], Enumerable.Range(0, 4).Select(_ => speed.X(1)));
+        // Half a step to the right is not one to the left.
+        Assert.Equal([0, 0, -1], new[] { 1, -1, -1 }.Select(speed.X));
+        Assert.Equal(-3, speed.Y(-6 / 2 * 2) / 2);
+        Assert.True(speed.Use(300));
+        Assert.Equal((6, 60), (speed.X(2), speed.Y(10)));
+        Assert.True(speed.X(int.MaxValue) > 0 && speed.X(int.MinValue) < 0);
+        Assert.False(speed.Use(0) || speed.Use(-100) || speed.Use(5000));
+        Assert.Equal(3, speed.X(1));
+    }
+
     [Fact]
     public void AFullQueueDropsTheOldestAndCountsIt()
     {

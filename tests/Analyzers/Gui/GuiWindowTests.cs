@@ -39,6 +39,12 @@ public sealed class GuiWindowTests : IDisposable
         Assert.Equal(Status.Ok, GuiWindow.Open("one", Width, Height, out var window));
         window.Close();
         Assert.Equal(Status.Ok, window.Run());
+
+        // Larger than the screen: only one that can have another size.
+        Assert.Equal(Status.Ok, GuiWindow.Open("large", 1000, 100, out window));
+        Assert.Equal((640, 100), (window.Surface.Width, window.Surface.Height));
+        window.End();
+        Assert.Equal(Status.InvalidArgument, GuiWindow.Open("large", 100, 900, out _, null, WindowKind.Fixed));
     }
 
     [Fact]

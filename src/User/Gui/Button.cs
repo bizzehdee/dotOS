@@ -9,6 +9,7 @@ namespace DotOS.Gui
         private string _text;
         private bool _isHeld;
         private bool _isOver;
+        private bool _isOn;
 
         public Button(string text, Action clicked = null)
         {
@@ -28,6 +29,19 @@ namespace DotOS.Gui
             }
         }
 
+        /// <summary>It stands for something that is chosen, among others or by itself.</summary>
+        public bool IsOn
+        {
+            get => _isOn;
+            set
+            {
+                if (_isOn == value)
+                    return;
+                _isOn = value;
+                Invalidate();
+            }
+        }
+
         public override bool CanFocus => true;
 
         public override Size Measure(int width) =>
@@ -36,12 +50,12 @@ namespace DotOS.Gui
         public override void Paint(Canvas canvas)
         {
             var all = new Rect(0, 0, Bounds.Width, Bounds.Height);
-            canvas.FillRound(all, Theme.Radius, _isHeld && _isOver ? Theme.ButtonHeld : Theme.Button, HasFocus ? Theme.Accent : Theme.Edge);
+            canvas.FillRound(all, Theme.Radius, _isHeld && _isOver ? Theme.ButtonHeld : _isOn ? Theme.Accent : Theme.Button, HasFocus ? Theme.Accent : Theme.Edge);
             if (HasFocus)
-                canvas.Frame(all.Inset(3), Theme.Accent);
+                canvas.Frame(all.Inset(3), _isOn ? Theme.OnAccent : Theme.Accent);
             var width = Math.Min(Theme.Text.Measure(_text), Math.Max(0, Bounds.Width - (2 * Theme.Space)));
             var area = new Rect((Bounds.Width - width) / 2, (Bounds.Height - Theme.Text.LineHeight) / 2, width, Theme.Text.LineHeight);
-            Label.PaintCut(canvas, Theme.Text, _text, area, IsEnabled ? Theme.Foreground : Theme.Faint);
+            Label.PaintCut(canvas, Theme.Text, _text, area, !IsEnabled ? Theme.Faint : _isOn ? Theme.OnAccent : Theme.Foreground);
         }
 
         public override bool KeyDown(KeyPress key)

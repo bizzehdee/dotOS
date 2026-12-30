@@ -57,8 +57,8 @@ namespace DotOS.ShellSubsystem
                 path => top.Remove(path), writeLine);
             var repositories = new RepositoryCommands(installed, fetching, writeLine);
             var packageCommands = new PackageCommands(installed, open, close, (name, arguments) => AppRunner.Start(apps, name, arguments, writeLine), repositories, writeLine);
-            var permissions = new PermissionCommands(new PermissionsProxy(new Endpoint(InitialHandles.Get(PermissionsHandle))), apps,
-                index => installed.At(index, out var name, out _, out _) == Status.Ok ? name : null, writeLine);
+            var permissions = new PermissionCommands(new AppRights(new PermissionsProxy(new Endpoint(InitialHandles.Get(PermissionsHandle))), apps,
+                index => installed.At(index, out var name, out _, out _) == Status.Ok ? name : null), writeLine);
             var commands = new Commands(manager, new TimeProxy(time), writeLine, session => session.Close(), name => Ejection.Run(manager, name), packageCommands, new TrustCommands(installed, open, close, writeLine),
                 new FileCommands(top, (name, arguments) => AppRunner.Run(apps, name, arguments, writeLine), writeLine),
                 new NetworkCommands(network.IsValid ? new NetworkProxy(network) : null, permissions, apps, writeLine), permissions,

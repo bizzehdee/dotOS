@@ -1,6 +1,7 @@
 using System.Net;
 using DotOS.Abi;
 using DotOS.Interfaces;
+using DotOS.Subsystems;
 using DotOS.Ipc;
 using DotOS.NetworkSubsystem;
 using DotOS.ShellSubsystem;
@@ -124,7 +125,7 @@ public sealed class NetworkCommandTests
         _network.Answer = Status.PeerDied;
         Ping("2001:db8::1");
         Ping("example");
-        new NetworkCommands(null, new PermissionCommands(null, null, _ => null, _lines.Add), null, _lines.Add).Ping(["ping", "::1"]);
+        new NetworkCommands(null, new PermissionCommands(new AppRights(null, null, _ => null), _lines.Add), null, _lines.Add).Ping(["ping", "::1"]);
         Assert.Equal(["there is no way to 2001:db8::1", "ping failed: status 9"], _lines[..2]);
         Assert.Equal("the search for the name failed: status 9", _lines[2]);
         Assert.Equal("this system has no Network subsystem", _lines[3]);
@@ -151,7 +152,7 @@ public sealed class NetworkCommandTests
         Assert.Equal(["example has no address", "no server for names has answered", "no network has named a server for names", "a b is neither a name nor an address"], _lines);
     }
 
-    private NetworkCommands Commands() => new(_network, new PermissionCommands(null, null, _ => null, _lines.Add), null, _lines.Add);
+    private NetworkCommands Commands() => new(_network, new PermissionCommands(new AppRights(null, null, _ => null), _lines.Add), null, _lines.Add);
 
     private void Ping(string address) => Commands().Ping(["ping", address]);
 

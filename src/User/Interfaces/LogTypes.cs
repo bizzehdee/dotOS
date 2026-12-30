@@ -42,6 +42,9 @@ namespace DotOS.Interfaces
         /// <summary>Mint Config sections for what the owner decided about apps (#213), which no app reaches: Permissions'.</summary>
         public const ulong PermissionDelegator = 1UL << 56;
 
+        /// <summary>Read and change the settings of <see cref="OwnerSettings"/>, whosever they are, and no others: Settings' (#99).</summary>
+        public const ulong OwnerSettings = 1UL << 57;
+
         /// <summary>The flags Init may add to a writer it mints.</summary>
         public const ulong Flags = AppDelegator | DriverDelegator | Reporter | Auditor | Reader;
 

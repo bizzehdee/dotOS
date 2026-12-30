@@ -33,10 +33,15 @@ namespace DotOS.Interfaces
         /// <summary>Files (#99), which has the same as Picker.</summary>
         public const ulong FilesBadge = 6;
 
+        /// <summary>Settings (#99), which has the same, and hears which apps there are and what they ask for.</summary>
+        public const ulong SettingsBadge = 7;
+
         /// <summary>The names in the frames of their windows. An app can be called so too; the desktop only goes by them to bring a window to the front.</summary>
         public const string SoftwareName = "software";
 
         public const string FilesName = "files";
+
+        public const string SettingsName = "settings";
 
         /// <summary>
         /// Init and the shell: starts the program <paramref name="name"/> as an app with <paramref name="arguments"/>; bit 1 of

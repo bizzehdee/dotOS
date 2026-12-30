@@ -54,7 +54,8 @@ namespace DotOS.Api
 
         /// <summary>
         /// A window, which is seen from the first <see cref="Show"/> on. <see cref="Status.NotFound"/> unless the manifest's <c>services</c> have <c>windows</c>, and on a
-        /// machine without a screen; <see cref="Status.InvalidArgument"/> for one that is larger than the screen.
+        /// machine without a screen; <see cref="Status.InvalidArgument"/> for one that is larger than the screen, unless it is resizable: then it gets the screen's
+        /// size, and <see cref="Width"/> and <see cref="Height"/> say so.
         /// </summary>
         /// <param name="kind">With <see cref="WindowKind.Resizable"/> the app has to answer <see cref="WindowEventKind.ResizeWanted"/> with <see cref="Resize"/>.</param>
         /// <param name="changed">For an app that waits for several windows at once: the notification that all of them signal, which stays the caller's.</param>
@@ -65,7 +66,7 @@ namespace DotOS.Api
                 return Status.InvalidArgument;
             var status = NativeApi.Windows(out var display);
             if (status == Status.Ok)
-                status = display.ScreenSize(out var most, out var highest) is var asked && asked == Status.Ok && (width > most || height > highest) ? Status.InvalidArgument : asked;
+                status = Fit(display, kind, ref width, ref height);
             if (status != Status.Ok)
                 return status;
             var made = new Window(title, width, height, kind) { _changed = changed, _isShared = changed.IsValid };
@@ -79,6 +80,18 @@ namespace DotOS.Api
             else if (!made._isShared)
                 made._changed.Close();
             return status;
+        }
+
+        private static Status Fit(IAppDisplay display, WindowKind kind, ref int width, ref int height)
+        {
+            var status = display.ScreenSize(out var most, out var highest);
+            if (status != Status.Ok || (width <= most && height <= highest))
+                return status;
+            if (kind != WindowKind.Resizable)
+                return Status.InvalidArgument;
+            width = (int)Math.Min((uint)width, most);
+            height = (int)Math.Min((uint)height, highest);
+            return Status.Ok;
         }
 
         /// <summary>Another size with the next <see cref="Show"/>, which has to be of all of it: the picture begins black.</summary>
