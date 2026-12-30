@@ -66,12 +66,13 @@ namespace DotOS.Init
 
         // Display's (#94), beside 4 bytes for each pixel of so many screens: what it puts together, the eight that apps may give it (#95), and what is on its way.
         private const ulong DisplayScreens = 11;
-        private const ulong DisplayMemoryBytes = 88UL * 1024 * 1024;       // 64 of it for the lock's hash (LockHash), while it is computed
+        private const ulong DisplayMemoryBytes = 56UL * 1024 * 1024;       // 32 of it for the lock's hash (LockHash), while it is computed
         private const ulong DisplayThreads = 16;
 
         // The desktop's (#97), beside its background, which it has twice while it paints, and what the collector needs to move it.
         private const ulong DesktopScreens = 4;
         private const ulong DesktopMemoryBytes = 24UL * 1024 * 1024;
+        private const ulong SoftwareMemoryBytes = 16UL * 1024 * 1024;       // as an app with a window has (#98)
         private const int MaxAppManifestBytes = 4096;
         private const ulong DisplayCapabilities = 128;
         private const ulong FramebufferDescription = 3;                // HardwareRoot.CopyFirmware
@@ -333,7 +334,10 @@ namespace DotOS.Init
 
                 ok &= pixels == 0 || display != null;
                 var ownApps = display == null || isConsole || shellTests || apiWatch == null ? null : AppsWithWindows(archive);
-                Func<ServiceRunInfo> startDesktop = () => StartDesktop(process, apiEndpoint, timeEndpoint, displayEndpoint, packageEndpoint, powerEndpoint, pixels, ownApps);
+                var showSoftware = ownApps == null ? default : Notification.Create(out _);
+                Func<ServiceRunInfo> startSoftware = () => StartSoftware(process, apiEndpoint, timeEndpoint, packageEndpoint, filesEndpoint, showSoftware);
+                var software = ownApps == null ? null : Supervise("software", process, startSoftware(), startSoftware, null);
+                Func<ServiceRunInfo> startDesktop = () => StartDesktop(process, apiEndpoint, timeEndpoint, displayEndpoint, packageEndpoint, powerEndpoint, showSoftware, pixels, ownApps);
                 var desktop = ownApps == null ? null : Supervise("desktop", process, startDesktop(), startDesktop, null);
                 if (ok && deviceTests)
                     ok &= RunDeviceTests(process, deviceEndpoint, args[1]);
@@ -386,6 +390,7 @@ namespace DotOS.Init
                 // While its cards still work: it gives its addresses back.
                 ok &= !hasNetwork || (network != null && network.Stop(networkEndpoint));
                 desktop?.End();
+                software?.End();
                 // Before Device takes the framebuffer back.
                 ok &= display == null || display.Stop(displayEndpoint);
                 // Each before what it writes to: the filesystems' drivers, then the disks'.
@@ -935,24 +940,47 @@ namespace DotOS.Init
         // The desktop (#97): ApiNative as the shell has it, but with windows; Time; Display and Package with its own role; Power. The two empty places are where an
         // app has its name and Console.
         private static ServiceRunInfo StartDesktop(ProcessServiceProxy process, Endpoint apiEndpoint, Endpoint timeEndpoint, Endpoint displayEndpoint, Endpoint packageEndpoint,
-            Endpoint powerEndpoint, ulong pixels, string apps)
+            Endpoint powerEndpoint, Notification showSoftware, ulong pixels, string apps)
         {
             var api = apiEndpoint.ForSending(INativeApi.DesktopBadge, out var madeApi);
             var time = timeEndpoint.ForSending(NoRoleBadge, out var madeTime);
             var display = displayEndpoint.ForSending(ServiceRoles.Desktop, out var madeDisplay);
             var packages = packageEndpoint.ForSending(ServiceRoles.Desktop, out var madePackages);
             var power = powerEndpoint.ForSending(ServiceRoles.Admin, out var madePower);
-            if (madeApi != Status.Ok || madeTime != Status.Ok || madeDisplay != Status.Ok || madePackages != Status.Ok || madePower != Status.Ok)
+            var software = showSoftware.ForSignalling(out var madeSoftware);
+            if (madeSoftware != Status.Ok || madeApi != Status.Ok || madeTime != Status.Ok || madeDisplay != Status.Ok || madePackages != Status.Ok || madePower != Status.Ok)
                 return null;
             var options = new ProgramOptions { Arguments = apps, MemoryBytes = DesktopMemoryBytes + pixels * sizeof(uint) * DesktopScreens, CpuWeight = ServiceCpuWeight };
             var id = Spawn(process, "desktop", options,
                 new[]
                 {
                     new Capability(api.Handle), default, new Capability(time.Handle), default, new Capability(display.Handle), new Capability(packages.Handle),
-                    new Capability(power.Handle),
+                    new Capability(power.Handle), new Capability(software.Handle),
                 },
-                new[] { Rights.Send, Rights.Send, Rights.Send, Rights.Send, Rights.Send, Rights.Send, Rights.Send }, out var ended);
+                new[] { Rights.Send, Rights.Send, Rights.Send, Rights.Send, Rights.Send, Rights.Send, Rights.Send, Rights.Signal }, out var ended);
             return id == 0 ? null : new ServiceRunInfo("desktop", id, ended);
+        }
+
+        // Software (#98): ApiNative and Time as the desktop has them; Package as an administrator; of the files only what fetch got; and what the desktop shows it with, which
+        // it also has for its window.
+        private static ServiceRunInfo StartSoftware(ProcessServiceProxy process, Endpoint apiEndpoint, Endpoint timeEndpoint, Endpoint packageEndpoint, Endpoint filesEndpoint,
+            Notification show)
+        {
+            const Rights all = Rights.Wait | Rights.Signal | Rights.Duplicate | Rights.Transfer;
+            var api = apiEndpoint.ForSending(INativeApi.SoftwareBadge, out var madeApi);
+            var time = timeEndpoint.ForSending(NoRoleBadge, out var madeTime);
+            var packages = packageEndpoint.ForSending(ServiceRoles.Admin, out var madePackages);
+            var files = filesEndpoint.ForSending(ServiceRoles.FetchedFiles, out var madeFiles);
+            var shown = new Capability(show.Handle).Duplicate(all, out var madeShown);
+            if (madeApi != Status.Ok || madeTime != Status.Ok || madePackages != Status.Ok || madeFiles != Status.Ok || madeShown != Status.Ok)
+                return null;
+            var id = Spawn(process, "software", new ProgramOptions { MemoryBytes = SoftwareMemoryBytes, CpuWeight = ServiceCpuWeight },
+                new[]
+                {
+                    new Capability(api.Handle), default, new Capability(time.Handle), default, new Capability(packages.Handle), new Capability(files.Handle), shown,
+                },
+                new[] { Rights.Send, Rights.Send, Rights.Send, Rights.Send, Rights.Send, Rights.Send, all }, out var ended);
+            return id == 0 ? null : new ServiceRunInfo("software", id, ended);
         }
 
         // Those of the initrd whose manifests ask for windows, with spaces between them, as many as an argument has room for.

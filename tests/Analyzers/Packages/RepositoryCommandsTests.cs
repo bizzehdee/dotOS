@@ -2,6 +2,7 @@ using DotOS.Abi;
 using DotOS.Interfaces;
 using DotOS.Ipc;
 using DotOS.ShellSubsystem;
+using DotOS.Subsystems;
 using Xunit;
 
 namespace DotOS.Tests.Analyzers.Packages;
@@ -107,7 +108,7 @@ public sealed class RepositoryCommandsTests
     private List<string> Run(params string[] words)
     {
         _lines.Clear();
-        var repositories = new RepositoryCommands(_packages, _time, Fetch, Open, _ => _open--, _ => _files--, _lines.Add);
+        var repositories = new RepositoryCommands(_packages, new Repositories(_packages, _time, Fetch, "/Data/fetch/fetched", Open, _ => _open--, _ => _files--, _lines.Add), _lines.Add);
         new PackageCommands(_packages, Open, _ => _open--, (_, _) => Status.Ok, repositories, _lines.Add).Run(["pkg", .. words]);
         return [.. _lines];
     }

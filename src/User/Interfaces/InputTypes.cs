@@ -170,6 +170,9 @@ namespace DotOS.Interfaces
         /// <summary>The desktop (#97), whom Display tells which windows there are, and Package which apps.</summary>
         public const ulong Desktop = 1UL << 59;
 
+        /// <summary>FileSystem (#98): the directory <c>/Data/fetch</c> and nothing outside it, where <c>fetch</c> leaves what it got: Software's.</summary>
+        public const ulong FetchedFiles = 1UL << 60;
+
         public static bool Has(ulong badge, ulong role) => (badge & role) != 0;
     }
 }

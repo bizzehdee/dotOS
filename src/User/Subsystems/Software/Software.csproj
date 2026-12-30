@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Software (plan §14.4, M14 #98): the window in which the owner sees, installs, updates and removes apps. Started by Init through Process on a machine with a desktop, and
+    shown when the desktop asks for it; safe C#, signed.
+  -->
+  <PropertyGroup>
+    <AssemblyName>software</AssemblyName>
+    <RootNamespace>DotOS.SoftwareSubsystem</RootNamespace>
+    <DotOSKind>Subsystem</DotOSKind>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../Shared/Packages/*.cs" Link="Shared/%(Filename)%(Extension)" />
+    <ProjectReference Include="../../Interfaces/DotOS.Interfaces.csproj" />
+    <ProjectReference Include="../../Api/DotOS.Api.csproj" />
+    <ProjectReference Include="../../Gui/DotOS.Gui.csproj" />
+  </ItemGroup>
+</Project>

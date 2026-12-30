@@ -3,12 +3,10 @@ using System;
 using DotOS.Abi;
 using DotOS.Interfaces;
 using DotOS.Ipc;
+using DotOS.Subsystems;
 
 namespace DotOS.ShellSubsystem
 {
-    /// <summary>Opens a file to read.</summary>
-    internal delegate Status FileOpener(string path, out Endpoint file);
-
     /// <summary>
     /// The shell's <c>pkg</c> and <c>run</c> (#78). Package never gets a path: the shell opens the file, which it may only read, and passes that on.
     /// Tested on the host.

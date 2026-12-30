@@ -4,6 +4,7 @@ using System.Text;
 using DotOS.Abi;
 using DotOS.Interfaces;
 using DotOS.Ipc;
+using DotOS.Subsystems;
 
 namespace DotOS.ShellSubsystem
 {

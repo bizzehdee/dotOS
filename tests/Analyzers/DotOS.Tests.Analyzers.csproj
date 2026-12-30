@@ -52,6 +52,7 @@
     <!-- What ApiNative gives apps of the network (#91), against a fake Config, Console and Network. -->
     <Compile Include="../../src/User/Subsystems/ApiNative/AppManifest.cs;../../src/User/Subsystems/ApiNative/NetworkAnswer.cs;../../src/User/Subsystems/ApiNative/AppNetworks.cs" Link="ApiNative/%(Filename)%(Extension)" />
     <!-- The shell's commands (#149), against fake subsystems. -->
+    <Compile Include="../../src/User/Subsystems/Shared/Packages/Repositories.cs;../../src/User/Subsystems/Software/Catalogue.cs;../../src/User/Subsystems/Software/SoftwareWindow.cs" Link="Software/%(Filename)%(Extension)" />
     <Compile Include="../../src/User/Subsystems/Shell/Commands.cs;../../src/User/Subsystems/Shell/DeviceTree.cs;../../src/User/Subsystems/Shell/UtcText.cs;../../src/User/Subsystems/Shell/PowerReport.cs;../../src/User/Subsystems/Shell/PackageCommands.cs;../../src/User/Subsystems/Shell/RepositoryCommands.cs;../../src/User/Subsystems/Shell/TrustCommands.cs;../../src/User/Subsystems/Shell/FileCommands.cs;../../src/User/Subsystems/Shell/NetworkCommands.cs" Link="Shell/%(Filename)%(Extension)" />
     <!-- When the machine is stopped (#79). -->
     <Compile Include="../../src/User/Subsystems/Power/PowerService.cs;../../src/User/Subsystems/Power/FirmwareWatcher.cs" Link="Power/%(Filename)%(Extension)" />

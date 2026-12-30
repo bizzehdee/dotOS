@@ -26,7 +26,7 @@ public sealed class DesktopTests
     {
         await using var person = await PersonAtScreen.StartAsync(arch, "desktop");
         var shell = person.Shell;
-        await shell.SeeAsync("user desktop: holds endpoint\\(send\\) - endpoint\\(send\\) - endpoint\\(send\\) endpoint\\(send\\) endpoint\\(send\\)");
+        await shell.SeeAsync("user desktop: holds endpoint\\(send\\) - endpoint\\(send\\) - endpoint\\(send\\) endpoint\\(send\\) endpoint\\(send\\) notification\\(signal\\)");
         await shell.SeeAsync("user desktop: is there");
         var empty = await person.LookAsync();
         var (width, height) = (empty.Width, empty.Height);

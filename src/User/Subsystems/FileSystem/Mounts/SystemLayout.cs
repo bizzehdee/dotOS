@@ -16,6 +16,7 @@ namespace DotOS.FileSystemSubsystem
         private const string Config = "Config";
         private const string Apps = "Apps";
         private const string Drivers = "Drivers";
+        private const string Fetch = "fetch";                // the app's, which makes it itself (#98)
 
         // Each after the one that it is in.
         private static readonly string[][] s_directories =
@@ -33,6 +34,7 @@ namespace DotOS.FileSystemSubsystem
             : ServiceRoles.Has(badge, ServiceRoles.LogFiles) ? new[] { System, Logs }
             : ServiceRoles.Has(badge, ServiceRoles.ConfigFiles) ? new[] { System, Config }
             : ServiceRoles.Has(badge, ServiceRoles.DriverFiles) ? new[] { System, Drivers }
+            : ServiceRoles.Has(badge, ServiceRoles.FetchedFiles) ? new[] { Data, Fetch }
             : null;
 
         /// <summary>

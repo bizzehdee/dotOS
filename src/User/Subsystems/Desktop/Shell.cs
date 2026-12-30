@@ -16,7 +16,7 @@ namespace DotOS.DesktopSubsystem
         public const ulong LookNanoseconds = 1_000_000_000;
 
         private const int BarHeight = 36;
-        private const int LauncherWidth = 320;
+        private const int LauncherWidth = 340;
         private const int LauncherHeight = 400;
         private const int MaxShown = 64;                    // as many as Display has
 
@@ -26,6 +26,7 @@ namespace DotOS.DesktopSubsystem
         private readonly IPower _power;                     // null in the shell's own tests
         private readonly Theme _theme;
         private readonly Notification _changed;
+        private readonly Notification _software;
         private readonly TaskList _tasks = new TaskList();
         private readonly Label _clock = new Label("     ");
         private Window _background;
@@ -36,7 +37,7 @@ namespace DotOS.DesktopSubsystem
         private Label _message;
         private int _height;
 
-        public Shell(IDisplay display, Launching launching, ITime time, IPower power, Theme theme, Notification changed)
+        public Shell(IDisplay display, Launching launching, ITime time, IPower power, Theme theme, Notification changed, Notification software)
         {
             _display = display;
             _launching = launching;
@@ -44,6 +45,7 @@ namespace DotOS.DesktopSubsystem
             _power = power;
             _theme = theme;
             _changed = changed;
+            _software = software;
         }
 
         public Status Open(int width, int height)
@@ -133,7 +135,7 @@ namespace DotOS.DesktopSubsystem
             var buttons = Stack.Across().Add(new Button("Open", StartSelected));
             if (_power != null)
                 buttons.Add(new Button("Restart", () => Ask(PowerRequest.Restart))).Add(new Button("Shut down", () => Ask(PowerRequest.TurnOff)));
-            var locking = Stack.Across().Add(new Button("Lock", () => Leave(_display.LockScreen()))).Add(new Button("Screen lock…", () => Leave(_display.ChangeLock())));
+            var locking = Stack.Across().Add(new Button("Lock", () => Leave(_display.LockScreen()))).Add(new Button("Screen lock…", () => Leave(_display.ChangeLock()))).Add(new Button("Software…", ShowSoftware));
             var all = Stack.Down().Add(new Label("Apps")).Add(_apps, fills: true).Add(_message).Add(locking).Add(buttons);
             all.Padding = -1;
             var status = GuiWindow.Open("launcher", LauncherWidth, Math.Min(LauncherHeight, _height - BarHeight), out _launcher, _theme, WindowKind.Popup, _changed);
@@ -166,6 +168,18 @@ namespace DotOS.DesktopSubsystem
                 _closesLauncher = true;
             else
                 _message.Text = problem;
+        }
+
+        // It opens its window, or that is there and comes to the front.
+        private void ShowSoftware()
+        {
+            for (uint i = 0; i < MaxShown && _display.WindowAt(i, out var window, out var app, out _, out _) == Status.Ok; i++)
+            {
+                if (app == INativeApi.SoftwareName)
+                    _display.Activate(window);
+            }
+
+            Leave(_software.Signal(SoftwareSignals.ShowBit));
         }
 
         // Display asks for all that there is to know.

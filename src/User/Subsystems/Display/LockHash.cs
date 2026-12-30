@@ -6,15 +6,16 @@ namespace DotOS.DisplaySubsystem
 {
     /// <summary>
     /// How a PIN or password is kept (#98): <c>argon2id KiB passes lanes salt tag</c>, the last two in hexadecimal. The costs are with it, so they can go up later. Those of a new
-    /// one are RFC 9106's second recommended option, for where there is little memory. Pure: tested on the host.
+    /// one are half the memory of RFC 9106's second recommended option (section 4) and twice its passes: Display's memory is set aside all the time, and with 64 MiB a machine
+    /// with 1 GiB had no room left for drivers and apps. Pure: tested on the host.
     /// </summary>
     internal static class LockHash
     {
-        public const int Kibibytes = 64 * 1024;
+        public const int Kibibytes = 32 * 1024;
         public const int SaltBytes = 16;
 
         private const string Name = "argon2id";
-        private const int Passes = 3;
+        private const int Passes = 6;
         private const int Lanes = 4;
         private const int TagBytes = 32;
         private const int MostPasses = 16;

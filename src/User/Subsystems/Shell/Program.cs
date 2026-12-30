@@ -2,6 +2,7 @@ using System;
 using DotOS.Abi;
 using DotOS.Interfaces;
 using DotOS.Ipc;
+using DotOS.Subsystems;
 using DotOS.User.Runtime;
 
 namespace DotOS.ShellSubsystem
@@ -50,8 +51,9 @@ namespace DotOS.ShellSubsystem
                 return status;
             };
             Action<Endpoint> close = file => new OpenedDirectory(file).Close();
-            var repositories = new RepositoryCommands(installed, new TimeProxy(time), arguments => AppRunner.Run(apps, FileCommands.Fetcher, arguments, writeLine), open, close,
+            var fetching = new Repositories(installed, new TimeProxy(time), arguments => AppRunner.Run(apps, FileCommands.Fetcher, arguments, writeLine), FileCommands.Fetched, open, close,
                 path => top.Remove(path), writeLine);
+            var repositories = new RepositoryCommands(installed, fetching, writeLine);
             var packageCommands = new PackageCommands(installed, open, close, (name, arguments) => AppRunner.Start(apps, name, arguments, writeLine), repositories, writeLine);
             var commands = new Commands(manager, new TimeProxy(time), writeLine, session => session.Close(), name => Ejection.Run(manager, name), packageCommands, new TrustCommands(installed, open, close, writeLine),
                 new FileCommands(top, (name, arguments) => AppRunner.Run(apps, name, arguments, writeLine), writeLine),

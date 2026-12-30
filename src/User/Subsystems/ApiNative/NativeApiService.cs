@@ -40,7 +40,8 @@ namespace DotOS.ApiNative
         private LogProxy _log;                                          // ApiNative's own writer: app delegator, reporter, auditor (#60)
         private Endpoint _files;                                        // FileSystem, as /Data (#74)
         private readonly AppScreens _screens = new AppScreens();
-        private readonly ScreenRun _desktop = new ScreenRun(INativeApi.DesktopBadge, "desktop");      // it is no app, but has windows (#97)
+        private readonly ScreenRun _desktop = new ScreenRun(INativeApi.DesktopBadge, "desktop");      // these are no apps, but have windows (#97, #98)
+        private readonly ScreenRun _software = new ScreenRun(INativeApi.SoftwareBadge, INativeApi.SoftwareName);
         private readonly AppFonts _fonts = new AppFonts();
         private readonly AppNetworks _networks = new AppNetworks(work => Thread.Start(() => work()) != null);
         private Endpoint _packages;                                     // Package, for installed apps (#78)
@@ -202,7 +203,8 @@ namespace DotOS.ApiNative
         {
             session = default;
             var run = RunOfCaller(out var manifest);
-            var status = IpcServer.CallerBadge == INativeApi.DesktopBadge ? _screens.Open(_desktop, out session)
+            var own = IpcServer.CallerBadge == INativeApi.DesktopBadge ? _desktop : IpcServer.CallerBadge == INativeApi.SoftwareBadge ? _software : null;
+            var status = own != null ? _screens.Open(own, out session)
                 : run == null ? Status.MissingRights
                 : (manifest.Services & AppServices.Windows) == 0 ? Status.NotFound
                 : _screens.Open(run.Screen, out session);
@@ -223,7 +225,7 @@ namespace DotOS.ApiNative
         {
             font = default;
             length = 0;
-            var status = RunOfCaller(out _) == null && IpcServer.CallerBadge != INativeApi.DesktopBadge ? Status.MissingRights : _fonts.Copy(kind, out font, out length);
+            var status = RunOfCaller(out _) == null && IpcServer.CallerBadge is not (INativeApi.DesktopBadge or INativeApi.SoftwareBadge) ? Status.MissingRights : _fonts.Copy(kind, out font, out length);
             // It stays here when the app cannot pay for it.
             if (font.IsValid)
                 IpcServer.ReleaseAfterReply(font.Handle);
@@ -311,7 +313,7 @@ namespace DotOS.ApiNative
             return _packages.IsValid ? new PackagesProxy(_packages).TrustedRoot(subjectHash, index, out key, out notAfter, out lastIssue) : Status.WouldBlock;
         }
 
-        private static bool MayStart(ulong badge) => badge is INativeApi.InitBadge or INativeApi.ShellBadge or INativeApi.DesktopBadge;
+        private static bool MayStart(ulong badge) => badge is INativeApi.InitBadge or INativeApi.ShellBadge or INativeApi.DesktopBadge or INativeApi.SoftwareBadge;
 
         // What an app asks for, when it may have that.
         private Status Check(string name, string text, out AppManifest manifest)

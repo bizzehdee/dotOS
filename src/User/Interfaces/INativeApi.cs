@@ -24,6 +24,12 @@ namespace DotOS.Interfaces
         /// <summary>The desktop (#97), which starts apps too, and has windows and fonts as they do.</summary>
         public const ulong DesktopBadge = 3;
 
+        /// <summary>Software (#98), which has the same for its window, and starts <c>fetch</c>.</summary>
+        public const ulong SoftwareBadge = 4;
+
+        /// <summary>Its name in the frame of its window. An app can be called so too; the desktop only goes by it to bring a window to the front.</summary>
+        public const string SoftwareName = "software";
+
         /// <summary>
         /// Init and the shell: starts the program <paramref name="name"/> as an app with <paramref name="arguments"/>; bit 1 of
         /// <paramref name="ended"/> is signalled when it ends. It is one of the initrd's or, when that has none by the name, an installed one

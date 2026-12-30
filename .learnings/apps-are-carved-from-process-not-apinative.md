@@ -10,5 +10,11 @@ process", which is Process's.
 **Evidence:** #60. With Log and Config added at 16 MiB each, `crash-app-plain` could not start: "this process has 14 MiB
 left". ApiNative's own quota, measured with `QuotaGet`, still had its whole 32 MiB limit and 3.3 MiB used.
 
-**Apply:** when a start fails with `QuotaExceeded`, look at Process's pool (Init's `ProcessMemoryBytes`, now 320 MiB).
-Size every new service's quota with that pool in mind.
+**Apply:** when a start fails with `QuotaExceeded`, look at Process's pool: all of the machine's memory but
+Init's share (`StartProcess` in Init). Size every new service's quota with that pool in mind. It is taken in full when the
+service starts, whatever is used of it, so a buffer that is needed for a second counts all the time.
+
+**Again (2026-12-30, #98):** 104 MiB more for Display and a new service left 8 to 11 MiB of a machine with 1 GiB.
+`virtio-net` no longer started on x64 and no app on arm64, though most of the memory was free. The services' own tests did
+not notice. After raising a quota run what starts most programs at once: `RepositoryTests` and `SoftwareTests`. #215 is
+about the budget as a whole.

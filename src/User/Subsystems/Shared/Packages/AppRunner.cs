@@ -5,9 +5,9 @@ using DotOS.Ipc;
 using DotOS.Processes;
 using DotOS.User.Runtime;
 
-namespace DotOS.ShellSubsystem
+namespace DotOS.Subsystems
 {
-    /// <summary>Starts apps through ApiNative (#78). The shell takes the next command meanwhile; a thread for each app says how it ended.</summary>
+    /// <summary>Starts apps through ApiNative (#78), for the shell and for Software (#98). With <see cref="Start"/> the caller goes on, and a thread for each app says how it ended.</summary>
     internal static class AppRunner
     {
         private const ulong EndedBit = 1;

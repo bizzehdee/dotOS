@@ -37,7 +37,7 @@ namespace DotOS.Interfaces
     /// in <c>/Volumes</c>. Without that volume there is only <c>/Volumes</c>. One with <see cref="ServiceRoles.FileReader"/> (#78) is <c>/</c> too,
     /// to read only, and one with <see cref="ServiceRoles.FileEditor"/> (#174) cannot change <c>/System</c> and <c>/Apps</c>. Others are one directory: <c>/Data</c> with <see cref="ServiceRoles.AppData"/> (#74), and since #78 <c>/Apps</c> with
     /// <see cref="ServiceRoles.AppFiles"/>, <c>/System/Drivers</c> with <see cref="ServiceRoles.DriverFiles"/>, <c>/System/Logs</c> with <see cref="ServiceRoles.LogFiles"/> and <c>/System/Config</c> with
-    /// <see cref="ServiceRoles.ConfigFiles"/>.
+    /// <see cref="ServiceRoles.ConfigFiles"/>, and <c>/Data/fetch</c> with <see cref="ServiceRoles.FetchedFiles"/> (#98).
     /// <para>
     /// A path has up to <see cref="MaxPathLength"/> UTF-16 units, starts at the session's directory, with or without a <c>/</c> in front, and
     /// has names separated by <c>/</c>, as <see cref="IFileSystemDriver"/> allows them. An empty one is the directory itself. <c>..</c> is

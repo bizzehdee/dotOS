@@ -34,11 +34,11 @@ internal sealed class PersonAtScreen : IAsyncDisposable
 
     /// <summary>A machine that is up, with its screen, keyboard and mouse at work.</summary>
     /// <param name="image">A disk to start from instead of the scenario's, which keeps what is written. No port for packages then.</param>
-    public static async Task<PersonAtScreen> StartAsync(string arch, string scenario = "shell", string? image = null)
+    public static async Task<PersonAtScreen> StartAsync(string arch, string scenario = "shell", string? image = null, params string[] more)
     {
         var socket = Qmp.NewSocketPath();
         string[] devices = arch == "x64" ? [] : ["-device", "qemu-xhci,id=dkusb", "-device", "usb-kbd,bus=dkusb.0", "-device", "usb-mouse,bus=dkusb.0"];
-        string[] arguments = [.. Qmp.Arguments(socket), .. devices];
+        string[] arguments = [.. Qmp.Arguments(socket), .. devices, .. more];
         var (qemu, port) = image == null ? DeployTests.Start(arch, scenario, arguments)
             : (Infrastructure.Qemu.StartTestImage(arch, qemuArguments: [.. CapabilityTests.FourCpus, .. arguments], image: image, interactive: true), 0);
         var person = new PersonAtScreen(arch, qemu, port, await Qmp.ConnectAsync(socket, StepTimeout, TestContext.Current.CancellationToken));
