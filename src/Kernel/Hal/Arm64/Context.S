@@ -1,5 +1,5 @@
 /*
- * arm64 kernel-thread context switch (#23, docs/toolchain.md "Threads and context switch"). The switch is
+ * arm64 kernel-thread context switch (#23, wiki page Threads-and-processors). The switch is
  * an ordinary AAPCS64 call, so it saves only what a call must preserve: x19-x29, x30 (where it returns),
  * the low halves of v8-v15 (d8-d15) and FPCR. Its frame, from the saved stack pointer up:
  *   +0 x19 ... +72 x28, +80 x29, +88 x30, +96 d8 ... +152 d15, +160 FPCR, +168 unused.

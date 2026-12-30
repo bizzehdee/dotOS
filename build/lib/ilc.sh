@@ -20,7 +20,7 @@ dk_ilc_path() {
 }
 
 # dk_ilc_compile <ilc> <arch> <input.dll> <corlib.dll> <output.o> [<jit library>]
-# The exact flags are recorded in a response file next to the object, and documented in docs/toolchain.md.
+# The exact flags are recorded in a response file next to the object, and documented in wiki page Toolchain.
 # A JIT library is given only where ILC's package lacks one for <arch> (build/lib/clrjit.sh).
 # The kernel and the probe compile as a native library (--nativelib): their entry points are exports.
 dk_ilc_compile() {

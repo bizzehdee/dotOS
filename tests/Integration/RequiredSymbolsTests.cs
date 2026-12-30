@@ -6,7 +6,7 @@ namespace DotOS.Tests.Integration;
 
 /// <summary>
 /// Fails when an ILC change alters the native symbols ILC demands. On failure, follow the refresh procedure
-/// in docs/toolchain.md ("Runtime helpers") and update the list together with the helper table.
+/// in wiki page Runtime-helpers and update the list together with the helper table.
 /// </summary>
 public sealed class RequiredSymbolsTests
 {

@@ -5,7 +5,7 @@ namespace System.Threading
     // Loads and stores the compiler and the CPU may not reorder, as in CoreLib. The JIT expands them, and
     // the bodies say the same through a volatile field. A write is a release on every architecture. A read
     // is an acquire on x64 and arm64 (`ldar`) but NOT on riscv64, where the JIT puts its fence before the
-    // load: kernel code uses HalCpu.LoadAcquire instead (analyzer DK0006, docs/toolchain.md).
+    // load: kernel code uses HalCpu.LoadAcquire instead (analyzer DK0006, wiki page Threads-and-processors).
     public static class Volatile
     {
         [Intrinsic]

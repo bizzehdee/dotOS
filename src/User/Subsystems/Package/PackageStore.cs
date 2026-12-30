@@ -10,7 +10,7 @@ using DotOS.User.Runtime;
 namespace DotOS.PackageSubsystem
 {
     /// <summary>
-    /// The installed apps in <c>/Apps</c> (#78, docs/toolchain.md, "Packages"). Each has a directory of its name with a numbered directory for each
+    /// The installed apps in <c>/Apps</c> (#78, wiki page Package-service). Each has a directory of its name with a numbered directory for each
     /// version and <see cref="TwoCopies"/> that say which one is current. A version is there as a whole and flushed before they name it, and
     /// is removed only after they no longer do, so whenever the power goes the current version is a whole one. What an interrupted change
     /// left is cleared away when the store is opened. For one thread at a time. Pure: tested on the host.

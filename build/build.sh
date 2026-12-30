@@ -161,7 +161,7 @@ for arch in $arches; do
     # Empty unless ILC's package lacks a JIT for the architecture (riscv64).
     jit=$(dk_clrjit_path "$arch")
 
-    # The probe records which runtime helpers ILC demands (docs/toolchain.md, "Runtime helpers").
+    # The probe records which runtime helpers ILC demands (wiki page Runtime-helpers).
     # It is compiled with the kernel's flags and never linked.
     dk_info "[$arch] compiling the runtime helper probe"
     dk_ilc_compile "$ilc" "$arch" "$probe_dll" "$corlib_dll" "$out_dir/$arch/probe/probe.o" "$jit"

@@ -26,7 +26,7 @@ External sources the project relies on. Each entry says what the source is, whic
 - **Linked, not archived:** other projects' source code is read at the pinned origin below, not copied into the repository (`.agents/skills/research-provenance/SKILL.md`, local rule).
 - **Origin:** `https://github.com/dotnet/runtime/blob/v11.0.1/src/coreclr/jit/CMakeLists.txt` and `https://github.com/dotnet/runtime/blob/v11.0.1/src/coreclr/runtime.proj`; for the kernel heap `https://github.com/dotnet/runtime/blob/v11.0.1/src/coreclr/nativeaot/Runtime/inc/MethodTable.h`, `…/Runtime/portable.cpp` and `…/Runtime/ObjectLayout.h`.
 
-**Extract, for building the riscv64 JIT (`build/lib/clrjit.sh`, `docs/toolchain.md` "riscv64 JIT"):**
+**Extract, for building the riscv64 JIT (`build/lib/clrjit.sh`, wiki page `Toolchain`):**
 - On an x64 or arm64 host, `jit/CMakeLists.txt` builds the cross-JITs `clrjit_universal_arm64_<host>`, `clrjit_unix_x64_<host>`, `clrjit_win_x64_<host>` and others. `clrjit_unix_loongarch64_<host>` and `clrjit_unix_riscv64_<host>` are built only when `CLR_CMAKE_BUILD_COMMUNITY_ALTJITS` is 1. Microsoft's ILCompiler package ships the former set, not the community ones.
 - `runtime.proj` maps the `clr.alljitscommunity` subset to `build-runtime.sh -component alljits -cmakeargs "-DCLR_CMAKE_BUILD_COMMUNITY_ALTJITS=1"`.
 - Each cross-JIT is installed into the `alljits` component; with `CLR_CROSS_COMPONENTS_BUILD` the host JIT is not copied into `sharedFramework`, which is all that flag changes in the JIT's own build rules.
@@ -79,7 +79,7 @@ External sources the project relies on. Each entry says what the source is, whic
 - **Linked, not archived:** other projects' source code is read at the pinned origin below, not copied into the repository (`.agents/skills/research-provenance/SKILL.md`, local rule).
 - **Origin:** `https://github.com/dotnet/runtime/blob/v7.0.0/src/coreclr/tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/InterfaceDispatchCellNode.cs`
 
-**Extract, for comparing interface dispatch with .NET 11 (`docs/toolchain.md`, "Runtime helpers"):**
+**Extract, for comparing interface dispatch with .NET 11 (wiki page `Runtime-helpers`):**
 - In ILC 7 each interface dispatch cell is initialised with a pointer to the native symbol `RhpInitialDynamicInterfaceDispatch`, and the call site calls through the cell. The runtime rewrites the cell to a cached resolver after the first call. ILC 11 has no such node: the call site calls `RhpInterfaceDispatch` directly and the cell is zero-filled `.bss` (see the 11.0.0 entry).
 
 ## MOOS kernel at commit 6dc9964
@@ -89,7 +89,7 @@ External sources the project relies on. Each entry says what the source is, whic
 - **Linked, not archived:** other projects' source code is read at the pinned origin below, not copied into the repository (`.agents/skills/research-provenance/SKILL.md`, local rule).
 - **Origin:** `https://github.com/nifanfa/MOOS/tree/6dc9964fb030b1c0b107c0a2da8b69bacb2716c2` (`Corlib/Internal/Runtime/CompilerHelpers/StartupCodeHelpers.cs`, `MOOS/MOOS.csproj`).
 
-**Extract, for the runtime helpers task (M3, #17) and the comparison in `docs/toolchain.md`:**
+**Extract, for the runtime helpers task (M3, #17) and the comparison in wiki page `Toolchain`:**
 - MOOS implements its native helpers in C# as `[RuntimeExport]` methods in one class: `RhpNewFast`, `RhpNewArray`, `RhpAssignRef`, `RhpByRefAssignRef`, `RhpCheckedAssignRef`, `RhpStelemRef`, `RhpReversePInvoke`/`Return` (and their `2`-suffixed variants), `RhpPInvoke`/`Return`, `RhpFallbackFailFast`, `memset`, `memcpy`, and Windows-only names such as `__imp_GetCurrentThreadId`. dotOS can follow the same pattern for helpers that need no special calling convention.
 - MOOS exports no interface-dispatch symbol at all, neither `RhpInitialDynamicInterfaceDispatch` nor `RhpInterfaceDispatch`. Its kernel therefore cannot depend on interface calls that ILC does not devirtualise, so it is no guide for that helper.
 - Not archived: `MichalStrehovsky/zerosharp`. The repository carries no licence, so its code cannot be redistributed here.
@@ -101,7 +101,7 @@ External sources the project relies on. Each entry says what the source is, whic
 - **Archived:** `research/sources/limine-protocol-877c2d4/`
 - **Origin:** `https://github.com/limine-bootloader/limine-protocol/blob/877c2d4c50e170575f8b8e7fbf7b8fa89b1dc157/PROTOCOL.md`
 
-**Extract, for the entry stubs and `Hal/Common/Limine` (`docs/toolchain.md`, "Limine"):**
+**Extract, for the entry stubs and `Hal/Common/Limine` (wiki page `Toolchain`):**
 - Requests sit in the kernel image between a start marker (four quads) and an end marker (two quads). The base revision tag is three quads, `{0xf9562b2d5c95a6c8, 0x6a7b384944536bdc, <revision>}`. Limine sets the third quad to 0 when it supports the requested revision, and writes the revision it loaded with into the second.
 - The executable command line request has id `{0xc7b1dd30df4c8b88, 0x0a82e883a194f07b, 0x4b161536e598651e, 0xb390ad4a2f1f303a}`; its response holds a revision and a pointer to a NUL-terminated string.
 - From base revision 1, TTBR0 (aarch64) and the lower half are the kernel's. From base revision 3, the higher-half direct map covers only memory-map entries, so no MMIO is mapped.
@@ -142,12 +142,12 @@ External sources the project relies on. Each entry says what the source is, whic
   - `tools/Common/Internal/NativeFormat/`: `NativeFormatReader.cs`, `NativeFormatReader.Primitives.cs`, `NativeFormatWriter.cs`;
   - `tools/aot/ILCompiler.Compiler/Compiler/DependencyAnalysis/`: `DispatchCellNode.cs`, `InterfaceDispatchCellInfoSectionNode.cs`.
 
-**Extract, for the kernel's runtime helpers (`Core/Rt`, `Hal/<Arch>/RuntimeStubs.S`; `docs/toolchain.md` "Runtime helpers"):**
+**Extract, for the kernel's runtime helpers (`Core/Rt`, `Hal/<Arch>/RuntimeStubs.S`; wiki page `Runtime-helpers`):**
 - **MethodTable:** a 24-byte header `{ uint flags, uint base size, related type, ushort vtable slots, ushort interfaces, uint hash }`, the vtable, the interface map (absolute pointers), then optional fields as 32-bit relative pointers in a fixed order: type manager, writable data, dispatch map (if `HasDispatchMap`, 0x40000), finalizer, sealed vtable (if 0x400000), generic definition and composition (if `IsGeneric`, 0x2000000). The element type is bits 26–30, the kind bits 16–17 (parameterized = 0x20000), generic variance 0x800000. The extra flags in the low 16 bits (when there is no component size) hold the value-type padding (bits 5–7) and log2 of the `Nullable` value offset (bits 8–10).
 - **Dispatch map:** four `ushort` counts (standard, default, standard static, default static), then 6-byte entries `{ interface index, interface slot, implementation slot }`. `FindInterfaceMethodImplementationTarget` searches the type and its bases, standard entries first, then default ones; a slot below the vtable size is read from the object's own vtable, a higher one from the matching type's sealed vtable; `0xFFFE` is a diamond and `0xFFFF` a reabstraction.
 - **Interface dispatch in .NET 11:** a 16-byte cell `{ cached MethodTable, cached target }` per call site (section 210), with `this` in the first argument register and the cell in `r11`/`x11`/`t5`. On a miss, `Dispatch.ResolveDispatch` takes the cell's index into the NativeFormat array of section 209 (an entry only every 100 cells, the lookup walking back) for an index into the native references blob (section 300 + 31, relative pointers) and the slot. `RhpDispatchResolve` takes the cell in the second argument register and returns the target; it serves generic virtual method cells (section 215).
 - **Module header:** `ReadyToRunHeader` `{ 'RTR', major 26, minor, flags, ushort section count, byte entry size 16, byte entry type }`, then rows `{ int32 id, int32 length, pointer start }`.
-- **Casting** (`AreTypesAssignableInternalUncached`), **boxing** (`RhBox`, `RhUnbox2`, `RhUnboxNullable`, `UnboxAnyTypeCompare`) and **GC static bases** (`InitializeStatics`: cells whose relative pointer has bit 0 set get an object, with bit 1 also the preinitialised contents copied in) as `docs/toolchain.md` describes.
+- **Casting** (`AreTypesAssignableInternalUncached`), **boxing** (`RhBox`, `RhUnbox2`, `RhUnboxNullable`, `UnboxAnyTypeCompare`) and **GC static bases** (`InitializeStatics`: cells whose relative pointer has bit 0 set get an object, with bit 1 also the preinitialised contents copied in) as wiki page `Toolchain` describes.
 - **Write barriers:** registers and names per architecture, as in `.learnings/write-barrier-names-and-registers-differ-per-architecture.md`.
 - **`EETypeBuilderHelpers.ComputeFlagsEx`** reads `Nullable<T>`'s field `value` by name.
 

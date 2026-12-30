@@ -1,6 +1,6 @@
 namespace DotKernel.Hal.X64
 {
-    // The IDT vector map above the 32 exceptions (docs/toolchain.md, "Interrupts and time").
+    // The IDT vector map above the 32 exceptions (wiki page Interrupts-and-time).
     internal static class X64Vectors
     {
         // The legacy 8259 pair, remapped here and masked: anything arriving is spurious.

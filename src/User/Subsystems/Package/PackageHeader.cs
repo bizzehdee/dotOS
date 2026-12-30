@@ -32,7 +32,7 @@ namespace DotOS.PackageSubsystem
     }
 
     /// <summary>
-    /// What a <c>.dkpkg</c> file (#78, docs/toolchain.md, "Packages") begins with: <see cref="Magic"/>, the length of the text that follows as four
+    /// What a <c>.dkpkg</c> file (#78, wiki page Package-service) begins with: <see cref="Magic"/>, the length of the text that follows as four
     /// bytes, the lowest first, and that text. After it come the files' contents, in the order of their lines, and nothing else:
     /// <code>
     /// dotos-package 1

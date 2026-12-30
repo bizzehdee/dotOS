@@ -11,7 +11,7 @@ namespace DotOS.Interfaces
     [IpcInterface(Protocol = Protocol)]
     public interface INameService
     {
-        /// <summary>The protocol number on the wire (docs/toolchain.md, "IPC protocols").</summary>
+        /// <summary>The protocol number on the wire (wiki page Name-service).</summary>
         public const ushort Protocol = 0x0001;
 
         /// <summary>

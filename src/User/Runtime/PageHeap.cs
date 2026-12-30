@@ -13,7 +13,7 @@ namespace DotOS.User.Runtime
     {
         public const ulong PageBytes = AddressRanges.PageBytes;
 
-        /// <summary>The most pages one memory object can have (the kernel's MemCreate limit, docs/toolchain.md).</summary>
+        /// <summary>The most pages one memory object can have (the kernel's MemCreate limit, wiki page Memory).</summary>
         public const ulong MaxPages = 65536;
 
         private const Rights ReadWrite = Rights.Read | Rights.Write;

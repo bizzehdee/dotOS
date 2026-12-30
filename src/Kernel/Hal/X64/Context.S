@@ -1,5 +1,5 @@
 /*
- * x64 kernel-thread context switch (#23, docs/toolchain.md "Threads and context switch"). The switch is
+ * x64 kernel-thread context switch (#23, wiki page Threads-and-processors). The switch is
  * an ordinary System V call, so it saves only what a call must preserve: rbx, rbp, r12-r15, and the
  * MXCSR and x87 control words. Its frame, from the saved stack pointer up:
  *   +0 x87 control word (2 bytes), +4 MXCSR, +8 r15, +16 r14, +24 r13, +32 r12, +40 rbx, +48 rbp,

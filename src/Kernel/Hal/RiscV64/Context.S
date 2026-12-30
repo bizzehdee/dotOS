@@ -1,5 +1,5 @@
 /*
- * riscv64 kernel-thread context switch (#23, docs/toolchain.md "Threads and context switch"). The switch
+ * riscv64 kernel-thread context switch (#23, wiki page Threads-and-processors). The switch
  * is an ordinary LP64D call, so it saves only what a call must preserve: ra, s0-s11, fs0-fs11, and fcsr
  * (which the psABI gives thread storage duration). Its frame, from the saved stack pointer up:
  *   +0 ra, +8 s0 ... +96 s11, +104 fs0 ... +192 fs11, +200 fcsr.

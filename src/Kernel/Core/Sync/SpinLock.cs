@@ -11,7 +11,7 @@ namespace DotKernel.Core.Sync
     /// <c>ref</c>, which C# refuses for a readonly field, so no caller can lock a copy by mistake.
     /// </summary>
     /// <remarks>
-    /// Ordering (docs/toolchain.md, "Atomics and locks"): taking a ticket is an atomic add, a full barrier
+    /// Ordering (wiki page Threads-and-processors): taking a ticket is an atomic add, a full barrier
     /// on every architecture; the wait reads <c>serving</c> with <c>HalCpu.LoadAcquire</c>, so nothing in
     /// the critical section is performed before the lock is held; the release writes it with
     /// <c>Volatile.Write</c>, a release, so everything in the critical section is visible first. The

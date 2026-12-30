@@ -18,7 +18,7 @@ namespace DotOS.PackageSubsystem
     }
 
     /// <summary>
-    /// The drivers in <c>/System/Drivers</c> (#80, docs/toolchain.md, "Drivers on the disk"): <c>&lt;name&gt;/&lt;architecture&gt;/&lt;n&gt;.tar</c>, of
+    /// The drivers in <c>/System/Drivers</c> (#80, wiki page Device-service): <c>&lt;name&gt;/&lt;architecture&gt;/&lt;n&gt;.tar</c>, of
     /// which Device takes the one with the highest number that is whole and signed. So a new one needs no more than the next number, and
     /// one that a loss of power cut short does no harm. For one thread at a time. Pure: tested on the host.
     /// </summary>

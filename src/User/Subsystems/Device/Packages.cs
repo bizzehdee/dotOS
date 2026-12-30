@@ -7,7 +7,7 @@ namespace DotOS.DeviceSubsystem
 {
     /// <summary>
     /// Device's driver index from an archive of packages (#51, plan §8.1): each <c>drivers/&lt;name&gt;/</c> package is
-    /// indexed only if its signature record verifies over its ELF and manifest with the trusted key (<c>keys/build.pub</c>
+    /// indexed only if its signature record verifies over its ELF and manifest with the trusted key (<c>dotos-build.pub</c>
     /// in the same archive), its manifest parses, its ABI is this system's and it names this architecture. Every refusal
     /// is logged with its reason.
     /// </summary>

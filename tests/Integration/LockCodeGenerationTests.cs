@@ -4,8 +4,8 @@ using Xunit;
 namespace DotOS.Tests.Integration;
 
 /// <summary>
-/// The instructions that make the spinlock correct on weakly ordered CPUs (docs/toolchain.md, "Atomics and
-/// locks"), read from each built kernel. The test host is x64, so QEMU cannot show a reordering on arm64 or
+/// The instructions that make the spinlock correct on weakly ordered CPUs (wiki page Threads-and-processors),
+/// read from each built kernel. The test host is x64, so QEMU cannot show a reordering on arm64 or
 /// riscv64; these pin the mapping instead, and fail if a JIT update changes it. In particular .NET 11's
 /// riscv64 JIT fences before a volatile load and not after it, so HalCpu.LoadAcquire adds the fence after.
 /// </summary>

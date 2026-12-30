@@ -1,7 +1,7 @@
 /*
  * Runtime helpers ILC calls with their own register contracts (dotnet/runtime v11.0.1,
- * runtime/amd64/WriteBarriers.S and nativeaot/Runtime/amd64/DispatchResolve.S); docs/toolchain.md,
- * "Runtime helpers". Every routine carries CFI for the panic's unwinder.
+ * runtime/amd64/WriteBarriers.S and nativeaot/Runtime/amd64/DispatchResolve.S); wiki page Runtime-helpers.
+ * Every routine carries CFI for the panic's unwinder.
  */
 
     .text

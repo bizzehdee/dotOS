@@ -12,7 +12,7 @@ namespace DotOS.Interfaces
     [IpcInterface(Protocol = Protocol)]
     public interface INativeApi
     {
-        /// <summary>The protocol number on the wire (docs/toolchain.md, "IPC protocols").</summary>
+        /// <summary>The protocol number on the wire (wiki page Name-service).</summary>
         public const ushort Protocol = 0x0002;
 
         /// <summary>Init's badge on ApiNative's endpoint; apps' badges start at 2^32.</summary>

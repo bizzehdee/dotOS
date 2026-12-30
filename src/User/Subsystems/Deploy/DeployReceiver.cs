@@ -16,7 +16,7 @@ namespace DotOS.DeploySubsystem
     }
 
     /// <summary>
-    /// The machine's side of <c>dk deploy</c> (#78, docs/toolchain.md, "Deploying to a running machine") on a line whose other end is not known.
+    /// The machine's side of <c>dk deploy</c> (#78, wiki page Package-service) on a line whose other end is not known.
     /// It takes <c>DKDEPLOY 1 &lt;length&gt;</c> and a new line, answers with a line that begins with <c>wait</c>, <c>send</c> or <c>no</c>,
     /// takes that many bytes after <c>send</c>, and ends with <c>done</c> or <c>no</c>. <c>late</c> says that a package stopped coming and that
     /// the line is free again. For one thread. Pure: tested on the host.

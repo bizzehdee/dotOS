@@ -7,7 +7,7 @@ namespace DotOS.Analyzers;
 
 /// <summary>
 /// DK0006: a volatile read is not an acquire on riscv64, where .NET 11's JIT fences before the load and
-/// not after it (docs/toolchain.md, "Atomics and locks"). Kernel code reads with <c>HalCpu.LoadAcquire</c>
+/// not after it (wiki page Threads-and-processors). Kernel code reads with <c>HalCpu.LoadAcquire</c>
 /// instead, so this rejects <c>Volatile.Read</c> outside the HAL, which implements LoadAcquire per
 /// architecture, and <c>volatile</c> fields anywhere, since every read of one is a volatile read.
 /// </summary>

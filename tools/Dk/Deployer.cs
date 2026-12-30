@@ -3,7 +3,7 @@ using System.Text;
 namespace DotOS.Tools.Dk;
 
 /// <summary>
-/// The host's side of <c>dk deploy</c> (#78, docs/toolchain.md, "Deploying to a running machine"), over a stream to the machine's first virtio
+/// The host's side of <c>dk deploy</c> (#78, wiki page Package-service), over a stream to the machine's first virtio
 /// console; the Deploy subsystem's DeployReceiver is the other.
 /// </summary>
 public static class Deployer

@@ -73,7 +73,7 @@ namespace DotKernel.Hal.Contracts
         /// <summary>
         /// Reads <paramref name="location"/> with acquire ordering: no later load or store of this CPU is
         /// performed before it. <c>Volatile.Read</c> gives that on x64 and arm64 but not on riscv64, where
-        /// .NET 11's JIT fences before the load instead of after it (docs/toolchain.md, "Atomics and locks").
+        /// .NET 11's JIT fences before the load instead of after it (wiki page Threads-and-processors).
         /// </summary>
         static abstract int LoadAcquire(ref int location);
 

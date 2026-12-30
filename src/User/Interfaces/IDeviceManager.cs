@@ -149,7 +149,7 @@ namespace DotOS.Interfaces
 
         /// <summary>
         /// Init only, once: the archive of driver packages (the initrd), moved to Device, which indexes every package signed by
-        /// the trusted key in it (<c>keys/build.pub</c>), of this ABI and architecture.
+        /// the trusted key in it (<c>dotos-build.pub</c>), of this ABI and architecture.
         /// </summary>
         [IpcMethod(11)]
         Status UsePackages(MemoryObject packages);

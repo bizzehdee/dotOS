@@ -3,7 +3,7 @@ using System.Runtime.CompilerServices;
 
 namespace DotKernel.Core.Rt
 {
-    // Interface calls ILC could not devirtualise (docs/toolchain.md, "Interface dispatch"). Each call site
+    // Interface calls ILC could not devirtualise (wiki page Runtime-helpers). Each call site
     // has a 16-byte cell in ReadyToRun section 210; RhpInterfaceDispatch (Hal/<Arch>/RuntimeStubs.S) jumps
     // to the cell's cached target when the object's type matches, and calls ResolveAndCache otherwise.
     // The cell's index finds its interface and slot in section 209, and the object's dispatch map the code

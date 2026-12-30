@@ -5,7 +5,7 @@ using DotOS.Abi;
 namespace DotOS.User.Runtime
 {
     /// <summary>
-    /// The kernel's calls (plan §7, docs/toolchain.md "Syscalls"), one typed wrapper for each the kernel implements (#42),
+    /// The kernel's calls (plan §7, wiki page System-calls), one typed wrapper for each the kernel implements (#42),
     /// all through the architecture's one stub (Runtime/&lt;Arch&gt;/Start.S). A value comes back through an <c>out</c>
     /// parameter; the status is the result.
     /// </summary>

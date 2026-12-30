@@ -1,7 +1,6 @@
 /*
  * Runtime helpers ILC calls with their own register contracts (dotnet/runtime v11.0.1,
- * runtime/riscv64/WriteBarriers.S and nativeaot/Runtime/riscv64/DispatchResolve.S); docs/toolchain.md,
- * "Runtime helpers".
+ * runtime/riscv64/WriteBarriers.S and nativeaot/Runtime/riscv64/DispatchResolve.S); wiki page Runtime-helpers.
  */
 
     .text

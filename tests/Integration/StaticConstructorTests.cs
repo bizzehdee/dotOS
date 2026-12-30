@@ -27,7 +27,7 @@ public sealed class StaticConstructorTests
 
         var constructors = RunTimeConstructors(RepositoryLayout.KernelImage(arch));
         Assert.True(constructors.Count == 0,
-            $"{arch}: these types' static constructors run at run time; make their statics constants or literals ILC can preinitialise (docs/toolchain.md, \"Statics\"): {string.Join(", ", constructors)}");
+            $"{arch}: these types' static constructors run at run time; make their statics constants or literals ILC can preinitialise (wiki page Kernel-coding-rules): {string.Join(", ", constructors)}");
     }
 
     // The types whose static constructor functions the file defines. Each has an exception-data symbol

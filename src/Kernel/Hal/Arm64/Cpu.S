@@ -1,6 +1,6 @@
 /* arm64 instructions the C# HAL calls through [RuntimeImport]. AAPCS64 calling convention.
    Routines that can trap (MMIO, udf) build a frame record first, so the panic's frame-record walk
-   (docs/toolchain.md, "Panics") names their caller; the others are leaves that never fault. */
+   (wiki page Traps-and-panics) names their caller; the others are leaves that never fault. */
 
 #include "Macros.S"
 

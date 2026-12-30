@@ -40,7 +40,7 @@ namespace DotOS.PackageSubsystem
     }
 
     /// <summary>
-    /// What a repository has (#92, docs/toolchain.md, "Repositories"), signed as a package's header is:
+    /// What a repository has (#92, wiki page Package-service), signed as a package's header is:
     /// <code>
     /// dotos-repository 1
     /// algorithm ecdsa-p384-sha384

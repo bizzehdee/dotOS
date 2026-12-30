@@ -10,7 +10,7 @@ namespace DotOS.Tools.Sign;
 public sealed record PackagedFile(string Architecture, string Path, byte[] Content);
 
 /// <summary>
-/// Makes <c>.dkpkg</c> packages (#78; docs/toolchain.md, "Packages"): a signed text that lists every file with its length and SHA-384, and then the
+/// Makes <c>.dkpkg</c> packages (#78; wiki page Package-service): a signed text that lists every file with its length and SHA-384, and then the
 /// files. The Package subsystem's PackageHeader reads them.
 /// </summary>
 public static class Packager
@@ -72,7 +72,7 @@ public static class Packager
         return Assemble(text.ToString(), files, key);
     }
 
-    /// <summary>The index of a repository (#92; docs/toolchain.md, "Repositories") with these packages by their files' names, all signed with the same key.</summary>
+    /// <summary>The index of a repository (#92; wiki page Package-service) with these packages by their files' names, all signed with the same key.</summary>
     public static byte[] Index(string name, uint number, DateTimeOffset expires, IReadOnlyDictionary<string, byte[]> packages, string keyDirectory)
     {
         // What the system would refuse is not signed.

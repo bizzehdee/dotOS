@@ -1,5 +1,5 @@
-# Building the riscv64 cross-JIT that ILC loads, from pinned dotnet/runtime source (docs/toolchain.md,
-# "riscv64 JIT"). ILCompiler's package ships JITs for x64 and arm64 targets but none for riscv64.
+# Building the riscv64 cross-JIT that ILC loads, from pinned dotnet/runtime source (wiki page Toolchain).
+# ILCompiler's package ships JITs for x64 and arm64 targets but none for riscv64.
 
 . "$dk_repo_root/build/clrjit.env"
 

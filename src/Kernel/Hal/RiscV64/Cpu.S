@@ -1,7 +1,7 @@
 /*
  * riscv64 instructions the C# HAL calls through [RuntimeImport]. LP64D calling convention.
  * Routines that can trap (unimp) build a frame record in RyuJIT's layout, so the panic's frame-record
- * walk (docs/toolchain.md, "Panics") names their caller: s0 points at { caller's s0, return address }.
+ * walk (wiki page Traps-and-panics) names their caller: s0 points at { caller's s0, return address }.
  */
 
     .equ SSTATUS_SIE, (1 << 1)

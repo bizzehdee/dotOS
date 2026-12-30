@@ -14,7 +14,7 @@ public sealed class SubsystemTests
 {
     public static TheoryData<string> Architectures => ["x64", "arm64", "riscv64"];
 
-    // What Init gives each subsystem (#59), in grant order: the list in docs/toolchain.md, "Least privilege".
+    // What Init gives each subsystem (#59), in grant order: the list in wiki page Least-privilege.
     private static readonly (string Service, string Holds)[] Grants =
     [
         ("name", "endpoint(receive,send,duplicate,transfer)"),
@@ -54,7 +54,7 @@ public sealed class SubsystemTests
 
         Assert.True(SerialOutput.HasLine(lines, "user .*: console-test: hello through the debug log"), $"{arch}: Console's write did not reach the log.\n{result.Transcript}");
 
-        // Least privilege (#59): each subsystem starts with exactly Init's list (docs/toolchain.md, "Least privilege"), and an
+        // Least privilege (#59): each subsystem starts with exactly Init's list (wiki page Least-privilege), and an
         // app with only what its signed manifest declares and policy allows.
         foreach (var (service, holds) in Grants)
         {

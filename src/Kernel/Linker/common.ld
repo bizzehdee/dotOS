@@ -29,7 +29,7 @@ SECTIONS
         *(.rodata .rodata.*)
         *(.dotnet_eh_table)
     } :rodata
-    /* Loaded: the x64 panic unwinds with it (docs/toolchain.md, "Panics"). */
+    /* Loaded: the x64 panic unwinds with it (wiki page Traps-and-panics). */
     .eh_frame : {
         dk_eh_frame_start = .;
         KEEP(*(.eh_frame))
@@ -40,7 +40,7 @@ SECTIONS
     . = ALIGN(4096);
     dk_data_start = .;
     /* Written once early in boot, before the switch to the kernel's own page tables, which map this
-       page read-only: the stack cookie (docs/toolchain.md, "Stack cookie"). */
+       page read-only: the stack cookie (wiki page Runtime-helpers). */
     .dk_read_only_after_boot : {
         dk_read_only_after_boot_start = .;
         KEEP(*(.dk_read_only_after_boot))

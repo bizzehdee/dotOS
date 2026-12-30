@@ -2,7 +2,7 @@
  * The boot CPU's kernel stack. Limine's own stack is bootloader-reclaimable memory, which the frame
  * allocator will hand out (M2), so each entry stub moves onto this one before any C# runs.
  *
- * Every kernel stack has the same shape (docs/toolchain.md, "Threads and context switch"): 16 KiB in the
+ * Every kernel stack has the same shape (wiki page Threads-and-processors): 16 KiB in the
  * upper half of a 32 KiB-aligned slot whose lower half is an unmapped guard, so inside a stack address
  * bit 14 is 1 and in its guard it is 0. The arm64 and riscv64 trap entries test that bit before saving
  * anything, and the kernel's page tables leave this stack's guard unmapped (KernelAddressSpace).

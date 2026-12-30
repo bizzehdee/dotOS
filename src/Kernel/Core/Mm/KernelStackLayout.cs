@@ -1,7 +1,7 @@
 namespace DotKernel.Core.Mm
 {
     /// <summary>
-    /// The shape of every kernel stack (docs/toolchain.md, "Threads and context switch"): 16 KiB in the upper
+    /// The shape of every kernel stack (wiki page Threads-and-processors): 16 KiB in the upper
     /// half of a 32 KiB-aligned slot whose lower half is an unmapped guard. Inside a stack address bit 14 is
     /// 1 and in a guard 0, which is what the arm64 and riscv64 trap entries test (<c>StackSizeShift</c>)
     /// before saving anything. Thread stacks come from a window of such slots; the boot and emergency stacks

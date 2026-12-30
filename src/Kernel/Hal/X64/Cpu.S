@@ -1,5 +1,5 @@
 /* x64 instructions the C# HAL calls through [RuntimeImport]. System V calling convention.
-   Every routine carries CFI, so the panic's unwinder (docs/toolchain.md, "Panics") can step out of
+   Every routine carries CFI, so the panic's unwinder (wiki page Traps-and-panics) can step out of
    one that traps; .cfi_startproc's default rule (CFA = rsp + 8, return address at CFA - 8) covers
    the ones that never move rsp. */
 
