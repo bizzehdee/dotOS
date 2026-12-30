@@ -12,12 +12,14 @@ public sealed class PowerTests
     private readonly List<PowerRequest> _stops = [];
     private readonly Dictionary<string, FakeDevice> _devices = [];
     private readonly List<string> _lines = [];
+    private readonly List<(uint, CpuRequest)> _asked = [];
+    private ulong _now;
     private readonly PowerService _power;
     private readonly FirmwareWatcher _watcher;
 
     public PowerTests()
     {
-        _power = new PowerService(_stops.Add);
+        _power = new PowerService(_stops.Add, (cpu, request) => _asked.Add((cpu, request)), () => _now);
         _watcher = new FirmwareWatcher(_power, Open, Device, Device, () => default, session => Device(session).IsOpen = false, _lines.Add);
     }
 
@@ -34,6 +36,65 @@ public sealed class PowerTests
         Assert.Equal(Status.AlreadyExists, Ask(ServiceRoles.Admin, PowerRequest.TurnOff));
         _power.ButtonPressed();
         Assert.Equal([PowerRequest.Restart], _stops);
+    }
+
+    [Fact]
+    public void ACpuIsAskedAboutOneAtATimeAndOnlyInitAnswers()
+    {
+        const uint cpu = 63;
+        Assert.Equal(Status.MissingRights, As(0, () => _power.AskCpu(cpu, CpuRequest.Look)));
+        Assert.Equal(Status.InvalidArgument, As(ServiceRoles.Admin, () => _power.AskCpu(cpu, (CpuRequest)3)));
+        Assert.Equal(Status.NotFound, As(ServiceRoles.Admin, () => _power.AskCpu(64, CpuRequest.Look)));
+        Assert.Equal(Status.TimedOut, Answer());
+        Assert.Empty(_asked);
+
+        Assert.Equal(Status.Ok, As(ServiceRoles.Admin, () => _power.AskCpu(cpu, CpuRequest.TakeOffline)));
+        Assert.Equal([(cpu, CpuRequest.TakeOffline)], _asked);
+        Assert.Equal(Status.WouldBlock, As(ServiceRoles.Admin, () => _power.AskCpu(1, CpuRequest.Look)));
+        Assert.Equal(Status.WouldBlock, Answer());
+        Assert.Equal(Status.MissingRights, As(ServiceRoles.Admin, () => _power.CpuDone(Status.Ok, true)));
+        Assert.Equal(Status.Ok, As(IPower.InitBadge, () => _power.CpuDone(Status.AlreadyExists, false)));
+        Assert.Equal(Status.NotFound, As(IPower.InitBadge, () => _power.CpuDone(Status.Ok, true)));
+        Assert.Equal(Status.MissingRights, As(IPower.InitBadge, () => _power.CpuAnswer(out _)));
+        Assert.Equal(Status.AlreadyExists, Answer());
+        Assert.Equal(Status.TimedOut, Answer());
+
+        // One that Init never answers is in the way for a while only.
+        Assert.Equal(Status.Ok, As(ServiceRoles.Admin, () => _power.AskCpu(1, CpuRequest.Look)));
+        _now += 16_000_000_000;
+        Assert.Equal(Status.Ok, As(ServiceRoles.Admin, () => _power.AskCpu(2, CpuRequest.Look)));
+
+        Status Answer() => As(ServiceRoles.Admin, () => _power.CpuAnswer(out _));
+    }
+
+    [Fact]
+    public void ARequestAboutACpuTravelsAsBitsBesideThoseForStopping()
+    {
+        foreach (var request in Enum.GetValues<CpuRequest>())
+        {
+            for (uint cpu = 0; cpu < CpuRequestBits.MaxCpus; cpu++)
+            {
+                var bits = CpuRequestBits.Pack(cpu, request);
+                Assert.Equal(0UL, bits & (IPower.TurnOffBit | IPower.RestartBit));
+                Assert.True(CpuRequestBits.TryUnpack(bits, out var sameCpu, out var sameRequest));
+                Assert.Equal((cpu, request), (sameCpu, sameRequest));
+            }
+        }
+
+        Assert.False(CpuRequestBits.TryUnpack(IPower.TurnOffBit | IPower.RestartBit, out _, out _));
+    }
+
+    private static Status As(ulong badge, Func<Status> call)
+    {
+        IpcServer.SetCallerBadge(badge);
+        try
+        {
+            return call();
+        }
+        finally
+        {
+            IpcServer.SetCallerBadge(0);
+        }
     }
 
     [Fact]

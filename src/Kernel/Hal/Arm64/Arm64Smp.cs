@@ -23,6 +23,18 @@ namespace DotKernel.Hal.Arm64
         private static int s_reported = 1;
         private static int s_boot;
 
+        private const ulong PsciCpuOff = 0x8400_0002;
+        private const ulong PsciCpuOn = 0xC400_0003;
+        private const ulong PsciAffinityInfo = 0xC400_0004;
+        private const ulong PsciIsOff = 1;
+        private const ulong RestartCodeBytes = 512;             // dk_cpu_restart is no longer (Entry.S)
+
+        private static Arm64Platform.PsciConduit s_conduit;
+        private static PhysAddr s_restartEntry;
+        private static ulong s_identityRoot;
+        private static ulong s_restartFrame;
+        private static CpuRestart* s_restart;
+
         private Arm64Smp()
         {
         }
@@ -32,6 +44,8 @@ namespace DotKernel.Hal.Arm64
         public static int ReportedCount => s_reported;
 
         public static int BootCpuIndex => s_boot;
+
+        public static ulong LowFrames => 0;
 
         public static string IpiName => Arm64Irq.IpiName;
 
@@ -72,6 +86,71 @@ namespace DotKernel.Hal.Arm64
             var info = (byte*)s_cpus.Info[index];
             *(ulong*)(info + InfoExtraArgument) = (ulong)local;
             Interlocked.Exchange(ref *(long*)(info + InfoGotoAddress), (long)Instructions.ApEntryAddress());
+        }
+
+        // PSCI (Arm DEN 0022) starts a CPU at a physical address with its MMU off, and hands it one value: here the physical address of the frame that says
+        // how it goes on (dk_cpu_restart). A small table maps that code at its physical address, for the moment in which the MMU goes on.
+        public static bool TryPrepareRestarts(PlatformAccess* platform, PhysAddr kernelRoot, ulong lowFrames)
+        {
+            s_conduit = Arm64Platform.FindPsci(platform);
+            if (s_conduit == Arm64Platform.PsciConduit.None
+                || !Arm64Mmu.Translate(kernelRoot, new VirtAddr(Instructions.CpuRestartAddress()), out s_restartEntry, out _, out _)
+                || !Arm64Mmu.TryCreateRoot(out var identity))
+                return false;
+            var page = new PhysAddr(s_restartEntry.Value & ~0xFFFUL);
+            if (Arm64Mmu.Map(identity, new VirtAddr(page.Value), page, PageFlags.Read | PageFlags.Execute, PageSize.Size4K) != MapResult.Mapped)
+                return false;
+            s_identityRoot = identity.Value;
+            s_restartFrame = platform->AllocateFrames(1, 1);
+            s_restart = (CpuRestart*)(platform->DirectMapOffset + s_restartFrame);
+            return s_restartFrame != 0;
+        }
+
+        public static bool TryRestart(int index, CpuLocal* local, ulong stackTop)
+        {
+            // As this CPU has them.
+            var level = Instructions.ReadCurrentExceptionLevel();
+            s_restart->ExceptionLevel = level;
+            s_restart->Hcr = level == 2 ? Instructions.ReadHcrEl2() : 0;
+            s_restart->Mair = Instructions.ReadMair();
+            s_restart->Tcr = Instructions.ReadTcr();
+            s_restart->Ttbr1 = Instructions.ReadTtbr1();
+            s_restart->Sctlr = Instructions.ReadSctlr();
+            s_restart->Ttbr0 = s_identityRoot;
+            s_restart->StackTop = stackTop;
+            s_restart->Continue = Instructions.CpuRestartedAddress();
+            s_restart->Local = (ulong)local;
+            // It reads both with its caches off.
+            Arm64Cpu.SyncDma((ulong)s_restart, (ulong)sizeof(CpuRestart), 1);
+            Arm64Cpu.SyncDma(Instructions.CpuRestartAddress(), RestartCodeBytes, 1);
+            return Call(PsciCpuOn, s_cpus.HardwareId[index], s_restartEntry.Value, s_restartFrame) == 0;
+        }
+
+        public static void StopHere()
+        {
+            Call(PsciCpuOff, 0, 0, 0);
+            Arm64Cpu.Halt();
+        }
+
+        public static bool HasStopped(int index) => Call(PsciAffinityInfo, s_cpus.HardwareId[index], 0, 0) == PsciIsOff;
+
+        private static ulong Call(ulong function, ulong first, ulong second, ulong third) => s_conduit == Arm64Platform.PsciConduit.Hvc
+            ? Instructions.PsciHvc(function, first, second, third)
+            : Instructions.PsciSmc(function, first, second, third);
+
+        // Read by dk_cpu_restart (Entry.S), in this order.
+        internal struct CpuRestart
+        {
+            public ulong ExceptionLevel;
+            public ulong Hcr;
+            public ulong Mair;
+            public ulong Tcr;
+            public ulong Ttbr1;
+            public ulong Sctlr;
+            public ulong Ttbr0;
+            public ulong StackTop;
+            public ulong Continue;
+            public ulong Local;
         }
 
         public static void SendIpi(int index) => Arm64Irq.SendIpi(index, s_cpus.HardwareId[index]);

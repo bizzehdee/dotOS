@@ -23,6 +23,9 @@ namespace DotKernel.Core.Mm
 
         public static ulong FreeFrames => s_allocator.FreeFrames;
 
+        /// <summary>The <see cref="HalSmp.LowFrames"/> frames below 1 MiB, zeroed, where a CPU can start (#101). 0 when none are needed or none are free.</summary>
+        public static ulong StartFrames { get; private set; }
+
         /// <summary>Every frame the allocator manages, free or not.</summary>
         public static ulong ManagedFrames => s_allocator.ManagedFrames;
 
@@ -46,6 +49,10 @@ namespace DotKernel.Core.Mm
                 if (s_allocator.IsFree(address))
                     Zero(address, 1);
             }
+
+            // Before anybody else can have them.
+            if (HalSmp.LowFrames != 0 && s_allocator.TryAllocateBelow(new PhysAddr(1 << 20), HalSmp.LowFrames, FrameOwner.Kernel, out var low))
+                StartFrames = low.Value;
         }
 
         // "frames: <free> free of <managed> (<size>), <size> reclaimable later"

@@ -178,6 +178,26 @@ namespace DotKernel.Core.Mm
             return found;
         }
 
+        // As above, all below `limit` (#101: where an x86 CPU starts). By looking at each: it happens once, at boot.
+        public bool TryAllocateBelow(PhysAddr limit, ulong count, FrameOwner owner, out PhysAddr address)
+        {
+            for (ulong first = 1; first + count <= limit.FrameNumber && first + count <= _bitmap.FrameCount; first++)
+            {
+                ulong free = 0;
+                while (free < count && _bitmap.IsFree(first + free))
+                    free++;
+                if (free < count)
+                    continue;
+                _bitmap.MarkUsed(first, count);
+                SetOwner(first, count, owner);
+                address = PhysAddr.FromFrame(first);
+                return true;
+            }
+
+            address = default;
+            return false;
+        }
+
         // What freeing `address` on behalf of `owner` would do, without doing it.
         public FrameFreeResult CheckFree(PhysAddr address, FrameOwner owner)
         {

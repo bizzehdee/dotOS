@@ -29,6 +29,9 @@ namespace DotKernel.Hal.Arm64
             Write(RegisterControl, ControlEnableBothGroups);
         }
 
+        /// <summary>This CPU goes off (#101): its interface signals nothing.</summary>
+        public static void LeaveCpu() => Write(RegisterControl, 0);
+
         /// <summary>
         /// The whole IAR value: the INTID in bits 9:0, and for an SGI the sender's CPU number in bits 12:10,
         /// which the end of interrupt must echo.

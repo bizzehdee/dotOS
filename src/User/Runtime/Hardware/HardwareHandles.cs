@@ -200,6 +200,22 @@ namespace DotOS.Hardware
         public Status TurnMachineOff(byte sleepTypeA, byte sleepTypeB) =>
             Syscalls.MachineStop(Handle, MachineStopAction.PowerOff, MachineSleepType.Pack(sleepTypeA, sleepTypeB));
 
+        /// <summary>Stops a CPU (#101) or starts it again, and says whether it is on after that.</summary>
+        public Status ChangeCpu(uint cpu, bool isOn, out bool isOnline)
+        {
+            var status = Syscalls.MachineCpu(Handle, cpu, isOn ? MachineCpuAction.BringBack : MachineCpuAction.TakeOffline, out var after);
+            isOnline = after != 0;
+            return status;
+        }
+
+        /// <summary><see cref="Status.NotFound"/> past the last CPU.</summary>
+        public Status LookAtCpu(uint cpu, out bool isOnline)
+        {
+            var status = Syscalls.MachineCpu(Handle, cpu, MachineCpuAction.Look, out var now);
+            isOnline = now != 0;
+            return status;
+        }
+
         /// <summary>The serial port the kernel logs to (#149); given out once.</summary>
         public Status CarveSerial(out SerialConsole console)
         {

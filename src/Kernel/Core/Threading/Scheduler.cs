@@ -90,6 +90,7 @@ namespace DotKernel.Core.Threading
             var boot = new KernelThread("boot");
             boot.OwnEntity = boot.Entity = new SchedEntity(boot, DefaultGroup);
             var cpu = Cpus.CurrentIndex;
+            TakeWork(cpu);
             var local = s_cpus[cpu];
             boot.State = ThreadState.Running;
             boot.CpusRunOn = 1UL << cpu;
@@ -222,7 +223,7 @@ namespace DotKernel.Core.Threading
                 }
 
                 entity.Affinity = mask;
-                var allowed = (mask & (1UL << cpu)) != 0;
+                var allowed = MayRun(mask, cpu);
                 var move = !allowed && entity.IsQueued && sched.Current != thread;
                 if (move)
                 {
@@ -477,7 +478,7 @@ namespace DotKernel.Core.Threading
                 local.Sleepers = sleeper.NextSleeper;
                 sleeper.NextSleeper = null;
                 sleeper.State = ThreadState.Ready;
-                if ((sleeper.Entity.Affinity & (1UL << local.Cpu)) != 0)
+                if (MayRun(sleeper.Entity.Affinity, local.Cpu))
                 {
                     local.Queue.Enqueue(sleeper.Entity, now);
                     local.Queue.ShouldPreempt(sleeper.Entity);
@@ -572,18 +573,29 @@ namespace DotKernel.Core.Threading
             var self = Cpus.CurrentIndex;
             var views = s_cpus[self].Views;
             FillViews(views, refresh: false);
-            var target = Placement.Choose(thread.Entity, thread.Entity.Cpu, views);
-            var last = thread.Entity.Cpu;
-            if (last >= 0 && last != target)
+            int target;
+            CpuSched sched;
+            while (true)
             {
-                // Under the lock of the CPU it leaves, so that a wake that holds that lock finishes with the thread first (#157).
-                SpinLock.AcquireMasked(ref s_cpus[last].Lock);
-                thread.Entity.Cpu = target;
-                SpinLock.ReleaseMasked(ref s_cpus[last].Lock);
+                target = Placement.Choose(thread.Entity, thread.Entity.Cpu, views);
+                var last = thread.Entity.Cpu;
+                if (last >= 0 && last != target)
+                {
+                    // Under the lock of the CPU it leaves, so that a wake that holds that lock finishes with the thread first (#157).
+                    SpinLock.AcquireMasked(ref s_cpus[last].Lock);
+                    thread.Entity.Cpu = target;
+                    SpinLock.ReleaseMasked(ref s_cpus[last].Lock);
+                }
+
+                sched = s_cpus[target];
+                SpinLock.AcquireMasked(ref sched.Lock);
+                if (!sched.IsGone)
+                    break;
+                // It went after it was chosen (#101).
+                SpinLock.ReleaseMasked(ref sched.Lock);
+                FillViews(views, refresh: false);
             }
 
-            var sched = s_cpus[target];
-            SpinLock.AcquireMasked(ref sched.Lock);
             var now = Now;
             sched.Queue.Account(now);
             sched.Queue.Enqueue(thread.Entity, now);
@@ -620,14 +632,14 @@ namespace DotKernel.Core.Threading
             var previous = local.Current;
             var entity = previous.Entity;
             var displaced = entity != null && entity.IsQueued && previous.State == ThreadState.Running
-                && (entity.Affinity & (1UL << local.Cpu)) == 0;
+                && !MayRun(entity.Affinity, local.Cpu);
             if (entity != null && entity.IsQueued && (previous.State != ThreadState.Running || displaced))
                 local.Queue.Dequeue(entity);
             if (previous.State == ThreadState.Blocked && previous.LendTo != null)
                 ParkLoan(local, previous);
 
             local.Queue.RefreshWeights();
-            var next = local.Queue.PickNext(now) ?? TrySteal(local, now);
+            var next = IsWorking(local.Cpu) ? local.Queue.PickNext(now) ?? TrySteal(local, now) : null;
             local.Queue.SetCurrent(next, now);
             Reprogram(local, now);
             var nextThread = next != null ? (KernelThread)next.Runner : local.Idle;
@@ -738,7 +750,7 @@ namespace DotKernel.Core.Threading
             var second = from.Cpu < to.Cpu ? to : from;
             SpinLock.AcquireMasked(ref first.Lock);
             SpinLock.AcquireMasked(ref second.Lock);
-            var moved = from.Queue.FindStealable(1UL << to.Cpu, gap > 0 ? gap : -gap);
+            var moved = to.IsGone ? null : from.Queue.FindStealable(1UL << to.Cpu, gap > 0 ? gap : -gap);
             if (moved != null)
             {
                 from.Queue.Dequeue(moved);
@@ -766,7 +778,7 @@ namespace DotKernel.Core.Threading
                     locked = SpinLock.TryAcquire(ref sched.Lock, out state);
                 if (locked)
                     sched.Queue.RefreshWeights();
-                views[i].Online = Cpus.IsOnline(i);
+                views[i].Online = IsWorking(i);
                 views[i].Count = sched.Queue.Count;
                 views[i].Load = sched.Queue.Load;
                 views[i].Idle = sched.Queue.Current == null && sched.Queue.Count == 0;
@@ -929,15 +941,25 @@ namespace DotKernel.Core.Threading
         }
 
         // Each CPU's idle thread: marks the CPU online, then decides (which may steal) and sleeps until an
-        // interrupt when nothing came of it. WaitForInterrupt wakes for one that arrives after the check.
+        // interrupt when nothing came of it. WaitForInterrupt wakes for one that arrives after the check. When the CPU is to go (#101), it gives its work
+        // away and does not come back from LeaveHere.
         private static void Idle(nint cpu)
         {
             Cpus.MarkOnline();
+            TakeWork((int)cpu);
             while (true)
             {
                 HalCpu.DisableInterrupts();
                 HalCpu.CpuLocal->PreemptRequested = 1;
                 PreemptIfRequested();
+                if (!IsWorking((int)cpu))
+                {
+                    if (TryGiveAwayWork((int)cpu))
+                        Cpus.LeaveHere();
+                    HalCpu.EnableInterrupts();
+                    continue;
+                }
+
                 HalCpu.WaitForInterrupt();
                 HalCpu.EnableInterrupts();
             }

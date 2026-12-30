@@ -64,6 +64,39 @@ public sealed class SmpTests
         Assert.True(result.ExitCode == Qemu.FailureExitCode, $"{arch}: expected exit {Qemu.FailureExitCode}.\n{result.Transcript}");
     }
 
+    public static TheoryData<string, string[]> MachinesThatStopCpus => new()
+    {
+        { "x64", FourCpus },
+        { "x64", [.. FourCpus, "-cpu", "max,-x2apic"] },
+        { "arm64", FourCpus },
+        { "arm64", [.. FourCpus, "-machine", "virt,gic-version=2,acpi=off"] },
+        // The kernel runs at EL2, and at EL1 below an EL2 at which PSCI starts each CPU.
+        { "arm64", [.. FourCpus, "-machine", "virt,virtualization=on", "-cpu", "max"] },
+        { "arm64", [.. FourCpus, "-machine", "virt,virtualization=on"] },
+        { "riscv64", FourCpus },
+        { "riscv64", [.. FourCpus, "-machine", "virt,acpi=off,aia=aplic-imsic"] },
+    };
+
+    /// <summary>CpuHotPlugScenarios (#101): 100 times CPUs stop and start again while threads compute, sleep and shoot down TLB entries.</summary>
+    [Theory]
+    [MemberData(nameof(MachinesThatStopCpus))]
+    public async Task CpusStopAndStartAgainUnderLoad(string arch, string[] qemuArguments)
+    {
+        var (lines, result) = await BootAsync(arch, "cpu-hot-plug", qemuArguments);
+        var machine = $"{arch} with {string.Join(' ', qemuArguments)}";
+        foreach (var expected in (string[])
+        [
+            "cpu-hot-plug: what cannot be is refused, as for CPU [0-3], which booted",
+            "cpu-hot-plug: 100 times off and on, threads seen on a stopped CPU: 0, late sleepers: 0",
+            "cpu-hot-plug: the thread of one CPU ran [1-9][0-9]* times on others while that was off",
+        ])
+        {
+            Assert.True(SerialOutput.HasLine(lines, expected), $"{machine}: no line '{expected}'.\n{result.Transcript}");
+        }
+
+        Assert.True(result.ExitCode == Qemu.SuccessExitCode, $"{machine}: expected exit {Qemu.SuccessExitCode}.\n{result.Transcript}");
+    }
+
     private static async Task<(IReadOnlyList<string> Lines, ProcessResult Result)> BootAsync(string arch, string scenario, string[] qemuArguments)
     {
         _ = RepositoryLayout.KernelImage(arch);

@@ -27,6 +27,9 @@ namespace DotKernel.Hal.Contracts
         /// </summary>
         static abstract void InitialiseCpu();
 
+        /// <summary>This CPU stops (#101), interrupts masked: it is to get no more.</summary>
+        static abstract void LeaveCpu();
+
         /// <summary>Routes <paramref name="line"/> to this CPU and unmasks it. False if the number is out of range.</summary>
         static abstract bool TryEnable(IrqLine line);
 

@@ -31,8 +31,8 @@ dk_mmio_stubs_end:
 
     LEAF dk_mmio_end, "adr x0, dk_mmio_stubs_end"
 
-/* ulong dk_psci_hvc(ulong function) and dk_psci_smc(ulong function): a PSCI call with no arguments (#58: SYSTEM_RESET),
-   through the hypervisor or the secure monitor; x0 holds the function and the result. */
+/* ulong dk_psci_hvc(ulong function, ulong, ulong, ulong) and dk_psci_smc, the same: a PSCI call with up to three arguments, through the hypervisor or
+   the secure monitor. They are in x0 to x3 already, and x0 has the result. */
     .global dk_psci_hvc
     .type dk_psci_hvc, @function
 dk_psci_hvc:
@@ -66,6 +66,7 @@ dk_read_\name:
     .endm
 
     READ_SYSREG midr, midr_el1
+    READ_SYSREG hcr_el2, hcr_el2            /* only at EL2 */
     READ_SYSREG id_aa64pfr0, id_aa64pfr0_el1
     READ_SYSREG id_aa64pfr1, id_aa64pfr1_el1
     READ_SYSREG id_aa64isar0, id_aa64isar0_el1

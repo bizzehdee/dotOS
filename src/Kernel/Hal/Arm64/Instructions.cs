@@ -21,11 +21,23 @@ namespace DotKernel.Hal.Arm64
 
         [MethodImpl(MethodImplOptions.InternalCall)]
         [RuntimeImport("dk_psci_hvc")]
-        public static extern ulong PsciHvc(ulong function);
+        public static extern ulong PsciHvc(ulong function, ulong first, ulong second, ulong third);
 
         [MethodImpl(MethodImplOptions.InternalCall)]
         [RuntimeImport("dk_psci_smc")]
-        public static extern ulong PsciSmc(ulong function);
+        public static extern ulong PsciSmc(ulong function, ulong first, ulong second, ulong third);
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        [RuntimeImport("dk_cpu_restart_address")]
+        public static extern ulong CpuRestartAddress();
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        [RuntimeImport("dk_cpu_restarted_address")]
+        public static extern ulong CpuRestartedAddress();
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        [RuntimeImport("dk_read_hcr_el2")]
+        public static extern ulong ReadHcrEl2();
 
         [MethodImpl(MethodImplOptions.InternalCall)]
         [RuntimeImport("dk_semihosting_exit")]

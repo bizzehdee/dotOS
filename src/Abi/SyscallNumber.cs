@@ -122,7 +122,10 @@ namespace DotOS.Abi
         // Assigned in M11 (#79): turns the machine off or restarts it.
         MachineStop = 88,
 
+        // Assigned in M15 (#101): stops a CPU, or starts it again.
+        MachineCpu = 89,
+
         /// <summary>One past the highest number: the size of the kernel's table.</summary>
-        Count = 89,
+        Count = 90,
     }
 }

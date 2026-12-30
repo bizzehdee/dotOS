@@ -204,6 +204,9 @@ namespace DotOS.User.Runtime
         /// <summary>Turns the machine off or restarts it (#79); returns only when it is refused.</summary>
         public static Status MachineStop(ulong root, ulong action, ulong sleepType) => Call(SyscallNumber.MachineStop, root, action, sleepType);
 
+        /// <summary>Looks at a CPU, stops it or starts it again (#101).</summary>
+        public static Status MachineCpu(ulong root, ulong cpu, ulong action, out ulong isOnline) => Call(SyscallNumber.MachineCpu, out isOnline, root, cpu, action);
+
         public static Status KernelLogRead(ulong root, KernelLogInfo* info) => Call(SyscallNumber.KernelLogRead, root, (ulong)info);
 
         public static Status ProcessExitRecord(ulong process, ExitRecordInfo* info) => Call(SyscallNumber.ProcessExitRecord, process, (ulong)info);

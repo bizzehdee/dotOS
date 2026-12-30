@@ -7,7 +7,7 @@ namespace DotKernel.Core.Sched
 {
     /// <summary>
     /// Where a starting or waking thread runs, and where an idle CPU steals from (plan §2, "Topology-aware",
-    /// #26). Only CPUs that are online and in the thread's affinity count. A thread goes back to its last CPU
+    /// #26). Only CPUs that are online and in the thread's affinity count, or all that are online when none of its own is (#101). A thread goes back to its last CPU
     /// if that is idle (its cache is warm); otherwise to an idle CPU, preferring on hybrid machines the class
     /// that suits it (performance for real-time and fair, efficiency for idle class), then a core whose SMT
     /// siblings are all idle, then the last CPU's last-level cache, then its node; with no idle CPU, to the
@@ -17,7 +17,8 @@ namespace DotKernel.Core.Sched
     {
         public static int Choose(SchedEntity entity, int lastCpu, ReadOnlySpan<CpuView> cpus)
         {
-            if (lastCpu >= 0 && lastCpu < cpus.Length && Allowed(entity, lastCpu, cpus) && cpus[lastCpu].Idle)
+            var affinity = Usable(entity.Affinity, cpus);
+            if (lastCpu >= 0 && lastCpu < cpus.Length && Allowed(affinity, lastCpu, cpus) && cpus[lastCpu].Idle)
                 return lastCpu;
 
             var hybrid = IsHybrid(cpus);
@@ -29,7 +30,7 @@ namespace DotKernel.Core.Sched
                 var idleOnly = pass == 0;
                 for (var i = 0; i < cpus.Length; i++)
                 {
-                    if (!Allowed(entity, i, cpus) || (idleOnly && !cpus[i].Idle))
+                    if (!Allowed(affinity, i, cpus) || (idleOnly && !cpus[i].Idle))
                         continue;
                     long score = 0;
                     if (hybrid && cpus[i].Class != wanted)
@@ -100,8 +101,19 @@ namespace DotKernel.Core.Sched
             return best;
         }
 
-        private static bool Allowed(SchedEntity entity, int cpu, ReadOnlySpan<CpuView> cpus) =>
-            cpus[cpu].Online && cpu < 64 && (entity.Affinity & (1UL << cpu)) != 0;
+        private static bool Allowed(ulong affinity, int cpu, ReadOnlySpan<CpuView> cpus) =>
+            cpus[cpu].Online && cpu < 64 && (affinity & (1UL << cpu)) != 0;
+
+        private static ulong Usable(ulong affinity, ReadOnlySpan<CpuView> cpus)
+        {
+            for (var i = 0; i < cpus.Length; i++)
+            {
+                if (Allowed(affinity, i, cpus))
+                    return affinity;
+            }
+
+            return SchedEntity.AllCpus;
+        }
 
         // Every SMT sibling of `cpu` idle: a whole core to itself.
         private static bool CoreIdle(int cpu, ReadOnlySpan<CpuView> cpus)

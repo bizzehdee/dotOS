@@ -1158,3 +1158,11 @@ External sources the project relies on. Each entry says what the source is, whic
 - **Origin:** `https://www.win.tue.nl/~aeb/linux/kbd/font-formats-1.html`. Retrieved 2026-12-29. Not archived.
 
 **Extract:** version 1 is always 8 pixels wide, with 256 or 512 characters. After the bitmaps comes, for each one, the list of its characters, ended by 0xFFFF (UTF-8 and 0xFF in version 2); after 0xFFFE (0xFE) come sequences.
+
+## PSCI: starting and stopping CPUs on arm64
+
+- **What:** the function numbers and results of the Power State Coordination Interface (Arm DEN 0022), for #101, from Linux's header for them.
+- **Version:** Linux `v7.0`. Retrieved 2026-12-30.
+- **Linked, not archived:** `https://github.com/torvalds/linux/blob/v7.0/include/uapi/linux/psci.h`. The specification itself: `https://developer.arm.com/documentation/den0022/latest/`, not retrieved.
+
+**Extract:** `CPU_OFF` is `0x84000002`, and with 64-bit arguments `CPU_ON` is `0xC4000003` and `AFFINITY_INFO` `0xC4000004`. `AFFINITY_INFO` gives 0 on, 1 off, 2 on its way on. 0 is success, and -4 says that the CPU is on already.

@@ -52,3 +52,45 @@ dk_ap_entry:
 1:  wfi
     j 1b
     .size dk_ap_entry, . - dk_ap_entry
+
+/*
+ * Where the SBI starts a hart that was stopped (#101): at this code's physical address, with paging and interrupts off, a0 = its hart ID and a1 = the
+ * physical address of { satp, stack top, dk_hart_restarted, CpuLocal } (RiscV64Smp). Paging goes on with the write of satp. The kernel's tables do not map
+ * this address, so the next fetch faults, and stvec sends the hart on at the address the kernel is linked at.
+ */
+    .balign 4
+    .global dk_hart_restart
+    .type dk_hart_restart, @function
+dk_hart_restart:
+    ld t0, 0(a1)
+    ld sp, 8(a1)
+    ld t1, 16(a1)
+    ld a0, 24(a1)
+    csrw stvec, t1
+    sfence.vma
+    csrw satp, t0
+1:  wfi
+    j 1b
+    .size dk_hart_restart, . - dk_hart_restart
+
+/* stvec holds only addresses that are a multiple of 4. */
+    .balign 4
+    .type dk_hart_restarted, @function
+dk_hart_restarted:
+    sfence.vma
+    li t0, SSTATUS_FS_INITIAL
+    csrs sstatus, t0
+    li tp, 0
+    csrw sscratch, zero             /* in the kernel (#29): see TrapEntry.S */
+    li s0, 0
+    li ra, 0
+    call dk_ap_main
+1:  wfi
+    j 1b
+    .size dk_hart_restarted, . - dk_hart_restarted
+
+/* ulong dk_hart_restart_address(void), ulong dk_hart_restarted_address(void): where the two above are linked. */
+#include "Macros.S"
+    LEAF dk_hart_restart_address, "lla a0, dk_hart_restart"
+
+    LEAF dk_hart_restarted_address, "lla a0, dk_hart_restarted"

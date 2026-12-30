@@ -1,6 +1,7 @@
 using System.Runtime.InteropServices;
 using System.Threading;
 using DotKernel.Core.Debug;
+using DotKernel.Core.Interrupts;
 using DotKernel.Core.Mm;
 using DotKernel.Core.Threading;
 using DotKernel.Core.Time;
@@ -19,12 +20,17 @@ namespace DotKernel.Core.Smp
     internal static unsafe class Cpus
     {
         private const ulong StartTimeoutNanoseconds = 5_000_000_000;
+        private const long ChangePoll = 200_000;
         private const ulong PageBytes = 4096;
+        private const int MaxTrapStacks = 4;
 
         private static CpuTable s_table;
         private static int s_online = 1;
         private static long s_pings;
         private static bool s_ready;
+        private static bool s_canRestart;
+        private static int s_isChanging;
+        private static TrapStackTable s_trapStacks;
 
         public static int Count => HalSmp.CpuCount;
 
@@ -160,10 +166,19 @@ namespace DotKernel.Core.Smp
             HalCpu.SetCpuLocal(local);
             Volatile.Write(ref local->TablesActive, 1);
 
-            var trapStacks = stackalloc ulong[4];
-            for (var i = 0; i < HalTrap.TrapStacksPerCpu && i < 4; i++)
-                trapStacks[i] = KernelStacks.Allocate() + KernelStacks.StackBytes;
-            HalTrap.InitialiseCpu(local, trapStacks);
+            fixed (TrapStackTable* tops = &s_trapStacks)
+            {
+                // A CPU that comes back has them already.
+                var trapStacks = &tops->Top[(int)local->Index * MaxTrapStacks];
+                for (var i = 0; i < HalTrap.TrapStacksPerCpu && i < MaxTrapStacks; i++)
+                {
+                    if (trapStacks[i] == 0)
+                        trapStacks[i] = KernelStacks.Allocate() + KernelStacks.StackBytes;
+                }
+
+                HalTrap.InitialiseCpu(local, trapStacks);
+            }
+
             HalSyscall.InitialiseCpu();
             HalIrq.InitialiseCpu();
             HalTimer.InitialiseCpu();
@@ -179,6 +194,89 @@ namespace DotKernel.Core.Smp
                 return;
             Volatile.Write(ref local->Online, 1);
             Interlocked.Add(ref s_online, 1);
+        }
+
+        /// <summary>Once all have started: whether CPUs can stop and start again on this machine (#101).</summary>
+        public static void PrepareRestarts() => s_canRestart = Count > 1 && HalSmp.TryPrepareRestarts(InterruptStartup.Platform, KernelAddressSpace.Root, PhysicalMemory.StartFrames);
+
+        /// <summary>
+        /// Stops CPU <paramref name="index"/> (#101) and waits until it has. <see cref="CpuChange.NotPossible"/> for the CPU that booted, which takes every
+        /// device's interrupts, and on a machine that could not start it again.
+        /// </summary>
+        public static CpuChange TakeOffline(int index)
+        {
+            if ((uint)index >= (uint)Count)
+                return CpuChange.NoSuchCpu;
+            if (!s_canRestart || index == BootIndex)
+                return CpuChange.NotPossible;
+            if (Interlocked.Exchange(ref s_isChanging, 1) != 0)
+                return CpuChange.Busy;
+            var result = CpuChange.AlreadySo;
+            if (IsOnline(index))
+            {
+                Scheduler.RetireCpu(index);
+                while (IsOnline(index) || !HalSmp.HasStopped(index))
+                    Scheduler.Sleep(ChangePoll);
+                result = CpuChange.Done;
+            }
+
+            Volatile.Write(ref s_isChanging, 0);
+            return result;
+        }
+
+        /// <summary>Starts CPU <paramref name="index"/> again and waits until it takes work. <see cref="CpuChange.Failed"/> when it does not come.</summary>
+        public static CpuChange BringBack(int index)
+        {
+            if ((uint)index >= (uint)Count)
+                return CpuChange.NoSuchCpu;
+            if (!s_canRestart)
+                return IsOnline(index) ? CpuChange.AlreadySo : CpuChange.NotPossible;
+            if (Interlocked.Exchange(ref s_isChanging, 1) != 0)
+                return CpuChange.Busy;
+            var result = IsOnline(index) ? CpuChange.AlreadySo : Restart(index);
+            Volatile.Write(ref s_isChanging, 0);
+            return result;
+        }
+
+        // The stack for emergencies is mapped and nobody's while the CPU is off.
+        private static CpuChange Restart(int index)
+        {
+            if (!HalSmp.HasStopped(index))
+                return CpuChange.Failed;        // it did not come the last time, and nobody knows where it is
+            var local = Local(index);
+            local->PendingIpis = 0;
+            local->InterruptDepth = 0;
+            local->HandlingTrap = 0;
+            local->PreemptRequested = 0;
+            Scheduler.PrepareCpu(index);
+            if (!HalSmp.TryRestart(index, local, local->EmergencyStackTop))
+                return CpuChange.Failed;
+            var deadline = Clock.Nanoseconds + StartTimeoutNanoseconds;
+            while (!IsOnline(index) || (Scheduler.WorkingCpus & (1UL << index)) == 0)
+            {
+                if (Clock.Nanoseconds >= deadline)
+                    return CpuChange.Failed;
+                Scheduler.Sleep(ChangePoll);
+            }
+
+            return CpuChange.Done;
+        }
+
+        /// <summary>By the idle thread of a CPU that has given all its work away, interrupts masked. Never returns.</summary>
+        public static void LeaveHere()
+        {
+            var local = HalCpu.CpuLocal;
+            HalTimer.Disarm();
+            HalIrq.LeaveCpu();
+            Interlocked.Add(ref s_online, -1);
+            Volatile.Write(ref local->Online, 0);
+            TlbShootdown.LeaveHere();
+            HalSmp.StopHere();
+        }
+
+        private struct TrapStackTable
+        {
+            public fixed ulong Top[IHalSmp.MaxCpus * MaxTrapStacks];
         }
 
         private struct CpuTable

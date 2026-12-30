@@ -45,6 +45,19 @@ dk_sbi_call:
     ret
     .size dk_sbi_call, . - dk_sbi_call
 
+/* long dk_sbi_start_hart(ulong eid, ulong hart, ulong entry, ulong value): sbi_hart_start, function 0, which has three arguments. */
+    .global dk_sbi_start_hart
+    .type dk_sbi_start_hart, @function
+dk_sbi_start_hart:
+    mv a7, a0
+    li a6, 0
+    mv a0, a1
+    mv a1, a2
+    mv a2, a3
+    ecall
+    ret
+    .size dk_sbi_start_hart, . - dk_sbi_start_hart
+
 /* void dk_invalid_instruction(void): unimp, an encoding the ISA defines as illegal forever. */
     .global dk_invalid_instruction
     .type dk_invalid_instruction, @function
@@ -133,6 +146,9 @@ dk_wait_for_interrupt:
 
 /* void dk_sie_set(ulong bits): enables supervisor interrupt sources (sie: SSIE 1, STIE 5, SEIE 9). */
     LEAF dk_sie_set, "csrs sie, a0"
+
+/* void dk_sie_clear(ulong bits): disables them. */
+    LEAF dk_sie_clear, "csrc sie, a0"
 
 /* void dk_write_stimecmp(ulong value): Sstc's stimecmp, CSR 0x14D. */
     LEAF dk_write_stimecmp, "csrw 0x14D, a0"

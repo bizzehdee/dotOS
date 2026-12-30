@@ -33,6 +33,27 @@ namespace DotKernel.Hal.Contracts
         /// </summary>
         static abstract void Start(int index, CpuLocal* local);
 
+        /// <summary>How many frames below 1 MiB <see cref="TryPrepareRestarts"/> needs.</summary>
+        static abstract ulong LowFrames { get; }
+
+        /// <summary>
+        /// Once, after every CPU was started: takes what it needs for a CPU to stop and start again (#101), which works without the boot loader. False when
+        /// this machine cannot do that. <paramref name="lowFrames"/> is the address of those frames, or 0.
+        /// </summary>
+        static abstract bool TryPrepareRestarts(PlatformAccess* platform, PhysAddr kernelRoot, ulong lowFrames);
+
+        /// <summary>
+        /// Starts CPU <paramref name="index"/>, which <see cref="HasStopped"/>: it runs <c>dk_ap_main(local)</c> on the kernel's page tables and the stack
+        /// that ends at <paramref name="stackTop"/>. False when the firmware refuses. One at a time.
+        /// </summary>
+        static abstract bool TryRestart(int index, CpuLocal* local, ulong stackTop);
+
+        /// <summary>Stops this CPU, interrupts masked, until <see cref="TryRestart"/>. Nothing it holds is used after. Never returns.</summary>
+        static abstract void StopHere();
+
+        /// <summary>Whether a CPU that is on its way into <see cref="StopHere"/> has come so far that it can be started again.</summary>
+        static abstract bool HasStopped(int index);
+
         /// <summary>Interrupts CPU <paramref name="index"/>; it sees an <see cref="InterruptKind.Ipi"/>. After the controller's per-CPU set-up.</summary>
         static abstract void SendIpi(int index);
 

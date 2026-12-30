@@ -598,12 +598,36 @@ namespace DotOS.Init
             }
 
             ulong how;
-            while (wanted.Wait(out how) != Status.Ok)
-                Thread.Sleep(IdleMilliseconds);         // there is none to wait for
+            while (true)
+            {
+                if (wanted.Wait(out how) != Status.Ok)
+                    Thread.Sleep(IdleMilliseconds);         // there is none to wait for
+                else if ((how & (IPower.TurnOffBit | IPower.RestartBit)) != 0)
+                    break;
+                else if (CpuRequestBits.TryUnpack(how, out var cpu, out var request))
+                    ChangeCpu(powerEndpoint, cpu, request);
+            }
+
             Shutdown.Begin((how & IPower.RestartBit) != 0);
             shell?.End();
             deploy?.End();
             power?.Stop(powerEndpoint);
+        }
+
+        // For Power (#101), which holds no hardware.
+        private static void ChangeCpu(Endpoint powerEndpoint, uint cpu, CpuRequest request)
+        {
+            var root = new HardwareRoot(InitialHandles.Get(InitialHandles.FirstGrant + 1));
+            bool isOnline;
+            var result = request == CpuRequest.Look ? root.LookAtCpu(cpu, out isOnline) : root.ChangeCpu(cpu, request == CpuRequest.BringBack, out isOnline);
+            if (request != CpuRequest.Look && result == Status.Ok)
+                Debug.Print("cpu " + cpu.ToString() + (isOnline ? " is on again" : " is off"));
+            var own = powerEndpoint.ForSending(IPower.InitBadge, out var status);
+            if (status == Status.Ok)
+                status = new PowerProxy(own).CpuDone(result, isOnline);
+            CloseSent(own);
+            if (status != Status.Ok)
+                Debug.Print("power was not told about cpu " + cpu.ToString() + ": " + Describe(status));
         }
 
         private const ulong IdleMilliseconds = 60_000;

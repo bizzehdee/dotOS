@@ -59,25 +59,29 @@ namespace DotKernel.Hal.Arm64
 
         private static void CallPsci(PlatformAccess* platform, ulong function)
         {
-            if (platform == null)
-                return;
-            var conduit = PsciConduit.None;
+            var conduit = platform == null ? PsciConduit.None : FindPsci(platform);
+            if (conduit == PsciConduit.Hvc)
+                Instructions.PsciHvc(function, 0, 0, 0);
+            else if (conduit == PsciConduit.Smc)
+                Instructions.PsciSmc(function, 0, 0, 0);
+        }
+
+        /// <summary>How PSCI is called on this machine.</summary>
+        internal static PsciConduit FindPsci(PlatformAccess* platform)
+        {
             if (platform->HasDeviceTree && platform->DeviceTree.TryFindTopLevelNode("psci", out var psci)
                 && platform->DeviceTree.TryGetProperty(psci, "method", out var method, out var length) && length >= 3)
-                conduit = method[0] == (byte)'h' ? PsciConduit.Hvc : method[0] == (byte)'s' ? PsciConduit.Smc : PsciConduit.None;
-            else if (platform->HasAcpi && platform->Acpi.TryFind(Fadt.Signature, out var table, out var tableLength)
+                return method[0] == (byte)'h' ? PsciConduit.Hvc : method[0] == (byte)'s' ? PsciConduit.Smc : PsciConduit.None;
+            if (platform->HasAcpi && platform->Acpi.TryFind(Fadt.Signature, out var table, out var tableLength)
                 && Fadt.TryReadArmBootFlags(table, tableLength, out var flags) && (flags & Fadt.ArmPsciCompliant) != 0)
-                conduit = (flags & Fadt.ArmPsciUseHvc) != 0 ? PsciConduit.Hvc : PsciConduit.Smc;
-            if (conduit == PsciConduit.Hvc)
-                Instructions.PsciHvc(function);
-            else if (conduit == PsciConduit.Smc)
-                Instructions.PsciSmc(function);
+                return (flags & Fadt.ArmPsciUseHvc) != 0 ? PsciConduit.Hvc : PsciConduit.Smc;
+            return PsciConduit.None;
         }
 
         private const ulong PsciSystemOff = 0x8400_0008;
         private const ulong PsciSystemReset = 0x8400_0009;
 
-        private enum PsciConduit
+        internal enum PsciConduit
         {
             None,
             Hvc,

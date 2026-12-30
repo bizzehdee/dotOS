@@ -78,6 +78,14 @@ namespace DotOS.Abi
         public const ulong Restart = 2;
     }
 
+    /// <summary>The third argument of <c>MachineCpu(root, cpu, action)</c> (#101), whose result is 1 when the CPU is on after it.</summary>
+    internal static class MachineCpuAction
+    {
+        public const ulong Look = 0;
+        public const ulong TakeOffline = 1;
+        public const ulong BringBack = 2;
+    }
+
     /// <summary>The third argument of <c>MachineStop</c> (#79): what the firmware's <c>\_S5</c> gives for turning the machine off, which only x86 needs.</summary>
     internal static class MachineSleepType
     {

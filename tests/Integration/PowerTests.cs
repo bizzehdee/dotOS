@@ -35,6 +35,32 @@ public sealed class PowerTests
             Assert.EndsWith("working\nfinished\n", work);
         });
 
+    /// <summary>#101. Which CPU booted differs on riscv64, so each is asked to stop, and one has to refuse.</summary>
+    [Theory]
+    [InlineData("x64")]
+    [InlineData("arm64")]
+    [InlineData("riscv64")]
+    public Task TheShellStopsAndStartsCpusAndTheMachineStillStops(string arch) =>
+        StopAsync(arch, ["-smp", "4"], TurnedOff, async (qemu, shell, _) =>
+        {
+            for (var cpu = 0; cpu < 4; cpu++)
+                await shell.AskAsync($"cpu off {cpu}", $"(dk> )?cpu {cpu} (is off|is off already|has to stay on: .*)", 30);
+            Assert.Equal(1, qemu.CountLines("(dk> )?cpu [0-3] has to stay on: .*"));
+            await shell.AskAsync("cpu", "(dk> )?cpu 3  (on|off)");
+            Assert.Equal((1, 3), (qemu.CountLines("(dk> )?cpu [0-3]  on"), qemu.CountLines("(dk> )?cpu [0-3]  off")));
+            await shell.AskAsync("cpu off 4", "(dk> )?there is no cpu 4");
+            await shell.AskAsync($"run {App} polite", $"user {App}: polite works", 60);
+            for (var cpu = 0; cpu < 4; cpu++)
+                await shell.AskAsync($"cpu on {cpu}", $"(dk> )?cpu {cpu} is on( already)?", 30);
+            // And one stays off.
+            await shell.AskAsync("cpu off 1", "(dk> )?cpu 1 (is off|is off already|has to stay on: .*)", 30);
+            await shell.AskAsync("shutdown", "user power: turning the machine off: asked for at the shell");
+        }, (log, work) =>
+        {
+            Assert.Contains($"user {App}: polite finished", log);
+            Assert.EndsWith("working\nfinished\n", work);
+        });
+
     [Theory]
     [InlineData("x64")]
     [InlineData("arm64")]

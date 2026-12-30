@@ -95,6 +95,8 @@ namespace DotKernel.Core
             Topology.DescribeThisCpu();
             if (InterruptStartup.Available)
                 Cpus.StartOthers();
+            if (InterruptStartup.Available)
+                Cpus.PrepareRestarts();
             Topology.Finalise();
             Topology.WriteReport();
             ProcessReaper.Start();     // a thread: placing one needs the topology (#115)

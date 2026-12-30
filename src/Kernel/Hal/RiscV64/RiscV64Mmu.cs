@@ -65,6 +65,9 @@ namespace DotKernel.Hal.RiscV64
 
         public static void InvalidateLocal(VirtAddr virtualAddress) => Instructions.InvalidatePage(virtualAddress.Value);
 
+        /// <summary>What satp holds while no user address space is active.</summary>
+        internal static ulong KernelSatp => s_kernelSatp;
+
         // satp, written by Activate, is the only per-hart MMU register the kernel sets.
         public static void InitialiseCpu()
         {

@@ -115,6 +115,19 @@ namespace DotKernel.Core.Mm
         }
 
         /// <summary>
+        /// This CPU stops (#101) and is asked for nothing from now on. Under the lock, so that no request counts on it. Interrupts masked. After this
+        /// it may touch only what the kernel never unmaps.
+        /// </summary>
+        public static void LeaveHere()
+        {
+            InterruptState state;
+            while (!SpinLock.TryAcquire(ref s_lock, out state))
+                ServeIfAsked();
+            Volatile.Write(ref HalCpu.CpuLocal->TablesActive, 0);
+            SpinLock.Release(ref s_lock, state);
+        }
+
+        /// <summary>
         /// On a target, from the IPI or while it waits itself: invalidates the request's pages, reloads its current process's
         /// I/O permission bitmap (#54: ports closed in a process are closed everywhere once every target has served), and
         /// says so. Reloading copies only a bitmap that changed.

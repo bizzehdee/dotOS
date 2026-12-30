@@ -173,6 +173,11 @@ namespace DotKernel.Core.Boot
                 KernelLog.WriteLine("test scenario: smp-panic");
                 SmpScenarios.PanicElsewhere();
             }
+            else if (CommandLine.HasToken("dk.test-scenario=cpu-hot-plug"))
+            {
+                KernelLog.WriteLine("test scenario: cpu-hot-plug");
+                CpuHotPlugScenarios.Run();
+            }
             else if (CommandLine.HasToken("dk.test-scenario=smp"))
             {
                 KernelLog.WriteLine("test scenario: smp");

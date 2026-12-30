@@ -296,6 +296,9 @@ namespace DotKernel.Core.Sched
             Fair.Rebase();
         }
 
+        /// <summary>Any queued entity, or null (#101: a CPU that goes gives all of them away).</summary>
+        public SchedEntity First => _realTime ?? Fair.First ?? _idleHead;
+
         /// <summary>
         /// A queued entity another CPU may take: not running, and allowed on <paramref name="cpuBit"/>; fair
         /// first, then idle class. Real-time threads stay where they were placed. With a

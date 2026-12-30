@@ -59,11 +59,12 @@ namespace DotOS.ShellSubsystem
             var packageCommands = new PackageCommands(installed, open, close, (name, arguments) => AppRunner.Start(apps, name, arguments, writeLine), repositories, writeLine);
             var permissions = new PermissionCommands(new AppRights(new PermissionsProxy(new Endpoint(InitialHandles.Get(PermissionsHandle))), apps,
                 index => installed.At(index, out var name, out _, out _) == Status.Ok ? name : null), writeLine);
+            var stop = power.IsValid ? new PowerProxy(power) : null;
             var commands = new Commands(manager, new TimeProxy(time), writeLine, session => session.Close(), name => Ejection.Run(manager, name), packageCommands, new TrustCommands(installed, open, close, writeLine),
                 new FileCommands(top, (name, arguments) => AppRunner.Run(apps, name, arguments, writeLine), writeLine),
                 new NetworkCommands(network.IsValid ? new NetworkProxy(network) : null, permissions, apps, writeLine), permissions,
                 new MemoryCommand(new ProcessServiceProxy(new Endpoint(InitialHandles.Get(ProcessesHandle))), writeLine),
-                power.IsValid ? new PowerProxy(power) : null);
+                stop, new CpuCommand(stop, writeLine, () => Thread.Sleep(50)));
             while (true)
             {
                 var session = Open(terminal, ready);

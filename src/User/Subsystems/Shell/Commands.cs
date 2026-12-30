@@ -29,11 +29,12 @@ namespace DotOS.ShellSubsystem
         private readonly PermissionCommands _permissions;
         private readonly MemoryCommand _memory;
         private readonly IPower? _stop;
+        private readonly CpuCommand _cpus;
 
         /// <param name="stop">The Power subsystem; null in a test system, which has none.</param>
         /// <param name="close">Ends a session with a device.</param>
         /// <param name="eject">Has Device eject the device of that name, and waits for the end (<see cref="Ejection"/>).</param>
-        public Commands(IDeviceManager device, ITime time, Action<string> writeLine, Action<Endpoint> close, Func<string, Status> eject, PackageCommands packages, TrustCommands trust, FileCommands files, NetworkCommands network, PermissionCommands permissions, MemoryCommand memory, IPower? stop)
+        public Commands(IDeviceManager device, ITime time, Action<string> writeLine, Action<Endpoint> close, Func<string, Status> eject, PackageCommands packages, TrustCommands trust, FileCommands files, NetworkCommands network, PermissionCommands permissions, MemoryCommand memory, IPower? stop, CpuCommand cpus)
         {
             _memory = memory;
             _network = network;
@@ -42,6 +43,7 @@ namespace DotOS.ShellSubsystem
             _packages = packages;
             _trust = trust;
             _stop = stop;
+            _cpus = cpus;
             _eject = eject;
             _close = close;
             _device = device;
@@ -84,6 +86,9 @@ namespace DotOS.ShellSubsystem
                     break;
                 case "net":
                     _network.Run(words);
+                    break;
+                case "cpu":
+                    _cpus.Run(words);
                     break;
                 case "ping":
                     _network.Ping(words);
@@ -136,6 +141,8 @@ namespace DotOS.ShellSubsystem
             _writeLine("power                 batteries, adapters, buttons, lids and temperatures");
             _writeLine("time                  the date and time");
             _writeLine("memory                what each program uses, and what is left for more");
+            _writeLine("cpu                   the CPUs, and which are on");
+            _writeLine("cpu off|on <number>   stop one, and start it again");
             _writeLine("app permissions [<app>]  what apps may do");
             _writeLine("app allow|deny|forget <app> <permission>  change that; forget has the app ask again");
             _writeLine("net                   the network interfaces, their addresses, and the ways out");

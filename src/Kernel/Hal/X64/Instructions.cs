@@ -146,6 +146,18 @@ namespace DotKernel.Hal.X64
         public static extern void DisableInterrupts();
 
         [MethodImpl(MethodImplOptions.InternalCall)]
+        [RuntimeImport("dk_cpu_restart_code")]
+        public static extern ulong CpuRestartCode();
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        [RuntimeImport("dk_cpu_restart_long_mode")]
+        public static extern ulong CpuRestartLongMode();
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        [RuntimeImport("dk_cpu_restarted_address")]
+        public static extern ulong CpuRestartedAddress();
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
         [RuntimeImport("dk_ap_entry_address")]
         public static extern ulong ApEntryAddress();
 

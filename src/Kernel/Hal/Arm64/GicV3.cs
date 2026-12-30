@@ -70,6 +70,16 @@ namespace DotKernel.Hal.Arm64
             Instructions.GicWriteGroup1Enable(1);
         }
 
+        /// <summary>This CPU goes off (#101): its interface signals nothing, and its redistributor sleeps, as PSCI's CPU_OFF wants.</summary>
+        public static void LeaveCpu()
+        {
+            Instructions.GicWriteGroup1Enable(0);
+            Write(RegisterWaker, Read(RegisterWaker) | WakerProcessorSleep);
+            while ((Read(RegisterWaker) & WakerChildrenAsleep) == 0)
+            {
+            }
+        }
+
         public static void EnablePpi(uint intid, bool edge)
         {
             var bit = 1u << (int)(2 * (intid % 16) + 1);

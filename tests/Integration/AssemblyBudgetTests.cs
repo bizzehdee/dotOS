@@ -28,11 +28,14 @@ public sealed partial class AssemblyBudgetTests
     // be one known instruction so that a fault in it can be told, the bounds of those stubs, and x64's 16-bit and 32-bit port
     // I/O. arm64 has the same stubs within its budget, since two old ones lost stack frames they did not need.
     // Raised by #73 (2026-12-26) on x64 from 681: clflush, for IOMMUs that do not look in the CPU's caches, which C# cannot express.
+    // Raised by #101 (2026-12-30) from 682, 659 and 523: how a CPU that was off comes back, with paging off, below the kernel's addresses and without a
+    // stack, so before any C# can run. x64 begins in real mode, and arm64 may have to come down from EL2 first. Also riscv64's SBI call with three arguments
+    // and reading arm64's hcr_el2.
     private static readonly Dictionary<string, int> Budgets = new()
     {
-        ["X64"] = 682,
-        ["Arm64"] = 659,
-        ["RiscV64"] = 523,
+        ["X64"] = 716,
+        ["Arm64"] = 739,
+        ["RiscV64"] = 552,
         ["Common"] = 0,
     };
 

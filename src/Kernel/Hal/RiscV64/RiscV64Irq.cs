@@ -137,6 +137,8 @@ namespace DotKernel.Hal.RiscV64
             InitialiseIpis(Instructions.ReadCpuLocal()->HardwareId);
         }
 
+        public static void LeaveCpu() => Instructions.ClearInterruptEnable(~0UL);
+
         // The IMSIC is a device: the fence orders the sender's stores (the IPI's reason) before the write that
         // signals it, as the AIA's IPI chapter advises; SBI's ecall is no fence either.
         public static void SendIpi(int index, ulong hartId)

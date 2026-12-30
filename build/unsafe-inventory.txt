@@ -117,6 +117,8 @@ src/Corlib/System/ValueType.cs | System.ValueType.__GetFieldHelper(int, MethodTa
 src/Kernel/Core/Boot/BootVolume.cs | DotKernel.Core.Boot.BootVolume | unsafe
 src/Kernel/Core/Boot/BootVolume.cs | DotKernel.Core.Boot.BootVolume.Capture(ExecutableFileResponse*) | pointer types 3
 src/Kernel/Core/Boot/CacheModes.cs | DotKernel.Core.Boot.CacheModes | unsafe
+src/Kernel/Core/Boot/CpuHotPlugScenarios.cs | DotKernel.Core.Boot.CpuHotPlugScenarios | unsafe
+src/Kernel/Core/Boot/CpuHotPlugScenarios.cs | DotKernel.Core.Boot.CpuHotPlugScenarios.Rounds() | address-of 1
 src/Kernel/Core/Boot/FirmwareCheck.cs | DotKernel.Core.Boot.FirmwareCheck | unsafe
 src/Kernel/Core/Boot/FirmwareCheck.cs | DotKernel.Core.Boot.FirmwareCheck.Require(FirmwareTypeResponse*) | pointer types 1
 src/Kernel/Core/Boot/FirmwareTables.cs | DotKernel.Core.Boot.FirmwareTables | unsafe
@@ -472,7 +474,7 @@ src/Kernel/Core/Smp/Cpus.cs | DotKernel.Core.Smp.Cpus | unsafe
 src/Kernel/Core/Smp/Cpus.cs | DotKernel.Core.Smp.Cpus.Initialise(Requests*, ImageLayout*) | pointer types 3
 src/Kernel/Core/Smp/Cpus.cs | DotKernel.Core.Smp.Cpus.Local(int) | pointer types 2
 src/Kernel/Core/Smp/Cpus.cs | DotKernel.Core.Smp.Cpus.PingHook | function pointers 1
-src/Kernel/Core/Smp/Cpus.cs | DotKernel.Core.Smp.Cpus.StartHere(CpuLocal*) | pointer types 1
+src/Kernel/Core/Smp/Cpus.cs | DotKernel.Core.Smp.Cpus.StartHere(CpuLocal*) | fixed 1, pointer types 2, address-of 2
 src/Kernel/Core/Smp/Ipi.cs | DotKernel.Core.Smp.Ipi | unsafe
 src/Kernel/Core/Smp/Topology.cs | DotKernel.Core.Smp.Topology | unsafe
 src/Kernel/Core/Syscalls/SyscallDispatcher.cs | DotKernel.Core.Syscalls.SyscallDispatcher | unsafe
@@ -498,6 +500,7 @@ src/Kernel/Core/Threading/ProcessFaults.cs | DotKernel.Core.Threading.ProcessFau
 src/Kernel/Core/Threading/ProcessFaults.cs | DotKernel.Core.Threading.ProcessFaults.Kill(TrapFrame*, TrapInfo) | pointer types 1
 src/Kernel/Core/Threading/ProcessReaper.cs | DotKernel.Core.Threading.ProcessReaper | unsafe
 src/Kernel/Core/Threading/ProcessReaper.cs | DotKernel.Core.Threading.ProcessReaper.Start() | address-of 1
+src/Kernel/Core/Threading/Scheduler.HotPlug.cs | DotKernel.Core.Threading.Scheduler | unsafe
 src/Kernel/Core/Threading/Scheduler.Lending.cs | DotKernel.Core.Threading.Scheduler | unsafe
 src/Kernel/Core/Threading/Scheduler.cs | DotKernel.Core.Threading.Scheduler | unsafe
 src/Kernel/Core/Threading/Scheduler.cs | DotKernel.Core.Threading.Scheduler.Create(string, delegate*<nint, void>, nint, SchedGroup) | function pointers 1
@@ -540,6 +543,7 @@ src/Kernel/Hal/Arm64/Arm64Mmu.cs | DotKernel.Hal.Arm64.Arm64Mmu.DestroyUserHalf(
 src/Kernel/Hal/Arm64/Arm64Platform.cs | DotKernel.Hal.Arm64.Arm64Platform | unsafe
 src/Kernel/Hal/Arm64/Arm64Platform.cs | DotKernel.Hal.Arm64.Arm64Platform.CallPsci(PlatformAccess*, ulong) | pointer types 1
 src/Kernel/Hal/Arm64/Arm64Platform.cs | DotKernel.Hal.Arm64.Arm64Platform.ConsoleUseKernelTables(delegate*<PhysAddr, ulong, VirtAddr>) | function pointers 1
+src/Kernel/Hal/Arm64/Arm64Platform.cs | DotKernel.Hal.Arm64.Arm64Platform.FindPsci(PlatformAccess*) | pointer types 1
 src/Kernel/Hal/Arm64/Arm64Platform.cs | DotKernel.Hal.Arm64.Arm64Platform.PowerOff(PlatformAccess*, bool, byte, byte) | pointer types 1
 src/Kernel/Hal/Arm64/Arm64Platform.cs | DotKernel.Hal.Arm64.Arm64Platform.Reset(PlatformAccess*) | pointer types 1
 src/Kernel/Hal/Arm64/Arm64Platform.cs | DotKernel.Hal.Arm64.Arm64Platform.TryFindConsoleInterrupt(PlatformAccess*, uint, bool) | pointer types 1
@@ -547,6 +551,9 @@ src/Kernel/Hal/Arm64/Arm64Platform.cs | DotKernel.Hal.Arm64.Arm64Platform.TrySta
 src/Kernel/Hal/Arm64/Arm64Smp.cs | DotKernel.Hal.Arm64.Arm64Smp | unsafe
 src/Kernel/Hal/Arm64/Arm64Smp.cs | DotKernel.Hal.Arm64.Arm64Smp.Initialise(Requests*) | pointer types 8
 src/Kernel/Hal/Arm64/Arm64Smp.cs | DotKernel.Hal.Arm64.Arm64Smp.Start(int, CpuLocal*) | pointer types 4
+src/Kernel/Hal/Arm64/Arm64Smp.cs | DotKernel.Hal.Arm64.Arm64Smp.TryPrepareRestarts(PlatformAccess*, PhysAddr, ulong) | pointer types 2
+src/Kernel/Hal/Arm64/Arm64Smp.cs | DotKernel.Hal.Arm64.Arm64Smp.TryRestart(int, CpuLocal*, ulong) | pointer types 1
+src/Kernel/Hal/Arm64/Arm64Smp.cs | DotKernel.Hal.Arm64.Arm64Smp.s_restart | pointer types 1
 src/Kernel/Hal/Arm64/Arm64Syscall.cs | DotKernel.Hal.Arm64.Arm64Syscall | unsafe
 src/Kernel/Hal/Arm64/Arm64Syscall.cs | DotKernel.Hal.Arm64.Arm64Syscall.Argument(TrapFrame*, int) | pointer types 2
 src/Kernel/Hal/Arm64/Arm64Syscall.cs | DotKernel.Hal.Arm64.Arm64Syscall.Number(TrapFrame*) | pointer types 2
@@ -810,6 +817,8 @@ src/Kernel/Hal/Contracts/IHalPlatform.cs | DotKernel.Hal.Contracts.IHalPlatform.
 src/Kernel/Hal/Contracts/IHalSmp.cs | DotKernel.Hal.Contracts.IHalSmp | unsafe
 src/Kernel/Hal/Contracts/IHalSmp.cs | DotKernel.Hal.Contracts.IHalSmp.Initialise(Requests*) | pointer types 1
 src/Kernel/Hal/Contracts/IHalSmp.cs | DotKernel.Hal.Contracts.IHalSmp.Start(int, CpuLocal*) | pointer types 1
+src/Kernel/Hal/Contracts/IHalSmp.cs | DotKernel.Hal.Contracts.IHalSmp.TryPrepareRestarts(PlatformAccess*, PhysAddr, ulong) | pointer types 1
+src/Kernel/Hal/Contracts/IHalSmp.cs | DotKernel.Hal.Contracts.IHalSmp.TryRestart(int, CpuLocal*, ulong) | pointer types 1
 src/Kernel/Hal/Contracts/IHalSyscall.cs | DotKernel.Hal.Contracts.IHalSyscall | unsafe
 src/Kernel/Hal/Contracts/IHalSyscall.cs | DotKernel.Hal.Contracts.IHalSyscall.Argument(TrapFrame*, int) | pointer types 1
 src/Kernel/Hal/Contracts/IHalSyscall.cs | DotKernel.Hal.Contracts.IHalSyscall.Number(TrapFrame*) | pointer types 1
@@ -881,6 +890,9 @@ src/Kernel/Hal/RiscV64/RiscV64Platform.cs | DotKernel.Hal.RiscV64.RiscV64Platfor
 src/Kernel/Hal/RiscV64/RiscV64Smp.cs | DotKernel.Hal.RiscV64.RiscV64Smp | unsafe
 src/Kernel/Hal/RiscV64/RiscV64Smp.cs | DotKernel.Hal.RiscV64.RiscV64Smp.Initialise(Requests*) | pointer types 8
 src/Kernel/Hal/RiscV64/RiscV64Smp.cs | DotKernel.Hal.RiscV64.RiscV64Smp.Start(int, CpuLocal*) | pointer types 4
+src/Kernel/Hal/RiscV64/RiscV64Smp.cs | DotKernel.Hal.RiscV64.RiscV64Smp.TryPrepareRestarts(PlatformAccess*, PhysAddr, ulong) | pointer types 2
+src/Kernel/Hal/RiscV64/RiscV64Smp.cs | DotKernel.Hal.RiscV64.RiscV64Smp.TryRestart(int, CpuLocal*, ulong) | pointer types 1
+src/Kernel/Hal/RiscV64/RiscV64Smp.cs | DotKernel.Hal.RiscV64.RiscV64Smp.s_restart | pointer types 1
 src/Kernel/Hal/RiscV64/RiscV64Syscall.cs | DotKernel.Hal.RiscV64.RiscV64Syscall | unsafe
 src/Kernel/Hal/RiscV64/RiscV64Syscall.cs | DotKernel.Hal.RiscV64.RiscV64Syscall.Argument(TrapFrame*, int) | pointer types 2
 src/Kernel/Hal/RiscV64/RiscV64Syscall.cs | DotKernel.Hal.RiscV64.RiscV64Syscall.Number(TrapFrame*) | pointer types 2
@@ -999,6 +1011,9 @@ src/Kernel/Hal/X64/X64Platform.cs | DotKernel.Hal.X64.X64Platform.TryStartSerial
 src/Kernel/Hal/X64/X64Smp.cs | DotKernel.Hal.X64.X64Smp | unsafe
 src/Kernel/Hal/X64/X64Smp.cs | DotKernel.Hal.X64.X64Smp.Initialise(Requests*) | pointer types 8
 src/Kernel/Hal/X64/X64Smp.cs | DotKernel.Hal.X64.X64Smp.Start(int, CpuLocal*) | pointer types 4
+src/Kernel/Hal/X64/X64Smp.cs | DotKernel.Hal.X64.X64Smp.TryPrepareRestarts(PlatformAccess*, PhysAddr, ulong) | pointer types 5
+src/Kernel/Hal/X64/X64Smp.cs | DotKernel.Hal.X64.X64Smp.TryRestart(int, CpuLocal*, ulong) | pointer types 2
+src/Kernel/Hal/X64/X64Smp.cs | DotKernel.Hal.X64.X64Smp.s_restartCode | pointer types 1
 src/Kernel/Hal/X64/X64Syscall.cs | DotKernel.Hal.X64.X64Syscall | unsafe
 src/Kernel/Hal/X64/X64Syscall.cs | DotKernel.Hal.X64.X64Syscall.Argument(TrapFrame*, int) | pointer types 2
 src/Kernel/Hal/X64/X64Syscall.cs | DotKernel.Hal.X64.X64Syscall.Number(TrapFrame*) | pointer types 2

@@ -196,6 +196,21 @@ public sealed class SchedPolicyTests
     }
 
     [Fact]
+    public void AThreadWhoseCpusAreOffRunsOnAnyOther()
+    {
+        var cpus = Cpus(4, threadsPerCore: 1);
+        var entity = new SchedEntity("t", new SchedGroup("g", 1024)) { Affinity = 1UL << 2 };
+        cpus[2].Online = false;
+        Assert.NotEqual(2, Placement.Choose(entity, 2, cpus));
+        cpus[2].Online = true;
+        Assert.Equal(2, Placement.Choose(entity, 0, cpus));
+        // One of its two is enough to keep it there.
+        entity.Affinity |= 1UL << 3;
+        cpus[2].Online = false;
+        Assert.Equal(3, Placement.Choose(entity, 0, cpus));
+    }
+
+    [Fact]
     public void OnHybridMachinesFairThreadsPreferPerformanceAndIdleClassEfficiencyCores()
     {
         var cpus = Cpus(4, threadsPerCore: 1);

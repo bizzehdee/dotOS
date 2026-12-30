@@ -289,6 +289,21 @@ namespace DotOS.Tests.KernelTests
             ok &= Kernel.Check(Kernel.Call(SyscallNumber.MachineStop, out _, 0, MachineStopAction.Restart, 0) == Status.InvalidHandle, "hardware: the machine could be stopped without the root");
             ok &= Kernel.Check(Kernel.Call(SyscallNumber.MachineStop, out _, root, 0, 0) == Status.InvalidArgument, "hardware: the machine was stopped in no way there is");
             ok &= Kernel.Check(Kernel.Call(SyscallNumber.MachineStop, out _, root, MachineStopAction.PowerOff, MachineSleepType.Pack(8, 0)) == Status.InvalidArgument, "hardware: a sleep type that does not fit was taken");
+            return ok && CpuRefusals(root);
+        }
+
+        // As for stopping the machine (#101). What they do is tested by the kernel's own scenario.
+        private static bool CpuRefusals(ulong root)
+        {
+            Kernel.Call(SyscallNumber.CapDuplicate, out var reader, root, (ulong)Rights.Read);
+            var ok = Kernel.Check(Kernel.Call(SyscallNumber.MachineCpu, out _, reader, 0, MachineCpuAction.Look) == Status.MissingRights, "hardware: a CPU could be asked about without the right");
+            Kernel.Call(SyscallNumber.CapClose, out _, reader);
+            ok &= Kernel.Check(Kernel.Call(SyscallNumber.MachineCpu, out _, 0, 0, MachineCpuAction.TakeOffline) == Status.InvalidHandle, "hardware: a CPU could be stopped without the root");
+            ok &= Kernel.Check(Kernel.Call(SyscallNumber.MachineCpu, out _, root, 0, 3) == Status.InvalidArgument, "hardware: something was done with a CPU that there is not to do");
+            ok &= Kernel.Check(Kernel.Call(SyscallNumber.MachineCpu, out _, root, 64, MachineCpuAction.Look) == Status.NotFound
+                && Kernel.Call(SyscallNumber.MachineCpu, out _, root, ulong.MaxValue, MachineCpuAction.TakeOffline) == Status.NotFound, "hardware: a CPU that there is not was found");
+            ok &= Kernel.Check(Kernel.Call(SyscallNumber.MachineCpu, out var isOnline, root, 0, MachineCpuAction.Look) == Status.Ok && isOnline == 1, "hardware: the first CPU is not on");
+            ok &= Kernel.Check(Kernel.Call(SyscallNumber.MachineCpu, out _, root, 0, MachineCpuAction.BringBack) == Status.AlreadyExists, "hardware: a CPU that was on was started");
             return ok;
         }
 

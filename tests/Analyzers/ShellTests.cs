@@ -60,6 +60,54 @@ public sealed class ShellTests
             Requests.Add(request);
             return Answer;
         }
+
+        // CPU 0 booted; the answer comes at the second look.
+        public bool[] IsOn { get; } = [true, true, false];
+
+        private (Status Result, bool IsOnline) _cpu;
+        private int _looks;
+
+        public Status AskCpu(uint cpu, CpuRequest request)
+        {
+            if (Answer != Status.Ok)
+                return Answer;
+            _looks = 0;
+            _cpu = cpu >= IsOn.Length ? (Status.NotFound, false)
+                : request == CpuRequest.Look ? (Status.Ok, IsOn[cpu])
+                : IsOn[cpu] == (request == CpuRequest.BringBack) ? (Status.AlreadyExists, IsOn[cpu])
+                : cpu == 0 ? (Status.NotImplemented, true)
+                : (Status.Ok, IsOn[cpu] = !IsOn[cpu]);
+            return Status.Ok;
+        }
+
+        public Status CpuAnswer(out bool isOnline)
+        {
+            isOnline = _cpu.IsOnline;
+            return _looks++ == 0 ? Status.WouldBlock : _cpu.Result;
+        }
+
+        public Status CpuDone(Status result, bool isOnline) => throw new NotSupportedException();
+    }
+
+    private int _pauses;
+
+    [Fact]
+    public void CpusAreListedStoppedAndStarted()
+    {
+        Assert.Equal(["this system has no Power subsystem"], Run("cpu"));
+        Power = _power;
+        Assert.Equal(["cpu 0  on", "cpu 1  on", "cpu 2  off"], Run("cpu"));
+        Assert.Equal(4, _pauses);
+        Assert.Equal(["cpu 1 is off"], Run("cpu off 1"));
+        Assert.Equal(["cpu 1 is off already"], Run("cpu off 1"));
+        Assert.Equal(["cpu 1 is on"], Run("cpu on 1"));
+        Assert.Equal(["cpu 0 is on already"], Run("cpu on 0"));
+        Assert.StartsWith("cpu 0 has to stay on: ", Assert.Single(Run("cpu off 0")));
+        Assert.Equal(["there is no cpu 3"], Run("cpu off 3"));
+        foreach (var wrong in new[] { "cpu off", "cpu 1", "cpu of 1", "cpu on x", "cpu on -1", "cpu on 1 2" })
+            Assert.StartsWith("cpu, or ", Assert.Single(Run(wrong)));
+        _power.Answer = Status.WouldBlock;
+        Assert.Equal(["another cpu is changing; try again"], Run("cpu off 1"));
     }
 
     private Status Eject(string device)
@@ -90,7 +138,7 @@ public sealed class ShellTests
     [Fact]
     public void ExitEndsTheShellAndNothingElseDoes()
     {
-        Assert.False(new Commands(_device, _time, _lines.Add, _closed.Add, Eject, Packages, Trust, Files, new NetworkCommands(null, NoPermissions, null, _lines.Add), NoPermissions, new MemoryCommand(null, _lines.Add), Power).Run(" exit "));
+        Assert.False(new Commands(_device, _time, _lines.Add, _closed.Add, Eject, Packages, Trust, Files, new NetworkCommands(null, NoPermissions, null, _lines.Add), NoPermissions, new MemoryCommand(null, _lines.Add), Power, new CpuCommand(Power, _lines.Add, () => _pauses++)).Run(" exit "));
         Assert.Equal(["nonsense: no such command; try help"], Run("nonsense"));
         Assert.Contains(Run("help"), line => line.StartsWith("drv kill <driver>", StringComparison.Ordinal));
     }
@@ -243,7 +291,7 @@ public sealed class ShellTests
     private List<string> Run(string line)
     {
         _lines.Clear();
-        Assert.True(new Commands(_device, _time, _lines.Add, _closed.Add, Eject, Packages, Trust, Files, new NetworkCommands(null, NoPermissions, null, _lines.Add), NoPermissions, new MemoryCommand(null, _lines.Add), Power).Run(line));
+        Assert.True(new Commands(_device, _time, _lines.Add, _closed.Add, Eject, Packages, Trust, Files, new NetworkCommands(null, NoPermissions, null, _lines.Add), NoPermissions, new MemoryCommand(null, _lines.Add), Power, new CpuCommand(Power, _lines.Add, () => _pauses++)).Run(line));
         return [.. _lines];
     }
 

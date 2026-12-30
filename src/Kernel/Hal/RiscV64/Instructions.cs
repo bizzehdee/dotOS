@@ -48,6 +48,18 @@ namespace DotKernel.Hal.RiscV64
         public static extern long SbiCall(ulong extension, ulong function, ulong argument0, ulong argument1, ulong* value);
 
         [MethodImpl(MethodImplOptions.InternalCall)]
+        [RuntimeImport("dk_sbi_start_hart")]
+        public static extern long SbiStartHart(ulong extension, ulong hartId, ulong entry, ulong value);
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        [RuntimeImport("dk_hart_restart_address")]
+        public static extern ulong HartRestartAddress();
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        [RuntimeImport("dk_hart_restarted_address")]
+        public static extern ulong HartRestartedAddress();
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
         [RuntimeImport("dk_invalid_instruction")]
         public static extern void InvalidInstruction();
 
@@ -142,6 +154,10 @@ namespace DotKernel.Hal.RiscV64
         [MethodImpl(MethodImplOptions.InternalCall)]
         [RuntimeImport("dk_sie_set")]
         public static extern void SetInterruptEnable(ulong bits);
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        [RuntimeImport("dk_sie_clear")]
+        public static extern void ClearInterruptEnable(ulong bits);
 
         [MethodImpl(MethodImplOptions.InternalCall)]
         [RuntimeImport("dk_write_stimecmp")]

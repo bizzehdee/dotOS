@@ -140,7 +140,7 @@ namespace DotKernel.Core.Threading
             entity.Affinity = receiver.Affinity;
             receiver.Entity = entity;
             receiver.Lender = caller;
-            if ((receiver.Affinity & (1UL << local.Cpu)) != 0)
+            if (MayRun(receiver.Affinity, local.Cpu))
             {
                 // The entity stays this CPU's running one, so its slice and accounting simply go on, in the caller's time.
                 Interlocked.Add(ref s_directHandOvers, 1);
@@ -255,7 +255,7 @@ namespace DotKernel.Core.Threading
             Interlocked.MemoryBarrier();        // its CPU before the entity is found through the thread (#157), here and below
             self.Entity = own;
 
-            if (block && lenderRunnable && !self.WakePending && (lender.Affinity & (1UL << local.Cpu)) != 0)
+            if (block && lenderRunnable && !self.WakePending && MayRun(lender.Affinity, local.Cpu))
             {
                 // The entity stays this CPU's running one; this thread waits on its own, which is on no queue.
                 Interlocked.Add(ref s_directHandOvers, 1);

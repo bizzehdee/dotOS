@@ -67,6 +67,9 @@ namespace DotKernel.Core.Threading
 
         public long NextBalance { get; set; }
 
+        /// <summary>The CPU has stopped (#101): nothing is queued on it until it is back.</summary>
+        public bool IsGone { get; set; }
+
         /// <summary>Timer interrupts this CPU has taken (for the tickless check).</summary>
         public long TimerInterrupts { get; set; }
 

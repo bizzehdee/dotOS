@@ -168,3 +168,121 @@ dk_ap_entry:
 1:  wfi
     b 1b
     .size dk_ap_entry, . - dk_ap_entry
+
+/*
+ * Where PSCI starts a CPU that was off (#101): at this code's physical address, with the MMU, the caches and interrupts off, x0 = the physical address of
+ * Arm64Smp.CpuRestart. It takes over the boot CPU's translation registers. TTBR0 maps this page at its physical address, so the code goes on when the MMU
+ * comes on, and then jumps to where the kernel is linked. All of it lies in one page.
+ *
+ * PSCI starts a CPU at the highest level that is not secure. When the kernel runs at EL1 below an EL2 without VHE, this goes down to EL1 first, with EL2
+ * out of the way: no traps, the timer and the GIC's registers left to EL1.
+ */
+    .equ BLOCK_LEVEL, 0
+    .equ BLOCK_HCR,   8
+    .equ BLOCK_MAIR,  16                    /* and TCR */
+    .equ BLOCK_TTBR1, 32                    /* and SCTLR */
+    .equ BLOCK_TTBR0, 48                    /* and the stack */
+    .equ BLOCK_NEXT,  64                    /* and the CpuLocal */
+    .equ HCR_RW,      (1 << 31)
+    .equ SCTLR_EL1_RES1, 0x30d00800         /* the bits that are 1 on a CPU without later features; the MMU off */
+    .equ SPSR_EL1H_MASKED, 0x3c5
+
+    .balign 512
+    .global dk_cpu_restart
+    .type dk_cpu_restart, @function
+dk_cpu_restart:
+    mrs x9, CurrentEL
+    lsr x9, x9, #2
+    ldr x10, [x0, #BLOCK_LEVEL]
+    cmp x9, x10
+    b.eq 2f
+    cmp x9, #2                              /* 2 above 1 is all that can be */
+    b.ne 9f
+
+    mov x9, #HCR_RW
+    msr hcr_el2, x9
+    mrs x9, cnthctl_el2
+    orr x9, x9, #3
+    msr cnthctl_el2, x9
+    msr cntvoff_el2, xzr
+    mov x9, #0x33ff
+    msr cptr_el2, x9
+    msr hstr_el2, xzr
+    msr vttbr_el2, xzr
+    mrs x9, midr_el1
+    msr vpidr_el2, x9
+    mrs x9, mpidr_el1
+    msr vmpidr_el2, x9
+    mrs x9, id_aa64pfr0_el1
+    ubfx x9, x9, #24, #4                    /* the GIC's system registers */
+    cbz x9, 1f
+    mrs x9, S3_4_C12_C9_5                   /* ICC_SRE_EL2: SRE and Enable */
+    orr x9, x9, #1
+    orr x9, x9, #8
+    msr S3_4_C12_C9_5, x9
+    isb
+    msr S3_4_C12_C11_0, xzr                 /* ICH_HCR_EL2 */
+1:  ldr x9, =SCTLR_EL1_RES1
+    msr sctlr_el1, x9
+    mov x9, #SPSR_EL1H_MASKED
+    msr spsr_el2, x9
+    adr x9, 3f
+    msr elr_el2, x9
+    isb
+    eret
+
+2:  cmp x9, #2
+    b.ne 3f
+    ldr x10, [x0, #BLOCK_HCR]
+    msr hcr_el2, x10                        /* with VHE: from here on the EL1 names mean EL2's registers */
+    isb
+
+3:  mrs x9, cpacr_el1
+    orr x9, x9, #CPACR_FPEN_ALL
+    msr cpacr_el1, x9
+    ldp x10, x11, [x0, #BLOCK_MAIR]
+    msr mair_el1, x10
+    msr tcr_el1, x11
+    ldp x10, x11, [x0, #BLOCK_TTBR1]
+    msr ttbr1_el1, x10
+    ldp x12, x13, [x0, #BLOCK_TTBR0]
+    msr ttbr0_el1, x12
+    ldp x14, x0, [x0, #BLOCK_NEXT]
+    isb
+    mrs x9, CurrentEL
+    cmp x9, #(2 << 2)
+    b.eq 4f
+    tlbi vmalle1
+    b 5f
+4:  tlbi alle2
+5:  ic iallu
+    dsb nsh
+    isb
+    msr sctlr_el1, x11
+    isb
+    br x14
+
+9:  wfi
+    b 9b
+    .ltorg
+    .size dk_cpu_restart, . - dk_cpu_restart
+    .org dk_cpu_restart + 512               /* Arm64Smp.RestartCodeBytes: an error when it is longer */
+
+/* Then here, where the kernel is linked: x0 = the CpuLocal, x13 = the stack. */
+    .type dk_cpu_restarted, @function
+dk_cpu_restarted:
+    msr spsel, #1
+    mov sp, x13
+    msr tpidr_el1, xzr
+    mov x29, xzr
+    mov x30, xzr
+    bl dk_ap_main
+1:  wfi
+    b 1b
+    .size dk_cpu_restarted, . - dk_cpu_restarted
+
+/* ulong dk_cpu_restart_address(void), ulong dk_cpu_restarted_address(void): where the two above are linked. */
+#include "Macros.S"
+    LEAF dk_cpu_restart_address, "adr x0, dk_cpu_restart"
+
+    LEAF dk_cpu_restarted_address, "adr x0, dk_cpu_restarted"

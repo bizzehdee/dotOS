@@ -213,6 +213,8 @@ namespace DotKernel.Hal.X64
                 ApplyNmiEntries(madt);
         }
 
+        public static void LeaveCpu() => LocalApic.LeaveCpu();
+
         public static void SendIpi(ulong apicId) => LocalApic.SendIpi((uint)apicId, X64Vectors.Ipi);
 
         // NMI entries name a processor by ACPI UID; this CPU's UID comes from its own LAPIC entry.

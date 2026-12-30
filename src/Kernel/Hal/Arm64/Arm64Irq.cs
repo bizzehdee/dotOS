@@ -114,6 +114,14 @@ namespace DotKernel.Hal.Arm64
             }
         }
 
+        public static void LeaveCpu()
+        {
+            if (s_version == 3)
+                GicV3.LeaveCpu();
+            else
+                GicV2.LeaveCpu();
+        }
+
         public static void SendIpi(int index, ulong mpidr)
         {
             if (s_version == 3)

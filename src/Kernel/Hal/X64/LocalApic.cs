@@ -34,6 +34,8 @@ namespace DotKernel.Hal.X64
         private const ulong MmioBytes = 0x1000;
         private const uint MsrInterruptCommand = 0x830;           // x2APIC: the ICR as one 64-bit MSR
         private const uint CommandLevelAssert = 1u << 14;          // fixed delivery, physical, edge
+        private const uint CommandInit = 0b101u << 8;
+        private const uint CommandStart = 0b110u << 8;
         private const uint CommandDeliveryPending = 1u << 12;
 
         private static ulong s_mmio;
@@ -83,6 +85,9 @@ namespace DotKernel.Hal.X64
             Write(RegisterSpuriousVector, SpuriousSoftwareEnable | X64Vectors.Spurious);
         }
 
+        /// <summary>Off by software: it takes INIT and SIPI, and nothing else reaches the CPU (SDM vol. 3, "Local APIC State After It Has Been Software Disabled").</summary>
+        public static void LeaveCpu() => Write(RegisterSpuriousVector, X64Vectors.Spurious);
+
         /// <summary>This CPU's APIC ID.</summary>
         public static uint CurrentId()
         {
@@ -95,17 +100,25 @@ namespace DotKernel.Hal.X64
         /// physical destination. The caller has made its earlier stores visible (a locked instruction). In
         /// xAPIC mode the two halves of the ICR are written with interrupts masked and the send is waited for.
         /// </summary>
-        public static void SendIpi(uint apicId, byte vector)
+        public static void SendIpi(uint apicId, byte vector) => Send(apicId, vector);
+
+        /// <summary>Resets the CPU into waiting for <see cref="SendStart"/> (#101).</summary>
+        public static void SendInit(uint apicId) => Send(apicId, CommandInit);
+
+        /// <summary>Has a CPU that waits for it begin in real mode at the page with that number, which is below 256.</summary>
+        public static void SendStart(uint apicId, byte page) => Send(apicId, CommandStart | page);
+
+        private static void Send(uint apicId, uint command)
         {
             if (IsX2Apic)
             {
-                Instructions.WriteMsr(MsrInterruptCommand, ((ulong)apicId << 32) | CommandLevelAssert | vector);
+                Instructions.WriteMsr(MsrInterruptCommand, ((ulong)apicId << 32) | CommandLevelAssert | command);
                 return;
             }
 
             var state = Instructions.SaveAndDisableInterrupts();
             Write(RegisterInterruptCommandHigh, apicId << 24);
-            Write(RegisterInterruptCommandLow, CommandLevelAssert | vector);
+            Write(RegisterInterruptCommandLow, CommandLevelAssert | command);
             while ((Read(RegisterInterruptCommandLow) & CommandDeliveryPending) != 0)
                 Instructions.SpinWaitHint();
             if (state != 0)

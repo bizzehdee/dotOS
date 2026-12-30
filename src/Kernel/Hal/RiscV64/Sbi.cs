@@ -11,6 +11,8 @@ namespace DotKernel.Hal.RiscV64
         public const ulong ExtensionTimer = 0x54494D45;            // "TIME"
         public const ulong ExtensionIpi = 0x735049;                // "sPI"
 
+        public const ulong ExtensionHartState = 0x48534D;          // "HSM"
+
         private const ulong BaseProbeExtension = 3;
         private const ulong BaseMachineVendorId = 4;
         private const ulong BaseMachineArchitectureId = 5;
@@ -39,6 +41,15 @@ namespace DotKernel.Hal.RiscV64
             ulong result = 0;
             Instructions.SbiCall(ExtensionIpi, 0, 1, hartId, &result);
         }
+
+        /// <summary>sbi_hart_start: the hart begins at the physical address <paramref name="entry"/> with paging off and <paramref name="value"/> in a1.</summary>
+        public static bool StartHart(ulong hartId, ulong entry, ulong value) => Instructions.SbiStartHart(ExtensionHartState, hartId, entry, value) == 0;
+
+        /// <summary>sbi_hart_stop, with interrupts masked: comes back only when it fails.</summary>
+        public static void StopHart() => Call(ExtensionHartState, 1, 0, out _);
+
+        /// <summary>sbi_hart_get_status says STOPPED.</summary>
+        public static bool IsHartStopped(ulong hartId) => Call(ExtensionHartState, 2, hartId, out var state) && state == 1;
 
         // The legacy extensions return a plain value in a0, not sbiret, so the result is ignored.
         public static void LegacyConsolePutchar(byte value) => Call(ExtensionLegacyConsolePutchar, 0, value, out _);

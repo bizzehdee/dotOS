@@ -2,6 +2,7 @@ using DotOS.Abi;
 using DotKernel.Core.Caps;
 using DotKernel.Core.Ipc;
 using DotKernel.Core.Mm;
+using DotKernel.Core.Smp;
 using DotKernel.Core.Threading;
 using DotKernel.Hal.Contracts;
 
@@ -36,6 +37,36 @@ namespace DotKernel.Core.Hardware
             else
                 KernelStop.Restart("as asked");
             return Status.Ok;
+        }
+
+        /// <summary>
+        /// MachineCpu(root, cpu, <see cref="MachineCpuAction"/>) (#101), for a holder of the root that may carve from it: stops a CPU or starts it again, and
+        /// returns once it has. NotFound for a CPU there is not, AlreadyExists when it is so already, NotImplemented for the one that booted and on a
+        /// machine that could not start one again, WouldBlock while another one changes, DeviceError when it does not come back.
+        /// </summary>
+        public static Status ChangeCpu(KernelThread self, ulong root, ulong cpu, ulong action, out ulong isOnline)
+        {
+            isOnline = 0;
+            var status = self.Process.Capabilities.Lookup(root, ObjectType.HardwareRoot, Rights.Manage, out var rootObject, out _, out _);
+            if (status != Status.Ok)
+                return status;
+            rootObject.Release();
+            if (action > MachineCpuAction.BringBack)
+                return Status.InvalidArgument;
+            if (cpu >= (ulong)Cpus.Count)
+                return Status.NotFound;
+            var index = (int)cpu;
+            var change = action == MachineCpuAction.TakeOffline ? Cpus.TakeOffline(index) : action == MachineCpuAction.BringBack ? Cpus.BringBack(index) : CpuChange.Done;
+            isOnline = Cpus.IsOnline(index) ? 1u : 0;
+            return change switch
+            {
+                CpuChange.Done => Status.Ok,
+                CpuChange.AlreadySo => Status.AlreadyExists,
+                CpuChange.NoSuchCpu => Status.NotFound,
+                CpuChange.NotPossible => Status.NotImplemented,
+                CpuChange.Busy => Status.WouldBlock,
+                _ => Status.DeviceError,
+            };
         }
 
         /// <summary>HardwareCreate(root, kind, a, b, c): a new capability to what was carved, in the caller's table.</summary>

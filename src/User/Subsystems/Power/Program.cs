@@ -24,7 +24,8 @@ namespace DotOS.PowerSubsystem
             var changed = Notification.Create(out var status);
             if (status != Status.Ok)
                 return 1;
-            var service = new PowerService(request => init.Signal(request == PowerRequest.Restart ? IPower.RestartBit : IPower.TurnOffBit));
+            var service = new PowerService(request => init.Signal(request == PowerRequest.Restart ? IPower.RestartBit : IPower.TurnOffBit),
+                (cpu, request) => init.Signal(CpuRequestBits.Pack(cpu, request)), () => Clock.MonotonicNanoseconds);
             var watcher = new FirmwareWatcher(service, name => device.OpenSession(name, out var session) == Status.Ok ? session : default,
                 session => new ButtonProxy(session), session => new ThermalZoneProxy(session), () => changed.ForSignalling(out _), session => session.Close(), line => Debug.Print(line));
             if (Thread.Start(() => Follow(watcher, changed)) == null)
