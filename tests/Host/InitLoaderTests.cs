@@ -414,6 +414,36 @@ public sealed unsafe class InitLoaderTests
         Assert.False(TarArchive.TryNext(buffer.Pointer, (ulong)archive.Length, ref offset, out _, out _, out _));
     }
 
+    // Device gets the drivers of the initrd and nothing else of it (#222).
+    [Fact]
+    public unsafe void SelectsMembersIntoAnArchiveOfTheirOwn()
+    {
+        var driver = new byte[513];
+        Random.Shared.NextBytes(driver);
+        var archive = Tar(("init", new byte[700]), ("drivers/a/driver.elf", driver), ("drivers", [1]), ("key", [7, 8]), ("drivers/b/empty", []), ("keys", [9]));
+        using var from = new NativeBuffer(archive.Length);
+        from.Write(archive);
+        var length = DotOS.Processes.ArchiveSelection.Copy(from.Pointer, (ulong)archive.Length, "drivers/", "key", null);
+        using var to = new NativeBuffer((int)length);
+        to.Write(new byte[length]);
+        Assert.Equal(length, DotOS.Processes.ArchiveSelection.Copy(from.Pointer, (ulong)archive.Length, "drivers/", "key", to.Pointer));
+
+        var reader = new TarReader(new MemoryStream(new ReadOnlySpan<byte>(to.Pointer, (int)length).ToArray()));
+        var found = new List<(string, byte[])>();
+        while (reader.GetNextEntry() is { } entry)
+        {
+            var data = new MemoryStream();
+            entry.DataStream?.CopyTo(data);
+            found.Add((entry.Name, data.ToArray()));
+        }
+
+        Assert.Equal(["drivers/a/driver.elf", "key", "drivers/b/empty"], found.Select(each => each.Item1));
+        Assert.Equal([driver, [7, 8], []], found.Select(each => each.Item2));
+
+        // Nothing fits: an archive that is only its end.
+        Assert.Equal(1024UL, DotOS.Processes.ArchiveSelection.Copy(from.Pointer, (ulong)archive.Length, "none/", "none", null));
+    }
+
     private static byte[] Tar(params (string Name, byte[] Data)[] files)
     {
         using var stream = new MemoryStream();

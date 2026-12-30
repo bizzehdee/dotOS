@@ -1170,6 +1170,8 @@ src/User/Runtime/Pixels.cs | DotOS.User.Runtime.Pixels.Copy(ReadOnlySpan<uint>, 
 src/User/Runtime/Pixels.cs | DotOS.User.Runtime.Pixels.Copy(uint*, Span<uint>) | pointer types 1
 src/User/Runtime/Platform.cs | DotOS.User.Runtime.Platform | unsafe
 src/User/Runtime/Platform.cs | DotOS.User.Runtime.Platform.Architecture | pointer types 1
+src/User/Runtime/Processes/ArchiveSelection.cs | DotOS.Processes.ArchiveSelection | unsafe
+src/User/Runtime/Processes/ArchiveSelection.cs | DotOS.Processes.ArchiveSelection.Copy(byte*, ulong, string, string, byte*) | pointer types 2
 src/User/Runtime/Processes/ChildProcess.cs | DotOS.Processes.ChildProcess.Quota(QuotaInfo) | unsafe, address-of 1
 src/User/Runtime/Processes/ChildProcess.cs | DotOS.Processes.ChildProcess.ReadRecord() | unsafe, address-of 1
 src/User/Runtime/Processes/DebuggedProcess.cs | DotOS.Processes.DebuggedProcess | unsafe
@@ -1180,7 +1182,7 @@ src/User/Runtime/Processes/DebuggedProcess.cs | DotOS.Processes.DebuggedThread.R
 src/User/Runtime/Processes/DebuggedProcess.cs | DotOS.Processes.FaultPort | unsafe
 src/User/Runtime/Processes/ProgramArchive.cs | DotOS.Processes.ProgramArchive | unsafe
 src/User/Runtime/Processes/ProgramArchive.cs | DotOS.Processes.ProgramArchive..ctor(MemoryObject, byte*, ulong) | pointer types 1
-src/User/Runtime/Processes/ProgramArchive.cs | DotOS.Processes.ProgramArchive.CopyArchive(Status) | pointer types 1
+src/User/Runtime/Processes/ProgramArchive.cs | DotOS.Processes.ProgramArchive.Copy(string, string, Status) | pointer types 1
 src/User/Runtime/Processes/ProgramArchive.cs | DotOS.Processes.ProgramArchive.Open(MemoryObject, Status) | pointer types 1
 src/User/Runtime/Processes/ProgramArchive.cs | DotOS.Processes.ProgramArchive._bytes | pointer types 1
 src/User/Runtime/Processes/ProgramLoader.cs | DotOS.Processes.ProgramLoader | unsafe

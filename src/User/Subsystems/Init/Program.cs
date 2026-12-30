@@ -37,7 +37,7 @@ namespace DotOS.Init
 
         // Device's own quota: room to read and hash each driver package while it indexes them. Each run of pages its heap
         // maps is a memory object, so a capability: indexing a few megabytes of packages fills the default 64.
-        private const ulong DeviceMemoryBytes = 64UL * 1024 * 1024;
+        private const ulong DeviceMemoryBytes = 40UL * 1024 * 1024;
         private const ulong DeviceCapabilities = 384;
 
         // A watcher for each driver instance, of which it allows 32, and its own few (#70).
@@ -85,6 +85,7 @@ namespace DotOS.Init
         private const ulong PackageMemoryBytes = 20UL * 1024 * 1024;
         private const ulong PackageCapabilities = 128;
         private const string BuildKeyMember = "dotos-build.pub";
+        private const string DriversPrefix = "drivers/";
         private const int MaxKeyBytes = 4096;
         private const string RootsMember = "trusted-roots";             // the authorities whose certificates are believed (#93)
         private const int MaxRootsBytes = 1024 * 1024;
@@ -102,9 +103,9 @@ namespace DotOS.Init
         private const ulong NameCapabilities = 512;
 
         // Process carves every quota but Name's from its own (#56): ApiNative's, each app's, and the tests'.
-        // Its memory is all that the machine has for programs, but for Init's own: room for a copy of the initrd, for a Device that is started
-        // again (#75).
-        private const ulong InitMemoryBytes = 64UL * 1024 * 1024;
+        // Its memory is all that the machine has for programs, but for Init's own. To this comes the size of the initrd: Storage gets a copy of it when it is started again, and
+        // Device one of the drivers in it, both at once if they ended together (#75, #222).
+        private const ulong InitMemoryBytes = 32UL * 1024 * 1024;
         private const ulong ProcessThreads = 900;       // of the root's 1024: Init has one for each program that it watches, and Name its own
 
         // Measured (#215): the most that each used in all integration tests, and about half as much again. What a service holds and does not use is missing for apps and
@@ -852,7 +853,8 @@ namespace DotOS.Init
         private static ProcessServiceProxy StartProcess(ProgramArchive archive, Endpoint processEndpoint, out ChildProcess child)
         {
             child = null;
-            if (CurrentProcess.MemoryLeft(out var memory) != Status.Ok || memory <= InitMemoryBytes)
+            var own = InitMemoryBytes + archive.Bytes;
+            if (CurrentProcess.MemoryLeft(out var memory) != Status.Ok || memory <= own)
             {
                 Debug.Print("no memory for process and what it starts: " + memory / (1024 * 1024) + " MiB");
                 return null;
@@ -860,7 +862,7 @@ namespace DotOS.Init
 
             var options = new ProgramOptions
             {
-                MemoryBytes = memory - InitMemoryBytes,
+                MemoryBytes = memory - own,
                 Threads = ProcessThreads,
                 Capabilities = ProcessCapabilities,
                 CpuWeight = ProcessCpuWeight,
@@ -1323,8 +1325,8 @@ namespace DotOS.Init
         // How many Devices were started: each is told, so that it numbers its nodes as no other did (#161).
         private static ulong s_devices;
 
-        // Device through Process, with its endpoint and a Process capability, then the driver packages: a copy of the
-        // initrd, moved to it. Null when any step fails.
+        // Device through Process, with its endpoint and a Process capability, then the driver packages of the initrd and the key they are checked with, moved to it. Null when any
+        // step fails.
         private static ServiceRunInfo StartDevice(ProcessServiceProxy process, ProgramArchive archive, Endpoint deviceEndpoint, Endpoint processEndpoint, Endpoint filesEndpoint)
         {
             var own = deviceEndpoint.Duplicate(ServerRights, out var duplicated);
@@ -1354,7 +1356,7 @@ namespace DotOS.Init
                 return null;
             var run = new ServiceRunInfo("device", id, ended);
             var caller = deviceEndpoint.ForSending(IDeviceManager.InitBadge, out made);
-            var packages = archive.CopyArchive(out var copied);
+            var packages = archive.CopyMembers(DriversPrefix, BuildKeyMember, out var copied);
             var status = made != Status.Ok ? made : copied != Status.Ok ? copied : new DeviceManagerProxy(caller).UsePackages(packages);
             CloseSent(caller);
             if (status != Status.Ok)

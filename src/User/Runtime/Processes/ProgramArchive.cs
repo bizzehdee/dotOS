@@ -91,9 +91,16 @@ namespace DotOS.Processes
         /// process in a message (#49: Init hands ApiNative its programs this way). Invalid when the memory cannot be had;
         /// <paramref name="status"/> says why.
         /// </summary>
-        public MemoryObject CopyArchive(out Status status)
+        public MemoryObject CopyArchive(out Status status) => Copy(null, null, out status);
+
+        /// <summary>As <see cref="CopyArchive"/>, but only the members whose names start with <paramref name="prefix"/>, and the one called <paramref name="name"/> (#222).</summary>
+        public MemoryObject CopyMembers(string prefix, string name, out Status status) => Copy(prefix, name, out status);
+
+        // Every member when `prefix` is null.
+        private MemoryObject Copy(string prefix, string name, out Status status)
         {
-            var pages = _length / PageBytes;
+            var bytes = prefix == null ? _length : ArchiveSelection.Copy(_bytes, _length, prefix, name, null);
+            var pages = (bytes + PageBytes - 1) / PageBytes;
             status = Syscalls.MemCreate(pages, out var handle);
             if (status != Status.Ok)
                 return default;
@@ -109,7 +116,9 @@ namespace DotOS.Processes
             if (status == Status.Ok)
             {
                 var target = (byte*)address;
-                for (ulong i = 0; i < _length; i++)
+                if (prefix != null)
+                    ArchiveSelection.Copy(_bytes, _length, prefix, name, target);
+                for (ulong i = 0; prefix == null && i < _length; i++)
                     target[i] = _bytes[i];
                 Syscalls.MemUnmap(handle);
             }
