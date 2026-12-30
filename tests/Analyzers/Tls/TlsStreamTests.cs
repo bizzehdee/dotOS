@@ -10,11 +10,13 @@ using DotOS.Ipc;
 using DotOS.Sdk.Testing;
 using DotOS.Tls;
 using DotOS.User.Runtime;
+using DotOS.Tests.Analyzers.Block;
 using Xunit;
 
 namespace DotOS.Tests.Analyzers.Tls;
 
 /// <summary>What an app has of TLS (#93): <see cref="NetworkAccess.ConnectSecurely(string, ushort, ulong, out TlsStream, out TlsFailure, string[])"/> over a socket in memory, with .NET's server at its end.</summary>
+[Collection(BlockCollection.Name)]                  // its sockets have buffers, which others count
 public sealed class TlsStreamTests : IDisposable
 {
     private const ulong Second = 1_000_000_000;
