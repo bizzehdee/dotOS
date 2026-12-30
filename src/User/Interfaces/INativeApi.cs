@@ -148,12 +148,12 @@ namespace DotOS.Interfaces
         Status UseDisplay(Endpoint display);
 
         /// <summary>
-        /// App (#95): its session at Display (<see cref="IAppDisplay"/>). <see cref="Status.NotFound"/> unless its manifest's <c>services</c> have <c>windows</c>, and on a
+        /// App (#95): its session at Display (<see cref="IAppDisplay"/>). <see cref="Status.NotFound"/> unless its manifest's <c>services</c> have <c>gui</c>, and on a
         /// machine without a screen; <see cref="Status.WouldBlock"/> while there is none yet.
         /// </summary>
         /// <param name="returned">Gets <see cref="ReturnedBit"/> when Display or the file dialog was started again (#218). The one of the last call counts.</param>
         [IpcMethod(22)]
-        Status Windows(Notification returned, out Endpoint session);
+        Status Gui(Notification returned, out Endpoint session);
 
         public const ulong ReturnedBit = 1UL << 14;
 
@@ -201,7 +201,7 @@ namespace DotOS.Interfaces
 
         /// <summary>
         /// App (#186): asks the person for a file or folder outside its own directory, and returns at once. <see cref="Status.NotFound"/> unless its manifest's
-        /// <c>services</c> have <c>windows</c>, and on a machine without a desktop; <see cref="Status.MissingRights"/> when the owner took its windows away;
+        /// <c>services</c> have <c>gui</c>, and on a machine without a desktop; <see cref="Status.MissingRights"/> when the owner took its windows away;
         /// <see cref="Status.AlreadyExists"/> while it asks already, <see cref="Status.QuotaExceeded"/> when it has too many open or too many apps ask.
         /// </summary>
         /// <param name="name">What to call a file that is saved, as a proposal; may be empty.</param>

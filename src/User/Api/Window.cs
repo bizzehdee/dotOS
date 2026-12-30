@@ -139,7 +139,7 @@ namespace DotOS.Api
         public uint[] Pixels { get; private set; }
 
         /// <summary>
-        /// A window, which is seen from the first <see cref="Show"/> on. <see cref="Status.NotFound"/> unless the manifest's <c>services</c> have <c>windows</c>, and on a
+        /// A window, which is seen from the first <see cref="Show"/> on. <see cref="Status.NotFound"/> unless the manifest's <c>services</c> have <c>gui</c>, and on a
         /// machine without a screen; <see cref="Status.InvalidArgument"/> for one that is larger than the screen, unless it is resizable: then it gets the screen's
         /// size, and <see cref="Width"/> and <see cref="Height"/> say so.
         /// </summary>

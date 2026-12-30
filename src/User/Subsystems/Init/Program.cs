@@ -1125,7 +1125,7 @@ namespace DotOS.Init
                 foreach (var line in new string(chars).Split('\n'))
                 {
                     var name = member.Substring(0, member.Length - suffix.Length);
-                    if (line.StartsWith(services) && line.IndexOf("windows") >= 0 && apps.Length + 1 + name.Length <= ProgramOptions.MaxArgumentsLength)
+                    if (line.StartsWith(services) && line.IndexOf("gui") >= 0 && apps.Length + 1 + name.Length <= ProgramOptions.MaxArgumentsLength)
                         apps += (apps.Length == 0 ? string.Empty : " ") + name;
                 }
             }

@@ -617,7 +617,7 @@ public sealed class DesktopTests : IDisposable
 
         var display = new PlayedDisplay(_desktop, First);
         var endpoint = HostIpc.Serve(new AppDisplayDispatcher(display));
-        app.GrantWindows(endpoint);
+        app.GrantScreen(endpoint);
         Assert.Equal(Status.InvalidArgument, Window.Open("large", Width + 1, 10, out _));
         Assert.Equal(Status.Ok, Window.Open("one", 60, 50, out var window));
         var random = new Random(95);
@@ -650,7 +650,7 @@ public sealed class DesktopTests : IDisposable
         _desktop.EndAll();
         Start(First);
         HostIpc.Stop(endpoint);
-        app.GrantWindows(HostIpc.Serve(new AppDisplayDispatcher(new PlayedDisplay(_desktop, First))));
+        app.GrantScreen(HostIpc.Serve(new AppDisplayDispatcher(new PlayedDisplay(_desktop, First))));
         app.RunEvents();
         Check(60, 50, pixels, 64);
         Assert.Equal("restored", heard[^1]);

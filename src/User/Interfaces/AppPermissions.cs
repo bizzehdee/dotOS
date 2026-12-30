@@ -15,7 +15,7 @@ namespace DotOS.Interfaces
         Console = 1 << 1,
 
         /// <summary>To show windows, and get what is typed into them.</summary>
-        Windows = 1 << 2,
+        Gui = 1 << 2,
 
         /// <summary>The next three as the first three of <see cref="AppAccess"/>, in the same order.</summary>
         NetworkMachine = 1 << 3,
@@ -51,7 +51,7 @@ namespace DotOS.Interfaces
         /// <summary>Those that the owner is asked about when an app first needs them. The others are given on installation.</summary>
         public const AppPermissions Asked = AppPermissions.Listen;
 
-        private static readonly string[] s_names = { "time", "console", "windows", "network-machine", "network-local", "network-internet", "listen" };
+        private static readonly string[] s_names = { "time", "console", "gui", "network-machine", "network-local", "network-internet", "listen" };
 
         private static readonly string[] s_texts =
         {

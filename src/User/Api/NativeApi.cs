@@ -103,10 +103,10 @@ namespace DotOS.Api
         }
 
         /// <summary>
-        /// The app's session at the screen (#95), for <see cref="Window"/>; <see cref="Status.NotFound"/> unless the manifest's <c>services</c> have <c>windows</c>, and on a
+        /// The app's session at the screen (#95), for <see cref="Window"/>; <see cref="Status.NotFound"/> unless the manifest's <c>services</c> have <c>gui</c>, and on a
         /// machine without a screen.
         /// </summary>
-        internal static Status Windows(Notification returned, out Endpoint session) => Api.Windows(returned, out session);
+        internal static Status Gui(Notification returned, out Endpoint session) => Api.Gui(returned, out session);
 
         /// <summary>
         /// One of the system's fonts (#96), as a TrueType file; <see cref="Status.NotFound"/> on a machine without a screen, <see cref="Status.QuotaExceeded"/> when the app has

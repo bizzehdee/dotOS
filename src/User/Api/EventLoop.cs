@@ -157,7 +157,7 @@ namespace DotOS.Api
             changed = _changed.ForSignalling(out status);
             if (status == Status.Ok && (_display == null || _display == lost))
             {
-                status = NativeApi.Windows(changed, out var session);
+                status = NativeApi.Gui(changed, out var session);
                 if (status == Status.Ok)
                 {
                     // The other windows are at the old one too, and open again with the next turn.

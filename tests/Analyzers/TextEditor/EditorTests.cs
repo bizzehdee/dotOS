@@ -27,7 +27,7 @@ public sealed class EditorTests : IDisposable
     {
         _files.Mount(new MemoryTree(3 << 20));
         _admin = _files.Directory(ServiceRoles.Admin);
-        _app.GrantWindows(HostIpc.Serve(new AppDisplayDispatcher(_screen)));
+        _app.GrantScreen(HostIpc.Serve(new AppDisplayDispatcher(_screen)));
         Assert.Equal(Status.Ok, TrueTypeFont.Read(FontTests.SystemFont("sans.ttf"), out var sans));
         Assert.Equal(Status.Ok, GuiWindow.Open("editor", 400, 300, out _window, Theme.Light(sans.At(14), sans.At(14))));
         _editor = new Editor(_window);

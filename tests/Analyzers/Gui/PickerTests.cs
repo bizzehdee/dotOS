@@ -42,7 +42,7 @@ public sealed class PickerTests : IDisposable
             made.Close();
         }
 
-        _app.GrantWindows(HostIpc.Serve(new AppDisplayDispatcher(_screen)));
+        _app.GrantScreen(HostIpc.Serve(new AppDisplayDispatcher(_screen)));
         _asked = Notification.Create(out _);
         _requests = new PickRequests(_asked);
         var endpoint = HostIpc.Serve(new PickerDispatcher(_requests), IPicker.ApiNativeBadge);

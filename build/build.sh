@@ -257,7 +257,7 @@ for arch in $arches; do
 
     # An app Process must refuse (#59): tampered-app's manifest widened after it was signed, to ask for every service.
     if [ -f "$out_dir/$arch/user/tampered-app.manifest" ]; then
-        printf 'services = time, console, windows\n' >> "$out_dir/$arch/user/tampered-app.manifest"
+        printf 'services = time, console, gui\n' >> "$out_dir/$arch/user/tampered-app.manifest"
     fi
 
     # Packages the Device subsystem must refuse (#51), from the test driver: a manifest changed after signing, and

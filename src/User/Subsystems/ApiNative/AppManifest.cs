@@ -23,14 +23,14 @@ namespace DotOS.ApiNative
         Console = 2,
 
         /// <summary>Windows on the screen, with what is typed into them (#95). Bit 4 was all input of the system.</summary>
-        Windows = 8,
+        Gui = 8,
     }
 
     /// <summary>
     /// An app's manifest (#58, #59), the <c>&lt;program&gt;.manifest</c> beside it in the initrd and covered by its signature:
     /// <c>key = value</c> lines with <c>;</c> or <c>#</c> comments, in the drivers' form.
     /// <list type="bullet">
-    /// <item><c>services</c>: <c>time</c>, <c>console</c>, <c>windows</c>, comma-separated; none by default.</item>
+    /// <item><c>services</c>: <c>time</c>, <c>console</c>, <c>gui</c>, comma-separated; none by default.</item>
     /// <item><c>network</c>: with whom it may talk (#91): <c>machine</c>, <c>local</c>, <c>internet</c>, comma-separated; nobody by default.</item>
     /// <item><c>listen</c>: at which ports those may begin, such as <c>tcp/8080, udp/5353</c>.</item>
     /// <item><c>memory_mib</c>, <c>threads</c>, <c>capabilities</c>: its quota; 16, 16 and 64 by default.</item>
@@ -68,7 +68,7 @@ namespace DotOS.ApiNative
         /// <summary>What of it the owner can refuse (#213).</summary>
         public AppPermissions Permissions => ((Services & AppServices.Time) != 0 ? AppPermissions.Time : AppPermissions.None)
             | ((Services & AppServices.Console) != 0 ? AppPermissions.Console : AppPermissions.None)
-            | ((Services & AppServices.Windows) != 0 ? AppPermissions.Windows : AppPermissions.None)
+            | ((Services & AppServices.Gui) != 0 ? AppPermissions.Gui : AppPermissions.None)
             | (AppPermissions)((uint)Network << PermissionList.NetworkShift)
             | (NetworkQuestion.IsNeeded(this) ? AppPermissions.Listen : AppPermissions.None);
 
@@ -153,7 +153,7 @@ namespace DotOS.ApiNative
                     for (var i = 0; i < items.Length; i++)
                     {
                         var item = items[i].Trim();
-                        var service = item == "time" ? AppServices.Time : item == "console" ? AppServices.Console : item == "windows" ? AppServices.Windows : AppServices.None;
+                        var service = item == "time" ? AppServices.Time : item == "console" ? AppServices.Console : item == "gui" ? AppServices.Gui : AppServices.None;
                         if (service == AppServices.None)
                             return "an unknown service '" + item + "'";
                         if ((manifest.Services & service) != 0)

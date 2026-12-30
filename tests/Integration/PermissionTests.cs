@@ -28,19 +28,19 @@ public sealed class PermissionTests
                 await shell.SeeAsync("user permissions: holds endpoint\\(receive\\) endpoint\\(send\\) endpoint\\(send\\) endpoint\\(send\\) endpoint\\(send\\)");
                 await shell.SeeAsync("user desktop: is there");
                 await shell.AskAsync("run permission-app", App + "time yes, console yes, windows yes, network yes", 60);
-                await shell.AskAsync("app permissions permission-app", "  windows: yes   \\(show windows\\)");
+                await shell.AskAsync("app permissions permission-app", "  gui: yes   \\(show windows\\)");
                 await shell.SeeAsync("  listen: asks first .*");
 
                 // While it runs, one after the other.
                 await shell.AskAsync("app deny permission-app console", App + "time yes, console not allowed, windows yes, network yes");
-                await shell.AskAsync("app deny permission-app windows", App + "time yes, console not allowed, windows not allowed, network yes");
+                await shell.AskAsync("app deny permission-app gui", App + "time yes, console not allowed, windows not allowed, network yes");
                 await shell.AskAsync("net block permission-app", App + "time yes, console not allowed, windows not allowed, network not allowed");
                 await shell.AskAsync("app deny permission-app time", App + "time not allowed, console not allowed, windows not allowed, network not allowed");
                 // And back.
                 await shell.AskAsync("app allow permission-app console", App + "time not allowed, console yes, windows not allowed, network not allowed");
                 await shell.AskAsync("app allow permission-app time", App + "time yes, console yes, windows not allowed, network not allowed");
                 await shell.AskAsync("net unblock permission-app", App + "time yes, console yes, windows not allowed, network yes");
-                await shell.AskAsync("app allow permission-app windows", App + "time yes, console yes, windows yes, network yes");
+                await shell.AskAsync("app allow permission-app gui", App + "time yes, console yes, windows yes, network yes");
 
                 // Only this time is over with the run. A yes is not.
                 foreach (var answer in new[] { "o", "y" })

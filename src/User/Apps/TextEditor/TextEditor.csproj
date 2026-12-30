@@ -5,7 +5,7 @@
     <RootNamespace>DotOS.TextEditor</RootNamespace>
     <Nullable>enable</Nullable>
     <DotOSKind>App</DotOSKind>
-    <DotOSServices>windows</DotOSServices>
+    <DotOSServices>gui</DotOSServices>
     <!-- A text of 1 MiB, some copies of it, and what can be undone. -->
     <DotOSMemoryMiB>32</DotOSMemoryMiB>
   </PropertyGroup>

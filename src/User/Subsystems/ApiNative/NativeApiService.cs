@@ -272,7 +272,7 @@ namespace DotOS.ApiNative
                 TakeBack(run, 0);
             if ((allowed & AppPermissions.Console) == 0 && TakeBack(run, 1))
                 _console.EndApp(run.Badge);
-            if ((allowed & AppPermissions.Windows) == 0)
+            if ((allowed & AppPermissions.Gui) == 0)
             {
                 _screens.End(run.Screen);
                 EndPicks(TakePicks(run));
@@ -344,15 +344,15 @@ namespace DotOS.ApiNative
             return Status.Ok;
         }
 
-        public Status Windows(Notification returned, out Endpoint session)
+        public Status Gui(Notification returned, out Endpoint session)
         {
             session = default;
             var run = RunOfCaller(out var manifest);
             var own = CallingProgram();
             var status = !returned.IsValid ? Status.InvalidArgument
                 : own != null || run == null ? (own != null ? Status.Ok : Status.MissingRights)
-                : (manifest.Services & AppServices.Windows) == 0 ? Status.NotFound
-                : (_grants.Allowed(run.Name, manifest) & AppPermissions.Windows) == 0 ? Status.MissingRights
+                : (manifest.Services & AppServices.Gui) == 0 ? Status.NotFound
+                : (_grants.Allowed(run.Name, manifest) & AppPermissions.Gui) == 0 ? Status.MissingRights
                 : Status.Ok;
             if (status == Status.Ok)
                 status = _screens.Open(own ?? run.Screen, returned, out session);
@@ -388,8 +388,8 @@ namespace DotOS.ApiNative
         {
             var run = RunOfCaller(out var manifest);
             var status = run == null ? Status.MissingRights
-                : (manifest.Services & AppServices.Windows) == 0 || _picker == null ? Status.NotFound
-                : (_grants.Allowed(run.Name, manifest) & AppPermissions.Windows) == 0 ? Status.MissingRights
+                : (manifest.Services & AppServices.Gui) == 0 || _picker == null ? Status.NotFound
+                : (_grants.Allowed(run.Name, manifest) & AppPermissions.Gui) == 0 ? Status.MissingRights
                 : Status.Ok;
             if (status == Status.Ok)
             {

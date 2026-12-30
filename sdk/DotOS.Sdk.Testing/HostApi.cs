@@ -85,16 +85,16 @@ namespace DotOS.Sdk.Testing
         public void GrantNetwork(Endpoint network) => _app.Session = network;
 
         /// <summary>
-        /// Gives the app a screen (#95), as a manifest with the service <c>windows</c> would: <paramref name="display"/> serves an <see cref="IAppDisplay"/> of the test's.
+        /// Gives the app a screen (#95), as a manifest with the service <c>gui</c> would: <paramref name="display"/> serves an <see cref="IAppDisplay"/> of the test's.
         /// Without it <see cref="Window.Open"/> gives NotFound.
         /// </summary>
-        public void GrantWindows(Endpoint display) => _app.Screen = display;
+        public void GrantScreen(Endpoint display) => _app.Screen = display;
 
         /// <summary>How often the app asked for its session at the screen: once, unless that ended.</summary>
         public int WindowSessions => _app.WindowSessions;
 
-        /// <summary>The screen was started again (#218): the app asks for its windows once more, at the one that <see cref="GrantWindows"/> gave last.</summary>
-        public void RestartWindows() => _app.TellReturned();
+        /// <summary>The screen was started again (#218): the app asks for its windows once more, at the one that <see cref="GrantScreen"/> gave last.</summary>
+        public void RestartScreen() => _app.TellReturned();
 
         /// <summary>Gives the app one of the system's fonts (#96), a TrueType file. Without it <see cref="NativeApi.Font"/> gives NotFound.</summary>
         public void GrantFont(FontKind kind, byte[] file) => _app.Fonts[kind] = file;
@@ -221,7 +221,7 @@ namespace DotOS.Sdk.Testing
 
             public Status ServiceReturned() => Status.MissingRights;
 
-            public Status Windows(Notification returned, out Endpoint session)
+            public Status Gui(Notification returned, out Endpoint session)
             {
                 WindowSessions++;
                 _returned = returned.ForSignalling(out _);

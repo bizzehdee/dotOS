@@ -139,7 +139,7 @@ public sealed class AppTests : IDisposable
     public void AWindowRaisesWhatHappensAndClosesWhenAsked()
     {
         var screen = new GuiWindowTests.Screen();
-        _app.GrantWindows(HostIpc.Serve(new AppDisplayDispatcher(screen)));
+        _app.GrantScreen(HostIpc.Serve(new AppDisplayDispatcher(screen)));
         Assert.Equal(Status.Ok, Window.Open("one", 100, 80, out var window, WindowKind.Resizable));
         window.KeyDown += key => _said.Add("down " + key.Character + (key.IsRepeat ? " again" : ""));
         window.KeyUp += key => _said.Add("up " + key.Code);
@@ -192,7 +192,7 @@ public sealed class AppTests : IDisposable
     public void AWindowComesBackWhenDisplayDoesAndIsLostWhenItMayNot()
     {
         var service = HostIpc.Serve(new AppDisplayDispatcher(new GuiWindowTests.Screen()));
-        _app.GrantWindows(service);
+        _app.GrantScreen(service);
         Assert.Equal(Status.Ok, Window.Open("one", 100, 80, out var window));
         Assert.Equal(Status.Ok, window.Show());
         window.Restored += () => _said.Add("restored");
@@ -200,7 +200,7 @@ public sealed class AppTests : IDisposable
 
         // It is away for a while, and what is drawn meanwhile is not lost.
         HostIpc.Stop(service);
-        _app.GrantWindows(default);
+        _app.GrantScreen(default);
         _app.RunEvents();
         window.Pixels[0] = 5;
         Assert.Equal(Status.Ok, window.Show());
@@ -213,8 +213,8 @@ public sealed class AppTests : IDisposable
         Assert.Empty(_said);
         var next = new GuiWindowTests.Screen();
         service = HostIpc.Serve(new AppDisplayDispatcher(next));
-        _app.GrantWindows(service);
-        _app.RestartWindows();
+        _app.GrantScreen(service);
+        _app.RestartScreen();
         App.Post(() => App.Post(App.Stop));
         App.Run();
         Assert.Equal(["restored"], _said);
@@ -223,7 +223,7 @@ public sealed class AppTests : IDisposable
 
         // Gone for good: the app ends, and says why.
         HostIpc.Stop(service);
-        _app.GrantWindows(default);
+        _app.GrantScreen(default);
         for (var i = 0; i < 60; i++)
         {
             _app.Advance(Second);
@@ -238,7 +238,7 @@ public sealed class AppTests : IDisposable
     public void AllWindowsComeBackAtOnce()
     {
         var service = HostIpc.Serve(new AppDisplayDispatcher(new GuiWindowTests.Screen()));
-        _app.GrantWindows(service);
+        _app.GrantScreen(service);
         var windows = new List<Window>();
         for (var i = 0; i < 3; i++)
         {
@@ -249,7 +249,7 @@ public sealed class AppTests : IDisposable
 
         HostIpc.Stop(service);
         var next = new GuiWindowTests.Screen();
-        _app.GrantWindows(HostIpc.Serve(new AppDisplayDispatcher(next)));
+        _app.GrantScreen(HostIpc.Serve(new AppDisplayDispatcher(next)));
         // From outside of the loop, and by the one in the middle: the others are at a session that is closed then.
         Assert.Equal(Status.Ok, windows[1].Show());
         _app.RunEvents();
@@ -262,7 +262,7 @@ public sealed class AppTests : IDisposable
     public void AllWindowsShareOneSession()
     {
         var service = HostIpc.Serve(new AppDisplayDispatcher(new GuiWindowTests.Screen()));
-        _app.GrantWindows(service);
+        _app.GrantScreen(service);
         for (var i = 0; i < 5; i++)
         {
             Assert.Equal(Status.Ok, Window.Open("one", 10, 10, out var window));
@@ -272,7 +272,7 @@ public sealed class AppTests : IDisposable
         Assert.Equal(1, _app.WindowSessions);
         // One of a Display that has ended is not used again.
         HostIpc.Stop(service);
-        _app.GrantWindows(HostIpc.Serve(new AppDisplayDispatcher(new GuiWindowTests.Screen())));
+        _app.GrantScreen(HostIpc.Serve(new AppDisplayDispatcher(new GuiWindowTests.Screen())));
         Assert.Equal(Status.Ok, Window.Open("one", 10, 10, out var last));
         Assert.Equal(2, _app.WindowSessions);
         last.Close();

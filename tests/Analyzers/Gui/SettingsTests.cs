@@ -74,7 +74,7 @@ public sealed class SettingsTests : IDisposable
 
     private SettingsWindow Open()
     {
-        _app.GrantWindows(HostIpc.Serve(new AppDisplayDispatcher(_screen)));
+        _app.GrantScreen(HostIpc.Serve(new AppDisplayDispatcher(_screen)));
         Assert.Equal(Status.Ok, TrueTypeFont.Read(FontTests.SystemFont("sans.ttf"), out var sans));
         var rights = new AppRights(_owner.Deciding, new AppNetworksTests.PlayedApps(), index => index == 0 ? "quiet" : null);
         Assert.Equal(Status.Ok, SettingsWindow.Open(_config, rights, Theme.Light(sans.At(14), sans.At(14)), out var window));

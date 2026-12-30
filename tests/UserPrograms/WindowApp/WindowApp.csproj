@@ -4,7 +4,7 @@
     <AssemblyName>window-app</AssemblyName>
     <RootNamespace>DotOS.Tests.WindowApp</RootNamespace>
     <DotOSKind>App</DotOSKind>
-    <DotOSServices>windows</DotOSServices>
+    <DotOSServices>gui</DotOSServices>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../../src/User/Api/DotOS.Api.csproj" />

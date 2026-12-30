@@ -61,7 +61,7 @@ namespace DotOS.Interfaces
     }
 
     /// <summary>
-    /// An app's session at the Display subsystem (#95), from <see cref="INativeApi.Windows"/>. Its windows have numbers of its own. All of it ends with the app, and gives
+    /// An app's session at the Display subsystem (#95), from <see cref="INativeApi.Gui"/>. Its windows have numbers of its own. All of it ends with the app, and gives
     /// <see cref="Status.PeerDied"/> when Display was started again.
     /// </summary>
     [IpcInterface(Protocol = Protocol)]

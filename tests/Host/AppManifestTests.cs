@@ -31,6 +31,7 @@ public sealed class AppManifestTests
     [InlineData("services = time, time", "the service 'time' appears twice")]
     [InlineData("memory_mib = 0", "a bad memory_mib value")]
     [InlineData("services = network", "an unknown service 'network'")]
+    [InlineData("services = windows", "an unknown service 'windows'")]
     [InlineData("network = lan", "an unknown network 'lan'")]
     [InlineData("network =", "an unknown network ''")]
     [InlineData("network = local, local", "the network 'local' appears twice")]
@@ -63,7 +64,7 @@ public sealed class AppManifestTests
 
     [Theory]
     [InlineData("", AppPermissions.None)]
-    [InlineData("services = time, console, windows", AppPermissions.Time | AppPermissions.Console | AppPermissions.Windows)]
+    [InlineData("services = time, console, gui", AppPermissions.Time | AppPermissions.Console | AppPermissions.Gui)]
     [InlineData("network = machine\nlisten = tcp/80", AppPermissions.NetworkMachine)]                                     // nobody outside can come in
     [InlineData("network = local, internet\nlisten = tcp/80", AppPermissions.NetworkLocal | AppPermissions.NetworkInternet | AppPermissions.Listen)]
     [InlineData("network = internet", AppPermissions.NetworkInternet)]
@@ -87,8 +88,8 @@ public sealed class AppManifestTests
     [Fact]
     public void ServicesAndQuotaAreReadAndDefaultToNoneAndTheUsualQuota()
     {
-        Assert.True(AppManifest.TryParse("services = windows, time\nmemory_mib = 32\nthreads = 8\ncapabilities = 128\n", out var manifest, out var error), error);
-        Assert.Equal(AppServices.Windows | AppServices.Time, manifest.Services);
+        Assert.True(AppManifest.TryParse("services = gui, time\nmemory_mib = 32\nthreads = 8\ncapabilities = 128\n", out var manifest, out var error), error);
+        Assert.Equal(AppServices.Gui | AppServices.Time, manifest.Services);
         Assert.Equal((32UL, 8UL, 128UL), (manifest.MemoryMiB, manifest.Threads, manifest.Capabilities));
         Assert.Equal(AppServices.None, AppManifest.Default.Services);
         Assert.Equal((16UL, 16UL, 64UL), (AppManifest.Default.MemoryMiB, AppManifest.Default.Threads, AppManifest.Default.Capabilities));

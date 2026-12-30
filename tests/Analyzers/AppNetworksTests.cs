@@ -136,7 +136,7 @@ public sealed class AppNetworksTests
         permissions.Run(["app", "allow", "server", "listen"]);
         permissions.Run(["app", "allow", "server", "console"]);
         permissions.Run(["app", "forget", "server", "listen"]);
-        permissions.Run(["app", "allow", "server", "windows"]);
+        permissions.Run(["app", "allow", "server", "gui"]);
         permissions.Run(["app", "deny", "server", "teleport"]);
         permissions.Run(["app", "deny", "nobody", "time"]);
         permissions.Run(["app", "deny", "server"]);
@@ -251,7 +251,7 @@ public sealed class AppNetworksTests
 
         public Status UseDisplay(Endpoint display) => throw new NotSupportedException();
 
-        public Status Windows(Notification returned, out Endpoint session) => throw new NotSupportedException();
+        public Status Gui(Notification returned, out Endpoint session) => throw new NotSupportedException();
 
         public Status ServiceReturned() => throw new NotSupportedException();
 

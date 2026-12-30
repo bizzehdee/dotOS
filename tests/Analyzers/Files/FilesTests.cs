@@ -214,7 +214,7 @@ public sealed class FilesTests : IDisposable
 
     private void Open()
     {
-        _app.GrantWindows(HostIpc.Serve(new AppDisplayDispatcher(_screen)));
+        _app.GrantScreen(HostIpc.Serve(new AppDisplayDispatcher(_screen)));
         Assert.Equal(Status.Ok, TrueTypeFont.Read(FontTests.SystemFont("sans.ttf"), out var sans));
         Assert.Equal(Status.Ok, FilesWindow.Open(_files.Directory(ServiceRoles.FileEditor), _work, Theme.Light(sans.At(14), sans.At(14)), out _window));
     }

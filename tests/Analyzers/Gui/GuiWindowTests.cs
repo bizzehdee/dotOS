@@ -35,7 +35,7 @@ public sealed class GuiWindowTests : IDisposable
         Assert.Equal(file, given);
         _app.GrantFont(FontKind.Sans, FontTests.SystemFont("sans.ttf"));
         Assert.Equal(Status.NotFound, GuiWindow.Open("none", Width, Height, out _));
-        _app.GrantWindows(HostIpc.Serve(new AppDisplayDispatcher(new Screen())));
+        _app.GrantScreen(HostIpc.Serve(new AppDisplayDispatcher(new Screen())));
         Assert.Equal(Status.Ok, GuiWindow.Open("one", Width, Height, out var window));
         window.Close();
         Assert.Equal(Status.Ok, App.Run());
@@ -52,7 +52,7 @@ public sealed class GuiWindowTests : IDisposable
     {
         var screen = new Screen();
         var service = HostIpc.Serve(new AppDisplayDispatcher(screen));
-        _app.GrantWindows(service);
+        _app.GrantScreen(service);
         Assert.Equal(Status.Ok, TrueTypeFont.Read(FontTests.SystemFont("sans.ttf"), out var sans));
         var font = sans.At(14);
         Assert.Equal(Status.Ok, GuiWindow.Open("one", Width, Height, out var window, Theme.Light(font, font)));
@@ -85,7 +85,7 @@ public sealed class GuiWindowTests : IDisposable
         HostIpc.Stop(service);
         screen.Close(1);
         var next = new Screen();
-        _app.GrantWindows(HostIpc.Serve(new AppDisplayDispatcher(next)));
+        _app.GrantScreen(HostIpc.Serve(new AppDisplayDispatcher(next)));
         _app.RunEvents();
         _app.RunEvents();
         Assert.Equal((0, 0, Width, Height), next.Shown);
