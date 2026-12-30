@@ -1,8 +1,8 @@
-using DotKernel.Abi;
-using DotKernel.Api;
-using DotKernel.Interfaces;
+using DotOS.Abi;
+using DotOS.Api;
+using DotOS.Interfaces;
 
-namespace DotKernel.Gui
+namespace DotOS.Gui
 {
     /// <summary>The fonts that the system has for windows, which an app gets once.</summary>
     public static class SystemFonts

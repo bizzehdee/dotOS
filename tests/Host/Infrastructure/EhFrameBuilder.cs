@@ -1,4 +1,4 @@
-namespace DotKernel.Tests.Host.Infrastructure;
+namespace DotOS.Tests.Host.Infrastructure;
 
 /// <summary>
 /// Writes .eh_frame records (LSB 5.0). FDE addresses are rendered when the section's final address is

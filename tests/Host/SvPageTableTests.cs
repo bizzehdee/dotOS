@@ -1,8 +1,8 @@
 using DotKernel.Hal.RiscV64;
-using DotKernel.Tests.Host.Infrastructure;
+using DotOS.Tests.Host.Infrastructure;
 using Xunit;
 
-namespace DotKernel.Tests.Host;
+namespace DotOS.Tests.Host;
 
 /// <summary>
 /// Page tables built in a buffer that stands in for physical memory: physical page n is the buffer's

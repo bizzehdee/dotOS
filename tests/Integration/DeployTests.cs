@@ -1,10 +1,10 @@
 using System.Net;
 using System.Net.Sockets;
-using DotKernel.Tests.Integration.Infrastructure;
-using DotKernel.Tools.Dk;
+using DotOS.Tests.Integration.Infrastructure;
+using DotOS.Tools.Dk;
 using Xunit;
 
-namespace DotKernel.Tests.Integration;
+namespace DotOS.Tests.Integration;
 
 /// <summary>
 /// <c>dk deploy</c> (#78) into a running machine: nothing is installed before the owner said yes at the trusted prompt, then any version is, but
@@ -30,7 +30,7 @@ public sealed class DeployTests
         await shell.SeeAsync("user deploy: listening on virtio-console.0");
         // Until then a line for each driver comes, which could be in the middle of the question.
         await shell.SeeAsync("user device: the drivers on the disk are known");
-        await shell.SeeAsync("user filesystem: \\S+ is mounted at /, fat32 'DOTKERNEL'");
+        await shell.SeeAsync("user filesystem: \\S+ is mounted at /, fat32 'DOTOS'");
 
         var asked = new TaskCompletionSource();
         var first = DeployAsync(port, "package-app-1.1.0.dkpkg", asked);

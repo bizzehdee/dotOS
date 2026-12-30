@@ -1,9 +1,9 @@
-using DotKernel.Abi;
-using DotKernel.Drivers.Acpi;
-using DotKernel.Sdk.Testing;
+using DotOS.Abi;
+using DotOS.Drivers.Acpi;
+using DotOS.Sdk.Testing;
 using Xunit;
 
-namespace DotKernel.Tests.Analyzers;
+namespace DotOS.Tests.Analyzers;
 
 /// <summary>An event device's interrupt (#69) in the driver that holds it, against an ACPI subsystem that answers as the test says.</summary>
 public sealed class EventLineTests

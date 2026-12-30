@@ -1,7 +1,7 @@
-using DotKernel.Tests.Integration.Infrastructure;
+using DotOS.Tests.Integration.Infrastructure;
 using Xunit;
 
-namespace DotKernel.Tests.Integration;
+namespace DotOS.Tests.Integration;
 
 /// <summary>
 /// The instructions that make written code visible to instruction fetch (#116), read from each built kernel. QEMU keeps the two

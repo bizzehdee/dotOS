@@ -1,11 +1,11 @@
 #nullable enable
 using System;
-using DotKernel.Abi;
-using DotKernel.Interfaces;
-using DotKernel.Ipc;
-using DotKernel.User.Runtime;
+using DotOS.Abi;
+using DotOS.Interfaces;
+using DotOS.Ipc;
+using DotOS.User.Runtime;
 
-namespace DotKernel.DisplaySubsystem
+namespace DotOS.DisplaySubsystem
 {
     /// <summary>
     /// Windows for apps (#95), on an endpoint of its own: the badge of each caller is the app that ApiNative named. An app's windows are there for as long as ApiNative keeps

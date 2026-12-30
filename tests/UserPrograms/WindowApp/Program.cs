@@ -1,10 +1,10 @@
 using System;
-using DotKernel.Abi;
-using DotKernel.Api;
-using DotKernel.Interfaces;
-using DotKernel.User.Runtime;
+using DotOS.Abi;
+using DotOS.Api;
+using DotOS.Interfaces;
+using DotOS.User.Runtime;
 
-namespace DotKernel.Tests.WindowApp
+namespace DotOS.Tests.WindowApp
 {
     /// <summary>
     /// A window from inside an app (#95), of the colour that its argument names. It says in the log what comes to the window. The key r makes it larger, m moves it, and q ends

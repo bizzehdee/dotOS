@@ -1,8 +1,8 @@
 #nullable enable
 using System;
-using DotKernel.Interfaces;
+using DotOS.Interfaces;
 
-namespace DotKernel.ApiNative
+namespace DotOS.ApiNative
 {
     /// <summary>When ApiNative restarts an app (#58).</summary>
     internal enum AppRestart

@@ -1,11 +1,11 @@
 #nullable enable
 using System;
 using System.Collections.Generic;
-using DotKernel.Abi;
-using DotKernel.AcpiSubsystem.Aml;
-using DotKernel.AcpiSubsystem.Devices;
+using DotOS.Abi;
+using DotOS.AcpiSubsystem.Aml;
+using DotOS.AcpiSubsystem.Devices;
 
-namespace DotKernel.AcpiSubsystem.Sleep
+namespace DotOS.AcpiSubsystem.Sleep
 {
     /// <summary>The states S1 to S5 that the firmware offers, read once, and its methods around a sleep (#68; ACPI 6.x, "Waking and Sleeping").</summary>
     internal sealed class SleepStates

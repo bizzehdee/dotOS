@@ -1,7 +1,7 @@
 #nullable enable
 using System;
 
-namespace DotKernel.AcpiSubsystem.Aml
+namespace DotOS.AcpiSubsystem.Aml
 {
     /// <summary>Fields: making them from their lists, and reading and writing them in units of their access size.</summary>
     internal sealed partial class AmlEvaluation

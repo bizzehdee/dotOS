@@ -2,7 +2,7 @@
 
 using System;
 
-namespace DotKernel.Tls
+namespace DotOS.Tls
 {
     /// <summary>Bytes that go in at the end and come out at the front (#93).</summary>
     internal sealed class ByteQueue

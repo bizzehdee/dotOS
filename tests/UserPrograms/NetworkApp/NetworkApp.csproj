@@ -2,14 +2,14 @@
   <!-- An app with sockets (#90), against QEMU's network and an echo server of the test's. Its manifest declares the network and nothing else. -->
   <PropertyGroup>
     <AssemblyName>network-app</AssemblyName>
-    <RootNamespace>DotKernel.Tests.NetworkApp</RootNamespace>
-    <DotKernelKind>App</DotKernelKind>
-    <DotKernelNetwork>machine, local</DotKernelNetwork>
-    <DotKernelListen>tcp/7000</DotKernelListen>
-    <DotKernelCapabilities>128</DotKernelCapabilities>
+    <RootNamespace>DotOS.Tests.NetworkApp</RootNamespace>
+    <DotOSKind>App</DotOSKind>
+    <DotOSNetwork>machine, local</DotOSNetwork>
+    <DotOSListen>tcp/7000</DotOSListen>
+    <DotOSCapabilities>128</DotOSCapabilities>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="../../../src/User/Api/DotKernel.Api.csproj" />
-    <ProjectReference Include="../../../src/User/Interfaces/DotKernel.Interfaces.csproj" />
+    <ProjectReference Include="../../../src/User/Api/DotOS.Api.csproj" />
+    <ProjectReference Include="../../../src/User/Interfaces/DotOS.Interfaces.csproj" />
   </ItemGroup>
 </Project>

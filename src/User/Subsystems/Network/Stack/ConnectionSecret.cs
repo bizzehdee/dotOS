@@ -1,8 +1,8 @@
 #nullable enable
 using System;
-using DotKernel.Crypto;
+using DotOS.Crypto;
 
-namespace DotKernel.NetworkSubsystem
+namespace DotOS.NetworkSubsystem
 {
     /// <summary>
     /// Where a connection's numbers begin (RFC 6528, RFC 7323 §5.4): a stranger cannot guess them from those of other connections, yet between the

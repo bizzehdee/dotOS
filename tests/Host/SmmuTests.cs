@@ -1,10 +1,10 @@
 using System.Buffers.Binary;
 using DotKernel.Hal.Acpi;
 using DotKernel.Hal.Arm64;
-using DotKernel.Tests.Host.Infrastructure;
+using DotOS.Tests.Host.Infrastructure;
 using Xunit;
 
-namespace DotKernel.Tests.Host;
+namespace DotOS.Tests.Host;
 
 /// <summary>Arm's IOMMU (#73): the ACPI table that says which stream a device is, and the words it reads, with the specification's bit positions.</summary>
 public sealed unsafe class SmmuTests

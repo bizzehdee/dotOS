@@ -1,5 +1,5 @@
 #nullable enable
-namespace DotKernel.Subsystems
+namespace DotOS.Subsystems
 {
     /// <summary>
     /// Which names can be a file's or directory's without meaning another's (#74, #78). FAT ignores case and also finds a file by a short name such

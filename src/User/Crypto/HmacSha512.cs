@@ -2,7 +2,7 @@
 
 using System;
 
-namespace DotKernel.Crypto
+namespace DotOS.Crypto
 {
     /// <summary>HMAC with SHA-512 (RFC 2104, RFC 4231): says that data comes from someone with the key, and is unchanged.</summary>
     public static class HmacSha512

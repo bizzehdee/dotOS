@@ -1,9 +1,9 @@
-using DotKernel.Abi;
-using DotKernel.Interfaces;
-using DotKernel.Ipc;
-using DotKernel.User.Runtime;
+using DotOS.Abi;
+using DotOS.Interfaces;
+using DotOS.Ipc;
+using DotOS.User.Runtime;
 
-namespace DotKernel.Api
+namespace DotOS.Api
 {
     /// <summary>
     /// The Name subsystem through the app's own identity (#49): the names an app registers belong to it, and only it can

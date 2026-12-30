@@ -1,6 +1,6 @@
 using DotKernel.Core.Elf;
 
-namespace DotKernel.User.Runtime
+namespace DotOS.User.Runtime
 {
     /// <summary>
     /// This program's own TLS template and the architecture's TLS variant (#42), read once from the ELF headers the kernel

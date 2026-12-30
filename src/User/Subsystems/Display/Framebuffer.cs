@@ -1,10 +1,10 @@
 #nullable enable
 using System;
-using DotKernel.Abi;
-using DotKernel.Hardware;
-using DotKernel.Interfaces;
+using DotOS.Abi;
+using DotOS.Hardware;
+using DotOS.Interfaces;
 
-namespace DotKernel.DisplaySubsystem
+namespace DotOS.DisplaySubsystem
 {
     /// <summary>A display's memory (#94), as its driver handed it over. It is only written, never read.</summary>
     internal sealed class Framebuffer : IScreen

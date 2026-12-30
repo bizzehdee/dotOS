@@ -2,7 +2,7 @@
 
 using System;
 
-namespace DotKernel.Crypto
+namespace DotOS.Crypto
 {
     /// <summary>
     /// Numbers modulo 2^255 - 19 (RFC 7748, RFC 8032, #93) as 16 digits of 16 bits in longs, which leaves room to add before anything is carried. Every operation

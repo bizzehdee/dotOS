@@ -1,4 +1,4 @@
-using DotKernel.User.Runtime;
+using DotOS.User.Runtime;
 
 namespace DotKernel.Core.Rt
 {

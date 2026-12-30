@@ -1,4 +1,4 @@
-namespace DotKernel.Tests.Analyzers.Usb;
+namespace DotOS.Tests.Analyzers.Usb;
 
 /// <summary>A USB device as a <see cref="SimulatedXhci"/> sees it (#81), from USB 2.0 chapter 9: it answers requests, and has endpoints (#82).</summary>
 internal sealed class SimulatedUsbDevice(ushort vendor, ushort product, uint speed, int packetBytes)

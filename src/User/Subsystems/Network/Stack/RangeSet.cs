@@ -2,7 +2,7 @@
 using System;
 using System.Collections.Generic;
 
-namespace DotKernel.NetworkSubsystem
+namespace DotOS.NetworkSubsystem
 {
     /// <summary>From one place in a stream up to another, which is not in it.</summary>
     internal readonly struct StreamRange

@@ -1,4 +1,4 @@
-namespace DotKernel.User.Runtime
+namespace DotOS.User.Runtime
 {
     /// <summary>The kernel's debug log, for programs (#30): safe to call from safe code.</summary>
     public static unsafe class Debug

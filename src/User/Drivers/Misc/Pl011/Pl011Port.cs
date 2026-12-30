@@ -1,6 +1,6 @@
-using DotKernel.Drivers;
+using DotOS.Drivers;
 
-namespace DotKernel.Drivers.Pl011
+namespace DotOS.Drivers.Pl011
 {
     /// <summary>
     /// A PL011's transmit side (#55; Arm PrimeCell UART (PL011) Technical Reference Manual, register summary). The rate

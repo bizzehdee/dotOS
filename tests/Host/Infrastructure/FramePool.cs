@@ -1,6 +1,6 @@
 using DotKernel.Hal.Contracts;
 
-namespace DotKernel.Tests.Host.Infrastructure;
+namespace DotOS.Tests.Host.Infrastructure;
 
 /// <summary>
 /// Physical memory for page-table tests: a buffer of frames, where frame n is at physical address

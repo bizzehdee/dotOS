@@ -1,7 +1,7 @@
-using DotKernel.Abi;
-using DotKernel.Ipc;
+using DotOS.Abi;
+using DotOS.Ipc;
 
-namespace DotKernel.Interfaces
+namespace DotOS.Interfaces
 {
     /// <summary>
     /// The Time subsystem (#56, plan §2): monotonic time from the kernel clock, and wall-clock UTC once a clock source (an

@@ -3,7 +3,7 @@
 using System;
 using System.Collections.Generic;
 
-namespace DotKernel.Tls
+namespace DotOS.Tls
 {
     /// <summary>
     /// A certificate (RFC 5280 §4.1, #93), read but not checked: whether it is to be believed says <see cref="CertificateChain"/>. Names are compared as bytes, so an

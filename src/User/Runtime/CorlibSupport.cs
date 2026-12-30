@@ -1,7 +1,7 @@
 using System.Runtime;
 using DotKernel.Core.Rt;
 
-namespace DotKernel.User.Runtime
+namespace DotOS.User.Runtime
 {
     /// <summary>What the corlib asks of the user runtime by native symbol (#44), since it cannot name the runtime's types.</summary>
     internal static unsafe class CorlibSupport

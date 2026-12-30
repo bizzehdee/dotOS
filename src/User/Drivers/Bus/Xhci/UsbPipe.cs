@@ -1,8 +1,8 @@
 #nullable enable
 using System.Collections.Generic;
-using DotKernel.Abi;
+using DotOS.Abi;
 
-namespace DotKernel.Drivers.Usb.Xhci
+namespace DotOS.Drivers.Usb.Xhci
 {
     /// <summary>One endpoint of a device that is there (#82): its ring, and what is to go through it.</summary>
     internal sealed class UsbPipe

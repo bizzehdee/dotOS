@@ -1,7 +1,7 @@
 #nullable enable
 using System.Collections.Generic;
 
-namespace DotKernel.Drivers.Fs.Fat32
+namespace DotOS.Drivers.Fs.Fat32
 {
     /// <summary>A file or directory in use (#76), with as much of its chain of clusters as has been followed.</summary>
     internal sealed class FatNode

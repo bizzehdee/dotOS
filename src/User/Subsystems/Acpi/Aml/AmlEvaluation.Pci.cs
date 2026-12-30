@@ -1,7 +1,7 @@
 #nullable enable
 using System.Collections.Generic;
 
-namespace DotKernel.AcpiSubsystem.Aml
+namespace DotOS.AcpiSubsystem.Aml
 {
     /// <summary>
     /// The address of a register in PCI configuration space, as the kernel takes it (#63):

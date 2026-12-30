@@ -1,9 +1,9 @@
 #nullable enable
-using DotKernel.Abi;
-using DotKernel.Interfaces;
-using DotKernel.Ipc;
+using DotOS.Abi;
+using DotOS.Interfaces;
+using DotOS.Ipc;
 
-namespace DotKernel.NetworkSubsystem
+namespace DotOS.NetworkSubsystem
 {
     /// <summary>
     /// What this machine's lasting IPv6 addresses are made of (<see cref="InterfaceIdentifier"/>), kept in the subsystem's Config section. It

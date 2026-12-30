@@ -1,4 +1,4 @@
-namespace DotKernel.User.Runtime
+namespace DotOS.User.Runtime
 {
     /// <summary>The partition the system was started from (#77), which the kernel tells Init alone.</summary>
     public static unsafe class BootVolume

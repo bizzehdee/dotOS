@@ -1,7 +1,7 @@
 #nullable enable
-using DotKernel.Ipc;
+using DotOS.Ipc;
 
-namespace DotKernel.NetworkSubsystem
+namespace DotOS.NetworkSubsystem
 {
     /// <summary>A card that Device published, with its place in the stack.</summary>
     internal sealed class Card

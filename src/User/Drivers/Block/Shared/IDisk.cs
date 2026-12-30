@@ -1,9 +1,9 @@
 #nullable enable
 using System;
-using DotKernel.Abi;
-using DotKernel.User.Runtime;
+using DotOS.Abi;
+using DotOS.User.Runtime;
 
-namespace DotKernel.Drivers.Block
+namespace DotOS.Drivers.Block
 {
     /// <summary>
     /// A disk as its driver sees it (#70), for <see cref="BlockRequests"/> to serve. One request at a time, under

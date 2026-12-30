@@ -1,8 +1,8 @@
 using System.Xml.Linq;
-using DotKernel.Tools.Dk;
+using DotOS.Tools.Dk;
 using Xunit;
 
-namespace DotKernel.Tests.Analyzers;
+namespace DotOS.Tests.Analyzers;
 
 /// <summary>The dk tool's arguments (#47): what each command runs, and what it refuses before any script sees it.</summary>
 public sealed class DkCommandLineTests

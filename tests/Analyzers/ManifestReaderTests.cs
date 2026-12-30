@@ -1,9 +1,9 @@
-using DotKernel.Tools.DriverManifest;
+using DotOS.Tools.DriverManifest;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Xunit;
 
-namespace DotKernel.Tests.Analyzers;
+namespace DotOS.Tests.Analyzers;
 
 /// <summary>
 /// dk-manifest's reader (#50): a compiled driver's attributes become the manifest, read as metadata; a driver it cannot
@@ -21,7 +21,7 @@ public sealed class ManifestReaderTests : IDisposable
     public void EveryAttributeReachesTheManifest()
     {
         var driver = Compile("""
-            using DotKernel.Drivers;
+            using DotOS.Drivers;
             namespace Contracts { public interface IBlockDevice { } }
             [Driver("virtio-blk", Version = "1.2.0", Kind = DriverKind.Device, Instances = DriverInstances.PerDevice)]
             [Provides(typeof(Contracts.IBlockDevice))]
@@ -73,7 +73,7 @@ public sealed class ManifestReaderTests : IDisposable
     [InlineData("[Driver(\"d\")] [MatchPci(1, 2)] [Feeds((DriverFeeds)8)] sealed class D { }", "[Feeds] names a subsystem that does not exist")]
     public void RefusesWhatItCannotDescribe(string code, string expected)
     {
-        var driver = Compile("using DotKernel.Drivers; " + code);
+        var driver = Compile("using DotOS.Drivers; " + code);
         Assert.False(ManifestReader.TryRead(driver, ["x64"], out _, out var error));
         Assert.Contains(expected, error);
     }
@@ -81,7 +81,7 @@ public sealed class ManifestReaderTests : IDisposable
     [Fact]
     public void AFileSystemDriverNamesItsFormatsAndPartitionTypes()
     {
-        var driver = Compile("using DotKernel.Drivers; [Driver(\"d\", Kind = DriverKind.FileSystem)] [MatchFileSystem(\"fat32\")] [MatchVolumeType(\"0c\")] sealed class D { }");
+        var driver = Compile("using DotOS.Drivers; [Driver(\"d\", Kind = DriverKind.FileSystem)] [MatchFileSystem(\"fat32\")] [MatchVolumeType(\"0c\")] sealed class D { }");
         Assert.True(ManifestReader.TryRead(driver, ["x64"], out var manifest, out var error), error);
         Assert.Contains("match = fs:fat32\nmatch = fs-type:0c\n", manifest.Write());
     }

@@ -1,11 +1,11 @@
 using System;
-using DotKernel.Abi;
-using DotKernel.Interfaces;
-using DotKernel.Ipc;
-using DotKernel.Processes;
-using DotKernel.User.Runtime;
+using DotOS.Abi;
+using DotOS.Interfaces;
+using DotOS.Ipc;
+using DotOS.Processes;
+using DotOS.User.Runtime;
 
-namespace DotKernel.Init
+namespace DotOS.Init
 {
     /// <summary>
     /// The Log and Config tests (#60, the log-config scenario), with Init as Log's reader and Config's system delegator:

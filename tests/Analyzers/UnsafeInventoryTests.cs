@@ -1,6 +1,6 @@
 using Xunit;
 
-namespace DotKernel.Tests.Analyzers;
+namespace DotOS.Tests.Analyzers;
 
 /// <summary>
 /// The committed unsafe inventory (build/unsafe-inventory.txt, #45) matches the trusted core's code, so every change to
@@ -34,9 +34,9 @@ public sealed class UnsafeInventoryTests
     public void TheInventoryListsKnownUnsafeMembersAndNotSafeOnes()
     {
         var inventory = UnsafeInventory.Generate(RepositoryRoot());
-        Assert.Contains("src/User/Runtime/PageHeap.cs | DotKernel.User.Runtime.PageHeap | unsafe", inventory, StringComparison.Ordinal);
+        Assert.Contains("src/User/Runtime/PageHeap.cs | DotOS.User.Runtime.PageHeap | unsafe", inventory, StringComparison.Ordinal);
         Assert.Contains("src/Corlib/System/Runtime/CompilerServices/Unsafe.cs | System.Runtime.CompilerServices.Unsafe | unsafe", inventory, StringComparison.Ordinal);
-        Assert.DoesNotContain("src/User/Runtime/AddressRanges.cs | DotKernel.User.Runtime.AddressRanges.Take(", inventory, StringComparison.Ordinal);
+        Assert.DoesNotContain("src/User/Runtime/AddressRanges.cs | DotOS.User.Runtime.AddressRanges.Take(", inventory, StringComparison.Ordinal);
     }
 
     private static string RepositoryRoot()

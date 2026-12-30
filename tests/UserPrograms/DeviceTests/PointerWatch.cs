@@ -1,9 +1,9 @@
-using DotKernel.Abi;
-using DotKernel.Interfaces;
-using DotKernel.Ipc;
-using DotKernel.User.Runtime;
+using DotOS.Abi;
+using DotOS.Interfaces;
+using DotOS.Ipc;
+using DotOS.User.Runtime;
 
-namespace DotKernel.Tests.DeviceTests
+namespace DotOS.Tests.DeviceTests
 {
     /// <summary>Says in the log what the pointer does (#83), for a test on the host that moves it. Initial handle 3: Input, as Display; the next: Input, as any subscriber.</summary>
     internal static class PointerWatch

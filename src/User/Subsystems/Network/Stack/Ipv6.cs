@@ -2,7 +2,7 @@
 using System;
 using System.Collections.Generic;
 
-namespace DotKernel.NetworkSubsystem
+namespace DotOS.NetworkSubsystem
 {
     /// <summary>
     /// IPv6 (RFC 8200). This machine is no router, and takes a packet only on the interface that has its address. Packets that are to be

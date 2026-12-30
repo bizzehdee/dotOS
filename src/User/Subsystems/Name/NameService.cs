@@ -1,8 +1,8 @@
-using DotKernel.Abi;
-using DotKernel.Interfaces;
-using DotKernel.Ipc;
+using DotOS.Abi;
+using DotOS.Interfaces;
+using DotOS.Ipc;
 
-namespace DotKernel.Name
+namespace DotOS.Name
 {
     /// <summary>
     /// <see cref="INameService"/> over a <see cref="NameRegistry"/> (#48). The caller is the badge of the capability its

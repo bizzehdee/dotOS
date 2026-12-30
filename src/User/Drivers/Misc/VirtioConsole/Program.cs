@@ -1,10 +1,10 @@
 using System;
-using DotKernel.Abi;
-using DotKernel.Interfaces;
-using DotKernel.Ipc;
-using DotKernel.User.Runtime;
+using DotOS.Abi;
+using DotOS.Interfaces;
+using DotOS.Ipc;
+using DotOS.User.Runtime;
 
-namespace DotKernel.Drivers.VirtioConsole
+namespace DotOS.Drivers.VirtioConsole
 {
     /// <summary>
     /// A virtio console (#61): publishes its one port as an <see cref="IByteStream"/>, which the Debug subsystem speaks GDB's

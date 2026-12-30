@@ -1,5 +1,5 @@
 #nullable enable
-namespace DotKernel.AcpiSubsystem.Aml
+namespace DotOS.AcpiSubsystem.Aml
 {
     /// <summary>Why a table did not load or an evaluation failed (#62). Firmware's bytecode is not trusted, so these are ordinary results.</summary>
     internal enum AmlError

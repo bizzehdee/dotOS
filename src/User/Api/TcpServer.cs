@@ -1,8 +1,8 @@
-using DotKernel.Abi;
-using DotKernel.Interfaces;
-using DotKernel.Ipc;
+using DotOS.Abi;
+using DotOS.Interfaces;
+using DotOS.Ipc;
 
-namespace DotKernel.Api
+namespace DotOS.Api
 {
     /// <summary>
     /// A port where others connect to the app (#91), from <see cref="NetworkAccess.ListenTcp(ushort, out TcpServer)"/>. Only those come in whom the manifest's

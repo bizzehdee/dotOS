@@ -1,6 +1,6 @@
 using System.Runtime.InteropServices;
 
-namespace DotKernel.Abi
+namespace DotOS.Abi
 {
     /// <summary>What <c>KernelLogRead</c> reads and writes (#60): the caller's buffer, and where the copy started and ended.</summary>
     [StructLayout(LayoutKind.Sequential)]

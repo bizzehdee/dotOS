@@ -1,10 +1,10 @@
 using System;
-using DotKernel.Abi;
-using DotKernel.Interfaces;
-using DotKernel.Ipc;
-using DotKernel.User.Runtime;
+using DotOS.Abi;
+using DotOS.Interfaces;
+using DotOS.Ipc;
+using DotOS.User.Runtime;
 
-namespace DotKernel.DebugSubsystem
+namespace DotOS.DebugSubsystem
 {
     /// <summary>
     /// The Debug subsystem (#61, plan §2, §16): GDB on the first virtio console, for apps only and in developer mode only,

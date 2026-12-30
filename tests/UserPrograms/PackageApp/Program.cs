@@ -1,9 +1,9 @@
-using DotKernel.Abi;
-using DotKernel.Api;
-using DotKernel.Interfaces;
-using DotKernel.User.Runtime;
+using DotOS.Abi;
+using DotOS.Api;
+using DotOS.Interfaces;
+using DotOS.User.Runtime;
 
-namespace DotKernel.Tests.PackageApp
+namespace DotOS.Tests.PackageApp
 {
     /// <summary>An installed app (#78): it prints its version, which only its manifest knows, its arguments, and how often it ran before.</summary>
     public static class Program

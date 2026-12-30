@@ -1,5 +1,5 @@
 #nullable enable
-namespace DotKernel.Drivers.Usb.Xhci
+namespace DotOS.Drivers.Usb.Xhci
 {
     /// <summary>The 8 bytes of a control request (#82; USB 2.0 §9.3), and who may make which.</summary>
     internal static class UsbRequest

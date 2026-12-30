@@ -1,10 +1,10 @@
 #nullable enable
 using System;
 using System.Collections.Generic;
-using DotKernel.AcpiSubsystem.Aml;
-using DotKernel.AcpiSubsystem.Events;
+using DotOS.AcpiSubsystem.Aml;
+using DotOS.AcpiSubsystem.Events;
 
-namespace DotKernel.AcpiSubsystem.Devices
+namespace DotOS.AcpiSubsystem.Devices
 {
     /// <summary>
     /// The devices of the namespace (#65), once it is initialised: those that are present and enabled and have an id, and the thermal

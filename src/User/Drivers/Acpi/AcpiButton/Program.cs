@@ -1,7 +1,7 @@
 #nullable enable
-using DotKernel.Interfaces;
+using DotOS.Interfaces;
 
-namespace DotKernel.Drivers.Acpi
+namespace DotOS.Drivers.Acpi
 {
     /// <summary>Power and sleep buttons, also those that are no devices of the namespace, and lids (#67).</summary>
     [Driver("acpi-button", Version = "0.1.0")]

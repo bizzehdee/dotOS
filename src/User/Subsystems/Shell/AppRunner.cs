@@ -1,11 +1,11 @@
 using System;
-using DotKernel.Abi;
-using DotKernel.Interfaces;
-using DotKernel.Ipc;
-using DotKernel.Processes;
-using DotKernel.User.Runtime;
+using DotOS.Abi;
+using DotOS.Interfaces;
+using DotOS.Ipc;
+using DotOS.Processes;
+using DotOS.User.Runtime;
 
-namespace DotKernel.ShellSubsystem
+namespace DotOS.ShellSubsystem
 {
     /// <summary>Starts apps through ApiNative (#78). The shell takes the next command meanwhile; a thread for each app says how it ended.</summary>
     internal static class AppRunner

@@ -1,4 +1,4 @@
-namespace DotKernel.Abi
+namespace DotOS.Abi
 {
     /// <summary>
     /// What a syscall returns in its status register (plan §7): 0 for success, a reason otherwise. The same values on

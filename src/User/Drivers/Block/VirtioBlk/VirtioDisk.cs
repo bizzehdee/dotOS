@@ -1,9 +1,9 @@
 #nullable enable
 using System;
-using DotKernel.Abi;
-using DotKernel.User.Runtime;
+using DotOS.Abi;
+using DotOS.User.Runtime;
 
-namespace DotKernel.Drivers.Block.VirtioBlk
+namespace DotOS.Drivers.Block.VirtioBlk
 {
     /// <summary>
     /// A virtio disk (#70; VIRTIO 1.2 §5.2) through its one request queue. A request that never ends, or a device that breaks the

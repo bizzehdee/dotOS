@@ -1,11 +1,11 @@
 #nullable enable
 using System;
 using System.Collections.Generic;
-using DotKernel.Abi;
-using DotKernel.Interfaces;
-using DotKernel.Ipc;
+using DotOS.Abi;
+using DotOS.Interfaces;
+using DotOS.Ipc;
 
-namespace DotKernel.DisplaySubsystem
+namespace DotOS.DisplaySubsystem
 {
     /// <summary>
     /// The console and the windows of apps on one screen (#95): who has which, who gets what is typed, and where the pointer is. For one thread at a time

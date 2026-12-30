@@ -1,7 +1,7 @@
 #nullable enable
 using System;
 
-namespace DotKernel.Drivers.Fs
+namespace DotOS.Drivers.Fs
 {
     /// <summary>Little-endian numbers in bytes from a disk, at any address.</summary>
     internal static class Le

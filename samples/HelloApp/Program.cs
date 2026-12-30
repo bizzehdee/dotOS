@@ -1,7 +1,7 @@
 using System.Collections.Generic;
-using DotKernel.User.Runtime;
+using DotOS.User.Runtime;
 
-namespace DotKernel.Samples.HelloApp
+namespace DotOS.Samples.HelloApp
 {
     /// <summary>A sample app: safe C#, a little of the BCL, and its arguments.</summary>
     public static class Program

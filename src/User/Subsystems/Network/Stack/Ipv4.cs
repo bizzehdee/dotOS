@@ -2,7 +2,7 @@
 using System;
 using System.Collections.Generic;
 
-namespace DotKernel.NetworkSubsystem
+namespace DotOS.NetworkSubsystem
 {
     /// <summary>
     /// IPv4 (RFC 791, RFC 1122 §3.2). This machine is no router, and takes a packet only on the interface that has its address. Packets with a

@@ -1,8 +1,8 @@
 #nullable enable
 using System;
-using DotKernel.Interfaces;
+using DotOS.Interfaces;
 
-namespace DotKernel.Drivers.Usb.Hid
+namespace DotOS.Drivers.Usb.Hid
 {
     /// <summary>
     /// Reports to events (#83). A report says how things are, and Input is told what has changed. A device can say it in several reports, so

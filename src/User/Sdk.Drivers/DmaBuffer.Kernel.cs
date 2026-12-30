@@ -1,8 +1,8 @@
 using System;
-using DotKernel.Abi;
-using DotKernel.Hardware;
+using DotOS.Abi;
+using DotOS.Hardware;
 
-namespace DotKernel.Drivers
+namespace DotOS.Drivers
 {
     /// <summary>The real buffer, over the trusted <see cref="DmaMemory"/>. Not compiled into host tests.</summary>
     public abstract partial class DmaBuffer

@@ -1,9 +1,9 @@
 #nullable enable
 using System;
 using System.Collections.Generic;
-using DotKernel.Abi;
+using DotOS.Abi;
 
-namespace DotKernel.Drivers.Fs.Fat32
+namespace DotOS.Drivers.Fs.Fat32
 {
     /// <summary>
     /// The file allocation table (#76): for each cluster the next one of its chain. Changes are kept apart from what is on the volume, by

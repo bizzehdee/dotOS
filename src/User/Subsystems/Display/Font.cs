@@ -1,4 +1,4 @@
-namespace DotKernel.DisplaySubsystem
+namespace DotOS.DisplaySubsystem
 {
     // The glyphs are those of Spleen 8x16, version 2.3.0 (research/index.md), under this licence, which the image has as SPLEEN-LICENSE:
     //

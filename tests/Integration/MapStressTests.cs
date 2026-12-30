@@ -1,7 +1,7 @@
-using DotKernel.Tests.Integration.Infrastructure;
+using DotOS.Tests.Integration.Infrastructure;
 using Xunit;
 
-namespace DotKernel.Tests.Integration;
+namespace DotOS.Tests.Integration;
 
 /// <summary>
 /// The map-stress scenario maps thousands of fresh frames into the kernel's own page tables, as 4 KiB

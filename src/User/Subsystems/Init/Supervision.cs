@@ -1,11 +1,11 @@
 using System;
-using DotKernel.Abi;
-using DotKernel.Interfaces;
-using DotKernel.Ipc;
-using DotKernel.Processes;
-using DotKernel.User.Runtime;
+using DotOS.Abi;
+using DotOS.Interfaces;
+using DotOS.Ipc;
+using DotOS.Processes;
+using DotOS.User.Runtime;
 
-namespace DotKernel.Init
+namespace DotOS.Init
 {
     /// <summary>
     /// A subsystem Init supervises (#58, plan §3 P3): a thread waits for it to end; an end Init did not ask for is logged,

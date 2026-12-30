@@ -1,6 +1,6 @@
 using System.Runtime.InteropServices;
 
-namespace DotKernel.Abi
+namespace DotOS.Abi
 {
     /// <summary>
     /// A thread's IPC buffer (#35, decided 2026-12-17): the words of a message past the 4 in registers, and the capabilities

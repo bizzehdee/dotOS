@@ -1,7 +1,7 @@
-using DotKernel.Abi;
-using DotKernel.User.Runtime;
+using DotOS.Abi;
+using DotOS.User.Runtime;
 
-namespace DotKernel.Hardware
+namespace DotOS.Hardware
 {
     /// <summary>
     /// A capability to a range of device registers (#53, kernel #54), carved from the hardware root. Map it with

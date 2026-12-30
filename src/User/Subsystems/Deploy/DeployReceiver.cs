@@ -1,8 +1,8 @@
 #nullable enable
 using System;
-using DotKernel.Abi;
+using DotOS.Abi;
 
-namespace DotKernel.DeploySubsystem
+namespace DotOS.DeploySubsystem
 {
     /// <summary>What a received package goes to: <c>IPackages</c>' deploying half.</summary>
     internal interface IDeployTarget

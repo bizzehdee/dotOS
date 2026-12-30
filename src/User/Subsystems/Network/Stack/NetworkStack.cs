@@ -1,9 +1,9 @@
 #nullable enable
 using System;
 using System.Collections.Generic;
-using DotKernel.Abi;
+using DotOS.Abi;
 
-namespace DotKernel.NetworkSubsystem
+namespace DotOS.NetworkSubsystem
 {
     /// <summary>
     /// The whole TCP/IP stack (#88), without threads: frames and the time go in, frames come out at each interface's <see cref="ILink"/>. One

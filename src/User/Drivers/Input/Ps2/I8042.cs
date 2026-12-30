@@ -1,7 +1,7 @@
 using System;
-using DotKernel.Drivers;
+using DotOS.Drivers;
 
-namespace DotKernel.Drivers.Ps2
+namespace DotOS.Drivers.Ps2
 {
     /// <summary>
     /// The i8042 controller and its two PS/2 ports (#55), through its data port and its status and command port. Bring-up

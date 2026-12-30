@@ -1,4 +1,4 @@
-namespace DotKernel.Abi
+namespace DotOS.Abi
 {
     /// <summary>What Init's exit code tells the kernel (#58).</summary>
     public static class InitExit

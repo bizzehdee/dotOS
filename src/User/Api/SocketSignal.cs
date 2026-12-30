@@ -1,8 +1,8 @@
-using DotKernel.Abi;
-using DotKernel.Ipc;
-using DotKernel.User.Runtime;
+using DotOS.Abi;
+using DotOS.Ipc;
+using DotOS.User.Runtime;
 
-namespace DotKernel.Api
+namespace DotOS.Api
 {
     /// <summary>
     /// Tells that something happened at a socket (#90). Several sockets can share one, so that a single thread serves them all: after each

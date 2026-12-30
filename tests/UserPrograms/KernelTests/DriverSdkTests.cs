@@ -1,10 +1,10 @@
-using DotKernel.Abi;
-using DotKernel.Hardware;
-using DotKernel.Ipc;
-using DotKernel.User.Runtime;
-using DotKernel.Processes;
+using DotOS.Abi;
+using DotOS.Hardware;
+using DotOS.Ipc;
+using DotOS.User.Runtime;
+using DotOS.Processes;
 
-namespace DotKernel.Tests.KernelTests
+namespace DotOS.Tests.KernelTests
 {
     /// <summary>
     /// The driver SDK (#53): kernel-tests plays the Device subsystem. Started the way Init is (initial handle 3 the initrd,

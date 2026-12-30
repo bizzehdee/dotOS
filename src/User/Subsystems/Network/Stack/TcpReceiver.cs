@@ -1,7 +1,7 @@
 #nullable enable
 using System;
 
-namespace DotKernel.NetworkSubsystem
+namespace DotOS.NetworkSubsystem
 {
     /// <summary>
     /// What a connection receives: puts it in order, and says how much more may come. Places are counted from the other side's SYN, which is 0, so

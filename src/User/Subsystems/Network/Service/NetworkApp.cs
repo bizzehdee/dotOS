@@ -1,7 +1,7 @@
 #nullable enable
-using DotKernel.Interfaces;
+using DotOS.Interfaces;
 
-namespace DotKernel.NetworkSubsystem
+namespace DotOS.NetworkSubsystem
 {
     /// <summary>An app at the Network subsystem, and what it may do there (#91). With the lock around the stack held.</summary>
     internal sealed class NetworkApp

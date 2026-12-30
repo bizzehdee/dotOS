@@ -1,12 +1,12 @@
-using DotKernel.Abi;
-using DotKernel.Drivers;
-using DotKernel.Drivers.Block;
-using DotKernel.Drivers.Block.VirtioBlk;
-using DotKernel.Ipc;
-using DotKernel.Sdk.Testing;
+using DotOS.Abi;
+using DotOS.Drivers;
+using DotOS.Drivers.Block;
+using DotOS.Drivers.Block.VirtioBlk;
+using DotOS.Ipc;
+using DotOS.Sdk.Testing;
 using Xunit;
 
-namespace DotKernel.Tests.Analyzers.Block;
+namespace DotOS.Tests.Analyzers.Block;
 
 /// <summary>The virtio-blk driver (#70) against the SDK's simulated disk.</summary>
 [Collection(BlockCollection.Name)]

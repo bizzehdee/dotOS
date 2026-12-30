@@ -3,7 +3,7 @@ using DotKernel.Core.Debug;
 using Xunit;
 using KernelSpinLock = DotKernel.Core.Sync.SpinLock;
 
-namespace DotKernel.Tests.Host;
+namespace DotOS.Tests.Host;
 
 /// <summary>
 /// The kernel's ticket lock (src/Kernel/Core/Sync/SpinLock.cs) with host threads standing in for CPUs:

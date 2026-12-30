@@ -11,6 +11,6 @@ ILC crash with a `NullReferenceException` inside `ComputeFlagsEx`, with no menti
 pointed at `EETypeBuilderHelpers.cs` line 245, which reads `GetField("value"u8)` (dotnet/runtime
 v11.0.1). Renaming the fields to `hasValue` and `value` fixed it.
 
-**Apply:** keep the runtime's field names in `DotKernel.Corlib`'s `Nullable<T>`. When ILC crashes
+**Apply:** keep the runtime's field names in `DotOS.Corlib`'s `Nullable<T>`. When ILC crashes
 in `EETypeBuilderHelpers` or another type-layout helper, compare the corlib type's field names with
 the runtime's before suspecting anything else.

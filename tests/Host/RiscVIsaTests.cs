@@ -2,7 +2,7 @@ using System.Text;
 using DotKernel.Hal.RiscV64;
 using Xunit;
 
-namespace DotKernel.Tests.Host;
+namespace DotOS.Tests.Host;
 
 public sealed unsafe class RiscVIsaTests
 {

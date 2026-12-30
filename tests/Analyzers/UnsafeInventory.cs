@@ -3,7 +3,7 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 
-namespace DotKernel.Tests.Analyzers;
+namespace DotOS.Tests.Analyzers;
 
 /// <summary>
 /// The unsafe inventory (#45, plan P2): every member of the trusted core (the kernel, the corlib, the user runtime and the

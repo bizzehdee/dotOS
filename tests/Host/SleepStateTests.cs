@@ -1,11 +1,11 @@
-using DotKernel.Abi;
-using DotKernel.AcpiSubsystem.Aml;
-using DotKernel.AcpiSubsystem.Sleep;
-using DotKernel.Tests.Host.Infrastructure;
+using DotOS.Abi;
+using DotOS.AcpiSubsystem.Aml;
+using DotOS.AcpiSubsystem.Sleep;
+using DotOS.Tests.Host.Infrastructure;
 using Xunit;
-using static DotKernel.Tests.Host.Infrastructure.Asl;
+using static DotOS.Tests.Host.Infrastructure.Asl;
 
-namespace DotKernel.Tests.Host;
+namespace DotOS.Tests.Host;
 
 /// <summary>The firmware's sleep states and the methods around a sleep (#68), and the search for S5 without its code.</summary>
 public sealed class SleepStateTests

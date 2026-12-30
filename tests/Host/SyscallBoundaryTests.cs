@@ -1,11 +1,11 @@
-using DotKernel.Abi;
+using DotOS.Abi;
 using DotKernel.Core.Mm;
 using DotKernel.Core.Syscalls;
 using DotKernel.Hal.Contracts;
-using DotKernel.Tests.Host.Infrastructure;
+using DotOS.Tests.Host.Infrastructure;
 using Xunit;
 
-namespace DotKernel.Tests.Host;
+namespace DotOS.Tests.Host;
 
 /// <summary>
 /// The pure parts of the syscall boundary (#28): the branch-free number clamp, and the checked copies between the

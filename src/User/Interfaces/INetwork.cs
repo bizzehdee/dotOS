@@ -1,7 +1,7 @@
-using DotKernel.Abi;
-using DotKernel.Ipc;
+using DotOS.Abi;
+using DotOS.Ipc;
 
-namespace DotKernel.Interfaces
+namespace DotOS.Interfaces
 {
     /// <summary>What came of <see cref="INetwork.BeginPing"/>.</summary>
     public enum PingResult : byte

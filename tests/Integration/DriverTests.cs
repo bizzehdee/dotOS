@@ -1,8 +1,8 @@
 using System.Globalization;
-using DotKernel.Tests.Integration.Infrastructure;
+using DotOS.Tests.Integration.Infrastructure;
 using Xunit;
 
-namespace DotKernel.Tests.Integration;
+namespace DotOS.Tests.Integration;
 
 /// <summary>
 /// The device drivers (#55), found through the platform's buses. device-tests checks from inside; this test drives QEMU

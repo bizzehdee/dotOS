@@ -1,9 +1,9 @@
 #nullable enable
 using System;
 using System.Collections.Generic;
-using DotKernel.Interfaces;
+using DotOS.Interfaces;
 
-namespace DotKernel.Drivers.Usb.Xhci
+namespace DotOS.Drivers.Usb.Xhci
 {
     /// <summary>
     /// A device's configuration (#82; USB 2.0 §9.6.3). It is the device's word, and untrusted: lengths that do not fit make all of it

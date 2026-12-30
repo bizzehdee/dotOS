@@ -1,9 +1,9 @@
 #nullable enable
 
 using System;
-using DotKernel.Crypto;
+using DotOS.Crypto;
 
-namespace DotKernel.Tls
+namespace DotOS.Tls
 {
     /// <summary>The public key of a certificate (#93): RSA, P-256, P-384 or Ed25519.</summary>
     internal sealed class CertificateKey

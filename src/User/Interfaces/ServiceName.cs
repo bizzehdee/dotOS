@@ -1,4 +1,4 @@
-namespace DotKernel.Interfaces
+namespace DotOS.Interfaces
 {
     /// <summary>
     /// What a service name may be (#48): 1 to <see cref="MaxLength"/> ASCII letters, digits, <c>.</c> and <c>-</c>, made of

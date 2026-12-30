@@ -1,7 +1,7 @@
-using DotKernel.Tests.Integration.Infrastructure;
+using DotOS.Tests.Integration.Infrastructure;
 using Xunit;
 
-namespace DotKernel.Tests.Integration;
+namespace DotOS.Tests.Integration;
 
 /// <summary>
 /// Init, the first user process (#30): built in C# against the first user runtime, linked as a static PIE, carried in

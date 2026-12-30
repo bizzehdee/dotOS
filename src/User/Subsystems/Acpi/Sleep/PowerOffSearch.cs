@@ -1,5 +1,5 @@
 #nullable enable
-namespace DotKernel.AcpiSubsystem.Sleep
+namespace DotOS.AcpiSubsystem.Sleep
 {
     /// <summary>
     /// Finds how to turn the machine off without running the firmware's code (#68): looks through a table's bytes for

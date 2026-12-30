@@ -1,7 +1,7 @@
-using DotKernel.Abi;
-using DotKernel.Drivers;
-using DotKernel.Ipc;
-using DotKernel.User.Runtime;
+using DotOS.Abi;
+using DotOS.Drivers;
+using DotOS.Ipc;
+using DotOS.User.Runtime;
 
 namespace DkDriver
 {

@@ -1,10 +1,10 @@
-using DotKernel.Abi;
-using DotKernel.Interfaces;
-using DotKernel.Ipc;
-using DotKernel.Processes;
-using DotKernel.User.Runtime;
+using DotOS.Abi;
+using DotOS.Interfaces;
+using DotOS.Ipc;
+using DotOS.Processes;
+using DotOS.User.Runtime;
 
-namespace DotKernel.Tests.SubsystemTests
+namespace DotOS.Tests.SubsystemTests
 {
     /// <summary>
     /// The subsystem tests (#56). From Init: initial handles 3 Process, 4 Input (source, subscriber and admin), 5 Time

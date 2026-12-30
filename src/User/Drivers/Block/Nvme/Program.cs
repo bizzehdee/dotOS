@@ -1,7 +1,7 @@
-using DotKernel.Abi;
-using DotKernel.Interfaces;
+using DotOS.Abi;
+using DotOS.Interfaces;
 
-namespace DotKernel.Drivers.Block.Nvme
+namespace DotOS.Drivers.Block.Nvme
 {
     /// <summary>NVMe controllers (#70); each of a controller's namespaces is published as an <see cref="IBlockDevice"/>.</summary>
     [Driver("nvme", Version = "0.1.0")]

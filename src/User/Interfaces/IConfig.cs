@@ -1,7 +1,7 @@
-using DotKernel.Abi;
-using DotKernel.Ipc;
+using DotOS.Abi;
+using DotOS.Ipc;
 
-namespace DotKernel.Interfaces
+namespace DotOS.Interfaces
 {
     /// <summary>
     /// The Config subsystem (#60, #78, plan §14.2): each component's section holds the typed settings its manifest

@@ -1,13 +1,13 @@
-using DotKernel.Abi;
-using DotKernel.Api;
-using DotKernel.Gui;
-using DotKernel.Interfaces;
-using DotKernel.Ipc;
-using DotKernel.Sdk.Testing;
-using DotKernel.Tests.Analyzers.Block;
+using DotOS.Abi;
+using DotOS.Api;
+using DotOS.Gui;
+using DotOS.Interfaces;
+using DotOS.Ipc;
+using DotOS.Sdk.Testing;
+using DotOS.Tests.Analyzers.Block;
 using Xunit;
 
-namespace DotKernel.Tests.Analyzers.Gui;
+namespace DotOS.Tests.Analyzers.Gui;
 
 /// <summary>A window with widgets (#96) at a display that the test plays: its loop, the system's fonts, and a Display subsystem that was started again.</summary>
 [Collection(BlockCollection.Name)]

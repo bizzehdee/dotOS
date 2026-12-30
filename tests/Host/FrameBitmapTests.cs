@@ -1,8 +1,8 @@
 using DotKernel.Core.Mm;
-using DotKernel.Tests.Host.Infrastructure;
+using DotOS.Tests.Host.Infrastructure;
 using Xunit;
 
-namespace DotKernel.Tests.Host;
+namespace DotOS.Tests.Host;
 
 public sealed unsafe class FrameBitmapTests
 {

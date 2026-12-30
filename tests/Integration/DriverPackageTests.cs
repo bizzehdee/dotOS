@@ -1,10 +1,10 @@
 using System.Formats.Tar;
-using DotKernel.Drivers;
-using DotKernel.Tests.Integration.Infrastructure;
-using DotKernel.Tools.Sign;
+using DotOS.Drivers;
+using DotOS.Tests.Integration.Infrastructure;
+using DotOS.Tools.Sign;
 using Xunit;
 
-namespace DotKernel.Tests.Integration;
+namespace DotOS.Tests.Integration;
 
 /// <summary>
 /// The driver package format (#50) as build.sh produces it: the boot-start drivers land in each architecture's initrd as drivers/&lt;name&gt;/, each with a signature that binds the ELF and the
@@ -66,7 +66,7 @@ public sealed class DriverPackageTests : IDisposable
 
         packages = [.. packages, .. onDisk];
 
-        var publicKey = File.ReadAllText(Path.Combine(RepositoryLayout.OutDirectory, arch, "user", "dotkernel-build.pub"));
+        var publicKey = File.ReadAllText(Path.Combine(RepositoryLayout.OutDirectory, arch, "user", "dotos-build.pub"));
         foreach (var name in packages)
         {
             var elf = members[$"drivers/{name}/driver.elf"];
@@ -82,6 +82,6 @@ public sealed class DriverPackageTests : IDisposable
         Assert.Equal([arch], manifest.Architectures);
         Assert.True(DriverAbi.Accepts(manifest.Abi), $"{arch}: ABI {manifest.Abi}");
         Assert.True(manifest.BootStart);
-        Assert.Contains("dt:dotkernel,test-device", manifest.Matches);
+        Assert.Contains("dt:dotos,test-device", manifest.Matches);
     }
 }

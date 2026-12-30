@@ -46,13 +46,13 @@ dk_ilc_compile_kind() {
             local other
             for other in "$(dirname "$input")"/*.dll; do
                 case "$(basename "$other")" in
-                    "$(basename "$input")"|"$(basename "$second")"|DotKernel.Corlib.dll) ;;
+                    "$(basename "$input")"|"$(basename "$second")"|DotOS.Corlib.dll) ;;
                     *) printf '%s\n' "$other" ;;
                 esac
             done
         fi
         printf -- '-r:%s\n' "$corlib"
-        printf -- '--systemmodule:DotKernel.Corlib\n'
+        printf -- '--systemmodule:DotOS.Corlib\n'
         printf -- '--targetos:linux\n'
         printf -- '--targetarch:%s\n' "$(dk_ilc_target_arch "$arch")"
         printf -- '--instruction-set:%s,-optimistic\n' "$(dk_ilc_instruction_set "$arch")"

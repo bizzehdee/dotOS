@@ -1,10 +1,10 @@
-using DotKernel.Abi;
-using DotKernel.Drivers.Acpi;
-using DotKernel.Interfaces;
-using DotKernel.Ipc;
+using DotOS.Abi;
+using DotOS.Drivers.Acpi;
+using DotOS.Interfaces;
+using DotOS.Ipc;
 using Xunit;
 
-namespace DotKernel.Tests.Analyzers;
+namespace DotOS.Tests.Analyzers;
 
 /// <summary>What the ACPI drivers (#67) make of the firmware's answers, good, missing and nonsensical.</summary>
 public sealed class AcpiDriverTests

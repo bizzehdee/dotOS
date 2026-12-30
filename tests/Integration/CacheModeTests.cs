@@ -1,7 +1,7 @@
-using DotKernel.Tests.Integration.Infrastructure;
+using DotOS.Tests.Integration.Infrastructure;
 using Xunit;
 
-namespace DotKernel.Tests.Integration;
+namespace DotOS.Tests.Integration;
 
 /// <summary>
 /// The cache-modes scenario reports the cache mode of the framebuffer and of a device mapping as the

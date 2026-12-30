@@ -1,13 +1,13 @@
 #nullable enable
 using System;
 using System.Collections.Generic;
-using DotKernel.Abi;
-using DotKernel.Crypto;
-using DotKernel.Interfaces;
-using DotKernel.Subsystems;
-using DotKernel.User.Runtime;
+using DotOS.Abi;
+using DotOS.Crypto;
+using DotOS.Interfaces;
+using DotOS.Subsystems;
+using DotOS.User.Runtime;
 
-namespace DotKernel.PackageSubsystem
+namespace DotOS.PackageSubsystem
 {
     /// <summary>
     /// The installed apps in <c>/Apps</c> (#78, docs/toolchain.md, "Packages"). Each has a directory of its name with a numbered directory for each

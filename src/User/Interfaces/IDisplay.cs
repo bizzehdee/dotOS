@@ -1,7 +1,7 @@
-using DotKernel.Abi;
-using DotKernel.Ipc;
+using DotOS.Abi;
+using DotOS.Ipc;
 
-namespace DotKernel.Interfaces
+namespace DotOS.Interfaces
 {
     /// <summary>The Display subsystem (#94, plan §10). Apps have <see cref="IAppDisplay"/>.</summary>
     [IpcInterface(Protocol = Protocol)]

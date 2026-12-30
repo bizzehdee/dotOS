@@ -56,7 +56,7 @@ dk_build_disk() {
     # mtools addresses the partition as <image>@@<byte offset>, and -T bounds the file system to it.
     local partition="$scratch@@$dk_esp_offset_bytes"
     export MTOOLS_SKIP_CHECK=1
-    mformat -i "$partition" -F -T "$dk_esp_sectors" -v DOTKERNEL :: \
+    mformat -i "$partition" -F -T "$dk_esp_sectors" -v DOTOS :: \
         || dk_die "formatting the ESP in $scratch failed"
     mcopy -i "$partition" -s -Q "$esp"/* :: \
         || dk_die "copying the ESP tree into $scratch failed"

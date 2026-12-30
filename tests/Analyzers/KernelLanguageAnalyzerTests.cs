@@ -1,9 +1,9 @@
 using System.Collections.Immutable;
-using DotKernel.Analyzers;
+using DotOS.Analyzers;
 using Microsoft.CodeAnalysis;
 using Xunit;
 
-namespace DotKernel.Tests.Analyzers;
+namespace DotOS.Tests.Analyzers;
 
 /// <summary>
 /// DK0002 to DK0005: the constructs the kernel's runtime does not support are reported, and their

@@ -5,10 +5,10 @@
   -->
   <PropertyGroup>
     <AssemblyName>acpi</AssemblyName>
-    <RootNamespace>DotKernel.AcpiSubsystem</RootNamespace>
-    <DotKernelKind>Subsystem</DotKernelKind>
+    <RootNamespace>DotOS.AcpiSubsystem</RootNamespace>
+    <DotOSKind>Subsystem</DotOSKind>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="../../Interfaces/DotKernel.Interfaces.csproj" />
+    <ProjectReference Include="../../Interfaces/DotOS.Interfaces.csproj" />
   </ItemGroup>
 </Project>

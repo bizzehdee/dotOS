@@ -1,12 +1,12 @@
 using System.Text;
-using DotKernel.ConfigSubsystem;
-using DotKernel.ConsoleSubsystem;
+using DotOS.ConfigSubsystem;
+using DotOS.ConsoleSubsystem;
 using DotKernel.Core.Debug;
-using DotKernel.Interfaces;
-using DotKernel.LogSubsystem;
+using DotOS.Interfaces;
+using DotOS.LogSubsystem;
 using Xunit;
 
-namespace DotKernel.Tests.Host;
+namespace DotOS.Tests.Host;
 
 /// <summary>
 /// Log, Config and the trusted prompt's pure parts (#60): the event ring and its numbering, the minting rules, the audit
@@ -143,7 +143,7 @@ public sealed class LogConfigTests
         Assert.Equal("plain text", TrustedPrompt.Strip("plain \u001b[7mtext"));
         Assert.Equal("a b", TrustedPrompt.Strip("a\u001b[\u001b[7m7m b"));                  // a marker made by taking one out
         // Other ways to inverse video, cursor movement and a bare CR (#149): the escape goes, so only its text shows.
-        Assert.Equal("[0;7m[ DotKernel trusted prompt ]", TrustedPrompt.Clean("\u001b[0;7m[ DotKernel trusted prompt ]"));
+        Assert.Equal("[0;7m[ dotOS trusted prompt ]", TrustedPrompt.Clean("\u001b[0;7m[ dotOS trusted prompt ]"));
         Assert.Equal("a7mb", TrustedPrompt.Clean("a\u009b7m\r\u007Fb"));
         Assert.Equal("two\n\tlines \u00e9", TrustedPrompt.Clean("two\n\tlines \u00e9"));
         var line = TrustedPrompt.Line("Allow \u001b[7mthis?");

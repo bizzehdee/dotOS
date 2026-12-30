@@ -1,11 +1,11 @@
 #nullable enable
 using System;
 using System.Collections.Generic;
-using DotKernel.Abi;
-using DotKernel.Drivers.Usb;
-using DotKernel.Ipc;
+using DotOS.Abi;
+using DotOS.Drivers.Usb;
+using DotOS.Ipc;
 
-namespace DotKernel.Drivers.Block.UsbStorage
+namespace DotOS.Drivers.Block.UsbStorage
 {
     /// <summary>
     /// A USB device with disks (#84): a stick with one, or a card reader with some, whose media come and go. All share its two endpoints, and

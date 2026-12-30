@@ -1,8 +1,8 @@
-using DotKernel.Abi;
-using DotKernel.Interfaces;
-using DotKernel.User.Runtime;
+using DotOS.Abi;
+using DotOS.Interfaces;
+using DotOS.User.Runtime;
 
-namespace DotKernel.Drivers.Pl011
+namespace DotOS.Drivers.Pl011
 {
     /// <summary>
     /// Arm's PL011 UART (#55), from a device tree's <c>arm,pl011</c> or ACPI's <c>ARMH0011</c>. The kernel keeps the PL011

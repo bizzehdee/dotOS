@@ -1,6 +1,6 @@
 using System;
 
-namespace DotKernel.Ipc
+namespace DotOS.Ipc
 {
     /// <summary>
     /// Marks an interface whose calls cross processes (#46, plan §8): the IPC generator writes a proxy and a dispatcher for

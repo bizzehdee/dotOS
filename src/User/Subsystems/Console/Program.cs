@@ -1,10 +1,10 @@
-using DotKernel.Abi;
-using DotKernel.Hardware;
-using DotKernel.Interfaces;
-using DotKernel.Ipc;
-using DotKernel.User.Runtime;
+using DotOS.Abi;
+using DotOS.Hardware;
+using DotOS.Interfaces;
+using DotOS.Ipc;
+using DotOS.User.Runtime;
 
-namespace DotKernel.ConsoleSubsystem
+namespace DotOS.ConsoleSubsystem
 {
     /// <summary>
     /// The Console subsystem (#56): follows Input through the subscriber capability Init gave it (its second grant), and

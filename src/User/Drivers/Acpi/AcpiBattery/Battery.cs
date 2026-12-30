@@ -1,10 +1,10 @@
 #nullable enable
-using DotKernel.Abi;
-using DotKernel.Interfaces;
-using DotKernel.Ipc;
-using DotKernel.User.Runtime;
+using DotOS.Abi;
+using DotOS.Interfaces;
+using DotOS.Ipc;
+using DotOS.User.Runtime;
 
-namespace DotKernel.Drivers.Acpi
+namespace DotOS.Drivers.Acpi
 {
     /// <summary>One battery's bay (#67; ACPI 6.x, "Control Method Batteries").</summary>
     internal sealed class Battery : WatchedDevice, IBattery

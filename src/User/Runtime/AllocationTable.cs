@@ -1,4 +1,4 @@
-namespace DotKernel.User.Runtime
+namespace DotOS.User.Runtime
 {
     /// <summary>
     /// The page heap's live allocations (#42), sorted by mapped address, so <see cref="Find"/> can binary-search them:

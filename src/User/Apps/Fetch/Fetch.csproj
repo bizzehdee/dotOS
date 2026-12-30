@@ -5,14 +5,14 @@
   -->
   <PropertyGroup>
     <AssemblyName>fetch</AssemblyName>
-    <RootNamespace>DotKernel.Fetch</RootNamespace>
-    <DotKernelKind>App</DotKernelKind>
-    <DotKernelServices>time, console</DotKernelServices>
-    <DotKernelNetwork>machine, local, internet</DotKernelNetwork>
+    <RootNamespace>DotOS.Fetch</RootNamespace>
+    <DotOSKind>App</DotOSKind>
+    <DotOSServices>time, console</DotOSServices>
+    <DotOSNetwork>machine, local, internet</DotOSNetwork>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="../../Api/DotKernel.Api.csproj" />
-    <ProjectReference Include="../../Interfaces/DotKernel.Interfaces.csproj" />
-    <ProjectReference Include="../../Tls/DotKernel.Tls.csproj" />
+    <ProjectReference Include="../../Api/DotOS.Api.csproj" />
+    <ProjectReference Include="../../Interfaces/DotOS.Interfaces.csproj" />
+    <ProjectReference Include="../../Tls/DotOS.Tls.csproj" />
   </ItemGroup>
 </Project>

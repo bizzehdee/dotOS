@@ -1,8 +1,8 @@
-using DotKernel.Interfaces;
-using DotKernel.NetworkSubsystem;
+using DotOS.Interfaces;
+using DotOS.NetworkSubsystem;
 using Xunit;
 
-namespace DotKernel.Tests.Analyzers.Network;
+namespace DotOS.Tests.Analyzers.Network;
 
 /// <summary>Which addresses are this machine, the local network and the internet (#91).</summary>
 public sealed class ReachTests

@@ -245,7 +245,7 @@ namespace DotKernel.Hal.X64
         private const ulong ReturnThroughIretq = 0x101;
 
         // ThreadRegisters.General uses DWARF numbers: rax, rdx, rcx, rbx, rsi, rdi, rbp, (rsp), r8-r15.
-        public static void ReadUserRegisters(TrapFrame* trapFrame, ulong threadPointer, Abi.ThreadRegisters* state)
+        public static void ReadUserRegisters(TrapFrame* trapFrame, ulong threadPointer, DotOS.Abi.ThreadRegisters* state)
         {
             var frame = (X64TrapFrame*)trapFrame;
             *state = default;
@@ -270,7 +270,7 @@ namespace DotKernel.Hal.X64
             state->ThreadPointer = threadPointer;
         }
 
-        public static ulong WriteUserRegisters(TrapFrame* trapFrame, Abi.ThreadRegisters* state)
+        public static ulong WriteUserRegisters(TrapFrame* trapFrame, DotOS.Abi.ThreadRegisters* state)
         {
             var frame = (X64TrapFrame*)trapFrame;
             frame->Rax = state->General[0];

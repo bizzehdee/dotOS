@@ -1,7 +1,7 @@
 using System.Text;
 using DotKernel.Hal.Acpi;
 
-namespace DotKernel.Tests.Host.Infrastructure;
+namespace DotOS.Tests.Host.Infrastructure;
 
 /// <summary>
 /// Pretend physical memory holding ACPI tables, as the kernel sees it through the direct map: tables are

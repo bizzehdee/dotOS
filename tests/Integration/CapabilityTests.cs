@@ -1,7 +1,7 @@
-using DotKernel.Tests.Integration.Infrastructure;
+using DotOS.Tests.Integration.Infrastructure;
 using Xunit;
 
-namespace DotKernel.Tests.Integration;
+namespace DotOS.Tests.Integration;
 
 /// <summary>
 /// Capabilities (#33 on), checked from user mode by tests/UserPrograms/KernelTests: each scenario runs one of its tests,

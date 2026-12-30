@@ -1,8 +1,8 @@
 #nullable enable
 using System;
-using DotKernel.Abi;
+using DotOS.Abi;
 
-namespace DotKernel.DebugSubsystem
+namespace DotOS.DebugSubsystem
 {
     /// <summary>
     /// GDB's remote serial protocol (#61; the GDB manual's appendix "Remote Protocol"), enough for <c>target extended-remote</c>:

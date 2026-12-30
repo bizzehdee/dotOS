@@ -1,12 +1,12 @@
-using DotKernel.Abi;
-using DotKernel.Drivers.Net;
-using DotKernel.Interfaces;
-using DotKernel.Ipc;
-using DotKernel.NetworkSubsystem;
-using DotKernel.Sdk.Testing;
+using DotOS.Abi;
+using DotOS.Drivers.Net;
+using DotOS.Interfaces;
+using DotOS.Ipc;
+using DotOS.NetworkSubsystem;
+using DotOS.Sdk.Testing;
 using Xunit;
 
-namespace DotKernel.Tests.Analyzers.Network;
+namespace DotOS.Tests.Analyzers.Network;
 
 /// <summary>What the Network subsystem does for others (#88), through the real messages, on a card whose driver is the test.</summary>
 internal sealed class ServiceBench

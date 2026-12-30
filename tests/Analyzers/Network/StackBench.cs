@@ -1,7 +1,7 @@
-using DotKernel.Interfaces;
-using DotKernel.NetworkSubsystem;
+using DotOS.Interfaces;
+using DotOS.NetworkSubsystem;
 
-namespace DotKernel.Tests.Analyzers.Network;
+namespace DotOS.Tests.Analyzers.Network;
 
 /// <summary>A stack with one card, whose frames the test sees, and a clock that the test moves.</summary>
 internal sealed class StackBench

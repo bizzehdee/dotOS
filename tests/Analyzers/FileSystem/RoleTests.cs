@@ -1,11 +1,11 @@
-using DotKernel.Abi;
-using DotKernel.FileSystemSubsystem;
-using DotKernel.Interfaces;
-using DotKernel.Tests.Analyzers.Block;
-using DotKernel.Tests.TestFileSystem;
+using DotOS.Abi;
+using DotOS.FileSystemSubsystem;
+using DotOS.Interfaces;
+using DotOS.Tests.Analyzers.Block;
+using DotOS.Tests.TestFileSystem;
 using Xunit;
 
-namespace DotKernel.Tests.Analyzers.FileSystem;
+namespace DotOS.Tests.Analyzers.FileSystem;
 
 /// <summary>What the capabilities that Init gives to subsystems reach (#78): one directory each, and for the shell everything, but only to read.</summary>
 [Collection(BlockCollection.Name)]

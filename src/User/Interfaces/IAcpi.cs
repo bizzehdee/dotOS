@@ -1,7 +1,7 @@
-using DotKernel.Abi;
-using DotKernel.Ipc;
+using DotOS.Abi;
+using DotOS.Ipc;
 
-namespace DotKernel.Interfaces
+namespace DotOS.Interfaces
 {
     /// <summary>
     /// The ACPI subsystem (M10 #62, plan §15): the firmware's tables, their AML loaded into a namespace, whose devices it

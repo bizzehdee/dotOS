@@ -1,8 +1,8 @@
-using DotKernel.Abi;
-using DotKernel.Gui;
+using DotOS.Abi;
+using DotOS.Gui;
 using Xunit;
 
-namespace DotKernel.Tests.Analyzers.Gui;
+namespace DotOS.Tests.Analyzers.Gui;
 
 /// <summary>Fonts (#96): outlines whose area is known, the fonts that the system has, and files that are damaged.</summary>
 public sealed class FontTests

@@ -1,6 +1,6 @@
 # Toolchain
 
-How DotKernel images are built: the tools and versions pinned, and the exact flags that work. [Plan §4](PLAN.md#4-toolchain-and-build-pipeline) states the intent; this document records what M0 confirmed. No step depends on a particular build host. Each tool below is looked up on `PATH`, or through the SDK, at build time.
+How dotOS images are built: the tools and versions pinned, and the exact flags that work. [Plan §4](PLAN.md#4-toolchain-and-build-pipeline) states the intent; this document records what M0 confirmed. No step depends on a particular build host. Each tool below is looked up on `PATH`, or through the SDK, at build time.
 
 ## Versions and pins
 
@@ -19,13 +19,13 @@ How DotKernel images are built: the tools and versions pinned, and the exact fla
 | `build/build.sh --arch x64\|arm64\|riscv64\|all` | `all` means every active architecture: x64, arm64 and riscv64 (riscv64 with the [riscv64 JIT](#riscv64-jit)). For each it compiles the C# to IL, then the IL to `out/<arch>/obj/kernel.o`, assembles the entry stubs and links `out/<arch>/kernel.elf`. Also compiles the runtime helper probe to `out/<arch>/probe/probe.o` (see [Runtime helpers](#runtime-helpers)). Then fetches Limine, builds `out/disk.img`, `out/disk-test.img` and one `out/disk-test-<scenario>.img` per [test scenario](#traps) from every kernel built, so an image boots only the architectures of the last build, and compiles `build/tools/FindFirmware.cs` for `run.sh`. |
 | `build/run.sh --arch x64\|arm64\|riscv64 [--test \| --scenario NAME \| --image FILE] [--iommu] [--gdb-port N] [--deploy-port N] [-- <QEMU arguments>]` | Boots `out/disk.img` (or `FILE` with `--image`, which alone keeps what the system writes, `out/disk-test.img` with `--test`, `out/disk-test-NAME.img` with `--scenario NAME`) under QEMU with the serial port on the terminal, and exits with QEMU's status. See [Running under QEMU](#running-under-qemu). |
 | `build/debug.sh --arch x64\|arm64\|riscv64 [--test] [--gdb-port N]` | Starts `run.sh` paused with the gdbstub on `127.0.0.1:N` (default 1234), then attaches GDB with the kernel's symbols. See [Source-level debugging](#source-level-debugging). |
-| `build/pack.sh [--version V] [--output DIR]` | Packs `DotKernel.Sdk`, `DotKernel.Sdk.Testing`, `DotKernel.Templates` and `DotKernel.Dk` at one version (default: `sdk/Directory.Build.props`) into a local package source (default `out/packages`). See [SDK, templates and dk](#sdk-templates-and-dk). |
+| `build/pack.sh [--version V] [--output DIR]` | Packs `DotOS.Sdk`, `DotOS.Sdk.Testing`, `DotOS.Templates` and `DotOS.Dk` at one version (default: `sdk/Directory.Build.props`) into a local package source (default `out/packages`). See [SDK, templates and dk](#sdk-templates-and-dk). |
 | `dotnet dk image\|run\|deploy …` | The `dk` tool, installed as a local tool from that source: `dk image [--arch A] [--app PROJECT_DIR]…` runs `build.sh` with each app added to the initrd; `dk run --arch A [--smp N] [--scenario NAME] [--deploy-port N]` runs `run.sh`; `dk deploy PACKAGE [--port N]` installs a package in a machine that runs ([Packages](#packages)). `--print` shows the command instead. |
 | `build/test.sh` | `build.sh --arch all`, then `dotnet test` on `tests/Host`, `tests/Analyzers` and `tests/Integration`. Extra arguments go to every `dotnet test` run. |
 
 ## C# to IL
 
-Every project compiled into an image imports `src/Directory.Build.props`: no BCL (`NoStdLib`, `NoConfig`, `DisableImplicitFrameworkReferences`), `RuntimeMetadataVersion=v4.0.30319`, `AllowUnsafeBlocks`, `LangVersion=preview`, `UseRuntimeAsync=false`, deterministic builds, and warnings as errors. `DotKernel.Corlib` is the only referenced assembly.
+Every project compiled into an image imports `src/Directory.Build.props`: no BCL (`NoStdLib`, `NoConfig`, `DisableImplicitFrameworkReferences`), `RuntimeMetadataVersion=v4.0.30319`, `AllowUnsafeBlocks`, `LangVersion=preview`, `UseRuntimeAsync=false`, deterministic builds, and warnings as errors. `DotOS.Corlib` is the only referenced assembly.
 
 `src/Kernel/DotKernel.Kernel.csproj` takes `-p:KernelArch=x64|arm64`. It compiles `Core/**`, `Hal/Common/**` and `Hal/X64/**` or `Hal/Arm64/**`, and writes to `bin/<arch>/` and `obj/<arch>/`, so builds for different architectures never share output. Any other value stops the build.
 
@@ -37,7 +37,7 @@ C# 15's `updated-memory-safety-rules` feature is not set: SDKs 11.0.100 and 11.0
 
 | Flag | Why |
 |---|---|
-| `--systemmodule:DotKernel.Corlib`, `-r:<DotKernel.Corlib.dll>` | Our corlib replaces `System.Private.CoreLib` (plan D3). |
+| `--systemmodule:DotOS.Corlib`, `-r:<DotOS.Corlib.dll>` | Our corlib replaces `System.Private.CoreLib` (plan D3). |
 | `--targetos:linux` | The only OS target whose object format, ELF, exists for all three architectures (plan D2). We link the objects ourselves, so no Linux library is involved. |
 | `--targetarch:x64` / `arm64` / `riscv64` | One object per architecture, from the same IL. One host `ilc` emits all three. |
 | `--instruction-set:x86-64-v2,-optimistic` / `armv8-a,-optimistic` / `base,-optimistic` | The .NET 11 baselines (plan §4, §17). ILC's riscv64 `base` is RV64GC: the objects carry RVC and the double-float ABI (`e_flags` 0x5, checked by `ElfObjectTests`); Zba, Zbb, Zbs and Zicond are left out. `-optimistic` turns off code that checks CPU features at run time through a variable the .NET runtime fills in at startup, which the kernel has no reason to provide. |
@@ -152,7 +152,7 @@ The kernel's requests are in `Hal/Common/LimineRequests.S` and read through the 
 
 ## Disk image
 
-`build/lib/image.sh` builds a 128 MiB raw disk with a GPT and one EFI system partition (sectors 2048 to 260095, FAT32, label `DOTKERNEL`), without mounting anything or needing root:
+`build/lib/image.sh` builds a 128 MiB raw disk with a GPT and one EFI system partition (sectors 2048 to 260095, FAT32, label `DOTOS`), without mounting anything or needing root:
 
 ```
 /EFI/BOOT/BOOTX64.EFI       Limine, x64
@@ -356,7 +356,7 @@ Reference-type statics that ILC cannot preinitialise but that need no constructo
 ILC demands two kinds of helper from the code it compiles:
 
 - **Native symbols.** ILC leaves these undefined in the object, and the link must resolve them. The kernel defines them: the ones with their own register contracts in `Hal/<Arch>/RuntimeStubs.S` and `Hal/Common/StackCookie.S`, the rest as C# `[RuntimeExport]` methods in `Kernel/Core/Rt` (plan §5, M3 #17).
-- **Managed helpers.** ILC finds these by namespace, type and name in the system module, `DotKernel.Corlib`. If one is missing, ILC stops with `Expected type|method|field '…' not found`. Those that need the kernel (allocation, `MethodTable` walks) forward to it through `[RuntimeImport]`, so their logic lives in `Core/Rt`, where the pure parts are host-tested.
+- **Managed helpers.** ILC finds these by namespace, type and name in the system module, `DotOS.Corlib`. If one is missing, ILC stops with `Expected type|method|field '…' not found`. Those that need the kernel (allocation, `MethodTable` walks) forward to it through `[RuntimeImport]`, so their logic lives in `Core/Rt`, where the pure parts are host-tested.
 
 `tests/RuntimeHelperProbe` records both. It has one `[UnmanagedCallersOnly]` export per language feature, is compiled with the kernel's ILC flags, and is never linked. Its factories are `NoInlining`, and its interface has five unrelated implementers, so that ILC cannot devirtualise the calls being probed. `build/ilc-native-symbols/x64.txt`, `arm64.txt` and `riscv64.txt` list each probe object's undefined symbols, which include the corlib's own `Dk*` imports that the probe reaches. `RequiredSymbolsTests` fails, naming each extra or missing symbol, when an ILC change alters either list.
 
@@ -481,7 +481,7 @@ Host tests: `MethodTableTests`, `CastingTests`, `InterfaceResolutionTests` (type
 ### Refreshing the lists after an ILC version bump
 
 1. Change `IlcVersion` in `build/ilcompiler/IlCompiler.Restore.csproj`, and the SDK pin in `global.json` if it changes too.
-2. Run `build/build.sh --arch all`. For each `Expected type|method|field '…' not found` error, add a fail-fast stub to `DotKernel.Corlib` under the namespace and type named. Check the new member's signature against the `dotnet/runtime` source at the new tag, and archive that source under `research/`.
+2. Run `build/build.sh --arch all`. For each `Expected type|method|field '…' not found` error, add a fail-fast stub to `DotOS.Corlib` under the namespace and type named. Check the new member's signature against the `dotnet/runtime` source at the new tag, and archive that source under `research/`.
 3. Run `build/test.sh`. If `RequiredSymbolsTests` fails, its message names each symbol ILC now demands and each it no longer demands. Edit `build/ilc-native-symbols/<arch>.txt` to match. Keep the file sorted in byte order, one symbol per line.
 4. Update the tables in this section for each symbol added or removed, and give each new one a kernel definition.
 5. If the ReadyToRun header's major version changed, boot stops at `RuntimeStartup`: compare `ModuleHeaders.cs` and the section ids the kernel reads at the new tag before raising `ReadyToRunHeader.MajorVersion`.
@@ -717,7 +717,7 @@ Every other register, FP/SIMD included, comes back as the caller left it: the en
 
 ## User runtime, initrd and Init
 
-**Init** (#30, `src/User/Subsystems/Init`) is safe C#: its `Main` prints `hello from user mode` through `Debug.Print`; with the argument `crash` it reads a field through a null reference instead (#31). Since #48 it then starts the Name subsystem from the initrd and stops it before returning 0 (see [Name subsystem and the user-mode loader](#name-subsystem-and-the-user-mode-loader)). It imports `src/User/Runtime/DotKernel.User.Runtime.props`, the user runtime (first cut decided 2026-12-17, extended in #42), which compiles into every user program:
+**Init** (#30, `src/User/Subsystems/Init`) is safe C#: its `Main` prints `hello from user mode` through `Debug.Print`; with the argument `crash` it reads a field through a null reference instead (#31). Since #48 it then starts the Name subsystem from the initrd and stops it before returning 0 (see [Name subsystem and the user-mode loader](#name-subsystem-and-the-user-mode-loader)). It imports `src/User/Runtime/DotOS.User.Runtime.props`, the user runtime (first cut decided 2026-12-17, extended in #42), which compiles into every user program:
 
 - **Entry** (`Start.cs`). `_start` (`Runtime/<Arch>/Start.S`) copies 8 of the kernel's random bytes into `__security_cookie`, before any guarded function runs, and calls `dk_user_start`. That:
   1. checks the `StartInfo` (version 5: room for nine grants instead of five, #78);
@@ -790,21 +790,21 @@ Every other register, FP/SIMD included, comes back as the caller left it: the en
 **Not yet:** floating-point formatting and parsing, culture, multicast delegates, generic virtual methods, LINQ, and arrays as `IList<T>`. Spans over arrays of references are refused, since the corlib cannot check array covariance.
 
 **Memory-safety tooling** (#45, plan P2).
-- **Project kinds.** Every project compiled into an image sets `DotKernelKind`, and `src/Directory.Build.targets` applies it:
+- **Project kinds.** Every project compiled into an image sets `DotOSKind`, and `src/Directory.Build.targets` applies it:
   - `Kernel`: unsafe allowed; the kernel analyzers DK0001–DK0006.
   - `TrustedCore` (the corlib, the user runtime) and `Test` (test programs): unsafe allowed; never signed.
-  - `Subsystem`, `Driver`, `App` and `Library`: safe C# only. `AllowUnsafeBlocks` is false, they compile against `DotKernel.Corlib.Safe` and the runtime's public API, and the safe-code analyzer DK0007 applies.
+  - `Subsystem`, `Driver`, `App` and `Library`: safe C# only. `AllowUnsafeBlocks` is false, they compile against `DotOS.Corlib.Safe` and the runtime's public API, and the safe-code analyzer DK0007 applies.
 
   A project without a kind fails to build. Which analyzers apply comes from a global config per kind (`src/Analyzers/*.globalconfig`). It is passed as an `EditorConfigFiles` item, because Roslyn's own targets replace `GlobalAnalyzerConfigFiles`. Init is a `Subsystem`; `kernel-tests` and the syscall fuzzer are `Test`.
-- **The runtime as an assembly.** `DotKernel.Runtime.dll` (`src/User/Runtime`) is compiled by ILC as a second input beside each program (`dk_ilc_compile_program`). Its safe API is public: `Thread` (with `Action`), `Debug.Print(string)`, `Arguments`, `Lock`. Raw syscalls and internals are visible only to the test programs (`InternalsVisibleTo`). A fixed-size buffer in another assembly needs `FixedBufferAttribute` in the corlib, which it now has.
-- **`DotKernel.Corlib.Safe`** (`src/Corlib.Safe`): the corlib's own sources compiled with `SAFE_SURFACE`, as a reference-only assembly under the corlib's name. `SAFE_SURFACE` makes internal the `Unsafe` class and the span and string constructors from pointers. `SafetyTests` checks that no visible member has a pointer or function-pointer type and that no `Unsafe` or `Internal.*` type is visible.
+- **The runtime as an assembly.** `DotOS.Runtime.dll` (`src/User/Runtime`) is compiled by ILC as a second input beside each program (`dk_ilc_compile_program`). Its safe API is public: `Thread` (with `Action`), `Debug.Print(string)`, `Arguments`, `Lock`. Raw syscalls and internals are visible only to the test programs (`InternalsVisibleTo`). A fixed-size buffer in another assembly needs `FixedBufferAttribute` in the corlib, which it now has.
+- **`DotOS.Corlib.Safe`** (`src/Corlib.Safe`): the corlib's own sources compiled with `SAFE_SURFACE`, as a reference-only assembly under the corlib's name. `SAFE_SURFACE` makes internal the `Unsafe` class and the span and string constructors from pointers. `SafetyTests` checks that no visible member has a pointer or function-pointer type and that no `Unsafe` or `Internal.*` type is visible.
 - **DK0007** (`tools/Analyzers/SafeCodeAnalyzer.cs`): `unsafe` members, types and blocks; pointer and function-pointer types; `fixed`; and any use of `Unsafe` or `Internal.Runtime` types, in a safe kind.
 - **The unsafe inventory** (`build/unsafe-inventory.txt`): every member of `src/Kernel`, `src/Corlib`, `src/User/Runtime` and `src/Abi` with unsafe code, and what: the `unsafe` modifier, unsafe blocks, `fixed`, pointer types, function pointers, address-of, `Unsafe` calls. It is read from syntax, one sorted line per member, with no line numbers. `UnsafeInventoryTests` (`tests/Analyzers`) fails when the code and the file differ. After review, `DK_UPDATE_UNSAFE_INVENTORY=1 dotnet test --project tests/Analyzers` rewrites the file.
 - **Signing** (`tools/Sign`, `dk-sign`):
-  - **Key:** ECDSA over P-384 with SHA-384 (decided 2026-12-18). The build key is made on first use in the user's local data directory (`~/.local/share/dotkernel/keys` on Linux; `DK_SIGNING_KEY_DIR` overrides it). The directory is mode 0700 and the private key 0600, and an existing key is never overwritten.
+  - **Key:** ECDSA over P-384 with SHA-384 (decided 2026-12-18). The build key is made on first use in the user's local data directory (`~/.local/share/dotos/keys` on Linux; `DK_SIGNING_KEY_DIR` overrides it). A key that an earlier build made in `dotkernel/keys` there is used from where it is, and nothing moves or copies it. The directory is mode 0700 and the private key 0600, and an existing key is never overwritten.
   - **What may be signed:** `sign` refuses any kind but a safe one, any module the compiler marked with `System.Security.UnverifiableCodeAttribute`, and any module that refers to `Unsafe` or `Internal.Runtime`. The compiler adds that attribute to every module compiled with unsafe enabled once the corlib defines it, which it now does.
   - **The record:** `<image>.sig` holds the format, the algorithm, the key's SHA-256 fingerprint, the name, the kind and the image's SHA-384, then an IEEE P1363 signature over those lines.
-  - **The build:** `build/build.sh` signs each safe program (Init) and puts its `.sig` and `dotkernel-build.pub` in the initrd. ECDSA signatures are randomized, so a rebuilt initrd differs in those bytes. Nothing verifies on the device until driver loading (M11).
+  - **The build:** `build/build.sh` signs each safe program (Init) and puts its `.sig` and `dotos-build.pub` in the initrd. ECDSA signatures are randomized, so a rebuilt initrd differs in those bytes. Nothing verifies on the device until driver loading (M11).
 
 **Generated IPC** (#46, plan §8).
 - **Declaring a service.** An interface marked `[IpcInterface(Protocol = p)]`, whose methods carry `[IpcMethod(id)]` and return `Status`, gets two generated classes beside it, from `tools/IpcGenerator`, which every user project kind loads:
@@ -817,7 +817,7 @@ Every other register, FP/SIMD included, comes back as the caller left it: the en
   - DK1003: a missing or repeated id;
   - DK1004: more than one message's worth of fixed arguments;
   - DK1005: a generic method or a `ref` parameter.
-- **Wire format** (`DotKernel.Ipc.IpcWire`):
+- **Wire format** (`DotOS.Ipc.IpcWire`):
   - the label is `protocol << 16 | method`;
   - the arguments are one stream of words, the first 4 in registers and the rest in the caller's IPC buffer;
   - a string is its length then UTF-16 units 4 to a word, and bytes their length then 8 to a word;
@@ -826,7 +826,7 @@ Every other register, FP/SIMD included, comes back as the caller left it: the en
   The reply's label is the method's status, and its words are the `out` values.
 - **Failures.** A request that would not fit is `InvalidArgument` without a call. An unknown protocol or method is answered `NotImplemented`. A request that does not decode, including an out-of-range value for a narrow type, is answered `InvalidArgument` and never reaches the implementation. A dead server gives the kernel's `PeerDied`. A reply the kernel refuses (a capability the server does not hold or cannot pass on) is replaced by one carrying only the kernel's status, and the proxy returns that status rather than `InvalidArgument` (#124). Before #124, `Serve` went back to receiving and the caller waited for ever. An `out` handle a method leaves unset travels as an empty slot.
 - **Capabilities a server receives** (#123). The kernel puts every capability in a message into the server's table before `Serve` sees it. The implementation owns those its parameters received. `Serve` closes every other one before it replies: all of a call to another protocol or an unknown method, all of a request that does not decode, and any beyond what the method reads (`IpcReader.CapabilitiesRead`). Until #123 they stayed, so any client could fill a server's capability quota.
-- **The library** is the runtime's public `DotKernel.Ipc` namespace: the handle structs, `IpcWriter` and `IpcReader` (plain structs of 132 words and 4 capability slots), `IpcClient`, `IpcServer` (with `CallerBadge`, the calling capability's badge) and `IIpcDispatcher`.
+- **The library** is the runtime's public `DotOS.Ipc` namespace: the handle structs, `IpcWriter` and `IpcReader` (plain structs of 132 words and 4 capability slots), `IpcClient`, `IpcServer` (with `CallerBadge`, the calling capability's badge) and `IIpcDispatcher`.
 - **IPC buffers.** Each thread's IPC buffer is a page-heap page made at its first IPC call and freed when its record is reaped.
 - **The ABI.** `Status` is now public in `src/Abi`.
 - **The build.** ILC takes every assembly in a program's output directory except the corlib, so interface libraries compile into the image.
@@ -905,35 +905,35 @@ Host `GcTests` cover:
 ## SDK, templates and dk
 
 **What it is** (#47, plan §16; decided 2026-12-18, plan §21). The first cut of the developer experience, for apps and libraries outside the tree:
-- **`DotKernel.Sdk`** (`sdk/DotKernel.Sdk`) is an MSBuild SDK package.
-  - A project names it as `<Project Sdk="DotKernel.Sdk">`, with the version in `global.json`'s `msbuild-sdks`.
-  - Over `Microsoft.NET.Sdk` it applies `src/Directory.Build.props`'s settings: no BCL, DotKernel's corlib.
+- **`DotOS.Sdk`** (`sdk/DotOS.Sdk`) is an MSBuild SDK package.
+  - A project names it as `<Project Sdk="DotOS.Sdk">`, with the version in `global.json`'s `msbuild-sdks`.
+  - Over `Microsoft.NET.Sdk` it applies `src/Directory.Build.props`'s settings: no BCL, dotOS's corlib.
   - It accepts the safe kinds only (`App`, `Library`, `Driver`, `Subsystem`), and sets `AllowUnsafeBlocks` to false after the project body, so a project cannot turn unsafe code back on.
-  - It compiles against `ref/DotKernel.Corlib.dll` (the safe surface) and `ref/DotKernel.Runtime.dll`, with DK0007, the IPC generator and the safe analyzer config.
-  - Every project also references `DotKernel.Interfaces`, `DotKernel.Crypto` (#108), and an `App` or `Library` `DotKernel.Api` (#126), from the package's `libraries/`; a `Driver` references `DotKernel.Drivers` (#61). They are copied beside the program, and `build.sh` compiles every assembly there in with it.
+  - It compiles against `ref/DotOS.Corlib.dll` (the safe surface) and `ref/DotOS.Runtime.dll`, with DK0007, the IPC generator and the safe analyzer config.
+  - Every project also references `DotOS.Interfaces`, `DotOS.Crypto` (#108), and an `App` or `Library` `DotOS.Api` (#126), from the package's `libraries/`; a `Driver` references `DotOS.Drivers` (#61). They are copied beside the program, and `build.sh` compiles every assembly there in with it.
   - `dotnet build` gives IL. The native image comes from `dk image`; the plan's `-p:DkArch=all` inside MSBuild comes later.
-- **`DotKernel.Sdk.Testing`** (`sdk/DotKernel.Sdk.Testing`, net11.0) is the host IPC layer.
+- **`DotOS.Sdk.Testing`** (`sdk/DotOS.Sdk.Testing`, net11.0) is the host IPC layer.
   - It is the runtime's own pure IPC files (wire format, writer and reader, handles, attributes, `Status`) compiled against the BCL.
   - `IpcClient` hands each request to the dispatcher served on the endpoint, encoded and checked exactly as between processes.
   - `HostIpc.Serve(dispatcher, badge)`, `WithBadge` and `Stop` (after which calls give `PeerDied`), plus `IpcServer.CallerBadge`.
   - `Debug.Print` writes the console and keeps `Debug.Lines`.
   - It carries the IPC generator, so test projects get the proxies and dispatchers too.
-  - Since #126 it compiles `DotKernel.Interfaces`' and `DotKernel.Api`'s sources too, with a host `InitialHandles`. `HostApi.Start(appName)` serves Name (over the real `NameRegistry`, so its ownership rules hold) and the Native API in-process, so `Names` and `NativeApi.WhoAmI` work in a unit test. `StartAnother` gives a second app of the same system, `Use` switches the test to it, and `Grant` fills a service slot. The slots follow the test's execution context, so tests running at once stay apart. `NativeApi.Log` and `Config` give `NotFound` there.
+  - Since #126 it compiles `DotOS.Interfaces`' and `DotOS.Api`'s sources too, with a host `InitialHandles`. `HostApi.Start(appName)` serves Name (over the real `NameRegistry`, so its ownership rules hold) and the Native API in-process, so `Names` and `NativeApi.WhoAmI` work in a unit test. `StartAnother` gives a second app of the same system, `Use` switches the test to it, and `Grant` fills a service slot. The slots follow the test's execution context, so tests running at once stay apart. `NativeApi.Log` and `Config` give `NotFound` there.
   - Since #61 it also has the hardware doubles of [Driver SDK](#driver-sdk): `HostMemory`, `HostIrq`, `HostRegisterBlock` and a simulated virtio-blk.
-- **`DotKernel.Templates`** (`sdk/templates`) holds four templates:
+- **`DotOS.Templates`** (`sdk/templates`) holds four templates:
   - **`dk-app`:** an `App` with `Main`, its logic in `Greeting.cs`, and a greeting service (`IGreeter`, `GreeterService`) it registers with Name, looks up and calls (#126); its host tests do the same through `HostApi`.
   - **`dk-library`:** a `Library` with an `[IpcInterface]` service.
   - **`dk-driver`** (#61): a `Driver` for QEMU's `edu` device. `Program.cs` holds the attributes and the `IDriver`; `FactorialDevice.cs` the logic, which its host tests run against a `HostRegisterBlock`. The manifest's driver name is made from the project's, in lower case with dashes.
   - **`dk-subsystem`** (#61): a `Subsystem` that serves an `[IpcInterface]` on its first capability and tells callers apart by badge. Nothing starts it by itself: Init decides which subsystems run and what they hold.
 
-  Each comes with a `<Name>.Tests` xUnit project that compiles the project's sources (without a program's `Program.cs`) against the BCL and `DotKernel.Sdk.Testing`. Each template also writes:
+  Each comes with a `<Name>.Tests` xUnit project that compiles the project's sources (without a program's `Program.cs`) against the BCL and `DotOS.Sdk.Testing`. Each template also writes:
   - a `global.json` naming the SDK version and the Microsoft.Testing.Platform runner;
   - with `--Feed DIR`, a `nuget.config` naming the package source.
 
   `--SdkVersion` picks another package version.
 - **`dk`** (`tools/Dk`) is a .NET local tool:
-  - install it with `dotnet new tool-manifest` and `dotnet tool install DotKernel.Dk --add-source <feed>`, then run `dotnet dk …`;
-  - it finds the checkout from `--root`, then `DOTKERNEL_ROOT`, then the nearest directory above with `build/build.sh`;
+  - install it with `dotnet new tool-manifest` and `dotnet tool install DotOS.Dk --add-source <feed>`, then run `dotnet dk …`;
+  - it finds the checkout from `--root`, then `DOTOS_ROOT`, then the nearest directory above with `build/build.sh`;
   - `dk image` reads each app's `AssemblyName` with MSBuild and passes `DK_APPS="<name>=<dir> …"` to `build.sh`, which builds, compiles, links and signs each app like the in-tree programs and adds it to the initrd.
 
   Names must be letters, digits, `.`, `_` and `-`, and must not be an existing program. Directories must be full paths without spaces or `=`. `build.sh` checks the same again.
@@ -963,8 +963,8 @@ The tree's own projects keep `src/Directory.Build.targets` and never need the pa
 - `SdkTests` (integration):
   - packs at a version of its own into a scratch source and restores into a scratch NuGet cache, reading the machine's cache as a source, so it needs no network and leaves the machine's NuGet state alone;
   - installs the templates into a scratch template store, then creates, builds and tests all four;
-  - checks the built assemblies reference DotKernel's corlib and not the BCL, and carry no `UnverifiableCodeAttribute`;
-  - gives the app code that uses `DotKernel.Crypto`, and a host test of it;
+  - checks the built assemblies reference dotOS's corlib and not the BCL, and carry no `UnverifiableCodeAttribute`;
+  - gives the app code that uses `DotOS.Crypto`, and a host test of it;
   - checks an `unsafe` method fails with CS0227 even with `AllowUnsafeBlocks` set in the project;
   - installs `dk` as a local tool, and checks the command it prints and a refusal.
 - `HostApiTests` (`tests/Analyzers`): Name's ownership between two apps, tests running at once, ungranted services, a disposed app.
@@ -991,7 +991,7 @@ The tree's own projects keep `src/Directory.Build.targets` and never need the pa
 - **Not yet:** checking an image's signature before loading it (the P-384 verifier is M11).
 
 **The Name subsystem** (`src/User/Subsystems/Name`, `name` in the initrd; decided 2026-12-18 and 2026-12-19). Safe C#, kind Subsystem, signed.
-- **The contract** is `INameService` in `src/User/Interfaces` (`DotKernel.Interfaces`, kind Library), protocol `0x0001`:
+- **The contract** is `INameService` in `src/User/Interfaces` (`DotOS.Interfaces`, kind Library), protocol `0x0001`:
   - `Register(name, endpoint)`;
   - `Lookup(name, out endpoint)`;
   - `Unregister(name)`.
@@ -1042,9 +1042,9 @@ The tree's own projects keep `src/Directory.Build.targets` and never need the pa
   Then every process ends with status 0.
 - **`InitTests`** check that the plain `init` boot starts and stops Name.
 
-## ApiNative and DotKernel.Api
+## ApiNative and DotOS.Api
 
-**The subsystem note** (#49; decided 2026-12-19). Every user image `build.sh` links carries `.note.dotkernel.subsystem` (plan §2): owner `DotKernel`, type 1, descriptor `native` and its terminator. It comes from `src/User/Runtime/Common/SubsystemNote.S`, a data-only file that `dk_assemble_user` assembles for every architecture, and lld gives it a `PT_NOTE` segment.
+**The subsystem note** (#49; decided 2026-12-19). Every user image `build.sh` links carries `.note.dotos.subsystem` (plan §2): owner `dotOS`, type 1, descriptor `native` and its terminator. It comes from `src/User/Runtime/Common/SubsystemNote.S`, a data-only file that `dk_assemble_user` assembles for every architecture, and lld gives it a `PT_NOTE` segment.
 - **Reading it.** `ElfImage` keeps up to 4 `PT_NOTE` segments, each inside the file (`BadNote` otherwise). `TryFindNote(owner, type)` walks their notes with every size checked against the segment.
 - **Requiring it.** `ProgramOptions.RequiredSubsystem` makes the loader refuse an image whose note is missing or names another subsystem (`WrongSubsystem`). `SubsystemNote` holds the owner, the type and `Native`.
 - **Who checks.** System components start without the check (Init's, and since #56 Process's for an empty `requiredSubsystem`); ApiNative asks Process for the `native` note on every app.
@@ -1067,7 +1067,7 @@ The tree's own projects keep `src/Directory.Build.targets` and never need the pa
 - **Bookkeeping.** `AppTable` holds at most 16 apps, under the runtime's `Lock`. Every capability a refused call brought is closed.
 - **Life.** It prints `api-native: serving`, and `api-native: stopped` when Init closes its endpoint. Init starts it through Process with its own quota: 32 MiB, 64 threads, 256 capabilities and CPU weight 128.
 
-**`DotKernel.Api`** (`src/User/Api`, kind Library) is the first cut of the native client library:
+**`DotOS.Api`** (`src/User/Api`, kind Library) is the first cut of the native client library:
 - `NativeApi.IsAvailable`, `NativeApi.WhoAmI` and the handle slots (`ApiHandle` 3, `NameHandle` 4);
 - `Names.Register`, `Lookup` and `Unregister` through the app's identity.
 
@@ -1092,7 +1092,7 @@ It is not yet in the SDK packages.
 
 ## Driver packages
 
-**The format** (#50, plan §8.1; decided 2026-12-19). A driver is a Driver-kind program written against `DotKernel.Drivers` (`src/User/Sdk.Drivers`). Exactly one of its classes carries `[Driver(name, Version, Kind, Instances)]`. It may also carry:
+**The format** (#50, plan §8.1; decided 2026-12-19). A driver is a Driver-kind program written against `DotOS.Drivers` (`src/User/Sdk.Drivers`). Exactly one of its classes carries `[Driver(name, Version, Kind, Instances)]`. It may also carry:
 - `[Provides(typeof(...))]`;
 - match attributes (`MatchPci`, `MatchPciClass`, `MatchUsb`, `MatchUsbClass`, `MatchAcpi`, `MatchDeviceTree`, `MatchFileSystem`);
 - `[BootStart]`;
@@ -1111,7 +1111,7 @@ instances = shared
 arch = riscv64
 interfaces = ITestDevice
 boot_start = true
-match = dt:dotkernel,test-device
+match = dt:dotos,test-device
 match = acpi:DKTE0001
 match = pci:1af4:10ff
 capabilities = mmio, irq
@@ -1207,7 +1207,7 @@ ACPI's bytecode names the hardware it wants, often registers a driver holds too 
 - **An address nothing answers at** faults on arm64 and riscv64. Every register access of the kernel is a one-instruction stub (`dk_mmio_read32` and the like). While such an access runs for firmware's code, the trap dispatcher makes a fault inside a stub return to the stub's caller (`PhysicalAccess.TryAbandon`, `IHalTrap.TryLeaveDeviceAccess`), and the call gives `InvalidAddress`. The same fault in the kernel's own accesses still panics. An error that arm64 hardware reports only later (SError, possible after a write) is not caught and stops the kernel. QEMU's x64 reads such an address as 0.
 - **Known limit:** without an IOMMU, firmware's code can program a device's MSI or DMA registers and have the device write to memory.
 
-**Runtime.** `DotKernel.User.Runtime.Ports` reads and writes 8, 16 and 32-bit ports (`Runtime/X64/Ports.S`, two macros); on arm64 and riscv64 the same entry points branch to a runtime failure. `Syscalls` wraps every call above.
+**Runtime.** `DotOS.User.Runtime.Ports` reads and writes 8, 16 and 32-bit ports (`Runtime/X64/Ports.S`, two macros); on arm64 and riscv64 the same entry points branch to a runtime failure. `Syscalls` wraps every call above.
 
 **Tests.** `HardwareTests` (integration) boots the `hardware` scenario with QEMU's `edu` device (`dma_mask` widened to 64 bits) on x64, arm64 with GICv3 and with GICv2, and riscv64 with the IMSIC and with the PLIC. The kernel finds the PCI configuration window (MCFG, or `pci-host-ecam-generic`) and starts kernel-tests with the root. kernel-tests (`HardwareTests.cs`):
 - maps bus 0, finds edu, enables it, carves and maps its BAR0, and checks its id and liveness registers and its factorial unit, waiting for the result itself (on QEMU 10.2.1 edu's status bit 0 cleared before the result was in, in 198 of 200 tries);
@@ -1255,13 +1255,13 @@ What arrives later by IPC is listed with each subsystem:
 
 | Key | Values | Default | Project property |
 |-----|--------|---------|------------------|
-| `services` | `time`, `console`, `windows` (#95), comma-separated | none | `DotKernelServices` |
-| `memory_mib` | 1–2^20 | 16 | `DotKernelMemoryMiB` |
-| `threads` | 1–2^20 | 16 | `DotKernelThreads` |
-| `capabilities` | 1–2^20 | 64 | `DotKernelCapabilities` |
-| `restart` | `never`, `on-crash` | `never` | `DotKernelRestart` |
-| `network` | `machine`, `local`, `internet`, comma-separated: with whom it may talk (#91) | none | `DotKernelNetwork` |
-| `listen` | at most 8 of `tcp/<port>` and `udp/<port>`: where those may begin; needs `network` | none | `DotKernelListen` |
+| `services` | `time`, `console`, `windows` (#95), comma-separated | none | `DotOSServices` |
+| `memory_mib` | 1–2^20 | 16 | `DotOSMemoryMiB` |
+| `threads` | 1–2^20 | 16 | `DotOSThreads` |
+| `capabilities` | 1–2^20 | 64 | `DotOSCapabilities` |
+| `restart` | `never`, `on-crash` | `never` | `DotOSRestart` |
+| `network` | `machine`, `local`, `internet`, comma-separated: with whom it may talk (#91) | none | `DotOSNetwork` |
+| `listen` | at most 8 of `tcp/<port>` and `udp/<port>`: where those may begin; needs `network` | none | `DotOSListen` |
 
 Any other key, an unknown service or a repeat is refused, so a typo never passes as a default.
 
@@ -1272,14 +1272,14 @@ Any other key, an unknown service or a repeat is refused, so a typo never passes
 
 **Integrity.**
 - **Signing:** an app's signature covers its ELF and its manifest (`dk-sign sign … App <name> --manifest`), as a driver's does.
-- **Verifying:** when ApiNative (Process badge 2, `IProcessService.ApiNativeBadge`) asks Process to start a program, Process first verifies `<program>.sig` with `dotkernel-build.pub` in user mode (`AppSignatures`, `DotKernel.Crypto`). The record must name the program and kind `App` (`DriverSignature.Failure(…, name, kind)`) and match both files. Otherwise the start is refused with `MissingRights`, logged as `process: refused to start <app>: …`.
+- **Verifying:** when ApiNative (Process badge 2, `IProcessService.ApiNativeBadge`) asks Process to start a program, Process first verifies `<program>.sig` with `dotos-build.pub` in user mode (`AppSignatures`, `DotOS.Crypto`). The record must name the program and kind `App` (`DriverSignature.Failure(…, name, kind)`) and match both files. Otherwise the start is refused with `MissingRights`, logged as `process: refused to start <app>: …`.
 
 **Delivery** (`INativeApi.UseServices(time, console)`, Init only, once). Init gives ApiNative capabilities with Duplicate, again after ApiNative restarts. An app's initial handles are:
 1. its ApiNative endpoint;
 2. its Name identity;
 3. Time and Console, each a send-only copy if declared, or an empty slot. Windows are asked for ([Display](#display)). There was a service `input`, every key of the whole system; by the owner's decision (#95) no app gets that any more.
 
-`ProgramOptions.GrantEmpty`, and the loader's acceptance of an empty grant, keep the later slots fixed. `NativeApi.Time`, `Console` and `Input` (`DotKernel.Api`) give a proxy, or `NotFound` for an empty slot.
+`ProgramOptions.GrantEmpty`, and the loader's acceptance of an empty grant, keep the later slots fixed. `NativeApi.Time`, `Console` and `Input` (`DotOS.Api`) give a proxy, or `NotFound` for an empty slot.
 
 **Tests** (`subsystems` scenario, every architecture).
 - `policy-app` (`services = time`) checks from inside that it holds `endpoint(send) endpoint(send) endpoint(send) - -` and that Time works.
@@ -1319,7 +1319,7 @@ Any other key, an unknown service or a repeat is refused, so a typo never passes
 
 **Config** (`src/User/Subsystems/Config`, `IConfig` 0x000C, `ConfigStore`; 8 MiB).
 - **Settings:** a section's settings come from its schema, the manifest lines `config.<key> = int|bool|string <default>`:
-  - in an app's manifest, from `DotKernelSettings` (`;`-separated);
+  - in an app's manifest, from `DotOSSettings` (`;`-separated);
   - in a driver's manifest, from `[Setting(key, SettingKind, default)]`;
   - for a subsystem, in Init's code (Input's `keymap = string us`).
 
@@ -1337,7 +1337,7 @@ Any other key, an unknown service or a repeat is refused, so a typo never passes
 ## Trusted prompt
 
 **In text mode** (#60, plan §14.1; decided 2026-12-21). `IConsole.Prompt(question, out yes)` needs the prompt role (`ServiceRoles.Prompt`, bit 43). Init holds one; no app is given one.
-- **The marker:** the prompt is framed by `TrustedPrompt.Frame`: inverse video (`ESC [7m`), `[ DotKernel trusted prompt ]`, normal video. Other sequences also give inverse video or move the cursor, so Console takes every control character but newline and tab out of every other write (`TrustedPrompt.Clean`, #149), and nothing else can draw it.
+- **The marker:** the prompt is framed by `TrustedPrompt.Frame`: inverse video (`ESC [7m`), `[ dotOS trusted prompt ]`, normal video. Other sequences also give inverse video or move the cursor, so Console takes every control character but newline and tab out of every other write (`TrustedPrompt.Clean`, #149), and nothing else can draw it.
 - **While it is up:** other writes are held back and written after, and keys reach only the prompt: `y` or `n`, then Enter; Backspace clears. The first Enter settles it, so the rest of a paste cannot change the answer (#149). It gives up after 120 s, answering no.
 - **Who can answer:** whoever types on a keyboard Input has, or on the kernel's serial port (#149, the owner's choice).
 - **Afterwards:** the question and answer go to the audit stream.
@@ -1360,7 +1360,7 @@ Any other key, an unknown service or a repeat is refused, so a typo never passes
 - **Device** supervises drivers (#51).
 - **ApiNative** supervises apps.
 
-All three use one policy, `RestartPolicy` (`DotKernel.Processes`): restart after 100 ms, doubling to 5 s, and give up after more than 5 crashes in a minute.
+All three use one policy, `RestartPolicy` (`DotOS.Processes`): restart after 100 ms, doubling to 5 s, and give up after more than 5 crashes in a minute.
 
 **Init.** Each subsystem has a watcher thread (`Supervised`), the one thing that waits for its end.
 - **An end Init did not ask for** is logged (`<name> ended unexpectedly (killed)`). The subsystem is started again after the back-off on the endpoint Init created and still owns (`restarted <name>`). Clients' capabilities therefore stay valid. A call made while it is down waits for the new instance; only a call the dead instance had received ends with `PeerDied`.
@@ -1385,7 +1385,7 @@ All three use one policy, `RestartPolicy` (`DotKernel.Processes`): restart after
 - **A program that may exit** (`Supervised.MayExit`: the shell) and ends with status 0 is started again at once, without a crash report and without counting towards giving up.
 
 **ApiNative.** An app's manifest is the `<program>.manifest` member beside it in the initrd.
-- **Format:** `key = value` with `;` or `#` comments; only `restart = never | on-crash`, anything else refused (`AppManifest`). `build.sh` writes it from the project property `DotKernelRestart`.
+- **Format:** `key = value` with `;` or `#` comments; only `restart = never | on-crash`, anything else refused (`AppManifest`). `build.sh` writes it from the project property `DotOSRestart`.
 - **Restarts:** an app that crashes (killed, or the runtime's failure code 255) is started again with the same arguments when its manifest says `on-crash`, under the policy. Init's notification fires only at its final end. A crash without the opt-in is logged and the app stays down.
 
 **Tests.**
@@ -1474,13 +1474,13 @@ When the driver ends, its memory goes at once. Each row looks whether it is stil
 - **During a trusted prompt** the console is above all, and no window gets anything. The one with the focus hears `FocusLost` and afterwards `FocusGained`.
 - **The end.** Every 250 ms Display takes away the windows of apps that have ended (`Sweep`).
 
-`DotKernel.Api.Window` is the app's side: an array of pixels, `Show` for the part that changed, `Next` and `Wait` for events. It keeps the two buffers in step, and when Display was started again it opens the window anew with the last picture. In a host test, `HostApi.GrantWindows` gives the app a display of the test's.
+`DotOS.Api.Window` is the app's side: an array of pixels, `Show` for the part that changed, `Next` and `Wait` for events. It keeps the two buffers in step, and when Display was started again it opens the window anew with the last picture. In a host test, `HostApi.GrantWindows` gives the app a display of the test's.
 
 **Tests.** `CompositorTests` compares the compositor with a model that draws everything again after each change; `DesktopTests` covers windows and `Window` against the real desktop; `TextScreenTests` covers the text, the formats and the text kept. `DriverTests` checks in the guest that only Display's role opens the framebuffer and that a second `Take` ends the first. `DisplayTests` uses the console on every architecture through QEMU's keyboard, mouse and screenshots, from which `ScreenText` reads the letters back: typing, the pointer, a trusted prompt, and all again after the driver, Console, Display and Input were killed; and with `window-app` two windows, their order and keys, the prompt above them, an app that ends, and a Display that was killed under a window. `device-tests pointer` beside the shell says when an event reaches a subscriber without the role.
 
 ## Gui toolkit
 
-`DotKernel.Gui` (#96, `src/User/Gui`, safe C#, in the SDK) is what apps draw and build windows with. It runs in the app with the app's rights and is no boundary: the system trusts nothing that it draws.
+`DotOS.Gui` (#96, `src/User/Gui`, safe C#, in the SDK) is what apps draw and build windows with. It runs in the app with the app's rights and is no boundary: the system trusts nothing that it draws.
 
 **Drawing.** `Canvas` draws into `Window.Pixels`: fills, lines, frames, round corners, pictures with alpha and text, all inside a clip that only gets smaller. Colours are 0xAARRGGBB. There is no floating point in the corlib, so all of it is in whole numbers. Painting allocates nothing once the characters in use are known.
 
@@ -1697,7 +1697,7 @@ The script compiles every module that makes a table for 32-bit and 64-bit intege
 
 ## Driver signatures in user mode
 
-**`DotKernel.Crypto`** (`src/User/Crypto`, #51; decided 2026-12-21). It is safe C#, kind Library, and part of the SDK for every kind of project (#108). A program that uses none of it has none of it in its image. No private key of a signature is ever used on the target, so P-384 does not run in constant time.
+**`DotOS.Crypto`** (`src/User/Crypto`, #51; decided 2026-12-21). It is safe C#, kind Library, and part of the SDK for every kind of project (#108). A program that uses none of it has none of it in its image. No private key of a signature is ever used on the target, so P-384 does not run in constant time.
 - **`Sha256`, `Sha384`, `Sha512`** (FIPS 180-4) hash data that is all there; `Sha256Hasher` and `Sha512Hasher` take it in parts. Their constants were computed exactly from the primes' roots, not copied.
 - **`HmacSha256`, `HmacSha384`, `HmacSha512`** (RFC 2104, #108): `Tag` and `Verifies`. The time taken depends on the lengths of key and data and not on what they hold. What was made of the key is cleared afterwards, but a copy that the garbage collector left when it moved something is not.
 - **`ConstantTime.AreEqual`** compares secrets, looking at every byte whatever the first ones are. A tag must never be compared with a loop that stops early.
@@ -1715,7 +1715,7 @@ The script compiles every module that makes a table for 32-bit and 64-bit intege
 
 ## Cryptography for TLS
 
-`DotKernel.Crypto` has what a TLS 1.3 client needs since #93. All of it is safe C# in the SDK, for every kind of project.
+`DotOS.Crypto` has what a TLS 1.3 client needs since #93. All of it is safe C# in the SDK, for every kind of project.
 
 | Class | What it does | Specification |
 |---|---|---|
@@ -1760,7 +1760,7 @@ So a client asks for ChaCha20-Poly1305 first. The processors' own AES instructio
 
 ## TLS
 
-**What it is** (#93). `DotKernel.Tls` (`src/User/Tls`, safe C#, in the SDK) is the client's side of TLS 1.3 (RFC 8446). `TlsClient` works on bytes and knows no socket. `TlsStream` in `DotKernel.Api` puts it on a TCP socket.
+**What it is** (#93). `DotOS.Tls` (`src/User/Tls`, safe C#, in the SDK) is the client's side of TLS 1.3 (RFC 8446). `TlsClient` works on bytes and knows no socket. `TlsStream` in `DotOS.Api` puts it on a TCP socket.
 
 **For an app:** `NetworkAccess.ConnectSecurely(host, port, timeout, out stream, out failure, protocols)`.
 - The manifest needs `time` among its services, as certificates run out.
@@ -1816,7 +1816,7 @@ When the pin was set (2026-12-29) the file was compared with the one in `nss-3.1
 **Who holds what** (#51, plan §8, §8.1). Init starts Device through Process with its endpoint, a Process capability (badge 4) and, since #52, the hardware root, then moves it a copy of the initrd (`UsePackages`). That copy is a memory object, which is move-only, so it cannot be an initial grant. Device's quota: 64 MiB, 384 capabilities and, since #70, 48 threads. Each run of pages its heap maps is a memory object, and so a capability, so reading the packages fills the default 64. Device carves every resource a bus driver describes (#52); no driver holds the root. Since #55, Init also gives it the subsystems drivers feed (`UseServices`), and besides the platform's root node `StartPlatform` makes `bus:boot-framebuffer` and `bus:boot-clock` from the kernel's firmware copies 3 and 4 (see Device drivers). Any driver bound to a node Device made gets that node's firmware copy; bus drivers cannot describe one.
 
 **The index** (`Packages`, `DriverIndex`). A `drivers/<name>/` package is indexed only if:
-- its signature record verifies with the build key, the `dotkernel-build.pub` that `build.sh` puts in the initrd;
+- its signature record verifies with the build key, the `dotos-build.pub` that `build.sh` puts in the initrd;
 - its manifest parses;
 - `DriverAbi` accepts its ABI;
 - it names this architecture (`Platform.Architecture`, from the image's ELF header).
@@ -1861,7 +1861,7 @@ What else changed:
 - **Names.** A device's name is `<driver>.<n>` with the lowest `n` no current device has, so a device that goes and comes back has its old name.
 - **Idle instances.** An instance left with no devices is stopped 30 s later (`device: stopping <driver>, idle with no devices`). This counts from its last device going, or from its start if it never had one, and covers bus drivers too. Device's worker wakes every second to look.
 
-**SDK** (`DotKernel.Drivers`).
+**SDK** (`DotOS.Drivers`).
 - **`IDriver`:** `Start`, `AddDevice`, `RemoveDevice`, `Stop` and `Suspend`.
 - **`DeviceContext`:**
   - `MapRegisters(n)`, `OpenPorts(n)` and `Configuration()` give a `RegisterBlock` or a `PciConfig`;
@@ -2026,11 +2026,11 @@ A device counts as its driver's (`List`, `NodeAt`) from when it is bound. Its na
 - **`IAppNetwork`** (0x0020) has only what an app may do: connect, listen, use UDP, look up a name. It shows no interfaces, addresses or routes, and has no pings. Its endpoint is one of Network's own, and the caller's badge is the app (`AppSessions`), so no app can fetch what another asked for.
 - **Limits for each app:** 16 connections, 8 sockets of UDP, 8 listeners, 4 lookups. A session goes with the app's process, within five seconds.
 - **UDP** without a port of the manifest's has a random one and takes messages only from an address and port that the app has written to, the last 32 (`UdpPeers`). A protocol whose server answers from another port needs a port in `listen`.
-- **`DotKernel.Api`:** `NetworkAccess` (`Find`, `Connect`, `OpenUdp`, `ListenTcp`, `ListenUdp`), `TcpServer`, `TcpSocket`, `UdpSocket` and `NetworkAddress`. Calls take a time limit; those named `Try…` and `BeginConnect` return at once. Sockets can share a `SocketSignal`: one thread waits for it, then tries each of them. A waiting call that took the signal raises it again for the others. `Connect` tries the addresses of a name in turn, each with its share of the time.
+- **`DotOS.Api`:** `NetworkAccess` (`Find`, `Connect`, `OpenUdp`, `ListenTcp`, `ListenUdp`), `TcpServer`, `TcpSocket`, `UdpSocket` and `NetworkAddress`. Calls take a time limit; those named `Try…` and `BeginConnect` return at once. Sockets can share a `SocketSignal`: one thread waits for it, then tries each of them. A waiting call that took the signal raises it again for the others. `Connect` tries the addresses of a name in turn, each with its share of the time.
 - **What goes over a socket can be read and changed on the way** until TLS is there (#93).
 - **In a unit test,** `HostApi.GrantNetwork` gives the app an `IAppNetwork` that the test plays.
 
-Tests: `AppNetworkTests` has the sockets of `DotKernel.Api` against such a network, and `ServiceTests` the sessions. `ReachTests` has which addresses are local. `AppNetworksTests` and `AppManifestTests` have the owner's decisions. `NetworkStackTests` runs `network-app` on every architecture against a server and a client on the host, with a yes at the prompt, also after Network was killed, and blocks it at the end. `policy-app` checks that it gets no network.
+Tests: `AppNetworkTests` has the sockets of `DotOS.Api` against such a network, and `ServiceTests` the sessions. `ReachTests` has which addresses are local. `AppNetworksTests` and `AppManifestTests` have the owner's decisions. `NetworkStackTests` runs `network-app` on every architecture against a server and a client on the host, with a yes at the prompt, also after Network was killed, and blocks it at the end. `policy-app` checks that it gets no network.
 
 Tests of the stack: `NeighbourTests`, `Ipv4Tests`, `Ipv6Tests`, `UdpTests`, `DhcpTests` and `TcpTests` (`tests/Analyzers/Network`) against packets that the test writes from the RFCs itself, with 200,000 damaged frames for each kind of IP and 20,000 exchanges with damaged DHCP answers. `TcpWireTests` has two stacks talk, also with cards that fill in checksums and cut segments (`OffloadingCard`), over a simulated cable that loses, repeats, reorders, delays and damages frames and forges others, with and without the options of TCP, and checks every byte and how well a narrow and a long way are used. `ServiceTests` goes through the real messages, with a card whose driver is the test. `SystemVolumeTests` finds the secret of the lasting addresses unchanged after a second boot, and nowhere in the output. `NetworkStackTests` on every architecture has QEMU's three cards, each on a network of its own: its addresses, a ping and a file of 100 kB by TFTP, and 1 MiB there and back over TCP with a server in the test, over each, with IPv4 and IPv6, again after each driver was killed, after the USB adapter was pulled out and put back, and after Network was killed, when the lasting address is the same and the temporary one is not. A client in the test also connects to the guest. `NetworkSpeedTests` measures. `DnsTests` has the names, with 300,000 damaged answers, and `NamesAndTimeTests` has them in the guest on every architecture, with the time, on a network that the test plays itself (`PlayedNetwork`), and sees that nobody else is asked. `NetworkCommandTests` has the shell's commands. It runs without an IOMMU; `NetCardTests` has the cards with one.
 
@@ -2051,7 +2051,7 @@ These figures compare the system with itself; they say little of a real machine.
 
 **The format** (`Packager` in `tools/Sign` writes it, `PackageHeader` reads it):
 1. `DKPKG1`, a new line and a zero byte; then the length of the text that follows, in four bytes with the lowest first, at most 64 KiB.
-2. The text: `dotkernel-package 1`, `algorithm ecdsa-p384-sha384`, `key <fingerprint>`, `kind App` or `kind Driver`, `name <name>`, `version <a.b.c>`, a line `file <architecture or any> <length> <SHA-384> <path>` for each file, and `signature <Base64>`.
+2. The text: `dotos-package 1`, `algorithm ecdsa-p384-sha384`, `key <fingerprint>`, `kind App` or `kind Driver`, `name <name>`, `version <a.b.c>`, a line `file <architecture or any> <length> <SHA-384> <path>` for each file, and `signature <Base64>`.
 3. The files, in the order of their lines, and nothing after them.
 
 - **The signature** is over every byte of the text before its own line, so through the hashes over all of the package. Apart from the format, the algorithm and the key, nothing in the text is looked at before it holds. Its first line differs from a program's record, so that neither can stand for the other.
@@ -2096,7 +2096,7 @@ dotnet dk deploy my-app.dkpkg            # from another terminal
 **The index** is a text signed like a package's header (`SignedText`), at most 256 KiB:
 
 ```
-dotkernel-repository 1
+dotos-repository 1
 algorithm ecdsa-p384-sha384
 key <fingerprint>
 name <name>
@@ -2464,7 +2464,7 @@ With each device, Device gives the driver a copy of exactly those capabilities (
 
 ## Driver SDK
 
-**Layers** (#53, plan §4, §8; decided 2026-12-21). Drivers are safe C#. Every pointer and every bounds check is in the trusted runtime (`src/User/Runtime/Hardware`). `DotKernel.Drivers` (`src/User/Sdk.Drivers`) wraps it safely.
+**Layers** (#53, plan §4, §8; decided 2026-12-21). Drivers are safe C#. Every pointer and every bounds check is in the trusted runtime (`src/User/Runtime/Hardware`). `DotOS.Drivers` (`src/User/Sdk.Drivers`) wraps it safely.
 
 | Runtime (trusted) | SDK (safe) | What it gives a driver |
 |-|-|-|
@@ -2481,7 +2481,7 @@ A driver may also implement `INotifiedDriver` (the firmware's notifications, #66
 
 `RegisterBlock` is abstract so §16's host implementations can stand in for hardware; `MmioRegisterBlock` and `PortRegisterBlock` are the two real ones. Since #61 `Irq` and `DmaBuffer` are abstract too.
 
-**Host doubles** (#61, `DotKernel.Sdk.Testing`):
+**Host doubles** (#61, `DotOS.Sdk.Testing`):
 - **`HostMemory`** stands for physical memory. `Allocate` gives a `DmaBuffer`; `At(address, length)` is the device's side, and throws outside any buffer. Addresses start above 4 GiB, so a driver that drops an address's top half is found out.
 - **`HostIrq`:** the test or the simulated device calls `Raise` or `Remove`.
 - **`HostRegisterBlock`:** plain storage; a simulated device overrides `Reading` and `Written`. `Gone` takes the device away.
@@ -2503,7 +2503,7 @@ What the kernel or the hardware refuses comes back as a `Status`: `QuotaExceeded
 **Tests.** `PciConfigTests` (host) runs `PciConfig` against an in-memory function. `DriverSdkTests` (integration) boots `driver-sdk` on #54's five machines (x64, arm64 GICv3 and GICv2, riscv64 IMSIC and PLIC), with QEMU's edu device:
 - kernel-tests, started as Init is (initrd and root), plays Device. It carves edu's configuration page, its BAR0, a `DeviceGrant` of 4 DMA pages and 1 MSI, and on x64 the CMOS ports.
 - It starts `edu-driver` (`tests/UserPrograms/EduDriver`, safe, signed, boot-start) from the initrd's `drivers/edu-driver/driver.elf` with just those.
-- `edu-driver`, through `DotKernel.Drivers` alone, checks:
+- `edu-driver`, through `DotOS.Drivers` alone, checks:
   - edu's identity, liveness and factorial through `PciConfig` and `RegisterBlock`;
   - an MSI that arrives three times, times out when quiet, and a second refused past the grant;
   - a DMA round trip, a buffer refused past the grant's pages, and the pages coming back on `Close`;
@@ -2942,30 +2942,30 @@ None.
 | 2026-12-18 | User runtime, initrd and Init; Syscalls | The user runtime as a system module: typed syscalls, `Main` through `__managed__Main`, the page heap in the runtime's window, a futex lock, threads with ELF TLS and thread statics, `StartInfo` version 3 with `AddressBits`; the x64 TLS offset fix (#117); the `user-runtime` tests (M8 #42). |
 | 2026-12-18 | User runtime, initrd and Init; API subsystem primitives | The user-mode garbage collector and its tests; ThreadGetState reads a thread suspended while blocked in the kernel; FutexWake wakes under its lock (#119) (M8 #43). |
 | 2026-12-18 | User runtime, initrd and Init; Syscalls | The BCL subset in the corlib (primitives, strings, StringBuilder, interpolation, collections, comparers, delegates); ProcessExit (73) and process-wide unhandled failures; the per-process string hash; the `user-bcl` tests (M8 #44). |
-| 2026-12-18 | User runtime, initrd and Init | Project kinds, the runtime as its own trusted assembly, DotKernel.Corlib.Safe, DK0007, the unsafe inventory and the ECDSA P-384 signing tool; Init built as safe C# and signed (M8 #45). |
-| 2026-12-18 | User runtime, initrd and Init | The IPC source generator, the runtime's DotKernel.Ipc library, per-thread IPC buffers, public Status, every output assembly an ILC input, x64 RhpStackProbe; the `user-ipc-generated` tests (M8 #46). |
-| 2026-12-18 | Commands; Interface dispatch; SDK, templates and dk | DotKernel.Sdk, DotKernel.Sdk.Testing, the dk-app and dk-library templates, the dk local tool and build/pack.sh; DK_APPS in build.sh; the in-tree sample app and `user-app`; arrays implement IList&lt;T&gt; and the rest through Array&lt;T&gt;, found in the array's own dispatch map (M8 #47). |
+| 2026-12-18 | User runtime, initrd and Init | Project kinds, the runtime as its own trusted assembly, DotOS.Corlib.Safe, DK0007, the unsafe inventory and the ECDSA P-384 signing tool; Init built as safe C# and signed (M8 #45). |
+| 2026-12-18 | User runtime, initrd and Init | The IPC source generator, the runtime's DotOS.Ipc library, per-thread IPC buffers, public Status, every output assembly an ILC input, x64 RhpStackProbe; the `user-ipc-generated` tests (M8 #46). |
+| 2026-12-18 | Commands; Interface dispatch; SDK, templates and dk | DotOS.Sdk, DotOS.Sdk.Testing, the dk-app and dk-library templates, the dk local tool and build/pack.sh; DK_APPS in build.sh; the in-tree sample app and `user-app`; arrays implement IList&lt;T&gt; and the rest through Array&lt;T&gt;, found in the array's own dispatch map (M8 #47). |
 | 2026-12-19 | User runtime, initrd and Init | `IpcServer.Serve` closes the capabilities of a call that do not reach the implementation; `IpcReader.CapabilitiesRead` and `CapabilityAt`; the `user-ipc-generated` check (#123). |
 | 2026-12-19 | IPC; User runtime, initrd and Init | A 0 capability slot is empty and passes `Prepare`; `IpcServer.Serve` answers a reply the kernel refuses with its status alone, which generated proxies return (#124). |
-| 2026-12-19 | Syscalls; User runtime, initrd and Init; Capabilities; Name subsystem and the user-mode loader | `RandomGet` (74); Init's copy of the initrd; `CapInfo` sizes memory objects; the runtime's program loader (`ProgramArchive`, `ProgramOptions`, `ChildProcess`) on the kernel's pure ELF files and `ElfRules.TryForMachine`; public `Rights`, `InitialHandles` and endpoint rights; `DotKernel.Interfaces` with `INameService`; the Name subsystem; `NotFound` and `AlreadyExists`; the IPC protocol table; the `name` tests (M8 #48). |
+| 2026-12-19 | Syscalls; User runtime, initrd and Init; Capabilities; Name subsystem and the user-mode loader | `RandomGet` (74); Init's copy of the initrd; `CapInfo` sizes memory objects; the runtime's program loader (`ProgramArchive`, `ProgramOptions`, `ChildProcess`) on the kernel's pure ELF files and `ElfRules.TryForMachine`; public `Rights`, `InitialHandles` and endpoint rights; `DotOS.Interfaces` with `INameService`; the Name subsystem; `NotFound` and `AlreadyExists`; the IPC protocol table; the `name` tests (M8 #48). |
 | 2026-12-19 | IPC | `ipc-pingpong`'s hand-over window encloses its message window, so the deferred count can no longer fall short of the round trips (#127). |
-| 2026-12-19 | Name subsystem and the user-mode loader; ApiNative and DotKernel.Api | The subsystem ELF note in every user image and `ElfImage.TryFindNote`; `ProgramOptions.RequiredSubsystem` and `ProgramArchive.CopyArchive`; Name's badge ranges and `NewIdentity`; `IpcServer.ReleaseAfterReply`; the Native API subsystem, `INativeApi` and `DotKernel.Api`; `greeter-app`; Init runs the M8 exit demo; the `NativeApiTests` (M8 #49). |
+| 2026-12-19 | Name subsystem and the user-mode loader; ApiNative and DotOS.Api | The subsystem ELF note in every user image and `ElfImage.TryFindNote`; `ProgramOptions.RequiredSubsystem` and `ProgramArchive.CopyArchive`; Name's badge ranges and `NewIdentity`; `IpcServer.ReleaseAfterReply`; the Native API subsystem, `INativeApi` and `DotOS.Api`; `greeter-app`; Init runs the M8 exit demo; the `NativeApiTests` (M8 #49). |
 | 2026-12-19 | Assembly and linking; Syscalls | The assembly reduction: register runs as loops and per-architecture `Macros.S`, one-instruction wrappers as `LEAF`, objects byte-identical; `user-syscalls`' status checks in C#; budgets 654, 644 and 515 (M8 #114). |
 | 2026-12-19 | Processes and threads | `ProcessReaper.WaitIdle` also waits for the killed list and an in-progress pass over it, so `user-kill-suspended`'s free-frame count no longer depends on when the reaper drops a killed process (#122). |
-| 2026-12-19 | Driver packages | `DotKernel.Drivers` attributes and `DriverManifest`; `dk-manifest`; DK2001–DK2004; `dk-sign --manifest`; driver packages in the initrd as `drivers/<name>/`; `DriverAbi` 1.0; the test driver and its tests (M9 #50). |
+| 2026-12-19 | Driver packages | `DotOS.Drivers` attributes and `DriverManifest`; `dk-manifest`; DK2001–DK2004; `dk-sign --manifest`; driver packages in the initrd as `drivers/<name>/`; `DriverAbi` 1.0; the test driver and its tests (M9 #50). |
 | 2026-12-19 | Hardware access; Syscalls; Capabilities; IPC; Assembly and linking | The hardware root and `HardwareCreate` (75); `MmioMap`, `IoPortGrant`, `DmaAlloc`, `DmaSync` and `MsiConfigure`; `HardwareRegistry` and `HardwareRules`; mappings and port grants that last only while their capability stays put (`CapabilityMoved`, `CapabilityRemoved` with the record, `CapabilityTree.Locate`); the x86 I/O permission bitmap, closed everywhere through a shootdown; MSIs on the local APIC, GICv3 ITS, GICv2m and IMSIC; `PlatformAccess.AllocateFrames`; the runtime's `Ports`; budgets 669, 649 and 516; the `hardware` and `user-ioports` tests (M9 #54). |
-| 2026-12-21 | Driver SDK; Hardware access; IPC; Capabilities | `DotKernel.Drivers`' `RegisterBlock`, `MmioRegisterBlock`, `PortRegisterBlock`, `Irq`, `DmaBuffer` and `PciConfig` over the runtime's `RegisterWindow`, `PortWindow`, `DmaMemory` and hardware handle types; `DeviceGrant` (10) and `HardwareCreate`'s `Device` kind, taken by `DmaAlloc` and `MsiConfigure`; `NotifyWait`'s timeout; `CapInfo` for MMIO regions and port ranges; 8 and 16-bit `Volatile`; `edu-driver` and the `driver-sdk` tests (M9 #53). An I/O port range of all 65,536 ports keeps its count (#140). |
-| 2026-12-21 | Process, Input, Time and Console; Syscalls; ApiNative and DotKernel.Api; Name subsystem and the user-mode loader | The Process subsystem (`IProcessService`) starts every program after Name and itself; Input (`IInput`, keymaps US and UK, repeat, acceleration, subscriber queues), Time (`ITime`, UTC from a source) and Console (`IConsole`, `IConsoleDevice`, sessions); `ServiceRoles`; `ClockGet` (76) and `ProcessKill` (77); the generator's `Capability`; `Clock`, `CurrentProcess`, `ChildProcess.Kill`, `Endpoint.Duplicate`, `Notification.ForSignalling` and `ProgramOptions.Grant(Capability)`; ApiNative starts apps through Process and loses `UsePrograms`; the `subsystems` tests (M9 #56). |
-| 2026-12-21 | Driver signatures in user mode; Device subsystem; Driver SDK | `DotKernel.Crypto` (SHA-256, SHA-384, ECDSA P-384 verification, driver records); the Device subsystem (`IDeviceManager`, `IDriverControl`): the signed index, binding, sessions, crash restart, `Load`, `Unload`, `Reload`; `IDriver`, `DeviceContext` and `DriverHost`; `Platform.Architecture`, `Capability.Duplicate` and `Revoke`, `ProgramArchive.Names` and `Read`, `TarArchive.TryNext`; `edu-driver` as an `IDriver`; the refusal fixtures and the `devices` tests (M9 #51). |
+| 2026-12-21 | Driver SDK; Hardware access; IPC; Capabilities | `DotOS.Drivers`' `RegisterBlock`, `MmioRegisterBlock`, `PortRegisterBlock`, `Irq`, `DmaBuffer` and `PciConfig` over the runtime's `RegisterWindow`, `PortWindow`, `DmaMemory` and hardware handle types; `DeviceGrant` (10) and `HardwareCreate`'s `Device` kind, taken by `DmaAlloc` and `MsiConfigure`; `NotifyWait`'s timeout; `CapInfo` for MMIO regions and port ranges; 8 and 16-bit `Volatile`; `edu-driver` and the `driver-sdk` tests (M9 #53). An I/O port range of all 65,536 ports keeps its count (#140). |
+| 2026-12-21 | Process, Input, Time and Console; Syscalls; ApiNative and DotOS.Api; Name subsystem and the user-mode loader | The Process subsystem (`IProcessService`) starts every program after Name and itself; Input (`IInput`, keymaps US and UK, repeat, acceleration, subscriber queues), Time (`ITime`, UTC from a source) and Console (`IConsole`, `IConsoleDevice`, sessions); `ServiceRoles`; `ClockGet` (76) and `ProcessKill` (77); the generator's `Capability`; `Clock`, `CurrentProcess`, `ChildProcess.Kill`, `Endpoint.Duplicate`, `Notification.ForSignalling` and `ProgramOptions.Grant(Capability)`; ApiNative starts apps through Process and loses `UsePrograms`; the `subsystems` tests (M9 #56). |
+| 2026-12-21 | Driver signatures in user mode; Device subsystem; Driver SDK | `DotOS.Crypto` (SHA-256, SHA-384, ECDSA P-384 verification, driver records); the Device subsystem (`IDeviceManager`, `IDriverControl`): the signed index, binding, sessions, crash restart, `Load`, `Unload`, `Reload`; `IDriver`, `DeviceContext` and `DriverHost`; `Platform.Architecture`, `Capability.Duplicate` and `Revoke`, `ProgramArchive.Names` and `Read`, `TarArchive.TryNext`; `edu-driver` as an `IDriver`; the refusal fixtures and the `devices` tests (M9 #51). |
 | 2026-12-21 | Bus drivers; Device subsystem; Hardware access; Driver SDK | `HardwareCreate`'s `Firmware` kind and `FirmwareCopies`; Device holds the root again: `StartPlatform`, `ReportChild`, `DescribeResource`, `CommitChild`, `ReleaseResource`, descriptions with each resource; `[MatchBus]` and `bus:` keys; `ChildBuilder`, `DeviceContext.Firmware`, `TryDescribe` and `Release`; `MemoryObject.ReadAll` and `HardwareRoot`; `acpi-platform`, `dt-platform` and `pci`; the `buses` tests (M9 #52). |
 | 2026-12-21 | Device drivers; Device subsystem; Hardware access; Bus drivers; Driver SDK | The first device drivers (#55): `uart16550`, `pl011`, `cmos-rtc`, `pl031-rtc`, `goldfish-rtc`, `boot-clock`, `boot-framebuffer` (`IDisplayDevice`) and `ps2`; manifests' `feeds` and `UseServices`; the Limine framebuffer and date-at-boot requests and firmware copies 3 and 4; the firmware console UART reserved; driver quotas; the `drivers` scenario with a QMP harness. |
 | 2026-12-21 | Device subsystem; Syscalls; Driver SDK; Hardware access | Hot-plug (#57): `RemoveNode(node, surprise)` and `DeviceContext.RemoveChild`; `RemoveDevice(device, surprise)`; `EndpointShut` (78) and `Status.DeviceRemoved` (14); the SDK shuts a removed device's endpoints and wakes its interrupt waits; DMA memory and MSIs made through a grant are its children (`CapabilityTree.GrantUnder`); lowest-free device names; idle instances stop after 30 s; the fuzzer calls `EndpointShut`. |
 | 2026-12-21 | Device drivers; Process, Input, Time and Console | #142: `ITime.SeedUtc` (a weak source, ignored once a clock has set UTC) and `ITime.Source`; boot-clock seeds rather than sets, since edk2 on riscv64 reports a fixed date. |
-| 2026-12-21 | Supervision; Process, Input, Time and Console; Device subsystem; ApiNative and DotKernel.Api | The supervision tree (#58): `RestartPolicy` shared by Init, Device and ApiNative; Init's `Supervised` watchers, restarts on the same endpoint, `Revive`, `Refeed`, `EndAllOf`, `Manifest`; Console subscribes again and Input numbers subscriptions from its start; core loss (`InitExit.CoreLoss`) and `KernelStop.Restart` with `IHalPlatform.Reset` (FADT reset register or i8042, PSCI `SYSTEM_RESET`, SBI System Reset); app manifests with `restart`; arm64 assembly budget 653. |
-| 2026-12-21 | Least privilege; ApiNative and DotKernel.Api; Process, Input, Time and Console | Least privilege by manifest (#59): app manifests with `services`, `memory_mib`, `threads`, `capabilities`; `AppPolicy`; app signatures covering the manifest, verified by Process (`AppSignatures`); `INativeApi.UseServices`; fixed service slots with `GrantEmpty`; `NativeApi.Time`, `Console` and `Input`; `InitialHandles.Describe` and the subsystems' grant list. |
-| 2026-12-21 | Log and Config; Trusted prompt; Syscalls; Least privilege; Supervision | The Log and Config subsystems and the text-mode trusted prompt (#60): supervisor-minted writers and sections (`LogBadges`), the hash-chained audit stream, crash reports from `ProcessExitRecord` (80), the kernel log ring and `KernelLogRead` (79), typed settings from manifests (`[Setting]`, `DotKernelSettings`), `IConsole.Prompt`; Process's pool 320 MiB. |
+| 2026-12-21 | Supervision; Process, Input, Time and Console; Device subsystem; ApiNative and DotOS.Api | The supervision tree (#58): `RestartPolicy` shared by Init, Device and ApiNative; Init's `Supervised` watchers, restarts on the same endpoint, `Revive`, `Refeed`, `EndAllOf`, `Manifest`; Console subscribes again and Input numbers subscriptions from its start; core loss (`InitExit.CoreLoss`) and `KernelStop.Restart` with `IHalPlatform.Reset` (FADT reset register or i8042, PSCI `SYSTEM_RESET`, SBI System Reset); app manifests with `restart`; arm64 assembly budget 653. |
+| 2026-12-21 | Least privilege; ApiNative and DotOS.Api; Process, Input, Time and Console | Least privilege by manifest (#59): app manifests with `services`, `memory_mib`, `threads`, `capabilities`; `AppPolicy`; app signatures covering the manifest, verified by Process (`AppSignatures`); `INativeApi.UseServices`; fixed service slots with `GrantEmpty`; `NativeApi.Time`, `Console` and `Input`; `InitialHandles.Describe` and the subsystems' grant list. |
+| 2026-12-21 | Log and Config; Trusted prompt; Syscalls; Least privilege; Supervision | The Log and Config subsystems and the text-mode trusted prompt (#60): supervisor-minted writers and sections (`LogBadges`), the hash-chained audit stream, crash reports from `ProcessExitRecord` (80), the kernel log ring and `KernelLogRead` (79), typed settings from manifests (`[Setting]`, `DotOSSettings`), `IConsole.Prompt`; Process's pool 320 MiB. |
 | 2026-12-22 | Syscalls | Processes are named (#125): `ProcessSetName` (81); the loader names every program, and its lines read `user <name>: …`; programs dropped their own prefixes. |
-| 2026-12-22 | SDK, templates and dk | `DotKernel.Sdk` carries `DotKernel.Interfaces` and `DotKernel.Api`; `HostApi` in `DotKernel.Sdk.Testing`; the `dk-app` template registers a service (#126). |
+| 2026-12-22 | SDK, templates and dk | `DotOS.Sdk` carries `DotOS.Interfaces` and `DotOS.Api`; `HostApi` in `DotOS.Sdk.Testing`; the `dk-app` template registers a service (#126). |
 | 2026-12-22 | Death handling | Whoever ends a thread's wait holds a reference on it until it has been woken; `user-kill-storm` (#145). |
 | 2026-12-22 | Virtio; Debug subsystem; Driver SDK; SDK, templates and dk; Syscalls; Least privilege; Process, Input, Time and Console | Driver tooling (#61): `VirtioPciDevice` and `Virtqueue`, `virtio-console` and `IByteStream`; the Debug subsystem and developer mode; `ProcessThread` (82) and `ProcessRead` (83); host hardware doubles and a simulated virtio-blk; the `dk-driver` and `dk-subsystem` templates; Process's threads 512. |
 | 2026-12-22 | Driver SDK | Register reads keep their width: `RegisterWindow`'s are never inlined (#148). |
@@ -3004,7 +3004,7 @@ None.
 | 2026-12-26 | Storage subsystem | No volume is opened on a disk that Device does not publish (#164). |
 | 2026-12-26 | FileSystem subsystem; Least privilege | Each app has its own directory `/Data/<app>`, and no other files (#74). |
 | 2026-12-26 | FileSystem subsystem | FileSystem logs each step of its end (#165). |
-| 2026-12-26 | Driver signatures in user mode; SDK, templates and dk | SHA-512, hashing in parts, HMAC and comparison in constant time; `DotKernel.Crypto` in the SDK (#108). |
+| 2026-12-26 | Driver signatures in user mode; SDK, templates and dk | SHA-512, hashing in parts, HMAC and comparison in constant time; `DotOS.Crypto` in the SDK (#108). |
 | 2026-12-26 | Log and Config; FileSystem subsystem; Least privilege | Settings, events, crash reports and the audit chain are on the system volume and there after a reboot (#78). |
 | 2026-12-27 | Scheduling-context lending, Death handling | A recall wakes a server of the chain that has its answer and waited only for the loan's return (#170). |
 | 2026-12-27 | Device drivers | Bus mastering is off until a device is reset, and turned off by Device when a bus reports it (#169). |
@@ -3051,5 +3051,6 @@ None.
 | 2026-12-29 | Display; Device drivers; Process, Input, Time and Console | The Display subsystem: compositor, the console on the screen, and the keyboard and mouse through it (#94). |
 | 2026-12-29 | IPC | A signal says when nobody can wait for it any more (#184). |
 | 2026-12-29 | Shell | `exit` ends the shell though an app that it started still runs (#185). |
-| 2026-12-29 | Display; ApiNative and DotKernel.Api; Least privilege | Windows for apps: `IAppDisplay`, `DotKernel.Api.Window` and the service `windows`; the service `input` is gone (#95). |
-| 2026-12-29 | Gui toolkit; ApiNative and DotKernel.Api; Driver SDK | `DotKernel.Gui`: drawing, TrueType and PSF fonts, widgets, layouts and themes; the DejaVu fonts, which apps get from ApiNative (#96). |
+| 2026-12-29 | Display; ApiNative and DotOS.Api; Least privilege | Windows for apps: `IAppDisplay`, `DotOS.Api.Window` and the service `windows`; the service `input` is gone (#95). |
+| 2026-12-29 | Gui toolkit; ApiNative and DotOS.Api; Driver SDK | `DotOS.Gui`: drawing, TrueType and PSF fonts, widgets, layouts and themes; the DejaVu fonts, which apps get from ApiNative (#96). |
+| 2026-12-30 | all sections | The system is called dotOS in all names but the kernel's own (#188): packages, libraries, namespaces, project settings, file formats, the volume's label. |

@@ -1,6 +1,6 @@
 using Xunit;
 
-namespace DotKernel.Tests.Host.Infrastructure;
+namespace DotOS.Tests.Host.Infrastructure;
 
 /// <summary>
 /// The tests that use a <see cref="FramePool"/>: page-table code reaches the pool through static function pointers,

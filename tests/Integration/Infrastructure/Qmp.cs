@@ -3,7 +3,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
-namespace DotKernel.Tests.Integration.Infrastructure;
+namespace DotOS.Tests.Integration.Infrastructure;
 
 /// <summary>
 /// A client for QEMU's machine protocol (QMP) over a Unix socket (#55), enough to type keys, move and click the mouse,

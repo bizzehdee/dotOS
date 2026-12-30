@@ -1,12 +1,12 @@
 #nullable enable
 using System;
 using System.Text;
-using DotKernel.Abi;
-using DotKernel.Api;
-using DotKernel.Interfaces;
-using DotKernel.Tls;
+using DotOS.Abi;
+using DotOS.Api;
+using DotOS.Interfaces;
+using DotOS.Tls;
 
-namespace DotKernel.Fetch
+namespace DotOS.Fetch
 {
     /// <summary>
     /// <c>fetch &lt;address&gt; [save [the most bytes]]</c> (#93): shows what is there as text, or with <c>save</c> puts it into <see cref="FileName"/> in its own directory, where the shell
@@ -81,7 +81,7 @@ namespace DotKernel.Fetch
                 connection = new PlainConnection(socket);
             }
 
-            status = connection.Send(Ascii("GET " + address.Path + " HTTP/1.1\r\nHost: " + address.Authority + "\r\nUser-Agent: DotKernel\r\nAccept: */*\r\nConnection: close\r\n\r\n"),
+            status = connection.Send(Ascii("GET " + address.Path + " HTTP/1.1\r\nHost: " + address.Authority + "\r\nUser-Agent: dotOS\r\nAccept: */*\r\nConnection: close\r\n\r\n"),
                 SilenceLimit);
             var buffer = new byte[32 * 1024];
             var isTaken = true;

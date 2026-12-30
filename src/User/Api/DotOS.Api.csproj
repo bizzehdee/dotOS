@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    DotOS.Api (plan §2, M8 #49): the native API client library apps link against. A first cut: Name through the
+    app's own identity, and the Native API subsystem itself. Safe C#.
+  -->
+  <PropertyGroup>
+    <AssemblyName>DotOS.Api</AssemblyName>
+    <RootNamespace>DotOS.Api</RootNamespace>
+    <DotOSKind>Library</DotOSKind>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Interfaces/DotOS.Interfaces.csproj" />
+    <ProjectReference Include="../Crypto/DotOS.Crypto.csproj" />
+    <ProjectReference Include="../Tls/DotOS.Tls.csproj" />
+  </ItemGroup>
+</Project>

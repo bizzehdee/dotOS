@@ -4,11 +4,11 @@
   -->
   <PropertyGroup>
     <AssemblyName>cmos-rtc</AssemblyName>
-    <RootNamespace>DotKernel.Drivers.CmosRtc</RootNamespace>
-    <DotKernelKind>Driver</DotKernelKind>
+    <RootNamespace>DotOS.Drivers.CmosRtc</RootNamespace>
+    <DotOSKind>Driver</DotOSKind>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="../../../Sdk.Drivers/DotKernel.Drivers.csproj" />
-    <ProjectReference Include="../../../Interfaces/DotKernel.Interfaces.csproj" />
+    <ProjectReference Include="../../../Sdk.Drivers/DotOS.Drivers.csproj" />
+    <ProjectReference Include="../../../Interfaces/DotOS.Interfaces.csproj" />
   </ItemGroup>
 </Project>

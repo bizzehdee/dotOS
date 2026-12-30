@@ -1,8 +1,8 @@
 #nullable enable
 using System;
-using DotKernel.Interfaces;
+using DotOS.Interfaces;
 
-namespace DotKernel.Drivers.Usb.Xhci
+namespace DotOS.Drivers.Usb.Xhci
 {
     /// <summary>What an interface's session asks of the controller (#82). All but <see cref="Post"/> is only called by what was posted, on the worker.</summary>
     internal interface IUsbBus

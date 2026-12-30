@@ -1,8 +1,8 @@
-using DotKernel.Abi;
-using DotKernel.Interfaces;
-using DotKernel.User.Runtime;
+using DotOS.Abi;
+using DotOS.Interfaces;
+using DotOS.User.Runtime;
 
-namespace DotKernel.Drivers.Uart16550
+namespace DotOS.Drivers.Uart16550
 {
     /// <summary>
     /// A 16550-compatible UART (#55): a PCI serial port's I/O BAR, a PC COM port, or a device tree's MMIO <c>ns16550a</c>.

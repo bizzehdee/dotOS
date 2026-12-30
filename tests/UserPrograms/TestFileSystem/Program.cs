@@ -1,12 +1,12 @@
 #nullable enable
 using System.Collections.Generic;
-using DotKernel.Abi;
-using DotKernel.Drivers;
-using DotKernel.Interfaces;
-using DotKernel.Ipc;
-using DotKernel.User.Runtime;
+using DotOS.Abi;
+using DotOS.Drivers;
+using DotOS.Interfaces;
+using DotOS.Ipc;
+using DotOS.User.Runtime;
 
-namespace DotKernel.Tests.TestFileSystem
+namespace DotOS.Tests.TestFileSystem
 {
     /// <summary>A filesystem driver over <see cref="StoredTree"/> (#75), with a thread for each volume.</summary>
     [Driver("test-fs", Version = "0.1.0", Kind = DriverKind.FileSystem)]

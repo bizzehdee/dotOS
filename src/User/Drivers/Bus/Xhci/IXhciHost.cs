@@ -1,7 +1,7 @@
 #nullable enable
-using DotKernel.Abi;
+using DotOS.Abi;
 
-namespace DotKernel.Drivers.Usb.Xhci
+namespace DotOS.Drivers.Usb.Xhci
 {
     /// <summary>What a controller's code needs of the system around it (#82).</summary>
     internal interface IXhciHost

@@ -1,10 +1,10 @@
 #nullable enable
 using System.Collections.Generic;
 using System.Text;
-using DotKernel.User.Runtime;
-using DotKernel.Abi;
+using DotOS.User.Runtime;
+using DotOS.Abi;
 
-namespace DotKernel.StorageSubsystem
+namespace DotOS.StorageSubsystem
 {
     /// <summary>
     /// A GUID partition table (#71): a header at block 1 and a copy at the disk's end, each with a checksum of itself

@@ -1,9 +1,9 @@
 #nullable enable
 using System;
 using System.Collections.Generic;
-using DotKernel.Abi;
+using DotOS.Abi;
 
-namespace DotKernel.Drivers.Fs.Fat32
+namespace DotOS.Drivers.Fs.Fat32
 {
     /// <summary>
     /// Pieces of a volume that are read often and changed in memory (#76): directories, or the FAT. Changes stay here, by sectors of 512

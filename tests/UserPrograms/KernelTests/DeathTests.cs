@@ -1,9 +1,9 @@
 using System.Runtime.InteropServices;
 using System.Threading;
-using DotKernel.Abi;
-using DotKernel.User.Runtime;
+using DotOS.Abi;
+using DotOS.User.Runtime;
 
-namespace DotKernel.Tests.KernelTests
+namespace DotOS.Tests.KernelTests
 {
     /// <summary>
     /// Death handling (#40). The processes share the endpoint the kernel granted as initial handle 3; some also get a

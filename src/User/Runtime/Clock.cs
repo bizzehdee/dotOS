@@ -1,6 +1,6 @@
-using DotKernel.Abi;
+using DotOS.Abi;
 
-namespace DotKernel.User.Runtime
+namespace DotOS.User.Runtime
 {
     /// <summary>The kernel clock (#56), for any program: monotonic nanoseconds since boot (ClockGet).</summary>
     public static class Clock

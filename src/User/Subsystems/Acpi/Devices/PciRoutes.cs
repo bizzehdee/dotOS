@@ -1,9 +1,9 @@
 #nullable enable
 using System;
 using System.Collections.Generic;
-using DotKernel.AcpiSubsystem.Aml;
+using DotOS.AcpiSubsystem.Aml;
 
-namespace DotKernel.AcpiSubsystem.Devices
+namespace DotOS.AcpiSubsystem.Devices
 {
     /// <summary>Where a PCI device's interrupt pin (0 for INTA) arrives (#65).</summary>
     internal readonly struct PciRoute

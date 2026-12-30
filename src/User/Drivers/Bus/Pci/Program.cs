@@ -1,8 +1,8 @@
-using DotKernel.Abi;
-using DotKernel.Interfaces;
-using DotKernel.User.Runtime;
+using DotOS.Abi;
+using DotOS.Interfaces;
+using DotOS.User.Runtime;
 
-namespace DotKernel.Drivers.Pci
+namespace DotOS.Drivers.Pci
 {
     /// <summary>
     /// The PCI bus driver (#52). Device gives it a host bridge: its ECAM window (Mmio 0, described with its physical base)

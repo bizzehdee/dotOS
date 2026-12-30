@@ -3,7 +3,7 @@
 using System;
 using System.Collections.Generic;
 
-namespace DotKernel.Tls
+namespace DotOS.Tls
 {
     /// <summary>Whether the server is who it should be. An interface for the tests alone, which replay handshakes with keys that are too short today (RFC 8448, #93).</summary>
     internal interface IServerProof

@@ -1,8 +1,8 @@
 #nullable enable
 using System;
-using DotKernel.Abi;
+using DotOS.Abi;
 
-namespace DotKernel.DebugSubsystem
+namespace DotOS.DebugSubsystem
 {
     /// <summary>
     /// What <see cref="GdbServer"/> debugs (#61): one app at a time, all of its threads stopped or all running. The Debug

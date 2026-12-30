@@ -1,4 +1,4 @@
-# The architectures DotKernel builds for, and the per-architecture names each tool expects.
+# The architectures dotOS builds for, and the per-architecture names each tool expects.
 
 # The active architectures, which "all" selects (plan section 6, "Architecture policy").
 dk_supported_arches="x64 arm64 riscv64"

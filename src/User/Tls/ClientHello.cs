@@ -2,7 +2,7 @@
 
 using System;
 
-namespace DotKernel.Tls
+namespace DotOS.Tls
 {
     /// <summary>The numbers of messages and extensions (RFC 8446 §4, §4.2).</summary>
     internal static class Handshake

@@ -1,10 +1,10 @@
 #nullable enable
-using DotKernel.Abi;
-using DotKernel.Crypto;
-using DotKernel.Interfaces;
-using DotKernel.Tls;
+using DotOS.Abi;
+using DotOS.Crypto;
+using DotOS.Interfaces;
+using DotOS.Tls;
 
-namespace DotKernel.Api
+namespace DotOS.Api
 {
     /// <summary>The authorities that the system trusts, with what the owner changed (#93): asked for one by one, by the name that a certificate has.</summary>
     internal sealed class SystemRoots : ITrustedRoots

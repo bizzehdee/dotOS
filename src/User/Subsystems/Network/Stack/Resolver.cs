@@ -1,10 +1,10 @@
 #nullable enable
 using System;
 using System.Collections.Generic;
-using DotKernel.Abi;
-using DotKernel.Interfaces;
+using DotOS.Abi;
+using DotOS.Interfaces;
 
-namespace DotKernel.NetworkSubsystem
+namespace DotOS.NetworkSubsystem
 {
     /// <summary>What somebody asked for, until they have taken what came of it.</summary>
     internal sealed class Lookup : IRequest

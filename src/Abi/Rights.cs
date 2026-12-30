@@ -1,6 +1,6 @@
 using System;
 
-namespace DotKernel.Abi
+namespace DotOS.Abi
 {
     /// <summary>
     /// What a capability allows (#33, plan P1). A derived capability can only have fewer rights than its parent. Shared by

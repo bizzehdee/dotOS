@@ -1,11 +1,11 @@
 #nullable enable
 using System;
-using DotKernel.Abi;
-using DotKernel.Interfaces;
-using DotKernel.Subsystems;
-using DotKernel.User.Runtime;
+using DotOS.Abi;
+using DotOS.Interfaces;
+using DotOS.Subsystems;
+using DotOS.User.Runtime;
 
-namespace DotKernel.DeviceSubsystem
+namespace DotOS.DeviceSubsystem
 {
     /// <summary>Takes a driver's file of <paramref name="length"/> bytes; null when it is taken, otherwise why not.</summary>
     internal delegate string? DriverTaker(string name, OpenedFile file, int length);

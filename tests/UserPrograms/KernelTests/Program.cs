@@ -1,7 +1,7 @@
-using DotKernel.Abi;
-using DotKernel.User.Runtime;
+using DotOS.Abi;
+using DotOS.User.Runtime;
 
-namespace DotKernel.Tests.KernelTests
+namespace DotOS.Tests.KernelTests
 {
     /// <summary>
     /// The M7 kernel tests that run in user mode, one per argument (#33 on). Each prints what it checks and returns 0 when

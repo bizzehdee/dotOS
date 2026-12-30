@@ -3,7 +3,7 @@
 using System;
 using System.Collections.Generic;
 
-namespace DotKernel.Tls
+namespace DotOS.Tls
 {
     /// <summary>For which names an authority may give certificates (RFC 5280 §4.2.1.10, #93).</summary>
     internal sealed class NameConstraints

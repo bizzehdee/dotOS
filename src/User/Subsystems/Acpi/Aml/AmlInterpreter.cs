@@ -2,7 +2,7 @@
 using System;
 using System.Collections.Generic;
 
-namespace DotKernel.AcpiSubsystem.Aml
+namespace DotOS.AcpiSubsystem.Aml
 {
     /// <summary>What an evaluation gave: a value, or the error and where it was.</summary>
     internal readonly struct AmlResult

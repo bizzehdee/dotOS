@@ -1,7 +1,7 @@
-using DotKernel.Abi;
-using DotKernel.Hardware;
+using DotOS.Abi;
+using DotOS.Hardware;
 
-namespace DotKernel.Drivers
+namespace DotOS.Drivers
 {
     /// <summary>
     /// x86 I/O ports as registers (#53): offset 0 is the range's first port. Opening it opens the ports to the driver for

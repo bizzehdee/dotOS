@@ -1,9 +1,9 @@
-using DotKernel.Abi;
-using DotKernel.Interfaces;
-using DotKernel.Ipc;
-using DotKernel.User.Runtime;
+using DotOS.Abi;
+using DotOS.Interfaces;
+using DotOS.Ipc;
+using DotOS.User.Runtime;
 
-namespace DotKernel.ApiNative
+namespace DotOS.ApiNative
 {
     /// <summary>
     /// The Native API subsystem (#49): serves <see cref="INativeApi"/> on the endpoint Init gave it (its first grant:

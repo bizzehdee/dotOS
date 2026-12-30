@@ -3,10 +3,10 @@ using DotKernel.Hal.Acpi;
 using DotKernel.Hal.Contracts;
 using DotKernel.Hal.Paging;
 using DotKernel.Hal.X64;
-using DotKernel.Tests.Host.Infrastructure;
+using DotOS.Tests.Host.Infrastructure;
 using Xunit;
 
-namespace DotKernel.Tests.Host;
+namespace DotOS.Tests.Host;
 
 /// <summary>Intel's IOMMU (#73): the ACPI table that says who is behind which, and the words it reads, with the specification's bit positions.</summary>
 [Collection(FramePoolCollection.Name)]

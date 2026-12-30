@@ -1,10 +1,10 @@
-using DotKernel.AcpiSubsystem.Aml;
-using DotKernel.AcpiSubsystem.EmbeddedControl;
-using DotKernel.Tests.Host.Infrastructure;
+using DotOS.AcpiSubsystem.Aml;
+using DotOS.AcpiSubsystem.EmbeddedControl;
+using DotOS.Tests.Host.Infrastructure;
 using Xunit;
-using static DotKernel.Tests.Host.Infrastructure.Asl;
+using static DotOS.Tests.Host.Infrastructure.Asl;
 
-namespace DotKernel.Tests.Host;
+namespace DotOS.Tests.Host;
 
 /// <summary>The Embedded Controller (#64): its protocol, how it is found, the regions behind it and its events, on a simulated one.</summary>
 public sealed class EmbeddedControllerTests

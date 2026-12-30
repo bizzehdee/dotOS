@@ -1,6 +1,6 @@
 using System;
 
-namespace DotKernel.ConsoleSubsystem
+namespace DotOS.ConsoleSubsystem
 {
     /// <summary>The last text that was written (#94), for a screen that comes later or again. For one thread at a time. Pure: tested on the host.</summary>
     internal sealed class RecentText

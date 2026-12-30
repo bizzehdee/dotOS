@@ -2,7 +2,7 @@
 using System;
 using System.Collections.Generic;
 
-namespace DotKernel.NetworkSubsystem
+namespace DotOS.NetworkSubsystem
 {
     /// <summary>A port where connections come in, and those that nobody took yet.</summary>
     internal sealed class TcpListener

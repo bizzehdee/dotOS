@@ -1,11 +1,11 @@
 using System;
-using DotKernel.Abi;
-using DotKernel.Drivers.Net;
-using DotKernel.Interfaces;
-using DotKernel.Ipc;
-using DotKernel.User.Runtime;
+using DotOS.Abi;
+using DotOS.Drivers.Net;
+using DotOS.Interfaces;
+using DotOS.Ipc;
+using DotOS.User.Runtime;
 
-namespace DotKernel.Tests.DeviceTests
+namespace DotOS.Tests.DeviceTests
 {
     /// <summary>
     /// The drivers of network cards on QEMU's devices (#87). Initial handles: 3 Device (admin), 4 Device (Network), 5 Device (no role). At the other

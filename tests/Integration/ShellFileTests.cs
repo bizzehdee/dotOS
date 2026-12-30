@@ -1,8 +1,8 @@
 using System.Text.RegularExpressions;
-using DotKernel.Tests.Integration.Infrastructure;
+using DotOS.Tests.Integration.Infrastructure;
 using Xunit;
 
-namespace DotKernel.Tests.Integration;
+namespace DotOS.Tests.Integration;
 
 /// <summary>
 /// The shell's commands for files (#174) typed at the image that people start, on the system volume and on a second disk that Linux's tools made.
@@ -39,7 +39,7 @@ public sealed class ShellFileTests
                 [.. CapabilityTests.FourCpus, "-drive", $"if=none,id=dksecond,format=raw,file={second}", "-device", "virtio-blk-pci,drive=dksecond,disable-legacy=on"]);
             var shell = new TypedShell(qemu, arch);
             await shell.SeeAsync("user init: the system is up");
-            await shell.SeeAsync("user filesystem: \\S+ is mounted at /, fat32 'DOTKERNEL'");
+            await shell.SeeAsync("user filesystem: \\S+ is mounted at /, fat32 'DOTOS'");
             await shell.SeeAsync($"user filesystem: \\S+ is mounted at /Volumes/\\S+, fat32 '{Label}'");
             var other = Regex.Match(qemu.OutputSoFar, $"is mounted at (/Volumes/\\S+), fat32 '{Label}'").Groups[1].Value;
 

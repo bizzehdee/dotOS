@@ -366,7 +366,7 @@ namespace DotKernel.Core.Threading
                 {
                     if (caller != lender)
                         caller.AddReference();
-                    caller.IpcStatus = Abi.Status.PeerDied;
+                    caller.IpcStatus = DotOS.Abi.Status.PeerDied;
                     Volatile.Write(ref caller.IpcWaiting, (int)Ipc.IpcWait.None);
                 }
             }
@@ -387,7 +387,7 @@ namespace DotKernel.Core.Threading
 
         /// <summary>
         /// From the process reaper, for a thread of a killed process that waits for a reply (#40): ends its call with
-        /// <see cref="Abi.Status.PeerDied"/> so that it can run and exit. Its entity, if lent, is recalled from whichever server
+        /// <see cref="DotOS.Abi.Status.PeerDied"/> so that it can run and exit. Its entity, if lent, is recalled from whichever server
         /// holds it, and every server between them runs on its own; the server that would have answered finds its reply dropped.
         /// False when nothing could be done yet (the entity is between two threads, or the caller is still on its way to
         /// block): the reaper tries again.
@@ -449,7 +449,7 @@ namespace DotKernel.Core.Threading
             }
 
             caller.ReplyFrom = null;
-            caller.IpcStatus = Abi.Status.PeerDied;
+            caller.IpcStatus = DotOS.Abi.Status.PeerDied;
             Volatile.Write(ref caller.IpcWaiting, (int)Ipc.IpcWait.None);
         }
 

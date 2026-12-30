@@ -1,6 +1,6 @@
-using DotKernel.Abi;
+using DotOS.Abi;
 
-namespace DotKernel.Drivers
+namespace DotOS.Drivers
 {
     /// <summary>Opening a real device from its <see cref="DeviceContext"/>. Not compiled into host tests.</summary>
     public sealed partial class VirtioPciDevice

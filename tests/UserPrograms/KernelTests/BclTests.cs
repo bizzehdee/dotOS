@@ -2,11 +2,11 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
-using DotKernel.Abi;
-using DotKernel.Crypto;
-using DotKernel.User.Runtime;
+using DotOS.Abi;
+using DotOS.Crypto;
+using DotOS.User.Runtime;
 
-namespace DotKernel.Tests.KernelTests
+namespace DotOS.Tests.KernelTests
 {
     /// <summary>
     /// The BCL subset (#44) in user mode: collections, strings, formatting, parsing and delegates, each against values
@@ -29,10 +29,10 @@ namespace DotKernel.Tests.KernelTests
             return ok ? 0 : 1;
         }
 
-        // DotKernel.Crypto (#108) as each architecture's compiler makes it.
+        // DotOS.Crypto (#108) as each architecture's compiler makes it.
         public static int Crypto()
         {
-            var failure = DotKernel.Tests.Crypto.CryptoVectors.FirstFailure();
+            var failure = DotOS.Tests.Crypto.CryptoVectors.FirstFailure();
             Debug.Print(failure.Length == 0 ? "crypto: every published vector is right" : $"crypto: wrong: {failure}");
             Debug.Print("crypto: " + Speeds());
             return failure.Length == 0 ? 0 : 1;

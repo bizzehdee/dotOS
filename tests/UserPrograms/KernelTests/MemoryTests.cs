@@ -1,7 +1,7 @@
-using DotKernel.Abi;
-using DotKernel.User.Runtime;
+using DotOS.Abi;
+using DotOS.User.Runtime;
 
-namespace DotKernel.Tests.KernelTests
+namespace DotOS.Tests.KernelTests
 {
     /// <summary>
     /// Move-only memory objects (#37), between two copies of this program sharing the endpoint the kernel granted as initial

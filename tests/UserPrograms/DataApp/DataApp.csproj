@@ -2,11 +2,11 @@
   <!-- An app that keeps a file in its own directory (#74), counts its runs there, and tries to get out of it. Its manifest declares nothing. -->
   <PropertyGroup>
     <AssemblyName>data-app</AssemblyName>
-    <RootNamespace>DotKernel.Tests.DataApp</RootNamespace>
-    <DotKernelKind>App</DotKernelKind>
+    <RootNamespace>DotOS.Tests.DataApp</RootNamespace>
+    <DotOSKind>App</DotOSKind>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="../../../src/User/Api/DotKernel.Api.csproj" />
-    <ProjectReference Include="../../../src/User/Interfaces/DotKernel.Interfaces.csproj" />
+    <ProjectReference Include="../../../src/User/Api/DotOS.Api.csproj" />
+    <ProjectReference Include="../../../src/User/Interfaces/DotOS.Interfaces.csproj" />
   </ItemGroup>
 </Project>

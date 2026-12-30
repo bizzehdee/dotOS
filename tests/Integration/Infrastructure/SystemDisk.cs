@@ -1,4 +1,4 @@
-namespace DotKernel.Tests.Integration.Infrastructure;
+namespace DotOS.Tests.Integration.Infrastructure;
 
 /// <summary>The disk image that build.sh makes: where the system volume is on it (build/lib/image.sh), to look at after a boot.</summary>
 internal static class SystemDisk

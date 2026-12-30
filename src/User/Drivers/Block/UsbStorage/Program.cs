@@ -1,9 +1,9 @@
-using DotKernel.Abi;
-using DotKernel.Drivers.Usb;
-using DotKernel.Interfaces;
-using DotKernel.User.Runtime;
+using DotOS.Abi;
+using DotOS.Drivers.Usb;
+using DotOS.Interfaces;
+using DotOS.User.Runtime;
 
-namespace DotKernel.Drivers.Block.UsbStorage
+namespace DotOS.Drivers.Block.UsbStorage
 {
     /// <summary>USB sticks, disks and card readers (#84); each medium is published as an <see cref="IBlockDevice"/>.</summary>
     [Driver("usb-storage", Version = "0.1.0")]

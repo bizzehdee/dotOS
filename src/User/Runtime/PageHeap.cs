@@ -1,6 +1,6 @@
-using DotKernel.Abi;
+using DotOS.Abi;
 
-namespace DotKernel.User.Runtime
+namespace DotOS.User.Runtime
 {
     /// <summary>
     /// The page-level heap (#42): runs of fresh, zeroed, read-write pages, each its own memory object mapped into the

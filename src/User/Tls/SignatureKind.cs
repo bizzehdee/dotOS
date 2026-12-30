@@ -1,9 +1,9 @@
 #nullable enable
 
 using System;
-using DotKernel.Crypto;
+using DotOS.Crypto;
 
-namespace DotKernel.Tls
+namespace DotOS.Tls
 {
     internal enum SignatureKind : byte
     {

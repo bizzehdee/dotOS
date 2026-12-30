@@ -1,4 +1,4 @@
-namespace DotKernel.Tests.Host.Infrastructure;
+namespace DotOS.Tests.Host.Infrastructure;
 
 /// <summary>
 /// Writes the NativeFormat encodings the kernel reads (dotnet/runtime v11.0.1, Common/Internal/NativeFormat):

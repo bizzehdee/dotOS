@@ -1,8 +1,8 @@
 using System.Buffers.Binary;
 using System.Text;
-using DotKernel.Sdk.Testing;
+using DotOS.Sdk.Testing;
 
-namespace DotKernel.Tests.Analyzers.Block;
+namespace DotOS.Tests.Analyzers.Block;
 
 internal enum AhciFault
 {

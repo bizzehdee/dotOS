@@ -2,7 +2,7 @@
 
 using System;
 
-namespace DotKernel.Crypto
+namespace DotOS.Crypto
 {
     /// <summary>
     /// ECDSA verification on a curve y² = x³ - 3x + b over a prime field (#51, #93; FIPS 186-5 section 6.4.2): <see cref="P256"/> and

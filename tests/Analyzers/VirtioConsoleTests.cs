@@ -1,10 +1,10 @@
-using DotKernel.Abi;
-using DotKernel.Drivers;
-using DotKernel.Drivers.VirtioConsole;
-using DotKernel.Sdk.Testing;
+using DotOS.Abi;
+using DotOS.Drivers;
+using DotOS.Drivers.VirtioConsole;
+using DotOS.Sdk.Testing;
 using Xunit;
 
-namespace DotKernel.Tests.Analyzers;
+namespace DotOS.Tests.Analyzers;
 
 /// <summary>The virtio-console driver's port (#61) against a simulated console: both ways, a flood, and a host that takes nothing.</summary>
 public sealed class VirtioConsoleTests

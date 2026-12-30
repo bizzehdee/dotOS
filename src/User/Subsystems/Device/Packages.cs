@@ -1,9 +1,9 @@
-using DotKernel.Crypto;
-using DotKernel.Drivers;
-using DotKernel.Processes;
-using DotKernel.User.Runtime;
+using DotOS.Crypto;
+using DotOS.Drivers;
+using DotOS.Processes;
+using DotOS.User.Runtime;
 
-namespace DotKernel.DeviceSubsystem
+namespace DotOS.DeviceSubsystem
 {
     /// <summary>
     /// Device's driver index from an archive of packages (#51, plan §8.1): each <c>drivers/&lt;name&gt;/</c> package is
@@ -15,7 +15,7 @@ namespace DotKernel.DeviceSubsystem
     {
         private const string DriversPrefix = "drivers/";
         private const string ManifestName = "/driver.manifest";
-        private const string KeyMember = "dotkernel-build.pub";      // the build key's public half, which build.sh puts in the initrd
+        private const string KeyMember = "dotos-build.pub";      // the build key's public half, which build.sh puts in the initrd
         private const int MaxElfBytes = 32 * 1024 * 1024;
         private const int MaxSmallBytes = 64 * 1024;
 
@@ -95,9 +95,9 @@ namespace DotKernel.DeviceSubsystem
             {
                 ManifestText = text,
                 IsPerDevice = parsed.Instances == DriverInstances.PerDevice,
-                ProvidesBlockDevices = parsed.Interfaces.Contains(nameof(DotKernel.Interfaces.IBlockDevice)),
-                ProvidesDisplays = parsed.Interfaces.Contains(nameof(DotKernel.Interfaces.IDisplayDevice)),
-                ProvidesNetDevices = parsed.Interfaces.Contains(nameof(DotKernel.Interfaces.INetDevice)),
+                ProvidesBlockDevices = parsed.Interfaces.Contains(nameof(DotOS.Interfaces.IBlockDevice)),
+                ProvidesDisplays = parsed.Interfaces.Contains(nameof(DotOS.Interfaces.IDisplayDevice)),
+                ProvidesNetDevices = parsed.Interfaces.Contains(nameof(DotOS.Interfaces.INetDevice)),
             };
             return null;
         }

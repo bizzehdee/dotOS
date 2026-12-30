@@ -1,11 +1,11 @@
-using DotKernel.Abi;
-using DotKernel.ConfigSubsystem;
-using DotKernel.Interfaces;
-using DotKernel.Subsystems;
-using DotKernel.Tests.Analyzers.Block;
+using DotOS.Abi;
+using DotOS.ConfigSubsystem;
+using DotOS.Interfaces;
+using DotOS.Subsystems;
+using DotOS.Tests.Analyzers.Block;
 using Xunit;
 
-namespace DotKernel.Tests.Analyzers.Persistence;
+namespace DotOS.Tests.Analyzers.Persistence;
 
 /// <summary>Settings on disk (#78): what stays, whatever is cut short or damaged.</summary>
 [Collection(BlockCollection.Name)]

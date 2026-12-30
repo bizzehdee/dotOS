@@ -1,8 +1,8 @@
 using System.Text.RegularExpressions;
-using DotKernel.Tests.Integration.Infrastructure;
+using DotOS.Tests.Integration.Infrastructure;
 using Xunit;
 
-namespace DotKernel.Tests.Integration;
+namespace DotOS.Tests.Integration;
 
 /// <summary>
 /// CPU topology (scenario topology, #25) with QEMU's -smp 8,sockets=1,cores=4,threads=2: x64 from CPUID leaf

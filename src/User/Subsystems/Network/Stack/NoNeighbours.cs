@@ -1,5 +1,5 @@
 #nullable enable
-namespace DotKernel.NetworkSubsystem
+namespace DotOS.NetworkSubsystem
 {
     /// <summary>For the loopback interface, where nobody has to be asked for.</summary>
     internal sealed class NoNeighbours : INeighbourQuery

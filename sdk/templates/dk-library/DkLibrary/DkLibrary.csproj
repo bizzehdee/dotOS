@@ -1,6 +1,6 @@
-<Project Sdk="DotKernel.Sdk">
-  <!-- A DotKernel library: safe C#; the IPC generator writes a proxy and a dispatcher for each [IpcInterface]. -->
+<Project Sdk="DotOS.Sdk">
+  <!-- A dotOS library: safe C#; the IPC generator writes a proxy and a dispatcher for each [IpcInterface]. -->
   <PropertyGroup>
-    <DotKernelKind>Library</DotKernelKind>
+    <DotOSKind>Library</DotOSKind>
   </PropertyGroup>
 </Project>

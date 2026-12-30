@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds DotKernel for one or every architecture: each kernel.elf, then the disk images, which hold a
+# Builds dotOS for one or every architecture: each kernel.elf, then the disk images, which hold a
 # kernel for each architecture built by this run. Output goes to out/ at the repository root.
 set -euo pipefail
 
@@ -31,8 +31,8 @@ done
 
 configuration=Release
 out_dir="$dk_repo_root/out"
-corlib_dll="$dk_repo_root/src/Corlib/bin/$configuration/net11.0/DotKernel.Corlib.dll"
-runtime_dll="$dk_repo_root/src/User/Runtime/bin/$configuration/net11.0/DotKernel.Runtime.dll"
+corlib_dll="$dk_repo_root/src/Corlib/bin/$configuration/net11.0/DotOS.Corlib.dll"
+runtime_dll="$dk_repo_root/src/User/Runtime/bin/$configuration/net11.0/DotOS.Runtime.dll"
 probe_dll="$dk_repo_root/tests/RuntimeHelperProbe/bin/$configuration/net11.0/RuntimeHelperProbe.dll"
 
 arches=$(dk_arch_list "$arch_option")
@@ -88,19 +88,19 @@ for program in $user_programs; do
     dk_info "compiling ${program%%=*} to IL"
     dotnet build "$(program_dir "${program#*=}")" --nologo --verbosity quiet -c "$configuration" \
         || dk_die "C# build failed for ${program%%=*}"
-    properties=$(dotnet msbuild "$(program_dir "${program#*=}")" -nologo -getProperty:DotKernelKind -getProperty:DotKernelServices \
-        -getProperty:DotKernelMemoryMiB -getProperty:DotKernelThreads -getProperty:DotKernelCapabilities -getProperty:DotKernelRestart -getProperty:DotKernelNetwork -getProperty:DotKernelListen \
-        -getProperty:DotKernelSettings)
-    program_kinds[${program%%=*}]=$(app_property "$properties" DotKernelKind)
+    properties=$(dotnet msbuild "$(program_dir "${program#*=}")" -nologo -getProperty:DotOSKind -getProperty:DotOSServices \
+        -getProperty:DotOSMemoryMiB -getProperty:DotOSThreads -getProperty:DotOSCapabilities -getProperty:DotOSRestart -getProperty:DotOSNetwork -getProperty:DotOSListen \
+        -getProperty:DotOSSettings)
+    program_kinds[${program%%=*}]=$(app_property "$properties" DotOSKind)
     if [ "${program_kinds[${program%%=*}]}" = "App" ]; then
         manifest=""
-        for pair in services:DotKernelServices memory_mib:DotKernelMemoryMiB threads:DotKernelThreads \
-            capabilities:DotKernelCapabilities restart:DotKernelRestart network:DotKernelNetwork listen:DotKernelListen; do
+        for pair in services:DotOSServices memory_mib:DotOSMemoryMiB threads:DotOSThreads \
+            capabilities:DotOSCapabilities restart:DotOSRestart network:DotOSNetwork listen:DotOSListen; do
             value=$(app_property "$properties" "${pair#*:}")
             [ -n "$value" ] && manifest+="${pair%%:*} = $value"$'\n'
         done
-        # Its settings (#60): DotKernelSettings holds config.<key> = <type> <default> lines, separated by ';'.
-        settings=$(app_property "$properties" DotKernelSettings)
+        # Its settings (#60): DotOSSettings holds config.<key> = <type> <default> lines, separated by ';'.
+        settings=$(app_property "$properties" DotOSSettings)
         [ -n "$settings" ] && manifest+="${settings//;/$'\n'}"$'\n'
         program_manifests[${program%%=*}]=$manifest
     fi
@@ -251,8 +251,8 @@ for arch in $arches; do
         esac
     done
     initrd_files+=("$out_dir/trusted-roots" "$out_dir/fonts/sans.ttf::fonts/sans.ttf" "$out_dir/fonts/mono.ttf::fonts/mono.ttf")
-    if [ -f "$out_dir/$arch/user/dotkernel-build.pub" ]; then
-        initrd_files+=("$out_dir/$arch/user/dotkernel-build.pub")
+    if [ -f "$out_dir/$arch/user/dotos-build.pub" ]; then
+        initrd_files+=("$out_dir/$arch/user/dotos-build.pub")
     fi
 
     # An app Process must refuse (#59): tampered-app's manifest widened after it was signed, to ask for every service.

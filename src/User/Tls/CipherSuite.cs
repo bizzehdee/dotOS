@@ -1,9 +1,9 @@
 #nullable enable
 
 using System;
-using DotKernel.Crypto;
+using DotOS.Crypto;
 
-namespace DotKernel.Tls
+namespace DotOS.Tls
 {
     /// <summary>The three of RFC 8446 that this knows, the best first: ChaCha20 is the fastest here, as AES has no tables (#93).</summary>
     internal static class CipherSuite

@@ -1,9 +1,9 @@
 using System;
 using System.Collections.Generic;
-using DotKernel.Abi;
-using DotKernel.Interfaces;
+using DotOS.Abi;
+using DotOS.Interfaces;
 
-namespace DotKernel.Gui
+namespace DotOS.Gui
 {
     /// <summary>
     /// Asks for a file in one directory and those in it, over the window. It gives a path within that directory and opens nothing: with <c>NativeApi.Data</c> it shows the app's

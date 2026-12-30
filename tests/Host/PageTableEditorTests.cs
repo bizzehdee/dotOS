@@ -3,10 +3,10 @@ using DotKernel.Hal.Contracts;
 using DotKernel.Hal.Paging;
 using DotKernel.Hal.RiscV64;
 using DotKernel.Hal.X64;
-using DotKernel.Tests.Host.Infrastructure;
+using DotOS.Tests.Host.Infrastructure;
 using Xunit;
 
-namespace DotKernel.Tests.Host;
+namespace DotOS.Tests.Host;
 
 /// <summary>
 /// The shared page-table walker over every format the kernel uses. Each case is written once and run per

@@ -1,8 +1,8 @@
-using DotKernel.Abi;
+using DotOS.Abi;
 using DotKernel.Core.Caps;
 using Xunit;
 
-namespace DotKernel.Tests.Host;
+namespace DotOS.Tests.Host;
 
 /// <summary>A process's capability table (#33): handles, lookups by type and rights, stale handles, growth and the limit.</summary>
 public sealed class CapabilityTableTests

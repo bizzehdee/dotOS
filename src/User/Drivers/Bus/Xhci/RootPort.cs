@@ -1,5 +1,5 @@
 #nullable enable
-namespace DotKernel.Drivers.Usb.Xhci
+namespace DotOS.Drivers.Usb.Xhci
 {
     /// <summary>One of the controller's own ports (#81), and the device on it.</summary>
     internal sealed class RootPort

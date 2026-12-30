@@ -1,8 +1,8 @@
 using System;
 using System.Collections.Generic;
-using DotKernel.Abi;
+using DotOS.Abi;
 
-namespace DotKernel.Gui
+namespace DotOS.Gui
 {
     /// <summary>
     /// A TrueType font file: outlines of <c>glyf</c>, characters of <c>cmap</c> (formats 4 and 12), widths of <c>hmtx</c> and pairs of <c>kern</c>. Its instructions for small

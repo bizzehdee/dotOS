@@ -1,8 +1,8 @@
 #nullable enable
 using System.Collections.Generic;
-using DotKernel.Interfaces;
+using DotOS.Interfaces;
 
-namespace DotKernel.Drivers.Usb.Xhci
+namespace DotOS.Drivers.Usb.Xhci
 {
     /// <summary>A device that has a slot (#81), and where it is: on one of the controller's ports, or behind hubs (#82).</summary>
     internal sealed class UsbDevice

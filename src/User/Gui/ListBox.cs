@@ -1,8 +1,8 @@
 using System;
 using System.Collections.Generic;
-using DotKernel.Interfaces;
+using DotOS.Interfaces;
 
-namespace DotKernel.Gui
+namespace DotOS.Gui
 {
     /// <summary>Lines of text, of which one can be chosen. Only those in sight cost anything to paint.</summary>
     public sealed class ListBox : Widget

@@ -1,4 +1,4 @@
-using DotKernel.Tools.DriverManifest;
+using DotOS.Tools.DriverManifest;
 
 // dk-manifest <driver.dll> <output driver.manifest> <arch>[,<arch>...]  (#50)
 if (args.Length != 3)

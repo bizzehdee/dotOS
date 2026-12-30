@@ -1,10 +1,10 @@
 using System;
-using DotKernel.Abi;
-using DotKernel.Interfaces;
-using DotKernel.Ipc;
-using DotKernel.User.Runtime;
+using DotOS.Abi;
+using DotOS.Interfaces;
+using DotOS.Ipc;
+using DotOS.User.Runtime;
 
-namespace DotKernel.Subsystems
+namespace DotOS.Subsystems
 {
     /// <summary>
     /// One question to the owner at the trusted prompt (#61, #78), for a part of developer mode: asked once, when something first needs it. The

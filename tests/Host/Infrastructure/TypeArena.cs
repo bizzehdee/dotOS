@@ -1,6 +1,6 @@
 using DotKernel.Core.Rt;
 
-namespace DotKernel.Tests.Host.Infrastructure;
+namespace DotOS.Tests.Host.Infrastructure;
 
 /// <summary>
 /// Lays out NativeAOT MethodTables in unmanaged memory as ILC does (dotnet/runtime v11.0.1,

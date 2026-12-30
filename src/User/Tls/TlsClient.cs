@@ -2,11 +2,11 @@
 
 using System;
 using System.Collections.Generic;
-using DotKernel.Abi;
-using DotKernel.Crypto;
-using DotKernel.User.Runtime;
+using DotOS.Abi;
+using DotOS.Crypto;
+using DotOS.User.Runtime;
 
-namespace DotKernel.Tls
+namespace DotOS.Tls
 {
     public enum TlsState : byte
     {

@@ -1,7 +1,7 @@
 using System.Buffers.Binary;
-using DotKernel.Drivers;
+using DotOS.Drivers;
 
-namespace DotKernel.Tests.Host.Infrastructure;
+namespace DotOS.Tests.Host.Infrastructure;
 
 /// <summary>An ECAM window of configuration pages; a BAR written with all ones reads back its size mask, as hardware's does.</summary>
 internal sealed class FakeEcam(int buses) : RegisterBlock

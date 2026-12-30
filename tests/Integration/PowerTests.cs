@@ -1,9 +1,9 @@
-using DotKernel.AcpiSubsystem.Aml;
-using DotKernel.Tests.Integration.Infrastructure;
+using DotOS.AcpiSubsystem.Aml;
+using DotOS.Tests.Integration.Infrastructure;
 using Xunit;
-using static DotKernel.Tests.Host.Infrastructure.Asl;
+using static DotOS.Tests.Host.Infrastructure.Asl;
 
-namespace DotKernel.Tests.Integration;
+namespace DotOS.Tests.Integration;
 
 /// <summary>
 /// Turning the machine off and restarting it (#79), on the image that people start: from the shell, by the power button and by a critical temperature.
@@ -84,7 +84,7 @@ public sealed class PowerTests
             await using var qmp = await Qmp.ConnectAsync(socket, StepTimeout, cancellation);
             var shell = new TypedShell(qemu, arch);
             await shell.SeeAsync("user init: the system is up");
-            await shell.SeeAsync("user filesystem: \\S+ is mounted at /, fat32 'DOTKERNEL'");
+            await shell.SeeAsync("user filesystem: \\S+ is mounted at /, fat32 'DOTOS'");
             await what(qemu, shell, qmp);
 
             using var patience = CancellationTokenSource.CreateLinkedTokenSource(cancellation);

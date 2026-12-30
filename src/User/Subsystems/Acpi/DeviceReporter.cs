@@ -1,12 +1,12 @@
 #nullable enable
 using System;
 using System.Collections.Generic;
-using DotKernel.Abi;
-using DotKernel.AcpiSubsystem.Devices;
-using DotKernel.Interfaces;
-using DotKernel.Ipc;
+using DotOS.Abi;
+using DotOS.AcpiSubsystem.Devices;
+using DotOS.Interfaces;
+using DotOS.Ipc;
 
-namespace DotKernel.AcpiSubsystem
+namespace DotOS.AcpiSubsystem
 {
     /// <summary>Tells Device of the firmware's devices (#65), in numbers: Device checks and carves each resource.</summary>
     internal sealed class DeviceReporter

@@ -1,7 +1,7 @@
 #nullable enable
 using System;
 
-namespace DotKernel.AcpiSubsystem.Aml
+namespace DotOS.AcpiSubsystem.Aml
 {
     /// <summary>Mutexes, events, time, <c>Notify</c>, and the operators that load and unload tables.</summary>
     internal sealed partial class AmlEvaluation

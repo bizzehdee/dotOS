@@ -1,11 +1,11 @@
 #nullable enable
 using System;
-using DotKernel.Abi;
-using DotKernel.Interfaces;
-using DotKernel.Ipc;
-using DotKernel.User.Runtime;
+using DotOS.Abi;
+using DotOS.Interfaces;
+using DotOS.Ipc;
+using DotOS.User.Runtime;
 
-namespace DotKernel.Tests.TestFileSystem
+namespace DotOS.Tests.TestFileSystem
 {
     /// <summary>
     /// A <see cref="MemoryTree"/> that a flush writes to a volume as a whole: to the half that does not hold the last one, and then a first

@@ -1,5 +1,5 @@
 #nullable enable
-namespace DotKernel.AcpiSubsystem.Aml
+namespace DotOS.AcpiSubsystem.Aml
 {
     /// <summary>What one evaluation may use (#62), so that no bytecode can hang the subsystem or overflow its stack.</summary>
     internal static class AmlLimits

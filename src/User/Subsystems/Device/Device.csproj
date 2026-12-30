@@ -6,13 +6,13 @@
   -->
   <PropertyGroup>
     <AssemblyName>device</AssemblyName>
-    <RootNamespace>DotKernel.DeviceSubsystem</RootNamespace>
-    <DotKernelKind>Subsystem</DotKernelKind>
+    <RootNamespace>DotOS.DeviceSubsystem</RootNamespace>
+    <DotOSKind>Subsystem</DotOSKind>
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../Shared/FileNames.cs;../Shared/NumberedNames.cs" Link="Shared/%(Filename)%(Extension)" />
-    <ProjectReference Include="../../Interfaces/DotKernel.Interfaces.csproj" />
-    <ProjectReference Include="../../Sdk.Drivers/DotKernel.Drivers.csproj" />
-    <ProjectReference Include="../../Crypto/DotKernel.Crypto.csproj" />
+    <ProjectReference Include="../../Interfaces/DotOS.Interfaces.csproj" />
+    <ProjectReference Include="../../Sdk.Drivers/DotOS.Drivers.csproj" />
+    <ProjectReference Include="../../Crypto/DotOS.Crypto.csproj" />
   </ItemGroup>
 </Project>

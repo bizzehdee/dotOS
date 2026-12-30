@@ -1,7 +1,7 @@
 #nullable enable
 using System;
 
-namespace DotKernel.TimeSubsystem
+namespace DotOS.TimeSubsystem
 {
     internal enum SntpAnswer
     {

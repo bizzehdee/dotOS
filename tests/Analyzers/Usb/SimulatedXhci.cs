@@ -1,7 +1,7 @@
 using System.Buffers.Binary;
-using DotKernel.Sdk.Testing;
+using DotOS.Sdk.Testing;
 
-namespace DotKernel.Tests.Analyzers.Usb;
+namespace DotOS.Tests.Analyzers.Usb;
 
 public enum XhciFault
 {

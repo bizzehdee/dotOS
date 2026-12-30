@@ -1,8 +1,8 @@
 using System.IO.Compression;
-using DotKernel.Abi;
-using DotKernel.StorageSubsystem;
+using DotOS.Abi;
+using DotOS.StorageSubsystem;
 
-namespace DotKernel.Tests.Analyzers.Storage;
+namespace DotOS.Tests.Analyzers.Storage;
 
 /// <summary>
 /// A disk (#71) with a volatile cache of its own: what is written reaches <see cref="Medium"/> for certain only with a flush, and

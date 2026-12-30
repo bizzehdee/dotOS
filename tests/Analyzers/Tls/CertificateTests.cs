@@ -2,11 +2,11 @@ using System.Formats.Asn1;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
-using DotKernel.Tls;
+using DotOS.Tls;
 using Xunit;
-using Request = DotKernel.Tests.Analyzers.Tls.TestAuthority.Request;
+using Request = DotOS.Tests.Analyzers.Tls.TestAuthority.Request;
 
-namespace DotKernel.Tests.Analyzers.Tls;
+namespace DotOS.Tests.Analyzers.Tls;
 
 /// <summary>Which certificates of a server are believed (#93): each rule with a certificate that breaks it and nothing else.</summary>
 public sealed class CertificateTests : IDisposable

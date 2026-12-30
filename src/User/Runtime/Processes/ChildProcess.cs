@@ -1,8 +1,8 @@
-using DotKernel.Abi;
-using DotKernel.Ipc;
-using DotKernel.User.Runtime;
+using DotOS.Abi;
+using DotOS.Ipc;
+using DotOS.User.Runtime;
 
-namespace DotKernel.Processes
+namespace DotOS.Processes
 {
     /// <summary>
     /// A program <see cref="ProgramArchive.Start"/> started (#48). It holds the child's process and thread capabilities,

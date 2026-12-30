@@ -5,11 +5,11 @@
   -->
   <PropertyGroup>
     <AssemblyName>file-tests</AssemblyName>
-    <RootNamespace>DotKernel.Tests.FileTests</RootNamespace>
-    <DotKernelKind>Test</DotKernelKind>
+    <RootNamespace>DotOS.Tests.FileTests</RootNamespace>
+    <DotOSKind>Test</DotOSKind>
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../../../src/User/Subsystems/Shell/Ejection.cs" Link="Shell/Ejection.cs" />
-    <ProjectReference Include="../../../src/User/Interfaces/DotKernel.Interfaces.csproj" />
+    <ProjectReference Include="../../../src/User/Interfaces/DotOS.Interfaces.csproj" />
   </ItemGroup>
 </Project>

@@ -1,6 +1,6 @@
 using System;
 
-namespace DotKernel.DisplaySubsystem
+namespace DotOS.DisplaySubsystem
 {
     /// <summary>The mouse pointer: an arrow whose tip is its place (#94).</summary>
     internal sealed class PointerPicture : IPixels

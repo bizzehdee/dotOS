@@ -1,6 +1,6 @@
-using DotKernel.AcpiSubsystem.EmbeddedControl;
+using DotOS.AcpiSubsystem.EmbeddedControl;
 
-namespace DotKernel.Tests.Host.Infrastructure;
+namespace DotOS.Tests.Host.Infrastructure;
 
 /// <summary>
 /// An Embedded Controller (#64) with 256 bytes, a queue of events, and time that passes as it is looked at. It fails a test

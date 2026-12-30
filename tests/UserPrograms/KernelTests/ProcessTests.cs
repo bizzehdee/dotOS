@@ -1,8 +1,8 @@
 using System.Runtime.InteropServices;
-using DotKernel.Abi;
-using DotKernel.User.Runtime;
+using DotOS.Abi;
+using DotOS.User.Runtime;
 
-namespace DotKernel.Tests.KernelTests
+namespace DotOS.Tests.KernelTests
 {
     /// <summary>
     /// Process and thread creation (#115). <see cref="Threads"/> runs a second thread of its own on a stack from a memory

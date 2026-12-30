@@ -2,13 +2,13 @@
   <!-- An app with widgets (#96), used by a test at QEMU's keyboard, mouse and screen. -->
   <PropertyGroup>
     <AssemblyName>gui-app</AssemblyName>
-    <RootNamespace>DotKernel.Tests.GuiApp</RootNamespace>
-    <DotKernelKind>App</DotKernelKind>
-    <DotKernelServices>windows</DotKernelServices>
+    <RootNamespace>DotOS.Tests.GuiApp</RootNamespace>
+    <DotOSKind>App</DotOSKind>
+    <DotOSServices>windows</DotOSServices>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="../../../src/User/Gui/DotKernel.Gui.csproj" />
-    <ProjectReference Include="../../../src/User/Api/DotKernel.Api.csproj" />
-    <ProjectReference Include="../../../src/User/Interfaces/DotKernel.Interfaces.csproj" />
+    <ProjectReference Include="../../../src/User/Gui/DotOS.Gui.csproj" />
+    <ProjectReference Include="../../../src/User/Api/DotOS.Api.csproj" />
+    <ProjectReference Include="../../../src/User/Interfaces/DotOS.Interfaces.csproj" />
   </ItemGroup>
 </Project>

@@ -1,7 +1,7 @@
-using DotKernel.Tests.Integration.Infrastructure;
+using DotOS.Tests.Integration.Infrastructure;
 using Xunit;
 
-namespace DotKernel.Tests.Integration;
+namespace DotOS.Tests.Integration;
 
 /// <summary>
 /// The Storage subsystem (#71) on disks that sfdisk partitioned: GPT with blocks of 512 bytes and of 4 KiB, with its first copy damaged,

@@ -1,8 +1,8 @@
 #nullable enable
 using System.Threading;
-using DotKernel.Abi;
+using DotOS.Abi;
 
-namespace DotKernel.Drivers.Block.Nvme
+namespace DotOS.Drivers.Block.Nvme
 {
     /// <summary>A command's fields that this driver uses (NVMe 1.4 §4.2); the rest are 0.</summary>
     internal struct NvmeCommand

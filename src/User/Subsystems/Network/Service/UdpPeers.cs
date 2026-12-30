@@ -1,7 +1,7 @@
 #nullable enable
 using System.Collections.Generic;
 
-namespace DotKernel.NetworkSubsystem
+namespace DotOS.NetworkSubsystem
 {
     /// <summary>Whom an app has written to from a socket (#90): nobody else can reach it. The one it did not write to for the longest time is forgotten first.</summary>
     internal sealed class UdpPeers

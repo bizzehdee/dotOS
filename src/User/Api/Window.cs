@@ -1,10 +1,10 @@
 using System;
-using DotKernel.Abi;
-using DotKernel.Interfaces;
-using DotKernel.Ipc;
-using DotKernel.User.Runtime;
+using DotOS.Abi;
+using DotOS.Interfaces;
+using DotOS.Ipc;
+using DotOS.User.Runtime;
 
-namespace DotKernel.Api
+namespace DotOS.Api
 {
     /// <summary>What happened to a <see cref="Window"/> (#95).</summary>
     public struct WindowInput

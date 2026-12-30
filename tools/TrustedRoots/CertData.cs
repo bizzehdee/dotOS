@@ -1,7 +1,7 @@
 using System.Globalization;
 using System.Security.Cryptography;
 
-namespace DotKernel.TrustedRoots;
+namespace DotOS.TrustedRoots;
 
 /// <summary>An authority of Mozilla's list that is trusted for servers.</summary>
 /// <param name="LastIssue">Certificates that begin after it are not to be believed; null for no such limit.</param>

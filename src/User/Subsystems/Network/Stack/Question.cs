@@ -1,10 +1,10 @@
 #nullable enable
 using System;
 using System.Collections.Generic;
-using DotKernel.Abi;
-using DotKernel.Interfaces;
+using DotOS.Abi;
+using DotOS.Interfaces;
 
-namespace DotKernel.NetworkSubsystem
+namespace DotOS.NetworkSubsystem
 {
     /// <summary>
     /// One question to the servers for names, and then what came of it, for as long as that may be believed. Answers are not authenticated: each

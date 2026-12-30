@@ -1,8 +1,8 @@
 #nullable enable
 using System.Collections.Generic;
-using DotKernel.Abi;
+using DotOS.Abi;
 
-namespace DotKernel.Drivers.Block
+namespace DotOS.Drivers.Block
 {
     /// <summary>A controller with disks behind it (#70), for <see cref="DiskControllerDriver"/>.</summary>
     internal interface IDiskController

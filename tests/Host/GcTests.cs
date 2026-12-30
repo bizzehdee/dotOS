@@ -1,10 +1,10 @@
 using System.Collections.Concurrent;
 using System.Runtime.InteropServices;
 using DotKernel.Core.Rt;
-using DotKernel.User.Runtime.Gc;
+using DotOS.User.Runtime.Gc;
 using Xunit;
 
-namespace DotKernel.Tests.Host;
+namespace DotOS.Tests.Host;
 
 /// <summary>
 /// The user-mode collector's pure parts (#43): GCDesc decoding of each shape ILC emits, size classes, allocation, the

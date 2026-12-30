@@ -2,7 +2,7 @@
 using System;
 using System.Collections.Generic;
 
-namespace DotKernel.NetworkSubsystem
+namespace DotOS.NetworkSubsystem
 {
     /// <summary>How long packets to some machines may be, as routers on the way said (RFC 8201). Forgotten after ten minutes, as the way may change.</summary>
     internal sealed class PathMtus

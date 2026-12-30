@@ -1,8 +1,8 @@
-using DotKernel.Abi;
-using DotKernel.Api;
-using DotKernel.User.Runtime;
+using DotOS.Abi;
+using DotOS.Api;
+using DotOS.User.Runtime;
 
-namespace DotKernel.Tests.PolicyApp
+namespace DotOS.Tests.PolicyApp
 {
     /// <summary>
     /// Least privilege from inside an app (#59): its manifest declares only Time, so it holds its ApiNative endpoint, its Name

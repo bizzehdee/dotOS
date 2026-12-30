@@ -1,7 +1,7 @@
 #nullable enable
 using System;
 
-namespace DotKernel.AcpiSubsystem.Aml
+namespace DotOS.AcpiSubsystem.Aml
 {
     /// <summary>The operators: arithmetic, logic, conversions, and what works on strings, buffers and packages.</summary>
     internal sealed partial class AmlEvaluation

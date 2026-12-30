@@ -1,9 +1,9 @@
 #nullable enable
-using DotKernel.Abi;
-using DotKernel.Interfaces;
-using DotKernel.User.Runtime;
+using DotOS.Abi;
+using DotOS.Interfaces;
+using DotOS.User.Runtime;
 
-namespace DotKernel.Drivers.Fs.Fat32
+namespace DotOS.Drivers.Fs.Fat32
 {
     /// <summary>The driver of FAT32 volumes (#76).</summary>
     [Driver("fat32", Version = "0.1.0", Kind = DriverKind.FileSystem, Instances = DriverInstances.PerDevice)]

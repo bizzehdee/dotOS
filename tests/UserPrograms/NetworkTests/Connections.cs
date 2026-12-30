@@ -1,9 +1,9 @@
 using System;
-using DotKernel.Abi;
-using DotKernel.Interfaces;
-using DotKernel.Ipc;
+using DotOS.Abi;
+using DotOS.Interfaces;
+using DotOS.Ipc;
 
-namespace DotKernel.Tests.NetworkTests
+namespace DotOS.Tests.NetworkTests
 {
     /// <summary>Connections of TCP to a server that sends everything back, and from a client that wants it back (#88).</summary>
     internal static class Connections

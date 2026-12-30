@@ -1,9 +1,9 @@
 #nullable enable
-using DotKernel.Abi;
-using DotKernel.Interfaces;
-using DotKernel.Ipc;
+using DotOS.Abi;
+using DotOS.Interfaces;
+using DotOS.Ipc;
 
-namespace DotKernel.Drivers.Net.E1000e
+namespace DotOS.Drivers.Net.E1000e
 {
     /// <summary>Intel 82574 gigabit network cards (#87), each published as an <see cref="INetDevice"/>.</summary>
     [Driver("e1000e", Version = "0.1.0")]

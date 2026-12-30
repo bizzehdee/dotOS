@@ -1,11 +1,11 @@
 #nullable enable
 using System;
 using System.Collections.Generic;
-using DotKernel.Abi;
-using DotKernel.Interfaces;
-using DotKernel.Ipc;
+using DotOS.Abi;
+using DotOS.Interfaces;
+using DotOS.Ipc;
 
-namespace DotKernel.ShellSubsystem
+namespace DotOS.ShellSubsystem
 {
     /// <summary>What the <c>power</c> command shows (#67): a line for each battery, adapter, button, lid and thermal zone. Tested on the host.</summary>
     internal static class PowerReport

@@ -1,11 +1,11 @@
 #nullable enable
 using System;
 using System.Collections.Generic;
-using DotKernel.Abi;
-using DotKernel.Drivers.Usb;
-using DotKernel.Interfaces;
+using DotOS.Abi;
+using DotOS.Drivers.Usb;
+using DotOS.Interfaces;
 
-namespace DotKernel.Drivers.Net.UsbNet
+namespace DotOS.Drivers.Net.UsbNet
 {
     /// <summary>
     /// A USB network adapter of the class ECM, which has a transfer for each frame, or NCM, with a block of them (#87). It is one interface for

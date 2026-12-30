@@ -1,8 +1,8 @@
-using DotKernel.Tests.Integration.Elf;
-using DotKernel.Tests.Integration.Infrastructure;
+using DotOS.Tests.Integration.Elf;
+using DotOS.Tests.Integration.Infrastructure;
 using Xunit;
 
-namespace DotKernel.Tests.Integration;
+namespace DotOS.Tests.Integration;
 
 public sealed class ElfObjectTests
 {

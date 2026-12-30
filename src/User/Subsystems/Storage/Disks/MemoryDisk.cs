@@ -1,9 +1,9 @@
 #nullable enable
 using System;
-using DotKernel.Abi;
-using DotKernel.Ipc;
+using DotOS.Abi;
+using DotOS.Ipc;
 
-namespace DotKernel.StorageSubsystem
+namespace DotOS.StorageSubsystem
 {
     /// <summary>Memory as a disk that cannot be written (#76): the initrd.</summary>
     internal sealed class MemoryDisk : IDiskLink

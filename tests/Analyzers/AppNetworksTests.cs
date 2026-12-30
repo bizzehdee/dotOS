@@ -1,12 +1,12 @@
-using DotKernel.Abi;
-using DotKernel.ApiNative;
-using DotKernel.Interfaces;
-using DotKernel.Ipc;
-using DotKernel.Sdk.Testing;
-using DotKernel.ShellSubsystem;
+using DotOS.Abi;
+using DotOS.ApiNative;
+using DotOS.Interfaces;
+using DotOS.Ipc;
+using DotOS.Sdk.Testing;
+using DotOS.ShellSubsystem;
 using Xunit;
 
-namespace DotKernel.Tests.Analyzers;
+namespace DotOS.Tests.Analyzers;
 
 /// <summary>What ApiNative gives apps of the network (#91), and what the owner decides about it. Threads are run by the test, one after the other.</summary>
 public sealed class AppNetworksTests

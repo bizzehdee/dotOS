@@ -1,7 +1,7 @@
 #nullable enable
 using System;
 
-namespace DotKernel.Subsystems
+namespace DotOS.Subsystems
 {
     /// <summary>Text for a file (#78), one byte for each character.</summary>
     internal sealed class ByteText

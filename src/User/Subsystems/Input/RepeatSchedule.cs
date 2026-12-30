@@ -1,6 +1,6 @@
-using DotKernel.Interfaces;
+using DotOS.Interfaces;
 
-namespace DotKernel.InputSubsystem
+namespace DotOS.InputSubsystem
 {
     /// <summary>
     /// Typematic repeat (#56): the last key held down that gives a character repeats after <see cref="DelayNanoseconds"/>,

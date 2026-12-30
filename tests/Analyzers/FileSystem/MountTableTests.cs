@@ -1,10 +1,10 @@
 using System.Buffers.Binary;
 using System.Text;
-using DotKernel.FileSystemSubsystem;
-using DotKernel.Ipc;
+using DotOS.FileSystemSubsystem;
+using DotOS.Ipc;
 using Xunit;
 
-namespace DotKernel.Tests.Analyzers.FileSystem;
+namespace DotOS.Tests.Analyzers.FileSystem;
 
 /// <summary>Paths, mount points and formats (#75).</summary>
 public sealed class MountTableTests

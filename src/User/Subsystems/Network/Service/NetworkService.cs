@@ -1,11 +1,11 @@
 #nullable enable
 using System.Collections.Generic;
-using DotKernel.Abi;
-using DotKernel.Interfaces;
-using DotKernel.Ipc;
-using DotKernel.User.Runtime;
+using DotOS.Abi;
+using DotOS.Interfaces;
+using DotOS.Ipc;
+using DotOS.User.Runtime;
 
-namespace DotKernel.NetworkSubsystem
+namespace DotOS.NetworkSubsystem
 {
     /// <summary>What the Network subsystem does for others (#88).</summary>
     internal sealed class NetworkService : INetwork

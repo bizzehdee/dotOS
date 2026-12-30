@@ -1,7 +1,7 @@
 using System;
-using DotKernel.Abi;
+using DotOS.Abi;
 
-namespace DotKernel.Ipc
+namespace DotOS.Ipc
 {
     /// <summary>
     /// Builds one IPC message (#46): up to <see cref="IpcWire.MaxWords"/> words and <see cref="IpcWire.MaxCapabilities"/>

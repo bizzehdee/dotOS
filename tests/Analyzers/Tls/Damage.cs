@@ -1,4 +1,4 @@
-namespace DotKernel.Tests.Analyzers.Tls;
+namespace DotOS.Tests.Analyzers.Tls;
 
 /// <summary>Spoils bytes as chance has it, mostly a little (#93).</summary>
 internal static class Damage

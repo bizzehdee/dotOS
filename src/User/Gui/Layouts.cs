@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 
-namespace DotKernel.Gui
+namespace DotOS.Gui
 {
     /// <summary>A widget that has others in a list.</summary>
     public abstract class Panel : Widget

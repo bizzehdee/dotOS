@@ -1,6 +1,6 @@
 using System;
 
-namespace DotKernel.DisplaySubsystem
+namespace DotOS.DisplaySubsystem
 {
     /// <summary>
     /// The console's text as a surface (#94): cells of one character each, in the order in which they were written, scrolling when the last row is full. It understands

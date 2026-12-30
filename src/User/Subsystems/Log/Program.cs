@@ -1,9 +1,9 @@
-using DotKernel.Abi;
-using DotKernel.Interfaces;
-using DotKernel.Ipc;
-using DotKernel.User.Runtime;
+using DotOS.Abi;
+using DotOS.Interfaces;
+using DotOS.Ipc;
+using DotOS.User.Runtime;
 
-namespace DotKernel.LogSubsystem
+namespace DotOS.LogSubsystem
 {
     /// <summary>
     /// The Log subsystem (#60, plan §14.3). Initial handles from Init: its endpoint (receive, send, duplicate, transfer), and a

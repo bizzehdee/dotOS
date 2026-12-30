@@ -1,8 +1,8 @@
 #nullable enable
 using System;
-using DotKernel.Interfaces;
+using DotOS.Interfaces;
 
-namespace DotKernel.NetworkSubsystem
+namespace DotOS.NetworkSubsystem
 {
     /// <summary>Both kinds of IP, for the protocols that work the same over either.</summary>
     internal sealed class Ip

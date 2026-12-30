@@ -2,7 +2,7 @@ using System.Buffers.Binary;
 using System.Net;
 using System.Net.Sockets;
 
-namespace DotKernel.Tests.Integration.Infrastructure;
+namespace DotOS.Tests.Integration.Infrastructure;
 
 /// <summary>
 /// The network at the guest's card, played by the test (#89): QEMU gives it each frame over a Unix socket, so that nothing leaves the machine and

@@ -4,7 +4,7 @@ using System.Runtime.CompilerServices;
 namespace DotKernel.Core.Rt
 {
     // Casts, covariant array stores, boxing and unboxing (dotnet/runtime v11.0.1, Runtime.Base/src/System/
-    // Runtime/TypeCast.cs and RuntimeExports.cs). ILC calls DotKernel.Corlib's System.Runtime.TypeCast and
+    // Runtime/TypeCast.cs and RuntimeExports.cs). ILC calls DotOS.Corlib's System.Runtime.TypeCast and
     // RuntimeExports by name; those forward here through [RuntimeImport]. Where the runtime would throw,
     // the kernel panics, because `throw` is a panic in the kernel (plan §20).
     internal static unsafe class CastHelpers

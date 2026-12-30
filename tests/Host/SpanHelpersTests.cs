@@ -1,8 +1,8 @@
 using System.Runtime.InteropServices;
-using DotKernel.Tests.Host.Infrastructure;
+using DotOS.Tests.Host.Infrastructure;
 using Xunit;
 
-namespace DotKernel.Tests.Host;
+namespace DotOS.Tests.Host;
 
 /// <summary>The corlib's block copies and fills (#88), against a copy through a temporary and a loop over bytes, at every place within a word.</summary>
 public sealed class SpanHelpersTests

@@ -1,9 +1,9 @@
 using System;
-using DotKernel.Abi;
-using DotKernel.Interfaces;
-using DotKernel.User.Runtime;
+using DotOS.Abi;
+using DotOS.Interfaces;
+using DotOS.User.Runtime;
 
-namespace DotKernel.Tests.FileTests
+namespace DotOS.Tests.FileTests
 {
     /// <summary>
     /// The system volume at <c>/</c> (#77), beside a disk of the host's that has an EFI partition too, labelled DECOY. It runs four times in
@@ -18,7 +18,7 @@ namespace DotKernel.Tests.FileTests
         {
             string decoy = null, system = null;
             // Those from before something was killed go on for a moment: only what was mounted after that has come back (#161).
-            var ok = Program.Check(Program.Eventually(() => (system = Find(admin, "DOTKERNEL", killedAt)) != null && (decoy = Find(admin, "DECOY", killedAt)) != null
+            var ok = Program.Check(Program.Eventually(() => (system = Find(admin, "DOTOS", killedAt)) != null && (decoy = Find(admin, "DECOY", killedAt)) != null
                 && top.Stat("/Home", out _) == Status.Ok && top.Stat(decoy, out _) == Status.Ok), "the volumes were not mounted");
             var isFirst = ok && part == "1" && top.Stat(Kept, out _) == Status.NotFound;
             if (isFirst)

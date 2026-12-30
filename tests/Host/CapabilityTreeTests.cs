@@ -1,8 +1,8 @@
-using DotKernel.Abi;
+using DotOS.Abi;
 using DotKernel.Core.Caps;
 using Xunit;
 
-namespace DotKernel.Tests.Host;
+namespace DotOS.Tests.Host;
 
 /// <summary>The derivation tree (#34): duplicate with fewer rights, badges set once, close re-parents, revoke cascades.</summary>
 public sealed class CapabilityTreeTests

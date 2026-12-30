@@ -1,4 +1,4 @@
-using DotKernel.Abi;
+using DotOS.Abi;
 using DotKernel.Hal.Limine;
 
 namespace DotKernel.Core.Boot

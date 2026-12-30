@@ -1,14 +1,14 @@
 using System.Text;
-using DotKernel.Abi;
-using DotKernel.Drivers.Fs.RamFs;
-using DotKernel.Interfaces;
-using DotKernel.Ipc;
-using DotKernel.StorageSubsystem;
-using DotKernel.Tests.Analyzers.Block;
-using DotKernel.Tests.Analyzers.FileSystem.Fat;
+using DotOS.Abi;
+using DotOS.Drivers.Fs.RamFs;
+using DotOS.Interfaces;
+using DotOS.Ipc;
+using DotOS.StorageSubsystem;
+using DotOS.Tests.Analyzers.Block;
+using DotOS.Tests.Analyzers.FileSystem.Fat;
 using Xunit;
 
-namespace DotKernel.Tests.Analyzers.FileSystem;
+namespace DotOS.Tests.Analyzers.FileSystem;
 
 /// <summary>The initrd as a volume (#76), from archives that tar makes, and Storage's disk that is memory.</summary>
 [Collection(BlockCollection.Name)]

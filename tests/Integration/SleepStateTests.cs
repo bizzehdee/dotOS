@@ -1,8 +1,8 @@
 using System.Text.RegularExpressions;
-using DotKernel.Tests.Integration.Infrastructure;
+using DotOS.Tests.Integration.Infrastructure;
 using Xunit;
 
-namespace DotKernel.Tests.Integration;
+namespace DotOS.Tests.Integration;
 
 /// <summary>
 /// The sleep states that the ACPI subsystem reads from the firmware (#68). Nothing in the system writes them yet, so the test writes the

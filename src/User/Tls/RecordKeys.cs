@@ -1,9 +1,9 @@
 #nullable enable
 
 using System;
-using DotKernel.Crypto;
+using DotOS.Crypto;
 
-namespace DotKernel.Tls
+namespace DotOS.Tls
 {
     /// <summary>One direction's keys, and the number of the next record under them (RFC 8446 §5.2, §5.3, #93). No number is used twice: that is what the cipher stands on.</summary>
     internal sealed class RecordKeys

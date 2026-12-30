@@ -1,9 +1,9 @@
 #nullable enable
 using System.Collections.Generic;
-using DotKernel.AcpiSubsystem.Aml;
-using DotKernel.AcpiSubsystem.Events;
+using DotOS.AcpiSubsystem.Aml;
+using DotOS.AcpiSubsystem.Events;
 
-namespace DotKernel.AcpiSubsystem.Devices
+namespace DotOS.AcpiSubsystem.Devices
 {
     /// <summary>One device to report (#65).</summary>
     internal sealed class FoundDevice

@@ -2,7 +2,7 @@
 
 using System;
 
-namespace DotKernel.Crypto
+namespace DotOS.Crypto
 {
     /// <summary>
     /// Encryption that also shows any change (RFC 5116, #93). A nonce must never be used twice with the same key: with these two that gives the

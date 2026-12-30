@@ -1,4 +1,4 @@
-namespace DotKernel.Processes
+namespace DotOS.Processes
 {
     /// <summary>
     /// When a supervisor restarts what it watches (#58; Device's policy since #51): after 100 ms, doubling with each crash

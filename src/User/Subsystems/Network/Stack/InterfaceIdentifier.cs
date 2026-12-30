@@ -1,8 +1,8 @@
 #nullable enable
 using System;
-using DotKernel.Crypto;
+using DotOS.Crypto;
 
-namespace DotKernel.NetworkSubsystem
+namespace DotOS.NetworkSubsystem
 {
     /// <summary>The last eight bytes of an IPv6 address.</summary>
     internal sealed class InterfaceIdentifier

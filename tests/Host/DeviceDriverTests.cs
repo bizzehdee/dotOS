@@ -1,14 +1,14 @@
-using DotKernel.Drivers;
-using DotKernel.Drivers.BootClock;
-using DotKernel.Drivers.BootFramebuffer;
-using DotKernel.Drivers.CmosRtc;
-using DotKernel.Drivers.Pl011;
-using DotKernel.Drivers.Ps2;
-using DotKernel.Drivers.Uart16550;
-using DotKernel.Interfaces;
+using DotOS.Drivers;
+using DotOS.Drivers.BootClock;
+using DotOS.Drivers.BootFramebuffer;
+using DotOS.Drivers.CmosRtc;
+using DotOS.Drivers.Pl011;
+using DotOS.Drivers.Ps2;
+using DotOS.Drivers.Uart16550;
+using DotOS.Interfaces;
 using Xunit;
 
-namespace DotKernel.Tests.Host;
+namespace DotOS.Tests.Host;
 
 /// <summary>
 /// The device drivers' hardware logic (#55), against simulated registers: the UARTs' register sequences, the CMOS clock's

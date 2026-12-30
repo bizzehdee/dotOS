@@ -112,7 +112,7 @@ namespace DotKernel.Hal.Arm64
         // PSTATE's N, Z, C and V: what user code may change (#41). The mode, mask and other bits stay.
         private const ulong ConditionFlags = 0xF000_0000;
 
-        public static void ReadUserRegisters(TrapFrame* trapFrame, ulong threadPointer, Abi.ThreadRegisters* state)
+        public static void ReadUserRegisters(TrapFrame* trapFrame, ulong threadPointer, DotOS.Abi.ThreadRegisters* state)
         {
             var frame = (Arm64TrapFrame*)trapFrame;
             *state = default;
@@ -124,7 +124,7 @@ namespace DotKernel.Hal.Arm64
             state->ThreadPointer = threadPointer;
         }
 
-        public static ulong WriteUserRegisters(TrapFrame* trapFrame, Abi.ThreadRegisters* state)
+        public static ulong WriteUserRegisters(TrapFrame* trapFrame, DotOS.Abi.ThreadRegisters* state)
         {
             var frame = (Arm64TrapFrame*)trapFrame;
             for (var i = 0; i < 31; i++)

@@ -2,7 +2,7 @@ using DotKernel.Core.Sched;
 using DotKernel.Hal.Contracts;
 using Xunit;
 
-namespace DotKernel.Tests.Host;
+namespace DotOS.Tests.Host;
 
 /// <summary>
 /// The scheduling policy's pieces (src/Kernel/Core/Sched, #26): EEVDF on one CPU, group shares, the

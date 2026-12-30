@@ -1,9 +1,9 @@
-using DotKernel.Drivers;
-using DotKernel.Drivers.Pci;
-using DotKernel.Tests.Host.Infrastructure;
+using DotOS.Drivers;
+using DotOS.Drivers.Pci;
+using DotOS.Tests.Host.Infrastructure;
 using Xunit;
 
-namespace DotKernel.Tests.Host;
+namespace DotOS.Tests.Host;
 
 /// <summary>Cards that come and go behind a PCI bridge (#66): what is found in a slot, and the addresses it gets.</summary>
 public sealed class PciSlotTests

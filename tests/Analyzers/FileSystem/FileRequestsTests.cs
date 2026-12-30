@@ -1,13 +1,13 @@
 using System.Text;
-using DotKernel.Abi;
-using DotKernel.FileSystemSubsystem;
-using DotKernel.Interfaces;
-using DotKernel.Ipc;
-using DotKernel.Tests.Analyzers.Block;
-using DotKernel.Tests.TestFileSystem;
+using DotOS.Abi;
+using DotOS.FileSystemSubsystem;
+using DotOS.Interfaces;
+using DotOS.Ipc;
+using DotOS.Tests.Analyzers.Block;
+using DotOS.Tests.TestFileSystem;
 using Xunit;
 
-namespace DotKernel.Tests.Analyzers.FileSystem;
+namespace DotOS.Tests.Analyzers.FileSystem;
 
 /// <summary>Sessions to files and directories (#75): what they reach, what they allow, and that nothing stays held behind them.</summary>
 [Collection(BlockCollection.Name)]

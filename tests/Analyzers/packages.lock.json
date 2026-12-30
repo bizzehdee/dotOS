@@ -152,13 +152,13 @@
           "xunit.v3.runner.common": "[4.0.4]"
         }
       },
-      "dotkernel.analyzers": {
+      "dotos.analyzers": {
         "type": "Project"
       },
-      "dotkernel.ipcgenerator": {
+      "dotos.ipcgenerator": {
         "type": "Project"
       },
-      "dotkernel.sdk.testing": {
+      "dotos.sdk.testing": {
         "type": "Project"
       }
     }

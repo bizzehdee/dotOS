@@ -1,8 +1,8 @@
-using DotKernel.Abi;
-using DotKernel.Interfaces;
-using DotKernel.User.Runtime;
+using DotOS.Abi;
+using DotOS.Interfaces;
+using DotOS.User.Runtime;
 
-namespace DotKernel.Drivers.Pl031Rtc
+namespace DotOS.Drivers.Pl031Rtc
 {
     /// <summary>
     /// Arm's PL031 real-time clock (#55; PrimeCell RTC (PL031) Technical Reference Manual): its data register counts

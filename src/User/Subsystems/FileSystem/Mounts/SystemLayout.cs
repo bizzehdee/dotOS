@@ -1,9 +1,9 @@
 #nullable enable
-using DotKernel.Abi;
-using DotKernel.Interfaces;
-using DotKernel.User.Runtime;
+using DotOS.Abi;
+using DotOS.Interfaces;
+using DotOS.User.Runtime;
 
-namespace DotKernel.FileSystemSubsystem
+namespace DotOS.FileSystemSubsystem
 {
     /// <summary>The directories that the system volume always has (#77, plan §14.1).</summary>
     internal static class SystemLayout

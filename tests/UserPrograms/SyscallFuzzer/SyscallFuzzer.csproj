@@ -5,8 +5,8 @@
   -->
   <PropertyGroup>
     <AssemblyName>syscall-fuzzer</AssemblyName>
-    <RootNamespace>DotKernel.Tests.SyscallFuzzer</RootNamespace>
+    <RootNamespace>DotOS.Tests.SyscallFuzzer</RootNamespace>
     <!-- Test code (#45): raw syscalls and pointers, against the full corlib and the runtime's internals; never signed. -->
-    <DotKernelKind>Test</DotKernelKind>
+    <DotOSKind>Test</DotOSKind>
   </PropertyGroup>
 </Project>

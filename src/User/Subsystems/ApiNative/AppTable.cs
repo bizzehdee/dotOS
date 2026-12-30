@@ -1,6 +1,6 @@
-using DotKernel.Abi;
+using DotOS.Abi;
 
-namespace DotKernel.ApiNative
+namespace DotOS.ApiNative
 {
     /// <summary>
     /// The apps ApiNative has started (#49): each one's program name, its badge on ApiNative's endpoint (also its id,

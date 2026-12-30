@@ -1,10 +1,10 @@
 using System.Runtime;
 using System.Runtime.CompilerServices;
 using System.Threading;
-using DotKernel.Abi;
+using DotOS.Abi;
 using DotKernel.Core.Rt;
 
-namespace DotKernel.User.Runtime.Gc
+namespace DotOS.User.Runtime.Gc
 {
     /// <summary>
     /// Stop-the-world collection for this process (#43, plan §2 M8). The allocating thread collects, holding the allocation

@@ -1,6 +1,6 @@
 using System.Buffers.Binary;
 
-namespace DotKernel.TrustedRoots;
+namespace DotOS.TrustedRoots;
 
 /// <summary>
 /// The list in the initrd, which the Package subsystem reads (<c>TrustStore</c>, #93): "DKROOTS1", how many, then for each the last time from which a certificate under

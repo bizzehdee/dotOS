@@ -1,8 +1,8 @@
 using System.Text.RegularExpressions;
-using DotKernel.Tests.Integration.Infrastructure;
+using DotOS.Tests.Integration.Infrastructure;
 using Xunit;
 
-namespace DotKernel.Tests.Integration;
+namespace DotOS.Tests.Integration;
 
 /// <summary>
 /// The user runtime (#42) on every architecture with 4 CPUs: <c>Main(string[] args)</c>, the page heap, threads with

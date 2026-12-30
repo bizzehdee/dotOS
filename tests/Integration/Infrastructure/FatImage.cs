@@ -2,7 +2,7 @@ using System.Buffers.Binary;
 using System.Text.RegularExpressions;
 using Xunit;
 
-namespace DotKernel.Tests.Integration.Infrastructure;
+namespace DotOS.Tests.Integration.Infrastructure;
 
 /// <summary>A disk's image with one FAT32 volume in a GPT, which dosfstools and mtools make and read (#76, #72).</summary>
 public static class FatImage

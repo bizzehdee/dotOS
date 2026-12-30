@@ -1,6 +1,6 @@
 using System;
 
-namespace DotKernel.Ipc
+namespace DotOS.Ipc
 {
     /// <summary>
     /// The wire format of generated IPC interfaces (#46): a call's label is its interface's 16-bit protocol and its method's

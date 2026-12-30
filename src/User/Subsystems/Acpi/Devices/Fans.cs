@@ -1,11 +1,11 @@
 #nullable enable
 using System;
 using System.Collections.Generic;
-using DotKernel.Abi;
-using DotKernel.AcpiSubsystem.Aml;
-using DotKernel.Interfaces;
+using DotOS.Abi;
+using DotOS.AcpiSubsystem.Aml;
+using DotOS.Interfaces;
 
-namespace DotKernel.AcpiSubsystem.Devices
+namespace DotOS.AcpiSubsystem.Devices
 {
     /// <summary>
     /// The fans of thermal zones (#67; ACPI 6.x, "_ALx", "Power Resource"): one runs while any zone wants it at any level. What was wanted is

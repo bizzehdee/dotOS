@@ -1,6 +1,6 @@
-using DotKernel.Abi;
+using DotOS.Abi;
 
-namespace DotKernel.User.Runtime
+namespace DotOS.User.Runtime
 {
     /// <summary>
     /// The capabilities this process started with (#33, #48), as its creator put them in its start information: its

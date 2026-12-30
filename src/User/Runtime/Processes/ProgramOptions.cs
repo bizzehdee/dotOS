@@ -1,7 +1,7 @@
-using DotKernel.Abi;
-using DotKernel.Ipc;
+using DotOS.Abi;
+using DotOS.Ipc;
 
-namespace DotKernel.Processes
+namespace DotOS.Processes
 {
     /// <summary>
     /// How <see cref="ProgramArchive.Start"/> starts a program (#48): its argument string, its quota, carved from the
@@ -44,7 +44,7 @@ namespace DotKernel.Processes
         public int GrantCount { get; private set; }
 
         /// <summary>
-        /// The API subsystem the image must name in its <c>.note.dotkernel.subsystem</c> note (#49), such as <c>native</c>;
+        /// The API subsystem the image must name in its <c>.note.dotos.subsystem</c> note (#49), such as <c>native</c>;
         /// null to start it whatever it names. An image without the note, or naming another, is refused.
         /// </summary>
         public string RequiredSubsystem { get; set; }

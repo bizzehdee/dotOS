@@ -1,12 +1,12 @@
 #nullable enable
 using System;
 using System.Collections.Generic;
-using DotKernel.Abi;
-using DotKernel.Interfaces;
-using DotKernel.Subsystems;
-using DotKernel.User.Runtime;
+using DotOS.Abi;
+using DotOS.Interfaces;
+using DotOS.Subsystems;
+using DotOS.User.Runtime;
 
-namespace DotKernel.ConfigSubsystem
+namespace DotOS.ConfigSubsystem
 {
     /// <summary>
     /// The overrides of the <see cref="ConfigStore"/>'s sections on disk (#78), each section's in <see cref="TwoCopies"/> of its own. For one thread

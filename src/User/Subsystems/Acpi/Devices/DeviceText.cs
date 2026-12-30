@@ -1,7 +1,7 @@
 #nullable enable
-using DotKernel.AcpiSubsystem.Aml;
+using DotOS.AcpiSubsystem.Aml;
 
-namespace DotKernel.AcpiSubsystem.Devices
+namespace DotOS.AcpiSubsystem.Devices
 {
     /// <summary>
     /// Text the firmware gives for a device (#65), made safe: match keys are lines, so text with a line break in it could add one of

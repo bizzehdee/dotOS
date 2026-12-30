@@ -1,7 +1,7 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
 
-namespace DotKernel.Tests.Integration.X64;
+namespace DotOS.Tests.Integration.X64;
 
 /// <summary>An instruction that touches, or may touch, memory below the stack pointer.</summary>
 public sealed record RedZoneFinding(string Function, string Instruction, string Reason);

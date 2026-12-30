@@ -1,7 +1,7 @@
 using DotKernel.Hal.Time;
 using Xunit;
 
-namespace DotKernel.Tests.Host;
+namespace DotOS.Tests.Host;
 
 public sealed class TimeConversionTests
 {

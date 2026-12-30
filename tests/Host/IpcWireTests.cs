@@ -1,7 +1,7 @@
-using DotKernel.Ipc;
+using DotOS.Ipc;
 using Xunit;
 
-namespace DotKernel.Tests.Host;
+namespace DotOS.Tests.Host;
 
 /// <summary>The wire format of generated IPC (#46): labels, word counts, and packing strings and bytes into words.</summary>
 public sealed class IpcWireTests

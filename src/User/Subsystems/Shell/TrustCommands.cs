@@ -1,11 +1,11 @@
 #nullable enable
 using System;
 using System.Text;
-using DotKernel.Abi;
-using DotKernel.Interfaces;
-using DotKernel.Ipc;
+using DotOS.Abi;
+using DotOS.Interfaces;
+using DotOS.Ipc;
 
-namespace DotKernel.ShellSubsystem
+namespace DotOS.ShellSubsystem
 {
     /// <summary>The shell's <c>trust</c> (#93): whose certificates apps believe when they connect to a server. Tested on the host.</summary>
     internal sealed class TrustCommands

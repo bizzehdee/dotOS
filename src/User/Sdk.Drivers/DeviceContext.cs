@@ -1,11 +1,11 @@
 using System;
-using DotKernel.Abi;
-using DotKernel.Hardware;
-using DotKernel.Interfaces;
-using DotKernel.Ipc;
-using DotKernel.User.Runtime;
+using DotOS.Abi;
+using DotOS.Hardware;
+using DotOS.Interfaces;
+using DotOS.Ipc;
+using DotOS.User.Runtime;
 
-namespace DotKernel.Drivers
+namespace DotOS.Drivers
 {
     /// <summary>
     /// One device given to a driver (#51): the resources Device granted for it, by kind and index, and how to publish its

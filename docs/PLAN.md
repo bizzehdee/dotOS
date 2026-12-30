@@ -1,6 +1,6 @@
-# DotKernel: plan for an operating system with a microkernel architecture, in C# (.NET 11 NativeAOT)
+# dotOS: plan for an operating system with a microkernel architecture, in C# (.NET 11 NativeAOT)
 
-DotKernel is a complete operating system, not just a kernel. It has a boot path, a small capability-based microkernel, system subsystems (processes, devices, storage, filesystems, input, display, time), loadable drivers, API subsystems that define what applications program against, a GUI, and applications. The **microkernel is the architecture, not the product**: it is the one privileged component, and everything else is built on top of it as ordinary user-mode processes.
+dotOS is a complete operating system, not just a kernel. It has a boot path, a small capability-based microkernel, system subsystems (processes, devices, storage, filesystems, input, display, time), loadable drivers, API subsystems that define what applications program against, a GUI, and applications. The **microkernel is the architecture, not the product**: it is the one privileged component, and everything else is built on top of it as ordinary user-mode processes.
 
 Targets: **x86_64 (AMD and Intel), arm64 (AArch64) and riscv64**, all through a hardware abstraction layer (HAL).
 
@@ -39,7 +39,7 @@ Targets: **x86_64 (AMD and Intel), arm64 (AArch64) and riscv64**, all through a 
 - A **microkernel architecture**: a small capability-based kernel does only what must be privileged (address spaces, threads and scheduling, IPC, capabilities, interrupt routing, handing out hardware resources). Every other part of the OS is a user-mode process.
 - **Three architectures from one code base:** x86_64, arm64 and riscv64. Everything architecture-specific lives behind a **HAL** inside the kernel; the kernel core, all subsystems, all drivers and all apps are architecture-neutral C# compiled once per architecture.
 - **Every OS service is a subsystem or a driver**, running in its own isolated user-mode domain. **Drivers are loaded from disk at runtime, once for the whole system**, shared by all clients over IPC, and can be unloaded, reloaded and restarted after a crash without taking the system down.
-- **Application APIs are subsystems too.** Apps never call the kernel directly; they run under an **API subsystem** (the native DotKernel API first). POSIX and .NET CoreCLR compatibility can then be added later as further API subsystems without changing the kernel or the system services (§2, "Application API layers").
+- **Application APIs are subsystems too.** Apps never call the kernel directly; they run under an **API subsystem** (the native dotOS API first). POSIX and .NET CoreCLR compatibility can then be added later as further API subsystems without changing the kernel or the system services (§2, "Application API layers").
 - **Keyboard and mouse over both PS/2 (x86) and USB** (xHCI + HID, on every architecture), merged into one input event stream.
 - A **GUI layer**: a user-mode compositor/window server, a C# widget toolkit, and a mouse cursor, running on the UEFI framebuffer.
 - **FAT32 with full read and write**: create, delete, rename, truncate and extend files and directories, long file names (VFAT LFN), timestamps, and a crash-tolerant write-back cache.
@@ -53,8 +53,8 @@ Targets: **x86_64 (AMD and Intel), arm64 (AArch64) and riscv64**, all through a 
 - Running the stock .NET BCL or GC in the kernel.
 - Legacy BIOS boot, CSM, or booting from MBR partition tables. These are permanently out of scope, not deferred.
 - 32-bit architectures (x86, arm32, rv32) and big-endian systems.
-- Drivers or programs in languages other than C#. Everything DotKernel ships is built with the DotKernel SDK (future API subsystems may host foreign binaries).
-- Multiple user accounts and login: DotKernel is single-user (§14.1).
+- Drivers or programs in languages other than C#. Everything dotOS ships is built with the dotOS SDK (future API subsystems may host foreign binaries).
+- Multiple user accounts and login: dotOS is single-user (§14.1).
 - Implementing the POSIX or CoreCLR API subsystems now. Only the native API subsystem is built; the architecture and kernel primitives are designed so the others can be added later (M16).
 
 ## 2. Key architecture decisions
@@ -63,7 +63,7 @@ Targets: **x86_64 (AMD and Intel), arm64 (AArch64) and riscv64**, all through a 
 |---|----------|--------|-----|
 | D1 | Boot path | **UEFI only**: Limine as a UEFI application (BIOS support not built or installed), same boot protocol on all three architectures | UEFI is a requirement; CSM and legacy BIOS are not supported. Limine boots ELF kernels on x86_64, arm64 and riscv64 and hands over the memory map, a higher-half direct map, the framebuffer, ACPI RSDP or device tree, the initrd as a module, and started secondary CPUs. One boot protocol means one boot path in the kernel. |
 | D2 | Object format and ABI | **ELF everywhere**: ILC targets `linux-x64`, `linux-arm64`, `linux-riscv64` and we link with `ld.lld` and our own linker scripts | `linux-riscv64` is the only ILC target that exists for RISC-V, so ELF is the common denominator. It also gives DWARF debug info, so GDB works against QEMU on every architecture. |
-| D3 | Runtime | **Our own minimal system module** (`DotKernel.Corlib`), with no BCL | NativeAOT can compile against a custom system module (`IlcSystemModule` / `--systemmodule`). We supply `System.Object`, `String`, `Span<T>` and the runtime helpers ILC calls (`RhpNewFast`, `RhpAssignRef`, `memset`/`memcpy`, …). |
+| D3 | Runtime | **Our own minimal system module** (`DotOS.Corlib`), with no BCL | NativeAOT can compile against a custom system module (`IlcSystemModule` / `--systemmodule`). We supply `System.Object`, `String`, `Span<T>` and the runtime helpers ILC calls (`RhpNewFast`, `RhpAssignRef`, `memset`/`memcpy`, …). |
 | D4 | Kernel memory | **No GC in the kernel.** Typed slab/pool allocators with explicit lifetimes, tied to capability ref-counts. | A kernel GC adds pause times and huge complexity. Kernel objects have clear owners (capabilities), so explicit lifetimes are a natural fit. |
 | D5 | Isolation | **Hardware**: user mode (ring 3 / EL0 / U-mode) with a page table per process | The standard model for a microkernel-based OS; it doesn't depend on C# safety guarantees, which NativeAOT `unsafe` code can bypass. Singularity-style software isolation was considered and rejected (§21). |
 | D6 | IPC | **seL4/Zircon-inspired**: synchronous endpoints (Call/ReplyRecv), async notifications; bulk data by **page-ownership transfer**, never shared memory | Synchronous IPC keeps the kernel small and fast. Notifications cover IRQs and doorbells. Transfer keeps zero-copy without violating P4. |
@@ -90,7 +90,7 @@ Targets: **x86_64 (AMD and Intel), arm64 (AArch64) and riscv64**, all through a 
 ```
 ┌──────────────────────────────── user mode ─────────────────────────────────┐
 │ Apps:        Shell · Terminal · FileManager · TextEditor · Settings          │
-│ API subsystems: Native (DotKernel API) · [later: POSIX · .NET CoreCLR]      │
+│ API subsystems: Native (dotOS API) · [later: POSIX · .NET CoreCLR]      │
 │ Subsystems:  Init · Name · Process · Device(+Driver loading) · Storage ·     │
 │              FileSystem(VFS) · Network · Input · Display(compositor) ·       │
 │              Time · Power · ACPI (AML) · Config · Log · Package · Console    │
@@ -143,7 +143,7 @@ Targets: **x86_64 (AMD and Intel), arm64 (AArch64) and riscv64**, all through a 
 - **Capabilities are the only authority.** A process can do exactly what the capabilities it holds allow, nothing more. There is no ambient authority: no global filesystem root, no "open any device", no superuser bypass in the kernel.
 - **Least privilege by manifest.** Every app, driver and subsystem ships a manifest declaring the capabilities and services it needs. Its API subsystem (for apps) or the Device subsystem (for drivers) grants only what's declared and allowed by system policy, and nothing is inherited implicitly from the parent.
 - **Scoped filesystem access.** Apps receive directory capabilities, not paths: by default only their own data directory, plus anything the user explicitly grants (for example through a file dialog run by a trusted system process). FAT32 has no permissions on disk, so the FileSystem subsystem enforces scoping.
-- **Verified boot chain.** UEFI Secure Boot → signed Limine → hash-checked kernel and initrd → **signed drivers only**: the Device subsystem refuses any driver whose ELF and manifest aren't signed by a trusted key (the DotKernel build key, plus keys the user explicitly enrols). Signing is mandatory from M11, not optional.
+- **Verified boot chain.** UEFI Secure Boot → signed Limine → hash-checked kernel and initrd → **signed drivers only**: the Device subsystem refuses any driver whose ELF and manifest aren't signed by a trusted key (the dotOS build key, plus keys the user explicitly enrols). Signing is mandatory from M11, not optional.
 - **DMA confinement.** Each DMA-capable driver gets an IOMMU domain that covers only its own `DmaRegion`s (VT-d, AMD-Vi, SMMUv3, RISC-V IOMMU). On machines without an IOMMU, DMA-capable drivers are limited to the signed set and the system logs a warning at boot.
 - **Exploit mitigations everywhere:** W^X for every mapping (kernel and user; JIT-style permission changes need an explicit capability right), ASLR for every process and KASLR for the kernel, guard pages, stack canaries, and per-architecture protections (x64: NX, SMEP, SMAP, CET shadow stacks where available; arm64: PXN/UXN, PAN, PAC/BTI where available; riscv64: SUM cleared, NX). Speculative-execution mitigations are applied per CPU and logged.
 - **Strict kernel boundary.** Every syscall argument is validated; user memory is accessed only through checked copy-in/copy-out helpers (with SMAP/PAN enforcing it in hardware); the syscall layer is fuzzed in CI.
@@ -154,7 +154,7 @@ Targets: **x86_64 (AMD and Intel), arm64 (AArch64) and riscv64**, all through a 
 
 | Code | Rules | Enforcement |
 |------|-------|-------------|
-| **Apps, drivers, subsystems, GUI toolkit, apps' libraries** | **Safe C# only.** No `unsafe`, no pointers, no `Unsafe.*`/`MemoryMarshal`-style escape hatches. Hardware access goes through the SDK's safe wrappers (`RegisterBlock`, `DmaBuffer` exposing `Span<byte>`, `Irq`). | Built with `AllowUnsafeBlocks=false` against **`DotKernel.Corlib.Safe`**, a reference surface of the corlib that doesn't contain the unsafe APIs. An analyzer double-checks, and the build signs only images built this way, so the Device and API subsystems refuse anything else. |
+| **Apps, drivers, subsystems, GUI toolkit, apps' libraries** | **Safe C# only.** No `unsafe`, no pointers, no `Unsafe.*`/`MemoryMarshal`-style escape hatches. Hardware access goes through the SDK's safe wrappers (`RegisterBlock`, `DmaBuffer` exposing `Span<byte>`, `Irq`). | Built with `AllowUnsafeBlocks=false` against **`DotOS.Corlib.Safe`**, a reference surface of the corlib that doesn't contain the unsafe APIs. An analyzer double-checks, and the build signs only images built this way, so the Device and API subsystems refuse anything else. |
 | **Trusted core**: kernel, HAL, user runtime and GC, SDK wrappers | `unsafe` allowed only in listed namespaces, each block small and wrapped behind a safe API. | C# 15's updated memory-safety rules (`LangVersion=preview`, feature `updated-memory-safety-rules`), so unsafe members push the obligation onto their callers and boundaries are explicit; an analyzer rejects `unsafe` outside the allow-list and generates an **unsafe inventory** that must be reviewed on every change. |
 
 - Safe C# under NativeAOT is memory safe apart from bugs in the runtime itself: array and span accesses are bounds-checked, there's no use-after-free (the GC owns lifetimes in user mode), and no uninitialized memory.
@@ -207,13 +207,13 @@ Many applications run at once, and the scheduler spreads work over **every core 
 
 | Requirement | Detail |
 |-------------|--------|
-| UEFI firmware, all architectures | x86_64: the PC's UEFI firmware (OVMF in QEMU). arm64: UEFI from the vendor or edk2. riscv64: OpenSBI plus a UEFI layer (edk2, or U-Boot's UEFI implementation). **The one exception is the Raspberry Pi 3 and Zero 2 W boards (M17)**, which have no UEFI: the Pi's own firmware loads DotKernel's boot shim, which hands the unchanged kernel the same Limine boot protocol (see "Raspberry Pi boot" below; decided 2026-12-19). |
+| UEFI firmware, all architectures | x86_64: the PC's UEFI firmware (OVMF in QEMU). arm64: UEFI from the vendor or edk2. riscv64: OpenSBI plus a UEFI layer (edk2, or U-Boot's UEFI implementation). **The one exception is the Raspberry Pi 3 and Zero 2 W boards (M17)**, which have no UEFI: the Pi's own firmware loads dotOS's boot shim, which hands the unchanged kernel the same Limine boot protocol (see "Raspberry Pi boot" below; decided 2026-12-19). |
 | **CSM disabled** | No legacy BIOS path at all. CSM should be off in firmware setup: with CSM on, some PCs load legacy video option ROMs and offer no GOP framebuffer, which the GUI depends on. |
-| GPT boot disk with an EFI System Partition | The boot disk is GPT with a FAT32 ESP. DotKernel images contain no MBR boot code and no BIOS boot stages, so they can't legacy-boot even by accident. (The Storage subsystem can still *read* MBR-partitioned data disks such as USB sticks.) The Raspberry Pi boot medium is the exception: the Pi's boot ROM reads only an MBR partition table, so its SD card has an MBR table with one FAT32 partition, and still no boot code. |
+| GPT boot disk with an EFI System Partition | The boot disk is GPT with a FAT32 ESP. dotOS images contain no MBR boot code and no BIOS boot stages, so they can't legacy-boot even by accident. (The Storage subsystem can still *read* MBR-partitioned data disks such as USB sticks.) The Raspberry Pi boot medium is the exception: the Pi's boot ROM reads only an MBR partition table, so its SD card has an MBR table with one FAT32 partition, and still no boot code. |
 | GOP framebuffer | Before `ExitBootServices`, the UEFI Graphics Output Protocol sets the display mode and a linear framebuffer. GOP itself is a boot service and is gone afterwards, but the framebuffer it configured stays valid and is what the console and GUI use (§10). The chosen mode must provide a linear framebuffer (not `PixelBltOnly`). |
 | Firmware tables via UEFI | ACPI tables (x86_64, arm64 servers) and the device tree (arm64 boards, riscv64) are found through the UEFI configuration table, which Limine passes on. |
 | Kernel enforces it | The kernel asks Limine for the firmware type at boot and halts with a clear message on the console if it was not started through UEFI, except when the Raspberry Pi boot shim started it on a Pi (M17), which says so in the same response. |
-| Secure Boot | Not required at first; images boot with Secure Boot off. Signing Limine and enrolling a DotKernel key (with Limine verifying kernel and initrd hashes) is planned for M15. |
+| Secure Boot | Not required at first; images boot with Secure Boot off. Signing Limine and enrolling a dotOS key (with Limine verifying kernel and initrd hashes) is planned for M15. |
 | UEFI runtime services | Not used initially; the kernel does not call firmware after `ExitBootServices`. A later Firmware subsystem may use runtime services (variables, `ResetSystem`) through `SetVirtualAddressMap`. |
 
 **Boot: initrd first, then the disk.** Some drivers are needed to reach the disk at all, so a small **boot driver set** travels in the initrd (driver manifests marked `BootStart = true`; `tools/MkInitrd` collects them automatically):
@@ -232,20 +232,20 @@ Many applications run at once, and the scheduler spreads work over **every core 
 
 Modelled on Windows NT's environment subsystems: the kernel ABI is a **private, low-level interface**, and the API an application programs against is provided by an **API subsystem**. Each API subsystem has two halves:
 
-- a **client library** linked into the app (for the native API: `DotKernel.Api`, the C# library apps use for files, processes, windows, input, IPC);
+- a **client library** linked into the app (for the native API: `DotOS.Api`, the C# library apps use for files, processes, windows, input, IPC);
 - a **subsystem server** that owns the semantics the kernel doesn't know about (for POSIX later: PIDs, process groups, signals, `fork`/`exec`, file-descriptor tables, `/dev`, ttys).
 
 ```
- Native app ──DotKernel.Api──▶ Native API subsystem ─┐
+ Native app ──DotOS.Api──▶ Native API subsystem ─┐
  POSIX app  ──libc (later)───▶ POSIX subsystem ──────┼──▶ system subsystems (Process, FileSystem, Display, Input, Name, …)
  .NET app   ──CoreCLR + PAL──▶ .NET subsystem ───────┘              │
      (later)                     (builds on POSIX)                  ▼
                                                         kernel ABI (private): IPC, memory, threads, capabilities
 ```
 
-**How an app gets its API subsystem:** every executable carries an ELF note (`.note.dotkernel.subsystem` = `native` | `posix` | `dotnet`). The Process subsystem reads it and hands process creation to that API subsystem, which sets up the initial address space, its runtime library, the environment and the capabilities the app gets (normally only an endpoint to its API subsystem and a few service endpoints, never raw hardware capabilities).
+**How an app gets its API subsystem:** every executable carries an ELF note (`.note.dotos.subsystem` = `native` | `posix` | `dotnet`). The Process subsystem reads it and hands process creation to that API subsystem, which sets up the initial address space, its runtime library, the environment and the capabilities the app gets (normally only an endpoint to its API subsystem and a few service endpoints, never raw hardware capabilities).
 
-**Native API subsystem (built now, M8–M9):** deliberately thin. Most calls in `DotKernel.Api` are generated IPC proxies straight to the system subsystems; the server part handles app registration, environment, arguments, and app-level policy (which services an app may reach).
+**Native API subsystem (built now, M8–M9):** deliberately thin. Most calls in `DotOS.Api` are generated IPC proxies straight to the system subsystems; the server part handles app registration, environment, arguments, and app-level policy (which services an app may reach).
 
 **Later API subsystems, and what they need from the kernel:** the kernel ABI includes, from the start, the primitives these personalities need, so adding them later needs no kernel redesign:
 
@@ -259,9 +259,9 @@ Modelled on Windows NT's environment subsystems: the kernel ABI is a **private, 
 | User-mode pagers: page faults on a memory object forwarded to a pager endpoint, which supplies pages by ownership transfer | `mmap` of files (private mappings), swap later | Memory objects designed with a pager hook in M7; implemented with POSIX |
 | *(deliberately absent)* shared mappings between processes | POSIX `MAP_SHARED`, SysV shm | Not supported (P4); emulated by copying or reported as unsupported |
 
-**POSIX subsystem (later, M16):** the server written in C#; the client side is a C library (for example a port of musl whose system-call layer sends IPC instead of Linux syscalls). This would be the first place DotKernel hosts non-C# binaries.
+**POSIX subsystem (later, M16):** the server written in C#; the client side is a C library (for example a port of musl whose system-call layer sends IPC instead of Linux syscalls). This would be the first place dotOS hosts non-C# binaries.
 
-**.NET CoreCLR subsystem (later, M16):** runs stock .NET apps (JIT or NativeAOT with the real BCL). CoreCLR's platform layer on Unix expects POSIX (mmap, pthreads, signals, dlopen), so this builds on the POSIX subsystem plus a DotKernel target for the runtime's PAL and `System.Native` shims, rather than reimplementing them. A Linux-syscall emulation subsystem is the alternative if running unmodified Linux builds of .NET turns out to be easier.
+**.NET CoreCLR subsystem (later, M16):** runs stock .NET apps (JIT or NativeAOT with the real BCL). CoreCLR's platform layer on Unix expects POSIX (mmap, pthreads, signals, dlopen), so this builds on the POSIX subsystem plus a dotOS target for the runtime's PAL and `System.Native` shims, rather than reimplementing them. A Linux-syscall emulation subsystem is the alternative if running unmodified Linux builds of .NET turns out to be easier.
 
 ## 3. HAL design
 
@@ -337,22 +337,22 @@ A compile-time check, `HalCheck.Verify<TCpu, TTrap, …>()` with one type parame
 
 ## 4. Toolchain and build pipeline
 
-**The build host is not fixed.** The plan assumes no particular operating system or CPU for the machine that builds, runs and debugs DotKernel. Any host that provides the tools below can do it; nothing in the build may depend on one host's paths, package manager or shell beyond what is listed here.
+**The build host is not fixed.** The plan assumes no particular operating system or CPU for the machine that builds, runs and debugs dotOS. Any host that provides the tools below can do it; nothing in the build may depend on one host's paths, package manager or shell beyond what is listed here.
 
 **Required on the build host:** the .NET 11 SDK; a bash shell, because the build scripts are bash (on a host without one, such as Windows, that means Git Bash or WSL); LLVM (`clang`, `ld.lld`, `llvm-objcopy`, `llvm-objdump`); QEMU (`qemu-system-x86_64`, `qemu-system-aarch64`, `qemu-system-riscv64`) with its UEFI firmware (OVMF for x64, edk2 `aarch64` for arm64, OpenSBI + edk2 `riscv64` for RISC-V), found through QEMU's firmware descriptors; `mtools` and `sgdisk` to build the disk image without elevated rights; Limine binaries, fetched by the build. Optional: `gdb-multiarch` (or a GDB built for the target architecture). For riscv64 only: the riscv64 cross-JIT, which ILCompiler's package lacks; `build.sh` builds it once from pinned `dotnet/runtime` source, which needs `git`, `cmake`, `make` and `python3` and a Linux host (WSL on Windows) ([toolchain](toolchain.md#riscv64-jit)).
 
 **Pipeline per image and architecture:**
 ```
 C# sources ──csc──▶ Image.dll ─┐
-DotKernel.Corlib.dll ──────────┼─ ilc --targetos linux --targetarch {x64|arm64|riscv64}
-                               │      --systemmodule DotKernel.Corlib ──▶ Image.o (ELF)
+DotOS.Corlib.dll ──────────┼─ ilc --targetos linux --targetarch {x64|arm64|riscv64}
+                               │      --systemmodule DotOS.Corlib ──▶ Image.o (ELF)
 arch/*.S ──clang --target={x86_64|aarch64|riscv64}-unknown-elf -c──▶ stubs.o
                                └─ ld.lld -nostdlib -static -T <arch>.ld   (user images: -pie) ──▶ kernel.elf / driver.elf / app.elf
 ```
 
 **Confirmed in M0** (details and flags: [toolchain](toolchain.md)):
 - C# compiles to IL with plain `dotnet build`. Every project that goes into an image imports `src/Directory.Build.props`: `NoStdLib`, `NoConfig`, `DisableImplicitFrameworkReferences`, `RuntimeMetadataVersion=v4.0.30319`, `AllowUnsafeBlocks`, `LangVersion=preview`, `UseRuntimeAsync=false`, warnings as errors. The kernel project takes `KernelArch` (`x64` | `arm64`) and compiles `Core/**`, `Hal/Common/**` and that architecture's `Hal/<Arch>/**` only.
-- `build/build.sh` calls `ilc` directly with `--systemmodule:DotKernel.Corlib --targetos:linux --targetarch:<arch> --nativelib -O -g` and an explicit instruction-set baseline. The SDK's `PublishAot` targets cannot be used: they require the implicit framework references that a custom system module has to disable.
+- `build/build.sh` calls `ilc` directly with `--systemmodule:DotOS.Corlib --targetos:linux --targetarch:<arch> --nativelib -O -g` and an explicit instruction-set baseline. The SDK's `PublishAot` targets cannot be used: they require the implicit framework references that a custom system module has to disable.
 - ILCompiler is pinned to the exact version the SDK bundles (11.0.1 for SDK 11.0.101, the 11.0.1 security release, pinned in `global.json`) through `build/ilcompiler/IlCompiler.Restore.csproj`, for whatever host RID the build runs on.
 - C# 15's `updated-memory-safety-rules` feature is accepted but not enforced by SDK 11.0.100 or 11.0.101, so it is not set yet; it becomes an audit aid once the compiler enforces it (§2, "Memory safety").
 
@@ -366,10 +366,10 @@ arch/*.S ──clang --target={x86_64|aarch64|riscv64}-unknown-elf -c──▶ s
 ## 5. Repository layout
 
 ```
-dotkernel/
+dotos/
   build/                     build.sh, run.sh, debug.sh, firmware/Limine fetch scripts, limine.conf
   src/
-    Corlib/                  DotKernel.Corlib: minimal System.* types and attributes (RuntimeExport, RuntimeImport, …)
+    Corlib/                  DotOS.Corlib: minimal System.* types and attributes (RuntimeExport, RuntimeImport, …)
     Corlib.Safe/             reference assembly: the safe-only surface of the corlib that apps, drivers and subsystems compile against
     Abi/                     Shared by kernel and user: syscall numbers, capability types, message layout, BootInfo
     Kernel/
@@ -395,7 +395,7 @@ dotkernel/
       Sdk/                   IPC client/server library + IPC source generator
       Sdk.Drivers/           driver framework: IDriver lifecycle, RegisterBlock, Irq, DmaBuffer, manifest attributes
       Interfaces/            IPC contracts between subsystems and drivers (IBusDriver, IBlockDevice, IFileSystemDriver, IInputSource, IDisplayDevice, IClock, …)
-      Api/                   DotKernel.Api: the native API client library apps link against
+      Api/                   DotOS.Api: the native API client library apps link against
       Subsystems/
         Init/  Name/  Process/  Device/  Storage/  FileSystem/  Network/  Input/  Display/  Time/  Power/  Console/
         Acpi/                AML interpreter, namespace, EC, ACPI device enumeration, events
@@ -443,7 +443,7 @@ Security, memory safety and fault isolation (P1–P4) are not a phase: every mil
 **Architecture policy:** x86_64 leads. arm64 is active from M0 and riscv64 from M0-RV. Every kernel milestone (M1–M8) must pass its exit test on **all active architectures** before the next kernel milestone closes; an architecture may lag the leader by at most one milestone. This keeps the HAL honest from the start instead of retrofitting it.
 
 ### M0: Toolchain spike (x64 + arm64)
-- [x] A minimal `DotKernel.Corlib` (Object, ValueType, String, Array, primitive types, Span, the attributes ILC requires).
+- [x] A minimal `DotOS.Corlib` (Object, ValueType, String, Array, primitive types, Span, the attributes ILC requires).
 - [x] ILC emits `linux-x64` and `linux-arm64` ELF objects on the build host.
 - [x] A linker script per architecture; Limine boots `kernel.elf` on QEMU (q35+OVMF, `virt`+edk2) and C# prints "Hello from C#" on the serial port. Flags, image layout and QEMU command lines are in [toolchain.md](toolchain.md#assembly-and-linking); checked by `BootTests` and `GdbSourceSteppingTests`.
 - [x] Record the exact list of runtime helpers and C symbols (`memset`, `memcpy`, …) ILC demands in .NET 11 for each architecture. The new shared interface-dispatch helper changes this list compared with older zerosharp/MOOS examples. Recorded in [toolchain.md, Runtime helpers](toolchain.md#runtime-helpers) and checked by `RequiredSymbolsTests` against `build/ilc-native-symbols/`.
@@ -520,15 +520,15 @@ Security, memory safety and fault isolation (P1–P4) are not a phase: every mil
   - no-op write barriers (not generational at first); no finalizers at first, `IDisposable` for kernel handles instead;
   - a later step can add generations or concurrent marking if pause times matter for the GUI.
 - [x] A larger BCL subset in the user corlib: `List<T>`, `Dictionary<TKey,TValue>`, `StringBuilder`, string formatting, `Span`-based parsing, and simple delegates/lambdas.
-- [x] **Memory-safety tooling** (P2): the `DotKernel.Corlib.Safe` reference surface; per-project-kind build settings (safe-only for apps, drivers and subsystems); the unsafe analyzer and inventory; the signing tool, which signs only safe-built images.
+- [x] **Memory-safety tooling** (P2): the `DotOS.Corlib.Safe` reference surface; per-project-kind build settings (safe-only for apps, drivers and subsystems); the unsafe analyzer and inventory; the signing tool, which signs only safe-built images.
 - [x] IPC source generator: an interface marked `[IpcInterface]` generates a client proxy and a server dispatcher (see §8).
-- [x] **Developer experience, first cut** (§16): the `DotKernel.Sdk` MSBuild SDK, `dk-app`/`dk-library` templates, host implementations of the IPC layer for unit tests, and the `dk` tool (`dk image`, `dk run`).
+- [x] **Developer experience, first cut** (§16): the `DotOS.Sdk` MSBuild SDK, `dk-app`/`dk-library` templates, host implementations of the IPC layer for unit tests, and the `dk` tool (`dk image`, `dk run`).
 - [x] Name subsystem: register and look up services by name, handing back endpoint capabilities. Done (#48): flat dotted names owned by the badge that registered them, lookups returning the registered capability narrowed to Send and Transfer; Init starts it with the user runtime's program loader from a read-only copy of the initrd, and stops it by closing its endpoint ([toolchain](toolchain.md#name-subsystem-and-the-user-mode-loader)).
-- [x] **Native API subsystem** (`ApiNative`) and the first cut of the `DotKernel.Api` client library; the subsystem ELF note in every executable; the Process subsystem hands app creation to the API subsystem the note names. Done (#49): every user image carries the `native` note; Init starts ApiNative and hands it the programs, ApiNative starts apps it names with their own endpoint and a Name identity Name minted; the Process subsystem's part waits for M9, so Init asks ApiNative directly ([toolchain](toolchain.md#apinative-and-dotkernelapi)).
+- [x] **Native API subsystem** (`ApiNative`) and the first cut of the `DotOS.Api` client library; the subsystem ELF note in every executable; the Process subsystem hands app creation to the API subsystem the note names. Done (#49): every user image carries the `native` note; Init starts ApiNative and hands it the programs, ApiNative starts apps it names with their own endpoint and a Name identity Name minted; the Process subsystem's part waits for M9, so Init asks ApiNative directly ([toolchain](toolchain.md#apinative-and-dotosapi)).
 - **Exit:** `Init` starts `Name` and `ApiNative`; a sample app started through the Native API subsystem registers a service and calls it through the generated proxy. A GC stress test (millions of short-lived objects, linked structures, multiple threads) runs for 10 minutes with stable memory on every active architecture, and host tests cover the mark/sweep logic.
 
 ### M9: Driver model, Device subsystem, input and a text console
-- [x] **Driver package format** (§8.1): `driver.manifest` + one `driver.elf` per architecture, generated from attributes; ABI version check. Done (#50): `DotKernel.Drivers` attributes, `dk-manifest` reading them from the IL, a strict manifest parser, DK2001–DK2004, one signature over ELF and manifest, boot-start packages in the initrd as `drivers/<name>/`, driver ABI 1.0 ([toolchain](toolchain.md#driver-packages)).
+- [x] **Driver package format** (§8.1): `driver.manifest` + one `driver.elf` per architecture, generated from attributes; ABI version check. Done (#50): `DotOS.Drivers` attributes, `dk-manifest` reading them from the IL, a strict manifest parser, DK2001–DK2004, one signature over ELF and manifest, boot-start packages in the initrd as `drivers/<name>/`, driver ABI 1.0 ([toolchain](toolchain.md#driver-packages)).
 - [x] **Device subsystem**: the device tree, driver matching against manifests (including the architecture), loading each driver **once** into its domain through the Process subsystem and reusing the running instance for further matching devices, granting per-device capabilities, the `IDriver` lifecycle (`Start`/`AddDevice`/`RemoveDevice`/`Stop`/`Suspend`), per-client sessions on each published device endpoint, crash restart, and `drv list/load/unload/reload`. In this milestone it loads drivers from the initrd only. Done (#51): signatures verified in user mode, nodes from a bus interface (a test bus until #52), `drv` as admin IPC methods ([toolchain](toolchain.md#device-subsystem)).
 - [x] **Bus drivers** as ordinary drivers: **AcpiPlatform** (read-only capabilities for the ACPI tables; reports PCI host bridges via MCFG and fixed devices such as COM1, i8042 and the CMOS RTC) and **DtPlatform** (reports DT nodes by `compatible` string: PL011, PL031, NS16550A, PCIe host controllers, virtio-mmio). **PCI** enumerates ECAM and reports PCI functions as child devices. Done (#52): Device carves what they describe; the kernel copies the firmware tables; x86 fixed devices from the FADT until M10 ([toolchain](toolchain.md#bus-drivers)).
 - [x] `Sdk.Drivers`: `RegisterBlock`, `Irq` (wait/ack), `DmaBuffer` (physical address, sync), PCI config helper. Done (#53): over the trusted runtime's bounds-checked windows, with `DeviceGrant` for each device's DMA memory and MSIs and a `NotifyWait` timeout ([toolchain](toolchain.md#driver-sdk)).
@@ -583,7 +583,7 @@ Security, memory safety and fault isolation (P1–P4) are not a phase: every mil
 - [x] NIC drivers: **VirtioNet** (all architectures under QEMU), **E1000e** (QEMU `e1000e` and real Intel gigabit NICs), and **UsbNet** (USB CDC-ECM/NCM Ethernet adapters, hot-pluggable). Igc and R8169/R8125 are in M17 (#178), as QEMU has neither.
 - [x] **Network subsystem**: Ethernet, ARP, IPv4, IPv6 (NDP, SLAAC), ICMP/ICMPv6, UDP, TCP (NewReno first, then CUBIC; SACK, window scaling, timestamps), loopback, DHCPv4 client (DHCPv6 later), routing table, multiple interfaces, interface hot-plug and link changes.
 - [x] **DNS resolver** (stub resolver with cache) inside the Network subsystem; **SNTP** client in the Time subsystem.
-- [x] **Sockets in the native API**: TCP/UDP socket objects in `DotKernel.Api`, async-friendly; each socket is a capability.
+- [x] **Sockets in the native API**: TCP/UDP socket objects in `DotOS.Api`, async-friendly; each socket is a capability.
 - [x] **Network permissions and firewall** (P1): apps declare network access in their manifest (outbound, listening ports, local network only); the Network subsystem enforces it per app identity, and inbound connections are denied by default.
 - [x] **Package repositories over HTTPS**: a signed index plus signed packages; `pkg update` for apps and drivers (§14.4). System components come with #166.
 - [x] **Crypto library** in the SDK, completing the M11 primitives (safe C#, constant-time where it matters): HKDF, AES-GCM, ChaCha20-Poly1305, X25519 and Ed25519 (signing and verification). **TLS 1.3** client library on top, for apps.
@@ -596,6 +596,7 @@ Security, memory safety and fault isolation (P1–P4) are not a phase: every mil
 - [ ] Desktop shell: wallpaper, taskbar/launcher, window decorations (move, resize, minimize, close).
 - [ ] **Trusted prompt in the GUI** (drawn only by the Display subsystem, with a trusted indicator), the optional **screen lock**, and a package manager UI (§14).
 - [ ] **File dialog of the system** (#186, P1): a trusted process shows the files, and the app gets a capability to just the file or folder that the person picks.
+- [ ] **Permissions of apps** (#213, P1): one catalogue, one trusted service with the owner's decisions, and taking back at once (§14.1). Before the apps, so that they use it from the start.
 - [ ] Apps: Terminal (the shell inside a window), File Manager (over FAT32), Text Editor, Settings (keymap, mouse speed, resolution where firmware offers modes).
 - [ ] Performance: blits and blending with `Vector128`, which .NET accelerates with SSE on x64 and NEON on arm64 (riscv64 falls back to scalar code until .NET gains RVV support), plus a `Vector256` path on x64 with AVX2.
 - **Exit:** boot to the desktop on all three architectures under QEMU, and on one real AMD and one real Intel machine. Drag windows with a USB or PS/2 mouse, type in the editor, and save a file to the FAT32 disk that Windows can open. **Chaos test passes:** while the desktop is in use, killing any single app, driver or subsystem (except Init) leaves the system running and the killed component recovers.
@@ -608,7 +609,7 @@ Security, memory safety and fault isolation (P1–P4) are not a phase: every mil
 - [ ] IOMMU validated on real hardware for each architecture (the drivers arrived in M11).
 - [ ] Guard pages, stack canaries for kernel stacks, KASLR, CET/PAC/BTI where the CPU supports them, and an external review of the whole unsafe inventory.
 - [ ] Speculative-execution mitigations beyond the syscall boundary: KPTI on CPUs Meltdown affects (with PCID/ASIDs), and Spectre v2 controls per architecture, applied per CPU and logged.
-- [ ] UEFI Secure Boot: signed Limine, a DotKernel key for enrolment, and Limine verifying kernel and initrd hashes.
+- [ ] UEFI Secure Boot: signed Limine, a dotOS key for enrolment, and Limine verifying kernel and initrd hashes.
 - [ ] First real riscv64 hardware bring-up (see §21 for the open choice of board). Real PCs and the first arm64 boards (Raspberry Pis) are M17's.
 - **Exit:** the integration suite passes on the riscv64 board. CPUs can be taken offline and brought back online at runtime under load. A QEMU guest on every architecture suspends to RAM and resumes with apps, storage and networking still working, and NVMe/USB devices enter low-power states when idle under QEMU. (The real-laptop idle-power and suspend checks are M17's, where real PCs are brought up; decided 2026-12-19.)
 
@@ -619,7 +620,7 @@ Security, memory safety and fault isolation (P1–P4) are not a phase: every mil
 - exFAT; audio (Intel HDA / virtio-sound); Wi-Fi (needs firmware blobs and a large 802.11 stack); DHCPv6; a TLS server library.
 - Hibernation (suspend to disk).
 - GC improvements: generations, concurrent marking, finalizers.
-- **Later API subsystems** (not committed, but the architecture is built for them): a **POSIX subsystem** (C# server + a musl-based C library; needs `MemClone` copy-on-write and user-mode pagers implemented), then a **.NET CoreCLR subsystem** on top of it (a DotKernel PAL target for the runtime) so stock .NET apps run.
+- **Later API subsystems** (not committed, but the architecture is built for them): a **POSIX subsystem** (C# server + a musl-based C library; needs `MemClone` copy-on-write and user-mode pagers implemented), then a **.NET CoreCLR subsystem** on top of it (a dotOS PAL target for the runtime) so stock .NET apps run.
 
 ### M17: Raspberry Pi and PC hardware
 Real hardware: the Raspberry Pi 3B, 3B+, 3A+ and Zero 2 W (arm64), and generic UEFI PCs with AMD and Intel CPUs (x86_64), booting from and using USB and SATA drives. Builds on M9 (drivers), M11 (storage, FAT32, AHCI), M12 (the USB bus layer, UsbHid, UsbStorage) and M13 (the network stack). Decided 2026-12-19.
@@ -806,7 +807,7 @@ capabilities= mmio, irq, dma          ; the most this driver may ever be granted
 7. **Unload/reload:** Device calls `RemoveDevice` for each device and `Stop` on the instance (it quiesces hardware and drains sessions), revokes its capabilities, then ends the domain. `reload` starts the new version once and re-adds the same devices; subsystems reconnect their client sessions transparently where the interface allows (for example Input simply sees a source disappear and reappear).
 
 **Rules**
-- Drivers are only loaded from `/System/Drivers` and the initrd, never from arbitrary paths. **Every driver must be signed** (ECDSA P-384 over each ELF and its manifest, in one record, as decided for #45 and #50) by the DotKernel build key or a key the user explicitly enrolled; the build signs only images built under the safe-only rules (P2). Device refuses anything else.
+- Drivers are only loaded from `/System/Drivers` and the initrd, never from arbitrary paths. **Every driver must be signed** (ECDSA P-384 over each ELF and its manifest, in one record, as decided for #45 and #50) by the dotOS build key or a key the user explicitly enrolled; the build signs only images built under the safe-only rules (P2). Device refuses anything else.
 - The driver ABI (`src/Abi` + `src/User/Interfaces`) is versioned; minor versions only add methods, so old drivers keep loading.
 - **Each driver is loaded once** for the whole system and shared by all clients over IPC; never per application. **Each driver has its own domain**: hosting two different drivers in one domain would let one crash or corrupt the other (P3).
 
@@ -814,7 +815,7 @@ capabilities= mmio, irq, dma          ; the most this driver may ever be granted
 
 **Principle:** any device whose bus and hardware support hot-plug can be added and removed while the system runs, without a reboot and without affecting unrelated devices. Hot-plug is the normal path, not a special case: devices present at boot are simply "added" early, through the same code.
 
-**Which devices can hot-plug, and how DotKernel detects it:**
+**Which devices can hot-plug, and how dotOS detects it:**
 
 | Bus / device | Detection | Handled by | Milestone |
 |--------------|-----------|------------|-----------|
@@ -922,7 +923,7 @@ The worst case after a crash is then lost (orphaned) clusters, which `fsck` recl
 ## 12. Networking
 
 ```
- App ──sockets (DotKernel.Api)──▶ API subsystem ──▶ Network subsystem ──INetDevice──▶ NIC driver (one instance) ──▶ NIC
+ App ──sockets (DotOS.Api)──▶ API subsystem ──▶ Network subsystem ──INetDevice──▶ NIC driver (one instance) ──▶ NIC
                                                     (TCP/IP, DNS, firewall)           VirtioNet · E1000e · Igc ·
                                                                                        R8169/R8125 · UsbNet
 ```
@@ -930,7 +931,7 @@ The worst case after a crash is then lost (orphaned) clusters, which `fsck` recl
 - **Protocols:** Ethernet, ARP, IPv4, IPv6 with NDP and SLAAC, ICMP/ICMPv6, UDP, TCP (NewReno, then CUBIC; SACK, window scaling, timestamps, keep-alive), loopback, DHCPv4 (DHCPv6 later), a routing table with multiple interfaces, and a caching stub DNS resolver. SNTP time sync lives in the Time subsystem.
 - **Driver interface `INetDevice`:** transmit and receive queues of frames passed as **batched buffer transfers**: many frames per transfer to keep IPC and TLB costs low, never shared rings (P4). Link-up/down and MAC/MTU are reported as events; checksum offload and TCP segmentation offload are optional capabilities a driver can advertise.
 - **Data path performance:** the main costs are IPC round trips and page-ownership transfers per batch. Mitigations: large batches, buffer recycling between the driver and the Network subsystem, interrupt coalescing in drivers, and large receive buffers. Throughput is measured from the first working version (M13 exit) and tracked in CI.
-- **Sockets:** TCP and UDP socket objects in `DotKernel.Api`, each one a capability held by the app. Bulk socket data moves as buffer transfers for large reads and writes and as kernel copies for small ones.
+- **Sockets:** TCP and UDP socket objects in `DotOS.Api`, each one a capability held by the app. Bulk socket data moves as buffer transfers for large reads and writes and as kernel copies for small ones.
 - **Permissions (P1):** an app's manifest declares the network access it needs (outbound connections, listening on specific ports, local network only). The Network subsystem enforces this per app identity; inbound connections are denied unless an app is allowed to listen. Raw sockets need a separate capability.
 - **Hot-plug (§8.2):** NICs can appear and disappear (USB Ethernet adapters, PCIe hot-plug); interfaces are configured automatically when they appear and their routes removed when they go.
 - **Crypto and TLS:** an SDK crypto library (SHA-2, HMAC, HKDF, AES-GCM, ChaCha20-Poly1305, X25519, Ed25519) in safe C#, constant-time where secrets are involved, plus a TLS 1.3 client library for apps. Driver and package signatures are ECDSA P-384 over SHA-384; what verifies them, and HMAC, arrives first, in M11.
@@ -963,10 +964,12 @@ Power management is split between the kernel HAL (mechanisms) and a user-mode **
 ## 14. System management: owner, configuration, logging, packages
 
 ### 14.1 Single-user model
-- DotKernel is **single-user**: one implicit owner, no user accounts or login. Security rests on **app identity** (each signed package has one) and **capabilities** (P1); the owner is whoever operates the machine.
+- dotOS is **single-user**: one implicit owner, no user accounts or login. Security rests on **app identity** (each signed package has one) and **capabilities** (P1); the owner is whoever operates the machine.
 - An optional **screen lock** (PIN or password, stored as an Argon2id hash) protects an unattended session; it is not an account system.
-- **Trusted prompt for privileged actions.** Installing unsigned-by-DotKernel packages or drivers, enrolling a developer or vendor key, granting an app an extra capability (for example network listening or a directory outside its own), changing system policy, and enabling developer mode all require the owner's confirmation through a prompt that **only the Display subsystem (or Console in text mode) can draw**. Apps can't draw over it or fake it; it carries a trusted indicator.
+- **Trusted prompt for privileged actions.** Installing unsigned-by-dotOS packages or drivers, enrolling a developer or vendor key, granting an app an extra capability (for example network listening or a directory outside its own), changing system policy, and enabling developer mode all require the owner's confirmation through a prompt that **only the Display subsystem (or Console in text mode) can draw**. Apps can't draw over it or fake it; it carries a trusted indicator.
 - **File layout on the system volume:** `/System` (kernel, drivers, system components; read-only to apps), `/Apps/<app-id>` (installed apps), `/Data/<app-id>` (each app's private data; its only default filesystem capability), `/Home` (the owner's documents; apps reach it only through file-dialog grants), `/System/Logs`, `/System/Config`.
+
+- **Permissions of apps in one place** (#213, to come): one catalogue of what an app can be allowed, one trusted service that has the owner's decisions and asks through the trusted prompt, and the kernel's revocation to take back at once. Until then the network has decisions of its own (#91), and all else goes by the manifest alone.
 
 ### 14.2 Config subsystem
 - A typed key/value store. Each package ships a **schema** and defaults in its manifest; the owner's overrides are stored separately, so updates can change defaults without losing settings.
@@ -986,7 +989,7 @@ Power management is split between the kernel HAL (mechanisms) and a user-mode **
 - **Uninstall** removes the app and, after asking, its `/Data/<app-id>` directory.
 - **Sources:** local files and USB sticks from M11; signed HTTPS repositories (a signed index plus signed packages) after networking in M13.
 - **System updates** (kernel, initrd, boot subsystems) install into a second slot on the ESP with its own Limine entry; the previous system stays selectable in the Limine menu. Automatic rollback after a failed boot is a later improvement.
-- **Trust:** packages signed by the DotKernel key install directly; other publishers' keys must be enrolled by the owner through the trusted prompt.
+- **Trust:** packages signed by the dotOS key install directly; other publishers' keys must be enrolled by the owner through the trusted prompt.
 
 ## 15. ACPI subsystem (AML interpreter)
 
@@ -1004,7 +1007,7 @@ Power management is split between the kernel HAL (mechanisms) and a user-mode **
 **What it provides**
 - **Device enumeration:** namespace devices with `_HID`/`_CID`/`_UID`, `_STA` and `_CRS` resources become device nodes in the Device subsystem (it replaces the static-table AcpiPlatform bus driver from M9).
 - **Interrupt routing:** `_PRT` for PCI INTx (MSI/MSI-X remains preferred), `_PRS`/`_SRS` link devices.
-- **Native control negotiation:** `_OSC` so DotKernel owns PCIe hot-plug, ASPM, PME and AER.
+- **Native control negotiation:** `_OSC` so dotOS owns PCIe hot-plug, ASPM, PME and AER.
 - **Events:** the SCI interrupt, or on arm64 the Generic Event Device's; fixed events (power/sleep button), GPEs (`_Lxx`/`_Exx`), Embedded Controller queries (`_Qxx`), and `Notify` delivery to the drivers of the affected devices.
 - **Hot-plug:** ACPI bus/device-check and eject (`_EJ0`) notifications, docks, feeding the device tree (§8.2).
 - **Power:** sleep-state objects and methods (`\_S3`, `\_S5`, `_PTS`, `_WAK`) for the Power subsystem; device power states (`_PSx`, `_PRx`).
@@ -1014,19 +1017,20 @@ Power management is split between the kernel HAL (mechanisms) and a user-mode **
 
 ## 16. Developer experience
 
-- **`DotKernel.Sdk`, an MSBuild SDK** (`<Project Sdk="DotKernel.Sdk">`) that hides ILC, linker scripts, per-architecture builds, manifests and signing. The project kind is one property (`<DotKernelKind>App | GuiApp | Driver | Subsystem | Library</DotKernelKind>`), which also selects the safe-only corlib surface (P2). `dotnet build -p:DkArch=all` builds every architecture.
+- **`DotOS.Sdk`, an MSBuild SDK** (`<Project Sdk="DotOS.Sdk">`) that hides ILC, linker scripts, per-architecture builds, manifests and signing. The project kind is one property (`<DotOSKind>App | Driver | Subsystem | Library</DotOSKind>`), which also selects the safe-only corlib surface (P2). `dotnet build -p:DkArch=all` builds every architecture.
 - **Project templates** (`dotnet new dk-app`, `dk-gui-app`, `dk-driver`, `dk-subsystem`, `dk-library`), each with a host-side test project.
 - **`dk` command-line tool** (a .NET local tool, `dotnet dk`; grows out of `build.sh`/`run.sh`):
   - `dk image` builds a bootable multi-architecture disk image;
   - `dk run --arch arm64 --smp 8 --devices nvme,usb-kbd,e1000e` boots it in QEMU with the chosen devices;
   - `dk deploy` pushes a package into a running VM (over virtio-serial, later the network) through the Package subsystem's developer mode;
-  - `dk logs`, `dk debug`, `dk symbolize` (crash reports), `dk sign` and `dk keys`, `dk test` (integration tests in QEMU).
+  - to come: `dk package` builds, signs and packs one app or driver (#198); `dk run` with chosen devices and a disk that is kept (#199); `dk debug` (#197), `dk logs` (#207), `dk symbolize` for crash reports (#206), `dk test` for integration tests in QEMU (#208), `dk sign` and `dk keys`.
 - **Debugging**
   - Kernel: QEMU's gdbstub with `gdb-multiarch`, LLDB or VS Code, stepping through the C# source thanks to ILC's DWARF output.
   - Apps, drivers and subsystems: a **Debug subsystem** built on exception ports and the thread-state syscalls (M7) speaks the GDB remote protocol over virtio-serial or TCP, so a debugger can attach to one component while the rest of the system keeps running. Breakpoints are written into the debuggee's code through a capability-gated kernel call that preserves W^X and one-owner pages (the code page is modified by the kernel, never shared).
+  - To come: GDB is told where an app is loaded (#189); breakpoints, single steps and writes (#193, #194, #195); a line of its own beside the one for deployment (#196); C# strings and collections shown as such (#191); apps built with their local variables kept (#200).
   - Debugging needs **developer mode**, which the owner enables through the trusted prompt; it's off by default (P1).
 - **Host-side testing of drivers and subsystems:** the SDK interfaces (`RegisterBlock`, `Irq`, `DmaBuffer`, IPC proxies, `PageBuffer`) have host implementations, so drivers and subsystems run inside ordinary .NET unit tests against **simulated devices** (for example a virtio-blk or xHCI model). Fast feedback without booting QEMU; QEMU integration tests cover the rest.
-- **Editor support:** VS Code workspace with build tasks and launch configurations for kernel and user debugging; Visual Studio works for editing and building; the analyzers report unsafe-code, allocation and API rules as you type.
+- **Editor support:** VS Code is the main editor (the owner's choice, 2026-12-30). This repository (#190) and the project templates (#203) come with its tasks and launch configurations; what they do is in `dk` and the build scripts, so other editors work as well. One start debugs the kernel (#192), an app (#204), or a driver or subsystem (#205) from its C# source. The analyzers report unsafe-code, allocation and API rules as you type. Also to come: a check of an app's manifest properties when it is built (#201), the template for apps with windows (#202), other development machines than Linux (#209), the extension on the stores (#210), and the packages from nuget.org, GitHub Packages or a local folder (#211).
 - **Profiling and tracing:** a sampling profiler (timer-interrupt sampling of a chosen process, symbolized), IPC call tracing with timings, scheduler traces; CPU performance counters later.
 - **Documentation:** a docs site generated from XML doc comments (DocFX), plus guides (architecture, writing an app, writing a driver, defining IPC interfaces, porting the HAL) and a `samples/` folder that CI builds.
 
@@ -1051,7 +1055,7 @@ Almost everything the kernel uses is architectural and identical on both vendors
 ### 17.2 arm64
 
 - **Baseline:** ARMv8.0-A (the .NET 11 minimum). Use LSE atomics, PAN and other v8.1+ features only when ID registers report them.
-- **Two platform styles:** ACPI + SBSA-style servers and QEMU `virt` with edk2 (GICv3, PCIe ECAM, PL011, generic timer), and DT-described boards. Start with QEMU `virt` in ACPI mode, then DT mode, so both platform drivers get exercised. The first real boards (M17) are the Raspberry Pi 3 and Zero 2 W: Cortex-A53 cores, the Broadcom interrupt controllers rather than a GIC (the GIC-400 arrived with the Pi 4), a DesignWare DWC2 USB controller rather than xHCI, no PCIe, and boot through DotKernel's shim rather than UEFI.
+- **Two platform styles:** ACPI + SBSA-style servers and QEMU `virt` with edk2 (GICv3, PCIe ECAM, PL011, generic timer), and DT-described boards. Start with QEMU `virt` in ACPI mode, then DT mode, so both platform drivers get exercised. The first real boards (M17) are the Raspberry Pi 3 and Zero 2 W: Cortex-A53 cores, the Broadcom interrupt controllers rather than a GIC (the GIC-400 arrived with the Pi 4), a DesignWare DWC2 USB controller rather than xHCI, no PCIe, and boot through dotOS's shim rather than UEFI.
 - **Firmware:** PSCI for CPU start (Limine uses it), power-off and reset.
 - **Caches and DMA:** QEMU `virt` and servers are coherent; boards may not be, so drivers must use `DmaBuffer.SyncForDevice/SyncForCpu`.
 - **Out of scope:** Apple Silicon (no UEFI, custom interrupt controller), arm32.
@@ -1149,7 +1153,7 @@ Almost everything the kernel uses is architectural and identical on both vendors
 | Boot and binaries | **Limine (UEFI build only) + ELF on all architectures** | Replaces the earlier x64-only C# UEFI loader + PE plan, because ILC can only produce ELF for riscv64. |
 | Isolation | **Hardware user/kernel split + per-process page tables** | Software isolation in ring 0 (Singularity-style) rejected: NativeAOT doesn't enforce memory safety, so one buggy `unsafe` driver could corrupt everything. |
 | User-mode GC | **Built early, as part of M8** | Drivers, subsystems and the GUI toolkit use ordinary C#. The kernel stays GC-free (D4). |
-| Languages | **C# only** for everything DotKernel ships | One SDK, one runtime, source-generated IPC. Future API subsystems may host foreign (C, CoreCLR) binaries. |
+| Languages | **C# only** for everything dotOS ships | One SDK, one runtime, source-generated IPC. Future API subsystems may host foreign (C, CoreCLR) binaries. |
 | Application APIs | **API subsystems, NT-style; only the Native API subsystem is built now** | The kernel ABI is private. POSIX and .NET CoreCLR compatibility can be added later as API subsystems; the kernel primitives they need (futex, thread state, exception ports, MemClone and pager hooks) are part of the design from M7. |
 
 | Core principles | **Security, memory safety, fault isolation and one owner per physical page are core principles (P1–P4)** | They outrank features and performance, and appear in every milestone's exit criteria. |
@@ -1157,7 +1161,7 @@ Almost everything the kernel uses is architectural and identical on both vendors
 | Unsafe code | **Trusted core only** | Kernel, HAL, user runtime/GC and SDK wrappers. Apps, drivers and subsystems must be safe C#; the build and signing enforce it. |
 | Users | **Single-user** | One implicit owner; app identity + capabilities + a trusted prompt for privileged actions; optional screen lock. No accounts or login (§14.1). |
 | System management | **Config, Log and Package subsystems** | Crash-safe A/B configuration, structured and audit logging with crash reports, signed atomic packages with rollback (§14). |
-| Developer experience | **`DotKernel.Sdk` + templates + `dk` CLI + Debug subsystem + host-side driver testing** | Building, running, deploying and debugging apps and drivers should be one command each (§16). |
+| Developer experience | **`DotOS.Sdk` + templates + `dk` CLI + Debug subsystem + host-side driver testing** | Building, running, deploying and debugging apps and drivers should be one command each (§16). |
 | Scope | **Full scope kept** (all three architectures in step, ACPI early, networking, GUI, power management) | Accepting roughly 6–9.5 years part-time (§6.1). The scope levers in §6.1 stay documented as contingency if recalibration after M2, M5 or M7 shows slower progress. |
 | Framebuffer | **BootFramebuffer driver (formerly GopFramebuffer)** | GOP isn't available after `ExitBootServices`; the driver uses the framebuffer GOP left configured (or a DT `simple-framebuffer`) and never calls firmware. |
 
@@ -1246,12 +1250,12 @@ Almost everything the kernel uses is architectural and identical on both vendors
 | Number formatting in M8 (#44) | **Integers, bool, char and strings; `float` and `double` later** | Shortest round-trip floating-point formatting and correct parsing are substantial on their own. |
 | Signature algorithm (#45) | **ECDSA over P-384 with SHA-384** | The owner's choice (P-384 over P-256). .NET signs it on the build host with no new dependency; the OS-side verifier (M11) will need our own P-384 arithmetic. |
 | Where the build key lives (#45) | **The user's local data directory, made on first use, owner-only; never in the repository** | A key inside the working tree is one `git add -f` from being published. The public key travels with the images. |
-| The user runtime's assembly (#45) | **Its own trusted assembly, `DotKernel.Runtime.dll`, compiled by ILC beside each program** | Safe kinds compile with unsafe disabled, which the runtime cannot be; the compiler then enforces the split rather than an analyzer alone. Raw syscalls are internal, visible to test programs only. |
-| Where the IPC library lives (#46) | **In `DotKernel.Runtime`, as a public, safe `DotKernel.Ipc` namespace** | No new assembly or ILC input; generated code compiles in safe projects because it uses only that public API. |
+| The user runtime's assembly (#45) | **Its own trusted assembly, `DotOS.Runtime.dll`, compiled by ILC beside each program** | Safe kinds compile with unsafe disabled, which the runtime cannot be; the compiler then enforces the split rather than an analyzer alone. Raw syscalls are internal, visible to test programs only. |
+| Where the IPC library lives (#46) | **In `DotOS.Runtime`, as a public, safe `DotOS.Ipc` namespace** | No new assembly or ILC input; generated code compiles in safe projects because it uses only that public API. |
 | What generated IPC carries (#46) | **Integers, bool, char, enums, string, byte[] and ReadOnlySpan&lt;byte&gt; (in only), capability handles, and out parameters of those; methods return Status** | Covers the Name and API subsystems' needs without making struct layouts part of the wire format. |
-| How the SDK is delivered (#47) | **A NuGet package (`DotKernel.Sdk`) for projects outside the tree, packed into a local source by `build/pack.sh`; the tree's own projects keep `src/Directory.Build.targets`** | Nothing in the tree needs the package before it is built; the SDK reuses the same kind rules. |
+| How the SDK is delivered (#47) | **A NuGet package (`DotOS.Sdk`) for projects outside the tree, packed into a local source by `build/pack.sh`; the tree's own projects keep `src/Directory.Build.targets`** | Nothing in the tree needs the package before it is built; the SDK reuses the same kind rules. |
 | What `dotnet build` of an SDK project gives (#47) | **IL only, safe-checked, with the analyzers and the IPC generator; `dk image` makes the native, signed image through `build.sh`** | One native pipeline; `-p:DkArch=all` inside MSBuild comes later (§16). |
-| How `dk` is installed (#47) | **A .NET local tool (`dotnet tool install DotKernel.Dk` into a tool manifest, run as `dotnet dk`)** | No machine-wide install; each project pins its version. |
+| How `dk` is installed (#47) | **A .NET local tool (`dotnet tool install DotOS.Dk` into a tool manifest, run as `dotnet dk`)** | No machine-wide install; each project pins its version. |
 | How Init starts programs (#48) | **A loader in the user runtime: the kernel gives Init a read-only copy of the initrd, and the loader builds each child with `ProcessCreate`, memory objects mapped into it, `CapGrant`, `ThreadCreate` and `ThreadStart`** | The owner's choice over a kernel spawn call. The kernel keeps no loading path but Init's; the M9 Process subsystem reuses the loader. The creator keeps the child's memory objects until it ends. |
 | Randomness for user loaders (#48) | **`RandomGet` (74): 64 bits from `KernelRandom`, with no capability needed** | Each child needs fresh ASLR and start-up randomness, which a seed in the creator's `StartInfo` cannot give for every child. A pseudo-random function's outputs reveal neither its key nor other callers' values. |
 | A memory object's size (#48) | **`CapInfo` gives it in bits 32–63; the rights stay in bits 8–31** | Whoever receives a memory object must know its size to map it; Init learns the initrd's this way. No new call. |
@@ -1268,10 +1272,10 @@ Almost everything the kernel uses is architectural and identical on both vendors
 | Topic | Decision | Notes |
 |-------|----------|-------|
 | How a driver's manifest is made (#50) | **`dk-manifest` reads the attributes from the compiled IL (System.Reflection.Metadata) and writes `driver.manifest`; analyzer rules DK2001–DK2004 check them at compile time** | The owner's choice over a generator embedding the text in every image. No driver code runs to describe it, and one parser's rules apply at compile time, at build time and in Device. |
-| Where driver attributes live (#50) | **A new `src/User/Sdk.Drivers` (`DotKernel.Drivers`)**, which #53 extends with RegisterBlock, Irq, DmaBuffer and PCI config | The owner's choice, as plan §5's layout has it. |
+| Where driver attributes live (#50) | **A new `src/User/Sdk.Drivers` (`DotOS.Drivers`)**, which #53 extends with RegisterBlock, Irq, DmaBuffer and PCI config | The owner's choice, as plan §5's layout has it. |
 | Manifest match keys (#50) | **One `match = <key>` line per key** | A device-tree compatible such as `arm,pl011` holds a comma, so a comma-separated list cannot carry it. |
 | Driver signature (#50) | **One ECDSA P-384 record over the ELF and its manifest** | As decided for #45 (P-384), corrected in §8.1 from Ed25519. Binding both stops a signed manifest being paired with another ELF, or the reverse. |
-| Raspberry Pi boot (M17) | **DotKernel's own boot shim on every Pi, loaded by the Pi firmware, handing the unchanged kernel the Limine boot protocol** | The owner's choice over fixing the community edk2 UEFI port, which does not read the Zero 2 W's SD card: bounded effort, all our code, and testable on QEMU `raspi3b`. A second boot path that must track the Limine protocol the kernel uses; no UEFI on the Pis. |
+| Raspberry Pi boot (M17) | **dotOS's own boot shim on every Pi, loaded by the Pi firmware, handing the unchanged kernel the Limine boot protocol** | The owner's choice over fixing the community edk2 UEFI port, which does not read the Zero 2 W's SD card: bounded effort, all our code, and testable on QEMU `raspi3b`. A second boot path that must track the Limine protocol the kernel uses; no UEFI on the Pis. |
 | Pi firmware files (M17) | **Fetched at build time from a pinned raspberrypi/firmware release, checked by SHA-256, licence copied; never committed** | Closed-source binaries under Broadcom's redistribution licence stay out of the public repository, as Limine and OVMF already do. |
 | Running from USB on the Pis (M17) | **The SD card boots (firmware, shim, kernel, initrd); the system runs from a USB drive** | The same layout on all four boards: the Zero 2 W's ROM cannot boot from USB, and the 3B needs a one-time OTP change. |
 | M17's placement and testing | **Last, after M16; QEMU `raspi3b` tests plus a written hardware checklist run on the boards and PCs before it closes** | The owner's choice. M15 keeps only the riscv64 board; its AMD/Intel and arm64 parts, and its real-laptop power and suspend checks, moved here. |
@@ -1280,7 +1284,7 @@ Almost everything the kernel uses is architectural and identical on both vendors
 | Where hardware authority starts (#54) | **One `HardwareRoot` capability, Init's fifth initial handle, passed to Device; `HardwareCreate` carves MMIO, port and IRQ capabilities from it** | The owner's choice. The kernel checks each carving against the memory map, its own devices and earlier carvings, so even the root cannot reach RAM or the kernel. |
 | MSI controllers (#54) | **The local APIC, the GICv3 ITS, GICv2m and the riscv64 IMSIC** | The owner's choice, all three architectures. The ITS takes the requester id as the device id: IORT and `msi-map` translation wait for hardware that needs them. |
 | Revoking hardware (#54) | **A mapping or port grant lasts while the capability it was made through stays in its table: closing, revoking or transferring it unmaps the region or closes the ports at once, on every CPU** | Taken during #54 as the secure default (P1: the capability is the authority), not put to the owner. Tied to the object instead, a driver would keep its registers and ports after Device revoked its capability, for as long as Device held its own. Ports close through a TLB shootdown that reloads each CPU's bitmap. |
-| Where drivers' pointer code lives (#53) | **Small bounds-checked primitives in the trusted user runtime (`DotKernel.Runtime`); `Sdk.Drivers` stays safe C# and wraps them** | The owner's choice, as the runtime's `Ports` already does. Over a new trusted assembly, which would be one more to sign and review. |
+| Where drivers' pointer code lives (#53) | **Small bounds-checked primitives in the trusted user runtime (`DotOS.Runtime`); `Sdk.Drivers` stays safe C# and wraps them** | The owner's choice, as the runtime's `Ports` already does. Over a new trusted assembly, which would be one more to sign and review. |
 | How a driver gets DMA memory and MSIs (#53) | **A per-device capability, `DeviceGrant` (type 10, the reserved `DmaRegion` renamed), carved from the root: it fixes the device's requester id, a DMA page quota and an MSI count, and `DmaAlloc` and `MsiConfigure` accept it** | The owner's choice. A driver allocates for its own device only, within its quota, without holding the root. Over Device allocating for every driver, which costs an IPC round trip per buffer. |
 | Spans over DMA memory (#53) | **A `DmaBuffer`'s addresses are never reused after `Dispose`**, so a `Span<byte>` that outlives it faults instead of reaching other memory | The owner's choice. It costs only address space. Over copy-only access, which departs from §4's `Span<byte>`. |
 | The driver `Irq` API (#53) | **Blocking: `Wait(timeout)`, then `Acknowledge()`**, a thread per interrupt source; `NotifyWait` gains a timeout | The owner's choice. It needs no async support from the runtime. |
@@ -1311,7 +1315,7 @@ Almost everything the kernel uses is architectural and identical on both vendors
 | Whose capabilities come from a manifest (#59) | **Apps': ApiNative grants an app only the services its manifest declares and policy allows. Subsystems keep the fixed grants Init's code gives them, listed in the toolchain doc and checked by a test that each starts with exactly its list** | The owner's choice, over manifest-driven grants for subsystems too. |
 | The policy that bounds an app's manifest (#59) | **Built into ApiNative: an app may hold client capabilities to Time and Console and a subscriber's to Input, besides its ApiNative endpoint and Name identity; never a source or admin role, Device or Process; at most 64 MiB, 32 threads and 256 capabilities. A manifest asking for more is refused** | The owner's choice, over a signed policy file. |
 | Protecting an app's manifest (#59) | **The app's signature covers its ELF and its manifest, as a driver's does; Process verifies it with the build key in user mode before ApiNative starts the app, and refuses a tampered or unsigned app** | The owner's choice, over trusting the initrd until storage (M11). |
-| How granted services reach an app (#59) | **As initial handles in fixed slots after its ApiNative endpoint and Name identity: Time, Console, Input; a service not granted leaves its slot empty, and `DotKernel.Api` says `NotFound`** | The owner's choice, over looking them up through Name. |
+| How granted services reach an app (#59) | **As initial handles in fixed slots after its ApiNative endpoint and Name identity: Time, Console, Input; a service not granted leaves its slot empty, and `DotOS.Api` says `NotFound`** | The owner's choice, over looking them up through Name. |
 | Who a log event is from (#60) | **Each component's supervisor mints its Log capability, which Log records under the component's name: Init for subsystems (`system.<name>`), ApiNative for apps (`app.<name>`), Device for drivers (`driver.<name>`). A delegator mints only under its own prefix, so no component writes as another; reading other streams needs a reader capability** | The owner's choice, over names the writer declares. |
 | What Log holds besides components' events (#60) | **A hash-chained security audit stream (SHA-256, append-only); crash reports, which a supervisor asks for, with the fault the kernel recorded (a new `ProcessExitRecord` call) and the component's last lines; and the kernel's own log, read from a new kernel ring with a read-only copy of the hardware root** | The owner's choice, all three. Reading the kernel ring needs a capability, since kernel lines carry kernel addresses. |
 | Config before storage (#60) | **Typed settings declared in a manifest (`config.<key> = int\|bool\|string <default>`), served with in-memory overrides from the component's own section capability (lost at reboot until storage), and change notifications; sections minted by supervisors as Log's writers are** | The owner's choice, over read-only defaults. |
@@ -1322,7 +1326,7 @@ Almost everything the kernel uses is architectural and identical on both vendors
 | Who enforces developer mode (#61) | **The Process subsystem, which holds every program's capability: it asks the owner itself through the trusted prompt, once per boot, and gives the Debug subsystem nothing until the answer is yes. Only apps can be debugged, never subsystems or drivers** | The secure default. The Debug subsystem parses untrusted input from a serial line, so it must not be able to skip the question. |
 | The shell's serial input (#149) | **Two capability-gated kernel calls on the port the kernel logs to, held only by Console** | The owner's choice, over a virtio-console or giving the port to a driver: it works in the terminal `run.sh` runs in, and on a board with one serial port. |
 | Serial typing and the trusted prompt (#149) | **The serial line may answer it, as a keyboard may** | The owner's choice, over keyboard only: a board without a keyboard could not answer otherwise. Whoever holds the serial line can therefore approve. |
-| The simulated virtio-blk device (#61) | **Host implementations of RegisterBlock, Irq and DmaBuffer in DotKernel.Sdk.Testing, a virtio-blk model (modern PCI transport, one queue, read, write, flush), and the SDK's virtqueue driven against it in host tests** | The owner's choice, over the model alone. |
+| The simulated virtio-blk device (#61) | **Host implementations of RegisterBlock, Irq and DmaBuffer in DotOS.Sdk.Testing, a virtio-blk model (modern PCI transport, one queue, read, write, flush), and the SDK's virtqueue driven against it in host tests** | The owner's choice, over the model alone. |
 | Naming processes (#125) | **A creator names a process before its first thread (`ProcessSetName`, needs Manage); the runtime's loader names every program after its member, a driver after its package. The name appears everywhere the kernel names a process: its threads, `DebugPrint` lines (`user device: serving`) and fault reports; programs drop the name prefix they printed themselves** | The owner's choice, over names in fault reports only. |
 | Firmware's access to hardware (#63) | **The kernel checks and does each operation-region access, for the one holder of a `FirmwareRegions` capability** | The owner's choice, over giving the ACPI subsystem its own port and MMIO capabilities, or a mix. A range has one holder, and firmware shares registers with drivers: on q35 the interrupt-routing registers are in the chipset function's configuration page. |
 | Who reports the firmware's devices (#65) | **The ACPI subsystem itself, with a capability to Device that can report nodes and describe resources, nothing else; acpi-platform goes** | The owner's choice, over a driver between them that would only pass the same numbers on. Device and the kernel check every resource. |
@@ -1379,3 +1383,21 @@ Almost everything the kernel uses is architectural and identical on both vendors
 | An app's access to all input (#95) | **None: the permission goes** | The owner's choice, over keeping it for machines without a screen. No app can read what is typed into another; shortcuts for the whole system need a narrower design of their own |
 | Files elsewhere, for apps with windows (#96) | **A dialog of the system, as a task of its own (#186); the toolkit's dialog shows the app's own folder** | The owner's choice, over doing both in #96 and over own files only. The app never sees what the person did not pick. |
 | The font of windows (#96) | **DejaVu Sans and DejaVu Sans Mono** | The owner's choice, over Inter with JetBrains Mono and over Noto. A free licence, many scripts, and made for screens. |
+| The system's name (#188) | **dotOS; DotKernel is only the kernel's internal name** | The owner's choice, over renaming only what developers see and over changing visible texts only. Done before the desktop and before tools for developers, and before any release. |
+| The text console once there is a desktop (#97) | **The desktop takes over fully; a shell is in the Terminal app (#99), or the machine is started to the text console by its command line** | The owner's choice, over a key combination that switches and over a console behind the windows. |
+| Work after the milestones that there are | **No milestones: tasks alone, in the order of what they depend on** | The owner's choice (2026-12-30): phases are of no use once there is a working platform. |
+| Debuggers for VS Code (#192, #204) | **GDB's own DAP server and Microsoft's C/C++ extension** | The owner's choice, over one of them. The first covers every architecture and open builds of VS Code. |
+| The dotOS extension (#210) | **Debugging only at first; a file to download, then the Marketplace and Open VSX** | The owner's choice, over no extension and over a full one. |
+| Debugging drivers and subsystems (#205) | **Only from outside, through QEMU** | The owner's choice, over also doing it in developer mode. Nobody in a running system gets into its trusted parts. |
+| The owner's yes to a debugger (#195, #207) | **One question, for reading and changing the app and for reading the logs; it says all of that** | The owner's choice, over a question for each. |
+| When the Debug subsystem runs (#196) | **Only on a machine that has the debug line** | The owner's choice, over always on developer images. |
+| C# extensions for VS Code (#190, #203) | **The C# extension and C# Dev Kit are both recommended** | The owner's choice. All has to work with the first alone, because of the licence of the second. |
+| Where SDK packages come from (#211) | **nuget.org, GitHub Packages or a local folder: the developer chooses** | The owner's choice, over a single one. |
+| Development machines (#209) | **Linux, WSL, macOS and native Windows** | The owner's choice, over leaving native Windows out. |
+| A project kind for apps with windows (#202) | **None: `App`** | The owner's choice, over `GuiApp`. Any app may write to a terminal, show windows, or do both, as its manifest allows; `samples/` has an example of each (#212). |
+| When permissions get their place in the core (#213) | **Before the apps (#99)** | The owner's choice (2026-12-30). File Manager, Text Editor and Settings then use them from the start. |
+| Where the owner's decisions about permissions are (#213) | **In a small trusted service that starts with the core, enforced by the kernel's capabilities** | The owner's choice, over the kernel itself: policy there would make the most critical part larger and protect nothing more. |
+| What the owner can answer (#213) | **Allow, only this time, don't allow** | The owner's choice, over also "while using the app" and over yes and no alone. |
+| Harmless permissions (#213) | **Given on installation, always listed, and the owner can switch them off** | The owner's choice, over asking for each and over not showing them. Many questions teach people to say yes. |
+| An app that is refused (#213) | **Is told that it is not allowed** | The owner's choice, over giving it empty data. It can say what does not work; it can also refuse to run without. |
+| Permissions that are not used (#213) | **Expire after some months, and the app has to ask again** | The owner's choice, over keeping them until the owner changes them. |

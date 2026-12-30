@@ -1,11 +1,11 @@
 using System.Security.Cryptography;
 using System.Text;
-using DotKernel.Tests.Analyzers.Tls;
-using DotKernel.Tests.Integration.Infrastructure;
-using DotKernel.Tools.Sign;
+using DotOS.Tests.Analyzers.Tls;
+using DotOS.Tests.Integration.Infrastructure;
+using DotOS.Tools.Sign;
 using Xunit;
 
-namespace DotKernel.Tests.Integration;
+namespace DotOS.Tests.Integration;
 
 /// <summary>
 /// Package repositories (#92) on the image that people start: a repository on the host over HTTPS, an app installed from it by name, the app and a driver updated after a
@@ -46,7 +46,7 @@ public sealed class RepositoryTests
                 [.. CapabilityTests.FourCpus, "-netdev", "user,id=net0", "-device", "virtio-net-pci-non-transitional,netdev=net0"]);
             var shell = new TypedShell(qemu, arch);
             await shell.SeeAsync("user init: the system is up");
-            await shell.SeeAsync("user filesystem: \\S+ is mounted at /, fat32 'DOTKERNEL'");
+            await shell.SeeAsync("user filesystem: \\S+ is mounted at /, fat32 'DOTOS'");
             await shell.AskAsync("net", ".*10\\.0\\.2\\.15.*");
             await shell.AskAsync("pkg update", Prompt + "there is no repository; .*");
             await shell.AskAsync($"fetch http://{Host}:{plain.Port}/root.pem /Home", Prompt + "(saved /Home/root.pem|/Home/root.pem is there already)", 60);

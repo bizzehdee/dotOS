@@ -1,10 +1,10 @@
 #nullable enable
 using System.Collections.Generic;
-using DotKernel.Abi;
-using DotKernel.Interfaces;
-using DotKernel.Ipc;
+using DotOS.Abi;
+using DotOS.Interfaces;
+using DotOS.Ipc;
 
-namespace DotKernel.NetworkSubsystem
+namespace DotOS.NetworkSubsystem
 {
     /// <summary>A capability to an endpoint, by whose badge its caller is known.</summary>
     internal delegate Endpoint MintCapability(ulong badge, out Status status);

@@ -1,5 +1,5 @@
 #nullable enable
-namespace DotKernel.AcpiSubsystem.Aml
+namespace DotOS.AcpiSubsystem.Aml
 {
     /// <summary>What the interpreter needs from outside (#62): the ACPI subsystem gives the real thing, the host tests a simulated one.</summary>
     internal interface IAmlHost

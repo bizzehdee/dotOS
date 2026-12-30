@@ -48,14 +48,14 @@ namespace DotKernel.Hal.Contracts
         /// A user thread's registers (#41), from the frame its last trap from user mode saved. <paramref name="threadPointer"/>
         /// is the thread's saved TLS register, for an architecture that keeps it outside the frame.
         /// </summary>
-        static abstract void ReadUserRegisters(TrapFrame* frame, ulong threadPointer, Abi.ThreadRegisters* state);
+        static abstract void ReadUserRegisters(TrapFrame* frame, ulong threadPointer, DotOS.Abi.ThreadRegisters* state);
 
         /// <summary>
         /// Writes a user thread's registers into the frame it returns to user mode from (#41): every general register, pc and
         /// sp, and only the arithmetic flags; the privilege, interrupt and mode state stays the kernel's. The caller has
         /// checked the addresses (<c>UserRegisters.IsValid</c>). Returns the TLS register value for the thread to keep.
         /// </summary>
-        static abstract ulong WriteUserRegisters(TrapFrame* frame, Abi.ThreadRegisters* state);
+        static abstract ulong WriteUserRegisters(TrapFrame* frame, DotOS.Abi.ThreadRegisters* state);
 
         /// <summary>How many registers <see cref="RegisterName"/> and <see cref="RegisterValue"/> report.</summary>
         static abstract int RegisterCount { get; }

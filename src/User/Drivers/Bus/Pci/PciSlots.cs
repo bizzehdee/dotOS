@@ -2,7 +2,7 @@
 using System;
 using System.Collections.Generic;
 
-namespace DotKernel.Drivers.Pci
+namespace DotOS.Drivers.Pci
 {
     /// <summary>
     /// The functions behind one host bridge as cards come and go (#66). The firmware gave each bridge below it bus numbers and memory

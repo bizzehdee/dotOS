@@ -1,13 +1,13 @@
 using System;
-using DotKernel.Abi;
-using DotKernel.Drivers;
-using DotKernel.Hardware;
-using DotKernel.Interfaces;
-using DotKernel.Ipc;
-using DotKernel.Processes;
-using DotKernel.User.Runtime;
+using DotOS.Abi;
+using DotOS.Drivers;
+using DotOS.Hardware;
+using DotOS.Interfaces;
+using DotOS.Ipc;
+using DotOS.Processes;
+using DotOS.User.Runtime;
 
-namespace DotKernel.DeviceSubsystem
+namespace DotOS.DeviceSubsystem
 {
     /// <summary>
     /// <see cref="IDeviceManager"/> (#51, plan §8.1). Bus drivers report nodes; a committed node goes to the worker thread,
@@ -266,7 +266,7 @@ namespace DotKernel.DeviceSubsystem
             if (_disk == null || (entry != null && entry.IsBoot))
                 return Admin(WorkKind.Reload, driver);
             // From the disk (#80), also one that nobody knows of yet: the log says so when it is not there.
-            if (entry == null && !DotKernel.Subsystems.FileNames.IsSafe(driver))
+            if (entry == null && !DotOS.Subsystems.FileNames.IsSafe(driver))
                 return Status.NotFound;
             _disk.Reload(driver);
             return Status.Ok;

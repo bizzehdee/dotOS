@@ -1,6 +1,6 @@
-using DotKernel.Abi;
+using DotOS.Abi;
 
-namespace DotKernel.Gui
+namespace DotOS.Gui
 {
     /// <summary>A picture to draw: its pixels row by row, 0xAARRGGBB, where 0xFF for AA is opaque.</summary>
     public sealed class Picture

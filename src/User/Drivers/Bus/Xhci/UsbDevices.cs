@@ -1,10 +1,10 @@
 #nullable enable
 using System;
 using System.Collections.Generic;
-using DotKernel.Abi;
-using DotKernel.Interfaces;
+using DotOS.Abi;
+using DotOS.Interfaces;
 
-namespace DotKernel.Drivers.Usb.Xhci
+namespace DotOS.Drivers.Usb.Xhci
 {
     /// <summary>
     /// The devices of one controller (#82), on its own ports and behind hubs: it gives each a slot and an address, configures it, reports its

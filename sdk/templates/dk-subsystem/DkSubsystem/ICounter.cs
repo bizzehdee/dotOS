@@ -1,5 +1,5 @@
-using DotKernel.Abi;
-using DotKernel.Ipc;
+using DotOS.Abi;
+using DotOS.Ipc;
 
 namespace DkSubsystem
 {

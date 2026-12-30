@@ -1,8 +1,8 @@
-using DotKernel.Abi;
-using DotKernel.Interfaces;
-using DotKernel.Ipc;
+using DotOS.Abi;
+using DotOS.Interfaces;
+using DotOS.Ipc;
 
-namespace DotKernel.Tests.Analyzers.Usb;
+namespace DotOS.Tests.Analyzers.Usb;
 
 /// <summary>Report descriptors in the ways that devices write them.</summary>
 internal static class HidSamples

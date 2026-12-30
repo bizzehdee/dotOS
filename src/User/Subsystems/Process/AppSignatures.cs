@@ -1,18 +1,18 @@
-using DotKernel.Crypto;
-using DotKernel.Processes;
-using DotKernel.User.Runtime;
+using DotOS.Crypto;
+using DotOS.Processes;
+using DotOS.User.Runtime;
 
-namespace DotKernel.ProcessSubsystem
+namespace DotOS.ProcessSubsystem
 {
     /// <summary>
     /// The check before an app starts (#59): <c>&lt;app&gt;.sig</c> must be a record signed by the build key
-    /// (<c>dotkernel-build.pub</c> in the initrd) that names the app, kind <c>App</c>, and covers its ELF and its
+    /// (<c>dotos-build.pub</c> in the initrd) that names the app, kind <c>App</c>, and covers its ELF and its
     /// <c>&lt;app&gt;.manifest</c>, as <c>dk-sign</c> wrote it. In user mode with <see cref="DriverSignature"/>, as Device
     /// checks drivers.
     /// </summary>
     internal sealed class AppSignatures
     {
-        private const string KeyMember = "dotkernel-build.pub";
+        private const string KeyMember = "dotos-build.pub";
         private const int MaxElfBytes = 32 * 1024 * 1024;
         private const int MaxSmallBytes = 64 * 1024;
 

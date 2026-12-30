@@ -4,12 +4,12 @@
   -->
   <PropertyGroup>
     <AssemblyName>usb-storage</AssemblyName>
-    <RootNamespace>DotKernel.Drivers.Block.UsbStorage</RootNamespace>
-    <DotKernelKind>Driver</DotKernelKind>
+    <RootNamespace>DotOS.Drivers.Block.UsbStorage</RootNamespace>
+    <DotOSKind>Driver</DotOSKind>
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../Shared/*.cs;../../Bus/Shared/UsbLink.cs" Link="Shared/%(Filename)%(Extension)" />
-    <ProjectReference Include="../../../Sdk.Drivers/DotKernel.Drivers.csproj" />
-    <ProjectReference Include="../../../Interfaces/DotKernel.Interfaces.csproj" />
+    <ProjectReference Include="../../../Sdk.Drivers/DotOS.Drivers.csproj" />
+    <ProjectReference Include="../../../Interfaces/DotOS.Interfaces.csproj" />
   </ItemGroup>
 </Project>

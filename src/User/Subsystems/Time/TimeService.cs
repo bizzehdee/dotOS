@@ -1,9 +1,9 @@
-using DotKernel.Abi;
-using DotKernel.Interfaces;
-using DotKernel.Ipc;
-using DotKernel.User.Runtime;
+using DotOS.Abi;
+using DotOS.Interfaces;
+using DotOS.Ipc;
+using DotOS.User.Runtime;
 
-namespace DotKernel.TimeSubsystem
+namespace DotOS.TimeSubsystem
 {
     /// <summary><see cref="ITime"/> (#56): the kernel clock, and a <see cref="WallClock"/> only sources may set.</summary>
     internal sealed class TimeService : ITime

@@ -1,10 +1,10 @@
-using DotKernel.Abi;
-using DotKernel.Interfaces;
-using DotKernel.Ipc;
-using DotKernel.ShellSubsystem;
+using DotOS.Abi;
+using DotOS.Interfaces;
+using DotOS.Ipc;
+using DotOS.ShellSubsystem;
 using Xunit;
 
-namespace DotKernel.Tests.Analyzers.Packages;
+namespace DotOS.Tests.Analyzers.Packages;
 
 /// <summary>The shell's <c>trust</c> (#93), over a Package subsystem that only answers.</summary>
 public sealed class TrustCommandsTests

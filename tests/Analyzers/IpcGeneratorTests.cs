@@ -1,11 +1,11 @@
 using System.Collections.Immutable;
 using System.Reflection;
-using DotKernel.IpcGenerator;
+using DotOS.IpcGenerator;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Xunit;
 
-namespace DotKernel.Tests.Analyzers;
+namespace DotOS.Tests.Analyzers;
 
 /// <summary>
 /// The IPC generator (#46): every rule is reported, and a valid interface's proxy and dispatcher, compiled with the
@@ -13,7 +13,7 @@ namespace DotKernel.Tests.Analyzers;
 /// </summary>
 public sealed class IpcGeneratorTests
 {
-    private const string Header = "using DotKernel.Abi; using DotKernel.Ipc; ";
+    private const string Header = "using DotOS.Abi; using DotOS.Ipc; ";
 
     public static TheoryData<string, string> Rejected => new()
     {
@@ -42,8 +42,8 @@ public sealed class IpcGeneratorTests
     {
         const string service = """
             using System;
-            using DotKernel.Abi;
-            using DotKernel.Ipc;
+            using DotOS.Abi;
+            using DotOS.Ipc;
 
             namespace Sample
             {
@@ -103,7 +103,7 @@ public sealed class IpcGeneratorTests
                 {
                     public static string Run()
                     {
-                        DotKernel.Ipc.IpcClient.Server = new EchoDispatcher(new Echo());
+                        DotOS.Ipc.IpcClient.Server = new EchoDispatcher(new Echo());
                         var echo = new EchoProxy(new Endpoint(5));
                         var results = new System.Collections.Generic.List<string>();
                         results.Add(echo.Numbers(-3, ulong.MaxValue - 1, short.MinValue, sbyte.MaxValue, true, 'q', Mood.High, out var sum, out var mood) + " " + sum + " " + mood);
@@ -113,9 +113,9 @@ public sealed class IpcGeneratorTests
                         results.Add(echo.Refuse((ulong)Status.QuotaExceeded).ToString());
                         results.Add(echo.Keywords(9, out var @class) + " " + @class);
                         results.Add(echo.Any(new Capability(13), out var copy) + " " + copy.Handle);
-                        DotKernel.Ipc.IpcClient.RefuseRepliesWith = Status.InvalidHandle;
+                        DotOS.Ipc.IpcClient.RefuseRepliesWith = Status.InvalidHandle;
                         results.Add(echo.Handles(new Endpoint(7), new Notification(11), out var refused) + " " + refused.Handle);
-                        DotKernel.Ipc.IpcClient.RefuseRepliesWith = Status.Ok;
+                        DotOS.Ipc.IpcClient.RefuseRepliesWith = Status.Ok;
                         return string.Join("|", results);
                     }
                 }
@@ -154,9 +154,9 @@ public sealed class IpcGeneratorTests
 
     // A client that hands each request straight to one dispatcher, as IpcServer would, in place of the kernel.
     private const string Loopback = """
-        namespace DotKernel.Ipc
+        namespace DotOS.Ipc
         {
-            using DotKernel.Abi;
+            using DotOS.Abi;
 
             public interface IIpcDispatcher
             {

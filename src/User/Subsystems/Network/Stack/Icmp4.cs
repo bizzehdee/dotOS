@@ -1,7 +1,7 @@
 #nullable enable
 using System;
 
-namespace DotKernel.NetworkSubsystem
+namespace DotOS.NetworkSubsystem
 {
     /// <summary>
     /// ICMP (RFC 792, RFC 1122 §3.2.2): answers echoes, says why a packet was not taken, and passes on what others say. Redirects are not

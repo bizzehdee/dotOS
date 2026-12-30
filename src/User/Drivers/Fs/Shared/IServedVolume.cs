@@ -1,8 +1,8 @@
 #nullable enable
-using DotKernel.Abi;
-using DotKernel.Interfaces;
+using DotOS.Abi;
+using DotOS.Interfaces;
 
-namespace DotKernel.Drivers.Fs
+namespace DotOS.Drivers.Fs
 {
     /// <summary>A volume's filesystem, as <see cref="VolumeServer"/> serves it (#76), one call at a time.</summary>
     internal interface IServedVolume : IFileSystemDriver

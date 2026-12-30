@@ -1,10 +1,10 @@
-using DotKernel.Abi;
-using DotKernel.Drivers.Block;
-using DotKernel.Drivers.Block.Nvme;
-using DotKernel.Sdk.Testing;
+using DotOS.Abi;
+using DotOS.Drivers.Block;
+using DotOS.Drivers.Block.Nvme;
+using DotOS.Sdk.Testing;
 using Xunit;
 
-namespace DotKernel.Tests.Analyzers.Block;
+namespace DotOS.Tests.Analyzers.Block;
 
 /// <summary>The NVMe driver (#70) against a simulated controller.</summary>
 [Collection(BlockCollection.Name)]

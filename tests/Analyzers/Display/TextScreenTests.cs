@@ -1,8 +1,8 @@
-using DotKernel.ConsoleSubsystem;
-using DotKernel.DisplaySubsystem;
+using DotOS.ConsoleSubsystem;
+using DotOS.DisplaySubsystem;
 using Xunit;
 
-namespace DotKernel.Tests.Analyzers.Display;
+namespace DotOS.Tests.Analyzers.Display;
 
 /// <summary>The console's text on the screen (#94), the formats of framebuffers, and the text kept for a screen that comes later.</summary>
 public sealed class TextScreenTests

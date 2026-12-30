@@ -1,10 +1,10 @@
-using DotKernel.Abi;
-using DotKernel.ApiNative;
-using DotKernel.Interfaces;
-using DotKernel.Name;
+using DotOS.Abi;
+using DotOS.ApiNative;
+using DotOS.Interfaces;
+using DotOS.Name;
 using Xunit;
 
-namespace DotKernel.Tests.Host;
+namespace DotOS.Tests.Host;
 
 /// <summary>The identities Name mints (#49): for delegators only, fresh each time, never 0 and never a delegator.</summary>
 public sealed class NameIdentitiesTests

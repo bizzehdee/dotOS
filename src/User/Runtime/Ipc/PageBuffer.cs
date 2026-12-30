@@ -1,14 +1,14 @@
 using System;
-using DotKernel.Abi;
+using DotOS.Abi;
 using DotKernel.Core.Rt;
-using DotKernel.User.Runtime;
+using DotOS.User.Runtime;
 
-namespace DotKernel.Ipc
+namespace DotOS.Ipc
 {
     /// <summary>
     /// Memory made to be sent (#70, plan §8.0): a memory object, mapped here, whose bytes are copied in and out. It gives no
     /// <c>Span</c>: one kept past <see cref="Detach"/> would reach whatever is mapped at those addresses next. Thread-safe. The
-    /// host tests have their own in DotKernel.Sdk.Testing.
+    /// host tests have their own in DotOS.Sdk.Testing.
     /// </summary>
     public sealed unsafe class PageBuffer
     {

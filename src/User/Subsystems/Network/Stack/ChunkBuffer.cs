@@ -1,7 +1,7 @@
 #nullable enable
 using System;
 
-namespace DotKernel.NetworkSubsystem
+namespace DotOS.NetworkSubsystem
 {
     /// <summary>
     /// A window onto a stream of bytes, in chunks that it takes only when there is something to put in. Places are counted from the start of the

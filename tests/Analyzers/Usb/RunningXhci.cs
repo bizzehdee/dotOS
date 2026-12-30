@@ -1,14 +1,14 @@
 using System.Diagnostics;
-using DotKernel.Abi;
-using DotKernel.Drivers;
-using DotKernel.Drivers.Block;
-using DotKernel.Drivers.Usb.Xhci;
-using DotKernel.Interfaces;
-using DotKernel.Ipc;
-using DotKernel.Sdk.Testing;
+using DotOS.Abi;
+using DotOS.Drivers;
+using DotOS.Drivers.Block;
+using DotOS.Drivers.Usb.Xhci;
+using DotOS.Interfaces;
+using DotOS.Ipc;
+using DotOS.Sdk.Testing;
 using Xunit;
 
-namespace DotKernel.Tests.Analyzers.Usb;
+namespace DotOS.Tests.Analyzers.Usb;
 
 /// <summary>Devices as they are sold.</summary>
 internal static class UsbSamples

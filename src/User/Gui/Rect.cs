@@ -1,6 +1,6 @@
 using System;
 
-namespace DotKernel.Gui
+namespace DotOS.Gui
 {
     /// <summary>A rectangle of pixels, empty when it has no width or no height. The right and lower edges are outside it.</summary>
     public readonly struct Rect

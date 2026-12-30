@@ -1,13 +1,13 @@
-using DotKernel.Abi;
-using DotKernel.Drivers.Usb.Xhci;
-using DotKernel.Interfaces;
-using DotKernel.Ipc;
-using DotKernel.Sdk.Testing;
-using DotKernel.Tests.Analyzers.Block;
+using DotOS.Abi;
+using DotOS.Drivers.Usb.Xhci;
+using DotOS.Interfaces;
+using DotOS.Ipc;
+using DotOS.Sdk.Testing;
+using DotOS.Tests.Analyzers.Block;
 using Xunit;
-using static DotKernel.Tests.Analyzers.Usb.UsbSamples;
+using static DotOS.Tests.Analyzers.Usb.UsbSamples;
 
-namespace DotKernel.Tests.Analyzers.Usb;
+namespace DotOS.Tests.Analyzers.Usb;
 
 /// <summary>What a class driver can do with its interface (#82), through the real messages and the <c>xhci</c> driver, down to a simulated controller.</summary>
 [Collection(BlockCollection.Name)]

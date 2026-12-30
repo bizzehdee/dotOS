@@ -2,11 +2,11 @@ using System;
 using System.Runtime;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
-using DotKernel.Abi;
+using DotOS.Abi;
 using System.Threading;
 using DotKernel.Core.Rt;
 
-namespace DotKernel.User.Runtime
+namespace DotOS.User.Runtime
 {
     /// <summary>
     /// A thread of this process (#42). Each runs on one page-heap allocation: an unmapped guard page, its stack, and its

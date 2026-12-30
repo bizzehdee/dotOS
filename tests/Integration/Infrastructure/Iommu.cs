@@ -1,6 +1,6 @@
 using Xunit;
 
-namespace DotKernel.Tests.Integration.Infrastructure;
+namespace DotOS.Tests.Integration.Infrastructure;
 
 /// <summary>Machines with an IOMMU (#73, run.sh --iommu), for the tests that also run on one.</summary>
 internal static class Iommu

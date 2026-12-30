@@ -1,14 +1,14 @@
 using System.Text;
 using System.Text.RegularExpressions;
-using DotKernel.Abi;
-using DotKernel.Drivers.Fs.Fat32;
-using DotKernel.Interfaces;
-using DotKernel.Ipc;
-using DotKernel.Tests.Analyzers.Block;
-using DotKernel.Tests.Integration.Infrastructure;
+using DotOS.Abi;
+using DotOS.Drivers.Fs.Fat32;
+using DotOS.Interfaces;
+using DotOS.Ipc;
+using DotOS.Tests.Analyzers.Block;
+using DotOS.Tests.Integration.Infrastructure;
 using Xunit;
 
-namespace DotKernel.Tests.Analyzers.FileSystem.Fat;
+namespace DotOS.Tests.Analyzers.FileSystem.Fat;
 
 /// <summary>The FAT32 driver (#76), on volumes that dosfstools makes and checks and mtools fills and empties.</summary>
 [Collection(BlockCollection.Name)]

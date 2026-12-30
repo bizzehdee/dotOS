@@ -1,9 +1,9 @@
 #nullable enable
 using System;
-using DotKernel.Abi;
-using DotKernel.Interfaces;
+using DotOS.Abi;
+using DotOS.Interfaces;
 
-namespace DotKernel.Drivers.Usb.Hid
+namespace DotOS.Drivers.Usb.Hid
 {
     /// <summary>One keyboard, mouse, or both (#83): sets it up, and reads its reports until it is gone.</summary>
     internal sealed class HidDevice

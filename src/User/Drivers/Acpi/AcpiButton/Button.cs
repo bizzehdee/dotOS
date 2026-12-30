@@ -1,10 +1,10 @@
 #nullable enable
-using DotKernel.Abi;
-using DotKernel.Interfaces;
-using DotKernel.Ipc;
-using DotKernel.User.Runtime;
+using DotOS.Abi;
+using DotOS.Interfaces;
+using DotOS.Ipc;
+using DotOS.User.Runtime;
 
-namespace DotKernel.Drivers.Acpi
+namespace DotOS.Drivers.Acpi
 {
     /// <summary>One button, which only notifies, or one lid, which is also read (#67).</summary>
     internal sealed class Button : WatchedDevice, IButton

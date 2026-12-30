@@ -1,8 +1,8 @@
 #nullable enable
 using System;
-using DotKernel.Interfaces;
+using DotOS.Interfaces;
 
-namespace DotKernel.NetworkSubsystem
+namespace DotOS.NetworkSubsystem
 {
     /// <summary>Ethernet's header: whom a frame is for, who sent it, and what is in it.</summary>
     internal static class Ethernet

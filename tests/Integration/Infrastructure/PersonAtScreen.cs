@@ -1,6 +1,6 @@
 using Xunit;
 
-namespace DotKernel.Tests.Integration.Infrastructure;
+namespace DotOS.Tests.Integration.Infrastructure;
 
 /// <summary>
 /// Somebody at the screen, the keyboard and the mouse of a system that stays up (#94), by QEMU's screenshots and input: x64 has a PS/2 keyboard and mouse, the others USB

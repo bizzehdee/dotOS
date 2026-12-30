@@ -1,10 +1,10 @@
 #nullable enable
 using System;
 using System.Collections.Generic;
-using DotKernel.Interfaces;
-using DotKernel.Ipc;
+using DotOS.Interfaces;
+using DotOS.Ipc;
 
-namespace DotKernel.DisplaySubsystem
+namespace DotOS.DisplaySubsystem
 {
     /// <summary>A picture that an app gave (#95): the app cannot reach these pages while Display has them.</summary>
     internal sealed class WindowPicture : IPixels

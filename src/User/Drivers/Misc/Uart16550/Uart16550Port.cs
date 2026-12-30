@@ -1,6 +1,6 @@
-using DotKernel.Drivers;
+using DotOS.Drivers;
 
-namespace DotKernel.Drivers.Uart16550
+namespace DotOS.Drivers.Uart16550
 {
     /// <summary>
     /// A 16550's transmit side (#55) over its registers, each <c>1 &lt;&lt; shift</c> bytes apart. It leaves receive and

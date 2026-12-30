@@ -1,7 +1,7 @@
-using DotKernel.AcpiSubsystem.Aml;
-using DotKernel.AcpiSubsystem.EmbeddedControl;
+using DotOS.AcpiSubsystem.Aml;
+using DotOS.AcpiSubsystem.EmbeddedControl;
 
-namespace DotKernel.Tests.Host.Infrastructure;
+namespace DotOS.Tests.Host.Infrastructure;
 
 /// <summary>A machine for the interpreter's tests (#62): memory, simulated time, and a record of what the code did.</summary>
 internal sealed class AmlTestHost : IAmlHost

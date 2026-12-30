@@ -1,10 +1,10 @@
 #nullable enable
 using System;
-using DotKernel.Abi;
-using DotKernel.Tls;
-using DotKernel.User.Runtime;
+using DotOS.Abi;
+using DotOS.Tls;
+using DotOS.User.Runtime;
 
-namespace DotKernel.Api
+namespace DotOS.Api
 {
     /// <summary>
     /// A connection that nobody on the way can read or change, with a server that has shown who it is (#93): TLS 1.3 over a <see cref="TcpSocket"/>. From

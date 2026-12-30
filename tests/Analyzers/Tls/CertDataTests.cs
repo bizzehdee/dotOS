@@ -1,10 +1,10 @@
 using System.Security.Cryptography;
 using System.Text;
-using DotKernel.Tls;
-using DotKernel.TrustedRoots;
+using DotOS.Tls;
+using DotOS.TrustedRoots;
 using Xunit;
 
-namespace DotKernel.Tests.Analyzers.Tls;
+namespace DotOS.Tests.Analyzers.Tls;
 
 /// <summary>Reading Mozilla's list (#93): a list that is not right in every part is refused, as half of one would not be noticed.</summary>
 public sealed class CertDataTests : IDisposable

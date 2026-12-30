@@ -1,10 +1,10 @@
-using DotKernel.Abi;
-using DotKernel.Interfaces;
-using DotKernel.Ipc;
-using DotKernel.ShellSubsystem;
+using DotOS.Abi;
+using DotOS.Interfaces;
+using DotOS.Ipc;
+using DotOS.ShellSubsystem;
 using Xunit;
 
-namespace DotKernel.Tests.Analyzers.Packages;
+namespace DotOS.Tests.Analyzers.Packages;
 
 /// <summary>The shell's commands for repositories (#92) over a Package subsystem that only answers: what is fetched, what is installed, and what is said.</summary>
 public sealed class RepositoryCommandsTests

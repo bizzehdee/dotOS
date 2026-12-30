@@ -1,10 +1,10 @@
 using System;
-using DotKernel.Abi;
-using DotKernel.Interfaces;
-using DotKernel.Ipc;
-using DotKernel.User.Runtime;
+using DotOS.Abi;
+using DotOS.Interfaces;
+using DotOS.Ipc;
+using DotOS.User.Runtime;
 
-namespace DotKernel.Tests.NetworkTests
+namespace DotOS.Tests.NetworkTests
 {
     /// <summary>
     /// The Network subsystem in the guest (#88). Initial handles: 3 Network as a program that may reach the network, 4 without a role, 5 Device as

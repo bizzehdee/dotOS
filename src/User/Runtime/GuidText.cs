@@ -1,6 +1,6 @@
 using System.Text;
 
-namespace DotKernel.User.Runtime
+namespace DotOS.User.Runtime
 {
     /// <summary>A GUID as text, from its bytes as a GPT and UEFI store them (#71).</summary>
     public static class GuidText

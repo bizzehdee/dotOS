@@ -1,7 +1,7 @@
 #nullable enable
-using DotKernel.AcpiSubsystem.Aml;
+using DotOS.AcpiSubsystem.Aml;
 
-namespace DotKernel.AcpiSubsystem.Devices
+namespace DotOS.AcpiSubsystem.Devices
 {
     /// <summary>
     /// Where the PC's 16 ISA interrupts arrive (#65): each at the line of its number, edge-triggered and active high, unless the MADT

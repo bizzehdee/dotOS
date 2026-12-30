@@ -1,7 +1,7 @@
 using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
-using DotKernel.Tools.Dk;
+using DotOS.Tools.Dk;
 
 // dk (#47): parses, finds the checkout, resolves each app's name with MSBuild, then runs (or prints) the build script.
 if (args.Length == 0 || args is ["-h"] or ["--help"])
@@ -16,10 +16,10 @@ if (!DkCommandLine.TryParse(args, out var command, out var error))
 if (command!.Verb == "deploy")
     return await DeployAsync(command.Package!, command.DeployPort!.Value);
 
-var root = DkCommandLine.FindRoot(command.Root, Environment.GetEnvironmentVariable("DOTKERNEL_ROOT"), Environment.CurrentDirectory,
+var root = DkCommandLine.FindRoot(command.Root, Environment.GetEnvironmentVariable("DOTOS_ROOT"), Environment.CurrentDirectory,
     directory => File.Exists(Path.Combine(directory, "build", "build.sh")) && Directory.Exists(Path.Combine(directory, "src", "Kernel")));
 if (root == null)
-    return Fail("no DotKernel checkout found: give --root, set DOTKERNEL_ROOT, or run inside one");
+    return Fail("no dotOS checkout found: give --root, set DOTOS_ROOT, or run inside one");
 
 DkPlan plan;
 if (command.Verb == "image")

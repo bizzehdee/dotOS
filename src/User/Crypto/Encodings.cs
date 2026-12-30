@@ -2,7 +2,7 @@
 
 using System;
 
-namespace DotKernel.Crypto
+namespace DotOS.Crypto
 {
     /// <summary>Lower-case hexadecimal and Base64 (RFC 4648 section 4, with padding), for signature records (#51).</summary>
     public static class Encodings

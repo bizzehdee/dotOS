@@ -1,11 +1,11 @@
 #nullable enable
 using System;
-using DotKernel.Abi;
-using DotKernel.Interfaces;
-using DotKernel.Ipc;
-using DotKernel.User.Runtime;
+using DotOS.Abi;
+using DotOS.Interfaces;
+using DotOS.Ipc;
+using DotOS.User.Runtime;
 
-namespace DotKernel.PowerSubsystem
+namespace DotOS.PowerSubsystem
 {
     /// <summary>
     /// <see cref="IPower"/> (#79): the first reason to stop the machine counts, whether it is asked for at the shell, a button or a temperature.

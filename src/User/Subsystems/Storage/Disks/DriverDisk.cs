@@ -1,10 +1,10 @@
 #nullable enable
 using System;
-using DotKernel.Abi;
-using DotKernel.Interfaces;
-using DotKernel.Ipc;
+using DotOS.Abi;
+using DotOS.Interfaces;
+using DotOS.Ipc;
 
-namespace DotKernel.StorageSubsystem
+namespace DotOS.StorageSubsystem
 {
     /// <summary>
     /// A disk's driver (#70) as an <see cref="IDiskLink"/> (#71). One buffer goes to the driver with each request and comes back; if the

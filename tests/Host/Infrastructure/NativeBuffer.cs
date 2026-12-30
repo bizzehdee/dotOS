@@ -1,6 +1,6 @@
 using System.Runtime.InteropServices;
 
-namespace DotKernel.Tests.Host.Infrastructure;
+namespace DotOS.Tests.Host.Infrastructure;
 
 /// <summary>
 /// Unmanaged memory at a fixed address, as the kernel's parsers see the image and the stack. The

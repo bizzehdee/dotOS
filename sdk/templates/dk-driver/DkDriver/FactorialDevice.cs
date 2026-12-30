@@ -1,6 +1,6 @@
-using DotKernel.Abi;
-using DotKernel.Drivers;
-using DotKernel.User.Runtime;
+using DotOS.Abi;
+using DotOS.Drivers;
+using DotOS.User.Runtime;
 using System.Threading;
 
 namespace DkDriver

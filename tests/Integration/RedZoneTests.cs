@@ -1,8 +1,8 @@
-using DotKernel.Tests.Integration.Infrastructure;
-using DotKernel.Tests.Integration.X64;
+using DotOS.Tests.Integration.Infrastructure;
+using DotOS.Tests.Integration.X64;
 using Xunit;
 
-namespace DotKernel.Tests.Integration;
+namespace DotOS.Tests.Integration;
 
 /// <summary>
 /// ILC's x64 code never uses the System V red zone, so an interrupt taken in kernel mode cannot overwrite
@@ -32,7 +32,7 @@ public sealed class RedZoneTests
     public async Task TheCheckReportsCodeThatUsesTheRedZoneAndAcceptsTheZeroInitLoop()
     {
         var cancellationToken = TestContext.Current.CancellationToken;
-        var directory = Directory.CreateTempSubdirectory("dotkernel-redzone-");
+        var directory = Directory.CreateTempSubdirectory("dotos-redzone-");
         try
         {
             var source = Path.Combine(directory.FullName, "redzone.S");

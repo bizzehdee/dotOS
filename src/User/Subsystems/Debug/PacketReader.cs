@@ -1,5 +1,5 @@
 #nullable enable
-namespace DotKernel.DebugSubsystem
+namespace DotOS.DebugSubsystem
 {
     /// <summary>What a byte completed (<see cref="PacketReader.Feed"/>).</summary>
     internal enum PacketEvent

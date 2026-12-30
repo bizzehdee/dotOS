@@ -1,7 +1,7 @@
 #nullable enable
 using System.Collections.Generic;
 
-namespace DotKernel.NetworkSubsystem
+namespace DotOS.NetworkSubsystem
 {
     /// <summary>How a neighbour is asked for its hardware address: ARP in IPv4, neighbour discovery in IPv6.</summary>
     internal interface INeighbourQuery

@@ -1,5 +1,5 @@
 #nullable enable
-namespace DotKernel.AcpiSubsystem.Aml
+namespace DotOS.AcpiSubsystem.Aml
 {
     /// <summary>The AML opcodes (ACPI 6.x, "AML Byte Stream Byte Values"); those after <see cref="Extended"/> are 0x100 and up here.</summary>
     internal static class AmlOp

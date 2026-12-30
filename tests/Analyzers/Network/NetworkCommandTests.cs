@@ -1,12 +1,12 @@
 using System.Net;
-using DotKernel.Abi;
-using DotKernel.Interfaces;
-using DotKernel.Ipc;
-using DotKernel.NetworkSubsystem;
-using DotKernel.ShellSubsystem;
+using DotOS.Abi;
+using DotOS.Interfaces;
+using DotOS.Ipc;
+using DotOS.NetworkSubsystem;
+using DotOS.ShellSubsystem;
 using Xunit;
 
-namespace DotKernel.Tests.Analyzers.Network;
+namespace DotOS.Tests.Analyzers.Network;
 
 /// <summary>The shell's <c>net</c> and <c>ping</c> (#88), and addresses as text, against .NET's own.</summary>
 public sealed class NetworkCommandTests

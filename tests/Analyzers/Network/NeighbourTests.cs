@@ -1,7 +1,7 @@
-using DotKernel.NetworkSubsystem;
+using DotOS.NetworkSubsystem;
 using Xunit;
 
-namespace DotKernel.Tests.Analyzers.Network;
+namespace DotOS.Tests.Analyzers.Network;
 
 /// <summary>ARP and what the stack believes of its neighbours (#88).</summary>
 public sealed class NeighbourTests

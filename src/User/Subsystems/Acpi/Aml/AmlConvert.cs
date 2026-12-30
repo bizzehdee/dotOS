@@ -1,7 +1,7 @@
 #nullable enable
 using System;
 
-namespace DotKernel.AcpiSubsystem.Aml
+namespace DotOS.AcpiSubsystem.Aml
 {
     /// <summary>
     /// The conversions between integers, strings and buffers (#62), as ACPICA 20260930 does them. An integer has

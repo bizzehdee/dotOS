@@ -1,6 +1,6 @@
 using System.Text;
 
-namespace DotKernel.Tools.Dk;
+namespace DotOS.Tools.Dk;
 
 /// <summary>
 /// The host's side of <c>dk deploy</c> (#78, docs/toolchain.md, "Deploying to a running machine"), over a stream to the machine's first virtio

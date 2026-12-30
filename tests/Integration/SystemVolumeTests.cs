@@ -1,10 +1,10 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
-using DotKernel.Tests.Integration.Infrastructure;
+using DotOS.Tests.Integration.Infrastructure;
 using Xunit;
 
-namespace DotKernel.Tests.Integration;
+namespace DotOS.Tests.Integration;
 
 /// <summary>
 /// The system volume (#77): a copy of the disk image, which keeps what is written, is booted twice beside a disk that also has an EFI
@@ -53,7 +53,7 @@ public sealed class SystemVolumeTests
                 foreach (var expected in (string[])
                 [
                     .. Enumerable.Range(before + 1, 5).Select(run => $"user data-app: run {run}: kept its file and stayed in its directory"),
-                    "user filesystem: \\S+\\.p1 is mounted at /, fat32 'DOTKERNEL'",
+                    "user filesystem: \\S+\\.p1 is mounted at /, fat32 'DOTOS'",
                     $"user file-tests: system 1: everything was as it should be in the {boot} boot",
                     "user file-tests: system 2: everything was as it should be in the same or a later boot",
                     "user file-tests: system 3: everything was as it should be in the same or a later boot",
@@ -88,7 +88,7 @@ public sealed class SystemVolumeTests
             var audit = Path.Combine(directory, "audit.log");
             await RunAsync("mcopy", "-i", system + ".fat", "::/System/Logs/audit-000001.log", audit);
             var records = (await File.ReadAllTextAsync(audit, cancellation)).TrimEnd('\n').Split('\n');
-            Assert.Equal("dotkernel-audit 1 " + new string('0', 64), records[0]);
+            Assert.Equal("dotos-audit 1 " + new string('0', 64), records[0]);
             var chain = new byte[32];
             foreach (var record in records.Skip(1))
             {

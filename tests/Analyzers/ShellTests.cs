@@ -1,12 +1,12 @@
-using DotKernel.Abi;
-using DotKernel.Drivers.Acpi;
-using DotKernel.Interfaces;
-using DotKernel.Ipc;
-using DotKernel.Sdk.Testing;
-using DotKernel.ShellSubsystem;
+using DotOS.Abi;
+using DotOS.Drivers.Acpi;
+using DotOS.Interfaces;
+using DotOS.Ipc;
+using DotOS.Sdk.Testing;
+using DotOS.ShellSubsystem;
 using Xunit;
 
-namespace DotKernel.Tests.Analyzers;
+namespace DotOS.Tests.Analyzers;
 
 /// <summary>The shell's commands (#149) against a fake Device and Time: what each asks for and what it prints.</summary>
 public sealed class ShellTests

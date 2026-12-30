@@ -1,8 +1,8 @@
 using System;
 using System.Collections.Generic;
-using DotKernel.Interfaces;
+using DotOS.Interfaces;
 
-namespace DotKernel.Gui
+namespace DotOS.Gui
 {
     /// <summary>A line of a <see cref="Menu"/>.</summary>
     public sealed class MenuItem

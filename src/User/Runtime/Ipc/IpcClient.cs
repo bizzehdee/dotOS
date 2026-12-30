@@ -1,8 +1,8 @@
-using DotKernel.Abi;
+using DotOS.Abi;
 using DotKernel.Core.Rt;
-using DotKernel.User.Runtime;
+using DotOS.User.Runtime;
 
-namespace DotKernel.Ipc
+namespace DotOS.Ipc
 {
     /// <summary>What a generated server dispatcher implements (#46).</summary>
     public interface IIpcDispatcher

@@ -1,9 +1,9 @@
-using DotKernel.Abi;
-using DotKernel.Interfaces;
-using DotKernel.Ipc;
-using DotKernel.User.Runtime;
+using DotOS.Abi;
+using DotOS.Interfaces;
+using DotOS.Ipc;
+using DotOS.User.Runtime;
 
-namespace DotKernel.ProcessSubsystem
+namespace DotOS.ProcessSubsystem
 {
     /// <summary>
     /// The Process subsystem (#56): serves <see cref="IProcessService"/> on the endpoint Init gave it (its first grant,

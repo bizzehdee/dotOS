@@ -1,8 +1,8 @@
 #nullable enable
-using DotKernel.Abi;
-using DotKernel.Interfaces;
+using DotOS.Abi;
+using DotOS.Interfaces;
 
-namespace DotKernel.Drivers.Net
+namespace DotOS.Drivers.Net
 {
     /// <summary>How a look at a card went.</summary>
     internal enum NetProgress

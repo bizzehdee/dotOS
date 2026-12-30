@@ -1,7 +1,7 @@
-using DotKernel.Tests.Integration.Infrastructure;
+using DotOS.Tests.Integration.Infrastructure;
 using Xunit;
 
-namespace DotKernel.Tests.Integration;
+namespace DotOS.Tests.Integration;
 
 /// <summary>
 /// The buses (#52) with QEMU's edu device and 4 CPUs, with no test bus. The ACPI subsystem (#62, #65) reports the devices of the

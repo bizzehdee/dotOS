@@ -1,10 +1,10 @@
 using System.Runtime;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
-using DotKernel.Abi;
+using DotOS.Abi;
 using DotKernel.Core.Rt;
 
-namespace DotKernel.User.Runtime
+namespace DotOS.User.Runtime
 {
     /// <summary>
     /// x86 port I/O for drivers (#54): reads and writes the ports the kernel opened to this process with IoPortGrant; any

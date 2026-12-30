@@ -1,7 +1,7 @@
-using DotKernel.Drivers;
+using DotOS.Drivers;
 using Xunit;
 
-namespace DotKernel.Tests.Host;
+namespace DotOS.Tests.Host;
 
 /// <summary>
 /// A driver package's manifest (#50, plan §8.1): what is written reads back the same, every rule of the parser refuses

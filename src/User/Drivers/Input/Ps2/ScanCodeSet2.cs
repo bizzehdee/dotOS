@@ -1,6 +1,6 @@
-using DotKernel.Interfaces;
+using DotOS.Interfaces;
 
-namespace DotKernel.Drivers.Ps2
+namespace DotOS.Drivers.Ps2
 {
     /// <summary>
     /// Scan code set 2, untranslated (#55), byte by byte to key presses and releases. <c>E0</c> starts an extended code,

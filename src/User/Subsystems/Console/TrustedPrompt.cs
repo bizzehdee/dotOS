@@ -1,5 +1,5 @@
 #nullable enable
-namespace DotKernel.ConsoleSubsystem
+namespace DotOS.ConsoleSubsystem
 {
     /// <summary>
     /// The trusted prompt's marker (#60, plan §14.1): inverse video (<c>ESC [7m</c>), which frames the prompt and which Console
@@ -11,7 +11,7 @@ namespace DotKernel.ConsoleSubsystem
         public const string Marker = "\u001b[7m";
 
         /// <summary>The prompt's frame: the marker, the label, then normal video.</summary>
-        public const string Frame = Marker + "[ DotKernel trusted prompt ]\u001b[0m";
+        public const string Frame = Marker + "[ dotOS trusted prompt ]\u001b[0m";
 
         /// <summary><paramref name="text"/> with every copy of the marker taken out, including one that removing another makes.</summary>
         public static string Strip(string text)

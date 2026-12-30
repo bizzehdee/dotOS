@@ -1,9 +1,9 @@
-using DotKernel.Abi;
-using DotKernel.Interfaces;
-using DotKernel.Ipc;
-using DotKernel.User.Runtime;
+using DotOS.Abi;
+using DotOS.Interfaces;
+using DotOS.Ipc;
+using DotOS.User.Runtime;
 
-namespace DotKernel.Tests.SubsystemTests
+namespace DotOS.Tests.SubsystemTests
 {
     /// <summary>
     /// Console (#56): a write goes through the debug log while no device is attached, then to an attached test device;

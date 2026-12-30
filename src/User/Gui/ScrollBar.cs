@@ -1,7 +1,7 @@
 using System;
-using DotKernel.Interfaces;
+using DotOS.Interfaces;
 
-namespace DotKernel.Gui
+namespace DotOS.Gui
 {
     /// <summary>Says which part of something is seen, and moves it by the pointer. Its owner moves by keys and wheel.</summary>
     internal sealed class ScrollBar : Widget

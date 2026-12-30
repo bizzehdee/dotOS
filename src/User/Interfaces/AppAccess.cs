@@ -1,6 +1,6 @@
 using System;
 
-namespace DotKernel.Interfaces
+namespace DotOS.Interfaces
 {
     /// <summary>With whom an app may talk over the network (#91), in either direction.</summary>
     [Flags]

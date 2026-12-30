@@ -2,7 +2,7 @@
 
 using System;
 
-namespace DotKernel.Crypto
+namespace DotOS.Crypto
 {
     /// <summary>AES with a key of 128 or 256 bits in Galois/Counter Mode (NIST SP 800-38D, #93). <see cref="ChaCha20Poly1305"/> is faster where there is a choice.</summary>
     public sealed class AesGcm : Aead

@@ -1,4 +1,4 @@
-namespace DotKernel.TimeSubsystem
+namespace DotOS.TimeSubsystem
 {
     /// <summary>
     /// Wall-clock UTC (#56) as an offset from monotonic time: set once from a reading and the monotonic time it was taken

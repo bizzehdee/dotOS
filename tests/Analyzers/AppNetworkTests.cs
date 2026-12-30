@@ -1,14 +1,14 @@
-using DotKernel.Abi;
-using DotKernel.Api;
-using DotKernel.Interfaces;
-using DotKernel.Ipc;
-using DotKernel.Sdk.Testing;
-using DotKernel.Tests.Analyzers.Block;
+using DotOS.Abi;
+using DotOS.Api;
+using DotOS.Interfaces;
+using DotOS.Ipc;
+using DotOS.Sdk.Testing;
+using DotOS.Tests.Analyzers.Block;
 using Xunit;
 
-namespace DotKernel.Tests.Analyzers;
+namespace DotOS.Tests.Analyzers;
 
-/// <summary>The sockets of DotKernel.Api (#90), against a network that the test plays.</summary>
+/// <summary>The sockets of DotOS.Api (#90), against a network that the test plays.</summary>
 [Collection(BlockCollection.Name)]
 public sealed class AppNetworkTests
 {

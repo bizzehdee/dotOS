@@ -1,4 +1,4 @@
-namespace DotKernel.InputSubsystem
+namespace DotOS.InputSubsystem
 {
     /// <summary>Relative pointer motion (#56): each axis doubled past <see cref="Threshold"/> units in one event.</summary>
     internal static class PointerAcceleration

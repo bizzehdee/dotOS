@@ -1,6 +1,6 @@
 using System.Text.RegularExpressions;
 
-namespace DotKernel.Tools.Dk;
+namespace DotOS.Tools.Dk;
 
 /// <summary>What <c>dk</c> was asked to do (#47), parsed and checked, before any app is looked at.</summary>
 public sealed record DkCommand(string Verb, string? Root, bool Print, string? Arch, IReadOnlyList<string> AppDirectories, int? Cpus, string? Scenario, int? DeployPort, string? Package);
@@ -34,14 +34,14 @@ public static partial class DkCommandLine
           image      build the disk images (build/build.sh), with each --app project compiled, signed and added to the initrd
           run        boot a built disk image under QEMU (build/run.sh)
           deploy     install a .dkpkg file in a machine that dk run --deploy-port started, whose owner has to allow it (port 4445 unless given)
-          --root     the DotKernel checkout; otherwise DOTKERNEL_ROOT, otherwise the nearest one above this directory
+          --root     the dotOS checkout; otherwise DOTOS_ROOT, otherwise the nearest one above this directory
           --print    print the command instead of running it
         """;
 
     public const int DefaultDeployPort = 4445;
 
     // The programs every initrd already has; an app may not take their names.
-    private static readonly string[] Reserved = ["init", "test-driver", "name", "name-tests", "api-native", "greeter-app", "syscall-fuzzer", "kernel-tests", "hello-app", "dotkernel-build"];
+    private static readonly string[] Reserved = ["init", "test-driver", "name", "name-tests", "api-native", "greeter-app", "syscall-fuzzer", "kernel-tests", "hello-app", "dotos-build"];
     private static readonly string[] Arches = ["x64", "arm64", "riscv64"];
 
     public static bool TryParse(IReadOnlyList<string> args, out DkCommand? command, out string error)
@@ -235,7 +235,7 @@ public static partial class DkCommandLine
         return new DkPlan("build/run.sh", arguments, new Dictionary<string, string>());
     }
 
-    /// <summary>The checkout: --root, then DOTKERNEL_ROOT, then the nearest directory above <paramref name="start"/> that has build/build.sh.</summary>
+    /// <summary>The checkout: --root, then DOTOS_ROOT, then the nearest directory above <paramref name="start"/> that has build/build.sh.</summary>
     public static string? FindRoot(string? option, string? environment, string start, Func<string, bool> isCheckout)
     {
         if (!string.IsNullOrEmpty(option))

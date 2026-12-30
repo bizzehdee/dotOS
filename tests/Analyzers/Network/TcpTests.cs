@@ -1,8 +1,8 @@
-using DotKernel.Abi;
-using DotKernel.NetworkSubsystem;
+using DotOS.Abi;
+using DotOS.NetworkSubsystem;
 using Xunit;
 
-namespace DotKernel.Tests.Analyzers.Network;
+namespace DotOS.Tests.Analyzers.Network;
 
 /// <summary>TCP (#88) against segments that the test writes from the RFCs.</summary>
 public sealed class TcpTests

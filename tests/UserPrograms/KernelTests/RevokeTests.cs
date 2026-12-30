@@ -1,7 +1,7 @@
-using DotKernel.Abi;
-using DotKernel.User.Runtime;
+using DotOS.Abi;
+using DotOS.User.Runtime;
 
-namespace DotKernel.Tests.KernelTests
+namespace DotOS.Tests.KernelTests
 {
     /// <summary>
     /// revoke (#34): duplicates carry only the rights asked for; a duplicate without Duplicate or a revoke without Revoke is

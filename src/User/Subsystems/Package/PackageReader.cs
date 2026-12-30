@@ -1,10 +1,10 @@
 #nullable enable
 using System;
-using DotKernel.Abi;
-using DotKernel.Crypto;
-using DotKernel.Interfaces;
+using DotOS.Abi;
+using DotOS.Crypto;
+using DotOS.Interfaces;
 
-namespace DotKernel.PackageSubsystem
+namespace DotOS.PackageSubsystem
 {
     /// <summary>Takes the next bytes of a file in a package, which begin at <paramref name="at"/> in it.</summary>
     internal delegate Status PartTaker(int at, byte[] part);

@@ -1,5 +1,5 @@
 #nullable enable
-namespace DotKernel.PackageSubsystem
+namespace DotOS.PackageSubsystem
 {
     /// <summary>A package's version (#78): three numbers, <c>1.20.3</c>, compared from the left. Pure: tested on the host.</summary>
     internal readonly struct PackageVersion

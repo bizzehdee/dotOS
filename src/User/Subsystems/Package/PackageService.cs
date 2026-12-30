@@ -1,14 +1,14 @@
 #nullable enable
 using System;
-using DotKernel.Abi;
-using DotKernel.Crypto;
-using DotKernel.Interfaces;
-using DotKernel.Ipc;
-using DotKernel.Subsystems;
-using DotKernel.Tls;
-using DotKernel.User.Runtime;
+using DotOS.Abi;
+using DotOS.Crypto;
+using DotOS.Interfaces;
+using DotOS.Ipc;
+using DotOS.Subsystems;
+using DotOS.Tls;
+using DotOS.User.Runtime;
 
-namespace DotKernel.PackageSubsystem
+namespace DotOS.PackageSubsystem
 {
     /// <summary><see cref="IPackages"/> (#78) over a <see cref="PackageStore"/>, one call at a time. What changes them is in the audit log.</summary>
     internal sealed class PackageService : IPackages

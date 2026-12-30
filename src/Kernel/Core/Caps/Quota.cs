@@ -1,5 +1,5 @@
 #nullable disable
-using DotKernel.Abi;
+using DotOS.Abi;
 using DotKernel.Core.Sched;
 using DotKernel.Core.Sync;
 using SpinLock = DotKernel.Core.Sync.SpinLock;

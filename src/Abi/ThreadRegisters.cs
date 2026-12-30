@@ -1,6 +1,6 @@
 using System.Runtime.InteropServices;
 
-namespace DotKernel.Abi
+namespace DotOS.Abi
 {
     /// <summary>
     /// A user thread's register state (#41), as <c>ThreadGetState</c> and <c>ThreadSetState</c> copy it and an exception

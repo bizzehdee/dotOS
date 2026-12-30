@@ -1,9 +1,9 @@
 #nullable enable
 using System;
 using System.Collections.Generic;
-using DotKernel.Abi;
+using DotOS.Abi;
 
-namespace DotKernel.Drivers.Fs.Fat32
+namespace DotOS.Drivers.Fs.Fat32
 {
     /// <summary>
     /// Goes through a directory's entries (#76), putting long names together: their parts come before the short entry, last part first, and

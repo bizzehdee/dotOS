@@ -1,8 +1,8 @@
 using System.Text.RegularExpressions;
-using DotKernel.Tests.Integration.Infrastructure;
+using DotOS.Tests.Integration.Infrastructure;
 using Xunit;
 
-namespace DotKernel.Tests.Integration;
+namespace DotOS.Tests.Integration;
 
 /// <summary>
 /// The user/kernel boundary's hardening (#32): ASLR places each process at a random base; random and malformed syscalls

@@ -1,10 +1,10 @@
 #nullable enable
 using System;
-using DotKernel.Abi;
-using DotKernel.Interfaces;
-using DotKernel.Ipc;
+using DotOS.Abi;
+using DotOS.Interfaces;
+using DotOS.Ipc;
 
-namespace DotKernel.Drivers.Fs
+namespace DotOS.Drivers.Fs
 {
     /// <summary>
     /// A volume as bytes (#76): its blocks behind a block device's session, any range at once. A write to part of a block reads the rest of

@@ -1,6 +1,6 @@
 using System.Runtime.InteropServices;
 
-namespace DotKernel.Abi
+namespace DotOS.Abi
 {
     /// <summary>A GPT partition's unique GUID, its 16 bytes as they are on the disk (#77); all zeros for none.</summary>
     [StructLayout(LayoutKind.Sequential)]

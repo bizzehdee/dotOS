@@ -1,10 +1,10 @@
 #nullable enable
-using DotKernel.Abi;
-using DotKernel.Interfaces;
-using DotKernel.Ipc;
-using DotKernel.User.Runtime;
+using DotOS.Abi;
+using DotOS.Interfaces;
+using DotOS.Ipc;
+using DotOS.User.Runtime;
 
-namespace DotKernel.Drivers.Acpi
+namespace DotOS.Drivers.Acpi
 {
     /// <summary>One AC adapter (#67).</summary>
     internal sealed class AcAdapter : WatchedDevice, IAcAdapter

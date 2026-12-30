@@ -4,12 +4,12 @@
   -->
   <PropertyGroup>
     <AssemblyName>xhci</AssemblyName>
-    <RootNamespace>DotKernel.Drivers.Usb.Xhci</RootNamespace>
-    <DotKernelKind>Driver</DotKernelKind>
+    <RootNamespace>DotOS.Drivers.Usb.Xhci</RootNamespace>
+    <DotOSKind>Driver</DotOSKind>
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../../Block/Shared/CompletionWait.cs;../../Block/Shared/ControllerInterrupt.cs;../../Block/Shared/Gate.cs" Link="Shared/%(Filename)%(Extension)" />
-    <ProjectReference Include="../../../Sdk.Drivers/DotKernel.Drivers.csproj" />
-    <ProjectReference Include="../../../Interfaces/DotKernel.Interfaces.csproj" />
+    <ProjectReference Include="../../../Sdk.Drivers/DotOS.Drivers.csproj" />
+    <ProjectReference Include="../../../Interfaces/DotOS.Interfaces.csproj" />
   </ItemGroup>
 </Project>

@@ -1,10 +1,10 @@
 #nullable enable
 using System;
 using System.Collections.Generic;
-using DotKernel.Abi;
-using DotKernel.User.Runtime;
+using DotOS.Abi;
+using DotOS.User.Runtime;
 
-namespace DotKernel.Drivers.Usb
+namespace DotOS.Drivers.Usb
 {
     /// <summary>The devices of a USB class driver (#82), each with its <see cref="UsbLink"/> and a thread. A device may take its time, which Device does not wait for.</summary>
     internal sealed class UsbWorkers

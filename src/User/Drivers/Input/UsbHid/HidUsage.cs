@@ -1,5 +1,5 @@
 #nullable enable
-namespace DotKernel.Drivers.Usb.Hid
+namespace DotOS.Drivers.Usb.Hid
 {
     /// <summary>What a control is for (HID Usage Tables 1.6): its page in the upper half, and its number there.</summary>
     internal static class HidUsage

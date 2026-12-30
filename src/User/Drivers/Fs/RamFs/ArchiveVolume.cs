@@ -1,11 +1,11 @@
 #nullable enable
 using System;
 using System.Collections.Generic;
-using DotKernel.Abi;
-using DotKernel.Interfaces;
-using DotKernel.Ipc;
+using DotOS.Abi;
+using DotOS.Interfaces;
+using DotOS.Ipc;
 
-namespace DotKernel.Drivers.Fs.RamFs
+namespace DotOS.Drivers.Fs.RamFs
 {
     /// <summary>
     /// A ustar archive as a read-only volume (#76; POSIX.1-2008, pax "ustar Interchange Format"). Its members are found once, when it is

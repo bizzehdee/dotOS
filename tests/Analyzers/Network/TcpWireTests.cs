@@ -1,9 +1,9 @@
-using DotKernel.Abi;
-using DotKernel.Interfaces;
-using DotKernel.NetworkSubsystem;
+using DotOS.Abi;
+using DotOS.Interfaces;
+using DotOS.NetworkSubsystem;
 using Xunit;
 
-namespace DotKernel.Tests.Analyzers.Network;
+namespace DotOS.Tests.Analyzers.Network;
 
 /// <summary>TCP against itself (#88), over a wire that takes time and loses, repeats, reorders and damages frames. The clock is the test's.</summary>
 public sealed class TcpWireTests

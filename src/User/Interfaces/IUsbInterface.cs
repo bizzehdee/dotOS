@@ -1,8 +1,8 @@
 using System;
-using DotKernel.Abi;
-using DotKernel.Ipc;
+using DotOS.Abi;
+using DotOS.Ipc;
 
-namespace DotKernel.Interfaces
+namespace DotOS.Interfaces
 {
     /// <summary>What a port says of a device's speed (xHCI 1.2c §7.2.2.1.1). Higher values are faster kinds of <see cref="Super"/>.</summary>
     public enum UsbSpeed : byte

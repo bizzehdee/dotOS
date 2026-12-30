@@ -1,8 +1,8 @@
 using System;
-using DotKernel.Abi;
-using DotKernel.Ipc;
+using DotOS.Abi;
+using DotOS.Ipc;
 
-namespace DotKernel.Interfaces
+namespace DotOS.Interfaces
 {
     /// <summary>
     /// A two-way stream of bytes to something outside the machine (#61): what a serial-like device publishes for one client

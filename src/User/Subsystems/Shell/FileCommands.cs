@@ -2,10 +2,10 @@
 using System;
 using System.Collections.Generic;
 using System.Text;
-using DotKernel.Abi;
-using DotKernel.Interfaces;
+using DotOS.Abi;
+using DotOS.Interfaces;
 
-namespace DotKernel.ShellSubsystem
+namespace DotOS.ShellSubsystem
 {
     /// <summary>
     /// The shell's commands for files (#174). A path begins at <c>/</c>, and is in double quotes when it has spaces. FileSystem says what the shell

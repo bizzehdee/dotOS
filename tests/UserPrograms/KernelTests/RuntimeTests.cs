@@ -1,8 +1,8 @@
 using System;
-using DotKernel.Abi;
-using DotKernel.User.Runtime;
+using DotOS.Abi;
+using DotOS.User.Runtime;
 
-namespace DotKernel.Tests.KernelTests
+namespace DotOS.Tests.KernelTests
 {
     /// <summary>
     /// The user runtime (#42): Main's arguments, the page heap, threads with thread statics, joining, the futex lock and

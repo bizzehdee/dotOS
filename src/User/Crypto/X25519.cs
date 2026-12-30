@@ -2,7 +2,7 @@
 
 using System;
 
-namespace DotKernel.Crypto
+namespace DotOS.Crypto
 {
     /// <summary>Two sides make a secret that whoever listens does not know (RFC 7748, #93). Alone it does not show who the other side is.</summary>
     public static class X25519

@@ -2,7 +2,7 @@
 using System;
 using System.Collections.Generic;
 
-namespace DotKernel.NetworkSubsystem
+namespace DotOS.NetworkSubsystem
 {
     /// <summary>
     /// Neighbour discovery (RFC 4861) for IPv6 over Ethernet: who has an address, who is a router, and which groups this machine listens to

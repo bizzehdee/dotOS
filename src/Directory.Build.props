@@ -1,5 +1,5 @@
 <Project>
-  <!-- Settings shared by every project compiled into a DotKernel image: no BCL, DotKernel.Corlib is the system module. -->
+  <!-- Settings shared by every project compiled into a dotOS image: no BCL, DotOS.Corlib is the system module. -->
   <PropertyGroup>
     <TargetFramework>net11.0</TargetFramework>
     <NoStdLib>true</NoStdLib>

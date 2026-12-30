@@ -1,9 +1,9 @@
 #nullable enable
-using DotKernel.AcpiSubsystem.Aml;
-using DotKernel.AcpiSubsystem.EmbeddedControl;
-using DotKernel.User.Runtime;
+using DotOS.AcpiSubsystem.Aml;
+using DotOS.AcpiSubsystem.EmbeddedControl;
+using DotOS.User.Runtime;
 
-namespace DotKernel.AcpiSubsystem
+namespace DotOS.AcpiSubsystem
 {
     /// <summary>The Embedded Controller's registers (#64), through the kernel's checked accesses.</summary>
     internal sealed class ControllerRegisters : IControllerRegisters

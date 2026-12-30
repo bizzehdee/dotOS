@@ -1,8 +1,8 @@
-using DotKernel.User.Runtime;
+using DotOS.User.Runtime;
 using Internal.Runtime.Text;
 using Xunit;
 
-namespace DotKernel.Tests.Host;
+namespace DotOS.Tests.Host;
 
 /// <summary>
 /// The corlib's pure number formatting and parsing (#44), against what the real BCL gives, and the per-process string-hash

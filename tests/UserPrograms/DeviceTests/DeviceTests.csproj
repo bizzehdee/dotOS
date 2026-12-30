@@ -5,11 +5,11 @@
   -->
   <PropertyGroup>
     <AssemblyName>device-tests</AssemblyName>
-    <RootNamespace>DotKernel.Tests.DeviceTests</RootNamespace>
-    <DotKernelKind>Test</DotKernelKind>
+    <RootNamespace>DotOS.Tests.DeviceTests</RootNamespace>
+    <DotOSKind>Test</DotOSKind>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="../../../src/User/Interfaces/DotKernel.Interfaces.csproj" />
+    <ProjectReference Include="../../../src/User/Interfaces/DotOS.Interfaces.csproj" />
     <Compile Include="../Shared/IEduDevice.cs" Link="Shared/IEduDevice.cs" />
     <Compile Include="../../../src/User/Drivers/Net/Shared/NetBatch.cs" Link="Shared/NetBatch.cs" />
   </ItemGroup>

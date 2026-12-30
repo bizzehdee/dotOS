@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 
-namespace DotKernel.Gui
+namespace DotOS.Gui
 {
     /// <summary>Text that is only read. What is too long for a line ends with an ellipsis, or goes on below when <see cref="Wraps"/> says so.</summary>
     public sealed class Label : Widget

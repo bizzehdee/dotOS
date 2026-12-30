@@ -2,7 +2,7 @@
 using System;
 using System.Collections.Generic;
 
-namespace DotKernel.NetworkSubsystem
+namespace DotOS.NetworkSubsystem
 {
     /// <summary>What arrived at a port and was not fetched. There is room for so much; the rest is dropped, as UDP may.</summary>
     internal sealed class UdpInbox : IUdpReceiver

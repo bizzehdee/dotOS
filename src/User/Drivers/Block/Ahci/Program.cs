@@ -1,9 +1,9 @@
-using DotKernel.Abi;
-using DotKernel.Interfaces;
-using DotKernel.Ipc;
-using DotKernel.User.Runtime;
+using DotOS.Abi;
+using DotOS.Interfaces;
+using DotOS.Ipc;
+using DotOS.User.Runtime;
 
-namespace DotKernel.Drivers.Block.Ahci
+namespace DotOS.Drivers.Block.Ahci
 {
     /// <summary>AHCI controllers (#70); each ATA disk on one of their ports is published as an <see cref="IBlockDevice"/>.</summary>
     [Driver("ahci", Version = "0.1.0")]

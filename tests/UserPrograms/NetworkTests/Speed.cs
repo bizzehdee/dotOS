@@ -1,10 +1,10 @@
 using System;
-using DotKernel.Abi;
-using DotKernel.Interfaces;
-using DotKernel.Ipc;
-using DotKernel.User.Runtime;
+using DotOS.Abi;
+using DotOS.Interfaces;
+using DotOS.Ipc;
+using DotOS.User.Runtime;
 
-namespace DotKernel.Tests.NetworkTests
+namespace DotOS.Tests.NetworkTests
 {
     /// <summary>How fast data goes to a server in the test and comes from it (#88). The first byte says which; the server answers what it gets with one byte at the end.</summary>
     internal static class Speed

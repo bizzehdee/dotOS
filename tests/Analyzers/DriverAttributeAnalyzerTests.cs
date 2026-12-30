@@ -1,11 +1,11 @@
 using System.Collections.Immutable;
-using DotKernel.Analyzers;
+using DotOS.Analyzers;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.Diagnostics;
 using Xunit;
 
-namespace DotKernel.Tests.Analyzers;
+namespace DotOS.Tests.Analyzers;
 
 /// <summary>
 /// DK2001-DK2004 (#50): a driver's attributes are checked at compile time with the manifest's own rules, so a driver that
@@ -14,7 +14,7 @@ namespace DotKernel.Tests.Analyzers;
 public sealed class DriverAttributeAnalyzerTests
 {
     private const string Good = """
-        using DotKernel.Drivers;
+        using DotOS.Drivers;
         [Driver("virtio-blk", Version = "1.2.0")]
         [MatchPci(0x1AF4, 0x1042)]
         [MatchDeviceTree("virtio,mmio")]
@@ -31,7 +31,7 @@ public sealed class DriverAttributeAnalyzerTests
     [InlineData("[Driver(\"x\", Version = \"1.2\")] sealed class D { }")]
     [InlineData("[Driver(\"x\", Version = \"01.2.3\")] sealed class D { }")]
     public void ABadNameOrVersionIsDk2001(string code) =>
-        Assert.Equal("DK2001", Assert.Single(Analyze("Driver", "using DotKernel.Drivers; " + code)).Id);
+        Assert.Equal("DK2001", Assert.Single(Analyze("Driver", "using DotOS.Drivers; " + code)).Id);
 
     [Theory]
     [InlineData("[MatchAcpi(\"pnp0303\")]")]
@@ -41,12 +41,12 @@ public sealed class DriverAttributeAnalyzerTests
     [InlineData("[MatchFileSystem(\"FAT32\")]")]
     [InlineData("[MatchVolumeType(\"0C\")]")]
     public void AMalformedMatchIsDk2002(string match) =>
-        Assert.Equal("DK2002", Assert.Single(Analyze("Driver", "using DotKernel.Drivers; [Driver(\"x\")] " + match + " sealed class D { }")).Id);
+        Assert.Equal("DK2002", Assert.Single(Analyze("Driver", "using DotOS.Drivers; [Driver(\"x\")] " + match + " sealed class D { }")).Id);
 
     [Fact]
     public void ASecondDriverClassIsDk2003()
     {
-        var diagnostics = Analyze("Driver", "using DotKernel.Drivers; [Driver(\"a\")] sealed class A { } [Driver(\"b\")] sealed class B { }");
+        var diagnostics = Analyze("Driver", "using DotOS.Drivers; [Driver(\"a\")] sealed class A { } [Driver(\"b\")] sealed class B { }");
         Assert.Equal("DK2003", Assert.Single(diagnostics).Id);
     }
 
@@ -84,7 +84,7 @@ public sealed class DriverAttributeAnalyzerTests
         throw new DirectoryNotFoundException("the repository root was not found above the test's directory");
     }
 
-    // build_property.DotKernelKind, as MSBuild passes it through CompilerVisibleProperty.
+    // build_property.DotOSKind, as MSBuild passes it through CompilerVisibleProperty.
     private sealed class KindOptions(string kind) : AnalyzerConfigOptionsProvider
     {
         public override AnalyzerConfigOptions GlobalOptions { get; } = new Options(kind);
@@ -98,7 +98,7 @@ public sealed class DriverAttributeAnalyzerTests
             public override bool TryGetValue(string key, out string value)
             {
                 value = kind ?? string.Empty;
-                return kind != null && kind.Length > 0 && key == "build_property.DotKernelKind";
+                return kind != null && kind.Length > 0 && key == "build_property.DotOSKind";
             }
         }
     }

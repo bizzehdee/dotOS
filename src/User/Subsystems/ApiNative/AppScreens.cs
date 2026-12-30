@@ -1,10 +1,10 @@
 #nullable enable
-using DotKernel.Abi;
-using DotKernel.Interfaces;
-using DotKernel.Ipc;
-using DotKernel.User.Runtime;
+using DotOS.Abi;
+using DotOS.Interfaces;
+using DotOS.Ipc;
+using DotOS.User.Runtime;
 
-namespace DotKernel.ApiNative
+namespace DotOS.ApiNative
 {
     /// <summary>One run of an app, as far as windows go.</summary>
     internal sealed class ScreenRun

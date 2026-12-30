@@ -1,10 +1,10 @@
 using System;
 using System.Threading;
-using DotKernel.Abi;
-using DotKernel.Ipc;
-using DotKernel.User.Runtime;
+using DotOS.Abi;
+using DotOS.Ipc;
+using DotOS.User.Runtime;
 
-namespace DotKernel.Interfaces
+namespace DotOS.Interfaces
 {
     /// <summary>Tries again while others keep a volume busy (#75).</summary>
     public static class FileCalls

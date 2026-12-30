@@ -2,7 +2,7 @@
 
 using System.Collections.Generic;
 
-namespace DotKernel.Drivers.DtPlatform
+namespace DotOS.Drivers.DtPlatform
 {
     /// <summary>One node of a flattened device tree: its name, parent and properties.</summary>
     internal sealed class FdtNode

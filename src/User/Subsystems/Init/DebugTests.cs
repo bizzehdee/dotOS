@@ -1,10 +1,10 @@
-using DotKernel.Abi;
-using DotKernel.Interfaces;
-using DotKernel.Ipc;
-using DotKernel.Processes;
-using DotKernel.User.Runtime;
+using DotOS.Abi;
+using DotOS.Interfaces;
+using DotOS.Ipc;
+using DotOS.Processes;
+using DotOS.User.Runtime;
 
-namespace DotKernel.Init
+namespace DotOS.Init
 {
     /// <summary>
     /// The debug scenario (#61): the Debug subsystem on the machine's virtio console, and debug-app for the GDB outside to

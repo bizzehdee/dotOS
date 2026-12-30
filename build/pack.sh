@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Packs the SDK (#47, plan §16) into a local package source: DotKernel.Sdk, DotKernel.Sdk.Testing, DotKernel.Templates
+# Packs the SDK (#47, plan §16) into a local package source: DotOS.Sdk, DotOS.Sdk.Testing, DotOS.Templates
 # and the dk tool, all at one version. Apps outside the tree restore from it (`dotnet new dk-app --Feed <dir>`, or a
 # nuget.config naming it).
 #
@@ -24,7 +24,7 @@ while [ $# -gt 0 ]; do
     esac
 done
 if [ -z "$version" ]; then
-    version=$(dotnet msbuild "$dk_repo_root/sdk/DotKernel.Sdk" -nologo -getProperty:Version) \
+    version=$(dotnet msbuild "$dk_repo_root/sdk/DotOS.Sdk" -nologo -getProperty:Version) \
         || dk_die "could not read the version from sdk/Directory.Build.props"
 fi
 # The version is written into files and package names: a NuGet version, nothing else.
@@ -48,7 +48,7 @@ trap 'rm -rf "$staging"' EXIT
 cp -R "$dk_repo_root/sdk/templates/." "$staging/"
 find "$staging" -type f -exec sed -i -e "s/DK_PACKED_VERSION/$version/g" -e "s/DK_XUNIT_VERSION/$xunit_version/g" {} +
 
-for project in sdk/DotKernel.Sdk sdk/DotKernel.Sdk.Testing sdk/DotKernel.Templates tools/Dk; do
+for project in sdk/DotOS.Sdk sdk/DotOS.Sdk.Testing sdk/DotOS.Templates tools/Dk; do
     dk_info "packing $project $version"
     dotnet pack "$dk_repo_root/$project" --nologo --verbosity quiet -c "$configuration" -o "$output" \
         -p:Version="$version" -p:DkTemplatesDir="$staging/" || dk_die "packing $project failed"

@@ -1,12 +1,12 @@
-using DotKernel.Abi;
-using DotKernel.Drivers.Net;
-using DotKernel.Interfaces;
-using DotKernel.Ipc;
-using DotKernel.Sdk.Testing;
-using DotKernel.Tests.Analyzers.Block;
+using DotOS.Abi;
+using DotOS.Drivers.Net;
+using DotOS.Interfaces;
+using DotOS.Ipc;
+using DotOS.Sdk.Testing;
+using DotOS.Tests.Analyzers.Block;
 using Xunit;
 
-namespace DotKernel.Tests.Analyzers.Net;
+namespace DotOS.Tests.Analyzers.Net;
 
 /// <summary>The driver's side of a network card (#86), with a client that reaches it as another process does.</summary>
 [Collection(BlockCollection.Name)]

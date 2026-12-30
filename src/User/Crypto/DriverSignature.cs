@@ -2,7 +2,7 @@
 
 using System;
 
-namespace DotKernel.Crypto
+namespace DotOS.Crypto
 {
     /// <summary>
     /// A driver package's signature record (#45, #50, #51), checked as <c>dk-sign</c> (tools/Sign/Signer.cs) checks it: the
@@ -11,7 +11,7 @@ namespace DotKernel.Crypto
     /// </summary>
     public static class DriverSignature
     {
-        private const string FormatLine = "dotkernel-signature 1";
+        private const string FormatLine = "dotos-signature 1";
         private const string AlgorithmLine = "algorithm ecdsa-p384-sha384";
         private const int MaxLines = 16;
 

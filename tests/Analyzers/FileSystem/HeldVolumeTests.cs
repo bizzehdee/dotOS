@@ -1,11 +1,11 @@
-using DotKernel.Abi;
-using DotKernel.FileSystemSubsystem;
-using DotKernel.Interfaces;
-using DotKernel.Tests.Analyzers.Block;
-using DotKernel.Tests.TestFileSystem;
+using DotOS.Abi;
+using DotOS.FileSystemSubsystem;
+using DotOS.Interfaces;
+using DotOS.Tests.Analyzers.Block;
+using DotOS.Tests.TestFileSystem;
 using Xunit;
 
-namespace DotKernel.Tests.Analyzers.FileSystem;
+namespace DotOS.Tests.Analyzers.FileSystem;
 
 /// <summary>A volume that is to be let go (#72): nobody loses what was written, and when it stays everything goes on.</summary>
 [Collection(BlockCollection.Name)]

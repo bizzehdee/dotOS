@@ -1,8 +1,8 @@
 #nullable enable
 using System;
-using DotKernel.Interfaces;
+using DotOS.Interfaces;
 
-namespace DotKernel.NetworkSubsystem
+namespace DotOS.NetworkSubsystem
 {
     /// <summary>
     /// Gets an interface its IPv4 address from a server (RFC 2131 §4.4), and keeps it. Anybody on the cable can play the server; only

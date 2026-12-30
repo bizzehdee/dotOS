@@ -1,8 +1,8 @@
 using System.Text;
-using DotKernel.Tests.Integration.Infrastructure;
+using DotOS.Tests.Integration.Infrastructure;
 using Xunit;
 
-namespace DotKernel.Tests.Integration;
+namespace DotOS.Tests.Integration;
 
 /// <summary>
 /// The FileSystem subsystem (#75) with a filesystem driver of the tests' own (tests/UserPrograms/TestFileSystem), which takes one partition on

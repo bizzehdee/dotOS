@@ -1,10 +1,10 @@
 #nullable enable
 using System;
-using DotKernel.Abi;
-using DotKernel.Interfaces;
-using DotKernel.Ipc;
+using DotOS.Abi;
+using DotOS.Interfaces;
+using DotOS.Ipc;
 
-namespace DotKernel.ShellSubsystem
+namespace DotOS.ShellSubsystem
 {
     /// <summary>
     /// The shell's <c>pkg repo</c>, <c>pkg available</c>, <c>pkg update</c> and <c>pkg install</c> by name (#92). The program <c>fetch</c> gets each file, which goes to

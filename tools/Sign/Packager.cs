@@ -4,7 +4,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 
-namespace DotKernel.Tools.Sign;
+namespace DotOS.Tools.Sign;
 
 /// <summary>A file to go into a package, for one architecture or <c>any</c>.</summary>
 public sealed record PackagedFile(string Architecture, string Path, byte[] Content);
@@ -15,7 +15,7 @@ public sealed record PackagedFile(string Architecture, string Path, byte[] Conte
 /// </summary>
 public static class Packager
 {
-    public const string FormatLine = "dotkernel-package 1";
+    public const string FormatLine = "dotos-package 1";
     public const string ProgramPath = "program.tar";
 
     private const string KindStart = "kind ";
@@ -85,7 +85,7 @@ public static class Packager
         using var key = Signer.LoadPrivateKey(keyDirectory);
         var fingerprint = Signer.Fingerprint(key);
         var text = new StringBuilder();
-        text.Append("dotkernel-repository 1\nalgorithm ").Append(Signer.AlgorithmName).Append("\nkey ").Append(fingerprint)
+        text.Append("dotos-repository 1\nalgorithm ").Append(Signer.AlgorithmName).Append("\nkey ").Append(fingerprint)
             .Append("\nname ").Append(name).Append("\nnumber ").Append(number).Append("\nexpires ").Append(expires.ToUnixTimeSeconds()).Append('\n');
         foreach (var (file, package) in packages)
         {

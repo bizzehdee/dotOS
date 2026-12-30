@@ -1,10 +1,10 @@
-using DotKernel.Abi;
-using DotKernel.Interfaces;
-using DotKernel.Ipc;
-using DotKernel.PowerSubsystem;
+using DotOS.Abi;
+using DotOS.Interfaces;
+using DotOS.Ipc;
+using DotOS.PowerSubsystem;
 using Xunit;
 
-namespace DotKernel.Tests.Analyzers;
+namespace DotOS.Tests.Analyzers;
 
 /// <summary>When the Power subsystem (#79) has the machine stopped: by whom, by which button and temperature, and only once.</summary>
 public sealed class PowerTests

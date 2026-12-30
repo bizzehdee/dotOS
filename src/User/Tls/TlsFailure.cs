@@ -1,6 +1,6 @@
 #nullable enable
 
-namespace DotKernel.Tls
+namespace DotOS.Tls
 {
     /// <summary>Why a connection failed (#93).</summary>
     public readonly struct TlsFailure

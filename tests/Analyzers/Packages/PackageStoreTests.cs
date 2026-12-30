@@ -1,15 +1,15 @@
 using System.Text;
-using DotKernel.Abi;
-using DotKernel.Crypto;
-using DotKernel.Interfaces;
-using DotKernel.PackageSubsystem;
-using DotKernel.Subsystems;
-using DotKernel.Tests.Analyzers.Block;
-using DotKernel.Tests.Analyzers.Persistence;
-using DotKernel.Tools.Sign;
+using DotOS.Abi;
+using DotOS.Crypto;
+using DotOS.Interfaces;
+using DotOS.PackageSubsystem;
+using DotOS.Subsystems;
+using DotOS.Tests.Analyzers.Block;
+using DotOS.Tests.Analyzers.Persistence;
+using DotOS.Tools.Sign;
 using Xunit;
 
-namespace DotKernel.Tests.Analyzers.Packages;
+namespace DotOS.Tests.Analyzers.Packages;
 
 /// <summary>Installing, updating, rolling back and removing (#78), through the FileSystem subsystem over memory; and a loss of power at every change.</summary>
 [Collection(BlockCollection.Name)]

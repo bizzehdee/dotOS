@@ -1,8 +1,8 @@
 using System.Collections.Generic;
-using DotKernel.Abi;
-using DotKernel.User.Runtime;
+using DotOS.Abi;
+using DotOS.User.Runtime;
 
-namespace DotKernel.Drivers.DtPlatform
+namespace DotOS.Drivers.DtPlatform
 {
     /// <summary>
     /// The device-tree platform driver (#52, plan D11). Device gives it the platform node with the kernel's copy of the

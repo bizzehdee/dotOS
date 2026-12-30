@@ -1,7 +1,7 @@
 #nullable enable
 using System.Threading;
 
-namespace DotKernel.Drivers.Usb.Xhci
+namespace DotOS.Drivers.Usb.Xhci
 {
     /// <summary>
     /// A ring that the driver fills and the controller empties (#81; §4.9.2, §4.9.3): one page. What belongs together lies together

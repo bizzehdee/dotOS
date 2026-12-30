@@ -1,10 +1,10 @@
-using DotKernel.Abi;
-using DotKernel.Interfaces;
-using DotKernel.Ipc;
-using DotKernel.ShellSubsystem;
+using DotOS.Abi;
+using DotOS.Interfaces;
+using DotOS.Ipc;
+using DotOS.ShellSubsystem;
 using Xunit;
 
-namespace DotKernel.Tests.Analyzers.Packages;
+namespace DotOS.Tests.Analyzers.Packages;
 
 /// <summary>The shell's <c>pkg</c> and <c>run</c> (#78) against a fake Package: what each asks for and what it prints.</summary>
 public sealed class PackageCommandsTests

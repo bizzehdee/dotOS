@@ -1,7 +1,7 @@
 #nullable enable
 using System.Threading;
 
-namespace DotKernel.Drivers.Usb.Xhci
+namespace DotOS.Drivers.Usb.Xhci
 {
     /// <summary>The ring in which the controller says what happened (#81; §4.9.4), in one segment.</summary>
     internal sealed class EventRing

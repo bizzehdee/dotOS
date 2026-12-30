@@ -1,9 +1,9 @@
-using DotKernel.AcpiSubsystem.Aml;
-using DotKernel.Tests.Host.Infrastructure;
+using DotOS.AcpiSubsystem.Aml;
+using DotOS.Tests.Host.Infrastructure;
 using Xunit;
-using static DotKernel.Tests.Host.Infrastructure.Asl;
+using static DotOS.Tests.Host.Infrastructure.Asl;
 
-namespace DotKernel.Tests.Host;
+namespace DotOS.Tests.Host;
 
 /// <summary>Bytecode that is wrong or hostile (#62): it fails with an error, in bounded time, stack and memory.</summary>
 public sealed class AmlContainmentTests

@@ -1,6 +1,6 @@
-using DotKernel.Abi;
+using DotOS.Abi;
 
-namespace DotKernel.Drivers
+namespace DotOS.Drivers
 {
     /// <summary>
     /// A driver's lifecycle (#51, plan §8): one running instance serves every device it matches. <see cref="Start"/> runs
@@ -17,7 +17,7 @@ namespace DotKernel.Drivers
         /// <summary>
         /// The device is going (#57): fail its outstanding requests and end its sessions; its capabilities go next. With
         /// <paramref name="surprise"/> it has already gone: do not touch it (its registers read all-ones). Threads waiting on
-        /// its interrupts have already woken with <see cref="DotKernel.Abi.Status.DeviceRemoved"/>, and the endpoints it
+        /// its interrupts have already woken with <see cref="DotOS.Abi.Status.DeviceRemoved"/>, and the endpoints it
         /// published are already shut with that status. Close those endpoints rather than revoking them: revoking would take
         /// the clients' sessions away, and they would see an invalid handle instead of the reason.
         /// </summary>
@@ -39,7 +39,7 @@ namespace DotKernel.Drivers
     public interface ISlotDriver
     {
         /// <summary>
-        /// Report what came in the slot and remove what went. <see cref="DotKernel.Abi.Status.WouldBlock"/> to be asked again once
+        /// Report what came in the slot and remove what went. <see cref="DotOS.Abi.Status.WouldBlock"/> to be asked again once
         /// the removals are done.
         /// </summary>
         Status CheckSlot(DeviceContext bridge, uint bus, uint slot);

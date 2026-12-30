@@ -1,7 +1,7 @@
-using DotKernel.Abi;
-using DotKernel.Interfaces;
+using DotOS.Abi;
+using DotOS.Interfaces;
 
-namespace DotKernel.Name
+namespace DotOS.Name
 {
     /// <summary>
     /// The Name subsystem's table (#48): which handle each name maps to and which badge owns it. The first registration of

@@ -1,7 +1,7 @@
 #nullable enable
 using System;
 
-namespace DotKernel.Drivers.Fs.Fat32
+namespace DotOS.Drivers.Fs.Fat32
 {
     /// <summary>A directory's entry (#76) as it was read: untrusted, but for its place.</summary>
     internal sealed class FatEntry

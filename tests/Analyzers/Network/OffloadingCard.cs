@@ -1,6 +1,6 @@
-using DotKernel.NetworkSubsystem;
+using DotOS.NetworkSubsystem;
 
-namespace DotKernel.Tests.Analyzers.Network;
+namespace DotOS.Tests.Analyzers.Network;
 
 /// <summary>What a card does to a packet that it was asked to finish: the checksum, and cutting a long segment into frames.</summary>
 internal static class OffloadingCard

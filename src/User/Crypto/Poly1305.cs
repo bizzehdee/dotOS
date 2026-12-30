@@ -2,7 +2,7 @@
 
 using System;
 
-namespace DotKernel.Crypto
+namespace DotOS.Crypto
 {
     /// <summary>
     /// The tag of ChaCha20-Poly1305 (RFC 8439 §2.5): a polynomial over the message modulo 2^130 - 5, in five limbs of 26 bits. A key is for one message.

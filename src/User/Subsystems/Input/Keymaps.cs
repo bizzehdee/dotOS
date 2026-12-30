@@ -1,6 +1,6 @@
-using DotKernel.Interfaces;
+using DotOS.Interfaces;
 
-namespace DotKernel.InputSubsystem
+namespace DotOS.InputSubsystem
 {
     /// <summary>
     /// What character a key gives (#56): US and UK layouts, against HID usage ids. Letters follow Shift exclusive-or Caps

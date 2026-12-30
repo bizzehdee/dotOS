@@ -1,14 +1,14 @@
 #nullable enable
 using System;
 using System.Collections.Generic;
-using DotKernel.Abi;
-using DotKernel.AcpiSubsystem.Aml;
-using DotKernel.AcpiSubsystem.Devices;
-using DotKernel.Interfaces;
-using DotKernel.Ipc;
-using DotKernel.User.Runtime;
+using DotOS.Abi;
+using DotOS.AcpiSubsystem.Aml;
+using DotOS.AcpiSubsystem.Devices;
+using DotOS.Interfaces;
+using DotOS.Ipc;
+using DotOS.User.Runtime;
 
-namespace DotKernel.AcpiSubsystem
+namespace DotOS.AcpiSubsystem
 {
     /// <summary>
     /// <see cref="IAcpiDevice"/> (#67), on an endpoint of its own. The caller's badge says which device it may ask about. One thread serves

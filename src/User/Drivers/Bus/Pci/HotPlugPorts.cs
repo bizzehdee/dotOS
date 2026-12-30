@@ -1,10 +1,10 @@
 #nullable enable
 using System.Collections.Generic;
-using DotKernel.Abi;
-using DotKernel.Ipc;
-using DotKernel.User.Runtime;
+using DotOS.Abi;
+using DotOS.Ipc;
+using DotOS.User.Runtime;
 
-namespace DotKernel.Drivers.Pci
+namespace DotOS.Drivers.Pci
 {
     /// <summary>
     /// The hot-plug ports that the system deals with itself (#72): one thread looks at each <see cref="PciePort"/> when it interrupts, or

@@ -1,4 +1,4 @@
-namespace DotKernel.Interfaces
+namespace DotOS.Interfaces
 {
     /// <summary>How much an event matters (#60).</summary>
     public enum LogLevel : byte

@@ -1,7 +1,7 @@
-using DotKernel.Abi;
-using DotKernel.Ipc;
+using DotOS.Abi;
+using DotOS.Ipc;
 
-namespace DotKernel.Interfaces
+namespace DotOS.Interfaces
 {
     /// <summary>What a device node's resource capability is (#51).</summary>
     public enum ResourceKind : byte
@@ -340,7 +340,7 @@ namespace DotKernel.Interfaces
         Status InstalledDriver(string name, out string version, out bool isPartOfSystem);
     }
 
-    /// <summary>What Device calls on a driver instance (#51): served by <c>DotKernel.Drivers.DriverHost</c>.</summary>
+    /// <summary>What Device calls on a driver instance (#51): served by <c>DotOS.Drivers.DriverHost</c>.</summary>
     [IpcInterface(Protocol = Protocol)]
     public interface IDriverControl
     {

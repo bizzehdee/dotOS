@@ -1,14 +1,14 @@
-using DotKernel.Abi;
-using DotKernel.Drivers.Net;
-using DotKernel.Drivers.Net.UsbNet;
-using DotKernel.Drivers.Usb;
-using DotKernel.Interfaces;
-using DotKernel.Sdk.Testing;
-using DotKernel.Tests.Analyzers.Block;
-using DotKernel.Tests.Analyzers.Usb;
+using DotOS.Abi;
+using DotOS.Drivers.Net;
+using DotOS.Drivers.Net.UsbNet;
+using DotOS.Drivers.Usb;
+using DotOS.Interfaces;
+using DotOS.Sdk.Testing;
+using DotOS.Tests.Analyzers.Block;
+using DotOS.Tests.Analyzers.Usb;
 using Xunit;
 
-namespace DotKernel.Tests.Analyzers.Net;
+namespace DotOS.Tests.Analyzers.Net;
 
 /// <summary>The usb-net driver (#87) with simulated adapters, on the real <c>xhci</c> driver and a simulated controller.</summary>
 [Collection(BlockCollection.Name)]
@@ -138,7 +138,7 @@ public sealed class UsbNetTests
 
         Assert.Empty(adapter.Sent);
 
-        static bool Close(DotKernel.Ipc.MemoryObject memory)
+        static bool Close(DotOS.Ipc.MemoryObject memory)
         {
             NetBatch.Open(memory, 1, out _)!.Close();
             return true;
@@ -309,7 +309,7 @@ public sealed class UsbNetTests
 
     private sealed class Bus : IDisposable
     {
-        private readonly int _live = DotKernel.Ipc.PageBuffer.Live;
+        private readonly int _live = DotOS.Ipc.PageBuffer.Live;
 
         public Bus()
         {
@@ -359,7 +359,7 @@ public sealed class UsbNetTests
         public void Dispose()
         {
             Xhci.Dispose();
-            Assert.Equal(_live, DotKernel.Ipc.PageBuffer.Live);
+            Assert.Equal(_live, DotOS.Ipc.PageBuffer.Live);
         }
     }
 

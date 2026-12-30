@@ -1,9 +1,9 @@
 using System.Collections.Immutable;
-using DotKernel.Analyzers;
+using DotOS.Analyzers;
 using Microsoft.CodeAnalysis;
 using Xunit;
 
-namespace DotKernel.Tests.Analyzers;
+namespace DotOS.Tests.Analyzers;
 
 /// <summary>DK0007 (#45): each kind of unsafe code is reported, and the safe neighbours of each are not.</summary>
 public sealed class SafeCodeAnalyzerTests

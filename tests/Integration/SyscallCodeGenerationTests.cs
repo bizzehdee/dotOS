@@ -1,7 +1,7 @@
-using DotKernel.Tests.Integration.Infrastructure;
+using DotOS.Tests.Integration.Infrastructure;
 using Xunit;
 
-namespace DotKernel.Tests.Integration;
+namespace DotOS.Tests.Integration;
 
 /// <summary>
 /// The syscall number's clamp (src/Kernel/Core/Syscalls/SyscallTable.cs, #28) is the Spectre v1 mitigation for the

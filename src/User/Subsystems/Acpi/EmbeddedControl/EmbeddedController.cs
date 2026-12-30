@@ -1,7 +1,7 @@
 #nullable enable
-using DotKernel.AcpiSubsystem.Aml;
+using DotOS.AcpiSubsystem.Aml;
 
-namespace DotKernel.AcpiSubsystem.EmbeddedControl
+namespace DotOS.AcpiSubsystem.EmbeddedControl
 {
     /// <summary>
     /// The Embedded Controller's protocol (#64; ACPI 6.x, "Embedded Controller Interface"): 256 bytes behind a command/status and a

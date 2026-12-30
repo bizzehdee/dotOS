@@ -1,7 +1,7 @@
 #nullable enable
-using DotKernel.Interfaces;
+using DotOS.Interfaces;
 
-namespace DotKernel.Drivers.Acpi
+namespace DotOS.Drivers.Acpi
 {
     /// <summary>The firmware's thermal zones and their fans (#67).</summary>
     [Driver("acpi-thermal", Version = "0.1.0")]

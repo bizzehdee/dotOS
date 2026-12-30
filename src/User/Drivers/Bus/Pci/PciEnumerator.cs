@@ -2,7 +2,7 @@
 
 using System.Collections.Generic;
 
-namespace DotKernel.Drivers.Pci
+namespace DotOS.Drivers.Pci
 {
     /// <summary>A memory or I/O BAR: where the firmware put it, and how big it is.</summary>
     internal readonly struct PciRange

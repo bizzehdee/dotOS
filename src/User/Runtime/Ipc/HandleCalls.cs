@@ -1,7 +1,7 @@
-using DotKernel.Abi;
-using DotKernel.User.Runtime;
+using DotOS.Abi;
+using DotOS.User.Runtime;
 
-namespace DotKernel.Ipc
+namespace DotOS.Ipc
 {
     public readonly partial struct Endpoint
     {

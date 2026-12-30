@@ -3,7 +3,7 @@
 using System;
 using System.Collections.Generic;
 
-namespace DotKernel.Tls
+namespace DotOS.Tls
 {
     /// <summary>An authority that is believed without another's word (RFC 5280 §6.1.1 (d), #93).</summary>
     public sealed class TrustedRoot

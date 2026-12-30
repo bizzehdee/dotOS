@@ -1,8 +1,8 @@
 #nullable enable
 using System;
-using DotKernel.Crypto;
+using DotOS.Crypto;
 
-namespace DotKernel.PackageSubsystem
+namespace DotOS.PackageSubsystem
 {
     /// <summary>
     /// The form that a package's header (#78) and a repository's index (#92) share: lines of printable ASCII, of which the first three are the format, the algorithm and

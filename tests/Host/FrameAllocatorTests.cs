@@ -1,10 +1,10 @@
 using DotKernel.Core.Mm;
 using DotKernel.Hal.Contracts;
 using DotKernel.Hal.Limine;
-using DotKernel.Tests.Host.Infrastructure;
+using DotOS.Tests.Host.Infrastructure;
 using Xunit;
 
-namespace DotKernel.Tests.Host;
+namespace DotOS.Tests.Host;
 
 /// <summary>
 /// Memory maps laid out as Limine gives them, over a buffer that stands in for the low physical memory

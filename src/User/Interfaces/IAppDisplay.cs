@@ -1,8 +1,8 @@
 using System;
-using DotKernel.Abi;
-using DotKernel.Ipc;
+using DotOS.Abi;
+using DotOS.Ipc;
 
-namespace DotKernel.Interfaces
+namespace DotOS.Interfaces
 {
     /// <summary>What happens to a window (#95).</summary>
     public enum WindowEventKind : byte

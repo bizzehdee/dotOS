@@ -1,11 +1,11 @@
 using System;
-using DotKernel.Abi;
-using DotKernel.Api;
-using DotKernel.Interfaces;
-using DotKernel.Ipc;
-using DotKernel.User.Runtime;
+using DotOS.Abi;
+using DotOS.Api;
+using DotOS.Interfaces;
+using DotOS.Ipc;
+using DotOS.User.Runtime;
 
-namespace DotKernel.Tests.NetworkApp
+namespace DotOS.Tests.NetworkApp
 {
     /// <summary>
     /// The network from inside an app (#90): UDP, connections one by one and several with one signal, names, limits, a port of its own (#91), and what happens when the Network

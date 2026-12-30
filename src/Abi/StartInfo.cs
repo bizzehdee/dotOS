@@ -1,6 +1,6 @@
 using System.Runtime.InteropServices;
 
-namespace DotKernel.Abi
+namespace DotOS.Abi
 {
     /// <summary>
     /// What a new process finds at the address in its first argument register (#30): placed by the kernel near the top

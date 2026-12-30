@@ -1,7 +1,7 @@
 #nullable enable
 using System;
 
-namespace DotKernel.NetworkSubsystem
+namespace DotOS.NetworkSubsystem
 {
     /// <summary>ICMPv6 (RFC 4443): echoes and errors as <see cref="Icmp4"/>; what is about the cable goes to <see cref="NeighbourDiscovery"/>.</summary>
     internal sealed class Icmp6

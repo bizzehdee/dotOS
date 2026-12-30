@@ -1,9 +1,9 @@
-using DotKernel.Abi;
-using DotKernel.Interfaces;
-using DotKernel.Ipc;
-using DotKernel.User.Runtime;
+using DotOS.Abi;
+using DotOS.Interfaces;
+using DotOS.Ipc;
+using DotOS.User.Runtime;
 
-namespace DotKernel.Drivers.BootFramebuffer
+namespace DotOS.Drivers.BootFramebuffer
 {
     /// <summary>
     /// The framebuffer the boot loader left (#55; plan §10). Device makes its node from the kernel's copy of Limine's

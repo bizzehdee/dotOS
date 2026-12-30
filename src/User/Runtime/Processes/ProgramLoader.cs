@@ -1,9 +1,9 @@
-using DotKernel.Abi;
+using DotOS.Abi;
 using DotKernel.Core.Elf;
 using DotKernel.Hal.Contracts;
-using DotKernel.User.Runtime;
+using DotOS.User.Runtime;
 
-namespace DotKernel.Processes
+namespace DotOS.Processes
 {
     /// <summary>
     /// Loads a static PIE into a new process from user mode (#48), as the kernel's <c>ElfLoader</c> loads Init, with the

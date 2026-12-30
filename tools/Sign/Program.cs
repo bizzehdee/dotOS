@@ -1,4 +1,4 @@
-using DotKernel.Tools.Sign;
+using DotOS.Tools.Sign;
 
 // dk-sign keygen | sign <image> <il.dll> <kind> <name> [--manifest <driver.manifest>]
 //         | verify <image> <image.sig> <public-key.pem> [--manifest <driver.manifest>]
@@ -32,7 +32,7 @@ if (args.Length == 5 && args[0] == "sign")
     var directory = Signer.KeyDirectory();
     Signer.EnsureKey(directory);
     File.WriteAllText(args[1] + ".sig", Signer.Sign(args[1], args[4], args[3], directory, manifest));
-    File.Copy(Path.Combine(directory, Signer.PublicKeyFile), Path.Combine(Path.GetDirectoryName(Path.GetFullPath(args[1]))!, "dotkernel-build.pub"), overwrite: true);
+    File.Copy(Path.Combine(directory, Signer.PublicKeyFile), Path.Combine(Path.GetDirectoryName(Path.GetFullPath(args[1]))!, "dotos-build.pub"), overwrite: true);
     return 0;
 }
 

@@ -2,7 +2,7 @@
 
 using System;
 
-namespace DotKernel.Crypto
+namespace DotOS.Crypto
 {
     /// <summary>
     /// HMAC (RFC 2104) with any hash. The time and the memory it touches depend on how long the key and the data are, and not on what they

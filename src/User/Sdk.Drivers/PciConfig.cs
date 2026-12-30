@@ -1,7 +1,7 @@
 using System;
-using DotKernel.Abi;
+using DotOS.Abi;
 
-namespace DotKernel.Drivers
+namespace DotOS.Drivers
 {
     /// <summary>Which of a PCI function's decoders and abilities to turn on (its command register).</summary>
     [System.Flags]

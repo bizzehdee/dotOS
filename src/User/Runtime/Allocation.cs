@@ -1,7 +1,7 @@
 using System.Runtime;
 using System.Runtime.CompilerServices;
-using DotKernel.User.Runtime;
-using DotKernel.User.Runtime.Gc;
+using DotOS.User.Runtime;
+using DotOS.User.Runtime.Gc;
 
 namespace DotKernel.Core.Rt
 {

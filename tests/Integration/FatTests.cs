@@ -1,7 +1,7 @@
-using DotKernel.Tests.Integration.Infrastructure;
+using DotOS.Tests.Integration.Infrastructure;
 using Xunit;
 
-namespace DotKernel.Tests.Integration;
+namespace DotOS.Tests.Integration;
 
 /// <summary>
 /// The FAT32 and initrd drivers (#76) in the guest, on one volume behind virtio-blk and one behind nvme. mkfs.fat makes them and mtools puts
@@ -28,7 +28,7 @@ public sealed class FatTests
 
     [Theory]
     [MemberData(nameof(Architectures))]
-    public async Task LinuxAndDotKernelReadEachOthersFiles(string arch)
+    public async Task LinuxAndDotOSReadEachOthersFiles(string arch)
     {
         _ = RepositoryLayout.KernelImage(arch);
         var cancellation = TestContext.Current.CancellationToken;
@@ -87,10 +87,10 @@ public sealed class FatTests
             var expected = new Dictionary<string, int>
             {
                 ["From Linux/README.TXT"] = 1234, ["From Linux/a long name with an \u00fc in it.bin"] = 200_000,
-                ["From DotKernel/was renamed.bin"] = 77_777, ["From DotKernel/a big one.bin"] = 700_000, ["From DotKernel/written last.bin"] = 70_000,
+                ["From dotOS/was renamed.bin"] = 77_777, ["From dotOS/a big one.bin"] = 700_000, ["From dotOS/written last.bin"] = 70_000,
             };
             for (var i = 1; i < Many; i += 2)
-                expected[$"From DotKernel/many/one of many with number {i}.txt"] = i * 97 + 1;
+                expected[$"From dotOS/many/one of many with number {i}.txt"] = i * 97 + 1;
             var found = Directory.GetFiles(into, "*", SearchOption.AllDirectories).Select(path => path[(into.Length + 1)..]);
             Assert.Equal(expected.Keys.Order(StringComparer.Ordinal), found.Order(StringComparer.Ordinal));
             foreach (var (path, length) in expected)

@@ -1,6 +1,6 @@
 using System.Runtime.InteropServices;
 
-namespace DotKernel.Abi
+namespace DotOS.Abi
 {
     /// <summary>
     /// What <c>ProcessCreate</c> carves from the caller's quota for the new process (#38): every part must be at least 1.

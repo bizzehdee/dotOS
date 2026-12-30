@@ -1,9 +1,9 @@
 #nullable enable
 
 using System;
-using DotKernel.Crypto;
+using DotOS.Crypto;
 
-namespace DotKernel.Tls
+namespace DotOS.Tls
 {
     /// <summary>The secrets of a connection (RFC 8446 §7.1, #93), one made of the other. What is no longer needed is cleared.</summary>
     internal sealed class KeySchedule

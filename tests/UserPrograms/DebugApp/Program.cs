@@ -1,6 +1,6 @@
-using DotKernel.User.Runtime;
+using DotOS.User.Runtime;
 
-namespace DotKernel.Tests.DebugApp
+namespace DotOS.Tests.DebugApp
 {
     /// <summary>
     /// The app under the debugger (#61). A second thread only counts. The first looks at the clock every 50 ms: a gap of

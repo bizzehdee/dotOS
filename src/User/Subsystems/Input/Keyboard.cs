@@ -1,6 +1,6 @@
-using DotKernel.Interfaces;
+using DotOS.Interfaces;
 
-namespace DotKernel.InputSubsystem
+namespace DotOS.InputSubsystem
 {
     /// <summary>
     /// The merged keyboard state (#56): which modifiers are held, across every source, and the Caps Lock and Num Lock toggles,

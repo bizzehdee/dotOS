@@ -1,8 +1,8 @@
-using DotKernel.Abi;
-using DotKernel.Interfaces;
-using DotKernel.User.Runtime;
+using DotOS.Abi;
+using DotOS.Interfaces;
+using DotOS.User.Runtime;
 
-namespace DotKernel.Drivers.CmosRtc
+namespace DotOS.Drivers.CmosRtc
 {
     /// <summary>The PC's CMOS real-time clock (#55), reported by the ACPI subsystem as PNP0B00: sets Time's UTC from it.</summary>
     [Driver("cmos-rtc", Version = "0.1.0")]

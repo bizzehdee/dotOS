@@ -1,9 +1,9 @@
 using System.Threading;
-using DotKernel.Abi;
-using Thread = DotKernel.User.Runtime.Thread;
-using DotKernel.User.Runtime;
+using DotOS.Abi;
+using Thread = DotOS.User.Runtime.Thread;
+using DotOS.User.Runtime;
 
-namespace DotKernel.Tests.KernelTests
+namespace DotOS.Tests.KernelTests
 {
     /// <summary>
     /// The hardware calls (#54) against QEMU's <c>edu</c> PCI device (hw/misc/edu.c), with the hardware root as initial

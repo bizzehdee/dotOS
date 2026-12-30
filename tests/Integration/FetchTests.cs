@@ -1,10 +1,10 @@
 using System.Security.Cryptography;
 using System.Text;
-using DotKernel.Tests.Analyzers.Tls;
-using DotKernel.Tests.Integration.Infrastructure;
+using DotOS.Tests.Analyzers.Tls;
+using DotOS.Tests.Integration.Infrastructure;
 using Xunit;
 
-namespace DotKernel.Tests.Integration;
+namespace DotOS.Tests.Integration;
 
 /// <summary>
 /// The shell's fetch and trust (#93) on the image that people start: files over HTTP and HTTPS from servers on the host, whose authority the owner adds. What was
@@ -48,7 +48,7 @@ public sealed class FetchTests
                 [.. CapabilityTests.FourCpus, "-netdev", "user,id=net0", "-device", "virtio-net-pci-non-transitional,netdev=net0"]);
             var shell = new TypedShell(qemu, arch);
             await shell.SeeAsync("user init: the system is up");
-            await shell.SeeAsync("user filesystem: \\S+ is mounted at /, fat32 'DOTKERNEL'");
+            await shell.SeeAsync("user filesystem: \\S+ is mounted at /, fat32 'DOTOS'");
             await shell.AskAsync("net", ".*10\\.0\\.2\\.15.*");
 
             // Over HTTP, and then the authority that it brought is added: until that nobody knows it.

@@ -1,7 +1,7 @@
 using DotKernel.Hal.X64;
 using Xunit;
 
-namespace DotKernel.Tests.Host;
+namespace DotOS.Tests.Host;
 
 public sealed class TimerCalibrationTests
 {

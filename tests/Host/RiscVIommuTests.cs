@@ -2,7 +2,7 @@ using DotKernel.Hal.DeviceTree;
 using DotKernel.Hal.RiscV64;
 using Xunit;
 
-namespace DotKernel.Tests.Host;
+namespace DotOS.Tests.Host;
 
 /// <summary>
 /// The words that the RISC-V IOMMU reads and writes (#73), with the bit positions of its specification, 20260222, and a PCI host's

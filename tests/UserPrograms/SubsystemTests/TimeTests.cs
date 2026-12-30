@@ -1,8 +1,8 @@
-using DotKernel.Abi;
-using DotKernel.Interfaces;
-using DotKernel.User.Runtime;
+using DotOS.Abi;
+using DotOS.Interfaces;
+using DotOS.User.Runtime;
 
-namespace DotKernel.Tests.SubsystemTests
+namespace DotOS.Tests.SubsystemTests
 {
     /// <summary>Time (#56): monotonic time advances; UTC is unset until a source sets it, then follows monotonic time.</summary>
     internal static class TimeTests

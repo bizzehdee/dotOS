@@ -1,4 +1,4 @@
-namespace DotKernel.Drivers
+namespace DotOS.Drivers
 {
     /// <summary>
     /// A device's registers (#53, plan §4, §8): memory-mapped (<see cref="MmioRegisterBlock"/>), x86 I/O ports

@@ -1,4 +1,4 @@
-namespace DotKernel.Gui
+namespace DotOS.Gui
 {
     /// <summary>The colours, fonts and sizes that widgets are drawn with. Colours are 0xAARRGGBB.</summary>
     public sealed class Theme

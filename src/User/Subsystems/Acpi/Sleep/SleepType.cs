@@ -1,5 +1,5 @@
 #nullable enable
-namespace DotKernel.AcpiSubsystem.Sleep
+namespace DotOS.AcpiSubsystem.Sleep
 {
     /// <summary>What the sleep-type bits of the PM1a and PM1b control registers take for one state (#68; ACPI 6.x, "\_Sx").</summary>
     internal readonly struct SleepType

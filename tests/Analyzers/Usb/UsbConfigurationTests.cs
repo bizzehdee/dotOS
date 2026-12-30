@@ -1,8 +1,8 @@
-using DotKernel.Drivers.Usb.Xhci;
-using DotKernel.Interfaces;
+using DotOS.Drivers.Usb.Xhci;
+using DotOS.Interfaces;
 using Xunit;
 
-namespace DotKernel.Tests.Analyzers.Usb;
+namespace DotOS.Tests.Analyzers.Usb;
 
 /// <summary>What a device says of itself (#82), true or not.</summary>
 public sealed class UsbConfigurationTests

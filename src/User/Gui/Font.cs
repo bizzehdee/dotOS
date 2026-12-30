@@ -1,6 +1,6 @@
 using System;
 
-namespace DotKernel.Gui
+namespace DotOS.Gui
 {
     /// <summary>How a character looks in one size: how much of each pixel it covers, 255 for all.</summary>
     public sealed class Glyph

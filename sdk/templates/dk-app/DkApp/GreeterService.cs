@@ -1,6 +1,6 @@
-using DotKernel.Abi;
-using DotKernel.Api;
-using DotKernel.Ipc;
+using DotOS.Abi;
+using DotOS.Api;
+using DotOS.Ipc;
 
 namespace DkApp
 {

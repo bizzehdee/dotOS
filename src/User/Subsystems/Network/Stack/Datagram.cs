@@ -1,7 +1,7 @@
 #nullable enable
 using System;
 
-namespace DotKernel.NetworkSubsystem
+namespace DotOS.NetworkSubsystem
 {
     /// <summary>A whole IP packet that arrived for this machine, its header checked.</summary>
     internal ref struct Datagram

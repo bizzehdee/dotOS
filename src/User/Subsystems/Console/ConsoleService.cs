@@ -1,11 +1,11 @@
 using System;
-using DotKernel.Abi;
-using DotKernel.Hardware;
-using DotKernel.Interfaces;
-using DotKernel.Ipc;
-using DotKernel.User.Runtime;
+using DotOS.Abi;
+using DotOS.Hardware;
+using DotOS.Interfaces;
+using DotOS.Ipc;
+using DotOS.User.Runtime;
 
-namespace DotKernel.ConsoleSubsystem
+namespace DotOS.ConsoleSubsystem
 {
     /// <summary>
     /// <see cref="IConsole"/> (#56). Writes go to every attached device, or through <c>DebugPrint</c> while none is attached

@@ -1,7 +1,7 @@
-using DotKernel.Subsystems;
+using DotOS.Subsystems;
 using Xunit;
 
-namespace DotKernel.Tests.Host;
+namespace DotOS.Tests.Host;
 
 /// <summary>Which apps can have a directory of their own (#74): only those whose name can mean no other's, on a volume that ignores case and has short names.</summary>
 public sealed class FileNamesTests

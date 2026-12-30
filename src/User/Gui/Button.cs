@@ -1,7 +1,7 @@
 using System;
-using DotKernel.Interfaces;
+using DotOS.Interfaces;
 
-namespace DotKernel.Gui
+namespace DotOS.Gui
 {
     /// <summary>Does something when it is clicked, or when Enter or Space is pressed while it has the focus.</summary>
     public sealed class Button : Widget

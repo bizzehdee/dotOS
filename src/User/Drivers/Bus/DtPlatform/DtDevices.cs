@@ -2,7 +2,7 @@
 
 using System.Collections.Generic;
 
-namespace DotKernel.Drivers.DtPlatform
+namespace DotOS.Drivers.DtPlatform
 {
     /// <summary>A device-tree device to report (#52): its match keys and what Device should carve for it.</summary>
     internal sealed class DtDevice

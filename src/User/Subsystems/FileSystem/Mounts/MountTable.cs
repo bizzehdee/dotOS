@@ -1,8 +1,8 @@
 #nullable enable
 using System.Collections.Generic;
-using DotKernel.User.Runtime;
+using DotOS.User.Runtime;
 
-namespace DotKernel.FileSystemSubsystem
+namespace DotOS.FileSystemSubsystem
 {
     /// <summary>
     /// Where volumes are in the one tree of names (#75). Those directories that only lead to them, <c>/</c> without a volume of its own and

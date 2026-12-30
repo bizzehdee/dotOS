@@ -1,8 +1,8 @@
-using DotKernel.ApiNative;
-using DotKernel.Interfaces;
+using DotOS.ApiNative;
+using DotOS.Interfaces;
 using Xunit;
 
-namespace DotKernel.Tests.Host;
+namespace DotOS.Tests.Host;
 
 /// <summary>
 /// An app's manifest (#58, #59) in the drivers' <c>key = value</c> form: <c>services</c>, its quota and <c>restart</c>;

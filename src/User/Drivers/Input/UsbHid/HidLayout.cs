@@ -1,7 +1,7 @@
 #nullable enable
 using System.Collections.Generic;
 
-namespace DotKernel.Drivers.Usb.Hid
+namespace DotOS.Drivers.Usb.Hid
 {
     /// <summary>
     /// What a device's reports hold, from its report descriptor (#83; HID 1.11 §6.2.2). It is the device's word, and untrusted: one that breaks

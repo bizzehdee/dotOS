@@ -5,10 +5,10 @@
   -->
   <PropertyGroup>
     <AssemblyName>name</AssemblyName>
-    <RootNamespace>DotKernel.Name</RootNamespace>
-    <DotKernelKind>Subsystem</DotKernelKind>
+    <RootNamespace>DotOS.Name</RootNamespace>
+    <DotOSKind>Subsystem</DotOSKind>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="../../Interfaces/DotKernel.Interfaces.csproj" />
+    <ProjectReference Include="../../Interfaces/DotOS.Interfaces.csproj" />
   </ItemGroup>
 </Project>

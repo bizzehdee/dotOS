@@ -1,9 +1,9 @@
-using DotKernel.Abi;
-using DotKernel.Interfaces;
-using DotKernel.Ipc;
-using DotKernel.User.Runtime;
+using DotOS.Abi;
+using DotOS.Interfaces;
+using DotOS.Ipc;
+using DotOS.User.Runtime;
 
-namespace DotKernel.ConfigSubsystem
+namespace DotOS.ConfigSubsystem
 {
     /// <summary>The Config subsystem (#60, plan §14.2): serves <see cref="IConfig"/> on the endpoint Init gave it until Init closes it.</summary>
     internal static class Program

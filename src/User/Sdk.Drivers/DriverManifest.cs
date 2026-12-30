@@ -1,14 +1,14 @@
 using System.Collections.Generic;
 using System.Text;
 
-namespace DotKernel.Drivers
+namespace DotOS.Drivers
 {
     /// <summary>
     /// A driver package's <c>driver.manifest</c> (#50, plan §8.1): <c>key = value</c> lines, one <c>match</c> line per match
     /// key (a device-tree compatible holds commas) and comma-separated lists elsewhere, written at build time by
     /// dk-manifest from the driver's attributes and read by the Device subsystem. <see cref="TryParse"/> is strict: every
     /// known key at most once and no other, every value checked against its grammar, and limits on size and match keys,
-    /// since a manifest decides what hardware a driver may be given. Pure: compiled into DotKernel.Drivers, dk-manifest and
+    /// since a manifest decides what hardware a driver may be given. Pure: compiled into DotOS.Drivers, dk-manifest and
     /// tests/Host.
     /// </summary>
     public sealed class DriverManifest

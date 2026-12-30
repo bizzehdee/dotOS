@@ -1,10 +1,10 @@
 #nullable enable
-using DotKernel.Abi;
-using DotKernel.Drivers.Usb;
-using DotKernel.Interfaces;
-using DotKernel.User.Runtime;
+using DotOS.Abi;
+using DotOS.Drivers.Usb;
+using DotOS.Interfaces;
+using DotOS.User.Runtime;
 
-namespace DotKernel.Drivers.Net.UsbNet
+namespace DotOS.Drivers.Net.UsbNet
 {
     /// <summary>USB network adapters of the standard classes ECM and NCM (#87), each published as an <see cref="INetDevice"/>.</summary>
     [Driver("usb-net", Version = "0.1.0")]

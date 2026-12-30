@@ -1,7 +1,7 @@
 #nullable enable
-using DotKernel.AcpiSubsystem.Aml;
+using DotOS.AcpiSubsystem.Aml;
 
-namespace DotKernel.AcpiSubsystem.Events
+namespace DotOS.AcpiSubsystem.Events
 {
     /// <summary>A block of registers the FADT names.</summary>
     internal readonly struct EventBlock

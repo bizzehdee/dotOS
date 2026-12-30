@@ -1,8 +1,8 @@
 #nullable enable
 using System;
-using DotKernel.Abi;
+using DotOS.Abi;
 
-namespace DotKernel.Drivers
+namespace DotOS.Drivers
 {
     /// <summary>
     /// Memory a device reads and writes by DMA (#53, plan §4, §20): physically contiguous, zeroed, counted against the

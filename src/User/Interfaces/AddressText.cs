@@ -1,7 +1,7 @@
 #nullable enable
 using System;
 
-namespace DotKernel.Interfaces
+namespace DotOS.Interfaces
 {
     /// <summary>
     /// IP addresses as people write them (#88), and as <see cref="INetwork"/> has them: two numbers, with IPv4 as ::ffff:a.b.c.d. IPv6 is written as RFC 5952

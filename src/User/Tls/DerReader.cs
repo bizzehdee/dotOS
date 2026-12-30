@@ -2,7 +2,7 @@
 
 using System;
 
-namespace DotKernel.Tls
+namespace DotOS.Tls
 {
     /// <summary>
     /// Reads DER (X.690 §8, §10) from the front (#93). Only the one encoding that DER allows is taken: another could mean something else to another reader, and

@@ -1,10 +1,10 @@
-using DotKernel.Processes;
+using DotOS.Processes;
 using System;
 #nullable enable
 
-using DotKernel.Drivers;
+using DotOS.Drivers;
 
-namespace DotKernel.DeviceSubsystem
+namespace DotOS.DeviceSubsystem
 {
     /// <summary>A driver package Device accepted (#51): signed, parsed, of this ABI and architecture.</summary>
     internal sealed class IndexedDriver
@@ -55,7 +55,7 @@ namespace DotKernel.DeviceSubsystem
         public bool ProvidesDisplays { get; set; }
 
         /// <summary>The role that a caller needs for a session to its devices (#70, #75, #86, #94); 0 when any will do.</summary>
-        public ulong ClientRole => ProvidesDisplays ? DotKernel.Interfaces.ServiceRoles.Display : ProvidesBlockDevices ? DotKernel.Interfaces.ServiceRoles.Storage : ProvidesNetDevices ? DotKernel.Interfaces.ServiceRoles.Network : Kind == DriverKind.FileSystem ? DotKernel.Interfaces.ServiceRoles.FileSystem : 0;
+        public ulong ClientRole => ProvidesDisplays ? DotOS.Interfaces.ServiceRoles.Display : ProvidesBlockDevices ? DotOS.Interfaces.ServiceRoles.Storage : ProvidesNetDevices ? DotOS.Interfaces.ServiceRoles.Network : Kind == DriverKind.FileSystem ? DotOS.Interfaces.ServiceRoles.FileSystem : 0;
 
         /// <summary>
         /// The name for a device it publishes, <c>&lt;driver&gt;.&lt;n&gt;</c> (#51), with the lowest <c>n</c> no current device

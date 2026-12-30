@@ -1,6 +1,6 @@
 using System;
 
-namespace DotKernel.Gui
+namespace DotOS.Gui
 {
     /// <summary>
     /// Works out how much of each pixel a closed outline covers, exactly but for rounding to 1/256 of a pixel. Each line adds, in every row that it crosses, its height there to

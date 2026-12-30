@@ -1,9 +1,9 @@
 #nullable enable
 using System.Collections.Generic;
-using DotKernel.Abi;
-using DotKernel.Interfaces;
+using DotOS.Abi;
+using DotOS.Interfaces;
 
-namespace DotKernel.Subsystems
+namespace DotOS.Subsystems
 {
     /// <summary>Names of six digits (#78, #80), for the versions of something: a higher one came later. Pure: tested on the host.</summary>
     internal static class NumberedNames

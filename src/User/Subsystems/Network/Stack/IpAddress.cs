@@ -1,7 +1,7 @@
 #nullable enable
 using System;
 
-namespace DotKernel.NetworkSubsystem
+namespace DotOS.NetworkSubsystem
 {
     /// <summary>
     /// An address of either kind. One of IPv4 is held as IPv6 maps it (::ffff:a.b.c.d); such an address never comes from or goes to an

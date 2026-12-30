@@ -1,12 +1,12 @@
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
-using DotKernel.Abi;
-using DotKernel.DebugSubsystem;
-using DotKernel.Tests.Integration.Infrastructure;
+using DotOS.Abi;
+using DotOS.DebugSubsystem;
+using DotOS.Tests.Integration.Infrastructure;
 using Xunit;
 
-namespace DotKernel.Tests.Analyzers;
+namespace DotOS.Tests.Analyzers;
 
 /// <summary>
 /// The Debug subsystem's protocol (#61) over a made-up app: packets and damage, what is refused before developer mode and

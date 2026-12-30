@@ -1,11 +1,11 @@
 using System.Buffers.Binary;
-using DotKernel.Abi;
-using DotKernel.Ipc;
-using DotKernel.StorageSubsystem;
-using DotKernel.Tests.Analyzers.Block;
+using DotOS.Abi;
+using DotOS.Ipc;
+using DotOS.StorageSubsystem;
+using DotOS.Tests.Analyzers.Block;
 using Xunit;
 
-namespace DotKernel.Tests.Analyzers.Storage;
+namespace DotOS.Tests.Analyzers.Storage;
 
 /// <summary>The Storage subsystem's cache (#71) on a disk that loses, reorders and refuses what it may.</summary>
 [Collection(BlockCollection.Name)]

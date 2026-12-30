@@ -1,9 +1,9 @@
 #nullable enable
-using DotKernel.Abi;
-using DotKernel.Interfaces;
-using DotKernel.User.Runtime;
+using DotOS.Abi;
+using DotOS.Interfaces;
+using DotOS.User.Runtime;
 
-namespace DotKernel.FileSystemSubsystem
+namespace DotOS.FileSystemSubsystem
 {
     /// <summary>The time for what is changed (#75): Time's, asked for now and then and not at every change.</summary>
     internal sealed class FileClock

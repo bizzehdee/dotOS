@@ -1,6 +1,6 @@
-using DotKernel.Abi;
+using DotOS.Abi;
 
-namespace DotKernel.Drivers.Usb.Hub
+namespace DotOS.Drivers.Usb.Hub
 {
     /// <summary>USB hubs (#82): it looks after their ports, and tells the controller's driver what is on them. That one brings the devices up.</summary>
     [Driver("usb-hub", Version = "0.1.0", Kind = DriverKind.Bus)]

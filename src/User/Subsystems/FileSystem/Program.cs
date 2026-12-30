@@ -1,10 +1,10 @@
 #nullable enable
-using DotKernel.Abi;
-using DotKernel.Interfaces;
-using DotKernel.Ipc;
-using DotKernel.User.Runtime;
+using DotOS.Abi;
+using DotOS.Interfaces;
+using DotOS.Ipc;
+using DotOS.User.Runtime;
 
-namespace DotKernel.FileSystemSubsystem
+namespace DotOS.FileSystemSubsystem
 {
     /// <summary>
     /// The FileSystem subsystem (#75): serves <see cref="IFileSystem"/> on the endpoint Init gave it until Init closes it. Its other grants

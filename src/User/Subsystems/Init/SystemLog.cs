@@ -1,9 +1,9 @@
-using DotKernel.Abi;
-using DotKernel.Interfaces;
-using DotKernel.Ipc;
-using DotKernel.User.Runtime;
+using DotOS.Abi;
+using DotOS.Interfaces;
+using DotOS.Ipc;
+using DotOS.User.Runtime;
 
-namespace DotKernel.Init
+namespace DotOS.Init
 {
     /// <summary>
     /// Init's side of Log and Config (#60): its own capabilities (system delegator, reporter and reader), the writers and

@@ -1,7 +1,7 @@
 #nullable enable
 using System;
 
-namespace DotKernel.NetworkSubsystem
+namespace DotOS.NetworkSubsystem
 {
     /// <summary>What tells connections apart.</summary>
     internal readonly struct TcpKey : IEquatable<TcpKey>

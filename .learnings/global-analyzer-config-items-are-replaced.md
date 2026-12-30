@@ -7,7 +7,7 @@ Adding `<GlobalAnalyzerConfigFiles Include="…" />` in `src/Directory.Build.tar
 own generated `.globalconfig`. Passing the same file as an `EditorConfigFiles` item works: a file with
 `is_global = true` is honoured as a global config wherever it comes from.
 
-**Evidence:** `dotnet msbuild src/Corlib.Safe/DotKernel.Corlib.Safe.csproj -getItem:…` on 2026-12-18; the kernel
+**Evidence:** `dotnet msbuild src/Corlib.Safe/DotOS.Corlib.Safe.csproj -getItem:…` on 2026-12-18; the kernel
 analyzers kept firing on the corlib until the item name changed.
 
 **Apply:** switch analyzer rules per project with a global config passed as `EditorConfigFiles` (#45's

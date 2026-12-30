@@ -1,10 +1,10 @@
 #nullable enable
 using System;
-using DotKernel.Abi;
-using DotKernel.Interfaces;
-using DotKernel.Subsystems;
+using DotOS.Abi;
+using DotOS.Interfaces;
+using DotOS.Subsystems;
 
-namespace DotKernel.PackageSubsystem
+namespace DotOS.PackageSubsystem
 {
     /// <summary>
     /// What the owner decided, in a directory of its own on the system volume (#93, #92): read once, when it is first asked for, and written as a whole

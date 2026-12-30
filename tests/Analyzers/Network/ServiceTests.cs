@@ -1,12 +1,12 @@
-using DotKernel.Abi;
-using DotKernel.Drivers.Net;
-using DotKernel.Interfaces;
-using DotKernel.Ipc;
-using DotKernel.NetworkSubsystem;
-using DotKernel.Tests.Analyzers.Block;
+using DotOS.Abi;
+using DotOS.Drivers.Net;
+using DotOS.Interfaces;
+using DotOS.Ipc;
+using DotOS.NetworkSubsystem;
+using DotOS.Tests.Analyzers.Block;
 using Xunit;
 
-namespace DotKernel.Tests.Analyzers.Network;
+namespace DotOS.Tests.Analyzers.Network;
 
 [Collection(BlockCollection.Name)]
 public sealed class ServiceTests

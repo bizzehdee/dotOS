@@ -1,8 +1,8 @@
 #nullable enable
 using System.Collections.Generic;
-using DotKernel.Abi;
+using DotOS.Abi;
 
-namespace DotKernel.Drivers.Usb.Xhci
+namespace DotOS.Drivers.Usb.Xhci
 {
     /// <summary>Where the controller's registers are, and what it has.</summary>
     internal sealed class XhciLayout

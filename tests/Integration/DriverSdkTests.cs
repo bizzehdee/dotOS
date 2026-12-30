@@ -1,12 +1,12 @@
-using DotKernel.Tests.Integration.Infrastructure;
+using DotOS.Tests.Integration.Infrastructure;
 using Xunit;
 
-namespace DotKernel.Tests.Integration;
+namespace DotOS.Tests.Integration;
 
 /// <summary>
 /// The driver SDK (#53) with QEMU's edu device and 4 CPUs. kernel-tests, started as Init is, plays the Device subsystem.
 /// It carves edu's configuration page, its BAR0 and a DeviceGrant (and the CMOS ports on x64), and starts the safe,
-/// signed edu-driver from the initrd with just those. edu-driver uses only DotKernel.Drivers:
+/// signed edu-driver from the initrd with just those. edu-driver uses only DotOS.Drivers:
 /// <list type="bullet">
 /// <item>PciConfig and RegisterBlock reach edu;</item>
 /// <item>an MSI from its grant arrives through Irq, times out when quiet, and a second MSI past the grant is refused;</item>

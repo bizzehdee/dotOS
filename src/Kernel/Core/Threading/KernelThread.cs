@@ -1,4 +1,4 @@
-using DotKernel.Abi;
+using DotOS.Abi;
 using DotKernel.Core.Caps;
 using DotKernel.Core.Mm;
 using DotKernel.Core.Sched;
@@ -147,7 +147,7 @@ namespace DotKernel.Core.Threading
         internal ulong ExceptionBadge;
         internal bool InException;
         internal bool IpcKernelWords;
-        internal Abi.ThreadRegisters ExceptionState;
+        internal DotOS.Abi.ThreadRegisters ExceptionState;
         internal bool ExceptionStateSet;
 
         // Futex waits (#41, Futex), under its lock: the word it waits on and whether it is still queued.

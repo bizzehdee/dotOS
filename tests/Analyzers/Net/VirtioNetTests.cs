@@ -1,13 +1,13 @@
-using DotKernel.Abi;
-using DotKernel.Drivers;
-using DotKernel.Drivers.Net;
-using DotKernel.Drivers.Net.VirtioNet;
-using DotKernel.Interfaces;
-using DotKernel.Sdk.Testing;
-using DotKernel.Tests.Analyzers.Block;
+using DotOS.Abi;
+using DotOS.Drivers;
+using DotOS.Drivers.Net;
+using DotOS.Drivers.Net.VirtioNet;
+using DotOS.Interfaces;
+using DotOS.Sdk.Testing;
+using DotOS.Tests.Analyzers.Block;
 using Xunit;
 
-namespace DotKernel.Tests.Analyzers.Net;
+namespace DotOS.Tests.Analyzers.Net;
 
 /// <summary>The virtio-net driver (#87) with a simulated card.</summary>
 [Collection(BlockCollection.Name)]

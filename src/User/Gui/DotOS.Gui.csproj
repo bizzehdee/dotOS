@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    What apps with windows draw and build them with (#96, plan §10): a canvas, fonts, widgets, layouts and themes, on DotOS.Api's Window. It runs in the app, with the
+    app's rights, and is no boundary. Safe C#, Library kind; tested on the host.
+  -->
+  <PropertyGroup>
+    <AssemblyName>DotOS.Gui</AssemblyName>
+    <RootNamespace>DotOS.Gui</RootNamespace>
+    <DotOSKind>Library</DotOSKind>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Api/DotOS.Api.csproj" />
+    <ProjectReference Include="../Interfaces/DotOS.Interfaces.csproj" />
+  </ItemGroup>
+</Project>

@@ -1,8 +1,8 @@
 #nullable enable
 using System.Collections.Generic;
-using DotKernel.Interfaces;
+using DotOS.Interfaces;
 
-namespace DotKernel.NetworkSubsystem
+namespace DotOS.NetworkSubsystem
 {
     /// <summary>What the machine sends to itself. It waits here, as it cannot be received while the sender is still at work.</summary>
     internal sealed class LoopbackLink : ILink

@@ -1,7 +1,7 @@
-using DotKernel.Abi;
-using DotKernel.User.Runtime;
+using DotOS.Abi;
+using DotOS.User.Runtime;
 
-namespace DotKernel.Tests.KernelTests
+namespace DotOS.Tests.KernelTests
 {
     /// <summary>
     /// <c>dma &lt;ecam&gt;</c>, on a machine with an IOMMU (#73): what QEMU's <c>edu</c> reaches with a grant of its own. That is its grant's

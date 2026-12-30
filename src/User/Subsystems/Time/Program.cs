@@ -1,9 +1,9 @@
-using DotKernel.Abi;
-using DotKernel.Interfaces;
-using DotKernel.Ipc;
-using DotKernel.User.Runtime;
+using DotOS.Abi;
+using DotOS.Interfaces;
+using DotOS.Ipc;
+using DotOS.User.Runtime;
 
-namespace DotKernel.TimeSubsystem
+namespace DotOS.TimeSubsystem
 {
     /// <summary>The Time subsystem (#56): serves <see cref="ITime"/> on the endpoint Init gave it until Init closes it. Its other grants, for the
     /// time servers (#89), are Network, to see and to reach it, and its Config section.</summary>

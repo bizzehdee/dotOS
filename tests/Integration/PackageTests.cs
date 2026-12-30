@@ -1,8 +1,8 @@
 using System.Text.RegularExpressions;
-using DotKernel.Tests.Integration.Infrastructure;
+using DotOS.Tests.Integration.Infrastructure;
 using Xunit;
 
-namespace DotKernel.Tests.Integration;
+namespace DotOS.Tests.Integration;
 
 /// <summary>
 /// Packages (#78) as somebody at the shell uses them, from a disk of the host's: package-app (tests/UserPrograms/PackageApp), which is not in the
@@ -93,7 +93,7 @@ public sealed class PackageTests
             {
                 var shell = new TypedShell(qemu, arch);
                 await shell.SeeAsync("user init: the system is up");
-                await shell.SeeAsync("user filesystem: \\S+ is mounted at /, fat32 'DOTKERNEL'");
+                await shell.SeeAsync("user filesystem: \\S+ is mounted at /, fat32 'DOTOS'");
                 await shell.AskAsync("pkg list", $"(dk> )?{App} 1.0.0, and 1.1.0 to roll back to");
                 await shell.AskAsync("run " + App, $"user {App}: version 1.0.0 with '' after [1-9][0-9]* runs");
             }
@@ -103,7 +103,7 @@ public sealed class PackageTests
             {
                 var shell = new TypedShell(qemu, arch);
                 await shell.SeeAsync("user init: the system is up");
-                await shell.SeeAsync("user filesystem: \\S+ is mounted at /, fat32 'DOTKERNEL'");
+                await shell.SeeAsync("user filesystem: \\S+ is mounted at /, fat32 'DOTOS'");
                 await shell.SeeAsync($"user filesystem: \\S+ is mounted at {From}, fat32 'PACKAGES'");
                 var at = Regex.Match(qemu.OutputSoFar, $"mounted at ({From}), fat32 'PACKAGES'").Groups[1].Value;
                 await shell.AskAsync("run " + App, $"user process: refused to start {App}: the (ELF|manifest) does not match the record");

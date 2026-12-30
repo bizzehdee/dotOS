@@ -1,10 +1,10 @@
 using System.Runtime;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
-using DotKernel.Abi;
+using DotOS.Abi;
 using DotKernel.Core.Rt;
 
-namespace DotKernel.User.Runtime
+namespace DotOS.User.Runtime
 {
     /// <summary>
     /// A user program's start (#30, #42). The architecture's <c>_start</c> (Runtime/&lt;Arch&gt;/Start.S) sets the stack

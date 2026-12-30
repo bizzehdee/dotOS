@@ -1,10 +1,10 @@
-using DotKernel.Abi;
-using DotKernel.Interfaces;
-using DotKernel.Ipc;
-using DotKernel.Processes;
-using DotKernel.User.Runtime;
+using DotOS.Abi;
+using DotOS.Interfaces;
+using DotOS.Ipc;
+using DotOS.Processes;
+using DotOS.User.Runtime;
 
-namespace DotKernel.ProcessSubsystem
+namespace DotOS.ProcessSubsystem
 {
     /// <summary>
     /// <see cref="IProcessService"/> (#56). Each start is an entry owned by its caller's badge: prepared, given its grants,

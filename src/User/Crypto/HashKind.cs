@@ -2,7 +2,7 @@
 
 using System;
 
-namespace DotKernel.Crypto
+namespace DotOS.Crypto
 {
     /// <summary>A hash of FIPS 180-4, for what works with any of them (#93).</summary>
     public enum HashKind : byte

@@ -1,6 +1,6 @@
 using System;
 
-namespace DotKernel.Drivers
+namespace DotOS.Drivers
 {
     /// <summary>What a driver is (plan §8): a bus driver reports child devices, a device driver serves one of a subsystem's device interfaces, a filesystem driver serves volumes.</summary>
     public enum DriverKind

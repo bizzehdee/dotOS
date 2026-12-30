@@ -1,12 +1,12 @@
-using DotKernel.Abi;
-using DotKernel.FileSystemSubsystem;
-using DotKernel.Interfaces;
-using DotKernel.Tests.Analyzers.Block;
-using DotKernel.Tests.TestFileSystem;
-using DotKernel.User.Runtime;
+using DotOS.Abi;
+using DotOS.FileSystemSubsystem;
+using DotOS.Interfaces;
+using DotOS.Tests.Analyzers.Block;
+using DotOS.Tests.TestFileSystem;
+using DotOS.User.Runtime;
 using Xunit;
 
-namespace DotKernel.Tests.Analyzers.FileSystem;
+namespace DotOS.Tests.Analyzers.FileSystem;
 
 /// <summary>The system volume's directories (#77), on a volume in memory.</summary>
 [Collection(BlockCollection.Name)]

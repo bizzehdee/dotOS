@@ -1,8 +1,8 @@
-global using HalCpu = DotKernel.Tests.Host.Infrastructure.HostCpu;
+global using HalCpu = DotOS.Tests.Host.Infrastructure.HostCpu;
 
 using DotKernel.Hal.Contracts;
 
-namespace DotKernel.Tests.Host.Infrastructure;
+namespace DotOS.Tests.Host.Infrastructure;
 
 /// <summary>
 /// The members of the kernel's <c>HalCpu</c> that dual-compiled code calls, for host threads: each host

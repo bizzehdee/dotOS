@@ -1,10 +1,10 @@
 #nullable enable
 using System;
-using DotKernel.Abi;
-using DotKernel.Interfaces;
-using DotKernel.Ipc;
+using DotOS.Abi;
+using DotOS.Interfaces;
+using DotOS.Ipc;
 
-namespace DotKernel.Drivers.Net
+namespace DotOS.Drivers.Net
 {
     /// <summary>What is to be done to a frame that is sent, or was found of one that arrived.</summary>
     [Flags]

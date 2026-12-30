@@ -1,7 +1,7 @@
 #nullable enable
-using DotKernel.Interfaces;
+using DotOS.Interfaces;
 
-namespace DotKernel.NetworkSubsystem
+namespace DotOS.NetworkSubsystem
 {
     /// <summary>
     /// How far away an address is (#91), for what an app may do: this machine, the local network or the internet. In doubt it is local, so that an app for

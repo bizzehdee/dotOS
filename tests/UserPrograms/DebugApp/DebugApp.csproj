@@ -4,11 +4,11 @@
   -->
   <PropertyGroup>
     <AssemblyName>debug-app</AssemblyName>
-    <RootNamespace>DotKernel.Tests.DebugApp</RootNamespace>
-    <DotKernelKind>App</DotKernelKind>
+    <RootNamespace>DotOS.Tests.DebugApp</RootNamespace>
+    <DotOSKind>App</DotOSKind>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="../../../src/User/Api/DotKernel.Api.csproj" />
-    <ProjectReference Include="../../../src/User/Interfaces/DotKernel.Interfaces.csproj" />
+    <ProjectReference Include="../../../src/User/Api/DotOS.Api.csproj" />
+    <ProjectReference Include="../../../src/User/Interfaces/DotOS.Interfaces.csproj" />
   </ItemGroup>
 </Project>

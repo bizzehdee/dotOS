@@ -1,5 +1,5 @@
 #nullable enable
-namespace DotKernel.NetworkSubsystem
+namespace DotOS.NetworkSubsystem
 {
     /// <summary>The addresses that begin with the same bits.</summary>
     internal readonly struct IpPrefix

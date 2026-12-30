@@ -2,10 +2,10 @@
 using System;
 using System.Collections.Generic;
 using System.Threading;
-using DotKernel.Abi;
-using DotKernel.User.Runtime;
+using DotOS.Abi;
+using DotOS.User.Runtime;
 
-namespace DotKernel.Drivers.Block.Nvme
+namespace DotOS.Drivers.Block.Nvme
 {
     /// <summary>
     /// An NVMe controller (#70; NVMe 1.4) with the admin queue and one pair of I/O queues, which its namespaces share, one command

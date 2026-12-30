@@ -1,7 +1,7 @@
 using System;
-using DotKernel.Interfaces;
+using DotOS.Interfaces;
 
-namespace DotKernel.Gui
+namespace DotOS.Gui
 {
     /// <summary>One line of text to type into. Shift with a key that moves selects, Control moves by words, and Control+A selects all.</summary>
     public sealed class TextBox : Widget

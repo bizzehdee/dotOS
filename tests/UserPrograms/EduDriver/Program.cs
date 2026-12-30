@@ -1,10 +1,10 @@
 using System;
-using DotKernel.Abi;
-using DotKernel.Drivers;
-using DotKernel.Hardware;
-using DotKernel.User.Runtime;
+using DotOS.Abi;
+using DotOS.Drivers;
+using DotOS.Hardware;
+using DotOS.User.Runtime;
 
-namespace DotKernel.Tests.EduDriver
+namespace DotOS.Tests.EduDriver
 {
     /// <summary>
     /// A driver for QEMU's edu device (hw/misc/edu.c) through the driver SDK alone (#53). Started by Device (#51) it runs

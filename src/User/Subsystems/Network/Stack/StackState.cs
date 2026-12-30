@@ -2,7 +2,7 @@
 using System;
 using System.Collections.Generic;
 
-namespace DotKernel.NetworkSubsystem
+namespace DotOS.NetworkSubsystem
 {
     /// <summary>What the protocols share. The stack has no threads and no clock of its own: whoever calls it says what time it is.</summary>
     internal sealed class StackState

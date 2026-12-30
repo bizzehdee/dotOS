@@ -1,9 +1,9 @@
 using System.Collections.Generic;
-using DotKernel.Abi;
-using DotKernel.Interfaces;
-using DotKernel.User.Runtime;
+using DotOS.Abi;
+using DotOS.Interfaces;
+using DotOS.User.Runtime;
 
-namespace DotKernel.Drivers.Block.VirtioBlk
+namespace DotOS.Drivers.Block.VirtioBlk
 {
     /// <summary>
     /// Virtio disks (#70), each published as an <see cref="IBlockDevice"/>. A transitional device, which QEMU makes of a disk on

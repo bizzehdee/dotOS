@@ -5,10 +5,10 @@
   -->
   <PropertyGroup>
     <AssemblyName>network-tests</AssemblyName>
-    <RootNamespace>DotKernel.Tests.NetworkTests</RootNamespace>
-    <DotKernelKind>Test</DotKernelKind>
+    <RootNamespace>DotOS.Tests.NetworkTests</RootNamespace>
+    <DotOSKind>Test</DotOSKind>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="../../../src/User/Interfaces/DotKernel.Interfaces.csproj" />
+    <ProjectReference Include="../../../src/User/Interfaces/DotOS.Interfaces.csproj" />
   </ItemGroup>
 </Project>

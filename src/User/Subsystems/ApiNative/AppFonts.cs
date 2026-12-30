@@ -1,9 +1,9 @@
 using System;
-using DotKernel.Abi;
-using DotKernel.Interfaces;
-using DotKernel.Ipc;
+using DotOS.Abi;
+using DotOS.Interfaces;
+using DotOS.Ipc;
 
-namespace DotKernel.ApiNative
+namespace DotOS.ApiNative
 {
     /// <summary>The fonts that apps can have (#96). Each app gets a copy of its own and pays for it: nothing is shared, so nobody can change what another one reads.</summary>
     internal sealed class AppFonts

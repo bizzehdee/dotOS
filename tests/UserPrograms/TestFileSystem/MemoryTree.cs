@@ -1,11 +1,11 @@
 #nullable enable
 using System;
 using System.Collections.Generic;
-using DotKernel.Abi;
-using DotKernel.Interfaces;
-using DotKernel.Ipc;
+using DotOS.Abi;
+using DotOS.Interfaces;
+using DotOS.Ipc;
 
-namespace DotKernel.Tests.TestFileSystem
+namespace DotOS.Tests.TestFileSystem
 {
     /// <summary>
     /// <see cref="IFileSystemDriver"/> over memory (#75), for the guest's test driver and the host's tests of the FileSystem subsystem. Names

@@ -2,9 +2,9 @@
 using System;
 using System.Collections.Generic;
 using System.Threading;
-using DotKernel.Abi;
+using DotOS.Abi;
 
-namespace DotKernel.Drivers.Usb.Xhci
+namespace DotOS.Drivers.Usb.Xhci
 {
     /// <summary>
     /// Puts transfers into the rings and takes them out again (#82; xHCI 1.2c §4.11.2). It gives the controller no commands: what needs one is

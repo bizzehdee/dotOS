@@ -1,7 +1,7 @@
-using DotKernel.Ipc;
+using DotOS.Ipc;
 using Xunit;
 
-namespace DotKernel.Tests.Host;
+namespace DotOS.Tests.Host;
 
 /// <summary>
 /// What an <see cref="IpcReader"/> tells a server about a request's capabilities (#123): how many a dispatcher has read,

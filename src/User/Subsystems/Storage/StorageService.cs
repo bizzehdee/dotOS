@@ -1,11 +1,11 @@
 #nullable enable
 using System.Collections.Generic;
-using DotKernel.Abi;
-using DotKernel.Interfaces;
-using DotKernel.Ipc;
-using DotKernel.User.Runtime;
+using DotOS.Abi;
+using DotOS.Interfaces;
+using DotOS.Ipc;
+using DotOS.User.Runtime;
 
-namespace DotKernel.StorageSubsystem
+namespace DotOS.StorageSubsystem
 {
     /// <summary>
     /// <see cref="IStorage"/> (#71): the disks there are, which one thread keeps up with through Device, and another that writes their

@@ -1,5 +1,5 @@
 #nullable enable
-namespace DotKernel.AcpiSubsystem.Aml
+namespace DotOS.AcpiSubsystem.Aml
 {
     /// <summary>The terms that make names, and the walk over a term that does not run it.</summary>
     internal sealed partial class AmlEvaluation

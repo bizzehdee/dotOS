@@ -1,7 +1,7 @@
 #nullable enable
-using DotKernel.Abi;
+using DotOS.Abi;
 
-namespace DotKernel.Drivers
+namespace DotOS.Drivers
 {
     /// <summary>
     /// One interrupt for a driver (#53), whichever controller delivers it: a wired line, an MSI made through the device's

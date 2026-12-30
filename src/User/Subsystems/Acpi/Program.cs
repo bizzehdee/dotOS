@@ -1,10 +1,10 @@
-using DotKernel.Abi;
-using DotKernel.Hardware;
-using DotKernel.Interfaces;
-using DotKernel.Ipc;
-using DotKernel.User.Runtime;
+using DotOS.Abi;
+using DotOS.Hardware;
+using DotOS.Interfaces;
+using DotOS.Ipc;
+using DotOS.User.Runtime;
 
-namespace DotKernel.AcpiSubsystem
+namespace DotOS.AcpiSubsystem
 {
     /// <summary>The ACPI subsystem (#62): serves <see cref="IAcpi"/> on the endpoint Init gave it until Init closes it.</summary>
     internal static class Program

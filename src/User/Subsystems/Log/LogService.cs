@@ -1,10 +1,10 @@
-using DotKernel.Abi;
-using DotKernel.Interfaces;
-using DotKernel.Ipc;
-using DotKernel.Subsystems;
-using DotKernel.User.Runtime;
+using DotOS.Abi;
+using DotOS.Interfaces;
+using DotOS.Ipc;
+using DotOS.Subsystems;
+using DotOS.User.Runtime;
 
-namespace DotKernel.LogSubsystem
+namespace DotOS.LogSubsystem
 {
     /// <summary><see cref="ILog"/> (#60): the <see cref="LogBook"/> behind a lock, each call checked against the caller's badge.</summary>
     internal sealed class LogService : ILog

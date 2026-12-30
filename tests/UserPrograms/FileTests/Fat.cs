@@ -1,10 +1,10 @@
 using System;
 using System.Collections.Generic;
-using DotKernel.Abi;
-using DotKernel.Interfaces;
-using DotKernel.User.Runtime;
+using DotOS.Abi;
+using DotOS.Interfaces;
+using DotOS.User.Runtime;
 
-namespace DotKernel.Tests.FileTests
+namespace DotOS.Tests.FileTests
 {
     /// <summary>
     /// The FAT32 and initrd drivers in the guest (#76). The host made two volumes, labelled FIRST and SECOND, with files whose contents follow
@@ -14,7 +14,7 @@ namespace DotKernel.Tests.FileTests
     {
         private const FileRights ReadWrite = FileRights.Read | FileRights.Write;
         private const int Many = 120;
-        private const string Folder = "/From DotKernel";
+        private const string Folder = "/From dotOS";
 
         private static OpenedDirectory s_top;
         private static FileSystemProxy s_admin;

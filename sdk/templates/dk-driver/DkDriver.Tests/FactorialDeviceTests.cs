@@ -1,5 +1,5 @@
-using DotKernel.Abi;
-using DotKernel.Sdk.Testing;
+using DotOS.Abi;
+using DotOS.Sdk.Testing;
 using Xunit;
 
 namespace DkDriver.Tests;

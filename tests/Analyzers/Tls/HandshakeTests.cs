@@ -4,13 +4,13 @@ using System.Security.Authentication;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text.RegularExpressions;
-using DotKernel.Crypto;
-using DotKernel.Tests.Integration.Infrastructure;
-using DotKernel.Tls;
+using DotOS.Crypto;
+using DotOS.Tests.Integration.Infrastructure;
+using DotOS.Tls;
 using Xunit;
-using Request = DotKernel.Tests.Analyzers.Tls.TestAuthority.Request;
+using Request = DotOS.Tests.Analyzers.Tls.TestAuthority.Request;
 
-namespace DotKernel.Tests.Analyzers.Tls;
+namespace DotOS.Tests.Analyzers.Tls;
 
 /// <summary>The client of TLS 1.3 (#93): against recorded handshakes, against .NET's server, and against one that misbehaves.</summary>
 public sealed partial class HandshakeTests

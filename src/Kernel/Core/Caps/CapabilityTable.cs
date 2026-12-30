@@ -1,5 +1,5 @@
 #nullable disable
-using DotKernel.Abi;
+using DotOS.Abi;
 using SpinLock = DotKernel.Core.Sync.SpinLock;
 
 namespace DotKernel.Core.Caps

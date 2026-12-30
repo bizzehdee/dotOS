@@ -1,6 +1,6 @@
 {
   "msbuild-sdks": {
-    "DotKernel.Sdk": "DK_SDK_VERSION"
+    "DotOS.Sdk": "DK_SDK_VERSION"
   },
   "test": {
     "runner": "Microsoft.Testing.Platform"

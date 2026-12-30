@@ -1,10 +1,10 @@
 #nullable enable
 using System.Collections.Generic;
-using DotKernel.Abi;
-using DotKernel.Interfaces;
-using DotKernel.Ipc;
+using DotOS.Abi;
+using DotOS.Interfaces;
+using DotOS.Ipc;
 
-namespace DotKernel.StorageSubsystem
+namespace DotOS.StorageSubsystem
 {
     /// <summary>
     /// Serves a disk's volumes as block devices (#71). The caller's badge says which volume it has, and every place it names is counted

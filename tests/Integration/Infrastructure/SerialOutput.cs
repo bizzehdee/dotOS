@@ -1,6 +1,6 @@
 using System.Text.RegularExpressions;
 
-namespace DotKernel.Tests.Integration.Infrastructure;
+namespace DotOS.Tests.Integration.Infrastructure;
 
 /// <summary>The guest's serial output as lines, without the terminal control sequences the firmware sends.</summary>
 public static partial class SerialOutput

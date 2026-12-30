@@ -2,7 +2,7 @@
 
 using System;
 
-namespace DotKernel.Crypto
+namespace DotOS.Crypto
 {
     /// <summary>
     /// Signatures (RFC 8032 §5.1, #93). Signing does the same steps whatever the key is. Checking takes only the one way that §5.1.7 describes: S below the

@@ -1,7 +1,7 @@
-using DotKernel.Abi;
-using DotKernel.Ipc;
+using DotOS.Abi;
+using DotOS.Ipc;
 
-namespace DotKernel.Interfaces
+namespace DotOS.Interfaces
 {
     /// <summary>
     /// The network as an app reaches it (#90), as far as its manifest and the owner allow (#91), and without seeing what this machine has for cards and addresses. Each app has a session of

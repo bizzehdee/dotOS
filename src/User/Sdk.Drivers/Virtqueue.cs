@@ -1,9 +1,9 @@
 #nullable enable
 using System;
 using System.Threading;
-using DotKernel.Abi;
+using DotOS.Abi;
 
-namespace DotKernel.Drivers
+namespace DotOS.Drivers
 {
     /// <summary>One piece of a request on a <see cref="Virtqueue"/>: memory at a bus address the device reads, or writes.</summary>
     public readonly struct VirtqueueSegment

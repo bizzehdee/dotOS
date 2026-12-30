@@ -5,12 +5,12 @@
   -->
   <PropertyGroup>
     <AssemblyName>network</AssemblyName>
-    <RootNamespace>DotKernel.NetworkSubsystem</RootNamespace>
-    <DotKernelKind>Subsystem</DotKernelKind>
+    <RootNamespace>DotOS.NetworkSubsystem</RootNamespace>
+    <DotOSKind>Subsystem</DotOSKind>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="../../Interfaces/DotKernel.Interfaces.csproj" />
-    <ProjectReference Include="../../Crypto/DotKernel.Crypto.csproj" />
+    <ProjectReference Include="../../Interfaces/DotOS.Interfaces.csproj" />
+    <ProjectReference Include="../../Crypto/DotOS.Crypto.csproj" />
     <!-- The batches of frames, as the drivers of the cards read and write them. -->
     <Compile Include="../../Drivers/Net/Shared/NetBatch.cs" Link="Cards/NetBatch.cs" />
   </ItemGroup>

@@ -1,9 +1,9 @@
 using System.Collections.Immutable;
 using System.Reflection.Metadata;
 using System.Reflection.PortableExecutable;
-using DotKernel.Drivers;
+using DotOS.Drivers;
 
-namespace DotKernel.Tools.DriverManifest;
+namespace DotOS.Tools.DriverManifest;
 
 /// <summary>
 /// Builds a driver's <see cref="Drivers.DriverManifest"/> from the attributes in its compiled IL (#50): the one class marked
@@ -13,7 +13,7 @@ namespace DotKernel.Tools.DriverManifest;
 /// </summary>
 public static class ManifestReader
 {
-    private const string Namespace = "DotKernel.Drivers.";
+    private const string Namespace = "DotOS.Drivers.";
 
     public static bool TryRead(string assembly, IReadOnlyList<string> architectures, out Drivers.DriverManifest manifest, out string error)
     {

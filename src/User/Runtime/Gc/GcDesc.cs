@@ -1,6 +1,6 @@
 using DotKernel.Core.Rt;
 
-namespace DotKernel.User.Runtime.Gc
+namespace DotOS.User.Runtime.Gc
 {
     /// <summary>Called for each reference slot of an object (#43).</summary>
     internal unsafe interface IReferenceVisitor

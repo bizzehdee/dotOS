@@ -1,8 +1,8 @@
 using DotKernel.Core.Sched;
-using DotKernel.Tests.Host.Infrastructure;
+using DotOS.Tests.Host.Infrastructure;
 using Xunit;
 
-namespace DotKernel.Tests.Host;
+namespace DotOS.Tests.Host;
 
 /// <summary>
 /// The whole scheduling policy on a model of 4 and 8 CPUs (two SMT threads per core), the host-side half of

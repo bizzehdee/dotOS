@@ -1,12 +1,12 @@
-using DotKernel.Abi;
-using DotKernel.FileSystemSubsystem;
-using DotKernel.Interfaces;
-using DotKernel.Ipc;
-using DotKernel.Sdk.Testing;
-using DotKernel.Tests.TestFileSystem;
+using DotOS.Abi;
+using DotOS.FileSystemSubsystem;
+using DotOS.Interfaces;
+using DotOS.Ipc;
+using DotOS.Sdk.Testing;
+using DotOS.Tests.TestFileSystem;
 using Xunit;
 
-namespace DotKernel.Tests.Analyzers.FileSystem;
+namespace DotOS.Tests.Analyzers.FileSystem;
 
 /// <summary>The FileSystem subsystem's requests and sessions (#75) in-process, with drivers over memory, through the generated IPC code.</summary>
 internal sealed class FileSystemHarness

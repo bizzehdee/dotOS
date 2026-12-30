@@ -1,7 +1,7 @@
 #nullable enable
 using System;
 
-namespace DotKernel.NetworkSubsystem
+namespace DotOS.NetworkSubsystem
 {
     /// <summary>Names of machines (RFC 1035 §2.3.4, §4.1.4): here in small letters, without a dot at the end.</summary>
     internal static class DnsName

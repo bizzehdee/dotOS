@@ -1,6 +1,6 @@
 #nullable enable
 using System;
-namespace DotKernel.Drivers.Usb.Hid
+namespace DotOS.Drivers.Usb.Hid
 {
     /// <summary>Controls of the same kind that follow each other in a report (#83; HID 1.11 §6.2.2.5).</summary>
     internal sealed class HidField

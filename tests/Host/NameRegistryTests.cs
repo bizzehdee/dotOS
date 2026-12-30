@@ -1,9 +1,9 @@
-using DotKernel.Abi;
-using DotKernel.Interfaces;
-using DotKernel.Name;
+using DotOS.Abi;
+using DotOS.Interfaces;
+using DotOS.Name;
 using Xunit;
 
-namespace DotKernel.Tests.Host;
+namespace DotOS.Tests.Host;
 
 /// <summary>
 /// The Name subsystem's table (#48): the first registration of a name wins, only its badge may replace or remove it,

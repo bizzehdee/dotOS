@@ -1,7 +1,7 @@
 #nullable enable
 using System;
 
-namespace DotKernel.NetworkSubsystem
+namespace DotOS.NetworkSubsystem
 {
     /// <summary>The checksum of RFC 1071 that IPv4, ICMP, UDP and TCP share.</summary>
     internal static class InternetChecksum

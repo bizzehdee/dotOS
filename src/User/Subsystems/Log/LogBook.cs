@@ -1,11 +1,11 @@
 #nullable enable
 using System;
 using System.Collections.Generic;
-using DotKernel.Crypto;
-using DotKernel.Interfaces;
-using DotKernel.User.Runtime;
+using DotOS.Crypto;
+using DotOS.Interfaces;
+using DotOS.User.Runtime;
 
-namespace DotKernel.LogSubsystem
+namespace DotOS.LogSubsystem
 {
     /// <summary>One event (#60).</summary>
     internal sealed class LogEvent

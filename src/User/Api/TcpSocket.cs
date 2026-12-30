@@ -1,10 +1,10 @@
 using System;
-using DotKernel.Abi;
-using DotKernel.Interfaces;
-using DotKernel.Ipc;
-using DotKernel.User.Runtime;
+using DotOS.Abi;
+using DotOS.Interfaces;
+using DotOS.Ipc;
+using DotOS.User.Runtime;
 
-namespace DotKernel.Api
+namespace DotOS.Api
 {
     /// <summary>
     /// A connection of TCP (#90), from <see cref="NetworkAccess"/>. One thread may send while another receives. When it is broken every call says why:

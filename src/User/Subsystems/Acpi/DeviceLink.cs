@@ -1,12 +1,12 @@
 #nullable enable
 using System.Collections.Generic;
-using DotKernel.Abi;
-using DotKernel.AcpiSubsystem.Devices;
-using DotKernel.AcpiSubsystem.Events;
-using DotKernel.Interfaces;
-using DotKernel.Ipc;
+using DotOS.Abi;
+using DotOS.AcpiSubsystem.Devices;
+using DotOS.AcpiSubsystem.Events;
+using DotOS.Interfaces;
+using DotOS.Ipc;
 
-namespace DotKernel.AcpiSubsystem
+namespace DotOS.AcpiSubsystem
 {
     /// <summary>The Device that Init named last (#66): it is told of the firmware's devices and of what happens to them.</summary>
     internal sealed class DeviceLink : IDeviceEvents

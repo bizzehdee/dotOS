@@ -1,7 +1,7 @@
 using DotKernel.Core.Mm;
 using Xunit;
 
-namespace DotKernel.Tests.Host;
+namespace DotOS.Tests.Host;
 
 /// <summary>
 /// The kernel stack shape (src/Kernel/Core/Mm/KernelStackLayout.cs, #23): 16 KiB stacks in the upper half

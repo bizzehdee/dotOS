@@ -1,5 +1,5 @@
 #nullable enable
-namespace DotKernel.StorageSubsystem
+namespace DotOS.StorageSubsystem
 {
     /// <summary>A run of a disk's blocks that a filesystem can be on (#71): a partition, or a whole disk without a table.</summary>
     internal sealed class Volume

@@ -1,7 +1,7 @@
 #nullable enable
-using DotKernel.Interfaces;
+using DotOS.Interfaces;
 
-namespace DotKernel.NetworkSubsystem
+namespace DotOS.NetworkSubsystem
 {
     /// <summary>What an interface sends to: a card, or the machine itself.</summary>
     internal interface ILink

@@ -1,8 +1,8 @@
-using DotKernel.Abi;
-using DotKernel.Interfaces;
-using DotKernel.Ipc;
+using DotOS.Abi;
+using DotOS.Interfaces;
+using DotOS.Ipc;
 
-namespace DotKernel.Tests.Analyzers.Packages;
+namespace DotOS.Tests.Analyzers.Packages;
 
 /// <summary>A Package subsystem for a test, which overrides what it needs. Nothing else may be called.</summary>
 internal abstract class PlayedPackages : IPackages

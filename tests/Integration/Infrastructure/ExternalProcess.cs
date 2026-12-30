@@ -2,7 +2,7 @@ using System.Diagnostics;
 using System.Text;
 using System.Text.RegularExpressions;
 
-namespace DotKernel.Tests.Integration.Infrastructure;
+namespace DotOS.Tests.Integration.Infrastructure;
 
 /// <summary>What a finished (or timed-out) external process produced.</summary>
 public sealed record ProcessResult(int? ExitCode, string StandardOutput, string StandardError, bool TimedOut)

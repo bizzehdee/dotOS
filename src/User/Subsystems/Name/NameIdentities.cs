@@ -1,7 +1,7 @@
-using DotKernel.Abi;
-using DotKernel.Interfaces;
+using DotOS.Abi;
+using DotOS.Interfaces;
 
-namespace DotKernel.Name
+namespace DotOS.Name
 {
     /// <summary>
     /// The identities Name mints (#49): fresh badges, from <see cref="NameBadges.FirstMinted"/> upwards, for delegators only.

@@ -1,4 +1,4 @@
-namespace DotKernel.Abi
+namespace DotOS.Abi
 {
     /// <summary>
     /// The kernel's syscall numbers (plan §7), the same on every architecture. Shared by the kernel and user images,

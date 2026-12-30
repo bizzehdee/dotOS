@@ -1,9 +1,9 @@
 using DotKernel.Core.Hardware;
 using DotKernel.Hal.Contracts;
-using DotKernel.Tests.Host.Infrastructure;
+using DotOS.Tests.Host.Infrastructure;
 using Xunit;
 
-namespace DotKernel.Tests.Host;
+namespace DotOS.Tests.Host;
 
 /// <summary>What a device can reach through its IOMMU, and when (#73), with an IOMMU in memory that forgets nothing until it is told to.</summary>
 [Collection(FramePoolCollection.Name)]

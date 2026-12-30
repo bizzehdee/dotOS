@@ -2,7 +2,7 @@
 
 using System;
 
-namespace DotKernel.Crypto
+namespace DotOS.Crypto
 {
     /// <summary>
     /// AES (FIPS 197, #93), only to encrypt, four blocks at a time. The usual tables are read at places that depend on the key, which others on the machine

@@ -1,4 +1,4 @@
-# What a conservative collector over DotKernel's suspension needs
+# What a conservative collector over dotOS's suspension needs
 
 Established: 2026-12-18
 

@@ -1,4 +1,4 @@
-using DotKernel.Abi;
+using DotOS.Abi;
 using DotKernel.Core.Threading;
 
 namespace DotKernel.Core.Debug

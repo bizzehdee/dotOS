@@ -1,8 +1,8 @@
 using System;
-using DotKernel.Abi;
-using DotKernel.Ipc;
+using DotOS.Abi;
+using DotOS.Ipc;
 
-namespace DotKernel.Interfaces
+namespace DotOS.Interfaces
 {
     /// <summary>What a package of a repository (#92) is to what is installed.</summary>
     public enum PackageStanding : byte

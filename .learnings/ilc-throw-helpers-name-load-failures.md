@@ -1,4 +1,4 @@
-# Keep ILC's type-load throw helpers in DotKernel.Corlib: without them, errors hide their cause
+# Keep ILC's type-load throw helpers in DotOS.Corlib: without them, errors hide their cause
 
 Established: 2026-12-16
 
@@ -19,5 +19,5 @@ in `https://github.com/dotnet/runtime/blob/v11.0.0/src/coreclr/tools/Common/Type
 follow `https://github.com/dotnet/runtime/blob/v11.0.0/src/coreclr/nativeaot/System.Private.CoreLib/src/Internal/Runtime/CompilerHelpers/ThrowHelpers.cs`, and ILC checks only the
 parameter count.
 
-**Apply:** keep all nine in `DotKernel.Corlib`. Do not pass ILC an option that turns IL1005
+**Apply:** keep all nine in `DotOS.Corlib`. Do not pass ILC an option that turns IL1005
 into a warning, or the image would build and fail fast at run time instead.

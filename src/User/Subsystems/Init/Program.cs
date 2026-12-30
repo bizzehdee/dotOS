@@ -1,12 +1,12 @@
 using System;
-using DotKernel.Abi;
-using DotKernel.Hardware;
-using DotKernel.Interfaces;
-using DotKernel.Ipc;
-using DotKernel.Processes;
-using DotKernel.User.Runtime;
+using DotOS.Abi;
+using DotOS.Hardware;
+using DotOS.Interfaces;
+using DotOS.Ipc;
+using DotOS.Processes;
+using DotOS.User.Runtime;
 
-namespace DotKernel.Init
+namespace DotOS.Init
 {
     /// <summary>
     /// Init (M6 #30, M8 #48, #49, M9 #56): the first user process. It starts the Name and Process subsystems from the
@@ -74,7 +74,7 @@ namespace DotKernel.Init
         // Package's (#78): room for the largest program it hands out (PackageStore.MaxProgramBytes) and its own heap.
         private const ulong PackageMemoryBytes = 24UL * 1024 * 1024;
         private const ulong PackageCapabilities = 128;
-        private const string BuildKeyMember = "dotkernel-build.pub";
+        private const string BuildKeyMember = "dotos-build.pub";
         private const int MaxKeyBytes = 4096;
         private const string RootsMember = "trusted-roots";             // the authorities whose certificates are believed (#93)
         private const int MaxRootsBytes = 1024 * 1024;

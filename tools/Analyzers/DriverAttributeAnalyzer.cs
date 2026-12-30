@@ -1,11 +1,11 @@
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
-using DotKernel.Drivers;
+using DotOS.Drivers;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.Diagnostics;
 
-namespace DotKernel.Analyzers;
+namespace DotOS.Analyzers;
 
 /// <summary>
 /// The driver attributes checked at compile time (#50, plan §8.1), with the same rules the manifest is parsed with
@@ -16,8 +16,8 @@ namespace DotKernel.Analyzers;
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class DriverAttributeAnalyzer : DiagnosticAnalyzer
 {
-    private const string Category = "DotKernel.Drivers";
-    private const string Namespace = "DotKernel.Drivers.";
+    private const string Category = "DotOS.Drivers";
+    private const string Namespace = "DotOS.Drivers.";
 
     public static readonly DiagnosticDescriptor BadNameOrVersion = new(
         "DK2001", "A driver name or version the manifest refuses", "{0}", Category, DiagnosticSeverity.Error, isEnabledByDefault: true,
@@ -32,7 +32,7 @@ public sealed class DriverAttributeAnalyzer : DiagnosticAnalyzer
         customTags: WellKnownDiagnosticTags.CompilationEnd);
 
     public static readonly DiagnosticDescriptor NotADriverProject = new(
-        "DK2004", "A [Driver] class outside a Driver-kind project", "'{0}' is marked [Driver] in a project of kind '{1}'; set DotKernelKind to Driver",
+        "DK2004", "A [Driver] class outside a Driver-kind project", "'{0}' is marked [Driver] in a project of kind '{1}'; set DotOSKind to Driver",
         Category, DiagnosticSeverity.Error, isEnabledByDefault: true);
 
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => [BadNameOrVersion, BadMatch, TwoDrivers, NotADriverProject];
@@ -43,7 +43,7 @@ public sealed class DriverAttributeAnalyzer : DiagnosticAnalyzer
         context.EnableConcurrentExecution();
         context.RegisterCompilationStartAction(start =>
         {
-            start.Options.AnalyzerConfigOptionsProvider.GlobalOptions.TryGetValue("build_property.DotKernelKind", out var kind);
+            start.Options.AnalyzerConfigOptionsProvider.GlobalOptions.TryGetValue("build_property.DotOSKind", out var kind);
             var drivers = new List<INamedTypeSymbol>();
             var gate = new object();
             start.RegisterSymbolAction(symbolContext =>

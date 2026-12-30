@@ -6,12 +6,12 @@
   -->
   <PropertyGroup>
     <AssemblyName>kernel-tests</AssemblyName>
-    <RootNamespace>DotKernel.Tests.KernelTests</RootNamespace>
+    <RootNamespace>DotOS.Tests.KernelTests</RootNamespace>
     <!-- Test code (#45): raw syscalls and pointers, against the full corlib and the runtime's internals; never signed. -->
-    <DotKernelKind>Test</DotKernelKind>
+    <DotOSKind>Test</DotOSKind>
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../Shared/CryptoVectors.cs" Link="CryptoVectors.cs" />
-    <ProjectReference Include="../../../src/User/Crypto/DotKernel.Crypto.csproj" />
+    <ProjectReference Include="../../../src/User/Crypto/DotOS.Crypto.csproj" />
   </ItemGroup>
 </Project>

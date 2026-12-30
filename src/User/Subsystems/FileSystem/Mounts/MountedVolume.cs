@@ -1,11 +1,11 @@
 #nullable enable
 using System.Collections.Generic;
-using DotKernel.Abi;
-using DotKernel.Interfaces;
-using DotKernel.Ipc;
-using DotKernel.User.Runtime;
+using DotOS.Abi;
+using DotOS.Interfaces;
+using DotOS.Ipc;
+using DotOS.User.Runtime;
 
-namespace DotKernel.FileSystemSubsystem
+namespace DotOS.FileSystemSubsystem
 {
     /// <summary>
     /// A volume and the session to its driver (#75). Only a few calls are in the driver at once, so that a slow or hung one occupies only

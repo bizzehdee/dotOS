@@ -2,7 +2,7 @@ using System;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
-namespace DotKernel.RuntimeHelperProbe
+namespace DotOS.RuntimeHelperProbe
 {
     // One export per feature, so each demanded symbol can be attributed to the feature that needs it.
     // Arguments come from the caller so ILC cannot fold the code away.

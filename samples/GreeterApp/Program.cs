@@ -1,9 +1,9 @@
-using DotKernel.Abi;
-using DotKernel.Api;
-using DotKernel.Ipc;
-using DotKernel.User.Runtime;
+using DotOS.Abi;
+using DotOS.Api;
+using DotOS.Ipc;
+using DotOS.User.Runtime;
 
-namespace DotKernel.Samples.GreeterApp
+namespace DotOS.Samples.GreeterApp
 {
     /// <summary>A greeting service (protocol 0x0100, as the dk-library template's).</summary>
     [IpcInterface(Protocol = 0x0100)]

@@ -1,7 +1,7 @@
 #nullable enable
 using System;
 
-namespace DotKernel.NetworkSubsystem
+namespace DotOS.NetworkSubsystem
 {
     /// <summary>
     /// Makes segments. For a card that cuts long ones itself, data segments that follow each other are gathered into one (TSO): what a

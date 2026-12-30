@@ -1,10 +1,10 @@
 #nullable enable
-using DotKernel.Abi;
-using DotKernel.Interfaces;
-using DotKernel.Ipc;
-using DotKernel.User.Runtime;
+using DotOS.Abi;
+using DotOS.Interfaces;
+using DotOS.Ipc;
+using DotOS.User.Runtime;
 
-namespace DotKernel.Drivers.Net.VirtioNet
+namespace DotOS.Drivers.Net.VirtioNet
 {
     /// <summary>Virtio network cards (#87), each published as an <see cref="INetDevice"/>.</summary>
     [Driver("virtio-net", Version = "0.1.0")]

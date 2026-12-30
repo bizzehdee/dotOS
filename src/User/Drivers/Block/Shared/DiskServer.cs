@@ -1,9 +1,9 @@
-using DotKernel.Abi;
-using DotKernel.Interfaces;
-using DotKernel.Ipc;
-using DotKernel.User.Runtime;
+using DotOS.Abi;
+using DotOS.Interfaces;
+using DotOS.Ipc;
+using DotOS.User.Runtime;
 
-namespace DotKernel.Drivers.Block
+namespace DotOS.Drivers.Block
 {
     /// <summary>Publishes one disk (#70) and serves it on a thread of its own, one request after the other.</summary>
     internal sealed class DiskServer

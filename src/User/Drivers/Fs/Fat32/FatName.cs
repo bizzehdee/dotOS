@@ -1,7 +1,7 @@
 #nullable enable
 using System;
 
-namespace DotKernel.Drivers.Fs.Fat32
+namespace DotOS.Drivers.Fs.Fat32
 {
     /// <summary>FAT's names (#76): long ones as they are, and the short one of 8 and 3 characters that every entry has.</summary>
     internal static class FatName

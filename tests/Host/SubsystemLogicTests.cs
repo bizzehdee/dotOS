@@ -1,10 +1,10 @@
-using DotKernel.ConsoleSubsystem;
-using DotKernel.InputSubsystem;
-using DotKernel.Interfaces;
-using DotKernel.TimeSubsystem;
+using DotOS.ConsoleSubsystem;
+using DotOS.InputSubsystem;
+using DotOS.Interfaces;
+using DotOS.TimeSubsystem;
 using Xunit;
 
-namespace DotKernel.Tests.Host;
+namespace DotOS.Tests.Host;
 
 /// <summary>
 /// The pure parts of the Input, Time and Console subsystems (#56): keymaps, keyboard state, repeat, pointer acceleration,

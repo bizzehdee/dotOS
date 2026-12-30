@@ -1,10 +1,10 @@
-using DotKernel.Abi;
-using DotKernel.Drivers.Block;
-using DotKernel.Drivers.Block.Ahci;
-using DotKernel.Sdk.Testing;
+using DotOS.Abi;
+using DotOS.Drivers.Block;
+using DotOS.Drivers.Block.Ahci;
+using DotOS.Sdk.Testing;
 using Xunit;
 
-namespace DotKernel.Tests.Analyzers.Block;
+namespace DotOS.Tests.Analyzers.Block;
 
 /// <summary>The AHCI driver (#70) against a simulated controller.</summary>
 [Collection(BlockCollection.Name)]

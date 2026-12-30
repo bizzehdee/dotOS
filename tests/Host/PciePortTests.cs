@@ -1,8 +1,8 @@
-using DotKernel.Drivers;
-using DotKernel.Drivers.Pci;
+using DotOS.Drivers;
+using DotOS.Drivers.Pci;
 using Xunit;
 
-namespace DotKernel.Tests.Host;
+namespace DotOS.Tests.Host;
 
 /// <summary>A hot-plug slot that the system deals with itself (#72), on a simulated port whose card, link, button and power the test holds.</summary>
 public sealed class PciePortTests

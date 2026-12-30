@@ -1,13 +1,13 @@
 using System;
-using DotKernel.Abi;
-using DotKernel.AcpiSubsystem;
-using DotKernel.AcpiSubsystem.Sleep;
-using DotKernel.Hardware;
-using DotKernel.Interfaces;
-using DotKernel.Ipc;
-using DotKernel.User.Runtime;
+using DotOS.Abi;
+using DotOS.AcpiSubsystem;
+using DotOS.AcpiSubsystem.Sleep;
+using DotOS.Hardware;
+using DotOS.Interfaces;
+using DotOS.Ipc;
+using DotOS.User.Runtime;
 
-namespace DotKernel.Init
+namespace DotOS.Init
 {
     /// <summary>
     /// What a shutdown (#79) needs besides stopping each subsystem: from <see cref="Begin"/> on nothing is restarted, and the machine stops however long

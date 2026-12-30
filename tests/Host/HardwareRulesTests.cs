@@ -1,7 +1,7 @@
 using DotKernel.Core.Hardware;
 using Xunit;
 
-namespace DotKernel.Tests.Host;
+namespace DotOS.Tests.Host;
 
 /// <summary>
 /// The carving rules of the hardware root (#54): no driver may be given RAM, kernel or bootloader memory, ACPI NVS, a

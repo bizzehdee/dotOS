@@ -1,12 +1,12 @@
 #nullable enable
 using System;
-using DotKernel.Abi;
-using DotKernel.Crypto;
-using DotKernel.Interfaces;
-using DotKernel.Subsystems;
-using DotKernel.User.Runtime;
+using DotOS.Abi;
+using DotOS.Crypto;
+using DotOS.Interfaces;
+using DotOS.Subsystems;
+using DotOS.User.Runtime;
 
-namespace DotKernel.LogSubsystem
+namespace DotOS.LogSubsystem
 {
     /// <summary>
     /// The <see cref="LogBook"/> on disk (#78, plan §14.3), as text: <c>events-000001.log</c> and on, a new one when one is full and the oldest removed;
@@ -20,7 +20,7 @@ namespace DotKernel.LogSubsystem
         public const int MaxAuditFiles = 16;
         public const int MaxCrashFiles = 32;
 
-        public const string AuditHeader = "dotkernel-audit 1 ";
+        public const string AuditHeader = "dotos-audit 1 ";
 
         private const string Events = "events-";
         private const string Audit = "audit-";

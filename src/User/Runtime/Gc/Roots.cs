@@ -1,6 +1,6 @@
 using DotKernel.Core.Rt;
 
-namespace DotKernel.User.Runtime.Gc
+namespace DotOS.User.Runtime.Gc
 {
     /// <summary>
     /// The image's own roots (#43): every GC static base, through ReadyToRun section 201's cells, and every object in the

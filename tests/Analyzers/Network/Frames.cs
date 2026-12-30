@@ -1,8 +1,8 @@
 using System.Buffers.Binary;
 using System.Net;
-using DotKernel.NetworkSubsystem;
+using DotOS.NetworkSubsystem;
 
-namespace DotKernel.Tests.Analyzers.Network;
+namespace DotOS.Tests.Analyzers.Network;
 
 /// <summary>Frames as the RFCs have them, written without the code under test.</summary>
 internal static class Frames
@@ -79,7 +79,7 @@ internal static class Frames
 
     public static ushort TypeOf(byte[] frame) => BinaryPrimitives.ReadUInt16BigEndian(frame.AsSpan(12));
 
-    public static ulong To(byte[] frame) => DotKernel.NetworkSubsystem.Ethernet.ReadAddress(frame);
+    public static ulong To(byte[] frame) => DotOS.NetworkSubsystem.Ethernet.ReadAddress(frame);
 
     /// <summary>What is in the IPv4 packet of a frame, after its header was checked.</summary>
     public static byte[] DataOf(byte[] frame, out string source, out string destination, out int fragment)

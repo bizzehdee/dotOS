@@ -1,10 +1,10 @@
 #nullable enable
 using System.Collections.Generic;
-using DotKernel.Abi;
-using DotKernel.Ipc;
-using DotKernel.User.Runtime;
+using DotOS.Abi;
+using DotOS.Ipc;
+using DotOS.User.Runtime;
 
-namespace DotKernel.StorageSubsystem
+namespace DotOS.StorageSubsystem
 {
     /// <summary>
     /// The disks that are to leave (#72), for which FileSystem has to let go of their volumes first. Each time a disk is to leave has a number

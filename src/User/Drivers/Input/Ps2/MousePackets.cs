@@ -1,4 +1,4 @@
-namespace DotKernel.Drivers.Ps2
+namespace DotOS.Drivers.Ps2
 {
     /// <summary>
     /// PS/2 mouse packets (#55): three bytes, or four once the IntelliMouse wheel (id 3) or five-button mode (id 4) is

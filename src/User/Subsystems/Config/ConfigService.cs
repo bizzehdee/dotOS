@@ -1,10 +1,10 @@
-using DotKernel.Abi;
-using DotKernel.Interfaces;
-using DotKernel.Ipc;
-using DotKernel.Subsystems;
-using DotKernel.User.Runtime;
+using DotOS.Abi;
+using DotOS.Interfaces;
+using DotOS.Ipc;
+using DotOS.Subsystems;
+using DotOS.User.Runtime;
 
-namespace DotKernel.ConfigSubsystem
+namespace DotOS.ConfigSubsystem
 {
     /// <summary>
     /// <see cref="IConfig"/> (#60): the <see cref="ConfigStore"/> behind a lock. A section's capability is badged with its

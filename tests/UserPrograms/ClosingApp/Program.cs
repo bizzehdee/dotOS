@@ -1,10 +1,10 @@
-using DotKernel.Abi;
-using DotKernel.Api;
-using DotKernel.Interfaces;
-using DotKernel.Ipc;
-using DotKernel.User.Runtime;
+using DotOS.Abi;
+using DotOS.Api;
+using DotOS.Interfaces;
+using DotOS.Ipc;
+using DotOS.User.Runtime;
 
-namespace DotKernel.Tests.ClosingApp
+namespace DotOS.Tests.ClosingApp
 {
     /// <summary>
     /// An app that is there when the machine stops (#79). It writes to <c>work.txt</c> all the time. Called <c>polite</c>, it asks to be told, and

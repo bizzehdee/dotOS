@@ -1,11 +1,11 @@
-using DotKernel.AcpiSubsystem;
-using DotKernel.AcpiSubsystem.Aml;
-using DotKernel.AcpiSubsystem.Devices;
-using DotKernel.Tests.Host.Infrastructure;
+using DotOS.AcpiSubsystem;
+using DotOS.AcpiSubsystem.Aml;
+using DotOS.AcpiSubsystem.Devices;
+using DotOS.Tests.Host.Infrastructure;
 using Xunit;
-using static DotKernel.Tests.Host.Infrastructure.Asl;
+using static DotOS.Tests.Host.Infrastructure.Asl;
 
-namespace DotKernel.Tests.Host;
+namespace DotOS.Tests.Host;
 
 /// <summary>The devices of the namespace (#65): their ids and resources, the PCI host bridges with their routes, and _OSC.</summary>
 public sealed class AcpiDeviceTests

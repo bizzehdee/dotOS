@@ -1,7 +1,7 @@
 using System;
-using DotKernel.Interfaces;
+using DotOS.Interfaces;
 
-namespace DotKernel.Api
+namespace DotOS.Api
 {
     /// <summary>An IP address of either kind (#90).</summary>
     public readonly struct NetworkAddress : IEquatable<NetworkAddress>

@@ -1,8 +1,8 @@
 #nullable enable
 using System;
-using DotKernel.Abi;
+using DotOS.Abi;
 
-namespace DotKernel.StorageSubsystem
+namespace DotOS.StorageSubsystem
 {
     /// <summary>
     /// A disk as the cache and the partition reader use it (#71): requests of whole blocks, through a buffer of

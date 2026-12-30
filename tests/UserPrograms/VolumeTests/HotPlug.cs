@@ -1,9 +1,9 @@
-using DotKernel.Abi;
-using DotKernel.Interfaces;
-using DotKernel.Ipc;
-using DotKernel.User.Runtime;
+using DotOS.Abi;
+using DotOS.Interfaces;
+using DotOS.Ipc;
+using DotOS.User.Runtime;
 
-namespace DotKernel.Tests.VolumeTests
+namespace DotOS.Tests.VolumeTests
 {
     /// <summary>
     /// Disks that come and go (#72). Each line ending in "now" has the host do something: plug the disk in, press its slot's button, or

@@ -1,9 +1,9 @@
-using DotKernel.Abi;
-using DotKernel.Interfaces;
-using DotKernel.Ipc;
-using DotKernel.User.Runtime;
+using DotOS.Abi;
+using DotOS.Interfaces;
+using DotOS.Ipc;
+using DotOS.User.Runtime;
 
-namespace DotKernel.PowerSubsystem
+namespace DotOS.PowerSubsystem
 {
     /// <summary>
     /// The Power subsystem (#79, plan §13). Init gives it its endpoint, Device without a role, for the power button and the thermal zones, and

@@ -1,9 +1,9 @@
 #nullable enable
 using System;
-using DotKernel.Abi;
-using DotKernel.Interfaces;
+using DotOS.Abi;
+using DotOS.Interfaces;
 
-namespace DotKernel.Drivers.Net.VirtioNet
+namespace DotOS.Drivers.Net.VirtioNet
 {
     /// <summary>
     /// A virtio network card (#87; VIRTIO 1.2 §5.1) with one queue each way. Every frame has a header in front that says what is to be done to it,

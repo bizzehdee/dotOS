@@ -1,7 +1,7 @@
 using System.Text;
-using DotKernel.DisplaySubsystem;
+using DotOS.DisplaySubsystem;
 
-namespace DotKernel.Tests.Integration.Infrastructure;
+namespace DotOS.Tests.Integration.Infrastructure;
 
 /// <summary>What a person sees on a <see cref="Screen"/> that the Display subsystem drew (#94): the console's text, read back by its font, and where the pointer is.</summary>
 internal static class ScreenText

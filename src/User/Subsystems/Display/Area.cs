@@ -1,4 +1,4 @@
-namespace DotKernel.DisplaySubsystem
+namespace DotOS.DisplaySubsystem
 {
     /// <summary>A rectangle of pixels (#94), empty when it has no width or no height. The right and lower edges are outside it. Pure: tested on the host.</summary>
     internal readonly struct Area

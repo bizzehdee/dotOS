@@ -1,4 +1,4 @@
-namespace DotKernel.Abi
+namespace DotOS.Abi
 {
     /// <summary>
     /// The kinds of kernel object a capability can name (#33, plan M7). Shared by the kernel and user images. Values are

@@ -1,6 +1,6 @@
-using DotKernel.Drivers;
+using DotOS.Drivers;
 
-namespace DotKernel.Drivers.CmosRtc
+namespace DotOS.Drivers.CmosRtc
 {
     /// <summary>
     /// The PC's CMOS clock (#55; Motorola MC146818A data sheet), through its index port (offset 0) and data port

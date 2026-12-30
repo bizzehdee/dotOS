@@ -1,7 +1,7 @@
 #nullable enable
 using System.Collections.Generic;
 
-namespace DotKernel.DebugSubsystem
+namespace DotOS.DebugSubsystem
 {
     /// <summary>
     /// The registers GDB is told an architecture has (#61), in its order: each one's size and which word of a

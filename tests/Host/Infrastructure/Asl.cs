@@ -1,7 +1,7 @@
 using System.Text;
-using DotKernel.AcpiSubsystem.Aml;
+using DotOS.AcpiSubsystem.Aml;
 
-namespace DotKernel.Tests.Host.Infrastructure;
+namespace DotOS.Tests.Host.Infrastructure;
 
 /// <summary>Assembles AML (#62): each method gives the bytes of one term, named as in ASL.</summary>
 internal static class Asl

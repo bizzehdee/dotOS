@@ -1,12 +1,12 @@
 using System;
 using System.Runtime.CompilerServices;
 using System.Threading;
-using DotKernel.Abi;
+using DotOS.Abi;
 using DotKernel.Core.Rt;
-using DotKernel.Ipc;
-using DotKernel.User.Runtime;
+using DotOS.Ipc;
+using DotOS.User.Runtime;
 
-namespace DotKernel.Tests.KernelTests
+namespace DotOS.Tests.KernelTests
 {
     /// <summary>
     /// The garbage collector (#43). <c>gc</c> checks that every kind of root keeps its objects through collections and

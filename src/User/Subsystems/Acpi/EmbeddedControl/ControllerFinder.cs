@@ -1,10 +1,10 @@
 #nullable enable
 using System;
 using System.Collections.Generic;
-using DotKernel.AcpiSubsystem.Aml;
-using DotKernel.AcpiSubsystem.Devices;
+using DotOS.AcpiSubsystem.Aml;
+using DotOS.AcpiSubsystem.Devices;
 
-namespace DotKernel.AcpiSubsystem.EmbeddedControl
+namespace DotOS.AcpiSubsystem.EmbeddedControl
 {
     /// <summary>
     /// Finds the Embedded Controller (#64): the first present device that has its id and two ports, or else what the ECDT

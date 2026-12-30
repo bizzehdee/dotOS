@@ -1,9 +1,9 @@
 using System.Buffers.Binary;
-using DotKernel.Drivers;
-using DotKernel.Drivers.Net;
-using DotKernel.Sdk.Testing;
+using DotOS.Drivers;
+using DotOS.Drivers.Net;
+using DotOS.Sdk.Testing;
 
-namespace DotKernel.Tests.Analyzers.Net;
+namespace DotOS.Tests.Analyzers.Net;
 
 /// <summary>A frame as the card got it, with what its header asked for.</summary>
 internal sealed record SentFrame(byte[] Bytes, byte Flags, byte Segment, int HeaderLength, int SegmentBytes, int ChecksumStart, int ChecksumOffset);

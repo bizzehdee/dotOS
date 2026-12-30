@@ -1,12 +1,12 @@
 using System.Buffers.Binary;
-using DotKernel.AcpiSubsystem.Aml;
-using DotKernel.AcpiSubsystem.Devices;
-using DotKernel.AcpiSubsystem.Events;
-using DotKernel.Tests.Host.Infrastructure;
+using DotOS.AcpiSubsystem.Aml;
+using DotOS.AcpiSubsystem.Devices;
+using DotOS.AcpiSubsystem.Events;
+using DotOS.Tests.Host.Infrastructure;
 using Xunit;
-using static DotKernel.Tests.Host.Infrastructure.Asl;
+using static DotOS.Tests.Host.Infrastructure.Asl;
 
-namespace DotKernel.Tests.Host;
+namespace DotOS.Tests.Host;
 
 /// <summary>The events behind the ACPI interrupt (#66), on simulated registers, and what a notification leads to.</summary>
 public sealed class PlatformEventTests

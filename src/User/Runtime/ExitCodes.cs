@@ -1,4 +1,4 @@
-namespace DotKernel.User.Runtime
+namespace DotOS.User.Runtime
 {
     /// <summary>The exit codes the runtime itself ends a program with (#30). A program's own come from its <c>Main</c>.</summary>
     internal static class ExitCodes

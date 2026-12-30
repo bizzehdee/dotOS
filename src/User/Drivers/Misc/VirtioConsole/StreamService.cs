@@ -1,10 +1,10 @@
 using System;
-using DotKernel.Abi;
-using DotKernel.Interfaces;
-using DotKernel.Ipc;
-using DotKernel.User.Runtime;
+using DotOS.Abi;
+using DotOS.Interfaces;
+using DotOS.Ipc;
+using DotOS.User.Runtime;
 
-namespace DotKernel.Drivers.VirtioConsole
+namespace DotOS.Drivers.VirtioConsole
 {
     /// <summary>Serves a port as an <see cref="IByteStream"/> (#61), with a thread that waits for, or polls for, received bytes.</summary>
     internal sealed class StreamService : IByteStream

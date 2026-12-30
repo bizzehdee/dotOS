@@ -1,14 +1,14 @@
-using DotKernel.Abi;
-using DotKernel.Drivers.Block;
-using DotKernel.Drivers.Block.UsbStorage;
-using DotKernel.Drivers.Usb;
-using DotKernel.Interfaces;
-using DotKernel.Sdk.Testing;
-using DotKernel.Tests.Analyzers.Block;
+using DotOS.Abi;
+using DotOS.Drivers.Block;
+using DotOS.Drivers.Block.UsbStorage;
+using DotOS.Drivers.Usb;
+using DotOS.Interfaces;
+using DotOS.Sdk.Testing;
+using DotOS.Tests.Analyzers.Block;
 using Xunit;
-using Fault = DotKernel.Tests.Analyzers.Usb.StorageFault;
+using Fault = DotOS.Tests.Analyzers.Usb.StorageFault;
 
-namespace DotKernel.Tests.Analyzers.Usb;
+namespace DotOS.Tests.Analyzers.Usb;
 
 /// <summary>The <c>usb-storage</c> driver (#84) with a simulated stick or card reader, on the real <c>xhci</c> driver and a simulated controller.</summary>
 [Collection(BlockCollection.Name)]

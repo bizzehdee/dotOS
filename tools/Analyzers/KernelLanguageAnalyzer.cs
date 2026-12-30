@@ -4,7 +4,7 @@ using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Diagnostics;
 
-namespace DotKernel.Analyzers;
+namespace DotOS.Analyzers;
 
 /// <summary>
 /// The C# the kernel's runtime does not support, rejected at build time (plan M3 and §21, "Kernel language
@@ -21,7 +21,7 @@ public sealed class KernelLanguageAnalyzer : DiagnosticAnalyzer
     public const string VariantTypeParameterId = "DK0004";
     public const string CatchClauseId = "DK0005";
 
-    private const string Category = "DotKernel.Runtime";
+    private const string Category = "DotOS.Runtime";
 
     private static readonly DiagnosticDescriptor ThreadStaticRule = new(
         ThreadStaticId,

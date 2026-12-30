@@ -2,7 +2,7 @@
 
 using System;
 
-namespace DotKernel.Crypto
+namespace DotOS.Crypto
 {
     /// <summary>SHA-512 (FIPS 180-4, section 6.4) of data that is all there; <see cref="Sha512Hasher"/> takes it in parts.</summary>
     public static class Sha512

@@ -2,7 +2,7 @@
 using System;
 using System.Collections.Generic;
 
-namespace DotKernel.DisplaySubsystem
+namespace DotOS.DisplaySubsystem
 {
     /// <summary>The pixels of a surface: Display's own, or pages that an app gave.</summary>
     internal interface IPixels

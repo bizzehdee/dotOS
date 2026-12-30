@@ -2,7 +2,7 @@
 
 using System;
 
-namespace DotKernel.Crypto
+namespace DotOS.Crypto
 {
     /// <summary>
     /// A P-384 public key (#51): a point of the curve, read from the SubjectPublicKeyInfo DER (RFC 5480) or its PEM, as

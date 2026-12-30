@@ -5,14 +5,14 @@
   -->
   <PropertyGroup>
     <AssemblyName>tampered-app</AssemblyName>
-    <RootNamespace>DotKernel.Tests.CrashApp</RootNamespace>
-    <DotKernelKind>App</DotKernelKind>
+    <RootNamespace>DotOS.Tests.CrashApp</RootNamespace>
+    <DotOSKind>App</DotOSKind>
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../CrashApp/Program.cs" Link="Program.cs" />
   </ItemGroup>
   <ItemGroup>
-    <ProjectReference Include="../../../src/User/Api/DotKernel.Api.csproj" />
-    <ProjectReference Include="../../../src/User/Interfaces/DotKernel.Interfaces.csproj" />
+    <ProjectReference Include="../../../src/User/Api/DotOS.Api.csproj" />
+    <ProjectReference Include="../../../src/User/Interfaces/DotOS.Interfaces.csproj" />
   </ItemGroup>
 </Project>

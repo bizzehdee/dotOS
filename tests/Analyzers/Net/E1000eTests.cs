@@ -1,12 +1,12 @@
-using DotKernel.Abi;
-using DotKernel.Drivers.Net;
-using DotKernel.Drivers.Net.E1000e;
-using DotKernel.Interfaces;
-using DotKernel.Sdk.Testing;
-using DotKernel.Tests.Analyzers.Block;
+using DotOS.Abi;
+using DotOS.Drivers.Net;
+using DotOS.Drivers.Net.E1000e;
+using DotOS.Interfaces;
+using DotOS.Sdk.Testing;
+using DotOS.Tests.Analyzers.Block;
 using Xunit;
 
-namespace DotKernel.Tests.Analyzers.Net;
+namespace DotOS.Tests.Analyzers.Net;
 
 /// <summary>The e1000e driver (#87) with a simulated card.</summary>
 [Collection(BlockCollection.Name)]
@@ -240,7 +240,7 @@ public sealed class E1000eTests
         Assert.True(driver.Client.IsUp);
         Assert.Equal([Frame(60, 1), Frame(60, 3)], driver.Device.Sent.Select(each => each.Bytes));
 
-        static void PageBuffer(params DotKernel.Ipc.MemoryObject[] all) => Assert.All(all, each => NetBatch.Open(each, 1, out _)!.Close());
+        static void PageBuffer(params DotOS.Ipc.MemoryObject[] all) => Assert.All(all, each => NetBatch.Open(each, 1, out _)!.Close());
     }
 
     /// <summary>The worker's thread starts a card again that breaks its rules, or does not send, and frames flow as before.</summary>

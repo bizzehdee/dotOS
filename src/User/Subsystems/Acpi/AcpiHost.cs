@@ -1,12 +1,12 @@
 #nullable enable
-using DotKernel.Abi;
-using DotKernel.AcpiSubsystem.Aml;
-using DotKernel.AcpiSubsystem.EmbeddedControl;
-using DotKernel.AcpiSubsystem.Events;
-using DotKernel.Hardware;
-using DotKernel.User.Runtime;
+using DotOS.Abi;
+using DotOS.AcpiSubsystem.Aml;
+using DotOS.AcpiSubsystem.EmbeddedControl;
+using DotOS.AcpiSubsystem.Events;
+using DotOS.Hardware;
+using DotOS.User.Runtime;
 
-namespace DotKernel.AcpiSubsystem
+namespace DotOS.AcpiSubsystem
 {
     /// <summary>
     /// What the interpreter gets from the system (#62): time, sleep, the firmware's tables and the log; and the hardware its

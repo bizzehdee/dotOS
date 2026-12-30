@@ -1,6 +1,6 @@
 using DotKernel.Core.Debug;
 using DotKernel.Core.Elf;
-using DotKernel.Abi;
+using DotOS.Abi;
 using DotKernel.Core.Threading;
 using DotKernel.Hal.Contracts;
 

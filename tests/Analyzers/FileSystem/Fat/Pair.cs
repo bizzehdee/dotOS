@@ -1,11 +1,11 @@
-using DotKernel.Abi;
-using DotKernel.Drivers.Fs.Fat32;
-using DotKernel.Interfaces;
-using DotKernel.Ipc;
-using DotKernel.Tests.TestFileSystem;
+using DotOS.Abi;
+using DotOS.Drivers.Fs.Fat32;
+using DotOS.Interfaces;
+using DotOS.Ipc;
+using DotOS.Tests.TestFileSystem;
 using Xunit;
 
-namespace DotKernel.Tests.Analyzers.FileSystem.Fat;
+namespace DotOS.Tests.Analyzers.FileSystem.Fat;
 
 /// <summary>The driver and a model, <see cref="MemoryTree"/>, which get the same requests and must give the same answers.</summary>
 internal sealed class Pair

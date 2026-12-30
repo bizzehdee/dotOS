@@ -1,12 +1,12 @@
 #nullable enable
 using System;
 using System.Collections.Generic;
-using DotKernel.Abi;
-using DotKernel.Interfaces;
-using DotKernel.Ipc;
-using DotKernel.User.Runtime;
+using DotOS.Abi;
+using DotOS.Interfaces;
+using DotOS.Ipc;
+using DotOS.User.Runtime;
 
-namespace DotKernel.TimeSubsystem
+namespace DotOS.TimeSubsystem
 {
     /// <summary>
     /// Asks time servers what time it is (#89): those that the networks name, or those that the owner set instead. No others are ever asked, as

@@ -1,7 +1,7 @@
 #nullable enable
 using System;
 
-namespace DotKernel.AcpiSubsystem.Aml
+namespace DotOS.AcpiSubsystem.Aml
 {
     /// <summary>References, reading a name's value, and storing with the conversions the target asks for.</summary>
     internal sealed partial class AmlEvaluation

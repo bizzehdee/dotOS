@@ -1,7 +1,7 @@
 using System;
-using DotKernel.Interfaces;
+using DotOS.Interfaces;
 
-namespace DotKernel.Gui
+namespace DotOS.Gui
 {
     /// <summary>A key that was pressed, or is held.</summary>
     public readonly struct KeyPress

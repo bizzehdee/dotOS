@@ -1,13 +1,13 @@
 using System;
 using System.Collections.Generic;
-using DotKernel.Abi;
-using DotKernel.Crypto;
-using DotKernel.Interfaces;
-using DotKernel.Ipc;
-using DotKernel.Processes;
-using DotKernel.User.Runtime;
+using DotOS.Abi;
+using DotOS.Crypto;
+using DotOS.Interfaces;
+using DotOS.Ipc;
+using DotOS.Processes;
+using DotOS.User.Runtime;
 
-namespace DotKernel.DeviceSubsystem
+namespace DotOS.DeviceSubsystem
 {
     /// <summary>A driver that was accepted, with its archive in memory of Device's own.</summary>
     internal delegate void DriverFound(IndexedDriver driver, ProgramArchive archive, bool reload);

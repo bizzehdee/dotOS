@@ -1,8 +1,8 @@
 #nullable enable
 using System;
-using DotKernel.Abi;
+using DotOS.Abi;
 
-namespace DotKernel.Drivers.Block.Nvme
+namespace DotOS.Drivers.Block.Nvme
 {
     /// <summary>
     /// One namespace of a controller (#70), which shares its queue and memory with the others. One that was deleted is gone for good,

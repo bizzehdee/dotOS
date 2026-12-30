@@ -1,10 +1,10 @@
 #nullable enable
 using System;
-using DotKernel.Abi;
-using DotKernel.Crypto;
-using DotKernel.Interfaces;
+using DotOS.Abi;
+using DotOS.Crypto;
+using DotOS.Interfaces;
 
-namespace DotKernel.Subsystems
+namespace DotOS.Subsystems
 {
     /// <summary>
     /// Something small that is on disk as a whole, old or new, whenever the power goes (#78, plan §14.2): two files, <c>name.a</c> and <c>name.b</c>,

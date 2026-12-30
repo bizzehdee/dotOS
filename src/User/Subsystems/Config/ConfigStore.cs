@@ -1,10 +1,10 @@
 #nullable enable
 using System.Collections.Generic;
-using DotKernel.Interfaces;
-using DotKernel.Subsystems;
-using DotKernel.User.Runtime;
+using DotOS.Interfaces;
+using DotOS.Subsystems;
+using DotOS.User.Runtime;
 
-namespace DotKernel.ConfigSubsystem
+namespace DotOS.ConfigSubsystem
 {
     /// <summary>A setting's type (#60).</summary>
     internal enum SettingType

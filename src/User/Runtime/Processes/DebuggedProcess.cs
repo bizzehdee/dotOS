@@ -1,9 +1,9 @@
 using System;
-using DotKernel.Abi;
-using DotKernel.Ipc;
-using DotKernel.User.Runtime;
+using DotOS.Abi;
+using DotOS.Ipc;
+using DotOS.User.Runtime;
 
-namespace DotKernel.Processes
+namespace DotOS.Processes
 {
     /// <summary>
     /// Another process through a capability with Manage (#61), as the Debug subsystem uses one: its threads, its memory, and

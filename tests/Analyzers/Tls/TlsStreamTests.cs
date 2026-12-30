@@ -3,16 +3,16 @@ using System.Net.Security;
 using System.Security.Authentication;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
-using DotKernel.Abi;
-using DotKernel.Api;
-using DotKernel.Interfaces;
-using DotKernel.Ipc;
-using DotKernel.Sdk.Testing;
-using DotKernel.Tls;
-using DotKernel.User.Runtime;
+using DotOS.Abi;
+using DotOS.Api;
+using DotOS.Interfaces;
+using DotOS.Ipc;
+using DotOS.Sdk.Testing;
+using DotOS.Tls;
+using DotOS.User.Runtime;
 using Xunit;
 
-namespace DotKernel.Tests.Analyzers.Tls;
+namespace DotOS.Tests.Analyzers.Tls;
 
 /// <summary>What an app has of TLS (#93): <see cref="NetworkAccess.ConnectSecurely(string, ushort, ulong, out TlsStream, out TlsFailure, string[])"/> over a socket in memory, with .NET's server at its end.</summary>
 public sealed class TlsStreamTests : IDisposable

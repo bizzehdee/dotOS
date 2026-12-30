@@ -4,11 +4,11 @@ using System.Text;
 using DotKernel.Core.Boot;
 using DotKernel.Core.Elf;
 using DotKernel.Hal.Contracts;
-using DotKernel.Tests.Host.Infrastructure;
+using DotOS.Tests.Host.Infrastructure;
 using Xunit;
-using P = DotKernel.Tests.Host.Infrastructure.PieImageBuilder;
+using P = DotOS.Tests.Host.Infrastructure.PieImageBuilder;
 
-namespace DotKernel.Tests.Host;
+namespace DotOS.Tests.Host;
 
 /// <summary>
 /// The pure parts of loading Init (#30): the initrd's ustar reader, the static-PIE parser on a good image and on every
@@ -84,23 +84,23 @@ public sealed unsafe class InitLoaderTests
         using var buffer = new NativeBuffer(bytes.Length);
         buffer.Write(bytes);
         Assert.Equal(ElfLoadError.None, ElfImage.Parse(buffer.Pointer, (ulong)bytes.Length, X64, out var image));
-        return image.TryFindNote("DotKernel", 1, out var descriptor, out var length) && ElfImage.TextIs(descriptor, length, "native");
+        return image.TryFindNote("dotOS", 1, out var descriptor, out var length) && ElfImage.TextIs(descriptor, length, "native");
     }
 
     [Fact]
     public void FindsTheSubsystemNoteAfterOthers()
     {
         var other = Note("GNU", 5, "xyz");
-        var ours = Note("DotKernel", 1, "native");
+        var ours = Note("dotOS", 1, "native");
         Assert.True(FindsNative(WithNote([.. other, .. ours])));
     }
 
     [Theory]
-    [InlineData("DotKernel", 2u, "native")]
-    [InlineData("DotKernelX", 1u, "native")]
+    [InlineData("dotOS", 2u, "native")]
+    [InlineData("dotOSX", 1u, "native")]
     [InlineData("DotKerne", 1u, "native")]
-    [InlineData("DotKernel", 1u, "posix")]
-    [InlineData("DotKernel", 1u, "nativ")]
+    [InlineData("dotOS", 1u, "posix")]
+    [InlineData("dotOS", 1u, "nativ")]
     public void AnotherNoteIsNotTheNativeOne(string owner, uint type, string descriptor) =>
         Assert.False(FindsNative(WithNote(Note(owner, type, descriptor))));
 
@@ -110,10 +110,10 @@ public sealed unsafe class InitLoaderTests
     [Fact]
     public void ANoteLongerThanItsSegmentIsNotRead()
     {
-        var note = Note("DotKernel", 1, "native");
+        var note = Note("dotOS", 1, "native");
         BinaryPrimitives.WriteUInt32LittleEndian(note.AsSpan(4), 0x1000);
         Assert.False(FindsNative(WithNote(note)));
-        Assert.False(FindsNative(WithNote(Note("DotKernel", 1, "native"), 12)));
+        Assert.False(FindsNative(WithNote(Note("dotOS", 1, "native"), 12)));
     }
 
     [Fact]

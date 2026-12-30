@@ -2,7 +2,7 @@
 using System;
 using System.Collections.Generic;
 
-namespace DotKernel.NetworkSubsystem
+namespace DotOS.NetworkSubsystem
 {
     /// <summary>What the fragments of one packet have in common.</summary>
     internal readonly struct FragmentKey : IEquatable<FragmentKey>

@@ -1,9 +1,9 @@
-using DotKernel.Abi;
-using DotKernel.Interfaces;
-using DotKernel.Ipc;
-using DotKernel.User.Runtime;
+using DotOS.Abi;
+using DotOS.Interfaces;
+using DotOS.Ipc;
+using DotOS.User.Runtime;
 
-namespace DotKernel.Name
+namespace DotOS.Name
 {
     /// <summary>
     /// The Name subsystem (#48): serves <see cref="INameService"/> on the endpoint Init gave it (its first grant: Receive,

@@ -1,7 +1,7 @@
 #nullable enable
 using System;
 
-namespace DotKernel.DisplaySubsystem
+namespace DotOS.DisplaySubsystem
 {
     /// <summary>How a framebuffer has its pixels (#94): what a row of ours becomes in it. Pure: tested on the host.</summary>
     internal sealed class PixelFormat

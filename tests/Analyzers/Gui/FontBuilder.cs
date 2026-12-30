@@ -1,4 +1,4 @@
-namespace DotKernel.Tests.Analyzers.Gui;
+namespace DotOS.Tests.Analyzers.Gui;
 
 /// <summary>Writes small TrueType files, as the OpenType specification describes the tables, for tests that have to know every point.</summary>
 internal sealed class FontBuilder

@@ -1,7 +1,7 @@
 #nullable enable
-using DotKernel.Subsystems;
+using DotOS.Subsystems;
 
-namespace DotKernel.PackageSubsystem
+namespace DotOS.PackageSubsystem
 {
     /// <summary>One version of an app on disk: the number of its directory, and its package's header.</summary>
     internal sealed class InstalledVersion

@@ -1,11 +1,11 @@
-using DotKernel.Abi;
-using DotKernel.FileSystemSubsystem;
-using DotKernel.Interfaces;
-using DotKernel.Tests.Analyzers.Block;
-using DotKernel.Tests.TestFileSystem;
+using DotOS.Abi;
+using DotOS.FileSystemSubsystem;
+using DotOS.Interfaces;
+using DotOS.Tests.Analyzers.Block;
+using DotOS.Tests.TestFileSystem;
 using Xunit;
 
-namespace DotKernel.Tests.Analyzers.FileSystem;
+namespace DotOS.Tests.Analyzers.FileSystem;
 
 /// <summary>FileSystem as ApiNative has it (#74): <c>/Data</c>, and through it a directory for each app.</summary>
 [Collection(BlockCollection.Name)]

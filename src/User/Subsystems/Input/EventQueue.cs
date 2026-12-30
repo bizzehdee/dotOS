@@ -1,6 +1,6 @@
-using DotKernel.Interfaces;
+using DotOS.Interfaces;
 
-namespace DotKernel.InputSubsystem
+namespace DotOS.InputSubsystem
 {
     // The service sets every field; the host tests, which build this file without the service, set only some.
 #pragma warning disable CS0649

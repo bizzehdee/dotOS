@@ -1,8 +1,8 @@
 using System.Text.RegularExpressions;
-using DotKernel.Tests.Integration.Infrastructure;
+using DotOS.Tests.Integration.Infrastructure;
 using Xunit;
 
-namespace DotKernel.Tests.Integration;
+namespace DotOS.Tests.Integration;
 
 /// <summary>
 /// The Display subsystem as a person at the screen, the keyboard and the mouse uses it. The console (#94): what the shell writes is there, what they type gets to it, the
@@ -11,7 +11,7 @@ namespace DotKernel.Tests.Integration;
 /// </summary>
 public sealed partial class DisplayTests
 {
-    private const string Prompt = "[ DotKernel trusted prompt ]";
+    private const string Prompt = "[ dotOS trusted prompt ]";
     private const string Utc = "(dk> )?20[0-9][0-9]-[01][0-9]-[0-3][0-9] [0-2][0-9]:[0-5][0-9]:[0-5][0-9] UTC.*";
     private const string App = "user window-app: ";
     private static readonly (int, int, int) s_red = (0xE0, 0, 0);
@@ -26,7 +26,7 @@ public sealed partial class DisplayTests
         await using var person = await PersonAtScreen.StartAsync(arch);
         var shell = person.Shell;
         await shell.SeeAsync("user display: holds endpoint\\(receive\\)( endpoint\\(send\\)){3}");
-        await person.SeeTextAsync(lines => lines.Any(line => line.StartsWith("DotKernel shell;", StringComparison.Ordinal)), "the shell's first line");
+        await person.SeeTextAsync(lines => lines.Any(line => line.StartsWith("dotOS shell;", StringComparison.Ordinal)), "the shell's first line");
         await TypeAndSeeAsync();
 
         // Nothing is drawn of a pointer before there is one, and where it was the picture is whole again.

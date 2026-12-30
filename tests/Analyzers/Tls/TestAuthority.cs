@@ -3,7 +3,7 @@ using System.Net;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 
-namespace DotKernel.Tests.Analyzers.Tls;
+namespace DotOS.Tests.Analyzers.Tls;
 
 /// <summary>Makes certificates with .NET (#93), good ones and ones with exactly one thing wrong.</summary>
 internal sealed class TestAuthority : IDisposable

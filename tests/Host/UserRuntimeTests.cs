@@ -1,8 +1,8 @@
 using System.Runtime.InteropServices;
-using DotKernel.User.Runtime;
+using DotOS.User.Runtime;
 using Xunit;
 
-namespace DotKernel.Tests.Host;
+namespace DotOS.Tests.Host;
 
 /// <summary>The user runtime's pure parts (#42): the page heap's address ranges and allocation table, and the argument split.</summary>
 public sealed unsafe class UserRuntimeTests

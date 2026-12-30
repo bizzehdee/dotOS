@@ -1,4 +1,4 @@
-namespace DotKernel.Tests.Integration.Infrastructure;
+namespace DotOS.Tests.Integration.Infrastructure;
 
 /// <summary>Locates the repository and the build output the tests inspect.</summary>
 public static class RepositoryLayout

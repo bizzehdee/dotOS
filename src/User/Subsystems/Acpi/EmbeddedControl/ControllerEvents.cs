@@ -1,7 +1,7 @@
 #nullable enable
-using DotKernel.AcpiSubsystem.Aml;
+using DotOS.AcpiSubsystem.Aml;
 
-namespace DotKernel.AcpiSubsystem.EmbeddedControl
+namespace DotOS.AcpiSubsystem.EmbeddedControl
 {
     /// <summary>The controller's events (#64): each has a number, and the method <c>_Qxx</c> of the controller's device handles it.</summary>
     internal sealed class ControllerEvents

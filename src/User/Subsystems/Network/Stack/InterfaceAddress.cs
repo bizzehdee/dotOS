@@ -1,5 +1,5 @@
 #nullable enable
-namespace DotKernel.NetworkSubsystem
+namespace DotOS.NetworkSubsystem
 {
     internal enum AddressState
     {

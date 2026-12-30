@@ -1,4 +1,4 @@
-namespace DotKernel.Interfaces
+namespace DotOS.Interfaces
 {
     /// <summary>
     /// How badges on Name's endpoint are divided (#49). Init gives the components it starts small badges, below

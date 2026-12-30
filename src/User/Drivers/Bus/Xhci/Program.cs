@@ -1,11 +1,11 @@
 using System.Collections.Generic;
-using DotKernel.Abi;
-using DotKernel.Drivers.Block;
-using DotKernel.Interfaces;
-using DotKernel.Ipc;
-using DotKernel.User.Runtime;
+using DotOS.Abi;
+using DotOS.Drivers.Block;
+using DotOS.Interfaces;
+using DotOS.Ipc;
+using DotOS.User.Runtime;
 
-namespace DotKernel.Drivers.Usb.Xhci
+namespace DotOS.Drivers.Usb.Xhci
 {
     /// <summary>
     /// USB host controllers (#81), and the bus behind them (#82): it finds the devices, also behind hubs, and reports each of their interfaces

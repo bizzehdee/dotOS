@@ -5,11 +5,11 @@
   -->
   <PropertyGroup>
     <AssemblyName>intx-driver</AssemblyName>
-    <RootNamespace>DotKernel.Tests.IntxDriver</RootNamespace>
-    <DotKernelKind>Driver</DotKernelKind>
+    <RootNamespace>DotOS.Tests.IntxDriver</RootNamespace>
+    <DotOSKind>Driver</DotOSKind>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="../../../src/User/Sdk.Drivers/DotKernel.Drivers.csproj" />
-    <ProjectReference Include="../../../src/User/Interfaces/DotKernel.Interfaces.csproj" />
+    <ProjectReference Include="../../../src/User/Sdk.Drivers/DotOS.Drivers.csproj" />
+    <ProjectReference Include="../../../src/User/Interfaces/DotOS.Interfaces.csproj" />
   </ItemGroup>
 </Project>

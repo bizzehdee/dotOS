@@ -2,7 +2,7 @@
 
 using System;
 
-namespace DotKernel.Crypto
+namespace DotOS.Crypto
 {
     /// <summary>
     /// The public key of RSA (RFC 8017, #93), to check signatures and nothing else: 2048 to 4096 bits, with SHA-256 or a longer hash. What it works on is public, so

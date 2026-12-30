@@ -1,7 +1,7 @@
 #nullable enable
 using System;
 
-namespace DotKernel.Drivers.Pci
+namespace DotOS.Drivers.Pci
 {
     /// <summary>What a port asks for after a look at it (<see cref="PciePort.Step"/>).</summary>
     internal enum PortRequest

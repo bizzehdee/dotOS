@@ -1,6 +1,6 @@
-using DotKernel.Abi;
-using DotKernel.Api;
-using DotKernel.Sdk.Testing;
+using DotOS.Abi;
+using DotOS.Api;
+using DotOS.Sdk.Testing;
 using Xunit;
 
 namespace DkApp.Tests;

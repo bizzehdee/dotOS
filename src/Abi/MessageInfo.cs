@@ -1,4 +1,4 @@
-namespace DotKernel.Abi
+namespace DotOS.Abi
 {
     /// <summary>
     /// A message's info word (#35): bits 0-7 the word count (0-132: the first 4 in registers, the rest in the IPC buffer),

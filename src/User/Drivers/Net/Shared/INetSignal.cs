@@ -1,6 +1,6 @@
 #nullable enable
 
-namespace DotKernel.Drivers.Net
+namespace DotOS.Drivers.Net
 {
     /// <summary>What wakes the thread of a card (#87): a PCI card's interrupt, or the end of a USB transfer, and the client's calls.</summary>
     internal interface INetSignal

@@ -1,11 +1,11 @@
-using DotKernel.AcpiSubsystem.Aml;
-using DotKernel.AcpiSubsystem.Devices;
-using DotKernel.AcpiSubsystem.Events;
-using DotKernel.Tests.Host.Infrastructure;
+using DotOS.AcpiSubsystem.Aml;
+using DotOS.AcpiSubsystem.Devices;
+using DotOS.AcpiSubsystem.Events;
+using DotOS.Tests.Host.Infrastructure;
 using Xunit;
-using static DotKernel.Tests.Host.Infrastructure.Asl;
+using static DotOS.Tests.Host.Infrastructure.Asl;
 
-namespace DotKernel.Tests.Host;
+namespace DotOS.Tests.Host;
 
 /// <summary>Which method each interrupt of a Generic Event Device calls for (#69).</summary>
 public sealed class EventDeviceTests

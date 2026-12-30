@@ -1,8 +1,8 @@
 #nullable enable
 using System;
-using DotKernel.Abi;
+using DotOS.Abi;
 
-namespace DotKernel.Drivers.Net
+namespace DotOS.Drivers.Net
 {
     /// <summary>
     /// The thread of a network card (#87): moves frames whenever the card or the client has something, and starts the card again when it breaks

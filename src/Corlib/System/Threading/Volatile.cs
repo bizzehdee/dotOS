@@ -64,7 +64,7 @@ namespace System.Threading
             public volatile uint Value;
         }
 
-        // C# allows no volatile long; every DotKernel architecture is 64-bit, so a native integer is one.
+        // C# allows no volatile long; every dotOS architecture is 64-bit, so a native integer is one.
         private struct VolatileIntPtr
         {
             public volatile nint Value;

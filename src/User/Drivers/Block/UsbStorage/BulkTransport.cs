@@ -1,9 +1,9 @@
 #nullable enable
 using System;
-using DotKernel.Abi;
-using DotKernel.Drivers.Usb;
+using DotOS.Abi;
+using DotOS.Drivers.Usb;
 
-namespace DotKernel.Drivers.Block.UsbStorage
+namespace DotOS.Drivers.Block.UsbStorage
 {
     /// <summary>
     /// Commands to a device and their answers (#84; USB Mass Storage Bulk-Only Transport 1.0): a wrapper with the command, the data, and a

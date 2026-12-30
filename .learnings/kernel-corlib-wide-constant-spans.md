@@ -3,7 +3,7 @@
 Established: 2026-12-17
 
 A collection expression of constants typed `ReadOnlySpan<uint>` (or any element wider than a byte) needs
-`System.Runtime.CompilerServices.RuntimeHelpers.CreateSpan<T>`, which `DotKernel.Corlib` does not have.
+`System.Runtime.CompilerServices.RuntimeHelpers.CreateSpan<T>`, which `DotOS.Corlib` does not have.
 Without it Roslyn (SDK 11.0.101) falls back to caching an array built from the blob, and crashed with a
 stack trace through `TryEmitOptimizedReadonlySpanCreation` instead of reporting an error. A
 `ReadOnlySpan<byte>` of constants is emitted as plain data, but analyzer DK0001 reports every collection

@@ -1,6 +1,6 @@
 using System.Buffers.Binary;
 
-namespace DotKernel.Tests.Host.Infrastructure;
+namespace DotOS.Tests.Host.Infrastructure;
 
 /// <summary>
 /// A minimal static position-independent ELF64 executable of the shape build/build.sh links, for the loader's parser

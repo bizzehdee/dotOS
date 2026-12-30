@@ -1,8 +1,8 @@
 #nullable enable
-using DotKernel.Abi;
-using DotKernel.Ipc;
+using DotOS.Abi;
+using DotOS.Ipc;
 
-namespace DotKernel.Drivers.Net
+namespace DotOS.Drivers.Net
 {
     /// <summary>What the drivers of PCI network cards share (#87): one signal, from the card's interrupt and from the client's calls.</summary>
     internal abstract class NetCardDriver : NetDriver

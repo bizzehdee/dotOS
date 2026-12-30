@@ -1,8 +1,8 @@
 using System;
 using System.Collections.Generic;
-using DotKernel.Abi;
+using DotOS.Abi;
 
-namespace DotKernel.Gui
+namespace DotOS.Gui
 {
     /// <summary>A PSF font file, version 1 or 2, as text consoles use: every character has the same size, and a pixel is covered or not. The file is not trusted.</summary>
     public sealed class BitmapFont : Font

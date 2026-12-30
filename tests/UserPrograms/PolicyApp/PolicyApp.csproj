@@ -5,12 +5,12 @@
   -->
   <PropertyGroup>
     <AssemblyName>policy-app</AssemblyName>
-    <RootNamespace>DotKernel.Tests.PolicyApp</RootNamespace>
-    <DotKernelKind>App</DotKernelKind>
-    <DotKernelServices>time</DotKernelServices>
+    <RootNamespace>DotOS.Tests.PolicyApp</RootNamespace>
+    <DotOSKind>App</DotOSKind>
+    <DotOSServices>time</DotOSServices>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="../../../src/User/Api/DotKernel.Api.csproj" />
-    <ProjectReference Include="../../../src/User/Interfaces/DotKernel.Interfaces.csproj" />
+    <ProjectReference Include="../../../src/User/Api/DotOS.Api.csproj" />
+    <ProjectReference Include="../../../src/User/Interfaces/DotOS.Interfaces.csproj" />
   </ItemGroup>
 </Project>

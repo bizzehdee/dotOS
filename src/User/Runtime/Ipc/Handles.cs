@@ -1,4 +1,4 @@
-namespace DotKernel.Ipc
+namespace DotOS.Ipc
 {
     /// <summary>A capability to an endpoint (#46): what IPC calls go to. Pure part; the kernel calls are in HandleCalls.cs.</summary>
     public readonly partial struct Endpoint

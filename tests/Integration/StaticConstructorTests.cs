@@ -1,8 +1,8 @@
-using DotKernel.Tests.Integration.Elf;
-using DotKernel.Tests.Integration.Infrastructure;
+using DotOS.Tests.Integration.Elf;
+using DotOS.Tests.Integration.Infrastructure;
 using Xunit;
 
-namespace DotKernel.Tests.Integration;
+namespace DotOS.Tests.Integration;
 
 /// <summary>
 /// No static constructor runs at run time in the kernel (plan §21, "Kernel static constructors"): one run
@@ -22,7 +22,7 @@ public sealed class StaticConstructorTests
     {
         // The probe keeps one on purpose (StaticWithConstructor): if ILC stops naming them this way, this
         // test would pass without checking anything, so it first proves the naming still holds.
-        Assert.Contains("RuntimeHelperProbe_DotKernel_RuntimeHelperProbe_StaticWithConstructor",
+        Assert.Contains("RuntimeHelperProbe_DotOS_RuntimeHelperProbe_StaticWithConstructor",
             RunTimeConstructors(RepositoryLayout.ProbeObject(arch)));
 
         var constructors = RunTimeConstructors(RepositoryLayout.KernelImage(arch));

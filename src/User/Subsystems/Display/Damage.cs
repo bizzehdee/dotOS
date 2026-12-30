@@ -1,4 +1,4 @@
-namespace DotKernel.DisplaySubsystem
+namespace DotOS.DisplaySubsystem
 {
     /// <summary>
     /// What has to be drawn again (#94): a few areas that never overlap by much. Two become one when that costs less than drawing both, and when there are too many, so it

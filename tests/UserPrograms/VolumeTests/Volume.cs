@@ -1,9 +1,9 @@
-using DotKernel.Abi;
-using DotKernel.Interfaces;
-using DotKernel.Ipc;
-using DotKernel.User.Runtime;
+using DotOS.Abi;
+using DotOS.Interfaces;
+using DotOS.Ipc;
+using DotOS.User.Runtime;
 
-namespace DotKernel.Tests.VolumeTests
+namespace DotOS.Tests.VolumeTests
 {
     /// <summary>A session to a volume (#71). A byte of the host's pattern depends on its place on the disk, so a wrong place shows.</summary>
     internal sealed class Volume

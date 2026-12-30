@@ -1,7 +1,7 @@
-using DotKernel.Abi;
-using DotKernel.User.Runtime;
+using DotOS.Abi;
+using DotOS.User.Runtime;
 
-namespace DotKernel.Tests.SyscallFuzzer
+namespace DotOS.Tests.SyscallFuzzer
 {
     /// <summary>
     /// Makes random syscalls (#32). Its argument is "&lt;seed&gt; &lt;calls&gt;" in decimal. Each call's number is a defined

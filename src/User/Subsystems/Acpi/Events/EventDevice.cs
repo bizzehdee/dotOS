@@ -1,9 +1,9 @@
 #nullable enable
 using System.Collections.Generic;
-using DotKernel.AcpiSubsystem.Aml;
-using DotKernel.AcpiSubsystem.Devices;
+using DotOS.AcpiSubsystem.Aml;
+using DotOS.AcpiSubsystem.Devices;
 
-namespace DotKernel.AcpiSubsystem.Events
+namespace DotOS.AcpiSubsystem.Events
 {
     /// <summary>
     /// A Generic Event Device (#69; ACPI 6.x, "Interrupt-signaled ACPI events"), which machines without the ACPI interrupt have instead: the

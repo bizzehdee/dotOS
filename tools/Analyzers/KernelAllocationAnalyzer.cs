@@ -4,7 +4,7 @@ using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.Diagnostics;
 using Microsoft.CodeAnalysis.Operations;
 
-namespace DotKernel.Analyzers;
+namespace DotOS.Analyzers;
 
 /// <summary>
 /// DK0001: an expression that allocates on the kernel heap, outside a method, constructor or type marked
@@ -26,7 +26,7 @@ public sealed class KernelAllocationAnalyzer : DiagnosticAnalyzer
         DiagnosticId,
         "Kernel allocation outside an approved site",
         "{0} allocates on the kernel heap; mark the method or type [KernelAllocates] if it must allocate",
-        "DotKernel.Memory",
+        "DotOS.Memory",
         DiagnosticSeverity.Error,
         isEnabledByDefault: true,
         description: "The kernel has no GC, so every allocation needs a matching Kernel.Free. Allocation sites must be marked [KernelAllocates] so that they are visible and reviewed.");

@@ -1,8 +1,8 @@
-using DotKernel.Interfaces;
-using DotKernel.NetworkSubsystem;
+using DotOS.Interfaces;
+using DotOS.NetworkSubsystem;
 using Xunit;
 
-namespace DotKernel.Tests.Analyzers.Network;
+namespace DotOS.Tests.Analyzers.Network;
 
 /// <summary>IPv4, its fragments, ICMP and the loopback interface (#88).</summary>
 public sealed class Ipv4Tests

@@ -2,7 +2,7 @@
 
 using System;
 
-namespace DotKernel.Crypto
+namespace DotOS.Crypto
 {
     /// <summary>
     /// The hash of GCM (NIST SP 800-38D §6): a polynomial over GF(2^128). Tables would be faster, but are read at places that depend on the key. The products

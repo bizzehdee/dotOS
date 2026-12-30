@@ -1,12 +1,12 @@
-using DotKernel.Abi;
-using DotKernel.Interfaces;
-using DotKernel.Ipc;
-using DotKernel.Sdk.Testing;
-using DotKernel.StorageSubsystem;
-using DotKernel.Tests.Analyzers.Block;
+using DotOS.Abi;
+using DotOS.Interfaces;
+using DotOS.Ipc;
+using DotOS.Sdk.Testing;
+using DotOS.StorageSubsystem;
+using DotOS.Tests.Analyzers.Block;
 using Xunit;
 
-namespace DotKernel.Tests.Analyzers.Storage;
+namespace DotOS.Tests.Analyzers.Storage;
 
 /// <summary>Sessions to a disk's volumes (#71), through the generated proxy and dispatcher as between processes.</summary>
 [Collection(BlockCollection.Name)]

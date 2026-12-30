@@ -1,5 +1,5 @@
 #nullable enable
-namespace DotKernel.Drivers.Usb.Xhci
+namespace DotOS.Drivers.Usb.Xhci
 {
     /// <summary>What the 16-byte entries of every ring are (#81; xHCI 1.2c §6.4.6).</summary>
     internal enum TrbType : uint

@@ -1,4 +1,4 @@
-namespace DotKernel.Tests.Host.Infrastructure;
+namespace DotOS.Tests.Host.Infrastructure;
 
 /// <summary>DWARF call frame instructions (DWARF 5, 6.4.2), encoded for tests.</summary>
 public static class Cfa

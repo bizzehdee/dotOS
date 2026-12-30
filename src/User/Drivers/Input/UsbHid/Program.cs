@@ -1,6 +1,6 @@
-using DotKernel.Abi;
+using DotOS.Abi;
 
-namespace DotKernel.Drivers.Usb.Hid
+namespace DotOS.Drivers.Usb.Hid
 {
     /// <summary>USB keyboards and mice (#83), with the boot subclass and without. What they do goes to Input.</summary>
     [Driver("usb-hid", Version = "0.1.0")]

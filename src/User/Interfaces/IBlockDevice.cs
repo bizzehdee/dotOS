@@ -1,7 +1,7 @@
-using DotKernel.Abi;
-using DotKernel.Ipc;
+using DotOS.Abi;
+using DotOS.Ipc;
 
-namespace DotKernel.Interfaces
+namespace DotOS.Interfaces
 {
     /// <summary>
     /// A disk (#70, plan §8.0, §11), or a volume of one (#71): numbered blocks of one size, read and written in runs. The data travels in a memory object of

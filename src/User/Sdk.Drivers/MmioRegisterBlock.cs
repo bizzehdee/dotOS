@@ -1,7 +1,7 @@
-using DotKernel.Abi;
-using DotKernel.Hardware;
+using DotOS.Abi;
+using DotOS.Hardware;
 
-namespace DotKernel.Drivers
+namespace DotOS.Drivers
 {
     /// <summary>
     /// Memory-mapped registers (#53): an <see cref="MmioRegion"/> mapped into the driver, uncached (or write-combining).

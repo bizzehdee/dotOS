@@ -1,5 +1,5 @@
 #nullable enable
-namespace DotKernel.NetworkSubsystem
+namespace DotOS.NetworkSubsystem
 {
     /// <summary>
     /// How many errors may be sent in a second (RFC 1812 §4.3.2.8 asks for a limit). It differs each second, since a stranger who can count on a

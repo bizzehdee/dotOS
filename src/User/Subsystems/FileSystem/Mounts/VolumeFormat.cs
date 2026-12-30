@@ -1,7 +1,7 @@
 #nullable enable
 using System;
 
-namespace DotKernel.FileSystemSubsystem
+namespace DotOS.FileSystemSubsystem
 {
     /// <summary>What is on a volume (#75), from its first block, as the match keys that Device finds a driver with. The bytes are untrusted.</summary>
     internal static class VolumeFormat

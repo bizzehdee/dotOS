@@ -1,13 +1,13 @@
-using DotKernel.Abi;
-using DotKernel.Drivers.Usb;
-using DotKernel.Drivers.Usb.Hub;
-using DotKernel.Interfaces;
-using DotKernel.Sdk.Testing;
-using DotKernel.Tests.Analyzers.Block;
+using DotOS.Abi;
+using DotOS.Drivers.Usb;
+using DotOS.Drivers.Usb.Hub;
+using DotOS.Interfaces;
+using DotOS.Sdk.Testing;
+using DotOS.Tests.Analyzers.Block;
 using Xunit;
-using static DotKernel.Tests.Analyzers.Usb.UsbSamples;
+using static DotOS.Tests.Analyzers.Usb.UsbSamples;
 
-namespace DotKernel.Tests.Analyzers.Usb;
+namespace DotOS.Tests.Analyzers.Usb;
 
 /// <summary>The <c>usb-hub</c> driver (#82) with a simulated hub, on the real <c>xhci</c> driver and a simulated controller.</summary>
 [Collection(BlockCollection.Name)]

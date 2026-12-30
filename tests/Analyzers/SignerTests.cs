@@ -1,10 +1,10 @@
 using System.Security.Cryptography;
-using DotKernel.Tools.Sign;
+using DotOS.Tools.Sign;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Xunit;
 
-namespace DotKernel.Tests.Analyzers;
+namespace DotOS.Tests.Analyzers;
 
 /// <summary>
 /// The signing tool (#45): the key is made once, owner-only, and never overwritten; a signature verifies, and any change to
@@ -18,6 +18,18 @@ public sealed class SignerTests : IDisposable
     {
         if (Directory.Exists(_directory))
             Directory.Delete(_directory, recursive: true);
+    }
+
+    [Fact]
+    public void AKeyFromBeforeTheSystemHadItsNameIsUsedFromWhereItIs()
+    {
+        var old = Path.Combine(_directory, "dotkernel", "keys");
+        var now = Path.Combine(_directory, "dotos", "keys");
+        Assert.Equal(now, Signer.KeyDirectory(_directory));
+        Signer.EnsureKey(old);
+        Assert.Equal(old, Signer.KeyDirectory(_directory));
+        Signer.EnsureKey(now);
+        Assert.Equal(now, Signer.KeyDirectory(_directory));
     }
 
     [Fact]

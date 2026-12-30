@@ -1,8 +1,8 @@
-using DotKernel.Abi;
-using DotKernel.Interfaces;
-using DotKernel.User.Runtime;
+using DotOS.Abi;
+using DotOS.Interfaces;
+using DotOS.User.Runtime;
 
-namespace DotKernel.Drivers.BootClock
+namespace DotOS.Drivers.BootClock
 {
     /// <summary>
     /// The date at boot (#55). Device makes a <c>bus:boot-clock</c> node from the kernel's copy of Limine's date at boot;

@@ -1,4 +1,4 @@
-namespace DotKernel.Tests.Host.Infrastructure;
+namespace DotOS.Tests.Host.Infrastructure;
 
 /// <summary>
 /// Writes a minimal ELF64 little-endian image: header, string table, symbol table and three section

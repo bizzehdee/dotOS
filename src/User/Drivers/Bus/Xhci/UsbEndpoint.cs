@@ -1,8 +1,8 @@
 #nullable enable
 using System;
-using DotKernel.Interfaces;
+using DotOS.Interfaces;
 
-namespace DotKernel.Drivers.Usb.Xhci
+namespace DotOS.Drivers.Usb.Xhci
 {
     /// <summary>An endpoint's descriptor (#82; USB 2.0 §9.6.6), once it is known to be one that the controller can be given.</summary>
     internal sealed class UsbEndpoint

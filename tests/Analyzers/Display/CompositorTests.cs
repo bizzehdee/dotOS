@@ -1,7 +1,7 @@
-using DotKernel.DisplaySubsystem;
+using DotOS.DisplaySubsystem;
 using Xunit;
 
-namespace DotKernel.Tests.Analyzers.Display;
+namespace DotOS.Tests.Analyzers.Display;
 
 /// <summary>The compositor (#94) against a model that draws the whole picture again after each change, pixel by pixel.</summary>
 public sealed class CompositorTests

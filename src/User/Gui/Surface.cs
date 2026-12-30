@@ -1,8 +1,8 @@
 using System;
 using System.Collections.Generic;
-using DotKernel.Interfaces;
+using DotOS.Interfaces;
 
-namespace DotKernel.Gui
+namespace DotOS.Gui
 {
     /// <summary>
     /// A tree of widgets with a size: who has the focus and the pointer, what is open above the rest, and what has to be painted again. <see cref="GuiWindow"/> has one; a

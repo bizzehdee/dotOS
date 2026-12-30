@@ -2,7 +2,7 @@
 
 using System;
 
-namespace DotKernel.Crypto
+namespace DotOS.Crypto
 {
     /// <summary>
     /// SHA-512 or SHA-384 (FIPS 180-4, sections 6.4 and 6.5) of data that comes in parts of any size.

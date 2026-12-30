@@ -6,9 +6,9 @@ using System.Security.Authentication;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
-using DotKernel.Tests.Analyzers.Tls;
+using DotOS.Tests.Analyzers.Tls;
 
-namespace DotKernel.Tests.Integration.Infrastructure;
+namespace DotOS.Tests.Integration.Infrastructure;
 
 /// <summary>Serves files, over TLS 1.3 when it has a certificate. A file that begins with an arrow sends one on.</summary>
 internal sealed class WebServer : IAsyncDisposable

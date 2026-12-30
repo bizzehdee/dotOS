@@ -1,15 +1,15 @@
 using System.IO.Pipelines;
 using System.Text;
-using DotKernel.Abi;
-using DotKernel.DeploySubsystem;
-using DotKernel.Interfaces;
-using DotKernel.PackageSubsystem;
-using DotKernel.Tests.Analyzers.Block;
-using DotKernel.Tests.Analyzers.Persistence;
-using DotKernel.Tools.Dk;
+using DotOS.Abi;
+using DotOS.DeploySubsystem;
+using DotOS.Interfaces;
+using DotOS.PackageSubsystem;
+using DotOS.Tests.Analyzers.Block;
+using DotOS.Tests.Analyzers.Persistence;
+using DotOS.Tools.Dk;
 using Xunit;
 
-namespace DotKernel.Tests.Analyzers.Packages;
+namespace DotOS.Tests.Analyzers.Packages;
 
 /// <summary><c>dk deploy</c> (#78): both ends of its line against each other, what comes on it that is none of it, and the file a package comes in.</summary>
 [Collection(BlockCollection.Name)]

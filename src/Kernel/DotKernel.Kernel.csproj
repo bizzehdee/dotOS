@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <AssemblyName>DotKernel.Kernel</AssemblyName>
-    <DotKernelKind>Kernel</DotKernelKind>
+    <DotOSKind>Kernel</DotOSKind>
     <RootNamespace>DotKernel</RootNamespace>
     <!-- One kernel per architecture: x64 | arm64 | riscv64. Each gets its own output so builds never mix. -->
     <KernelArch Condition="'$(KernelArch)' == ''">x64</KernelArch>
@@ -16,7 +16,7 @@
     <Compile Include="Hal/Contracts/**/*.cs;Hal/Common/**/*.cs;Hal/$(KernelHalDir)/**/*.cs" />
     <!-- The ABI shared with user images (plan §7, src/Abi), compiled into each image rather than referenced. -->
     <Compile Include="../Abi/**/*.cs" Link="Abi/%(RecursiveDir)%(Filename)%(Extension)" />
-    <ProjectReference Include="../Corlib/DotKernel.Corlib.csproj" />
+    <ProjectReference Include="../Corlib/DotOS.Corlib.csproj" />
   </ItemGroup>
   <Target Name="CheckKernelArch" BeforeTargets="CoreCompile">
     <Error Condition="'$(KernelHalDir)' == ''" Text="Unsupported KernelArch '$(KernelArch)'. Use x64, arm64 or riscv64." />

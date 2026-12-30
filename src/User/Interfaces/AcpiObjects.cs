@@ -1,4 +1,4 @@
-namespace DotKernel.Interfaces
+namespace DotOS.Interfaces
 {
     /// <summary>The numbers a driver may ask the firmware for (#67), each an object of its device (ACPI 6.x); any other cannot be named.</summary>
     public enum AcpiValue : byte

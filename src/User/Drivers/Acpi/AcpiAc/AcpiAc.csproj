@@ -4,12 +4,12 @@
   -->
   <PropertyGroup>
     <AssemblyName>acpi-ac</AssemblyName>
-    <RootNamespace>DotKernel.Drivers.Acpi</RootNamespace>
-    <DotKernelKind>Driver</DotKernelKind>
+    <RootNamespace>DotOS.Drivers.Acpi</RootNamespace>
+    <DotOSKind>Driver</DotOSKind>
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../Shared/*.cs" Link="Shared/%(Filename)%(Extension)" />
-    <ProjectReference Include="../../../Sdk.Drivers/DotKernel.Drivers.csproj" />
-    <ProjectReference Include="../../../Interfaces/DotKernel.Interfaces.csproj" />
+    <ProjectReference Include="../../../Sdk.Drivers/DotOS.Drivers.csproj" />
+    <ProjectReference Include="../../../Interfaces/DotOS.Interfaces.csproj" />
   </ItemGroup>
 </Project>

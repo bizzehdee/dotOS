@@ -5,9 +5,9 @@
   -->
   <PropertyGroup>
     <AssemblyName>RuntimeHelperProbe</AssemblyName>
-    <RootNamespace>DotKernel.RuntimeHelperProbe</RootNamespace>
+    <RootNamespace>DotOS.RuntimeHelperProbe</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="../../src/Corlib/DotKernel.Corlib.csproj" />
+    <ProjectReference Include="../../src/Corlib/DotOS.Corlib.csproj" />
   </ItemGroup>
 </Project>

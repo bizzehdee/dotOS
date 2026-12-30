@@ -2,7 +2,7 @@
 
 using System;
 
-namespace DotKernel.Crypto
+namespace DotOS.Crypto
 {
     /// <summary>ChaCha20 with Poly1305 (RFC 8439, #93): additions, rotations and multiplications alone, so nothing in it depends on a secret but the values.</summary>
     public sealed class ChaCha20Poly1305 : Aead

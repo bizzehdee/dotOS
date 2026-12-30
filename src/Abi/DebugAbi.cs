@@ -1,6 +1,6 @@
 using System.Runtime.InteropServices;
 
-namespace DotKernel.Abi
+namespace DotOS.Abi
 {
     /// <summary>
     /// What <c>ProcessThread</c> (#61) returns: a capability to one of a process's threads, and its number in the process.

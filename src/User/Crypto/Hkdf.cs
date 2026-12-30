@@ -2,7 +2,7 @@
 
 using System;
 
-namespace DotKernel.Crypto
+namespace DotOS.Crypto
 {
     /// <summary>Keys made from a secret (RFC 5869, #93). As with <see cref="HmacSha256"/>, the time depends only on lengths.</summary>
     public static class Hkdf

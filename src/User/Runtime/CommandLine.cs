@@ -1,4 +1,4 @@
-namespace DotKernel.User.Runtime
+namespace DotOS.User.Runtime
 {
     /// <summary>
     /// Splits the kernel's argument string into C's argc and argv (#42), for ILC's <c>__managed__Main</c>: runs of spaces

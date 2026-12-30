@@ -1,9 +1,9 @@
 using System.Buffers.Binary;
-using DotKernel.Abi;
-using DotKernel.StorageSubsystem;
+using DotOS.Abi;
+using DotOS.StorageSubsystem;
 using Xunit;
 
-namespace DotKernel.Tests.Analyzers.Storage;
+namespace DotOS.Tests.Analyzers.Storage;
 
 /// <summary>
 /// Partition tables (#71). The disks in Fixtures were made by sgdisk (gpt), sfdisk (mbr) and mformat (fat), not by this project.

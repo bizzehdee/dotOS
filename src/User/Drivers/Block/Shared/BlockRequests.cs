@@ -1,9 +1,9 @@
 #nullable enable
-using DotKernel.Abi;
-using DotKernel.Interfaces;
-using DotKernel.Ipc;
+using DotOS.Abi;
+using DotOS.Interfaces;
+using DotOS.Ipc;
 
-namespace DotKernel.Drivers.Block
+namespace DotOS.Drivers.Block
 {
     /// <summary>
     /// Serves a disk as an <see cref="IBlockDevice"/> (#70): checks each request, and copies between the caller's memory and the

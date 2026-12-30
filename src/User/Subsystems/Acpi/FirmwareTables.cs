@@ -1,8 +1,8 @@
 #nullable enable
 using System;
-using DotKernel.AcpiSubsystem.Aml;
+using DotOS.AcpiSubsystem.Aml;
 
-namespace DotKernel.AcpiSubsystem
+namespace DotOS.AcpiSubsystem
 {
     /// <summary>The kernel's copy of the ACPI tables (#62), each as an array of its own.</summary>
     internal sealed class FirmwareTables

@@ -1,11 +1,11 @@
 #nullable enable
 using System.Collections.Generic;
-using DotKernel.Abi;
-using DotKernel.Drivers.Block;
-using DotKernel.Interfaces;
-using DotKernel.Ipc;
+using DotOS.Abi;
+using DotOS.Drivers.Block;
+using DotOS.Interfaces;
+using DotOS.Ipc;
 
-namespace DotKernel.Drivers.Usb.Xhci
+namespace DotOS.Drivers.Usb.Xhci
 {
     /// <summary>One endpoint for the interfaces of all controllers (#82): the caller's badge says which it is.</summary>
     internal sealed class UsbServer : IUsbInterface

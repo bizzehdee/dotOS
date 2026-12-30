@@ -1,7 +1,7 @@
 using System;
-using DotKernel.Crypto;
+using DotOS.Crypto;
 
-namespace DotKernel.Tests.Crypto
+namespace DotOS.Tests.Crypto
 {
     /// <summary>
     /// Published vectors (#108), which run on the host and in the guest: the messages of NIST's examples for FIPS 180-4, and RFC 4231's seven

@@ -1,12 +1,12 @@
 using System.Numerics;
 using System.Security.Cryptography;
-using DotKernel.Crypto;
+using DotOS.Crypto;
 using Xunit;
 using DotNet = System.Security.Cryptography;
 
-namespace DotKernel.Tests.Analyzers;
+namespace DotOS.Tests.Analyzers;
 
-/// <summary>What TLS needs of DotKernel.Crypto (#93), against .NET's, or against another implementation where .NET has none.</summary>
+/// <summary>What TLS needs of DotOS.Crypto (#93), against .NET's, or against another implementation where .NET has none.</summary>
 public sealed class EncryptionTests
 {
     private readonly Random _random = new(93);
@@ -23,7 +23,7 @@ public sealed class EncryptionTests
             var nonce = Bytes(12);
             var associated = Bytes(_random.Next(0, 40));
             var text = Bytes(length);
-            Aead ours = aesKeyBytes == 0 ? DotKernel.Crypto.ChaCha20Poly1305.Create(key)! : DotKernel.Crypto.AesGcm.Create(key)!;
+            Aead ours = aesKeyBytes == 0 ? DotOS.Crypto.ChaCha20Poly1305.Create(key)! : DotOS.Crypto.AesGcm.Create(key)!;
             var expected = new byte[length + 16];
             if (aesKeyBytes == 0)
             {
@@ -52,7 +52,7 @@ public sealed class EncryptionTests
     public void AnyChangeIsRefusedAndNothingComesOut(bool isAes)
     {
         var key = Bytes(32);
-        Aead aead = isAes ? DotKernel.Crypto.AesGcm.Create(key)! : DotKernel.Crypto.ChaCha20Poly1305.Create(key)!;
+        Aead aead = isAes ? DotOS.Crypto.AesGcm.Create(key)! : DotOS.Crypto.ChaCha20Poly1305.Create(key)!;
         var (nonce, associated, sealedText) = (Bytes(12), Bytes(5), new byte[23 + 16]);
         Assert.True(aead.TrySeal(nonce, associated, Bytes(23), sealedText));
         var output = new byte[23];
@@ -74,8 +74,8 @@ public sealed class EncryptionTests
         Assert.True(aead.TryOpen(nonce, associated, sealedText, output));
         foreach (var length in new[] { 0, 15, 24, 31, 33 })
         {
-            Assert.Null(DotKernel.Crypto.AesGcm.Create(new byte[length]));
-            Assert.Null(DotKernel.Crypto.ChaCha20Poly1305.Create(new byte[length]));
+            Assert.Null(DotOS.Crypto.AesGcm.Create(new byte[length]));
+            Assert.Null(DotOS.Crypto.ChaCha20Poly1305.Create(new byte[length]));
         }
 
         aead.Clear();
@@ -89,7 +89,7 @@ public sealed class EncryptionTests
         for (var round = 0; round < 2000; round++)
         {
             var (key, nonce) = (Bytes(32), Bytes(12));
-            var ours = DotKernel.Crypto.ChaCha20Poly1305.Create(key)!;
+            var ours = DotOS.Crypto.ChaCha20Poly1305.Create(key)!;
             // What comes out encrypted is all ones.
             var stream = new byte[64 + 16];
             Assert.True(ours.TrySeal(nonce, [], new byte[64], stream));

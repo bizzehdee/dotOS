@@ -1,11 +1,11 @@
 #nullable enable
 using System;
 using System.Collections.Generic;
-using DotKernel.Abi;
-using DotKernel.Interfaces;
-using DotKernel.Ipc;
+using DotOS.Abi;
+using DotOS.Interfaces;
+using DotOS.Ipc;
 
-namespace DotKernel.Drivers.Usb
+namespace DotOS.Drivers.Usb
 {
     /// <summary>
     /// A class driver's side of its <see cref="IUsbInterface"/> (#82), for one thread: requests are waited for, and transfers that were begun

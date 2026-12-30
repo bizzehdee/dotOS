@@ -1,4 +1,4 @@
-namespace DotKernel.RuntimeHelperProbe
+namespace DotOS.RuntimeHelperProbe
 {
     internal interface IShape
     {

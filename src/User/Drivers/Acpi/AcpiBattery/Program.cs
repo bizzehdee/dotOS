@@ -1,7 +1,7 @@
 #nullable enable
-using DotKernel.Interfaces;
+using DotOS.Interfaces;
 
-namespace DotKernel.Drivers.Acpi
+namespace DotOS.Drivers.Acpi
 {
     /// <summary>The batteries that the firmware describes (#67).</summary>
     [Driver("acpi-battery", Version = "0.1.0")]

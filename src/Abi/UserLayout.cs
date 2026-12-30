@@ -1,4 +1,4 @@
-namespace DotKernel.Abi
+namespace DotOS.Abi
 {
     /// <summary>
     /// How the kernel divides a user half of 2^N bytes (#32, #42): it loads the image in [4 MiB, 2^(N-3)) and puts the

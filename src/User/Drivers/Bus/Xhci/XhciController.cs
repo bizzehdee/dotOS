@@ -2,12 +2,12 @@
 using System;
 using System.Collections.Generic;
 using System.Threading;
-using DotKernel.Abi;
-using DotKernel.Drivers.Block;
-using DotKernel.Interfaces;
-using DotKernel.User.Runtime;
+using DotOS.Abi;
+using DotOS.Drivers.Block;
+using DotOS.Interfaces;
+using DotOS.User.Runtime;
 
-namespace DotKernel.Drivers.Usb.Xhci
+namespace DotOS.Drivers.Usb.Xhci
 {
     /// <summary>
     /// An xHCI host controller (#81; xHCI 1.2c) and its own ports; the devices are in <see cref="UsbDevices"/>. One thread does everything

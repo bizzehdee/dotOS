@@ -1,9 +1,9 @@
 using System;
-using DotKernel.Abi;
-using DotKernel.Interfaces;
-using DotKernel.Ipc;
+using DotOS.Abi;
+using DotOS.Interfaces;
+using DotOS.Ipc;
 
-namespace DotKernel.Tests.NetworkTests
+namespace DotOS.Tests.NetworkTests
 {
     /// <summary>Fetches a file from the server that is part of QEMU's networks (RFC 1350): many messages of UDP both ways.</summary>
     internal static class Tftp

@@ -1,6 +1,6 @@
-using DotKernel.Abi;
+using DotOS.Abi;
 
-namespace DotKernel.User.Runtime
+namespace DotOS.User.Runtime
 {
     /// <summary>
     /// Reads the kernel's log ring (#60, <c>KernelLogRead</c>) from where the last read ended, with a copy of the hardware root

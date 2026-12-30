@@ -1,7 +1,7 @@
-using DotKernel.Tests.Integration.Infrastructure;
+using DotOS.Tests.Integration.Infrastructure;
 using Xunit;
 
-namespace DotKernel.Tests.Integration;
+namespace DotOS.Tests.Integration;
 
 /// <summary>
 /// A driver's register read reaches the device at the width asked for (#148). Inlined, the JIT narrows a volatile 32-bit
@@ -21,7 +21,7 @@ public sealed class RegisterWidthTests
         foreach (var (bits, load) in new[] { (8, load8), (16, load16), (32, load32) })
         {
             // Inlined, the function would be gone, and this fails.
-            var code = await KernelDisassembly.DisassembleAsync(arch, driver, $"DotKernel_Runtime_DotKernel_Hardware_RegisterWindow__Read{bits}");
+            var code = await KernelDisassembly.DisassembleAsync(arch, driver, $"DotOS_Runtime_DotOS_Hardware_RegisterWindow__Read{bits}");
             Assert.True(code.Any(line => load.Split('|').Any(start => line.StartsWith(start.Contains(' ') ? start : start + " ", StringComparison.Ordinal) && (line.Contains('(') || line.Contains('[')) && !line.Contains("(%rsp)") && !line.Contains("(%rbp)") && !line.Contains("[sp"))),
                 $"{arch}: Read{bits} has no {bits}-bit load:\n{string.Join('\n', code)}");
         }

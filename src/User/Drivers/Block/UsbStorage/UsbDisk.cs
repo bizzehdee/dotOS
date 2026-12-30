@@ -1,8 +1,8 @@
 #nullable enable
 using System;
-using DotKernel.Abi;
+using DotOS.Abi;
 
-namespace DotKernel.Drivers.Block.UsbStorage
+namespace DotOS.Drivers.Block.UsbStorage
 {
     /// <summary>A medium in a unit (#84). Once another may be there, this one is gone for good.</summary>
     internal sealed class UsbDisk : IDisk

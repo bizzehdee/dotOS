@@ -1,17 +1,17 @@
 #nullable enable
 using System;
-using DotKernel.Abi;
-using DotKernel.AcpiSubsystem.Aml;
-using DotKernel.AcpiSubsystem.Devices;
-using DotKernel.AcpiSubsystem.EmbeddedControl;
-using DotKernel.AcpiSubsystem.Events;
-using DotKernel.AcpiSubsystem.Sleep;
-using DotKernel.Hardware;
-using DotKernel.Interfaces;
-using DotKernel.Ipc;
-using DotKernel.User.Runtime;
+using DotOS.Abi;
+using DotOS.AcpiSubsystem.Aml;
+using DotOS.AcpiSubsystem.Devices;
+using DotOS.AcpiSubsystem.EmbeddedControl;
+using DotOS.AcpiSubsystem.Events;
+using DotOS.AcpiSubsystem.Sleep;
+using DotOS.Hardware;
+using DotOS.Interfaces;
+using DotOS.Ipc;
+using DotOS.User.Runtime;
 
-namespace DotKernel.AcpiSubsystem
+namespace DotOS.AcpiSubsystem
 {
     /// <summary><see cref="IAcpi"/> (#62): takes the tables, then loads and initialises them on a thread with the interpreter's stack, which afterwards reports the devices (#65) and runs the events' methods.</summary>
     internal sealed class AcpiService : IAcpi

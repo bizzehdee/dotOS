@@ -6,10 +6,10 @@
   -->
   <PropertyGroup>
     <AssemblyName>name-tests</AssemblyName>
-    <RootNamespace>DotKernel.Tests.NameTests</RootNamespace>
-    <DotKernelKind>Test</DotKernelKind>
+    <RootNamespace>DotOS.Tests.NameTests</RootNamespace>
+    <DotOSKind>Test</DotOSKind>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="../../../src/User/Interfaces/DotKernel.Interfaces.csproj" />
+    <ProjectReference Include="../../../src/User/Interfaces/DotOS.Interfaces.csproj" />
   </ItemGroup>
 </Project>

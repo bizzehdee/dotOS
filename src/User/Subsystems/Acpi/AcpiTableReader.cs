@@ -1,6 +1,6 @@
 #nullable enable
 
-namespace DotKernel.AcpiSubsystem
+namespace DotOS.AcpiSubsystem
 {
     /// <summary>One MCFG entry (PCI Firmware Specification 3.2, section 4.1.2): an ECAM window for a segment's buses.</summary>
     internal sealed class EcamWindow

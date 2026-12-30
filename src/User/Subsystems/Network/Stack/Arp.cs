@@ -1,7 +1,7 @@
 #nullable enable
 using System;
 
-namespace DotKernel.NetworkSubsystem
+namespace DotOS.NetworkSubsystem
 {
     /// <summary>ARP (RFC 826) for IPv4 over Ethernet.</summary>
     internal sealed class Arp : INeighbourQuery

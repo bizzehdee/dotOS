@@ -1,4 +1,4 @@
-namespace DotKernel.User.Runtime.Gc
+namespace DotOS.User.Runtime.Gc
 {
     /// <summary>
     /// The small-object size classes (#43): 32 block sizes from 16 to 8,192 bytes, header included, each a multiple of

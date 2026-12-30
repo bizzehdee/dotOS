@@ -1,9 +1,9 @@
-using DotKernel.Abi;
-using DotKernel.Interfaces;
-using DotKernel.Ipc;
-using DotKernel.User.Runtime;
+using DotOS.Abi;
+using DotOS.Interfaces;
+using DotOS.Ipc;
+using DotOS.User.Runtime;
 
-namespace DotKernel.InputSubsystem
+namespace DotOS.InputSubsystem
 {
     /// <summary>The Input subsystem (#56): serves <see cref="IInput"/> on the endpoint Init gave it until Init closes it.</summary>
     internal static class Program

@@ -1,7 +1,7 @@
 #nullable enable
 using System;
 
-namespace DotKernel.Drivers.Net.UsbNet
+namespace DotOS.Drivers.Net.UsbNet
 {
     /// <summary>How an NCM function wants its blocks (#87; NCM 1.0 §6.2.1).</summary>
     internal readonly struct BlockLimits

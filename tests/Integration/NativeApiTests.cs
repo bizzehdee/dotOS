@@ -1,7 +1,7 @@
-using DotKernel.Tests.Integration.Infrastructure;
+using DotOS.Tests.Integration.Infrastructure;
 using Xunit;
 
-namespace DotKernel.Tests.Integration;
+namespace DotOS.Tests.Integration;
 
 /// <summary>
 /// M8's exit criterion (#49) on every architecture with 4 CPUs: Init starts Name and ApiNative, and a sample app started
@@ -78,8 +78,8 @@ public sealed class NativeApiTests
             var notes = await ExternalProcess.RunAsync("llvm-readelf", ["-n", image], RepositoryLayout.RepositoryRoot, ToolTimeout, TestContext.Current.CancellationToken);
             Assert.True(notes.ExitCode == 0, notes.Transcript);
 
-            // Owner "DotKernel", then the descriptor "native" and its terminator.
-            Assert.Contains("DotKernel", notes.StandardOutput);
+            // Owner "dotOS", then the descriptor "native" and its terminator.
+            Assert.Contains("dotOS", notes.StandardOutput);
             Assert.Contains("6e 61 74 69 76 65 00", notes.StandardOutput);
         }
     }

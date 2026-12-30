@@ -1,4 +1,4 @@
-namespace DotKernel.Tests.Analyzers.Usb;
+namespace DotOS.Tests.Analyzers.Usb;
 
 /// <summary>
 /// A hub with its ports (#82), from USB 2.0 chapter 11 and USB 3.2 chapter 10: they have no power at first, a USB 2 device answers only after a

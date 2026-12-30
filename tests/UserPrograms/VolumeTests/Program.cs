@@ -1,9 +1,9 @@
-using DotKernel.Abi;
-using DotKernel.Interfaces;
-using DotKernel.Ipc;
-using DotKernel.User.Runtime;
+using DotOS.Abi;
+using DotOS.Interfaces;
+using DotOS.Ipc;
+using DotOS.User.Runtime;
 
-namespace DotKernel.Tests.VolumeTests
+namespace DotOS.Tests.VolumeTests
 {
     /// <summary>
     /// The Storage subsystem in the guest (#71). Initial handles: 3 Storage as a filesystem has it, 4 Storage as an admin, 5 Storage

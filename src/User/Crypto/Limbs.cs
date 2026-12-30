@@ -2,7 +2,7 @@
 
 using System;
 
-namespace DotKernel.Crypto
+namespace DotOS.Crypto
 {
     /// <summary>
     /// Unsigned integers as little-endian 32-bit limbs (#51): what the field elements and scalars of the curves and the numbers of RSA (#93) are made

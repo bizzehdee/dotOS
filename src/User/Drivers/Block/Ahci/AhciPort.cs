@@ -1,10 +1,10 @@
 #nullable enable
 using System;
 using System.Threading;
-using DotKernel.Abi;
-using DotKernel.User.Runtime;
+using DotOS.Abi;
+using DotOS.User.Runtime;
 
-namespace DotKernel.Drivers.Block.Ahci
+namespace DotOS.Drivers.Block.Ahci
 {
     /// <summary>
     /// One port of an AHCI controller, for the ATA disk on it (#70; ICH9 datasheet §14.4.3): one command at a time, in slot 0. After

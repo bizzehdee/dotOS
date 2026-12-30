@@ -2,7 +2,7 @@
 using System;
 using System.Collections.Generic;
 
-namespace DotKernel.NetworkSubsystem
+namespace DotOS.NetworkSubsystem
 {
     /// <summary>
     /// Gives an interface its IPv6 addresses and routes (RFC 4862): one for the cable, and in each network that a router tells of one that stays and

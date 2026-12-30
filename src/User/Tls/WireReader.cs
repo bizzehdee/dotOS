@@ -2,7 +2,7 @@
 
 using System;
 
-namespace DotKernel.Tls
+namespace DotOS.Tls
 {
     /// <summary>Reads what a server sends in the handshake (RFC 8446 §3, #93). After a false nothing it gave is of use.</summary>
     internal struct WireReader

@@ -1,11 +1,11 @@
 using System;
-using DotKernel.Abi;
-using DotKernel.Drivers;
-using DotKernel.Ipc;
-using DotKernel.Tests.Shared;
-using DotKernel.User.Runtime;
+using DotOS.Abi;
+using DotOS.Drivers;
+using DotOS.Ipc;
+using DotOS.Tests.Shared;
+using DotOS.User.Runtime;
 
-namespace DotKernel.Tests.EduDriver
+namespace DotOS.Tests.EduDriver
 {
     /// <summary>
     /// edu-driver as Device runs it (#51): for each edu device, it turns memory decoding and bus mastering on, maps BAR0,

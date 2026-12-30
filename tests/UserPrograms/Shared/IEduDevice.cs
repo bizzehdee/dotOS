@@ -1,7 +1,7 @@
-using DotKernel.Abi;
-using DotKernel.Ipc;
+using DotOS.Abi;
+using DotOS.Ipc;
 
-namespace DotKernel.Tests.Shared
+namespace DotOS.Tests.Shared
 {
     /// <summary>
     /// The test interface edu-driver publishes for each edu device it drives through Device (#51), and device-tests calls

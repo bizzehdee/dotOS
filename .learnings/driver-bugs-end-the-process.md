@@ -12,7 +12,7 @@ So the driver SDK reports two kinds of failure differently:
 - a driver's own bug (an access outside a register window, a misaligned one, a port outside its range, a buffer used
   after `Close`) ends the process from inside the runtime's trusted primitives, where the check lives.
 
-**Evidence:** #53. `PortRegisterBlock` in `DotKernel.Drivers` could not call `RuntimeFailure` (CS0122), which moved the
+**Evidence:** #53. `PortRegisterBlock` in `DotOS.Drivers` could not call `RuntimeFailure` (CS0122), which moved the
 port checks into the runtime's `PortWindow`. The `driver-sdk` runs see each bad access end `edu-driver` with 255.
 
 **Apply:** put any check that must stop a safe program in the trusted runtime; return a `Status` for everything a caller

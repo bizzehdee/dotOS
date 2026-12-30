@@ -1,11 +1,11 @@
 #nullable enable
 using System;
-using DotKernel.Abi;
-using DotKernel.Interfaces;
-using DotKernel.Ipc;
-using DotKernel.User.Runtime;
+using DotOS.Abi;
+using DotOS.Interfaces;
+using DotOS.Ipc;
+using DotOS.User.Runtime;
 
-namespace DotKernel.Drivers.Fs
+namespace DotOS.Drivers.Fs
 {
     /// <summary>Opens the filesystem on a volume; null, with the reason, when it cannot be used.</summary>
     internal delegate IServedVolume? VolumeOpener(VolumeBytes volume, out Status status);

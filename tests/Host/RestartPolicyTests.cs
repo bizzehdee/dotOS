@@ -1,7 +1,7 @@
-using DotKernel.Processes;
+using DotOS.Processes;
 using Xunit;
 
-namespace DotKernel.Tests.Host;
+namespace DotOS.Tests.Host;
 
 /// <summary>The supervisors' shared restart policy (#58): back-off doubling to 5 s, giving up after more than 5 crashes in a minute.</summary>
 public sealed class RestartPolicyTests

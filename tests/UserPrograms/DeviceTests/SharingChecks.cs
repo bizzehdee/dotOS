@@ -1,10 +1,10 @@
 using System.Collections.Generic;
-using DotKernel.Abi;
-using DotKernel.Interfaces;
-using DotKernel.Ipc;
-using DotKernel.User.Runtime;
+using DotOS.Abi;
+using DotOS.Interfaces;
+using DotOS.Ipc;
+using DotOS.User.Runtime;
 
-namespace DotKernel.Tests.DeviceTests
+namespace DotOS.Tests.DeviceTests
 {
     /// <summary>
     /// Two devices on one driver instance, and two clients on one device (#150). The test on the host holds the far end of each

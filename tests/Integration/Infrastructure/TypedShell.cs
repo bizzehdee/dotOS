@@ -1,6 +1,6 @@
 using Xunit;
 
-namespace DotKernel.Tests.Integration.Infrastructure;
+namespace DotOS.Tests.Integration.Infrastructure;
 
 /// <summary>
 /// A person at the serial line of a system that stays up (#149). Kernel log lines share the port and can split a line, so a command whose answer

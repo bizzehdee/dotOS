@@ -1,7 +1,7 @@
-using DotKernel.Abi;
-using DotKernel.User.Runtime;
+using DotOS.Abi;
+using DotOS.User.Runtime;
 
-namespace DotKernel.Hardware
+namespace DotOS.Hardware
 {
     /// <summary>
     /// A capability to the serial port the kernel logs to (#149): the Console subsystem types and prints on it. Bytes go

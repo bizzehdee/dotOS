@@ -3,7 +3,7 @@ using DotKernel.Hal.Paging;
 using DotKernel.Hal.RiscV64;
 using Xunit;
 
-namespace DotKernel.Tests.Host.Infrastructure;
+namespace DotOS.Tests.Host.Infrastructure;
 
 /// <summary>
 /// An IOMMU in memory, with Sv48 tables. It is as lazy as a real one may be: what a device could reach stays reachable until a flush, and

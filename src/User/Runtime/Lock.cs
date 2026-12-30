@@ -1,6 +1,6 @@
 using System.Threading;
 
-namespace DotKernel.User.Runtime
+namespace DotOS.User.Runtime
 {
     /// <summary>
     /// A mutual-exclusion lock on a futex (#42): 0 free, 1 held, 2 held with waiters (Drepper's "Futexes Are Tricky",

@@ -1,7 +1,7 @@
 using System.Buffers.Binary;
 using System.Text;
 
-namespace DotKernel.Tests.Integration.Elf;
+namespace DotOS.Tests.Integration.Elf;
 
 /// <summary>The symbol names of a 64-bit little-endian ELF file's .symtab, read without any external tool.</summary>
 public static class ElfSymbolTable

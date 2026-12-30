@@ -1,8 +1,8 @@
-using DotKernel.Abi;
-using DotKernel.StorageSubsystem;
+using DotOS.Abi;
+using DotOS.StorageSubsystem;
 using Xunit;
 
-namespace DotKernel.Tests.Analyzers.Storage;
+namespace DotOS.Tests.Analyzers.Storage;
 
 /// <summary>Which answers count when a disk is to leave (#72).</summary>
 public sealed class LeavingDisksTests

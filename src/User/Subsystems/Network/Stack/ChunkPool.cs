@@ -1,7 +1,7 @@
 #nullable enable
 using System.Collections.Generic;
 
-namespace DotKernel.NetworkSubsystem
+namespace DotOS.NetworkSubsystem
 {
     /// <summary>
     /// The memory for what connections send and receive, in pieces of one size and with one limit for all. Used pieces are kept, as the heap would

@@ -1,14 +1,14 @@
 using System.Text;
-using DotKernel.Abi;
-using DotKernel.Interfaces;
-using DotKernel.PackageSubsystem;
-using DotKernel.Tests.Analyzers.Block;
-using DotKernel.Tests.Analyzers.Persistence;
-using DotKernel.Tests.Analyzers.Tls;
-using DotKernel.TrustedRoots;
+using DotOS.Abi;
+using DotOS.Interfaces;
+using DotOS.PackageSubsystem;
+using DotOS.Tests.Analyzers.Block;
+using DotOS.Tests.Analyzers.Persistence;
+using DotOS.Tests.Analyzers.Tls;
+using DotOS.TrustedRoots;
 using Xunit;
 
-namespace DotKernel.Tests.Analyzers.Packages;
+namespace DotOS.Tests.Analyzers.Packages;
 
 /// <summary>Whom the system trusts (#93): the image's list and the owner's changes to it, through the FileSystem subsystem over memory.</summary>
 [Collection(BlockCollection.Name)]
@@ -35,7 +35,7 @@ public sealed class TrustStoreTests : IDisposable
         Assert.Equal(Status.Ok, Find(store, _second, 0).Status);
         Assert.Equal((Status.Ok, KeyOf(_sameName)), Find(store, _second, 1));
         Assert.Equal(Status.NotFound, Find(store, _own, 0).Status);
-        Assert.Equal(Status.Ok, store.Find(DotKernel.Crypto.Sha256.Hash(_first.Certificate.SubjectName.RawData), 0, out var authority));
+        Assert.Equal(Status.Ok, store.Find(DotOS.Crypto.Sha256.Hash(_first.Certificate.SubjectName.RawData), 0, out var authority));
         Assert.Equal(1_700_000_000, authority!.LastIssue);
         Assert.Equal(_first.Certificate.GetCertHashString(System.Security.Cryptography.HashAlgorithmName.SHA256), authority.Fingerprint, ignoreCase: true);
         Assert.Equal("First", authority.Certificate.DisplayName);
@@ -149,7 +149,7 @@ public sealed class TrustStoreTests : IDisposable
 
     private static (Status Status, string Key) Find(TrustStore store, TestAuthority by, uint index)
     {
-        var status = store.Find(DotKernel.Crypto.Sha256.Hash(by.Certificate.SubjectName.RawData), index, out var authority);
+        var status = store.Find(DotOS.Crypto.Sha256.Hash(by.Certificate.SubjectName.RawData), index, out var authority);
         return (status, Convert.ToHexString(authority?.Certificate.KeyInfo ?? []));
     }
 

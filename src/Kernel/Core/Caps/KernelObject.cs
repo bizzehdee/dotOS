@@ -1,6 +1,6 @@
 #nullable disable
 using System.Threading;
-using DotKernel.Abi;
+using DotOS.Abi;
 
 namespace DotKernel.Core.Caps
 {

@@ -1,7 +1,7 @@
 #nullable enable
-using DotKernel.AcpiSubsystem.Aml;
+using DotOS.AcpiSubsystem.Aml;
 
-namespace DotKernel.AcpiSubsystem.Devices
+namespace DotOS.AcpiSubsystem.Devices
 {
     /// <summary>
     /// Asks the firmware for a PCI Express host bridge's native control with <c>_OSC</c> (#65; PCI Firmware Specification, "_OSC"): the

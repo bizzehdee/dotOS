@@ -1,11 +1,11 @@
-using DotKernel.Abi;
-using DotKernel.Gui;
-using DotKernel.Interfaces;
-using DotKernel.Ipc;
-using DotKernel.Sdk.Testing;
+using DotOS.Abi;
+using DotOS.Gui;
+using DotOS.Interfaces;
+using DotOS.Ipc;
+using DotOS.Sdk.Testing;
 using Xunit;
 
-namespace DotKernel.Tests.Analyzers.Gui;
+namespace DotOS.Tests.Analyzers.Gui;
 
 /// <summary>Widgets (#96) by keyboard and by pointer, layouts, and that only what changed is painted. Every character is 8 by 16 pixels here.</summary>
 public sealed class WidgetTests

@@ -1,5 +1,5 @@
 #nullable enable
-namespace DotKernel.AcpiSubsystem.EmbeddedControl
+namespace DotOS.AcpiSubsystem.EmbeddedControl
 {
     /// <summary>The Embedded Controller's two registers and the time (#64): the subsystem gives the real ones, the host tests a simulated controller.</summary>
     internal interface IControllerRegisters

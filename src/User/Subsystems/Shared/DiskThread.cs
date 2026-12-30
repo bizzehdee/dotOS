@@ -1,12 +1,12 @@
 #nullable enable
 using System;
 using System.Collections.Generic;
-using DotKernel.Abi;
-using DotKernel.Interfaces;
-using DotKernel.Ipc;
-using DotKernel.User.Runtime;
+using DotOS.Abi;
+using DotOS.Interfaces;
+using DotOS.Ipc;
+using DotOS.User.Runtime;
 
-namespace DotKernel.Subsystems
+namespace DotOS.Subsystems
 {
     /// <summary>
     /// The one thread of a subsystem that waits for the disk (#78), so that its clients never do: the disk's own drivers are among them. It works

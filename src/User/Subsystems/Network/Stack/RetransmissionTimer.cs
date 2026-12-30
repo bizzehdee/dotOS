@@ -1,7 +1,7 @@
 #nullable enable
 using System;
 
-namespace DotKernel.NetworkSubsystem
+namespace DotOS.NetworkSubsystem
 {
     /// <summary>How long to wait for an acknowledgment (RFC 6298), from how long they took.</summary>
     internal sealed class RetransmissionTimer

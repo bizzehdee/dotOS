@@ -1,9 +1,9 @@
-using DotKernel.Abi;
+using DotOS.Abi;
 using DotKernel.Core.Boot;
-using DotKernel.Ipc;
-using DotKernel.User.Runtime;
+using DotOS.Ipc;
+using DotOS.User.Runtime;
 
-namespace DotKernel.Processes
+namespace DotOS.Processes
 {
     /// <summary>
     /// An archive of programs (#48): a ustar archive in a memory object, mapped read-only in the runtime's window. Init's

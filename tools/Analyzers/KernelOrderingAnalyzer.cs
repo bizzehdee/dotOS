@@ -3,7 +3,7 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.Diagnostics;
 using Microsoft.CodeAnalysis.Operations;
 
-namespace DotKernel.Analyzers;
+namespace DotOS.Analyzers;
 
 /// <summary>
 /// DK0006: a volatile read is not an acquire on riscv64, where .NET 11's JIT fences before the load and
@@ -16,7 +16,7 @@ public sealed class KernelOrderingAnalyzer : DiagnosticAnalyzer
 {
     public const string VolatileReadId = "DK0006";
 
-    private const string Category = "DotKernel.Ordering";
+    private const string Category = "DotOS.Ordering";
     private const string HalNamespace = "DotKernel.Hal";
 
     private static readonly DiagnosticDescriptor VolatileReadRule = new(

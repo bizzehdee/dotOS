@@ -1,9 +1,9 @@
-using DotKernel.Abi;
+using DotOS.Abi;
 using DotKernel.Core.Caps;
 using DotKernel.Core.Sched;
 using Xunit;
 
-namespace DotKernel.Tests.Host;
+namespace DotOS.Tests.Host;
 
 /// <summary>Hierarchical quotas (#38): carving, refusal, return on death, and refunds after death.</summary>
 public sealed class QuotaTests

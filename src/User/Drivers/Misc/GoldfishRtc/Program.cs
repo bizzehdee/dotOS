@@ -1,8 +1,8 @@
-using DotKernel.Abi;
-using DotKernel.Interfaces;
-using DotKernel.User.Runtime;
+using DotOS.Abi;
+using DotOS.Interfaces;
+using DotOS.User.Runtime;
 
-namespace DotKernel.Drivers.GoldfishRtc
+namespace DotOS.Drivers.GoldfishRtc
 {
     /// <summary>
     /// QEMU's Goldfish real-time clock (#55; the Android emulator's goldfish RTC, as Linux's rtc-goldfish reads it):

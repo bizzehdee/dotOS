@@ -1,9 +1,9 @@
-using DotKernel.AcpiSubsystem.Aml;
-using DotKernel.Tests.Integration.Infrastructure;
+using DotOS.AcpiSubsystem.Aml;
+using DotOS.Tests.Integration.Infrastructure;
 using Xunit;
-using static DotKernel.Tests.Host.Infrastructure.Asl;
+using static DotOS.Tests.Host.Infrastructure.Asl;
 
-namespace DotKernel.Tests.Integration;
+namespace DotOS.Tests.Integration;
 
 /// <summary>
 /// The drivers for what the firmware's code runs (#67): a battery, an AC adapter, a lid and a thermal zone with a fan. QEMU has none
@@ -36,7 +36,7 @@ public sealed class PowerDriverTests
     // What `power` says in either state.
     private static readonly string[] Shown =
     [
-        "acpi-battery\\.0: 80%, 40.0 of 50.0 Wh, (dis)?charging at 12.0 W, 11.4 V, 37 cycles, DotKernel Test",
+        "acpi-battery\\.0: 80%, 40.0 of 50.0 Wh, (dis)?charging at 12.0 W, 11.4 V, 37 cycles, dotOS Test",
         "acpi-ac\\.0: (not )?plugged in",
         "acpi-button\\.[01]: lid (open|closed)",
         "acpi-button\\.[01]: power button, pressed [01] times?",
@@ -128,7 +128,7 @@ public sealed class PowerDriverTests
                     Named("_HID", Str("PNP0C0A")),
                     Named("_STA", Number(0x1F)),
                     Named("_BIX", Package(Zero, Zero, Number(60_000), Number(50_000), One, Number(11_400), Number(5_000), Number(2_000), Number(37),
-                        Zero, Zero, Zero, Zero, Zero, Zero, Zero, Str("Test"), Str("SECRET-SERIAL"), Str("LION"), Str("DotKernel"))),
+                        Zero, Zero, Zero, Zero, Zero, Zero, Zero, Str("Test"), Str("SECRET-SERIAL"), Str("LION"), Str("dotOS"))),
                     Method("_BST", 0, If(N("HOTS"), Return(Package(One, Number(12_000), Number(40_000), Number(11_400)))),
                         Return(Package(Number(2), Number(12_000), Number(40_000), Number(11_400))))),
                 Device("DKAC", Named("_HID", Str("ACPI0003")), Method("_PSR", 0, Return(Op(AmlOp.LogicalNot, N("HOTS"))))),

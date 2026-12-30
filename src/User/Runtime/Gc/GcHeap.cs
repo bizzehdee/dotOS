@@ -1,4 +1,4 @@
-namespace DotKernel.User.Runtime.Gc
+namespace DotOS.User.Runtime.Gc
 {
     /// <summary>
     /// One run of heap memory (#43): a small-object segment of one size class, or one large object. Descriptors live in

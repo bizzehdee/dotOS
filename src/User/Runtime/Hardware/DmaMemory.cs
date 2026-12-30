@@ -1,10 +1,10 @@
 using System;
 using System.Threading;
-using DotKernel.Abi;
+using DotOS.Abi;
 using DotKernel.Core.Rt;
-using DotKernel.User.Runtime;
+using DotOS.User.Runtime;
 
-namespace DotKernel.Hardware
+namespace DotOS.Hardware
 {
     /// <summary>
     /// Physically contiguous memory a device reads and writes (#53, kernel DmaAlloc #54), mapped into this process. Its

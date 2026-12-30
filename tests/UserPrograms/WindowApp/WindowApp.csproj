@@ -2,12 +2,12 @@
   <!-- An app with a window (#95), used by a test at QEMU's keyboard, mouse and screen. -->
   <PropertyGroup>
     <AssemblyName>window-app</AssemblyName>
-    <RootNamespace>DotKernel.Tests.WindowApp</RootNamespace>
-    <DotKernelKind>App</DotKernelKind>
-    <DotKernelServices>windows</DotKernelServices>
+    <RootNamespace>DotOS.Tests.WindowApp</RootNamespace>
+    <DotOSKind>App</DotOSKind>
+    <DotOSServices>windows</DotOSServices>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="../../../src/User/Api/DotKernel.Api.csproj" />
-    <ProjectReference Include="../../../src/User/Interfaces/DotKernel.Interfaces.csproj" />
+    <ProjectReference Include="../../../src/User/Api/DotOS.Api.csproj" />
+    <ProjectReference Include="../../../src/User/Interfaces/DotOS.Interfaces.csproj" />
   </ItemGroup>
 </Project>

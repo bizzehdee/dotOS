@@ -1,9 +1,9 @@
 using System.Runtime.InteropServices;
 using System.Threading;
-using DotKernel.Abi;
-using DotKernel.User.Runtime;
+using DotOS.Abi;
+using DotOS.User.Runtime;
 
-namespace DotKernel.Tests.KernelTests
+namespace DotOS.Tests.KernelTests
 {
     /// <summary>
     /// ProcessThread and ProcessRead (#61), on this process itself and on an empty one it makes, and ProcessSetName's refusals

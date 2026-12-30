@@ -1,8 +1,8 @@
 using System.Security.Cryptography;
-using DotKernel.Crypto;
-using DotKernel.Tls;
+using DotOS.Crypto;
+using DotOS.Tls;
 
-namespace DotKernel.Tests.Analyzers.Tls;
+namespace DotOS.Tests.Analyzers.Tls;
 
 /// <summary>
 /// A server of TLS 1.3 that does what it is told (#93), also what no real one does. Its keys come from the library's own classes: that those are right show the recorded

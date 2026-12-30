@@ -1,7 +1,7 @@
 #nullable enable
 using System;
 
-namespace DotKernel.NetworkSubsystem
+namespace DotOS.NetworkSubsystem
 {
     /// <summary>A packet that is being made, from its data outwards: each protocol puts its header in front.</summary>
     internal sealed class Packet

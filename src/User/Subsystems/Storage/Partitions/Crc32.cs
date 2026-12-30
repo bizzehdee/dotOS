@@ -1,7 +1,7 @@
 #nullable enable
 using System.Text;
 
-namespace DotKernel.StorageSubsystem
+namespace DotOS.StorageSubsystem
 {
     /// <summary>The checksum of a GPT (#71): CRC-32 with the reflected polynomial 0xEDB88320. It finds damage, not forgery.</summary>
     internal static class Crc32

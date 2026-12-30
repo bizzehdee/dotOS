@@ -1,9 +1,9 @@
 using System.Reflection.Metadata;
 using System.Reflection.PortableExecutable;
-using DotKernel.Tests.Integration.Infrastructure;
+using DotOS.Tests.Integration.Infrastructure;
 using Xunit;
 
-namespace DotKernel.Tests.Integration;
+namespace DotOS.Tests.Integration;
 
 /// <summary>
 /// The SDK (#47) as someone outside the tree uses it: the packages packed at a version of their own into a scratch
@@ -32,7 +32,7 @@ public sealed class SdkTests : IDisposable
         };
 
         await Succeed(Path.Combine(RepositoryLayout.RepositoryRoot, "build", "pack.sh"), ["--version", version, "--output", feed], RepositoryLayout.RepositoryRoot, environment);
-        foreach (var package in new[] { "DotKernel.Sdk", "DotKernel.Sdk.Testing", "DotKernel.Templates", "DotKernel.Dk" })
+        foreach (var package in new[] { "DotOS.Sdk", "DotOS.Sdk.Testing", "DotOS.Templates", "DotOS.Dk" })
             Assert.True(File.Exists(Path.Combine(feed, $"{package}.{version}.nupkg")), $"{package} was not packed");
 
         var cache = Environment.GetEnvironmentVariable("NUGET_PACKAGES") is { Length: > 0 } own ? own
@@ -42,13 +42,13 @@ public sealed class SdkTests : IDisposable
             <configuration>
               <packageSources>
                 <clear />
-                <add key="dotkernel" value="{feed}" />
+                <add key="dotos" value="{feed}" />
                 <add key="machine-cache" value="{cache}" />
               </packageSources>
             </configuration>
             """, token);
 
-        await Succeed("dotnet", ["new", "install", Path.Combine(feed, $"DotKernel.Templates.{version}.nupkg"), "--debug:custom-hive", hive], work, environment);
+        await Succeed("dotnet", ["new", "install", Path.Combine(feed, $"DotOS.Templates.{version}.nupkg"), "--debug:custom-hive", hive], work, environment);
         await Succeed("dotnet", ["new", "dk-app", "-n", "Hello", "--debug:custom-hive", hive], work, environment);
         await Succeed("dotnet", ["new", "dk-library", "-n", "Greetings", "--debug:custom-hive", hive], work, environment);
         await Succeed("dotnet", ["new", "dk-driver", "-n", "Sample.Driver", "--debug:custom-hive", hive], work, environment);
@@ -61,7 +61,7 @@ public sealed class SdkTests : IDisposable
         // The crypto library (#108) in a program and in its host tests.
         await File.WriteAllTextAsync(Path.Combine(work, "Hello", "Hello", "Seal.cs"), """
             using System;
-            using DotKernel.Crypto;
+            using DotOS.Crypto;
 
             namespace Hello
             {
@@ -106,28 +106,28 @@ public sealed class SdkTests : IDisposable
         var hello = Path.Combine(work, "Hello", "Hello");
         await File.WriteAllTextAsync(Path.Combine(hello, "Peek.cs"), "namespace Hello { public static class Peek { public static unsafe int At(int* p) => *p; } }", token);
         var csproj = Path.Combine(hello, "Hello.csproj");
-        await File.WriteAllTextAsync(csproj, (await File.ReadAllTextAsync(csproj, token)).Replace("</DotKernelKind>", "</DotKernelKind><AllowUnsafeBlocks>true</AllowUnsafeBlocks>"), token);
+        await File.WriteAllTextAsync(csproj, (await File.ReadAllTextAsync(csproj, token)).Replace("</DotOSKind>", "</DotOSKind><AllowUnsafeBlocks>true</AllowUnsafeBlocks>"), token);
         var unsafeBuild = await Run("dotnet", ["build", "Hello"], Path.Combine(work, "Hello"), environment);
         Assert.NotEqual(0, unsafeBuild.ExitCode);
         Assert.Contains("CS0227", unsafeBuild.StandardOutput);
         File.Delete(Path.Combine(hello, "Peek.cs"));
 
         await Succeed("dotnet", ["new", "tool-manifest"], work, environment);
-        await Succeed("dotnet", ["tool", "install", "DotKernel.Dk", "--version", version, "--add-source", feed], work, environment);
+        await Succeed("dotnet", ["tool", "install", "DotOS.Dk", "--version", version, "--add-source", feed], work, environment);
         var print = await Succeed("dotnet", ["dk", "--root", RepositoryLayout.RepositoryRoot, "--print", "image", "--arch", "x64", "--app", "Hello/Hello"], work, environment);
         Assert.Equal($"DK_APPS=Hello={hello} build/build.sh --arch x64", print.StandardOutput.Trim());
         var refused = await Run("dotnet", ["dk", "--root", RepositoryLayout.RepositoryRoot, "run", "--arch", "mips"], work, environment);
         Assert.Equal(2, refused.ExitCode);
     }
 
-    // A built app or library: safe (no UnverifiableCodeAttribute) and compiled against DotKernel's assemblies, not the BCL.
+    // A built app or library: safe (no UnverifiableCodeAttribute) and compiled against dotOS's assemblies, not the BCL.
     private static void AssertSafe(string assembly)
     {
         using var stream = File.OpenRead(assembly);
         using var pe = new PEReader(stream);
         var metadata = pe.GetMetadataReader();
         var references = metadata.AssemblyReferences.Select(r => metadata.GetString(metadata.GetAssemblyReference(r).Name)).ToHashSet();
-        Assert.Contains("DotKernel.Corlib", references);
+        Assert.Contains("DotOS.Corlib", references);
         Assert.DoesNotContain("System.Runtime", references);
         Assert.DoesNotContain("System.Private.CoreLib", references);
         var attributes = metadata.GetCustomAttributes(EntityHandle.ModuleDefinition).Concat(metadata.GetCustomAttributes(EntityHandle.AssemblyDefinition));

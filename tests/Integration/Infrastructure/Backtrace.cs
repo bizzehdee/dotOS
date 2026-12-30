@@ -1,4 +1,4 @@
-namespace DotKernel.Tests.Integration.Infrastructure;
+namespace DotOS.Tests.Integration.Infrastructure;
 
 /// <summary>Patterns for the panic's backtrace lines: "  #n 0x&lt;address&gt; &lt;symbol&gt;+0x&lt;offset&gt;".</summary>
 public static class Backtrace

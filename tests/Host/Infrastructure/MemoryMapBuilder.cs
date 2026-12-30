@@ -1,6 +1,6 @@
 using DotKernel.Hal.Limine;
 
-namespace DotKernel.Tests.Host.Infrastructure;
+namespace DotOS.Tests.Host.Infrastructure;
 
 /// <summary>
 /// A Limine memory map response in unmanaged memory, as the kernel receives it: a header, an array of

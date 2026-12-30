@@ -1,8 +1,8 @@
 using System.Runtime;
 using System.Runtime.CompilerServices;
-using DotKernel.Abi;
+using DotOS.Abi;
 
-namespace DotKernel.User.Runtime
+namespace DotOS.User.Runtime
 {
     /// <summary>
     /// The kernel's calls (plan §7, docs/toolchain.md "Syscalls"), one typed wrapper for each the kernel implements (#42),

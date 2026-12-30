@@ -2,12 +2,12 @@ using System.Buffers.Binary;
 using System.Formats.Tar;
 using System.Security.Cryptography;
 using System.Text;
-using DotKernel.Crypto;
-using DotKernel.PackageSubsystem;
-using DotKernel.Tools.Sign;
+using DotOS.Crypto;
+using DotOS.PackageSubsystem;
+using DotOS.Tools.Sign;
 using Xunit;
 
-namespace DotKernel.Tests.Analyzers.Packages;
+namespace DotOS.Tests.Analyzers.Packages;
 
 /// <summary>The package format (#78): what <see cref="Packager"/> writes with .NET's cryptography, read with the system's.</summary>
 public sealed class PackageHeaderTests : IDisposable

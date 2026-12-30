@@ -1,6 +1,6 @@
 using DotKernel.Core.Sched;
 
-namespace DotKernel.Tests.Host.Infrastructure;
+namespace DotOS.Tests.Host.Infrastructure;
 
 /// <summary>
 /// A discrete-event model of several CPUs driving the kernel's scheduling policy (src/Kernel/Core/Sched)
@@ -250,5 +250,5 @@ internal sealed class ModelThread
 internal static class SchedPolicyTestsAccess
 {
     public static CpuView[] Cpus(int count, int threadsPerCore, int cpusPerNode) =>
-        DotKernel.Tests.Host.SchedPolicyTests.Cpus(count, threadsPerCore, cpusPerNode);
+        DotOS.Tests.Host.SchedPolicyTests.Cpus(count, threadsPerCore, cpusPerNode);
 }

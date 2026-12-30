@@ -1,10 +1,10 @@
-using DotKernel.Abi;
-using DotKernel.Hardware;
-using DotKernel.Interfaces;
-using DotKernel.Ipc;
-using DotKernel.User.Runtime;
+using DotOS.Abi;
+using DotOS.Hardware;
+using DotOS.Interfaces;
+using DotOS.Ipc;
+using DotOS.User.Runtime;
 
-namespace DotKernel.Tests.DeviceTests
+namespace DotOS.Tests.DeviceTests
 {
     /// <summary>
     /// The device drivers' checks (#55, the drivers scenario). Initial handles from Init: 3 Device (admin), 4 Console,

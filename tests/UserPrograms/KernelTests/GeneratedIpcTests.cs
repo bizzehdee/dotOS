@@ -1,9 +1,9 @@
 using System;
-using DotKernel.Abi;
-using DotKernel.Ipc;
-using DotKernel.User.Runtime;
+using DotOS.Abi;
+using DotOS.Ipc;
+using DotOS.User.Runtime;
 
-namespace DotKernel.Tests.KernelTests
+namespace DotOS.Tests.KernelTests
 {
     /// <summary>The test service for generated IPC (#46): one method per kind of argument the generator carries.</summary>
     [IpcInterface(Protocol = 0x7E57)]

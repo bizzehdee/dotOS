@@ -15,7 +15,7 @@ The SDK fills `ResolvedILCompilerPack` while it processes framework references. 
 implicit framework references disabled, nothing fills it.
 
 **Evidence:** `dotnet publish` of a scratch kernel project on 2026-12-16, with
-`IlcSystemModule=DotKernel.Corlib`, `NativeLib=Static` and `RuntimeIdentifier=linux-x64`.
+`IlcSystemModule=DotOS.Corlib`, `NativeLib=Static` and `RuntimeIdentifier=linux-x64`.
 
 **Apply:** build the C# with `dotnet build`, and run `ilc` directly from the pinned package
 (`build/lib/ilc.sh`). Do not try to bring `PublishAot` back without first re-checking this

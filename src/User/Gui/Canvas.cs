@@ -1,6 +1,6 @@
 using System;
 
-namespace DotKernel.Gui
+namespace DotOS.Gui
 {
     /// <summary>
     /// Draws into an array of pixels. Colours are 0xAARRGGBB, where 0xFF for AA is opaque; the array holds 0xRRGGBB. Nothing is drawn outside <see cref="Clip"/>, and what

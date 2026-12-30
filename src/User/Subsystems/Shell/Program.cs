@@ -1,10 +1,10 @@
 using System;
-using DotKernel.Abi;
-using DotKernel.Interfaces;
-using DotKernel.Ipc;
-using DotKernel.User.Runtime;
+using DotOS.Abi;
+using DotOS.Interfaces;
+using DotOS.Ipc;
+using DotOS.User.Runtime;
 
-namespace DotKernel.ShellSubsystem
+namespace DotOS.ShellSubsystem
 {
     /// <summary>
     /// The text shell (#149). Init gives it Console (with <see cref="IConsole.ShellBadge"/>), Device as an admin, Time, FileSystem to
@@ -60,7 +60,7 @@ namespace DotKernel.ShellSubsystem
             while (true)
             {
                 var session = Open(terminal, ready);
-                terminal.Write("DotKernel shell; type help for the commands\n" + Prompt);
+                terminal.Write("dotOS shell; type help for the commands\n" + Prompt);
                 // Not by returning: a thread waits for each app that runs, and the process would go on without a shell (#185).
                 if (!Serve(terminal, commands, ready, session))
                     CurrentProcess.Exit(0);

@@ -1,7 +1,7 @@
 using System.Buffers.Binary;
-using DotKernel.Sdk.Testing;
+using DotOS.Sdk.Testing;
 
-namespace DotKernel.Tests.Analyzers.Net;
+namespace DotOS.Tests.Analyzers.Net;
 
 public enum E1000eFault
 {

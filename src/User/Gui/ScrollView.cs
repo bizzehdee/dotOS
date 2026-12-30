@@ -1,7 +1,7 @@
 using System;
-using DotKernel.Interfaces;
+using DotOS.Interfaces;
 
-namespace DotKernel.Gui
+namespace DotOS.Gui
 {
     /// <summary>Shows a part of something that is higher than there is room for. What gets the focus in it comes into sight.</summary>
     public sealed class ScrollView : Widget

@@ -1,11 +1,11 @@
 #nullable enable
 using System;
 using System.Collections.Generic;
-using DotKernel.Abi;
-using DotKernel.Interfaces;
-using DotKernel.Subsystems;
+using DotOS.Abi;
+using DotOS.Interfaces;
+using DotOS.Subsystems;
 
-namespace DotKernel.PackageSubsystem
+namespace DotOS.PackageSubsystem
 {
     /// <summary>A place that packages come from (#92).</summary>
     internal sealed class Repository

@@ -1,4 +1,4 @@
-namespace DotKernel.Tests.Host.Infrastructure;
+namespace DotOS.Tests.Host.Infrastructure;
 
 /// <summary>Builds little-endian binary data for the parsers under test.</summary>
 public sealed class ByteWriter

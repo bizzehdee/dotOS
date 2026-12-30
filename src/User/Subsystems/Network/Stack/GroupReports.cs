@@ -2,7 +2,7 @@
 using System;
 using System.Collections.Generic;
 
-namespace DotKernel.NetworkSubsystem
+namespace DotOS.NetworkSubsystem
 {
     /// <summary>
     /// Says which groups an interface listens to (MLDv2, RFC 3810): a switch may keep from it what it did not ask for, also the questions for its own

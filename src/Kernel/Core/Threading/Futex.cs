@@ -1,4 +1,4 @@
-using DotKernel.Abi;
+using DotOS.Abi;
 using DotKernel.Core.Sync;
 using DotKernel.Core.Time;
 using DotKernel.Hal.Contracts;

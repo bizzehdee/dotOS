@@ -1,8 +1,8 @@
-using DotKernel.Drivers.Usb.Hid;
+using DotOS.Drivers.Usb.Hid;
 using Xunit;
-using static DotKernel.Tests.Analyzers.Usb.HidSamples;
+using static DotOS.Tests.Analyzers.Usb.HidSamples;
 
-namespace DotKernel.Tests.Analyzers.Usb;
+namespace DotOS.Tests.Analyzers.Usb;
 
 /// <summary>Report descriptors and reports (#83), without a device.</summary>
 public sealed class HidReportTests

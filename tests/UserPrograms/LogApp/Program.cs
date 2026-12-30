@@ -1,10 +1,10 @@
-using DotKernel.Abi;
-using DotKernel.Api;
-using DotKernel.Interfaces;
-using DotKernel.Ipc;
-using DotKernel.User.Runtime;
+using DotOS.Abi;
+using DotOS.Api;
+using DotOS.Interfaces;
+using DotOS.Ipc;
+using DotOS.User.Runtime;
 
-namespace DotKernel.Tests.LogApp
+namespace DotOS.Tests.LogApp
 {
     /// <summary>
     /// Log and Config from inside an app (#60). It writes "greeting is hello" through its own writer, then waits up

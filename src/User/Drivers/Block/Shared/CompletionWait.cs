@@ -1,10 +1,10 @@
 #nullable enable
 using System;
 using System.Threading;
-using DotKernel.Abi;
-using DotKernel.User.Runtime;
+using DotOS.Abi;
+using DotOS.User.Runtime;
 
-namespace DotKernel.Drivers.Block
+namespace DotOS.Drivers.Block
 {
     /// <summary>
     /// Waits for a device to finish (#70): between looks it waits for its interrupt, or a millisecond when it has none. A lost

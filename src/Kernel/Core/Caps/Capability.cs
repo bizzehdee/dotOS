@@ -1,5 +1,5 @@
 #nullable disable
-using DotKernel.Abi;
+using DotOS.Abi;
 
 namespace DotKernel.Core.Caps
 {

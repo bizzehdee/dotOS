@@ -1,16 +1,16 @@
 using System.Text;
-using DotKernel.Abi;
-using DotKernel.Crypto;
-using DotKernel.DeviceSubsystem;
-using DotKernel.Interfaces;
-using DotKernel.Ipc;
-using DotKernel.PackageSubsystem;
-using DotKernel.Tests.Analyzers.Block;
-using DotKernel.Tests.Analyzers.Persistence;
-using DotKernel.Tools.Sign;
+using DotOS.Abi;
+using DotOS.Crypto;
+using DotOS.DeviceSubsystem;
+using DotOS.Interfaces;
+using DotOS.Ipc;
+using DotOS.PackageSubsystem;
+using DotOS.Tests.Analyzers.Block;
+using DotOS.Tests.Analyzers.Persistence;
+using DotOS.Tools.Sign;
 using Xunit;
 
-namespace DotKernel.Tests.Analyzers.Packages;
+namespace DotOS.Tests.Analyzers.Packages;
 
 /// <summary>
 /// Drivers on the disk (#80), as Package writes and Device reads them, through the FileSystem subsystem over memory; and a loss of power at every
@@ -124,7 +124,7 @@ public sealed class DriverStoreTests : IDisposable
     public void TheToolPacksADriverAsTheInitrdHasIt()
     {
         var image = Path.Combine(_keys, "image");
-        foreach (var (end, text) in new[] { ("", "the ELF"), (".manifest", "the manifest"), (".sig", "dotkernel-signature 1\nkind Driver\n") })
+        foreach (var (end, text) in new[] { ("", "the ELF"), (".manifest", "the manifest"), (".sig", "dotos-signature 1\nkind Driver\n") })
             File.WriteAllText(image + end, text);
         Assert.Equal("Driver", Packager.KindOf(image));
         var packed = Packager.Driver("x64", image, Name);

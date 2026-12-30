@@ -1,10 +1,10 @@
 using System.Collections.Generic;
-using DotKernel.Abi;
-using DotKernel.Interfaces;
-using DotKernel.Ipc;
-using DotKernel.User.Runtime;
+using DotOS.Abi;
+using DotOS.Interfaces;
+using DotOS.Ipc;
+using DotOS.User.Runtime;
 
-namespace DotKernel.Tests.DeviceTests
+namespace DotOS.Tests.DeviceTests
 {
     /// <summary>
     /// The disk drivers on QEMU's devices (#70). Initial handles: 3 Device (admin), 4 Device (Storage), 5 Device (no role). The host

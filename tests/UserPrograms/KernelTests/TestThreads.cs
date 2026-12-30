@@ -1,7 +1,7 @@
-using DotKernel.Abi;
-using DotKernel.User.Runtime;
+using DotOS.Abi;
+using DotOS.User.Runtime;
 
-namespace DotKernel.Tests.KernelTests
+namespace DotOS.Tests.KernelTests
 {
     /// <summary>Starting more threads of the test's own process (#40, #41), and mapping memory objects where they fit.</summary>
     internal static unsafe class TestThreads
@@ -28,7 +28,7 @@ namespace DotKernel.Tests.KernelTests
                 return 0;
 
             top = StackTop(low + StackPages * PageBytes);
-            return Kernel.Call(SyscallNumber.ThreadCreate, out var thread, 0, entry, top, argument, DotKernel.User.Runtime.Start.Info->ThreadPointer) == Status.Ok
+            return Kernel.Call(SyscallNumber.ThreadCreate, out var thread, 0, entry, top, argument, DotOS.User.Runtime.Start.Info->ThreadPointer) == Status.Ok
                 && Kernel.Call(SyscallNumber.ThreadStart, out _, thread) == Status.Ok ? thread : 0;
         }
 
@@ -41,7 +41,7 @@ namespace DotKernel.Tests.KernelTests
         public static ulong StackTop(ulong top) => (top & ~15UL) - (Machine() == MachineX64 ? 8UL : 0);
 
         /// <summary>The ELF e_machine of this program (offset 18 of the header at the image base).</summary>
-        public static ushort Machine() => *(ushort*)(DotKernel.User.Runtime.Start.Info->ImageBase + 18);
+        public static ushort Machine() => *(ushort*)(DotOS.User.Runtime.Start.Info->ImageBase + 18);
 
         /// <summary>The first of a range of addresses where the object fits in this process's space, or 0.</summary>
         public static ulong MapSomewhere(ulong memory, ulong protection)

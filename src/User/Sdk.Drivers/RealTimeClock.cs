@@ -1,7 +1,7 @@
-using DotKernel.Abi;
-using DotKernel.User.Runtime;
+using DotOS.Abi;
+using DotOS.User.Runtime;
 
-namespace DotKernel.Drivers
+namespace DotOS.Drivers
 {
     /// <summary>A clock driver's one job (#55): giving Time the wall-clock time it read. Shared by every RTC driver.</summary>
     public static class RealTimeClock

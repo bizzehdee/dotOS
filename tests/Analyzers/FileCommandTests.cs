@@ -1,14 +1,14 @@
-using DotKernel.Abi;
-using DotKernel.FileSystemSubsystem;
-using DotKernel.Interfaces;
-using DotKernel.Ipc;
-using DotKernel.ShellSubsystem;
-using DotKernel.Tests.Analyzers.Block;
-using DotKernel.Tests.Analyzers.FileSystem;
-using DotKernel.Tests.TestFileSystem;
+using DotOS.Abi;
+using DotOS.FileSystemSubsystem;
+using DotOS.Interfaces;
+using DotOS.Ipc;
+using DotOS.ShellSubsystem;
+using DotOS.Tests.Analyzers.Block;
+using DotOS.Tests.Analyzers.FileSystem;
+using DotOS.Tests.TestFileSystem;
 using Xunit;
 
-namespace DotKernel.Tests.Analyzers;
+namespace DotOS.Tests.Analyzers;
 
 /// <summary>The shell's commands for files (#174), through the FileSystem subsystem with the shell's own role, on two volumes in memory.</summary>
 [Collection(BlockCollection.Name)]

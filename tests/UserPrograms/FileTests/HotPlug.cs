@@ -1,9 +1,9 @@
-using DotKernel.Abi;
-using DotKernel.Interfaces;
-using DotKernel.ShellSubsystem;
-using DotKernel.User.Runtime;
+using DotOS.Abi;
+using DotOS.Interfaces;
+using DotOS.ShellSubsystem;
+using DotOS.User.Runtime;
 
-namespace DotKernel.Tests.FileTests
+namespace DotOS.Tests.FileTests
 {
     /// <summary>
     /// A disk with a FAT32 volume, PLUGGED, that comes and goes while files on it are in use (#72). The host plugs it in and pulls it out when a

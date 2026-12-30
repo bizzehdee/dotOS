@@ -1,4 +1,4 @@
-namespace DotKernel.User.Runtime
+namespace DotOS.User.Runtime
 {
     /// <summary>The machine this program runs on (#51), from its own image's ELF header, named as driver manifests name it.</summary>
     public static unsafe class Platform

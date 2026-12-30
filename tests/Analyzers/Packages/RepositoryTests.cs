@@ -1,15 +1,15 @@
 using System.Security.Cryptography;
 using System.Text;
-using DotKernel.Abi;
-using DotKernel.Crypto;
-using DotKernel.Interfaces;
-using DotKernel.PackageSubsystem;
-using DotKernel.Tests.Analyzers.Block;
-using DotKernel.Tests.Analyzers.Persistence;
-using DotKernel.Tools.Sign;
+using DotOS.Abi;
+using DotOS.Crypto;
+using DotOS.Interfaces;
+using DotOS.PackageSubsystem;
+using DotOS.Tests.Analyzers.Block;
+using DotOS.Tests.Analyzers.Persistence;
+using DotOS.Tools.Sign;
 using Xunit;
 
-namespace DotKernel.Tests.Analyzers.Packages;
+namespace DotOS.Tests.Analyzers.Packages;
 
 /// <summary>Repositories (#92) on the host: the index that <c>dk-sign</c> makes, and what Package remembers of each, through the FileSystem subsystem over memory.</summary>
 [Collection(BlockCollection.Name)]
@@ -250,7 +250,7 @@ public sealed class RepositoryTests : IDisposable
     private byte[] Index() => Packager.SignText(Text(), _private);
 
     private string Text() =>
-        $"dotkernel-repository 1\nalgorithm ecdsa-p384-sha384\nkey {_key.Fingerprint}\nname main\nnumber 7\nexpires {Now}\npackage App greeter 1.0.0 100 {new string('0', 96)} file.dkpkg\n";
+        $"dotos-repository 1\nalgorithm ecdsa-p384-sha384\nkey {_key.Fingerprint}\nname main\nnumber 7\nexpires {Now}\npackage App greeter 1.0.0 100 {new string('0', 96)} file.dkpkg\n";
 
     private PackageHeader Header(byte[] package) => PackageHeader.Read(package.AsSpan(12, BitConverter.ToInt32(package, 8)), _key, out _)!;
 

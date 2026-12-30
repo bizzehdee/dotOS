@@ -6,10 +6,10 @@
   -->
   <PropertyGroup>
     <AssemblyName>dt-platform</AssemblyName>
-    <RootNamespace>DotKernel.Drivers.DtPlatform</RootNamespace>
-    <DotKernelKind>Driver</DotKernelKind>
+    <RootNamespace>DotOS.Drivers.DtPlatform</RootNamespace>
+    <DotOSKind>Driver</DotOSKind>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="../../../Sdk.Drivers/DotKernel.Drivers.csproj" />
+    <ProjectReference Include="../../../Sdk.Drivers/DotOS.Drivers.csproj" />
   </ItemGroup>
 </Project>

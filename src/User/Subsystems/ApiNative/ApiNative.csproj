@@ -5,11 +5,11 @@
   -->
   <PropertyGroup>
     <AssemblyName>api-native</AssemblyName>
-    <RootNamespace>DotKernel.ApiNative</RootNamespace>
-    <DotKernelKind>Subsystem</DotKernelKind>
+    <RootNamespace>DotOS.ApiNative</RootNamespace>
+    <DotOSKind>Subsystem</DotOSKind>
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../Shared/FileNames.cs" Link="Shared/FileNames.cs" />
-    <ProjectReference Include="../../Interfaces/DotKernel.Interfaces.csproj" />
+    <ProjectReference Include="../../Interfaces/DotOS.Interfaces.csproj" />
   </ItemGroup>
 </Project>

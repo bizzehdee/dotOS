@@ -1,11 +1,11 @@
-using DotKernel.Abi;
-using DotKernel.Interfaces;
-using DotKernel.Sdk.Testing;
-using DotKernel.Tests.Analyzers.Block;
+using DotOS.Abi;
+using DotOS.Interfaces;
+using DotOS.Sdk.Testing;
+using DotOS.Tests.Analyzers.Block;
 using Xunit;
-using static DotKernel.Tests.Analyzers.Usb.UsbSamples;
+using static DotOS.Tests.Analyzers.Usb.UsbSamples;
 
-namespace DotKernel.Tests.Analyzers.Usb;
+namespace DotOS.Tests.Analyzers.Usb;
 
 /// <summary>Devices behind hubs (#82), as the <c>xhci</c> driver sees them: the test is the hubs' driver, honest or not.</summary>
 [Collection(BlockCollection.Name)]

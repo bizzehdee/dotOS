@@ -5,12 +5,12 @@
   -->
   <PropertyGroup>
     <AssemblyName>config</AssemblyName>
-    <RootNamespace>DotKernel.ConfigSubsystem</RootNamespace>
-    <DotKernelKind>Subsystem</DotKernelKind>
+    <RootNamespace>DotOS.ConfigSubsystem</RootNamespace>
+    <DotOSKind>Subsystem</DotOSKind>
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../Shared/*.cs" Link="Shared/%(Filename)%(Extension)" />
-    <ProjectReference Include="../../Interfaces/DotKernel.Interfaces.csproj" />
-    <ProjectReference Include="../../Crypto/DotKernel.Crypto.csproj" />
+    <ProjectReference Include="../../Interfaces/DotOS.Interfaces.csproj" />
+    <ProjectReference Include="../../Crypto/DotOS.Crypto.csproj" />
   </ItemGroup>
 </Project>

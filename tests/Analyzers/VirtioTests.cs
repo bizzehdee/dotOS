@@ -1,10 +1,10 @@
 using System.Buffers.Binary;
-using DotKernel.Abi;
-using DotKernel.Drivers;
-using DotKernel.Sdk.Testing;
+using DotOS.Abi;
+using DotOS.Drivers;
+using DotOS.Sdk.Testing;
 using Xunit;
 
-namespace DotKernel.Tests.Analyzers;
+namespace DotOS.Tests.Analyzers;
 
 /// <summary>
 /// The SDK's virtqueue and virtio-pci transport against a simulated virtio disk (#61, plan §16: "simulated virtio"): a read,

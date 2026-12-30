@@ -3,7 +3,7 @@
 using System.Collections.Generic;
 using System.Text;
 
-namespace DotKernel.Tls
+namespace DotOS.Tls
 {
     /// <summary>Certificates as text (RFC 7468, #93).</summary>
     public static class Pem

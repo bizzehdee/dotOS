@@ -1,10 +1,10 @@
-using DotKernel.Abi;
-using DotKernel.Interfaces;
-using DotKernel.Ipc;
-using DotKernel.Subsystems;
-using DotKernel.User.Runtime;
+using DotOS.Abi;
+using DotOS.Interfaces;
+using DotOS.Ipc;
+using DotOS.Subsystems;
+using DotOS.User.Runtime;
 
-namespace DotKernel.ProcessSubsystem
+namespace DotOS.ProcessSubsystem
 {
     /// <summary>
     /// Developer mode (#61, plan §21): Process holds every program's capability, so it is the one that asks the owner, and it

@@ -1,10 +1,10 @@
 #nullable enable
 using System;
 using System.Threading;
-using DotKernel.Abi;
-using DotKernel.User.Runtime;
+using DotOS.Abi;
+using DotOS.User.Runtime;
 
-namespace DotKernel.Drivers
+namespace DotOS.Drivers
 {
     /// <summary>The device status bits of a virtio device (VIRTIO 1.2 §2.1).</summary>
     [Flags]

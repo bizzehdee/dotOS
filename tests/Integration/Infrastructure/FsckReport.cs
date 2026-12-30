@@ -1,6 +1,6 @@
 using System.Text.RegularExpressions;
 
-namespace DotKernel.Tests.Integration.Infrastructure;
+namespace DotOS.Tests.Integration.Infrastructure;
 
 /// <summary>What fsck.fat -n says about a volume.</summary>
 internal static class FsckReport

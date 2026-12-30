@@ -1,9 +1,9 @@
 using System.Collections.Immutable;
-using DotKernel.Analyzers;
+using DotOS.Analyzers;
 using Microsoft.CodeAnalysis;
 using Xunit;
 
-namespace DotKernel.Tests.Analyzers;
+namespace DotOS.Tests.Analyzers;
 
 /// <summary>DK0006: volatile reads, which are not acquires on riscv64, are reported outside the HAL.</summary>
 public sealed class KernelOrderingAnalyzerTests
@@ -11,7 +11,7 @@ public sealed class KernelOrderingAnalyzerTests
     [Theory]
     [InlineData("namespace DotKernel.Core { class C { static int s_v; static int M() => System.Threading.Volatile.Read(ref s_v); } }")]
     [InlineData("class C { static long s_v; static long M() => System.Threading.Volatile.Read(ref s_v); }")]
-    [InlineData("namespace DotKernel.Halo { class C { static int s_v; static int M() => System.Threading.Volatile.Read(ref s_v); } }")]
+    [InlineData("namespace DotOS.Halo { class C { static int s_v; static int M() => System.Threading.Volatile.Read(ref s_v); } }")]
     [InlineData("namespace DotKernel.Core { class C { static volatile int s_flag; } }")]
     [InlineData("namespace DotKernel.Hal.X64 { class C { volatile bool _ready; } }")]
     public void ReportsVolatileReadsOutsideTheHal(string code)

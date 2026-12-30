@@ -1,14 +1,14 @@
-using DotKernel.Abi;
-using DotKernel.Api;
-using DotKernel.DisplaySubsystem;
-using DotKernel.Interfaces;
-using DotKernel.Ipc;
-using DotKernel.Sdk.Testing;
-using DotKernel.Tests.Analyzers.Block;
+using DotOS.Abi;
+using DotOS.Api;
+using DotOS.DisplaySubsystem;
+using DotOS.Interfaces;
+using DotOS.Ipc;
+using DotOS.Sdk.Testing;
+using DotOS.Tests.Analyzers.Block;
 using Xunit;
-using Window = DotKernel.Api.Window;
+using Window = DotOS.Api.Window;
 
-namespace DotKernel.Tests.Analyzers.Display;
+namespace DotOS.Tests.Analyzers.Display;
 
 /// <summary>Windows (#95): who gets the keys and the pointer, what an app may have, whose buffers are whose, and the app's side of it in <see cref="Window"/>.</summary>
 [Collection(BlockCollection.Name)]

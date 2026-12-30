@@ -2,7 +2,7 @@
 
 using System;
 
-namespace DotKernel.Crypto
+namespace DotOS.Crypto
 {
     /// <summary>ECDSA verification on NIST P-256 (#93; FIPS 186-5, the curve from SP 800-186 section 3.2.1.3).</summary>
     public static class P256

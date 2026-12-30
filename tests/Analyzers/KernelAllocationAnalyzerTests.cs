@@ -1,9 +1,9 @@
 using System.Collections.Immutable;
-using DotKernel.Analyzers;
+using DotOS.Analyzers;
 using Microsoft.CodeAnalysis;
 using Xunit;
 
-namespace DotKernel.Tests.Analyzers;
+namespace DotOS.Tests.Analyzers;
 
 /// <summary>
 /// DK0001 on each kind of allocating expression, outside and inside [KernelAllocates], and its silence on

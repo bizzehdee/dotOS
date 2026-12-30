@@ -1,5 +1,5 @@
 #nullable enable
-namespace DotKernel.ConsoleSubsystem
+namespace DotOS.ConsoleSubsystem
 {
     /// <summary>
     /// Bytes from a serial terminal as the characters a keyboard would give (#149): Enter arrives as CR, LF or both,

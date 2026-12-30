@@ -1,5 +1,5 @@
 #nullable enable
-namespace DotKernel.AcpiSubsystem.Aml
+namespace DotOS.AcpiSubsystem.Aml
 {
     /// <summary>The header every ACPI table starts with (ACPI 6.x, "System Description Table Header").</summary>
     internal static class AmlTables

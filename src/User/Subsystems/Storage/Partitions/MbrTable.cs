@@ -1,9 +1,9 @@
 #nullable enable
 using System.Collections.Generic;
 using System.Text;
-using DotKernel.Abi;
+using DotOS.Abi;
 
-namespace DotKernel.StorageSubsystem
+namespace DotOS.StorageSubsystem
 {
     /// <summary>
     /// A master boot record's table (#71): four entries, one of which can be an extended partition with a chain of logical ones.

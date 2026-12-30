@@ -2,7 +2,7 @@
 using System;
 using System.Text;
 
-namespace DotKernel.Fetch
+namespace DotOS.Fetch
 {
     /// <summary>
     /// Reads the answer to a GET of HTTP/1.1 (RFC 9112, #93) as it comes, in pieces of any length: its head, then what is in it, however the server says where that ends.

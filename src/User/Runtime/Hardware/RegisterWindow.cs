@@ -1,10 +1,10 @@
 using System.Runtime.CompilerServices;
 using System.Threading;
-using DotKernel.Abi;
+using DotOS.Abi;
 using DotKernel.Core.Rt;
-using DotKernel.User.Runtime;
+using DotOS.User.Runtime;
 
-namespace DotKernel.Hardware
+namespace DotOS.Hardware
 {
     /// <summary>
     /// An <see cref="MmioRegion"/> mapped into this process (#53): volatile 8, 16, 32 and 64-bit register accesses, each

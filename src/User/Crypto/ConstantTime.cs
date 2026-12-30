@@ -3,7 +3,7 @@
 using System;
 using System.Runtime.CompilerServices;
 
-namespace DotKernel.Crypto
+namespace DotOS.Crypto
 {
     /// <summary>For comparing with a secret, such as a tag: how long it takes must not tell how much was right.</summary>
     public static class ConstantTime

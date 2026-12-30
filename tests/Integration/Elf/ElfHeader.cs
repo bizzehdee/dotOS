@@ -1,6 +1,6 @@
 using System.Buffers.Binary;
 
-namespace DotKernel.Tests.Integration.Elf;
+namespace DotOS.Tests.Integration.Elf;
 
 /// <summary>The fields of an ELF file header that the tests check, read without any external tool.</summary>
 public sealed record ElfHeader(byte Class, byte Data, ushort Type, ushort Machine, uint Flags)

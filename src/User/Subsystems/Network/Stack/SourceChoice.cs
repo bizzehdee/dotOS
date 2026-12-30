@@ -1,5 +1,5 @@
 #nullable enable
-namespace DotKernel.NetworkSubsystem
+namespace DotOS.NetworkSubsystem
 {
     /// <summary>
     /// Which of an interface's IPv6 addresses a packet comes from (RFC 6724 §5): one of the same scope, not a deprecated one, of the same kind, a

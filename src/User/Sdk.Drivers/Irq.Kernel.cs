@@ -1,8 +1,8 @@
-using DotKernel.Abi;
-using DotKernel.Hardware;
-using DotKernel.Ipc;
+using DotOS.Abi;
+using DotOS.Hardware;
+using DotOS.Ipc;
 
-namespace DotKernel.Drivers
+namespace DotOS.Drivers
 {
     /// <summary>The real interrupt, arriving on a notification of its own. Not compiled into host tests.</summary>
     public abstract partial class Irq

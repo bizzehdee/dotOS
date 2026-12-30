@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Init (plan §2, M6 #30): the first user process, loaded by the kernel from initrd.tar. Safe C#: no unsafe here; the
+    runtime it imports carries the trusted code. Built per architecture by build/build.sh.
+  -->
+  <PropertyGroup>
+    <AssemblyName>init</AssemblyName>
+    <RootNamespace>DotOS.Init</RootNamespace>
+    <!-- Safe C# only (#45): compiled against DotOS.Corlib.Safe and the runtime's public API, and signed. -->
+    <DotOSKind>Subsystem</DotOSKind>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../Interfaces/DotOS.Interfaces.csproj" />
+  </ItemGroup>
+  <!-- How to turn a PC off when the ACPI subsystem does not run (#79). -->
+  <ItemGroup>
+    <Compile Include="../Acpi/AcpiTableReader.cs;../Acpi/Sleep/PowerOffSearch.cs;../Acpi/Sleep/SleepType.cs" Link="Acpi/%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

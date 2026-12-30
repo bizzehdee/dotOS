@@ -1,5 +1,5 @@
 #nullable enable
-namespace DotKernel.Drivers.Fs.Fat32
+namespace DotOS.Drivers.Fs.Fat32
 {
     /// <summary>
     /// FAT's dates and times (#76): days since 1980 in 16 bits, and two-second steps in 16 more. FAT has no time zone; these are UTC.

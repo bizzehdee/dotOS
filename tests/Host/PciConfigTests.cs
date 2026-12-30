@@ -1,8 +1,8 @@
-using DotKernel.Abi;
-using DotKernel.Drivers;
+using DotOS.Abi;
+using DotOS.Drivers;
 using Xunit;
 
-namespace DotKernel.Tests.Host;
+namespace DotOS.Tests.Host;
 
 /// <summary>
 /// The driver SDK's PCI configuration helper (#53) against an in-memory function: identity, the command register, BAR

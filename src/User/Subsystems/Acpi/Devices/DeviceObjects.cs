@@ -1,9 +1,9 @@
 #nullable enable
-using DotKernel.Abi;
-using DotKernel.AcpiSubsystem.Aml;
-using DotKernel.Interfaces;
+using DotOS.Abi;
+using DotOS.AcpiSubsystem.Aml;
+using DotOS.Interfaces;
 
-namespace DotKernel.AcpiSubsystem.Devices
+namespace DotOS.AcpiSubsystem.Devices
 {
     /// <summary>
     /// What a device's driver may ask of it (#67): the objects named here and no others, so that no driver can run firmware code that is

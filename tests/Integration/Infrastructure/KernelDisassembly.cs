@@ -1,7 +1,7 @@
 using System.Text.RegularExpressions;
 using Xunit;
 
-namespace DotKernel.Tests.Integration.Infrastructure;
+namespace DotOS.Tests.Integration.Infrastructure;
 
 /// <summary>One function's instructions in a built kernel or user program, for the code-generation tests.</summary>
 public static partial class KernelDisassembly
@@ -44,7 +44,7 @@ public static partial class KernelDisassembly
         return instructions;
     }
 
-    // "ffffffff800075c0 <DotKernel_...__Wait>:"
+    // "ffffffff800075c0 <DotOS_...__Wait>:"
     [GeneratedRegex(@"^[0-9a-f]+ <(?<name>[^>]+)>:$")]
     private static partial Regex LabelLine();
 

@@ -4,12 +4,12 @@
   -->
   <PropertyGroup>
     <AssemblyName>usb-hid</AssemblyName>
-    <RootNamespace>DotKernel.Drivers.Usb.Hid</RootNamespace>
-    <DotKernelKind>Driver</DotKernelKind>
+    <RootNamespace>DotOS.Drivers.Usb.Hid</RootNamespace>
+    <DotOSKind>Driver</DotOSKind>
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../../Bus/Shared/UsbLink.cs;../../Bus/Shared/UsbWorkers.cs" Link="Shared/%(Filename)%(Extension)" />
-    <ProjectReference Include="../../../Sdk.Drivers/DotKernel.Drivers.csproj" />
-    <ProjectReference Include="../../../Interfaces/DotKernel.Interfaces.csproj" />
+    <ProjectReference Include="../../../Sdk.Drivers/DotOS.Drivers.csproj" />
+    <ProjectReference Include="../../../Interfaces/DotOS.Interfaces.csproj" />
   </ItemGroup>
 </Project>

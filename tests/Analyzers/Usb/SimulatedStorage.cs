@@ -1,7 +1,7 @@
 using System.Buffers.Binary;
-using Fault = DotKernel.Tests.Analyzers.Usb.StorageFault;
+using Fault = DotOS.Tests.Analyzers.Usb.StorageFault;
 
-namespace DotKernel.Tests.Analyzers.Usb;
+namespace DotOS.Tests.Analyzers.Usb;
 
 /// <summary>What a <see cref="SimulatedStorage"/> can do wrong with a command.</summary>
 public enum StorageFault

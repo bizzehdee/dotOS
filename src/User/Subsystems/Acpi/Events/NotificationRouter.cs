@@ -1,10 +1,10 @@
 #nullable enable
 using System;
 using System.Collections.Generic;
-using DotKernel.AcpiSubsystem.Aml;
-using DotKernel.AcpiSubsystem.Devices;
+using DotOS.AcpiSubsystem.Aml;
+using DotOS.AcpiSubsystem.Devices;
 
-namespace DotKernel.AcpiSubsystem.Events
+namespace DotOS.AcpiSubsystem.Events
 {
     /// <summary>What the router asks of Device (#66); a device goes by its <see cref="FoundDevice.Name"/>.</summary>
     internal interface IDeviceEvents

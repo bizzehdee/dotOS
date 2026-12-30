@@ -1,7 +1,7 @@
 #nullable enable
 using System;
 
-namespace DotKernel.Drivers.Net.UsbNet
+namespace DotOS.Drivers.Net.UsbNet
 {
     /// <summary>Finds the frames in a block from an NCM function (#87; NCM 1.0 §3, with 16-bit places). Everything in it is untrusted.</summary>
     internal ref struct BlockReader

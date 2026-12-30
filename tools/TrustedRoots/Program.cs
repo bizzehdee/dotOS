@@ -1,4 +1,4 @@
-using DotKernel.TrustedRoots;
+using DotOS.TrustedRoots;
 
 if (args.Length != 2)
 {

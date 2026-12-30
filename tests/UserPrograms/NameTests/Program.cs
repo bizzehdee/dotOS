@@ -1,9 +1,9 @@
-using DotKernel.Abi;
-using DotKernel.Interfaces;
-using DotKernel.Ipc;
-using DotKernel.User.Runtime;
+using DotOS.Abi;
+using DotOS.Interfaces;
+using DotOS.Ipc;
+using DotOS.User.Runtime;
 
-namespace DotKernel.Tests.NameTests
+namespace DotOS.Tests.NameTests
 {
     /// <summary>A service for the tests to register and call (#48).</summary>
     [IpcInterface(Protocol = 0x7E58)]

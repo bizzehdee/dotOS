@@ -1,8 +1,8 @@
-using DotKernel.AcpiSubsystem.Aml;
-using DotKernel.Tests.Host.Infrastructure;
+using DotOS.AcpiSubsystem.Aml;
+using DotOS.Tests.Host.Infrastructure;
 using Xunit;
 
-namespace DotKernel.Tests.Host;
+namespace DotOS.Tests.Host;
 
 /// <summary>
 /// The interpreter (#62) on tables from real machines. Opt-in: <c>DK_AML_TABLES</c> names a directory of tables as

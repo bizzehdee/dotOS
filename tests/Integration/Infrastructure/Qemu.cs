@@ -1,4 +1,4 @@
-namespace DotKernel.Tests.Integration.Infrastructure;
+namespace DotOS.Tests.Integration.Infrastructure;
 
 /// <summary>Boots the built test image through build/run.sh, which finds the firmware and sets QEMU up.</summary>
 public static class Qemu

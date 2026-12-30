@@ -1,9 +1,9 @@
-using DotKernel.Abi;
-using DotKernel.Interfaces;
-using DotKernel.Ipc;
-using DotKernel.User.Runtime;
+using DotOS.Abi;
+using DotOS.Interfaces;
+using DotOS.Ipc;
+using DotOS.User.Runtime;
 
-namespace DotKernel.Tests.SubsystemTests
+namespace DotOS.Tests.SubsystemTests
 {
     /// <summary>
     /// Input (#56), as a source and a subscriber at once: characters under the US and UK keymaps with Shift, AltGr and Caps

@@ -1,11 +1,11 @@
-using DotKernel.Abi;
-using DotKernel.FileSystemSubsystem;
-using DotKernel.Interfaces;
-using DotKernel.Tests.Analyzers.FileSystem;
-using DotKernel.Tests.TestFileSystem;
+using DotOS.Abi;
+using DotOS.FileSystemSubsystem;
+using DotOS.Interfaces;
+using DotOS.Tests.Analyzers.FileSystem;
+using DotOS.Tests.TestFileSystem;
 using Xunit;
 
-namespace DotKernel.Tests.Analyzers.Persistence;
+namespace DotOS.Tests.Analyzers.Persistence;
 
 /// <summary>A system volume in memory whose writes can be cut short, and a subsystem's own directory on it (#78).</summary>
 internal sealed class PersistenceHarness
@@ -84,7 +84,7 @@ internal sealed class PersistenceHarness
             return Take() ? base.Create(directory, name, isDirectory, time, out node) : Status.DeviceError;
         }
 
-        public override Status Write(ulong node, ulong offset, uint count, DotKernel.Ipc.MemoryObject buffer, ulong time, out DotKernel.Ipc.MemoryObject returned, out ulong writtenAt)
+        public override Status Write(ulong node, ulong offset, uint count, DotOS.Ipc.MemoryObject buffer, ulong time, out DotOS.Ipc.MemoryObject returned, out ulong writtenAt)
         {
             var isLast = Left == 1;
             returned = buffer;

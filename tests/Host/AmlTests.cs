@@ -1,9 +1,9 @@
-using DotKernel.AcpiSubsystem.Aml;
-using DotKernel.Tests.Host.Infrastructure;
+using DotOS.AcpiSubsystem.Aml;
+using DotOS.Tests.Host.Infrastructure;
 using Xunit;
-using static DotKernel.Tests.Host.Infrastructure.Asl;
+using static DotOS.Tests.Host.Infrastructure.Asl;
 
-namespace DotKernel.Tests.Host;
+namespace DotOS.Tests.Host;
 
 /// <summary>The AML interpreter (#62): opcodes, conversions, stores, fields and the namespace, on code assembled here.</summary>
 public sealed class AmlTests

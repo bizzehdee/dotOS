@@ -1,6 +1,6 @@
 using DotKernel.Core.Boot;
 
-namespace DotKernel.User.Runtime
+namespace DotOS.User.Runtime
 {
     /// <summary>
     /// The per-process key for string hashing (#44): two SipHash-2-4 outputs keyed by the 16 random bytes the kernel gives

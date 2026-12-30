@@ -2,7 +2,7 @@
 
 Established: 2026-12-18
 
-Adding ordinary BCL members to `DotKernel.Corlib` (#44) made ILC demand runtime pieces by name, each found only by a
+Adding ordinary BCL members to `DotOS.Corlib` (#44) made ILC demand runtime pieces by name, each found only by a
 failed build:
 
 - **`Object.Equals` exists** → ILC injects `__GetFieldHelper(int, out MethodTable*)` into every struct it cannot compare

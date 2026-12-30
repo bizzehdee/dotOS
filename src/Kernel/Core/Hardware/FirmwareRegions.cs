@@ -1,5 +1,5 @@
 using System.Threading;
-using DotKernel.Abi;
+using DotOS.Abi;
 using DotKernel.Core.Boot;
 using DotKernel.Core.Caps;
 using DotKernel.Core.Ipc;

@@ -1,9 +1,9 @@
 #nullable enable
-using DotKernel.Interfaces;
-using DotKernel.Ipc;
-using DotKernel.User.Runtime;
+using DotOS.Interfaces;
+using DotOS.Ipc;
+using DotOS.User.Runtime;
 
-namespace DotKernel.DisplaySubsystem
+namespace DotOS.DisplaySubsystem
 {
     /// <summary>
     /// What is on the screen (#94), for all of Display's threads: the <see cref="DisplaySubsystem.Desktop"/> with its lock. One thread draws what the others change, so that

@@ -1,6 +1,6 @@
 #nullable enable
 
-namespace DotKernel.Drivers.Net.UsbNet
+namespace DotOS.Drivers.Net.UsbNet
 {
     /// <summary>What an adapter says of itself (#87; CDC 1.2, ECM 1.2 and NCM 1.0): the device's word, of which only the lengths were checked.</summary>
     internal sealed class UsbNetFunction

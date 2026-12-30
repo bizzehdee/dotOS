@@ -14,5 +14,5 @@ with the same result: 0 errors both ways.
 
 **Apply:** do not count on the flag for any audit. Re-run the two-line probe after each SDK
 upgrade before adding it to the kernel's build settings. The hard memory-safety guarantee
-(plan P2) comes from `AllowUnsafeBlocks=false` and `DotKernel.Corlib.Safe`, which do not
+(plan P2) comes from `AllowUnsafeBlocks=false` and `DotOS.Corlib.Safe`, which do not
 depend on it.

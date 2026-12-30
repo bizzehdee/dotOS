@@ -1,8 +1,8 @@
 #nullable enable
 using System;
-using DotKernel.Abi;
+using DotOS.Abi;
 
-namespace DotKernel.Drivers.Block.Ahci
+namespace DotOS.Drivers.Block.Ahci
 {
     /// <summary>
     /// The ATA disk that was found on a port (#70). Another one on the same port, or the same one back again, is another object (#72):

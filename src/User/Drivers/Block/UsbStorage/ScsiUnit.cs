@@ -1,9 +1,9 @@
 #nullable enable
 using System;
-using DotKernel.Abi;
-using DotKernel.Drivers.Usb;
+using DotOS.Abi;
+using DotOS.Drivers.Usb;
 
-namespace DotKernel.Drivers.Block.UsbStorage
+namespace DotOS.Drivers.Block.UsbStorage
 {
     /// <summary>
     /// One unit of a device (#84), such as a slot of a card reader: the SCSI commands, and what to do when one fails. Which medium is in it is

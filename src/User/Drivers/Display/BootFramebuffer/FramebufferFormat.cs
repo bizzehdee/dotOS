@@ -1,5 +1,5 @@
 #nullable enable
-namespace DotKernel.Drivers.BootFramebuffer
+namespace DotOS.Drivers.BootFramebuffer
 {
     /// <summary>
     /// The boot framebuffer as the kernel describes it (#55; 56 bytes little-endian, from Limine's framebuffer response):

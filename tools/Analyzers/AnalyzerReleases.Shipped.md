@@ -1,1 +1,1 @@
-; Rules shipped in a release. DotKernel has no releases yet.
+; Rules shipped in a release. dotOS has no releases yet.

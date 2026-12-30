@@ -122,7 +122,7 @@ namespace DotKernel.Hal.RiscV64
         private const int ThreadPointerRegister = 4;
 
         // x2 is sp and x4 is tp, both in the frame: StackPointer and ThreadPointer mirror them, and win when written (#41).
-        public static void ReadUserRegisters(TrapFrame* trapFrame, ulong threadPointer, Abi.ThreadRegisters* state)
+        public static void ReadUserRegisters(TrapFrame* trapFrame, ulong threadPointer, DotOS.Abi.ThreadRegisters* state)
         {
             var frame = (RiscV64TrapFrame*)trapFrame;
             *state = default;
@@ -133,7 +133,7 @@ namespace DotKernel.Hal.RiscV64
             state->ThreadPointer = frame->X[ThreadPointerRegister];
         }
 
-        public static ulong WriteUserRegisters(TrapFrame* trapFrame, Abi.ThreadRegisters* state)
+        public static ulong WriteUserRegisters(TrapFrame* trapFrame, DotOS.Abi.ThreadRegisters* state)
         {
             var frame = (RiscV64TrapFrame*)trapFrame;
             for (var i = 1; i < 32; i++)

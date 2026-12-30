@@ -6,7 +6,7 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Diagnostics;
 using Microsoft.CodeAnalysis.Operations;
 
-namespace DotKernel.Analyzers;
+namespace DotOS.Analyzers;
 
 /// <summary>
 /// DK0007 (#45, plan P2): unsafe code in a project that must be safe C#: an <c>unsafe</c> member, type or block, a
@@ -24,7 +24,7 @@ public sealed class SafeCodeAnalyzer : DiagnosticAnalyzer
         Id,
         "Unsafe code in a safe project",
         "{0} is unsafe code; apps, drivers, subsystems and libraries are safe C# only",
-        "DotKernel.Safety",
+        "DotOS.Safety",
         DiagnosticSeverity.Error,
         isEnabledByDefault: true,
         description: "Only the trusted core (kernel, corlib, user runtime) may use unsafe code (plan P2); move it there behind a safe API.");

@@ -1,7 +1,7 @@
 #nullable enable
 using System;
 
-namespace DotKernel.Fetch
+namespace DotOS.Fetch
 {
     /// <summary>An address of the web (RFC 3986, as far as <c>http</c> and <c>https</c> need it, #93).</summary>
     internal sealed class WebAddress

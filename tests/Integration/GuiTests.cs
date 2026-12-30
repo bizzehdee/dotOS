@@ -1,7 +1,7 @@
-using DotKernel.Tests.Integration.Infrastructure;
+using DotOS.Tests.Integration.Infrastructure;
 using Xunit;
 
-namespace DotKernel.Tests.Integration;
+namespace DotOS.Tests.Integration;
 
 /// <summary>An app with widgets (#96) as a person at the machine uses it, by keyboard and by mouse: text, a button, menus, files by the dialog, and another theme.</summary>
 public sealed class GuiTests

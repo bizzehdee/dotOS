@@ -1,4 +1,4 @@
-using DotKernel.Abi;
+using DotOS.Abi;
 using DotKernel.Core.Mm;
 using DotKernel.Core.Security;
 using DotKernel.Core.Threading;

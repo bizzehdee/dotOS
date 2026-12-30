@@ -1,11 +1,11 @@
 #nullable enable
 using System;
 using System.Threading;
-using DotKernel.Abi;
-using DotKernel.Drivers.Block;
-using DotKernel.Interfaces;
+using DotOS.Abi;
+using DotOS.Drivers.Block;
+using DotOS.Interfaces;
 
-namespace DotKernel.Drivers.Net.E1000e
+namespace DotOS.Drivers.Net.E1000e
 {
     /// <summary>
     /// An Intel 82574 (#87) with one ring each way. The card's memory is the driver's own: frames are copied. It does not offer to cut long

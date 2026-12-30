@@ -2,7 +2,7 @@
 
 using System;
 
-namespace DotKernel.Tls
+namespace DotOS.Tls
 {
     /// <summary>Whom a client means to talk to (RFC 9525, #93): the name or the address that the server's certificate must have.</summary>
     public sealed class ServerName

@@ -1,6 +1,6 @@
 #nullable enable
 
-namespace DotKernel.Drivers.Net.E1000e
+namespace DotOS.Drivers.Net.E1000e
 {
     /// <summary>The registers of an 82574 that the driver uses, and their bits (research/index.md, "Intel 82574").</summary>
     internal static class Registers

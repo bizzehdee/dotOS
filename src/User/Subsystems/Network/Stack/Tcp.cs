@@ -1,9 +1,9 @@
 #nullable enable
 using System;
 using System.Collections.Generic;
-using DotKernel.Abi;
+using DotOS.Abi;
 
-namespace DotKernel.NetworkSubsystem
+namespace DotOS.NetworkSubsystem
 {
     /// <summary>The connections of TCP and the ports where they come in. What a connection has to send goes out when all that arrived was looked at.</summary>
     internal sealed class Tcp : ITransport

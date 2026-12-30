@@ -1,4 +1,4 @@
-namespace DotKernel.Interfaces
+namespace DotOS.Interfaces
 {
     /// <summary>The fonts that the system has for windows (#96).</summary>
     public enum FontKind : byte

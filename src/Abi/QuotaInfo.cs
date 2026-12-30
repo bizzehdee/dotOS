@@ -1,6 +1,6 @@
 using System.Runtime.InteropServices;
 
-namespace DotKernel.Abi
+namespace DotOS.Abi
 {
     /// <summary>A process's quota as <c>QuotaGet</c> reports it (#38): each part's limit and use, and its CPU weight.</summary>
     [StructLayout(LayoutKind.Sequential)]

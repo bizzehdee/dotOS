@@ -1,4 +1,4 @@
-namespace DotKernel.Interfaces
+namespace DotOS.Interfaces
 {
     /// <summary>
     /// A key (#56, plan §9), as its USB HID usage id on the keyboard page (HID Usage Tables 1.5, section 10, page 0x07), so

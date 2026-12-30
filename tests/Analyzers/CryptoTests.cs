@@ -1,10 +1,10 @@
 using System.Security.Cryptography;
 using System.Text;
-using DotKernel.Crypto;
-using DotKernel.Tools.Sign;
+using DotOS.Crypto;
+using DotOS.Tools.Sign;
 using Xunit;
 
-namespace DotKernel.Tests.Analyzers;
+namespace DotOS.Tests.Analyzers;
 
 /// <summary>
 /// The user-mode crypto library (#51) against .NET's System.Security.Cryptography: SHA-256 and SHA-384 over many lengths,
@@ -35,7 +35,7 @@ public sealed class CryptoTests : IDisposable
     }
 
     [Fact]
-    public void ThePublishedVectorsAreRight() => Assert.Empty(DotKernel.Tests.Crypto.CryptoVectors.FirstFailure());
+    public void ThePublishedVectorsAreRight() => Assert.Empty(DotOS.Tests.Crypto.CryptoVectors.FirstFailure());
 
     [Fact]
     public void PartsOfAnySizeGiveTheHashOfTheWhole()

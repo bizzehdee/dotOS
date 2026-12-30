@@ -2,11 +2,11 @@
   <!-- An app that is there when the machine stops (#79): it finishes its file, or pays no attention, or never asked to be told. -->
   <PropertyGroup>
     <AssemblyName>closing-app</AssemblyName>
-    <RootNamespace>DotKernel.Tests.ClosingApp</RootNamespace>
-    <DotKernelKind>App</DotKernelKind>
+    <RootNamespace>DotOS.Tests.ClosingApp</RootNamespace>
+    <DotOSKind>App</DotOSKind>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="../../../src/User/Api/DotKernel.Api.csproj" />
-    <ProjectReference Include="../../../src/User/Interfaces/DotKernel.Interfaces.csproj" />
+    <ProjectReference Include="../../../src/User/Api/DotOS.Api.csproj" />
+    <ProjectReference Include="../../../src/User/Interfaces/DotOS.Interfaces.csproj" />
   </ItemGroup>
 </Project>

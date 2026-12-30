@@ -1,8 +1,8 @@
-using DotKernel.Abi;
-using DotKernel.Gui;
+using DotOS.Abi;
+using DotOS.Gui;
 using Xunit;
 
-namespace DotKernel.Tests.Analyzers.Gui;
+namespace DotOS.Tests.Analyzers.Gui;
 
 /// <summary>Drawing (#96), against pixels worked out by hand.</summary>
 public sealed class CanvasTests

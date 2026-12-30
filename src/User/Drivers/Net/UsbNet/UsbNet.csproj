@@ -4,12 +4,12 @@
   -->
   <PropertyGroup>
     <AssemblyName>usb-net</AssemblyName>
-    <RootNamespace>DotKernel.Drivers.Net.UsbNet</RootNamespace>
-    <DotKernelKind>Driver</DotKernelKind>
+    <RootNamespace>DotOS.Drivers.Net.UsbNet</RootNamespace>
+    <DotOSKind>Driver</DotOSKind>
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../Shared/*.cs;../../Bus/Shared/UsbLink.cs;../../Block/Shared/Gate.cs" Exclude="../Shared/NetCardDriver.cs" Link="Shared/%(Filename)%(Extension)" />
-    <ProjectReference Include="../../../Sdk.Drivers/DotKernel.Drivers.csproj" />
-    <ProjectReference Include="../../../Interfaces/DotKernel.Interfaces.csproj" />
+    <ProjectReference Include="../../../Sdk.Drivers/DotOS.Drivers.csproj" />
+    <ProjectReference Include="../../../Interfaces/DotOS.Interfaces.csproj" />
   </ItemGroup>
 </Project>

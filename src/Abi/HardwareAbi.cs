@@ -1,6 +1,6 @@
 using System.Runtime.InteropServices;
 
-namespace DotKernel.Abi
+namespace DotOS.Abi
 {
     /// <summary>What <c>HardwareCreate(root, kind, a, b, c)</c> carves from the hardware root (#54).</summary>
     internal enum HardwareKind : ulong

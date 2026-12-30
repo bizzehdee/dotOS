@@ -1,4 +1,4 @@
-namespace DotKernel.User.Runtime
+namespace DotOS.User.Runtime
 {
     /// <summary>
     /// The free address ranges of the page heap's window (#42): released ranges, sorted and coalesced, taken first fit;

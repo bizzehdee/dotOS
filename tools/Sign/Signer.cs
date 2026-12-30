@@ -3,7 +3,7 @@ using System.Reflection.PortableExecutable;
 using System.Security.Cryptography;
 using System.Text;
 
-namespace DotKernel.Tools.Sign;
+namespace DotOS.Tools.Sign;
 
 /// <summary>
 /// Signs images built under the safe rules (#45, plan P1 and P2) with ECDSA over P-384 and SHA-384, and checks such
@@ -13,7 +13,7 @@ namespace DotKernel.Tools.Sign;
 /// </summary>
 public static class Signer
 {
-    public const string FormatLine = "dotkernel-signature 1";
+    public const string FormatLine = "dotos-signature 1";
     public const string AlgorithmName = "ecdsa-p384-sha384";
     public const string PrivateKeyFile = "build-key.pem";
     public const string PublicKeyFile = "build-key.pub";
@@ -21,14 +21,22 @@ public static class Signer
     /// <summary>The project kinds whose images may be signed: the safe ones (src/Directory.Build.targets).</summary>
     public static readonly string[] SafeKinds = ["Subsystem", "Driver", "App", "Library"];
 
-    /// <summary>The key directory: <c>DK_SIGNING_KEY_DIR</c> if set, else <c>dotkernel/keys</c> in the user's local data directory.</summary>
+    /// <summary>The key directory: <c>DK_SIGNING_KEY_DIR</c> if set, else <c>dotos/keys</c> in the user's local data directory, or <c>dotkernel/keys</c>
+    /// there when that has a key and the other has not: it was made before the system had its name (#188).</summary>
     public static string KeyDirectory()
     {
         var overridden = Environment.GetEnvironmentVariable("DK_SIGNING_KEY_DIR");
         if (!string.IsNullOrEmpty(overridden))
             return overridden;
         var data = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolderOption.Create);
-        return Path.Combine(data, "dotkernel", "keys");
+        return KeyDirectory(data);
+    }
+
+    internal static string KeyDirectory(string data)
+    {
+        var directory = Path.Combine(data, "dotos", "keys");
+        var old = Path.Combine(data, "dotkernel", "keys");
+        return !File.Exists(Path.Combine(directory, PrivateKeyFile)) && File.Exists(Path.Combine(old, PrivateKeyFile)) ? old : directory;
     }
 
     /// <summary>

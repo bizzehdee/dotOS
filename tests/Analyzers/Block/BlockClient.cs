@@ -1,11 +1,11 @@
-using DotKernel.Abi;
-using DotKernel.Drivers.Block;
-using DotKernel.Interfaces;
-using DotKernel.Ipc;
-using DotKernel.Sdk.Testing;
+using DotOS.Abi;
+using DotOS.Drivers.Block;
+using DotOS.Interfaces;
+using DotOS.Ipc;
+using DotOS.Sdk.Testing;
 using Xunit;
 
-namespace DotKernel.Tests.Analyzers.Block;
+namespace DotOS.Tests.Analyzers.Block;
 
 /// <summary>These tests count the memory objects that are left, so they take turns.</summary>
 [CollectionDefinition(Name)]

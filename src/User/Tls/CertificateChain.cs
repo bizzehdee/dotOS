@@ -3,7 +3,7 @@
 using System;
 using System.Collections.Generic;
 
-namespace DotKernel.Tls
+namespace DotOS.Tls
 {
     /// <summary>Why a server's certificate is not believed (#93).</summary>
     public enum CertificateProblem : byte

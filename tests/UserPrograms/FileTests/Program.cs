@@ -1,11 +1,11 @@
 using System;
 using System.Runtime.CompilerServices;
-using DotKernel.Abi;
-using DotKernel.Interfaces;
-using DotKernel.Ipc;
-using DotKernel.User.Runtime;
+using DotOS.Abi;
+using DotOS.Interfaces;
+using DotOS.Ipc;
+using DotOS.User.Runtime;
 
-namespace DotKernel.Tests.FileTests
+namespace DotOS.Tests.FileTests
 {
     /// <summary>
     /// The FileSystem subsystem in the guest (#75), on a volume behind virtio-blk and one behind nvme. Initial handles: 3 FileSystem as an

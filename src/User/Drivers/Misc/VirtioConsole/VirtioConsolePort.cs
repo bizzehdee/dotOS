@@ -1,10 +1,10 @@
 #nullable enable
 using System;
 using System.Threading;
-using DotKernel.Abi;
-using DotKernel.User.Runtime;
+using DotOS.Abi;
+using DotOS.User.Runtime;
 
-namespace DotKernel.Drivers.VirtioConsole
+namespace DotOS.Drivers.VirtioConsole
 {
     /// <summary>
     /// Port 0 of a virtio console (#61; VIRTIO 1.2 §5.3) without MULTIPORT: queue 0 receives, queue 1 transmits. Bytes the

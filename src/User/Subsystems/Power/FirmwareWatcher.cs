@@ -1,11 +1,11 @@
 #nullable enable
 using System;
 using System.Collections.Generic;
-using DotKernel.Abi;
-using DotKernel.Interfaces;
-using DotKernel.Ipc;
+using DotOS.Abi;
+using DotOS.Interfaces;
+using DotOS.Ipc;
 
-namespace DotKernel.PowerSubsystem
+namespace DotOS.PowerSubsystem
 {
     /// <summary>
     /// Follows the power buttons and thermal zones that drivers publish (#67). Their sessions end when a driver is restarted, so what is not open

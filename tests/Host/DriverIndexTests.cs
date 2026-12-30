@@ -1,8 +1,8 @@
-using DotKernel.DeviceSubsystem;
-using DotKernel.Drivers;
+using DotOS.DeviceSubsystem;
+using DotOS.Drivers;
 using Xunit;
 
-namespace DotKernel.Tests.Host;
+namespace DotOS.Tests.Host;
 
 /// <summary>
 /// The Device subsystem's driver index (#51, plan §8.1): the most specific match wins, then the newest version, then the

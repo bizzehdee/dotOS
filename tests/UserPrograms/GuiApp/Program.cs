@@ -1,13 +1,13 @@
 using System;
 using System.Collections.Generic;
-using DotKernel.Abi;
-using DotKernel.Api;
-using DotKernel.Gui;
-using DotKernel.Interfaces;
-using DotKernel.Ipc;
-using DotKernel.User.Runtime;
+using DotOS.Abi;
+using DotOS.Api;
+using DotOS.Gui;
+using DotOS.Interfaces;
+using DotOS.Ipc;
+using DotOS.User.Runtime;
 
-namespace DotKernel.Tests.GuiApp
+namespace DotOS.Tests.GuiApp
 {
     /// <summary>
     /// A list of notes with widgets (#96): what is typed is added, saved to a file of the app's that the dialog asks for, and read from one. It says in the log what it did. With

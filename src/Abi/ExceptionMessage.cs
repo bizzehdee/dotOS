@@ -1,4 +1,4 @@
-namespace DotKernel.Abi
+namespace DotOS.Abi
 {
     /// <summary>
     /// What the kernel sends to an exception port (#41) for a fault in user mode, and how the handler answers. Shared by the

@@ -1,4 +1,4 @@
-namespace DotKernel.User.Runtime
+namespace DotOS.User.Runtime
 {
     /// <summary>The argument string the kernel passed (#30), readable without the heap M8 brings.</summary>
     public static unsafe class Arguments

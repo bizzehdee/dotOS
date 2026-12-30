@@ -1,14 +1,14 @@
-using DotKernel.Abi;
-using DotKernel.Api;
-using DotKernel.Interfaces;
-using DotKernel.Ipc;
-using DotKernel.Sdk.Testing;
+using DotOS.Abi;
+using DotOS.Api;
+using DotOS.Interfaces;
+using DotOS.Ipc;
+using DotOS.Sdk.Testing;
 using Xunit;
 
-namespace DotKernel.Tests.Analyzers;
+namespace DotOS.Tests.Analyzers;
 
 /// <summary>
-/// The app surroundings DotKernel.Sdk.Testing gives host tests (#126): Name's ownership rules hold between apps of one
+/// The app surroundings DotOS.Sdk.Testing gives host tests (#126): Name's ownership rules hold between apps of one
 /// system, systems are apart, WhoAmI answers, ungranted services are NotFound, and a disposed app's calls give PeerDied.
 /// </summary>
 public sealed class HostApiTests

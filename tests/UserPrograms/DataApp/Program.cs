@@ -1,9 +1,9 @@
-using DotKernel.Abi;
-using DotKernel.Api;
-using DotKernel.Interfaces;
-using DotKernel.User.Runtime;
+using DotOS.Abi;
+using DotOS.Api;
+using DotOS.Interfaces;
+using DotOS.User.Runtime;
 
-namespace DotKernel.Tests.DataApp
+namespace DotOS.Tests.DataApp
 {
     /// <summary>
     /// An app's own directory (#74), from inside. <c>runs.txt</c> there has a letter for each run before this one. Beside the directory there

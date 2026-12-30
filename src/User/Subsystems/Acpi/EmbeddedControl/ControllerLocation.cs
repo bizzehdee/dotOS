@@ -1,7 +1,7 @@
 #nullable enable
-using DotKernel.AcpiSubsystem.Aml;
+using DotOS.AcpiSubsystem.Aml;
 
-namespace DotKernel.AcpiSubsystem.EmbeddedControl
+namespace DotOS.AcpiSubsystem.EmbeddedControl
 {
     /// <summary>Where a controller's registers are (#64), and its device; null when only the ECDT describes it.</summary>
     internal sealed class ControllerLocation

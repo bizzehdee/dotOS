@@ -1,10 +1,10 @@
 #nullable enable
 using System;
 using System.Collections.Generic;
-using DotKernel.Crypto;
-using DotKernel.Subsystems;
+using DotOS.Crypto;
+using DotOS.Subsystems;
 
-namespace DotKernel.PackageSubsystem
+namespace DotOS.PackageSubsystem
 {
     /// <summary>A package that a repository has: the newest of its name and kind.</summary>
     internal sealed class OfferedPackage
@@ -42,7 +42,7 @@ namespace DotKernel.PackageSubsystem
     /// <summary>
     /// What a repository has (#92, docs/toolchain.md, "Repositories"), signed as a package's header is:
     /// <code>
-    /// dotkernel-repository 1
+    /// dotos-repository 1
     /// algorithm ecdsa-p384-sha384
     /// key (the fingerprint)
     /// name main
@@ -61,7 +61,7 @@ namespace DotKernel.PackageSubsystem
         /// <summary>The longest package in one.</summary>
         public const ulong MaxPackageBytes = 256 * 1024 * 1024;
 
-        private const string FormatLine = "dotkernel-repository 1";
+        private const string FormatLine = "dotos-repository 1";
         private const int NumberDigits = 9;
         private const int TimeDigits = 11;
         private const int LengthDigits = 9;

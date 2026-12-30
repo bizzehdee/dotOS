@@ -1,10 +1,10 @@
 using DotKernel.Hal.Acpi;
 using DotKernel.Hal.Contracts;
 using DotKernel.Hal.DeviceTree;
-using DotKernel.Tests.Host.Infrastructure;
+using DotOS.Tests.Host.Infrastructure;
 using Xunit;
 
-namespace DotKernel.Tests.Host;
+namespace DotOS.Tests.Host;
 
 /// <summary>
 /// CPU topology from platform tables (#25): the ACPI PPTT walk (threads, cores, clusters, packages, caches),

@@ -1,10 +1,10 @@
 #nullable enable
 using System;
 using System.Collections.Generic;
-using DotKernel.Abi;
-using DotKernel.User.Runtime;
+using DotOS.Abi;
+using DotOS.User.Runtime;
 
-namespace DotKernel.Drivers.Block.Ahci
+namespace DotOS.Drivers.Block.Ahci
 {
     /// <summary>
     /// An AHCI controller (#70; ICH9 datasheet §14.4.1): takes it from the firmware, resets it, and brings every port up that has an

@@ -1,8 +1,8 @@
 using System.Text;
-using DotKernel.Fetch;
+using DotOS.Fetch;
 using Xunit;
 
-namespace DotKernel.Tests.Analyzers.Tls;
+namespace DotOS.Tests.Analyzers.Tls;
 
 /// <summary>What the shell's fetch reads (#93): addresses, and answers of HTTP in pieces of any length.</summary>
 public sealed class HttpReplyTests

@@ -1,10 +1,10 @@
 #nullable enable
 using System;
 using System.Collections.Generic;
-using DotKernel.Crypto;
-using DotKernel.Subsystems;
+using DotOS.Crypto;
+using DotOS.Subsystems;
 
-namespace DotKernel.PackageSubsystem
+namespace DotOS.PackageSubsystem
 {
     /// <summary>One file of a package: for one architecture or, as <see cref="PackageHeader.AnyArchitecture"/>, for all.</summary>
     internal sealed class PackageFile
@@ -35,7 +35,7 @@ namespace DotKernel.PackageSubsystem
     /// What a <c>.dkpkg</c> file (#78, docs/toolchain.md, "Packages") begins with: <see cref="Magic"/>, the length of the text that follows as four
     /// bytes, the lowest first, and that text. After it come the files' contents, in the order of their lines, and nothing else:
     /// <code>
-    /// dotkernel-package 1
+    /// dotos-package 1
     /// algorithm ecdsa-p384-sha384
     /// key (the fingerprint)
     /// kind App
@@ -60,7 +60,7 @@ namespace DotKernel.PackageSubsystem
         /// <summary>An architecture's program: a ustar archive with the ELF, its manifest and its signature record, as in the initrd.</summary>
         public const string ProgramPath = "program.tar";
 
-        private const string FormatLine = "dotkernel-package 1";
+        private const string FormatLine = "dotos-package 1";
         private const int FirstFileLine = SignedText.FirstLine + 3;
         private const int MaxFiles = 256;
         private const int MaxPathLength = 128;

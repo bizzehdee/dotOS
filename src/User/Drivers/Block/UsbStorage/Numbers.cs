@@ -1,7 +1,7 @@
 #nullable enable
 using System;
 
-namespace DotKernel.Drivers.Block.UsbStorage
+namespace DotOS.Drivers.Block.UsbStorage
 {
     /// <summary>Numbers in commands and answers: the transport's have their low byte first, those of SCSI their high byte.</summary>
     internal static class Numbers

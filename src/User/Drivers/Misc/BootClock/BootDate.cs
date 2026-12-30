@@ -1,5 +1,5 @@
 #nullable enable
-namespace DotKernel.Drivers.BootClock
+namespace DotOS.Drivers.BootClock
 {
     /// <summary>
     /// The kernel's description of the date at boot (#55): 16 bytes little-endian, magic <c>DKBT1</c>, then the UNIX time in

@@ -1,7 +1,7 @@
 #nullable enable
 using System;
 
-namespace DotKernel.NetworkSubsystem
+namespace DotOS.NetworkSubsystem
 {
     /// <summary>
     /// What a connection sends, and sends again when it was lost (<see cref="SentSegments"/>). When the last ones are lost nothing tells of it, so the

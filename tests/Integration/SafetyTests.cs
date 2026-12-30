@@ -2,11 +2,11 @@ using System.Collections.Immutable;
 using System.Reflection;
 using System.Reflection.Metadata;
 using System.Reflection.PortableExecutable;
-using DotKernel.Tests.Integration.Infrastructure;
-using DotKernel.Tools.Sign;
+using DotOS.Tests.Integration.Infrastructure;
+using DotOS.Tools.Sign;
 using Xunit;
 
-namespace DotKernel.Tests.Integration;
+namespace DotOS.Tests.Integration;
 
 /// <summary>
 /// Memory-safety tooling (#45, plan P2) as the build leaves it: the safe corlib surface hands out no unchecked memory, the
@@ -19,7 +19,7 @@ public sealed class SafetyTests
     [Fact]
     public void TheSafeCorlibSurfaceHasNoPointersAndNoUnsafe()
     {
-        var path = Path.Combine(RepositoryLayout.RepositoryRoot, "src", "Corlib.Safe", "bin", "Release", "net11.0", "DotKernel.Corlib.dll");
+        var path = Path.Combine(RepositoryLayout.RepositoryRoot, "src", "Corlib.Safe", "bin", "Release", "net11.0", "DotOS.Corlib.dll");
         Assert.True(File.Exists(path), $"{path} is missing: run build/build.sh first.");
         using var stream = File.OpenRead(path);
         using var pe = new PEReader(stream);
@@ -61,7 +61,7 @@ public sealed class SafetyTests
     public void SafeProgramsAreSignedAndTestProgramsAreNot(string arch)
     {
         var user = Path.GetDirectoryName(RepositoryLayout.InitImage(arch))!;
-        var publicKey = File.ReadAllText(Path.Combine(user, "dotkernel-build.pub"));
+        var publicKey = File.ReadAllText(Path.Combine(user, "dotos-build.pub"));
         var init = Path.Combine(user, "init");
         Assert.Null(Signer.VerificationFailure(init, File.ReadAllText(init + ".sig"), publicKey));
         Assert.Contains("kind Subsystem", File.ReadAllText(init + ".sig"), StringComparison.Ordinal);

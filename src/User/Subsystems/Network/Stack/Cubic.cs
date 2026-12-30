@@ -1,7 +1,7 @@
 #nullable enable
 using System;
 
-namespace DotKernel.NetworkSubsystem
+namespace DotOS.NetworkSubsystem
 {
     /// <summary>
     /// How much may be on its way at once (RFC 5681), with the growth of CUBIC (RFC 9438): after a loss quickly back to where the loss was, slowly

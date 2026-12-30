@@ -1,7 +1,7 @@
 #nullable enable
-using DotKernel.Interfaces;
+using DotOS.Interfaces;
 
-namespace DotKernel.ApiNative
+namespace DotOS.ApiNative
 {
     /// <summary>
     /// The owner's decision about an app and the network as it stands in Config (#91). An answer about listening names the networks and ports that it was

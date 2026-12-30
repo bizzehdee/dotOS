@@ -1,9 +1,9 @@
 using System.Buffers.Binary;
-using DotKernel.Abi;
-using DotKernel.NetworkSubsystem;
+using DotOS.Abi;
+using DotOS.NetworkSubsystem;
 using Xunit;
 
-namespace DotKernel.Tests.Analyzers.Network;
+namespace DotOS.Tests.Analyzers.Network;
 
 /// <summary>The other side of a connection, each of whose segments the test writes itself.</summary>
 internal sealed class TcpPeer

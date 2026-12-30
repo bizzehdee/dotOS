@@ -1,10 +1,10 @@
 using System;
-using DotKernel.Abi;
-using DotKernel.Interfaces;
-using DotKernel.Ipc;
-using DotKernel.User.Runtime;
+using DotOS.Abi;
+using DotOS.Interfaces;
+using DotOS.Ipc;
+using DotOS.User.Runtime;
 
-namespace DotKernel.DeploySubsystem
+namespace DotOS.DeploySubsystem
 {
     /// <summary>
     /// The Deploy subsystem (#78, plan §16): takes packages from <c>dk deploy</c> on the first virtio console and passes them to Package, which asks the

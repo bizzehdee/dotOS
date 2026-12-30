@@ -1,12 +1,12 @@
 using System.Buffers.Binary;
-using DotKernel.Abi;
-using DotKernel.Interfaces;
-using DotKernel.Ipc;
-using DotKernel.NetworkSubsystem;
-using DotKernel.TimeSubsystem;
+using DotOS.Abi;
+using DotOS.Interfaces;
+using DotOS.Ipc;
+using DotOS.NetworkSubsystem;
+using DotOS.TimeSubsystem;
 using Xunit;
 
-namespace DotKernel.Tests.Analyzers.Network;
+namespace DotOS.Tests.Analyzers.Network;
 
 /// <summary>How Time asks time servers (#89), with a network, servers and a clock that the test plays.</summary>
 public sealed class NetworkTimeTests

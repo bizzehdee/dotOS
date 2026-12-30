@@ -1,8 +1,8 @@
-using DotKernel.Abi;
+using DotOS.Abi;
 using DotKernel.Core.Rt;
-using DotKernel.User.Runtime;
+using DotOS.User.Runtime;
 
-namespace DotKernel.Hardware
+namespace DotOS.Hardware
 {
     /// <summary>
     /// An <see cref="IoPortRange"/> opened to this process (#53): 8, 16 and 32-bit port accesses at offsets from its first

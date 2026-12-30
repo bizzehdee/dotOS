@@ -1,8 +1,8 @@
-using DotKernel.Abi;
+using DotOS.Abi;
 using DotKernel.Core.Threading;
 using Xunit;
 
-namespace DotKernel.Tests.Host;
+namespace DotOS.Tests.Host;
 
 /// <summary>The check every register state passes before it is written into a thread's frame (#41).</summary>
 public sealed unsafe class UserRegistersTests

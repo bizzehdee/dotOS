@@ -1,7 +1,7 @@
 #nullable enable
 using System;
 
-namespace DotKernel.Drivers.Fs.Fat32
+namespace DotOS.Drivers.Fs.Fat32
 {
     /// <summary>Where everything is on a FAT32 volume (#76), from its boot sector. Places are in bytes from the volume's start.</summary>
     internal sealed class FatGeometry

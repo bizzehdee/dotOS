@@ -1,9 +1,9 @@
-using DotKernel.Abi;
-using DotKernel.Api;
-using DotKernel.Interfaces;
-using DotKernel.User.Runtime;
+using DotOS.Abi;
+using DotOS.Api;
+using DotOS.Interfaces;
+using DotOS.User.Runtime;
 
-namespace DotKernel.Tests.CrashApp
+namespace DotOS.Tests.CrashApp
 {
     /// <summary>
     /// An app that crashes as soon as it starts (#58), for the supervision scenario: built as <c>crash-app</c>, whose

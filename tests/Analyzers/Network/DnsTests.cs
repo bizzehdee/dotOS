@@ -1,11 +1,11 @@
 using System.Buffers.Binary;
 using System.Net;
-using DotKernel.Abi;
-using DotKernel.Interfaces;
-using DotKernel.NetworkSubsystem;
+using DotOS.Abi;
+using DotOS.Interfaces;
+using DotOS.NetworkSubsystem;
 using Xunit;
 
-namespace DotKernel.Tests.Analyzers.Network;
+namespace DotOS.Tests.Analyzers.Network;
 
 /// <summary>The search for the addresses of names (#89), with servers that the test plays.</summary>
 public sealed class DnsTests

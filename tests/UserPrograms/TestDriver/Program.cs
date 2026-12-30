@@ -1,9 +1,9 @@
-using DotKernel.Abi;
-using DotKernel.Drivers;
-using DotKernel.Ipc;
-using DotKernel.User.Runtime;
+using DotOS.Abi;
+using DotOS.Drivers;
+using DotOS.Ipc;
+using DotOS.User.Runtime;
 
-namespace DotKernel.Tests.TestDriver
+namespace DotOS.Tests.TestDriver
 {
     /// <summary>The device interface the test driver claims to serve, so the manifest has an <c>interfaces</c> line.</summary>
     [IpcInterface(Protocol = 0x7E59)]
@@ -19,7 +19,7 @@ namespace DotKernel.Tests.TestDriver
     /// </summary>
     [Driver("test-driver", Version = "0.1.0", Kind = DriverKind.Device)]
     [Provides(typeof(ITestDevice))]
-    [MatchDeviceTree("dotkernel,test-device")]
+    [MatchDeviceTree("dotos,test-device")]
     [MatchAcpi("DKTE0001")]
     [MatchPci(0x1AF4, 0x10FF)]
     [BootStart]

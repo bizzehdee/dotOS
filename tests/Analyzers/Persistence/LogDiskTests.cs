@@ -1,12 +1,12 @@
 using System.Security.Cryptography;
 using System.Text;
-using DotKernel.Abi;
-using DotKernel.Interfaces;
-using DotKernel.LogSubsystem;
-using DotKernel.Tests.Analyzers.Block;
+using DotOS.Abi;
+using DotOS.Interfaces;
+using DotOS.LogSubsystem;
+using DotOS.Tests.Analyzers.Block;
 using Xunit;
 
-namespace DotKernel.Tests.Analyzers.Persistence;
+namespace DotOS.Tests.Analyzers.Persistence;
 
 /// <summary>The log on disk (#78): events, crash reports, and an audit chain that is checked here with .NET's own SHA-256.</summary>
 [Collection(BlockCollection.Name)]
@@ -189,7 +189,7 @@ public sealed class LogDiskTests
         var boot = new Boot();
         boot.Book.Audit("system.process", 0, "kept");
         boot.Write(_disk);
-        foreach (var start in (string[])["", "dotkernel-au"])
+        foreach (var start in (string[])["", "dotos-au"])
         {
             _disk.Write("audit-000002.log", Encoding.ASCII.GetBytes(start));
             var next = new Boot();

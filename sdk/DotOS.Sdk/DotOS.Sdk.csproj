@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Packs DotOS.Sdk (#47): the MSBuild SDK's props and targets, the safe corlib surface and the runtime as compile
+    references, the subsystems' interfaces, the app API (#126), cryptography (#108) and the driver framework (#61) as
+    libraries a program carries with it, and the analyzers and IPC generator. build/pack.sh builds those first. Nothing is compiled here.
+  -->
+  <PropertyGroup>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <PackageId>DotOS.Sdk</PackageId>
+    <PackageType>MSBuildSdk</PackageType>
+    <Description>The MSBuild SDK for dotOS apps, libraries, drivers and subsystems: safe C# against dotOS's corlib and runtime.</Description>
+    <IncludeBuildOutput>false</IncludeBuildOutput>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
+    <NoWarn>$(NoWarn);NU5128;NU5100</NoWarn>
+    <DkRoot>$(MSBuildThisFileDirectory)../../</DkRoot>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="Sdk/*" Pack="true" PackagePath="Sdk/" />
+    <None Include="$(DkRoot)src/Corlib.Safe/bin/Release/net11.0/DotOS.Corlib.dll" Pack="true" PackagePath="ref/" />
+    <None Include="$(DkRoot)src/User/Runtime/bin/Release/net11.0/DotOS.Runtime.dll" Pack="true" PackagePath="ref/" />
+    <None Include="$(DkRoot)src/User/Interfaces/bin/Release/net11.0/DotOS.Interfaces.dll" Pack="true" PackagePath="libraries/" />
+    <None Include="$(DkRoot)src/User/Api/bin/Release/net11.0/DotOS.Api.dll" Pack="true" PackagePath="libraries/" />
+    <None Include="$(DkRoot)src/User/Gui/bin/Release/net11.0/DotOS.Gui.dll" Pack="true" PackagePath="libraries/" />
+    <None Include="$(DkRoot)src/User/Crypto/bin/Release/net11.0/DotOS.Crypto.dll" Pack="true" PackagePath="libraries/" />
+    <None Include="$(DkRoot)src/User/Tls/bin/Release/net11.0/DotOS.Tls.dll" Pack="true" PackagePath="libraries/" />
+    <None Include="$(DkRoot)src/User/Sdk.Drivers/bin/Release/net11.0/DotOS.Drivers.dll" Pack="true" PackagePath="libraries/" />
+    <None Include="$(DkRoot)tools/Analyzers/bin/Release/netstandard2.0/DotOS.Analyzers.dll" Pack="true" PackagePath="analyzers/" />
+    <None Include="$(DkRoot)tools/IpcGenerator/bin/Release/netstandard2.0/DotOS.IpcGenerator.dll" Pack="true" PackagePath="analyzers/" />
+    <None Include="$(DkRoot)src/Analyzers/safe.globalconfig" Pack="true" PackagePath="analyzers/" />
+  </ItemGroup>
+</Project>

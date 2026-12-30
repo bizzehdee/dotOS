@@ -1,9 +1,9 @@
-using DotKernel.Abi;
-using DotKernel.Drivers;
-using DotKernel.Interfaces;
-using DotKernel.User.Runtime;
+using DotOS.Abi;
+using DotOS.Drivers;
+using DotOS.Interfaces;
+using DotOS.User.Runtime;
 
-namespace DotKernel.Tests.IntxDriver
+namespace DotOS.Tests.IntxDriver
 {
     /// <summary>
     /// Serves the wired interrupt of each <c>pci-serial-2x</c> it is given (#65): the card's first 16550 is made to interrupt again

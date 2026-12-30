@@ -1,10 +1,10 @@
 #nullable enable
 using System;
 using System.Collections.Generic;
-using DotKernel.AcpiSubsystem.Aml;
-using DotKernel.AcpiSubsystem.Devices;
+using DotOS.AcpiSubsystem.Aml;
+using DotOS.AcpiSubsystem.Devices;
 
-namespace DotKernel.AcpiSubsystem.Events
+namespace DotOS.AcpiSubsystem.Events
 {
     /// <summary>
     /// The events behind the ACPI interrupt (#66; ACPI 6.x, "Fixed Hardware Registers" and "General-Purpose Event Handling"): the

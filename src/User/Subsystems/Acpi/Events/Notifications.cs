@@ -1,8 +1,8 @@
 #nullable enable
 using System.Collections.Generic;
-using DotKernel.AcpiSubsystem.Aml;
+using DotOS.AcpiSubsystem.Aml;
 
-namespace DotKernel.AcpiSubsystem.Events
+namespace DotOS.AcpiSubsystem.Events
 {
     /// <summary>A <c>Notify</c> of the firmware's, or a press of a fixed button, which has no node but a name.</summary>
     internal readonly struct Notice

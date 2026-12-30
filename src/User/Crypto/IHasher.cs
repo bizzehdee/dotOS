@@ -2,7 +2,7 @@
 
 using System;
 
-namespace DotKernel.Crypto
+namespace DotOS.Crypto
 {
     /// <summary>What <see cref="Hmac"/> needs of a hash.</summary>
     internal interface IHasher

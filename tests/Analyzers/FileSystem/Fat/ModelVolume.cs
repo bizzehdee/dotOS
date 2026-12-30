@@ -1,11 +1,11 @@
-using DotKernel.Abi;
-using DotKernel.Drivers.Fs;
-using DotKernel.Interfaces;
-using DotKernel.Ipc;
-using DotKernel.Sdk.Testing;
+using DotOS.Abi;
+using DotOS.Drivers.Fs;
+using DotOS.Interfaces;
+using DotOS.Ipc;
+using DotOS.Sdk.Testing;
 using Xunit;
 
-namespace DotKernel.Tests.Analyzers.FileSystem.Fat;
+namespace DotOS.Tests.Analyzers.FileSystem.Fat;
 
 /// <summary>
 /// A volume over bytes, as Storage gives one (#71): writes are taken in order, a barrier keeps those before it ahead of those after it, and

@@ -1,8 +1,8 @@
-using DotKernel.Abi;
+using DotOS.Abi;
 using DotKernel.Core.Elf;
 using Xunit;
 
-namespace DotKernel.Tests.Host;
+namespace DotOS.Tests.Host;
 
 /// <summary>Where ASLR puts a user image and its stack (#32), over the user halves of Sv39, x64/Sv48 and arm64.</summary>
 public sealed class AslrTests

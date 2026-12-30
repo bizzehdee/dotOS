@@ -1,7 +1,7 @@
 using System.Numerics;
 using System.Security.Cryptography;
 
-namespace DotKernel.Tests.Analyzers;
+namespace DotOS.Tests.Analyzers;
 
 /// <summary>X25519 and Ed25519 once more, from the formulas of RFC 7748 and RFC 8032 with big integers: slow, plain, and unlike the library's (#93).</summary>
 internal static class Crypto25519Reference

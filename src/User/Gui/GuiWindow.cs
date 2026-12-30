@@ -1,9 +1,9 @@
 using System;
-using DotKernel.Abi;
-using DotKernel.Api;
-using DotKernel.Interfaces;
+using DotOS.Abi;
+using DotOS.Api;
+using DotOS.Interfaces;
 
-namespace DotKernel.Gui
+namespace DotOS.Gui
 {
     /// <summary>
     /// A window with widgets. <see cref="Run"/> is the app's loop: it gives events to the widgets, and shows what they paint. It goes on when the Display subsystem was started

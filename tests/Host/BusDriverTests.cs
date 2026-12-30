@@ -1,13 +1,13 @@
 using System.Buffers.Binary;
 using System.Text;
-using DotKernel.AcpiSubsystem;
-using DotKernel.Drivers;
-using DotKernel.Drivers.DtPlatform;
-using DotKernel.Drivers.Pci;
-using DotKernel.Tests.Host.Infrastructure;
+using DotOS.AcpiSubsystem;
+using DotOS.Drivers;
+using DotOS.Drivers.DtPlatform;
+using DotOS.Drivers.Pci;
+using DotOS.Tests.Host.Infrastructure;
 using Xunit;
 
-namespace DotKernel.Tests.Host;
+namespace DotOS.Tests.Host;
 
 /// <summary>
 /// The bus drivers' pure parts (#52): the ACPI table reader over the kernel's copy format, the flattened device tree

@@ -1,7 +1,7 @@
-using DotKernel.Tests.Integration.Infrastructure;
+using DotOS.Tests.Integration.Infrastructure;
 using Xunit;
 
-namespace DotKernel.Tests.Analyzers.FileSystem.Fat;
+namespace DotOS.Tests.Analyzers.FileSystem.Fat;
 
 /// <summary>dosfstools and mtools, on images in a directory of the test's own under the build's output.</summary>
 internal sealed class FatTools : IDisposable

@@ -1,9 +1,9 @@
 using System.Buffers.Binary;
 using System.Net;
-using DotKernel.NetworkSubsystem;
+using DotOS.NetworkSubsystem;
 using Xunit;
 
-namespace DotKernel.Tests.Analyzers.Network;
+namespace DotOS.Tests.Analyzers.Network;
 
 /// <summary>The DHCP client (#88) against a server that the test plays, for days of the test's clock.</summary>
 public sealed class DhcpTests

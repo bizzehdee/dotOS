@@ -1,8 +1,8 @@
-using DotKernel.Abi;
-using DotKernel.Interfaces;
-using DotKernel.User.Runtime;
+using DotOS.Abi;
+using DotOS.Interfaces;
+using DotOS.User.Runtime;
 
-namespace DotKernel.Drivers.Ps2
+namespace DotOS.Drivers.Ps2
 {
     /// <summary>
     /// The x86 i8042 and the PS/2 keyboard and mouse behind it (#55), reported by the ACPI subsystem as PNP0303 with ports

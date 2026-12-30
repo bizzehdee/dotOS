@@ -1,8 +1,8 @@
 using System.Runtime.InteropServices;
-using DotKernel.Abi;
+using DotOS.Abi;
 using Xunit;
 
-namespace DotKernel.Tests.Host;
+namespace DotOS.Tests.Host;
 
 /// <summary>The ABI structures' layouts that code relies on by offset: the user runtime's entry stubs and the kernel.</summary>
 public sealed class AbiLayoutTests

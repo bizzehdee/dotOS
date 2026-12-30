@@ -1,8 +1,8 @@
 using System.Buffers.Binary;
 using System.Text;
-using DotKernel.Tests.Analyzers.Usb;
+using DotOS.Tests.Analyzers.Usb;
 
-namespace DotKernel.Tests.Analyzers.Net;
+namespace DotOS.Tests.Analyzers.Net;
 
 /// <summary>How an NCM adapter wants its blocks, and how it makes those that it sends.</summary>
 public sealed record BlockRules(int MostIn = 16384, int MostOut = 16384, int Divisor = 4, int Remainder = 0, int TableAlignment = 4, int MostFrames = 0, bool IsTableFirst = false, bool HasCrc = false, int FramesInTable = 100);

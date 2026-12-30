@@ -1,6 +1,6 @@
-using DotKernel.User.Runtime;
+using DotOS.User.Runtime;
 
-namespace DotKernel.Drivers.Block
+namespace DotOS.Drivers.Block
 {
     /// <summary>A lock that several objects can share.</summary>
     internal sealed class Gate

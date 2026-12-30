@@ -1,9 +1,9 @@
 #nullable enable
 using System;
 using System.Collections.Generic;
-using DotKernel.Interfaces;
+using DotOS.Interfaces;
 
-namespace DotKernel.FileSystemSubsystem
+namespace DotOS.FileSystemSubsystem
 {
     /// <summary>Paths as <see cref="IFileSystem"/> allows them (#75), as the names in them. Everything here comes from a client or a disk.</summary>
     internal static class FilePath

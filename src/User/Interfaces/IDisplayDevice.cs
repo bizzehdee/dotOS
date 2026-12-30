@@ -1,7 +1,7 @@
-using DotKernel.Abi;
-using DotKernel.Ipc;
+using DotOS.Abi;
+using DotOS.Ipc;
 
-namespace DotKernel.Interfaces
+namespace DotOS.Interfaces
 {
     /// <summary>
     /// A display (#55): the boot framebuffer now. Only the Display subsystem gets a session (<see cref="ServiceRoles.Display"/>, #94), since whoever draws can show

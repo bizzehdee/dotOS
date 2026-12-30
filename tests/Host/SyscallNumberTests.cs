@@ -1,7 +1,7 @@
-using DotKernel.Abi;
+using DotOS.Abi;
 using Xunit;
 
-namespace DotKernel.Tests.Host;
+namespace DotOS.Tests.Host;
 
 /// <summary>
 /// Syscall numbers are permanent (plan §21, decided 2026-12-17): once assigned, a number never changes and is never

@@ -1,7 +1,7 @@
-using DotKernel.Abi;
-using DotKernel.Interfaces;
+using DotOS.Abi;
+using DotOS.Interfaces;
 
-namespace DotKernel.Tests.Analyzers;
+namespace DotOS.Tests.Analyzers;
 
 /// <summary>An ACPI subsystem that answers a driver (#67) with what the test sets; a value that is not set does not exist.</summary>
 internal sealed class FakeFirmware : IAcpiDevice

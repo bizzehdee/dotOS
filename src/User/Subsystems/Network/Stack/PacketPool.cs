@@ -1,7 +1,7 @@
 #nullable enable
 using System.Collections.Generic;
 
-namespace DotKernel.NetworkSubsystem
+namespace DotOS.NetworkSubsystem
 {
     /// <summary>The packets there may be at once, so that nobody on the network can have the memory used up.</summary>
     internal sealed class PacketPool

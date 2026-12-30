@@ -1,4 +1,4 @@
-using DotKernel.Abi;
+using DotOS.Abi;
 using DotKernel.Core.Caps;
 using DotKernel.Core.Debug;
 using DotKernel.Core.Interrupts;

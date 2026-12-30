@@ -1,7 +1,7 @@
 using DotKernel.Core.Boot;
 using Xunit;
 
-namespace DotKernel.Tests.Host;
+namespace DotOS.Tests.Host;
 
 public sealed class SipHash24Tests
 {

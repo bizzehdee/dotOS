@@ -1,9 +1,9 @@
 #nullable enable
 using System;
-using DotKernel.Abi;
-using DotKernel.Interfaces;
+using DotOS.Abi;
+using DotOS.Interfaces;
 
-namespace DotKernel.Drivers.Usb.Hub
+namespace DotOS.Drivers.Usb.Hub
 {
     /// <summary>
     /// One hub (#82; USB 2.0 chapter 11, USB 3.2 chapter 10): its ports get power, and whatever comes on them is reset and handed to the bus.

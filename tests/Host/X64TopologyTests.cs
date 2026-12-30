@@ -2,7 +2,7 @@ using DotKernel.Hal.Contracts;
 using DotKernel.Hal.X64;
 using Xunit;
 
-namespace DotKernel.Tests.Host;
+namespace DotOS.Tests.Host;
 
 /// <summary>
 /// x64 topology from CPUID (src/Kernel/Hal/X64/Topology, #25): leaf 0x0B and 0x1F domains, the vendors'
