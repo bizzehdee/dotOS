@@ -25,7 +25,7 @@ public sealed partial class DisplayTests
     {
         await using var person = await PersonAtScreen.StartAsync(arch);
         var shell = person.Shell;
-        await shell.SeeAsync("user display: holds endpoint\\(receive\\)( endpoint\\(send\\)){3}");
+        await shell.SeeAsync("user display: holds endpoint\\(receive\\)( endpoint\\(send\\)){4}");
         await person.SeeTextAsync(lines => lines.Any(line => line.StartsWith("dotOS shell;", StringComparison.Ordinal)), "the shell's first line");
         await TypeAndSeeAsync();
 

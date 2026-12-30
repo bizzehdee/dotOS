@@ -44,5 +44,9 @@ namespace DotOS.Interfaces
         /// </summary>
         [IpcMethod(6)]
         Status Finish(Notification done);
+
+        /// <summary>Section (#98): whether what was set earlier has been read from the disk. Until then <see cref="Get"/> gives defaults.</summary>
+        [IpcMethod(7)]
+        Status IsLoaded(out bool isLoaded);
     }
 }

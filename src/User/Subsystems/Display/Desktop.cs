@@ -44,7 +44,6 @@ namespace DotOS.DisplaySubsystem
         private Window? _under;                             // where the pointer was last
         private Window? _grabbed;                           // where a button that is held was pressed
         private bool _isGrabbed;                            // one is held, over a window or not
-        private bool _isPrompting;
         private bool _hasPointer;                           // once a mouse has moved
         private Window? _pulled;                            // by its frame, with the button that is held
         private Notification _desktop;                      // the program that has the bar and the background (#97)
@@ -62,8 +61,9 @@ namespace DotOS.DisplaySubsystem
         private long _bytes;
         private ulong _presses;
 
-        public Desktop(IScreen screen, IPixels console)
+        public Desktop(IScreen screen, IPixels console, ScreenLock screenLock)
         {
+            _lock = screenLock;
             _width = screen.Width;
             _height = screen.Height;
             _compositor = new Compositor(screen);
@@ -71,6 +71,7 @@ namespace DotOS.DisplaySubsystem
             _compositor.Add(_console);
             _x = _width / 2;
             _y = _height / 2;
+            UpdateCover();
         }
 
         public void Use(IScreen screen) => _compositor.Use(screen);
@@ -141,6 +142,7 @@ namespace DotOS.DisplaySubsystem
             }
 
             SweepDesktop();
+            TickCover();
         }
 
         /// <summary>From now on the one that owns <paramref name="changed"/> is the desktop.</summary>
@@ -158,8 +160,7 @@ namespace DotOS.DisplaySubsystem
             {
                 _hasDesktop = true;
                 ForgetKeys();
-                if (!_isPrompting)
-                    _compositor.Remove(_console);
+                PlaceConsole();
             }
 
             return Status.Ok;
@@ -207,7 +208,7 @@ namespace DotOS.DisplaySubsystem
             EndSwitch();
             Unminimize(found);
             Raise(found);
-            if (!_isPrompting)
+            if (!_isCovered)
                 SetFocus(found);
             MovedUnderPointer();
             return Status.Ok;
@@ -358,7 +359,10 @@ namespace DotOS.DisplaySubsystem
         public bool Key(InputEventKind kind, KeyCode code, Modifiers modifiers, char character)
         {
             var key = (int)code;
-            if (!_isPrompting && IsForDesktop(kind, code, modifiers))
+            _lock.Touch();
+            if (KeyForCover(kind, code, character))
+                return false;
+            if (!_isCovered && IsForDesktop(kind, code, modifiers))
             {
                 _presses++;
                 return false;
@@ -379,10 +383,10 @@ namespace DotOS.DisplaySubsystem
                 _isDown[key] = false;
             }
 
-            var target = _isPrompting ? null : _focus;
+            var target = _isCovered ? null : _focus;
             // What is typed on the desktop is for nobody.
             if (target == null)
-                return (_isPrompting || !_hasDesktop) && kind != InputEventKind.KeyUp && character != '\0';
+                return (_isCovered || !_hasDesktop) && kind != InputEventKind.KeyUp && character != '\0';
             Tell(target, new WindowEvent
             {
                 Kind = kind == InputEventKind.KeyDown ? WindowEventKind.KeyDown : kind == InputEventKind.KeyUp ? WindowEventKind.KeyUp : WindowEventKind.KeyRepeat,
@@ -402,6 +406,13 @@ namespace DotOS.DisplaySubsystem
             if (button >= MaxButtons || _isHeld[button] == isDown)
                 return;
             _isHeld[button] = isDown;
+            _lock.Touch();
+            if (button == LeftButton && _cover != null)
+            {
+                _cover.Press(_x, _y, isDown);
+                CoverUsed();
+            }
+
             if (isDown)
                 _presses++;
             // The first one that is pressed says where all go until none is held.
@@ -410,7 +421,7 @@ namespace DotOS.DisplaySubsystem
                 _isGrabbed = true;
                 var window = WindowUnderPointer(out var part);
                 _grabbed = part == FramePart.Content ? window : null;
-                if (!_isPrompting)
+                if (!_isCovered)
                 {
                     EndSwitch();
                     if (window != null)
@@ -442,38 +453,6 @@ namespace DotOS.DisplaySubsystem
             var target = _isGrabbed ? _grabbed : ContentUnderPointer();
             if (target != null)
                 Tell(target, new WindowEvent { Kind = WindowEventKind.Wheel, Modifiers = modifiers, X = dx, Y = dy });
-        }
-
-        /// <summary>While a trusted prompt is up nothing covers the console, and no window gets anything.</summary>
-        public void SetPrompting(bool isPrompting)
-        {
-            if (_isPrompting == isPrompting)
-                return;
-            EndSwitch();
-            _pulled = null;
-            _isGuiAlone = false;
-            // A key that was held must not become part of the answer, nor one of the answer part of the window's.
-            ForgetKeys();
-            if (isPrompting)
-            {
-                if (_focus != null)
-                    Tell(_focus, new WindowEvent { Kind = WindowEventKind.FocusLost });
-                _isPrompting = true;
-                _grabbed = null;
-                ShowConsole();
-            }
-            else
-            {
-                _isPrompting = false;
-                if (_hasDesktop)
-                    _compositor.Remove(_console);
-                else
-                    _compositor.Lower(_console);
-                if (_focus != null)
-                    Tell(_focus, new WindowEvent { Kind = WindowEventKind.FocusGained });
-            }
-
-            MovedUnderPointer();
         }
 
         private static int Number(ReadOnlySpan<byte> bytes, int at) => bytes[at] | bytes[at + 1] << 8;
@@ -541,7 +520,7 @@ namespace DotOS.DisplaySubsystem
             {
                 _focus = null;
                 ForgetKeys();
-                for (var i = window.App.Windows.Count - 1; i >= 0 && _focus == null && !_isPrompting; i--)
+                for (var i = window.App.Windows.Count - 1; i >= 0 && _focus == null && !_isCovered; i--)
                 {
                     if (window.App.Windows[i].Surface != null && !window.App.Windows[i].IsMinimized && window.App.Windows[i].Kind is not (WindowKind.Background or WindowKind.Bar))
                         SetFocus(window.App.Windows[i]);
@@ -562,7 +541,7 @@ namespace DotOS.DisplaySubsystem
             window.Surface = surface;
             window.WantedWidth = width;
             window.WantedHeight = height;
-            var takesFocus = !_isPrompting && (window.Kind == WindowKind.Popup
+            var takesFocus = !_isCovered && (window.Kind == WindowKind.Popup
                 || (window.HasFrame && (_presses == window.App.OpenedAt || (_focus != null && _focus.App == window.App))));
             _compositor.Add(surface);
             if (window.HasFrame)
@@ -606,8 +585,7 @@ namespace DotOS.DisplaySubsystem
                 RaiseAll(desktop, kind);
             if (desktop != null && window.HasFrame)
                 RaiseAll(desktop, WindowKind.Popup);
-            if (_isPrompting)
-                ShowConsole();
+            RaiseCover();
         }
 
         private void RaiseAll(AppWindows app, WindowKind kind)
@@ -617,12 +595,6 @@ namespace DotOS.DisplaySubsystem
                 if (window.Kind == kind && window.Surface != null)
                     _compositor.Raise(window.Surface);
             }
-        }
-
-        private void ShowConsole()
-        {
-            _compositor.Remove(_console);
-            _compositor.Add(_console);
         }
 
         // The corner of its frame, as near as leaves enough of it to take hold of.
@@ -718,11 +690,7 @@ namespace DotOS.DisplaySubsystem
             if (_desktop.IsValid || ++_sweepsLost < LostSweeps)
                 return;
             _hasDesktop = false;
-            if (!_isPrompting)
-            {
-                _compositor.Add(_console);
-                _compositor.Lower(_console);
-            }
+            PlaceConsole();
         }
 
         private void ForgetKeys() => Array.Clear(_isDown, 0, _isDown.Length);
@@ -746,6 +714,7 @@ namespace DotOS.DisplaySubsystem
         private void PointerTo(long x, long y, Modifiers modifiers)
         {
             _hasPointer = true;
+            _lock.Touch();
             _x = Within(x, 0, _width - 1);
             _y = Within(y, 0, _height - 1);
             _compositor.SetPointer(_picture, new Area(_x, _y, _x + PointerPicture.Width, _y + PointerPicture.Height));

@@ -9,7 +9,7 @@ namespace DotOS.DisplaySubsystem
 {
     /// <summary>
     /// The Display subsystem (#94): serves <see cref="IDisplay"/> on the endpoint Init gave it until Init closes it. Its other grants are Device, Input and Console, each
-    /// with the one role that is Display's; its argument is how many pixels it has memory for.
+    /// with the one role that is Display's, and its section of Config; its argument is how many pixels it has memory for.
     /// </summary>
     internal static class Program
     {
@@ -21,8 +21,9 @@ namespace DotOS.DisplaySubsystem
             var devices = new Endpoint(InitialHandles.Get(InitialHandles.FirstGrant + 1));
             var input = new Endpoint(InitialHandles.Get(InitialHandles.FirstGrant + 2));
             var console = new Endpoint(InitialHandles.Get(InitialHandles.FirstGrant + 3));
+            var settings = new Endpoint(InitialHandles.Get(InitialHandles.FirstGrant + 4));
             var changed = Notification.Create(out var made);
-            if (made != Status.Ok || !endpoint.IsValid || !devices.IsValid || !input.IsValid || !console.IsValid || args.Length != 1 || !ulong.TryParse(args[0], out var maxPixels))
+            if (made != Status.Ok || !endpoint.IsValid || !devices.IsValid || !input.IsValid || !console.IsValid || !settings.IsValid || args.Length != 1 || !ulong.TryParse(args[0], out var maxPixels))
             {
                 Debug.Print("something that Init gives is missing");
                 return 1;
@@ -30,7 +31,8 @@ namespace DotOS.DisplaySubsystem
 
             var scene = new Scene(changed);
             var apps = AppSessions.Start(scene);
-            if (apps == null || Thread.Start(scene.Draw) == null || !ScreenFollower.Start(devices, scene, maxPixels) || !ConsoleLink.Start(console, input, scene))
+            if (apps == null || Thread.Start(scene.Draw) == null || !ScreenFollower.Start(devices, scene, maxPixels) || !ConsoleLink.Start(console, input, scene)
+                || !LockKeeper.Start(settings, scene))
             {
                 Debug.Print("no threads");
                 return 1;
@@ -91,6 +93,18 @@ namespace DotOS.DisplaySubsystem
             public Status Minimize(ulong window) => With(window, (desktop, number) => desktop.Minimize(number));
 
             public Status AskToClose(ulong window) => With(window, (desktop, number) => desktop.AskToClose(number));
+
+            public Status LockScreen() => With(0, (desktop, _) =>
+            {
+                desktop.LockScreen();
+                return Status.Ok;
+            });
+
+            public Status ChangeLock() => With(0, (desktop, _) =>
+            {
+                desktop.ChangeLock();
+                return Status.Ok;
+            });
 
             private static bool IsDesktop => ServiceRoles.Has(IpcServer.CallerBadge, ServiceRoles.Desktop);
 

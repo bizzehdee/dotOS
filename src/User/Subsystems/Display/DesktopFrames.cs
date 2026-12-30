@@ -161,6 +161,13 @@ namespace DotOS.DisplaySubsystem
                 _isGuiAlone = false;
             if (_switching != null && (modifiers & Modifiers.Alt) == 0)
                 EndSwitch();
+            if ((modifiers & Modifiers.Gui) != 0 && code == KeyCode.L)
+            {
+                if (kind == InputEventKind.KeyDown)
+                    LockScreen();
+                return isDown;
+            }
+
             if (_hasDesktop && (modifiers & Modifiers.Gui) != 0 && code is KeyCode.Left or KeyCode.Right or KeyCode.Up or KeyCode.Down)
             {
                 if (isDown && _focus != null && _focus.HasFrame && _focus.Surface != null)

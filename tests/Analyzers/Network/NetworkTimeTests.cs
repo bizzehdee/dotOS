@@ -218,6 +218,12 @@ public sealed class NetworkTimeTests
     // The network, the settings, the socket and the servers behind it.
     private sealed class World : INetwork, IConfig, IUdpSocket
     {
+        public Status IsLoaded(out bool isLoaded)
+        {
+            isLoaded = true;
+            return Status.Ok;
+        }
+
         private readonly Random _random = new(1);
         private byte[]? _question;
         private string _to = "";

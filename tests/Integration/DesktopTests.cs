@@ -86,6 +86,8 @@ public sealed class DesktopTests
         var asked = DeployTests.DeployAsync(person.Port, "package-app-1.0.0.dkpkg");
         await person.SeeAsync(screen => ScreenText.Lines(screen, isInverse: true).Any(line => line.Trim() == Prompt), "the trusted prompt");
         Assert.False(IsWindow(await person.LookAsync(), left, top, wide, AppHeight));
+        // For its first second it takes no answer.
+        await person.SeeAsync(CanAnswer, "the prompt's buttons");
         await person.TypeLineAsync("n");
         Assert.Equal((false, "not installed: the owner did not allow it"), await asked);
         await person.SeeAsync(screen => IsWindow(screen, left, top, wide, AppHeight), "the window after the prompt");
@@ -165,6 +167,9 @@ public sealed class DesktopTests
             Directory.Delete(directory, recursive: true);
         }
     }
+
+    /// <summary>The first button is chosen, which it is once the prompt takes an answer.</summary>
+    internal static bool CanAnswer(Screen screen) => ScreenText.Lines(screen, isInverse: true).Any(line => line.Contains("Don't allow", StringComparison.Ordinal));
 
     // The light paper of its picture is at three corners and not beyond, where the frame is. In the fourth the menu is.
     private static bool IsWindow(Screen screen, int left, int top, int width, int height)

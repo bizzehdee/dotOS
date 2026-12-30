@@ -33,16 +33,20 @@ internal sealed class PersonAtScreen : IAsyncDisposable
     public TypedShell Shell { get; }
 
     /// <summary>A machine that is up, with its screen, keyboard and mouse at work.</summary>
-    public static async Task<PersonAtScreen> StartAsync(string arch, string scenario = "shell")
+    /// <param name="image">A disk to start from instead of the scenario's, which keeps what is written. No port for packages then.</param>
+    public static async Task<PersonAtScreen> StartAsync(string arch, string scenario = "shell", string? image = null)
     {
         var socket = Qmp.NewSocketPath();
         string[] devices = arch == "x64" ? [] : ["-device", "qemu-xhci,id=dkusb", "-device", "usb-kbd,bus=dkusb.0", "-device", "usb-mouse,bus=dkusb.0"];
-        var (qemu, port) = DeployTests.Start(arch, scenario, [.. Qmp.Arguments(socket), .. devices]);
+        string[] arguments = [.. Qmp.Arguments(socket), .. devices];
+        var (qemu, port) = image == null ? DeployTests.Start(arch, scenario, arguments)
+            : (Infrastructure.Qemu.StartTestImage(arch, qemuArguments: [.. CapabilityTests.FourCpus, .. arguments], image: image, interactive: true), 0);
         var person = new PersonAtScreen(arch, qemu, port, await Qmp.ConnectAsync(socket, StepTimeout, TestContext.Current.CancellationToken));
         var shell = person.Shell;
         await shell.SeeAsync("user init: the system is up");
         await shell.SeeAsync(Showing);
-        await shell.SeeAsync("user deploy: listening on virtio-console.0");
+        if (image == null)
+            await shell.SeeAsync("user deploy: listening on virtio-console.0");
         await shell.SeeAsync("user device: the drivers on the disk are known");
         if (arch == "x64")
         {

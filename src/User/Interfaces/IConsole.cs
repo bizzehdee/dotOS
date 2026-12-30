@@ -57,6 +57,10 @@ namespace DotOS.Interfaces
         /// </summary>
         [IpcMethod(9)]
         Status UseScreen(Endpoint screen);
+
+        /// <summary>Display (#98): the answer to the trusted prompt with this number, which it had from <see cref="IConsoleScreen.SetPrompting"/>. <see cref="Status.NotFound"/> when that one is over.</summary>
+        [IpcMethod(10)]
+        Status Answer(ulong prompt, bool yes);
     }
 
     /// <summary>A text output device Console writes to (#56): a UART driver, later the framebuffer.</summary>

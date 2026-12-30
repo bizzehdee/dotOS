@@ -107,6 +107,15 @@ namespace DotOS.ConfigSubsystem
             return Status.Ok;
         }
 
+        public Status IsLoaded(out bool isLoaded)
+        {
+            _store.Enter();
+            var section = _store.Get(Number(IpcServer.CallerBadge));
+            isLoaded = section != null && (section.IsLoaded || _disk == null || !ConfigDisk.CanKeep(section.Name));
+            _store.Exit();
+            return section == null ? Status.MissingRights : Status.Ok;
+        }
+
         public Status Watch(Notification ready)
         {
             var number = Number(IpcServer.CallerBadge);

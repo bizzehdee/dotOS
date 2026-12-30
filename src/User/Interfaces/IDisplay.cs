@@ -66,6 +66,14 @@ namespace DotOS.Interfaces
         /// <summary>As its frame's button does.</summary>
         [IpcMethod(7)]
         Status AskToClose(ulong window);
+
+        /// <summary>Desktop (#98): locks the screen. The person is asked for a PIN first when there is none.</summary>
+        [IpcMethod(8)]
+        Status LockScreen();
+
+        /// <summary>Desktop (#98): lets the person set another PIN, or remove the lock. Display asks for all of it itself, and nobody learns what is typed.</summary>
+        [IpcMethod(9)]
+        Status ChangeLock();
     }
 
     /// <summary>What Display is to Console (#94): the screen that its text is on.</summary>
@@ -78,8 +86,11 @@ namespace DotOS.Interfaces
         [IpcMethod(1)]
         Status Write(string text);
 
-        /// <summary>While a trusted prompt is up, the text is above every window and all keys go to Console.</summary>
+        /// <summary>
+        /// A trusted prompt is up, or none any more with number 0. On the desktop (#98) Display shows the question and gives the answer with
+        /// <see cref="IConsole.Answer"/>; without one the text is above every window, and all keys go to Console.
+        /// </summary>
         [IpcMethod(2)]
-        Status SetPrompting(bool isPrompting);
+        Status SetPrompting(ulong prompt, string question);
     }
 }

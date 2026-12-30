@@ -17,7 +17,7 @@ namespace DotOS.DesktopSubsystem
 
         private const int BarHeight = 36;
         private const int LauncherWidth = 320;
-        private const int LauncherHeight = 360;
+        private const int LauncherHeight = 400;
         private const int MaxShown = 64;                    // as many as Display has
 
         private readonly IDisplay _display;
@@ -133,7 +133,8 @@ namespace DotOS.DesktopSubsystem
             var buttons = Stack.Across().Add(new Button("Open", StartSelected));
             if (_power != null)
                 buttons.Add(new Button("Restart", () => Ask(PowerRequest.Restart))).Add(new Button("Shut down", () => Ask(PowerRequest.TurnOff)));
-            var all = Stack.Down().Add(new Label("Apps")).Add(_apps, fills: true).Add(_message).Add(buttons);
+            var locking = Stack.Across().Add(new Button("Lock", () => Leave(_display.LockScreen()))).Add(new Button("Screen lock…", () => Leave(_display.ChangeLock())));
+            var all = Stack.Down().Add(new Label("Apps")).Add(_apps, fills: true).Add(_message).Add(locking).Add(buttons);
             all.Padding = -1;
             var status = GuiWindow.Open("launcher", LauncherWidth, Math.Min(LauncherHeight, _height - BarHeight), out _launcher, _theme, WindowKind.Popup, _changed);
             if (status != Status.Ok)
@@ -165,6 +166,15 @@ namespace DotOS.DesktopSubsystem
                 _closesLauncher = true;
             else
                 _message.Text = problem;
+        }
+
+        // Display asks for all that there is to know.
+        private void Leave(Status status)
+        {
+            if (status == Status.Ok)
+                _closesLauncher = true;
+            else
+                _message.Text = "That does not work now (" + ((ulong)status).ToString() + ")";
         }
 
         private void Ask(PowerRequest request)

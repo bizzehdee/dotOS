@@ -62,6 +62,12 @@ public sealed class AddressSecretTests
 
     private sealed class Config : IConfig
     {
+        public Status IsLoaded(out bool isLoaded)
+        {
+            isLoaded = true;
+            return Status.Ok;
+        }
+
         public string Value { get; set; } = string.Empty;
 
         /// <summary>What is there once somebody watches.</summary>

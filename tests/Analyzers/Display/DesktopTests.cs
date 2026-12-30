@@ -23,11 +23,13 @@ public sealed class DesktopTests : IDisposable
     private readonly int _buffersBefore = PageBuffer.Live;
     private readonly Screen _screen = new();
     private readonly Desktop _desktop;
+    private readonly ScreenLock _lock = new();
     private readonly Dictionary<ulong, Notification> _lives = [];
 
     public DesktopTests()
     {
-        _desktop = new Desktop(_screen, new Plain());
+        _lock.Set(string.Empty, 0);
+        _desktop = new Desktop(_screen, new Plain(), _lock);
         Start(First);
         Start(Second);
     }
@@ -135,7 +137,7 @@ public sealed class DesktopTests : IDisposable
         var window = Show(First, 100, 100, 1);
         Assert.False(Press(KeyCode.Y, 'y'));
         Events(First, window);
-        _desktop.SetPrompting(true);
+        _desktop.SetPrompting(1, "Really?");
         Assert.Equal(Paper, Seen(45, 45));
         Assert.Equal(["FocusLost"], Events(First, window));
         // What was held is no part of the answer.
@@ -148,7 +150,7 @@ public sealed class DesktopTests : IDisposable
         Assert.Equal(Paper, Seen(80, 80));
         Assert.Empty(Events(First, window));
         Assert.Empty(Events(First, late));
-        _desktop.SetPrompting(false);
+        _desktop.SetPrompting(0, string.Empty);
         Assert.Equal(["FocusGained"], Events(First, window).Where(each => each.StartsWith("Focus", StringComparison.Ordinal)));
         Assert.False(_desktop.Key(InputEventKind.KeyUp, KeyCode.N, default, '\0'));
         Assert.DoesNotContain(Events(First, window), each => each.StartsWith("Key", StringComparison.Ordinal));
@@ -489,12 +491,13 @@ public sealed class DesktopTests : IDisposable
         Assert.NotEqual(Status.Ok, changed.Wait(1, out _));
 
         // A trusted prompt is above all of it, also above what comes then.
-        _desktop.SetPrompting(true);
-        Assert.Equal((Paper, Paper), (Seen(40, 40), Seen(0, 199)));
+        _desktop.SetPrompting(1, "Really?");
+        var covered = (Seen(40, 40), Seen(0, 199));
+        Assert.DoesNotContain(covered.Item1, (uint[])[1, 5, 6, Paper]);
         Show(desktop, 30, 30, 7, WindowKind.Popup);
-        Assert.Equal(Paper, Seen(5, 170));
-        Assert.True(Press(KeyCode.Y, 'y'));
-        _desktop.SetPrompting(false);
+        Assert.Equal(covered.Item2, Seen(5, 170));
+        Assert.False(Press(KeyCode.Y, 'y'));                // for the prompt, and not for the console's text
+        _desktop.SetPrompting(0, string.Empty);
         Assert.Equal((1u, 7u), (Seen(40, 40), Seen(5, 170)));
 
         // Without the desktop the windows stay, and after ten seconds the console is back.

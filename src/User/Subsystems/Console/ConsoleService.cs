@@ -45,6 +45,8 @@ namespace DotOS.ConsoleSubsystem
         private ulong _order;
         private volatile bool _prompting;
         private volatile bool _answered;
+        private ulong _prompt = Clock.MonotonicNanoseconds;        // the number of the one that is up; not one that an earlier Console gave
+        private string _question = string.Empty;
         private char _pending;
 
         /// <param name="log">Console's Log writer, with the audit flag, for the prompt's questions and answers; null without one.</param>
@@ -114,6 +116,8 @@ namespace DotOS.ConsoleSubsystem
                 _prompting = true;
                 _answered = false;
                 _pending = '\0';
+                _prompt++;
+                _question = TrustedPrompt.Clean(question);
             }
 
             s_lock.Exit();
@@ -143,6 +147,23 @@ namespace DotOS.ConsoleSubsystem
             return Status.Ok;
         }
 
+        public Status Answer(ulong prompt, bool yes)
+        {
+            if (!ServiceRoles.Has(IpcServer.CallerBadge, ServiceRoles.Display))
+                return Status.MissingRights;
+            s_lock.Enter();
+            // The first answer counts, from wherever it comes.
+            var isTaken = _prompting && !_answered && prompt == _prompt;
+            if (isTaken)
+            {
+                _pending = yes ? 'y' : 'n';
+                _answered = true;
+            }
+
+            s_lock.Exit();
+            return isTaken ? Status.Ok : Status.NotFound;
+        }
+
         public Status HasScreen(out bool hasScreen)
         {
             hasScreen = false;
@@ -170,7 +191,7 @@ namespace DotOS.ConsoleSubsystem
                 status = proxy.Write(recent.Substring(i, Math.Min(PieceCharacters, recent.Length - i)));
 
             if (status == Status.Ok)
-                status = proxy.SetPrompting(_prompting);
+                status = proxy.SetPrompting(_prompting ? _prompt : 0, _question);
             s_lock.Enter();
             var old = _screenEndpoint;
             _screen = status == Status.Ok ? proxy : null;
@@ -188,7 +209,7 @@ namespace DotOS.ConsoleSubsystem
         private void TellPrompting()
         {
             s_output.Enter();
-            _screen?.SetPrompting(_prompting);
+            _screen?.SetPrompting(_prompting ? _prompt : 0, _question);
             s_output.Exit();
         }
 

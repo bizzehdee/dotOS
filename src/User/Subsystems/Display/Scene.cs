@@ -19,6 +19,9 @@ namespace DotOS.DisplaySubsystem
         private Desktop? _desktop;
         private TextScreen? _text;
 
+        /// <summary>For this thread alone between <see cref="Enter"/> and <see cref="Leave"/>, also when there is no screen: a new one does not open it.</summary>
+        public ScreenLock Lock { get; } = new ScreenLock();
+
         public Scene(Notification changed) => _changed = changed;
 
         /// <summary>Goes up when the text was lost, so that Console has to be asked for it again; 0 while there is no screen.</summary>
@@ -72,7 +75,7 @@ namespace DotOS.DisplaySubsystem
             {
                 _desktop?.EndAll();
                 _text = new TextScreen(screen.Width, screen.Height);
-                _desktop = new Desktop(screen, _text);
+                _desktop = new Desktop(screen, _text, Lock);
                 TextGeneration++;
             }
 

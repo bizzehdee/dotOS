@@ -240,6 +240,12 @@ public sealed class AppNetworksTests
 
         private sealed class PlayedConfig(PlayedSystem system) : IConfig
         {
+            public Status IsLoaded(out bool isLoaded)
+            {
+                isLoaded = true;
+                return Status.Ok;
+            }
+
             public Status Section(string name, string schema, out Endpoint section)
             {
                 Assert.Equal("config.access = string", schema);
@@ -260,6 +266,12 @@ public sealed class AppNetworksTests
 
         private sealed class PlayedSection(PlayedSystem system, string name) : IConfig
         {
+            public Status IsLoaded(out bool isLoaded)
+            {
+                isLoaded = true;
+                return Status.Ok;
+            }
+
             public Status Section(string other, string schema, out Endpoint section) => throw new NotSupportedException();
 
             public Status Get(string key, out string value)
@@ -328,6 +340,8 @@ public sealed class AppNetworksTests
 
         private sealed class PlayedConsole(PlayedSystem system) : IConsole
         {
+            public Status Answer(ulong prompt, bool yes) => Status.NotImplemented;
+
             public Status Type(char character) => throw new NotSupportedException();
 
             public Status HasScreen(out bool hasScreen) => throw new NotSupportedException();

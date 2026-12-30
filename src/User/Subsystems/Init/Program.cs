@@ -66,7 +66,7 @@ namespace DotOS.Init
 
         // Display's (#94), beside 4 bytes for each pixel of so many screens: what it puts together, the eight that apps may give it (#95), and what is on its way.
         private const ulong DisplayScreens = 11;
-        private const ulong DisplayMemoryBytes = 16UL * 1024 * 1024;
+        private const ulong DisplayMemoryBytes = 88UL * 1024 * 1024;       // 64 of it for the lock's hash (LockHash), while it is computed
         private const ulong DisplayThreads = 16;
 
         // The desktop's (#97), beside its background, which it has twice while it paints, and what the collector needs to move it.
@@ -921,6 +921,7 @@ namespace DotOS.Init
             var devices = deviceEndpoint.ForSending(ServiceRoles.Display, out var madeDevices);
             var input = inputEndpoint.ForSending(ServiceRoles.Subscriber | ServiceRoles.Display, out var madeInput);
             var console = consoleEndpoint.ForSending(ServiceRoles.Display, out var madeConsole);
+            var settings = SystemLog.Section("display", "config.screen-lock = string\nconfig.lock-minutes = int 10");
             if (madeDevices != Status.Ok || madeInput != Status.Ok || madeConsole != Status.Ok)
                 return null;
             var quota = new ProgramOptions
@@ -928,7 +929,7 @@ namespace DotOS.Init
                 Arguments = pixels.ToString(), MemoryBytes = DisplayMemoryBytes + pixels * sizeof(uint) * DisplayScreens, Threads = DisplayThreads, Capabilities = DisplayCapabilities,
                 CpuWeight = ServiceCpuWeight,
             };
-            return StartService(process, "display", quota, displayEndpoint, devices, input, console);
+            return StartService(process, "display", quota, displayEndpoint, devices, input, console, settings);
         }
 
         // The desktop (#97): ApiNative as the shell has it, but with windows; Time; Display and Package with its own role; Power. The two empty places are where an
