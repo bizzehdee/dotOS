@@ -58,7 +58,7 @@ public sealed class PackageTests
                 await shell.AskAsync($"pkg install {at}/nothing.dkpkg", $"(dk> )?there is no {at}/nothing.dkpkg");
 
                 await Install(shell, at, "1.0.0");
-                await shell.AskAsync($"run {App} one two", $"user {App}: version 1.0.0 with 'one two' after 0 runs");
+                await shell.AskAsync($"{App} one two", $"user {App}: version 1.0.0 with 'one two' after 0 runs");
                 await shell.AskAsync($"pkg install {at}/damaged.dkpkg", "(dk> )?not installed: resources/words.txt is not the file that was signed .*", 60);
                 await Install(shell, at, "1.1.0");
                 await shell.AskAsync("pkg list", $"(dk> )?{App} 1.1.0, and 1.0.0 to roll back to");
@@ -84,7 +84,11 @@ public sealed class PackageTests
             // A byte of the program itself, in the middle of it.
             var onSystem = $"{system}@@{(long)SystemDisk.FirstSector * Sector}";
             var program = Path.Combine(directory, "program.tar");
-            await RunAsync("mcopy", "-n", "-i", onSystem, $"::/Apps/{App}/000001/files/program.tar", program);
+            await RunAsync("mcopy", "-n", "-i", onSystem, $"::/Apps/{App}/000001/files/{App}", program);
+            // The same program where it is only a file: nothing starts it from there (#228).
+            await RunAsync("mcopy", "-o", "-i", onSystem, program, $"::/Data/{App}/{App}");
+            await RunAsync("mcopy", "-o", "-i", onSystem, program, "::/Shared/stray-app");
+            await RunAsync("mcopy", "-o", "-i", onSystem, program, $"::/Shared/{App}");
             var changed = await File.ReadAllBytesAsync(program, cancellation);
             changed[changed.Length / 2] ^= 1;
             await File.WriteAllBytesAsync(program, changed, cancellation);
@@ -98,7 +102,7 @@ public sealed class PackageTests
                 await shell.AskAsync("run " + App, $"user {App}: version 1.0.0 with '' after [1-9][0-9]* runs");
             }
 
-            await RunAsync("mcopy", "-o", "-i", onSystem, program, $"::/Apps/{App}/000001/files/program.tar");
+            await RunAsync("mcopy", "-o", "-i", onSystem, program, $"::/Apps/{App}/000001/files/{App}");
             await using (var qemu = Start())
             {
                 var shell = new TypedShell(qemu, arch);
@@ -110,6 +114,16 @@ public sealed class PackageTests
                 await shell.AskAsync("pkg uninstall " + App, $"(dk> )?remove what {App} has in /Data too.*");
                 await shell.AskAsync("no", $"(dk> )?removed {App}; its data is still in /Data/{App}", 60);
                 await shell.AskAsync("run " + App, $"(dk> )?no app is called {App}");
+                // Its own data still has the program, signed and whole, as has the shared directory.
+                await shell.AskAsync($"ls /Data/{App}", $".*  {App}");
+                await shell.AskAsync("ls /Shared", ".*  stray-app");
+                foreach (var name in new[] { App, "stray-app", "/Shared/stray-app", $"/Shared/{App}", $"/Data/{App}/{App}", $"../Data/{App}/{App}" })
+                {
+                    await shell.AskAsync(name, $"(dk> )?{Regex.Escape(name)}: no such command or app; try help");
+                    await shell.AskAsync("run " + name, $"(dk> )?(no app is called {Regex.Escape(name)})");
+                }
+
+                Assert.Equal(1, qemu.CountLines($"user process: refused to start .*"));
                 await Install(shell, at, "1.0.0");
                 await shell.AskAsync("run " + App, $"user {App}: version 1.0.0 with '' after [1-9][0-9]* runs");
                 await shell.AskAsync("pkg uninstall " + App, $"(dk> )?remove what {App} has in /Data too.*");

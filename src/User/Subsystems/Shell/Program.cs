@@ -9,7 +9,7 @@ namespace DotOS.ShellSubsystem
 {
     /// <summary>
     /// The text shell (#149). Init gives it Console (with <see cref="IConsole.ShellBadge"/>), Device as an admin, Time, FileSystem to
-    /// read (#78), Package as an admin, ApiNative to start apps, Power as an admin (#79), Network to see and reach it (#88) and Permissions for the owner's word (#213), and starts it again when it ends. There are no user accounts yet, so whoever is at the console can manage drivers and apps, and turn the machine off.
+    /// read (#78), Package as an admin, ApiNative to start apps, Power as an admin (#79), Network to see what there is (#88) and Permissions for the owner's word (#213), and starts it again when it ends. There are no user accounts yet, so whoever is at the console can manage drivers and apps, and turn the machine off.
     /// </summary>
     internal static class Program
     {
@@ -59,10 +59,11 @@ namespace DotOS.ShellSubsystem
             var packageCommands = new PackageCommands(installed, open, close, (name, arguments) => AppRunner.Start(apps, name, arguments, writeLine), repositories, writeLine);
             var permissions = new PermissionCommands(new AppRights(new PermissionsProxy(new Endpoint(InitialHandles.Get(PermissionsHandle))), apps,
                 index => installed.At(index, out var name, out _, out _) == Status.Ok ? name : null), writeLine);
+            Func<string, string, bool> run = (name, arguments) => AppRunner.Run(apps, name, arguments, writeLine);
             var stop = power.IsValid ? new PowerProxy(power) : null;
             var commands = new Commands(manager, new TimeProxy(time), writeLine, session => session.Close(), name => Ejection.Run(manager, name), packageCommands, new TrustCommands(installed, open, close, writeLine),
-                new FileCommands(top, (name, arguments) => AppRunner.Run(apps, name, arguments, writeLine), writeLine),
-                new NetworkCommands(network.IsValid ? new NetworkProxy(network) : null, permissions, apps, writeLine), permissions,
+                new FileCommands(top, run, (name, text, names) => AppRunner.RunCommand(apps, name, text, names, writeLine), writeLine),
+                new NetworkCommands(network.IsValid ? new NetworkProxy(network) : null, permissions, apps, run, writeLine), permissions,
                 new MemoryCommand(new ProcessServiceProxy(new Endpoint(InitialHandles.Get(ProcessesHandle))), writeLine),
                 stop, new CpuCommand(stop, writeLine, () => Thread.Sleep(50)));
             while (true)

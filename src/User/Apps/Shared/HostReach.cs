@@ -2,10 +2,10 @@
 using DotOS.Api;
 using DotOS.Interfaces;
 
-namespace DotOS.Fetch
+namespace DotOS.Apps
 {
     /// <summary>What part of the network a host is likely in (#223), so that the owner is asked about that and no more. The Network subsystem decides what it is in. Pure: tested on the host.</summary>
-    internal static class WebReach
+    internal static class HostReach
     {
         public static AppAccess Of(string host)
         {

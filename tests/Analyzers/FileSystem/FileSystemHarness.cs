@@ -18,7 +18,7 @@ internal sealed class FileSystemHarness
     public FileSystemHarness()
     {
         Sessions = new SessionTable(() => 5_000_000);
-        Requests = new FileRequests(Mounts, Sessions, Mint, () => Time);
+        Requests = new FileRequests(Mounts, Sessions, Mint, Mint, () => Time);
         _service = HostIpc.Serve(new FileSystemDispatcher(Requests));
         Admin = WithBadge(ServiceRoles.Admin);
     }

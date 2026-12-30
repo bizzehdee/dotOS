@@ -27,6 +27,8 @@ internal abstract class PlayedPackages : IPackages
 
     public virtual Status EndDeploy(out string name, out string version, out string problem) => throw new NotSupportedException();
 
+    public virtual Status ReserveNames(MemoryObject list, uint length) => throw new NotSupportedException();
+
     public virtual Status UseRoots(MemoryObject list, uint length) => throw new NotSupportedException();
 
     public virtual Status TrustedRoot(ReadOnlySpan<byte> subjectHash, uint index, out byte[] key, out ulong notAfter, out ulong lastIssue) => throw new NotSupportedException();

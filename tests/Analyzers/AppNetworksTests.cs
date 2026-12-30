@@ -183,7 +183,7 @@ public sealed class AppNetworksTests
         var lines = new List<string>();
         var apps = new PlayedApps();
         var permissions = new PermissionCommands(new AppRights(_owner.Deciding, apps, index => index == 0 ? "quiet" : index == 1 ? "server" : null), lines.Add);
-        var commands = new NetworkCommands(null, permissions, apps, lines.Add);
+        var commands = new NetworkCommands(null, permissions, apps, (_, _) => false, lines.Add);
         commands.Run(["net", "block", "blocked"]);
         commands.Run(["net", "apps"]);
         Assert.Equal(["blocked has no network any more", "server: network-local: asks first, listen: asks first", "blocked: network-internet: no"], lines);
@@ -326,6 +326,10 @@ public sealed class AppNetworksTests
         public Status TrustedRoot(ReadOnlySpan<byte> subjectHash, uint index, out byte[] key, out ulong notAfter, out ulong lastIssue) => throw new NotSupportedException();
 
         public Status StartApp(string name, string arguments, Notification ended, out ulong app) => throw new NotSupportedException();
+
+        public Status StartCommand(string name, string text, Notification ended, Endpoint files, out ulong app) => throw new NotSupportedException();
+
+        public Status Handed(out Endpoint files, out string text) => throw new NotSupportedException();
 
         public Status AppExitStatus(ulong app, out ulong code) => throw new NotSupportedException();
 

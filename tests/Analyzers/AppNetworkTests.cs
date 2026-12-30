@@ -193,8 +193,29 @@ public sealed class AppNetworkTests
         public Status BeginLookup(string name, AddressKinds kinds, Notification done, out ulong lookup)
         {
             lookup = 1;
+            return LookupAnswer;
+        }
+
+        public Status PingAnswer { get; set; } = Status.Ok;
+
+        public Queue<(PingResult Result, ulong Nanoseconds)> Pings { get; set; } = [];
+
+        public string Pinged { get; private set; } = "";
+
+        public Status BeginPing(ulong high, ulong low, uint milliseconds, Notification done, out ulong ping)
+        {
+            Pinged = AddressText.Write(high, low);
+            ping = 1;
+            return PingAnswer;
+        }
+
+        public Status EndPing(ulong ping, out PingResult result, out ulong nanoseconds)
+        {
+            (result, nanoseconds) = Pings.Dequeue();
             return Status.Ok;
         }
+
+        public Status LookupAnswer { get; set; } = Status.Ok;
 
         public Status EndLookup(ulong lookup, out LookupResult result, out byte[] addresses)
         {

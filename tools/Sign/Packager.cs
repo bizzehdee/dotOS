@@ -16,7 +16,6 @@ public sealed record PackagedFile(string Architecture, string Path, byte[] Conte
 public static class Packager
 {
     public const string FormatLine = "dotos-package 1";
-    public const string ProgramPath = "program.tar";
 
     private const string KindStart = "kind ";
 
@@ -24,10 +23,10 @@ public static class Packager
 
     /// <summary>
     /// An architecture's program as the package carries it: a ustar archive of the ELF, its manifest and the signature record beside it, without
-    /// anything of the machine that made it.
+    /// anything of the machine that made it. It is called what the package is.
     /// </summary>
     public static PackagedFile Program(string architecture, string image, string name) =>
-        new(architecture, ProgramPath, Archive([(name, image), (name + ".manifest", image + ".manifest"), (name + ".sig", image + ".sig")]));
+        new(architecture, name, Archive([(name, image), (name + ".manifest", image + ".manifest"), (name + ".sig", image + ".sig")]));
 
     /// <summary>
     /// A driver as it is on the disk and in a package (#80): its files under the names that they have in the initrd, so that the Device subsystem
@@ -36,7 +35,7 @@ public static class Packager
     public static PackagedFile Driver(string architecture, string image, string name)
     {
         var directory = $"drivers/{name}/driver.";
-        return new(architecture, ProgramPath,
+        return new(architecture, name,
             Archive([(directory + "elf", image), (directory + "manifest", image + ".manifest"), (directory + "elf.sig", image + ".sig")]));
     }
 

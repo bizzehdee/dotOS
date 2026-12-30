@@ -51,9 +51,9 @@ namespace DotOS.PackageSubsystem
         /// <param name="isDeployed">Any version, and in use at once: for a developer.</param>
         public Status Install(OpenedFile package, PackageHeader header, ulong contents, bool isDeployed, out string problem)
         {
-            var listed = header.Find(_architecture, PackageHeader.ProgramPath);
+            var listed = header.Find(_architecture, header.ProgramPath);
             if (listed == null || listed.Architecture != _architecture || listed.Length == 0)
-                return Refuse(Status.NotImplemented, "it has no driver for " + _architecture, out problem);
+                return Refuse(Status.NotImplemented, "it has no driver called " + header.Name + " for " + _architecture, out problem);
             if (listed.Length > (ulong)IDeviceManager.MaxDriverBytes)
                 return Refuse(Status.NotImplemented, "it is too large", out problem);
             problem = "the package cannot be read";

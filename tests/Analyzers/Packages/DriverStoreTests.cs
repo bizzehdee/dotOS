@@ -52,12 +52,12 @@ public sealed class DriverStoreTests : IDisposable
     public void WhatIsRefusedNeverReachesTheDisk()
     {
         Assert.Equal((Status.InvalidArgument, "not good"), Install(Pack("bad")));
-        Assert.Equal((Status.NotImplemented, "it has no driver for x64"), Install(Pack("good", architecture: "arm64")));
-        Assert.Equal((Status.NotImplemented, "it has no driver for x64"), Install(Pack("good", architecture: "any")));
-        Assert.Equal((Status.NotImplemented, "it has no driver for x64"), Install(Pack("")));
+        Assert.Equal((Status.NotImplemented, "it has no driver called acpi-button for x64"), Install(Pack("good", architecture: "arm64")));
+        Assert.Equal((Status.NotImplemented, "it has no driver called acpi-button for x64"), Install(Pack("good", architecture: "any")));
+        Assert.Equal((Status.NotImplemented, "it has no driver called acpi-button for x64"), Install(Pack("")));
         var changed = Pack("good");
         changed[^1] ^= 1;
-        Assert.Equal((Status.InvalidArgument, "program.tar is not the file that was signed"), Install(changed));
+        Assert.Equal((Status.InvalidArgument, Name + " is not the file that was signed"), Install(changed));
         Assert.Empty(_disk.Names());
         Assert.Equal(["check acpi-button newer: bad"], _device.Asked);
     }
@@ -128,7 +128,7 @@ public sealed class DriverStoreTests : IDisposable
             File.WriteAllText(image + end, text);
         Assert.Equal("Driver", Packager.KindOf(image));
         var packed = Packager.Driver("x64", image, Name);
-        Assert.Equal(("x64", "program.tar"), (packed.Architecture, packed.Path));
+        Assert.Equal(("x64", Name), (packed.Architecture, packed.Path));
         using var reader = new System.Formats.Tar.TarReader(new MemoryStream(packed.Content));
         var names = new List<string>();
         while (reader.GetNextEntry() is { } entry)
@@ -137,7 +137,7 @@ public sealed class DriverStoreTests : IDisposable
     }
 
     private byte[] Pack(string content, string architecture = "x64") =>
-        Packager.Pack("Driver", Name, "1.0.0", [new PackagedFile(architecture, Packager.ProgramPath, Encoding.ASCII.GetBytes(content))], _keys);
+        Packager.Pack("Driver", Name, "1.0.0", [new PackagedFile(architecture, Name, Encoding.ASCII.GetBytes(content))], _keys);
 
     private (Status Status, string Problem) Install(byte[] package, bool isDeployed = false, PersistenceHarness? disk = null)
     {

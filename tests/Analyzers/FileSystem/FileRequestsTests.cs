@@ -82,7 +82,7 @@ public sealed class FileRequestsTests
         Assert.Equal(Status.NotFound, _root.OpenFile("Volumes/one/no/g", ReadWrite, FileCreation.IfMissing, out _));
         Assert.Equal(Status.WrongType, _root.OpenFile("Volumes/one", FileRights.Read, FileCreation.Never, out _));
         Assert.Equal(Status.InvalidArgument, _files.Admin.Open("Volumes/one/f", FileRights.None, FileCreation.Never, out _, out _));
-        Assert.Equal(Status.InvalidArgument, _files.Admin.Open("Volumes/one/f", (FileRights)4, FileCreation.Never, out _, out _));
+        Assert.Equal(Status.InvalidArgument, _files.Admin.Open("Volumes/one/f", (FileRights)8, FileCreation.Never, out _, out _));
         Assert.Equal(Status.InvalidArgument, _files.Admin.Open("Volumes/one/f", FileRights.Read, (FileCreation)3, out _, out _));
         file.Close();
         again.Close();

@@ -526,6 +526,10 @@ public sealed class WidgetTests
 
         public Status Close() => Status.Ok;
 
+        public Status OpenNames(string first, FileRights firstRights, string second, FileRights secondRights, out Endpoint session) => throw new NotSupportedException();
+
+        public Status NamedPath(string name, out string path) => throw new NotSupportedException();
+
         public Status MakeDirectory(string path) => Status.MissingRights;
 
         public Status Remove(string path) => Status.MissingRights;

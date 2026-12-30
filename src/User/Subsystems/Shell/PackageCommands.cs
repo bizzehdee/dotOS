@@ -73,6 +73,17 @@ namespace DotOS.ShellSubsystem
                 _writeLine(Usage);
         }
 
+        /// <summary>For a line that begins with no command: the app of that name, if there is one (#228).</summary>
+        public void StartNamed(string[] words)
+        {
+            var status = _start(words[0], Rest(words, 1));
+            // A program of the system that is no app gives the other.
+            if (status is Status.NotFound or Status.InvalidArgument)
+                _writeLine(words[0] + ": no such command or app; try help");
+            else
+                SayStarted(words[0], status);
+        }
+
         public void Start(string[] words)
         {
             if (words.Length < 2)
@@ -81,16 +92,17 @@ namespace DotOS.ShellSubsystem
                 return;
             }
 
-            var status = _start(words[1], Rest(words));
-            _writeLine(status switch
-            {
-                Status.Ok => "started " + words[1],
-                Status.NotFound => "no app is called " + words[1],
-                Status.MissingRights => words[1] + " may not run: its signature does not hold, or it asks for more than an app may have",
-                Status.QuotaExceeded => Room.NoneFor(words[1]),
-                _ => Failed("run", status),
-            });
+            SayStarted(words[1], _start(words[1], Rest(words)));
         }
+
+        private void SayStarted(string name, Status status) => _writeLine(status switch
+        {
+            Status.Ok => "started " + name,
+            Status.NotFound => "no app is called " + name,
+            Status.MissingRights => name + " may not run: its signature does not hold, or it asks for more than an app may have",
+            Status.QuotaExceeded => Room.NoneFor(name),
+            _ => Failed("run", status),
+        });
 
         /// <summary>For <c>pkg install</c> and <c>drv install</c>: Package sees what it is.</summary>
         public void Install(string path)
@@ -165,11 +177,11 @@ namespace DotOS.ShellSubsystem
             }
         }
 
-        // The words after the first two, with one space between each.
-        public static string Rest(string[] words)
+        // The words after the first two or `count`, with one space between each.
+        public static string Rest(string[] words, int count = 2)
         {
-            var rest = new string[words.Length - 2];
-            Array.Copy(words, 2, rest, 0, rest.Length);
+            var rest = new string[words.Length - count];
+            Array.Copy(words, count, rest, 0, rest.Length);
             return string.Join(" ", rest);
         }
 

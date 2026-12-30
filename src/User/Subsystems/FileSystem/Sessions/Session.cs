@@ -40,6 +40,9 @@ namespace DotOS.FileSystemSubsystem
 
         public bool IsDirectory { get; private set; } = true;
 
+        /// <summary>What it is instead of a file or directory, when it is one of <see cref="IFileSystem.OpenNames"/>.</summary>
+        public NamedPath[]? Names { get; set; }
+
         /// <summary>Calls that are using it, and whether it was closed: the <see cref="SessionTable"/>'s, under its lock.</summary>
         public int Users { get; set; }
 
@@ -53,5 +56,22 @@ namespace DotOS.FileSystemSubsystem
             Node = node;
             IsDirectory = isDirectory;
         }
+    }
+
+    /// <summary>A path from the directory of the session's <see cref="Session.Root"/>, and what may be done with what is there.</summary>
+    internal sealed class NamedPath
+    {
+        public NamedPath(string name, string path, FileRights rights)
+        {
+            Name = name;
+            Path = path;
+            Rights = rights;
+        }
+
+        public string Name { get; }
+
+        public string Path { get; }
+
+        public FileRights Rights { get; }
     }
 }

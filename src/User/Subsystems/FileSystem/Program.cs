@@ -28,7 +28,7 @@ namespace DotOS.FileSystemSubsystem
             var devices = new Endpoint(InitialHandles.Get(InitialHandles.FirstGrant + 2));
             var clock = new FileClock(new TimeProxy(new Endpoint(InitialHandles.Get(InitialHandles.FirstGrant + 3))));
             var mounts = new MountTable();
-            var requests = new FileRequests(mounts, new SessionTable(() => Clock.MonotonicNanoseconds), endpoint.ForSending, clock.Now);
+            var requests = new FileRequests(mounts, new SessionTable(() => Clock.MonotonicNanoseconds), endpoint.ForSending, endpoint.ForSharing, clock.Now);
             var dispatcher = new FileSystemDispatcher(requests);
             var follower = !endpoint.IsValid || !storage.IsValid || !devices.IsValid || !EnsureThreads(endpoint, dispatcher, 0) ? null
                 : VolumeFollower.Start(storage, devices, mounts, args.Length == 0 ? string.Empty : args[0], clock.Now, () => EnsureThreads(endpoint, dispatcher, mounts.All().Length));

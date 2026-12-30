@@ -15,7 +15,24 @@ namespace DotOS.Subsystems
         /// <summary>Runs it, and waits until it has ended. True when it ended with status 0; the app says itself why not.</summary>
         public static bool Run(INativeApi api, string name, string arguments, Action<string> writeLine)
         {
-            var status = Begin(api, name, arguments, out var app, out var ended);
+            var status = Begin((Notification signaller, out ulong id) => api.StartApp(name, arguments, signaller, out id), out var app, out var ended);
+            return Finish(api, name, status, app, ended, writeLine);
+        }
+
+        /// <summary>The same for one of the system's own programs that gets what somebody named (#228), <paramref name="names"/>, which are not the caller's any more.</summary>
+        public static bool RunCommand(INativeApi api, string name, string text, OpenedDirectory names, Action<string> writeLine)
+        {
+            var status = Begin((Notification signaller, out ulong id) => api.StartCommand(name, text, signaller, names.Session, out id), out var app, out var ended);
+            // ApiNative has a copy, and ends them; but the call may not have come so far.
+            if (status == Status.Ok)
+                names.Session.Close();
+            else
+                names.Close();
+            return Finish(api, name, status, app, ended, writeLine);
+        }
+
+        private static bool Finish(INativeApi api, string name, Status status, ulong app, Notification ended, Action<string> writeLine)
+        {
             if (status != Status.Ok)
             {
                 writeLine(status == Status.QuotaExceeded ? Room.NoneFor(name) : name + " could not be started: status " + ((ulong)status).ToString());
@@ -30,13 +47,15 @@ namespace DotOS.Subsystems
 
         public static Status Start(INativeApi api, string name, string arguments, Action<string> writeLine)
         {
-            var status = Begin(api, name, arguments, out var app, out var ended);
+            var status = Begin((Notification signaller, out ulong id) => api.StartApp(name, arguments, signaller, out id), out var app, out var ended);
             if (status == Status.Ok)
                 Thread.Start(() => Watch(api, name, app, ended, writeLine));
             return status;
         }
 
-        private static Status Begin(INativeApi api, string name, string arguments, out ulong app, out Notification ended)
+        private delegate Status Starter(Notification ended, out ulong app);
+
+        private static Status Begin(Starter start, out ulong app, out Notification ended)
         {
             app = 0;
             ended = Notification.Create(out var status);
@@ -45,7 +64,7 @@ namespace DotOS.Subsystems
             var theirs = ended.ForSignalling(out status);
             if (status == Status.Ok)
             {
-                status = api.StartApp(name, arguments, theirs, out app);
+                status = start(theirs, out app);
                 theirs.Close();
             }
 

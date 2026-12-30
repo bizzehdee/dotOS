@@ -66,6 +66,34 @@ public sealed class PackageStoreTests : IDisposable
     }
 
     [Fact]
+    public void TheProgramIsCalledWhatTheAppIs()
+    {
+        var store = Boot();
+        foreach (var called in new[] { "program.tar", "other", "greeter.elf", "bin/greeter" })
+        {
+            PackagedFile[] files = [new("x64", called, [1, 2, 3]), new("any", "resources/words.txt", [4])];
+            Assert.Equal((Status.NotImplemented, "it has no program called greeter for x64"), Install(store, Packager.Pack("App", Name, "1.0.0", files, _keys)));
+        }
+
+        // One for every architecture is none.
+        Assert.Equal(Status.NotImplemented, Install(store, Packager.Pack("App", Name, "1.0.0", [new("any", Name, [1])], _keys)).Item1);
+        Assert.Empty(_disk.Names());
+    }
+
+    [Fact]
+    public void NoAppTakesTheNameOfAProgramOfTheSystem()
+    {
+        var store = Boot();
+        Assert.Equal((Status.Ok, ""), Install(store, Pack("1.0.0")));
+        store.Reserve(["ls", Name, ""]);
+        Assert.Equal((Status.AlreadyExists, "the system has a program called greeter"), Install(store, Pack("1.1.0")));
+        Assert.Equal((Status.AlreadyExists, "the system has a program called greeter"), Install(store, Pack("1.1.0"), anyVersion: true));
+        // One from before stays, and can be removed.
+        Assert.Equal(("1.0.0", "", "program 1.0.0"), State(store));
+        Assert.Equal(Status.Ok, store.Uninstall(Name, withData: true));
+    }
+
+    [Fact]
     public void ADeveloperMayPutAnyVersionThere()
     {
         var store = Boot();
@@ -150,7 +178,7 @@ public sealed class PackageStoreTests : IDisposable
         Assert.Equal(("1.1.0", "1.0.0", "program 1.1.0"), State(Boot()));
 
         // A program that is not as long as it was signed is not handed out; one that was changed is for Process to refuse.
-        _disk.Write("greeter/000002/files/program.tar", [1]);
+        _disk.Write("greeter/000002/files/greeter", [1]);
         Assert.Equal(Status.InvalidArgument, store.Program(Name, (_, _) => Status.Ok));
     }
 
@@ -306,7 +334,7 @@ public sealed class PackageStoreTests : IDisposable
 
     private static PackagedFile[] Files(string version, string architecture) =>
     [
-        new(architecture, "program.tar", Encoding.ASCII.GetBytes("program " + version)), new("riscv64", "arm64.txt", "program for arm64"u8.ToArray()),
+        new(architecture, Name, Encoding.ASCII.GetBytes("program " + version)), new("riscv64", "arm64.txt", "program for arm64"u8.ToArray()),
         new("any", "resources/deep/words.txt", Encoding.ASCII.GetBytes("words of " + version)),
     ];
 }

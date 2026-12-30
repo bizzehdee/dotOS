@@ -1,4 +1,5 @@
 using System.Text;
+using DotOS.Apps;
 using DotOS.Fetch;
 using DotOS.Interfaces;
 using Xunit;
@@ -39,7 +40,7 @@ public sealed class HttpReplyTests
     [InlineData("fe80::1", AppAccess.Local)]
     [InlineData("fd00::1", AppAccess.Local)]
     [InlineData("2001:db8::1", AppAccess.Internet)]
-    public void OnlyWhatAnAddressNeedsIsAskedFor(string host, AppAccess expected) => Assert.Equal(expected, WebReach.Of(host));
+    public void OnlyWhatAnAddressNeedsIsAskedFor(string host, AppAccess expected) => Assert.Equal(expected, HostReach.Of(host));
 
     [Theory]
     [InlineData("")]

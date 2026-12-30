@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The shell's ping (#228): an app that may use the network as far as the owner lets it. -->
+  <PropertyGroup>
+    <AssemblyName>ping</AssemblyName>
+    <RootNamespace>DotOS.ShellCommands</RootNamespace>
+    <Nullable>enable</Nullable>
+    <DotOSKind>App</DotOSKind>
+    <DotOSServices>console</DotOSServices>
+    <DotOSMemoryMiB>8</DotOSMemoryMiB>
+    <DotOSNetwork>machine, local, internet</DotOSNetwork>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../Shared/HostReach.cs" Link="Shared/HostReach.cs" />
+    <ProjectReference Include="../../../Api/DotOS.Api.csproj" />
+    <ProjectReference Include="../../../Interfaces/DotOS.Interfaces.csproj" />
+  </ItemGroup>
+</Project>

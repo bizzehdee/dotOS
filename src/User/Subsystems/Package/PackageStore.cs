@@ -47,6 +47,7 @@ namespace DotOS.PackageSubsystem
         private readonly string _architecture;
         private readonly List<InstalledApp> _installed = new List<InstalledApp>();
         private bool _isOpen;
+        private HashSet<string> _taken = new HashSet<string>();
 
         /// <param name="apps">The capability to <c>/Apps</c>.</param>
         /// <param name="data">The one to <c>/Data</c>, where an app's own directory has its name.</param>
@@ -56,6 +57,13 @@ namespace DotOS.PackageSubsystem
             _data = data;
             _key = key;
             _architecture = architecture;
+        }
+
+        /// <summary>The names of the system's own programs (#228), which no app may have. One that is installed already stays, and the system's is started.</summary>
+        public void Reserve(string[] names)
+        {
+            foreach (var name in names)
+                _taken.Add(name);
         }
 
         public Status At(uint index, out InstalledApp? app)
@@ -83,9 +91,11 @@ namespace DotOS.PackageSubsystem
                 return status;
             if (header.Kind != Kind)
                 return Refuse(Status.NotImplemented, "this is no app but '" + header.Kind + "'", out problem);
-            var program = header.Find(_architecture, PackageHeader.ProgramPath);
+            if (_taken.Contains(header.Name))
+                return Refuse(Status.AlreadyExists, "the system has a program called " + header.Name, out problem);
+            var program = header.Find(_architecture, header.ProgramPath);
             if (program == null || program.Architecture != _architecture)
-                return Refuse(Status.NotImplemented, "it has no program for " + _architecture, out problem);
+                return Refuse(Status.NotImplemented, "it has no program called " + header.Name + " for " + _architecture, out problem);
             if (program.Length > MaxProgramBytes)
                 return Refuse(Status.NotImplemented, "its program is too large", out problem);
             var app = Find(header.Name);
@@ -138,10 +148,10 @@ namespace DotOS.PackageSubsystem
             var app = Find(name);
             if (status != Status.Ok || app?.Current == null)
                 return status == Status.Ok ? Status.NotFound : status;
-            var listed = app.Current.Header.Find(_architecture, PackageHeader.ProgramPath);
+            var listed = app.Current.Header.Find(_architecture, app.Current.Header.ProgramPath);
             if (listed == null || listed.Length > MaxProgramBytes)
                 return Status.NotFound;
-            status = _apps.OpenFile(PathOf(name, app.Current.Number) + "/" + FilesName + "/" + PackageHeader.ProgramPath, FileRights.Read, FileCreation.Never, out var file);
+            status = _apps.OpenFile(PathOf(name, app.Current.Number) + "/" + FilesName + "/" + app.Current.Header.ProgramPath, FileRights.Read, FileCreation.Never, out var file);
             if (status != Status.Ok)
                 return status;
             status = file.Length(out var length);

@@ -14,6 +14,7 @@ namespace DotOS.PackageSubsystem
     internal sealed class PackageService : IPackages
     {
         private const int BufferBytes = 64 * 1024;
+        private const int MaxNamesBytes = 64 * 1024;
         private const string Question = "Let a computer on this machine's debug port install and replace apps and drivers until it restarts?";
 
         private readonly Func<P384PublicKey, PackageStore> _open;
@@ -25,6 +26,7 @@ namespace DotOS.PackageSubsystem
         private RepositoryIndex? _offered;                  // of the repository that was asked last
         private Lock _trustLock = new Lock();               // of its own, as an app that connects must not wait for one that is installed
         private bool _hasRoots;
+        private bool _hasNames;
         private Lock _lock = new Lock();
         private readonly DriverStore _drivers;
         private PackageStore? _store;
@@ -211,18 +213,48 @@ namespace DotOS.PackageSubsystem
                 return Status.MissingRights;
             }
 
-            var memory = PageBuffer.Open(list, out var status);
-            if (memory == null)
+            var bytes = Take(list, length, TrustStore.MaxListBytes, out var status);
+            if (bytes == null)
                 return status;
-            var bytes = new byte[length <= Math.Min((uint)memory.Length, TrustStore.MaxListBytes) ? length : 0];
-            status = memory.Read(0, bytes);
-            memory.Close();
             _trustLock.Enter();
             _hasRoots = true;
             if (status == Status.Ok && !_trust.Use(bytes))
                 status = Status.InvalidArgument;
             _trustLock.Exit();
             return status;
+        }
+
+        public Status ReserveNames(MemoryObject list, uint length)
+        {
+            if (IpcServer.CallerBadge != IPackages.InitBadge || _hasNames || _store == null)
+            {
+                list.Close();
+                return Status.MissingRights;
+            }
+
+            var bytes = Take(list, length, MaxNamesBytes, out var status);
+            if (status != Status.Ok || bytes == null)
+                return status;
+            var text = new char[bytes.Length];
+            for (var i = 0; i < text.Length; i++)
+                text[i] = (char)bytes[i];
+            _lock.Enter();
+            _hasNames = true;
+            _store.Reserve(new string(text).Split('\n'));
+            _lock.Exit();
+            return Status.Ok;
+        }
+
+        // What Init sent; nothing with InvalidArgument when it is too long.
+        private static byte[]? Take(MemoryObject list, uint length, int most, out Status status)
+        {
+            var memory = PageBuffer.Open(list, out status);
+            if (memory == null)
+                return null;
+            var bytes = length <= (uint)memory.Length && length <= (uint)most ? new byte[length] : null;
+            status = bytes == null ? Status.InvalidArgument : memory.Read(0, bytes);
+            memory.Close();
+            return bytes;
         }
 
         public Status TrustedRoot(ReadOnlySpan<byte> subjectHash, uint index, out byte[] key, out ulong notAfter, out ulong lastIssue)

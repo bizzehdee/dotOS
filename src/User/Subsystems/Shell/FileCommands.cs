@@ -1,25 +1,22 @@
 #nullable enable
 using System;
 using System.Collections.Generic;
-using System.Text;
 using DotOS.Abi;
 using DotOS.Interfaces;
 using DotOS.Subsystems;
 
 namespace DotOS.ShellSubsystem
 {
+    /// <param name="text">What else was typed.</param>
+    /// <param name="names">A session of <see cref="IFileSystem.OpenNames"/>.</param>
+    internal delegate void CommandStarter(string program, string text, OpenedDirectory names);
+
     /// <summary>
-    /// The shell's commands for files (#174). A path begins at <c>/</c>, and is in double quotes when it has spaces. FileSystem says what the shell
-    /// may change. What a command changed is on the disk before it says so. Tested on the host.
+    /// The shell's commands for files (#174). A path begins at <c>/</c>, and is in double quotes when it has spaces. Each is a program of its own (#228), which can reach the
+    /// names that were typed and nothing else; FileSystem says what may be changed there. Tested on the host.
     /// </summary>
     internal sealed class FileCommands
     {
-        private const int PieceBytes = 64 * 1024;
-
-        // A longer line of a file is shown as several.
-        private const int LineCharacters = 200;
-        private const int SizeWidth = 12;
-
         // The program that fetches (#93), and where it keeps what it was told to save.
         public const string Fetcher = "fetch";
         public const string Fetched = "/Data/fetch/fetched";
@@ -27,12 +24,15 @@ namespace DotOS.ShellSubsystem
         private readonly OpenedDirectory _files;
         private readonly Action<string> _writeLine;
         private readonly Func<string, string, bool> _run;
+        private readonly CommandStarter _command;
 
         /// <param name="files">The directory <c>/</c>.</param>
         /// <param name="run">Runs a program with arguments to its end; whether it did what it should. If not, somebody has said why.</param>
+        /// <param name="command">Runs one of the system's own programs on names that it takes over, to its end.</param>
         /// <param name="writeLine">Shows a line.</param>
-        public FileCommands(OpenedDirectory files, Func<string, string, bool> run, Action<string> writeLine)
+        public FileCommands(OpenedDirectory files, Func<string, string, bool> run, CommandStarter command, Action<string> writeLine)
         {
+            _command = command;
             _run = run;
             _files = files;
             _writeLine = writeLine;
@@ -97,28 +97,22 @@ namespace DotOS.ShellSubsystem
             switch (command)
             {
                 case "ls":
-                    List(paths[0]);
+                    Start(command, FileRights.List, paths[0]);
                     break;
                 case "cat":
-                    Show(paths[0]);
+                    Start(command, FileRights.Read, paths[0]);
                     break;
                 case "cp":
-                    Copy(paths[0], paths[1]);
+                    Start(command, FileRights.Read, paths[0], FileRights.Write, Target(paths[0], paths[1]));
                     break;
                 case "mv":
-                    Move(paths[0], paths[1]);
-                    break;
-                case "rm":
-                    Finish("removed ", paths[0], _files.Remove(paths[0]));
+                    Start(command, FileRights.Read | FileRights.Write, paths[0], FileRights.Write, Target(paths[0], paths[1]));
                     break;
                 case "fetch":
                     Fetch(paths[0], names == 2 ? paths[1] : string.Empty);
                     break;
-                case "mkdir":
-                    Finish("made ", paths[0], _files.MakeDirectory(paths[0]));
-                    break;
                 default:
-                    Append(paths[0], rest);
+                    Start(command, FileRights.Write, paths[0], text: rest);
                     break;
             }
 
@@ -143,166 +137,14 @@ namespace DotOS.ShellSubsystem
             return isClosed && word.Length != 0;
         }
 
-        private void List(string path)
+        // The program gets what the arguments name, whether that is there or not, and says itself what came of it.
+        private void Start(string command, FileRights rights, string path, FileRights newRights = FileRights.None, string to = "", string text = "")
         {
-            var status = _files.Stat(path, out var found);
-            if (status != Status.Ok)
-            {
-                Failed(path, status);
-                return;
-            }
-
-            if (!found.IsDirectory)
-            {
-                ShowEntry(found, FilePath.NameIn(path));
-                return;
-            }
-
-            status = _files.OpenDirectory(path, FileRights.Read, out var directory);
-            if (status != Status.Ok)
-            {
-                Failed(path, status);
-                return;
-            }
-
-            ulong position = 0;
-            while ((status = directory.Next(ref position, out var entry)) == Status.Ok)
-                ShowEntry(entry, entry.Name);
-            directory.Close();
-            if (status != Status.NotFound)
-                Failed(path, status);
-        }
-
-        private void ShowEntry(FileEntry entry, string name)
-        {
-            var time = entry.Modified == 0 ? "-" : UtcText.Format(entry.Modified);
-            var size = entry.IsDirectory ? "-" : entry.Length.ToString();
-            _writeLine(Pad(time.Length, UtcText.Length) + time + Pad(size.Length, SizeWidth) + size + "  " + name + (entry.IsDirectory ? "/" : string.Empty));
-        }
-
-        private static string Pad(int length, int width) => length < width ? new string(' ', width - length) : string.Empty;
-
-        // Nothing in a file may do anything to the terminal.
-        private void Show(string path)
-        {
-            var status = _files.OpenFile(path, FileRights.Read, FileCreation.Never, out var file);
-            if (status != Status.Ok)
-            {
-                Failed(path, status);
-                return;
-            }
-
-            var bytes = new byte[4096];
-            var line = new StringBuilder();
-            int read;
-            while ((status = file.Read(bytes, out read)) == Status.Ok && read != 0)
-            {
-                for (var i = 0; i < read; i++)
-                {
-                    var c = (char)bytes[i];
-                    if (c != '\n' && c != '\r')
-                        line.Append(c is '\t' or (>= ' ' and <= '~') ? c : '?');
-                    if (c != '\n' && line.Length < LineCharacters)
-                        continue;
-                    _writeLine(line.ToString());
-                    line.Clear();
-                }
-            }
-
-            file.Close();
-            if (line.Length != 0)
-                _writeLine(line.ToString());
-            if (status != Status.Ok)
-                Failed(path, status);
-        }
-
-        private void Copy(string path, string to)
-        {
-            to = Target(path, to);
-            if (CopyFile(path, to))
-                _writeLine("copied " + path + " to " + to);
-        }
-
-        // All of it and on the disk, or none; false when it said why not.
-        private bool CopyFile(string path, string to)
-        {
-            var status = _files.OpenFile(path, FileRights.Read, FileCreation.Never, out var from);
-            if (status != Status.Ok)
-            {
-                if (status == Status.WrongType)
-                    _writeLine(path + " is a directory; only files are copied");
-                else
-                    Failed(path, status);
-                return false;
-            }
-
-            status = _files.OpenFile(to, FileRights.Write, FileCreation.Always, out var into);
-            if (status != Status.Ok)
-            {
-                from.Close();
-                Failed(to, status);
-                return false;
-            }
-
-            var failed = path;
-            var bytes = new byte[PieceBytes];
-            int read;
-            while ((status = from.Read(bytes, out read)) == Status.Ok && read != 0)
-            {
-                status = into.Write(bytes.AsSpan(0, read));
-                if (status == Status.Ok)
-                    continue;
-                failed = to;
-                break;
-            }
-
+            var status = _files.OpenNames(path, rights, to, newRights, out var names);
             if (status == Status.Ok)
-            {
-                failed = to;
-                status = into.Flush();
-            }
-
-            from.Close();
-            into.Close();
-            if (status == Status.Ok)
-                return true;
-            Failed(failed, status);
-            if (_files.Remove(to) != Status.Ok)
-                _writeLine("a part of the copy may be left in " + to);
-            return false;
-        }
-
-        private void Move(string path, string to)
-        {
-            to = Target(path, to);
-            var status = _files.Rename(path, to);
-            if (status != Status.InvalidArgument || FilePath.VolumeOf(path) == FilePath.VolumeOf(to))
-            {
-                if (status == Status.NotFound && _files.Stat(path, out _) == Status.Ok)
-                    Failed(to, status);
-                else
-                    Finish("moved ", path, status, to);
-                return;
-            }
-
-            // Between volumes.
-            if (_files.Stat(path, out var entry) == Status.Ok && entry.IsDirectory)
-            {
-                _writeLine(path + " is a directory; only files are moved to another volume");
-                return;
-            }
-
-            if (!CopyFile(path, to))
-                return;
-            status = _files.Remove(path);
-            if (status == Status.Ok)
-            {
-                Finish("moved ", path, status, to);
-                return;
-            }
-
-            Failed(path, status);
-            _writeLine(_files.Remove(to) == Status.Ok ? "it was not moved" : "it is in both places now");
+                _command(command, text, names);
+            else
+                _writeLine(FileCopy.Describe(path, status));
         }
 
         // The program that talks to the server may write only into its own directory. What it brought is moved from there.
@@ -318,11 +160,11 @@ namespace DotOS.ShellSubsystem
                 return;
             to = Target(NameOf(address), to);
             var status = Status.Ok;
-            var isThere = FilePath.VolumeOf(to).Length == 0 ? (status = _files.Rename(Fetched, to)) == Status.Ok && (status = Flush(to)) == Status.Ok : CopyFile(Fetched, to);
+            var isThere = FilePath.VolumeOf(to).Length == 0 ? (status = _files.Rename(Fetched, to)) == Status.Ok && (status = Flush(to)) == Status.Ok : FileCopy.Run(_files, Fetched, to, Fetched, to, _writeLine);
             if (isThere)
                 _writeLine("saved " + to);
             else if (status != Status.Ok)
-                Failed(to, status);
+                _writeLine(FileCopy.Describe(to, status));
             _files.Remove(Fetched);
         }
 
@@ -338,47 +180,12 @@ namespace DotOS.ShellSubsystem
             return start < end && start > "https://".Length ? address.Substring(start, end - start) : "fetched";
         }
 
-        private void Append(string path, string text)
-        {
-            var bytes = new byte[text.Length + 1];
-            for (var i = 0; i < text.Length; i++)
-            {
-                if (text[i] > '~')
-                {
-                    _writeLine("only ASCII text can be appended");
-                    return;
-                }
-
-                bytes[i] = (byte)text[i];
-            }
-
-            bytes[text.Length] = (byte)'\n';
-            var status = _files.OpenFile(path, FileRights.Write, FileCreation.IfMissing, out var file);
-            if (status == Status.Ok)
-            {
-                status = file.Append(bytes);
-                file.Close();
-            }
-
-            Finish("appended to ", path, status);
-        }
-
         // In a directory it keeps its name.
         private string Target(string path, string to)
         {
             if (_files.Stat(to, out var entry) != Status.Ok || !entry.IsDirectory)
                 return to;
             return (to[to.Length - 1] == '/' ? to : to + "/") + FilePath.NameIn(path);
-        }
-
-        private void Finish(string done, string path, Status status, string to = "")
-        {
-            if (status == Status.Ok)
-                status = Flush(path);
-            if (status == Status.Ok)
-                _writeLine(done + path + (to.Length == 0 ? string.Empty : " to " + to));
-            else
-                Failed(path, status);
         }
 
         // The volume that has the directory which the path is in.
@@ -397,18 +204,5 @@ namespace DotOS.ShellSubsystem
             directory.Close();
             return status;
         }
-
-        private void Failed(string path, Status status) => _writeLine(status switch
-        {
-            Status.NotFound => "there is no " + path,
-            Status.AlreadyExists => path + " is there already",
-            Status.MissingRights => path + " may not be changed: only Package changes /System and /Apps, and a disk can be read-only",
-            Status.WrongType => path + " is not the right kind: a file where a directory is needed, or the other way round",
-            Status.NotEmpty => path + " is not empty",
-            Status.NoSpace => "the disk is full: " + path,
-            Status.InvalidArgument => path + " cannot be used: a path has no .. and none of the characters that its disk does not allow",
-            Status.DeviceRemoved => "the disk is gone: " + path,
-            _ => path + " failed: status " + ((ulong)status).ToString(),
-        });
     }
 }

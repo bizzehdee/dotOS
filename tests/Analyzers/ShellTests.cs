@@ -21,10 +21,13 @@ public sealed class ShellTests
     private readonly List<string> _ejected = [];
     private Status _ejection;
 
-    private PackageCommands Packages => new(null!, (string _, out Endpoint file) => { file = default; return Status.NotFound; }, _ => { }, (_, _) => Status.NotFound, null!, _lines.Add);
+    private PackageCommands Packages => new(null!, (string _, out Endpoint file) => { file = default; return Status.NotFound; }, _ => { }, (name, arguments) => { _started.Add(name + "(" + arguments + ")"); return _startStatus; }, null!, _lines.Add);
+
+    private readonly List<string> _started = [];
+    private Status _startStatus = Status.NotFound;
 
     // FileCommandTests has these.
-    private FileCommands Files => new(null!, (_, _) => false, _lines.Add);
+    private FileCommands Files => new(null!, (_, _) => false, (_, _, _) => { }, _lines.Add);
 
     // TrustCommandsTests has these.
     private TrustCommands Trust => new(null!, null!, _ => { }, _lines.Add);
@@ -138,9 +141,36 @@ public sealed class ShellTests
     [Fact]
     public void ExitEndsTheShellAndNothingElseDoes()
     {
-        Assert.False(new Commands(_device, _time, _lines.Add, _closed.Add, Eject, Packages, Trust, Files, new NetworkCommands(null, NoPermissions, null, _lines.Add), NoPermissions, new MemoryCommand(null, _lines.Add), Power, new CpuCommand(Power, _lines.Add, () => _pauses++)).Run(" exit "));
-        Assert.Equal(["nonsense: no such command; try help"], Run("nonsense"));
+        Assert.False(new Commands(_device, _time, _lines.Add, _closed.Add, Eject, Packages, Trust, Files, new NetworkCommands(null, NoPermissions, null, RunApp, _lines.Add), NoPermissions, new MemoryCommand(null, _lines.Add), Power, new CpuCommand(Power, _lines.Add, () => _pauses++)).Run(" exit "));
+        Assert.Equal(["nonsense: no such command or app; try help"], Run("nonsense"));
         Assert.Contains(Run("help"), line => line.StartsWith("drv kill <driver>", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void AWordThatIsNoCommandStartsTheAppOfThatName()
+    {
+        _startStatus = Status.Ok;
+        Assert.Equal(["started hello-app"], Run("hello-app  b a"));
+        Assert.Equal(["started time"], Run("run time now"));
+        // The commands come first, so no app can be taken for one.
+        _time.Status = Status.WouldBlock;
+        Assert.Equal(["no clock has set the time yet"], Run("time"));
+        Assert.Equal(["hello-app(b a)", "time(now)"], _started);
+        _startStatus = Status.InvalidArgument;
+        Assert.Equal(["network: no such command or app; try help"], Run("network"));
+        _startStatus = Status.MissingRights;
+        Assert.StartsWith("bad may not run", Assert.Single(Run("bad")));
+        _startStatus = Status.Ok;
+        Assert.Empty(Run("ping example.org"));
+        Assert.Equal("ping example.org", _ran);
+    }
+
+    private string _ran = "";
+
+    private bool RunApp(string name, string arguments)
+    {
+        _ran = name + " " + arguments;
+        return true;
     }
 
     [Fact]
@@ -291,7 +321,7 @@ public sealed class ShellTests
     private List<string> Run(string line)
     {
         _lines.Clear();
-        Assert.True(new Commands(_device, _time, _lines.Add, _closed.Add, Eject, Packages, Trust, Files, new NetworkCommands(null, NoPermissions, null, _lines.Add), NoPermissions, new MemoryCommand(null, _lines.Add), Power, new CpuCommand(Power, _lines.Add, () => _pauses++)).Run(line));
+        Assert.True(new Commands(_device, _time, _lines.Add, _closed.Add, Eject, Packages, Trust, Files, new NetworkCommands(null, NoPermissions, null, RunApp, _lines.Add), NoPermissions, new MemoryCommand(null, _lines.Add), Power, new CpuCommand(Power, _lines.Add, () => _pauses++)).Run(line));
         return [.. _lines];
     }
 

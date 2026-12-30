@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The shell's mv (#228): can move or remove what has one name, to one other name. -->
+  <PropertyGroup>
+    <AssemblyName>mv</AssemblyName>
+    <RootNamespace>DotOS.ShellCommands</RootNamespace>
+    <Nullable>enable</Nullable>
+    <DotOSKind>App</DotOSKind>
+    <DotOSServices>console</DotOSServices>
+    <DotOSMemoryMiB>8</DotOSMemoryMiB>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../Shared/*.cs" Link="Shared/%(Filename)%(Extension)" />
+    <Compile Include="../../../Subsystems/Shared/Files/*.cs" Link="Shared/%(Filename)%(Extension)" />
+    <ProjectReference Include="../../../Api/DotOS.Api.csproj" />
+    <ProjectReference Include="../../../Interfaces/DotOS.Interfaces.csproj" />
+  </ItemGroup>
+</Project>

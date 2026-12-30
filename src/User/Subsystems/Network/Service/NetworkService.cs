@@ -18,18 +18,18 @@ namespace DotOS.NetworkSubsystem
         private readonly TcpSockets _tcp;
         private readonly TcpListeners _listeners;
         private readonly List<Watcher> _watchers = new List<Watcher>();
-        private readonly CallersRequests<Ping> _pings;
+        private readonly Pings _pings;
         private readonly Lookups _lookups;
         private readonly AppSessions _apps;
         private ulong _appsSweptAt;
 
-        public NetworkService(StackRunner runner, UdpSockets udp, TcpSockets tcp, TcpListeners listeners, Lookups lookups, AppSessions apps)
+        public NetworkService(StackRunner runner, UdpSockets udp, TcpSockets tcp, TcpListeners listeners, Lookups lookups, Pings pings, AppSessions apps)
         {
             _runner = runner;
             _udp = udp;
             _tcp = tcp;
             _listeners = listeners;
-            _pings = new CallersRequests<Ping>(runner.Stack.EndPing);
+            _pings = pings;
             _lookups = lookups;
             _apps = apps;
             runner.Changed = TellWatchers;
@@ -147,43 +147,14 @@ namespace DotOS.NetworkSubsystem
 
         public Status BeginPing(ulong high, ulong low, uint milliseconds, Notification done, out ulong ping)
         {
+            if (MayReach())
+                return _pings.Begin(high, low, milliseconds, done, null, out ping);
             ping = 0;
-            var status = !MayReach() ? Status.MissingRights : milliseconds is 0 or > INetwork.MaxPingMilliseconds ? Status.InvalidArgument : Status.Ok;
-            if (status == Status.Ok)
-            {
-                _runner.Enter();
-                var begun = _runner.Stack.BeginPing(new IpAddress(high, low), milliseconds * StackState.Millisecond, _runner.Now, out status);
-                if (begun != null)
-                {
-                    ping = _pings.Add(begun, done);
-                }
-
-                _runner.Leave();
-            }
-
-            if (status != Status.Ok)
-                done.Close();
-            return status;
+            done.Close();
+            return Status.MissingRights;
         }
 
-        public Status EndPing(ulong ping, out PingResult result, out ulong nanoseconds)
-        {
-            result = PingResult.TimedOut;
-            nanoseconds = 0;
-            _runner.Enter();
-            var status = _pings.TryTake(ping, out var ended);
-            _runner.Leave();
-            if (ended == null)
-                return status;
-            result = ended.State switch
-            {
-                PingState.Answered => PingResult.Answered,
-                PingState.Failed => PingResult.Unreachable,
-                _ => PingResult.TimedOut,
-            };
-            nanoseconds = ended.Nanoseconds;
-            return status;
-        }
+        public Status EndPing(ulong ping, out PingResult result, out ulong nanoseconds) => _pings.End(ping, out result, out nanoseconds);
 
         public Status ServerAt(ServerKind kind, uint index, out ulong networkInterface, out ulong high, out ulong low)
         {

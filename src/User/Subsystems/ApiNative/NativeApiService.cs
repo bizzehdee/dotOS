@@ -74,12 +74,43 @@ namespace DotOS.ApiNative
 
         public Status StartApp(string name, string arguments, Notification ended, out ulong app)
         {
+            if (MayStart(IpcServer.CallerBadge))
+                return StartRun(name, arguments, default, string.Empty, ended, out app);
             app = 0;
-            if (!MayStart(IpcServer.CallerBadge))
-            {
+            ended.Close();
+            return Status.MissingRights;
+        }
+
+        public Status StartCommand(string name, string text, Notification ended, Endpoint files, out ulong app)
+        {
+            app = 0;
+            var isShell = IsShell(IpcServer.CallerBadge);
+            var status = !isShell ? Status.MissingRights : files.IsValid ? Status.Ok : Status.InvalidArgument;
+            if (status == Status.Ok)
+                status = StartRun(name, string.Empty, files, text, ended, out app);
+            else
                 ended.Close();
-                return Status.MissingRights;
-            }
+            // From a stranger it is only a capability, and maybe to something else.
+            if (status != Status.Ok && isShell)
+                AppFiles.Close(files);
+            else if (status != Status.Ok && files.IsValid)
+                files.Close();
+            return status;
+        }
+
+        public Status Handed(out Endpoint files, out string text)
+        {
+            text = string.Empty;
+            var status = Pass(run => run.Files.Handed, out files);
+            if (status == Status.Ok)
+                text = RunOfCaller(out _)?.Files.HandedText ?? string.Empty;
+            return status;
+        }
+
+        // With `handed` only a program of the system's own. What was handed is the run's once this is Ok.
+        private Status StartRun(string name, string arguments, Endpoint handed, string text, Notification ended, out ulong app)
+        {
+            app = 0;
 
             if (_isClosing)
             {
@@ -95,6 +126,13 @@ namespace DotOS.ApiNative
                 return fetched;
             }
 
+            if (handed.IsValid && program.IsValid)
+            {
+                program.Close();
+                ended.Close();
+                return Status.NotFound;
+            }
+
             s_lock.Enter();
             var slot = _apps.TryAdd(name, out var badge);
             s_lock.Exit();
@@ -108,6 +146,8 @@ namespace DotOS.ApiNative
 
             // Before it runs, since it may ask for any of this at once (#163).
             var run = new AppRun(name, arguments, badge, manifest, ConsoleOf(IpcServer.CallerBadge)) { Program = program, IsInstalled = program.IsValid };
+            run.Files.Handed = handed;
+            run.Files.HandedText = text;
             var status = Start(run, () =>
             {
                 MintLogAndConfig(run);
@@ -883,6 +923,9 @@ namespace DotOS.ApiNative
             _apps.MarkEnded(slot, code);
             s_lock.Exit();
             CloseLogAndConfig(run);
+            var handed = run.Files.Handed;
+            if (handed.IsValid && Thread.Start(() => AppFiles.Close(handed)) == null)
+                AppFiles.Close(handed);
             ended.Signal(EndedBit);
             ended.Close();
         }

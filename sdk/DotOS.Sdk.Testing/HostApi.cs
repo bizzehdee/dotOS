@@ -242,6 +242,19 @@ namespace DotOS.Sdk.Testing
                 return Status.MissingRights;
             }
 
+            public Status StartCommand(string program, string text, Notification ended, Endpoint files, out ulong app)
+            {
+                app = 0;
+                return Status.MissingRights;
+            }
+
+            public Status Handed(out Endpoint files, out string text)
+            {
+                files = default;
+                text = string.Empty;
+                return Status.NotFound;
+            }
+
             public Status AppExitStatus(ulong app, out ulong code)
             {
                 code = 0;

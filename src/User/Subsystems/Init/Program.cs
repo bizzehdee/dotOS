@@ -87,6 +87,7 @@ namespace DotOS.Init
         private const string BuildKeyMember = "dotos-build.pub";
         private const string DriversPrefix = "drivers/";
         private const int MaxKeyBytes = 4096;
+        private const string RecordEnding = ".sig";
         private const string RootsMember = "trusted-roots";             // the authorities whose certificates are believed (#93)
         private const int MaxRootsBytes = 1024 * 1024;
         private const string SansMember = "fonts/sans.ttf";              // what windows write with (#96)
@@ -510,7 +511,7 @@ namespace DotOS.Init
         }
 
         // The shell (#149): Console with its own badge, Device as an admin, and Time; and FileSystem to change all but /System and /Apps (#174), Package as an admin ApiNative to
-        // start apps (#78), Power as an admin (#79), Network to see and reach it (#88), Permissions for the owner's word (#213), and Process to see what programs use (#215).
+        // start apps (#78), Power as an admin (#79), Network to see what there is (#88), Permissions for the owner's word (#213), and Process to see what programs use (#215).
         private static ServiceRunInfo StartShell(ProcessServiceProxy process, Endpoint consoleEndpoint, Endpoint deviceEndpoint, Endpoint timeEndpoint,
             Endpoint filesEndpoint, Endpoint packageEndpoint, Endpoint apiEndpoint, ulong apiBadge, Endpoint permissionsEndpoint, Endpoint powerEndpoint, Endpoint networkEndpoint, Endpoint processEndpoint)
         {
@@ -525,7 +526,7 @@ namespace DotOS.Init
             var madePower = Status.Ok;
             var power = powerEndpoint.IsValid ? powerEndpoint.ForSending(ServiceRoles.Admin, out madePower) : default;
             var madeNetwork = Status.Ok;
-            var network = networkEndpoint.IsValid ? networkEndpoint.ForSending(ServiceRoles.Network | ServiceRoles.Subscriber, out madeNetwork) : default;
+            var network = networkEndpoint.IsValid ? networkEndpoint.ForSending(ServiceRoles.Subscriber, out madeNetwork) : default;
             if (madeConsole != Status.Ok || madeDevice != Status.Ok || madeTime != Status.Ok || madeFiles != Status.Ok || madePackages != Status.Ok || madeApi != Status.Ok
                 || madePower != Status.Ok || madeNetwork != Status.Ok || madePermissions != Status.Ok || madeProcesses != Status.Ok)
             {
@@ -1320,18 +1321,41 @@ namespace DotOS.Init
             status = GiveRoots(archive, packageEndpoint);
             if (status != Status.Ok)
                 Debug.Print("package has no authorities, so no server's certificate is believed: " + Describe(status));
+            status = GiveNames(archive, packageEndpoint);
+            if (status != Status.Ok)
+                Debug.Print("package does not know the names of the system's programs: " + Describe(status));
             return run;
+        }
+
+        // Which programs the image has (#228): those with a signature record beside them, but for the drivers, whose names are apart.
+        private static Status GiveNames(ProgramArchive archive, Endpoint packageEndpoint)
+        {
+            var text = new System.Text.StringBuilder();
+            foreach (var member in archive.Names(string.Empty))
+            {
+                if (member.EndsWith(RecordEnding) && member.IndexOf('/') < 0)
+                    text.Append(member.Substring(0, member.Length - RecordEnding.Length)).Append('\n');
+            }
+
+            var bytes = new byte[text.Length];
+            for (var i = 0; i < bytes.Length; i++)
+                bytes[i] = (byte)text[i];
+            return GiveList(bytes, packageEndpoint, (packages, list, length) => packages.ReserveNames(list, length));
         }
 
         private static Status GiveRoots(ProgramArchive archive, Endpoint packageEndpoint)
         {
-            var roots = archive.Read(RootsMember, MaxRootsBytes);
-            var memory = InMemory(roots, out var status);
+            return GiveList(archive.Read(RootsMember, MaxRootsBytes), packageEndpoint, (packages, list, length) => packages.UseRoots(list, length));
+        }
+
+        private static Status GiveList(byte[] content, Endpoint packageEndpoint, Func<PackagesProxy, MemoryObject, uint, Status> give)
+        {
+            var memory = InMemory(content, out var status);
             if (memory == null)
                 return status;
             var caller = packageEndpoint.ForSending(IPackages.InitBadge, out var made);
             if (status == Status.Ok && made == Status.Ok)
-                status = new PackagesProxy(caller).UseRoots(memory.Detach(), (uint)roots.Length);
+                status = give(new PackagesProxy(caller), memory.Detach(), (uint)content.Length);
             else
                 memory.Close();
             CloseSent(caller);

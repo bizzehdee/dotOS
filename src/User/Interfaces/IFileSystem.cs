@@ -15,6 +15,9 @@ namespace DotOS.Interfaces
 
         /// <summary>Write the file; create, remove and rename in the directory.</summary>
         Write = 2,
+
+        /// <summary>See what is in the directory, and open none of it (#228). <see cref="Read"/> has it too.</summary>
+        List = 4,
     }
 
     /// <summary>What <see cref="IFileSystem.Open"/> does when there is no such file, or already one (#75).</summary>
@@ -134,5 +137,24 @@ namespace DotOS.Interfaces
         /// <summary>The most bytes a <see cref="Read"/> or <see cref="Write"/> of this session may move.</summary>
         [IpcMethod(13)]
         Status MaxBytes(out uint bytes);
+
+        /// <summary>What the two names of <see cref="OpenNames"/> are called in its session.</summary>
+        public const string FirstName = "1";
+
+        public const string SecondName = "2";
+
+        /// <summary>
+        /// A session to one name or two and nothing else (#228), whether there is something by them or not: to give to a program that is to work on those alone. In it they are
+        /// <see cref="FirstName"/> and <see cref="SecondName"/>, which the calls with a path take, each as far as its rights go. Nothing below them can be reached, and a directory
+        /// that is opened through one only with <see cref="FileRights.List"/>. <see cref="Flush"/> is for the volumes that they are on. A bad path is refused when it is used.
+        /// Only for a caller with a role: <see cref="Status.MissingRights"/> through a session, and for rights that the caller lacks.
+        /// </summary>
+        /// <param name="secondRights"><see cref="FileRights.None"/> when there is no second.</param>
+        [IpcMethod(14)]
+        Status OpenNames(string first, FileRights firstRights, string second, FileRights secondRights, out Endpoint session);
+
+        /// <summary>The path that <paramref name="name"/> stands for in a session of <see cref="OpenNames"/>, as it was given; <see cref="Status.NotFound"/> when there is none.</summary>
+        [IpcMethod(15)]
+        Status NamedPath(string name, out string path);
     }
 }

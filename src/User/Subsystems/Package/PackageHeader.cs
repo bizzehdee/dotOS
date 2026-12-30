@@ -41,7 +41,7 @@ namespace DotOS.PackageSubsystem
     /// kind App
     /// name greeter
     /// version 1.0.0
-    /// file x64 (length) (SHA-384) program.tar
+    /// file x64 (length) (SHA-384) greeter
     /// file any (length) (SHA-384) resources/words.txt
     /// signature (Base64)
     /// </code>
@@ -56,9 +56,6 @@ namespace DotOS.PackageSubsystem
         public const int MaxTextBytes = 64 * 1024;
         public const ulong MaxFileBytes = 64 * 1024 * 1024;
         public const string AnyArchitecture = "any";
-
-        /// <summary>An architecture's program: a ustar archive with the ELF, its manifest and its signature record, as in the initrd.</summary>
-        public const string ProgramPath = "program.tar";
 
         private const string FormatLine = "dotos-package 1";
         private const int FirstFileLine = SignedText.FirstLine + 3;
@@ -79,6 +76,12 @@ namespace DotOS.PackageSubsystem
         public string Kind { get; }
 
         public string Name { get; }
+
+        /// <summary>
+        /// An architecture's program: a ustar archive with the ELF, its manifest and its signature record, as in the initrd. It is called what the package is (#228), so that nothing
+        /// else in one is ever taken for it.
+        /// </summary>
+        public string ProgramPath => Name;
 
         public PackageVersion Version { get; }
 

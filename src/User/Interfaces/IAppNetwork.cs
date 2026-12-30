@@ -42,5 +42,16 @@ namespace DotOS.Interfaces
         /// <summary>The same for UDP: an <see cref="IUdpSocket"/> to which others can write first.</summary>
         [IpcMethod(6)]
         Status ListenUdp(ushort port, Notification arrived, out Endpoint socket);
+
+        /// <summary>
+        /// As <see cref="INetwork.BeginPing"/> (#228); <see cref="Status.MissingRights"/> when the app may not talk to that address, <see cref="Status.QuotaExceeded"/> when the
+        /// app has as many as it may.
+        /// </summary>
+        [IpcMethod(7)]
+        Status BeginPing(ulong high, ulong low, uint milliseconds, Notification done, out ulong ping);
+
+        /// <summary>As <see cref="INetwork.EndPing"/>.</summary>
+        [IpcMethod(8)]
+        Status EndPing(ulong ping, out PingResult result, out ulong nanoseconds);
     }
 }

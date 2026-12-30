@@ -76,6 +76,17 @@ namespace DotOS.Interfaces
             return status;
         }
 
+        /// <summary>See <see cref="IFileSystem.OpenNames"/>.</summary>
+        public Status OpenNames(string first, FileRights firstRights, string second, FileRights secondRights, out OpenedDirectory names)
+        {
+            var status = _files.OpenNames(first, firstRights, second, secondRights, out var session);
+            names = status == Status.Ok ? new OpenedDirectory(session) : null;
+            return status;
+        }
+
+        /// <summary>See <see cref="IFileSystem.NamedPath"/>.</summary>
+        public Status NamedPath(string name, out string path) => _files.NamedPath(name, out path);
+
         public Status MakeDirectory(string path) => FileCalls.UntilNotBusy(() => _files.MakeDirectory(path));
 
         public Status Remove(string path) => FileCalls.UntilNotBusy(() => _files.Remove(path));

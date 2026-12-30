@@ -3,6 +3,7 @@ using System;
 using System.Text;
 using DotOS.Abi;
 using DotOS.Api;
+using DotOS.Apps;
 using DotOS.Interfaces;
 using DotOS.Tls;
 
@@ -43,7 +44,7 @@ namespace DotOS.Fetch
             {
                 var reply = new HttpReply();
                 // Only what this address needs, so that the owner is not asked about more (#223).
-                var status = NativeApi.Network(WebReach.Of(address.Host), out var network);
+                var status = NativeApi.Network(HostReach.Of(address.Host), out var network);
                 if (status != Status.Ok || network == null)
                     return Fail(status == Status.MissingRights ? NotAllowed : "there is no network");
                 var problem = Get(network, address, reply, output);

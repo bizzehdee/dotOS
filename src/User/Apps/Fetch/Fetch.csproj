@@ -12,6 +12,7 @@
     <DotOSNetwork>machine, local, internet</DotOSNetwork>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../Shared/HostReach.cs" Link="Shared/HostReach.cs" />
     <ProjectReference Include="../../Api/DotOS.Api.csproj" />
     <ProjectReference Include="../../Interfaces/DotOS.Interfaces.csproj" />
     <ProjectReference Include="../../Tls/DotOS.Tls.csproj" />

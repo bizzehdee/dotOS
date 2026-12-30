@@ -106,6 +106,13 @@ namespace DotOS.Interfaces
         Status UseRoots(MemoryObject list, uint length);
 
         /// <summary>
+        /// Init only, once, after <see cref="UseKey"/> (#228): the names of the system's own programs, each with a line end, of <paramref name="length"/> bytes together. No app is
+        /// installed under one of them.
+        /// </summary>
+        [IpcMethod(22)]
+        Status ReserveNames(MemoryObject list, uint length);
+
+        /// <summary>
         /// ApiNative, and those with <see cref="ServiceRoles.Admin"/> (#93): the authority at <paramref name="index"/> of those that are trusted by one name; <see cref="Status.NotFound"/>
         /// past the last. Anything else means that it is not known who is trusted, so nobody is.
         /// </summary>

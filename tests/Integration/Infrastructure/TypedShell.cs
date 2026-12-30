@@ -15,6 +15,15 @@ internal sealed class TypedShell(ExternalProcess qemu, string arch)
         Assert.True(await qemu.WaitForLinesAsync(pattern, count, StepTimeout, TestContext.Current.CancellationToken),
             $"{arch}: not {count} lines of '{pattern}'.\n{qemu.OutputSoFar}");
 
+    /// <summary>
+    /// Answers the owner's question at the text prompt. Its line is there once it is answered, and in its first second it takes no answer: this one is given until one counts.
+    /// </summary>
+    public async Task AnswerAsync(string question, string answer)
+    {
+        await Task.Delay(TimeSpan.FromSeconds(3), TestContext.Current.CancellationToken);
+        await AskAsync(answer, $".*{question}\\? \\(y/n, or o for only this time\\) {(answer == "y" ? "yes" : "no")}");
+    }
+
     /// <summary>Types a command until a new line matches.</summary>
     public async Task AskAsync(string command, string pattern, int seconds = 15)
     {

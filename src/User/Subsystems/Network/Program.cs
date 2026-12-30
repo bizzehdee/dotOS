@@ -42,8 +42,9 @@ namespace DotOS.NetworkSubsystem
             var tcp = new TcpSockets(runner, tcpEndpoint.ForSending);
             var listeners = new TcpListeners(runner, tcp, listenerEndpoint.ForSending);
             var lookups = new Lookups(runner);
-            var apps = new AppSessions(runner, udp, tcp, listeners, lookups, appEndpoint.ForSending);
-            var service = new NetworkDispatcher(new NetworkService(runner, udp, tcp, listeners, lookups, apps));
+            var pings = new Pings(runner);
+            var apps = new AppSessions(runner, udp, tcp, listeners, lookups, pings, appEndpoint.ForSending);
+            var service = new NetworkDispatcher(new NetworkService(runner, udp, tcp, listeners, lookups, pings, apps));
             var ok = Thread.Start(runner.Run) != null && CardFollower.Start(devices, runner, () => AddressSecret.Settle(settings.IsValid ? new ConfigProxy(settings) : null, secret));
             for (var i = 0; i < SocketThreads; i++)
             {

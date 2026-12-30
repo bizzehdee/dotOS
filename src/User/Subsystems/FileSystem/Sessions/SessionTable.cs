@@ -76,6 +76,9 @@ namespace DotOS.FileSystemSubsystem
         /// <summary>Whether a badge is an admin's own. A session's is not, whatever its bits are: it can be passed on.</summary>
         public static bool IsAdmin(ulong badge) => (badge & SessionBit) == 0 && ServiceRoles.Has(badge, ServiceRoles.Admin);
 
+        /// <summary>Whether it is a role's own directory, which nobody opened.</summary>
+        public static bool IsRoot(Session session) => (session.Badge & SessionBit) == 0;
+
         public void Leave(Session session)
         {
             if ((session.Badge & SessionBit) == 0)

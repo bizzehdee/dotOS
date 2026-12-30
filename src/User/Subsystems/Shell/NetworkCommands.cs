@@ -6,25 +6,23 @@ using DotOS.Ipc;
 
 namespace DotOS.ShellSubsystem
 {
-    /// <summary>What there is of the network, and whether a machine answers (#88).</summary>
+    /// <summary>What there is of the network (#88), and which apps may use it. Only to look at: <c>ping</c> is an app (#228).</summary>
     internal sealed class NetworkCommands
     {
         private const uint MaxListed = 256;
-        private const int Pings = 4;
-        private const uint PingMilliseconds = 2000;
-        private const ulong NanosecondsPerMillisecond = 1_000_000;
-        private const ulong TellNanoseconds = (PingMilliseconds + 5000) * NanosecondsPerMillisecond;
-        private const ulong BetweenNanoseconds = 500 * NanosecondsPerMillisecond;
 
         private readonly INetwork? _network;
         private readonly INativeApi? _apps;
         private readonly PermissionCommands _permissions;
+        private readonly Func<string, string, bool> _run;
         private readonly Action<string> _writeLine;
 
         /// <param name="network">Null in a test system, which has none.</param>
         /// <param name="apps">Null as well.</param>
-        public NetworkCommands(INetwork? network, PermissionCommands permissions, INativeApi? apps, Action<string> writeLine)
+        /// <param name="run">Runs an app with arguments to its end.</param>
+        public NetworkCommands(INetwork? network, PermissionCommands permissions, INativeApi? apps, Func<string, string, bool> run, Action<string> writeLine)
         {
+            _run = run;
             _apps = apps;
             _permissions = permissions;
             _network = network;
@@ -44,6 +42,9 @@ namespace DotOS.ShellSubsystem
             else
                 _writeLine("usage: net, net apps, net block <app> or net unblock <app>");
         }
+
+        /// <summary><c>ping</c>, which the prompt waits for.</summary>
+        public void Ping(string[] words) => _run("ping", PackageCommands.Rest(words, 1));
 
         private void ShowApps()
         {
@@ -117,93 +118,10 @@ namespace DotOS.ShellSubsystem
                 _writeLine("net failed: status " + ((ulong)status).ToString());
         }
 
-        /// <summary><c>ping</c>.</summary>
-        public void Ping(string[] words)
-        {
-            if (words.Length != 2)
-            {
-                _writeLine("usage: ping <name or address>, such as 192.0.2.1 or 2001:db8::1");
-                return;
-            }
-
-            if (!TryGet(out var network))
-                return;
-            if (!AddressText.TryRead(words[1], out var high, out var low) && !Find(network, words[1], out high, out low))
-                return;
-            var done = Notification.Create(out var status);
-            var answered = 0;
-            for (var i = 0; i < Pings && status == Status.Ok; i++)
-            {
-                if (i != 0)
-                    done.Wait(BetweenNanoseconds, out _);
-                status = Ask(network, high, low, done, out var result, out var nanoseconds);
-                if (status != Status.Ok)
-                    break;
-                answered += result == PingResult.Answered ? 1 : 0;
-                _writeLine(result switch
-                {
-                    PingResult.Answered => "answer from " + AddressText.Write(high, low) + " after " + TimeText(nanoseconds),
-                    PingResult.Unreachable => "somebody on the way says that it cannot be reached",
-                    _ => "no answer in " + (PingMilliseconds / 1000).ToString() + " s",
-                });
-            }
-
-            if (done.IsValid)
-                done.Close();
-            if (status == Status.NotFound)
-                _writeLine("there is no way to " + AddressText.Write(high, low));
-            else if (status != Status.Ok)
-                _writeLine("ping failed: status " + ((ulong)status).ToString());
-            else
-                _writeLine(answered.ToString() + " of " + Pings.ToString() + " answered");
-        }
-
         private void ShowServers(INetwork network, ServerKind kind, string what)
         {
             for (uint i = 0; i < MaxListed && network.ServerAt(kind, i, out _, out var high, out var low) == Status.Ok; i++)
                 _writeLine(what + " from " + AddressText.Write(high, low));
-        }
-
-        // False when it has no address, and it has said so.
-        private bool Find(INetwork network, string name, out ulong high, out ulong low)
-        {
-            var status = NameLookup.Find(network, name, out var result, out high, out low);
-            var isFound = status == Status.Ok && result == LookupResult.Found;
-            if (isFound)
-                _writeLine(name + " is " + AddressText.Write(high, low));
-            else if (status == Status.InvalidArgument)
-                _writeLine(name + " is neither a name nor an address");
-            else if (status != Status.Ok)
-                _writeLine("the search for the name failed: status " + ((ulong)status).ToString());
-            else
-                _writeLine(result switch
-                {
-                    LookupResult.NoServer => "no network has named a server for names",
-                    LookupResult.NoAnswer => "no server for names has answered",
-                    _ => name + " has no address",
-                });
-            return isFound;
-        }
-
-        private static Status Ask(INetwork network, ulong high, ulong low, Notification done, out PingResult result, out ulong nanoseconds)
-        {
-            result = PingResult.TimedOut;
-            nanoseconds = 0;
-            var theirs = done.ForSignalling(out var status);
-            if (status != Status.Ok)
-                return status;
-            status = network.BeginPing(high, low, PingMilliseconds, theirs, out var ping);
-            theirs.Close();
-            while (status == Status.Ok)
-            {
-                status = network.EndPing(ping, out result, out nanoseconds);
-                if (status != Status.WouldBlock)
-                    break;
-                // Network says it in time; if it does not, it is gone.
-                status = done.Wait(TellNanoseconds, out _);
-            }
-
-            return status;
         }
 
         private bool TryGet(out INetwork network)
@@ -212,12 +130,6 @@ namespace DotOS.ShellSubsystem
             if (_network == null)
                 _writeLine("this system has no Network subsystem");
             return _network != null;
-        }
-
-        private static string TimeText(ulong nanoseconds)
-        {
-            var hundredths = nanoseconds / (NanosecondsPerMillisecond / 100);
-            return (hundredths / 100).ToString() + "." + (hundredths % 100).ToString("D2") + " ms";
         }
 
         // The first byte is in the lowest.

@@ -337,6 +337,36 @@ public sealed class ServiceTests
     }
 
     [Fact]
+    public void AnAppPingsWhereItMayTalkTo()
+    {
+        var bench = new ServiceBench();
+        bench.AddWithAddress();
+        var local = App(bench, 7, out var life, AppAccess.Local);
+        var other = App(bench, 8, out var otherLife, AppAccess.Machine);
+        Assert.Equal(Status.MissingRights, local.BeginPing(0, IpAddress.Loopback4.Low, 1000, Signal(), out _));
+        Assert.Equal(Status.MissingRights, local.BeginPing(0, StackBench.Ip("198.51.100.7").Low, 1000, Signal(), out _));
+        Assert.Equal(Status.MissingRights, other.BeginPing(0, PeerAddress.Low, 1000, Signal(), out _));
+        Assert.Equal(Status.InvalidArgument, local.BeginPing(0, PeerAddress.Low, 0, Signal(), out _));
+        Assert.Empty(bench.Sent());
+        var done = Signal();
+        Assert.Equal(Status.Ok, local.BeginPing(0, PeerAddress.Low, 1000, done, out var ping));
+        for (var i = 1; i < Pings.MostOfOneApp; i++)
+            Assert.Equal(Status.Ok, local.BeginPing(0, PeerAddress.Low, 1000, Signal(), out _));
+        Assert.Equal(Status.QuotaExceeded, local.BeginPing(0, PeerAddress.Low, 1000, Signal(), out _));
+        // Another app has its own, and nothing of this one's.
+        Assert.Equal(Status.Ok, other.BeginPing(0, IpAddress.Loopback4.Low, 1000, Signal(), out _));
+        Assert.Equal(Status.NotFound, other.EndPing(ping, out _, out _));
+        bench.Work(Second);
+        Assert.Equal(Status.Ok, done.Poll(out _));
+        Assert.Equal(Status.Ok, local.EndPing(ping, out var result, out _));
+        Assert.Equal(PingResult.TimedOut, result);
+        Assert.Equal(Status.Ok, bench.As(ServiceRoles.AppNetwork).EndApp(7));
+        Assert.Equal(Status.PeerDied, local.BeginPing(0, PeerAddress.Low, 1000, Signal(), out _));
+        life.Close();
+        otherLife.Close();
+    }
+
+    [Fact]
     public void ANameIsLookedUpForWhoAskedForIt()
     {
         var bench = new ServiceBench();

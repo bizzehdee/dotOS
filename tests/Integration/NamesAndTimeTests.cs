@@ -44,7 +44,11 @@ public sealed class NamesAndTimeTests
         await shell.SeeAsync("user time: the time is from the network");
         await shell.AskAsync("net", "names from 10\\.0\\.11\\.3");
         await shell.AskAsync("net", "the time from 10\\.0\\.11\\.4");
-        await shell.AskAsync($"ping {Known}", "4 of 4 answered");
+        // The name needs the internet, and its address is one nearby.
+        await qemu.WriteInputAsync($"ping {Known}\r");
+        await shell.AnswerAsync("May the app ping talk to the internet", "y");
+        await shell.AnswerAsync("May the app ping talk to the local network", "y");
+        await shell.AskAsync($"ping {Known}", "4 of 4 answered", 30);
         Assert.True(await qemu.WaitForLinesAsync($"(dk> )?{Regex.Escape(Known)} is {Regex.Escape(Address)}", 1, StepTimeout, cancellation), qemu.OutputSoFar);
         await shell.AskAsync("ping other.example", "(dk> )?other\\.example has no address");
         await shell.AskAsync("time", "(dk> )?20.* UTC \\(from the network\\)");

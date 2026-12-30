@@ -1,4 +1,5 @@
 using DotOS.Abi;
+using DotOS.ShellCommands;
 using DotOS.FileSystemSubsystem;
 using DotOS.Interfaces;
 using DotOS.Ipc;
@@ -28,7 +29,7 @@ public sealed class FileCommandTests
         Assert.Equal(Status.Ok, SystemLayout.Make(_files.Mount(_system), _files.Time));
         _files.Mount(_other, "Volumes", "other");
         _admin = _files.Directory(ServiceRoles.Admin);
-        _commands = new(_files.Directory(ServiceRoles.FileEditor), Fetch, _lines.Add);
+        _commands = new(_files.Directory(ServiceRoles.FileEditor), Fetch, Start, _lines.Add);
     }
 
     [Fact]
@@ -53,6 +54,80 @@ public sealed class FileCommandTests
         Assert.Equal(new string('x', 5000), string.Concat(Run("cat /Home/long")));
         Assert.True(_lines.Count > 1);
         Assert.Equal(["/Home is not the right kind: a file where a directory is needed, or the other way round"], Run("cat /Home"));
+    }
+
+    // As ApiNative and the program do it: the names are closed when that has ended.
+    private void Start(string program, string text, OpenedDirectory names)
+    {
+        Func<CommandFiles, bool> run = program switch
+        {
+            "ls" => ListFiles.Run,
+            "cat" => ShowFile.Run,
+            "cp" => CopyFile.Run,
+            "mv" => MoveFile.Run,
+            "rm" => RemoveFile.Run,
+            "mkdir" => DotOS.ShellCommands.MakeDirectory.Run,
+            _ => AppendText.Run,
+        };
+        _handed?.Invoke(names);
+        run(new CommandFiles(names, text, _lines.Add));
+        names.Close();
+    }
+
+    private Action<OpenedDirectory>? _handed;
+
+    /// <summary>What each command could do with what it is given, if it were not the program that it should be.</summary>
+    [Fact]
+    public void ACommandGetsWhatItsArgumentsNameAndNoMore()
+    {
+        Put("/Home/it", "text"u8.ToArray());
+        Put("/Home/other", "other"u8.ToArray());
+        Run("mkdir /Home/d");
+        var tried = 0;
+        void Try(string line, Action<OpenedDirectory> steps)
+        {
+            _handed = names =>
+            {
+                tried++;
+                foreach (var beside in new[] { "", "/", "it", "/Home/it", "1/it", "1/../other", "3" })
+                {
+                    Assert.NotEqual(Status.Ok, names.OpenFile(beside, FileRights.Read, FileCreation.Never, out _));
+                    Assert.NotEqual(Status.Ok, names.OpenDirectory(beside, FileRights.List, out _));
+                    Assert.NotEqual(Status.Ok, names.Remove(beside));
+                }
+
+                ulong position = 0;
+                Assert.NotEqual(Status.Ok, names.Next(ref position, out _));
+                steps(names);
+            };
+            Run(line);
+            _handed = null;
+        }
+
+        Try("ls /Home", names =>
+        {
+            Assert.Equal(Status.MissingRights, names.OpenDirectory("1", FileRights.Read, out _));
+            Assert.Equal(Status.MissingRights, names.Remove("1"));
+            Assert.Equal(Status.Ok, names.OpenDirectory("1", FileRights.List, out var directory));
+            Assert.Equal(Status.MissingRights, directory.OpenFile("it", FileRights.Read, FileCreation.Never, out _));
+            Assert.Equal(Status.MissingRights, directory.OpenDirectory("d", FileRights.List, out _));
+            Assert.Equal(Status.MissingRights, directory.Stat("it", out _));
+        });
+        Try("cat /Home/it", names =>
+        {
+            Assert.Equal(Status.MissingRights, names.OpenFile("1", FileRights.Write, FileCreation.Never, out _));
+            Assert.Equal(Status.MissingRights, names.MakeDirectory("1"));
+        });
+        Try("cat /Home", names => Assert.Equal(Status.WrongType, names.OpenDirectory("1", FileRights.Read, out _)));
+        Try("cp /Home/it /Home/new", names =>
+        {
+            Assert.Equal(Status.MissingRights, names.Remove("1"));
+            Assert.Equal(Status.MissingRights, names.Rename("1", "2"));
+            Assert.Equal(Status.MissingRights, names.OpenFile("2", FileRights.Read, FileCreation.IfMissing, out _));
+        });
+        Try("rm /Home/other", names => Assert.Equal(Status.MissingRights, names.OpenFile("1", FileRights.Read, FileCreation.Never, out _)));
+        Assert.Equal(5, tried);
+        Assert.Equal("text"u8.ToArray(), Get("/Home/new"));
     }
 
     private string? _fetched;

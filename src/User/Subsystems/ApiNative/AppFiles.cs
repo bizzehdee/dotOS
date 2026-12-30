@@ -37,6 +37,11 @@ namespace DotOS.ApiNative
 
         public OpenDirectory Shared { get; } = new OpenDirectory();
 
+        /// <summary>What a shell named for a command (#228), and the rest of what was typed; set before it runs.</summary>
+        public Endpoint Handed { get; set; }
+
+        public string HandedText { get; set; } = string.Empty;
+
         /// <summary>How often it ended, so that a session opened for one that has gone is not kept.</summary>
         public int Ends { get; set; }
     }

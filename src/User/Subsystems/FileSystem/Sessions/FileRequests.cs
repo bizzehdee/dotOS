@@ -18,6 +18,7 @@ namespace DotOS.FileSystemSubsystem
         private readonly MountTable _mounts;
         private readonly SessionTable _sessions;
         private readonly Mint _mint;
+        private readonly Mint _mintToShare;
         private readonly Func<ulong> _time;
 
         /// <summary>A capability to FileSystem with this badge, to be sent in a reply.</summary>
@@ -26,12 +27,14 @@ namespace DotOS.FileSystemSubsystem
         /// <param name="mounts">Where the volumes are.</param>
         /// <param name="sessions">What is open.</param>
         /// <param name="mint">Makes a session's capability.</param>
+        /// <param name="mintToShare">The same, for a holder that gives a copy to a program and ends the session itself.</param>
         /// <param name="time">Nanoseconds since 1970 in UTC, or 0.</param>
-        public FileRequests(MountTable mounts, SessionTable sessions, Mint mint, Func<ulong> time)
+        public FileRequests(MountTable mounts, SessionTable sessions, Mint mint, Mint mintToShare, Func<ulong> time)
         {
             _mounts = mounts;
             _sessions = sessions;
             _mint = mint;
+            _mintToShare = mintToShare;
             _time = time;
         }
 
@@ -42,14 +45,53 @@ namespace DotOS.FileSystemSubsystem
             var status = Enter(FileRights.None, out var from);
             if (status != Status.Ok)
                 return status;
-            if (rights == FileRights.None || (rights & ~(FileRights.Read | FileRights.Write)) != 0 || creation > FileCreation.IfMissing)
+            if (rights == FileRights.None || (rights & ~AllRights) != 0 || creation > FileCreation.IfMissing)
                 status = Status.InvalidArgument;
-            else if ((rights & ~from!.Rights) != 0 || (creation != FileCreation.Never && (from.Rights & FileRights.Write) == 0))
+            else if (!Allows(from!.Rights, NeededFor(rights, creation)) || (from.Rights == FileRights.List && from.Names == null && path.Length != 0))
                 status = Status.MissingRights;
             else
                 status = OpenFrom(from, path, rights, creation, out session, out isDirectory);
             _sessions.Leave(from!);
             return status;
+        }
+
+        public Status OpenNames(string first, FileRights firstRights, string second, FileRights secondRights, out Endpoint session)
+        {
+            session = default;
+            var status = Enter(FileRights.None, out var from);
+            if (status != Status.Ok)
+                return status;
+            if (firstRights == FileRights.None || ((firstRights | secondRights) & ~AllRights) != 0)
+                status = Status.InvalidArgument;
+            else if (!SessionTable.IsRoot(from!) || !Allows(from!.Rights, firstRights | secondRights))
+                status = Status.MissingRights;
+            var opened = status == Status.Ok ? _sessions.Add(from!, firstRights | secondRights) : null;
+            if (opened != null)
+            {
+                var one = new NamedPath(IFileSystem.FirstName, first, firstRights);
+                opened.Names = secondRights == FileRights.None ? new[] { one } : new[] { one, new NamedPath(IFileSystem.SecondName, second, secondRights) };
+                session = _mintToShare(opened.Badge, out status);
+                if (status == Status.Ok)
+                    IpcServer.ReleaseAfterReply(session.Handle);
+                else
+                    _sessions.Close(opened);
+                _sessions.Leave(opened);
+            }
+
+            _sessions.Leave(from!);
+            return opened == null && status == Status.Ok ? Status.QuotaExceeded : status;
+        }
+
+        public Status NamedPath(string name, out string path)
+        {
+            path = string.Empty;
+            var status = Enter(FileRights.None, out var from);
+            if (status != Status.Ok)
+                return status;
+            var named = Named(from!, name);
+            _sessions.Leave(from!);
+            path = named?.Path ?? string.Empty;
+            return named == null ? Status.NotFound : Status.Ok;
         }
 
         public Status MakeDirectory(string path) => InParent(path, (volume, parent, name) =>
@@ -67,10 +109,10 @@ namespace DotOS.FileSystemSubsystem
             var status = Enter(FileRights.Write, out var from);
             if (status != Status.Ok)
                 return status;
-            status = Locate(from!, path, out var old);
+            status = Locate(from!, path, FileRights.Write, out var old);
             Place place = default;
             if (status == Status.Ok)
-                status = Locate(from!, newPath, out place);
+                status = Locate(from!, newPath, FileRights.Write, out place);
             if (status == Status.Ok)
                 status = MayChange(from!, old);
             if (status == Status.Ok)
@@ -85,10 +127,12 @@ namespace DotOS.FileSystemSubsystem
         {
             isDirectory = false;
             length = created = modified = 0;
-            var status = Enter(FileRights.Read, out var from);
+            var status = Enter(FileRights.None, out var from);
             if (status != Status.Ok)
                 return status;
-            status = Locate(from!, path, out var place);
+            // Whoever may do anything with a name may know what is there.
+            Place place = default;
+            status = from!.Names != null || Allows(from.Rights, path.Length == 0 ? FileRights.List : FileRights.Read) ? Locate(from, path, FileRights.None, out place) : Status.MissingRights;
             if (status == Status.Ok && place.Volume == null)
             {
                 isDirectory = true;
@@ -114,11 +158,11 @@ namespace DotOS.FileSystemSubsystem
             next = length = modified = 0;
             name = string.Empty;
             isDirectory = false;
-            var status = Enter(FileRights.Read, out var from);
+            var status = Enter(FileRights.List, out var from);
             if (status != Status.Ok)
                 return status;
             Place place = default;
-            status = from!.IsDirectory ? Locate(from, string.Empty, out place) : Status.WrongType;
+            status = from!.IsDirectory ? Locate(from, string.Empty, FileRights.List, out place) : Status.WrongType;
             if (status == Status.Ok)
                 status = ReadDirectory(place, HidesTheSystems(from), position, out next, out name, out isDirectory, out length, out modified);
             _sessions.Leave(from);
@@ -151,12 +195,32 @@ namespace DotOS.FileSystemSubsystem
             var status = Enter(FileRights.None, out var from);
             if (status != Status.Ok)
                 return status;
-            if (from!.Path.Length == 0)
+            if (from!.Names != null)
+                status = FlushNamed(from);
+            else if (from.Path.Length == 0)
                 status = FlushAll();                            // also when a volume is mounted there
-            else if ((status = Locate(from, string.Empty, out var place)) == Status.Ok && place.Volume != null)
+            else if ((status = Locate(from, string.Empty, FileRights.None, out var place)) == Status.Ok && place.Volume != null)
                 status = Within(place.Volume, () => place.Volume.Driver.Flush());
             _sessions.Leave(from);
             return status;
+        }
+
+        // The volumes that the names are on. One that is no volume's is on none.
+        private Status FlushNamed(Session from)
+        {
+            MountedVolume? before = null;
+            foreach (var named in from.Names!)
+            {
+                var status = Locate(from, named.Name, FileRights.None, out var place);
+                var volume = place.Volume;
+                if (status == Status.Ok && volume != null && volume != before)
+                    status = Within(volume, () => volume.Driver.Flush());
+                if (status != Status.Ok)
+                    return status;
+                before = volume;
+            }
+
+            return Status.Ok;
         }
 
         /// <summary>Every volume; the first failure, once all were tried.</summary>
@@ -235,16 +299,45 @@ namespace DotOS.FileSystemSubsystem
         private Status Enter(FileRights rights, out Session? session)
         {
             var status = _sessions.Enter(IpcServer.CallerBadge, out session);
-            if (status != Status.Ok || (session!.Rights & rights) == rights)
+            if (status != Status.Ok || Allows(session!.Rights, rights))
                 return status;
             _sessions.Leave(session);
             return Status.MissingRights;
         }
 
-        // Where `path` starts to be followed from `from`: from there itself, or from the top of a volume that is mounted below it.
-        private Status Locate(Session from, string path, out Place place)
+        private const FileRights AllRights = FileRights.Read | FileRights.Write | FileRights.List;
+
+        private static bool Allows(FileRights has, FileRights needed) => (needed & ~((has & FileRights.Read) != 0 ? has | FileRights.List : has)) == 0;
+
+        private static FileRights NeededFor(FileRights rights, FileCreation creation) => creation == FileCreation.Never ? rights : rights | FileRights.Write;
+
+        private static NamedPath? Named(Session from, string name)
+        {
+            foreach (var each in from.Names ?? new NamedPath[0])
+            {
+                if (each.Name == name)
+                    return each;
+            }
+
+            return null;
+        }
+
+        // Where `path` starts to be followed from `from`: from there itself, or from the top of a volume that is mounted below it. What is `needed` counts for
+        // a session that has names, each of which has rights of its own; for others the caller has looked.
+        private Status Locate(Session from, string path, FileRights needed, out Place place)
         {
             place = default;
+            if (from.Names != null)
+            {
+                var named = Named(from, path);
+                if (named == null)
+                    return Status.InvalidArgument;
+                if (!Allows(named.Rights, needed))
+                    return Status.MissingRights;
+                var status = _sessions.Enter(from.Root, out var root);
+                return status == Status.Ok ? Locate(root!, named.Path, needed, out place) : status;
+            }
+
             var names = FilePath.Split(path);
             if (names == null)
                 return Status.InvalidArgument;
@@ -345,7 +438,7 @@ namespace DotOS.FileSystemSubsystem
         {
             session = default;
             isDirectory = false;
-            var status = Locate(from, path, out var place);
+            var status = Locate(from, path, NeededFor(rights, creation), out var place);
             if (status != Status.Ok)
                 return status;
             if (creation == FileCreation.Always && place.Names.Length == 0)
@@ -365,6 +458,9 @@ namespace DotOS.FileSystemSubsystem
             else
                 status = Within(place.Volume, () => OpenNode(place, creation, opened));
             isDirectory = opened.IsDirectory;
+            // Or everything in it could be reached.
+            if (status == Status.Ok && from.Names != null && isDirectory && rights != FileRights.List)
+                status = Status.WrongType;
             if (status == Status.Ok)
                 session = _mint(opened.Badge, out status);
             // The caller has its own copy once the reply has gone.
@@ -416,7 +512,7 @@ namespace DotOS.FileSystemSubsystem
             var status = Enter(FileRights.Write, out var from);
             if (status != Status.Ok)
                 return status;
-            status = Locate(from!, path, out var place);
+            status = Locate(from!, path, FileRights.Write, out var place);
             // The directory itself, a volume's top, or one that is no volume's.
             if (status == Status.Ok && (place.Names.Length == 0 || place.IsStart))
                 status = forCreation ? Status.AlreadyExists : Status.MissingRights;

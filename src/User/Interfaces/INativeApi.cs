@@ -239,5 +239,18 @@ namespace DotOS.Interfaces
         /// <param name="allowed">What the session can do.</param>
         [IpcMethod(33)]
         Status SharedData(FileRights wanted, out Endpoint session, out FileRights allowed);
+
+        /// <summary>
+        /// The shells only (#228): as <see cref="StartApp"/>, for a command that is to work on what somebody typed, and gives it nothing but that. <see cref="Status.NotFound"/> when
+        /// the system itself has no such program: an installed one never gets it.
+        /// </summary>
+        /// <param name="text">What else was typed; a program's arguments could not hold all of it.</param>
+        /// <param name="files">A session of <see cref="IFileSystem.OpenNames"/>, ApiNative's from now on, which it closes when the program has ended or did not start.</param>
+        [IpcMethod(34)]
+        Status StartCommand(string name, string text, Notification ended, Endpoint files, out ulong app);
+
+        /// <summary>Such a command: what it was given; <see cref="Status.NotFound"/> for any other app.</summary>
+        [IpcMethod(35)]
+        Status Handed(out Endpoint files, out string text);
     }
 }

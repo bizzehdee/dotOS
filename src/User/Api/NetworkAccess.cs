@@ -9,12 +9,14 @@ namespace DotOS.Api
 {
     /// <summary>
     /// The network (#90), from <see cref="NativeApi.Network"/>, as far as the manifest's <c>network</c> goes and the owner allowed (<see cref="Reaches"/>): elsewhere calls
-    /// give <see cref="Status.MissingRights"/>. Names need <c>internet</c>, besides <c>localhost</c>. An app may have 16 connections, 8 sockets of UDP and 4 searches for a name at once;
+    /// give <see cref="Status.MissingRights"/>. Names need <c>internet</c>, besides <c>localhost</c>. An app may have 16 connections, 8 sockets of UDP, 4 searches for a name and 4 pings at once;
     /// beyond that it gets <see cref="Status.QuotaExceeded"/>.
     /// </summary>
     public sealed class NetworkAccess
     {
         private const ulong NanosecondsPerSecond = 1_000_000_000;
+        private const ulong NanosecondsPerMillisecond = 1_000_000;
+        private const ulong PingGraceNanoseconds = 5 * NanosecondsPerSecond;
 
         private readonly Endpoint _session;
         private readonly AppNetworkProxy _network;
@@ -217,6 +219,34 @@ namespace DotOS.Api
 
         /// <param name="signal">Tells when a message has come.</param>
         public Status ListenUdp(ushort port, SocketSignal signal, out UdpSocket socket) => ListenUdp(port, signal, true, out socket);
+
+        /// <summary>
+        /// Asks a machine whether it is there (#228), and waits for what comes of it. <see cref="Status.NotFound"/> when there is no way to it,
+        /// <see cref="Status.MissingRights"/> when the app may not talk to it. Many machines do not answer although they are there.
+        /// </summary>
+        /// <param name="milliseconds">How long to wait, a minute at most.</param>
+        /// <param name="nanoseconds">How long an answer took.</param>
+        public Status Ping(NetworkAddress address, uint milliseconds, out PingResult result, out ulong nanoseconds)
+        {
+            result = PingResult.TimedOut;
+            nanoseconds = 0;
+            var status = SocketSignal.Create(out var signal);
+            if (status != Status.Ok)
+                return status;
+            // Network says in time that nobody answered; if it does not, it is gone.
+            var wait = new SocketWait(signal, false, milliseconds * NanosecondsPerMillisecond + PingGraceNanoseconds);
+            var done = signal.ForSocket(out status);
+            if (status == Status.Ok)
+            {
+                status = _network.BeginPing(address.High, address.Low, milliseconds, done, out var ping);
+                done.Close();
+                while (status == Status.Ok && (status = _network.EndPing(ping, out result, out nanoseconds)) == Status.WouldBlock)
+                    status = wait.Next();
+            }
+
+            signal.Close();
+            return status;
+        }
 
         /// <summary>The sockets stay.</summary>
         public void Close() => _session.Close();

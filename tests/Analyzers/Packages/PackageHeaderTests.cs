@@ -14,7 +14,7 @@ public sealed class PackageHeaderTests : IDisposable
 {
     private static readonly PackagedFile[] Files =
     [
-        new("x64", "program.tar", [1, 2, 3]), new("arm64", "program.tar", [4, 5]), new("any", "resources/words.txt", "hello"u8.ToArray()), new("any", "resources/empty", []),
+        new("x64", "greeter", [1, 2, 3]), new("arm64", "greeter", [4, 5]), new("any", "resources/words.txt", "hello"u8.ToArray()), new("any", "resources/empty", []),
     ];
 
     private readonly string _keys = Directory.CreateDirectory(Path.Combine(AppContext.BaseDirectory, $"package-keys-{Guid.NewGuid():N}")).FullName;
@@ -44,8 +44,8 @@ public sealed class PackageHeaderTests : IDisposable
             Assert.Equal(Convert.ToHexStringLower(SHA384.HashData(content)), file.Hash);
         }
 
-        Assert.Equal(3UL, header.Find("x64", "program.tar")!.Length);
-        Assert.Null(header.Find("riscv64", "program.tar"));
+        Assert.Equal(3UL, header.Find("x64", "greeter")!.Length);
+        Assert.Null(header.Find("riscv64", "greeter"));
         Assert.NotNull(header.Find("riscv64", "resources/words.txt"));
     }
 

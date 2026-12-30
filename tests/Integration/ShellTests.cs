@@ -43,8 +43,22 @@ public sealed class ShellTests
 
         // Its address comes by DHCP, so it may still be on its way.
         await shell.AskAsync("net", " *10\\.0\\.11\\.15/24");
-        await shell.AskAsync("ping 10.0.11.2", "4 of 4 answered");
+        // An app like others (#228): the owner is asked once for each part of the network.
+        await qemu.WriteInputAsync("ping 10.0.11.2\r");
+        await shell.AnswerAsync("May the app ping talk to the local network", "y");
+        await shell.AskAsync("ping 10.0.11.2", "4 of 4 answered", 30);
+        await qemu.WriteInputAsync("ping ::1\r");
+        await shell.AnswerAsync("May the app ping talk to other programs on this machine", "n");
+        await shell.AskAsync("ping ::1", "(dk> )?it may not use that part of the network; see app permissions ping");
+        await shell.AskAsync("app allow ping network-machine", "(dk> )?(ping: network-machine: yes|that could not be kept.*)");
         await shell.AskAsync("ping ::1", "answer from ::1 after [0-9]+\\.[0-9][0-9] ms");
+        Assert.Equal(2, qemu.CountLines(".*May the app ping .*"));
+
+        // By its name alone, and with run; a program of the system that is no app is none.
+        await shell.AskAsync("hello-app b a", "(dk> )?started hello-app");
+        await shell.SeeAsync(".*hello-app ended with status 0");
+        await shell.AskAsync("network", "(dk> )?network: no such command or app; try help");
+        await shell.AskAsync("nothing-like-it", "(dk> )?nothing-like-it: no such command or app; try help");
 
         // Pasted text, longer than any UART's FIFO: receiving must survive it (#151).
         for (var i = 0; i < Pastes; i++)

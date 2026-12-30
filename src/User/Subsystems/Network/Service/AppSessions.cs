@@ -20,17 +20,19 @@ namespace DotOS.NetworkSubsystem
         private readonly UdpSockets _udp;
         private readonly TcpSockets _tcp;
         private readonly Lookups _lookups;
+        private readonly Pings _pings;
         private readonly MintCapability _mint;
         private readonly TcpListeners _listeners;
         private readonly Dictionary<ulong, Entry> _apps = new Dictionary<ulong, Entry>();
 
-        public AppSessions(StackRunner runner, UdpSockets udp, TcpSockets tcp, TcpListeners listeners, Lookups lookups, MintCapability mint)
+        public AppSessions(StackRunner runner, UdpSockets udp, TcpSockets tcp, TcpListeners listeners, Lookups lookups, Pings pings, MintCapability mint)
         {
             _runner = runner;
             _udp = udp;
             _tcp = tcp;
             _listeners = listeners;
             _lookups = lookups;
+            _pings = pings;
             _mint = mint;
         }
 
@@ -137,6 +139,17 @@ namespace DotOS.NetworkSubsystem
         }
 
         public Status EndLookup(ulong lookup, out LookupResult result, out byte[] addresses) => _lookups.End(lookup, out result, out addresses);
+
+        public Status BeginPing(ulong high, ulong low, uint milliseconds, Notification done, out ulong ping)
+        {
+            if (TryGetApp(out var app))
+                return _pings.Begin(high, low, milliseconds, done, app, out ping);
+            ping = 0;
+            done.Close();
+            return Status.PeerDied;
+        }
+
+        public Status EndPing(ulong ping, out PingResult result, out ulong nanoseconds) => _pings.End(ping, out result, out nanoseconds);
 
         public Status ListenTcp(ushort port, Notification arrived, out Endpoint listener)
         {
