@@ -360,9 +360,10 @@ namespace DotOS.Init
 
                 ok &= pixels == 0 || display != null;
                 var ownApps = display == null || isConsole || shellTests || apiWatch == null ? null : AppsWithWindows(archive);
-                var showSoftware = ownApps == null ? default : Notification.Create(out _);
-                Func<ServiceRunInfo> startSoftware = () => StartSoftware(process, apiEndpoint, timeEndpoint, packageEndpoint, filesEndpoint, showSoftware);
-                var software = ownApps == null ? null : Supervise("software", process, startSoftware(), startSoftware, null);
+                var wanted = ownApps == null ? default : Notification.Create(out _);
+                var programs = ownApps == null ? null : new OnDemand(process, wanted);
+                programs?.Add(SystemPrograms.Software, () => StartSoftware(process, apiEndpoint, timeEndpoint, packageEndpoint, filesEndpoint));
+                programs?.Begin();
                 Func<ServiceRunInfo> startPicker = () => StartPicker(process, apiEndpoint, pickerEndpoint, filesEndpoint);
                 var picker = ownApps == null ? null : Supervise("picker", process, startPicker(), startPicker, null);
                 if (picker != null)
@@ -371,7 +372,7 @@ namespace DotOS.Init
                     GivePicker(api, pickerEndpoint);
                 }
 
-                Func<ServiceRunInfo> startDesktop = () => StartDesktop(process, apiEndpoint, timeEndpoint, displayEndpoint, packageEndpoint, powerEndpoint, showSoftware, pixels, ownApps);
+                Func<ServiceRunInfo> startDesktop = () => StartDesktop(process, apiEndpoint, timeEndpoint, displayEndpoint, packageEndpoint, powerEndpoint, wanted, pixels, ownApps);
                 var desktop = ownApps == null ? null : Supervise("desktop", process, startDesktop(), startDesktop, null);
                 if (ok && deviceTests)
                     ok &= RunDeviceTests(process, deviceEndpoint, args[1]);
@@ -424,7 +425,7 @@ namespace DotOS.Init
                 // While its cards still work: it gives its addresses back.
                 ok &= !hasNetwork || (network != null && network.Stop(networkEndpoint));
                 desktop?.End();
-                software?.End();
+                programs?.End();
                 picker?.End();
                 // Before Device takes the framebuffer back.
                 ok &= display == null || display.Stop(displayEndpoint);
@@ -1004,46 +1005,42 @@ namespace DotOS.Init
         // The desktop (#97): ApiNative as the shell has it, but with windows; Time; Display and Package with its own role; Power. The two empty places are where an
         // app has its name and Console.
         private static ServiceRunInfo StartDesktop(ProcessServiceProxy process, Endpoint apiEndpoint, Endpoint timeEndpoint, Endpoint displayEndpoint, Endpoint packageEndpoint,
-            Endpoint powerEndpoint, Notification showSoftware, ulong pixels, string apps)
+            Endpoint powerEndpoint, Notification wanted, ulong pixels, string apps)
         {
             var api = apiEndpoint.ForSending(INativeApi.DesktopBadge, out var madeApi);
             var time = timeEndpoint.ForSending(NoRoleBadge, out var madeTime);
             var display = displayEndpoint.ForSending(ServiceRoles.Desktop, out var madeDisplay);
             var packages = packageEndpoint.ForSending(ServiceRoles.Desktop, out var madePackages);
             var power = powerEndpoint.ForSending(ServiceRoles.Admin, out var madePower);
-            var software = showSoftware.ForSignalling(out var madeSoftware);
-            if (madeSoftware != Status.Ok || madeApi != Status.Ok || madeTime != Status.Ok || madeDisplay != Status.Ok || madePackages != Status.Ok || madePower != Status.Ok)
+            var programs = wanted.ForSignalling(out var madePrograms);
+            if (madePrograms != Status.Ok || madeApi != Status.Ok || madeTime != Status.Ok || madeDisplay != Status.Ok || madePackages != Status.Ok || madePower != Status.Ok)
                 return null;
             var options = new ProgramOptions { Arguments = apps, MemoryBytes = DesktopMemoryBytes + pixels * sizeof(uint) * DesktopScreens, CpuWeight = ServiceCpuWeight };
             var id = Spawn(process, "desktop", options,
                 new[]
                 {
                     new Capability(api.Handle), default, new Capability(time.Handle), default, new Capability(display.Handle), new Capability(packages.Handle),
-                    new Capability(power.Handle), new Capability(software.Handle),
+                    new Capability(power.Handle), new Capability(programs.Handle),
                 },
                 new[] { Rights.Send, Rights.Send, Rights.Send, Rights.Send, Rights.Send, Rights.Send, Rights.Send, Rights.Signal }, out var ended);
             return id == 0 ? null : new ServiceRunInfo("desktop", id, ended);
         }
 
-        // Software (#98): ApiNative and Time as the desktop has them; Package as an administrator; of the files only what fetch got; and what the desktop shows it with, which
-        // it also has for its window.
-        private static ServiceRunInfo StartSoftware(ProcessServiceProxy process, Endpoint apiEndpoint, Endpoint timeEndpoint, Endpoint packageEndpoint, Endpoint filesEndpoint,
-            Notification show)
+        // Software (#98), when the desktop asks for it (#99): ApiNative and Time as the desktop has them; Package as an administrator; and of the files only what fetch got.
+        private static ServiceRunInfo StartSoftware(ProcessServiceProxy process, Endpoint apiEndpoint, Endpoint timeEndpoint, Endpoint packageEndpoint, Endpoint filesEndpoint)
         {
-            const Rights all = Rights.Wait | Rights.Signal | Rights.Duplicate | Rights.Transfer;
             var api = apiEndpoint.ForSending(INativeApi.SoftwareBadge, out var madeApi);
             var time = timeEndpoint.ForSending(NoRoleBadge, out var madeTime);
             var packages = packageEndpoint.ForSending(ServiceRoles.Admin, out var madePackages);
             var files = filesEndpoint.ForSending(ServiceRoles.FetchedFiles, out var madeFiles);
-            var shown = new Capability(show.Handle).Duplicate(all, out var madeShown);
-            if (madeApi != Status.Ok || madeTime != Status.Ok || madePackages != Status.Ok || madeFiles != Status.Ok || madeShown != Status.Ok)
+            if (madeApi != Status.Ok || madeTime != Status.Ok || madePackages != Status.Ok || madeFiles != Status.Ok)
                 return null;
             var id = Spawn(process, "software", new ProgramOptions { MemoryBytes = SoftwareMemoryBytes, CpuWeight = ServiceCpuWeight },
                 new[]
                 {
-                    new Capability(api.Handle), default, new Capability(time.Handle), default, new Capability(packages.Handle), new Capability(files.Handle), shown,
+                    new Capability(api.Handle), default, new Capability(time.Handle), default, new Capability(packages.Handle), new Capability(files.Handle),
                 },
-                new[] { Rights.Send, Rights.Send, Rights.Send, Rights.Send, Rights.Send, Rights.Send, all }, out var ended);
+                new[] { Rights.Send, Rights.Send, Rights.Send, Rights.Send, Rights.Send, Rights.Send }, out var ended);
             return id == 0 ? null : new ServiceRunInfo("software", id, ended);
         }
 

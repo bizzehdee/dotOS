@@ -230,7 +230,12 @@ namespace DotOS.Init
                 return waited == Status.Ok ? code : ChildProcess.KilledExitCode;
             }
 
-            var run = Run;
+            return WaitForEnd(_process, Run, out _fault);
+        }
+
+        /// <summary>Waits until it has ended, and gives its exit status; <paramref name="fault"/> is how it ended, for a crash report.</summary>
+        internal static ulong WaitForEnd(ProcessServiceProxy process, ServiceRunInfo run, out string fault)
+        {
             ulong bits;
             Status status;
             do
@@ -239,9 +244,9 @@ namespace DotOS.Init
             }
             while (status == Status.Ok && (bits & EndedBit) == 0);
             run.Ended.Close();
-            _fault = status == Status.Ok && _process.ExitRecord(run.Id, out var end, out var trap, out var pc, out var address) == Status.Ok
+            fault = status == Status.Ok && process.ExitRecord(run.Id, out var end, out var trap, out var pc, out var address) == Status.Ok
                 ? Fault(end, trap, pc, address) : "ended";
-            return status == Status.Ok && _process.ExitStatus(run.Id, out var exit) == Status.Ok ? exit : ChildProcess.KilledExitCode;
+            return status == Status.Ok && process.ExitStatus(run.Id, out var exit) == Status.Ok ? exit : ChildProcess.KilledExitCode;
         }
 
         private static string Fault(byte end, string trap, ulong pc, ulong address) =>

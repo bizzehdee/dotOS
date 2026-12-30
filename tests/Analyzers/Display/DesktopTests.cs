@@ -16,8 +16,8 @@ public sealed class DesktopTests : IDisposable
 {
     private const int Width = 320;
     private const int Height = 200;
-    private const ulong First = 7;
-    private const ulong Second = 8;
+    private const ulong First = (1UL << 32) + 7;         // as ApiNative counts apps
+    private const ulong Second = (1UL << 32) + 8;
     private const uint Paper = 0x111111;
 
     private readonly int _buffersBefore = PageBuffer.Live;
@@ -95,6 +95,25 @@ public sealed class DesktopTests : IDisposable
         // An app that starts after the last key is what the person waits for.
         Start(9);
         Assert.Equal(["FocusGained"], Events(9, Show(9, 10, 10, 4)));
+    }
+
+    /// <summary>A program of the system's (#99) keeps its session after its end: its window goes all the same, and the next start is what the person waits for.</summary>
+    [Fact]
+    public void AProgramOfTheSystemsLeavesNoWindow()
+    {
+        Start(INativeApi.SoftwareBadge);
+        var changed = Notification.Create(out _);
+        Assert.Equal(Status.Ok, _desktop.Open(INativeApi.SoftwareBadge, "one", WindowKind.Resizable, changed.ForSignalling(out _), out var window));
+        Assert.Equal(Status.Ok, _desktop.Present(INativeApi.SoftwareBadge, window, Filled(50, 50, 1), 50, 50, default, out _));
+        _desktop.Sweep();
+        Assert.Equal(1u, Seen(50, 70));
+        changed.Close();
+        _desktop.Sweep();
+        Assert.Equal(Status.NotFound, _desktop.Close(INativeApi.SoftwareBadge, window));
+
+        Press(KeyCode.A, 'a');
+        Start(INativeApi.SoftwareBadge);
+        Assert.Equal(["FocusGained"], Events(INativeApi.SoftwareBadge, Show(INativeApi.SoftwareBadge, 50, 50, 2)));
     }
 
     /// <summary>The system's file dialog (#186), each time: over the app that asked while that has the keys, which it gets back; and never over what is typed elsewhere.</summary>
@@ -493,7 +512,7 @@ public sealed class DesktopTests : IDisposable
 
         // The bar is always there, and a click on it takes the keys from nobody.
         Assert.Equal(Status.Ok, _desktop.WindowAt(0, out var number, out var name, out _, out var states));
-        Assert.Equal(("app 7", WindowStates.None), (name, states));
+        Assert.Equal(($"app {First}", WindowStates.None), (name, states));
         Assert.Equal(Status.NotFound, _desktop.WindowAt(1, out _, out _, out _, out _));
         Assert.Equal(Status.Ok, _desktop.Activate(number));
         Click(5, 190);

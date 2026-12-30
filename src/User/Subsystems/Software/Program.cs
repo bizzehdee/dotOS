@@ -13,14 +13,13 @@ namespace DotOS.SoftwareSubsystem
 {
     /// <summary>
     /// Software (#98). Init gives it ApiNative with <see cref="INativeApi.SoftwareBadge"/> and Time, where <see cref="NativeApi"/> looks for them, then Package as an
-    /// administrator, the directory in which <c>fetch</c> leaves what it got, and the notification with which the desktop asks for the window. It stays when the window is
-    /// closed, and waits for the next time.
+    /// administrator, and the directory in which <c>fetch</c> leaves what it got. It is started when the person opens it (#99), and ends when its window is closed and what was
+    /// begun is done.
     /// </summary>
     internal static class Program
     {
         private const int PackagesHandle = InitialHandles.FirstGrant + 4;
         private const int FilesHandle = InitialHandles.FirstGrant + 5;
-        private const int ShowHandle = InitialHandles.FirstGrant + 6;
         private const string Fetcher = "fetch";
         private const string Fetched = "fetched";
         private const ulong DoneBit = 1 << 11;
@@ -36,8 +35,8 @@ namespace DotOS.SoftwareSubsystem
             var api = new NativeApiProxy(new Endpoint(InitialHandles.Get(NativeApi.ApiHandle)));
             var packages = new PackagesProxy(new Endpoint(InitialHandles.Get(PackagesHandle)));
             var files = new OpenedDirectory(new Endpoint(InitialHandles.Get(FilesHandle)));
-            var changed = new Notification(InitialHandles.Get(ShowHandle));
-            if (!changed.IsValid || NativeApi.Time(out var time) != Status.Ok)
+            var changed = Notification.Create(out var made);
+            if (made != Status.Ok || NativeApi.Time(out var time) != Status.Ok)
             {
                 Debug.Print("something that Init gives is missing");
                 return 1;
@@ -59,38 +58,34 @@ namespace DotOS.SoftwareSubsystem
                     Finish(changed, "There is no memory for that now.");
             };
 
-            SoftwareWindow? window = null;
-            var isWorking = false;                          // perhaps still for a window that was closed meanwhile
-            var isWanted = false;
-            while (true)
+            var isWorking = false;
+            var window = Open(catalogue, work =>
             {
-                changed.Wait(window == null ? 0 : LookNanoseconds, out var bits);
-                isWanted |= (bits & SoftwareSignals.ShowBit) != 0;
+                isWorking = true;
+                start(work);
+            }, changed);
+            if (window == null)
+                return 1;
+            // What was begun is brought to its end, also when nobody looks any more.
+            while (!window.IsClosed || isWorking)
+            {
+                changed.Wait(LookNanoseconds, out _);
                 if (TakeResult() is { } result)
                 {
                     isWorking = false;
-                    window?.Finish(result);
+                    if (!window.IsClosed)
+                        window.Finish(result);
                 }
 
-                if (window == null && isWanted && !isWorking)
-                {
-                    window = Open(catalogue, work =>
-                    {
-                        isWorking = true;
-                        start(work);
-                    }, changed);
-                }
-
-                // When it is there already, the desktop brings it to the front.
-                isWanted &= window == null && isWorking;
-                if (window == null)
+                if (window.IsClosed)
                     continue;
                 window.Update();
-                if (!window.IsClosed)
-                    continue;
-                window.End();
-                window = null;
+                if (window.IsClosed)
+                    window.End();
             }
+
+            CurrentProcess.Exit(0);
+            return 0;
         }
 
         private static SoftwareWindow? Open(Catalogue catalogue, Action<Func<string>> start, Notification changed)

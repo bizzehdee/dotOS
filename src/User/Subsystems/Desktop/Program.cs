@@ -17,7 +17,7 @@ namespace DotOS.DesktopSubsystem
         private const int DisplayHandle = NativeApi.ConsoleHandle + 1;
         private const int PackagesHandle = DisplayHandle + 1;
         private const int PowerHandle = DisplayHandle + 2;
-        private const int SoftwareHandle = InitialHandles.FirstGrant + 7;
+        private const int ProgramsHandle = InitialHandles.FirstGrant + 7;
         private const ulong RetryMilliseconds = 250;
 
         private static int Main(string[] args)
@@ -27,7 +27,7 @@ namespace DotOS.DesktopSubsystem
             var display = new DisplayProxy(new Endpoint(InitialHandles.Get(DisplayHandle)));
             var packages = new Endpoint(InitialHandles.Get(PackagesHandle));
             var power = new Endpoint(InitialHandles.Get(PowerHandle));
-            var software = new Notification(InitialHandles.Get(SoftwareHandle));
+            var programs = new Notification(InitialHandles.Get(ProgramsHandle));
             var changed = Notification.Create(out var status);
             if (status != Status.Ok || NativeApi.Time(out var time) != Status.Ok)
             {
@@ -46,7 +46,7 @@ namespace DotOS.DesktopSubsystem
             Shell shell = null;
             if (status == Status.Ok)
             {
-                shell = new Shell(display, new Launching(starter, packages.IsValid ? new PackagesProxy(packages) : null, args), time, power.IsValid ? new PowerProxy(power) : null, theme, changed, software);
+                shell = new Shell(display, new Launching(starter, packages.IsValid ? new PackagesProxy(packages) : null, args), time, power.IsValid ? new PowerProxy(power) : null, theme, changed, programs);
                 status = shell.Open((int)width, (int)height);
             }
 

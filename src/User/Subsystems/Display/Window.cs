@@ -109,7 +109,7 @@ namespace DotOS.DisplaySubsystem
         public Notification Life { get; set; }
 
         /// <summary>How often somebody had typed or clicked by then.</summary>
-        public ulong OpenedAt { get; }
+        public ulong OpenedAt { get; set; }
 
         public List<Window> Windows { get; } = new List<Window>();
 

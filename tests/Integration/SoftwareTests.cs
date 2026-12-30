@@ -45,7 +45,6 @@ public sealed class SoftwareTests
             await using var person = await PersonAtScreen.StartAsync(arch, "", disk, "-netdev", "user,id=net0", "-device", "virtio-net-pci-non-transitional,netdev=net0");
             var shell = person.Shell;
             await shell.SeeAsync("user desktop: is there");
-            await shell.SeeAsync("user software: holds endpoint\\(send\\) - endpoint\\(send\\) - endpoint\\(send\\) endpoint\\(send\\) notification\\(.*\\)");
             await shell.AskAsync("net", ".*10\\.0\\.2\\.15.*");
             await shell.AskAsync($"fetch http://{Host}:{plain.Port}/root.pem /Home", Prompt + "(saved /Home/root.pem|/Home/root.pem is there already)", 60);
             await shell.AskAsync("trust add /Home/root.pem", Prompt + "(apps believe Test Root from now on|.* it is there already)");
@@ -57,6 +56,7 @@ public sealed class SoftwareTests
             await person.PressAsync("meta_l");
             await person.SeeAsync(screen => screen.At(2, height - 38) == (0x20, 0x24, 0x2B), "the launcher");
             await person.ClickAtAsync(270, height - 36 - 53);
+            await shell.SeeAsync("user software: holds endpoint\\(send\\) - endpoint\\(send\\) - endpoint\\(send\\) endpoint\\(send\\)");
             await shell.SeeAsync("user software: is open");
             await shell.SeeAsync(Says);
 
@@ -79,6 +79,16 @@ public sealed class SoftwareTests
             await ClickAtAsync((100, 75));
             await ClickAsync((65, 386), "It is removed\\. .*");
             await shell.AskAsync("pkg repo list", Prompt + "there is no repository");
+
+            // It ends with its window (#99), whose close button is in its frame, and starts again when it is opened again.
+            Assert.Equal(1, person.Qemu.CountLines("user init: started software"));
+            await person.PressAsync("alt", "f4");
+            await person.SeeAsync(screen => screen.At(s_look.X + 32, s_look.Y + 32) != (0xE3, 0xE6, 0xEB), "no window");
+            await shell.AskAsync("memory", "left for more programs: .*");
+            await person.PressAsync("meta_l");
+            await person.SeeAsync(screen => screen.At(2, height - 38) == (0x20, 0x24, 0x2B), "the launcher");
+            await person.ClickAtAsync(270, height - 36 - 53);
+            await shell.SeeAsync("user software: is open", 2);
             Assert.DoesNotContain("panic: ", person.Qemu.OutputSoFar);
 
             async Task ClickAsync((int X, int Y) at, string says)

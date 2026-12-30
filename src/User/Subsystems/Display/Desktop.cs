@@ -23,6 +23,7 @@ namespace DotOS.DisplaySubsystem
         /// <summary>That much of a window stays on the screen.</summary>
         public const int StaysVisible = 32;
 
+        private const ulong FirstApp = 1UL << 32;           // below are the badges of the system's own at ApiNative
         private const int AbsoluteRange = 32768;            // IInput.PointerAbsolute
         private const int CascadeStep = 32;
         private const int CascadeLength = 8;
@@ -110,6 +111,9 @@ namespace DotOS.DisplaySubsystem
                         Close(app.Windows[i]);
                 }
 
+                // A program of the system's that was started again, as the person asked (#99).
+                if (id < FirstApp && app.Windows.Count == 0)
+                    app.OpenedAt = _presses;
                 return;
             }
 
@@ -138,6 +142,8 @@ namespace DotOS.DisplaySubsystem
                     continue;
                 }
 
+                if (_apps[i].Id < FirstApp && _apps[i].Id != INativeApi.DesktopBadge)
+                    SweepProgram(_apps[i]);
                 foreach (var window in _apps[i].Windows)
                 {
                     if (window.SweepsDeaf is >= 0 and < DeafSweeps)
@@ -147,6 +153,16 @@ namespace DotOS.DisplaySubsystem
 
             SweepDesktop();
             TickCover();
+        }
+
+        // ApiNative keeps the session of a program of the system's (#99), also when that has ended, so its windows are asked whether anybody is there. That wakes whoever is.
+        private void SweepProgram(AppWindows program)
+        {
+            for (var i = program.Windows.Count - 1; i >= 0; i--)
+            {
+                if (program.Windows[i].Changed.Signal(0) != Status.Ok)
+                    Close(program.Windows[i]);
+            }
         }
 
         /// <summary>From now on the one that owns <paramref name="changed"/> is the desktop.</summary>
