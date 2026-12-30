@@ -286,7 +286,7 @@ public sealed class TextAreaTests
         Press(KeyCode.Space);
         Question.Ask(_surface, "Save it?", answers.Add, "Yes", "No", "Cancel");
         Press(KeyCode.Escape);
-        Assert.Equal([0, 1, 2], answers);
+        Assert.Equal([0, 1, Question.None], answers);
     }
 
     private (int, int) Caret => (_area.Caret.Line, _area.Caret.Column);

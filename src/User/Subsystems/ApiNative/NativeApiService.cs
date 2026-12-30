@@ -40,9 +40,12 @@ namespace DotOS.ApiNative
         private LogProxy _log;                                          // ApiNative's own writer: app delegator, reporter, auditor (#60)
         private Endpoint _files;                                        // FileSystem, as /Data (#74)
         private readonly AppScreens _screens = new AppScreens();
-        private readonly ScreenRun _desktop = new ScreenRun(INativeApi.DesktopBadge, "desktop");      // these are no apps, but have windows (#97, #98)
-        private readonly ScreenRun _software = new ScreenRun(INativeApi.SoftwareBadge, INativeApi.SoftwareName);
-        private readonly ScreenRun _pickers = new ScreenRun(INativeApi.PickerBadge, "file-dialog");
+        private readonly ScreenRun[] _programs =                       // no apps, but they have windows and fonts (#97, #98, #99)
+        {
+            new ScreenRun(INativeApi.DesktopBadge, "desktop"), new ScreenRun(INativeApi.SoftwareBadge, INativeApi.SoftwareName), new ScreenRun(INativeApi.PickerBadge, "file-dialog"),
+            new ScreenRun(INativeApi.FilesBadge, INativeApi.FilesName),
+        };
+
         private IPicker _picker;                    // under the lock, as the next
         private ulong _lastPicks;
         private readonly AppFonts _fonts = new AppFonts();
@@ -321,17 +324,23 @@ namespace DotOS.ApiNative
             return Status.MissingRights;
         }
 
+        // Null for an app, and for who has no windows.
+        private ScreenRun CallingProgram()
+        {
+            foreach (var program in _programs)
+            {
+                if (program.App == IpcServer.CallerBadge)
+                    return program;
+            }
+
+            return null;
+        }
+
         public Status Windows(out Endpoint session)
         {
             session = default;
             var run = RunOfCaller(out var manifest);
-            var own = IpcServer.CallerBadge switch
-            {
-                INativeApi.DesktopBadge => _desktop,
-                INativeApi.SoftwareBadge => _software,
-                INativeApi.PickerBadge => _pickers,
-                _ => null,
-            };
+            var own = CallingProgram();
             var status = own != null ? _screens.Open(own, out session)
                 : run == null ? Status.MissingRights
                 : (manifest.Services & AppServices.Windows) == 0 ? Status.NotFound
@@ -436,7 +445,7 @@ namespace DotOS.ApiNative
         {
             font = default;
             length = 0;
-            var status = RunOfCaller(out _) == null && IpcServer.CallerBadge is not (INativeApi.DesktopBadge or INativeApi.SoftwareBadge or INativeApi.PickerBadge) ? Status.MissingRights : _fonts.Copy(kind, out font, out length);
+            var status = RunOfCaller(out _) == null && CallingProgram() == null ? Status.MissingRights : _fonts.Copy(kind, out font, out length);
             // It stays here when the app cannot pay for it.
             if (font.IsValid)
                 IpcServer.ReleaseAfterReply(font.Handle);

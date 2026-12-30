@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Text;
 using DotOS.Abi;
 using DotOS.Interfaces;
+using DotOS.Subsystems;
 
 namespace DotOS.ShellSubsystem
 {
@@ -153,7 +154,7 @@ namespace DotOS.ShellSubsystem
 
             if (!found.IsDirectory)
             {
-                ShowEntry(found, NameIn(path));
+                ShowEntry(found, FilePath.NameIn(path));
                 return;
             }
 
@@ -275,7 +276,7 @@ namespace DotOS.ShellSubsystem
         {
             to = Target(path, to);
             var status = _files.Rename(path, to);
-            if (status != Status.InvalidArgument || VolumeOf(path) == VolumeOf(to))
+            if (status != Status.InvalidArgument || FilePath.VolumeOf(path) == FilePath.VolumeOf(to))
             {
                 if (status == Status.NotFound && _files.Stat(path, out _) == Status.Ok)
                     Failed(to, status);
@@ -317,7 +318,7 @@ namespace DotOS.ShellSubsystem
                 return;
             to = Target(NameOf(address), to);
             var status = Status.Ok;
-            var isThere = VolumeOf(to).Length == 0 ? (status = _files.Rename(Fetched, to)) == Status.Ok && (status = Flush(to)) == Status.Ok : CopyFile(Fetched, to);
+            var isThere = FilePath.VolumeOf(to).Length == 0 ? (status = _files.Rename(Fetched, to)) == Status.Ok && (status = Flush(to)) == Status.Ok : CopyFile(Fetched, to);
             if (isThere)
                 _writeLine("saved " + to);
             else if (status != Status.Ok)
@@ -367,7 +368,7 @@ namespace DotOS.ShellSubsystem
         {
             if (_files.Stat(to, out var entry) != Status.Ok || !entry.IsDirectory)
                 return to;
-            return (to[to.Length - 1] == '/' ? to : to + "/") + NameIn(path);
+            return (to[to.Length - 1] == '/' ? to : to + "/") + FilePath.NameIn(path);
         }
 
         private void Finish(string done, string path, Status status, string to = "")
@@ -395,40 +396,6 @@ namespace DotOS.ShellSubsystem
             status = directory.Flush();
             directory.Close();
             return status;
-        }
-
-        private static string NameIn(string path)
-        {
-            var end = path.Length;
-            while (end > 0 && path[end - 1] == '/')
-                end--;
-            var start = end;
-            while (start > 0 && path[start - 1] != '/')
-                start--;
-            return path.Substring(start, end - start);
-        }
-
-        // Which volume a path is on: the name after /Volumes in small letters, or none for the system's.
-        private static string VolumeOf(string path)
-        {
-            var at = 0;
-            return NextName(path, ref at) == "volumes" ? NextName(path, ref at) : string.Empty;
-        }
-
-        private static string NextName(string path, ref int at)
-        {
-            while (at < path.Length)
-            {
-                var name = new StringBuilder();
-                for (; at < path.Length && path[at] != '/'; at++)
-                    name.Append(path[at] is >= 'A' and <= 'Z' ? (char)(path[at] + ('a' - 'A')) : path[at]);
-                at++;
-                var text = name.ToString();
-                if (text.Length != 0 && text != ".")
-                    return text;
-            }
-
-            return string.Empty;
         }
 
         private void Failed(string path, Status status) => _writeLine(status switch

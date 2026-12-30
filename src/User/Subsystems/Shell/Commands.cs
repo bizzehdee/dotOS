@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using DotOS.Abi;
 using DotOS.Interfaces;
+using DotOS.Subsystems;
 using DotOS.Ipc;
 
 namespace DotOS.ShellSubsystem

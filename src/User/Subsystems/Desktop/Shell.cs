@@ -135,8 +135,10 @@ namespace DotOS.DesktopSubsystem
             var buttons = Stack.Across().Add(new Button("Open", StartSelected));
             if (_power != null)
                 buttons.Add(new Button("Restart", () => Ask(PowerRequest.Restart))).Add(new Button("Shut down", () => Ask(PowerRequest.TurnOff)));
-            var locking = Stack.Across().Add(new Button("Lock", () => Leave(_display.LockScreen()))).Add(new Button("Screen lock…", () => Leave(_display.ChangeLock()))).Add(new Button("Software…", () => OpenProgram(INativeApi.SoftwareName, SystemPrograms.Software)));
-            var all = Stack.Down().Add(new Label("Apps")).Add(_apps, fills: true).Add(_message).Add(locking).Add(buttons);
+            var locking = Stack.Across().Add(new Button("Lock", () => Leave(_display.LockScreen()))).Add(new Button("Screen lock…", () => Leave(_display.ChangeLock())));
+            var programs = Stack.Across().Add(new Button("Files", () => OpenProgram(INativeApi.FilesName, SystemPrograms.Files)))
+                .Add(new Button("Software", () => OpenProgram(INativeApi.SoftwareName, SystemPrograms.Software)));
+            var all = Stack.Down().Add(new Label("Apps")).Add(_apps, fills: true).Add(_message).Add(programs).Add(locking).Add(buttons);
             all.Padding = -1;
             var status = GuiWindow.Open("launcher", LauncherWidth, Math.Min(LauncherHeight, _height - BarHeight), out _launcher, _theme, WindowKind.Popup, _changed);
             if (status != Status.Ok)

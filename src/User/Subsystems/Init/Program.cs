@@ -73,6 +73,7 @@ namespace DotOS.Init
         private const ulong DesktopScreens = 4;
         private const ulong DesktopMemoryBytes = 8UL * 1024 * 1024;
         private const ulong SoftwareMemoryBytes = 14UL * 1024 * 1024;
+        private const ulong FilesMemoryBytes = 16UL * 1024 * 1024;        // with the names of FileWork.MostEntries
         private const ulong PermissionThreads = 8;               // one for each question besides the two that serve
         private const ulong FirstTestBadge = 1UL << 32;          // two callers of Console without a role, as apps are
         private const int MaxAppManifestBytes = 4096;
@@ -363,6 +364,7 @@ namespace DotOS.Init
                 var wanted = ownApps == null ? default : Notification.Create(out _);
                 var programs = ownApps == null ? null : new OnDemand(process, wanted);
                 programs?.Add(SystemPrograms.Software, () => StartSoftware(process, apiEndpoint, timeEndpoint, packageEndpoint, filesEndpoint));
+                programs?.Add(SystemPrograms.Files, () => StartFiles(process, apiEndpoint, filesEndpoint));
                 programs?.Begin();
                 Func<ServiceRunInfo> startPicker = () => StartPicker(process, apiEndpoint, pickerEndpoint, filesEndpoint);
                 var picker = ownApps == null ? null : Supervise("picker", process, startPicker(), startPicker, null);
@@ -1042,6 +1044,19 @@ namespace DotOS.Init
                 },
                 new[] { Rights.Send, Rights.Send, Rights.Send, Rights.Send, Rights.Send, Rights.Send }, out var ended);
             return id == 0 ? null : new ServiceRunInfo("software", id, ended);
+        }
+
+        // Files (#99), when the desktop asks for it: ApiNative for its windows and fonts, and the files as the shell has them.
+        private static ServiceRunInfo StartFiles(ProcessServiceProxy process, Endpoint apiEndpoint, Endpoint filesEndpoint)
+        {
+            var api = apiEndpoint.ForSending(INativeApi.FilesBadge, out var madeApi);
+            var files = filesEndpoint.ForSending(ServiceRoles.FileEditor, out var madeFiles);
+            if (madeApi != Status.Ok || madeFiles != Status.Ok)
+                return null;
+            var id = Spawn(process, "files", new ProgramOptions { MemoryBytes = FilesMemoryBytes, CpuWeight = ServiceCpuWeight },
+                new[] { new Capability(api.Handle), default, default, default, new Capability(files.Handle) },
+                new[] { Rights.Send, Rights.Send, Rights.Send, Rights.Send, Rights.Send }, out var ended);
+            return id == 0 ? null : new ServiceRunInfo("files", id, ended);
         }
 
         // Picker (#186): ApiNative for its windows and fonts, where NativeApi looks for it; its endpoint; and the files without those of the system and of apps.

@@ -1,6 +1,7 @@
 using DotOS.Abi;
 using DotOS.Drivers.Acpi;
 using DotOS.Interfaces;
+using DotOS.Subsystems;
 using DotOS.Ipc;
 using DotOS.Sdk.Testing;
 using DotOS.ShellSubsystem;

@@ -22,11 +22,7 @@ namespace DotOS.SoftwareSubsystem
         private const int FilesHandle = InitialHandles.FirstGrant + 5;
         private const string Fetcher = "fetch";
         private const string Fetched = "fetched";
-        private const ulong DoneBit = 1 << 11;
         private const ulong LookNanoseconds = 1_000_000_000;
-
-        private static Lock s_lock;
-        private static string? s_result;                    // of what ran beside the window
 
         private static int Main()
         {
@@ -52,27 +48,17 @@ namespace DotOS.SoftwareSubsystem
             var repositories = new Repositories(packages, time, arguments => AppRunner.Run(api, Fetcher, arguments, said.Add), Fetched, open, file => new OpenedDirectory(file).Close(),
                 path => files.Remove(path), said.Add);
             var catalogue = new Catalogue(packages, repositories, said);
-            Action<Func<string>> start = work =>
-            {
-                if (Thread.Start(() => Finish(changed, work())) == null)
-                    Finish(changed, "There is no memory for that now.");
-            };
-
-            var isWorking = false;
-            var window = Open(catalogue, work =>
-            {
-                isWorking = true;
-                start(work);
-            }, changed);
+            var work = new BackgroundWork(changed);
+            var window = Open(catalogue, work.Start, changed);
             if (window == null)
                 return 1;
             // What was begun is brought to its end, also when nobody looks any more.
-            while (!window.IsClosed || isWorking)
+            while (!window.IsClosed || work.IsBusy)
             {
                 changed.Wait(LookNanoseconds, out _);
-                if (TakeResult() is { } result)
+                if (work.TryTake(out var result))
                 {
-                    isWorking = false;
+                    Debug.Print("says: " + result);
                     if (!window.IsClosed)
                         window.Finish(result);
                 }
@@ -96,24 +82,6 @@ namespace DotOS.SoftwareSubsystem
                 status = SoftwareWindow.Open(catalogue, start, Theme.Light(sans.At(SystemFonts.UsualPixels), mono.At(SystemFonts.UsualPixels)), changed, out window);
             Debug.Print(status == Status.Ok ? "is open" : "no window: " + ((ulong)status).ToString());
             return window;
-        }
-
-        private static void Finish(Notification changed, string result)
-        {
-            Debug.Print("says: " + result);
-            s_lock.Enter();
-            s_result = result;
-            s_lock.Exit();
-            changed.Signal(DoneBit);
-        }
-
-        private static string? TakeResult()
-        {
-            s_lock.Enter();
-            var result = s_result;
-            s_result = null;
-            s_lock.Exit();
-            return result;
         }
     }
 }

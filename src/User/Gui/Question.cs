@@ -4,22 +4,23 @@ using DotOS.Interfaces;
 namespace DotOS.Gui
 {
     /// <summary>
-    /// Asks the person something, over the window. Escape is the last answer, which therefore is the one that changes nothing. It is the app that asks: what the system asks is
+    /// Asks the person something, over the window. Escape is none of the answers. It is the app that asks: what the system asks is
     /// in a window of its own.
     /// </summary>
     public sealed class Question : Widget
     {
+        /// <summary>The person did not want to answer.</summary>
+        public const int None = -1;
+
         private const int LargestWidth = 420;
 
         private readonly Action<int> _answered;
-        private readonly int _last;
-        private readonly Panel _panel;
+        private readonly Stack _panel;
         private readonly Button _first;
 
-        private Question(string text, Action<int> answered, string[] answers)
+        private Question(string text, TextBox box, Action<int> answered, string[] answers)
         {
             _answered = answered;
-            _last = answers.Length - 1;
             var buttons = Stack.Across().Add(new Label(string.Empty), fills: true);
             for (var i = 0; i < answers.Length; i++)
             {
@@ -29,20 +30,37 @@ namespace DotOS.Gui
                 buttons.Add(button);
             }
 
-            _panel = Stack.Down().Add(new Label(text) { Wraps = true }, fills: true).Add(buttons);
+            _panel = Stack.Down().Add(new Label(text) { Wraps = true }, fills: true);
+            if (box != null)
+                _panel.Add(box);
+            _panel.Add(buttons);
             _panel.Padding = -1;
             Adopt(_panel);
         }
 
         public override int ChildCount => 1;
 
-        /// <param name="answered">Gets the number of the answer, from 0, once the question is gone.</param>
+        /// <param name="answered">Gets the number of the answer, from 0, or <see cref="None"/>, once the question is gone.</param>
         /// <param name="answers">What the buttons say. The first has the keys.</param>
         public static void Ask(Surface surface, string text, Action<int> answered, params string[] answers)
         {
-            var question = new Question(text, answered, answers);
+            var question = new Question(text, null, answered, answers);
             surface.Open(question);
             surface.Focus(question._first);
+        }
+
+        /// <summary>Asks for a line of text.</summary>
+        /// <param name="proposed">What is there at first, selected.</param>
+        /// <param name="answered">Gets what was typed, or null when the person does not want to say.</param>
+        /// <param name="accept">What the button for it says.</param>
+        public static void AskText(Surface surface, string text, string proposed, Action<string> answered, string accept)
+        {
+            var box = new TextBox(30) { Text = proposed };
+            var question = new Question(text, box, index => answered(index == 0 ? box.Text : null), new[] { accept, "Cancel" });
+            box.Submitted = () => question.Answer(0);
+            surface.Open(question);
+            surface.Focus(box);
+            box.Select(0, box.Text.Length);
         }
 
         public override Widget ChildAt(int index) => _panel;
@@ -59,7 +77,7 @@ namespace DotOS.Gui
         {
             if (key.Code != KeyCode.Escape)
                 return false;
-            Answer(_last);
+            Answer(None);
             return true;
         }
 

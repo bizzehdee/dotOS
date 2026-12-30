@@ -7,5 +7,6 @@ namespace DotOS.Interfaces
     public static class SystemPrograms
     {
         public const ulong Software = 1 << 0;
+        public const ulong Files = 1 << 1;
     }
 }

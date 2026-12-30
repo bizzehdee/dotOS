@@ -1,5 +1,5 @@
 #nullable enable
-namespace DotOS.ShellSubsystem
+namespace DotOS.Subsystems
 {
     /// <summary>Unix time as <c>2026-12-22 10:11:12 UTC</c> (#149), in the proleptic Gregorian calendar. Pure: tested on the host.</summary>
     internal static class UtcText

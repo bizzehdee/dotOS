@@ -10,6 +10,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../Shared/Packages/*.cs" Link="Shared/%(Filename)%(Extension)" />
+    <Compile Include="../Shared/Files/*.cs" Link="Shared/%(Filename)%(Extension)" />
     <ProjectReference Include="../../Interfaces/DotOS.Interfaces.csproj" />
   </ItemGroup>
 </Project>
