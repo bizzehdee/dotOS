@@ -33,6 +33,7 @@ namespace DotOS.Tests.KernelTests
         private static ulong s_badges;
         private static bool s_refused;
         private static ulong s_count;
+        private static ulong s_isWaiting;
         private static ulong s_waitStatus;
         private static ulong s_done;       // futex: the waiter's notification
 
@@ -152,9 +153,9 @@ namespace DotOS.Tests.KernelTests
             // state can be read while it is blocked (#43, for the GC), but written only once it has stopped.
             var blocked = TestThreads.Start((ulong)(delegate* unmanaged<ulong, void>)&Blocked, never, out var blockedLow, out var blockedTop);
             ok &= Kernel.Check(blocked != 0, "suspend: the blocked thread did not start");
-            for (var i = 0; i < 1000; i++)
-                Kernel.Call(SyscallNumber.Yield, out _);
-            ok &= Kernel.Check(Kernel.Call(SyscallNumber.ThreadSuspend, out _, blocked) == Status.Ok, "suspend: suspending a blocked thread failed");
+            ok &= Kernel.Check(SuspendInItsWait(blocked), "suspend: the thread did not come to its wait");
+            if (!ok)
+                return 1;
             ok &= Kernel.Check(Kernel.Call(SyscallNumber.ThreadGetState, out _, blocked, (ulong)&registers) == Status.Ok
                 && registers.StackPointer > blockedLow && registers.StackPointer <= blockedTop, "suspend: a blocked thread's state was not readable");
 
@@ -177,6 +178,26 @@ namespace DotOS.Tests.KernelTests
             ok &= Kernel.Check(Kernel.Call(SyscallNumber.NotifyWait, out bits, done) == Status.Ok && bits == 4, "suspend: the woken thread did not keep its fourth argument");
             Debug.Print(ok ? "suspend: suspended, read, redirected and resumed; nested; a blocked thread read, and stopped on its way out" : "suspend: failed");
             return ok ? 0 : 1;
+        }
+
+        // Suspends the thread that runs Blocked once it waits. Before it first ran it has no registers yet, and one that is stopped on its way to the wait could be written.
+        private static bool SuspendInItsWait(ulong thread)
+        {
+            ThreadRegisters registers;
+            for (var i = 0; i < 100_000; i++)
+            {
+                if (Volatile.Read(ref s_isWaiting) != 0 && Kernel.Call(SyscallNumber.ThreadSuspend, out _, thread) == Status.Ok)
+                {
+                    if (Kernel.Call(SyscallNumber.ThreadGetState, out _, thread, (ulong)&registers) == Status.Ok
+                        && Kernel.Call(SyscallNumber.ThreadSetState, out _, thread, (ulong)&registers) == Status.WouldBlock)
+                        return true;
+                    Kernel.Call(SyscallNumber.ThreadResume, out _, thread);
+                }
+
+                Kernel.Call(SyscallNumber.Yield, out _);
+            }
+
+            return false;
         }
 
         // Whether the spinner's counter stays still while this thread yields for a while.
@@ -229,6 +250,7 @@ namespace DotOS.Tests.KernelTests
         [UnmanagedCallersOnly]
         private static void Blocked(ulong notification)
         {
+            Volatile.Write(ref s_isWaiting, 1);
             Kernel.Call(SyscallNumber.NotifyWait, out _, notification);
             Kernel.Call(SyscallNumber.ThreadExit, out _, 1);
         }
