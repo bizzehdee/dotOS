@@ -37,6 +37,9 @@ namespace DotKernel.Core.Threading
         /// <summary>The user address space this CPU translates through, or null for the kernel's alone (#29).</summary>
         public AddressSpace ActiveSpace { get; set; }
 
+        /// <summary>The process whose program ran here last, 0 for none: its branches may still be in the predictors (#113).</summary>
+        public uint LastProgram { get; set; }
+
         /// <summary>A thread that exited here, whose stack the next thread to run here frees.</summary>
         public KernelThread Exited { get; set; }
 

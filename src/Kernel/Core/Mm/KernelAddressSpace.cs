@@ -19,7 +19,7 @@ namespace DotKernel.Core.Mm
 
         // Where MapDevice puts device registers: 256 MiB below the top of the address space, above the
         // kernel image, and canonical in every page-table format.
-        private const ulong DeviceWindowBase = 0xFFFF_FFFF_E000_0000;
+        public const ulong DeviceWindowBase = 0xFFFF_FFFF_E000_0000;
         private const ulong DeviceWindowSize = 254UL * 1024 * 1024;
 
         /// <summary>The 2 MiB after the device window: a page for each CPU, for <see cref="PhysicalAccess"/> (#63).</summary>
@@ -359,7 +359,11 @@ namespace DotKernel.Core.Mm
         // Refunded already. Interrupts may be on here, so this looks at nothing that belongs to a CPU.
         private static void FreeHeldFrame(ulong physical) => PhysicalMemory.Free(new PhysAddr(physical));
 
-        private static PageTableMemory TableMemory => new(PhysicalMemory.DirectMapOffset, &AllocateTableFrame, &FreeTableFrame);
+        private static PageTableMemory TableMemory => new(PhysicalMemory.DirectMapOffset, &AllocateTableFrame, &FreeTableFrame, &AllocateTablePair);
+
+        // Only for the roots of an address space, which are part of its process's charge.
+        private static ulong AllocateTablePair() =>
+            PhysicalMemory.TryAllocateContiguousFor(FrameOwner.Kernel, TableCharge.Node, 2, out var frames) ? frames.Value : 0;
 
         private static void Stop(string reason)
         {

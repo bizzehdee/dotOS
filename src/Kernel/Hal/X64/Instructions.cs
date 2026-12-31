@@ -101,6 +101,18 @@ namespace DotKernel.Hal.X64
         [MethodImpl(MethodImplOptions.InternalCall)]
         public static extern void InvalidatePcid(ulong pcid);
 
+        [RuntimeImport("dk_invpcid_all")]
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        public static extern void InvalidateAllPcids();
+
+        [RuntimeImport("dk_x64_write_speculation_on_entry")]
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        public static extern void WriteSpeculationOnEntry(uint value);
+
+        [RuntimeImport("dk_x64_separate_programs")]
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        public static extern void SeparatePrograms(bool hasBarrier);
+
         [RuntimeImport("dk_read_fs_base")]
         [MethodImpl(MethodImplOptions.InternalCall)]
         public static extern ulong ReadFsBase();

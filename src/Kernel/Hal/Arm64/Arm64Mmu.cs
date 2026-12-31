@@ -118,6 +118,14 @@ namespace DotKernel.Hal.Arm64
         public static bool TryCreateUserRoot(PhysAddr kernelRoot, out PhysAddr root) =>
             PageTableEditor<Arm64PageTableFormat>.TryCreateRoot(s_memory, out root);
 
+        public static int UserRootFrames => 1;
+
+        public static bool TryGetProgramRoot(PhysAddr root, out PhysAddr program)
+        {
+            program = root;
+            return false;
+        }
+
         public static void DestroyUserHalf(PhysAddr root, delegate*<ulong, ulong, void> freeLeaf) =>
             PageTableEditor<Arm64PageTableFormat>.DestroyUserHalf(s_memory, root, UserRootEntries, freeLeaf);
 

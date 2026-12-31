@@ -34,10 +34,12 @@ public sealed partial class AssemblyBudgetTests
     // Raised by #102 (2026-12-31) on x64 from 716: monitor and mwait, with sti right before the latter so that no interrupt is lost.
     // Raised by #109 (2026-12-31) on x64 from 725: leaving the registers where the CPU that wakes from sleep finds them, and wbinvd. The way back is the
     // one of CPUs that were off and the second half of a context switch.
+    // Raised by #113 (2026-12-31) on x64 from 734 and on arm64 from 739: changing page tables on the way in and out of user mode, which happens where no C#
+    // is mapped, writing IBRS before the first indirect branch, filling the return stack, and the firmware's call that clears the branch predictors.
     private static readonly Dictionary<string, int> Budgets = new()
     {
-        ["X64"] = 734,
-        ["Arm64"] = 739,
+        ["X64"] = 809,
+        ["Arm64"] = 752,
         ["RiscV64"] = 552,
         ["Common"] = 0,
     };

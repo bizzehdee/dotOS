@@ -6,8 +6,7 @@ namespace DotKernel.Hal.X64
     [StructLayout(LayoutKind.Sequential)]
     internal unsafe struct X64TrapTables
     {
-        public ulong* Gdt;
-        public TaskStateSegment* Tss;
+        public byte* CpuBlocks;
         public IdtGate* Idt;
         public ulong DoubleFaultStackTop;
         public ulong NmiStackTop;
@@ -15,9 +14,13 @@ namespace DotKernel.Hal.X64
 
         // The entry stubs for vectors 0-255, in vector order.
         public ulong* Stubs;
+
+        // The pages of the code that enters and leaves user mode.
+        public ulong EntryTextStart;
+        public ulong EntryTextEnd;
     }
 
-    // The 64-bit TSS (Intel SDM Vol. 3A, 8.7). Only the IST slots are used until user mode (M6) needs rsp0.
+    // The 64-bit TSS (Intel SDM Vol. 3A, 8.7).
     [StructLayout(LayoutKind.Explicit, Size = 104)]
     internal struct TaskStateSegment
     {

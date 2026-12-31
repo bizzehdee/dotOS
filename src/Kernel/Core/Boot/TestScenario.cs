@@ -244,6 +244,11 @@ namespace DotKernel.Core.Boot
                 KernelLog.WriteLine("test scenario: user-faults");
                 UserScenarios.Faults();
             }
+            else if (CommandLine.HasToken("dk.test-scenario=program-tables"))
+            {
+                KernelLog.WriteLine("test scenario: program-tables");
+                UserScenarios.ProgramTables(layout);
+            }
             else if (CommandLine.HasToken("dk.test-scenario=user-syscalls"))
             {
                 KernelLog.WriteLine("test scenario: user-syscalls");

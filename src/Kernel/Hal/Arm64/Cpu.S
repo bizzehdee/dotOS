@@ -47,6 +47,19 @@ dk_psci_smc:
     ret
     .size dk_psci_smc, . - dk_psci_smc
 
+/* void dk_arm64_clear_branches(ulong call): the firmware's call that clears the branch predictors (#113): its number, and bit 32 for hvc
+   rather than smc. Changes x0 to x3 only (SMCCC 1.1). */
+    .global dk_arm64_clear_branches
+    .type dk_arm64_clear_branches, @function
+dk_arm64_clear_branches:
+    tbnz x0, #32, 1f
+    smc #0
+    ret
+1:  mov w0, w0
+    hvc #0
+    ret
+    .size dk_arm64_clear_branches, . - dk_arm64_clear_branches
+
 /* void dk_halt_forever(void): wait for interrupts (all masked) forever; never returns. */
     .global dk_halt_forever
     .type dk_halt_forever, @function

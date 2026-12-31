@@ -61,7 +61,6 @@ namespace DotKernel.Core
             CommandLine.WriteWarning();
 
             CpuReport.Write();
-            SpeculationReportWriter.Write();
 
             // Before any function with a stackalloc buffer runs, and before the page tables that map the
             // cookie read-only.
@@ -93,6 +92,8 @@ namespace DotKernel.Core
             Cpus.WriteReport();
             Topology.Initialise();
             Topology.DescribeThisCpu();
+            HalCpu.GuardSpeculation(InterruptStartup.Platform);
+            SpeculationReportWriter.Write();
             Power.CpuPower.Initialise();
             if (InterruptStartup.Available)
                 Cpus.StartOthers();

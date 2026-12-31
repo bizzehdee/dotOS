@@ -28,6 +28,13 @@ namespace DotKernel.Hal.Arm64
         private const ulong PsciCpuOn = 0xC400_0003;
         private const ulong PsciAffinityInfo = 0xC400_0004;
         private const ulong PsciIsOff = 1;
+        private const ulong PsciVersion = 0x8400_0000;
+        private const ulong PsciFeatures = 0x8400_000A;         // since PSCI 1.0
+        private const ulong SmcccVersion = 0x8000_0000;         // Arm DEN0028F, 7.2
+        private const ulong SmcccArchFeatures = 0x8000_0001;
+        private const ulong SmcccWorkaround1 = 0x8000_8000;     // CVE-2017-5715, Spectre v2
+        private const ulong SmcccWorkaround3 = 0x8000_3FFF;     // the same, and CVE-2022-23960
+        private const int SmcccWithWorkarounds = 0x1_0001;      // version 1.1
         private const ulong RestartCodeBytes = 512;             // dk_cpu_restart is no longer (Entry.S)
 
         private static Arm64Platform.PsciConduit s_conduit;
@@ -130,6 +137,24 @@ namespace DotKernel.Hal.Arm64
         {
             s_conduit = Arm64Platform.FindPsci(platform);
             return s_conduit != Arm64Platform.PsciConduit.None;
+        }
+
+        /// <summary>
+        /// The firmware's call that clears this CPU's branch predictors, if it says that this one needs it (Arm DEN0028F, 7.5 and 7.7:
+        /// the answer is 0), or 0. The way to ask is in its appendix on discovery: PSCI says whether there is a version to ask for.
+        /// </summary>
+        public static ulong FindBranchWorkaround(PlatformAccess* platform, out bool isHvc)
+        {
+            isHvc = false;
+            if (platform == null || !TryUsePsci(platform))
+                return 0;
+            isHvc = s_conduit == Arm64Platform.PsciConduit.Hvc;
+            if ((int)Call(PsciVersion, 0, 0, 0) < 0x1_0000 || (int)Call(PsciFeatures, SmcccVersion, 0, 0) < 0
+                || (int)Call(SmcccVersion, 0, 0, 0) < SmcccWithWorkarounds)
+                return 0;
+            return (int)Call(SmcccArchFeatures, SmcccWorkaround3, 0, 0) == 0 ? SmcccWorkaround3
+                : (int)Call(SmcccArchFeatures, SmcccWorkaround1, 0, 0) == 0 ? SmcccWorkaround1
+                : 0;
         }
 
         /// <summary>CPU_SUSPEND into a state that keeps the registers (#102): it returns when an interrupt is pending, masked or not.</summary>

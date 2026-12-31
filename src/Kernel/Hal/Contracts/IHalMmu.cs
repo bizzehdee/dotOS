@@ -71,6 +71,15 @@ namespace DotKernel.Hal.Contracts
         /// <summary>A new user root: empty user half; on x64 and riscv64 a copy of the kernel's top-level entries.</summary>
         static abstract bool TryCreateUserRoot(PhysAddr kernelRoot, out PhysAddr root);
 
+        /// <summary>How many frames in a row a user root takes: 2 where programs run on one of their own beside it (#113).</summary>
+        static abstract int UserRootFrames { get; }
+
+        /// <summary>
+        /// The root that programs run on in the address space of <paramref name="root"/>, with next to nothing of the kernel in it
+        /// (#113, on CPUs that Meltdown affects); false when they run on <paramref name="root"/> itself.
+        /// </summary>
+        static abstract bool TryGetProgramRoot(PhysAddr root, out PhysAddr program);
+
         /// <summary>
         /// Takes apart a user root's user half: calls <paramref name="freeLeaf"/> with each mapped frame's physical
         /// address and size, and frees every table below the root (not the root itself, nor the shared kernel half).

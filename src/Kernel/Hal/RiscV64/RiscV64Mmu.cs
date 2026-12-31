@@ -102,6 +102,14 @@ namespace DotKernel.Hal.RiscV64
             return true;
         }
 
+        public static int UserRootFrames => 1;
+
+        public static bool TryGetProgramRoot(PhysAddr root, out PhysAddr program)
+        {
+            program = root;
+            return false;
+        }
+
         public static void DestroyUserHalf(PhysAddr root, delegate*<ulong, ulong, void> freeLeaf)
         {
             if (s_mode == SvPageTable.ModeSv48)

@@ -6,6 +6,7 @@ using DotKernel.Core.Debug;
 using DotKernel.Core.Mm;
 using DotKernel.Core.Smp;
 using DotKernel.Core.Threading;
+using DotKernel.Hal;
 using DotKernel.Hal.Contracts;
 
 namespace DotKernel.Core.Boot
@@ -46,6 +47,10 @@ namespace DotKernel.Core.Boot
         private const int CountSlot = 0;
         private const int TlsSlot = 1;
         private const int ErrorSlot = 2;
+
+        // program-tables: the test's machines have less, and their devices' registers lie below it too.
+        private const ulong MemoryAskedFor = 1UL << 32;
+        private const ulong StacksAskedFor = 1024;
 
         private static int s_stop;
 
@@ -97,7 +102,9 @@ namespace DotKernel.Core.Boot
         {
             var layout = Layout();
             Fault("read-unmapped", layout->ReadOffset, UnmappedAddress, TrapKind.MemoryFault, MemoryAccess.Read, FaultReason.NotMapped, UnmappedAddress, UnmappedAddress + 1);
-            Fault("read-kernel", layout->ReadOffset, (ulong)layout, TrapKind.MemoryFault, MemoryAccess.Read, FaultReason.Permission, (ulong)layout, (ulong)layout + 1);
+            // Where programs run on page tables without the kernel (#113) there is nothing to be refused.
+            var isIsolated = HalMmu.TryGetProgramRoot(KernelAddressSpace.Root, out _);
+            Fault("read-kernel", layout->ReadOffset, (ulong)layout, TrapKind.MemoryFault, MemoryAccess.Read, isIsolated ? FaultReason.NotMapped : FaultReason.Permission, (ulong)layout, (ulong)layout + 1);
             Fault("write-code", layout->WriteCodeOffset, 0, TrapKind.MemoryFault, MemoryAccess.Write, FaultReason.Permission, CodeAddress, CodeAddress + PageBytes);
             Fault("execute-data", layout->ExecuteOffset, DataAddress, TrapKind.MemoryFault, MemoryAccess.Execute, FaultReason.Permission, DataAddress, DataAddress + 1);
             Fault("invalid", layout->InvalidOffset, 0, TrapKind.InvalidInstruction, default, default, 0, 0);
@@ -163,6 +170,58 @@ namespace DotKernel.Core.Boot
             KernelTestScenarios.RunOne("endpoint-shut");          // EndpointShut's reasons (#57)
             KernelTestScenarios.RunOne("debug-calls");            // ProcessThread, ProcessRead (#61), ProcessSetName's refusals (#125)
             KernelStop.Succeed();
+        }
+
+        // Asks each page that the kernel has whether the page tables of a program have it too, while programs run on tables of their own
+        // (#113). Only the entry code, the IDT, the IST stacks, and each CPU's block and CpuLocal may be there.
+        [KernelAllocates]
+        public static void ProgramTables(ImageLayout* layout)
+        {
+            var space = CreateSpace(1);
+            if (!HalMmu.TryGetProgramRoot(space.Root, out var root))
+                KernelStop.Fail("program-tables: programs run on the kernel's page tables here");
+
+            // The user half: the same frames.
+            for (ulong i = 0; i < ThreadsPerSpace; i++)
+            {
+                var address = new VirtAddr(DataAddress + i * PageBytes);
+                if (!HalMmu.Translate(root, address, out var frame, out _, out _) || !space.Translate(address, out var expected, out _) || frame.Value != expected.Value)
+                    KernelStop.Fail("program-tables: a page of the program's is not there");
+            }
+
+            var image = CountIn(root, layout->TextStart, layout->WritableEnd);
+            var stacks = CountIn(root, KernelStackLayout.StackBase(0), KernelStackLayout.StackBase(StacksAskedFor));
+            var devices = CountIn(root, KernelAddressSpace.DeviceWindowBase, KernelAddressSpace.OwnPagesBase + 2 * 1024 * 1024);
+            var direct = CountIn(root, PhysicalMemory.DirectMapOffset, PhysicalMemory.DirectMapOffset + MemoryAskedFor);
+            for (var i = 0; i < Cpus.Count; i++)
+            {
+                if (HalMmu.Translate(root, new VirtAddr((ulong)Cpus.Local(i)), out _, out _, out _))
+                    direct--;
+            }
+
+            KernelLog.Write("program-tables: of the kernel's image ");
+            KernelLog.WriteDecimal(image);
+            KernelLog.Write(" pages, of its stacks ");
+            KernelLog.WriteDecimal(stacks);
+            KernelLog.Write(", of its devices ");
+            KernelLog.WriteDecimal(devices);
+            KernelLog.Write(", of memory other than each CPU's own page ");
+            KernelLog.WriteDecimal(direct);
+            KernelLog.WriteLine();
+            space.Destroy();
+            KernelStop.Succeed();
+        }
+
+        private static ulong CountIn(PhysAddr root, ulong start, ulong end)
+        {
+            ulong count = 0;
+            for (var page = start; page < end; page += PageBytes)
+            {
+                if (HalMmu.Translate(root, new VirtAddr(page), out _, out _, out _))
+                    count++;
+            }
+
+            return count;
         }
 
         [KernelAllocates]

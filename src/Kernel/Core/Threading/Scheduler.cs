@@ -692,6 +692,13 @@ namespace DotKernel.Core.Threading
 
             if (space != null)
             {
+                // Another program than the last one here, whatever ran in between (#113).
+                if (space.Owner != local.LastProgram)
+                {
+                    HalCpu.SeparatePrograms();
+                    local.LastProgram = space.Owner;
+                }
+
                 // Its process's I/O ports (#54, x86): the TSS's bitmap, or none, so every port faults.
                 var process = next.Process;
                 if (process != null)

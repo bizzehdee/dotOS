@@ -1174,3 +1174,24 @@ External sources the project relies on. Each entry says what the source is, whic
 - **Linked, not archived:** `https://github.com/torvalds/linux/blob/v7.0/arch/x86/include/asm/msr-index.h` and `cpufeatures.h` beside it.
 
 **Extract:** CPUID leaf `0x80000008`, EBX bit 27. `CAP1` `0xC00102B0`: lowest performance 7:0, lowest non-linear 15:8, nominal 23:16, highest 31:24. `ENABLE` `0xC00102B1`. `REQ` `0xC00102B3`: **maximum** 7:0, **minimum** 15:8, desired 23:16, energy preference 31:24. Intel's HWP request has the first two the other way round.
+
+## Speculative execution: what Intel, AMD and Arm offer
+
+For #113.
+
+**Intel SDM vol. 4, order 335592-093, "Model-Specific Registers"**
+- **Origin:** `https://cdrdv2.intel.com/v1/dl/getContent/671098`. Retrieved 2026-12-30.
+- **Archived:** `research/local/intel-sdm-093/vol4.pdf` (not committed, as the other volumes). SHA-256 `79f54b67b9bb3836856f04e0c45f50406c4d4b932c64800eb788b6b705a83dbd`.
+- **Extract (table 2-2):** `IA32_SPEC_CTRL` 48H: bit 0 IBRS, 1 STIBP, 2 SSBD, 10 BHI_DIS_S (CPUID 7.2 EDX[4]). `IA32_PRED_CMD` 49H, write-only: bit 0 IBPB. `IA32_ARCH_CAPABILITIES` 10AH: bit 0 RDCL_NO, 1 IBRS_ALL. CPUID 7.0 EDX: 26 IBRS and IBPB, 27 STIBP, 29 `IA32_ARCH_CAPABILITIES`, 31 SSBD.
+
+**AMD 111006-B, "AMD64 Technology Indirect Branch Control Extension", July 2018**
+- **Origin:** `https://www.amd.com/content/dam/amd/en/documents/processor-tech-docs/white-papers/111006-architecture-guidelines-update-amd64-technology-indirect-branch-control-extension.pdf`. Retrieved 2026-12-30.
+- **Archived:** `research/local/amd-managing-speculation/111006-indirect-branch-control-extension.pdf` (not committed). SHA-256 `cc7edfb1e29fcb435ead6ed162e50e6ee82e3e6ccb79436b4a86a7a59fe45fe9`.
+- **Extract:** the same two MSRs, under other CPUID bits: `8000_0008` EBX 12 IBPB, 14 IBRS, 15 STIBP, 16 and 17 for the two that are meant to stay on. IBRS has to be written again on each entry unless bit 16 is set. IBPB does not promise to clear the return stack on every CPU; 32 calls do.
+- **Automatic IBRS:** CPUID `8000_0021` EAX[8] (APM vol. 3, above) and EFER bit 21, the latter from Linux's patch for it, `https://github.com/torvalds/linux/commit/e7862eda309ecfccc36bb5558d937ed3ace07f3f`. APM vol. 2, which has it too, could not be downloaded.
+
+**Arm DEN0028F, "SMC Calling Convention" 1.5**
+- **Archived:** `research/local/arm-smccc-den0028/DEN0028F.pdf` (not committed). Retrieved 2026-12-30. SHA-256 `76380b6a5a262b5809f853c266a8ccefa58a7cb951212c5e9759e1b56df78abf`.
+- **Extract:** `SMCCC_VERSION` `0x80000000`, `SMCCC_ARCH_FEATURES` `0x80000001`, `SMCCC_ARCH_WORKAROUND_1` `0x80008000`, `_3` `0x80003FFF` (which does what `_1` does and more). Asked about a workaround, `ARCH_FEATURES` says 0 if this CPU needs the call, 1 if it does not, and less than 0 if there is none.
+
+**Which of Arm's cores Meltdown affects:** only Cortex-A75, says Trusted Firmware-A's advisory TFV-6, `https://trustedfirmware-a.readthedocs.io/en/v2.8/security_advisories/security-advisory-tfv-6.html`. Arm's own table was not found.

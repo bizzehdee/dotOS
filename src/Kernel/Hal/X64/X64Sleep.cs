@@ -70,6 +70,7 @@ namespace DotKernel.Hal.X64
 
             // As for a CPU that starts, up to the user's own part of it.
             X64Cpu.EnableFeatures();
+            X64Cpu.GuardSpeculation(platform);
             X64Mmu.InitialiseCpu();
             Instructions.SwitchPageTables(tables);
             Instructions.SetCpuLocal(local);

@@ -18,6 +18,7 @@
     .equ FRAME_V,    304            /* 16-byte aligned: stp of q registers scales its offset by 16 */
     .equ FRAME_FPCR, 816
     .equ FRAME_FPSR, 824
+    .equ LOCAL_BRANCH_CALL, 104     /* CpuLocal.Hal[1] */
 
     /* Every kernel stack lies where address bit 14 is 1, above a 16 KiB guard where it is 0
        (Core/Mm/KernelStackLayout.cs, Hal/Common/BootStack.S). */
@@ -103,7 +104,16 @@ dk_arm64_trap_common:
     mrs x15, fpsr
     add x16, sp, #FRAME_FPCR        /* beyond the reach of stp's scaled offset */
     stp x14, x15, [x16]
-    mov x0, sp                      /* Arm64TrapFrame* */
+
+    /* From user mode, on a CPU whose firmware clears the branch predictors: before any indirect branch of the kernel's (#113). */
+    ldr x9, [sp, #FRAME_VECTOR]
+    cmp x9, #8
+    b.lo 3f
+    mrs x9, tpidr_el1
+    ldr x0, [x9, #LOCAL_BRANCH_CALL]
+    cbz x0, 3f
+    bl dk_arm64_clear_branches
+3:  mov x0, sp                      /* Arm64TrapFrame* */
     bl dk_trap_dispatch
 
     /* sp: the frame. A trap taken while handling this one overwrote ELR and SPSR; the frame holds this trap's. */

@@ -33,6 +33,7 @@ namespace DotKernel.Hal.X64
         private static uint s_signature;
         private static X64Feature s_present;
         private static X64Feature s_enabled;
+        private static X64Speculation s_speculation;
 
         private X64Cpu()
         {
@@ -43,6 +44,7 @@ namespace DotKernel.Hal.X64
             s_vendor = CpuidFeatures.ReadVendor(out var maxLeaf);
             s_signature = CpuidFeatures.ReadSignature();
             s_present = CpuidFeatures.ReadFeatures(maxLeaf);
+            s_speculation = X64Speculation.Choose(ReadSpeculationFacts(maxLeaf));
         }
 
         public static CpuIdentity Identity => new(VendorName(s_vendor), "CPUID signature", s_signature);
@@ -94,8 +96,12 @@ namespace DotKernel.Hal.X64
                 s_enabled |= X64Feature.Smap;
             }
 
-            // Kernel mappings are global (#29), so an address-space switch keeps them.
-            if (Has(X64Feature.GlobalPages))
+            // Kernel mappings are global (#29), so an address-space switch keeps them. Not while they must be out of a program's reach.
+            if (IsolatesPrograms)
+            {
+                cr4 &= ~Cr4GlobalPages;
+            }
+            else if (Has(X64Feature.GlobalPages))
             {
                 cr4 |= Cr4GlobalPages;
                 s_enabled |= X64Feature.GlobalPages;
@@ -205,7 +211,11 @@ namespace DotKernel.Hal.X64
                 place.Node = node;
         }
 
-        public static void SetCpuLocal(CpuLocal* local) => Instructions.SetCpuLocal(local);
+        public static void SetCpuLocal(CpuLocal* local)
+        {
+            X64Mmu.PrepareEntry(local);
+            Instructions.SetCpuLocal(local);
+        }
 
         public static CpuLocal* CpuLocal => Instructions.ReadCpuLocal();
 
@@ -221,8 +231,12 @@ namespace DotKernel.Hal.X64
         private const uint LeafStructured = 7;
         private const int ArchCapabilitiesBit = 29;
         private const uint MsrArchCapabilities = 0x10A;
-        private const ulong RdclNo = 1UL << 0;
-        private const ulong IbrsAll = 1UL << 1;
+        private const uint MsrSpeculationControl = 0x48;
+        private const ulong EferAutomaticIbrs = 1UL << 21;
+        private const uint LeafExtendedCapacity = 0x8000_0008;
+        private const uint LeafExtendedFeatures2 = 0x8000_0021;
+        private const uint LeafTopology = 0xB;
+        private const int HyperThreadingBit = 28;
 
         public static bool HasIoPorts => true;
 
@@ -290,22 +304,79 @@ namespace DotKernel.Hal.X64
         // x64 DMA is cache-coherent: only the ordering of the CPU's stores before the device is told.
         public static void SyncDma(ulong address, ulong bytes, ulong direction) => System.Threading.Interlocked.MemoryBarrier();
 
-        public static SpeculationReport Speculation
-        {
-            get
+        /// <summary>Whether programs run on page tables without the kernel (#113).</summary>
+        internal static bool IsolatesPrograms => s_speculation.IsolatesPrograms;
+
+        public static SpeculationReport Speculation => new(
+            s_speculation.IsolatesPrograms ? SpeculationStatus.Guarded : SpeculationStatus.NotAffected,
+            s_vendor == CpuVendor.Amd ? "AMD" : s_speculation.IsolatesPrograms ? "no RDCL_NO" : "RDCL_NO",
+            SpeculationStatus.Guarded,
+            null,
+            s_speculation.Guard switch
             {
-                CpuidResult r;
+                BranchGuard.AutomaticIbrs => "Automatic IBRS",
+                BranchGuard.Ibrs => "IBRS, always on",
+                BranchGuard.IbrsOnEntry => "IBRS on each entry",
+                _ => null,
+            },
+            s_speculation.HasBarrier ? "IBPB" : null,
+            s_speculation.GuardsNeighbours ? "STIBP" : null);
+
+        /// <summary>The MSRs are each CPU's own, and forget with it.</summary>
+        public static void GuardSpeculation(PlatformAccess* platform)
+        {
+            if (s_speculation.Guard == BranchGuard.AutomaticIbrs)
+                Instructions.WriteMsr(MsrEfer, Instructions.ReadMsr(MsrEfer) | EferAutomaticIbrs);
+            if (s_speculation.Control != 0)
+                Instructions.WriteMsr(MsrSpeculationControl, s_speculation.Control);
+            Instructions.WriteSpeculationOnEntry(s_speculation.Guard == BranchGuard.IbrsOnEntry ? s_speculation.Control : 0);
+        }
+
+        public static void SeparatePrograms() => Instructions.SeparatePrograms(s_speculation.HasBarrier);
+
+        private static X64SpeculationFacts ReadSpeculationFacts(uint maxLeaf)
+        {
+            var facts = new X64SpeculationFacts { IsIntel = s_vendor == CpuVendor.Intel, IsAmd = s_vendor == CpuVendor.Amd };
+            CpuidResult r;
+            if (maxLeaf >= LeafStructured)
+            {
                 Instructions.Cpuid(LeafStructured, 0, &r);
-                var capabilities = (r.Edx & (1u << ArchCapabilitiesBit)) != 0 ? Instructions.ReadMsr(MsrArchCapabilities) : 0;
-                var reported = (r.Edx & (1u << ArchCapabilitiesBit)) != 0;
-                var meltdown = (capabilities & RdclNo) != 0 ? SpeculationStatus.NotAffected
-                    : s_vendor == CpuVendor.Amd ? SpeculationStatus.NotAffected
-                    : reported ? SpeculationStatus.Affected
-                    : SpeculationStatus.NotReported;
-                var meltdownSource = (capabilities & RdclNo) != 0 ? "RDCL_NO" : s_vendor == CpuVendor.Amd ? "AMD" : reported ? "IA32_ARCH_CAPABILITIES" : "no IA32_ARCH_CAPABILITIES";
-                var branch = (capabilities & IbrsAll) != 0 ? SpeculationStatus.MitigationAvailable : SpeculationStatus.NotReported;
-                return new SpeculationReport(meltdown, meltdownSource, branch, (capabilities & IbrsAll) != 0 ? "IBRS_ALL" : "no enhanced IBRS");
+                facts.Leaf7Edx = r.Edx;
+                if (r.Eax >= 2)
+                {
+                    Instructions.Cpuid(LeafStructured, 2, &r);
+                    facts.Leaf7Sub2Edx = r.Edx;
+                }
             }
+
+            if ((facts.Leaf7Edx & (1u << ArchCapabilitiesBit)) != 0)
+                facts.ArchCapabilities = Instructions.ReadMsr(MsrArchCapabilities);
+
+            Instructions.Cpuid(LeafExtendedMax, 0, &r);
+            var maxExtended = r.Eax;
+            if (maxExtended >= LeafExtendedCapacity)
+            {
+                Instructions.Cpuid(LeafExtendedCapacity, 0, &r);
+                facts.ExtendedLeaf8Ebx = r.Ebx;
+            }
+
+            if (maxExtended >= LeafExtendedFeatures2)
+            {
+                Instructions.Cpuid(LeafExtendedFeatures2, 0, &r);
+                facts.ExtendedLeaf21Eax = r.Eax;
+            }
+
+            // Leaf 0Bh, level 0: the logical processors of a core. Without it, HTT says that a package has several, which may be threads.
+            Instructions.Cpuid(1, 0, &r);
+            facts.HasThreads = (r.Edx & (1u << HyperThreadingBit)) != 0;
+            if (maxLeaf >= LeafTopology)
+            {
+                Instructions.Cpuid(LeafTopology, 0, &r);
+                if ((r.Ebx & 0xFFFF) != 0)
+                    facts.HasThreads = (r.Ebx & 0xFFFF) > 1;
+            }
+
+            return facts;
         }
 
         private static bool Has(X64Feature feature) => (s_present & feature) != 0;

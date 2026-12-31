@@ -608,7 +608,7 @@ Security, memory safety and fault isolation (P1–P4) are not a phase: every mil
 - [x] NUMA-aware memory placement and scheduling on multi-socket machines. Done (#103), from ACPI's tables: a process has a home node for its memory and its threads. Tested in QEMU, which has no difference in speed between nodes.
 - [ ] IOMMU validated on real hardware for each architecture (the drivers arrived in M11).
 - [ ] Guard pages, stack canaries for kernel stacks, KASLR, CET/PAC/BTI where the CPU supports them, and an external review of the whole unsafe inventory.
-- [ ] Speculative-execution mitigations beyond the syscall boundary: KPTI on CPUs Meltdown affects (with PCID/ASIDs), and Spectre v2 controls per architecture, applied per CPU and logged.
+- [x] Speculative-execution mitigations beyond the syscall boundary: KPTI on CPUs Meltdown affects (with PCID/ASIDs), and Spectre v2 controls per architecture, applied per CPU and logged. Done (#113): x64 has both, arm64 the firmware's call, riscv64 has nothing to turn on. The mechanism is tested in QEMU and on an AMD CPU, PCIDs and Intel's controls are not. The other weaknesses are #241.
 - [ ] UEFI Secure Boot: signed Limine, a dotOS key for enrolment, and Limine verifying kernel and initrd hashes.
 - [ ] First real riscv64 hardware bring-up (see §21 for the open choice of board). Real PCs and the first arm64 boards (Raspberry Pis) are M17's.
 - **Exit:** the integration suite passes on the riscv64 board. CPUs can be taken offline and brought back online at runtime under load. A QEMU guest on every architecture suspends to RAM and resumes with apps, storage and networking still working, and NVMe/USB devices enter low-power states when idle under QEMU. (The real-laptop idle-power and suspend checks are M17's, where real PCs are brought up; decided 2026-12-19.)
@@ -1047,7 +1047,7 @@ Almost everything the kernel uses is architectural and identical on both vendors
 | IOMMU | AMD-Vi (ACPI `IVRS` table) | VT-d (ACPI `DMAR` table) | Two drivers behind `IIommu` (M11). |
 | x2APIC | Supported on Zen and later | Supported widely | Use x2APIC when CPUID reports it, otherwise xAPIC MMIO. |
 | Timers | Invariant TSC on modern parts; HPET sometimes absent | Invariant TSC; HPET usually present | Calibrate against HPET, fall back to the ACPI PM timer, then PIT. The clock is the invariant TSC, otherwise the HPET main counter, otherwise the TSC with a warning (M4). |
-| Errata / speculation | Spectre-style mitigations (IBPB, retpoline-equivalents) | Same plus Meltdown on older parts (would need KPTI) | Read `IA32_ARCH_CAPABILITIES`; KPTI only if Meltdown-vulnerable. Low priority, but logged at boot. |
+| Errata / speculation | Spectre-style mitigations (IBPB, retpoline-equivalents) | Same plus Meltdown on older parts (would need KPTI) | Read `IA32_ARCH_CAPABILITIES`; KPTI only if Meltdown-vulnerable (#113). Logged at boot. |
 | Microcode | — | — | Rely on firmware-loaded microcode. |
 
 **Test matrix:** QEMU TCG with `-cpu EPYC-v4` and `-cpu Skylake-Client-v4` (or newer models) in CI, so both vendor paths run on every change. Real hardware: at least one AMD (Zen 2+) and one Intel (8th gen+) machine, booted from a FAT32 USB stick.
@@ -1212,7 +1212,7 @@ Almost everything the kernel uses is architectural and identical on both vendors
 | Init in M6 | **C# compiled by ILC, on a first cut of the user runtime** | The plan has Init in safe C#; building it now proves C# in user mode in M6 rather than M8. The runtime carries only entry glue, syscall stubs, ILC's helpers and ELF TLS; M8 adds the heap and GC to it. |
 | When Init dies before supervision exists | **Report, reclaim, keep running** | The kernel logs a fault report, frees the process and keeps its exit record for a supervisor (M7 IPC). The reboot-on-Init-death policy arrives with supervision (M9). |
 | Where the syscall fuzzer runs | **In `build/test.sh`** | The repository has no CI service yet. Fixed seeds run on every architecture in the suite; a longer opt-in run uses a random seed and prints it. Hosted CI is a separate decision. |
-| Speculative-execution mitigations | **The syscall boundary's now; KPTI and Spectre v2 controls in M15 (#113)** | M6 clamps the syscall number and table indexes (Spectre v1), clears kernel values from registers on return to user mode, and logs the mitigations the CPU lacks. QEMU's emulator is not affected, so tests check the mechanism, not the attack. |
+| Speculative-execution mitigations | **The syscall boundary's in M6; KPTI and Spectre v2 controls in M15 (#113)** | M6 clamps the syscall number and table indexes (Spectre v1), clears kernel values from registers on return to user mode, and logs the mitigations the CPU lacks. QEMU's emulator is not affected, so tests check the mechanism, not the attack. |
 | Syscall numbers | **Permanent: once assigned, never changed or reused; a new call takes the next number after the highest ever assigned** | Keeps the ABI stable for programs built against older kernels. The numbers assigned in #28 (1–5, 10–13, 20–26, 30–35, 40–46, 50–51, 55–56, 60–66) are frozen as they are; their gaps stay unused, and the next new call is 67. A withdrawn call keeps its number and returns `InvalidSyscall`. A host test pins every assigned number. |
 
 **Decided (2026-12-17, M7)**
@@ -1457,3 +1457,5 @@ Almost everything the kernel uses is architectural and identical on both vendors
 | Where a process's memory is on a machine with several nodes (#103) | **On one home node, picked when it is made; its threads run there while there is room** | Memory where each thread first touches it would need pages that are given on touch, which the kernel has not. |
 | A full node or a busy one (#103) | **The nearest other is used; nothing fails and no CPU idles for the sake of being near** | Far memory is slower. None at all is worse. |
 | Loads on different nodes (#103) | **May differ by a quarter before a thread moves** | It leaves its memory behind. Within a node any difference still counts, which keeps the groups fair. |
+| Speculation guards that cost speed (#113) | **On wherever the CPU needs them, with a barrier at every change of process and no switch to turn them off** | The safe default. A call to another process and back goes from 1.15 to 3.6 µs on a Zen 3. |
+| CPUs that do not say whether Meltdown affects them (#113) | **Taken to be affected, except AMD's; on arm64 a warning, as no board in the plan has an affected core** | AMD says that its CPUs are not. |

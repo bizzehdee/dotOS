@@ -18,6 +18,11 @@ SECTIONS
 
     .text : {
         dk_text_start = .;
+        /* In pages of its own: all that a program's page tables have of the code on some x64 CPUs (#113). Empty elsewhere. */
+        dk_entry_text_start = .;
+        *(.entry.text)
+        . = ALIGN(4096);
+        dk_entry_text_end = .;
         *(.text .text.*)
         *(__managedcode)
         dk_text_end = .;

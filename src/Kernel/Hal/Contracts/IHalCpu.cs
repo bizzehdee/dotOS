@@ -136,8 +136,20 @@ namespace DotKernel.Hal.Contracts
         /// <summary>Stops this CPU for good, with interrupts masked. Never returns.</summary>
         static abstract void Halt();
 
-        /// <summary>What this CPU reports about Meltdown and Spectre v2 (#32), read after <see cref="Detect"/>.</summary>
+        /// <summary>What is done about Meltdown and Spectre v2 on this CPU (#32, #113), after <see cref="GuardSpeculation"/>.</summary>
         static abstract SpeculationReport Speculation { get; }
+
+        /// <summary>
+        /// Turns on what this CPU has against speculative execution (#113), before it runs any program. On each CPU, and again when one
+        /// has restarted or slept. <paramref name="platform"/>: for firmware that does it.
+        /// </summary>
+        static abstract void GuardSpeculation(PlatformAccess* platform);
+
+        /// <summary>
+        /// Before this CPU runs another program than last time (#113): no branch of the last one's steers one of the next one's.
+        /// Interrupts masked.
+        /// </summary>
+        static abstract void SeparatePrograms();
 
         /// <summary>
         /// The <paramref name="index"/>th range of I/O ports the kernel itself drives (#54, x86), which are never carved for a

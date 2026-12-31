@@ -370,7 +370,8 @@ namespace DotKernel.Core.Mm
             s_destroyingQuota = null;
             var released = Asid == AsidPool.Shared || s_asids.Release(Asid);
             SpinLock.Release(ref s_lock, state);
-            PhysicalMemory.Free(root);
+            for (var i = 0; i < HalMmu.UserRootFrames; i++)
+                PhysicalMemory.Free(new PhysAddr(root.Value + (ulong)i * PageBytes));
             HomeNodes.Leave(HomeNode);
             if (!released)
                 Panic.Now("an ASID was released twice");

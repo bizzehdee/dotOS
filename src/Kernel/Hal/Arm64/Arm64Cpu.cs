@@ -279,17 +279,43 @@ namespace DotKernel.Hal.Arm64
             Instructions.DataSynchronizationBarrierSystem();
         }
 
+        // CpuLocal.Hal, read by TrapVectors.S: the firmware's call that clears what the branch predictors remember, 0 for none.
+        private const int BranchCallSlot = 1;
+        private const ulong CallIsHvc = 1UL << 32;
+
         public static SpeculationReport Speculation
         {
             get
             {
+                // FEAT_CSV2 and FEAT_CSV3 (ID_AA64PFR0_EL1). Of Arm's own cores without CSV3, Cortex-A75 is the one that Meltdown affects
+                // (Trusted Firmware-A's advisory TFV-6).
                 var pfr0 = Instructions.ReadIdAa64Pfr0();
                 var csv3 = (pfr0 >> 60) & 0xF;
                 var csv2 = (pfr0 >> 56) & 0xF;
-                return new SpeculationReport(
-                    csv3 != 0 ? SpeculationStatus.NotAffected : SpeculationStatus.NotReported, csv3 != 0 ? "CSV3" : "CSV3 clear",
-                    csv2 != 0 ? SpeculationStatus.NotAffected : SpeculationStatus.NotReported, csv2 != 0 ? "CSV2" : "CSV2 clear");
+                var isCortexA75 = (Instructions.ReadMidr() & MidrModelMask) == MidrCortexA75;
+                var meltdown = csv3 != 0 ? SpeculationStatus.NotAffected : isCortexA75 ? SpeculationStatus.Affected : SpeculationStatus.NotReported;
+                var meltdownSource = csv3 != 0 ? "CSV3" : isCortexA75 ? "Cortex-A75" : "CSV3 clear";
+                if (Instructions.ReadCpuLocal()->Hal[BranchCallSlot] != 0)
+                    return new SpeculationReport(meltdown, meltdownSource, SpeculationStatus.Guarded, null, "firmware call on each entry", "firmware call");
+                return new SpeculationReport(meltdown, meltdownSource,
+                    csv2 != 0 ? SpeculationStatus.NotAffected : SpeculationStatus.NotReported, csv2 != 0 ? "CSV2" : "CSV2 clear, no firmware call for it");
             }
+        }
+
+        private const ulong MidrModelMask = 0xFF00_FFF0;        // implementer and part
+        private const ulong MidrCortexA75 = 0x4100_D0A0;
+
+        public static void GuardSpeculation(PlatformAccess* platform)
+        {
+            var function = Arm64Smp.FindBranchWorkaround(platform, out var isHvc);
+            Instructions.ReadCpuLocal()->Hal[BranchCallSlot] = function == 0 || !isHvc ? function : function | CallIsHvc;
+        }
+
+        public static void SeparatePrograms()
+        {
+            var call = Instructions.ReadCpuLocal()->Hal[BranchCallSlot];
+            if (call != 0)
+                Instructions.ClearBranches(call);
         }
     }
 }

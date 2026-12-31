@@ -184,6 +184,7 @@ namespace DotKernel.Core.Smp
             TlbShootdown.ServeMissed();
             HalTimer.InitialiseCpu();
             Topology.DescribeThisCpu();
+            HalCpu.GuardSpeculation(InterruptStartup.Platform);
             Power.CpuPower.ApplyHere();
             Scheduler.EnterIdle();
         }

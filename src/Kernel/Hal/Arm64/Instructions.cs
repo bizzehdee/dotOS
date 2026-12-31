@@ -28,6 +28,10 @@ namespace DotKernel.Hal.Arm64
         public static extern ulong PsciSmc(ulong function, ulong first, ulong second, ulong third);
 
         [MethodImpl(MethodImplOptions.InternalCall)]
+        [RuntimeImport("dk_arm64_clear_branches")]
+        public static extern void ClearBranches(ulong call);
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
         [RuntimeImport("dk_cpu_restart_address")]
         public static extern ulong CpuRestartAddress();
 

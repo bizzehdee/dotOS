@@ -62,11 +62,7 @@ namespace DotKernel.Hal.X64
         private static UnwindRegisters s_registers;
         private static UnwindWorkspace s_workspace;
 
-        // The other CPUs' GDTs and TSSs (#24); the boot CPU's are in TrapTables.S.
-        private static CpuTables s_cpuTables;
-
-        // Each CPU's TSS, by CPU index, for rsp0 (#29).
-        private static TssTable s_tss;
+        private static LoadedBitmaps s_bitmaps;
 
         private X64Trap()
         {
@@ -78,15 +74,9 @@ namespace DotKernel.Hal.X64
             s_ehFrameStart = (byte*)layout->EhFrameStart;
             s_ehFrameEnd = (byte*)layout->EhFrameEnd;
 
-            // The boot CPU's TSS is slot 0 of the per-CPU table, with room for an I/O permission bitmap (#54).
+            // Before the CPUs have numbers: the boot CPU's block is the first one, whatever its number will be.
             var tables = Instructions.TrapTables();
-            fixed (CpuTables* cpuTables = &s_cpuTables)
-            {
-                var tss = (TaskStateSegment*)&cpuTables->Tss[0];
-                LoadGdtAndTss(tables->Gdt, tss, tables->DoubleFaultStackTop, tables->NmiStackTop, tables->MachineCheckStackTop);
-                fixed (TssTable* table = &s_tss)
-                    table->Address[0] = (ulong)tss;
-            }
+            LoadGdtAndTss(tables->CpuBlocks, tables->DoubleFaultStackTop, tables->NmiStackTop, tables->MachineCheckStackTop);
 
             var idt = tables->Idt;
             for (var vector = 0; vector < IdtGates; vector++)
@@ -110,13 +100,10 @@ namespace DotKernel.Hal.X64
         public static void RestoreBootCpu()
         {
             var tables = Instructions.TrapTables();
-            fixed (CpuTables* cpuTables = &s_cpuTables)
-            {
-                var tss = (TaskStateSegment*)&cpuTables->Tss[0];
-                var ports = tss->IoMapBase;
-                LoadGdtAndTss(tables->Gdt, tss, tables->DoubleFaultStackTop, tables->NmiStackTop, tables->MachineCheckStackTop);
-                tss->IoMapBase = ports;
-            }
+            var tss = (TaskStateSegment*)tables->CpuBlocks;
+            var ports = tss->IoMapBase;
+            LoadGdtAndTss(tables->CpuBlocks, tables->DoubleFaultStackTop, tables->NmiStackTop, tables->MachineCheckStackTop);
+            tss->IoMapBase = ports;
 
             Instructions.LoadIdt(tables->Idt, (ushort)(IdtGates * sizeof(IdtGate) - 1));
         }
@@ -128,26 +115,36 @@ namespace DotKernel.Hal.X64
         // IST stacks must be this CPU's, and the IDT every CPU shares.
         public static void InitialiseCpu(CpuLocal* local, ulong* trapStackTops)
         {
-            var index = (int)local->Index;
-            fixed (CpuTables* tables = &s_cpuTables)
-            {
-                var gdt = &tables->Gdt[index * GdtEntries];
-                var tss = (TaskStateSegment*)&tables->Tss[index * TssStride];
-                LoadGdtAndTss(gdt, tss, trapStackTops[0], trapStackTops[1], trapStackTops[2]);
-                fixed (TssTable* table = &s_tss)
-                    table->Address[index] = (ulong)tss;
-            }
+            for (var i = 0; i < TrapStacksPerCpu; i++)
+                X64Mmu.ShareWithPrograms(trapStackTops[i] - IstStackBytes, IstStackBytes, PageFlags.Read | PageFlags.Write);
+            LoadGdtAndTss(Block((int)local->Index), trapStackTops[0], trapStackTops[1], trapStackTops[2]);
 
             var idt = Instructions.TrapTables()->Idt;
             Instructions.LoadIdt(idt, (ushort)(IdtGates * sizeof(IdtGate) - 1));
         }
 
-        private static void LoadGdtAndTss(ulong* gdt, TaskStateSegment* tss, ulong doubleFaultStack, ulong nmiStack, ulong machineCheckStack)
+        /// <summary>
+        /// The block of CPU <paramref name="index"/> (TrapTables.S). The boot CPU took the first one before it had a number, so the CPU
+        /// that is number 0 has the boot CPU's, if that is another.
+        /// </summary>
+        internal static byte* Block(int index)
         {
+            var boot = X64Smp.BootCpuIndex;
+            var slot = index == boot ? 0 : index == 0 ? boot : index;
+            return Instructions.TrapTables()->CpuBlocks + slot * BlockBytes;
+        }
+
+        /// <summary>Where a trap from user mode begins on that CPU while a program's own page tables are in use.</summary>
+        internal static ulong EntryStackTop(int index) => (ulong)Block(index) + BlockBytes;
+
+        private static void LoadGdtAndTss(byte* block, ulong doubleFaultStack, ulong nmiStack, ulong machineCheckStack)
+        {
+            var tss = (TaskStateSegment*)block;
+            var gdt = (ulong*)(block + GdtOffset);
             tss->Ist1 = doubleFaultStack;
             tss->Ist2 = nmiStack;
             tss->Ist3 = machineCheckStack;
-            tss->IoMapBase = TssStride;                       // past the limit: every port faults in user mode
+            tss->IoMapBase = NoPorts;
             ((byte*)tss)[TssBytes + IoBitmapBytes] = 0xFF;      // the bitmap's terminating byte (SDM vol. 1, 19.5.2)
 
             var tssBase = (ulong)tss;
@@ -173,22 +170,22 @@ namespace DotKernel.Hal.X64
         /// </summary>
         internal static void SetIoBitmap(int index, byte* bitmap, ulong key)
         {
-            fixed (TssTable* table = &s_tss)
+            fixed (LoadedBitmaps* table = &s_bitmaps)
             {
-                var tss = (TaskStateSegment*)table->Address[index];
+                var tss = (TaskStateSegment*)Block(index);
                 if (bitmap == null)
                 {
-                    tss->IoMapBase = TssStride;
+                    tss->IoMapBase = NoPorts;
                     return;
                 }
 
-                if (table->LoadedKey[index] != key)
+                if (table->Key[index] != key)
                 {
                     var target = (ulong*)((byte*)tss + TssBytes);
                     var source = (ulong*)bitmap;
                     for (var i = 0; i < IoBitmapBytes / 8; i++)
                         target[i] = source[i];
-                    table->LoadedKey[index] = key;
+                    table->Key[index] = key;
                 }
 
                 tss->IoMapBase = TssBytes;
@@ -200,8 +197,7 @@ namespace DotKernel.Hal.X64
         /// <summary>Where a trap from user mode on CPU <paramref name="index"/> starts its stack (#29).</summary>
         internal static void SetUserEntryStack(int index, ulong top)
         {
-            fixed (TssTable* table = &s_tss)
-                ((TaskStateSegment*)table->Address[index])->Rsp0 = top;
+            ((TaskStateSegment*)Block(index))->Rsp0 = X64Cpu.IsolatesPrograms ? EntryStackTop(index) : top;
         }
 
         // The stubs have no frame, so returning from one takes only the return address.
@@ -510,23 +506,21 @@ namespace DotKernel.Hal.X64
             _ => "reserved vector",
         };
 
-        // A TSS (104 bytes), its I/O permission bitmap (8 KiB, one bit per port) and the terminating 0xFF byte, rounded up.
+        // A CPU's block: a TSS (104 bytes), its I/O permission bitmap (8 KiB, one bit per port), the terminating 0xFF byte, the GDT,
+        // and the entry stack, which has the rest: some 3900 bytes, of which a frame and a register are used.
         private const ushort TssBytes = 104;
         private const int IoBitmapBytes = 8192;
-        private const ushort TssStride = 8304;
+        private const int GdtOffset = 8304;
+        internal const int BlockBytes = 12288;
+        private const ulong IstStackBytes = 16384;
 
-        private struct TssTable
+        // Where a TSS says that its bitmap is when no port is open: past its limit, so that every port faults in user mode.
+        private const ushort NoPorts = GdtOffset;
+
+        // The key of the bitmap that each CPU's TSS holds (#54).
+        private struct LoadedBitmaps
         {
-            public fixed ulong Address[IHalSmp.MaxCpus];
-
-            // The key of the bitmap each CPU's TSS holds (#54).
-            public fixed ulong LoadedKey[IHalSmp.MaxCpus];
-        }
-
-        private struct CpuTables
-        {
-            public fixed ulong Gdt[GdtEntries * IHalSmp.MaxCpus];
-            public fixed byte Tss[TssStride * IHalSmp.MaxCpus];
+            public fixed ulong Key[IHalSmp.MaxCpus];
         }
     }
 }

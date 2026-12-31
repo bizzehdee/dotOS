@@ -274,5 +274,14 @@ namespace DotKernel.Hal.RiscV64
 
         public static SpeculationReport Speculation =>
             new(SpeculationStatus.NotReported, "no architectural reporting", SpeculationStatus.NotReported, "no architectural reporting");
+
+        // The architecture has no control over what the predictors remember.
+        public static void GuardSpeculation(PlatformAccess* platform)
+        {
+        }
+
+        public static void SeparatePrograms()
+        {
+        }
     }
 }

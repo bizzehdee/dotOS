@@ -6,11 +6,12 @@ namespace DotKernel.Hal.Contracts
     // core this way. AllocateZeroedFrame returns a zeroed frame's physical address, or 0 when none is left.
     internal readonly unsafe struct PageTableMemory
     {
-        public PageTableMemory(ulong directMapOffset, delegate*<ulong> allocateZeroedFrame, delegate*<ulong, void> freeFrame)
+        public PageTableMemory(ulong directMapOffset, delegate*<ulong> allocateZeroedFrame, delegate*<ulong, void> freeFrame, delegate*<ulong> allocateZeroedPair = null)
         {
             DirectMapOffset = directMapOffset;
             AllocateZeroedFrame = allocateZeroedFrame;
             FreeFrame = freeFrame;
+            AllocateZeroedPair = allocateZeroedPair;
         }
 
         public ulong DirectMapOffset { get; }
@@ -18,6 +19,9 @@ namespace DotKernel.Hal.Contracts
         public delegate*<ulong> AllocateZeroedFrame { get; }
 
         public delegate*<ulong, void> FreeFrame { get; }
+
+        /// <summary>Two frames in a row, for a root and the program's beside it (x64, #113). 0 when there are none.</summary>
+        public delegate*<ulong> AllocateZeroedPair { get; }
 
         public ulong* Table(ulong physical) => (ulong*)(DirectMapOffset + physical);
     }

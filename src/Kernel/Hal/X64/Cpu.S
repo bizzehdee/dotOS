@@ -425,16 +425,27 @@ dk_set_cpu_local:
     LEAF_CFI dk_write_cr3, "mov %rdi, %cr3"
 
 /* void dk_invpcid_single(ulong pcid): INVPCID type 1, every non-global entry tagged with the PCID, on
-   this CPU (Intel SDM Vol. 2A, INVPCID). The descriptor is { pcid, linear address 0 }. */
+   this CPU (Intel SDM Vol. 2A, INVPCID). The descriptor is { pcid, linear address 0 }.
+   void dk_invpcid_all(void): type 2, every entry of every PCID. */
+    .global dk_invpcid_all
+    .type dk_invpcid_all, @function
+dk_invpcid_all:
+    .cfi_startproc
+    xor %edi, %edi
+    mov $2, %eax
+    jmp 1f
+    .cfi_endproc
+    .size dk_invpcid_all, . - dk_invpcid_all
+
     .global dk_invpcid_single
     .type dk_invpcid_single, @function
 dk_invpcid_single:
     .cfi_startproc
-    sub $16, %rsp
+    mov $1, %eax
+1:  sub $16, %rsp
     .cfi_adjust_cfa_offset 16
     mov %rdi, (%rsp)
     movq $0, 8(%rsp)
-    mov $1, %eax
     invpcid (%rsp), %rax
     add $16, %rsp
     .cfi_adjust_cfa_offset -16

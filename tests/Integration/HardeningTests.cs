@@ -65,8 +65,8 @@ public sealed partial class HardeningTests
 
     [Theory]
     [InlineData("x64", "speculation: Meltdown: not affected \\(AMD\\)")]
-    [InlineData("arm64", "warning: speculation: Meltdown: not reported by the CPU \\(CSV3 clear\\); page-table isolation not yet applied \\(#113\\)")]
-    [InlineData("riscv64", "warning: speculation: Meltdown: not reported by the CPU \\(no architectural reporting\\); page-table isolation not yet applied \\(#113\\)")]
+    [InlineData("arm64", "warning: speculation: Meltdown: not reported by the CPU, and nothing is done about it \\(CSV3 clear\\)")]
+    [InlineData("riscv64", "warning: speculation: Meltdown: not reported by the CPU, and nothing is done about it \\(no architectural reporting\\)")]
     public async Task TheBootLogReportsSpeculativeExecutionMeasures(string arch, string meltdown)
     {
         var (lines, result) = await BootAsync(arch, "init");
