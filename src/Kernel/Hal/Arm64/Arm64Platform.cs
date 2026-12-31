@@ -1,5 +1,7 @@
 using DotKernel.Hal.Acpi;
 using DotKernel.Hal.Contracts;
+using DotKernel.Hal.DeviceTree;
+using DotKernel.Hal.Limine;
 
 namespace DotKernel.Hal.Arm64
 {
@@ -13,9 +15,21 @@ namespace DotKernel.Hal.Arm64
         {
         }
 
-        // The firmware has already set the PL011 up; there is nothing to do.
-        public static void ConsoleInitialise()
+        private const ulong MaxDeviceTreeBytes = 1UL << 20;
+
+        // The firmware, or the Raspberry Pi's boot shim, has already set the PL011 up. The shim's direct map has its registers too.
+        public static void ConsoleInitialise(Requests* requests)
         {
+            var firmware = requests->FirmwareType.Response;
+            if (firmware == null || firmware->FirmwareType != FirmwareKind.RaspberryPi)
+                return;
+            var blob = requests->Dtb.Response;
+            var directMap = requests->Hhdm.Response;
+            if (blob != null && directMap != null && FlattenedDeviceTree.TryOpen(blob->Blob, MaxDeviceTreeBytes, out var tree)
+                && tree.TryFindRegisters("arm,pl011", 0, out _, out var address, out _))
+                Pl011Console.Move((nuint)address, (nuint)(address + directMap->Offset));
+            else
+                Pl011Console.Move(0, 0);
         }
 
         public static void ConsoleWrite(byte value) => Pl011Console.Write(value);
@@ -24,7 +38,8 @@ namespace DotKernel.Hal.Arm64
         // into the kernel's device window, and TTBR0 is left empty.
         public static void ConsoleUseKernelTables(delegate*<PhysAddr, ulong, VirtAddr> mapDevice)
         {
-            Pl011Console.Remap((nuint)mapDevice(new PhysAddr(Pl011Console.Pl011Base), 4096).Value);
+            if (Pl011Console.Physical != 0)
+                Pl011Console.Remap((nuint)mapDevice(new PhysAddr(Pl011Console.Physical), 4096).Value);
             Arm64Mmu.LeaveBootTtbr0();
         }
 
@@ -99,18 +114,25 @@ namespace DotKernel.Hal.Arm64
             {
                 return platform->Acpi.TryFind(Spcr.Signature, out var table, out var length)
                     && Spcr.TryRead(table, length, out var type, out var registers, out var gic, out intid)
-                    && type == Spcr.InterfacePl011 && gic && registers.Address == Pl011Console.Pl011Base;
+                    && type == Spcr.InterfacePl011 && gic && registers.Address == Pl011Console.Physical;
             }
 
             // <type number flags>: type 0 is an SPI, numbered from INTID 32; flags 1 and 2 are edges.
             var tree = platform->DeviceTree;
             if (!platform->HasDeviceTree
-                || !tree.TryFindCompatible("arm,pl011", out var uart, out var addressCells, out var sizeCells)
-                || !tree.TryReadReg(uart, 0, addressCells, sizeCells, out var address, out _)
-                || address != Pl011Console.Pl011Base
-                || !tree.TryReadCell(uart, "interrupts", 0, out var specifierType) || specifierType != 0
-                || !tree.TryReadCell(uart, "interrupts", 1, out var number)
-                || !tree.TryReadCell(uart, "interrupts", 2, out var flags))
+                || !tree.TryFindRegisters("arm,pl011", 0, out var uart, out var address, out _)
+                || address != Pl011Console.Physical
+                || !tree.TryReadCell(uart, "interrupts", 0, out var specifierType)
+                || !tree.TryReadCell(uart, "interrupts", 1, out var number))
+                return false;
+            if (Arm64Irq.IsBroadcom)
+            {
+                // <bank bit>, always a level.
+                intid = specifierType * 32 + number;
+                return true;
+            }
+
+            if (specifierType != 0 || !tree.TryReadCell(uart, "interrupts", 2, out var flags))
                 return false;
 
             intid = number + 32;

@@ -1,4 +1,5 @@
 using DotKernel.Hal.Contracts;
+using DotKernel.Hal.Limine;
 
 namespace DotKernel.Hal.RiscV64
 {
@@ -21,7 +22,7 @@ namespace DotKernel.Hal.RiscV64
 
         // The SBI debug console needs no MMIO mapping, so it works before the kernel owns its page
         // tables. Firmware older than SBI 2.0 lacks it; the legacy putchar serves then.
-        public static void ConsoleInitialise() => s_debugConsole = Sbi.ProbeExtension(Sbi.ExtensionDebugConsole);
+        public static void ConsoleInitialise(Requests* requests) => s_debugConsole = Sbi.ProbeExtension(Sbi.ExtensionDebugConsole);
 
         // The console needs no mapping (#29).
         public static void ConsoleUseKernelTables(delegate*<PhysAddr, ulong, VirtAddr> mapDevice)

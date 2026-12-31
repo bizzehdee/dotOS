@@ -4,17 +4,20 @@ using DotKernel.Hal.Limine;
 
 namespace DotKernel.Core.Boot
 {
-    // The kernel runs only when started through 64-bit UEFI (plan §2, "Firmware requirements").
+    // The kernel runs only when started through 64-bit UEFI (plan §2, "Firmware requirements"), or by our own boot shim on a Raspberry Pi (#128).
     internal static unsafe class FirmwareCheck
     {
-        // LIMINE_FIRMWARE_TYPE_EFI64.
-        private const ulong Efi64 = 2;
-
         public static void Require(FirmwareTypeResponse* response)
         {
-            if (response != null && response->FirmwareType == Efi64)
+            if (response != null && response->FirmwareType == FirmwareKind.Efi64)
             {
                 KernelLog.WriteLine("firmware: UEFI");
+                return;
+            }
+
+            if (response != null && response->FirmwareType == FirmwareKind.RaspberryPi)
+            {
+                KernelLog.WriteLine("firmware: Raspberry Pi");
                 return;
             }
 

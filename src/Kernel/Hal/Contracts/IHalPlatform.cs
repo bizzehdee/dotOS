@@ -1,10 +1,12 @@
+using DotKernel.Hal.Limine;
+
 namespace DotKernel.Hal.Contracts
 {
     /// <summary>The machine around the CPU: early console and emulator control (plan §3.1).</summary>
     internal unsafe interface IHalPlatform
     {
-        /// <summary>Prepares the early serial console. Called once, before any <see cref="ConsoleWrite"/>.</summary>
-        static abstract void ConsoleInitialise();
+        /// <summary>Prepares the early serial console, which the boot loader's answers may say the place of. Called once, before any <see cref="ConsoleWrite"/>.</summary>
+        static abstract void ConsoleInitialise(Requests* requests);
 
         /// <summary>
         /// Once the kernel's own tables are active: moves the console onto a mapping they hold, through

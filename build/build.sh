@@ -9,6 +9,7 @@ dk_repo_root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 . "$dk_repo_root/build/lib/arch.sh"
 . "$dk_repo_root/build/lib/ilc.sh"
 . "$dk_repo_root/build/lib/clrjit.sh"
+. "$dk_repo_root/build/lib/pi.sh"
 . "$dk_repo_root/build/lib/link.sh"
 . "$dk_repo_root/build/lib/limine.sh"
 . "$dk_repo_root/build/lib/roots.sh"
@@ -285,6 +286,14 @@ for arch in $arches; do
         done
     fi
     dk_build_initrd "$out_dir/$arch/initrd.tar" "${initrd_files[@]}"
+
+    if [ "$arch" = arm64 ]; then
+        dk_info "[$arch] building the Raspberry Pi's kernel8.img"
+        dk_build_pi_shim "$ilc" "$corlib_dll" "$configuration" "$out_dir/$arch"
+        pi_dir=$(dk_pi_fetch) || exit 1
+        # run.sh takes it from there, and never downloads.
+        cp "$pi_dir/bcm2710-rpi-3-b.dtb" "$out_dir/$arch/"
+    fi
 done
 
 if [ -z "$kernel_arches" ]; then

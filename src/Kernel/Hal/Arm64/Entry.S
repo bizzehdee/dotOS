@@ -209,8 +209,7 @@ dk_ap_entry:
  * Arm64Smp.CpuRestart. It takes over the boot CPU's translation registers. TTBR0 maps this page at its physical address, so the code goes on when the MMU
  * comes on, and then jumps to where the kernel is linked. All of it lies in one page.
  *
- * PSCI starts a CPU at the highest level that is not secure. When the kernel runs at EL1 below an EL2 without VHE, this goes down to EL1 first, with EL2
- * out of the way: no traps, the timer and the GIC's registers left to EL1.
+ * PSCI starts a CPU at the highest level that is not secure. When the kernel runs at EL1 below an EL2 without VHE, this goes down to EL1 first.
  */
     .equ BLOCK_LEVEL, 0
     .equ BLOCK_HCR,   8
@@ -218,10 +217,6 @@ dk_ap_entry:
     .equ BLOCK_TTBR1, 32                    /* and SCTLR */
     .equ BLOCK_TTBR0, 48                    /* and the stack */
     .equ BLOCK_NEXT,  64                    /* and the CpuLocal */
-    .equ HCR_RW,      (1 << 31)
-    .equ HCR_PAC,     (3 << 40)             /* APK and API: PAC works below EL2. Ignored on a CPU without it */
-    .equ SCTLR_EL1_RES1, 0x30d00800         /* the bits that are 1 on a CPU without later features; the MMU off */
-    .equ SPSR_EL1H_MASKED, 0x3c5
 
     .balign 512
     .global dk_cpu_restart
@@ -235,37 +230,7 @@ dk_cpu_restart:
     cmp x9, #2                              /* 2 above 1 is all that can be */
     b.ne 9f
 
-    ldr x9, =(HCR_RW | HCR_PAC)
-    msr hcr_el2, x9
-    mrs x9, cnthctl_el2
-    orr x9, x9, #3
-    msr cnthctl_el2, x9
-    msr cntvoff_el2, xzr
-    mov x9, #0x33ff
-    msr cptr_el2, x9
-    msr hstr_el2, xzr
-    msr vttbr_el2, xzr
-    mrs x9, midr_el1
-    msr vpidr_el2, x9
-    mrs x9, mpidr_el1
-    msr vmpidr_el2, x9
-    mrs x9, id_aa64pfr0_el1
-    ubfx x9, x9, #24, #4                    /* the GIC's system registers */
-    cbz x9, 1f
-    mrs x9, S3_4_C12_C9_5                   /* ICC_SRE_EL2: SRE and Enable */
-    orr x9, x9, #1
-    orr x9, x9, #8
-    msr S3_4_C12_C9_5, x9
-    isb
-    msr S3_4_C12_C11_0, xzr                 /* ICH_HCR_EL2 */
-1:  ldr x9, =SCTLR_EL1_RES1
-    msr sctlr_el1, x9
-    mov x9, #SPSR_EL1H_MASKED
-    msr spsr_el2, x9
-    adr x9, 3f
-    msr elr_el2, x9
-    isb
-    eret
+    LEAVE_EL2 3f
 
 2:  cmp x9, #2
     b.ne 3f

@@ -12,7 +12,7 @@ namespace DotOS.Tests.Analyzers;
 /// </summary>
 internal static class UnsafeInventory
 {
-    public static readonly string[] Roots = ["src/Kernel", "src/Corlib", "src/User/Runtime", "src/Abi"];
+    public static readonly string[] Roots = ["src/Kernel", "src/Boot", "src/Corlib", "src/User/Runtime", "src/Abi"];
 
     public static string Generate(string repositoryRoot)
     {

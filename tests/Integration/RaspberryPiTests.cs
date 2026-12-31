@@ -1,0 +1,104 @@
+using System.Globalization;
+using System.Text.RegularExpressions;
+using DotOS.Tests.Integration.Infrastructure;
+using Xunit;
+
+namespace DotOS.Tests.Integration;
+
+/// <summary>QEMU's Raspberry Pi 3B: our own boot shim in place of UEFI and Limine (#128), and Broadcom's interrupt controllers in place of a GIC (#130).</summary>
+public sealed partial class RaspberryPiTests
+{
+    [Fact]
+    public async Task TheBoardBootsToInitWithEverythingTheShimHandsOver()
+    {
+        var (lines, result) = await BootAsync(null);
+        foreach (var expected in (string[])
+        [
+            "dotOS on Raspberry Pi 3 Model B",
+            "kernel address: random",
+            "firmware: Raspberry Pi",
+            // The first page has the other CPUs' loops. The VideoCore keeps the last 64 MiB.
+            @"  0x0000000000000000-0x0000000000000fff 4 KiB reserved",
+            @"  0x[0-9a-f]+-0x000000003bffffff .*",
+            @"  0x000000003c[0-9a-f]+-0x000000003c[0-9a-f]+ 1 MiB framebuffer",
+            "initrd: [0-9]+ MiB",
+            "interrupts: BCM2836 \\+ BCM2835, 72 inputs, described by the device tree",
+            "smp: 4 CPUs reported, IPIs through BCM2836 mailbox",
+            "smp: 4 CPUs online",
+            "firmware console: reserved 0x3f215040",
+            "user boot-framebuffer: 640x480, 32 bits per pixel, pitch 2560, published",
+            "init exited with status 0",
+        ])
+        {
+            Assert.True(SerialOutput.HasLine(lines, expected), $"No line '{expected}'.\n{result.Transcript}");
+        }
+
+        Assert.True(result.ExitCode == Qemu.SuccessExitCode, $"Expected exit {Qemu.SuccessExitCode}.\n{result.Transcript}");
+    }
+
+    [Fact]
+    public async Task EveryBootHasTheKernelSomewhereElseAndAPanicStillNamesItsFunctions()
+    {
+        var first = await SlideOfAPanic();
+        var second = await SlideOfAPanic();
+
+        Assert.True(first != 0 && second != 0 && first != second, $"The kernel was moved by 0x{first:x} and 0x{second:x}.");
+    }
+
+    [Theory]
+    [InlineData("tick", "tick: 10 ticks in [0-9]+ ms")]
+    [InlineData("smp", "smp: 3 IPIs sent and answered")]
+    [InlineData("map-stress", null)]
+    [InlineData("sched-busy", null)]
+    [InlineData("sched-tickless", null)]
+    [InlineData("user-threads", null)]
+    [InlineData("user-faults", null)]
+    [InlineData("user-kill-storm", null)]
+    [InlineData("ipc-pingpong", null)]
+    public async Task TheKernelsOwnTestsPassThere(string scenario, string? expected)
+    {
+        var (lines, result) = await BootAsync(scenario);
+
+        if (expected is not null)
+            Assert.True(SerialOutput.HasLine(lines, expected), $"{scenario}: no line '{expected}'.\n{result.Transcript}");
+        Assert.True(result.ExitCode == Qemu.SuccessExitCode, $"{scenario}: expected exit {Qemu.SuccessExitCode}.\n{result.Transcript}");
+    }
+
+    /// <summary>The PL011 is bit 25 of bank 2: 89.</summary>
+    [Fact]
+    public async Task ADevicesInterruptArrivesThroughBothControllers()
+    {
+        var cancellation = TestContext.Current.CancellationToken;
+        await using var qemu = Qemu.StartTestImage(Qemu.RaspberryPi, scenario: "serial-receive", interactive: true);
+        var waiting = await qemu.WaitForLineAsync("serial-receive: waiting", Qemu.BootTimeout, cancellation);
+        if (waiting)
+            await qemu.WriteInputAsync("dk\n");
+        var result = await qemu.WaitAsync(Qemu.BootTimeout, cancellation);
+        var lines = SerialOutput.Lines(result.StandardOutput);
+
+        Assert.True(waiting, $"The kernel never waited for input.\n{result.Transcript}");
+        foreach (var value in new[] { "0x64", "0x6b", "0x0a" })
+            Assert.True(SerialOutput.HasLine(lines, $"serial-receive: byte {value} on irq 89"), $"Byte {value} did not arrive.\n{result.Transcript}");
+        Assert.True(result.ExitCode == Qemu.SuccessExitCode, $"Expected exit {Qemu.SuccessExitCode}.\n{result.Transcript}");
+    }
+
+    private static async Task<ulong> SlideOfAPanic()
+    {
+        var (_, result) = await BootAsync("page-fault");
+        var moved = Moved().Match(result.StandardOutput);
+        Assert.True(moved.Success, $"The panic does not say where the kernel is.\n{result.Transcript}");
+        Assert.True(result.StandardOutput.Contains("KernelMain__Continue+0x", StringComparison.Ordinal), $"The panic names no functions.\n{result.Transcript}");
+        return ulong.Parse(moved.Groups["slide"].Value, NumberStyles.HexNumber, CultureInfo.InvariantCulture);
+    }
+
+    private static async Task<(IReadOnlyList<string> Lines, ProcessResult Result)> BootAsync(string? scenario)
+    {
+        await using var qemu = Qemu.StartTestImage(Qemu.RaspberryPi, scenario: scenario);
+        var result = await qemu.WaitAsync(Qemu.BootTimeout, TestContext.Current.CancellationToken);
+        Assert.False(result.TimedOut, $"{scenario ?? "The test boot"} did not finish within {Qemu.BootTimeout}.\n{result.Transcript}");
+        return (SerialOutput.Lines(result.StandardOutput), result);
+    }
+
+    [GeneratedRegex(@"kernel moved by 0x(?<slide>[0-9a-f]{8})")]
+    private static partial Regex Moved();
+}

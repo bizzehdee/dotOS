@@ -21,7 +21,7 @@ namespace DotKernel.Core
         private static void Run(Requests* requests, ImageLayout* layout)
         {
             HalCheck.Verify<HalCpu, HalTrap, HalPlatform, HalMmu, HalIrq, HalTimer, HalContext, HalSmp, HalSyscall, HalIommu>();
-            HalPlatform.ConsoleInitialise();
+            HalPlatform.ConsoleInitialise(requests);
 
             // Before any code that reads a GC static base or makes an interface call.
             RuntimeStartup.Initialise((byte*)layout->ReadyToRunHeader);

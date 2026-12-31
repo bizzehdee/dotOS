@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- What the Raspberry Pi's firmware starts in place of a kernel (#128): it starts kernel.elf as Limine would. arm64 only. -->
+  <PropertyGroup>
+    <AssemblyName>DotOS.PiShim</AssemblyName>
+    <DotOSKind>Kernel</DotOSKind>
+    <RootNamespace>DotOS.Boot.PiShim</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- The kernel's own: what it asks a boot loader for, its device tree reader and its page tables. -->
+    <Compile Include="../../Kernel/Hal/Common/DeviceTree/DeviceTreeNode.cs;../../Kernel/Hal/Common/DeviceTree/FlattenedDeviceTree.cs;../../Kernel/Hal/Common/DeviceTree/NodeName.cs" Link="Kernel/DeviceTree/%(Filename)%(Extension)" />
+    <Compile Include="../../Kernel/Hal/Common/Limine/*.cs" Link="Kernel/Limine/%(Filename)%(Extension)" />
+    <Compile Include="../../Kernel/Hal/Common/Paging/*.cs" Link="Kernel/Paging/%(Filename)%(Extension)" />
+    <Compile Include="../../Kernel/Hal/Arm64/Arm64PageTableFormat.cs" Link="Kernel/Arm64/%(Filename)%(Extension)" />
+    <Compile Include="../../Kernel/Hal/Contracts/PhysAddr.cs;../../Kernel/Hal/Contracts/VirtAddr.cs;../../Kernel/Hal/Contracts/PageFlags.cs;../../Kernel/Hal/Contracts/PageSize.cs;../../Kernel/Hal/Contracts/PageTableMemory.cs;../../Kernel/Hal/Contracts/MapResult.cs;../../Kernel/Hal/Contracts/UnmapResult.cs" Link="Kernel/Contracts/%(Filename)%(Extension)" />
+    <Compile Include="../../Kernel/Core/Rt/ReversePInvoke.cs" Link="Kernel/Rt/%(Filename)%(Extension)" />
+    <ProjectReference Include="../../Corlib/DotOS.Corlib.csproj" />
+  </ItemGroup>
+</Project>

@@ -2,7 +2,8 @@
 # Boots a built disk image under QEMU with UEFI firmware; the serial console is this terminal.
 # QEMU's exit status is passed through: 33 means the kernel ended QEMU after a successful test boot.
 #
-# usage: run.sh --arch x64|arm64|riscv64 [--test | --scenario NAME | --image FILE] [--iommu | --amd-iommu] [--secure-boot] [--gdb-port N] [--deploy-port N] [-- extra QEMU arguments]
+# usage: run.sh --arch x64|arm64|riscv64 [--machine raspi3b] [--test | --scenario NAME | --image FILE] [--iommu | --amd-iommu] [--secure-boot] [--gdb-port N] [--deploy-port N] [-- extra QEMU arguments]
+#   --machine raspi3b  arm64: a Raspberry Pi 3B (#128), which starts out/arm64/kernel8.img as the board's firmware does: no UEFI, no disk
 #   --test          boot out/disk-test.img, whose command line makes the kernel end QEMU
 #   --scenario NAME boot out/disk-test-NAME.img, which also makes the kernel run test scenario NAME
 #                   (build/lib/image.sh lists them)
@@ -24,10 +25,12 @@ dk_repo_root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 . "$dk_repo_root/build/lib/image.sh"
 
 usage() {
-    printf 'usage: %s --arch x64|arm64|riscv64 [--test | --scenario NAME | --image FILE] [--iommu | --amd-iommu] [--secure-boot] [--gdb-port N] [--deploy-port N] [-- extra QEMU arguments]\n' "$(basename "$0")"
+    printf 'usage: %s --arch x64|arm64|riscv64 [--machine raspi3b] [--test | --scenario NAME | --image FILE] [--iommu | --amd-iommu] [--secure-boot] [--gdb-port N] [--deploy-port N] [-- extra QEMU arguments]\n' "$(basename "$0")"
 }
 
 arch=""
+machine=""
+command_line=""
 image_name="disk.img"
 image=""
 snapshot=on
@@ -40,7 +43,8 @@ extra=()
 while [ $# -gt 0 ]; do
     case "$1" in
         --arch) [ $# -ge 2 ] || dk_die "--arch needs a value"; arch="$2"; shift 2 ;;
-        --test) image_name="disk-test.img"; shift ;;
+        --machine) [ $# -ge 2 ] || dk_die "--machine needs a value"; machine="$2"; shift 2 ;;
+        --test) image_name="disk-test.img"; command_line="dk.test-exit"; shift ;;
         --scenario)
             [ $# -ge 2 ] || dk_die "--scenario needs a name"
             # The name becomes part of a path: letters, digits and hyphens only.
@@ -48,6 +52,7 @@ while [ $# -gt 0 ]; do
                 ''|*[!a-z0-9-]*) dk_die "--scenario must be lowercase letters, digits and hyphens" ;;
             esac
             image_name="disk-test-$2.img"
+            command_line="dk.test-exit dk.test-scenario=$2"
             shift 2
             ;;
         --image) [ $# -ge 2 ] || dk_die "--image needs a file"; image="$2"; snapshot=off; shift 2 ;;
@@ -77,6 +82,34 @@ case "$deploy_port" in
 esac
 
 out_dir="$dk_repo_root/out"
+
+# dk_run_qemu <argument>...: runs $qemu as a child whose PID is known, so a signal that stops this script stops QEMU too, and exits with its status.
+# <&0 keeps this terminal as QEMU's input; a background job would otherwise get /dev/null.
+dk_run_qemu() {
+    local status
+    "$qemu" "$@" <&0 &
+    qemu_pid=$!
+    trap 'kill "$qemu_pid" 2>/dev/null || true' INT TERM HUP
+    while :; do
+        status=0
+        wait "$qemu_pid" || status=$?
+        # A trapped signal interrupts wait early; keep waiting until QEMU itself has gone.
+        kill -0 "$qemu_pid" 2>/dev/null || break
+    done
+    exit "$status"
+}
+
+if [ -n "$machine" ]; then
+    [ "$machine" = raspi3b ] && [ "$arch" = arm64 ] || dk_die "--machine is raspi3b, with --arch arm64"
+    [ -z "$image$gdb_port$deploy_port" ] && [ "$iommu" = 0 ] && [ "$secure_boot" = 0 ] \
+        || dk_die "--machine raspi3b goes with --test and --scenario only"
+    dk_require_tool "$qemu" "QEMU"
+    [ -f "$out_dir/arm64/kernel8.img" ] || dk_die "$out_dir/arm64/kernel8.img is missing; run build/build.sh --arch arm64 first"
+    # QEMU does here what the firmware does on the board: it puts the three into memory, and the command line into the device tree.
+    dk_run_qemu -machine raspi3b -kernel "$out_dir/arm64/kernel8.img" -initrd "$out_dir/arm64/initrd.tar" -dtb "$out_dir/arm64/bcm2710-rpi-3-b.dtb" \
+        -append "$command_line" -serial stdio -display none -no-reboot -semihosting "${extra[@]}"
+fi
+
 image="${image:-$out_dir/$image_name}"
 case "$image" in *,*) dk_die "QEMU takes no comma in an image's path" ;; esac
 [ -f "$image" ] || dk_die "$image is missing; run build/build.sh --arch $arch first"
@@ -166,15 +199,4 @@ if [ -n "$deploy_port" ]; then
         -device virtio-serial-pci,id=dkdeployserial,disable-legacy=on -device virtconsole,chardev=dkdeploy,bus=dkdeployserial.0)
 fi
 
-# QEMU runs as a child whose PID is known, so a signal that stops this script stops QEMU too.
-# <&0 keeps this terminal as QEMU's input; a background job would otherwise get /dev/null.
-"$qemu" "${args[@]}" "${extra[@]}" <&0 &
-qemu_pid=$!
-trap 'kill "$qemu_pid" 2>/dev/null || true' INT TERM HUP
-while :; do
-    status=0
-    wait "$qemu_pid" || status=$?
-    # A trapped signal interrupts wait early; keep waiting until QEMU itself has gone.
-    kill -0 "$qemu_pid" 2>/dev/null || break
-done
-exit "$status"
+dk_run_qemu "${args[@]}" "${extra[@]}"

@@ -38,11 +38,14 @@
     <Compile Include="../../src/Kernel/Hal/Common/Paging/*.cs" Link="Kernel/Hal/Common/Paging/%(Filename)%(Extension)" />
     <Compile Include="../../src/Kernel/Hal/X64/X64PageTableFormat.cs;../../src/Kernel/Hal/X64/VtdFormat.cs;../../src/Kernel/Hal/X64/AmdViFormat.cs;../../src/Kernel/Hal/X64/TimerCalibration.cs;../../src/Kernel/Hal/X64/CpuidResult.cs;../../src/Kernel/Hal/X64/X64Speed.cs;../../src/Kernel/Hal/X64/X64Speculation.cs;../../src/Kernel/Hal/X64/X64RootPair.cs;../../src/Kernel/Hal/X64/MwaitStates.cs;../../src/Kernel/Hal/X64/Topology/*.cs" Link="Kernel/Hal/X64/%(Filename)%(Extension)" />
     <Compile Include="../../src/Kernel/Hal/Arm64/Arm64PageTableFormat.cs;../../src/Kernel/Hal/Arm64/SmmuFormat.cs" Link="Kernel/Hal/Arm64/%(Filename)%(Extension)" />
-    <Compile Include="../../src/Kernel/Hal/Common/Limine/MemoryMapRequest.cs;../../src/Kernel/Hal/Common/Limine/MemoryMapEntryType.cs" Link="Kernel/Hal/Common/Limine/%(Filename)%(Extension)" />
+    <Compile Include="../../src/Kernel/Hal/Common/Limine/*.cs" Link="Kernel/Hal/Common/Limine/%(Filename)%(Extension)" />
     <Compile Include="../../src/Kernel/Hal/Common/Time/*.cs" Link="Kernel/Hal/Common/Time/%(Filename)%(Extension)" />
     <Compile Include="../../src/Kernel/Hal/Common/Acpi/*.cs" Link="Kernel/Hal/Common/Acpi/%(Filename)%(Extension)" />
     <Compile Include="../../src/Kernel/Hal/Common/DeviceTree/*.cs" Link="Kernel/Hal/Common/DeviceTree/%(Filename)%(Extension)" />
     <Compile Include="../../src/Kernel/Hal/RiscV64/RiscVExtension.cs;../../src/Kernel/Hal/RiscV64/RiscVIsa.cs;../../src/Kernel/Hal/RiscV64/SvPageTable.cs;../../src/Kernel/Hal/RiscV64/SvPageTableFormat.cs;../../src/Kernel/Hal/RiscV64/RiscVIommuFormat.cs" Link="Kernel/Hal/RiscV64/%(Filename)%(Extension)" />
+  </ItemGroup>
+  <ItemGroup Label="Dual-compiled code of the Raspberry Pi's boot shim">
+    <Compile Include="../../src/Boot/PiShim/Answers.cs;../../src/Boot/PiShim/CpuList.cs;../../src/Boot/PiShim/Framebuffer.cs;../../src/Boot/PiShim/KernelImage.cs;../../src/Boot/PiShim/MemoryLayout.cs" Link="Boot/PiShim/%(Filename)%(Extension)" />
   </ItemGroup>
   <ItemGroup Label="Dual-compiled user runtime code">
     <Compile Include="../../src/User/Runtime/AddressRanges.cs;../../src/User/Runtime/AllocationTable.cs;../../src/User/Runtime/CommandLine.cs;../../src/User/Runtime/HashKeys.cs;../../src/User/Runtime/Ipc/IpcWire.cs;../../src/User/Runtime/Ipc/IpcMessage.cs;../../src/User/Runtime/Ipc/Handles.cs" Link="User/Runtime/%(Filename)%(Extension)" />

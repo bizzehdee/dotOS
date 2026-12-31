@@ -6,7 +6,7 @@ namespace DotKernel.Hal.Arm64
 {
     // arm64 interrupts (plan §3.2, §17.2): a GICv3 or GICv2, described by the ACPI MADT (GICD, GICR and
     // the boot CPU's GICC) or by the device tree (arm,gic-v3, or a GICv2 compatible), both built and
-    // tested (§21, 2026-12-16). Device interrupts are SPIs; the generic timer is a PPI.
+    // tested (§21, 2026-12-16), or a Raspberry Pi's own (BroadcomIrq, #130). Device interrupts are SPIs; the generic timer is a PPI.
     internal sealed unsafe class Arm64Irq : IHalIrq
     {
         private const uint SpuriousFirst = 1020;
@@ -14,6 +14,7 @@ namespace DotKernel.Hal.Arm64
         private const ulong MaxRedistributorBytes = 16 * 1024 * 1024;
 
         private static byte s_version;
+        private static bool s_isBroadcom;
         private static bool s_fromAcpi;
         private static ulong s_affinity;
         private static byte s_targets;
@@ -30,9 +31,12 @@ namespace DotKernel.Hal.Arm64
         {
         }
 
-        public static string ControllerName => s_version == 2 ? "GICv2" : "GICv3";
+        public static string ControllerName => s_isBroadcom ? "BCM2836 + BCM2835" : s_version == 2 ? "GICv2" : "GICv3";
 
-        public static uint InputCount => GicDistributor.InterruptLimit - GicDistributor.FirstSpi;
+        public static uint InputCount => s_isBroadcom ? BroadcomIrq.InputCount : GicDistributor.InterruptLimit - GicDistributor.FirstSpi;
+
+        /// <summary>A Raspberry Pi's controllers, and no GIC.</summary>
+        public static bool IsBroadcom => s_isBroadcom;
 
         public static string Notes => s_msi switch
         {
@@ -56,7 +60,7 @@ namespace DotKernel.Hal.Arm64
                 ? TryDescribeFromAcpi(platform, mpidr, out distributor, out s_version, out cpuInterface, out redistributors, out redistributorBytes)
                 : TryDescribeFromDeviceTree(platform, out distributor, out s_version, out cpuInterface, out redistributors, out redistributorBytes);
             if (!found)
-                return false;
+                return s_isBroadcom = BroadcomIrq.TryInitialise(platform);
 
             s_fromAcpi = platform->HasAcpi;
             var distributorMmio = platform->MapDevice(new PhysAddr(distributor), GicDistributor.MmioBytes).Value;
@@ -97,13 +101,17 @@ namespace DotKernel.Hal.Arm64
             return true;
         }
 
-        public static string IpiName => s_version == 3 ? "GICv3 SGI" : "GICv2 SGI";
+        public static string IpiName => s_isBroadcom ? "BCM2836 mailbox" : s_version == 3 ? "GICv3 SGI" : "GICv2 SGI";
 
         // Another CPU (#24): its own redistributor and CPU interface (GICv3), or its banked CPU interface
         // and its own target bit (GICv2). Device interrupts stay routed to the boot CPU.
         public static void InitialiseCpu()
         {
-            if (s_version == 3)
+            if (s_isBroadcom)
+            {
+                BroadcomIrq.InitialiseCpu();
+            }
+            else if (s_version == 3)
             {
                 if (!TryInitialiseRedistributor(Instructions.ReadMpidr()))
                     Instructions.ReadCpuLocal()->Hal[0] = 0;
@@ -116,7 +124,9 @@ namespace DotKernel.Hal.Arm64
 
         public static void LeaveCpu()
         {
-            if (s_version == 3)
+            if (s_isBroadcom)
+                BroadcomIrq.LeaveCpu();
+            else if (s_version == 3)
                 GicV3.LeaveCpu();
             else
                 GicV2.LeaveCpu();
@@ -124,7 +134,9 @@ namespace DotKernel.Hal.Arm64
 
         public static void SendIpi(int index, ulong mpidr)
         {
-            if (s_version == 3)
+            if (s_isBroadcom)
+                BroadcomIrq.SendIpi(mpidr);
+            else if (s_version == 3)
                 GicV3.SendIpi(mpidr);
             else
                 GicDistributor.SendSgi(s_cpuTargets.Mask[index], GicV2.IpiSgi);
@@ -153,17 +165,31 @@ namespace DotKernel.Hal.Arm64
         /// <summary>Enables the generic timer's PPI; <see cref="Acknowledge"/> then reports it as the timer.</summary>
         public static void EnableTimer(uint intid, bool edge)
         {
+            if (s_isBroadcom)
+            {
+                BroadcomIrq.EnableTimerOnThisCpu();
+                return;
+            }
+
             s_timerIntid = intid;
             s_timerEdge = edge;
             EnablePpi(intid, edge);
         }
 
         /// <summary>Enables the timer's PPI on another CPU, where PPIs are its own (#24).</summary>
-        public static void EnableTimerOnThisCpu() => EnablePpi(s_timerIntid, s_timerEdge);
+        public static void EnableTimerOnThisCpu()
+        {
+            if (s_isBroadcom)
+                BroadcomIrq.EnableTimerOnThisCpu();
+            else
+                EnablePpi(s_timerIntid, s_timerEdge);
+        }
 
         public static bool TryEnable(IrqLine line)
         {
             var intid = line.Number;
+            if (s_isBroadcom)
+                return line.Trigger == IrqTrigger.Level && BroadcomIrq.TryEnable(intid);
             if (GicIts.IsMsi(intid))
                 return true;                                 // enabled in the configuration table when allocated
             var edge = line.Trigger == IrqTrigger.Edge || GicV2m.IsMsi(intid);
@@ -182,6 +208,12 @@ namespace DotKernel.Hal.Arm64
 
         public static void Disable(uint number)
         {
+            if (s_isBroadcom)
+            {
+                BroadcomIrq.Disable(number);
+                return;
+            }
+
             if (GicIts.IsMsi(number))
                 return;                                      // edge-triggered, never masked
             if (number >= FirstPpi && number < GicDistributor.FirstSpi && s_version == 3)
@@ -192,6 +224,8 @@ namespace DotKernel.Hal.Arm64
 
         public static InterruptSource Acknowledge(TrapFrame* frame)
         {
+            if (s_isBroadcom)
+                return AcknowledgeBroadcom();
             var acknowledged = s_version == 3 ? GicV3.Acknowledge() : GicV2.Acknowledge();
             var intid = s_version == 3 ? acknowledged : acknowledged & 0x3FF;
             if (intid >= SpuriousFirst && intid < SpuriousFirst + 4)
@@ -209,6 +243,23 @@ namespace DotKernel.Hal.Arm64
             }
 
             return new InterruptSource(InterruptKind.Device, intid);
+        }
+
+        private static InterruptSource AcknowledgeBroadcom()
+        {
+            var number = BroadcomIrq.Acknowledge();
+            switch (number)
+            {
+                case BroadcomIrq.Ipi:
+                    return new InterruptSource(InterruptKind.Ipi, number);
+                case BroadcomIrq.Spurious:
+                    return new InterruptSource(InterruptKind.Spurious, number);
+                case BroadcomIrq.Timer:
+                    Arm64Timer.Silence();                    // a level, as on the GIC
+                    return new InterruptSource(InterruptKind.Timer, number);
+                default:
+                    return new InterruptSource(InterruptKind.Device, number);
+            }
         }
 
         // MSIs (#54): a GICv2m frame's SPIs on GICv2, the ITS's LPIs on GICv3; neither with neither.
@@ -254,6 +305,8 @@ namespace DotKernel.Hal.Arm64
 
         public static void Complete(InterruptSource source)
         {
+            if (s_isBroadcom)
+                return;                                      // it is over when the device says so
             if (s_version == 3)
                 GicV3.EndOfInterrupt(source.Number);
             else

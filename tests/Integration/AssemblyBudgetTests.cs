@@ -38,15 +38,18 @@ public sealed partial class AssemblyBudgetTests
     // is mapped, writing IBRS before the first indirect branch, filling the return stack, and the firmware's call that clears the branch predictors.
     // Raised by #105 (2026-12-31) on arm64 from 752: the keys for return addresses change where no C# may run yet or any more, and what saves a return
     // address in assembly signs it. On x64 from 809 and riscv64 from 552: the test's two functions, which do nothing there.
+    // Raised by #128 (2026-12-31) on arm64 from 836: coming down from EL2 is a macro now, which the Raspberry Pi's boot shim uses too, and calling it is a line.
+    // The shim's own: starting two kinds of CPU with the MMU off, and caches, tables and system registers, which C# cannot reach.
     private static readonly Dictionary<string, int> Budgets = new()
     {
         ["X64"] = 812,
-        ["Arm64"] = 836,
+        ["Arm64"] = 837,
         ["RiscV64"] = 555,
         ["Common"] = 0,
+        ["PiShim"] = 167,
     };
 
-    public static TheoryData<string> Directories => ["X64", "Arm64", "RiscV64", "Common"];
+    public static TheoryData<string> Directories => ["X64", "Arm64", "RiscV64", "Common", "PiShim"];
 
     [Theory]
     [MemberData(nameof(Directories))]
@@ -58,12 +61,12 @@ public sealed partial class AssemblyBudgetTests
             + "cannot do (plan §21); move logic into C#, or record why it must be assembly and raise the budget with that reason.");
     }
 
-    /// <summary>The kernel's Hal/&lt;directory&gt;/*.S and, for an architecture, the user runtime's src/User/Runtime/&lt;directory&gt;/*.S.</summary>
+    /// <summary>The kernel's Hal/&lt;directory&gt;/*.S and, for an architecture, the user runtime's src/User/Runtime/&lt;directory&gt;/*.S; or the boot shim's src/Boot/&lt;directory&gt;/*.S.</summary>
     public static int InstructionLines(string directory)
     {
         var root = RepositoryLayout.RepositoryRoot;
         var files = new List<string>();
-        foreach (var folder in new[] { Path.Combine(root, "src", "Kernel", "Hal", directory), Path.Combine(root, "src", "User", "Runtime", directory) })
+        foreach (var folder in new[] { Path.Combine(root, "src", "Kernel", "Hal", directory), Path.Combine(root, "src", "User", "Runtime", directory), Path.Combine(root, "src", "Boot", directory) })
         {
             if (Directory.Exists(folder))
                 files.AddRange(Directory.GetFiles(folder, "*.S"));

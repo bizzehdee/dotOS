@@ -19,6 +19,7 @@ namespace DotKernel.Hal.DeviceTree
         private const uint TokenProperty = 3;
         private const uint TokenNop = 4;
         private const uint TokenEnd = 9;
+        private const uint ReservationBytes = 16;
 
         private readonly byte* _blob;
         private readonly uint _structOffset;
@@ -69,7 +70,7 @@ namespace DotKernel.Hal.DeviceTree
         /// <summary>
         /// The bytes from the start of the blob to the end of its structure or strings block, whichever
         /// ends later: what a copy needs, without the free space a blob may carry. The memory reservation
-        /// map normally sits before both; the kernel never reads it.
+        /// map normally sits before both; only the Raspberry Pi's boot shim reads it (#128).
         /// </summary>
         public uint UsedSize
         {
@@ -181,12 +182,72 @@ namespace DotKernel.Hal.DeviceTree
         /// <summary>As the other overload, but the match after <paramref name="index"/> earlier ones.</summary>
         public bool TryFindCompatible(string compatible, int index, out DeviceTreeNode node, out uint addressCells, out uint sizeCells)
         {
-            node = default;
+            var ancestors = default(Ancestors);
             addressCells = sizeCells = 0;
-            var childAddressCells = stackalloc uint[MaxDepth + 1];
-            var childSizeCells = stackalloc uint[MaxDepth + 1];
+            if (!TryFindCompatible(compatible, index, &ancestors, out node, out var depth))
+                return false;
+            addressCells = ancestors.AddressCells[depth - 1];
+            sizeCells = ancestors.SizeCells[depth - 1];
+            return true;
+        }
+
+        /// <summary>
+        /// The first registers of the <paramref name="index"/>-th node whose <c>compatible</c> list holds
+        /// <paramref name="compatible"/>, where the CPU reaches them: through the <c>ranges</c> of every bus above it
+        /// (Devicetree Specification v0.4, 2.3.8). False also when a bus on the way has none for them.
+        /// </summary>
+        public bool TryFindRegisters(string compatible, int index, out DeviceTreeNode node, out ulong address, out ulong size)
+        {
+            var ancestors = default(Ancestors);
+            address = size = 0;
+            if (!TryFindCompatible(compatible, index, &ancestors, out node, out var depth)
+                || !TryReadReg(node, 0, ancestors.AddressCells[depth - 1], ancestors.SizeCells[depth - 1], out address, out size))
+                return false;
+            // The root, at depth 1, is the CPU's own address space.
+            for (var bus = depth - 1; bus > 1; bus--)
+            {
+                if (!TryTranslate(&ancestors, bus, size, ref address))
+                    return false;
+            }
+
+            return true;
+        }
+
+        // From the addresses that the bus's children use to those of the bus itself. Empty ranges: they are the same.
+        private static bool TryTranslate(Ancestors* ancestors, int bus, ulong size, ref ulong address)
+        {
+            var ranges = (byte*)ancestors->Ranges[bus];
+            var length = ancestors->RangesLength[bus];
+            if (ranges == null)
+                return false;
+            if (length == 0)
+                return true;
+            var childCells = ancestors->AddressCells[bus];
+            var parentCells = ancestors->AddressCells[bus - 1];
+            var sizeCells = ancestors->SizeCells[bus];
+            if (childCells is 0 or > 2 || parentCells is 0 or > 2 || sizeCells is 0 or > 2)
+                return false;
+            var entryBytes = (childCells + parentCells + sizeCells) * 4;
+            for (uint at = 0; Fits(at, entryBytes, length); at += entryBytes)
+            {
+                var child = ReadCells(ranges + at, childCells);
+                var parent = ReadCells(ranges + at + childCells * 4, parentCells);
+                var bytes = ReadCells(ranges + at + (childCells + parentCells) * 4, sizeCells);
+                if (address < child || !Fits(address - child, size, bytes))
+                    continue;
+                address = parent + (address - child);
+                return true;
+            }
+
+            return false;
+        }
+
+        // The node is at the depth given; the cells and the ranges of the nodes above it are at the depths before that.
+        private bool TryFindCompatible(string compatible, int index, Ancestors* ancestors, out DeviceTreeNode node, out int depth)
+        {
+            node = default;
             uint offset = 0;
-            var depth = 0;
+            depth = 0;
             var nodeOffset = 0u;
             while (TryReadToken(ref offset, out var token))
             {
@@ -196,8 +257,9 @@ namespace DotKernel.Hal.DeviceTree
                         depth++;
                         if (depth > MaxDepth)
                             return false;
-                        childAddressCells[depth] = 2;
-                        childSizeCells[depth] = 1;
+                        ancestors->AddressCells[depth] = 2;
+                        ancestors->SizeCells[depth] = 1;
+                        ancestors->Ranges[depth] = 0;
                         nodeOffset = offset;
                         break;
                     case TokenProperty:
@@ -205,18 +267,21 @@ namespace DotKernel.Hal.DeviceTree
                             return false;
                         if (NameEquals(token.Name, token.NameLength, "#address-cells") && token.ValueLength == 4)
                         {
-                            childAddressCells[depth] = ReadBigEndian32(token.Value);
+                            ancestors->AddressCells[depth] = ReadBigEndian32(token.Value);
                         }
                         else if (NameEquals(token.Name, token.NameLength, "#size-cells") && token.ValueLength == 4)
                         {
-                            childSizeCells[depth] = ReadBigEndian32(token.Value);
+                            ancestors->SizeCells[depth] = ReadBigEndian32(token.Value);
+                        }
+                        else if (NameEquals(token.Name, token.NameLength, "ranges"))
+                        {
+                            ancestors->Ranges[depth] = (ulong)token.Value;
+                            ancestors->RangesLength[depth] = token.ValueLength;
                         }
                         else if (depth > 1 && NameEquals(token.Name, token.NameLength, "compatible")
                             && ListContains(token.Value, token.ValueLength, compatible) && index-- == 0)
                         {
                             node = new DeviceTreeNode(nodeOffset);
-                            addressCells = childAddressCells[depth - 1];
-                            sizeCells = childSizeCells[depth - 1];
                             return true;
                         }
 
@@ -232,6 +297,50 @@ namespace DotKernel.Hal.DeviceTree
             }
 
             return false;
+        }
+
+        private struct Ancestors
+        {
+            public fixed uint AddressCells[MaxDepth + 1];
+            public fixed uint SizeCells[MaxDepth + 1];
+            public fixed ulong Ranges[MaxDepth + 1];
+            public fixed uint RangesLength[MaxDepth + 1];
+        }
+
+        /// <summary>The root node, whose children are found by <see cref="TryGetChild"/>.</summary>
+        public bool TryGetRoot(out DeviceTreeNode node)
+        {
+            uint offset = 0;
+            while (TryReadToken(ref offset, out var token))
+            {
+                if (token.Kind == TokenNop)
+                    continue;
+                node = new DeviceTreeNode(offset);
+                return token.Kind == TokenBeginNode;
+            }
+
+            node = default;
+            return false;
+        }
+
+        /// <summary>Entry <paramref name="index"/> of the memory reservation block: memory that is not free.</summary>
+        public bool TryGetReservation(int index, out ulong address, out ulong size)
+        {
+            address = size = 0;
+            var totalSize = ReadBigEndian32(_blob + 4);
+            var block = ReadBigEndian32(_blob + 16);
+            for (var i = 0; i <= index; i++)
+            {
+                var at = block + (ulong)i * ReservationBytes;
+                if (!Fits(at, ReservationBytes, totalSize))
+                    return false;
+                address = ReadCells(_blob + at, 2);
+                size = ReadCells(_blob + at + 8, 2);
+                if (address == 0 && size == 0)
+                    return false;
+            }
+
+            return index >= 0;
         }
 
         /// <summary>The node whose <c>phandle</c> property is <paramref name="phandle"/>.</summary>

@@ -1216,3 +1216,22 @@ For #113.
 
 - **Limine 12.11.3**, `USAGE.md`, `common/lib/config.c`, `common/lib/uri.c`, `host/limine.c`: linked, not archived, `https://github.com/limine-bootloader/limine/tree/v12.11.3`. Retrieved 2026-12-31. What was taken from them is in `.learnings/limine-seals-one-config-per-loader.md`.
 - **The signature's and the variable store's layouts** in `tools/Sign/Authenticode.cs` and `FirmwareVariables.cs` were written from memory of Microsoft's Authenticode format and edk2's `AuthenticatedVariableFormat.h`, not from an archived source. They were checked by what reads them: sbverify, and QEMU's edk2 firmware for x64 and arm64.
+
+## Raspberry Pi 3 and Zero 2 W: boot and Broadcom's peripherals
+
+**"BCM2835 ARM Peripherals", Broadcom, 6 February 2012**
+- **Origin:** `https://datasheets.raspberrypi.com/bcm2835/bcm2835-peripherals.pdf`. Retrieved 2026-12-31. The BCM2837 has the same devices, from `0x3F000000` and not `0x20000000`.
+- **Archived:** `research/local/broadcom/bcm2835-peripherals.pdf` (not committed: all rights reserved). SHA-256 `5e446658d154c4447381ef62c1a3ce4102715e437fe488e2b93e798b60c4004e`.
+- **Extract:** chapter 6 GPIO (function select, pull-ups), chapter 7 interrupts (pending, enable and disable registers from `+0x200`), chapter 13 the PL011.
+
+**"Quad-A7 control", rev. 3.4, Broadcom, 18 August 2014** (the BCM2836's local peripherals; the BCM2837 has them too)
+- **Origin:** `https://datasheets.raspberrypi.com/bcm2836/bcm2836-peripherals.pdf`. Retrieved 2026-12-31.
+- **Archived:** `research/local/broadcom/bcm2836-peripherals.pdf` (not committed). SHA-256 `8eae4db439d768de5b069900c1e5040607cb54704d063b39802dac185ffafad2`.
+- **Extract:** chapter 4: timer and mailbox interrupt control, interrupt sources, mailboxes, routing of the devices' interrupt.
+
+**The boards' device trees**, raspberrypi/firmware 1.20260915, commit `6f0881cba8bea8ec24956a5718714730e9936ec5`: pinned in `build/pi.env`, never committed.
+
+**From memory of the following, not archived**, and checked only by QEMU's `raspi3b` taking it:
+- the image header and the CPU's state at entry: Linux `Documentation/arch/arm64/booting.rst`
+- the VideoCore's mailbox and its tags: the raspberrypi/firmware wiki, "Mailbox property interface"
+- the random number generator's registers: Linux `drivers/char/hw_random/bcm2835-rng.c`

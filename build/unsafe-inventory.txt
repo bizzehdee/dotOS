@@ -4,6 +4,47 @@ src/Abi/IpcBuffer.cs | DotOS.Abi.IpcBuffer | unsafe
 src/Abi/LogAbi.cs | DotOS.Abi.ExitRecordInfo | unsafe
 src/Abi/StartInfo.cs | DotOS.Abi.StartInfo | unsafe
 src/Abi/ThreadRegisters.cs | DotOS.Abi.ThreadRegisters | unsafe
+src/Boot/PiShim/Answers.cs | DotOS.Boot.PiShim.Answers | unsafe
+src/Boot/PiShim/Answers.cs | DotOS.Boot.PiShim.Answers..ctor(ulong, ulong) | pointer types 1
+src/Boot/PiShim/Answers.cs | DotOS.Boot.PiShim.Answers.BaseRevision(Requests*) | pointer types 1
+src/Boot/PiShim/Answers.cs | DotOS.Boot.PiShim.Answers.CommandLine(Requests*, FlattenedDeviceTree) | pointer types 4
+src/Boot/PiShim/Answers.cs | DotOS.Boot.PiShim.Answers.Cpus(Requests*, CpuList, ulong) | pointer types 4
+src/Boot/PiShim/Answers.cs | DotOS.Boot.PiShim.Answers.DeviceTree(Requests*, byte*) | pointer types 5
+src/Boot/PiShim/Answers.cs | DotOS.Boot.PiShim.Answers.File(ulong, ulong, string, string) | pointer types 4
+src/Boot/PiShim/Answers.cs | DotOS.Boot.PiShim.Answers.FirmwareType(Requests*) | pointer types 3
+src/Boot/PiShim/Answers.cs | DotOS.Boot.PiShim.Answers.Framebuffer(Requests*, PiShim.Framebuffer) | pointer types 10
+src/Boot/PiShim/Answers.cs | DotOS.Boot.PiShim.Answers.Hhdm(Requests*) | pointer types 3
+src/Boot/PiShim/Answers.cs | DotOS.Boot.PiShim.Answers.Initrd(Requests*, ulong, ulong) | pointer types 8
+src/Boot/PiShim/Answers.cs | DotOS.Boot.PiShim.Answers.Kernel(Requests*, byte*, ulong) | pointer types 4
+src/Boot/PiShim/Answers.cs | DotOS.Boot.PiShim.Answers.Mapped(void*) | pointer types 3
+src/Boot/PiShim/Answers.cs | DotOS.Boot.PiShim.Answers.MemoryMap(Requests*, MemoryLayout) | pointer types 9
+src/Boot/PiShim/Answers.cs | DotOS.Boot.PiShim.Answers.NewCpu(ulong) | pointer types 1
+src/Boot/PiShim/Answers.cs | DotOS.Boot.PiShim.Answers.Take(ulong) | pointer types 2
+src/Boot/PiShim/Answers.cs | DotOS.Boot.PiShim.Answers.Text(string) | pointer types 2
+src/Boot/PiShim/CpuList.cs | DotOS.Boot.PiShim.CpuList | unsafe
+src/Boot/PiShim/KernelImage.cs | DotOS.Boot.PiShim.KernelImage | unsafe
+src/Boot/PiShim/KernelImage.cs | DotOS.Boot.PiShim.KernelImage.Clear(byte*, ulong) | pointer types 2
+src/Boot/PiShim/KernelImage.cs | DotOS.Boot.PiShim.KernelImage.Header(int) | pointer types 2
+src/Boot/PiShim/KernelImage.cs | DotOS.Boot.PiShim.KernelImage.TryFindRequests(byte*, Requests*) | pointer types 4
+src/Boot/PiShim/KernelImage.cs | DotOS.Boot.PiShim.KernelImage.TryLoad(byte*, ulong) | pointer types 1
+src/Boot/PiShim/KernelImage.cs | DotOS.Boot.PiShim.KernelImage.TryRead(byte*, ulong, KernelImage) | pointer types 9
+src/Boot/PiShim/KernelImage.cs | DotOS.Boot.PiShim.KernelImage.TryRelocate(byte*, ulong) | pointer types 4
+src/Boot/PiShim/KernelImage.cs | DotOS.Boot.PiShim.KernelImage._file | pointer types 1
+src/Boot/PiShim/Machine.cs | DotOS.Boot.PiShim.Machine | unsafe
+src/Boot/PiShim/Machine.cs | DotOS.Boot.PiShim.Machine.NextCpuAddress() | pointer types 1
+src/Boot/PiShim/Mailbox.cs | DotOS.Boot.PiShim.Mailbox | unsafe
+src/Boot/PiShim/Mailbox.cs | DotOS.Boot.PiShim.Mailbox.Add(uint*, int, uint, uint, uint) | pointer types 1
+src/Boot/PiShim/Mailbox.cs | DotOS.Boot.PiShim.Mailbox.Begin() | fixed 1, pointer types 3, address-of 1
+src/Boot/PiShim/Mailbox.cs | DotOS.Boot.PiShim.Mailbox.TrySend(int) | fixed 1, pointer types 3, address-of 1
+src/Boot/PiShim/MemoryLayout.cs | DotOS.Boot.PiShim.MemoryLayout | unsafe
+src/Boot/PiShim/Seed.cs | DotOS.Boot.PiShim.Seed | unsafe
+src/Boot/PiShim/SerialLine.cs | DotOS.Boot.PiShim.SerialLine.Write(byte*, uint) | unsafe, pointer types 1
+src/Boot/PiShim/Shim.cs | DotOS.Boot.PiShim.Shim | unsafe
+src/Boot/PiShim/Shim.cs | DotOS.Boot.PiShim.Shim.AllocateTable() | pointer types 1
+src/Boot/PiShim/Shim.cs | DotOS.Boot.PiShim.Shim.FindCpus(FlattenedDeviceTree, Answers*) | pointer types 1
+src/Boot/PiShim/Shim.cs | DotOS.Boot.PiShim.Shim.Main(byte*, ulong, ulong, byte*, ulong) | pointer types 5, address-of 1
+src/Boot/PiShim/Shim.cs | DotOS.Boot.PiShim.Shim.StartCpus(CpuList, PhysAddr) | pointer types 1
+src/Boot/PiShim/Shim.cs | DotOS.Boot.PiShim.Shim.TableMemory | address-of 2
 src/Corlib/Internal/Runtime/CompilerHelpers/StartupCodeHelpers.cs | Internal.Runtime.CompilerHelpers.StartupCodeHelpers | unsafe
 src/Corlib/Internal/Runtime/CompilerHelpers/StartupCodeHelpers.cs | Internal.Runtime.CompilerHelpers.StartupCodeHelpers.FromAscii(sbyte*) | fixed 1, pointer types 2
 src/Corlib/Internal/Runtime/CompilerHelpers/StartupCodeHelpers.cs | Internal.Runtime.CompilerHelpers.StartupCodeHelpers.InitializeCommandLineArgs(int, sbyte**) | pointer types 2
@@ -563,6 +604,7 @@ src/Kernel/Hal/Arm64/Arm64Mmu.cs | DotKernel.Hal.Arm64.Arm64Mmu | unsafe
 src/Kernel/Hal/Arm64/Arm64Mmu.cs | DotKernel.Hal.Arm64.Arm64Mmu.DestroyUserHalf(PhysAddr, delegate*<ulong, ulong, void>) | function pointers 1
 src/Kernel/Hal/Arm64/Arm64Platform.cs | DotKernel.Hal.Arm64.Arm64Platform | unsafe
 src/Kernel/Hal/Arm64/Arm64Platform.cs | DotKernel.Hal.Arm64.Arm64Platform.CallPsci(PlatformAccess*, ulong) | pointer types 1
+src/Kernel/Hal/Arm64/Arm64Platform.cs | DotKernel.Hal.Arm64.Arm64Platform.ConsoleInitialise(Requests*) | pointer types 1
 src/Kernel/Hal/Arm64/Arm64Platform.cs | DotKernel.Hal.Arm64.Arm64Platform.ConsoleUseKernelTables(delegate*<PhysAddr, ulong, VirtAddr>) | function pointers 1
 src/Kernel/Hal/Arm64/Arm64Platform.cs | DotKernel.Hal.Arm64.Arm64Platform.FindPsci(PlatformAccess*) | pointer types 1
 src/Kernel/Hal/Arm64/Arm64Platform.cs | DotKernel.Hal.Arm64.Arm64Platform.PowerOff(PlatformAccess*, bool, byte, byte) | pointer types 1
@@ -602,6 +644,8 @@ src/Kernel/Hal/Arm64/Arm64Trap.cs | DotKernel.Hal.Arm64.Arm64Trap.WalkFrameRecor
 src/Kernel/Hal/Arm64/Arm64Trap.cs | DotKernel.Hal.Arm64.Arm64Trap.WriteUserRegisters(TrapFrame*, DotOS.Abi.ThreadRegisters*) | pointer types 3
 src/Kernel/Hal/Arm64/Arm64Trap.cs | DotKernel.Hal.Arm64.Arm64Trap.s_stackContaining | function pointers 1
 src/Kernel/Hal/Arm64/Arm64TrapFrame.cs | DotKernel.Hal.Arm64.Arm64TrapFrame | unsafe
+src/Kernel/Hal/Arm64/BroadcomIrq.cs | DotKernel.Hal.Arm64.BroadcomIrq | unsafe
+src/Kernel/Hal/Arm64/BroadcomIrq.cs | DotKernel.Hal.Arm64.BroadcomIrq.TryInitialise(PlatformAccess*) | pointer types 1
 src/Kernel/Hal/Arm64/GicIts.cs | DotKernel.Hal.Arm64.GicIts | unsafe
 src/Kernel/Hal/Arm64/GicIts.cs | DotKernel.Hal.Arm64.GicIts.TryAllocate(uint, uint, ulong, uint) | fixed 1, pointer types 1
 src/Kernel/Hal/Arm64/GicIts.cs | DotKernel.Hal.Arm64.GicIts.TryEnableLpis(ulong) | pointer types 1
@@ -730,10 +774,14 @@ src/Kernel/Hal/Common/DeviceTree/FlattenedDeviceTree.cs | DotKernel.Hal.DeviceTr
 src/Kernel/Hal/Common/DeviceTree/FlattenedDeviceTree.cs | DotKernel.Hal.DeviceTree.FlattenedDeviceTree.Token..ctor(uint, byte*, uint, byte*, uint) | pointer types 2
 src/Kernel/Hal/Common/DeviceTree/FlattenedDeviceTree.cs | DotKernel.Hal.DeviceTree.FlattenedDeviceTree.Token.Name | pointer types 1
 src/Kernel/Hal/Common/DeviceTree/FlattenedDeviceTree.cs | DotKernel.Hal.DeviceTree.FlattenedDeviceTree.Token.Value | pointer types 1
+src/Kernel/Hal/Common/DeviceTree/FlattenedDeviceTree.cs | DotKernel.Hal.DeviceTree.FlattenedDeviceTree.TryFindCompatible(string, int, Ancestors*, DeviceTreeNode, int) | pointer types 1
+src/Kernel/Hal/Common/DeviceTree/FlattenedDeviceTree.cs | DotKernel.Hal.DeviceTree.FlattenedDeviceTree.TryFindCompatible(string, int, DeviceTreeNode, uint, uint) | address-of 1
+src/Kernel/Hal/Common/DeviceTree/FlattenedDeviceTree.cs | DotKernel.Hal.DeviceTree.FlattenedDeviceTree.TryFindRegisters(string, int, DeviceTreeNode, ulong, ulong) | address-of 2
 src/Kernel/Hal/Common/DeviceTree/FlattenedDeviceTree.cs | DotKernel.Hal.DeviceTree.FlattenedDeviceTree.TryGetProperty(DeviceTreeNode, string, byte*, uint) | pointer types 1
 src/Kernel/Hal/Common/DeviceTree/FlattenedDeviceTree.cs | DotKernel.Hal.DeviceTree.FlattenedDeviceTree.TryOpen(byte*, ulong, FlattenedDeviceTree) | pointer types 1
 src/Kernel/Hal/Common/DeviceTree/FlattenedDeviceTree.cs | DotKernel.Hal.DeviceTree.FlattenedDeviceTree.TryReadFirstAddress(byte*, uint, ulong) | pointer types 1
 src/Kernel/Hal/Common/DeviceTree/FlattenedDeviceTree.cs | DotKernel.Hal.DeviceTree.FlattenedDeviceTree.TryString(uint, byte*, uint) | pointer types 1
+src/Kernel/Hal/Common/DeviceTree/FlattenedDeviceTree.cs | DotKernel.Hal.DeviceTree.FlattenedDeviceTree.TryTranslate(Ancestors*, int, ulong, ulong) | pointer types 2
 src/Kernel/Hal/Common/DeviceTree/FlattenedDeviceTree.cs | DotKernel.Hal.DeviceTree.FlattenedDeviceTree._blob | pointer types 1
 src/Kernel/Hal/Common/DeviceTree/IdMap.cs | DotKernel.Hal.DeviceTree.IdMap | unsafe
 src/Kernel/Hal/Common/DeviceTree/IdMap.cs | DotKernel.Hal.DeviceTree.IdMap..ctor(byte*, uint) | pointer types 1
@@ -845,6 +893,7 @@ src/Kernel/Hal/Contracts/IHalIrq.cs | DotKernel.Hal.Contracts.IHalIrq.Initialise
 src/Kernel/Hal/Contracts/IHalMmu.cs | DotKernel.Hal.Contracts.IHalMmu | unsafe
 src/Kernel/Hal/Contracts/IHalMmu.cs | DotKernel.Hal.Contracts.IHalMmu.DestroyUserHalf(PhysAddr, delegate*<ulong, ulong, void>) | function pointers 1
 src/Kernel/Hal/Contracts/IHalPlatform.cs | DotKernel.Hal.Contracts.IHalPlatform | unsafe
+src/Kernel/Hal/Contracts/IHalPlatform.cs | DotKernel.Hal.Contracts.IHalPlatform.ConsoleInitialise(Requests*) | pointer types 1
 src/Kernel/Hal/Contracts/IHalPlatform.cs | DotKernel.Hal.Contracts.IHalPlatform.ConsoleUseKernelTables(delegate*<PhysAddr, ulong, VirtAddr>) | function pointers 1
 src/Kernel/Hal/Contracts/IHalPlatform.cs | DotKernel.Hal.Contracts.IHalPlatform.PowerOff(PlatformAccess*, bool, byte, byte) | pointer types 1
 src/Kernel/Hal/Contracts/IHalPlatform.cs | DotKernel.Hal.Contracts.IHalPlatform.Reset(PlatformAccess*) | pointer types 1
@@ -923,6 +972,7 @@ src/Kernel/Hal/RiscV64/RiscV64Mmu.cs | DotKernel.Hal.RiscV64.RiscV64Mmu | unsafe
 src/Kernel/Hal/RiscV64/RiscV64Mmu.cs | DotKernel.Hal.RiscV64.RiscV64Mmu.DestroyUserHalf(PhysAddr, delegate*<ulong, ulong, void>) | function pointers 1
 src/Kernel/Hal/RiscV64/RiscV64Platform.cs | DotKernel.Hal.RiscV64.RiscV64Platform | unsafe
 src/Kernel/Hal/RiscV64/RiscV64Platform.cs | DotKernel.Hal.RiscV64.RiscV64Platform.CallSystemReset(ulong) | address-of 1
+src/Kernel/Hal/RiscV64/RiscV64Platform.cs | DotKernel.Hal.RiscV64.RiscV64Platform.ConsoleInitialise(Requests*) | pointer types 1
 src/Kernel/Hal/RiscV64/RiscV64Platform.cs | DotKernel.Hal.RiscV64.RiscV64Platform.ConsoleUseKernelTables(delegate*<PhysAddr, ulong, VirtAddr>) | function pointers 1
 src/Kernel/Hal/RiscV64/RiscV64Platform.cs | DotKernel.Hal.RiscV64.RiscV64Platform.PowerOff(PlatformAccess*, bool, byte, byte) | pointer types 1
 src/Kernel/Hal/RiscV64/RiscV64Platform.cs | DotKernel.Hal.RiscV64.RiscV64Platform.Reset(PlatformAccess*) | pointer types 1
@@ -1053,6 +1103,7 @@ src/Kernel/Hal/X64/X64Mmu.cs | DotKernel.Hal.X64.X64Mmu.DestroyUserHalf(PhysAddr
 src/Kernel/Hal/X64/X64Mmu.cs | DotKernel.Hal.X64.X64Mmu.Initialise(PageTableMemory) | address-of 3
 src/Kernel/Hal/X64/X64Mmu.cs | DotKernel.Hal.X64.X64Mmu.PrepareEntry(CpuLocal*) | pointer types 1
 src/Kernel/Hal/X64/X64Platform.cs | DotKernel.Hal.X64.X64Platform | unsafe
+src/Kernel/Hal/X64/X64Platform.cs | DotKernel.Hal.X64.X64Platform.ConsoleInitialise(Requests*) | pointer types 1
 src/Kernel/Hal/X64/X64Platform.cs | DotKernel.Hal.X64.X64Platform.ConsoleUseKernelTables(delegate*<PhysAddr, ulong, VirtAddr>) | function pointers 1
 src/Kernel/Hal/X64/X64Platform.cs | DotKernel.Hal.X64.X64Platform.PowerOff(PlatformAccess*, bool, byte, byte) | pointer types 1
 src/Kernel/Hal/X64/X64Platform.cs | DotKernel.Hal.X64.X64Platform.Reset(PlatformAccess*) | pointer types 2

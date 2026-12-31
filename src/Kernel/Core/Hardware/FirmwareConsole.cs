@@ -43,9 +43,9 @@ namespace DotKernel.Core.Hardware
             while (first < (int)compatibleLength && compatible[first] != 0)
                 first++;
             var name = Text(compatible, 0, first);
-            for (var i = 0; tree.TryFindCompatible(name, i, out var candidate, out var addressCells, out var sizeCells); i++)
+            for (var i = 0; tree.TryFindCompatible(name, i, out var candidate, out _, out _); i++)
             {
-                if (candidate.BodyOffset == node.BodyOffset && tree.TryReadReg(candidate, 0, addressCells, sizeCells, out var address, out var size))
+                if (candidate.BodyOffset == node.BodyOffset && tree.TryFindRegisters(name, i, out _, out var address, out var size))
                 {
                     HardwareRegistry.ReserveKernelMmio(address, size);
                     Debug.KernelLog.Write("firmware console: reserved ");

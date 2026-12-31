@@ -1,5 +1,6 @@
 using DotKernel.Hal.Acpi;
 using DotKernel.Hal.Contracts;
+using DotKernel.Hal.Limine;
 
 namespace DotKernel.Hal.X64
 {
@@ -15,7 +16,7 @@ namespace DotKernel.Hal.X64
         {
         }
 
-        public static void ConsoleInitialise() => Com1Console.Initialise();
+        public static void ConsoleInitialise(Requests* requests) => Com1Console.Initialise();
 
         public static void ConsoleWrite(byte value) => Com1Console.Write(value);
 
