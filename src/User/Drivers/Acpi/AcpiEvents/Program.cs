@@ -12,7 +12,7 @@ namespace DotOS.Drivers.Acpi
     [Driver("acpi-events", Version = "0.1.0")]
     [MatchAcpi("ACPI0013")]
     [Requires(DriverResources.Irq | DriverResources.Firmware)]
-    internal sealed class EventsDriver : IDriver
+    internal sealed class EventsDriver : IDriver, IResumableDriver
     {
         // Far more than the driver has threads for.
         private const byte MostInterrupts = 32;
@@ -55,5 +55,8 @@ namespace DotOS.Drivers.Acpi
         public Status Stop() => Status.Ok;
 
         public Status Suspend() => Status.Ok;
+
+        // The ACPI subsystem turns the events off and on again.
+        public Status Resume() => Status.Ok;
     }
 }

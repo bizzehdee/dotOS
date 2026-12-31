@@ -17,7 +17,7 @@ namespace DotOS.DeviceSubsystem
     /// because a driver calls back (Publish) while Device waits on it. Removing a node revokes what its driver was given.
     /// A driver whose process dies is restarted with back-off and gets its devices back with fresh capabilities.
     /// </summary>
-    internal sealed class DeviceService : IDeviceManager
+    internal sealed partial class DeviceService : IDeviceManager
     {
         // A PC's firmware can name a hundred devices (#65), most of which no driver wants.
         private const int MaxNodes = 256;
@@ -1197,6 +1197,9 @@ namespace DotOS.DeviceSubsystem
                         case WorkKind.Index:
                             Index(work.Driver, work.Archive, work.Value != 0);
                             break;
+                        case WorkKind.Sleep:
+                            Sleep(work);
+                            break;
                         case WorkKind.Restart:
                             Restart(work.Instance);
                             break;
@@ -2118,6 +2121,7 @@ namespace DotOS.DeviceSubsystem
             CheckSlot,
             EjectSlot,
             Ejected,
+            Sleep,
         }
 
         private sealed class Work

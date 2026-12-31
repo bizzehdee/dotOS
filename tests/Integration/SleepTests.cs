@@ -7,6 +7,7 @@ namespace DotOS.Tests.Integration;
 public sealed class SleepTests
 {
     private const int Rounds = 10;
+    private const int Sleeps = 3;
     private static readonly string[] Suspendable = ["-global", "ICH9-LPC.disable_s3=0"];
 
     /// <summary>SleepScenarios: clock, timers, IPIs and the other CPUs work after each time.</summary>
@@ -29,6 +30,38 @@ public sealed class SleepTests
         Assert.True(SerialOutput.HasLine(lines, $"sleep: threads that ran after it: {Rounds * cpus}"), result.Transcript);
         Assert.True(result.ExitCode == Qemu.SuccessExitCode, result.Transcript);
     }
+
+    /// <summary>
+    /// The whole system, on the image that people start: an app that writes to its file all the time knows nothing of the sleeps, and the volume is in order
+    /// at the end.
+    /// </summary>
+    [Fact]
+    public Task AnAppGoesOnWritingAcrossSleeps() =>
+        PowerTests.StopAsync("x64", Suspendable, "guest-shutdown", async (qemu, shell, qmp) =>
+        {
+            await shell.AskAsync("run closing-app polite", "user closing-app: polite works", 60);
+            for (var i = 1; i <= Sleeps; i++)
+            {
+                await qemu.WriteInputAsync("power suspend\r");
+                try
+                {
+                    await qmp.WakeWhenAsleepAsync(TimeSpan.FromSeconds(60), TestContext.Current.CancellationToken);
+                }
+                catch (OperationCanceledException)
+                {
+                    Assert.Fail($"The machine did not fall asleep the {i}. time.\n{qemu.OutputSoFar}");
+                }
+
+                await shell.SeeAsync("(dk> )?the machine is awake again", i);
+            }
+
+            Assert.Equal(0, qemu.CountLines(".*(cannot go on after a sleep|starting it again|killed by a fault|is gone|cannot be suspended|did not come back|does not answer).*"));
+            await shell.AskAsync("shutdown", "user power: turning the machine off: asked for at the shell");
+        }, (log, work) =>
+        {
+            Assert.Contains("user closing-app: polite finished", log);
+            Assert.EndsWith("working\nfinished\n", work);
+        });
 
     [Theory]
     [InlineData("arm64")]

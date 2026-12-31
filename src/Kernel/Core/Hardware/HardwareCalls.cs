@@ -24,6 +24,8 @@ namespace DotKernel.Core.Hardware
         /// <summary>
         /// MachineStop(root, <see cref="MachineStopAction"/>, <see cref="MachineSleepType"/>) (#79): turns the machine off or restarts it, for a
         /// holder of the root that may carve from it. It returns only when it is refused.
+        /// To suspend it (#109) all drivers have to be done with their devices. Ok is then that it slept and is awake again, WouldBlock that another CPU is
+        /// still on, NotImplemented that this machine cannot, and DeviceError that it did not fall asleep.
         /// </summary>
         public static Status StopMachine(KernelThread self, ulong root, ulong action, ulong sleepType)
         {
@@ -31,13 +33,25 @@ namespace DotKernel.Core.Hardware
             if (status != Status.Ok)
                 return status;
             rootObject.Release();
-            if (action is not (MachineStopAction.PowerOff or MachineStopAction.Restart) || !MachineSleepType.IsValid(sleepType))
+            if (action is not (MachineStopAction.PowerOff or MachineStopAction.Restart or MachineStopAction.Suspend) || !MachineSleepType.IsValid(sleepType))
                 return Status.InvalidArgument;
+            if (action == MachineStopAction.Suspend)
+                return Suspend(sleepType);
             if (action == MachineStopAction.PowerOff)
                 KernelStop.PowerOff(sleepType);
             else
                 KernelStop.Restart("as asked");
             return Status.Ok;
+        }
+
+        private static Status Suspend(ulong sleepType)
+        {
+            if (sleepType == MachineSleepType.None)
+                return Status.InvalidArgument;
+            if (Cpus.OnlineCount != 1)
+                return Status.WouldBlock;
+            var result = MachineSleep.Enter(MachineSleepType.A(sleepType), MachineSleepType.B(sleepType));
+            return result == SleepResult.Woken ? Status.Ok : result == SleepResult.NotPossible ? Status.NotImplemented : Status.DeviceError;
         }
 
         /// <summary>

@@ -29,6 +29,7 @@ namespace DotOS.AcpiSubsystem
         private readonly FirmwareRequests _requests;
         private readonly DriverRequests _drivers;
         private volatile SleepStates? _sleep;
+        private AcpiHost? _host;
         private Endpoint _deviceManager;
         private bool _given;
         private bool _ready;
@@ -108,9 +109,23 @@ namespace DotOS.AcpiSubsystem
             return status;
         }
 
-        public Status PrepareForSleep(byte state) => MaySleep ? _requests.Ask(() => _sleep!.Prepare(state)) : Status.MissingRights;
+        public Status PrepareForSleep(byte state) => MaySleep ? _requests.Ask(() => Prepare(state)) : Status.MissingRights;
 
-        public Status Woke(byte state) => MaySleep ? _requests.Ask(() => _sleep!.Woke(state)) : Status.MissingRights;
+        public Status Woke(byte state) => MaySleep ? _requests.Ask(() => WakeUp(state)) : Status.MissingRights;
+
+        private Status Prepare(byte state)
+        {
+            _host?.Events?.Suspend();
+            return _sleep!.Prepare(state);
+        }
+
+        // The events first: the firmware's methods may wait for one.
+        private Status WakeUp(byte state)
+        {
+            if (_host?.Events is { } events && !events.TryResume())
+                Debug.Print("the firmware did not let go of its hardware after the sleep");
+            return _sleep!.Woke(state);
+        }
 
         private static bool MaySleep => IpcServer.CallerBadge is IAcpi.InitBadge or IAcpi.PowerBadge;
 
@@ -142,6 +157,7 @@ namespace DotOS.AcpiSubsystem
             const ulong nanosecondsPerMillisecond = 1_000_000;
             Debug.Print("loaded " + interpreter.TableCount.ToString() + " tables, " + devices.ToString() + " devices, "
                 + host.Problems.ToString() + " problems in " + ((Clock.MonotonicNanoseconds - start) / nanosecondsPerMillisecond).ToString() + " ms");
+            _host = host;
             _sleep = new SleepStates(interpreter, blocks, host.Print);
             s_lock.Enter();
             _devices = (uint)devices;

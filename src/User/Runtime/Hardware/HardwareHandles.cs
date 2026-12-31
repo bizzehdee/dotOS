@@ -200,6 +200,13 @@ namespace DotOS.Hardware
         public Status TurnMachineOff(byte sleepTypeA, byte sleepTypeB) =>
             Syscalls.MachineStop(Handle, MachineStopAction.PowerOff, MachineSleepType.Pack(sleepTypeA, sleepTypeB));
 
+        /// <summary>
+        /// Suspends the machine to memory (#109), with what the firmware's <c>\_S3</c> gives, and returns once it is awake again. Every driver has to be done
+        /// with its device before, and every CPU but the one that booted has to be off: <see cref="Status.WouldBlock"/> otherwise.
+        /// </summary>
+        public Status SuspendMachine(byte sleepTypeA, byte sleepTypeB) =>
+            Syscalls.MachineStop(Handle, MachineStopAction.Suspend, MachineSleepType.Pack(sleepTypeA, sleepTypeB));
+
         /// <summary>Stops a CPU (#101) or starts it again, and says whether it is on after that.</summary>
         public Status ChangeCpu(uint cpu, bool isOn, out bool isOnline)
         {

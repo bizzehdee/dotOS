@@ -226,6 +226,37 @@ public sealed class PlatformEventTests
         Assert.Equal(0, _registers.Bytes[EventA + 3]);
     }
 
+    /// <summary>#109: what the hardware forgot is set again, and the press that woke the machine does not turn it off.</summary>
+    [Fact]
+    public void EventsGoOnAfterASleep()
+    {
+        _registers.EnablePort = Smi;
+        var (events, _) = Start(Fadt(enable: 0xA0), Target, Scope(@"\_GPE", Handler("_L01", 1), Handler("_E02", 2)));
+        events.TryStart();
+        events.Suspend();
+        Assert.Equal((0x00, 0x03), (_registers.Bytes[General0 + 2], _registers.Bytes[EventA + 3]));
+        _registers.Raise(EventA + 1, 0x03);
+        _registers.Raise(General0, 0x02);
+        events.Collect();
+        events.Run();
+        Assert.Empty(_done);
+        Assert.Empty(_host.Notifications);
+
+        foreach (var at in _registers.Bytes.Keys.ToArray())
+            _registers.Bytes[at] = 0;
+        _registers.Raise(EventA + 1, 0x01);
+        _registers.Raise(General0, 0x02);
+        Assert.True(events.TryResume());
+        Assert.Equal((0xA0, 0x06, 0x03), (_registers.Bytes[Smi], _registers.Bytes[General0 + 2], _registers.Bytes[EventA + 3]));
+        events.Collect();
+        events.Run();
+        Assert.Empty(_done);
+        Assert.Equal([@"\DEV0 1"], _host.Notifications);
+        _registers.Raise(EventA + 1, 0x01);
+        events.Collect();
+        Assert.Equal(["power"], _done);
+    }
+
     [Fact]
     public void AFirmwareThatWaitsForTheLockIsTold()
     {

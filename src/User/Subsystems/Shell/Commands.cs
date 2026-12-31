@@ -30,11 +30,13 @@ namespace DotOS.ShellSubsystem
         private readonly MemoryCommand _memory;
         private readonly IPower? _power;
         private readonly CpuCommand _cpus;
+        private readonly SuspendCommand _suspend;
 
         /// <param name="power">The Power subsystem; null in a test system, which has none.</param>
         /// <param name="close">Ends a session with a device.</param>
         /// <param name="eject">Has Device eject the device of that name, and waits for the end (<see cref="Ejection"/>).</param>
-        public Commands(IDeviceManager device, ITime time, Action<string> writeLine, Action<Endpoint> close, Func<string, Status> eject, PackageCommands packages, TrustCommands trust, FileCommands files, NetworkCommands network, PermissionCommands permissions, MemoryCommand memory, IPower? power, CpuCommand cpus)
+        public Commands(IDeviceManager device, ITime time, Action<string> writeLine, Action<Endpoint> close, Func<string, Status> eject, PackageCommands packages, TrustCommands trust, FileCommands files, NetworkCommands network, PermissionCommands permissions, MemoryCommand memory, IPower? power, CpuCommand cpus,
+            SuspendCommand suspend)
         {
             _memory = memory;
             _network = network;
@@ -44,6 +46,7 @@ namespace DotOS.ShellSubsystem
             _trust = trust;
             _power = power;
             _cpus = cpus;
+            _suspend = suspend;
             _eject = eject;
             _close = close;
             _device = device;
@@ -140,6 +143,7 @@ namespace DotOS.ShellSubsystem
             _writeLine("devices               the device tree, with each node's driver");
             _writeLine("power                 batteries, adapters, buttons, lids and temperatures");
             _writeLine("power profile [name]  balanced, performance or saver");
+            _writeLine("power suspend  suspend the machine to memory");
             _writeLine("time                  the date and time");
             _writeLine("memory                what each program uses, and what is left for more");
             _writeLine("cpu                   the CPUs, and which are on");
@@ -216,8 +220,10 @@ namespace DotOS.ShellSubsystem
             {
                 if (words.Length <= 3 && words[1] == "profile")
                     Profile(words.Length == 3 ? words[2] : null);
+                else if (words.Length == 2 && words[1] == "suspend")
+                    _suspend.Run();
                 else
-                    _writeLine("power, or power profile [name]");
+                    _writeLine("power, or power profile [name], or power suspend");
                 return;
             }
 

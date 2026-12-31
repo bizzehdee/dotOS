@@ -14,7 +14,7 @@ namespace DotOS.Drivers.BootClock
     [MatchBus("boot-clock")]
     [BootStart]
     [Feeds(DriverFeeds.Time)]
-    internal sealed class BootClockDriver : IDriver
+    internal sealed class BootClockDriver : IDriver, IResumableDriver
     {
         private static int Main() => DriverHost.Run(new BootClockDriver());
 
@@ -39,5 +39,8 @@ namespace DotOS.Drivers.BootClock
         public Status Stop() => Status.Ok;
 
         public Status Suspend() => Status.Ok;
+
+        // The date was that of the start; since then the system's own clock counts.
+        public Status Resume() => Status.Ok;
     }
 }

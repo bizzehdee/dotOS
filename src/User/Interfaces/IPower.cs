@@ -26,6 +26,9 @@ namespace DotOS.Interfaces
         /// <summary>There is a new power profile (#102), which <see cref="GetProfile"/> tells. A bit alone, as two changes in a row would mix.</summary>
         public const ulong ProfileBit = 8;
 
+        /// <summary>The machine is to be suspended to memory (#109). Init says with <see cref="SuspendDone"/> how that went.</summary>
+        public const ulong SuspendBit = 16;
+
         /// <summary>
         /// With <see cref="ServiceRoles.Admin"/>: stops the machine. It returns at once, and everything ends in the seconds after it.
         /// <see cref="Status.AlreadyExists"/> when it is stopping already.
@@ -33,7 +36,7 @@ namespace DotOS.Interfaces
         [IpcMethod(1)]
         Status Request(PowerRequest request);
 
-        /// <summary>The badge of Init's own capability, for <see cref="CpuDone"/>.</summary>
+        /// <summary>The badge of Init's own capability, for <see cref="CpuDone"/> and <see cref="SuspendDone"/>.</summary>
         public const ulong InitBadge = 1;
 
         /// <summary>
@@ -63,5 +66,24 @@ namespace DotOS.Interfaces
         /// <summary>With <see cref="ServiceRoles.Admin"/>, or from Init: the one that holds.</summary>
         [IpcMethod(6)]
         Status GetProfile(out PowerProfile profile);
+
+        /// <summary>
+        /// With <see cref="ServiceRoles.Admin"/> (#109): suspends the machine to memory. It returns at once, and <see cref="SuspendAnswer"/> has the answer
+        /// once the machine is awake again. <see cref="Status.WouldBlock"/> while it is being suspended already, <see cref="Status.AlreadyExists"/> when it is stopping.
+        /// </summary>
+        [IpcMethod(7)]
+        Status Suspend();
+
+        /// <summary>
+        /// With <see cref="ServiceRoles.Admin"/>: Ok, once, when the machine slept and is awake. <see cref="Status.WouldBlock"/> until then,
+        /// <see cref="Status.NotImplemented"/> for a machine that cannot, <see cref="Status.TimedOut"/> when nothing was asked, as after Power restarted. After anything
+        /// else, <paramref name="refusedBy"/> says what did not let it, and everything goes on as before.
+        /// </summary>
+        [IpcMethod(8)]
+        Status SuspendAnswer(out string refusedBy);
+
+        /// <summary>From Init alone: how it went.</summary>
+        [IpcMethod(9)]
+        Status SuspendDone(Status result, string refusedBy);
     }
 }

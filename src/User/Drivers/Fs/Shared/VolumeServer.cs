@@ -14,7 +14,7 @@ namespace DotOS.Drivers.Fs
     /// A driver of one filesystem's volumes (#76): each is opened and served on a thread of its own, and its changes are handed on when they
     /// are a second old. The removal comes on another thread than the requests, and waits for the one that is running.
     /// </summary>
-    internal sealed class VolumeDriver : IDriver
+    internal sealed class VolumeDriver : IDriver, IResumableDriver
     {
         private readonly System.Collections.Generic.Dictionary<ulong, VolumeServer> _volumes = new System.Collections.Generic.Dictionary<ulong, VolumeServer>();
         private readonly VolumeOpener _open;
@@ -38,7 +38,10 @@ namespace DotOS.Drivers.Fs
 
         public Status Stop() => Status.Ok;
 
-        public Status Suspend() => Status.NotImplemented;
+        // The disk's driver keeps what is asked of it until the machine is awake.
+        public Status Suspend() => Status.Ok;
+
+        public Status Resume() => Status.Ok;
     }
 
     internal sealed class VolumeServer : IIpcDispatcher

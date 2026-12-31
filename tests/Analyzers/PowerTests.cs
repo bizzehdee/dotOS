@@ -16,6 +16,7 @@ public sealed class PowerTests
     private readonly List<PowerProfile> _kept = [];
     private Status _keeps;
     private int _profileChanges;
+    private int _suspensions;
     private ulong _now;
     private readonly PowerService _power;
     private readonly FirmwareWatcher _watcher;
@@ -26,7 +27,7 @@ public sealed class PowerTests
         {
             _kept.Add(profile);
             return _keeps;
-        }, () => _profileChanges++);
+        }, () => _profileChanges++, () => _suspensions++);
         _watcher = new FirmwareWatcher(_power, Open, Device, Device, () => default, session => Device(session).IsOpen = false, _lines.Add);
     }
 
@@ -43,6 +44,28 @@ public sealed class PowerTests
         Assert.Equal(Status.AlreadyExists, Ask(ServiceRoles.Admin, PowerRequest.TurnOff));
         _power.ButtonPressed();
         Assert.Equal([PowerRequest.Restart], _stops);
+    }
+
+    /// <summary>#109: one at a time, answered by Init alone, and never while the machine stops.</summary>
+    [Fact]
+    public void ASuspensionIsAskedForAndAnsweredOnce()
+    {
+        string by = "";
+        Assert.Equal(Status.MissingRights, As(0, _power.Suspend));
+        Assert.Equal(Status.MissingRights, As(0, () => _power.SuspendAnswer(out by)));
+        Assert.Equal(Status.TimedOut, As(ServiceRoles.Admin, () => _power.SuspendAnswer(out by)));
+        Assert.Equal(Status.Ok, As(ServiceRoles.Admin, _power.Suspend));
+        Assert.Equal(Status.WouldBlock, As(ServiceRoles.Admin, _power.Suspend));
+        Assert.Equal(Status.WouldBlock, As(ServiceRoles.Admin, () => _power.SuspendAnswer(out by)));
+        Assert.Equal(1, _suspensions);
+        Assert.Equal(Status.MissingRights, As(ServiceRoles.Admin, () => _power.SuspendDone(Status.Ok, "")));
+        Assert.Equal(Status.Ok, As(IPower.InitBadge, () => _power.SuspendDone(Status.DeviceError, "the driver ahci")));
+        Assert.Equal(Status.NotFound, As(IPower.InitBadge, () => _power.SuspendDone(Status.Ok, "")));
+        Assert.Equal((Status.DeviceError, "the driver ahci"), (As(ServiceRoles.Admin, () => _power.SuspendAnswer(out by)), by));
+        Assert.Equal(Status.TimedOut, As(ServiceRoles.Admin, () => _power.SuspendAnswer(out by)));
+        Assert.Equal(Status.Ok, As(ServiceRoles.Admin, _power.Suspend));
+        Assert.Equal(Status.Ok, Ask(ServiceRoles.Admin, PowerRequest.TurnOff));
+        Assert.Equal(Status.AlreadyExists, As(ServiceRoles.Admin, _power.Suspend));
     }
 
     [Fact]

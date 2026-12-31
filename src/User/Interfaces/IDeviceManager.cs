@@ -338,6 +338,25 @@ namespace DotOS.Interfaces
         /// <param name="isPartOfSystem">From the initrd, so that it cannot be replaced.</param>
         [IpcMethod(36)]
         Status InstalledDriver(string name, out string version, out bool isPartOfSystem);
+
+        /// <summary>
+        /// Init, before the machine sleeps (#109): every driver leaves its devices alone, those below another's first. Then <paramref name="done"/> gets
+        /// <see cref="EjectedBit"/>, or <see cref="NotEjectedBit"/> when one refused and all go on as before. Nothing else happens to any device until
+        /// <see cref="ResumeDrivers"/>.
+        /// </summary>
+        [IpcMethod(37)]
+        Status SuspendDrivers(Notification done);
+
+        /// <summary>Init, after that: what the driver <paramref name="refusedBy"/> answered.</summary>
+        [IpcMethod(38)]
+        Status SuspendAnswer(out string refusedBy);
+
+        /// <summary>
+        /// Init, once the machine is awake or did not sleep: the drivers set their devices up again, and one that cannot is started anew. Also right for
+        /// drivers that are still being suspended. <see cref="EjectedBit"/> tells when all are done.
+        /// </summary>
+        [IpcMethod(39)]
+        Status ResumeDrivers(Notification done);
     }
 
     /// <summary>What Device calls on a driver instance (#51): served by <c>DotOS.Drivers.DriverHost</c>.</summary>

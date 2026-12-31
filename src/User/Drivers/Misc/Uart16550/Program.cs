@@ -18,9 +18,11 @@ namespace DotOS.Drivers.Uart16550
     [BootStart]
     [Requires(DriverResources.Mmio | DriverResources.IoPorts)]
     [Feeds(DriverFeeds.Console)]
-    internal sealed class Uart16550Driver : IDriver
+    internal sealed class Uart16550Driver : IDriver, IResumableDriver
     {
         private const ushort PcDivisor = 1;      // 115200 baud from 1.8432 MHz
+
+        private readonly System.Collections.Generic.List<Attached> _ports = new System.Collections.Generic.List<Attached>();
 
         private static int Main() => DriverHost.Run(new Uart16550Driver());
 
@@ -35,16 +37,52 @@ namespace DotOS.Drivers.Uart16550
             if (status != Status.Ok)
                 return status;
             var port = new Uart16550Port(registers, 0);
-            port.Initialise(ports ? PcDivisor : (ushort)0);
+            var attached = new Attached(device, port, ports ? PcDivisor : (ushort)0);
+            attached.Initialise();
             status = SerialConsole.Attach(device, port.Write);
+            if (status == Status.Ok)
+                _ports.Add(attached);
             Debug.Print("device " + device.Id + (status == Status.Ok ? " serves Console" : " could not attach to Console: " + ((ulong)status).ToString()));
             return status;
         }
 
-        public Status RemoveDevice(DeviceContext device, bool surprise) => Status.Ok;
+        public Status RemoveDevice(DeviceContext device, bool surprise)
+        {
+            for (var i = _ports.Count - 1; i >= 0; i--)
+            {
+                if (_ports[i].Device == device)
+                    _ports.RemoveAt(i);
+            }
+
+            return Status.Ok;
+        }
 
         public Status Stop() => Status.Ok;
 
         public Status Suspend() => Status.Ok;
+
+        public Status Resume()
+        {
+            foreach (var port in _ports)
+                port.Initialise();
+            return Status.Ok;
+        }
+
+        private sealed class Attached
+        {
+            private readonly Uart16550Port _port;
+            private readonly ushort _divisor;
+
+            public Attached(DeviceContext device, Uart16550Port port, ushort divisor)
+            {
+                Device = device;
+                _port = port;
+                _divisor = divisor;
+            }
+
+            public DeviceContext Device { get; }
+
+            public void Initialise() => _port.Initialise(_divisor);
+        }
     }
 }

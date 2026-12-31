@@ -65,7 +65,7 @@ namespace DotOS.ShellSubsystem
                 new FileCommands(top, run, (name, text, names) => AppRunner.RunCommand(apps, name, text, names, writeLine), writeLine),
                 new NetworkCommands(network.IsValid ? new NetworkProxy(network) : null, permissions, apps, run, writeLine), permissions,
                 new MemoryCommand(new ProcessServiceProxy(new Endpoint(InitialHandles.Get(ProcessesHandle))), writeLine),
-                stop, new CpuCommand(stop, writeLine, () => Thread.Sleep(50)));
+                stop, new CpuCommand(stop, writeLine, () => Thread.Sleep(50)), new SuspendCommand(stop, writeLine, () => Thread.Sleep(50)));
             while (true)
             {
                 var session = Open(terminal, ready);

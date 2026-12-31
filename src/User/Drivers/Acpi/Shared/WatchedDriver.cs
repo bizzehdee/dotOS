@@ -11,7 +11,7 @@ namespace DotOS.Drivers.Acpi
     /// What the drivers of <see cref="WatchedDevice"/>s share (#67): one thread refreshes every device when the firmware notifies and when its
     /// time has come, and each device is published, with a thread to serve it.
     /// </summary>
-    internal abstract class WatchedDriver : IDriver, INotifiedDriver
+    internal abstract class WatchedDriver : IDriver, IResumableDriver, INotifiedDriver
     {
         private const ulong WakeBit = 1;
 
@@ -79,6 +79,17 @@ namespace DotOS.Drivers.Acpi
         public Status Stop() => Status.Ok;
 
         public Status Suspend() => Status.Ok;
+
+        /// <summary>Much can have happened while the machine slept: each device is looked at again now.</summary>
+        public Status Resume()
+        {
+            _lock.Enter();
+            foreach (var watched in _devices)
+                watched.DueAt = 0;
+            _lock.Exit();
+            _wake.Signal(WakeBit);
+            return Status.Ok;
+        }
 
         private static Status Publish(DeviceContext device, Watched watched)
         {

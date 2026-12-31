@@ -52,6 +52,24 @@ public sealed class ShellTests
         Assert.Equal(["failed: status 7"], Run("shutdown"));
     }
 
+    /// <summary>#109.</summary>
+    [Fact]
+    public void SuspendSaysHowItWent()
+    {
+        Assert.Equal(["this system has no Power subsystem"], Run("power suspend"));
+        Power = _power;
+        Assert.Equal(["suspending", "the machine is awake again"], Run("power suspend"));
+        _power.Sleep = (Status.NotImplemented, "");
+        Assert.Equal(["suspending", "this machine cannot be suspended"], Run("power suspend"));
+        _power.Sleep = (Status.DeviceError, "the driver ahci");
+        Assert.Equal(["suspending", "the machine was not suspended: the driver ahci (status 15)"], Run("power suspend"));
+        _power.Answer = Status.WouldBlock;
+        Assert.Equal(["the machine is being suspended already"], Run("power suspend"));
+        _power.Answer = Status.AlreadyExists;
+        Assert.Equal(["the machine is stopping already"], Run("power suspend"));
+        Assert.Equal(["power, or power profile [name], or power suspend"], Run("power suspend now"));
+    }
+
     private sealed class FakePower : IPower
     {
         public Status Answer { get; set; }
@@ -91,6 +109,23 @@ public sealed class ShellTests
 
         public Status CpuDone(Status result, bool isOnline) => throw new NotSupportedException();
 
+        /// <summary>What comes of a suspension, at the third look.</summary>
+        public (Status Result, string RefusedBy) Sleep { get; set; } = (Status.Ok, "");
+
+        public Status Suspend()
+        {
+            _looks = 0;
+            return Answer;
+        }
+
+        public Status SuspendAnswer(out string refusedBy)
+        {
+            refusedBy = _looks < 2 ? string.Empty : Sleep.RefusedBy;
+            return _looks++ < 2 ? Status.WouldBlock : Sleep.Result;
+        }
+
+        public Status SuspendDone(Status result, string refusedBy) => throw new NotSupportedException();
+
         private PowerProfile _profile;
 
         public Status SetProfile(PowerProfile profile)
@@ -117,7 +152,7 @@ public sealed class ShellTests
         Assert.Equal(["power profile: saver"], Run("power profile saver"));
         Assert.Equal(["power profile: saver"], Run("power profile"));
         Assert.Equal(["the power profiles are balanced, performance and saver"], Run("power profile fast"));
-        Assert.Equal(["power, or power profile [name]"], Run("power off"));
+        Assert.Equal(["power, or power profile [name], or power suspend"], Run("power off"));
         _power.Answer = Status.NoSpace;
         Assert.Equal(["failed: status 16"], Run("power profile performance"));
     }
@@ -169,7 +204,7 @@ public sealed class ShellTests
     [Fact]
     public void ExitEndsTheShellAndNothingElseDoes()
     {
-        Assert.False(new Commands(_device, _time, _lines.Add, _closed.Add, Eject, Packages, Trust, Files, new NetworkCommands(null, NoPermissions, null, RunApp, _lines.Add), NoPermissions, new MemoryCommand(null, _lines.Add), Power, new CpuCommand(Power, _lines.Add, () => _pauses++)).Run(" exit "));
+        Assert.False(new Commands(_device, _time, _lines.Add, _closed.Add, Eject, Packages, Trust, Files, new NetworkCommands(null, NoPermissions, null, RunApp, _lines.Add), NoPermissions, new MemoryCommand(null, _lines.Add), Power, new CpuCommand(Power, _lines.Add, () => _pauses++), new SuspendCommand(Power, _lines.Add, () => _pauses++)).Run(" exit "));
         Assert.Equal(["nonsense: no such command or app; try help"], Run("nonsense"));
         Assert.Contains(Run("help"), line => line.StartsWith("drv kill <driver>", StringComparison.Ordinal));
     }
@@ -349,7 +384,7 @@ public sealed class ShellTests
     private List<string> Run(string line)
     {
         _lines.Clear();
-        Assert.True(new Commands(_device, _time, _lines.Add, _closed.Add, Eject, Packages, Trust, Files, new NetworkCommands(null, NoPermissions, null, RunApp, _lines.Add), NoPermissions, new MemoryCommand(null, _lines.Add), Power, new CpuCommand(Power, _lines.Add, () => _pauses++)).Run(line));
+        Assert.True(new Commands(_device, _time, _lines.Add, _closed.Add, Eject, Packages, Trust, Files, new NetworkCommands(null, NoPermissions, null, RunApp, _lines.Add), NoPermissions, new MemoryCommand(null, _lines.Add), Power, new CpuCommand(Power, _lines.Add, () => _pauses++), new SuspendCommand(Power, _lines.Add, () => _pauses++)).Run(line));
         return [.. _lines];
     }
 
@@ -477,6 +512,12 @@ public sealed class ShellTests
         public Status SlotEvent(ulong device, uint bus, uint slot, bool eject) => throw new NotSupportedException();
 
         public Status RemoveAll(Notification done) => throw new NotSupportedException();
+
+        public Status SuspendDrivers(Notification done) => throw new NotSupportedException();
+
+        public Status SuspendAnswer(out string refusedBy) => throw new NotSupportedException();
+
+        public Status ResumeDrivers(Notification done) => throw new NotSupportedException();
 
         public Status WatchPublished(Notification changed) => throw new NotSupportedException();
 

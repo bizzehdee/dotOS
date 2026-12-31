@@ -444,7 +444,8 @@ namespace DotOS.Init
                     WatchPointer(process, inputEndpoint);
                 if (stays)
                     StayUp(process, shellTests ? new[] { new[] { console, acpi }, new[] { display }, new[] { input } } : desktopTests ? new[] { new[] { desktop }, new[] { display } } : null, () => StartShell(process, consoleEndpoint, deviceEndpoint, timeEndpoint, filesEndpoint, packageEndpoint, apiEndpoint, INativeApi.ShellBadge, permissionsEndpoint,
-                        shellTests ? default : powerEndpoint, hasNetwork ? networkEndpoint : default, processEndpoint), () => StartDeploy(process, deviceEndpoint, packageEndpoint), powerEndpoint, deviceEndpoint, shellTests);
+                        shellTests ? default : powerEndpoint, hasNetwork ? networkEndpoint : default, processEndpoint), () => StartDeploy(process, deviceEndpoint, packageEndpoint), powerEndpoint, deviceEndpoint, filesEndpoint,
+                        acpi != null ? acpiEndpoint : default, shellTests);
                 if (apiWatch != null)
                     Shutdown.CloseApps(apiEndpoint);
                 // While its cards still work: it gives its addresses back.
@@ -576,7 +577,7 @@ namespace DotOS.Init
         // A normal boot's end state (#149): the shell runs, and the watchers restart whatever ends, until Power says that the machine is to stop (#79). A
         // subsystem that did not start leaves the rest running.
         private static void StayUp(ProcessServiceProxy process, Supervised[][] killedInTests, Func<ServiceRunInfo> startShell, Func<ServiceRunInfo> startDeploy,
-            Endpoint powerEndpoint, Endpoint deviceEndpoint, bool isShellTest)
+            Endpoint powerEndpoint, Endpoint deviceEndpoint, Endpoint filesEndpoint, Endpoint acpiEndpoint, bool isShellTest)
         {
             var wanted = Notification.Create(out var made);
             Func<ServiceRunInfo> startPower = () => StartPower(process, powerEndpoint, deviceEndpoint, wanted);
@@ -613,6 +614,8 @@ namespace DotOS.Init
 
                 if ((how & IPower.ProfileBit) != 0)
                     UsePowerProfile(powerEndpoint);
+                if ((how & IPower.SuspendBit) != 0)
+                    Suspend(powerEndpoint, new Suspension(filesEndpoint, deviceEndpoint, acpiEndpoint));
                 if (CpuRequestBits.TryUnpack(how, out var cpu, out var request))
                     ChangeCpu(powerEndpoint, cpu, request);
             }
@@ -621,6 +624,15 @@ namespace DotOS.Init
             shell?.End();
             deploy?.End();
             power?.Stop(powerEndpoint);
+        }
+
+        // For Power (#109), as below.
+        private static void Suspend(Endpoint powerEndpoint, Suspension suspension)
+        {
+            var result = suspension.Run();
+            var status = Bounded.Call(powerEndpoint, IPower.InitBadge, own => new PowerProxy(own).SuspendDone(result, suspension.RefusedBy));
+            if (status != Status.Ok)
+                Debug.Print("power was not told about the suspension: " + Describe(status));
         }
 
         // For Power (#101), which holds no hardware.

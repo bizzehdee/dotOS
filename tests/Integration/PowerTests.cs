@@ -134,7 +134,7 @@ public sealed class PowerTests
     }
 
     // `what` makes the machine stop. `check` gets the lines, and what closing-app left in its file when it was polite.
-    private static async Task StopAsync(string arch, string[] machine, string reason, Func<ExternalProcess, TypedShell, Qmp, Task> what, Action<string, string> check)
+    internal static async Task StopAsync(string arch, string[] machine, string reason, Func<ExternalProcess, TypedShell, Qmp, Task> what, Action<string, string> check)
     {
         _ = RepositoryLayout.KernelImage(arch);
         var cancellation = TestContext.Current.CancellationToken;

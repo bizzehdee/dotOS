@@ -16,15 +16,17 @@ namespace DotOS.Drivers.Ps2
     [BootStart]
     [Requires(DriverResources.IoPorts | DriverResources.Irq)]
     [Feeds(DriverFeeds.Input)]
-    internal sealed class Ps2Driver : IDriver
+    internal sealed class Ps2Driver : IDriver, IResumableDriver
     {
         private const byte ButtonCount = 5;
 
-        private readonly ScanCodeSet2 _keyboard = new ScanCodeSet2();
+        private ScanCodeSet2 _keyboard = new ScanCodeSet2();
         private I8042 _controller;
         private MousePackets _mouse;
         private InputProxy _input;
         private byte _buttons;
+        private readonly System.Collections.Generic.List<KeyCode> _held = new System.Collections.Generic.List<KeyCode>();
+        private bool _isSuspended;              // under the lock
         private Lock _lock;
 
         private static int Main() => DriverHost.Run(new Ps2Driver());
@@ -68,7 +70,49 @@ namespace DotOS.Drivers.Ps2
 
         public Status Stop() => Status.Ok;
 
-        public Status Suspend() => Status.Ok;
+        public Status Suspend()
+        {
+            _lock.Enter();
+            _isSuspended = true;
+            _lock.Exit();
+            return Status.Ok;
+        }
+
+        /// <summary>Sets the controller and both devices up again. What was held down when the machine fell asleep has been let go since.</summary>
+        public Status Resume()
+        {
+            var problem = string.Empty;
+            _lock.Enter();
+            var isBack = _controller == null || _controller.Initialise(out problem);
+            if (isBack && _controller != null)
+            {
+                foreach (var code in _held)
+                    _input.Key(code, false);
+                _held.Clear();
+                _keyboard = new ScanCodeSet2();
+                _mouse = new MousePackets(_controller.MouseId);
+                for (byte button = 0; button < ButtonCount; button++)
+                {
+                    if ((_buttons & 1 << button) != 0)
+                        _input.Button(button, false);
+                }
+
+                _buttons = 0;
+                _controller.EnableInterrupts();
+            }
+
+            _isSuspended = false;
+            _lock.Exit();
+            if (!isBack)
+            {
+                Debug.Print("" + problem);
+                return Status.DeviceError;
+            }
+
+            if (_controller != null)
+                Drain();
+            return Status.Ok;
+        }
 
         private void Serve(Irq line)
         {
@@ -83,15 +127,23 @@ namespace DotOS.Drivers.Ps2
         private void Drain()
         {
             _lock.Enter();
-            while (_controller.TryTake(out var value, out var fromMouse))
+            while (!_isSuspended && _controller.TryTake(out var value, out var fromMouse))
             {
                 if (fromMouse)
                     Mouse(value);
                 else if (_keyboard.Feed(value, out var code, out var down))
-                    _input.Key(code, down);
+                    Key(code, down);
             }
 
             _lock.Exit();
+        }
+
+        private void Key(KeyCode code, bool isDown)
+        {
+            _held.Remove(code);
+            if (isDown)
+                _held.Add(code);
+            _input.Key(code, isDown);
         }
 
         private void Mouse(byte value)

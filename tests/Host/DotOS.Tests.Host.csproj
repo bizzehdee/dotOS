@@ -60,7 +60,7 @@
     <Compile Include="../../src/User/Subsystems/Acpi/Sleep/*.cs" Link="User/Subsystems/Acpi/Sleep/%(Filename)%(Extension)" />
     <Compile Include="../../src/User/Subsystems/Acpi/Events/*.cs" Link="User/Subsystems/Acpi/Events/%(Filename)%(Extension)" />
     <Compile Include="../../src/User/Subsystems/Acpi/EmbeddedControl/*.cs" Link="User/Subsystems/Acpi/EmbeddedControl/%(Filename)%(Extension)" />
-    <Compile Include="../../src/User/Subsystems/Device/DriverIndex.cs" Link="User/Subsystems/Device/%(Filename)%(Extension)" />
+    <Compile Include="../../src/User/Subsystems/Device/DriverIndex.cs;../../src/User/Subsystems/Device/SleepOrder.cs" Link="User/Subsystems/Device/%(Filename)%(Extension)" />
     <Compile Include="../../src/User/Runtime/Processes/RestartPolicy.cs" Link="User/Runtime/Processes/%(Filename)%(Extension)" />
     <Compile Include="../../src/User/Drivers/Bus/DtPlatform/FdtReader.cs;../../src/User/Drivers/Bus/DtPlatform/DtDevices.cs;../../src/User/Drivers/Bus/Pci/PciEnumerator.cs;../../src/User/Drivers/Bus/Pci/PciSlots.cs;../../src/User/Drivers/Bus/Pci/PciePort.cs" Link="User/Drivers/Bus/%(Filename)%(Extension)" />
     <Compile Include="../../src/User/Drivers/Misc/Uart16550/Uart16550Port.cs;../../src/User/Drivers/Misc/Pl011/Pl011Port.cs;../../src/User/Drivers/Misc/CmosRtc/CmosClock.cs;../../src/User/Drivers/Misc/BootClock/BootDate.cs;../../src/User/Drivers/Display/BootFramebuffer/FramebufferFormat.cs;../../src/User/Drivers/Input/Ps2/ScanCodeSet2.cs;../../src/User/Drivers/Input/Ps2/MousePackets.cs;../../src/User/Drivers/Input/Ps2/I8042.cs" Link="User/Drivers/%(Filename)%(Extension)" />

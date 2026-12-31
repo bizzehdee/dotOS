@@ -13,7 +13,7 @@ namespace DotOS.Drivers.DtPlatform
     [Driver("dt-platform", Version = "0.1.0", Kind = DriverKind.Bus)]
     [MatchBus("platform-dt")]
     [BootStart]
-    internal sealed class DtPlatform : IDriver
+    internal sealed class DtPlatform : IDriver, IResumableDriver
     {
         private static int Main() => DriverHost.Run(new DtPlatform());
 
@@ -65,5 +65,7 @@ namespace DotOS.Drivers.DtPlatform
         public Status Stop() => Status.Ok;
 
         public Status Suspend() => Status.Ok;
+
+        public Status Resume() => Status.Ok;
     }
 }

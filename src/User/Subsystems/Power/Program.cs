@@ -27,7 +27,8 @@ namespace DotOS.PowerSubsystem
                 return 1;
             var service = new PowerService(request => init.Signal(request == PowerRequest.Restart ? IPower.RestartBit : IPower.TurnOffBit),
                 (cpu, request) => init.Signal(CpuRequestBits.Pack(cpu, request)), () => Clock.MonotonicNanoseconds,
-                profile => settings.Set(OwnerSettings.Profile, PowerProfiles.NameOf(profile)), () => init.Signal(IPower.ProfileBit));
+                profile => settings.Set(OwnerSettings.Profile, PowerProfiles.NameOf(profile)), () => init.Signal(IPower.ProfileBit),
+                () => init.Signal(IPower.SuspendBit));
             var watcher = new FirmwareWatcher(service, name => device.OpenSession(name, out var session) == Status.Ok ? session : default,
                 session => new ButtonProxy(session), session => new ThermalZoneProxy(session), () => changed.ForSignalling(out _), session => session.Close(), line => Debug.Print(line));
             if (Thread.Start(() => Follow(watcher, changed)) == null)

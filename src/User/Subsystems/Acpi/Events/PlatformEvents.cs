@@ -39,6 +39,7 @@ namespace DotOS.AcpiSubsystem.Events
         private readonly List<General> _pending = new List<General>();
         private ulong _fixed;
         private int _tables;
+        private bool _isSuspended;
 
         public PlatformEvents(AmlInterpreter interpreter, IAmlHost host, AmlAccessor access, FixedHardware hardware, Action<string> log)
         {
@@ -67,13 +68,37 @@ namespace DotOS.AcpiSubsystem.Events
             foreach (var register in _registers)
                 Write(register.Space, register.Enable, 1, 0);
             _fixed = (_hardware.HasPowerButton ? PowerButton : 0) | (_hardware.HasSleepButton ? SleepButton : 0);
+            ListenToButtons();
+            FindMethods();
+            return true;
+        }
+
+        /// <summary>Before the machine sleeps (#109): only the buttons are left on, which can wake it.</summary>
+        public void Suspend()
+        {
+            _isSuspended = true;
+            foreach (var register in _registers)
+                Write(register.Space, register.Enable, 1, 0);
+        }
+
+        /// <summary>After it. The press that woke the machine is nobody's request. False when the firmware does not let go of the hardware again.</summary>
+        public bool TryResume()
+        {
+            var isOurs = TryEnable();
+            ListenToButtons();
+            foreach (var register in _registers)
+                Write(register.Space, register.Enable, 1, register.Enabled);
+            _isSuspended = false;
+            return isOurs;
+        }
+
+        private void ListenToButtons()
+        {
             // Presses from before nobody waits for.
             WriteWord(_hardware.EventA, 0, _fixed);
             WriteWord(_hardware.EventB, 0, _fixed);
             WriteWord(_hardware.EventA, _hardware.EventA.Bytes / 2, _fixed);
             WriteWord(_hardware.EventB, _hardware.EventB.Bytes / 2, _fixed);
-            FindMethods();
-            return true;
         }
 
         /// <summary>Has event <paramref name="number"/>, the Embedded Controller's, call <paramref name="handle"/>. False when there is no such event.</summary>
@@ -96,15 +121,15 @@ namespace DotOS.AcpiSubsystem.Events
             {
                 WriteWord(_hardware.EventA, 0, pressed);
                 WriteWord(_hardware.EventB, 0, pressed);
-                if ((pressed & PowerButton) != 0)
+                if ((pressed & PowerButton) != 0 && !_isSuspended)
                     Pressed?.Invoke(true);
-                if ((pressed & SleepButton) != 0)
+                if ((pressed & SleepButton) != 0 && !_isSuspended)
                     Pressed?.Invoke(false);
             }
 
             foreach (var register in _registers)
             {
-                var pending = register.Enabled == 0 ? 0 : (byte)(Read(register.Space, register.Status, 1) & register.Enabled);
+                var pending = register.Enabled == 0 || _isSuspended ? 0 : (byte)(Read(register.Space, register.Status, 1) & register.Enabled);
                 if (pending == 0)
                     continue;
                 register.Enabled &= (byte)~pending;

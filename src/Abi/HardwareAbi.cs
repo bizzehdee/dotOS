@@ -76,6 +76,9 @@ namespace DotOS.Abi
     {
         public const ulong PowerOff = 1;
         public const ulong Restart = 2;
+
+        /// <summary>To memory (#109). Unlike the others it returns: once the machine is awake again.</summary>
+        public const ulong Suspend = 3;
     }
 
     /// <summary>The third argument of <c>MachineCpu(root, cpu, action)</c> (#101), whose result is 1 when the CPU is on after it.</summary>

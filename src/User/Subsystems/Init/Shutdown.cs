@@ -18,7 +18,6 @@ namespace DotOS.Init
         private const ulong LongestMilliseconds = 180_000;
         private const ulong AppsNanoseconds = 15_000_000_000;
         private const ulong FirmwareNanoseconds = 10_000_000_000;
-        private const ulong DoneBit = 1;
         private const byte PowerOffState = 5;
 
         private static volatile bool s_isUnderWay;
@@ -46,7 +45,7 @@ namespace DotOS.Init
         public static void CloseApps(Endpoint apiEndpoint)
         {
             var status = Status.PeerDied;
-            if (!Within(AppsNanoseconds, () => status = Call(apiEndpoint, INativeApi.InitBadge, own => new NativeApiProxy(own).CloseApps())) || status != Status.Ok)
+            if (!Bounded.Within(AppsNanoseconds, () => status = Bounded.Call(apiEndpoint, INativeApi.InitBadge, own => new NativeApiProxy(own).CloseApps())) || status != Status.Ok)
                 Debug.Print("not every app could be closed: " + ((ulong)status).ToString());
         }
 
@@ -58,7 +57,7 @@ namespace DotOS.Init
         {
             if (!s_isUnderWay || s_isRestart)
                 return;
-            var isDone = Within(FirmwareNanoseconds, () => Call(acpiEndpoint, IAcpi.InitBadge, own =>
+            var isDone = Bounded.Within(FirmwareNanoseconds, () => Bounded.Call(acpiEndpoint, IAcpi.InitBadge, own =>
             {
                 var acpi = new AcpiProxy(own);
                 var status = acpi.SleepType(PowerOffState, out var a, out var b);
@@ -112,29 +111,6 @@ namespace DotOS.Init
             s_sleepTypeA = a;
             s_sleepTypeB = b;
             s_hasSleepType = true;
-        }
-
-        private static Status Call(Endpoint endpoint, ulong badge, Func<Endpoint, Status> call)
-        {
-            var own = endpoint.ForSending(badge, out var status);
-            if (status != Status.Ok)
-                return status;
-            status = call(own);
-            own.Close();
-            return status;
-        }
-
-        // On a thread of its own, which stays behind when what it called does not answer.
-        private static bool Within(ulong nanoseconds, Action action)
-        {
-            var done = Notification.Create(out var status);
-            if (status != Status.Ok || Thread.Start(() =>
-            {
-                action();
-                done.Signal(DoneBit);
-            }) == null)
-                return false;
-            return done.Wait(nanoseconds, out _) == Status.Ok;
         }
     }
 }

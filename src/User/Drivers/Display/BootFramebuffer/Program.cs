@@ -16,7 +16,7 @@ namespace DotOS.Drivers.BootFramebuffer
     [Provides(typeof(IDisplayDevice))]
     [BootStart]
     [Requires(DriverResources.Mmio)]
-    internal sealed class BootFramebufferDriver : IDriver, IDisplayDevice
+    internal sealed class BootFramebufferDriver : IDriver, IResumableDriver, IDisplayDevice
     {
         private const ulong PageBytes = 4096;
 
@@ -61,6 +61,9 @@ namespace DotOS.Drivers.BootFramebuffer
         public Status Stop() => Status.Ok;
 
         public Status Suspend() => Status.Ok;
+
+        // The memory is the screen's as before. Whether the screen shows it again is up to the firmware.
+        public Status Resume() => Status.Ok;
 
         public Status Geometry(out uint width, out uint height, out uint pitch, out uint bitsPerPixel)
         {
