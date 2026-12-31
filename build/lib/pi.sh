@@ -14,11 +14,15 @@ dk_build_pi_shim() {
     llvm-objcopy --strip-debug "$output/kernel.elf" "$objects/kernel.elf" || dk_die "stripping kernel.elf failed"
     clang --target="$(dk_clang_target arm64)" -c -g -nostdinc -Werror -I "$dk_repo_root/src/Kernel/Hal/Arm64" \
         -DKERNEL_FILE="\"$objects/kernel.elf\"" -o "$objects/entry.o" "$source/Entry.S" || dk_die "assembling the Raspberry Pi's boot shim failed"
-    clang --target="$(dk_clang_target arm64)" -c -g -nostdinc -Werror -o "$objects/cookie.o" "$dk_repo_root/src/Kernel/Hal/Common/StackCookie.S" \
-        || dk_die "assembling StackCookie.S failed"
+    local shared
+    for shared in Common/StackCookie Arm64/CortexA53Veneers; do
+        clang --target="$(dk_clang_target arm64)" -c -g -nostdinc -Werror -o "$objects/$(basename "$shared").o" "$dk_repo_root/src/Kernel/Hal/$shared.S" \
+            || dk_die "assembling $shared.S failed"
+    done
     ld.lld -nostdlib -pie --no-dynamic-linker -z notext -z rodynamic -z max-page-size=4096 -z noexecstack \
         --orphan-handling=error --fatal-warnings -T "$source/PiShim.ld" -o "$output/kernel8.elf" \
-        "$objects/shim.o" "$objects/entry.o" "$objects/cookie.o" || dk_die "linking kernel8.elf failed"
+        "$objects/shim.o" "$objects/entry.o" "$objects/StackCookie.o" "$objects/CortexA53Veneers.o" || dk_die "linking kernel8.elf failed"
+    dk_fix_cortex_a53 arm64 "$output/kernel8.elf"
     llvm-objcopy -O binary "$output/kernel8.elf" "$output/kernel8.img" || dk_die "making kernel8.img failed"
 }
 

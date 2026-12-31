@@ -10,7 +10,8 @@ Established: 2026-12-31 (#128, #130)
   PL011 to the header's pins; `raspi3b` has it on its first `-serial`.
 - **Always four CPUs in QEMU**, so the `preempt` scenario, which needs one, cannot run there. No PCI either.
 - **`kaslr-seed` must be wiped** by who uses it: programs can read the device tree.
-- **`ld.lld --fix-cortex-a53-843419` does nothing for C# code**: ILC's objects have no mapping symbols (`$x`), and lld passes over such sections (#244).
+- **`ld.lld --fix-cortex-a53-843419` does nothing for C# code**: ILC's objects have no mapping symbols (`$x`), and lld passes over such sections. `dk-a53` works around that erratum
+  and 835769 after linking (#244).
 
 **Evidence:** `bcm2710-rpi-3-b.dtb` of raspberrypi/firmware 1.20260915; `RaspberryPiTests` on QEMU 10.2.1. Nothing here was tried on a board.
 

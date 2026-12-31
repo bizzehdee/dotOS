@@ -19,6 +19,12 @@ dk_assemble() {
     done
 }
 
+# dk_fix_cortex_a53 <arch> <image>: keeps two faults of the Cortex-A53 out of a linked arm64 image (#244). build.sh has built the tool.
+dk_fix_cortex_a53() {
+    [ "$1" = arm64 ] || return 0
+    dotnet "$dk_repo_root/tools/CortexA53/bin/Release/net11.0/dk-a53.dll" "$2" || dk_die "working around the Cortex-A53's errata in $2 failed"
+}
+
 # dk_link_kernel <arch> <output.elf> <object>...: links with src/Kernel/Linker/<arch>.ld.
 # Any undefined symbol, or any input section the script does not place, fails the link. Position independent, so Limine can put
 # it anywhere (#105). It writes the relocations before it maps the image, so those in read-only sections do no harm.
@@ -30,6 +36,7 @@ dk_link_kernel() {
         -L "$dk_repo_root/src/Kernel/Linker" -T "$arch.ld" \
         -o "$output" "$@" \
         || dk_die "linking $output failed"
+    dk_fix_cortex_a53 "$arch" "$output"
 }
 
 # dk_assemble_user <arch> <object dir>: assembles the user runtime's src/User/Runtime/<Arch>/*.S and Common/*.S (the
@@ -44,6 +51,7 @@ dk_assemble_user() {
     mkdir -p "$object_dir"
     sources=("$dk_repo_root/src/User/Runtime/$(dk_hal_dir "$arch")"/*.S "$dk_repo_root/src/User/Runtime/Common"/*.S
         "$dk_repo_root/src/Kernel/Hal/$(dk_hal_dir "$arch")/RuntimeStubs.S")
+    [ "$arch" != arm64 ] || sources+=("$dk_repo_root/src/Kernel/Hal/Arm64/CortexA53Veneers.S")
     for source in "${sources[@]}"; do
         object="$object_dir/$(basename "${source%.S}").o"
         clang --target="$target" "${arch_flags[@]}" -c -g -nostdinc -Werror -o "$object" "$source" >&2 \
@@ -65,4 +73,5 @@ dk_link_user() {
     ld.lld -pie --no-dynamic-linker -z text -z relro -z now -z noexecstack -z max-page-size=4096 \
         --fatal-warnings -e _start "${extra[@]}" -o "$output" "$@" \
         || dk_die "linking $output failed"
+    dk_fix_cortex_a53 "$arch" "$output"
 }

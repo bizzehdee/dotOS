@@ -1235,3 +1235,13 @@ For #113.
 - the image header and the CPU's state at entry: Linux `Documentation/arch/arm64/booting.rst`
 - the VideoCore's mailbox and its tags: the raspberrypi/firmware wiki, "Mailbox property interface"
 - the random number generator's registers: Linux `drivers/char/hw_random/bcm2835-rng.c`
+
+## Cortex-A53 errata 835769 and 843419
+
+- **Primary:** Arm, "Cortex-A53 MPCore Software Developers Errata Notice", ARM-EPM-048406. Not retrieved: the conditions were taken from LLVM.
+- **What:** LLVM 21.1.0, `llvm/lib/Target/AArch64/AArch64A53Fix835769.cpp` and `lld/ELF/AArch64ErrataFix.cpp`, Apache-2.0 with LLVM exceptions. Linked, not archived. Retrieved 2026-12-31.
+- **Origin:** `https://github.com/llvm/llvm-project/tree/llvmorg-21.1.0`
+
+**Extract, for `tools/CortexA53` (#244):**
+- 835769: a load, store or prefetch, then `MADD`, `MSUB`, `SMADDL`, `SMSUBL`, `UMADDL` or `UMSUBL` with a 64-bit result and an addend other than `XZR`.
+- 843419: `ADRP` at page offset `0xFF8` or `0xFFC`; a load or store that does not write its register; optionally one more instruction; a load or store with an unsigned offset by that register. lld leaves out the notice's "sequence 2", as unlikely in compiled code; so does our tool.

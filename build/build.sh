@@ -107,6 +107,13 @@ for program in $user_programs; do
     fi
 done
 
+# What keeps two faults of a CPU out of the arm64 images as they are linked (#244).
+if grep -qx arm64 <<<"$arches"; then
+    dk_info "building the tool for the Cortex-A53's errata"
+    dotnet build "$dk_repo_root/tools/CortexA53" --nologo --verbosity quiet -c Release \
+        || dk_die "C# build failed for the tool for the Cortex-A53's errata"
+fi
+
 # The signing tool (#45): every program of a safe kind is signed with the build key from the user's data directory, and
 # the signature and the public key travel in the initrd beside it.
 dk_info "building the signing tool"
@@ -191,6 +198,9 @@ for arch in $arches; do
     dk_link_kernel "$arch" "$out_dir/$arch/kernel.elf" "$out_dir/$arch/obj/kernel.o" "${asm_objects[@]}"
 
     # The user programs, Init first (#30), and the initrd that carries them.
+    # None of a program that there is no more stays behind.
+    mkdir -p "$out_dir/$arch/user"
+    find "$out_dir/$arch/user" -maxdepth 1 -type f -delete
     user_list=$(dk_assemble_user "$arch" "$out_dir/$arch/user/obj/asm")
     mapfile -t user_objects <<< "$user_list"
     initrd_files=()
