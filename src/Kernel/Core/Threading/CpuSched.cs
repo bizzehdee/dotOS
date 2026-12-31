@@ -76,7 +76,7 @@ namespace DotKernel.Core.Threading
         /// <summary>Timer interrupts this CPU has taken (for the tickless check).</summary>
         public long TimerInterrupts { get; set; }
 
-        /// <summary>Sleepers due on this CPU's timer that may not run here, placed once its lock is released.</summary>
+        /// <summary>Sleepers due on this CPU's timer that may not run here or are away from home (#103), placed once its lock is released.</summary>
         public KernelThread[] WakeElsewhere { get; }
 
         private const int ExpiryBatch = 16;

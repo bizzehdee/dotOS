@@ -160,6 +160,9 @@ src/Kernel/Core/Boot/MapStress.cs | DotKernel.Core.Boot.MapStress | unsafe
 src/Kernel/Core/Boot/MapStress.cs | DotKernel.Core.Boot.MapStress.Run() | pointer types 2
 src/Kernel/Core/Boot/MemoryMapReport.cs | DotKernel.Core.Boot.MemoryMapReport | unsafe
 src/Kernel/Core/Boot/MemoryMapReport.cs | DotKernel.Core.Boot.MemoryMapReport.Write(MemoryMapResponse*) | pointer types 1
+src/Kernel/Core/Boot/NumaScenarios.cs | DotKernel.Core.Boot.NumaScenarios | unsafe
+src/Kernel/Core/Boot/NumaScenarios.cs | DotKernel.Core.Boot.NumaScenarios.EveryCpu() | address-of 1
+src/Kernel/Core/Boot/NumaScenarios.cs | DotKernel.Core.Boot.NumaScenarios.Wake() | address-of 1
 src/Kernel/Core/Boot/OwnershipScenarios.cs | DotKernel.Core.Boot.OwnershipScenarios | unsafe
 src/Kernel/Core/Boot/OwnershipScenarios.cs | DotKernel.Core.Boot.OwnershipScenarios.FreeReserved(ImageLayout*) | pointer types 1
 src/Kernel/Core/Boot/OwnershipScenarios.cs | DotKernel.Core.Boot.OwnershipScenarios.ImageFrame(ImageLayout*) | pointer types 1
@@ -354,6 +357,7 @@ src/Kernel/Core/Mm/FrameAllocator.cs | DotKernel.Core.Mm.FrameAllocator._owners 
 src/Kernel/Core/Mm/FrameBitmap.cs | DotKernel.Core.Mm.FrameBitmap | unsafe
 src/Kernel/Core/Mm/FrameBitmap.cs | DotKernel.Core.Mm.FrameBitmap..ctor(ulong*, ulong) | pointer types 1
 src/Kernel/Core/Mm/FrameBitmap.cs | DotKernel.Core.Mm.FrameBitmap._words | pointer types 1
+src/Kernel/Core/Mm/HomeNodes.cs | DotKernel.Core.Mm.HomeNodes | unsafe
 src/Kernel/Core/Mm/InstructionCache.cs | DotKernel.Core.Mm.InstructionCache | unsafe
 src/Kernel/Core/Mm/KernelAddressSpace.cs | DotKernel.Core.Mm.KernelAddressSpace | unsafe
 src/Kernel/Core/Mm/KernelAddressSpace.cs | DotKernel.Core.Mm.KernelAddressSpace.MapDirectMap(PhysAddr, MemoryMapResponse*) | pointer types 1
@@ -372,9 +376,11 @@ src/Kernel/Core/Mm/KernelHeap.cs | DotKernel.Core.Mm.KernelHeap.TryGetGuardPage(
 src/Kernel/Core/Mm/KernelHeap.cs | DotKernel.Core.Mm.KernelHeap.Unlink(SlabDirectory.Entry*, ulong) | pointer types 1
 src/Kernel/Core/Mm/KernelStacks.cs | DotKernel.Core.Mm.KernelStacks | unsafe
 src/Kernel/Core/Mm/KernelStacks.cs | DotKernel.Core.Mm.KernelStacks.Describe(ImageLayout*) | pointer types 1
+src/Kernel/Core/Mm/MemoryNodes.cs | DotKernel.Core.Mm.MemoryNodes | unsafe
 src/Kernel/Core/Mm/MemoryObject.cs | DotKernel.Core.Mm.MemoryObject | unsafe
 src/Kernel/Core/Mm/MemoryObject.cs | DotKernel.Core.Mm.MemoryObject.Map(AddressSpace, ulong, PageFlags) | fixed 1, pointer types 1
 src/Kernel/Core/Mm/MemoryObject.cs | DotKernel.Core.Mm.MemoryObject.Write(ulong, byte*, ulong) | pointer types 2
+src/Kernel/Core/Mm/NodeTables.cs | DotKernel.Core.Mm.NodeTables | unsafe
 src/Kernel/Core/Mm/PhysicalAccess.cs | DotKernel.Core.Mm.PhysicalAccess | unsafe
 src/Kernel/Core/Mm/PhysicalAccess.cs | DotKernel.Core.Mm.PhysicalAccess.TryAbandon(TrapFrame*) | fixed 1, pointer types 2, address-of 1
 src/Kernel/Core/Mm/PhysicalAccess.cs | DotKernel.Core.Mm.PhysicalAccess.TryAccess(ulong, int, bool, ulong) | fixed 1, pointer types 1, address-of 1
@@ -692,6 +698,10 @@ src/Kernel/Hal/Common/Acpi/Pptt.cs | DotKernel.Hal.Acpi.Pptt | unsafe
 src/Kernel/Hal/Common/Acpi/Pptt.cs | DotKernel.Hal.Acpi.Pptt..ctor(byte*, uint) | pointer types 1
 src/Kernel/Hal/Common/Acpi/Pptt.cs | DotKernel.Hal.Acpi.Pptt.TryRead(byte*, uint, Pptt) | pointer types 1
 src/Kernel/Hal/Common/Acpi/Pptt.cs | DotKernel.Hal.Acpi.Pptt._table | pointer types 1
+src/Kernel/Hal/Common/Acpi/Slit.cs | DotKernel.Hal.Acpi.Slit | unsafe
+src/Kernel/Hal/Common/Acpi/Slit.cs | DotKernel.Hal.Acpi.Slit..ctor(byte*, uint) | pointer types 1
+src/Kernel/Hal/Common/Acpi/Slit.cs | DotKernel.Hal.Acpi.Slit.TryRead(byte*, uint, Slit) | pointer types 1
+src/Kernel/Hal/Common/Acpi/Slit.cs | DotKernel.Hal.Acpi.Slit._table | pointer types 1
 src/Kernel/Hal/Common/Acpi/Spcr.cs | DotKernel.Hal.Acpi.Spcr | unsafe
 src/Kernel/Hal/Common/Acpi/Spcr.cs | DotKernel.Hal.Acpi.Spcr.TryRead(byte*, uint, byte, GenericAddress, bool, uint) | pointer types 1
 src/Kernel/Hal/Common/Acpi/Srat.cs | DotKernel.Hal.Acpi.Srat | unsafe

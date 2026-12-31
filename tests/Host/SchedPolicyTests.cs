@@ -236,6 +236,71 @@ public sealed class SchedPolicyTests
         Assert.Equal(6, Placement.FindBusiest(7, cpus));
     }
 
+    [Fact]
+    public void AThreadGoesHomeWhenThatHasAnIdleCpuAndElsewhereWhenNot()
+    {
+        var cpus = Cpus(8, threadsPerCore: 1, cpusPerNode: 4);
+        var entity = new SchedEntity("t", new SchedGroup("g", 1024) { HomeNode = 1 });
+
+        Assert.Equal(4, Placement.Choose(entity, 0, cpus));         // home, although its last CPU is idle
+        Assert.Equal(6, Placement.Choose(entity, 6, cpus));
+        for (var i = 4; i < 8; i++)
+        {
+            cpus[i].Idle = false;
+            cpus[i].Count = 1;
+            cpus[i].Load = Weights.NiceZeroLoad;
+        }
+
+        Assert.Equal(2, Placement.Choose(entity, 2, cpus));         // no CPU stays idle for it
+        Assert.Equal(0, Placement.Choose(entity, 5, cpus));
+        for (var i = 0; i < 4; i++)
+        {
+            cpus[i].Idle = false;
+            cpus[i].Count = 1;
+            cpus[i].Load = Weights.NiceZeroLoad;
+        }
+
+        Assert.InRange(Placement.Choose(entity, 2, cpus), 4, 7);    // all busy: home
+    }
+
+    [Fact]
+    public void LoadsOnTwoNodesMayDifferByAQuarter()
+    {
+        var cpus = Cpus(4, threadsPerCore: 1, cpusPerNode: 2);
+        for (var i = 0; i < 4; i++)
+        {
+            cpus[i].Idle = false;
+            cpus[i].Count = 8;
+            cpus[i].Load = 8 * Weights.NiceZeroLoad;
+        }
+
+        cpus[0].Load = 6 * Weights.NiceZeroLoad;
+        cpus[1].Load = 6 * Weights.NiceZeroLoad;
+        Assert.Equal(-1, Placement.FindImbalance(0, cpus));
+        cpus[3].Load = 9 * Weights.NiceZeroLoad;
+        Assert.Equal(3, Placement.FindImbalance(0, cpus));
+        cpus[1].Load = 7 * Weights.NiceZeroLoad;
+        cpus[3].Load = 8 * Weights.NiceZeroLoad;
+        Assert.Equal(1, Placement.FindImbalance(0, cpus));          // within a node any difference counts
+    }
+
+    [Fact]
+    public void WhatIsTakenToAnotherNodeIsFirstWhatIsAtHomeThere()
+    {
+        var queue = new RunQueue(0);
+        var entities = new[] { 0, -1, 1, 0 }.Select(home => new SchedEntity("t" + home, new SchedGroup("g", 1024) { HomeNode = home })).ToArray();
+        foreach (var entity in entities)
+            queue.Enqueue(entity, 0);
+        queue.RefreshWeights();
+
+        Assert.Same(entities[2], queue.FindStealable(~0UL, 0, from: 0, to: 1));
+        Assert.Same(entities[2], queue.FindStealable(~0UL, 1L << 40, from: 0, to: 1));
+        queue.Dequeue(entities[2]);
+        Assert.Same(entities[1], queue.FindStealable(~0UL, 0, from: 0, to: 1));
+        queue.Dequeue(entities[1]);
+        Assert.NotNull(queue.FindStealable(~0UL, 0, from: 0, to: 1));       // rather than an idle CPU
+    }
+
     internal static void RunAlone(RunQueue queue, long from, long to)
     {
         var now = from;

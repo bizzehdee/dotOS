@@ -11,14 +11,19 @@ namespace DotKernel.Core.Sched
     /// if that is idle (its cache is warm); otherwise to an idle CPU, preferring on hybrid machines the class
     /// that suits it (performance for real-time and fair, efficiency for idle class), then a core whose SMT
     /// siblings are all idle, then the last CPU's last-level cache, then its node; with no idle CPU, to the
-    /// least loaded in the same order.
+    /// least loaded in the same order. On a machine with several NUMA nodes a thread's group has a home (#103), where its memory is:
+    /// a CPU there is nearer than any other, and an idle one there is taken before an idle last CPU elsewhere.
     /// </summary>
     internal static class Placement
     {
+        private const long FarGapShare = 4;
+
         public static int Choose(SchedEntity entity, int lastCpu, ReadOnlySpan<CpuView> cpus)
         {
             var affinity = Usable(entity.Affinity, cpus);
-            if (lastCpu >= 0 && lastCpu < cpus.Length && Allowed(affinity, lastCpu, cpus) && cpus[lastCpu].Idle)
+            var home = Home(entity);
+            if (lastCpu >= 0 && lastCpu < cpus.Length && Allowed(affinity, lastCpu, cpus) && cpus[lastCpu].Idle
+                && (home < 0 || cpus[lastCpu].Node == home || !AnyIdleOn(home, affinity, cpus)))
                 return lastCpu;
 
             var hybrid = IsHybrid(cpus);
@@ -37,7 +42,7 @@ namespace DotKernel.Core.Sched
                         score += 1L << 60;
                     if (idleOnly && !CoreIdle(i, cpus))
                         score += 1L << 58;
-                    score += (long)Distance(lastCpu, i, cpus) << 56;
+                    score += (long)Distance(home, lastCpu, i, cpus) << 56;
                     if (!idleOnly)
                         score += cpus[i].Load >> 8;
                     if (best < 0 || score < bestScore)
@@ -78,7 +83,8 @@ namespace DotKernel.Core.Sched
         /// Periodic balancing (#26): the CPU whose load is furthest from <paramref name="self"/>'s, above or
         /// below, among those a thread could move between (the heavier one has a thread to spare); -1 if none.
         /// Equal loads are what make groups fair: a group's share of the machine is its weight over the load
-        /// each CPU carries, so every CPU must carry about the same.
+        /// each CPU carries, so every CPU must carry about the same. A CPU of another NUMA node counts only if the difference is
+        /// more than a quarter of the heavier load (#103): what moves there is far from its memory.
         /// </summary>
         public static int FindImbalance(int self, ReadOnlySpan<CpuView> cpus)
         {
@@ -91,6 +97,9 @@ namespace DotKernel.Core.Sched
                 var gap = cpus[i].Load - cpus[self].Load;
                 var heavierHasSpare = gap > 0 ? cpus[i].Count >= 2 : cpus[self].Count >= 2;
                 var magnitude = gap < 0 ? -gap : gap;
+                var heavier = gap > 0 ? cpus[i].Load : cpus[self].Load;
+                if (cpus[i].Node != cpus[self].Node && magnitude <= heavier / FarGapShare)
+                    continue;
                 if (heavierHasSpare && magnitude > bestGap)
                 {
                     best = i;
@@ -99,6 +108,29 @@ namespace DotKernel.Core.Sched
             }
 
             return best;
+        }
+
+        // -1 for none: a machine with one node, or a kernel thread.
+        private static int Home(SchedEntity entity) => entity.Group == null ? -1 : entity.Group.HomeNode;
+
+        private static bool AnyIdleOn(int node, ulong affinity, ReadOnlySpan<CpuView> cpus)
+        {
+            for (var i = 0; i < cpus.Length; i++)
+            {
+                if (cpus[i].Node == node && cpus[i].Idle && Allowed(affinity, i, cpus))
+                    return true;
+            }
+
+            return false;
+        }
+
+        // With a home: 0 there and by the last CPU's cache, 1 there, 2 elsewhere by that cache, 3 elsewhere.
+        private static int Distance(int home, int last, int to, ReadOnlySpan<CpuView> cpus)
+        {
+            if (home < 0)
+                return Distance(last, to, cpus);
+            var isWarm = last >= 0 && last < cpus.Length && cpus[last].LastLevelCache == cpus[to].LastLevelCache;
+            return (cpus[to].Node == home ? 0 : 2) + (isWarm ? 0 : 1);
         }
 
         private static bool Allowed(ulong affinity, int cpu, ReadOnlySpan<CpuView> cpus) =>

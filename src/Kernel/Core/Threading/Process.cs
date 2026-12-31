@@ -64,6 +64,8 @@ namespace DotKernel.Core.Threading
         {
             Quota = quota;
             Space.AttachQuota(quota);
+            if (quota.Group != null)
+                quota.Group.HomeNode = HomeNodes.IdOf(Space.HomeNode);
         }
 
         /// <summary>The first thread it adopted.</summary>

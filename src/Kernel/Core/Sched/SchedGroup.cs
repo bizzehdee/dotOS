@@ -24,6 +24,9 @@ namespace DotKernel.Core.Sched
         /// <summary>The group's weight, 1024 for a nice-0 share.</summary>
         public uint Weight { get; set; }
 
+        /// <summary>The NUMA node, as the topology names it, that its threads run on while there is room (#103); -1 for none.</summary>
+        public int HomeNode { get; set; } = -1;
+
         /// <summary>Σ weights of its runnable fair threads on every CPU; changed under each CPU's own queue lock.</summary>
         public long RunnableWeight => HalCpu.LoadAcquire(ref _runnableWeight);
 

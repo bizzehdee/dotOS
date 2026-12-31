@@ -1,3 +1,4 @@
+using System;
 using DotKernel.Hal.Contracts;
 using DotKernel.Hal.Limine;
 
@@ -13,7 +14,8 @@ namespace DotKernel.Core.Mm
     // never RAM, or that someone else holds, is refused. The bitmap and the table always agree: a frame's
     // bit is clear exactly when its owner is Free. The memory map comes from firmware through the boot loader, so it is checked rather
     // than trusted: a usable or reclaimable entry that is not page-aligned, that wraps, or that overlaps
-    // any other entry is skipped and counted. Pure: compiled into the kernel and into tests/Host.
+    // any other entry is skipped and counted. With several NUMA nodes (#103) it takes one that is preferred: what that has
+    // not comes from the nearest that has, and at last from anywhere. Pure: compiled into the kernel and into tests/Host.
     internal unsafe struct FrameAllocator
     {
         public const int MaxReclaimableRanges = 64;
@@ -24,6 +26,7 @@ namespace DotKernel.Core.Mm
         private fixed ulong _reclaimCount[MaxReclaimableRanges];
         private int _reclaimRanges;
         private bool _reclaimed;
+        private MemoryNodes _nodes;
 
         public ulong FreeFrames => _bitmap.FreeCount;
 
@@ -48,6 +51,21 @@ namespace DotKernel.Core.Mm
         public ulong OwnerTableBytes { get; private set; }
 
         public int ReclaimableRanges => _reclaimRanges;
+
+        /// <summary>From now on a frame can come from a preferred one of <paramref name="nodes"/>, which are finished.</summary>
+        public void SetNodes(in MemoryNodes nodes)
+        {
+            _nodes = nodes;
+            CountNodes();
+        }
+
+        public ulong FreeOn(int node) => _nodes.FreeOn(node);
+
+        public ulong ManagedOn(int node) => _nodes.ManagedOn(node);
+
+        public int ChooseHome(ReadOnlySpan<int> homes, ReadOnlySpan<int> cpus) => HomeChoice.Choose(ref _nodes, homes, cpus);
+
+        public int NodeOf(PhysAddr address) => _nodes.NodeOf(address.FrameNumber);
 
         public static bool TryInitialise(MemoryMapResponse* map, ulong directMapOffset, out FrameAllocator allocator, out FrameAllocatorFailure failure)
         {
@@ -159,9 +177,19 @@ namespace DotKernel.Core.Mm
             return true;
         }
 
-        public bool TryAllocate(FrameOwner owner, out PhysAddr address)
+        public bool TryAllocate(FrameOwner owner, out PhysAddr address) => TryAllocate(owner, MemoryNodes.None, out address);
+
+        /// <summary>A frame for <paramref name="owner"/>, on <paramref name="node"/> if that has one, else on the nearest that has.</summary>
+        public bool TryAllocate(FrameOwner owner, int node, out PhysAddr address)
         {
-            var found = _bitmap.TryAllocate(out var frame);
+            var found = TryAllocateNear(node, 1, 1, out var frame);
+            if (!found)
+            {
+                found = _bitmap.TryAllocate(out frame);
+                if (found)
+                    _nodes.Took(_nodes.NodeOf(frame), 1);
+            }
+
             address = found ? PhysAddr.FromFrame(frame) : default;
             if (found)
                 _owners[frame] = owner.Value;
@@ -169,9 +197,20 @@ namespace DotKernel.Core.Mm
         }
 
         // count frames in a row, the first a multiple of alignmentFrames (a power of two).
-        public bool TryAllocateContiguous(ulong count, ulong alignmentFrames, FrameOwner owner, out PhysAddr address)
+        public bool TryAllocateContiguous(ulong count, ulong alignmentFrames, FrameOwner owner, out PhysAddr address) =>
+            TryAllocateContiguous(count, alignmentFrames, owner, MemoryNodes.None, out address);
+
+        /// <summary>As the other overload, all of it on <paramref name="node"/> or the nearest that has such a run.</summary>
+        public bool TryAllocateContiguous(ulong count, ulong alignmentFrames, FrameOwner owner, int node, out PhysAddr address)
         {
-            var found = _bitmap.TryAllocateContiguous(count, alignmentFrames, out var frame);
+            var found = TryAllocateNear(node, count, alignmentFrames, out var frame);
+            if (!found)
+            {
+                found = _bitmap.TryAllocateContiguous(count, alignmentFrames, out frame);
+                if (found)
+                    TookEach(frame, count);
+            }
+
             address = found ? PhysAddr.FromFrame(frame) : default;
             if (found)
                 SetOwner(frame, count, owner);
@@ -189,6 +228,7 @@ namespace DotKernel.Core.Mm
                 if (free < count)
                     continue;
                 _bitmap.MarkUsed(first, count);
+                TookEach(first, count);
                 SetOwner(first, count, owner);
                 address = PhysAddr.FromFrame(first);
                 return true;
@@ -218,6 +258,7 @@ namespace DotKernel.Core.Mm
             if (result != FrameFreeResult.Freed)
                 return result;
             _bitmap.Free(address.FrameNumber);
+            _nodes.GotBack(address.FrameNumber);
             _owners[address.FrameNumber] = FrameOwner.Free.Value;
             return FrameFreeResult.Freed;
         }
@@ -268,6 +309,69 @@ namespace DotKernel.Core.Mm
             }
 
             ReclaimablePendingFrames = 0;
+            CountNodes();
+        }
+
+        // `count` frames in a row on `node`, or on the nearest node that has them; false when none has, or without a preference.
+        private bool TryAllocateNear(int node, ulong count, ulong alignment, out ulong frame)
+        {
+            frame = 0;
+            for (var place = 0; node != MemoryNodes.None && place < _nodes.NodeCount; place++)
+            {
+                var from = _nodes.Nearest(node, place);
+                if (_nodes.FreeOn(from) < count)
+                    continue;
+                for (var range = 0; range < _nodes.RangeCount; range++)
+                {
+                    if (_nodes.NodeOfRange(range) != from || !TryAllocateIn(range, count, alignment, out frame))
+                        continue;
+                    _nodes.Took(from, count);
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        private bool TryAllocateIn(int range, ulong count, ulong alignment, out ulong frame)
+        {
+            var hint = _nodes.HintOf(range);
+            var end = _nodes.EndOf(range);
+            if (count != 1 || alignment != 1)
+                return _bitmap.TryAllocateContiguous(count, alignment, hint, end, out frame);
+            var found = _bitmap.TryAllocateIn(hint, end, out frame);
+            _nodes.SetHint(range, found ? frame + 1 : end);
+            return found;
+        }
+
+        private void TookEach(ulong first, ulong count)
+        {
+            for (var frame = first; _nodes.RangeCount != 0 && frame < first + count; frame++)
+                _nodes.Took(_nodes.NodeOf(frame), 1);
+        }
+
+        // By looking at each frame: twice, at boot.
+        private void CountNodes()
+        {
+            for (var node = 0; node < _nodes.NodeCount; node++)
+            {
+                ulong free = 0;
+                ulong managed = 0;
+                for (var range = 0; range < _nodes.RangeCount; range++)
+                {
+                    if (_nodes.NodeOfRange(range) != node)
+                        continue;
+                    _nodes.SetHint(range, _nodes.FirstOf(range));
+                    for (var frame = _nodes.FirstOf(range); frame < _nodes.EndOf(range) && frame < _bitmap.FrameCount; frame++)
+                    {
+                        var kind = FrameOwner.FromValue(_owners[frame]).Kind;
+                        free += kind == FrameOwnerKind.Free ? 1UL : 0;
+                        managed += kind == FrameOwnerKind.Reserved ? 0 : 1UL;
+                    }
+                }
+
+                _nodes.SetCounts(node, free, managed);
+            }
         }
 
         private void SetOwner(ulong first, ulong count, FrameOwner owner)

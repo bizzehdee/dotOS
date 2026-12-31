@@ -122,6 +122,9 @@ namespace DotOS.User.Runtime
         // Memory objects (#37, #115).
         public static Status MemCreate(ulong pages, out ulong memory) => Call(SyscallNumber.MemCreate, out memory, pages);
 
+        /// <summary>As the other overload, but near the process whose address space <paramref name="space"/> is (Manage), for which it is meant (#103).</summary>
+        public static Status MemCreateFor(ulong space, ulong pages, out ulong memory) => Call(SyscallNumber.MemCreate, out memory, pages, space);
+
         /// <summary>Maps <paramref name="memory"/> at <paramref name="address"/> in <paramref name="space"/>, 0 for this process's own.</summary>
         public static Status MemMap(ulong memory, ulong address, Rights protection, ulong space = 0) =>
             Call(SyscallNumber.MemMap, memory, address, (ulong)protection, space);

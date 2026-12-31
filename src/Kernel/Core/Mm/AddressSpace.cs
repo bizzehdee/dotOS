@@ -28,8 +28,9 @@ namespace DotKernel.Core.Mm
         // Guards this space's tables.
         private SpinLock _lock;
 
-        private AddressSpace(PhysAddr root, int asid, uint owner)
+        private AddressSpace(PhysAddr root, int asid, uint owner, int homeNode)
         {
+            HomeNode = homeNode;
             Root = root;
             Asid = asid;
             Owner = owner;
@@ -64,6 +65,12 @@ namespace DotKernel.Core.Mm
         /// <summary>Its ASID, or <see cref="AsidPool.Shared"/> when it shares ASID 0 and is flushed on every switch into it.</summary>
         public int Asid { get; }
 
+        /// <summary>
+        /// The NUMA node its memory comes from and its threads run on while there is room (#103); <see cref="MemoryNodes.None"/> on a
+        /// machine with one.
+        /// </summary>
+        public int HomeNode { get; }
+
         /// <summary>The process id its frames belong to.</summary>
         public uint Owner { get; }
 
@@ -88,14 +95,22 @@ namespace DotKernel.Core.Mm
         [KernelAllocates]
         public static AddressSpace TryCreate(uint owner)
         {
-            if (!HalMmu.TryCreateUserRoot(KernelAddressSpace.Root, out var root))
-                return null;
-
+            var home = HomeNodes.Take();
             var state = SpinLock.Acquire(ref s_lock);
+            TableCharge.Begin(null, home);          // the root is part of its process's charge
+            var hasRoot = HalMmu.TryCreateUserRoot(KernelAddressSpace.Root, out var root);
+            TableCharge.End();
+            if (!hasRoot)
+            {
+                SpinLock.Release(ref s_lock, state);
+                HomeNodes.Leave(home);
+                return null;
+            }
+
             s_asids ??= new AsidPool(HalMmu.AsidCount);
             var asid = s_asids.Allocate();
             SpinLock.Release(ref s_lock, state);
-            return new AddressSpace(root, asid, owner);
+            return new AddressSpace(root, asid, owner, home);
         }
 
         /// <summary>
@@ -113,7 +128,7 @@ namespace DotKernel.Core.Mm
 
             var owner = FrameOwner.Process(Owner);
             var state = SpinLock.Acquire(ref _lock);
-            TableCharge.Begin(Quota);
+            TableCharge.Begin(Quota, HomeNode);
             var result = IsDestroyed ? MapResult.NotCanonical : MapResult.Mapped;
             for (ulong i = 0; i < pages && result == MapResult.Mapped; i++)
             {
@@ -124,7 +139,7 @@ namespace DotKernel.Core.Mm
                     break;
                 }
 
-                if (!PhysicalMemory.TryAllocateFor(owner, out var frame))
+                if (!PhysicalMemory.TryAllocateFor(owner, HomeNode, out var frame))
                 {
                     Quota?.Refund(PageBytes, 0);
                     result = MapResult.OutOfTableMemory;
@@ -162,7 +177,7 @@ namespace DotKernel.Core.Mm
                 return MapResult.SizeUnsupported;
 
             var state = SpinLock.Acquire(ref _lock);
-            TableCharge.Begin(Quota);
+            TableCharge.Begin(Quota, HomeNode);
             var result = IsDestroyed ? MapResult.NotCanonical : MapResult.Mapped;
             ulong mapped = 0;
             for (; mapped < count && result == MapResult.Mapped; mapped++)
@@ -197,7 +212,7 @@ namespace DotKernel.Core.Mm
                 return MapResult.SizeUnsupported;
 
             var state = SpinLock.Acquire(ref _lock);
-            TableCharge.Begin(Quota);
+            TableCharge.Begin(Quota, HomeNode);
             var result = IsDestroyed ? MapResult.NotCanonical : MapResult.Mapped;
             ulong mapped = 0;
             for (; mapped < count && result == MapResult.Mapped; mapped++)
@@ -226,7 +241,7 @@ namespace DotKernel.Core.Mm
         public void UnmapFrames(VirtAddr start, ulong count, MappedObject mapping)
         {
             var state = SpinLock.Acquire(ref _lock);
-            TableCharge.Begin(Quota);
+            TableCharge.Begin(Quota, HomeNode);
             if (Unlink(mapping))
             {
                 for (ulong i = 0; i < count; i++)
@@ -339,7 +354,7 @@ namespace DotKernel.Core.Mm
             MappedPages = 0;
             if (root.Value != 0)
             {
-                TableCharge.Begin(Quota);
+                TableCharge.Begin(Quota, HomeNode);
                 DetachMemoryObjects(root);
                 TableCharge.End();
             }
@@ -353,7 +368,7 @@ namespace DotKernel.Core.Mm
             state = SpinLock.Acquire(ref s_lock);
             s_destroying = FrameOwner.Process(Owner);
             s_destroyingQuota = Quota;
-            TableCharge.Begin(Quota);
+            TableCharge.Begin(Quota, HomeNode);
             HalMmu.DestroyUserHalf(root, &FreeLeaf);
             TableCharge.End();
             s_destroying = FrameOwner.Free;
@@ -361,6 +376,7 @@ namespace DotKernel.Core.Mm
             var released = Asid == AsidPool.Shared || s_asids.Release(Asid);
             SpinLock.Release(ref s_lock, state);
             PhysicalMemory.Free(root);
+            HomeNodes.Leave(HomeNode);
             if (!released)
                 Panic.Now("an ASID was released twice");
 

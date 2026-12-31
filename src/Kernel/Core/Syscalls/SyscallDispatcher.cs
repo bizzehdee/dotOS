@@ -121,7 +121,7 @@ namespace DotKernel.Core.Syscalls
                     status = HasProcess(out var watcher) ? ProcessCalls.ExitStatus(watcher, HalSyscall.Argument(frame, 0), out value) : Status.InvalidHandle;
                     break;
                 case SyscallNumber.MemCreate:
-                    status = HasProcess(out var allocator) ? MemoryCalls.Create(allocator, HalSyscall.Argument(frame, 0), out value) : Status.InvalidHandle;
+                    status = HasProcess(out var allocator) ? MemoryCalls.Create(allocator, HalSyscall.Argument(frame, 0), HalSyscall.Argument(frame, 1), out value) : Status.InvalidHandle;
                     break;
                 case SyscallNumber.MemMap:
                     status = HasProcess(out var mapper) ? MemoryCalls.Map(mapper, HalSyscall.Argument(frame, 0), HalSyscall.Argument(frame, 1), HalSyscall.Argument(frame, 2), HalSyscall.Argument(frame, 3)) : Status.InvalidHandle;

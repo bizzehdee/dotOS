@@ -89,17 +89,48 @@ namespace DotKernel.Core.Mm
             return false;
         }
 
+        /// <summary>The lowest free frame from <paramref name="from"/> to before <paramref name="end"/> (#103: one node's memory).</summary>
+        public bool TryAllocateIn(ulong from, ulong end, out ulong frame)
+        {
+            if (end > FrameCount)
+                end = FrameCount;
+            for (var index = from / BitsPerWord; index * BitsPerWord < end; index++)
+            {
+                var word = _words[index];
+                if (index == from / BitsPerWord)
+                    word |= Bit(from) - 1;
+                if (word == AllUsed)
+                    continue;
+
+                frame = index * BitsPerWord + (ulong)LowestClearBit(word);
+                if (frame >= end)
+                    break;
+                _words[index] |= Bit(frame);
+                FreeCount--;
+                return true;
+            }
+
+            frame = 0;
+            return false;
+        }
+
         // The lowest run of count free frames whose first frame is a multiple of alignment (a power of
         // two). Each frame is examined about once: after a used frame the search restarts at the next
         // aligned frame past it.
-        public bool TryAllocateContiguous(ulong count, ulong alignment, out ulong first)
+        public bool TryAllocateContiguous(ulong count, ulong alignment, out ulong first) =>
+            TryAllocateContiguous(count, alignment, _hint * BitsPerWord, FrameCount, out first);
+
+        /// <summary>As the other overload, but all of it from <paramref name="from"/> to before <paramref name="end"/> (#103).</summary>
+        public bool TryAllocateContiguous(ulong count, ulong alignment, ulong from, ulong end, out ulong first)
         {
             first = 0;
-            if (count == 0 || alignment == 0 || (alignment & (alignment - 1)) != 0 || count > FrameCount)
+            if (end > FrameCount)
+                end = FrameCount;
+            if (count == 0 || alignment == 0 || (alignment & (alignment - 1)) != 0 || count > end)
                 return false;
 
-            var start = AlignUp(_hint * BitsPerWord, alignment);
-            while (start <= FrameCount - count)
+            var start = AlignUp(from, alignment);
+            while (start <= end - count)
             {
                 var used = FirstUsed(start, count);
                 if (used == FrameCount)

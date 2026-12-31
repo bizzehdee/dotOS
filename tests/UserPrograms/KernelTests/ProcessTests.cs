@@ -70,7 +70,9 @@ namespace DotOS.Tests.KernelTests
             var space = handles[1];
 
             // Its code: ThreadExit(42) for this architecture, in a page mapped read-only here to check it, then moved there.
-            ok &= Kernel.Check(Kernel.Call(SyscallNumber.MemCreate, out var code, 1) == Status.Ok, "spawn: MemCreate failed");
+            ok &= Kernel.Check(Kernel.Call(SyscallNumber.MemCreate, out _, 1, child) == Status.WrongType, "spawn: MemCreate near a process, which is no address space, was accepted");
+            ok &= Kernel.Check(Kernel.Call(SyscallNumber.MemCreate, out _, 1, 0xFFFF_FFFF) == Status.InvalidHandle, "spawn: MemCreate near a handle that is none was accepted");
+            ok &= Kernel.Check(Kernel.Call(SyscallNumber.MemCreate, out var code, 1, space) == Status.Ok, "spawn: MemCreate near the child failed");
             var here = MapSomewhere(code, ReadWrite, 0);
             ok &= Kernel.Check(here != 0 && WriteExit((byte*)here), "spawn: no code for this architecture");
             ok &= Kernel.Check(Kernel.Call(SyscallNumber.MemProtect, out _, code, ReadExecute) == Status.Ok, "spawn: MemProtect to executable failed");

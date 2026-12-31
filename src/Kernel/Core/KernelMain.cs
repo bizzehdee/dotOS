@@ -100,10 +100,12 @@ namespace DotKernel.Core
                 Cpus.PrepareRestarts();
             Topology.Finalise();
             Topology.WriteReport();
+            HomeNodes.Initialise();                            // before the first process has a home (#103)
             ProcessReaper.Start();     // a thread: placing one needs the topology (#115)
             TableCharge.Initialise();
             PhysicalMemory.ReclaimBootloaderMemory();
             PhysicalMemory.WriteReport();
+            HomeNodes.WriteReport();
             Hardware.HardwareRegistry.ReserveHalPorts();       // before any process may carve hardware (#54)
             Hardware.FirmwareConsole.Reserve();                // the firmware's console UART stays the kernel's (#55)
             Hardware.Iommus.Start();                           // before any process may have a device do DMA (#73)

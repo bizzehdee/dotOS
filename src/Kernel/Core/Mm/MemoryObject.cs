@@ -52,14 +52,14 @@ namespace DotKernel.Core.Mm
             }
         }
 
-        /// <summary><paramref name="pages"/> zeroed frames for process <paramref name="owner"/>, or null when they cannot all be had.</summary>
+        /// <summary><paramref name="pages"/> zeroed frames for process <paramref name="owner"/>, on <paramref name="node"/> as far as that has them (#103), or null when they cannot all be had.</summary>
         [KernelAllocates]
-        public static MemoryObject TryCreate(uint owner, ulong pages)
+        public static MemoryObject TryCreate(uint owner, int node, ulong pages)
         {
             var created = new MemoryObject(owner, pages);
             for (ulong i = 0; i < pages; i++)
             {
-                if (!PhysicalMemory.TryAllocateFor(FrameOwner.Process(owner), out created._frames[i]))
+                if (!PhysicalMemory.TryAllocateFor(FrameOwner.Process(owner), node, out created._frames[i]))
                 {
                     created.FreeFrames(i);
                     Kernel.Free(created._frames);
@@ -76,9 +76,9 @@ namespace DotKernel.Core.Mm
         /// all below 4 GiB when <paramref name="below4GiB"/>; null when no such run is free.
         /// </summary>
         [KernelAllocates]
-        public static MemoryObject TryCreateContiguous(uint owner, ulong pages, bool below4GiB)
+        public static MemoryObject TryCreateContiguous(uint owner, int node, ulong pages, bool below4GiB)
         {
-            if (!PhysicalMemory.TryAllocateContiguousFor(FrameOwner.Process(owner), pages, out var first))
+            if (!PhysicalMemory.TryAllocateContiguousFor(FrameOwner.Process(owner), node, pages, out var first))
                 return null;
             if (below4GiB && first.Value + pages * PageBytes > Below4GiBLimit)
             {

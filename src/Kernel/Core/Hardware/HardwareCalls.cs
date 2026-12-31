@@ -214,7 +214,7 @@ namespace DotKernel.Core.Hardware
             var quota = self.Process.Quota;
             var charge = Charges.MemoryObject(pages);
             var charged = quota == null || quota.TryCharge(charge, 0);
-            var memory = charged ? MemoryObject.TryCreateContiguous(self.Process.Id, pages, (flags & DmaFlags.Below4GiB) != 0) : null;
+            var memory = charged ? MemoryObject.TryCreateContiguous(self.Process.Id, self.Process.Space.HomeNode, pages, (flags & DmaFlags.Below4GiB) != 0) : null;
             if (memory == null)
             {
                 if (charged)

@@ -303,22 +303,30 @@ namespace DotKernel.Core.Sched
         /// A queued entity another CPU may take: not running, and allowed on <paramref name="cpuBit"/>; fair
         /// first, then idle class. Real-time threads stay where they were placed. With a
         /// <paramref name="loadGap"/>, only a fair entity lighter than the gap, the heaviest such one, since moving
-        /// it narrows the gap the most (the gap becomes |gap − 2w|).
+        /// it narrows the gap the most (the gap becomes |gap − 2w|). When it goes from the NUMA node <paramref name="from"/> to
+        /// another, <paramref name="to"/> (#103), one that is at home there is preferred to one that is at home on neither, and
+        /// that to one that leaves its memory behind.
         /// </summary>
-        public SchedEntity FindStealable(ulong cpuBit, long loadGap = 0)
+        public SchedEntity FindStealable(ulong cpuBit, long loadGap = 0, int from = -1, int to = -1)
         {
             SchedEntity best = null;
+            var bestPull = 0;
             for (var e = Fair.First; e != null; e = e.Next)
             {
-                if (e == Current || (e.Affinity & cpuBit) == 0)
+                if (e == Current || (e.Affinity & cpuBit) == 0 || (loadGap != 0 && e.EffectiveWeight >= loadGap))
                     continue;
-                if (loadGap == 0)
+                var pull = Pull(e, from, to);
+                if (loadGap == 0 && pull == HomePull)
                     return e;
-                if (e.EffectiveWeight < loadGap && (best == null || Closer(e.EffectiveWeight, best.EffectiveWeight, loadGap)))
+                if (best == null || pull > bestPull
+                    || (loadGap != 0 && pull == bestPull && Closer(e.EffectiveWeight, best.EffectiveWeight, loadGap)))
+                {
                     best = e;
+                    bestPull = pull;
+                }
             }
 
-            if (loadGap != 0)
+            if (loadGap != 0 || best != null)
                 return best;
 
             for (var e = _idleHead; e != null; e = e.Next)
@@ -328,6 +336,15 @@ namespace DotKernel.Core.Sched
             }
 
             return null;
+        }
+
+        private const int HomePull = 2;
+
+        // How much speaks for moving it: 2 it goes home, or stays on its node; 1 it is at home on neither; 0 it leaves home.
+        private static int Pull(SchedEntity entity, int from, int to)
+        {
+            var home = entity.Group == null ? -1 : entity.Group.HomeNode;
+            return from == to || home == to ? HomePull : home == from ? 0 : 1;
         }
 
         // Which weight leaves the smaller gap after the move: |gap − 2w|.

@@ -143,6 +143,7 @@ namespace DotOS.Processes
                 return status;
             build.Process = handles[0];
             var space = handles[1];
+            build.Space = space;
 
             // Its name in the logs and fault reports (#125), before any thread of it exists.
             reason = "a kernel call failed while building it: its name";
@@ -295,7 +296,7 @@ namespace DotOS.Processes
                 protection |= Rights.Execute;
             if (image.SegmentWritable(i) && !relro)
                 protection |= Rights.Write;
-            var status = Syscalls.MemCreate((end - start) / PageBytes, out var memory);
+            var status = Syscalls.MemCreateFor(build.Space, (end - start) / PageBytes, out var memory);
             if (status != Status.Ok)
                 return status;
             var index = build.MemoryCount++;
@@ -312,7 +313,7 @@ namespace DotOS.Processes
             local = PageHeap.Reserve(pages);
             if (local == 0)
                 return Status.QuotaExceeded;
-            var status = Syscalls.MemCreate(pages, out var memory);
+            var status = Syscalls.MemCreateFor(build.Space, pages, out var memory);
             if (status == Status.Ok)
             {
                 index = build.MemoryCount++;
@@ -393,6 +394,7 @@ namespace DotOS.Processes
         private struct Build
         {
             public ulong Process;
+            public ulong Space;
             public ulong Thread;
             public ulong Ended;
             public ulong[] Memory;

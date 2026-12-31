@@ -11,18 +11,32 @@ namespace DotKernel.Core.Mm
         // Move-only: no Duplicate.
         private const Rights MemoryRights = Rights.Read | Rights.Write | Rights.Execute | Rights.Transfer | Rights.Revoke;
 
+        /// <summary>
+        /// MemCreate(pages, space): the caller's memory object, whose frames come from its own NUMA node, or from that of the
+        /// address space that <paramref name="spaceHandle"/> names, with Manage, when it is made for that one (#103).
+        /// </summary>
         [KernelAllocates]
-        public static Status Create(KernelThread self, ulong pages, out ulong handle)
+        public static Status Create(KernelThread self, ulong pages, ulong spaceHandle, out ulong handle)
         {
             handle = 0;
             if (pages == 0 || pages > MemoryObject.MaxPages)
                 return Status.InvalidArgument;
+            var node = self.Space.HomeNode;
+            if (spaceHandle != 0)
+            {
+                var found = self.Process.Capabilities.Lookup(spaceHandle, ObjectType.AddressSpace, Rights.Manage, out var named, out _, out _);
+                if (found != Status.Ok)
+                    return found;
+                node = ((AddressSpace)named).HomeNode;
+                named.Release();
+            }
+
             // Charged before anything is allocated (#38).
             var quota = self.Process.Quota;
             var charge = Charges.MemoryObject(pages);
             if (quota != null && !quota.TryCharge(charge, 0))
                 return Status.QuotaExceeded;
-            var created = MemoryObject.TryCreate(self.Process.Id, pages);
+            var created = MemoryObject.TryCreate(self.Process.Id, node, pages);
             if (created == null)
             {
                 quota?.Refund(charge, 0);

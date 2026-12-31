@@ -52,6 +52,41 @@ public sealed class SchedModelTests
     }
 
     [Fact]
+    public void OnTwoNodesThreadsStayAtHomeWhileThereIsRoom()
+    {
+        var model = new SchedModel(8, threadsPerCore: 1, cpusPerNode: 4);
+        var threads = new List<ModelThread>[] { [], [] };
+        for (var i = 0; i < 6; i++)
+        {
+            var node = i % 2;
+            threads[node].Add(model.Add(new SchedGroup("home", 1024) { HomeNode = node }, burst: 2 * Millisecond, period: 5 * Millisecond));
+        }
+
+        model.Run(2 * Second);
+
+        Assert.All(threads[0], thread => Assert.All(thread.RanOn, cpu => Assert.InRange(cpu, 0, 3)));
+        Assert.All(threads[1], thread => Assert.All(thread.RanOn, cpu => Assert.InRange(cpu, 4, 7)));
+    }
+
+    [Fact]
+    public void OnTwoNodesEveryCpuIsUsedAndGroupsGetTheirShares()
+    {
+        var model = new SchedModel(8, threadsPerCore: 1, cpusPerNode: 4);
+        var a = new SchedGroup("a", 1024) { HomeNode = 0 };
+        var b = new SchedGroup("b", 1024) { HomeNode = 0 };
+        for (var i = 0; i < 8; i++)
+            model.Add(a);
+        for (var i = 0; i < 32; i++)
+            model.Add(b);
+
+        model.Run(4 * Second);
+
+        foreach (var queue in model.Queues)
+            Assert.True(queue.IdleTime < Second / 100, $"CPU {queue.Cpu} idle {queue.IdleTime} ns of 4 s");
+        Assert.InRange((double)a.RunTime / (a.RunTime + b.RunTime), 0.45, 0.55);
+    }
+
+    [Fact]
     public void NoRunnableThreadWaitsLongerThanItsWeightAllows()
     {
         var model = new SchedModel(4, threadsPerCore: 2);

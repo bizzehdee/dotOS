@@ -90,10 +90,13 @@ namespace DotKernel.Core.Mm
             return address;
         }
 
-        public static bool TryAllocate(out PhysAddr address)
+        public static bool TryAllocate(out PhysAddr address) => TryAllocate(HomeNodes.Here, out address);
+
+        /// <summary>A zeroed frame for the kernel, on the NUMA node <paramref name="node"/> if that has one (#103).</summary>
+        public static bool TryAllocate(int node, out PhysAddr address)
         {
             var state = SpinLock.Acquire(ref s_lock);
-            var found = s_allocator.TryAllocate(FrameOwner.Kernel, out address);
+            var found = s_allocator.TryAllocate(FrameOwner.Kernel, node, out address);
             SpinLock.Release(ref s_lock, state);
             return found;
         }
@@ -109,21 +112,54 @@ namespace DotKernel.Core.Mm
         public static bool TryAllocateContiguous(ulong count, ulong alignmentFrames, out PhysAddr address)
         {
             var state = SpinLock.Acquire(ref s_lock);
-            var found = s_allocator.TryAllocateContiguous(count, alignmentFrames, FrameOwner.Kernel, out address);
+            var found = s_allocator.TryAllocateContiguous(count, alignmentFrames, FrameOwner.Kernel, HomeNodes.Here, out address);
             SpinLock.Release(ref s_lock, state);
             return found;
         }
 
         /// <summary>
         /// <paramref name="count"/> physically contiguous zeroed frames for <paramref name="owner"/> (#54: DMA memory for a
-        /// process); false when no run that long is free.
+        /// process), on <paramref name="node"/> if that has such a run; false when no run that long is free.
         /// </summary>
-        public static bool TryAllocateContiguousFor(FrameOwner owner, ulong count, out PhysAddr address)
+        public static bool TryAllocateContiguousFor(FrameOwner owner, int node, ulong count, out PhysAddr address)
         {
             var state = SpinLock.Acquire(ref s_lock);
-            var found = s_allocator.TryAllocateContiguous(count, 1, owner, out address);
+            var found = s_allocator.TryAllocateContiguous(count, 1, owner, node, out address);
             SpinLock.Release(ref s_lock, state);
             return found;
+        }
+
+        /// <summary>Before any process: from now on frames can be preferred from one of <paramref name="nodes"/> (#103).</summary>
+        public static void SetNodes(in MemoryNodes nodes)
+        {
+            var state = SpinLock.Acquire(ref s_lock);
+            s_allocator.SetNodes(in nodes);
+            SpinLock.Release(ref s_lock, state);
+        }
+
+        public static void CountOn(int node, out ulong free, out ulong managed)
+        {
+            var state = SpinLock.Acquire(ref s_lock);
+            free = s_allocator.FreeOn(node);
+            managed = s_allocator.ManagedOn(node);
+            SpinLock.Release(ref s_lock, state);
+        }
+
+        /// <summary>The number of the node that <paramref name="address"/> is on, or <see cref="MemoryNodes.None"/>.</summary>
+        public static int NodeOf(PhysAddr address)
+        {
+            var state = SpinLock.Acquire(ref s_lock);
+            var node = s_allocator.NodeOf(address);
+            SpinLock.Release(ref s_lock, state);
+            return node;
+        }
+
+        public static int ChooseHome(System.ReadOnlySpan<int> homes, System.ReadOnlySpan<int> cpus)
+        {
+            var state = SpinLock.Acquire(ref s_lock);
+            var node = s_allocator.ChooseHome(homes, cpus);
+            SpinLock.Release(ref s_lock, state);
+            return node;
         }
 
         public static FrameOwner OwnerOf(PhysAddr address)
@@ -134,11 +170,11 @@ namespace DotKernel.Core.Mm
             return owner;
         }
 
-        /// <summary>A zeroed frame for <paramref name="owner"/>, such as a process (P4, #29); false when none is left.</summary>
-        public static bool TryAllocateFor(FrameOwner owner, out PhysAddr address)
+        /// <summary>A zeroed frame for <paramref name="owner"/>, such as a process (P4, #29), on <paramref name="node"/> if that has one; false when none is left.</summary>
+        public static bool TryAllocateFor(FrameOwner owner, int node, out PhysAddr address)
         {
             var state = SpinLock.Acquire(ref s_lock);
-            var found = s_allocator.TryAllocate(owner, out address);
+            var found = s_allocator.TryAllocate(owner, node, out address);
             SpinLock.Release(ref s_lock, state);
             return found;
         }

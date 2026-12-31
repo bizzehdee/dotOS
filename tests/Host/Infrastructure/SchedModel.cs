@@ -116,7 +116,7 @@ internal sealed class SchedModel
         {
             Refresh();
             var victim = Placement.FindBusiest(cpu, _views);
-            var stolen = victim >= 0 ? _queues[victim].FindStealable(1UL << cpu) : null;
+            var stolen = victim >= 0 ? _queues[victim].FindStealable(1UL << cpu, 0, _views[victim].Node, _views[cpu].Node) : null;
             if (stolen != null)
             {
                 _queues[victim].Dequeue(stolen);
@@ -136,7 +136,7 @@ internal sealed class SchedModel
             return;
         var gap = _views[other].Load - _views[cpu].Load;
         var (from, to) = gap > 0 ? (other, cpu) : (cpu, other);
-        var moved = _queues[from].FindStealable(1UL << to, gap > 0 ? gap : -gap);
+        var moved = _queues[from].FindStealable(1UL << to, gap > 0 ? gap : -gap, _views[from].Node, _views[to].Node);
         if (moved == null)
             return;
         _queues[from].Dequeue(moved);

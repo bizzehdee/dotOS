@@ -54,7 +54,7 @@ namespace DotKernel.Core.Threading
             while (Interlocked.CompareExchange(ref s_working, isWorking ? seen | (1L << cpu) : seen & ~(1L << cpu), seen) != seen);
         }
 
-        private static bool IsWorking(int cpu) => (WorkingCpus & (1UL << cpu)) != 0;
+        public static bool IsWorking(int cpu) => (WorkingCpus & (1UL << cpu)) != 0;
 
         // A thread that may run only on CPUs that are away runs on any other until one of them is back.
         private static bool MayRun(ulong affinity, int cpu)

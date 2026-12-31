@@ -199,6 +199,11 @@ namespace DotKernel.Core.Boot
                 Topology.WritePerCpu();
                 KernelStop.Succeed();
             }
+            else if (CommandLine.HasToken("dk.test-scenario=numa"))
+            {
+                KernelLog.WriteLine("test scenario: numa");
+                NumaScenarios.Run();
+            }
             else if (CommandLine.HasToken("dk.test-scenario=sched-busy"))
             {
                 KernelLog.WriteLine("test scenario: sched-busy");

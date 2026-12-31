@@ -2,7 +2,7 @@ namespace DotKernel.Hal.Acpi
 {
     /// <summary>
     /// The System Resource Affinity Table (ACPICA <c>actbl3.h</c>; #25): which proximity domain (NUMA node)
-    /// each processor belongs to. Entries whose enabled bit is clear are ignored (QEMU pads with them).
+    /// each processor and each piece of memory belongs to. Entries whose enabled bit is clear are ignored (QEMU pads with them).
     /// </summary>
     internal readonly unsafe struct Srat
     {
@@ -10,6 +10,7 @@ namespace DotKernel.Hal.Acpi
 
         private const uint EntriesOffset = 48;
         private const byte TypeLocalApic = 0;
+        private const byte TypeMemory = 1;
         private const byte TypeX2Apic = 2;
         private const byte TypeGicc = 3;
         private const byte TypeRintc = 7;
@@ -81,6 +82,31 @@ namespace DotKernel.Hal.Acpi
                 }
 
                 offset += length;
+            }
+
+            return false;
+        }
+
+        /// <summary>The next memory entry (type 1) from <paramref name="offset"/>, which starts at 0 and is moved past it; false after the last.</summary>
+        public bool TryGetMemory(ref uint offset, out ulong address, out ulong bytes, out uint node)
+        {
+            address = bytes = 0;
+            node = 0;
+            if (offset < EntriesOffset)
+                offset = EntriesOffset;
+            while (offset + 2 <= _length)
+            {
+                var entry = offset;
+                var length = _table[entry + 1];
+                if (length < 2 || entry + length > _length)
+                    return false;
+                offset += length;
+                if (_table[entry] != TypeMemory || length < 40 || !Enabled(entry + 28))
+                    continue;
+                node = Read32(entry + 2);
+                address = LittleEndian.ReadUInt64(_table + entry + 8);
+                bytes = LittleEndian.ReadUInt64(_table + entry + 16);
+                return true;
             }
 
             return false;

@@ -479,7 +479,7 @@ namespace DotKernel.Core.Threading
                 local.Sleepers = sleeper.NextSleeper;
                 sleeper.NextSleeper = null;
                 sleeper.State = ThreadState.Ready;
-                if (MayRun(sleeper.Entity.Affinity, local.Cpu))
+                if (MayRun(sleeper.Entity.Affinity, local.Cpu) && (elsewhereCount == elsewhere.Length || IsNearHome(sleeper.Entity, local.Cpu)))
                 {
                     local.Queue.Enqueue(sleeper.Entity, now);
                     local.Queue.ShouldPreempt(sleeper.Entity);
@@ -511,6 +511,10 @@ namespace DotKernel.Core.Threading
             if (balance)
                 Balance(local.Cpu, now);
         }
+
+        // On its home node, or without one (#103). A sleeper that is due elsewhere is placed anew, or it would never get back.
+        private static bool IsNearHome(SchedEntity entity, int cpu) =>
+            entity.Group.HomeNode < 0 || entity.Group.HomeNode == Topology.Node(cpu);
 
         /// <summary>From the reschedule IPI, interrupts masked: switch at the end of this interrupt.</summary>
         public static void RequestPreempt() => HalCpu.CpuLocal->PreemptRequested = 1;
@@ -721,7 +725,7 @@ namespace DotKernel.Core.Threading
             var from = s_cpus[victim];
             if (!SpinLock.TryAcquire(ref from.Lock, out var state))
                 return null;
-            var stolen = from.Queue.FindStealable(1UL << local.Cpu);
+            var stolen = from.Queue.FindStealable(1UL << local.Cpu, 0, Topology.Node(victim), Topology.Node(local.Cpu));
             if (stolen != null)
             {
                 from.Queue.Dequeue(stolen);
@@ -751,7 +755,7 @@ namespace DotKernel.Core.Threading
             var second = from.Cpu < to.Cpu ? to : from;
             SpinLock.AcquireMasked(ref first.Lock);
             SpinLock.AcquireMasked(ref second.Lock);
-            var moved = to.IsGone ? null : from.Queue.FindStealable(1UL << to.Cpu, gap > 0 ? gap : -gap);
+            var moved = to.IsGone ? null : from.Queue.FindStealable(1UL << to.Cpu, gap > 0 ? gap : -gap, Topology.Node(from.Cpu), Topology.Node(to.Cpu));
             if (moved != null)
             {
                 from.Queue.Dequeue(moved);

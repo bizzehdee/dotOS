@@ -340,7 +340,7 @@ namespace DotKernel.Core.Mm
             var quota = TableCharge.Current;
             if (quota != null && !quota.TryCharge(Charges.PageBytes, 0))
                 return 0;
-            if (PhysicalMemory.TryAllocate(out var frame))
+            if (PhysicalMemory.TryAllocate(TableCharge.Node, out var frame))
                 return frame.Value;
             quota?.Refund(Charges.PageBytes, 0);
             return 0;

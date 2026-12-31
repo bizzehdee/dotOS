@@ -70,7 +70,7 @@ namespace DotKernel.Core.Boot
             var charge = Charges.MemoryObject(pages);
             if (pages > MemoryObject.MaxPages || (quota != null && !quota.TryCharge(charge, 0)))
                 return null;
-            var copy = MemoryObject.TryCreate(owner.Id, pages);
+            var copy = MemoryObject.TryCreate(owner.Id, owner.Space.HomeNode, pages);
             if (copy == null)
             {
                 quota?.Refund(charge, 0);
