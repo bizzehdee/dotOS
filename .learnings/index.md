@@ -170,3 +170,4 @@
 - [the-shells-tests-hold-up-init.md](the-shells-tests-hold-up-init.md): why requests to Power are not answered in two of the test scenarios; read before you test anything that Power passes to Init.
 - [limine-takes-memory-out-of-the-device-tree.md](limine-takes-memory-out-of-the-device-tree.md): why the kernel never sees `memory@` nodes; read before you look for memory in the device tree.
 - [sleepers-are-not-placed-when-they-are-due.md](sleepers-are-not-placed-when-they-are-due.md): the one way a thread becomes runnable without `Placement`; read before you change where threads run.
+- [sysretq-leaves-ss-without-rpl-on-amd.md](sysretq-leaves-ss-without-rpl-on-amd.md): why no AMD CPU could run a program, how it looked, and that x64 changes need a run under KVM; read before you change x64 traps or trust a test that only ran in the emulator.

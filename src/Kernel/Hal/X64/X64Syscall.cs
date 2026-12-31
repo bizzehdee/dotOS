@@ -16,8 +16,9 @@ namespace DotKernel.Hal.X64
         private const ulong EferSyscallEnable = 1UL << 0;
 
         // STAR[47:32]: SYSCALL's CS (SS is + 8): the kernel's 0x08 and 0x10. STAR[63:48]: SYSRET's base; 64-bit
-        // SYSRET takes SS from base + 8 and CS from base + 16, both with RPL 3: 0x1B and 0x23 (X64Trap's GDT).
-        private const ulong Star = (0x10UL << 48) | (0x08UL << 32);
+        // SYSRET takes SS from base + 8 and CS from base + 16: 0x1B and 0x23 (X64Trap's GDT). The base has RPL 3 itself:
+        // Intel's CPUs force it in SS, AMD's do not (#238).
+        private const ulong Star = (0x13UL << 48) | (0x08UL << 32);
 
         // RFLAGS bits SYSCALL clears: TF (8), IF (9), DF (10), NT (14), AC (18).
         private const ulong FlagsCleared = (1UL << 8) | (1UL << 9) | (1UL << 10) | (1UL << 14) | (1UL << 18);
