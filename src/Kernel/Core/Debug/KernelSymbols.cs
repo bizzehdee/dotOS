@@ -14,8 +14,12 @@ namespace DotKernel.Core.Debug
         private static byte* s_image;
         private static ulong s_size;
 
-        public static void Load(ExecutableFileResponse* response)
+        // How far the kernel is above the addresses in the table (#105).
+        public static ulong Slide { get; private set; }
+
+        public static void Load(ExecutableFileResponse* response, ulong slide)
         {
+            Slide = slide;
             var file = response == null ? null : response->ExecutableFile;
             if (file != null)
             {
@@ -44,13 +48,19 @@ namespace DotKernel.Core.Debug
         public static bool TryFind(ulong address, out ElfSymbol symbol)
         {
             symbol = default;
-            return s_available && s_table.TryFind(address, out symbol);
+            if (!s_available || !s_table.TryFind(address - Slide, out symbol))
+                return false;
+            symbol = symbol.MovedBy(Slide);
+            return true;
         }
 
         public static bool TryFindData(ulong address, out ElfSymbol symbol)
         {
             symbol = default;
-            return s_available && s_table.TryFindData(address, out symbol);
+            if (!s_available || !s_table.TryFindData(address - Slide, out symbol))
+                return false;
+            symbol = symbol.MovedBy(Slide);
+            return true;
         }
 
         private static void Open()

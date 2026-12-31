@@ -1,6 +1,6 @@
 /*
- * Kernel image layout shared by every architecture, included by <arch>.ld. Limine loads the kernel
- * at its link address, in the top 2 GiB (plan D10). Text, read-only data and writable data each get
+ * Kernel image layout shared by every architecture, included by <arch>.ld. The image is position
+ * independent: Limine moves it to a random place in the top 2 GiB (plan D10, #105). Text, read-only data and writable data each get
  * their own PT_LOAD segment starting on a fresh page, so no page is both writable and executable
  * (W^X, plan P1). The link uses --orphan-handling=error, so every input section must be placed here.
  */
@@ -10,7 +10,11 @@ PHDRS
     text   PT_LOAD FLAGS(5);    /* R X */
     rodata PT_LOAD FLAGS(4);    /* R   */
     data   PT_LOAD FLAGS(6);    /* R W */
+    dynamic PT_DYNAMIC FLAGS(4);
 }
+
+/* Absolute, so it stays as it is when the image moves. */
+dk_linked_text_start = 0xffffffff80000000;
 
 SECTIONS
 {
@@ -40,6 +44,14 @@ SECTIONS
         KEEP(*(.eh_frame))
         dk_eh_frame_end = .;
     } :rodata
+    /* For Limine, which applies the relocations. ld.lld makes the symbol and hash tables for every
+       position-independent image, with nothing in them. */
+    .rela.dyn : { *(.rela.dyn) } :rodata
+    .dynsym : { *(.dynsym) } :rodata
+    .gnu.hash : { *(.gnu.hash) } :rodata
+    .hash : { *(.hash) } :rodata
+    .dynstr : { *(.dynstr) } :rodata
+    .dynamic : { *(.dynamic) } :rodata :dynamic
     dk_rodata_end = .;
 
     . = ALIGN(4096);

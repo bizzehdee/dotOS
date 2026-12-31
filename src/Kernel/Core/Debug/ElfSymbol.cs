@@ -18,5 +18,8 @@ namespace DotKernel.Core.Debug
         public ulong Value { get; }
 
         public ulong Size { get; }
+
+        // The same symbol in an image that is `slide` above where it was linked.
+        public ElfSymbol MovedBy(ulong slide) => new(Name, NameLength, Value + slide, Size);
     }
 }

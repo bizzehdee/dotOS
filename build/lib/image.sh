@@ -72,6 +72,15 @@ dk_build_disk() {
     mv "$scratch" "$image"
 }
 
+# dk_fix_kernel_address <image>: turns KASLR off in a disk image, so a debugger finds the kernel where kernel.elf says (#105).
+dk_fix_kernel_address() {
+    local partition="$1@@$dk_esp_offset_bytes" config="$1.limine.conf"
+    export MTOOLS_SKIP_CHECK=1
+    { mtype -i "$partition" ::/EFI/BOOT/limine.conf | sed 's/kaslr: yes/kaslr: no/' > "$config" \
+        && mcopy -i "$partition" -o -Q "$config" ::/EFI/BOOT/limine.conf; } || dk_die "changing limine.conf in $1 failed"
+    rm -f "$config"
+}
+
 # dk_build_initrd <output.tar> <file>...: the initrd Limine loads as a module (#30): a ustar archive of the files
 # given, by their base names, or by the path after "::" in "<file>::<member>" (a driver package's
 # drivers/<name>/..., #50), with fixed owners, modes and times so the same inputs give the same bytes.

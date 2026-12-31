@@ -39,7 +39,7 @@ namespace DotKernel.Core
             TestMode.Enabled = CommandLine.HasToken(TestMode.Token);
             KernelStacks.Describe(layout);
             HalTrap.Initialise(layout, requests, &KernelStacks.Containing);
-            KernelSymbols.Load(requests->ExecutableFile.Response);
+            KernelSymbols.Load(requests->ExecutableFile.Response, layout->Slide);
             BootVolume.Capture(requests->ExecutableFile.Response);
             StackCheck.Require(layout);
             FirmwareCheck.Require(requests->FirmwareType.Response);

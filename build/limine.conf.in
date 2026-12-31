@@ -1,9 +1,11 @@
 # Limine configuration for dotOS disk images. build/build.sh writes it to /EFI/BOOT/limine.conf,
 # replacing @CMDLINE@ and @SECONDS@. One entry serves every architecture: Limine expands ${ARCH} to x86-64 or aarch64.
+# kaslr: a random address for the kernel at every boot (#105). `run.sh --gdb-port` boots a copy without it.
 timeout: @SECONDS@
 
 /dotOS
     protocol: limine
+    kaslr: yes
     path: boot():/boot/${ARCH}/kernel.elf
     cmdline: @CMDLINE@
     module_path: boot():/boot/${ARCH}/initrd.tar
@@ -12,6 +14,7 @@ timeout: @SECONDS@
 # Without the desktop (#97): the shell has the screen.
 /dotOS, text console
     protocol: limine
+    kaslr: yes
     path: boot():/boot/${ARCH}/kernel.elf
     cmdline: dk.console @CMDLINE@
     module_path: boot():/boot/${ARCH}/initrd.tar

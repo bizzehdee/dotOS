@@ -17,9 +17,9 @@ namespace DotKernel.Core.Mm
         private const ulong PageSize2M = 2UL * 1024 * 1024;
         private const ulong PageSize1G = 1024UL * 1024 * 1024;
 
-        // Where MapDevice puts device registers: 256 MiB below the top of the address space, above the
-        // kernel image, and canonical in every page-table format.
-        public const ulong DeviceWindowBase = 0xFFFF_FFFF_E000_0000;
+        // Where MapDevice puts device registers: 1 GiB below the top 2 GiB, all of which is for the kernel's image (#105),
+        // and canonical in every page-table format.
+        public const ulong DeviceWindowBase = 0xFFFF_FFFF_4000_0000;
         private const ulong DeviceWindowSize = 254UL * 1024 * 1024;
 
         /// <summary>The 2 MiB after the device window: a page for each CPU, for <see cref="PhysicalAccess"/> (#63).</summary>

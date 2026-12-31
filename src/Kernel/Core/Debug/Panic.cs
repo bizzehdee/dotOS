@@ -113,6 +113,11 @@ namespace DotKernel.Core.Debug
                 KernelLog.WriteDecimal((ulong)self);
                 KernelLog.WriteLine();
             }
+
+            // For whoever looks an address up in kernel.elf (#105). Nothing runs after a panic that could make use of it.
+            KernelLog.Write("  kernel moved by ");
+            KernelLog.WriteHex(KernelSymbols.Slide, 8);
+            KernelLog.WriteLine();
         }
 
         /// <summary>The trap's kind, cause, access and pc, as a panic writes them; also the user-fault report (#31).</summary>

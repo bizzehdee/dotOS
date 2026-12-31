@@ -9,10 +9,10 @@ namespace DotKernel.Core.Boot
     // that no frame leaked, page tables included.
     internal static unsafe class MapStress
     {
-        // A scratch range for this test only: below the kernel image, above the direct map, and canonical
+        // A scratch range for this test only: 1 GiB below the device window, above the direct map, and canonical
         // in x64 4-level paging, arm64's TTBR1 half and riscv64 Sv39 and Sv48.
         private const ulong ScratchBase = 0xFFFF_FFFF_0000_0000;
-        private const ulong LargeScratch = ScratchBase + 0x4000_0000;
+        private const ulong LargeScratch = ScratchBase + 0x2000_0000;
         private const ulong PageBytes = 4096;
         private const ulong LargeFrames = 512;
         private const ulong Pages = 4096;

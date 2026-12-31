@@ -43,7 +43,8 @@ public sealed class BootTests
         [
             "Hello from C#",
             "firmware: UEFI",
-            "boot stack: 0x[0-9a-f]{16}-0x[0-9a-f]{16} 16 KiB",
+            "boot stack: 16 KiB",
+            "kernel address: random",
             "CPU: .+",
             "memory map: [1-9][0-9]* entries",
             "  0x[0-9a-f]{16}-0x[0-9a-f]{16} [0-9]+ (bytes|KiB|MiB|GiB) usable",

@@ -23,4 +23,5 @@ dk_image_layout:
     .quad __security_cookie
     .quad dk_emergency_stack_base
     .quad dk_emergency_stack_top
+    .quad dk_linked_text_start
     .size dk_image_layout, . - dk_image_layout

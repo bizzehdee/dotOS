@@ -38,5 +38,11 @@ namespace DotKernel.Hal
         // Where a CPU reports a kernel stack overflow (Hal/Common/BootStack.S).
         public nuint EmergencyStackBase;
         public nuint EmergencyStackTop;
+
+        // Where the linker put TextStart: what the symbol table and a debugger go by (#105).
+        public nuint LinkedTextStart;
+
+        // How far Limine moved the image.
+        public readonly nuint Slide => TextStart - LinkedTextStart;
     }
 }

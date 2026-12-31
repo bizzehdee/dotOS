@@ -9,7 +9,8 @@
 #   --image FILE    boot this disk image, and keep what the system writes to it: a copy, for one run at a time
 #   --iommu       give the machine its IOMMU: Intel's on x64, an SMMUv3 on arm64, the RISC-V one on riscv64
 #   --amd-iommu   the same with AMD's; x64 only
-#   --gdb-port N  start QEMU's gdbstub on 127.0.0.1:N and wait for a debugger before running
+#   --gdb-port N  start QEMU's gdbstub on 127.0.0.1:N and wait for a debugger before running. The kernel is then
+#                 where kernel.elf says, not at a random address, except with --image
 #   --deploy-port N  give the machine the line that `dk deploy --port N` sends packages on, on 127.0.0.1:N
 #
 # Firmware comes from QEMU's firmware descriptors (build/tools/FindFirmware.cs). DK_FIRMWARE_CODE and
@@ -19,6 +20,7 @@ set -euo pipefail
 dk_repo_root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 . "$dk_repo_root/build/lib/messages.sh"
 . "$dk_repo_root/build/lib/arch.sh"
+. "$dk_repo_root/build/lib/image.sh"
 
 usage() {
     printf 'usage: %s --arch x64|arm64|riscv64 [--test | --scenario NAME | --image FILE] [--iommu | --amd-iommu] [--gdb-port N] [--deploy-port N] [-- extra QEMU arguments]\n' "$(basename "$0")"
@@ -95,8 +97,17 @@ fi
 # Each run gets its own copy of the variable store, so runs never share or keep UEFI variables.
 mkdir -p "$out_dir/$arch"
 firmware_vars=$(mktemp "$out_dir/$arch/efivars.XXXXXX")
-trap 'rm -f "$firmware_vars"' EXIT
+debug_image=""
+trap 'rm -f "$firmware_vars" ${debug_image:+"$debug_image" "$debug_image.limine.conf"}' EXIT
 cp "$firmware_vars_template" "$firmware_vars"
+
+if [ -n "$gdb_port" ] && [ "$snapshot" = on ]; then
+    dk_require_tool mcopy "mtools"
+    debug_image=$(mktemp "$out_dir/$arch/debug-disk.XXXXXX")
+    cp "$image" "$debug_image"
+    dk_fix_kernel_address "$debug_image"
+    image="$debug_image"
+fi
 
 args=(
     -m 1G

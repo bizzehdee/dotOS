@@ -20,11 +20,12 @@ dk_assemble() {
 }
 
 # dk_link_kernel <arch> <output.elf> <object>...: links with src/Kernel/Linker/<arch>.ld.
-# Any undefined symbol, or any input section the script does not place, fails the link.
+# Any undefined symbol, or any input section the script does not place, fails the link. Position independent, so Limine can put
+# it anywhere (#105). It writes the relocations before it maps the image, so those in read-only sections do no harm.
 dk_link_kernel() {
     local arch="$1" output="$2"
     shift 2
-    ld.lld -nostdlib -static -z max-page-size=4096 -z noexecstack \
+    ld.lld -nostdlib -pie --no-dynamic-linker -z notext -z rodynamic -z max-page-size=4096 -z noexecstack \
         --orphan-handling=error --fatal-warnings \
         -L "$dk_repo_root/src/Kernel/Linker" -T "$arch.ld" \
         -o "$output" "$@" \
