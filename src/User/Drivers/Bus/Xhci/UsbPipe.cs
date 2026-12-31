@@ -18,7 +18,8 @@ namespace DotOS.Drivers.Usb.Xhci
             PacketBytes = endpoint?.PacketBytes ?? 0;
         }
 
-        public uint Slot { get; }
+        /// <summary>0 while the controller does not know the device.</summary>
+        public uint Slot { get; set; }
 
         public UsbEndpoint? Endpoint { get; }
 
@@ -56,6 +57,9 @@ namespace DotOS.Drivers.Usb.Xhci
 
         /// <summary>The device sleeps (#234): what is asked for waits.</summary>
         public bool IsAsleep { get; set; }
+
+        /// <summary>The device is being set up again after the machine slept (#109): only what the bus itself asks for goes ahead.</summary>
+        public bool IsForBus { get; set; }
 
         /// <summary>The device is gone.</summary>
         public bool IsGone { get; set; }

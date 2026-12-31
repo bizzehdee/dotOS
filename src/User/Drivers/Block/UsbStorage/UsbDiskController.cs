@@ -27,6 +27,7 @@ namespace DotOS.Drivers.Block.UsbStorage
         private readonly byte[] _data = new byte[DataBytes];
         private readonly List<ScsiUnit> _units = new List<ScsiUnit>();
         private volatile bool _isCancelled;
+        private bool _hasSlept;                         // under the gate
 
         private UsbDiskController(UsbLink link, BulkTransport transport, Action<string> log, int milliseconds, Notification wake)
         {
@@ -86,10 +87,14 @@ namespace DotOS.Drivers.Block.UsbStorage
             while (true)
             {
                 var hasRemovable = false;
+                Gate.Enter();
+                ReturnFromSleep();
+                Gate.Exit();
                 foreach (var unit in _units)
                 {
                     hasRemovable |= unit.IsRemovable;
-                    if (!unit.IsRemovable || IsOver)
+                    // A fixed one is only another after a sleep.
+                    if ((!unit.IsRemovable && (unit.Disk is { IsGone: false } || unit.LeftAlone == unit.Medium)) || IsOver)
                         continue;
                     Gate.Enter();
                     Look(unit, gone, found);
@@ -120,10 +125,36 @@ namespace DotOS.Drivers.Block.UsbStorage
             Gate.Exit();
         }
 
-        // The bus is asked for nothing meanwhile. What becomes of the device is the bus driver's to say.
-        public void Suspend() => Gate.Enter();
+        public void Suspend()
+        {
+            Gate.Enter();
+            foreach (var unit in _units)
+            {
+                if (!IsOver)
+                    unit.Remember();
+            }
+        }
 
-        public void Resume() => Gate.Exit();
+        // The bus may still be looking for the device, which Device does not wait for: whoever has the gate next does.
+        public void Resume()
+        {
+            _hasSlept = true;
+            Gate.Exit();
+            _wake.Signal(WakeBit);
+        }
+
+        /// <summary>Under <see cref="Gate"/>: finds out what became of the media while the machine slept, once.</summary>
+        public void ReturnFromSleep()
+        {
+            if (!_hasSlept)
+                return;
+            _hasSlept = false;
+            foreach (var unit in _units)
+            {
+                if (!IsOver)
+                    unit.Return();
+            }
+        }
 
         public void Cancel()
         {

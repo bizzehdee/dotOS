@@ -14,7 +14,7 @@ namespace DotOS.Drivers.Usb.Xhci
     [Driver("xhci", Version = "0.1.0", Kind = DriverKind.Bus)]
     [MatchPciClass(0x0C, 0x03, 0x30)]
     [Requires(DriverResources.Mmio | DriverResources.Dma)]
-    internal sealed class XhciDriver : IDriver
+    internal sealed class XhciDriver : IDriver, IResumableDriver
     {
         private readonly List<AttachedController> _controllers = new List<AttachedController>();
         private readonly UsbServer _server = new UsbServer();
@@ -60,6 +60,26 @@ namespace DotOS.Drivers.Usb.Xhci
             return Status.Ok;
         }
 
-        public Status Suspend() => Status.NotImplemented;
+        public Status Suspend()
+        {
+            var status = Status.Ok;
+            foreach (var controller in _controllers)
+            {
+                if (status == Status.Ok)
+                    status = controller.Suspend();
+            }
+
+            // Those that sleep already go on, as Device does not ask them to when this one refuses.
+            if (status != Status.Ok)
+                Resume();
+            return status;
+        }
+
+        public Status Resume()
+        {
+            foreach (var controller in _controllers)
+                controller.Resume();
+            return Status.Ok;
+        }
     }
 }

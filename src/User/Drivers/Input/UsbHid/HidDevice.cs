@@ -33,6 +33,7 @@ namespace DotOS.Drivers.Usb.Hid
         private readonly Action<string> _log;
         private byte _endpoint;
         private int _packet;
+        private bool _isBoot;
         private int _reportBytes;                               // the report descriptor's length
 
         public HidDevice(UsbLink link, IInput input, Action<string> log)
@@ -70,12 +71,9 @@ namespace DotOS.Drivers.Usb.Hid
                 layout = HidLayout.Read(said);
             if (_link.IsOver)
                 return null;
-            var isBoot = (layout == null || !IsOfUse(layout)) && protocol is KeyboardProtocol or MouseProtocol;
-            if (isBoot)
-            {
-                var status = _link.Send(ToInterface, SetProtocol, BootProtocol, number);
-                layout = status != Status.Ok ? null : protocol == KeyboardProtocol ? HidLayout.BootKeyboard : HidLayout.BootMouse;
-            }
+            _isBoot = (layout == null || !IsOfUse(layout)) && protocol is KeyboardProtocol or MouseProtocol;
+            if (_isBoot)
+                layout = Choose() != Status.Ok ? null : protocol == KeyboardProtocol ? HidLayout.BootKeyboard : HidLayout.BootMouse;
 
             if (layout == null || !IsOfUse(layout))
             {
@@ -85,14 +83,20 @@ namespace DotOS.Drivers.Usb.Hid
             }
 
             // It should be so from the start, and some refuse to be told (§7.2.6).
-            if (!isBoot && own[6] == BootSubclass)
-                _link.Send(ToInterface, SetProtocol, ReportProtocol, number);
-            // Only what changes: Input repeats keys itself. A device need not know this (§7.2.4).
-            _link.Send(ToInterface, SetIdle, 0, number);
+            if (!_isBoot)
+                Choose();
+            StayQuiet();
             if (!_link.IsOver)
-                _log((layout.HasKeys ? layout.HasPointer ? "keyboard and mouse" : "keyboard" : "mouse") + (isBoot ? ", boot protocol" : string.Empty));
+                _log((layout.HasKeys ? layout.HasPointer ? "keyboard and mouse" : "keyboard" : "mouse") + (_isBoot ? ", boot protocol" : string.Empty));
             return layout;
         }
+
+        // The protocol, which only a device that also has the simple one knows.
+        private Status Choose() =>
+            _link.Descriptors[6] == BootSubclass ? _link.Send(ToInterface, SetProtocol, _isBoot ? BootProtocol : ReportProtocol, _link.Descriptors[2]) : Status.Ok;
+
+        // Only what changes: Input repeats keys itself. A device need not know this (§7.2.4).
+        private void StayQuiet() => _link.Send(ToInterface, SetIdle, 0, _link.Descriptors[2]);
 
         private static bool IsOfUse(HidLayout layout) => layout.HasKeys || layout.HasPointer;
 
@@ -123,6 +127,7 @@ namespace DotOS.Drivers.Usb.Hid
             var waiting = 0UL;
             while (!_link.IsOver)
             {
+                var hasSlept = _link.Rest();
                 while (_link.TryTake(out var ended))
                 {
                     if (ended!.Transfer != waiting)
@@ -141,6 +146,14 @@ namespace DotOS.Drivers.Usb.Hid
                         _log("its reports do not arrive: " + ((ulong)ended.Result).ToString() + "; still trying");
                     _link.Pause(failures < MaxFailures ? RetryMilliseconds : SlowRetryMilliseconds);
                     _link.ClearHalt(_endpoint);
+                }
+
+                if (hasSlept)
+                {
+                    // What was held down has been let go since.
+                    decoder.Release();
+                    Choose();
+                    StayQuiet();
                 }
 
                 if (waiting == 0 && _link.Begin(_endpoint, bytes, null, out waiting) != Status.Ok)

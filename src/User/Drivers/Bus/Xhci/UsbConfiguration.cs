@@ -28,6 +28,12 @@ namespace DotOS.Drivers.Usb.Xhci
 
         private UsbConfiguration(byte value) => Value = value;
 
+        /// <summary>Which of the device's it is, from 0.</summary>
+        public int Index { get; set; }
+
+        /// <summary>As the device gave it.</summary>
+        public byte[] Descriptors { get; set; } = new byte[0];
+
         /// <summary>What chooses it.</summary>
         public byte Value { get; }
 

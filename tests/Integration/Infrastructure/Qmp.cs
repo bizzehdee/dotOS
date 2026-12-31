@@ -85,7 +85,7 @@ public sealed class Qmp : IAsyncDisposable
     }
 
     /// <summary>Waits until the machine sleeps (#109), and wakes it.</summary>
-    public async Task WakeWhenAsleepAsync(TimeSpan timeout, CancellationToken cancellationToken)
+    public async Task WakeWhenAsleepAsync(TimeSpan timeout, CancellationToken cancellationToken, Func<Task>? meanwhile = null)
     {
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         limit.CancelAfter(timeout);
@@ -93,6 +93,8 @@ public sealed class Qmp : IAsyncDisposable
         {
         }
 
+        if (meanwhile is not null)
+            await meanwhile();
         await ExecuteAsync("system_wakeup", null, cancellationToken);
     }
 

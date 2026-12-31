@@ -10,6 +10,8 @@ namespace DotOS.Drivers.Usb
     internal sealed class UsbWorkers
     {
         private const ulong NanosecondsPerMillisecond = 1_000_000;
+        private const ulong RestMilliseconds = 8_000;           // less than Device waits for a driver
+        private const int LookMilliseconds = 2;
 
         private readonly List<Worker> _workers = new List<Worker>();
 
@@ -23,7 +25,12 @@ namespace DotOS.Drivers.Usb
             if (status != Status.Ok)
                 return status;
             var id = device.Id;
-            var thread = Thread.Start(work(link!, line => Debug.Print("device " + id + ": " + line)));
+            var run = work(link!, line => Debug.Print("device " + id + ": " + line));
+            var thread = Thread.Start(() =>
+            {
+                run();
+                link!.Leave();
+            });
             if (thread == null)
             {
                 link!.Close();
@@ -45,6 +52,33 @@ namespace DotOS.Drivers.Usb
             return Status.Ok;
         }
 
+        /// <summary>Before the machine sleeps (#109): once each thread is done with what it is in the middle of.</summary>
+        public Status Suspend()
+        {
+            foreach (var worker in _workers)
+                worker.Link.Suspend();
+            var end = Clock.MonotonicNanoseconds + RestMilliseconds * NanosecondsPerMillisecond;
+            while (_workers.Exists(each => !each.Link.IsResting))
+            {
+                if (Clock.MonotonicNanoseconds >= end)
+                {
+                    Resume();
+                    return Status.TimedOut;
+                }
+
+                Thread.Sleep(LookMilliseconds);
+            }
+
+            return Status.Ok;
+        }
+
+        public Status Resume()
+        {
+            foreach (var worker in _workers)
+                worker.Link.Resume();
+            return Status.Ok;
+        }
+
         public Status Stop()
         {
             foreach (var worker in _workers)
@@ -55,23 +89,24 @@ namespace DotOS.Drivers.Usb
 
         private sealed class Worker
         {
-            private readonly UsbLink _link;
             private readonly Thread _thread;
 
             public Worker(ulong id, UsbLink link, Thread thread)
             {
                 Id = id;
-                _link = link;
+                Link = link;
                 _thread = thread;
             }
 
             public ulong Id { get; }
 
+            public UsbLink Link { get; }
+
             public void Stop()
             {
-                _link.Cancel();
+                Link.Cancel();
                 _thread.Join();
-                _link.Close();
+                Link.Close();
             }
         }
     }

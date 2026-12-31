@@ -35,7 +35,8 @@ namespace DotOS.Drivers.Usb.Xhci
             TranslatorPort = hub.Speed == UsbSpeed.High ? port : hub.TranslatorPort;
         }
 
-        public uint Slot { get; }
+        /// <summary>0 while the controller does not know it.</summary>
+        public uint Slot { get; set; }
 
         /// <summary>The controller's own, while the slot is enabled.</summary>
         public DmaBuffer Context { get; }
@@ -84,17 +85,33 @@ namespace DotOS.Drivers.Usb.Xhci
 
         public bool HasSlept { get; set; }
 
+        /// <summary>
+        /// The machine slept (#109), and the controller has forgotten the device. Its drivers know nothing of that, and what they ask of it waits until it is
+        /// found again on its port.
+        /// </summary>
+        public bool IsLost { get; set; }
+
+        /// <summary>Its device descriptor, which it has to give again to be the same after a sleep.</summary>
+        public byte[] Identity { get; set; } = new byte[0];
+
+        public UsbConfiguration? Configuration { get; set; }
+
+        /// <summary>As the device gave it before the first sleep, in whatever language; null when it was not asked, and empty when it did not say.</summary>
+        public byte[]? Serial { get; set; }
+
         /// <summary>Its slot is being given back, or was.</summary>
         public bool IsGone { get; set; }
 
         /// <summary>What every command that takes a slot context has in it (xHCI 1.2c §6.2.2).</summary>
-        public void Describe(DmaBuffer input, int at)
+        /// <param name="isNew">The controller is to know no more of it than the default pipe yet.</param>
+        public void Describe(DmaBuffer input, int at, bool isNew = false)
         {
-            var last = 0;
-            for (var i = 0; i < Pipes.Length; i++)
+            var ports = isNew ? 0 : HubPorts;
+            var last = UsbPipe.DefaultIndex;
+            for (var i = 0; i < Pipes.Length && !isNew; i++)
                 last = Pipes[i] == null ? last : i;
-            input.Write32(at, Route | (uint)Speed << 20 | (HubPorts != 0 ? HubBit : 0) | (uint)last << 27);
-            input.Write32(at + 4, (uint)Root.Number << 16 | HubPorts << 24);
+            input.Write32(at, Route | (uint)Speed << 20 | (ports != 0 ? HubBit : 0) | (uint)last << 27);
+            input.Write32(at + 4, (uint)Root.Number << 16 | ports << 24);
             input.Write32(at + 8, (Translator?.Slot ?? 0) | TranslatorPort << 8 | (Speed == UsbSpeed.High ? ThinkTime : 0) << 16);
         }
     }

@@ -221,6 +221,48 @@ public sealed class HubDriverTests
         Assert.Equal(1, bus.Controller.Starts);
     }
 
+    [Theory]
+    [InlineData(SimulatedUsbDevice.High)]
+    [InlineData(SimulatedUsbDevice.Super)]
+    public void WhatIsOnItGoesOnAfterTheMachineSlept(uint speed)
+    {
+        using var bus = new Bus();
+        var (port, hub) = (speed == SimulatedUsbDevice.Super ? 6 : 2, new SimulatedHub(bus.Controller, speed));
+        var stick = Stick(speed);
+        hub.PlugIn(1, stick);
+        hub.PlugIn(3, Stick(speed));
+        hub.PlugIn(4, Stick(speed));
+        bus.Controller.PlugIn(port, hub.Device);
+        using var driver = bus.Drive(hub);
+        bus.Xhci.See($"port {port}\\.[134]: 46f4.*", 3);
+        var client = bus.Xhci.Client("usb-class:08:06:50", Array.FindIndex([.. bus.Xhci.Lines.Where(line => line.Contains("46f4"))], line => line.StartsWith($"port {port}.1")) + 1);
+        var asked = client.Receive(StickIn, 512);
+        for (var i = 1; i <= 3; i++)
+        {
+            driver.Sleep(() =>
+            {
+                if (i != 1)
+                    return;
+                hub.PullOut(3);
+                hub.Swap(4, new SimulatedUsbDevice(0x1234, 0x5678, speed, speed == SimulatedUsbDevice.Super ? 512 : 64));
+            });
+            bus.Xhci.See($"port {port}.1: the device is back", i);
+            bus.Controller.Act(() => stick.Endpoints[StickIn].ToSend.Enqueue([(byte)i]));
+            bus.Controller.Stir();
+            var (transfer, result, data) = client.Next();
+            Assert.Equal((asked, Status.Ok), (transfer, result));
+            Assert.Equal([(byte)i], data);
+            asked = client.Receive(StickIn, 512);
+        }
+
+        bus.Xhci.See($"port {port}.3: the device is gone");
+        bus.Xhci.See($"port {port}.4: the device is gone");
+        bus.Xhci.See($"port {port}.4: 1234:5678, .*");
+        Assert.Equal(2, bus.Xhci.Removed.Count);
+        Assert.Equal((true, 4u, speed == SimulatedUsbDevice.High ? 1u : 0), bus.Controller.HubOf(hub.Device));
+        Assert.Equal(["4 ports"], driver.Lines);
+    }
+
     /// <summary>A controller and its driver.</summary>
     private sealed class Bus : IDisposable
     {
@@ -274,6 +316,15 @@ public sealed class HubDriverTests
                 }
             });
             _worker.Start();
+        }
+
+        /// <summary>The machine sleeps, as Device has it done.</summary>
+        public void Sleep(Action? meanwhile = null)
+        {
+            _link.Suspend();
+            _bus.Until(() => _link.IsResting, "rest");
+            _bus.Sleep(meanwhile);
+            _link.Resume();
         }
 
         public bool HasEnded => !_worker.IsAlive;

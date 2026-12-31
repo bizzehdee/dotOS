@@ -52,13 +52,16 @@ namespace DotOS.Drivers.Usb.Xhci
             var isAny = false;
             while (!pipe.IsRecovering && !pipe.IsAsleep && !pipe.IsGone && pipe.Waiting.Count != 0)
             {
-                var next = pipe.Waiting[0];
+                var at = pipe.IsForBus ? pipe.Waiting.FindIndex(each => each.Session == null) : 0;
+                if (at < 0)
+                    break;
+                var next = pipe.Waiting[at];
                 var used = 0;
                 foreach (var each in pipe.Active)
                     used += each.Entries;
                 if (pipe.Endpoint == null ? pipe.Active.Count != 0 : used + next.Entries > ProducerRing.MostWaiting)
                     break;
-                pipe.Waiting.RemoveAt(0);
+                pipe.Waiting.RemoveAt(at);
                 var status = Prepare(next);
                 if (status != Status.Ok)
                 {
@@ -164,6 +167,33 @@ namespace DotOS.Drivers.Usb.Xhci
             EndWaiting(pipe, Status.TimedOut);
             pipe.IsRestarting = true;
             Recover(pipe);
+        }
+
+        /// <summary>
+        /// The controller has forgotten the pipe (#109). What was in its ring is done from the start once the device is back, unless it was to end anyway: the
+        /// device has forgotten it too.
+        /// </summary>
+        public void Lose(UsbPipe pipe)
+        {
+            if (pipe.IsRecovering)
+                EndActive(pipe, Status.TimedOut);
+            for (var i = pipe.Active.Count - 1; i >= 0; i--)
+            {
+                var each = pipe.Active[i];
+                foreach (var page in each.Pages)
+                    _pages.Give(page);
+                each.Pages.Clear();
+                each.Moved = 0;
+                each.IsShort = false;
+                pipe.Waiting.Insert(0, each);
+            }
+
+            pipe.Active.Clear();
+            pipe.Ring.Reset();
+            pipe.IsHalted = false;
+            pipe.IsAsleep = true;
+            pipe.IsForBus = false;
+            pipe.Slot = 0;
         }
 
         /// <summary>The controller does nothing with the ring any more.</summary>

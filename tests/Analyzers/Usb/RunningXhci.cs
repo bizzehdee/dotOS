@@ -183,6 +183,17 @@ internal sealed class RunningXhci : IXhciHost, IDisposable
         }
     }
 
+    /// <summary>The machine sleeps and wakes up; <paramref name="meanwhile"/> is what somebody does to it then.</summary>
+    public void Sleep(Action? meanwhile = null)
+    {
+        var isAsleep = false;
+        _controller.Sleep(() => Volatile.Write(ref isAsleep, true));
+        Until(() => Volatile.Read(ref isAsleep), "sleep");
+        _device.LosePower();
+        meanwhile?.Invoke();
+        _controller.WakeUp();
+    }
+
     /// <summary>In the order in which they went.</summary>
     public List<ulong> Removed { get; } = [];
 

@@ -116,6 +116,13 @@ internal sealed class SimulatedStorage
         _out = Device.Endpoints[UsbSamples.StickOut];
         _in.Source = Send;
         _out.Sink = Take;
+        Device.PowerLost = () =>
+        {
+            _step = Step.Command;
+            // A reader cannot know whether the card is still the same (SPC-4 §5.8).
+            foreach (var unit in Units)
+                unit.Attention = (6, unit.IsRemovable ? (byte)0x28 : (byte)0x29);
+        };
         Device.OnRequest = (setup, _) =>
         {
             switch (setup & 0xFFFF)

@@ -17,6 +17,71 @@ public sealed class UsbTransferTests
     private const string KeyboardKey = "usb-class:03:01:01";
     private const ulong ClassToInterface = 0x21;
 
+    /// <summary>What was asked for before is done after, on both kinds of port, and what is asked for meanwhile waits.</summary>
+    [Fact]
+    public void ADeviceGoesOnAfterTheMachineSlept()
+    {
+        var memory = new HostMemory();
+        var controller = new SimulatedXhci(memory);
+        using var driver = new RunningXhci(controller, memory);
+        SimulatedUsbDevice[] sticks = [Stick(SimulatedUsbDevice.High), Stick()];
+        (sticks[0].Serial, sticks[1].Serial) = ("one", "two");
+        controller.PlugIn(1, sticks[0]);
+        var first = driver.Client("usb-class:08:06:50");
+        controller.PlugIn(5, sticks[1]);
+        var second = driver.Client("usb-class:08:06:50", 2);
+        for (var i = 1; i <= 5; i++)
+        {
+            foreach (var (client, stick) in new[] { (first, sticks[0]), (second, sticks[1]) })
+                client.Receive(StickIn, 512);
+            driver.Sleep(() => first.Send(StickOut, [(byte)i]));
+            controller.Act(() =>
+            {
+                foreach (var stick in sticks)
+                    stick.Endpoints[StickIn].ToSend.Enqueue([1, (byte)i]);
+            });
+            driver.See("port [15]: the device is back", 2 * i);
+            controller.Stir();
+            var ends = new[] { first.Next(), first.Next(), second.Next() };
+            Assert.All(ends, each => Assert.Equal(Status.Ok, each.Result));
+            Assert.Equal([1, (byte)i], ends[2].Data);
+            Assert.Equal([(byte)i], sticks[0].Endpoints[StickOut].Received[^1]);
+        }
+
+        Assert.Empty(driver.Removed);
+        Assert.Equal(6, controller.Starts);
+    }
+
+    [Theory]
+    [InlineData(1, true)]
+    [InlineData(1, false)]
+    [InlineData(5, true)]
+    public void AnotherOfTheSameKindIsNotTakenForIt(int port, bool isSwapped)
+    {
+        var memory = new HostMemory();
+        var controller = new SimulatedXhci(memory);
+        using var driver = new RunningXhci(controller, memory);
+        var speed = port == 5 ? SimulatedUsbDevice.Super : SimulatedUsbDevice.High;
+        var (one, other) = (Stick(speed), Stick(speed));
+        (one.Serial, other.Serial) = ("one", "other");
+        controller.PlugIn(port, one);
+        var client = driver.Client("usb-class:08:06:50");
+        client.Receive(StickIn, 512);
+        driver.Sleep(() =>
+        {
+            controller.PullOut(port);
+            if (isSwapped)
+                controller.PlugIn(port, other);
+        });
+        driver.See($"port {port}: the device is gone");
+        driver.Until(() => client.Reported.IsRemoved);
+        if (!isSwapped)
+            return;
+        driver.Client("usb-class:08:06:50").Send(StickOut, [1]);
+        driver.Until(() => other.Endpoints[StickOut].Received.Count == 1);
+        Assert.Empty(one.Endpoints[StickOut].Received);
+    }
+
     [Fact]
     public void AnInterfaceIsReportedWithItsKeysAndDescriptors()
     {

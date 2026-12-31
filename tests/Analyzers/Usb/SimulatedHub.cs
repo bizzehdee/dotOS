@@ -27,6 +27,16 @@ internal sealed class SimulatedHub
             .With(9, 0, 0, (StatusIn, 3, ports / 8 + 1, 8));
         Device.OnRequest = Answer;
         Device.Endpoints[StatusIn].Source = Changed;
+        Device.PowerLost = () =>
+        {
+            (Depth, _hubChanges) = (null, 0);
+            Device.Children.Clear();
+            foreach (var port in _ports)
+            {
+                port.Device?.LosePower();
+                (port.IsPowered, port.IsConnected, port.IsEnabled, port.Changes) = (false, false, false, 0);
+            }
+        };
     }
 
     public SimulatedUsbDevice Device { get; }

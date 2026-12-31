@@ -17,23 +17,28 @@ namespace DotOS.Drivers.Usb.Xhci
         private const ulong BusyPollMilliseconds = 1;
         private const ulong IdlePollMilliseconds = 8;
         private const ulong MostWhileBusy = 100;
+        private const ulong AsleepBit = 1;
+        private const ulong SleepMilliseconds = 8_000;          // less than Device waits for a driver
 
         private readonly DeviceContext _device;
         private readonly UsbServer _server;
         private readonly Endpoint _endpoint;
         private readonly Notification _signals;
+        private readonly Notification _asleep;
         private readonly PciConfig _config;
         private readonly Dictionary<ulong, ulong> _badges = new Dictionary<ulong, ulong>();    // by child; the worker's
         private Irq? _irq;
         private XhciController? _controller;
         private Thread? _worker;
+        private volatile bool _hasEnded;
 
-        private AttachedController(DeviceContext device, UsbServer server, Endpoint endpoint, Notification signals, PciConfig config)
+        private AttachedController(DeviceContext device, UsbServer server, Endpoint endpoint, Notification signals, Notification asleep, PciConfig config)
         {
             _device = device;
             _server = server;
             _endpoint = endpoint;
             _signals = signals;
+            _asleep = asleep;
             _config = config;
         }
 
@@ -56,11 +61,18 @@ namespace DotOS.Drivers.Usb.Xhci
             var signals = Notification.Create(out status);
             if (status != Status.Ok)
                 return status;
-            var made = new AttachedController(device, server, endpoint, signals, config);
+            var asleep = Notification.Create(out status);
+            if (status != Status.Ok)
+            {
+                signals.Close();
+                return status;
+            }
+
+            var made = new AttachedController(device, server, endpoint, signals, asleep, config);
             made._irq = ControllerInterrupt.Open(device, config, registers, RegistersBar, signals, InterruptBit);
             status = XhciController.Open(registers, made, new CompletionWait(made.Wait), out made._controller);
             if (status == Status.Ok)
-                made._worker = Thread.Start(made._controller!.Run);
+                made._worker = Thread.Start(made.Run);
             if (made._worker == null)
             {
                 made.Close();
@@ -69,6 +81,29 @@ namespace DotOS.Drivers.Usb.Xhci
 
             attached = made;
             return Status.Ok;
+        }
+
+        /// <summary>Before the machine sleeps (#109). One that does not work needs nothing.</summary>
+        public Status Suspend()
+        {
+            // One that came too late the last time.
+            _asleep.Poll(out _);
+            var status = Status.Ok;
+            _controller!.Sleep(() => _asleep.Signal(AsleepBit));
+            if (!_hasEnded)
+                status = _asleep.Wait(SleepMilliseconds * NanosecondsPerMillisecond, out _);
+            if (status != Status.Ok)
+                Resume();
+            return status;
+        }
+
+        public void Resume() => _controller!.WakeUp();
+
+        private void Run()
+        {
+            _controller!.Run();
+            _hasEnded = true;
+            _asleep.Signal(AsleepBit);
         }
 
         public void Stop(bool surprise)
@@ -130,6 +165,7 @@ namespace DotOS.Drivers.Usb.Xhci
         {
             _irq?.Close();
             _signals.Close();
+            _asleep.Close();
         }
     }
 }

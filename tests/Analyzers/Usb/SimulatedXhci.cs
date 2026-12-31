@@ -171,6 +171,24 @@ internal sealed class SimulatedXhci : HostRegisterBlock
     /// <summary>It comes after the driver has read the port and before that acknowledges the change it has seen.</summary>
     public (int Port, SimulatedUsbDevice Device)? PlugInBeforeAcknowledged { get; set; }
 
+    /// <summary>The machine sleeps (#109), and nothing on the bus has power meanwhile.</summary>
+    public void LosePower() => Act(() =>
+    {
+        Require(!_isRunning, "it was running when the machine fell asleep");
+        _isRunning = false;
+        _management = 0;
+        ResetState();
+        foreach (var port in _ports)
+        {
+            port.Device?.LosePower();
+            port.IsEnabled = port.IsUsb3 && port.Device is not null;
+            port.Link = 0;
+            port.Changes = port.Device is null ? 0 : ConnectionChange;
+        }
+
+        Render();
+    });
+
     /// <summary>A host system error (§4.10.2.6).</summary>
     public void Fail() => Act(() =>
     {

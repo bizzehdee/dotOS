@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using DotOS.Tests.Integration.Infrastructure;
 using Xunit;
 
@@ -62,6 +63,99 @@ public sealed class SleepTests
             Assert.Contains("user closing-app: polite finished", log);
             Assert.EndsWith("working\nfinished\n", work);
         });
+
+    /// <summary>
+    /// Each kind of disk is written to after each sleep, under the mount it had before; the keyboard types on. A stick that was swapped for one of its kind
+    /// while the machine slept is another volume, and nothing meant for the first reaches it.
+    /// </summary>
+    [Fact]
+    public async Task DisksAndUsbDevicesGoOnAcrossSleeps()
+    {
+        const string Utc = "(dk> )?20[0-9][0-9]-.* UTC.*";
+        _ = RepositoryLayout.KernelImage("x64");
+        var cancellation = TestContext.Current.CancellationToken;
+        var directory = Directory.CreateDirectory(Path.Combine(RepositoryLayout.OutDirectory, $"test-sleep-{Guid.NewGuid():N}")).FullName;
+        try
+        {
+            string[] labels = ["NVME", "SATA", "STICK", "CARD"];
+            foreach (var label in (string[])[.. labels, "OTHER"])
+                await FatImage.MakeAsync(ImageOf(label), label, 1, cancellation);
+            var socket = Qmp.NewSocketPath();
+            var system = Path.Combine(directory, "disk.img");
+            File.Copy(RepositoryLayout.RequireBuilt(Path.Combine(RepositoryLayout.OutDirectory, "disk.img")), system);
+            await using var qemu = Qemu.StartTestImage("x64", image: system, interactive: true, qemuArguments:
+            [
+                .. Suspendable, .. Qmp.Arguments(socket), "-machine", "i8042=off", "-vga", "none", .. labels.SelectMany(label => (string[])["-drive", $"if=none,id={label},format=raw,file={ImageOf(label)}"]),
+                "-device", "nvme,drive=NVME,serial=dknvme", "-device", "ide-hd,drive=SATA,bus=ide.2",
+                "-device", "qemu-xhci,id=dkusb", "-device", "usb-hub,bus=dkusb.0,port=1", "-device", "usb-kbd,bus=dkusb.0,port=1.1",
+                "-device", "usb-storage,bus=dkusb.0,port=1.2,drive=STICK", "-device", "usb-storage,bus=dkusb.0,port=2,drive=CARD,id=dkcard",
+            ]);
+            await using var qmp = await Qmp.ConnectAsync(socket, Qemu.BootTimeout, cancellation);
+            var shell = new TypedShell(qemu, "x64");
+            await shell.SeeAsync("user init: the system is up");
+            await shell.SeeAsync("user usb-hid: device [0-9]+: keyboard");
+            var places = new Dictionary<string, string>();
+            foreach (var label in labels)
+                places[label] = await SeeMountedAsync(label);
+            for (var i = 1; i <= Sleeps; i++)
+            {
+                await SleepAsync(i, null);
+                foreach (var label in labels)
+                    await shell.AskAsync($"append {places[label]}/notes.txt {label} {i}", $"(dk> )?appended to {places[label]}/notes.txt");
+                await qmp.TypeAsync(["t", "i", "m", "e", "ret"], cancellation);
+                await shell.SeeAsync(Utc, i);
+            }
+
+            Assert.Equal(0, qemu.CountLines("user .*(cannot go on after a sleep|starting it again|killed by a fault|is gone|does not work|did not come back).*"));
+            await SleepAsync(Sleeps + 1, async () =>
+            {
+                await qmp.AskToUnplugAsync("dkcard", cancellation);
+                await qmp.PlugInDiskAsync("usb-storage", "dkother", "dkusb.0", ImageOf("OTHER"), null, IommuKind.None, cancellation, "2");
+            });
+            await shell.SeeAsync("user storage: usb-storage\\S+ is gone.*");
+            var other = await SeeMountedAsync("OTHER");
+            await shell.AskAsync($"append {other}/other.txt here", $"(dk> )?appended to {other}/other.txt");
+            await qemu.WriteInputAsync("shutdown\r");
+            var result = await qemu.WaitAsync(Qemu.BootTimeout, cancellation);
+            Assert.False(result.TimedOut, result.Transcript);
+            foreach (var label in labels)
+            {
+                // It was taken out in use.
+                var files = await FatImage.ReadAsync(ImageOf(label), isClean: label != "CARD", result.Transcript, cancellation);
+                var notes = await File.ReadAllTextAsync(Path.Combine(files, "notes.txt"), cancellation);
+                Assert.Equal(string.Concat(Enumerable.Range(1, Sleeps).Select(i => $"{label} {i}\n")), notes);
+            }
+
+            Assert.Equal(["other.txt"], Directory.GetFileSystemEntries(await FatImage.ReadAsync(ImageOf("OTHER"), isClean: true, result.Transcript, cancellation)).Select(Path.GetFileName));
+
+            async Task SleepAsync(int time, Func<Task>? meanwhile)
+            {
+                await qemu.WriteInputAsync("power suspend\r");
+                try
+                {
+                    await qmp.WakeWhenAsleepAsync(TimeSpan.FromSeconds(60), cancellation, meanwhile);
+                }
+                catch (OperationCanceledException)
+                {
+                    Assert.Fail($"The machine did not fall asleep the {time}. time.\n{qemu.OutputSoFar}");
+                }
+
+                await shell.SeeAsync("(dk> )?the machine is awake again", time);
+            }
+
+            async Task<string> SeeMountedAsync(string label)
+            {
+                await shell.SeeAsync($"user filesystem: \\S+ is mounted at /Volumes/\\S+, fat32 '{label}'");
+                return Regex.Match(qemu.OutputSoFar, $"is mounted at (/Volumes/\\S+), fat32 '{label}'").Groups[1].Value;
+            }
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+
+        string ImageOf(string label) => Path.Combine(directory, label + ".img");
+    }
 
     [Theory]
     [InlineData("arm64")]

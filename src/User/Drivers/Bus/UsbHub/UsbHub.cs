@@ -46,6 +46,7 @@ namespace DotOS.Drivers.Usb.Hub
         private const int LeastPowerMilliseconds = 100;
         private const int SteadyMilliseconds = 100;             // how long a new connection has to last (USB 2.0 §7.1.7.3)
         private const int ResetMilliseconds = 1_000;
+        private const int ConnectMilliseconds = 1_000;          // for a device whose power is back
         private const int LookMilliseconds = 10;
         private const int RecoveryMilliseconds = 10;            // §7.1.7.5
         private const int IdleMilliseconds = 10_000;
@@ -57,6 +58,7 @@ namespace DotOS.Drivers.Usb.Hub
         private readonly bool _isSuper;
         private byte _endpoint;
         private int _packet;
+        private int _powerMilliseconds;
         private Port[] _ports = new Port[0];                    // from 1
 
         public UsbHub(UsbLink link, Action<string> log)
@@ -100,14 +102,37 @@ namespace DotOS.Drivers.Usb.Hub
                 return status;
             _ports = new Port[ports + 1];
             for (var i = 1u; i <= ports; i++)
-            {
                 _ports[i] = new Port(i);
+            var delay = said[5] * 2;
+            _powerMilliseconds = delay < LeastPowerMilliseconds ? LeastPowerMilliseconds : delay;
+            return TurnPortsOn();
+        }
+
+        private Status TurnPortsOn()
+        {
+            for (var i = 1u; i < _ports.Length; i++)
+            {
                 if (!_link.IsOver && _link.Send(ToPort, SetFeature, PortPower, i) != Status.Ok)
                     _log("port " + i + " gets no power");
             }
 
-            var delay = said[5] * 2;
-            return _link.Pause(delay < LeastPowerMilliseconds ? LeastPowerMilliseconds : delay);
+            return _link.Pause(_powerMilliseconds);
+        }
+
+        // The machine slept (#109), and the bus has found the hub again. It keeps what was on each port until it hears what is there now.
+        private void SetUpAgain()
+        {
+            if (_isSuper)
+                _link.Send(ToHub, SetHubDepth, _link.Depth, 0);
+            TurnPortsOn();
+            for (var i = 1; i < _ports.Length; i++)
+            {
+                var port = _ports[i];
+                port.WasAttached |= port.IsAttached;
+                port.IsAttached = false;
+                port.IsChanged = true;
+                port.Failures = port.Refusals = 0;
+            }
         }
 
         // The one that says which ports have changed.
@@ -133,6 +158,8 @@ namespace DotOS.Drivers.Usb.Hub
             var watch = 0UL;
             while (true)
             {
+                if (_link.Rest())
+                    SetUpAgain();
                 while (_link.TryTake(out var ended))
                 {
                     if (ended!.Transfer != watch)
@@ -169,7 +196,16 @@ namespace DotOS.Drivers.Usb.Hub
                     if (_link.IsOver)
                         return Status.DeviceRemoved;
                     if (status != Status.Ok && ++next.Failures < MaxFailures)
+                    {
                         next.IsChanged = true;
+                    }
+                    else if (status != Status.Ok && next.WasAttached)
+                    {
+                        // Nobody waits any more for what was on it.
+                        next.WasAttached = false;
+                        _link.AskBus(bus => bus.DetachPort(next.Number));
+                    }
+
                     continue;
                 }
 
@@ -227,6 +263,21 @@ namespace DotOS.Drivers.Usb.Hub
                     return status;
             }
 
+            for (var waited = 0; port.WasAttached && !IsThere(state) && waited < ConnectMilliseconds; waited += LookMilliseconds)
+            {
+                status = _link.Pause(LookMilliseconds);
+                if (status == Status.Ok)
+                    status = Read(port, out state, out _);
+                if (status != Status.Ok)
+                    return status;
+            }
+
+            if (port.WasAttached && !IsThere(state))
+            {
+                port.WasAttached = false;
+                return _link.AskBus(bus => bus.DetachPort(port.Number));
+            }
+
             if (!IsThere(state) || port.IsAttached || port.Refusals == MaxFailures)
                 return Status.Ok;
             // It is steady when nothing changes for a while; what does is seen again.
@@ -257,12 +308,16 @@ namespace DotOS.Drivers.Usb.Hub
                 if (status == Status.Ok)
                 {
                     port.IsAttached = true;
+                    port.WasAttached = false;
                     port.Failures = 0;
                     return Status.Ok;
                 }
 
                 if (_link.IsOver)
                     return Status.DeviceRemoved;
+                // Then it was only not the one from before the sleep.
+                var isOther = port.WasAttached;
+                port.WasAttached = false;
                 _link.AskBus(bus => bus.DetachPort(port.Number));
                 var isRead = Read(port, out var state, out var changes) == Status.Ok;
                 if (!isRead || (changes & Connected) != 0 || !IsThere(state))
@@ -272,6 +327,8 @@ namespace DotOS.Drivers.Usb.Hub
                     return isRead ? Status.Ok : Status.DeviceError;
                 }
 
+                if (isOther)
+                    continue;
                 port.Refusals++;
                 _log("port " + port.Number + ": the device does not work: " + ((ulong)status).ToString() + (port.Refusals < MaxFailures ? "; trying again" : "; leaving it alone"));
                 if (port.Refusals == MaxFailures)
@@ -370,6 +427,9 @@ namespace DotOS.Drivers.Usb.Hub
 
             /// <summary>The bus has what is on it.</summary>
             public bool IsAttached { get; set; }
+
+            /// <summary>The bus had a device on it when the machine fell asleep, and still keeps it.</summary>
+            public bool WasAttached { get; set; }
 
             /// <summary>How often in a row the hub did not answer about it.</summary>
             public int Failures { get; set; }

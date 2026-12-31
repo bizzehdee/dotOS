@@ -30,6 +30,8 @@ namespace DotOS.Drivers.Usb
         private int _moved;
         private PageBuffer? _pages;
         private volatile bool _isOver;
+        private volatile bool _isAsleep;
+        private volatile bool _isResting;
 
         private UsbLink(IUsbInterface usb, Func<ulong> milliseconds, Notification changed)
         {
@@ -75,6 +77,41 @@ namespace DotOS.Drivers.Usb
 
         /// <summary>From any thread: whoever waits in <see cref="Move"/> looks whether it still should.</summary>
         public void Nudge() => _changed.Signal(CancelBit);
+
+        /// <summary>From any thread: the machine is about to sleep (#109). <see cref="IsResting"/> says when whoever uses this has stopped.</summary>
+        public void Suspend()
+        {
+            _isAsleep = true;
+            Nudge();
+        }
+
+        /// <summary>From any thread: it woke up.</summary>
+        public void Resume()
+        {
+            _isAsleep = false;
+            Nudge();
+        }
+
+        /// <summary>Nobody asks anything of the device, until <see cref="Resume"/>.</summary>
+        public bool IsResting => _isResting || _isOver;
+
+        /// <summary>Nobody uses it any more.</summary>
+        public void Leave() => _isResting = true;
+
+        /// <summary>
+        /// Between two things to do: when the machine is about to sleep, this returns after it has woken up, and is true. The bus finds the device again by
+        /// itself and keeps what is under way, but the device has forgotten what it was told.
+        /// </summary>
+        public bool Rest()
+        {
+            if (!_isAsleep)
+                return false;
+            _isResting = true;
+            while (_isAsleep && !_isOver)
+                _changed.Wait(RequestMilliseconds * NanosecondsPerMillisecond, out _);
+            _isResting = false;
+            return true;
+        }
 
         /// <summary>Once no thread uses it.</summary>
         public void Close() => _changed.Close();

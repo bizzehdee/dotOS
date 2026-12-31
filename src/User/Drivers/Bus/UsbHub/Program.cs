@@ -7,7 +7,7 @@ namespace DotOS.Drivers.Usb.Hub
     [MatchUsbClass(9, 0, 0)]
     [MatchUsbClass(9, 0, 1)]
     [MatchUsbClass(9, 0, 2)]
-    internal sealed class HubDriver : IDriver
+    internal sealed class HubDriver : IDriver, IResumableDriver
     {
         private readonly UsbWorkers _hubs = new UsbWorkers();
 
@@ -21,6 +21,8 @@ namespace DotOS.Drivers.Usb.Hub
 
         public Status Stop() => _hubs.Stop();
 
-        public Status Suspend() => Status.NotImplemented;
+        public Status Suspend() => _hubs.Suspend();
+
+        public Status Resume() => _hubs.Resume();
     }
 }

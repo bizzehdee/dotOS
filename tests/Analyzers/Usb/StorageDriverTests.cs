@@ -351,6 +351,80 @@ public sealed class StorageDriverTests
         Assert.InRange(worked, 500, 600);
     }
 
+    [Theory]
+    [InlineData(false, SimulatedUsbDevice.High)]
+    [InlineData(true, SimulatedUsbDevice.Super)]
+    public void ADiskGoesOnAfterTheMachineSlept(bool isRemovable, uint speed)
+    {
+        var medium = Formatted(1);
+        using var driver = new Running(new SimulatedStorage(speed, new SimulatedUnit(medium, isRemovable)));
+        var disk = driver.Disk();
+        for (var i = 1; i <= 4; i++)
+        {
+            driver.Sleep();
+            Assert.Equal(Status.Ok, disk.Write(300, Filled(512, (byte)i)));
+            Assert.Equal(Status.Ok, disk.Read(300, 1, out var back));
+            Assert.Equal(Filled(512, (byte)i), back);
+        }
+
+        Assert.Single(driver.Found);
+        Assert.Empty(driver.Gone);
+        Assert.Equal(4, driver.BusLines.Count(line => line == "port 1: the device is back"));
+    }
+
+    /// <summary>The reader and its size are the same, and only what is on the card tells.</summary>
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    public void NothingIsWrittenToAMediumThatWasSwappedMeanwhile(bool isRemovable, bool hasGuids)
+    {
+        var (first, second) = (Formatted(1, hasGuids), Formatted(2, hasGuids));
+        var storage = new SimulatedStorage(SimulatedUsbDevice.Super, new SimulatedUnit(first, isRemovable));
+        using var driver = new Running(storage);
+        var disk = driver.Disk();
+        var before = second.Data.ToArray();
+        driver.Sleep(() =>
+        {
+            storage.Units[0].Change(second);
+            storage.Units[0].Attention = (6, isRemovable ? (byte)0x28 : (byte)0x29);
+        });
+        Assert.Equal(Status.DeviceRemoved, disk.Write(300, Filled(512, 9)));
+        Assert.Equal(before, second.Data);
+        driver.Until(() => driver.Gone.Length == 1);
+        disk = driver.Disk(2);
+        Assert.Equal(Status.Ok, disk.Write(300, Filled(512, 7)));
+        Assert.Equal(Filled(512, 7), second.Data[(300 * 512)..(301 * 512)]);
+    }
+
+    [Fact]
+    public void ACardThatWasTakenOutMeanwhileIsGone()
+    {
+        var storage = new SimulatedStorage(SimulatedUsbDevice.Super, new SimulatedUnit(Formatted(1), true));
+        using var driver = new Running(storage);
+        var disk = driver.Disk();
+        driver.Sleep(() => storage.Units[0].Change(null));
+        Assert.Equal(Status.DeviceRemoved, disk.Read(0, 1, out _));
+        driver.Until(() => driver.Gone.Length == 1);
+    }
+
+    // One partition, and what tells it from others is only at its start.
+    private static SimulatedMedium Formatted(byte serial, bool hasGuids = false)
+    {
+        var medium = new SimulatedMedium(1024);
+        (medium.Data[446 + 4], medium.Data[446 + 8], medium.Data[446 + 12], medium.Data[510], medium.Data[511]) = (0x0C, 100, 200, 0x55, 0xAA);
+        medium.Data[100 * 512 + 67] = serial;
+        if (!hasGuids)
+            return medium;
+        // What old systems see is one partition that covers everything, from the table on.
+        (medium.Data[446 + 4], medium.Data[446 + 8]) = (0xEE, 1);
+        "EFI PART"u8.CopyTo(medium.Data.AsSpan(512));
+        (medium.Data[512 + 72], medium.Data[512 + 80], medium.Data[512 + 84]) = (2, 128, 128);
+        // The second entry.
+        (medium.Data[1024 + 128], medium.Data[1024 + 128 + 32]) = (1, 100);
+        return medium;
+    }
+
     /// <summary>The driver at work for one device, as <c>DiskControllerDriver</c> has it work.</summary>
     private sealed class Running : IDisposable
     {
@@ -400,6 +474,14 @@ public sealed class StorageDriverTests
         }
 
         public void Until(Func<bool> condition) => _bus.Until(() => _failure is null ? condition() : throw _failure, string.Join("; ", Lines));
+
+        /// <summary>The machine sleeps, as Device has it done: the disk's driver first, and last again.</summary>
+        public void Sleep(Action? meanwhile = null)
+        {
+            Controls.Suspend();
+            _bus.Sleep(meanwhile);
+            Controls.Resume();
+        }
 
         /// <summary>What the bus's driver said.</summary>
         public string[] BusLines => _bus.Lines;

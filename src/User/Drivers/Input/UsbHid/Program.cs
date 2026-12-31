@@ -11,7 +11,7 @@ namespace DotOS.Drivers.Usb.Hid
     [MatchUsbClass(3, 1, 1)]
     [MatchUsbClass(3, 1, 2)]
     [Feeds(DriverFeeds.Input)]
-    internal sealed class HidDriver : IDriver
+    internal sealed class HidDriver : IDriver, IResumableDriver
     {
         private readonly UsbWorkers _devices = new UsbWorkers();
 
@@ -29,6 +29,8 @@ namespace DotOS.Drivers.Usb.Hid
 
         public Status Stop() => _devices.Stop();
 
-        public Status Suspend() => Status.NotImplemented;
+        public Status Suspend() => _devices.Suspend();
+
+        public Status Resume() => _devices.Resume();
     }
 }

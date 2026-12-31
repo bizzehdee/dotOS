@@ -151,6 +151,28 @@ public sealed class HidDriverTests
         Assert.DoesNotContain(keyboard.Requests, each => (each & 0xFFFF) == 0x0102);
     }
 
+    [Fact]
+    public void AKeyboardGoesOnAfterTheMachineSleptAndHoldsNothingDown()
+    {
+        using var bus = new Bus();
+        var keyboard = Device().Hid(1, 1, Keyboard);
+        bus.Controller.PlugIn(1, keyboard);
+        using var driver = bus.Drive("usb-class:03:01:01");
+        driver.See("keyboard");
+        for (var i = 1; i <= 3; i++)
+        {
+            bus.Send(keyboard, 0x81, "00 00 04 00 00 00 00 00");
+            driver.Gets("+A");
+            driver.Sleep();
+            driver.Gets("-A");
+            bus.Xhci.Until(() => keyboard.Requests.Count(each => each == SetIdle) == i + 1);
+            Assert.Equal(i + 1, keyboard.Requests.Count(each => each == SetReportProtocol));
+        }
+
+        Assert.Empty(bus.Xhci.Removed);
+        Assert.False(driver.HasEnded);
+    }
+
     private sealed class Bus : IDisposable
     {
         public Bus()
@@ -211,6 +233,15 @@ public sealed class HidDriverTests
                 }
             });
             _worker.Start();
+        }
+
+        /// <summary>The machine sleeps, as Device has it done.</summary>
+        public void Sleep(Action? meanwhile = null)
+        {
+            _link.Suspend();
+            _bus.Until(() => _link.IsResting, "rest");
+            _bus.Sleep(meanwhile);
+            _link.Resume();
         }
 
         public bool HasEnded => !_worker.IsAlive;

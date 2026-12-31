@@ -39,13 +39,13 @@ namespace DotOS.Drivers.Block.UsbStorage
 
         public bool IsGone => _isCancelled || Unit.Medium != _medium;
 
-        public Status Read(ulong block, uint count) => IsGone ? Status.DeviceRemoved : End(Unit.Read(block, count, Data.Slice(0, (int)(count * BlockBytes)), _hasEnded));
+        public Status Read(ulong block, uint count) => HasGone() ? Status.DeviceRemoved : End(Unit.Read(block, count, Data.Slice(0, (int)(count * BlockBytes)), _hasEnded));
 
-        public Status Write(ulong block, uint count) => IsGone ? Status.DeviceRemoved : End(Unit.Write(block, count, Data.Slice(0, (int)(count * BlockBytes)), _hasEnded));
+        public Status Write(ulong block, uint count) => HasGone() ? Status.DeviceRemoved : End(Unit.Write(block, count, Data.Slice(0, (int)(count * BlockBytes)), _hasEnded));
 
         public Status Flush()
         {
-            if (IsGone)
+            if (HasGone())
                 return Status.DeviceRemoved;
             var status = Unit.Flush(_hasEnded, out var isUnknown);
             if (isUnknown)
@@ -57,6 +57,13 @@ namespace DotOS.Drivers.Block.UsbStorage
         {
             _isCancelled = true;
             _controller.Nudge();
+        }
+
+        // Under the gate, before anything is asked of it: the machine may have slept.
+        private bool HasGone()
+        {
+            _controller.ReturnFromSleep();
+            return IsGone;
         }
 
         private Status End(Status status) => IsGone ? Status.DeviceRemoved : status;

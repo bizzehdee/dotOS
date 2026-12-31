@@ -54,6 +54,7 @@ namespace DotOS.Drivers.Block.UsbStorage
         private readonly UsbLink _link;
         private readonly int _milliseconds;
         private bool _hasNoFlush;
+        private MediumMark? _mark;
 
         /// <param name="milliseconds">How long a request may take, with all that is tried.</param>
         public ScsiUnit(BulkTransport transport, UsbLink link, byte number, int milliseconds)
@@ -177,6 +178,28 @@ namespace DotOS.Drivers.Block.UsbStorage
                 return status;
             isUnknown = _hasNoFlush = true;
             return Status.Ok;
+        }
+
+        /// <summary>Before the machine sleeps (#109), while nothing else is asked of it.</summary>
+        public void Remember() => _mark = Disk is { IsGone: false } disk ? MediumMark.Of(this, disk.Blocks, disk.BlockBytes) : null;
+
+        /// <summary>
+        /// After it. A unit that lost its power says that its medium may have been changed, whether or not it was: only what is on it tells. One that
+        /// cannot be told from another is taken to be another.
+        /// </summary>
+        public void Return()
+        {
+            var medium = Medium;
+            var wasLeftAlone = LeftAlone == Medium;
+            var status = Status.TimedOut;
+            // It has several things to say first.
+            for (var i = 0; i < Attempts && status != Status.Ok && status != Status.NotFound && !_link.IsOver; i++)
+                status = WaitUntilReady();
+            if (Disk != null)
+                Medium = status == Status.Ok && _mark != null && _mark.IsOn(this) ? medium : medium + 1;
+            else if (wasLeftAlone)
+                LeftAlone = Medium;
+            _mark = null;
         }
 
         /// <summary>For one that is left alone.</summary>

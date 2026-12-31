@@ -108,6 +108,7 @@ namespace DotOS.Drivers.Usb.Xhci
         private readonly Queue<Action> _posted = new Queue<Action>();     // under the gate
         private readonly Queue<Action> _later = new Queue<Action>();
         private int _resets;
+        private volatile bool _isAsleep;
         private ulong _awaited;                                 // the command's address, or 0
 
         private XhciController(RegisterBlock registers, IXhciHost host, CompletionWait wait, XhciLayout layout, DmaPages pages, DmaBuffer[] own)
@@ -176,6 +177,44 @@ namespace DotOS.Drivers.Usb.Xhci
 
         public void Cancel() => _wait.Cancel();
 
+        /// <summary>
+        /// From any thread, before the machine sleeps (#109): once the worker is not in the middle of something, it stops the controller and calls
+        /// <paramref name="isAsleep"/>. From then on nothing touches the controller until <see cref="WakeUp"/>.
+        /// </summary>
+        public void Sleep(Action isAsleep)
+        {
+            _isAsleep = true;
+            Post(() => Later(() => Rest(isAsleep)));
+        }
+
+        /// <summary>From any thread: the controller is set up again, and then looks for each device where it was.</summary>
+        public void WakeUp()
+        {
+            _isAsleep = false;
+            _host.Wake();
+        }
+
+        private void Rest(Action isAsleep)
+        {
+            _devices.Remember();
+            if (!IsBroken)
+            {
+                WriteOperational(CommandAt, ReadOperational(CommandAt) & ~(RunBit | InterruptsOn));
+                _wait.Poll(() => (ReadOperational(StatusAt) & Halted) != 0, HaltMilliseconds);
+                // What still ended.
+                for (var i = 0; i < EventRing.Entries && _events.TryTake(out var found); i++)
+                    Take(found);
+            }
+
+            isAsleep();
+            while (_isAsleep && !_wait.IsCancelled)
+                _wait.Idle(LookMilliseconds);
+            if (_wait.IsCancelled || IsBroken)
+                return;
+            TakeFromFirmware();
+            IsBroken = !SetUp(keepsDevices: true);
+        }
+
         /// <summary>After <see cref="Run"/> has returned: it takes its hands off all memory.</summary>
         public void Stop(bool surprise)
         {
@@ -232,7 +271,8 @@ namespace DotOS.Drivers.Usb.Xhci
             }
         }
 
-        private bool SetUp()
+        /// <param name="keepsDevices">They are looked for again.</param>
+        private bool SetUp(bool keepsDevices = false)
         {
             WriteOperational(CommandAt, ReadOperational(CommandAt) & ~(RunBit | InterruptsOn));
             _wait.Poll(() => (ReadOperational(StatusAt) & Halted) != 0, HaltMilliseconds);
@@ -244,8 +284,16 @@ namespace DotOS.Drivers.Usb.Xhci
                 return false;
 
             IsBroken = false;
-            _later.Clear();
-            _devices.Forget();
+            if (keepsDevices)
+            {
+                _devices.Lose();
+            }
+            else
+            {
+                _later.Clear();
+                _devices.Forget();
+            }
+
             _contexts.Write64(0, _scratchpads);
             _contexts.SyncForDevice(0, 8);
             _commands.Reset();
@@ -335,7 +383,7 @@ namespace DotOS.Drivers.Usb.Xhci
             // Read again: what came between the two has no event of its own, as its change was acknowledged with the others (§4.19.2).
             value = (value & AllChanges) | ReadPort(port);
             var isConnected = (value & Connected) != 0;
-            if (port.Device != null && (!isConnected || (value & (ConnectionChange | Enabled)) != Enabled || port.NeedsReset))
+            if (port.Device is { IsLost: false } && (!isConnected || (value & (ConnectionChange | Enabled)) != Enabled || port.NeedsReset))
             {
                 _host.Log("port " + port.Number + ": the device is gone");
                 _devices.Release(port.Device);
@@ -346,6 +394,15 @@ namespace DotOS.Drivers.Usb.Xhci
                 // After a reset every device looks newly plugged in: one that brings the controller down must not get to do so for ever.
                 port.Failures = port.IsAsBefore ? port.Failures : 0;
                 port.IsAsBefore = false;
+            }
+
+            if (port.Device is { IsLost: true } lost)
+            {
+                port.IsPostponed = _devices.IsReserved;
+                if (port.IsPostponed)
+                    return;
+                TryReturn(port, lost);
+                return;
             }
 
             // A link that did not come up is not connected, and only a warm reset helps it (§4.19.1.2).
@@ -368,8 +425,39 @@ namespace DotOS.Drivers.Usb.Xhci
             _host.Log("port " + port.Number + ": the device does not work: " + ((ulong)status).ToString() + (port.IsChanged ? "; trying again" : "; leaving it alone"));
         }
 
+        // It has just got its power back, and is not connected at once. Another one in its place is brought up as such afterwards.
+        private void TryReturn(RootPort port, UsbDevice lost)
+        {
+            var status = Status.DeviceRemoved;
+            for (var i = 0; i < MaxFailures && status != Status.Ok && !IsBroken && !_wait.IsCancelled; i++)
+            {
+                _wait.Poll(() =>
+                {
+                    Drain();
+                    return IsBroken || (ReadPort(port) & Connected) != 0;
+                }, PortMilliseconds);
+                if (IsBroken)
+                    return;
+                port.IsChanged = false;
+                var value = ReadPort(port);
+                WritePort(port, value, value & AllChanges);
+                if ((value & Connected) == 0)
+                    break;
+                status = BringUp(port, isStuck: i != 0, lost);
+                // One that said what it is, and is another.
+                if (status == Status.DeviceError)
+                    break;
+            }
+
+            if (status == Status.Ok || IsBroken || _wait.IsCancelled)
+                return;
+            _host.Log("port " + port.Number + ": the device is gone");
+            _devices.Release(lost);
+            port.IsChanged = true;
+        }
+
         // DeviceRemoved when something else happens at the port, which is looked at then.
-        private Status BringUp(RootPort port, bool isStuck)
+        private Status BringUp(RootPort port, bool isStuck, UsbDevice? lost = null)
         {
             var isMoving = _wait.Poll(() =>
             {
@@ -397,7 +485,9 @@ namespace DotOS.Drivers.Usb.Xhci
                 Thread.Sleep(RecoveryMilliseconds);
             }
 
-            var status = _devices.Attach(port, null, (uint)port.Number, (UsbSpeed)(value >> SpeedShift & 0xF), out var device);
+            var speed = (UsbSpeed)(value >> SpeedShift & 0xF);
+            UsbDevice? device = lost;
+            var status = lost != null ? _devices.Return(lost, speed) : _devices.Attach(port, null, (uint)port.Number, speed, out device);
             port.Device = device;
             if (status == Status.Ok)
                 return status;

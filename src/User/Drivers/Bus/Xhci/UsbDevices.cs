@@ -14,6 +14,9 @@ namespace DotOS.Drivers.Usb.Xhci
     internal sealed class UsbDevices : IUsbBus
     {
         private const uint DeviceDescriptor = 1;
+        private const uint StringDescriptor = 3;
+        private const int SerialAt = 16;                            // of the string, in the device descriptor
+        private const int MaxStringBytes = 255;
         private const uint ConfigurationDescriptor = 2;
         private const int DeviceDescriptorBytes = 18;
         private const int MaxConfigurationBytes = 4096;
@@ -31,6 +34,7 @@ namespace DotOS.Drivers.Usb.Xhci
         private readonly UsbDevice?[] _slots;
         private readonly UsbTransfers _transfers;
         private readonly UsbSleep _sleep;
+        private readonly List<UsbDevice> _lost = new List<UsbDevice>();
         private readonly List<Asker> _asking = new List<Asker>();   // for the address
         private UsbSession? _reserving;
         private uint _reservedPort;
@@ -68,17 +72,155 @@ namespace DotOS.Drivers.Usb.Xhci
         {
             for (var i = 1; i < _slots.Length; i++)
             {
-                var device = _slots[i];
-                if (device == null)
-                    continue;
-                Leave(device);
-                Free(device);
+                if (_slots[i] is { } device)
+                    End(device);
             }
 
+            while (_lost.Count != 0)
+                End(_lost[0]);
             _reserving = null;
             _asking.Clear();
+            ForgetContexts();
+        }
+
+        private void End(UsbDevice device)
+        {
+            Leave(device);
+            Free(device);
+        }
+
+        private void ForgetContexts()
+        {
             _contexts.Span.Slice(8).Clear();
             _contexts.SyncForDevice();
+        }
+
+        /// <summary>Before the machine sleeps (#109), while they still answer: what they are known by afterwards.</summary>
+        public void Remember()
+        {
+            for (var i = 1; i < _slots.Length && !_controller.IsBroken; i++)
+            {
+                if (_slots[i] is { IsGone: false, Serial: null } device && device.Identity.Length != 0 && _sleep.Wake(device))
+                    device.Serial = ReadSerial(device);
+            }
+        }
+
+        /// <summary>The controller was reset, and the devices lost their power: each waits to be found again. No session ends.</summary>
+        public void Lose()
+        {
+            for (var i = 1; i < _slots.Length; i++)
+            {
+                if (_slots[i] is { } device)
+                    Lose(device);
+            }
+
+            // Whoever has or waits for the address starts over, as its hub does.
+            foreach (var each in _asking)
+                each.Hub.HubEnded(each.Client, Status.TimedOut);
+            _asking.Clear();
+            _reserving = null;
+            ForgetContexts();
+        }
+
+        /// <summary>
+        /// What is on a port that had <paramref name="device"/> before the machine slept, and has just been reset: brings it up again under the same
+        /// sessions. <see cref="Status.DeviceError"/> when it is another one; it is then to be released.
+        /// </summary>
+        public Status Return(UsbDevice device, UsbSpeed speed)
+        {
+            if (speed != device.Speed || device.Configuration == null)
+                return Status.DeviceError;
+            var status = SetUpAgain(device, speed);
+            if (status == Status.Ok)
+            {
+                _host.Log("port " + device.Name + ": the device is back");
+            }
+            else if (device.Slot != 0 && !_controller.IsBroken)
+            {
+                _controller.IsBroken = _controller.Command(0, Trb.ControlOf(TrbType.DisableSlot) | device.Slot << 24) != Status.Ok;
+                Lose(device);
+            }
+
+            return status;
+        }
+
+        private void Lose(UsbDevice device)
+        {
+            foreach (var pipe in device.Pipes)
+            {
+                if (pipe != null)
+                    _transfers.Lose(pipe);
+            }
+
+            _contexts.Write64((int)device.Slot * 8, 0);
+            _contexts.SyncForDevice((int)device.Slot * 8, 8);
+            _slots[device.Slot] = null;
+            device.Slot = 0;
+            device.IsAsleep = false;
+            device.IsLost = true;
+            _lost.Add(device);
+        }
+
+        private Status SetUpAgain(UsbDevice device, UsbSpeed speed)
+        {
+            var status = EnableSlot(device.Root, out var slot);
+            if (status != Status.Ok)
+                return status;
+            _lost.Remove(device);
+            _slots[slot] = device;
+            device.Slot = slot;
+            device.UsedAt = _host.Milliseconds;
+            foreach (var each in device.Pipes)
+            {
+                if (each != null)
+                    each.Slot = slot;
+            }
+
+            device.Context.Span.Clear();
+            device.Context.SyncForDevice();
+            var pipe = device.Pipes[UsbPipe.DefaultIndex]!;
+            pipe.PacketBytes = FirstPacketBytes(speed);
+            pipe.IsForBus = true;
+            pipe.IsAsleep = false;
+            status = SendAddress(device);
+            var before = device.Identity;
+            if (status == Status.Ok)
+                status = Describe(device);
+            if (status == Status.Ok && !device.Identity.AsSpan().SequenceEqual(before))
+                status = Status.DeviceError;
+            if (status == Status.Ok && device.Serial is { Length: not 0 } serial && !ReadSerial(device).AsSpan().SequenceEqual(serial))
+                status = Status.DeviceError;
+            UsbConfiguration? said = null;
+            if (status == Status.Ok)
+                status = ReadConfiguration(device, device.Configuration!.Index, out said);
+            if (status == Status.Ok && !said!.Descriptors.AsSpan().SequenceEqual(device.Configuration!.Descriptors))
+                status = Status.DeviceError;
+            if (status == Status.Ok)
+                status = Configure(device);
+            if (status != Status.Ok)
+                return status;
+            device.IsLost = false;
+            pipe.IsForBus = false;
+            foreach (var each in device.Pipes)
+            {
+                if (each == null)
+                    continue;
+                each.IsAsleep = false;
+                _transfers.Start(each);
+            }
+
+            return Status.Ok;
+        }
+
+        // Empty when it has none, or does not say.
+        private byte[] ReadSerial(UsbDevice device)
+        {
+            var index = (uint)device.Identity[SerialAt];
+            // The languages first.
+            if (index == 0 || ReadDescriptor(device, StringDescriptor << 8, MaxStringBytes, 0, out var said) != Status.Ok || said.Length < 4)
+                return new byte[0];
+            var language = (uint)(said[2] | said[3] << 8);
+            return ReadDescriptor(device, StringDescriptor << 8 | index, MaxStringBytes, language, out said) == Status.Ok ? said : new byte[0];
         }
 
         /// <summary>A driver that keeps the address for too long does not get to use it.</summary>
@@ -102,13 +244,10 @@ namespace DotOS.Drivers.Usb.Xhci
         public Status Attach(RootPort root, UsbDevice? hub, uint port, UsbSpeed speed, out UsbDevice? device)
         {
             var status = Address(root, hub, port, speed, out device);
-            var vendor = 0u;
-            var product = 0u;
-            var configurations = 0;
             if (status == Status.Ok)
-                status = Describe(device!, out vendor, out product, out configurations);
+                status = Describe(device!);
             if (status == Status.Ok)
-                status = Configure(device!, vendor, product, configurations);
+                status = Begin(device!);
             if (status == Status.Ok || device == null)
                 return status;
             Release(device);
@@ -120,6 +259,12 @@ namespace DotOS.Drivers.Usb.Xhci
         public void Release(UsbDevice device)
         {
             ReleaseBehind(device);
+            if (device.Slot == 0)
+            {
+                End(device);
+                return;
+            }
+
             Leave(device);
             // The slot must not be taken from a device while a transfer is under way (§4.6.4). When it is not any more, stopping fails, and that is fine.
             foreach (var pipe in device.Pipes)
@@ -197,9 +342,9 @@ namespace DotOS.Drivers.Usb.Xhci
 
         public void ReserveAddress(UsbSession session, ulong client, uint port) => _controller.Later(() =>
         {
-            if (!IsPort(session.Device, port))
+            if (!IsPort(session.Device, port) || session.Device.IsLost)
             {
-                session.HubEnded(client, Status.InvalidArgument);
+                session.HubEnded(client, session.Device.IsLost ? Status.TimedOut : Status.InvalidArgument);
                 return;
             }
 
@@ -214,6 +359,22 @@ namespace DotOS.Drivers.Usb.Xhci
             var hub = session.Device;
             if (!IsPort(hub, port) || _reserving != session || _reservedPort != port || !CanHave(hub, speed))
                 return Status.InvalidArgument;
+            if (hub.Children.Find(each => each.Port == port) is { IsLost: true } lost)
+            {
+                var found = Return(lost, speed);
+                if (found == Status.Ok)
+                {
+                    GiveAddressBack(session);
+                    return found;
+                }
+
+                // Another device, which is a new one once its port has been reset again.
+                _host.Log("port " + hub.Name + "." + port + ": the device is gone");
+                Release(lost);
+                TurnOff(session);
+                return found;
+            }
+
             ReleaseOn(hub, port);
             var status = _controller.IsBroken ? Status.DeviceRemoved : Attach(hub.Root, hub, port, speed, out _);
             if (status != Status.Ok && status != Status.DeviceRemoved)
@@ -260,7 +421,7 @@ namespace DotOS.Drivers.Usb.Xhci
             return there != null;
         }
 
-        private void Later(UsbSession session, ulong client, Func<Status> what) => _controller.Later(() => session.HubEnded(client, session.Device.IsGone ? Status.DeviceRemoved : what()));
+        private void Later(UsbSession session, ulong client, Func<Status> what) => _controller.Later(() => session.HubEnded(client, session.Device.IsGone ? Status.DeviceRemoved : session.Device.IsLost ? Status.TimedOut : what()));
 
         private void Reserve()
         {
@@ -278,7 +439,7 @@ namespace DotOS.Drivers.Usb.Xhci
         // USB 3 port has no such trouble, since those are found by their route.
         private void TurnOff(UsbSession hub)
         {
-            if (_reserving == hub && !hub.Device.IsGone && hub.Device.Speed < UsbSpeed.Super && !_controller.IsBroken)
+            if (_reserving == hub && !hub.Device.IsGone && !hub.Device.IsLost && hub.Device.Speed < UsbSpeed.Super && !_controller.IsBroken)
                 Request(hub.Device, UsbTransfer.OwnRequest(UsbRequest.Of(UsbRequest.ToHubPort, UsbRequest.ClearFeature, UsbRequest.PortEnable, _reservedPort, 0)));
             GiveAddressBack(hub);
         }
@@ -309,15 +470,9 @@ namespace DotOS.Drivers.Usb.Xhci
         private Status Address(RootPort root, UsbDevice? hub, uint port, UsbSpeed speed, out UsbDevice? device)
         {
             device = null;
-            var status = _controller.Command(0, Trb.ControlOf(TrbType.EnableSlot) | root.SlotType << 16);
+            var status = EnableSlot(root, out var slot);
             if (status != Status.Ok)
                 return status;
-            var slot = _controller.Answer.Slot;
-            if (slot == 0 || slot >= (uint)_slots.Length || _slots[slot] != null)
-            {
-                _controller.IsBroken = true;
-                return Status.DeviceError;
-            }
 
             var context = _pages.Take();
             var ring = _pages.Take();
@@ -334,15 +489,32 @@ namespace DotOS.Drivers.Usb.Xhci
             device = _slots[slot] = new UsbDevice(slot, context, root, hub, port, speed) { UsedAt = _host.Milliseconds };
             hub?.Children.Add(device);
             device.Rings.Add(ring);
-            var pipe = device.Pipes[UsbPipe.DefaultIndex] = new UsbPipe(slot, null, new ProducerRing(ring)) { PacketBytes = FirstPacketBytes(speed) };
-            _contexts.Write64((int)slot * 8, context.PhysicalAddress);
-            _contexts.SyncForDevice((int)slot * 8, 8);
+            device.Pipes[UsbPipe.DefaultIndex] = new UsbPipe(slot, null, new ProducerRing(ring)) { PacketBytes = FirstPacketBytes(speed) };
+            return SendAddress(device);
+        }
 
+        private Status EnableSlot(RootPort root, out uint slot)
+        {
+            slot = 0;
+            var status = _controller.Command(0, Trb.ControlOf(TrbType.EnableSlot) | root.SlotType << 16);
+            if (status != Status.Ok)
+                return status;
+            slot = _controller.Answer.Slot;
+            if (slot != 0 && slot < (uint)_slots.Length && _slots[slot] == null)
+                return Status.Ok;
+            _controller.IsBroken = true;
+            return Status.DeviceError;
+        }
+
+        private Status SendAddress(UsbDevice device)
+        {
+            _contexts.Write64((int)device.Slot * 8, device.Context.PhysicalAddress);
+            _contexts.SyncForDevice((int)device.Slot * 8, 8);
             BeginInput(1 | 1 << UsbPipe.DefaultIndex, 0);
-            device.Describe(_input, _contextBytes);
-            WriteDefaultEndpoint(pipe);
+            device.Describe(_input, _contextBytes, isNew: true);
+            WriteDefaultEndpoint(device.Pipes[UsbPipe.DefaultIndex]!);
             _input.SyncForDevice();
-            status = _controller.Command(_input.PhysicalAddress, Trb.ControlOf(TrbType.AddressDevice) | slot << 24);
+            var status = _controller.Command(_input.PhysicalAddress, Trb.ControlOf(TrbType.AddressDevice) | device.Slot << 24);
             if (status == Status.Ok)
                 _controller.Recover();
             return status;
@@ -383,10 +555,8 @@ namespace DotOS.Drivers.Usb.Xhci
             _ => 512,
         };
 
-        private Status Describe(UsbDevice device, out uint vendor, out uint product, out int configurations)
+        private Status Describe(UsbDevice device)
         {
-            vendor = product = 0;
-            configurations = 0;
             Status status;
             byte[] said;
             var pipe = device.Pipes[UsbPipe.DefaultIndex]!;
@@ -413,9 +583,7 @@ namespace DotOS.Drivers.Usb.Xhci
             status = ReadDeviceDescriptor(device, DeviceDescriptorBytes, out said);
             if (status != Status.Ok)
                 return status;
-            vendor = (uint)(said[8] | said[9] << 8);
-            product = (uint)(said[10] | said[11] << 8);
-            configurations = said[17];
+            device.Identity = said;
             return Status.Ok;
         }
 
@@ -430,15 +598,15 @@ namespace DotOS.Drivers.Usb.Xhci
 
         private Status ReadDeviceDescriptor(UsbDevice device, int bytes, out byte[] said)
         {
-            var status = ReadDescriptor(device, DeviceDescriptor << 8, bytes, out said);
+            var status = ReadDescriptor(device, DeviceDescriptor << 8, bytes, 0, out said);
             if (status != Status.Ok)
                 return status;
             return said.Length == bytes && said[0] == DeviceDescriptorBytes && said[1] == DeviceDescriptor ? Status.Ok : Status.DeviceError;
         }
 
-        private Status ReadDescriptor(UsbDevice device, uint which, int bytes, out byte[] said)
+        private Status ReadDescriptor(UsbDevice device, uint which, int bytes, uint index, out byte[] said)
         {
-            var transfer = UsbTransfer.OwnRequest(UsbRequest.Of(UsbRequest.FromDevice, UsbRequest.GetDescriptor, which, 0, bytes));
+            var transfer = UsbTransfer.OwnRequest(UsbRequest.Of(UsbRequest.FromDevice, UsbRequest.GetDescriptor, which, index, bytes));
             var status = Request(device, transfer);
             said = transfer.Data.AsSpan(0, status == Status.Ok ? transfer.Moved : 0).ToArray();
             return status;
@@ -476,7 +644,7 @@ namespace DotOS.Drivers.Usb.Xhci
         {
             configuration = null;
             var which = (ConfigurationDescriptor << 8) + (uint)index;
-            var status = ReadDescriptor(device, which, UsbConfiguration.HeadBytes, out var said);
+            var status = ReadDescriptor(device, which, UsbConfiguration.HeadBytes, 0, out var said);
             if (status != Status.Ok)
                 return status;
             var bytes = UsbConfiguration.TotalBytes(said);
@@ -484,20 +652,27 @@ namespace DotOS.Drivers.Usb.Xhci
                 return Status.DeviceError;
             if (bytes > MaxConfigurationBytes)
                 return Status.NotImplemented;
-            status = ReadDescriptor(device, which, bytes, out said);
+            status = ReadDescriptor(device, which, bytes, 0, out said);
             if (status != Status.Ok)
                 return status;
             configuration = UsbConfiguration.Read(said, device.Speed);
-            return configuration == null ? Status.DeviceError : Status.Ok;
+            if (configuration == null)
+                return Status.DeviceError;
+            configuration.Index = index;
+            configuration.Descriptors = said;
+            return Status.Ok;
         }
 
         // With all the endpoints of its interfaces.
-        private Status Configure(UsbDevice device, uint vendor, uint product, int configurations)
+        private Status Begin(UsbDevice device)
         {
-            var status = Choose(device, configurations, out var configuration);
+            var said = device.Identity;
+            var vendor = (uint)(said[8] | said[9] << 8);
+            var product = (uint)(said[10] | said[11] << 8);
+            var status = Choose(device, said[17], out var configuration);
             if (status != Status.Ok)
                 return status;
-            var add = 1u;
+            device.Configuration = configuration;
             foreach (var own in configuration!.Interfaces)
             {
                 foreach (var endpoint in own.Endpoints)
@@ -507,25 +682,10 @@ namespace DotOS.Drivers.Usb.Xhci
                         return Status.QuotaExceeded;
                     device.Rings.Add(ring);
                     device.Pipes[endpoint.ContextIndex] = new UsbPipe(device.Slot, endpoint, new ProducerRing(ring));
-                    add |= 1u << endpoint.ContextIndex;
                 }
             }
 
-            // The controller first: it says when there is no room on the bus (§4.6.6).
-            if (add != 1)
-            {
-                BeginInput(add, 0);
-                foreach (var pipe in device.Pipes)
-                {
-                    if (pipe?.Endpoint != null)
-                        WriteEndpoint(pipe);
-                }
-
-                status = SendConfiguration(device);
-            }
-
-            if (status == Status.Ok)
-                status = Request(device, UsbTransfer.OwnRequest(UsbRequest.Of(0, UsbRequest.SetConfiguration, configuration.Value, 0, 0)));
+            status = Configure(device);
             if (status != Status.Ok)
                 return status;
             _host.Log("port " + device.Name + ": " + Hex(vendor, 4) + ":" + Hex(product, 4) + ", " + (device.Speed switch
@@ -538,6 +698,28 @@ namespace DotOS.Drivers.Usb.Xhci
             }) + " speed");
             Report(device, configuration, vendor, product);
             return Status.Ok;
+        }
+
+        // The controller first: it says when there is no room on the bus (§4.6.6).
+        private Status Configure(UsbDevice device)
+        {
+            var add = 1u;
+            foreach (var pipe in device.Pipes)
+                add |= pipe?.Endpoint != null ? 1u << pipe.Index : 0;
+            var status = Status.Ok;
+            if (add != 1)
+            {
+                BeginInput(add, 0);
+                foreach (var pipe in device.Pipes)
+                {
+                    if (pipe?.Endpoint != null)
+                        WriteEndpoint(pipe);
+                }
+
+                status = SendConfiguration(device);
+            }
+
+            return status == Status.Ok ? Request(device, UsbTransfer.OwnRequest(UsbRequest.Of(0, UsbRequest.SetConfiguration, device.Configuration!.Value, 0, 0))) : status;
         }
 
         // What BeginInput began.
@@ -600,7 +782,9 @@ namespace DotOS.Drivers.Usb.Xhci
             foreach (var ring in device.Rings)
                 _pages.Give(ring);
             _pages.Give(device.Context);
-            _slots[device.Slot] = null;
+            if (device.Slot != 0)
+                _slots[device.Slot] = null;
+            _lost.Remove(device);
             device.Hub?.Children.Remove(device);
             if (device.Root.Device == device)
                 device.Root.Device = null;
@@ -614,6 +798,13 @@ namespace DotOS.Drivers.Usb.Xhci
         {
             if (!pipe.IsRecovering || pipe.IsGone || _controller.IsBroken)
                 return;
+            if (pipe.Slot == 0)
+            {
+                // Lost, and so both sides start afresh in any case.
+                pipe.IsRecovering = pipe.IsClearing = pipe.IsRestarting = false;
+                return;
+            }
+
             var device = _slots[pipe.Slot]!;
             if (!_sleep.Wake(device))
                 return;

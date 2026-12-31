@@ -8,6 +8,8 @@ internal sealed class SimulatedUsbDevice(ushort vendor, ushort product, uint spe
     public const uint High = 3;
     public const uint Super = 4;
 
+    private string? _serial;
+
     public uint Speed { get; } = speed;
 
     /// <summary>The most its default endpoint takes at once.</summary>
@@ -35,6 +37,23 @@ internal sealed class SimulatedUsbDevice(ushort vendor, ushort product, uint spe
     public bool IsWaitingForAddress { get; set; }
 
     public bool IsConfigured { get; private set; }
+
+    /// <summary>What it is known by among others of its kind; null when it has none.</summary>
+    public string? Serial
+    {
+        get => _serial;
+        set => (_serial, Descriptor[16]) = (value, (byte)(value is null ? 0 : 3));
+    }
+
+    /// <summary>What else it forgets without power.</summary>
+    public Action? PowerLost { get; set; }
+
+    public void LosePower()
+    {
+        Reset();
+        IsWaitingForAddress = false;
+        PowerLost?.Invoke();
+    }
 
     /// <summary>Every request, in order.</summary>
     public List<ulong> Requests { get; } = [];
@@ -106,6 +125,10 @@ internal sealed class SimulatedUsbDevice(ushort vendor, ushort product, uint spe
                 return Configuration;
             case (0x80, 6) when value > 0x200 && value <= 0x200 + OtherConfigurations.Count:
                 return OtherConfigurations[value - 0x201];
+            case (0x80, 6) when value == 0x300 && Serial is not null:
+                return [4, 3, 9, 4];
+            case (0x80, 6) when value == 0x303 && index == 9 && Serial is not null:
+                return [(byte)(2 + 2 * Serial.Length), 3, .. System.Text.Encoding.Unicode.GetBytes(Serial)];
             case (0x00, 9):
                 IsConfigured = value == Configuration[5] || OtherConfigurations.Exists(each => each[5] == value);
                 foreach (var each in Endpoints.Values)
