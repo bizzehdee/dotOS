@@ -110,7 +110,7 @@ public sealed class UsbTransferTests
         {
             var data = new byte[random.Next(1, 65_537)];
             random.NextBytes(data);
-            stick.Endpoints[StickIn].ToSend.Enqueue(data);
+            device.Act(() => stick.Endpoints[StickIn].ToSend.Enqueue(data));
             expected.Enqueue((client.Receive(StickIn, Math.Min(65_536, data.Length + random.Next(2) * 100)), data));
             while (expected.Count == IUsbInterface.MaxTransfers || (i == 599 && expected.Count != 0))
             {
