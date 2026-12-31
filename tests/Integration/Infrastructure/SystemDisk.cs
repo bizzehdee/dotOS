@@ -21,9 +21,10 @@ internal static class SystemDisk
     }
 
     /// <summary>Runs a tool of the host's, such as mcopy, which has to succeed.</summary>
-    public static async Task RunToolAsync(string directory, string program, params string[] arguments)
+    public static async Task<string> RunToolAsync(string directory, string program, params string[] arguments)
     {
         var result = await ExternalProcess.RunAsync(program, arguments, directory, TimeSpan.FromSeconds(60), TestContext.Current.CancellationToken);
         Assert.True(result.ExitCode == 0, $"{program} {string.Join(' ', arguments)}: {result.Transcript}");
+        return result.StandardOutput;
     }
 }

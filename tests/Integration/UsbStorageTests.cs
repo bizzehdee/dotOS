@@ -49,7 +49,7 @@ public sealed class UsbStorageTests
             await using var qmp = await Qmp.ConnectAsync(socket, Qemu.BootTimeout, cancellation);
             var shell = new TypedShell(qemu, arch);
             await shell.SeeAsync("user init: the system is up");
-            await shell.SeeAsync("user device: indexed usb-storage 0.1.0 from the disk");
+            await shell.SeeAsync("user device: indexed usb-storage 0.1.0");
             Assert.Equal(0, qemu.CountLines(Started));
 
             // At USB 3 speed, and at full speed behind a hub. What was ejected is all there, and the volume is clean.

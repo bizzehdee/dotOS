@@ -156,6 +156,17 @@ namespace DotOS.Drivers
             return handle == 0 ? Status.NotFound : Track(Irq.FromLine(new IrqHandler(handle), out irq), irq);
         }
 
+        /// <summary>
+        /// The same, arriving as <paramref name="bits"/> of the driver's own <paramref name="notification"/> (#132), so that one thread can wait for
+        /// something else too; it is not to be waited for by itself.
+        /// </summary>
+        public Status LineInterrupt(int index, Notification notification, ulong bits, out Irq irq)
+        {
+            irq = null;
+            var handle = Take(ResourceKind.Irq, index);
+            return handle == 0 ? Status.NotFound : Irq.FromLine(new IrqHandler(handle), notification, bits, out irq);
+        }
+
         /// <summary>A new MSI for the device, through its grant; <see cref="Status.NotImplemented"/> where there are none.</summary>
         public Status MessageInterrupt(out Irq irq)
         {

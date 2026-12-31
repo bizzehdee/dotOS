@@ -66,6 +66,9 @@ namespace DotOS.Drivers.Usb.Host
 
         public uint ThinkTime { get; set; }
 
+        /// <summary>For a controller that has the driver give it one: it was told its address.</summary>
+        public bool HasAddress { get; set; }
+
         /// <summary>When something was last asked of it.</summary>
         public ulong UsedAt { get; set; }
 

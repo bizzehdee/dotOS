@@ -43,6 +43,8 @@ namespace DotOS.Boot.PiShim
             if (tree.TryGetRoot(out var root) && tree.TryGetProperty(root, "model", out var model, out var modelLength))
                 SerialLine.Write(model, modelLength);
             SerialLine.Write("\r\n");
+            if (!mailbox.TryPowerUsb())
+                SerialLine.Write("the firmware does not switch USB on\r\n");
 
             // What is where.
             DescribeMemory(tree, root);

@@ -85,7 +85,8 @@ public sealed class BusDriverTests
         tree.Begin("");
         tree.U32("#address-cells", 1).U32("#size-cells", 1).U32("interrupt-parent", 1);
         tree.Begin("soc").Str("compatible", "simple-bus").U32("#address-cells", 1).U32("#size-cells", 1)
-            .Cells("ranges", 0x7E00_0000, 0x3F00_0000, 0x0100_0000, 0x4000_0000, 0x4000_0000, 0x1000);
+            .Cells("ranges", 0x7E00_0000, 0x3F00_0000, 0x0100_0000, 0x4000_0000, 0x4000_0000, 0x1000)
+            .Cells("dma-ranges", 0xC000_0000, 0, 0x3F00_0000);
         tree.Begin("interrupt-controller@7e00b200").Str("compatible", "brcm,bcm2836-armctrl-ic").Empty("interrupt-controller").U32("#interrupt-cells", 2).U32("phandle", 1).End();
         tree.Begin("local_intc@40000000").Str("compatible", "brcm,bcm2836-l1-intc").Empty("interrupt-controller").U32("#interrupt-cells", 2).U32("phandle", 2).End();
         tree.Begin("gpio@7e200000").Str("compatible", "brcm,bcm2835-gpio").Cells("reg", 0x7E20_0000, 0xB4).Cells("interrupts", 2, 17, 2, 18)
@@ -106,6 +107,8 @@ public sealed class BusDriverTests
         Assert.Equal([false], devices[1].ActiveLows);
         Assert.Empty(devices[2].Lines);
         Assert.Empty(devices[3].Lines);
+        // The timer is on no bus that says how to reach memory.
+        Assert.Equal([true, true, true, false], devices.Select(d => d.ReachesMemory));
     }
 
     [Fact]

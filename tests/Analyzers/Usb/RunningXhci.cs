@@ -68,35 +68,26 @@ internal sealed record ReportedInterface(ulong Child, string[] Keys, Endpoint En
     public bool IsRemoved { get; set; }
 }
 
-/// <summary>The driver at work on a thread of its own, as in its process. At the end the controller must have nothing to complain of.</summary>
-internal sealed class RunningXhci : IUsbHost, IDisposable
+/// <summary>A controller's driver at work on a thread of its own, as in its process. At the end the controller must have nothing to complain of.</summary>
+internal abstract class RunningController(SimulatedController device, HostMemory memory) : IUsbHost, IDisposable
 {
-    private readonly SimulatedXhci _device;
-    private readonly HostMemory _memory;
-    private readonly XhciController _controller;
-    private readonly Thread _worker;
     private readonly UsbServer _server = new();
-    private readonly Endpoint _endpoint;
     private readonly List<string> _lines = [];
     private readonly List<ReportedInterface> _reported = [];
+    private Thread _worker = null!;
+    private Endpoint _endpoint;
     private Exception? _failure;
     private int _resets;
     private ulong _lastChild;
 
-    /// <param name="interrupt">When left out, one that takes little time, so that what never comes is soon given up.</param>
-    public RunningXhci(SimulatedXhci device, HostMemory memory, Func<ulong, Status>? interrupt = null, bool isPolled = false)
+    protected void Begin(Action run)
     {
-        _device = device;
-        _memory = memory;
         _endpoint = HostIpc.Serve(new UsbInterfaceDispatcher(_server));
-        var status = XhciController.Open(device, this, new CompletionWait(isPolled ? null : interrupt ?? Hurried), out var controller);
-        Assert.Equal(Status.Ok, status);
-        _controller = controller!;
         _worker = new Thread(() =>
         {
             try
             {
-                _controller.Run();
+                run();
             }
             catch (Exception e)
             {
@@ -105,6 +96,10 @@ internal sealed class RunningXhci : IUsbHost, IDisposable
         });
         _worker.Start();
     }
+
+    protected abstract void Cancel();
+
+    protected abstract void Stop();
 
     public List<bool> AskedForLow { get; } = [];
 
@@ -147,7 +142,7 @@ internal sealed class RunningXhci : IUsbHost, IDisposable
         if (bytes / DmaPages.PageBytes > PagesLeft)
             return null;
         PagesLeft -= bytes / DmaPages.PageBytes;
-        return _memory.Allocate(bytes);
+        return memory.Allocate(bytes);
     }
 
     public void Log(string line)
@@ -158,7 +153,7 @@ internal sealed class RunningXhci : IUsbHost, IDisposable
 
     public void WasReset() => _resets++;
 
-    public void Wake() => _device.Interrupt.Raise();
+    public void Wake() => device.Interrupt.Raise();
 
     public Status Report(string matchKeys, UsbSession session, out ulong child)
     {
@@ -184,17 +179,6 @@ internal sealed class RunningXhci : IUsbHost, IDisposable
         }
     }
 
-    /// <summary>The machine sleeps and wakes up; <paramref name="meanwhile"/> is what somebody does to it then.</summary>
-    public void Sleep(Action? meanwhile = null)
-    {
-        var isAsleep = false;
-        _controller.Sleep(() => Volatile.Write(ref isAsleep, true));
-        Until(() => Volatile.Read(ref isAsleep), "sleep");
-        _device.LosePower();
-        meanwhile?.Invoke();
-        _controller.WakeUp();
-    }
-
     /// <summary>In the order in which they went.</summary>
     public List<ulong> Removed { get; } = [];
 
@@ -214,19 +198,51 @@ internal sealed class RunningXhci : IUsbHost, IDisposable
     public void Until(Func<bool> condition, string what = "it")
     {
         for (var watch = Stopwatch.StartNew(); !condition(); Thread.Sleep(1))
-            Assert.True(watch.Elapsed < TimeSpan.FromSeconds(30) && _failure is null, $"{what} did not happen.\n{_failure}\n{string.Join('\n', Lines)}\n{string.Join('\n', _device.Mistakes)}");
+            Assert.True(watch.Elapsed < TimeSpan.FromSeconds(30) && _failure is null, $"{what} did not happen.\n{_failure}\n{string.Join('\n', Lines)}\n{string.Join('\n', device.Mistakes)}");
     }
 
     public void Dispose()
     {
-        _controller.Cancel();
+        Cancel();
         Wake();
         _worker.Join();
-        _controller.Stop(surprise: false);
+        Stop();
         Assert.Null(_failure);
-        Assert.Empty(_device.Mistakes);
+        Assert.Empty(device.Mistakes);
         Assert.All(Reported, each => Assert.True(each.IsRemoved));
     }
+}
+
+/// <summary>The <c>xhci</c> driver.</summary>
+internal sealed class RunningXhci : RunningController
+{
+    private readonly SimulatedXhci _device;
+    private readonly XhciController _controller;
+
+    /// <param name="interrupt">When left out, one that takes little time, so that what never comes is soon given up.</param>
+    public RunningXhci(SimulatedXhci device, HostMemory memory, Func<ulong, Status>? interrupt = null, bool isPolled = false)
+        : base(device, memory)
+    {
+        _device = device;
+        Assert.Equal(Status.Ok, XhciController.Open(device, this, new CompletionWait(isPolled ? null : interrupt ?? Hurried), out var controller));
+        _controller = controller!;
+        Begin(_controller.Run);
+    }
+
+    /// <summary>The machine sleeps and wakes up; <paramref name="meanwhile"/> is what somebody does to it then.</summary>
+    public void Sleep(Action? meanwhile = null)
+    {
+        var isAsleep = false;
+        _controller.Sleep(() => Volatile.Write(ref isAsleep, true));
+        Until(() => Volatile.Read(ref isAsleep), "sleep");
+        _device.LosePower();
+        meanwhile?.Invoke();
+        _controller.WakeUp();
+    }
+
+    protected override void Cancel() => _controller.Cancel();
+
+    protected override void Stop() => _controller.Stop(surprise: false);
 
     private Status Hurried(ulong milliseconds) => _device.Interrupt.Wait(1);
 }
@@ -235,9 +251,9 @@ internal sealed class RunningXhci : IUsbHost, IDisposable
 internal sealed class UsbClient
 {
     private readonly Notification _changed = Notification.Create(out _);
-    private readonly RunningXhci _driver;
+    private readonly RunningController _driver;
 
-    public UsbClient(ReportedInterface reported, RunningXhci driver)
+    public UsbClient(ReportedInterface reported, RunningController driver)
     {
         Reported = reported;
         _driver = driver;

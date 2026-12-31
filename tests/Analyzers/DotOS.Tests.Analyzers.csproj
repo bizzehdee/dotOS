@@ -33,7 +33,8 @@
     <Compile Include="../../src/User/Drivers/Misc/VirtioConsole/VirtioConsolePort.cs" Link="VirtioConsole/VirtioConsolePort.cs" />
     <!-- The disk drivers (#70), against simulated controllers. -->
     <Compile Include="../../src/User/Drivers/Bus/Xhci/*.cs" Exclude="../../src/User/Drivers/Bus/Xhci/Program.cs;../../src/User/Drivers/Bus/Xhci/AttachedController.cs" Link="Xhci/%(Filename)%(Extension)" />
-    <Compile Include="../../src/User/Drivers/Bus/Shared/Host/*.cs" Link="UsbHost/%(Filename)%(Extension)" />
+    <Compile Include="../../src/User/Drivers/Bus/Dwc2/*.cs" Exclude="../../src/User/Drivers/Bus/Dwc2/Program.cs;../../src/User/Drivers/Bus/Dwc2/AttachedController.cs" Link="Dwc2/%(Filename)%(Extension)" />
+    <Compile Include="../../src/User/Drivers/Bus/Shared/Host/*.cs" Exclude="../../src/User/Drivers/Bus/Shared/Host/UsbChildren.cs" Link="UsbHost/%(Filename)%(Extension)" />
     <Compile Include="../../src/User/Drivers/Bus/Shared/UsbLink.cs;../../src/User/Drivers/Bus/UsbHub/UsbHub.cs" Link="UsbHub/%(Filename)%(Extension)" />
     <Compile Include="../../src/User/Drivers/Input/UsbHid/*.cs" Exclude="../../src/User/Drivers/Input/UsbHid/Program.cs" Link="UsbHid/%(Filename)%(Extension)" />
     <Compile Include="../../src/User/Drivers/Net/Shared/*.cs;../../src/User/Drivers/Net/VirtioNet/VirtioCard.cs;../../src/User/Drivers/Net/E1000e/E1000eCard.cs;../../src/User/Drivers/Net/E1000e/Registers.cs;../../src/User/Drivers/Net/UsbNet/*.cs" Exclude="../../src/User/Drivers/Net/Shared/NetCardDriver.cs;../../src/User/Drivers/Net/Shared/NetDriver.cs;../../src/User/Drivers/Net/UsbNet/Program.cs" Link="NetDrivers/%(Filename)%(Extension)" />

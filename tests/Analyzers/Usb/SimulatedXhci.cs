@@ -47,7 +47,7 @@ internal enum SleepManners
 /// command ring, an event ring, and devices with their endpoints (<see cref="SimulatedUsbDevice"/>), also behind hubs (#82). It acts at once, on the thread that rings a doorbell; what the driver does wrong goes to
 /// <see cref="Mistakes"/>. Ports 1 to 4 are USB 2, 5 to 8 USB 3.
 /// </summary>
-internal sealed class SimulatedXhci : HostRegisterBlock
+internal sealed class SimulatedXhci : SimulatedController
 {
     public const int Ports = 8;
     public const int Scratchpads = 3;
@@ -121,12 +121,7 @@ internal sealed class SimulatedXhci : HostRegisterBlock
         }
     }
 
-    public HostIrq Interrupt { get; } = new();
-
     public XhciFault Fault { get; set; }
-
-    /// <summary>What the driver did that the specification does not allow.</summary>
-    public List<string> Mistakes { get; } = [];
 
     /// <summary>How often it was set running.</summary>
     public int Starts { get; private set; }
@@ -752,7 +747,7 @@ internal sealed class SimulatedXhci : HostRegisterBlock
     }
 
     /// <summary>A device has something to say that it had not before.</summary>
-    public void Stir() => Act(() =>
+    public override void Stir() => Act(() =>
     {
         for (var slot = 1u; slot <= _enabledSlots; slot++)
         {

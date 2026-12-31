@@ -72,7 +72,7 @@ public sealed class XhciTests
         var shell = new TypedShell(qemu, arch);
         await shell.SeeAsync("user init: the system is up");
         await shell.SeeAsync("user xhci: device [0-9]+: 8 ports");
-        await shell.SeeAsync("user device: indexed usb-hub 0.1.0 from the disk");
+        await shell.SeeAsync("user device: indexed usb-hub 0.1.0");
         Assert.Equal(0, qemu.CountLines("user device: started usb-hub .*"));
 
         // QEMU's second USB 2 port is the controller's sixth.

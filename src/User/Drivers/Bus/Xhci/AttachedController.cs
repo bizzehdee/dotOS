@@ -1,5 +1,4 @@
 #nullable enable
-using System.Collections.Generic;
 using DotOS.Abi;
 using DotOS.Drivers.Block;
 using DotOS.Drivers.Usb.Host;
@@ -22,12 +21,10 @@ namespace DotOS.Drivers.Usb.Xhci
         private const ulong SleepMilliseconds = 8_000;          // less than Device waits for a driver
 
         private readonly DeviceContext _device;
-        private readonly UsbServer _server;
-        private readonly Endpoint _endpoint;
         private readonly Notification _signals;
         private readonly Notification _asleep;
         private readonly PciConfig _config;
-        private readonly Dictionary<ulong, ulong> _badges = new Dictionary<ulong, ulong>();    // by child; the worker's
+        private readonly UsbChildren _children;
         private Irq? _irq;
         private XhciController? _controller;
         private Thread? _worker;
@@ -36,8 +33,7 @@ namespace DotOS.Drivers.Usb.Xhci
         private AttachedController(DeviceContext device, UsbServer server, Endpoint endpoint, Notification signals, Notification asleep, PciConfig config)
         {
             _device = device;
-            _server = server;
-            _endpoint = endpoint;
+            _children = new UsbChildren(device, server, endpoint);
             _signals = signals;
             _asleep = asleep;
             _config = config;
@@ -124,35 +120,9 @@ namespace DotOS.Drivers.Usb.Xhci
 
         public void Wake() => _signals.Signal(WakeBit);
 
-        public Status Report(string matchKeys, UsbSession session, out ulong child)
-        {
-            child = 0;
-            var status = _device.ReportChild(matchKeys, out var builder);
-            if (status != Status.Ok)
-                return status;
-            var badge = _server.Add(session);
-            status = builder.UsbInterface(_endpoint, badge);
-            if (status == Status.Ok)
-                status = builder.Commit();
-            if (status != Status.Ok)
-            {
-                _server.Remove(badge);
-                _device.RemoveChild(builder.Id, surprise: true);
-                return status;
-            }
+        public Status Report(string matchKeys, UsbSession session, out ulong child) => _children.Report(matchKeys, session, out child);
 
-            child = builder.Id;
-            _badges[child] = badge;
-            return Status.Ok;
-        }
-
-        public void Remove(ulong child)
-        {
-            if (_badges.TryGetValue(child, out var badge))
-                _server.Remove(badge);
-            _badges.Remove(child);
-            _device.RemoveChild(child, surprise: true);
-        }
+        public void Remove(ulong child) => _children.Remove(child);
 
         // Without an interrupt it is looked at again and again: often while something is waited for, which asks for short waits.
         private Status Wait(ulong milliseconds)

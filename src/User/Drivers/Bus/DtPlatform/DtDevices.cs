@@ -21,6 +21,9 @@ namespace DotOS.Drivers.DtPlatform
 
         public List<bool> ActiveLows { get; } = new List<bool>();
 
+        /// <summary>Its bus says how a device there reaches memory (<c>dma-ranges</c>).</summary>
+        public bool ReachesMemory { get; set; }
+
         public bool IsPciHost { get; set; }
 
         public uint FirstBus { get; set; }
@@ -59,7 +62,7 @@ namespace DotOS.Drivers.DtPlatform
                     continue;
                 }
 
-                var device = new DtDevice { Path = Path(node) };
+                var device = new DtDevice { Path = Path(node), ReachesMemory = parent.Has("dma-ranges") };
                 foreach (var value in compatible)
                     device.Keys.Add("dt:" + value);
                 Registers(node, device);

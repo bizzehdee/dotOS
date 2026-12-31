@@ -1241,6 +1241,12 @@ For #113.
 - **Origin:** `https://github.com/torvalds/linux/blob/v6.18/drivers/watchdog/bcm2835_wdt.c`
 - **Extract, for `BroadcomWatchdog` (#131):** in `brcm,bcm2835-pm`, `RSTC` is at `0x1C`, `RSTS` at `0x20` and `WDOG` at `0x24`. Every write has `0x5A` in its top byte. `WDOG` counts ticks of 1/65536 s in 20 bits. `RSTC` bits 5:4 = 2 make it reset the chip. `RSTS` `0x555`, partition 63 spread over the even bits, has the firmware halt. QEMU v10.1.0 (`hw/misc/bcm2835_powermgt.c`) resets or ends at the write to `RSTC`, by the same mark, and ignores the time.
 
+**The DesignWare USB 2.0 controller, DWC2** (Synopsys gives its databook only to customers)
+- **What:** Linux v6.18, `drivers/usb/dwc2/` (`hw.h`, `core.c`, `hcd.c`, `hcd_intr.c`, `params.c`), BSD-3-Clause or GPL-2.0-or-later; QEMU v10.1.0, `hw/usb/hcd-dwc2.c`, GPL-2.0-or-later; and for the power, raspberrypi/linux, `drivers/pmdomain/bcm/raspberrypi-power.c`, GPL-2.0. Linked, not archived, no code taken. Retrieved 2026-12-31.
+- **Origin:** `https://github.com/torvalds/linux/tree/v6.18/drivers/usb/dwc2`, `https://github.com/qemu/qemu/blob/v10.1.0/hw/usb/hcd-dwc2.c`, `https://github.com/raspberrypi/linux/blob/7c387778acd35e69b71d020d996cd8ddd3c8cdf6/drivers/pmdomain/bcm/raspberrypi-power.c`
+- **Extract, for `src/User/Drivers/Bus/Dwc2` (#132):** the registers and their bits. On the BCM2835: a receive FIFO of 774 words, and bit 4 of `GAHBCFG`, which only this chip has. In DMA mode every outcome comes with "channel halted"; bulk and control endpoints that NAK are repeated by the controller, interrupt endpoints and split transactions are not. The packet count tells how much went through, since QEMU does not update the packet ID. USB is device 3 of the mailbox's `SET_POWER_STATE`.
+- **Not checked against:** a document of the maker's, or a board.
+
 **The BCM2835's SD host controller, "sdhost"** (Broadcom's manual leaves it out)
 - **What:** Linux v6.18, `drivers/mmc/host/bcm2835.c`, GPL-2.0; and QEMU v10.1.0, `hw/sd/bcm2835_sdhost.c`, GPL-2.0-or-later. Linked, not archived, no code taken. Retrieved 2026-12-31.
 - **Origin:** `https://github.com/torvalds/linux/blob/v6.18/drivers/mmc/host/bcm2835.c`, `https://github.com/qemu/qemu/blob/v10.1.0/hw/sd/bcm2835_sdhost.c`

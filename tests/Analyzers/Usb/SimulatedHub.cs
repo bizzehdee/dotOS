@@ -14,12 +14,12 @@ internal sealed class SimulatedHub
     private const uint Reset = 1 << 4;
     private const uint WarmReset = 1 << 5;
 
-    private readonly SimulatedXhci _controller;
+    private readonly SimulatedController _controller;
     private readonly Port[] _ports;
     private uint _hubChanges;
     private bool _isTold;
 
-    public SimulatedHub(SimulatedXhci controller, uint speed, int ports = 4)
+    public SimulatedHub(SimulatedController controller, uint speed, int ports = 4)
     {
         _controller = controller;
         _ports = [.. Enumerable.Range(0, ports + 1).Select(_ => new Port())];

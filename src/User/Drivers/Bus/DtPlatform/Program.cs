@@ -15,6 +15,11 @@ namespace DotOS.Drivers.DtPlatform
     [BootStart]
     internal sealed class DtPlatform : IDriver, IResumableDriver
     {
+        /// <summary>These devices have no requester id. PCI's have 16 bits, so with these no IOMMU takes one of them for a PCI function.</summary>
+        private const uint FirstRequester = 0x8000_0000;
+
+        private const ulong DmaPages = 256;
+
         private static int Main() => DriverHost.Run(new DtPlatform());
 
         public Status Start() => Status.Ok;
@@ -33,8 +38,9 @@ namespace DotOS.Drivers.DtPlatform
             var devices = DtDevices.Find(tree, disabled);
             foreach (var path in disabled)
                 Debug.Print("skipped " + path + ", which the firmware disabled");
-            foreach (var found in devices)
+            for (var at = 0; at < devices.Count; at++)
             {
+                var found = devices[at];
                 if (device.ReportChild(string.Join("\n", found.Keys.ToArray()), out var child) != Status.Ok)
                 {
                     Debug.Print("could not report " + found.Path);
@@ -46,6 +52,9 @@ namespace DotOS.Drivers.DtPlatform
                     whole &= child.Mmio(found.RegisterBases[i], found.RegisterSizes[i]) == Status.Ok;
                 for (var i = 0; i < found.Lines.Count; i++)
                     whole &= child.Irq(found.Lines[i], found.Levels[i], found.ActiveLows[i]) == Status.Ok;
+                // Only a driver that says in its manifest that it needs DMA is given this.
+                if (found.ReachesMemory)
+                    whole &= child.Grant(FirstRequester + (uint)at, DmaPages, 0) == Status.Ok;
                 if (found.IsPciHost)
                 {
                     // No firmware runs that could deal with its slots.

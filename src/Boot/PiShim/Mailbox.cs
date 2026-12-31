@@ -21,6 +21,11 @@ namespace DotOS.Boot.PiShim
         /// <summary>Where the VideoCore sees our memory past its cache.</summary>
         private const uint Uncached = 0xC000_0000;
 
+        private const uint TagSetPower = 0x0002_8001;
+        private const uint PowerUsb = 3;
+        private const uint PowerOn = 1;
+        private const uint PowerWait = 2;                           // when asked: until it is stable
+        private const uint PowerNoDevice = 2;                       // in the answer
         private const uint TagClockRate = 0x0003_0002;
         private const uint ClockUart = 2;
         private const uint TagDisplaySize = 0x0004_0003;
@@ -52,6 +57,17 @@ namespace DotOS.Boot.PiShim
             var isAnswered = TrySend(8);
             rate = words[6];
             return isAnswered && (words[4] & Answered) != 0 && rate != 0;
+        }
+
+        /// <summary>The USB controller has no power when the firmware has started from the card (#132), and drivers do not reach this mailbox.</summary>
+        public bool TryPowerUsb()
+        {
+            var words = Begin();
+            words[2] = TagSetPower;
+            words[3] = 8;
+            words[5] = PowerUsb;
+            words[6] = PowerOn | PowerWait;
+            return TrySend(8) && (words[4] & Answered) != 0 && (words[6] & (PowerOn | PowerNoDevice)) == PowerOn;
         }
 
         /// <summary>A framebuffer as large as the screen shows. None without a screen.</summary>

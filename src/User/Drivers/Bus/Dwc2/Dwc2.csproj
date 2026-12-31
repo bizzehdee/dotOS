@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    The USB host controller of the Raspberry Pi 3 and Zero 2 W (M17 #132). Safe C#, signed, boot-start.
+  -->
+  <PropertyGroup>
+    <AssemblyName>dwc2</AssemblyName>
+    <RootNamespace>DotOS.Drivers.Usb.Dwc2</RootNamespace>
+    <DotOSKind>Driver</DotOSKind>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../Block/Shared/CompletionWait.cs;../../Block/Shared/Gate.cs;../Shared/Host/*.cs" Link="Shared/%(Filename)%(Extension)" />
+    <ProjectReference Include="../../../Sdk.Drivers/DotOS.Drivers.csproj" />
+    <ProjectReference Include="../../../Interfaces/DotOS.Interfaces.csproj" />
+  </ItemGroup>
+</Project>

@@ -10,6 +10,7 @@ namespace DotOS.Drivers.Block.UsbStorage
     [MatchUsbClass(8, 6, 0x50)]
     [MatchBus("usb-disk")]
     [Provides(typeof(IBlockDevice))]
+    [BootStart]
     internal sealed class UsbStorageDriver : DiskControllerDriver
     {
         private const ulong NanosecondsPerMillisecond = 1_000_000;

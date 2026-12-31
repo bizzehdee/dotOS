@@ -10,6 +10,7 @@ namespace DotOS.Drivers.Usb.Host
 
         public const byte GetStatus = 0;
         public const byte ClearFeature = 1;
+        public const byte SetAddress = 5;
         public const byte GetDescriptor = 6;
         public const byte GetConfiguration = 8;
         public const byte SetConfiguration = 9;

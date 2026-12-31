@@ -42,14 +42,14 @@ public sealed class DriverPackageTests : IDisposable
 
         // Every package, the Device subsystem's refusal fixtures (#51) among them, has its three files.
         // What reaches the disk, the console, and the tests' own (#80); and the pins of a Raspberry Pi, which may have no disk (#131).
-        string[] packages = ["ahci", "bcm-gpio", "bcm-sdhost", "boot-clock", "boot-framebuffer", "dt-platform", "edu-driver", "fat32", "fixture-abi", "fixture-arch", "fixture-tampered",
-            "intx-driver", "nvme", "pci", "pl011", "ps2", "ram-fs", "test-driver", "test-fs", "uart16550", "virtio-blk"];
+        string[] packages = ["ahci", "bcm-gpio", "bcm-sdhost", "boot-clock", "boot-framebuffer", "dt-platform", "dwc2", "edu-driver", "fat32", "fixture-abi", "fixture-arch", "fixture-tampered",
+            "intx-driver", "nvme", "pci", "pl011", "ps2", "ram-fs", "test-driver", "test-fs", "uart16550", "usb-hub", "usb-storage", "virtio-blk"];
         var everyFile = packages.SelectMany(name => new[] { $"drivers/{name}/driver.elf", $"drivers/{name}/driver.elf.sig", $"drivers/{name}/driver.manifest" });
         Assert.Equal(everyFile.ToArray(), members.Keys.Order(StringComparer.Ordinal).ToArray());
         packages = [.. packages.Where(name => !name.StartsWith("fixture-", StringComparison.Ordinal))];
 
         // All others are for the disk, with the same three files in an archive each.
-        string[] onDisk = ["acpi-ac", "acpi-battery", "acpi-button", "acpi-events", "acpi-thermal", "cmos-rtc", "e1000e", "goldfish-rtc", "pl031-rtc", "usb-hid", "usb-hub", "usb-net", "usb-storage", "virtio-console", "virtio-net", "xhci"];
+        string[] onDisk = ["acpi-ac", "acpi-battery", "acpi-button", "acpi-events", "acpi-thermal", "cmos-rtc", "e1000e", "goldfish-rtc", "pl031-rtc", "usb-hid", "usb-net", "virtio-console", "virtio-net", "xhci"];
         var archives = Directory.GetFiles(Path.Combine(RepositoryLayout.OutDirectory, arch, "drivers"));
         Assert.Equal(onDisk, archives.Select(Path.GetFileNameWithoutExtension).Order(StringComparer.Ordinal));
         foreach (var archive in archives)

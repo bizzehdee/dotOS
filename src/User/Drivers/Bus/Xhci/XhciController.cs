@@ -106,8 +106,7 @@ namespace DotOS.Drivers.Usb.Xhci
         private readonly EventRing _events;
         private readonly XhciSlots _slots;
         private readonly UsbDevices _devices;
-        private readonly Gate _gate = new Gate();
-        private readonly Queue<Action> _posted = new Queue<Action>();     // under the gate
+        private readonly PostedWork _posted;
         private readonly Queue<Action> _later = new Queue<Action>();
         private int _resets;
         private volatile bool _isAsleep;
@@ -117,6 +116,7 @@ namespace DotOS.Drivers.Usb.Xhci
         {
             _registers = registers;
             _host = host;
+            _posted = new PostedWork(host);
             _wait = wait;
             _operational = layout.Operational;
             _runtime = layout.Runtime;
@@ -167,13 +167,7 @@ namespace DotOS.Drivers.Usb.Xhci
         }
 
         /// <summary>From any thread: has the worker do it soon, also while it waits for something. It must not wait itself. Whoever posts wakes the worker.</summary>
-        public void Post(Action what)
-        {
-            _gate.Enter();
-            _posted.Enqueue(what);
-            _gate.Exit();
-            _host.Wake();
-        }
+        public void Post(Action what) => _posted.Add(what);
 
         /// <summary>The worker: once it is not in the middle of something else, in order.</summary>
         public void Later(Action what) => _later.Enqueue(what);
@@ -232,7 +226,7 @@ namespace DotOS.Drivers.Usb.Xhci
         {
             Work();
             _devices.Forget();
-            TakePosted();
+            _posted.Run();
         }
 
         private void Work()
@@ -597,7 +591,7 @@ namespace DotOS.Drivers.Usb.Xhci
         // Every event there is, at most a whole ring of them.
         private void Drain()
         {
-            TakePosted();
+            _posted.Run();
             var state = ReadOperational(StatusAt);
             IsBroken |= state == Gone || (state & (Halted | HostError | ControllerError)) != 0;
             if (IsBroken)
@@ -614,19 +608,6 @@ namespace DotOS.Drivers.Usb.Xhci
 
             if (isAny || (state & EventInterrupt) != 0)
                 WriteAddress(_runtime + DequeueAt, _events.Next | HandlerBusy);
-        }
-
-        private void TakePosted()
-        {
-            while (true)
-            {
-                _gate.Enter();
-                var isAny = _posted.TryDequeue(out var what);
-                _gate.Exit();
-                if (!isAny)
-                    return;
-                what!();
-            }
         }
 
         private void Take(in Trb found)

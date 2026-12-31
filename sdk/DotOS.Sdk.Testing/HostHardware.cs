@@ -12,13 +12,14 @@ namespace DotOS.Sdk.Testing
     /// device reads and writes there. Only <see cref="Allocate"/>d buffers exist; an access outside one throws, as an IOMMU
     /// would refuse it.
     /// </summary>
-    public sealed class HostMemory
+    /// <param name="first">Where its first buffer is: above 4 GiB, so a driver that drops an address's top half is found out, unless the device reaches less.</param>
+    public sealed class HostMemory(ulong first = 0x1_0000_0000)
     {
         private const int PageBytes = 4096;
 
         private readonly object _lock = new();
         private readonly List<HostDmaBuffer> _buffers = new();
-        private ulong _next = 0x1_0000_0000;        // above 4 GiB, so a driver that drops an address's top half is found out
+        private ulong _next = first;
 
         /// <summary>A zeroed, page-aligned DMA buffer; buffers never touch, so running past one is an error.</summary>
         public DmaBuffer Allocate(int length)

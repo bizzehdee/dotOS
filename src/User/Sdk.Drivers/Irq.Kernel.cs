@@ -14,6 +14,9 @@ namespace DotOS.Drivers
         /// <summary>A wired line: the Irq owns <paramref name="handler"/> from then on.</summary>
         public static Status FromLine(IrqHandler handler, out Irq irq) => Make(handler, false, 0, 0, out irq);
 
+        /// <summary>The same, arriving as <paramref name="bits"/> of a notification that stays the caller's (#132).</summary>
+        public static Status FromLine(IrqHandler handler, Notification notification, ulong bits, out Irq irq) => Bind(handler, notification, bits, false, 0, 0, out irq);
+
         /// <summary>
         /// A new MSI for the device <paramref name="grant"/> covers; <see cref="Status.NotImplemented"/> where the interrupt
         /// controller has none, <see cref="Status.QuotaExceeded"/> once the grant's MSIs are all taken.
@@ -30,11 +33,15 @@ namespace DotOS.Drivers
         {
             irq = null;
             var status = grant.CreateMsi(out var handler, out var address, out var data);
-            if (status != Status.Ok)
-                return status;
-            status = handler.Bind(notification, bits);
+            return status == Status.Ok ? Bind(handler, notification, bits, true, address, data, out irq) : status;
+        }
+
+        private static Status Bind(IrqHandler handler, Notification notification, ulong bits, bool isMsi, ulong address, uint data, out Irq irq)
+        {
+            irq = null;
+            var status = handler.Bind(notification, bits);
             if (status == Status.Ok)
-                irq = new Bound(handler, default, true, address, data);
+                irq = new Bound(handler, default, isMsi, address, data);
             else
                 handler.Close();
             return status;
