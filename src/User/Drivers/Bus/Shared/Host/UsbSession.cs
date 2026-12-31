@@ -6,7 +6,7 @@ using DotOS.Drivers.Block;
 using DotOS.Interfaces;
 using DotOS.Ipc;
 
-namespace DotOS.Drivers.Usb.Xhci
+namespace DotOS.Drivers.Usb.Host
 {
     /// <summary>
     /// The server's side of one interface (#82): it checks what the driver asks, and hands it to the controller's worker, which says when it

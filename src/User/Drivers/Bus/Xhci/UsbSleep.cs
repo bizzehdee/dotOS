@@ -1,6 +1,7 @@
 #nullable enable
 using System;
 using DotOS.Abi;
+using DotOS.Drivers.Usb.Host;
 
 namespace DotOS.Drivers.Usb.Xhci
 {
@@ -17,10 +18,10 @@ namespace DotOS.Drivers.Usb.Xhci
         private const uint SuspendFlag = 1 << 23;
 
         private readonly XhciController _controller;
-        private readonly IXhciHost _host;
+        private readonly IUsbHost _host;
         private readonly UsbTransfers _transfers;
 
-        public UsbSleep(XhciController controller, IXhciHost host, UsbTransfers transfers)
+        public UsbSleep(XhciController controller, IUsbHost host, UsbTransfers transfers)
         {
             _controller = controller;
             _host = host;

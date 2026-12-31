@@ -2,6 +2,7 @@ using System.Diagnostics;
 using DotOS.Abi;
 using DotOS.Drivers;
 using DotOS.Drivers.Block;
+using DotOS.Drivers.Usb.Host;
 using DotOS.Drivers.Usb.Xhci;
 using DotOS.Interfaces;
 using DotOS.Ipc;
@@ -32,7 +33,7 @@ internal static class UsbSamples
 }
 
 /// <summary>A host for a controller that is never run.</summary>
-internal sealed class NoHost(Func<int, DmaBuffer?> allocate) : IXhciHost
+internal sealed class NoHost(Func<int, DmaBuffer?> allocate) : IUsbHost
 {
     public ulong Milliseconds => 0;
 
@@ -68,7 +69,7 @@ internal sealed record ReportedInterface(ulong Child, string[] Keys, Endpoint En
 }
 
 /// <summary>The driver at work on a thread of its own, as in its process. At the end the controller must have nothing to complain of.</summary>
-internal sealed class RunningXhci : IXhciHost, IDisposable
+internal sealed class RunningXhci : IUsbHost, IDisposable
 {
     private readonly SimulatedXhci _device;
     private readonly HostMemory _memory;

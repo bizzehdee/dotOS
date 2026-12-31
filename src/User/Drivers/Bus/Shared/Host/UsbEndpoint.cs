@@ -2,7 +2,7 @@
 using System;
 using DotOS.Interfaces;
 
-namespace DotOS.Drivers.Usb.Xhci
+namespace DotOS.Drivers.Usb.Host
 {
     /// <summary>An endpoint's descriptor (#82; USB 2.0 §9.6.6), once it is known to be one that the controller can be given.</summary>
     internal sealed class UsbEndpoint
@@ -38,8 +38,8 @@ namespace DotOS.Drivers.Usb.Xhci
         /// <summary>Of an interrupt endpoint: it is asked every 2^n * 125 µs.</summary>
         public int Interval { get; private set; }
 
-        /// <summary>Its place in the device's context (xHCI 1.2c §4.8.1).</summary>
-        public int ContextIndex => (Address & 0xF) * 2 + (IsIn ? 1 : 0);
+        /// <summary>Its place among the device's pipes; for an xHCI controller also in the device's context (xHCI 1.2c §4.8.1).</summary>
+        public int Index => (Address & 0xF) * 2 + (IsIn ? 1 : 0);
 
         /// <summary>Null for one that breaks the rules for its speed, and for an isochronous one, which nothing here can use.</summary>
         public static UsbEndpoint? Read(ReadOnlySpan<byte> descriptor, UsbSpeed speed)

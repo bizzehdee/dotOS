@@ -2,7 +2,7 @@
 using System;
 using System.Collections.Generic;
 
-namespace DotOS.Drivers.Usb.Xhci
+namespace DotOS.Drivers.Usb.Host
 {
     /// <summary>
     /// One of the things that a device does (#82), in the setting that it starts with. One of the class for communication has the interface

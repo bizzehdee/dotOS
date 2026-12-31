@@ -2,6 +2,7 @@ using System.Diagnostics;
 using DotOS.Abi;
 using DotOS.Drivers;
 using DotOS.Drivers.Block;
+using DotOS.Drivers.Usb.Host;
 using DotOS.Drivers.Usb.Xhci;
 using DotOS.Sdk.Testing;
 using Xunit;

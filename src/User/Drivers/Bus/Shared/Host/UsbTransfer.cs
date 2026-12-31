@@ -4,7 +4,7 @@ using System.Collections.Generic;
 using DotOS.Abi;
 using DotOS.Ipc;
 
-namespace DotOS.Drivers.Usb.Xhci
+namespace DotOS.Drivers.Usb.Host
 {
     /// <summary>One transfer (#82), from when it is handed in until its result is fetched. It belongs to the controller's worker until it has ended.</summary>
     internal sealed class UsbTransfer
@@ -45,12 +45,10 @@ namespace DotOS.Drivers.Usb.Xhci
         /// <summary>What the controller works with.</summary>
         public List<DmaBuffer> Pages { get; } = new List<DmaBuffer>();
 
-        /// <summary>Its entries in the ring: where the first is, and how many.</summary>
+        /// <summary>For the controller's code: where it is in what the controller reads.</summary>
         public ulong First { get; set; }
 
-        public int Entries => PagesNeeded + (IsRequest ? 2 : 0);
-
-        /// <summary>One entry each; also without data, unless it is a request.</summary>
+        /// <summary>One also without data, unless it is a request.</summary>
         public int PagesNeeded => Bytes == 0 ? IsRequest ? 0 : 1 : (Bytes + DmaPages.PageBytes - 1) / DmaPages.PageBytes;
 
         public bool HasEnded { get; set; }

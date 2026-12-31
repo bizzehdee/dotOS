@@ -1,10 +1,10 @@
 #nullable enable
 using DotOS.Abi;
 
-namespace DotOS.Drivers.Usb.Xhci
+namespace DotOS.Drivers.Usb.Host
 {
-    /// <summary>What a controller's code needs of the system around it (#82).</summary>
-    internal interface IXhciHost
+    /// <summary>What a host controller's code needs of the system around it (#82).</summary>
+    internal interface IUsbHost
     {
         /// <summary>Memory of so many bytes from the start of a page, below 4 GiB when <paramref name="isLow"/>; null when there is none.</summary>
         DmaBuffer? Allocate(int bytes, bool isLow);

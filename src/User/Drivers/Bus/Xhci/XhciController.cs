@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Threading;
 using DotOS.Abi;
 using DotOS.Drivers.Block;
+using DotOS.Drivers.Usb.Host;
 using DotOS.Interfaces;
 using DotOS.User.Runtime;
 
@@ -94,7 +95,7 @@ namespace DotOS.Drivers.Usb.Xhci
 
         private readonly RegisterBlock _registers;
         private readonly CompletionWait _wait;
-        private readonly IXhciHost _host;
+        private readonly IUsbHost _host;
         private readonly ulong _operational;
         private readonly ulong _runtime;
         private readonly ulong _doorbells;
@@ -103,6 +104,7 @@ namespace DotOS.Drivers.Usb.Xhci
         private readonly ulong _scratchpads;                    // where their addresses are; 0 without any
         private readonly ProducerRing _commands;
         private readonly EventRing _events;
+        private readonly XhciSlots _slots;
         private readonly UsbDevices _devices;
         private readonly Gate _gate = new Gate();
         private readonly Queue<Action> _posted = new Queue<Action>();     // under the gate
@@ -111,7 +113,7 @@ namespace DotOS.Drivers.Usb.Xhci
         private volatile bool _isAsleep;
         private ulong _awaited;                                 // the command's address, or 0
 
-        private XhciController(RegisterBlock registers, IXhciHost host, CompletionWait wait, XhciLayout layout, DmaPages pages, DmaBuffer[] own)
+        private XhciController(RegisterBlock registers, IUsbHost host, CompletionWait wait, XhciLayout layout, DmaPages pages, DmaBuffer[] own)
         {
             _registers = registers;
             _host = host;
@@ -124,7 +126,8 @@ namespace DotOS.Drivers.Usb.Xhci
             _commands = new ProducerRing(own[1]);
             _events = new EventRing(own[2], own[3]);
             _scratchpads = layout.Scratchpads == 0 ? 0 : own[3].PhysicalAddress + ScratchpadsAt;
-            _devices = new UsbDevices(this, host, pages, own[0], own[4], layout.ContextBytes, layout.Slots);
+            _slots = new XhciSlots(this, host, pages, own[0], own[4], layout.ContextBytes, layout.Slots);
+            _devices = _slots.Devices;
         }
 
         /// <summary>The controller has to be reset: until then it has all the memory that it was given.</summary>
@@ -137,7 +140,7 @@ namespace DotOS.Drivers.Usb.Xhci
         /// Checks what the controller can do, without waiting for it. <see cref="Status.NotImplemented"/> when it does not take 4 KiB pages, or
         /// wants more memory for itself than there is.
         /// </summary>
-        public static Status Open(RegisterBlock registers, IXhciHost host, CompletionWait wait, out XhciController? controller)
+        public static Status Open(RegisterBlock registers, IUsbHost host, CompletionWait wait, out XhciController? controller)
         {
             controller = null;
             var status = XhciLayout.Read(registers, out var layout);
@@ -644,7 +647,7 @@ namespace DotOS.Drivers.Usb.Xhci
                         Answer = found;
                     break;
                 case TrbType.TransferEvent:
-                    _devices.Take(found);
+                    _slots.Take(found);
                     break;
                 case TrbType.HostControllerEvent:
                     // The ring was full: nobody knows what was lost.

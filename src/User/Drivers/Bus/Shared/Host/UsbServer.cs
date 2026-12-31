@@ -5,7 +5,7 @@ using DotOS.Drivers.Block;
 using DotOS.Interfaces;
 using DotOS.Ipc;
 
-namespace DotOS.Drivers.Usb.Xhci
+namespace DotOS.Drivers.Usb.Host
 {
     /// <summary>One endpoint for the interfaces of all controllers (#82): the caller's badge says which it is.</summary>
     internal sealed class UsbServer : IUsbInterface

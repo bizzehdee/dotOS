@@ -1,6 +1,7 @@
 #nullable enable
 using System.Collections.Generic;
 using DotOS.Abi;
+using DotOS.Drivers.Usb.Host;
 
 namespace DotOS.Drivers.Usb.Xhci
 {

@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using DotOS.Abi;
 using DotOS.Drivers.Block;
+using DotOS.Drivers.Usb.Host;
 using DotOS.Interfaces;
 using DotOS.Ipc;
 using DotOS.User.Runtime;

@@ -2,13 +2,14 @@
 using System.Collections.Generic;
 using DotOS.Abi;
 using DotOS.Drivers.Block;
+using DotOS.Drivers.Usb.Host;
 using DotOS.Ipc;
 using DotOS.User.Runtime;
 
 namespace DotOS.Drivers.Usb.Xhci
 {
     /// <summary>One controller at work (#81): its PCI function, its interrupt, its worker, and what Device was told of behind it.</summary>
-    internal sealed class AttachedController : IXhciHost
+    internal sealed class AttachedController : IUsbHost
     {
         private const int RegistersBar = 0;
         private const ulong InterruptBit = 1;

@@ -3,7 +3,7 @@ using System;
 using System.Collections.Generic;
 using DotOS.Interfaces;
 
-namespace DotOS.Drivers.Usb.Xhci
+namespace DotOS.Drivers.Usb.Host
 {
     /// <summary>
     /// A device's configuration (#82; USB 2.0 §9.6.3). It is the device's word, and untrusted: lengths that do not fit make all of it
@@ -87,11 +87,11 @@ namespace DotOS.Drivers.Usb.Xhci
                 {
                     last = current == null ? null : UsbEndpoint.Read(descriptor, speed);
                     // Two of the same: the first counts.
-                    if (last != null && (used & 1U << last.ContextIndex) != 0)
+                    if (last != null && (used & 1U << last.Index) != 0)
                         last = null;
                     if (last != null)
                     {
-                        used |= 1U << last.ContextIndex;
+                        used |= 1U << last.Index;
                         current!.Endpoints.Add(last);
                     }
                 }

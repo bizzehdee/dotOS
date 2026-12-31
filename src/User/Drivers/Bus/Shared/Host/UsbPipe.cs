@@ -2,19 +2,18 @@
 using System.Collections.Generic;
 using DotOS.Abi;
 
-namespace DotOS.Drivers.Usb.Xhci
+namespace DotOS.Drivers.Usb.Host
 {
-    /// <summary>One endpoint of a device that is there (#82): its ring, and what is to go through it.</summary>
-    internal sealed class UsbPipe
+    /// <summary>One endpoint of a device that is there (#82): what is to go through it, and what its controller's code adds.</summary>
+    internal abstract class UsbPipe
     {
         public const int DefaultIndex = 1;
 
         /// <param name="endpoint">Null for the default one, which takes the requests.</param>
-        public UsbPipe(uint slot, UsbEndpoint? endpoint, ProducerRing ring)
+        protected UsbPipe(uint slot, UsbEndpoint? endpoint)
         {
             Slot = slot;
             Endpoint = endpoint;
-            Ring = ring;
             PacketBytes = endpoint?.PacketBytes ?? 0;
         }
 
@@ -23,18 +22,16 @@ namespace DotOS.Drivers.Usb.Xhci
 
         public UsbEndpoint? Endpoint { get; }
 
-        /// <summary>Its place in the device's context, which is also its doorbell.</summary>
-        public int Index => Endpoint?.ContextIndex ?? DefaultIndex;
-
-        public ProducerRing Ring { get; }
+        /// <summary>Its place among the device's pipes.</summary>
+        public int Index => Endpoint?.Index ?? DefaultIndex;
 
         /// <summary>Of the default one, what is known so far.</summary>
         public int PacketBytes { get; set; }
 
-        /// <summary>In the ring, in order.</summary>
+        /// <summary>The controller's, in order.</summary>
         public List<UsbTransfer> Active { get; } = new List<UsbTransfer>();
 
-        /// <summary>Not yet in the ring.</summary>
+        /// <summary>Not yet the controller's.</summary>
         public List<UsbTransfer> Waiting { get; } = new List<UsbTransfer>();
 
         /// <summary>The controller stopped it because of an error, and has to be told to go on.</summary>
@@ -43,7 +40,7 @@ namespace DotOS.Drivers.Usb.Xhci
         /// <summary>What every transfer ends with until its driver clears the halt; Ok when it works.</summary>
         public Status Refusal { get; set; }
 
-        /// <summary>It is to be stopped and emptied before anything more goes into the ring.</summary>
+        /// <summary>It is to be stopped and emptied before the controller gets anything more.</summary>
         public bool IsRecovering { get; set; }
 
         /// <summary>Then the device is told to start afresh too.</summary>

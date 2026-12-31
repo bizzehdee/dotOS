@@ -2,7 +2,7 @@
 using System;
 using DotOS.Interfaces;
 
-namespace DotOS.Drivers.Usb.Xhci
+namespace DotOS.Drivers.Usb.Host
 {
     /// <summary>What an interface's session asks of the controller (#82). All but <see cref="Post"/> is only called by what was posted, on the worker.</summary>
     internal interface IUsbBus

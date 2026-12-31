@@ -1,3 +1,4 @@
+using DotOS.Drivers.Usb.Host;
 using DotOS.Drivers.Usb.Xhci;
 using DotOS.Interfaces;
 using Xunit;
@@ -21,7 +22,7 @@ public sealed class UsbConfigurationTests
         Assert.Equal([.. Keyboard, .. KeyboardClass, .. KeyboardIn], only.Descriptors);
         var endpoint = Assert.Single(only.Endpoints);
         Assert.True(endpoint.IsIn && endpoint.IsInterrupt);
-        Assert.Equal((8, 3, 0), (endpoint.PacketBytes, endpoint.ContextIndex, endpoint.Burst));
+        Assert.Equal((8, 3, 0), (endpoint.PacketBytes, endpoint.Index, endpoint.Burst));
     }
 
     [Fact]
@@ -34,7 +35,7 @@ public sealed class UsbConfigurationTests
         Assert.Equal([0, 1], found.Interfaces.Select(i => (int)i.Number));
         Assert.Equal([.. Keyboard, .. KeyboardIn], found.Interfaces[0].Descriptors);
         Assert.Equal([.. second, .. bulk], found.Interfaces[1].Descriptors);
-        Assert.Equal(4, Assert.Single(found.Interfaces[1].Endpoints).ContextIndex);
+        Assert.Equal(4, Assert.Single(found.Interfaces[1].Endpoints).Index);
     }
 
     private static readonly byte[] Control = [9, 4, 0, 0, 1, 2, 6, 0, 0];
@@ -166,10 +167,10 @@ public sealed class UsbConfigurationTests
             Assert.InRange(found.Interfaces.Count, 0, UsbConfiguration.MaxInterfaces);
             Assert.Distinct(found.Interfaces.Select(each => each.Number));
             var endpoints = found.Interfaces.SelectMany(each => each.Endpoints).ToList();
-            Assert.Distinct(endpoints.Select(each => each.ContextIndex));
+            Assert.Distinct(endpoints.Select(each => each.Index));
             Assert.All(endpoints, each =>
             {
-                Assert.InRange(each.ContextIndex, 2, 31);
+                Assert.InRange(each.Index, 2, 31);
                 Assert.InRange(each.PacketBytes, 1, 1024);
                 Assert.InRange(each.Burst, 0, 15);
                 Assert.InRange(each.Interval, 0, 15);

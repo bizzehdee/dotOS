@@ -1,35 +1,25 @@
 #nullable enable
 using System;
 using System.Collections.Generic;
-using System.Threading;
 using DotOS.Abi;
 
-namespace DotOS.Drivers.Usb.Xhci
+namespace DotOS.Drivers.Usb.Host
 {
     /// <summary>
-    /// Puts transfers into the rings and takes them out again (#82; xHCI 1.2c §4.11.2). It gives the controller no commands: what needs one is
-    /// left in <see cref="UsbPipe.IsRecovering"/>, for the worker to do when it is not in the middle of something else.
+    /// The transfers of all pipes (#82): which are the controller's, which wait, and how they end. What needs the controller to do something first is
+    /// left in <see cref="UsbPipe.IsRecovering"/>, for the worker when it is not in the middle of something else.
     /// </summary>
     internal sealed class UsbTransfers
     {
-        private const uint OnShort = 1 << 2;
-        private const uint Chain = 1 << 4;
-        private const uint OnEnd = 1 << 5;
-        private const uint Immediate = 1 << 6;
-        private const uint In = 1 << 16;
-        private const int LengthShift = 17;                     // of how many packets follow
-        private const int MostFollowing = 31;
-
         private readonly DmaPages _pages;
-        private readonly Action<uint, uint> _ring;
+        private readonly IUsbController _controller;
         private readonly Action<UsbPipe> _recover;
 
-        /// <param name="ring">Rings a slot's doorbell for an endpoint.</param>
         /// <param name="recover">Has <see cref="UsbPipe.IsRecovering"/> seen to.</param>
-        public UsbTransfers(DmaPages pages, Action<uint, uint> ring, Action<UsbPipe> recover)
+        public UsbTransfers(DmaPages pages, IUsbController controller, Action<UsbPipe> recover)
         {
             _pages = pages;
-            _ring = ring;
+            _controller = controller;
             _recover = recover;
         }
 
@@ -46,7 +36,7 @@ namespace DotOS.Drivers.Usb.Xhci
             Start(pipe);
         }
 
-        /// <summary>As many as the ring takes: requests go one after the other.</summary>
+        /// <summary>As many as the controller takes: requests go one after the other.</summary>
         public void Start(UsbPipe pipe)
         {
             var isAny = false;
@@ -56,10 +46,7 @@ namespace DotOS.Drivers.Usb.Xhci
                 if (at < 0)
                     break;
                 var next = pipe.Waiting[at];
-                var used = 0;
-                foreach (var each in pipe.Active)
-                    used += each.Entries;
-                if (pipe.Endpoint == null ? pipe.Active.Count != 0 : used + next.Entries > ProducerRing.MostWaiting)
+                if (pipe.Endpoint == null ? pipe.Active.Count != 0 : !_controller.HasRoom(pipe, next))
                     break;
                 pipe.Waiting.RemoveAt(at);
                 var status = Prepare(next);
@@ -69,47 +56,31 @@ namespace DotOS.Drivers.Usb.Xhci
                     continue;
                 }
 
-                Put(pipe, next);
+                _controller.Put(pipe, next);
                 pipe.Active.Add(next);
                 isAny = true;
             }
 
-            if (!isAny)
-                return;
-            Interlocked.MemoryBarrier();                        // the entries before the doorbell
-            _ring(pipe.Slot, (uint)pipe.Index);
+            if (isAny)
+                _controller.Start(pipe);
         }
 
-        /// <summary>What the controller says of an entry in the pipe's ring.</summary>
-        public void Take(UsbPipe pipe, in Trb found)
+        /// <summary>The controller is done with it, and it moved what <see cref="UsbTransfer.Moved"/> says.</summary>
+        public void Complete(UsbPipe pipe, UsbTransfer transfer)
         {
-            // Whoever stopped it ends what was going on.
-            if (found.Code is CompletionCode.Stopped or CompletionCode.StoppedInvalidLength or CompletionCode.StoppedShortPacket)
-                return;
-            UsbTransfer? transfer = null;
-            var entry = 0UL;
-            foreach (var each in pipe.Active)
-            {
-                entry = (found.Parameter - each.First) / Trb.Bytes;
-                if (found.Parameter < each.First || entry >= (ulong)each.Entries)
-                    continue;
-                transfer = each;
-                break;
-            }
+            pipe.Active.Remove(transfer);
+            End(transfer, Status.Ok);
+            Start(pipe);
+        }
 
-            if (found.Code is CompletionCode.Success or CompletionCode.ShortPacket)
-            {
-                // A short transfer can be announced twice, and one that was given up can still end.
-                if (transfer != null)
-                    Progress(pipe, transfer, (int)entry, found);
-                return;
-            }
-
-            // Whatever else it is, the controller goes no further here.
+        /// <summary>The controller goes no further in this pipe, because of an error.</summary>
+        /// <param name="isStall">The device said so.</param>
+        public void Fail(UsbPipe pipe, bool isStall)
+        {
             if (pipe.IsHalted || pipe.Active.Count == 0)
                 return;
             pipe.IsHalted = true;
-            var status = found.Code == CompletionCode.Stall ? Status.DeviceError : Status.TimedOut;
+            var status = isStall ? Status.DeviceError : Status.TimedOut;
             EndActive(pipe, status);
             if (pipe.Endpoint == null)
             {
@@ -170,7 +141,7 @@ namespace DotOS.Drivers.Usb.Xhci
         }
 
         /// <summary>
-        /// The controller has forgotten the pipe (#109). What was in its ring is done from the start once the device is back, unless it was to end anyway: the
+        /// The controller has forgotten the pipe (#109). What it had is done from the start once the device is back, unless it was to end anyway: the
         /// device has forgotten it too.
         /// </summary>
         public void Lose(UsbPipe pipe)
@@ -189,14 +160,13 @@ namespace DotOS.Drivers.Usb.Xhci
             }
 
             pipe.Active.Clear();
-            pipe.Ring.Reset();
             pipe.IsHalted = false;
             pipe.IsAsleep = true;
             pipe.IsForBus = false;
             pipe.Slot = 0;
         }
 
-        /// <summary>The controller does nothing with the ring any more.</summary>
+        /// <summary>The controller does nothing with the pipe any more.</summary>
         public void EndActive(UsbPipe pipe, Status status)
         {
             while (pipe.Active.Count != 0)
@@ -245,70 +215,11 @@ namespace DotOS.Drivers.Usb.Xhci
             return Status.Ok;
         }
 
-        private static int PartBytes(UsbTransfer transfer, int page)
+        /// <summary>How much of it is in one of its pages.</summary>
+        public static int PartBytes(UsbTransfer transfer, int page)
         {
             var left = transfer.Bytes - page * DmaPages.PageBytes;
             return left < DmaPages.PageBytes ? left : DmaPages.PageBytes;
-        }
-
-        private static void Put(UsbPipe pipe, UsbTransfer transfer)
-        {
-            var ring = pipe.Ring;
-            transfer.First = ring.Begin(transfer.Entries);
-            var direction = transfer.IsIn ? In : 0;
-            if (transfer.IsRequest)
-            {
-                var kind = transfer.Bytes == 0 ? 0u : transfer.IsIn ? 3u : 2u;
-                ring.Put(transfer.Setup, 8, Trb.ControlOf(TrbType.SetupStage) | Immediate | kind << 16);
-            }
-
-            var packet = pipe.PacketBytes;
-            var count = transfer.PagesNeeded;
-            for (var i = 0; i < count; i++)
-            {
-                var isLast = i == count - 1;
-                var control = Trb.ControlOf(TrbType.Normal);
-                if (transfer.IsRequest && i == 0)
-                    control = Trb.ControlOf(TrbType.DataStage) | direction;
-                control |= (transfer.IsIn ? OnShort : 0) | (isLast ? transfer.IsRequest ? 0 : OnEnd : Chain);
-                // How many packets are still to come after this entry (§4.10.2.4).
-                var done = (i + 1) * DmaPages.PageBytes;
-                var following = isLast ? 0 : (transfer.Bytes + packet - 1) / packet - done / packet;
-                ring.Put(transfer.Pages[i].PhysicalAddress, (uint)PartBytes(transfer, i) | (uint)(following < MostFollowing ? following : MostFollowing) << LengthShift, control);
-            }
-
-            // The status goes the other way.
-            if (transfer.IsRequest)
-                ring.Put(0, 0, Trb.ControlOf(TrbType.StatusStage) | OnEnd | (transfer.IsIn && transfer.Bytes != 0 ? 0 : In));
-            ring.End();
-        }
-
-        private void Progress(UsbPipe pipe, UsbTransfer transfer, int entry, in Trb found)
-        {
-            var page = transfer.IsRequest ? entry - 1 : entry;
-            if (page >= 0 && page < transfer.PagesNeeded)
-            {
-                var part = PartBytes(transfer, page);
-                transfer.Moved = page * DmaPages.PageBytes + (found.Left < (uint)part ? part - (int)found.Left : 0);
-                // The end of a request is still to come.
-                if (transfer.IsRequest)
-                {
-                    transfer.IsShort = true;
-                    return;
-                }
-            }
-            else if (!transfer.IsRequest || entry != transfer.Entries - 1)
-            {
-                return;
-            }
-            else if (!transfer.IsShort)
-            {
-                transfer.Moved = transfer.Bytes;
-            }
-
-            pipe.Active.Remove(transfer);
-            End(transfer, Status.Ok);
-            Start(pipe);
         }
 
         private void End(UsbTransfer transfer, Status status)

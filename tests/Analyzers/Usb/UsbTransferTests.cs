@@ -1,4 +1,5 @@
 using DotOS.Abi;
+using DotOS.Drivers.Usb.Host;
 using DotOS.Drivers.Usb.Xhci;
 using DotOS.Interfaces;
 using DotOS.Ipc;

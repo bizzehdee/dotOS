@@ -2,6 +2,7 @@ using DotOS.Abi;
 using DotOS.Drivers.Block;
 using DotOS.Drivers.Block.UsbStorage;
 using DotOS.Drivers.Usb;
+using DotOS.Drivers.Usb.Host;
 using DotOS.Drivers.Usb.Xhci;
 using DotOS.Interfaces;
 using DotOS.Sdk.Testing;
