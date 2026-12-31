@@ -15,7 +15,7 @@ public static class Qemu
     /// </summary>
     public const int ResetExitCode = 0;
 
-    /// <summary>In place of an architecture: arm64 on a Raspberry Pi 3B, from our own boot shim (#128). It has four CPUs, 1 GiB and no disk.</summary>
+    /// <summary>In place of an architecture: arm64 on a Raspberry Pi 3B, from our own boot shim (#128). It has four CPUs and 1 GiB, and an image is the card in its slot (#133).</summary>
     public const string RaspberryPi = "raspi3b";
 
     public static readonly TimeSpan BootTimeout = TimeSpan.FromSeconds(120);
@@ -38,7 +38,9 @@ public static class Qemu
             _ = RepositoryLayout.RequireBuilt(Path.Combine(RepositoryLayout.OutDirectory, "arm64", "kernel8.img"));
             arguments = [RepositoryLayout.RunScript, "--arch", "arm64", "--machine", "raspi3b"];
             // One to type at stays up, as with an image.
-            if (scenario is not null || !interactive)
+            if (image is not null)
+                arguments.AddRange(["--image", image]);
+            else if (scenario is not null || !interactive)
                 arguments.AddRange(scenario is null ? ["--test"] : ["--scenario", scenario]);
         }
         else if (image is not null)

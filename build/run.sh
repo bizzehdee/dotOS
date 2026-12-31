@@ -3,7 +3,7 @@
 # QEMU's exit status is passed through: 33 means the kernel ended QEMU after a successful test boot.
 #
 # usage: run.sh --arch x64|arm64|riscv64 [--machine raspi3b] [--test | --scenario NAME | --image FILE] [--iommu | --amd-iommu] [--secure-boot] [--gdb-port N] [--deploy-port N] [-- extra QEMU arguments]
-#   --machine raspi3b  arm64: a Raspberry Pi 3B (#128), which starts out/arm64/kernel8.img as the board's firmware does: no UEFI, no disk
+#   --machine raspi3b  arm64: a Raspberry Pi 3B (#128), which starts out/arm64/kernel8.img as the board's firmware does: no UEFI. --image is its card
 #   --test          boot out/disk-test.img, whose command line makes the kernel end QEMU
 #   --scenario NAME boot out/disk-test-NAME.img, which also makes the kernel run test scenario NAME
 #                   (build/lib/image.sh lists them)
@@ -101,10 +101,19 @@ dk_run_qemu() {
 
 if [ -n "$machine" ]; then
     [ "$machine" = raspi3b ] && [ "$arch" = arm64 ] || dk_die "--machine is raspi3b, with --arch arm64"
-    [ -z "$image$gdb_port$deploy_port" ] && [ "$iommu" = 0 ] && [ "$secure_boot" = 0 ] \
-        || dk_die "--machine raspi3b goes with --test and --scenario only"
+    [ -z "$gdb_port$deploy_port" ] && [ "$iommu" = 0 ] && [ "$secure_boot" = 0 ] \
+        || dk_die "--machine raspi3b goes with --test, --scenario and --image only"
     dk_require_tool "$qemu" "QEMU"
     [ -f "$out_dir/arm64/kernel8.img" ] || dk_die "$out_dir/arm64/kernel8.img is missing; run build/build.sh --arch arm64 first"
+    if [ -n "$image" ]; then
+        case "$image" in *,*) dk_die "QEMU takes no comma in an image's path" ;; esac
+        [ -f "$image" ] || dk_die "$image is missing"
+        extra=(-drive "if=sd,format=raw,file=$image" "${extra[@]}")
+        # The shim cannot know which partition the system is on; the first of our own images is.
+        dk_require_tool sgdisk "sgdisk"
+        system_volume=$(sgdisk --info=1 "$image" 2>/dev/null | sed -n 's/^Partition unique GUID: //p')
+        [ -z "$system_volume" ] || command_line="${command_line:+$command_line }dk.system=$system_volume"
+    fi
     # QEMU does here what the firmware does on the board: it puts the three into memory, and the command line into the device tree.
     dk_run_qemu -machine raspi3b -kernel "$out_dir/arm64/kernel8.img" -initrd "$out_dir/arm64/initrd.tar" -dtb "$out_dir/arm64/bcm2710-rpi-3-b.dtb" \
         -append "$command_line" -serial stdio -display none -no-reboot -semihosting "${extra[@]}"

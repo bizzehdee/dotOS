@@ -67,18 +67,29 @@ namespace DotOS.Boot.PiShim
         /// <summary>The firmware's, where the device tree has it. It is not copied: it ends with a 0 there.</summary>
         public void CommandLine(Requests* requests, FlattenedDeviceTree tree)
         {
-            if (!tree.TryFindTopLevelNode("chosen", out var chosen) || !tree.TryGetProperty(chosen, "bootargs", out var text, out var length)
-                || length == 0 || length > MaxCommandLine || text[length - 1] != 0)
+            if (!TryGetCommandLine(tree, out var text, out _))
                 return;
             var response = (ExecutableCmdlineResponse*)Take((ulong)sizeof(ExecutableCmdlineResponse));
             response->Cmdline = (byte*)Mapped(text);
             requests->ExecutableCmdline.Response = (ExecutableCmdlineResponse*)Mapped(response);
         }
 
-        public void Kernel(Requests* requests, byte* file, ulong bytes)
+        private static bool TryGetCommandLine(FlattenedDeviceTree tree, out byte* text, out uint length)
+        {
+            text = null;
+            length = 0;
+            return tree.TryFindTopLevelNode("chosen", out var chosen) && tree.TryGetProperty(chosen, "bootargs", out text, out length)
+                && length != 0 && length <= MaxCommandLine && text[length - 1] == 0;
+        }
+
+        /// <summary>Limine says here which partition the kernel is from. That is where the kernel looks for the system.</summary>
+        public void Kernel(Requests* requests, FlattenedDeviceTree tree, byte* file, ulong bytes)
         {
             var response = (ExecutableFileResponse*)Take((ulong)sizeof(ExecutableFileResponse));
-            response->ExecutableFile = File((ulong)file, bytes, "kernel.elf", "");
+            var kernel = File((ulong)file, bytes, "kernel.elf", "");
+            if (TryGetCommandLine(tree, out var text, out var length))
+                SystemVolume.TryRead(text, length, kernel->GptPartitionUuid);
+            response->ExecutableFile = (LimineFile*)Mapped(kernel);
             requests->ExecutableFile.Response = (ExecutableFileResponse*)Mapped(response);
         }
 
@@ -86,7 +97,7 @@ namespace DotOS.Boot.PiShim
         {
             var response = (ModuleResponse*)Take((ulong)sizeof(ModuleResponse));
             var modules = (LimineFile**)Take((ulong)sizeof(LimineFile*));
-            modules[0] = File(start, bytes, "initrd.tar", "initrd");
+            modules[0] = (LimineFile*)Mapped(File(start, bytes, "initrd.tar", "initrd"));
             response->ModuleCount = 1;
             response->Modules = (LimineFile**)Mapped(modules);
             requests->Module.Response = (ModuleResponse*)Mapped(response);
@@ -161,7 +172,7 @@ namespace DotOS.Boot.PiShim
             file->Size = bytes;
             file->Path = Text(path);
             file->String = Text(text);
-            return (LimineFile*)Mapped(file);
+            return file;
         }
 
         private byte* Text(string text)

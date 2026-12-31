@@ -631,7 +631,7 @@ Real hardware: the Raspberry Pi 3B, 3B+, 3A+ and Zero 2 W (arm64), and generic U
 - [ ] **DWC2 USB host controller driver** under M12's USB bus layer, so the hub, keyboard, mouse and USB mass storage work on the Pis.
 - [ ] **PC Ethernet**: **Igc** (Intel I225/I226 2.5 GbE) and **R8169/R8125** (Realtek, common on PCs) as `INetDevice` drivers (#178).
 - [ ] (Later) **EHCI**, only if one of the PCs needs it: the USB 2 controller of PCs from before about 2012. Newer PCs, most arm64 machines and riscv64 boards route USB through xHCI. Moved from M12 (#85).
-- [ ] **microSD**: the Pi's SD host controller as an `IBlockDevice`, with card detect.
+- [x] **microSD** (#133): the Pi's SD host controller as an `IBlockDevice`. No board has a pin for card detect, so the driver asks the card.
 - [ ] **Pi Ethernet**: the LAN9514 (Pi 3B) and LAN7515 (Pi 3B+) USB Ethernet chips as `INetDevice` drivers.
 - [ ] **QEMU `raspi3b` in the test suite**: the shim, the Broadcom interrupt controllers, the UART, the SD host and DWC2 tested automatically.
 - [ ] **PC hardware**: boot from a USB stick (UEFI, Limine, xHCI and UsbStorage) and from an internal SATA disk (AHCI), the image written raw to the disk; read and write further SATA disks (GPT or MBR, FAT32), including AHCI hot-plug on eSATA and hot-plug-capable ports. AHCI mode only; legacy IDE mode is not supported.
@@ -1472,3 +1472,5 @@ Almost everything the kernel uses is architectural and identical on both vendors
 | Restart and off on a Raspberry Pi (#131) | **The kernel drives the BCM2835's watchdog, and no driver gets it** | The board has no PSCI. Restarting the machine is the kernel's to do, as on the others. |
 | The VideoCore's mailbox (#131) | **No driver; the boot shim makes the calls that are needed** | Whoever has it can have the VideoCore write anywhere in memory, and its registers share a page with the interrupt controller's. |
 | Who may use a Raspberry Pi's pins (#131) | **The system's own programs, for now the shell** | Pins drive what is plugged in. For apps that takes a permission of its own, which the owner has not decided on. |
+| The SD host's clock and data on a Raspberry Pi (#133) | **A divider for the fastest core clock, and the CPU moves the data** | Only the mailbox knows the real clock, and a card may always be slower. DMA would need the chip's DMA controller, which can write to all of memory. |
+| Which volume the system is on, on a Raspberry Pi (#133) | **The command line names it: `dk.system=<GUID>`** | The firmware's card has no GPT, and the system may be on another disk. Limine knows where it started the kernel from; the shim cannot. |

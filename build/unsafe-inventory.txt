@@ -10,17 +10,19 @@ src/Boot/PiShim/Answers.cs | DotOS.Boot.PiShim.Answers.BaseRevision(Requests*) |
 src/Boot/PiShim/Answers.cs | DotOS.Boot.PiShim.Answers.CommandLine(Requests*, FlattenedDeviceTree) | pointer types 4
 src/Boot/PiShim/Answers.cs | DotOS.Boot.PiShim.Answers.Cpus(Requests*, CpuList, ulong) | pointer types 4
 src/Boot/PiShim/Answers.cs | DotOS.Boot.PiShim.Answers.DeviceTree(Requests*, byte*) | pointer types 5
-src/Boot/PiShim/Answers.cs | DotOS.Boot.PiShim.Answers.File(ulong, ulong, string, string) | pointer types 4
+src/Boot/PiShim/Answers.cs | DotOS.Boot.PiShim.Answers.File(ulong, ulong, string, string) | pointer types 3
 src/Boot/PiShim/Answers.cs | DotOS.Boot.PiShim.Answers.FirmwareType(Requests*) | pointer types 3
 src/Boot/PiShim/Answers.cs | DotOS.Boot.PiShim.Answers.Framebuffer(Requests*, PiShim.Framebuffer) | pointer types 10
 src/Boot/PiShim/Answers.cs | DotOS.Boot.PiShim.Answers.Hhdm(Requests*) | pointer types 3
-src/Boot/PiShim/Answers.cs | DotOS.Boot.PiShim.Answers.Initrd(Requests*, ulong, ulong) | pointer types 8
-src/Boot/PiShim/Answers.cs | DotOS.Boot.PiShim.Answers.Kernel(Requests*, byte*, ulong) | pointer types 4
+src/Boot/PiShim/Answers.cs | DotOS.Boot.PiShim.Answers.Initrd(Requests*, ulong, ulong) | pointer types 9
+src/Boot/PiShim/Answers.cs | DotOS.Boot.PiShim.Answers.Kernel(Requests*, FlattenedDeviceTree, byte*, ulong) | pointer types 5
 src/Boot/PiShim/Answers.cs | DotOS.Boot.PiShim.Answers.Mapped(void*) | pointer types 3
 src/Boot/PiShim/Answers.cs | DotOS.Boot.PiShim.Answers.MemoryMap(Requests*, MemoryLayout) | pointer types 9
 src/Boot/PiShim/Answers.cs | DotOS.Boot.PiShim.Answers.NewCpu(ulong) | pointer types 1
 src/Boot/PiShim/Answers.cs | DotOS.Boot.PiShim.Answers.Take(ulong) | pointer types 2
 src/Boot/PiShim/Answers.cs | DotOS.Boot.PiShim.Answers.Text(string) | pointer types 2
+src/Boot/PiShim/Answers.cs | DotOS.Boot.PiShim.Answers.TryGetCommandLine(FlattenedDeviceTree, byte*, uint) | pointer types 1
+src/Boot/PiShim/CardPins.cs | DotOS.Boot.PiShim.CardPins | unsafe
 src/Boot/PiShim/CpuList.cs | DotOS.Boot.PiShim.CpuList | unsafe
 src/Boot/PiShim/KernelImage.cs | DotOS.Boot.PiShim.KernelImage | unsafe
 src/Boot/PiShim/KernelImage.cs | DotOS.Boot.PiShim.KernelImage.Clear(byte*, ulong) | pointer types 2
@@ -45,6 +47,10 @@ src/Boot/PiShim/Shim.cs | DotOS.Boot.PiShim.Shim.FindCpus(FlattenedDeviceTree, A
 src/Boot/PiShim/Shim.cs | DotOS.Boot.PiShim.Shim.Main(byte*, ulong, ulong, byte*, ulong) | pointer types 5, address-of 1
 src/Boot/PiShim/Shim.cs | DotOS.Boot.PiShim.Shim.StartCpus(CpuList, PhysAddr) | pointer types 1
 src/Boot/PiShim/Shim.cs | DotOS.Boot.PiShim.Shim.TableMemory | address-of 2
+src/Boot/PiShim/SystemVolume.cs | DotOS.Boot.PiShim.SystemVolume | unsafe
+src/Boot/PiShim/SystemVolume.cs | DotOS.Boot.PiShim.SystemVolume.Matches(byte*) | pointer types 1
+src/Boot/PiShim/SystemVolume.cs | DotOS.Boot.PiShim.SystemVolume.TryParse(byte*, byte*) | pointer types 2
+src/Boot/PiShim/SystemVolume.cs | DotOS.Boot.PiShim.SystemVolume.TryRead(byte*, uint, byte*) | pointer types 2
 src/Corlib/Internal/Runtime/CompilerHelpers/StartupCodeHelpers.cs | Internal.Runtime.CompilerHelpers.StartupCodeHelpers | unsafe
 src/Corlib/Internal/Runtime/CompilerHelpers/StartupCodeHelpers.cs | Internal.Runtime.CompilerHelpers.StartupCodeHelpers.FromAscii(sbyte*) | fixed 1, pointer types 2
 src/Corlib/Internal/Runtime/CompilerHelpers/StartupCodeHelpers.cs | Internal.Runtime.CompilerHelpers.StartupCodeHelpers.InitializeCommandLineArgs(int, sbyte**) | pointer types 2

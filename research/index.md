@@ -1241,6 +1241,12 @@ For #113.
 - **Origin:** `https://github.com/torvalds/linux/blob/v6.18/drivers/watchdog/bcm2835_wdt.c`
 - **Extract, for `BroadcomWatchdog` (#131):** in `brcm,bcm2835-pm`, `RSTC` is at `0x1C`, `RSTS` at `0x20` and `WDOG` at `0x24`. Every write has `0x5A` in its top byte. `WDOG` counts ticks of 1/65536 s in 20 bits. `RSTC` bits 5:4 = 2 make it reset the chip. `RSTS` `0x555`, partition 63 spread over the even bits, has the firmware halt. QEMU v10.1.0 (`hw/misc/bcm2835_powermgt.c`) resets or ends at the write to `RSTC`, by the same mark, and ignores the time.
 
+**The BCM2835's SD host controller, "sdhost"** (Broadcom's manual leaves it out)
+- **What:** Linux v6.18, `drivers/mmc/host/bcm2835.c`, GPL-2.0; and QEMU v10.1.0, `hw/sd/bcm2835_sdhost.c`, GPL-2.0-or-later. Linked, not archived, no code taken. Retrieved 2026-12-31.
+- **Origin:** `https://github.com/torvalds/linux/blob/v6.18/drivers/mmc/host/bcm2835.c`, `https://github.com/qemu/qemu/blob/v10.1.0/hw/sd/bcm2835_sdhost.c`
+- **Extract, for `bcm-sdhost` (#133):** the registers and their bits. The divider holds the divisor less 2, and "slow card" has it count at any speed. `SDEDM` has the state in bits 3:0 and the FIFO's fill in 8:4, and its thresholds have to be 4 because of a fault in the chip. After a run of blocks the state stays at read-wait or write-start until it is forced back.
+- **SD protocol:** from memory of the SD Association's "Physical Layer Simplified Specification", which asks for an agreement before a download. Checked by QEMU's card only.
+
 ## Cortex-A53 errata 835769 and 843419
 
 - **Primary:** Arm, "Cortex-A53 MPCore Software Developers Errata Notice", ARM-EPM-048406. Not retrieved: the conditions were taken from LLVM.

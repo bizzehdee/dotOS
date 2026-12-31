@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    The microSD slot of a Raspberry Pi (#133). Safe C#, signed, boot-start.
+  -->
+  <PropertyGroup>
+    <AssemblyName>bcm-sdhost</AssemblyName>
+    <RootNamespace>DotOS.Drivers.Block.BcmSdHost</RootNamespace>
+    <DotOSKind>Driver</DotOSKind>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../Shared/*.cs" Link="Shared/%(Filename)%(Extension)" />
+    <ProjectReference Include="../../../Sdk.Drivers/DotOS.Drivers.csproj" />
+    <ProjectReference Include="../../../Interfaces/DotOS.Interfaces.csproj" />
+  </ItemGroup>
+</Project>

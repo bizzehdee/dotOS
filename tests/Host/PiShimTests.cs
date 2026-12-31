@@ -185,7 +185,7 @@ public sealed unsafe class PiShimTests
         var cpus = default(CpuList);
         cpus.Add(answers.NewCpu(0), 0, 0);
         cpus.Add(answers.NewCpu(1), 0xE0, 0);
-        answers.Kernel(requests, buffer.Pointer, (ulong)file.Length);
+        answers.Kernel(requests, default, buffer.Pointer, (ulong)file.Length);
         answers.Initrd(requests, 0x5000, 0x123);
         answers.Framebuffer(requests, new Framebuffer { Address = 0x9000, Bytes = 0x1000, Width = 16, Height = 8, Pitch = 64, IsRedFirst = false });
         answers.FirmwareType(requests);
@@ -225,7 +225,7 @@ public sealed unsafe class PiShimTests
             layout.AddUsable((ulong)i * 0x2000, 0x1000);
         answers.MemoryMap(&requests, layout);
         answers.Initrd(&requests, 0x5000, 1);
-        answers.Kernel(&requests, null, 1);
+        answers.Kernel(&requests, default, null, 1);
         answers.Framebuffer(&requests, default);
         Assert.False(answers.IsFull);
 
@@ -295,6 +295,41 @@ public sealed unsafe class PiShimTests
         Assert.Equal((0x3B40_0000UL, 0x4C0_0000UL), (address, size));
         Assert.False(tree.TryGetReservation(2, out _, out _));
         Assert.False(tree.TryGetReservation(3, out _, out _));
+    }
+
+    [Theory]
+    [InlineData("dk.system={0}")]
+    [InlineData("coherent_pool=1M dk.test-exit dk.system={0} rootwait")]
+    [InlineData("dk.system=nonsense dk.system={0}")]
+    public void TheCommandLineNamesTheSystemsVolume(string line)
+    {
+        var volume = Guid.NewGuid();
+        foreach (var text in new[] { volume.ToString("D"), volume.ToString("D").ToUpperInvariant() })
+            Assert.Equal(volume.ToByteArray(), Volume(string.Format(line, text)));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("dk.system=")]
+    [InlineData("dk.system=01234567-89ab-cdef-0123-456789abcde")]
+    [InlineData("dk.system=01234567-89ab-cdef-0123-456789abcdef0")]
+    [InlineData("dk.system=01234567-89ab-cdef-0123-456789abcdeg")]
+    [InlineData("dk.system=0123456789-ab-cdef-0123-456789abcdef")]
+    [InlineData("xdk.system=01234567-89ab-cdef-0123-456789abcdef")]
+    public void ACommandLineWithoutAWholeOneNamesNone(string line) => Assert.Null(Volume(line));
+
+    private static byte[]? Volume(string line)
+    {
+        var text = Encoding.ASCII.GetBytes(line + "\0");
+        var guid = new byte[16];
+        fixed (byte* from = text, to = guid)
+        {
+            if (SystemVolume.TryRead(from, (uint)text.Length, to))
+                return guid;
+        }
+
+        Assert.All(guid, value => Assert.Equal(0, value));
+        return null;
     }
 
     private static byte[] Kernel() => new PieImageBuilder { Machine = 183, RelativeType = 1027 }.Build();

@@ -45,7 +45,7 @@
     <Compile Include="../../src/Kernel/Hal/RiscV64/RiscVExtension.cs;../../src/Kernel/Hal/RiscV64/RiscVIsa.cs;../../src/Kernel/Hal/RiscV64/SvPageTable.cs;../../src/Kernel/Hal/RiscV64/SvPageTableFormat.cs;../../src/Kernel/Hal/RiscV64/RiscVIommuFormat.cs" Link="Kernel/Hal/RiscV64/%(Filename)%(Extension)" />
   </ItemGroup>
   <ItemGroup Label="Dual-compiled code of the Raspberry Pi's boot shim">
-    <Compile Include="../../src/Boot/PiShim/Answers.cs;../../src/Boot/PiShim/CpuList.cs;../../src/Boot/PiShim/Framebuffer.cs;../../src/Boot/PiShim/KernelImage.cs;../../src/Boot/PiShim/MemoryLayout.cs" Link="Boot/PiShim/%(Filename)%(Extension)" />
+    <Compile Include="../../src/Boot/PiShim/Answers.cs;../../src/Boot/PiShim/CpuList.cs;../../src/Boot/PiShim/Framebuffer.cs;../../src/Boot/PiShim/KernelImage.cs;../../src/Boot/PiShim/MemoryLayout.cs;../../src/Boot/PiShim/SystemVolume.cs" Link="Boot/PiShim/%(Filename)%(Extension)" />
   </ItemGroup>
   <ItemGroup Label="Dual-compiled user runtime code">
     <Compile Include="../../src/User/Runtime/AddressRanges.cs;../../src/User/Runtime/AllocationTable.cs;../../src/User/Runtime/CommandLine.cs;../../src/User/Runtime/HashKeys.cs;../../src/User/Runtime/Ipc/IpcWire.cs;../../src/User/Runtime/Ipc/IpcMessage.cs;../../src/User/Runtime/Ipc/Handles.cs" Link="User/Runtime/%(Filename)%(Extension)" />

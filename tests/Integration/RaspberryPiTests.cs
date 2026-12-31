@@ -107,6 +107,48 @@ public sealed partial class RaspberryPiTests
         Assert.DoesNotContain("it is now safe", result.StandardOutput);
     }
 
+    /// <summary>The image that every other machine starts from, as the card in the slot (#133): the shim is told which volume on it is the system's.</summary>
+    [Fact]
+    public async Task TheSystemRunsFromTheCardAndWhatIsWrittenIsThereAfterARestart()
+    {
+        var cancellation = TestContext.Current.CancellationToken;
+        // In the build's own directory: a system's temporary one can be in memory.
+        var directory = Directory.CreateDirectory(Path.Combine(RepositoryLayout.OutDirectory, $"test-pi-{Guid.NewGuid():N}")).FullName;
+        try
+        {
+            var card = Path.Combine(directory, "card.img");
+            File.Copy(RepositoryLayout.RequireBuilt(Path.Combine(RepositoryLayout.OutDirectory, "disk.img")), card);
+            await RunFromAsync("restart", async shell =>
+            {
+                await shell.AskAsync("append /Home/card.txt still here", "(dk> )?appended to /Home/card.txt");
+                await shell.SeeAsync("user device: the drivers on the disk are known");
+            });
+            await RunFromAsync("shutdown", shell => shell.AskAsync("cat /Home/card.txt", "(dk> )?still here"));
+
+            var volume = Path.Combine(directory, "system.fat");
+            await SystemDisk.ExtractAsync(card, SystemDisk.FirstSector, SystemDisk.Sectors, volume, cancellation);
+            var said = await ExternalProcess.RunAsync("fsck.fat", ["-n", volume], directory, StepTimeout, cancellation);
+            Assert.True(said.ExitCode == 0 && FsckReport.Lines(said.StandardOutput, volume).Length == 0, said.Transcript);
+
+            async Task RunFromAsync(string command, Func<TypedShell, Task> what)
+            {
+                await using var qemu = Qemu.StartTestImage(Qemu.RaspberryPi, image: card, interactive: true);
+                var shell = new TypedShell(qemu, Qemu.RaspberryPi);
+                await shell.SeeAsync("user init: the system is up");
+                await shell.SeeAsync("user filesystem: bcm-sdhost.0.p1 is mounted at /, fat32 'DOTOS'");
+                await what(shell);
+                await shell.AskAsync(command, "user power: (turning the machine off|restarting the machine): asked for at the shell");
+                var result = await qemu.WaitAsync(StepTimeout, cancellation);
+                Assert.False(result.TimedOut, result.Transcript);
+                Assert.DoesNotContain("could not write everything", result.StandardOutput);
+            }
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
     [Fact]
     public async Task TheShellDrivesThePinsOfTheHeaderAndNoOthers()
     {

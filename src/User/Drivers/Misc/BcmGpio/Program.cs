@@ -5,7 +5,7 @@ using DotOS.User.Runtime;
 
 namespace DotOS.Drivers.BcmGpio
 {
-    /// <summary>The pins of the Raspberry Pi's header (#131), published as <see cref="IGpio"/>. In the initrd, since the board has no disk yet (#133).</summary>
+    /// <summary>The pins of the Raspberry Pi's header (#131), published as <see cref="IGpio"/>. In the initrd, since the board may have no disk.</summary>
     [Driver("bcm-gpio", Version = "0.1.0")]
     [MatchDeviceTree("brcm,bcm2835-gpio")]
     [Provides(typeof(IGpio))]

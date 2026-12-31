@@ -38,6 +38,7 @@ namespace DotOS.Boot.PiShim
                 Machine.Hang();                                     // and nothing to say it on
             var mailbox = new Mailbox(tree);
             SerialLine.Initialise(tree, mailbox);
+            CardPins.Initialise(tree);
             SerialLine.Write("\r\ndotOS on ");
             if (tree.TryGetRoot(out var root) && tree.TryGetProperty(root, "model", out var model, out var modelLength))
                 SerialLine.Write(model, modelLength);
@@ -86,7 +87,7 @@ namespace DotOS.Boot.PiShim
             answers.FirmwareType(requests);
             answers.DeviceTree(requests, deviceTree);
             answers.CommandLine(requests, tree);
-            answers.Kernel(requests, kernelFile, kernelBytes);
+            answers.Kernel(requests, tree, kernelFile, kernelBytes);
             if (hasInitrd)
                 answers.Initrd(requests, initrd, initrdBytes);
             if (hasFramebuffer)
