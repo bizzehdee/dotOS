@@ -202,6 +202,60 @@ public sealed class NvmeTests
         Assert.Equal(Status.Ok, disks[0].Write(1, Filled(3)));
     }
 
+    /// <summary>#109: told to shut down before, set up again after, and the same sessions go on.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AControllerGoesOnAfterASleep(bool hasEvents)
+    {
+        var memory = new HostMemory();
+        var space = new SimulatedNamespace(1, 64);
+        var device = new SimulatedNvme(memory, space) { HasEvents = hasEvents, PowerStates = [(true, 0, 0), (false, 100, 100)] };
+        var (controller, client) = StartOne(memory, device);
+        for (var i = 1; i <= 3; i++)
+        {
+            Assert.Equal(Status.Ok, client.Write((ulong)i, Filled((byte)i)));
+            controller.Suspend();
+            Assert.True(device.WasShutDown);
+            Assert.False(device.IsEnabled);
+            Assert.Equal(space.Data, space.Durable);
+            var reading = Task.Run(() => (client.Read((ulong)i, 1, out var data), data));
+            device.LosePower(space);
+            controller.Resume();
+            Assert.Equal((Status.Ok, i), (await reading is var (status, back) ? (status, back[0]) : default));
+            Assert.NotNull(device.Transitions);
+        }
+    }
+
+    /// <summary>Another drive in its place gets nothing that was meant for the first. With an identifier of its own a namespace is known anywhere.</summary>
+    [Theory]
+    [InlineData("two", 0ul, 0ul, 64, false)]
+    [InlineData("two", 5ul, 6ul, 64, false)]
+    [InlineData("two", 5ul, 5ul, 64, true)]
+    [InlineData("one", 0ul, 0ul, 32, false)]
+    [InlineData("one", 5ul, 6ul, 64, false)]
+    public void ADriveThatWasReplacedDuringASleepIsAnother(string name, ulong before, ulong after, int blocks, bool isSame)
+    {
+        var memory = new HostMemory();
+        var device = new SimulatedNvme(memory, new SimulatedNamespace(1, 64, unique: before));
+        var (controller, client) = StartOne(memory, device);
+        controller.Suspend();
+        var other = new SimulatedNamespace(1, blocks, unique: after);
+        device.LosePower(other);
+        device.Name = name;
+        controller.Resume();
+        Assert.Equal(isSame ? Status.Ok : Status.DeviceRemoved, client.Write(0, Filled(9)));
+        Assert.Equal(isSame ? 9 : 0, other.Data[0]);
+    }
+
+    private static (NvmeController, BlockClient) StartOne(HostMemory memory, SimulatedNvme device)
+    {
+        Assert.Equal(Status.Ok, NvmeController.Open(device, memory.Allocate, new CompletionWait(device.Interrupt.Wait), true, out var controller));
+        var disks = new List<IDisk>();
+        Assert.Equal(Status.Ok, controller!.FindDisks(disks));
+        return (controller, new BlockClient(Assert.Single(disks)));
+    }
+
     [Fact]
     public void StoppingShutsTheControllerDown()
     {

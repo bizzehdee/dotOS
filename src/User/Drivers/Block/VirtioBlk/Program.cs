@@ -15,7 +15,7 @@ namespace DotOS.Drivers.Block.VirtioBlk
     [Provides(typeof(IBlockDevice))]
     [BootStart]
     [Requires(DriverResources.Mmio | DriverResources.Dma)]
-    internal sealed class VirtioBlkDriver : IDriver
+    internal sealed class VirtioBlkDriver : IDriver, IResumableDriver
     {
         private readonly List<Attached> _disks = new List<Attached>();
 

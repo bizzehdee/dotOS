@@ -117,6 +117,19 @@ internal sealed class SimulatedNvme : HostRegisterBlock
         Report();
     });
 
+    /// <summary>Its serial number and model.</summary>
+    public string Name { get; set; } = "one";
+
+    /// <summary>The machine sleeps (#109): everything is forgotten, and when it wakes the controller has these namespaces.</summary>
+    public void LosePower(params SimulatedNamespace[] namespaces) => Act(() =>
+    {
+        _namespaces = namespaces;
+        BinaryPrimitives.WriteUInt32LittleEndian(Bytes[0x14..], 0);
+        Configure();
+        Bytes[0x24..0x38].Clear();
+        Transitions = null;
+    });
+
     /// <summary>Says that one changed without telling how, as when its use did.</summary>
     public void Touch(uint id) => Act(() =>
     {
@@ -337,6 +350,7 @@ internal sealed class SimulatedNvme : HostRegisterBlock
         switch (what)
         {
             case 1:
+                System.Text.Encoding.ASCII.GetBytes(Name).CopyTo(data[4..]);
                 data[77] = MaxTransfer;
                 data[93] = HasEvents ? (byte)1 : (byte)0;
                 BinaryPrimitives.WriteUInt32LittleEndian(data[516..], (uint)_namespaces.Length);

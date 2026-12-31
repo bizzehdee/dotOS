@@ -9,7 +9,7 @@ namespace DotOS.Drivers.Block
     /// behind it is reported as its child with a match key of the driver's own, so that it comes back to this instance as a device
     /// with a name and sessions of its own. Disks can come and go while it runs (#72).
     /// </summary>
-    internal abstract class DiskControllerDriver : IDriver, ISlotDriver
+    internal abstract class DiskControllerDriver : IDriver, ISlotDriver, IResumableDriver
     {
         private readonly List<Attached> _controllers = new List<Attached>();
         private Lock _lock;             // around the lists: disks are found on another thread
@@ -82,7 +82,27 @@ namespace DotOS.Drivers.Block
             return Status.Ok;
         }
 
-        public Status Suspend() => Status.Ok;
+        public Status Suspend()
+        {
+            foreach (var attached in Controllers())
+                attached.Controller.Suspend();
+            return Status.Ok;
+        }
+
+        public Status Resume()
+        {
+            foreach (var attached in Controllers())
+                attached.Controller.Resume();
+            return Status.Ok;
+        }
+
+        private Attached[] Controllers()
+        {
+            _lock.Enter();
+            var controllers = _controllers.ToArray();
+            _lock.Exit();
+            return controllers;
+        }
 
         /// <summary>Nothing to do: the controller says by itself what came and went.</summary>
         public Status CheckSlot(DeviceContext controller, uint bus, uint slot) => Status.Ok;

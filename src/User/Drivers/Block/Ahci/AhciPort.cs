@@ -86,6 +86,7 @@ namespace DotOS.Drivers.Block.Ahci
         private DmaBuffer? _data;
         private AhciDisk? _disk;
         private bool _isDead;
+        private bool _wasChanged;                       // before the machine slept
         private bool _isResetting;                      // under _eventLock: the link's changes are this driver's own
 
         public AhciPort(int number, RegisterBlock registers, DmaBuffer control, CompletionWait wait)
@@ -200,6 +201,31 @@ namespace DotOS.Drivers.Block.Ahci
             Gate.Exit();
         }
 
+        /// <summary>Before the machine sleeps (#109): the request under way ends, and others wait for <see cref="Resume"/>.</summary>
+        public void Suspend()
+        {
+            Gate.Enter();
+            // The link's changes are the machine's own from here on.
+            _eventLock.Enter();
+            _wasChanged = (_events & EventUnplugged) != 0;
+            _isResetting = true;
+            _eventLock.Exit();
+            StopEngines();
+        }
+
+        /// <summary>After it, once <see cref="BeginReset"/> was called and the links had their time.</summary>
+        public void Resume()
+        {
+            var disk = _disk;
+            if (disk != null && !_isDead)
+                Return(disk);
+            else
+                LeaveEmpty();
+            if (_wasChanged)
+                NoteChange();
+            Gate.Exit();
+        }
+
         public Status Read(AhciDisk disk, ulong block, uint count) => Transfer(disk, ReadCommand, block, count);
 
         public Status Write(AhciDisk disk, ulong block, uint count) => Transfer(disk, WriteCommand, block, count);
@@ -289,18 +315,24 @@ namespace DotOS.Drivers.Block.Ahci
                 BeginReset();
                 if (_isDead)
                     return;
-                var isLinkUp = _wait.Poll(() => IsLinkUp || IsCancelled, LinkMilliseconds) && IsLinkUp;
-                byte[]? identity = null;
-                var isBack = Begin() == Status.Ok && Identify(out identity) == Status.Ok;
-                _isDead = !isBack;
-                // It went during the reset, whose own changes of the link hide that.
-                if (!isLinkUp || (isBack && !IsSameDisk(identity!, disk.Identity)))
-                    NoteChange();
+                Return(disk);
                 return;
             }
 
             ClearErrors();
             Set(CommandAt, Get(CommandAt) | Started);
+        }
+
+        // After the link was reset: goes on with the disk if it is still that one.
+        private void Return(AhciDisk disk)
+        {
+            var isLinkUp = _wait.Poll(() => IsLinkUp || IsCancelled, LinkMilliseconds) && IsLinkUp;
+            byte[]? identity = null;
+            var isBack = Begin() == Status.Ok && Identify(out identity) == Status.Ok;
+            _isDead = !isBack;
+            // It went during the reset, whose own changes of the link hide that.
+            if (!isLinkUp || (isBack && !IsSameDisk(identity!, disk.Identity)))
+                NoteChange();
         }
 
         // Waits until the disk behind an established link has said what it is, and starts the port.

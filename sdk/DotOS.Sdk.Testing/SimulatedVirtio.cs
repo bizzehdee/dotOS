@@ -194,6 +194,9 @@ namespace DotOS.Sdk.Testing
             }
         }
 
+        /// <summary>The machine sleeps: the device forgets its queues and what was agreed on.</summary>
+        public void LosePower() => ResetDevice();
+
         private void ResetDevice()
         {
             for (var i = 0; i < _queues.Length; i++)

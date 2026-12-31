@@ -118,6 +118,33 @@ public sealed class VirtioBlkTests
         Assert.Equal(before, device.Notifications);
     }
 
+    /// <summary>#109: what is asked for while the machine sleeps waits, and is done on the same session afterwards.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ADiskGoesOnAfterASleepUnlessItIsAnother(bool isAnother)
+    {
+        var memory = new HostMemory();
+        var device = new SimulatedVirtioBlk(memory, Sectors);
+        Assert.Equal(Status.Ok, OpenDisk(device, memory, new CompletionWait(device.Interrupt.Wait), out var disk));
+        var client = new BlockClient(disk!);
+        Assert.Equal(Status.Ok, client.Write(3, Filled(512, 7)));
+        client.Requests.Suspend();
+        var before = device.Notifications;
+        var reading = Task.Run(() => (client.Read(3, 1, out var data), data));
+        await Task.Delay(50, TestContext.Current.CancellationToken);
+        Assert.Equal(before, device.Notifications);
+        device.LosePower();
+        if (isAnother)
+            device.Features |= SimulatedVirtioBlk.FeatureReadOnly;
+        Assert.Equal(isAnother ? Status.DeviceRemoved : Status.Ok, disk!.Restart());
+        client.Requests.Resume();
+        var (status, back) = await reading;
+        Assert.Equal(isAnother ? Status.DeviceError : Status.Ok, status);
+        if (!isAnother)
+            Assert.Equal(Filled(512, 7), back);
+    }
+
     private static byte[] Filled(int length, byte value) => [.. Enumerable.Repeat(value, length)];
 
     private static (SimulatedVirtioBlk, BlockClient) Open(int blockBytes = 0, ulong features = 0, CompletionWait? wait = null)

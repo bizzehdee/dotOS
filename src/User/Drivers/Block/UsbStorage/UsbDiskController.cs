@@ -120,6 +120,11 @@ namespace DotOS.Drivers.Block.UsbStorage
             Gate.Exit();
         }
 
+        // The bus is asked for nothing meanwhile. What becomes of the device is the bus driver's to say.
+        public void Suspend() => Gate.Enter();
+
+        public void Resume() => Gate.Exit();
+
         public void Cancel()
         {
             _isCancelled = true;

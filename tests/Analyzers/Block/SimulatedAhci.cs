@@ -128,6 +128,13 @@ internal sealed class SimulatedAhci : HostRegisterBlock
         Raise(port, PhyChanged);
     });
 
+    /// <summary>The machine sleeps (#109): everything is forgotten, and when it wakes <paramref name="disk"/> is on <paramref name="port"/>.</summary>
+    public void LosePower(int port, SimulatedAtaDisk? disk) => Act(() =>
+    {
+        _disks[port] = disk;
+        Reset();
+    });
+
     /// <summary>The disk of <paramref name="port"/>, which was busy since its link came up, is ready.</summary>
     public void BecomeReady(int port) => Act(() =>
     {

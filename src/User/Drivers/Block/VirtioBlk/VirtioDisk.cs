@@ -105,7 +105,13 @@ namespace DotOS.Drivers.Block.VirtioBlk
         /// <summary>After a sleep (#109), while no request can come. A disk that does not come back as it was refuses everything.</summary>
         public Status Restart()
         {
+            var blocks = Blocks;
+            var blockBytes = BlockBytes;
             var status = BringUp();
+            if (status == Status.Ok)
+                status = ReadGeometry();
+            if (status == Status.Ok && (Blocks != blocks || BlockBytes != blockBytes))
+                status = Status.DeviceRemoved;
             _isDead = status != Status.Ok;
             return status;
         }

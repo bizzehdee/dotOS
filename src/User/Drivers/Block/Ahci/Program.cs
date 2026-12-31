@@ -80,6 +80,10 @@ namespace DotOS.Drivers.Block.Ahci
 
             public void PowerOff(IDisk disk) => _controller.PowerOff(disk);
 
+            public void Suspend() => _controller.Suspend();
+
+            public void Resume() => _controller.Resume();
+
             public void Cancel() => _controller.Cancel();
 
             // The listener reads registers, so it ends before they go.

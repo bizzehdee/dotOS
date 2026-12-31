@@ -26,6 +26,18 @@ namespace DotOS.Drivers.Block
         /// <summary>Has a disk that nobody uses any more get ready to be taken out (#72); it is not used again until it was.</summary>
         void PowerOff(IDisk disk);
 
+        /// <summary>
+        /// The machine is going to sleep (#109): what is under way ends, and once this returns nothing touches the controller until <see cref="Resume"/>. What is
+        /// asked for in between waits.
+        /// </summary>
+        void Suspend();
+
+        /// <summary>
+        /// On the same thread, for a controller that forgot everything: sets it up again, and goes on. A disk that is not the one from before, or does not
+        /// answer, refuses what is asked of it, and is one that went.
+        /// </summary>
+        void Resume();
+
         /// <summary>Ends whatever waits for the controller, and has it wait no more. Needs no lock.</summary>
         void Cancel();
 

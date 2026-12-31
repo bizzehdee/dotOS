@@ -47,6 +47,7 @@ namespace DotOS.Drivers.Block.Ahci
         private readonly Action<bool>? _letUseMemory;
         private readonly Slot?[] _slots = new Slot?[MaxPorts];
         private readonly CompletionWait _watch;
+        private readonly Gate _awake = new Gate();      // held while the machine sleeps, and by the watcher while it works
         private Lock _lock = new Lock();                // around the slots' states: disks are ejected on another thread
         private bool _isBelow4GiB;
         private readonly CompletionWait _start = new CompletionWait(null);
@@ -102,15 +103,17 @@ namespace DotOS.Drivers.Block.Ahci
 
         public Status FindDisks(List<IDisk> disks)
         {
+            _awake.Enter();
+            var status = Find(disks);
+            _awake.Exit();
+            return status;
+        }
+
+        private Status Find(List<IDisk> disks)
+        {
             TakeFromFirmware();
-            _letUseMemory?.Invoke(false);
-            // It must be in AHCI mode for the reset, which leaves it out of it (GHC.AE).
-            _registers.Write32(ControlAt, _registers.Read32(ControlAt) | AhciOn);
-            _registers.Write32(ControlAt, _registers.Read32(ControlAt) | ResetBit);
-            if (!_start.Poll(() => (_registers.Read32(ControlAt) & ResetBit) == 0, ResetMilliseconds))
+            if (!Reset())
                 return _start.IsCancelled ? Status.DeviceRemoved : Status.TimedOut;
-            _letUseMemory?.Invoke(true);
-            _registers.Write32(ControlAt, _registers.Read32(ControlAt) | AhciOn);
 
             _isBelow4GiB = (_registers.Read32(CapabilitiesAt) & Has64BitAddresses) == 0;
             var implemented = _registers.Read32(PortsAt);
@@ -127,10 +130,7 @@ namespace DotOS.Drivers.Block.Ahci
                 _slots[i] = new Slot(port);
             }
 
-            _registers.Write32(InterruptsAt, uint.MaxValue);
-            if (_interrupts)
-                _registers.Write32(ControlAt, _registers.Read32(ControlAt) | InterruptsOn);
-
+            LetInterrupt();
             // Their links all come up in the same second, and their disks spin up side by side.
             _start.Poll(AllLinksUp, LinkMilliseconds);
             foreach (var slot in _slots)
@@ -154,6 +154,7 @@ namespace DotOS.Drivers.Block.Ahci
 
             while (!_start.IsCancelled)
             {
+                _awake.Enter();
                 _lock.Enter();
                 foreach (var slot in _slots)
                 {
@@ -166,24 +167,65 @@ namespace DotOS.Drivers.Block.Ahci
                 }
 
                 _lock.Exit();
-                if (gone.Count != 0)
-                    return Status.Ok;
                 foreach (var slot in _slots)
                 {
-                    if (slot is not { State: SlotState.Empty } || !slot.Port.IsLinkUp)
+                    if (gone.Count != 0 || slot is not { State: SlotState.Empty } || !slot.Port.IsLinkUp)
                         continue;
                     slot.Port.BeginReset();
                     _start.Poll(() => slot.Port.IsLinkUp, LinkMilliseconds);
                     Fill(slot, found);
                 }
 
-                if (found.Count != 0)
+                _awake.Exit();
+                if (gone.Count + found.Count != 0)
                     return Status.Ok;
                 if (!_watch.Idle(LookMilliseconds))
                     break;
             }
 
             return Status.DeviceRemoved;
+        }
+
+        public void Suspend()
+        {
+            _awake.Enter();
+            foreach (var slot in _slots)
+                slot?.Port.Suspend();
+            _registers.Write32(ControlAt, _registers.Read32(ControlAt) & ~InterruptsOn);
+        }
+
+        public void Resume()
+        {
+            TakeFromFirmware();
+            if (!Reset())
+                Debug.Print("the controller did not come back");
+            foreach (var slot in _slots)
+                slot?.Port.BeginReset();
+            LetInterrupt();
+            _start.Poll(AllLinksUp, LinkMilliseconds);
+            foreach (var slot in _slots)
+                slot?.Port.Resume();
+            _awake.Exit();
+        }
+
+        private bool Reset()
+        {
+            _letUseMemory?.Invoke(false);
+            // It must be in AHCI mode for the reset, which leaves it out of it (GHC.AE).
+            _registers.Write32(ControlAt, _registers.Read32(ControlAt) | AhciOn);
+            _registers.Write32(ControlAt, _registers.Read32(ControlAt) | ResetBit);
+            if (!_start.Poll(() => (_registers.Read32(ControlAt) & ResetBit) == 0, ResetMilliseconds))
+                return false;
+            _letUseMemory?.Invoke(true);
+            _registers.Write32(ControlAt, _registers.Read32(ControlAt) | AhciOn);
+            return true;
+        }
+
+        private void LetInterrupt()
+        {
+            _registers.Write32(InterruptsAt, uint.MaxValue);
+            if (_interrupts)
+                _registers.Write32(ControlAt, _registers.Read32(ControlAt) | InterruptsOn);
         }
 
         /// <summary>Its port, when the platform says that disks can be taken off it.</summary>

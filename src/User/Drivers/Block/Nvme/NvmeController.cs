@@ -18,6 +18,8 @@ namespace DotOS.Drivers.Block.Nvme
         public const int PageBytes = 4096;
 
         // Registers (§3.1).
+        private const int NameAt = 4;                   // serial number and model (figure 247)
+        private const int NameBytes = 60;
         private const ulong CapabilitiesAt = 0x00;
         private const ulong ConfigurationAt = 0x14;
         private const ulong StatusAt = 0x1C;
@@ -87,6 +89,7 @@ namespace DotOS.Drivers.Block.Nvme
         private readonly List<IDisk> _found = new List<IDisk>();
         private uint _spaces;
         private byte[]? _powerStates;                   // when it is to go into which
+        private byte[] _name = new byte[NameBytes];
         private bool _hasEvents;
         private bool _mustLook;                         // it was reset, and what it would have reported is lost
         private NvmeDisk? _current;                     // whose request the I/O queue has
@@ -204,12 +207,41 @@ namespace DotOS.Drivers.Block.Nvme
             _watch.Cancel();
         }
 
+        public void Suspend()
+        {
+            Gate.Enter();
+            ShutDown();
+        }
+
+        public void Resume()
+        {
+            var status = BringUp();
+            if (status == Status.Ok)
+                status = Ask(IdentifyController, 0);
+            // Of the same controller a namespace is known by its number and size; of another one, only by its own identifier.
+            if (status == Status.Ok)
+                status = Look(_info.Span.Slice(NameAt, NameBytes).SequenceEqual(_name) ? new uint[0] : new[] { AllNamespaces });
+            if (status != Status.Ok)
+            {
+                _isDead = true;
+                Debug.Print("the controller did not come back: " + ((ulong)status).ToString());
+            }
+
+            Gate.Exit();
+        }
+
         /// <summary>Tells it that it will lose power, so it writes its cache out, then stops it (§7.6.2).</summary>
         public void Stop(bool surprise)
         {
             if (surprise)
                 return;
             Gate.Enter();
+            ShutDown();
+            Gate.Exit();
+        }
+
+        private void ShutDown()
+        {
             var configuration = _registers.Read32(ConfigurationAt);
             if ((configuration & Enable) != 0 && (_registers.Read32(StatusAt) & Ready) != 0)
             {
@@ -219,7 +251,6 @@ namespace DotOS.Drivers.Block.Nvme
 
             _registers.Write32(ConfigurationAt, 0);
             CompletionWait.PollStopping(() => (_registers.Read32(StatusAt) & Ready) == 0, DisableMilliseconds);
-            Gate.Exit();
         }
 
         /// <summary>Under <see cref="Gate"/>: moves <paramref name="bytes"/> of <see cref="Data"/>.</summary>
@@ -267,6 +298,7 @@ namespace DotOS.Drivers.Block.Nvme
             if (most != 0 && most < 5)
                 MaxBytes = (uint)PageBytes << most;
             HasVolatileCache = (data[525] & 1) != 0;
+            _name = data.Slice(NameAt, NameBytes).ToArray();
             _spaces = _info.Read32(516);
             _powerStates = NvmePowerStates.Plan(data.Slice(0, PageBytes), out var used);
             // Two commands at once, with a place to spare in the queue.

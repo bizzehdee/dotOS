@@ -414,6 +414,54 @@ public sealed class AhciTests
         Assert.False(machine.Device.IsRunning(0));
     }
 
+    /// <summary>#109: the controller forgot everything, and the same sessions go on. A port that was empty can have a disk now.</summary>
+    [Fact]
+    public async Task DisksGoOnAfterASleep()
+    {
+        var disk = new SimulatedAtaDisk(64);
+        using var machine = new Machine(disk, null);
+        for (var i = 1; i <= 3; i++)
+        {
+            Assert.Equal(Status.Ok, machine.Disks[0].Write((ulong)i, Filled((byte)i)));
+            machine.Controller.Suspend();
+            Assert.False(machine.Device.IsRunning(0));
+            var reading = Task.Run(() => (machine.Disks[0].Read((ulong)i, 1, out var data), data));
+            machine.Device.LosePower(0, disk);
+            machine.Controller.Resume();
+            Assert.Equal((Status.Ok, i), (await reading is var (status, back) ? (status, back[0]) : default));
+            Assert.True(machine.Device.IsListening);
+        }
+
+        machine.Controller.Suspend();
+        machine.Device.LosePower(1, new SimulatedAtaDisk(32));
+        machine.Controller.Resume();
+        var (gone, found) = machine.NextChange();
+        Assert.Empty(gone);
+        Assert.Equal(32UL, Assert.Single(found).Blocks);
+    }
+
+    /// <summary>What was asked of the old disk never reaches the one in its place, which is a disk of its own.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ADiskThatWasSwappedDuringASleepIsGone(bool hasOther)
+    {
+        using var machine = new Machine(new SimulatedAtaDisk(64));
+        var other = hasOther ? new SimulatedAtaDisk(48) : null;
+        machine.Controller.Suspend();
+        machine.Device.LosePower(0, other);
+        machine.Controller.Resume();
+        Assert.Equal(Status.DeviceRemoved, machine.Disks[0].Write(0, Filled(9)));
+        var (gone, found) = machine.NextChange();
+        Assert.Same(machine.Found[0], Assert.Single(gone));
+        Assert.Empty(found);
+        if (!hasOther)
+            return;
+        Assert.All(other!.Data, each => Assert.Equal(0, each));
+        (_, found) = machine.NextChange();
+        Assert.Equal(48UL, Assert.Single(found).Blocks);
+    }
+
     private static byte[] Filled(byte value) => [.. Enumerable.Repeat(value, 512)];
 
     /// <summary>A controller with its driver, and a thread that takes its interrupt as the driver's does.</summary>
