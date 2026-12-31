@@ -31,6 +31,9 @@ namespace DotOS.Drivers.Usb.Xhci
         /// <summary>It is to be looked at again once a hub's driver has given back the reservation of the address.</summary>
         public bool IsPostponed { get; set; }
 
+        /// <summary>The device on it did not wake (#234), and is given up and brought up anew.</summary>
+        public bool NeedsReset { get; set; }
+
         /// <summary>What is on it and has a slot.</summary>
         public UsbDevice? Device { get; set; }
     }

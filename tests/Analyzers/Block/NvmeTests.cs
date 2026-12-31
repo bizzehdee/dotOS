@@ -151,6 +151,57 @@ public sealed class NvmeTests
         Assert.Equal(Filled(4), other.Data[..512]);
     }
 
+    /// <summary>#234: from each state into the next that takes no requests, after 50 times the way in and out, and never into one that takes long to leave.</summary>
+    [Fact]
+    public void AControllerIsToldWhenToSavePower()
+    {
+        var memory = new HostMemory();
+        var device = new SimulatedNvme(memory, new SimulatedNamespace(1, 64))
+        {
+            HasEvents = true,
+            PowerStates = [(true, 0, 0), (true, 100, 100), (false, 200, 1_010), (false, 0, 0), (false, 2_000, 8_000), (false, 5_000, 45_001)],
+        };
+        var (_, disks) = Start(memory, device);
+        (int, uint)[] expected = [(2, 61), (2, 61), (4, 500), (4, 500), (0, 0), (0, 0)];
+        Assert.Equal(expected, device.Transitions![..6]);
+        Assert.All(device.Transitions[6..], each => Assert.Equal((0, 0u), each));
+
+        // It is set again after a reset, and requests go on.
+        device.Fault = NvmeFault.WrongCommand;
+        disks[0].Read(0, 1, out _);
+        device.Fault = NvmeFault.None;
+        Assert.Equal(Status.Ok, disks[0].Read(0, 1, out _));
+        Assert.True(device.Starts > 1);
+        Assert.Equal(expected, device.Transitions![..6]);
+    }
+
+    [Theory]
+    [InlineData(false, 0)]
+    [InlineData(true, 0)]
+    [InlineData(false, 60_000)]
+    public void OneThatDoesNotSavePowerWorksAllTheSame(bool refuses, uint latency)
+    {
+        var memory = new HostMemory();
+        var device = new SimulatedNvme(memory, new SimulatedNamespace(1, 64))
+        {
+            RefusesTransitions = refuses,
+            PowerStates = refuses || latency != 0 ? [(true, 0, 0), (false, 100, latency)] : [],
+        };
+        var (_, disks) = Start(memory, device);
+        Assert.Equal(Status.Ok, disks[0].Write(1, Filled(3)));
+        Assert.Null(device.Transitions);
+    }
+
+    [Fact]
+    public void OneThatDoesNotAnswerThatIsResetAndDoesWithout()
+    {
+        var memory = new HostMemory();
+        var device = new SimulatedNvme(memory, new SimulatedNamespace(1, 64)) { Fault = NvmeFault.TransitionsHang, PowerStates = [(true, 0, 0), (false, 100, 100)] };
+        var (_, disks) = Start(memory, device, BlockClient.Impatient());
+        Assert.Equal(2, device.Starts);
+        Assert.Equal(Status.Ok, disks[0].Write(1, Filled(3)));
+    }
+
     [Fact]
     public void StoppingShutsTheControllerDown()
     {

@@ -54,6 +54,9 @@ namespace DotOS.Drivers.Usb.Xhci
         /// <summary>It may have more to do, or a halt to come, than is known.</summary>
         public bool WasUsed { get; set; }
 
+        /// <summary>The device sleeps (#234): what is asked for waits.</summary>
+        public bool IsAsleep { get; set; }
+
         /// <summary>The device is gone.</summary>
         public bool IsGone { get; set; }
     }

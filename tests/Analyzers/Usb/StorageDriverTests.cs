@@ -2,6 +2,7 @@ using DotOS.Abi;
 using DotOS.Drivers.Block;
 using DotOS.Drivers.Block.UsbStorage;
 using DotOS.Drivers.Usb;
+using DotOS.Drivers.Usb.Xhci;
 using DotOS.Interfaces;
 using DotOS.Sdk.Testing;
 using DotOS.Tests.Analyzers.Block;
@@ -221,6 +222,94 @@ public sealed class StorageDriverTests
     }
 
     /// <summary>Against a model, while about one command in eight goes wrong.</summary>
+    /// <summary>#234. With nothing to do its port sleeps, and wakes for the next request, which finds everything as it was.</summary>
+    [Theory]
+    [InlineData(SimulatedUsbDevice.Full)]
+    [InlineData(SimulatedUsbDevice.High)]
+    [InlineData(SimulatedUsbDevice.Super)]
+    public void AStickSleepsWhileNothingUsesIt(uint speed)
+    {
+        using var driver = new Running(Stick(new SimulatedMedium(1024), speed));
+        var disk = driver.Disk();
+        for (var i = 1; i <= 3; i++)
+        {
+            Assert.Equal(Status.Ok, disk.Write((ulong)i, Filled(512, (byte)i)));
+            Assert.False(driver.Controller.IsAsleep(1));
+            driver.SleepAfter(i);
+            Assert.Equal(Status.Ok, disk.Read((ulong)i, 1, out var back));
+            Assert.Equal(Filled(512, (byte)i), back);
+        }
+
+        Assert.Single(driver.BusLines, line => line == "port 1: sleeps while nothing uses it");
+        Assert.Empty(driver.Gone);
+    }
+
+    [Fact]
+    public async Task ARequestWhileItFallsAsleepWakesIt()
+    {
+        using var driver = new Running(Stick(new SimulatedMedium(1024)));
+        var disk = driver.Disk();
+        Assert.Equal(Status.Ok, disk.Write(5, Filled(512, 5)));
+        Task<byte[]>? reading = null;
+        driver.Controller.FallingAsleep = () => reading ??= Task.Run(() => disk.Read(5, 1, out var back) == Status.Ok ? back : []);
+        driver.PassTime(UsbSleep.IdleMilliseconds);
+        driver.Until(() => reading is not null);
+        Assert.Equal(Filled(512, 5), await reading!);
+    }
+
+    [Theory]
+    [InlineData(SimulatedUsbDevice.High)]
+    [InlineData(SimulatedUsbDevice.Super)]
+    public void OneThatDoesNotWakeIsBroughtUpAnew(uint speed)
+    {
+        using var driver = new Running(Stick(new SimulatedMedium(1024), speed));
+        var disk = driver.Disk();
+        driver.Controller.SleepManners = SleepManners.DoesNotWake;
+        driver.SleepAfter(1);
+        Assert.Equal(Status.DeviceRemoved, disk.Read(0, 1, out _));
+        driver.Controller.SleepManners = SleepManners.Sleeps;
+        driver.Until(() => driver.BusLines.Count(line => line.StartsWith("port 1: 46f4:0001", StringComparison.Ordinal)) == 2);
+        Assert.Contains("port 1: the device is gone", driver.BusLines);
+    }
+
+    [Fact]
+    public void OneThatStaysAwakeGoesOn()
+    {
+        using var driver = new Running(Stick(new SimulatedMedium(1024)));
+        var disk = driver.Disk();
+        driver.Controller.SleepManners = SleepManners.StaysAwake;
+        driver.PassTime(UsbSleep.IdleMilliseconds);
+        Thread.Sleep(300);
+        Assert.Equal(Status.Ok, disk.Read(0, 1, out _));
+        Assert.Equal(0, driver.Controller.Sleeps);
+    }
+
+    [Fact]
+    public void OneThatIsPulledOutWhileItSleepsIsGone()
+    {
+        using var driver = new Running(Stick(new SimulatedMedium(1024)));
+        var disk = driver.Disk();
+        driver.SleepAfter(1);
+        driver.Controller.PullOut(1);
+        driver.Until(() => driver.BusLines.Contains("port 1: the device is gone"));
+        Assert.Equal(Status.DeviceRemoved, disk.Read(0, 1, out _));
+    }
+
+    /// <summary>Its cards are asked about all the time.</summary>
+    [Fact]
+    public void ACardReaderStaysAwake()
+    {
+        using var driver = new Running(new SimulatedStorage(SimulatedUsbDevice.High, new SimulatedUnit(new SimulatedMedium(128), true)));
+        driver.Disk();
+        for (var i = 0; i < 4; i++)
+        {
+            driver.PassTime(UsbSleep.IdleMilliseconds / 3);
+            Thread.Sleep(1100);
+        }
+
+        Assert.Equal(0, driver.Controller.Sleeps);
+    }
+
     [Theory]
     [InlineData(1)]
     [InlineData(2)]
@@ -311,6 +400,22 @@ public sealed class StorageDriverTests
         }
 
         public void Until(Func<bool> condition) => _bus.Until(() => _failure is null ? condition() : throw _failure, string.Join("; ", Lines));
+
+        /// <summary>What the bus's driver said.</summary>
+        public string[] BusLines => _bus.Lines;
+
+        public void PassTime(ulong milliseconds)
+        {
+            _bus.Skipped += milliseconds;
+            _bus.Wake();
+        }
+
+        /// <summary>Lets it be idle for long enough, and sees it sleep for the <paramref name="time"/>th time.</summary>
+        public void SleepAfter(int time)
+        {
+            PassTime(UsbSleep.IdleMilliseconds);
+            Until(() => Controller.Sleeps == time);
+        }
 
         public void Do(Action what)
         {

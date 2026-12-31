@@ -42,6 +42,7 @@ namespace DotOS.Drivers.Block.Nvme
         private const byte AsynchronousEvent = 0x0C;
         private const byte SetFeatures = 0x09;
         private const uint NumberOfQueues = 7;
+        private const uint PowerTransitions = 0x0C;
 
         // Events (§5.2, §5.14.1.4, §5.21.1.11): the same bit says that it can report changed namespaces, and that it is to.
         private const uint EventConfiguration = 0x0B;
@@ -85,6 +86,7 @@ namespace DotOS.Drivers.Block.Nvme
         private readonly List<IDisk> _gone = new List<IDisk>();
         private readonly List<IDisk> _found = new List<IDisk>();
         private uint _spaces;
+        private byte[]? _powerStates;                   // when it is to go into which
         private bool _hasEvents;
         private bool _mustLook;                         // it was reset, and what it would have reported is lost
         private NvmeDisk? _current;                     // whose request the I/O queue has
@@ -266,10 +268,17 @@ namespace DotOS.Drivers.Block.Nvme
                 MaxBytes = (uint)PageBytes << most;
             HasVolatileCache = (data[525] & 1) != 0;
             _spaces = _info.Read32(516);
+            _powerStates = NvmePowerStates.Plan(data.Slice(0, PageBytes), out var used);
             // Two commands at once, with a place to spare in the queue.
             _hasEvents = (_info.Read32(92) & NamespaceNotices) != 0 && _admin.Size > 2;
             if (_hasEvents)
                 Listen(isNew: true);
+            // Last of these: it writes over what the controller said.
+            if (_powerStates != null && SavePower())
+                Debug.Print("the controller saves power by itself in " + used + (used == 1 ? " state" : " states"));
+            status = _isDead ? BringUp() : Status.Ok;
+            if (status != Status.Ok)
+                return status;
             status = Look(new uint[0]);
             foreach (var disk in _found)
                 disks.Add(disk);
@@ -474,6 +483,13 @@ namespace DotOS.Drivers.Block.Nvme
             }
 
             _isDead = status != Status.Ok;
+            if (!_isDead && _powerStates != null)
+            {
+                SavePower();
+                if (_isDead)
+                    return BringUp();           // without them
+            }
+
             if (!_isDead && _hasEvents)
             {
                 Listen(isNew: true);
@@ -481,6 +497,18 @@ namespace DotOS.Drivers.Block.Nvme
             }
 
             return status;
+        }
+
+        // It forgets that when it is reset. One that refuses is not asked again, and works all the same.
+        private bool SavePower()
+        {
+            _powerStates.AsSpan().CopyTo(_info.Span);
+            _info.SyncForDevice();
+            var status = Execute(_admin, _adminDone, new NvmeCommand { Opcode = SetFeatures, Data = _info.PhysicalAddress, Dword10 = PowerTransitions, Dword11 = 1 }, AdminMilliseconds,
+                recover: false);
+            if (status != Status.Ok)
+                _powerStates = null;
+            return status == Status.Ok;
         }
 
         private Status Disable()

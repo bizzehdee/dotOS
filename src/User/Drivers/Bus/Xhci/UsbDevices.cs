@@ -30,6 +30,7 @@ namespace DotOS.Drivers.Usb.Xhci
         private readonly int _contextBytes;
         private readonly UsbDevice?[] _slots;
         private readonly UsbTransfers _transfers;
+        private readonly UsbSleep _sleep;
         private readonly List<Asker> _asking = new List<Asker>();   // for the address
         private UsbSession? _reserving;
         private uint _reservedPort;
@@ -46,6 +47,7 @@ namespace DotOS.Drivers.Usb.Xhci
             _contextBytes = contextBytes;
             _slots = new UsbDevice?[slots + 1];
             _transfers = new UsbTransfers(pages, controller.Ring, pipe => controller.Later(() => Recover(pipe)));
+            _sleep = new UsbSleep(controller, host, _transfers);
         }
 
         public int SlotCount => _slots.Length - 1;
@@ -84,6 +86,16 @@ namespace DotOS.Drivers.Usb.Xhci
         {
             if (_reserving != null && _host.Milliseconds >= _reservedUntil)
                 TurnOff(_reserving);
+        }
+
+        /// <summary>Those that nothing was asked of for long are suspended.</summary>
+        public void LookForIdle()
+        {
+            for (var i = 1; i < _slots.Length && !_controller.IsBroken; i++)
+            {
+                if (_slots[i] is { IsGone: false } device)
+                    _sleep.Look(device);
+            }
         }
 
         /// <summary>Brings up what is on a port that has just been reset, or has a USB 3 device (xHCI 1.2c §4.3).</summary>
@@ -131,10 +143,15 @@ namespace DotOS.Drivers.Usb.Xhci
 
         public void Post(Action what) => _controller.Post(what);
 
-        public void Submit(UsbSession session, byte endpoint, UsbTransfer transfer) => _transfers.Submit(PipeOf(session, endpoint), transfer);
+        public void Submit(UsbSession session, byte endpoint, UsbTransfer transfer)
+        {
+            _sleep.Use(session.Device);
+            _transfers.Submit(PipeOf(session, endpoint), transfer);
+        }
 
         public void Restart(UsbSession session)
         {
+            _sleep.Use(session.Device);
             _transfers.GiveUp(session.Device.Pipes[UsbPipe.DefaultIndex]!, session);
             foreach (var endpoint in session.Interface.Endpoints)
             {
@@ -150,9 +167,17 @@ namespace DotOS.Drivers.Usb.Xhci
             });
         }
 
-        public void GiveUp(UsbSession session, byte endpoint) => _transfers.GiveUp(PipeOf(session, endpoint), session);
+        public void GiveUp(UsbSession session, byte endpoint)
+        {
+            _sleep.Use(session.Device);
+            _transfers.GiveUp(PipeOf(session, endpoint), session);
+        }
 
-        public void ClearHalt(UsbSession session, byte endpoint) => _transfers.ClearHalt(PipeOf(session, endpoint));
+        public void ClearHalt(UsbSession session, byte endpoint)
+        {
+            _sleep.Use(session.Device);
+            _transfers.ClearHalt(PipeOf(session, endpoint));
+        }
 
         public void SetHub(UsbSession session, ulong client, uint ports, uint thinkTime) => Later(session, client, () =>
         {
@@ -306,7 +331,7 @@ namespace DotOS.Drivers.Usb.Xhci
 
             context.Span.Clear();
             context.SyncForDevice();
-            device = _slots[slot] = new UsbDevice(slot, context, root, hub, port, speed);
+            device = _slots[slot] = new UsbDevice(slot, context, root, hub, port, speed) { UsedAt = _host.Milliseconds };
             hub?.Children.Add(device);
             device.Rings.Add(ring);
             var pipe = device.Pipes[UsbPipe.DefaultIndex] = new UsbPipe(slot, null, new ProducerRing(ring)) { PacketBytes = FirstPacketBytes(speed) };
@@ -590,6 +615,8 @@ namespace DotOS.Drivers.Usb.Xhci
             if (!pipe.IsRecovering || pipe.IsGone || _controller.IsBroken)
                 return;
             var device = _slots[pipe.Slot]!;
+            if (!_sleep.Wake(device))
+                return;
             // One that has stopped by now refuses, and that is fine.
             if (!pipe.IsHalted)
                 _controller.Command(0, Trb.ControlOf(TrbType.StopEndpoint) | Target(pipe));

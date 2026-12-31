@@ -34,6 +34,14 @@ public enum FirmwareManners
     NeverLetsGo,
 }
 
+/// <summary>What a port does when it is suspended (#234).</summary>
+internal enum SleepManners
+{
+    Sleeps,
+    StaysAwake,
+    DoesNotWake,
+}
+
 /// <summary>
 /// An xHCI controller (#81), written from the xHCI 1.2c specification and not from the driver: registers, extended capabilities, ports, a
 /// command ring, an event ring, and devices with their endpoints (<see cref="SimulatedUsbDevice"/>), also behind hubs (#82). It acts at once, on the thread that rings a doorbell; what the driver does wrong goes to
@@ -305,7 +313,7 @@ internal sealed class SimulatedXhci : HostRegisterBlock
         for (var i = 0; i < Ports; i++)
         {
             var port = _ports[i];
-            var link = port.IsStuck ? 6u : port.Device is null ? 5u : port.IsEnabled ? 0u : 7u;
+            var link = port.IsStuck ? 6u : port.Device is null ? 5u : port.IsEnabled ? port.Link : 7u;
             Set(PortsAt + i * 16, (port.Device is null || port.IsStuck ? 0 : 1u) | (port.IsEnabled ? 2u : 0) | link << 5 | (port.IsPowered ? 1u << 9 : 0)
                 | (port.Device is not null && port.IsEnabled ? port.Device.Speed << 10 : 0) | port.Changes);
         }
@@ -350,6 +358,8 @@ internal sealed class SimulatedXhci : HostRegisterBlock
         port.Changes &= ~(value & AllChanges);
         port.IsPowered = (value & 1 << 9) != 0;
         Require(port.IsPowered, "a port lost its power");
+        if ((value & 1 << 16) != 0)
+            WriteLink(number, port, value >> 5 & 0xF);
         if ((value & 2) != 0)
         {
             Require(!port.IsUsb3 && !_slots.Any(slot => slot?.Device is not null && slot.Device == port.Device), "a port was turned off");
@@ -362,6 +372,7 @@ internal sealed class SimulatedXhci : HostRegisterBlock
         var isDone = !port.Device.FailsReset;
         port.IsStuck &= !isWarm || !isDone;
         port.IsEnabled = isDone && !port.IsStuck;
+        port.Link = 0;
         port.Device.Reset();
         Change(number, ResetChange | (isWarm ? WarmResetChange : 0));
     }
@@ -371,7 +382,50 @@ internal sealed class SimulatedXhci : HostRegisterBlock
         var port = _ports[number - 1];
         port.Device = null;
         port.IsEnabled = port.IsStuck = false;
+        port.Link = 0;
         Change(number, ConnectionChange);
+    }
+
+    /// <summary>What it does with a port that is to sleep or to wake.</summary>
+    public SleepManners SleepManners { get; set; }
+
+    /// <summary>How often a port went to sleep.</summary>
+    public int Sleeps { get; private set; }
+
+    /// <summary>Called when a port goes to sleep, before the driver knows it.</summary>
+    public Action? FallingAsleep { get; set; }
+
+    public bool IsAsleep(int port) => _ports[port - 1].Link == 3;
+
+    // Port suspend and resume (§4.15.1, §4.15.2.2).
+    private void WriteLink(int number, Port port, uint link)
+    {
+        switch (link)
+        {
+            case 3:
+                Require(port.IsEnabled && port.Link == 0, "a port was suspended that is not on");
+                Require(!_slots.Any(slot => slot?.Device is not null && slot.Device == port.Device && slot.Endpoints.Any(each => each.State == Running)), "a port was suspended while an endpoint runs");
+                if (SleepManners == SleepManners.StaysAwake)
+                    return;
+                port.Link = 3;
+                Sleeps++;
+                FallingAsleep?.Invoke();
+                return;
+            case 15:
+                Require(!port.IsUsb3 && port.Link == 3, "a port was resumed that does not sleep");
+                (port.Link, port.ResumedAt) = (15, Environment.TickCount64);
+                return;
+            case 0:
+                Require(port.IsUsb3 ? port.Link == 3 : port.Link == 15 && Environment.TickCount64 - port.ResumedAt >= 19, "a port was not resumed as it has to be");
+                if (SleepManners == SleepManners.DoesNotWake)
+                    return;
+                port.Link = 0;
+                Change(number, 1 << 22);
+                return;
+            default:
+                Mistakes.Add($"a link was set to {link}");
+                return;
+        }
     }
 
     // An event tells of the first change only, until all are acknowledged (§4.19.2).
@@ -671,6 +725,8 @@ internal sealed class SimulatedXhci : HostRegisterBlock
             return;
         }
 
+        Require(_ports[_slots[slot]!.Port - 1].Link == 0, "a transfer to a port that sleeps");
+
         // One that has halted takes no notice (§4.6.8): the driver may not have heard of it yet.
         if (state.State == Stopped)
             state.State = Running;
@@ -922,6 +978,8 @@ internal sealed class SimulatedXhci : HostRegisterBlock
         public bool IsPowered = true;
         public bool IsEnabled;
         public bool IsStuck;
+        public uint Link;
+        public long ResumedAt;
         public uint Changes;
     }
 

@@ -24,6 +24,9 @@ public enum NvmeFault
 
     /// <summary>Does not know the list of active namespaces, as before version 1.1.</summary>
     NoActiveList,
+
+    /// <summary>Never finishes the command that has it save power by itself (#234).</summary>
+    TransitionsHang,
 }
 
 internal sealed class SimulatedNamespace(uint id, int blocks, int shift = 9, int metadata = 0, ulong unique = 0)
@@ -86,6 +89,14 @@ internal sealed class SimulatedNvme : HostRegisterBlock
     public bool HasEvents { get; init; }
 
     public bool HasVolatileCache { get; init; } = true;
+
+    /// <summary>Its power states: whether each takes requests, and what it takes to enter and leave it, in microseconds. None has no transitions of its own.</summary>
+    public (bool TakesRequests, uint Enter, uint Leave)[] PowerStates { get; init; } = [];
+
+    public bool RefusesTransitions { get; init; }
+
+    /// <summary>From each state into which, and after how many milliseconds; null as after a reset.</summary>
+    public (int State, uint Milliseconds)[]? Transitions { get; private set; }
 
     /// <summary>Commands it took from the I/O queue.</summary>
     public int IoCommands { get; private set; }
@@ -193,6 +204,7 @@ internal sealed class SimulatedNvme : HostRegisterBlock
         }
 
         Starts++;
+        Transitions = null;
         Starting?.Invoke();
         _changed.Clear();
         Require((Configuration >> 16 & 0xF) == 6 && (Configuration >> 20 & 0xF) == 4 && (Configuration >> 7 & 0xF) == 0, "the wrong entry or page sizes");
@@ -230,6 +242,8 @@ internal sealed class SimulatedNvme : HostRegisterBlock
             }
 
             var status = queue == 0 ? Administer(command) : Transfer(command);
+            if (status == uint.MaxValue)
+                continue;
             if (Fault == NvmeFault.WrongCommand && queue != 0)
                 id += 100;
             Complete(queue, submissions, id, status);
@@ -281,6 +295,24 @@ internal sealed class SimulatedNvme : HostRegisterBlock
                     return 0;
                 }
 
+                if ((ten & 0xFF) == 0x0C && PowerStates.Length != 0)
+                {
+                    Require(ten == 0x0C && eleven == 1 && data % 4 == 0, "a bad Autonomous Power State Transition");
+                    if (Fault == NvmeFault.TransitionsHang)
+                        return uint.MaxValue;
+                    if (RefusesTransitions)
+                        return invalidField;
+                    var table = _memory.At(data, 256).ToArray();
+                    Transitions = [.. Enumerable.Range(0, 32).Select(i => BinaryPrimitives.ReadUInt64LittleEndian(table.AsSpan(i * 8))).Select(entry => ((int)(entry >> 3 & 31), (uint)(entry >> 8)))];
+                    for (var i = 0; i < 32; i++)
+                    {
+                        var (state, time) = Transitions[i];
+                        Require(time == 0 ? state == 0 : i < PowerStates.Length && state < PowerStates.Length && state > i && !PowerStates[state].TakesRequests, "a transition to where it cannot go");
+                    }
+
+                    return 0;
+                }
+
                 return (ten & 0xFF) == 7 ? 0 : invalidField;
             case 0x02:
                 Require(HasEvents && ten == (4 | 1023 << 16) && BinaryPrimitives.ReadUInt32LittleEndian(command.AsSpan(4)) == uint.MaxValue, "a bad Get Log Page");
@@ -309,6 +341,16 @@ internal sealed class SimulatedNvme : HostRegisterBlock
                 data[93] = HasEvents ? (byte)1 : (byte)0;
                 BinaryPrimitives.WriteUInt32LittleEndian(data[516..], (uint)_namespaces.Length);
                 data[525] = HasVolatileCache ? (byte)1 : (byte)0;
+                data[263] = (byte)Math.Max(0, PowerStates.Length - 1);
+                data[265] = PowerStates.Length == 0 ? (byte)0 : (byte)1;
+                for (var i = 0; i < PowerStates.Length; i++)
+                {
+                    var state = data[(2048 + (i * 32))..];
+                    state[3] = PowerStates[i].TakesRequests ? (byte)0 : (byte)2;
+                    BinaryPrimitives.WriteUInt32LittleEndian(state[4..], PowerStates[i].Enter);
+                    BinaryPrimitives.WriteUInt32LittleEndian(state[8..], PowerStates[i].Leave);
+                }
+
                 return true;
             case 2 when Fault != NvmeFault.NoActiveList:
                 for (var i = 0; i < _namespaces.Length; i++)

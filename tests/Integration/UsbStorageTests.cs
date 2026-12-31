@@ -21,6 +21,7 @@ public sealed class UsbStorageTests
     private const string Started = "user device: started usb-storage 0.1.0";
     private const string Mounted = $"user filesystem: \\S+ is mounted at /Volumes/usb-storage\\S+, fat32 '{Label}'";
     private const string Gone = "user storage: usb-storage\\S+ is gone.*";
+    private const string Asleep = "user xhci: device [0-9]+: port 1: sleeps while nothing uses it";
     private const string Killed = "user device: usb-storage ended unexpectedly; restarting it";
 
     public static TheoryData<string, IommuKind> Machines => Iommu.WithAndWithout;
@@ -61,6 +62,14 @@ public sealed class UsbStorageTests
                 await shell.AskAsync($"ls {at}", $".* {Bytes}  {FromHost}");
                 await shell.AskAsync($"cp {at}/{FromHost} {at}/copy{port}.bin", Prompt + "(copied .*|.*copy. is there already)", seconds: 60);
                 await shell.AskAsync($"append {at}/notes.txt port {port}", Prompt + "appended to .*/notes.txt");
+                // On the controller's own port it goes to sleep (#234), and is there when it is wanted; its driver notices nothing.
+                if (port == "1")
+                {
+                    await shell.SeeAsync(Asleep);
+                    await shell.AskAsync($"append {at}/notes.txt awake again", Prompt + "appended to .*/notes.txt");
+                    await shell.AskAsync($"cat {at}/notes.txt", Prompt + "awake again");
+                }
+
                 var disk = Regex.Match(at, "^/Volumes/(.*)\\.p[0-9]+$").Groups[1].Value;
                 await shell.AskAsync($"drv eject {disk}", Prompt + $"{Regex.Escape(disk)} can be taken out now", seconds: 40);
                 await qmp.AskToUnplugAsync(Id, cancellation);

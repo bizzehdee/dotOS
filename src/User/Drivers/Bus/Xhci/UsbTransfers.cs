@@ -50,7 +50,7 @@ namespace DotOS.Drivers.Usb.Xhci
         public void Start(UsbPipe pipe)
         {
             var isAny = false;
-            while (!pipe.IsRecovering && !pipe.IsGone && pipe.Waiting.Count != 0)
+            while (!pipe.IsRecovering && !pipe.IsAsleep && !pipe.IsGone && pipe.Waiting.Count != 0)
             {
                 var next = pipe.Waiting[0];
                 var used = 0;

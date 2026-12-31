@@ -54,8 +54,13 @@ namespace DotOS.Drivers.Usb.Xhci
         private const uint Enabled = 1 << 1;
         private const uint PortReset = 1 << 4;
         private const int LinkShift = 5;
+        private const uint LinkMask = 0xF;
+        private const uint LinkOn = 0;
+        private const uint LinkSuspended = 3;
         private const uint LinkInactive = 6;
         private const uint LinkCompliance = 10;
+        private const uint LinkResume = 15;
+        private const uint LinkWrite = 1 << 16;
         private const uint Power = 1 << 9;
         private const int SpeedShift = 10;
         private const uint ConnectionChange = 1 << 17;
@@ -80,6 +85,8 @@ namespace DotOS.Drivers.Usb.Xhci
         private const int AnswerMilliseconds = 5_000;
         private const int PortMilliseconds = 1_000;
         private const int SteadyMilliseconds = 100;             // how long a new connection has to last (USB 2.0 §7.1.7.3)
+        private const int SuspendMilliseconds = 100;            // it takes 10 at most (§4.15.1)
+        private const int ResumeMilliseconds = 20;              // how long a USB 2 device is told to wake (USB 2.0 §7.1.7.7)
         private const int RecoveryMilliseconds = 10;            // after a reset (USB 2.0 §7.1.7.5) and an address (§9.2.6.3: 2)
         private const int PowerMilliseconds = 20;
         private const int LookMilliseconds = 1_000;
@@ -302,6 +309,9 @@ namespace DotOS.Drivers.Usb.Xhci
                     continue;
                 }
 
+                _devices.LookForIdle();
+                if (IsBroken || _later.Count != 0 || _ports.Exists(each => each.IsChanged))
+                    continue;
                 _resets = 0;
                 if (!_wait.Idle(LookMilliseconds))
                     return true;
@@ -325,7 +335,7 @@ namespace DotOS.Drivers.Usb.Xhci
             // Read again: what came between the two has no event of its own, as its change was acknowledged with the others (§4.19.2).
             value = (value & AllChanges) | ReadPort(port);
             var isConnected = (value & Connected) != 0;
-            if (port.Device != null && (!isConnected || (value & (ConnectionChange | Enabled)) != Enabled))
+            if (port.Device != null && (!isConnected || (value & (ConnectionChange | Enabled)) != Enabled || port.NeedsReset))
             {
                 _host.Log("port " + port.Number + ": the device is gone");
                 _devices.Release(port.Device);
@@ -339,7 +349,8 @@ namespace DotOS.Drivers.Usb.Xhci
             }
 
             // A link that did not come up is not connected, and only a warm reset helps it (§4.19.1.2).
-            var isStuck = port.IsUsb3 && (value >> LinkShift & 0xF) is LinkInactive or LinkCompliance;
+            var isStuck = port.NeedsReset || (port.IsUsb3 && (value >> LinkShift & LinkMask) is LinkInactive or LinkCompliance);
+            port.NeedsReset = false;
             if (IsBroken || port.Device != null || (!isConnected && !isStuck) || port.Failures == MaxFailures)
                 return;
 
@@ -396,6 +407,55 @@ namespace DotOS.Drivers.Usb.Xhci
                 WritePort(port, value, Enabled);
             // It may only have been pulled out.
             return (ReadPort(port) & (Connected | ConnectionChange)) == Connected ? status : Status.DeviceRemoved;
+        }
+
+        /// <summary>
+        /// Suspends what is on the port (§4.15.1), whose endpoints are stopped. False when it is not to be: something happened there, or the link does not
+        /// go down. Then <see cref="Resume"/> puts it right.
+        /// </summary>
+        public bool Suspend(RootPort port)
+        {
+            var value = ReadPort(port);
+            if (port.IsChanged || (value & (Enabled | AllChanges)) != Enabled || (value >> LinkShift & LinkMask) >= LinkSuspended)
+                return false;
+            WritePort(port, value, LinkWrite | LinkSuspended << LinkShift);
+            return IsLinkSoon(port, LinkSuspended, SuspendMilliseconds);
+        }
+
+        /// <summary>Wakes it (§4.15.2.2). When it does not come, the port is looked at next, and brought up anew if something is there.</summary>
+        public bool Resume(RootPort port)
+        {
+            var value = ReadPort(port);
+            if ((value & Enabled) != 0 && (value >> LinkShift & LinkMask) != LinkOn)
+            {
+                if (!port.IsUsb3)
+                {
+                    WritePort(port, value, LinkWrite | LinkResume << LinkShift);
+                    Thread.Sleep(ResumeMilliseconds);
+                }
+
+                WritePort(port, ReadPort(port), LinkWrite | LinkOn << LinkShift);
+            }
+
+            if ((value & Enabled) != 0 && IsLinkSoon(port, LinkOn, PortMilliseconds))
+            {
+                Recover();
+                return true;
+            }
+
+            port.IsChanged = true;
+            port.NeedsReset = (ReadPort(port) & Connected) != 0;
+            return false;
+        }
+
+        private bool IsLinkSoon(RootPort port, uint link, int milliseconds)
+        {
+            var isThere = _wait.Poll(() =>
+            {
+                Drain();
+                return IsBroken || (ReadPort(port) >> LinkShift & LinkMask) == link;
+            }, milliseconds);
+            return isThere && !IsBroken && (ReadPort(port) & Enabled) != 0;
         }
 
         /// <summary>The ports that had to wait for a hub's driver.</summary>

@@ -76,6 +76,14 @@ namespace DotOS.Drivers.Usb.Xhci
 
         public uint ThinkTime { get; set; }
 
+        /// <summary>When something was last asked of it.</summary>
+        public ulong UsedAt { get; set; }
+
+        /// <summary>Its port is suspended, or about to be or to wake (#234).</summary>
+        public bool IsAsleep { get; set; }
+
+        public bool HasSlept { get; set; }
+
         /// <summary>Its slot is being given back, or was.</summary>
         public bool IsGone { get; set; }
 
