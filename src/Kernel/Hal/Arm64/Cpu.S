@@ -84,6 +84,7 @@ dk_read_\name:
     READ_SYSREG id_aa64pfr1, id_aa64pfr1_el1
     READ_SYSREG id_aa64isar0, id_aa64isar0_el1
     READ_SYSREG id_aa64isar1, id_aa64isar1_el1
+    READ_SYSREG id_aa64isar2, S3_0_C0_C6_2
     READ_SYSREG id_aa64mmfr1, id_aa64mmfr1_el1
     /* At EL2 with VHE, SCTLR_EL1 names SCTLR_EL2, which has the same WXN bit. */
     READ_SYSREG sctlr, sctlr_el1
@@ -153,6 +154,39 @@ dk_set_vector_base:
     isb
     ret
     .size dk_set_vector_base, . - dk_set_vector_base
+
+/* void dk_arm64_start_signing(ulong keyLow, ulong keyHigh, void (*next)(void*, void*), void* first, void* second): signs return
+   addresses with this key from now on (#105) and calls next, which must not return: the functions below it on the stack have not
+   signed theirs. Only on a CPU with PAC. */
+    .global dk_arm64_start_signing
+    .type dk_arm64_start_signing, @function
+dk_arm64_start_signing:
+    adrp x9, dk_arm64_return_key
+    add x9, x9, :lo12:dk_arm64_return_key
+    stp x0, x1, [x9]
+    WRITE_KEY x0, x1
+    mrs x9, sctlr_el1
+    orr x9, x9, #SCTLR_SIGN_WITH_A
+    msr sctlr_el1, x9
+    isb
+    mov x9, x2
+    mov x0, x3
+    mov x1, x4
+    blr x9
+    udf #0
+    .size dk_arm64_start_signing, . - dk_arm64_start_signing
+
+/* ulong dk_arm64_strip(ulong address): a return address without its signature. */
+    .global dk_arm64_strip
+    .type dk_arm64_strip, @function
+dk_arm64_strip:
+    mov x9, x30
+    mov x30, x0
+    hint #7                         /* xpaclri */
+    mov x0, x30
+    mov x30, x9
+    ret
+    .size dk_arm64_strip, . - dk_arm64_strip
 
 /* void dk_invalid_instruction(void): udf #0, permanently undefined, which raises an
    unknown-reason synchronous exception (ESR EC 0x00). */

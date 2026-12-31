@@ -280,6 +280,14 @@ namespace DotKernel.Hal.RiscV64
         {
         }
 
+        // Return addresses are not signed here: the next function at once.
+        public static void StartSigningReturns(ulong keyLow, ulong keyHigh, delegate*<Requests*, ImageLayout*, void> next, Requests* requests, ImageLayout* layout) =>
+            next(requests, layout);
+
+        public static void SetProgramKey(ulong keyLow, ulong keyHigh)
+        {
+        }
+
         public static void SeparatePrograms()
         {
         }

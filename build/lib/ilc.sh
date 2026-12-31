@@ -58,6 +58,8 @@ dk_ilc_compile_kind() {
         printf -- '--instruction-set:%s,-optimistic\n' "$(dk_ilc_instruction_set "$arch")"
         printf -- '-O\n'
         printf -- '-g\n'
+        # Signed return addresses (PAC, #105): instructions that do nothing on a CPU without it.
+        [ "$arch" != arm64 ] || printf -- '--codegenopt:JitPacEnabled=1\n'
         if [ "$kind" = library ]; then
             printf -- '--nativelib\n'
         fi

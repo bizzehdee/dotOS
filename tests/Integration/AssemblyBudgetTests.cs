@@ -36,11 +36,13 @@ public sealed partial class AssemblyBudgetTests
     // one of CPUs that were off and the second half of a context switch.
     // Raised by #113 (2026-12-31) on x64 from 734 and on arm64 from 739: changing page tables on the way in and out of user mode, which happens where no C#
     // is mapped, writing IBRS before the first indirect branch, filling the return stack, and the firmware's call that clears the branch predictors.
+    // Raised by #105 (2026-12-31) on arm64 from 752: the keys for return addresses change where no C# may run yet or any more, and what saves a return
+    // address in assembly signs it. On x64 from 809 and riscv64 from 552: the test's two functions, which do nothing there.
     private static readonly Dictionary<string, int> Budgets = new()
     {
-        ["X64"] = 809,
-        ["Arm64"] = 752,
-        ["RiscV64"] = 552,
+        ["X64"] = 812,
+        ["Arm64"] = 836,
+        ["RiscV64"] = 555,
         ["Common"] = 0,
     };
 

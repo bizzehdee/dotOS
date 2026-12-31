@@ -81,3 +81,18 @@ dk_test_trap_clobber:
     ret
     .cfi_endproc
     .size dk_test_trap_clobber, . - dk_test_trap_clobber
+
+/* Return addresses are not signed here (#105): ulong dk_test_sign(ulong value) is 0, and the scenario never gets to
+   dk_test_forge_return. */
+    .global dk_test_sign
+    .type dk_test_sign, @function
+dk_test_sign:
+    xorl %eax, %eax
+    ret
+    .size dk_test_sign, . - dk_test_sign
+
+    .global dk_test_forge_return
+    .type dk_test_forge_return, @function
+dk_test_forge_return:
+    ud2
+    .size dk_test_forge_return, . - dk_test_forge_return

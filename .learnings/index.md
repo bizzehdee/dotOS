@@ -173,3 +173,4 @@
 - [sysretq-leaves-ss-without-rpl-on-amd.md](sysretq-leaves-ss-without-rpl-on-amd.md): why no AMD CPU could run a program, how it looked, and that x64 changes need a run under KVM; read before you change x64 traps or trust a test that only ran in the emulator.
 - [a-freed-page-table-is-still-walked.md](a-freed-page-table-is-still-walked.md): tables, pages and memory objects are free only after the TLB shootdown; read before you change unmapping.
 - [kvm-can-play-an-intel-cpu.md](kvm-can-play-an-intel-cpu.md): CPU options for isolation on a real MMU, and why measuring under KVM needs `+invtsc`; read before you test or measure x64 under KVM.
+- [signing-return-addresses-starts-where-nothing-returns.md](signing-return-addresses-starts-where-nothing-returns.md): PAC can only be switched on in a function that never returns, and the default test CPU has none; read before changing arm64 boot, context switches or assembly that saves x30.

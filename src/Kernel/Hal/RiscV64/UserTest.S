@@ -118,6 +118,8 @@ dk_user_test_layout_table:
     .quad user_fault_privileged - dk_user_test_image
     .quad user_fault_breakpoint - dk_user_test_image
     .quad user_fault_stack - dk_user_test_image
+    .quad 0                         /* no signed return addresses here (#105) */
+    .quad 0
     .option pop
 
     .text

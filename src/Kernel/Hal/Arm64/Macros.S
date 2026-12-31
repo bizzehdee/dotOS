@@ -31,4 +31,22 @@
     .endr
     .endm
 
+/* Return addresses signed with key A and the stack pointer (PAC, #105), as the compiler's code has it: SIGN before the frame is
+   made, CHECK once it is gone. Hints, which do nothing on a CPU without PAC or while it is off. */
+    .macro SIGN_RETURN
+    hint #25                        /* paciasp */
+    .endm
+
+    .macro CHECK_RETURN
+    hint #29                        /* autiasp */
+    .endm
+
+    .equ SCTLR_SIGN_WITH_A, (1 << 31)       /* EnIA */
+
+/* WRITE_KEY low, high: key A. Only on a CPU with PAC; the caller synchronises. */
+    .macro WRITE_KEY low, high
+    msr S3_0_C2_C1_0, \low          /* APIAKeyLo_EL1 */
+    msr S3_0_C2_C1_1, \high         /* APIAKeyHi_EL1 */
+    .endm
+
 #endif

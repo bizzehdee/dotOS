@@ -699,6 +699,8 @@ namespace DotKernel.Core.Threading
                     local.LastProgram = space.Owner;
                 }
 
+                HalCpu.SetProgramKey(space.ReturnKeyLow, space.ReturnKeyHigh);
+
                 // Its process's I/O ports (#54, x86): the TSS's bitmap, or none, so every port faults.
                 var process = next.Process;
                 if (process != null)

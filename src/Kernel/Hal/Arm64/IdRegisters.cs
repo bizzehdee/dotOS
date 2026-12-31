@@ -34,9 +34,9 @@ namespace DotKernel.Hal.Arm64
             if (Field(isar0, 60) >= 1)
                 features |= Arm64Feature.RandomNumber;
 
-            // APA, API, GPA or GPI: any pointer authentication algorithm.
+            // APA, API or APA3: addresses can be signed, by any algorithm.
             var isar1 = Instructions.ReadIdAa64Isar1();
-            if (Field(isar1, 4) != 0 || Field(isar1, 8) != 0 || Field(isar1, 24) != 0 || Field(isar1, 28) != 0)
+            if (Field(isar1, 4) != 0 || Field(isar1, 8) != 0 || Field(Instructions.ReadIdAa64Isar2(), 12) != 0)
                 features |= Arm64Feature.PointerAuthentication;
 
             var mmfr1 = Instructions.ReadIdAa64Mmfr1();

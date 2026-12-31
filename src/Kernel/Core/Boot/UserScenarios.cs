@@ -52,6 +52,9 @@ namespace DotKernel.Core.Boot
         private const ulong MemoryAskedFor = 1UL << 32;
         private const ulong StacksAskedFor = 1024;
 
+        // signed-returns: the same as in UserTest.S.
+        private const ulong SignedValue = 0x1000;
+
         private static int s_stop;
 
         [MethodImpl(MethodImplOptions.InternalCall)]
@@ -144,6 +147,73 @@ namespace DotKernel.Core.Boot
 
             process.Release();
             ProcessReaper.WaitIdle();
+        }
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        [RuntimeImport("dk_test_sign")]
+        private static extern ulong KernelSignature(ulong value);
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        [RuntimeImport("dk_test_forge_return")]
+        private static extern void ForgeReturn(ulong target);
+
+        // Signed return addresses (#105): the kernel and two programs sign the same address differently, a program that returns to an
+        // address it did not sign is ended, and then the kernel does the same, which must panic.
+        [KernelAllocates]
+        public static void SignedReturns()
+        {
+            HalCpu.EnableInterrupts();
+            var kernel = KernelSignature(SignedValue);
+            if (kernel == 0)
+            {
+                KernelLog.WriteLine("signed-returns: not on this CPU");
+                KernelStop.Succeed();
+            }
+
+            var first = RunInOwnProcess("sign-1", Layout()->SignOffset, out _);
+            var second = RunInOwnProcess("sign-2", Layout()->SignOffset, out _);
+            if (first == 0 || second == 0 || first == second || first == kernel || second == kernel)
+                KernelStop.Fail("signed-returns: two of the kernel and two programs have the same key, or one has none");
+            RunInOwnProcess("forge", Layout()->ForgeOffset, out var end);
+            if (end != ProcessEnd.Faulted)
+                KernelStop.Fail("signed-returns: a program returned to an address that it had not signed");
+            KernelLog.WriteLine("signed-returns: three keys, and the program that forged a return address was ended; now the kernel");
+
+            delegate*<void> target = &Forged;
+            ReturnTo((ulong)target);
+            KernelStop.Fail("signed-returns: the forged address was not written");
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static void ReturnTo(ulong target) => CallForge(target);
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static int CallForge(ulong target)
+        {
+            ForgeReturn(target);
+            return s_stop;          // so that the call above is no tail call
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static void Forged() => KernelStop.Fail("signed-returns: the kernel returned to an address that it had not signed");
+
+        // Its thread's exit code, and how the process ended.
+        [KernelAllocates]
+        private static ulong RunInOwnProcess(string name, ulong offset, out ProcessEnd end)
+        {
+            var process = Process.TryCreate(name);
+            if (process == null)
+                KernelStop.Fail("no process");
+            MapTestImage(process.Space);
+            var thread = Scheduler.CreateUser(name, process.Space, CodeAddress + offset, StackAddress + PageBytes, 0, 0);
+            process.Adopt(thread);
+            Scheduler.Start(thread);
+            var code = Scheduler.Join(thread);
+            process.WaitUntilEnded();
+            end = process.Exit.End;
+            process.Release();
+            ProcessReaper.WaitIdle();
+            return code;
         }
 
         public static void Syscalls()
@@ -449,6 +519,8 @@ namespace DotKernel.Core.Boot
             public ulong PrivilegedOffset;
             public ulong BreakpointOffset;
             public ulong StackOffset;
+            public ulong SignOffset;
+            public ulong ForgeOffset;
         }
     }
 }

@@ -111,6 +111,26 @@ user_fault_breakpoint:
 user_fault_stack:
 1:  stp x0, x1, [sp, #-16]!
     b 1b
+/* Return addresses (#105). sign: ThreadExit(the signature of 0x1000 under the program's key, 0 without PAC). forge: saves its return
+   address, writes another over it and returns; ThreadExit(7) if it gets there. */
+user_sign:
+    mov x17, #0x1000
+    mov x16, #0
+    hint #8                          /* pacia1716 */
+    lsr x0, x17, #48
+    mov x8, #3
+    svc #0
+user_forge:
+    hint #25                         /* paciasp */
+    stp x29, x30, [sp, #-16]!
+    adr x1, 1f
+    str x1, [sp, #8]
+    ldp x29, x30, [sp], #16
+    hint #29                         /* autiasp */
+    ret
+1:  mov x0, #7
+    mov x8, #3
+    svc #0
 dk_user_test_image_end:
 
     .balign 8
@@ -126,6 +146,8 @@ dk_user_test_layout_table:
     .quad user_fault_privileged - dk_user_test_image
     .quad user_fault_breakpoint - dk_user_test_image
     .quad user_fault_stack - dk_user_test_image
+    .quad user_sign - dk_user_test_image
+    .quad user_forge - dk_user_test_image
 
     .text
 /* UserTestLayout* dk_user_test_layout(void) */

@@ -83,3 +83,18 @@ dk_test_trap_clobber:
     WITH li, -1, x5, x6, x7, x28, x29, x30, x31, x10, x11, x12, x13, x14, x15, x16, x17
     ret
     .size dk_test_trap_clobber, . - dk_test_trap_clobber
+
+/* Return addresses are not signed here (#105): ulong dk_test_sign(ulong value) is 0, and the scenario never gets to
+   dk_test_forge_return. */
+    .global dk_test_sign
+    .type dk_test_sign, @function
+dk_test_sign:
+    li a0, 0
+    ret
+    .size dk_test_sign, . - dk_test_sign
+
+    .global dk_test_forge_return
+    .type dk_test_forge_return, @function
+dk_test_forge_return:
+    unimp
+    .size dk_test_forge_return, . - dk_test_forge_return

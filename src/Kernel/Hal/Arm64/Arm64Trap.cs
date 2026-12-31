@@ -180,7 +180,7 @@ namespace DotKernel.Hal.Arm64
             // reached by a call that built no frame record yet: its return address is still in x30.
             var lr = frame->X[LinkRegister];
             if ((frame->Elr < s_textStart || frame->Elr >= s_textEnd) && lr != 0 && count < capacity)
-                programCounters[count++] = lr;
+                programCounters[count++] = Instructions.StripSignature(lr);
 
             return WalkFrameRecords(frame->X[FramePointer], programCounters, count, capacity);
         }
@@ -218,7 +218,7 @@ namespace DotKernel.Hal.Arm64
                 var returnAddress = record[1];
                 if (returnAddress == 0)
                     break;
-                programCounters[count++] = returnAddress;
+                programCounters[count++] = Instructions.StripSignature(returnAddress);
                 previous = framePointer;
                 framePointer = record[0];
             }
@@ -248,6 +248,7 @@ namespace DotKernel.Hal.Arm64
                 0x07 => "trapped FP or SIMD access",
                 0x0E => "illegal execution state",
                 0x15 => "SVC from AArch64",
+                0x1C => "pointer authentication failure",
                 0x18 => "trapped system register access",
                 0x20 => "instruction abort, lower EL",
                 0x21 => "instruction abort, same EL",

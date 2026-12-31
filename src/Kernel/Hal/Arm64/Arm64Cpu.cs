@@ -53,6 +53,9 @@ namespace DotKernel.Hal.Arm64
                 s_enabled |= Arm64Feature.PrivilegedAccessNever;
             }
 
+            // On from StartSigningReturns, or on a CPU that starts later from its entry stub (#105).
+            s_enabled |= s_present & Arm64Feature.PointerAuthentication;
+
             Instructions.WriteSctlr((Instructions.ReadSctlr() | SctlrWxn) & ~(SctlrSetPrivilegedAccessNeverOff | SctlrUserMask));
             Instructions.TlbInvalidateAll();
             s_enabled |= Arm64Feature.WriteImpliesExecuteNever;
@@ -309,6 +312,24 @@ namespace DotKernel.Hal.Arm64
         {
             var function = Arm64Smp.FindBranchWorkaround(platform, out var isHvc);
             Instructions.ReadCpuLocal()->Hal[BranchCallSlot] = function == 0 || !isHvc ? function : function | CallIsHvc;
+        }
+
+        // Read by the trap exit (TrapVectors.S).
+        private const int ProgramKeySlot = 2;
+
+        public static void StartSigningReturns(ulong keyLow, ulong keyHigh, delegate*<Requests*, ImageLayout*, void> next, Requests* requests, ImageLayout* layout)
+        {
+            if ((s_present & Arm64Feature.PointerAuthentication) == 0)
+                next(requests, layout);
+            // The assembly takes a low half of 0 for none.
+            Instructions.StartSigning(keyLow == 0 ? 1 : keyLow, keyHigh, next, requests, layout);
+        }
+
+        public static void SetProgramKey(ulong keyLow, ulong keyHigh)
+        {
+            var local = Instructions.ReadCpuLocal();
+            local->Hal[ProgramKeySlot] = keyLow;
+            local->Hal[ProgramKeySlot + 1] = keyHigh;
         }
 
         public static void SeparatePrograms()

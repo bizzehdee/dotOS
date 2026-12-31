@@ -88,6 +88,18 @@ namespace DotKernel.Hal.Arm64
         public static extern ulong ReadIdAa64Isar0();
 
         [MethodImpl(MethodImplOptions.InternalCall)]
+        [RuntimeImport("dk_arm64_start_signing")]
+        public static extern void StartSigning(ulong keyLow, ulong keyHigh, void* next, void* first, void* second);
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        [RuntimeImport("dk_arm64_strip")]
+        public static extern ulong StripSignature(ulong returnAddress);
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        [RuntimeImport("dk_read_id_aa64isar2")]
+        public static extern ulong ReadIdAa64Isar2();
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
         [RuntimeImport("dk_read_id_aa64isar1")]
         public static extern ulong ReadIdAa64Isar1();
 

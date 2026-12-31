@@ -1,6 +1,7 @@
 using System.Runtime.InteropServices;
 using DotKernel.Core.Boot;
 using DotKernel.Core.Debug;
+using DotKernel.Core.Security;
 using DotKernel.Core.Interrupts;
 using DotKernel.Core.Mm;
 using DotKernel.Core.Rt;
@@ -65,6 +66,12 @@ namespace DotKernel.Core
             // Before any function with a stackalloc buffer runs, and before the page tables that map the
             // cookie read-only.
             StackCookie.Initialise(requests, layout);
+            HalCpu.StartSigningReturns(KernelRandom.Next(), KernelRandom.Next(), &Continue, requests, layout);
+        }
+
+        // On the same stack; kmain waits below for good.
+        private static void Continue(Requests* requests, ImageLayout* layout)
+        {
             MemoryMapReport.Write(requests->MemoryMap.Response);
             PhysicalMemory.Initialise(requests);
             PhysicalMemory.WriteReport();

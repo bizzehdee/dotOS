@@ -19,6 +19,7 @@
     .equ FRAME_FPCR, 816
     .equ FRAME_FPSR, 824
     .equ LOCAL_BRANCH_CALL, 104     /* CpuLocal.Hal[1] */
+    .equ LOCAL_PROGRAM_KEY, 112     /* CpuLocal.Hal[2] and [3] */
 
     /* Every kernel stack lies where address bit 14 is 1, above a 16 KiB guard where it is 0
        (Core/Mm/KernelStackLayout.cs, Hal/Common/BootStack.S). */
@@ -105,11 +106,18 @@ dk_arm64_trap_common:
     add x16, sp, #FRAME_FPCR        /* beyond the reach of stp's scaled offset */
     stp x14, x15, [x16]
 
-    /* From user mode, on a CPU whose firmware clears the branch predictors: before any indirect branch of the kernel's (#113). */
     ldr x9, [sp, #FRAME_VECTOR]
     cmp x9, #8
     b.lo 3f
-    mrs x9, tpidr_el1
+    /* From user mode: the kernel's key for return addresses, where it signs them (#105). */
+    adrp x9, dk_arm64_return_key
+    add x9, x9, :lo12:dk_arm64_return_key
+    ldp x10, x11, [x9]
+    cbz x10, 1f
+    WRITE_KEY x10, x11
+    isb
+    /* And on a CPU whose firmware clears the branch predictors: before any indirect branch of the kernel's (#113). */
+1:  mrs x9, tpidr_el1
     ldr x0, [x9, #LOCAL_BRANCH_CALL]
     cbz x0, 3f
     bl dk_arm64_clear_branches
@@ -125,6 +133,13 @@ dk_arm64_trap_exit:
     b.ne 2f
     ldr x12, [sp, #FRAME_SP]
     msr sp_el0, x12
+    /* The program's key (#105). Nothing below here signs or checks, and eret synchronises. */
+    adrp x9, dk_arm64_return_key
+    ldr x9, [x9, :lo12:dk_arm64_return_key]
+    cbz x9, 2f
+    mrs x9, tpidr_el1
+    ldp x12, x13, [x9, #LOCAL_PROGRAM_KEY]
+    WRITE_KEY x12, x13
 2:
     add x16, sp, #FRAME_FPCR
     ldp x14, x15, [x16]

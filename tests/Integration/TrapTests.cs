@@ -51,7 +51,7 @@ public sealed class TrapTests
             $".*  {programCounter} {Hex64}.*",
             "backtrace:",
             Backtrace.Frame("DotKernel_Kernel_DotKernel_Core_Boot_TestScenario__RunIfRequested"),
-            Backtrace.Frame("DotKernel_Kernel_DotKernel_Core_KernelMain__Run"),
+            Backtrace.Frame("DotKernel_Kernel_DotKernel_Core_KernelMain__Continue"),
             Backtrace.Frame("_start"),
             "boot stopped: unhandled trap",
         ];

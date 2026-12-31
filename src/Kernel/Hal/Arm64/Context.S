@@ -16,6 +16,7 @@
     .global dk_context_switch
     .type dk_context_switch, @function
 dk_context_switch:
+    SIGN_RETURN
     sub sp, sp, #SWITCH_FRAME
     PAIRS stp, sp, 0, 16, x19, x20, x21, x22, x23, x24, x25, x26, x27, x28, x29, x30, d8, d9, d10, d11, d12, d13, d14, d15
     mrs x9, fpcr
@@ -28,11 +29,12 @@ dk_context_switch:
     msr fpcr, x9
     PAIRS ldp, sp, 144, -16, d14, d15, d12, d13, d10, d11, d8, d9, x29, x30, x27, x28, x25, x26, x23, x24, x21, x22, x19, x20
     add sp, sp, #SWITCH_FRAME
+    CHECK_RETURN
     ret
     .size dk_context_switch, . - dk_context_switch
 
 /* ulong dk_context_prepare(ulong stackTop): stackTop 16-byte aligned. Every saved register 0 (FPCR 0
-   is the default: round to nearest, no traps), x30 = the trampoline. */
+   is the default: round to nearest, no traps), x30 = the trampoline. After dk_arm64_start_signing. */
     .global dk_context_prepare
     .type dk_context_prepare, @function
 dk_context_prepare:
@@ -42,8 +44,10 @@ dk_context_prepare:
 1:  stp xzr, xzr, [x9], #16
     cmp x9, x10
     b.lo 1b
-    adr x9, dk_thread_trampoline
-    str x9, [x0, #88]
+    adr x17, dk_thread_trampoline
+    mov x16, x10                    /* sp when the switch returns there */
+    hint #8                         /* pacia1716: x17, signed as the switch will check it */
+    str x17, [x0, #88]
     ret
     .size dk_context_prepare, . - dk_context_prepare
 

@@ -3,6 +3,8 @@
  * runtime/arm64/WriteBarriers.S and nativeaot/Runtime/arm64/DispatchResolve.S); wiki page Runtime-helpers.
  */
 
+#include "Macros.S"
+
     .text
 
 /* RhpAssignRefArm64 and RhpCheckedAssignRefArm64: store the reference in x15 at the location in x14,
@@ -37,6 +39,7 @@ RhpInterfaceDispatch:
     ldr x12, [x11, #8]
     br x12
 1:
+    SIGN_RETURN
     stp x29, x30, [sp, #-224]!
     mov x29, sp
     stp x0, x1, [sp, #16]
@@ -61,6 +64,7 @@ RhpInterfaceDispatch:
     ldp q4, q5, [sp, #160]
     ldp q6, q7, [sp, #192]
     ldp x29, x30, [sp], #224
+    CHECK_RETURN
     br x16
     .size RhpInterfaceDispatch, . - RhpInterfaceDispatch
 

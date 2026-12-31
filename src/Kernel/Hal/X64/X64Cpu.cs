@@ -332,6 +332,14 @@ namespace DotKernel.Hal.X64
             Instructions.WriteSpeculationOnEntry(s_speculation.Guard == BranchGuard.IbrsOnEntry ? s_speculation.Control : 0);
         }
 
+        // Return addresses are not signed here: the next function at once.
+        public static void StartSigningReturns(ulong keyLow, ulong keyHigh, delegate*<Requests*, ImageLayout*, void> next, Requests* requests, ImageLayout* layout) =>
+            next(requests, layout);
+
+        public static void SetProgramKey(ulong keyLow, ulong keyHigh)
+        {
+        }
+
         public static void SeparatePrograms() => Instructions.SeparatePrograms(s_speculation.HasBarrier);
 
         private static X64SpeculationFacts ReadSpeculationFacts(uint maxLeaf)

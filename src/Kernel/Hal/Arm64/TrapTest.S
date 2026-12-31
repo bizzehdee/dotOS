@@ -77,3 +77,18 @@ dk_test_trap_clobber:
     WITH mov, #-1, x0, x1, x2, x3, x4, x5, x6, x7, x8, x9, x10, x11, x12, x13, x14, x15, x16, x17
     ret
     .size dk_test_trap_clobber, . - dk_test_trap_clobber
+
+/* ulong dk_test_sign(ulong value): its signature under the kernel's key (#105), 0 where return addresses are not signed. */
+    .global dk_test_sign
+    .type dk_test_sign, @function
+dk_test_sign:
+    mov x17, x0
+    mov x16, #0
+    hint #8                         /* pacia1716 */
+    eor x0, x17, x0
+    lsr x0, x0, #48
+    ret
+    .size dk_test_sign, . - dk_test_sign
+
+/* void dk_test_forge_return(ulong target): writes target over the return address that the calling C# function saved. */
+    LEAF dk_test_forge_return, "str x0, [x29, #8]"

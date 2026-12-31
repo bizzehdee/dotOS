@@ -1,6 +1,7 @@
 using DotOS.Abi;
 using DotKernel.Core.Caps;
 using DotKernel.Core.Debug;
+using DotKernel.Core.Security;
 using DotKernel.Core.Sync;
 using DotKernel.Hal.Contracts;
 
@@ -34,7 +35,15 @@ namespace DotKernel.Core.Mm
             Root = root;
             Asid = asid;
             Owner = owner;
+            ReturnKeyLow = KernelRandom.Next();
+            ReturnKeyHigh = KernelRandom.Next();
         }
+
+        /// <summary>What the program in it signs its return addresses with, on a CPU that can (#105). Nobody else ever sees it.</summary>
+        public ulong ReturnKeyLow { get; }
+
+        /// <inheritdoc cref="ReturnKeyLow"/>
+        public ulong ReturnKeyHigh { get; }
 
         public override ObjectType Type => ObjectType.AddressSpace;
 

@@ -126,6 +126,13 @@ External sources the project relies on. Each entry says what the source is, whic
 - On UEFI, Limine looks for `limine.conf` in the directory it was loaded from first, so `/EFI/BOOT/limine.conf` sits beside `BOOTX64.EFI` and `BOOTAA64.EFI`.
 - The built-in macro `${ARCH}` expands to `x86-64`, `aarch64` or `riscv64` (also `ia-32` and `loongarch64`). One entry with `path: boot():/boot/${ARCH}/kernel.elf` serves every architecture.
 - `timeout: 0` boots the default entry at once. `protocol: limine`, `path:` and `cmdline:` are per-entry options.
+- `kaslr: yes`, per entry: a random address for a relocatable executable, and by default a random base for the direct map. Off unless asked for.
+
+**From its source, linked and not archived** (`https://github.com/limine-bootloader/limine/tree/v12.11.3`, `common/lib/elf.c`, `common/lib/rand.s2.c`, `common/protos/limine.c`; retrieved 2026-12-31):
+- The slide is a random 32-bit number, a multiple of the largest `p_align`, drawn again until the image ends below the top of the address space.
+- Relocations are written before the pages are mapped, so read-only sections may have them. An `ET_DYN` image needs a `PT_DYNAMIC`.
+- The randomness is RDSEED or RDRAND, `RNDR`, or the firmware's `EFI_RNG_PROTOCOL`; with none of them a PCG32 seeded from the time stamp counter.
+- The direct map's base goes up by a multiple of 1 GiB, over a quarter of the higher half.
 
 ## dotnet/runtime 11.0.1: the runtime helpers
 
@@ -1195,3 +1202,12 @@ For #113.
 - **Extract:** `SMCCC_VERSION` `0x80000000`, `SMCCC_ARCH_FEATURES` `0x80000001`, `SMCCC_ARCH_WORKAROUND_1` `0x80008000`, `_3` `0x80003FFF` (which does what `_1` does and more). Asked about a workaround, `ARCH_FEATURES` says 0 if this CPU needs the call, 1 if it does not, and less than 0 if there is none.
 
 **Which of Arm's cores Meltdown affects:** only Cortex-A75, says Trusted Firmware-A's advisory TFV-6, `https://trustedfirmware-a.readthedocs.io/en/v2.8/security_advisories/security-advisory-tfv-6.html`. Arm's own table was not found.
+
+## Arm pointer authentication: registers and hints
+
+- **What:** Linux v6.12, `arch/arm64/include/asm/sysreg.h`, `arch/arm64/tools/sysreg` and `arch/arm64/include/asm/kvm_arm.h`, GPL-2.0. Linked, not archived. Retrieved 2026-12-31.
+- **Origin:** `https://github.com/torvalds/linux/tree/v6.12/arch/arm64`
+
+**Extract, for `Hal/Arm64/Macros.S` and `Entry.S` (#105):**
+- `APIAKeyLo_EL1` is S3_0_C2_C1_0 and `APIAKeyHi_EL1` S3_0_C2_C1_1; `SCTLR_EL1.EnIA` is bit 31; `ID_AA64ISAR2_EL1` is S3_0_C0_C6_2.
+- `HCR_EL2.APK` is bit 40 and `API` bit 41: without them PAC below EL2 traps to EL2. Linux sets both whether the CPU has PAC or not.

@@ -244,6 +244,11 @@ namespace DotKernel.Core.Boot
                 KernelLog.WriteLine("test scenario: user-faults");
                 UserScenarios.Faults();
             }
+            else if (CommandLine.HasToken("dk.test-scenario=signed-returns"))
+            {
+                KernelLog.WriteLine("test scenario: signed-returns");
+                UserScenarios.SignedReturns();
+            }
             else if (CommandLine.HasToken("dk.test-scenario=program-tables"))
             {
                 KernelLog.WriteLine("test scenario: program-tables");

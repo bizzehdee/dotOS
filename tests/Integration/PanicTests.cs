@@ -31,7 +31,7 @@ public sealed class PanicTests
             Backtrace.Frame("DotKernel_Kernel_DotKernel_Core_Debug_Panic__Now"),
             Backtrace.Frame("String__get_Item"),
             Backtrace.Frame("DotKernel_Kernel_DotKernel_Core_Boot_TestScenario__RunIfRequested"),
-            Backtrace.Frame("DotKernel_Kernel_DotKernel_Core_KernelMain__Run"),
+            Backtrace.Frame("DotKernel_Kernel_DotKernel_Core_KernelMain__Continue"),
             Backtrace.Frame("_start"),
             "boot stopped: fail-fast",
         ];

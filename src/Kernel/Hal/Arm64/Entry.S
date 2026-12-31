@@ -27,6 +27,40 @@
     .equ PL011_L2_INDEX,  (PL011_BASE >> 21) & 0x1ff
     .equ PL011_L3_INDEX,  (PL011_BASE >> 12) & 0x1ff
 
+#include "Macros.S"
+
+/* On a CPU that starts later: signs return addresses with the kernel's key, if the boot CPU does (#105). One that has no PAC then
+   stops here: threads move between CPUs, and it could not check what the others signed. Keeps x0. */
+    .macro START_SIGNING
+    adrp x9, dk_arm64_return_key
+    add x9, x9, :lo12:dk_arm64_return_key
+    ldp x10, x11, [x9]
+    cbz x10, 9f
+    mrs x9, id_aa64isar1_el1
+    tst x9, #0xff0                          /* APA and API */
+    b.ne 8f
+    mrs x9, S3_0_C0_C6_2                    /* ID_AA64ISAR2_EL1 */
+    tst x9, #0xf000                         /* APA3 */
+    b.ne 8f
+7:  wfi
+    b 7b
+8:  WRITE_KEY x10, x11
+    mrs x9, sctlr_el1
+    orr x9, x9, #SCTLR_SIGN_WITH_A
+    msr sctlr_el1, x9
+    isb
+9:
+    .endm
+
+/* The kernel's key A, 0 while it signs nothing. */
+    .section .dk_read_only_after_boot, "aw"
+    .balign 16
+    .global dk_arm64_return_key
+    .type dk_arm64_return_key, @object
+dk_arm64_return_key:
+    .quad 0, 0
+    .size dk_arm64_return_key, . - dk_arm64_return_key
+
     .text
     .global _start
     .type _start, @function
@@ -162,6 +196,7 @@ dk_ap_entry:
     msr spsel, #1
     mov sp, x9
     ldr x0, [x0, #32]
+    START_SIGNING
     mov x29, xzr
     mov x30, xzr
     bl dk_ap_main
@@ -184,6 +219,7 @@ dk_ap_entry:
     .equ BLOCK_TTBR0, 48                    /* and the stack */
     .equ BLOCK_NEXT,  64                    /* and the CpuLocal */
     .equ HCR_RW,      (1 << 31)
+    .equ HCR_PAC,     (3 << 40)             /* APK and API: PAC works below EL2. Ignored on a CPU without it */
     .equ SCTLR_EL1_RES1, 0x30d00800         /* the bits that are 1 on a CPU without later features; the MMU off */
     .equ SPSR_EL1H_MASKED, 0x3c5
 
@@ -199,7 +235,7 @@ dk_cpu_restart:
     cmp x9, #2                              /* 2 above 1 is all that can be */
     b.ne 9f
 
-    mov x9, #HCR_RW
+    ldr x9, =(HCR_RW | HCR_PAC)
     msr hcr_el2, x9
     mrs x9, cnthctl_el2
     orr x9, x9, #3
@@ -274,6 +310,7 @@ dk_cpu_restarted:
     msr spsel, #1
     mov sp, x13
     msr tpidr_el1, xzr
+    START_SIGNING
     mov x29, xzr
     mov x30, xzr
     bl dk_ap_main
@@ -282,7 +319,6 @@ dk_cpu_restarted:
     .size dk_cpu_restarted, . - dk_cpu_restarted
 
 /* ulong dk_cpu_restart_address(void), ulong dk_cpu_restarted_address(void): where the two above are linked. */
-#include "Macros.S"
     LEAF dk_cpu_restart_address, "adr x0, dk_cpu_restart"
 
     LEAF dk_cpu_restarted_address, "adr x0, dk_cpu_restarted"

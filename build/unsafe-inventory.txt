@@ -218,6 +218,7 @@ src/Kernel/Core/Boot/UserScenarios.cs | DotKernel.Core.Boot.UserScenarios.Layout
 src/Kernel/Core/Boot/UserScenarios.cs | DotKernel.Core.Boot.UserScenarios.MapTestImage(AddressSpace) | pointer types 1
 src/Kernel/Core/Boot/UserScenarios.cs | DotKernel.Core.Boot.UserScenarios.ProgramTables(ImageLayout*) | pointer types 1
 src/Kernel/Core/Boot/UserScenarios.cs | DotKernel.Core.Boot.UserScenarios.RunRound(bool) | pointer types 1, address-of 1
+src/Kernel/Core/Boot/UserScenarios.cs | DotKernel.Core.Boot.UserScenarios.SignedReturns() | function pointers 1, address-of 1
 src/Kernel/Core/Boot/UserScenarios.cs | DotKernel.Core.Boot.UserScenarios.Slot(ulong, int) | pointer types 1
 src/Kernel/Core/Boot/UserScenarios.cs | DotKernel.Core.Boot.UserScenarios.Syscalls() | pointer types 1
 src/Kernel/Core/Boot/UserScenarios.cs | DotKernel.Core.Boot.UserScenarios.UserPage(AddressSpace, ulong) | pointer types 2
@@ -245,7 +246,7 @@ src/Kernel/Core/Debug/KernelLogCalls.cs | DotKernel.Core.Debug.KernelLogCalls | 
 src/Kernel/Core/Debug/KernelLogCalls.cs | DotKernel.Core.Debug.KernelLogCalls.Read(KernelThread, ulong, ulong) | pointer types 2, address-of 2
 src/Kernel/Core/Debug/KernelSymbols.cs | DotKernel.Core.Debug.KernelSymbols | unsafe
 src/Kernel/Core/Debug/KernelSymbols.cs | DotKernel.Core.Debug.KernelSymbols.KeepAcrossReclaim() | pointer types 1
-src/Kernel/Core/Debug/KernelSymbols.cs | DotKernel.Core.Debug.KernelSymbols.Load(ExecutableFileResponse*) | pointer types 1
+src/Kernel/Core/Debug/KernelSymbols.cs | DotKernel.Core.Debug.KernelSymbols.Load(ExecutableFileResponse*, ulong) | pointer types 1
 src/Kernel/Core/Debug/KernelSymbols.cs | DotKernel.Core.Debug.KernelSymbols.s_image | pointer types 1
 src/Kernel/Core/Debug/LogLine.cs | DotKernel.Core.Debug.LogLine | unsafe
 src/Kernel/Core/Debug/LogRing.cs | DotKernel.Core.Debug.LogRing | unsafe
@@ -341,6 +342,7 @@ src/Kernel/Core/Ipc/IrqHandler.cs | DotKernel.Core.Ipc.IrqHandler.Bind(Notificat
 src/Kernel/Core/Kernel.cs | DotKernel.Core.Kernel | unsafe
 src/Kernel/Core/Kernel.cs | DotKernel.Core.Kernel.Free(object) | Unsafe calls 1
 src/Kernel/Core/KernelMain.cs | DotKernel.Core.KernelMain | unsafe
+src/Kernel/Core/KernelMain.cs | DotKernel.Core.KernelMain.Continue(Requests*, ImageLayout*) | pointer types 2, address-of 1
 src/Kernel/Core/KernelMain.cs | DotKernel.Core.KernelMain.Run(Requests*, ImageLayout*) | pointer types 3, address-of 2
 src/Kernel/Core/KernelStop.cs | DotKernel.Core.KernelStop.PowerOff(ulong) | unsafe
 src/Kernel/Core/KernelStop.cs | DotKernel.Core.KernelStop.Restart(string) | unsafe
@@ -545,6 +547,7 @@ src/Kernel/Hal/Arm64/Arm64Cpu.cs | DotKernel.Hal.Arm64.Arm64Cpu.FindIdleStates(P
 src/Kernel/Hal/Arm64/Arm64Cpu.cs | DotKernel.Hal.Arm64.Arm64Cpu.GuardSpeculation(PlatformAccess*) | pointer types 1
 src/Kernel/Hal/Arm64/Arm64Cpu.cs | DotKernel.Hal.Arm64.Arm64Cpu.SetCpuLocal(CpuLocal*) | pointer types 1
 src/Kernel/Hal/Arm64/Arm64Cpu.cs | DotKernel.Hal.Arm64.Arm64Cpu.SetIoPermissions(byte*, ulong) | pointer types 1
+src/Kernel/Hal/Arm64/Arm64Cpu.cs | DotKernel.Hal.Arm64.Arm64Cpu.StartSigningReturns(ulong, ulong, delegate*<Requests*, ImageLayout*, void>, Requests*, ImageLayout*) | pointer types 4, function pointers 1
 src/Kernel/Hal/Arm64/Arm64Cpu.cs | DotKernel.Hal.Arm64.Arm64Cpu.TryReadHardwareRandom(ulong, string) | address-of 1
 src/Kernel/Hal/Arm64/Arm64Iommu.cs | DotKernel.Hal.Arm64.Arm64Iommu | unsafe
 src/Kernel/Hal/Arm64/Arm64Iommu.cs | DotKernel.Hal.Arm64.Arm64Iommu.TryGetReservation(PlatformAccess*, int, uint, ulong, ulong) | pointer types 1
@@ -616,6 +619,7 @@ src/Kernel/Hal/Arm64/Instructions.cs | DotKernel.Hal.Arm64.Instructions.EnterUse
 src/Kernel/Hal/Arm64/Instructions.cs | DotKernel.Hal.Arm64.Instructions.ReadCpuLocal() | pointer types 1
 src/Kernel/Hal/Arm64/Instructions.cs | DotKernel.Hal.Arm64.Instructions.ReadRndr(ulong*) | pointer types 1
 src/Kernel/Hal/Arm64/Instructions.cs | DotKernel.Hal.Arm64.Instructions.SetCpuLocal(CpuLocal*) | pointer types 1
+src/Kernel/Hal/Arm64/Instructions.cs | DotKernel.Hal.Arm64.Instructions.StartSigning(ulong, ulong, void*, void*, void*) | pointer types 3
 src/Kernel/Hal/Arm64/QemuTestRegister.cs | DotKernel.Hal.QemuTestRegister | unsafe
 src/Kernel/Hal/Arm64/QemuTestRegister.cs | DotKernel.Hal.QemuTestRegister.Read(ulong) | pointer types 1
 src/Kernel/Hal/Arm64/SmmuIommu.cs | DotKernel.Hal.Arm64.SmmuIommu | unsafe
@@ -831,6 +835,7 @@ src/Kernel/Hal/Contracts/IHalCpu.cs | DotKernel.Hal.Contracts.IHalCpu.FindIdleSt
 src/Kernel/Hal/Contracts/IHalCpu.cs | DotKernel.Hal.Contracts.IHalCpu.GuardSpeculation(PlatformAccess*) | pointer types 1
 src/Kernel/Hal/Contracts/IHalCpu.cs | DotKernel.Hal.Contracts.IHalCpu.SetCpuLocal(CpuLocal*) | pointer types 1
 src/Kernel/Hal/Contracts/IHalCpu.cs | DotKernel.Hal.Contracts.IHalCpu.SetIoPermissions(byte*, ulong) | pointer types 1
+src/Kernel/Hal/Contracts/IHalCpu.cs | DotKernel.Hal.Contracts.IHalCpu.StartSigningReturns(ulong, ulong, delegate*<Requests*, ImageLayout*, void>, Requests*, ImageLayout*) | pointer types 4, function pointers 1
 src/Kernel/Hal/Contracts/IHalIommu.cs | DotKernel.Hal.Contracts.IHalIommu | unsafe
 src/Kernel/Hal/Contracts/IHalIommu.cs | DotKernel.Hal.Contracts.IHalIommu.TryGetReservation(PlatformAccess*, int, uint, ulong, ulong) | pointer types 1
 src/Kernel/Hal/Contracts/IHalIommu.cs | DotKernel.Hal.Contracts.IHalIommu.TryStart(PlatformAccess*, int, IIommu, string) | pointer types 1
@@ -903,6 +908,7 @@ src/Kernel/Hal/RiscV64/RiscV64Cpu.cs | DotKernel.Hal.RiscV64.RiscV64Cpu.FindIdle
 src/Kernel/Hal/RiscV64/RiscV64Cpu.cs | DotKernel.Hal.RiscV64.RiscV64Cpu.GuardSpeculation(PlatformAccess*) | pointer types 1
 src/Kernel/Hal/RiscV64/RiscV64Cpu.cs | DotKernel.Hal.RiscV64.RiscV64Cpu.SetCpuLocal(CpuLocal*) | pointer types 1
 src/Kernel/Hal/RiscV64/RiscV64Cpu.cs | DotKernel.Hal.RiscV64.RiscV64Cpu.SetIoPermissions(byte*, ulong) | pointer types 1
+src/Kernel/Hal/RiscV64/RiscV64Cpu.cs | DotKernel.Hal.RiscV64.RiscV64Cpu.StartSigningReturns(ulong, ulong, delegate*<Requests*, ImageLayout*, void>, Requests*, ImageLayout*) | pointer types 4, function pointers 1
 src/Kernel/Hal/RiscV64/RiscV64Iommu.cs | DotKernel.Hal.RiscV64.RiscV64Iommu | unsafe
 src/Kernel/Hal/RiscV64/RiscV64Iommu.cs | DotKernel.Hal.RiscV64.RiscV64Iommu.TryGetReservation(PlatformAccess*, int, uint, ulong, ulong) | pointer types 1
 src/Kernel/Hal/RiscV64/RiscV64Iommu.cs | DotKernel.Hal.RiscV64.RiscV64Iommu.TryStart(PlatformAccess*, int, IIommu, string) | pointer types 1
@@ -1032,6 +1038,7 @@ src/Kernel/Hal/X64/X64Cpu.cs | DotKernel.Hal.X64.X64Cpu.GuardSpeculation(Platfor
 src/Kernel/Hal/X64/X64Cpu.cs | DotKernel.Hal.X64.X64Cpu.ReadSpeculationFacts(uint) | address-of 7
 src/Kernel/Hal/X64/X64Cpu.cs | DotKernel.Hal.X64.X64Cpu.SetCpuLocal(CpuLocal*) | pointer types 1
 src/Kernel/Hal/X64/X64Cpu.cs | DotKernel.Hal.X64.X64Cpu.SetIoPermissions(byte*, ulong) | pointer types 1
+src/Kernel/Hal/X64/X64Cpu.cs | DotKernel.Hal.X64.X64Cpu.StartSigningReturns(ulong, ulong, delegate*<Requests*, ImageLayout*, void>, Requests*, ImageLayout*) | pointer types 4, function pointers 1
 src/Kernel/Hal/X64/X64Cpu.cs | DotKernel.Hal.X64.X64Cpu.TryReadHardwareRandom(ulong, string) | address-of 2
 src/Kernel/Hal/X64/X64Iommu.cs | DotKernel.Hal.X64.X64Iommu | unsafe
 src/Kernel/Hal/X64/X64Iommu.cs | DotKernel.Hal.X64.X64Iommu.TryGetReservation(PlatformAccess*, int, uint, ulong, ulong) | pointer types 1, address-of 2

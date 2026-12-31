@@ -146,6 +146,16 @@ namespace DotKernel.Hal.Contracts
         static abstract void GuardSpeculation(PlatformAccess* platform);
 
         /// <summary>
+        /// Where the CPU can (arm64 with PAC, #105): from here on every function that saves its return address signs it with this key, and
+        /// checks it before it returns. Then, everywhere, goes on in <paramref name="next"/>, which never returns, since what is on the
+        /// stack already is not signed. Once, on the boot CPU, before the first thread and the first other CPU.
+        /// </summary>
+        static abstract void StartSigningReturns(ulong keyLow, ulong keyHigh, delegate*<Requests*, ImageLayout*, void> next, Requests* requests, ImageLayout* layout);
+
+        /// <summary>The key with which the program that this CPU runs next signs its return addresses. Interrupts masked.</summary>
+        static abstract void SetProgramKey(ulong keyLow, ulong keyHigh);
+
+        /// <summary>
         /// Before this CPU runs another program than last time (#113): no branch of the last one's steers one of the next one's.
         /// Interrupts masked.
         /// </summary>
