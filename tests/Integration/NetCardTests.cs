@@ -59,7 +59,7 @@ public sealed class NetCardTests
                 }
 
                 // The machine for riscv64 has no message interrupts.
-                await SeeAsync($"user {driver}: device [0-9]+: address [0-9a-f:]{{17}}, MTU 1500{(arch == "riscv64" && !isUsb ? ", polled" : "")}");
+                await SeeAsync($"user {driver}: device [0-9]+: MTU 1500{(arch == "riscv64" && !isUsb ? ", polled" : "")}");
                 await SeeAsync($"user device-tests: {driver}: every frame came back, also after it was killed and reloaded");
                 await qmp.AskToUnplugAsync($"card{i}", cancellation);
                 await SeeAsync($"user device-tests: {driver}: the card is gone");
@@ -74,6 +74,8 @@ public sealed class NetCardTests
             Assert.False(result.TimedOut, $"{arch}: the network scenario did not finish.\n{result.Transcript}");
             var lines = SerialOutput.Lines(result.StandardOutput);
             Assert.True(SerialOutput.HasLine(lines, "user device-tests: every network card works") && SerialOutput.HasLine(lines, "init exited with status 0"), $"{arch}:\n{result.Transcript}");
+            // The card's address is the machine's, and not for the log (#245). QEMU's begin like this.
+            Assert.DoesNotContain("52:54:00", result.StandardOutput, StringComparison.OrdinalIgnoreCase);
             Iommu.AssertQuiet(arch, iommu, result.StandardOutput, until: "ended unexpectedly; restarting it");
             Assert.True(result.ExitCode == Qemu.SuccessExitCode, $"{arch}: expected exit {Qemu.SuccessExitCode}.\n{result.Transcript}");
             // Four times: at first, killed, reloaded and plugged in again. A card may fill a short frame up.

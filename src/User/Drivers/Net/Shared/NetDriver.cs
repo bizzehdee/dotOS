@@ -104,8 +104,9 @@ namespace DotOS.Drivers.Net
                 if (_thread == null || Thread.Start(() => IpcServer.Serve(endpoint, new NetDeviceDispatcher(_session))) == null)
                     return Status.QuotaExceeded;
                 status = device.Publish(endpoint);
+                // Without its address, which tells this machine from all others (#245).
                 if (status == Status.Ok)
-                    Debug.Print("device " + Id + ": address " + AddressText(_card.Address) + ", MTU " + _card.Mtu + (_signal.HasInterrupt ? string.Empty : ", polled"));
+                    Debug.Print("device " + Id + ": MTU " + _card.Mtu + (_signal.HasInterrupt ? string.Empty : ", polled"));
                 return status;
             }
 
@@ -129,22 +130,6 @@ namespace DotOS.Drivers.Net
                 if (!surprise)
                     _card.Stop();
                 _signal.Close();
-            }
-
-            private static string AddressText(ulong address)
-            {
-                const string digits = "0123456789abcdef";
-                var text = new char[17];
-                for (var i = 0; i < 6; i++)
-                {
-                    var part = (int)(address >> (8 * i)) & 0xFF;
-                    text[i * 3] = digits[part >> 4];
-                    text[(i * 3) + 1] = digits[part & 0xF];
-                    if (i < 5)
-                        text[(i * 3) + 2] = ':';
-                }
-
-                return new string(text);
             }
         }
     }
