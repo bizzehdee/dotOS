@@ -248,6 +248,59 @@ public sealed class NvmeTests
         Assert.Equal(isSame ? 9 : 0, other.Data[0]);
     }
 
+    /// <summary>#109: one that cannot save power itself is turned off when nothing asks for anything, and the next request finds it as it was.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AControllerIsOffWhileNothingUsesIt(bool hasEvents)
+    {
+        var memory = new HostMemory();
+        var space = new SimulatedNamespace(1, 64);
+        var device = new SimulatedNvme(memory, space) { HasEvents = hasEvents };
+        var turnedOff = 0;
+        Assert.Equal(Status.Ok, NvmeController.Open(device, memory.Allocate, new CompletionWait(device.Interrupt.Wait), true, out var controller, null, isOn =>
+        {
+            Assert.Equal(isOn, device.IsOff);
+            Assert.False(!isOn && device.IsEnabled);
+            device.IsOff = !isOn;
+            Volatile.Write(ref turnedOff, turnedOff + (isOn ? 0 : 1));
+        }));
+        var disks = new List<IDisk>();
+        Assert.Equal(Status.Ok, controller!.FindDisks(disks));
+        controller.IdleMilliseconds = 1;
+        var client = new BlockClient(Assert.Single(disks));
+        List<IDisk> gone = [], found = [];
+        var watcher = Task.Run(() => controller.WaitForChanges(gone, found));
+        for (var i = 1; i <= 5; i++)
+        {
+            Assert.Equal(Status.Ok, client.Write((ulong)i, Filled((byte)i)));
+            SeeOff();
+            Assert.Equal(space.Data, space.Durable);
+            Assert.Equal(Status.Ok, client.Read((ulong)i, 1, out var data));
+            Assert.Equal(Filled((byte)i), data);
+        }
+
+        // Also a machine that sleeps, or stops, while it is off.
+        SeeOff();
+        controller.Suspend();
+        device.LosePower(space);
+        controller.Resume();
+        Assert.Equal(Status.Ok, client.Read(1, 1, out _));
+        controller.Cancel();
+        Assert.Equal(Status.DeviceRemoved, await watcher.WaitAsync(TimeSpan.FromSeconds(20), TestContext.Current.CancellationToken));
+        controller.Stop(false);
+        Assert.False(device.IsOff);
+        Assert.Empty(gone);
+        Assert.Empty(found);
+
+        // Since the last request.
+        void SeeOff()
+        {
+            var before = Volatile.Read(ref turnedOff);
+            Assert.True(SpinWait.SpinUntil(() => Volatile.Read(ref turnedOff) > before, TimeSpan.FromSeconds(20)) || device.IsOff);
+        }
+    }
+
     private static (NvmeController, BlockClient) StartOne(HostMemory memory, SimulatedNvme device)
     {
         Assert.Equal(Status.Ok, NvmeController.Open(device, memory.Allocate, new CompletionWait(device.Interrupt.Wait), true, out var controller));

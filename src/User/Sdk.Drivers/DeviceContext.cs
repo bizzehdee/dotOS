@@ -109,8 +109,11 @@ namespace DotOS.Drivers
             if (handle == 0)
                 return Status.NotFound;
             var status = MmioRegisterBlock.Map(new MmioRegion(handle), out var space);
-            if (status == Status.Ok)
-                _configuration = config = new PciConfig(space);
+            if (status != Status.Ok)
+                return status;
+            _configuration = config = new PciConfig(space);
+            // The firmware can leave a function off, and so can a driver that was killed.
+            config.TurnOn();
             return status;
         }
 

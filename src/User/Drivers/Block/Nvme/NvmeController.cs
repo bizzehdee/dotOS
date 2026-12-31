@@ -54,6 +54,7 @@ namespace DotOS.Drivers.Block.Nvme
         private const uint ChangedNamespaces = 4 | (PageBytes / 4 - 1) << 16;
         private const uint AllNamespaces = uint.MaxValue;
         private const int LookMilliseconds = 1_000;
+        private const int MostIdleLooks = 30;           // it starts anew each time, which wears it and takes a while
 
         private const uint IdentifyNamespace = 0;
         private const uint IdentifyController = 1;
@@ -77,6 +78,7 @@ namespace DotOS.Drivers.Block.Nvme
         private readonly CompletionWait _watch = new CompletionWait(null);     // the interrupt is for whoever has a request
         private readonly bool _interrupts;
         private readonly Action? _wasReset;
+        private readonly Action<bool>? _setPower;
         private readonly DmaBuffer _list;               // the addresses of the data's pages after the first
         private readonly DmaBuffer _info;               // what admin commands answer: Data can hold a request's blocks
         private readonly NvmeQueue _admin;
@@ -95,12 +97,16 @@ namespace DotOS.Drivers.Block.Nvme
         private NvmeDisk? _current;                     // whose request the I/O queue has
         private bool _isComplete;
         private bool _isDead;
+        private bool _isOff;
+        private bool _hasBeenOff;
+        private int _idleLooks;                         // since the last request
         private bool _isAbandoned;                      // a request was given up while the controller still had it
 
         private NvmeController(RegisterBlock registers, CompletionWait wait, bool interrupts, DmaBuffer[] memory, int size, ulong stride, int readyMilliseconds,
-            Action? wasReset)
+            Action? wasReset, Action<bool>? setPower)
         {
             _wasReset = wasReset;
+            _setPower = setPower;
             _registers = registers;
             _wait = wait;
             _interrupts = interrupts;
@@ -119,6 +125,9 @@ namespace DotOS.Drivers.Block.Nvme
 
         public DmaBuffer Data { get; }
 
+        /// <summary>How long nobody looks at it when nothing is asked of it; tests have less patience.</summary>
+        public int IdleMilliseconds { get; set; } = LookMilliseconds;
+
         public Gate Gate { get; } = new Gate();
 
         /// <summary>The most bytes one command moves.</summary>
@@ -130,8 +139,9 @@ namespace DotOS.Drivers.Block.Nvme
         /// Checks what the controller can do, without waiting for it. <see cref="Status.NotImplemented"/> when it lacks the NVM
         /// commands or 4 KiB pages. <paramref name="wasReset"/> is called each time it has given up all memory it had: only then may it use any.
         /// </summary>
+        /// <param name="setPower">Turns the whole device off and on again, for a controller that cannot save power by itself; null when that cannot be done.</param>
         public static Status Open(RegisterBlock registers, Func<int, DmaBuffer?> allocate, CompletionWait wait, bool interrupts, out NvmeController? controller,
-            Action? wasReset = null)
+            Action? wasReset = null, Action<bool>? setPower = null)
         {
             controller = null;
             if (registers.Length < DoorbellsAt)
@@ -158,7 +168,7 @@ namespace DotOS.Drivers.Block.Nvme
             }
 
             var units = (int)(low >> 24);
-            controller = new NvmeController(registers, wait, interrupts, memory, size, stride, (units == 0 ? 1 : units) * TimeoutUnitMilliseconds, wasReset);
+            controller = new NvmeController(registers, wait, interrupts, memory, size, stride, (units == 0 ? 1 : units) * TimeoutUnitMilliseconds, wasReset, setPower);
             return Status.Ok;
         }
 
@@ -175,20 +185,23 @@ namespace DotOS.Drivers.Block.Nvme
             while (!_wait.IsCancelled)
             {
                 Gate.Enter();
-                var hasEvents = _hasEvents;
-                if (hasEvents)
+                // One that is off says nothing, and is looked at when it is on again.
+                var isWatched = _hasEvents || _isOff || MayTurnOff;
+                if (_hasEvents && !_isOff)
                     Refresh();
                 // Those that went first: another can have the same number.
                 var ready = _gone.Count != 0 ? _gone : _found;
                 foreach (var disk in ready)
                     (ready == _gone ? gone : found).Add(disk);
                 ready.Clear();
+                if (gone.Count + found.Count == 0 && !_isOff && MayTurnOff && ++_idleLooks > MostIdleLooks)
+                    TurnOff();
                 Gate.Exit();
                 if (gone.Count + found.Count != 0)
                     return Status.Ok;
-                if (!hasEvents)
+                if (!isWatched)
                     return Status.NotImplemented;
-                _watch.Idle(LookMilliseconds);
+                _watch.Idle(IdleMilliseconds);
             }
 
             return Status.DeviceRemoved;
@@ -215,6 +228,32 @@ namespace DotOS.Drivers.Block.Nvme
 
         public void Resume()
         {
+            Return();
+            Gate.Exit();
+        }
+
+        // Only where it would otherwise save none.
+        private bool MayTurnOff => _setPower != null && _powerStates == null && !_isDead && !_wait.IsCancelled;
+
+        private void TurnOff()
+        {
+            ShutDown();
+            _setPower!(false);
+            _isOff = true;
+            if (!_hasBeenOff)
+                Debug.Print("the controller is turned off while nothing uses it");
+            _hasBeenOff = true;
+        }
+
+        private void TurnOn()
+        {
+            _setPower!(true);
+            _isOff = false;
+        }
+
+        // After it was without power, or as good as.
+        private void Return()
+        {
             var status = BringUp();
             if (status == Status.Ok)
                 status = Ask(IdentifyController, 0);
@@ -226,8 +265,6 @@ namespace DotOS.Drivers.Block.Nvme
                 _isDead = true;
                 Debug.Print("the controller did not come back: " + ((ulong)status).ToString());
             }
-
-            Gate.Exit();
         }
 
         /// <summary>Tells it that it will lose power, so it writes its cache out, then stops it (§7.6.2).</summary>
@@ -242,6 +279,8 @@ namespace DotOS.Drivers.Block.Nvme
 
         private void ShutDown()
         {
+            if (_isOff)
+                TurnOn();
             var configuration = _registers.Read32(ConfigurationAt);
             if ((configuration & Enable) != 0 && (_registers.Read32(StatusAt) & Ready) != 0)
             {
@@ -321,6 +360,13 @@ namespace DotOS.Drivers.Block.Nvme
         // Under the gate, before a request for `disk` too: does what the controller asks for since the last time.
         private Status Refresh(NvmeDisk? disk = null)
         {
+            _idleLooks = disk != null ? 0 : _idleLooks;
+            if (_isOff)
+            {
+                TurnOn();
+                Return();
+            }
+
             _admin.CollectEvent();
             if (_isAbandoned || (_admin.IsBroken && !_isDead))
                 BringUp();

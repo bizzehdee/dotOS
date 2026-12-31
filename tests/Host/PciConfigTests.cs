@@ -216,6 +216,36 @@ public sealed class PciConfigTests
         Assert.Equal((ushort)(0x8000 | 3), space.Read16(0x72));
     }
 
+    /// <summary>#109: only a function that says that it keeps its configuration is turned off.</summary>
+    [Theory]
+    [InlineData(0x0008, true)]
+    [InlineData(0x0000, false)]
+    public void AFunctionIsTurnedOffAndOn(ushort control, bool can)
+    {
+        var space = WithCapabilities(false);
+        space.Write16(0x44, (ushort)(control | 0x8100));    // events are on, and one is there
+        var config = new PciConfig(space);
+        Assert.Equal(can, config.CanTurnOff);
+        config.TurnOff();
+        Assert.Equal(can ? 0x010B : control | 0x8100, space.Read16(0x44));
+        config.TurnOn();
+        Assert.Equal(can ? 0x0108 : control | 0x8100, space.Read16(0x44));
+    }
+
+    /// <summary>One that the firmware left off is turned on whatever it keeps.</summary>
+    [Fact]
+    public void OneThatWasLeftOffIsTurnedOn()
+    {
+        var space = WithCapabilities(false);
+        space.Write16(0x44, 0x0003);
+        new PciConfig(space).TurnOn();
+        Assert.Equal(0, space.Read16(0x44));
+        var config = new PciConfig(Function());
+        Assert.False(config.CanTurnOff);
+        config.TurnOff();
+        config.TurnOn();
+    }
+
     // edu's identity, class 0x00FF00, a type 0 header.
     /// <summary>#109: a bridge's buses and windows; and another card in the place of one that was there gets nothing of it.</summary>
     [Fact]

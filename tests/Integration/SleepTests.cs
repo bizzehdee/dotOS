@@ -173,6 +173,41 @@ public sealed class SleepTests
         string ImageOf(string label) => Path.Combine(directory, label + ".img");
     }
 
+    /// <summary>
+    /// The machine stays awake, and an NVMe drive that nothing uses is turned off (PCI's D3), as QEMU's cannot save power in any other way. The next request has it back.
+    /// </summary>
+    [Theory]
+    [InlineData("x64")]
+    [InlineData("arm64")]
+    [InlineData("riscv64")]
+    public async Task AnIdleNvmeDriveIsOff(string arch)
+    {
+        _ = RepositoryLayout.KernelImage(arch);
+        var cancellation = TestContext.Current.CancellationToken;
+        var directory = Directory.CreateDirectory(Path.Combine(RepositoryLayout.OutDirectory, $"test-idle-{Guid.NewGuid():N}")).FullName;
+        try
+        {
+            var image = Path.Combine(directory, "nvme.img");
+            await FatImage.MakeAsync(image, "NVME", 1, cancellation);
+            await using var qemu = Qemu.StartTestImage(arch, scenario: "shell", interactive: true, qemuArguments:
+                ["-drive", $"if=none,id=dkidle,format=raw,file={image}", "-device", "nvme,drive=dkidle,serial=dkidle"]);
+            var shell = new TypedShell(qemu, arch);
+            await shell.SeeAsync("user init: the system is up");
+            await shell.SeeAsync("user filesystem: nvme\\S+ is mounted at /Volumes/\\S+, fat32 'NVME'");
+            var at = Regex.Match(qemu.OutputSoFar, "is mounted at (/Volumes/nvme\\S+), fat32 'NVME'").Groups[1].Value;
+            await shell.AskAsync($"append {at}/idle.txt before", $"(dk> )?appended to {at}/idle.txt");
+            await shell.SeeAsync("user nvme: the controller is turned off while nothing uses it");
+            await shell.AskAsync($"append {at}/idle.txt after", $"(dk> )?appended to {at}/idle.txt", seconds: 20);
+            await shell.AskAsync($"cat {at}/idle.txt", "(dk> )?after");
+            Assert.Equal(1, qemu.CountLines("(dk> )?before"));
+            Assert.DoesNotContain("panic: ", qemu.OutputSoFar);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
     [Theory]
     [InlineData("arm64")]
     [InlineData("riscv64")]

@@ -161,8 +161,14 @@ internal sealed class SimulatedNvme : HostRegisterBlock
 
     private uint Configuration => BinaryPrimitives.ReadUInt32LittleEndian(Bytes[0x14..]);
 
+    /// <summary>Its function is in D3, where no register answers.</summary>
+    public bool IsOff { get; set; }
+
+    protected override void Reading(int offset, int width) => Require(!IsOff, "a register was read while it was off");
+
     protected override void Written(int offset, int width)
     {
+        Require(!IsOff, "a register was written while it was off");
         if (offset == 0x14)
         {
             Configure();

@@ -34,9 +34,22 @@ namespace DotOS.Drivers.Block.Nvme
             irq = ControllerInterrupt.Open(device, config, registers, RegistersBar);
             var wait = new CompletionWait(irq == null ? null : irq.Wait);
             status = NvmeController.Open(registers, bytes => device.AllocateDma(bytes, out var buffer) == Status.Ok ? buffer : null, wait, irq != null, out var opened,
-                () => config.Enable(PciCommand.BusMaster));
+                () => config.Enable(PciCommand.BusMaster), config.CanTurnOff ? isOn => SetPower(config, isOn) : null);
             controller = opened;
             return status;
+        }
+
+        private static void SetPower(PciConfig config, bool isOn)
+        {
+            if (isOn)
+            {
+                config.TurnOn();
+                return;
+            }
+
+            // It is given back when the controller was reset.
+            config.Disable(PciCommand.BusMaster);
+            config.TurnOff();
         }
     }
 }
