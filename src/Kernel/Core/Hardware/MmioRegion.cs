@@ -20,7 +20,6 @@ namespace DotKernel.Core.Hardware
 
         private SpinLock _lock;
         private AddressSpace _mappedIn;
-        private ulong _mappedAt;
         private Capability _mappedThrough;      // compared, never read: it may be freed (CapabilityTree.Locate)
 
         [KernelAllocates]
@@ -71,16 +70,18 @@ namespace DotKernel.Core.Hardware
             _mappedIn = null;
             _mappedThrough = null;
             var result = space.MapContiguous(new VirtAddr(address), new PhysAddr(PhysicalBase), PageCount, flags, this);
-            if (result == MapResult.Mapped)
+            // Also what a failure left behind, which is then unmapped as anything else.
+            if (SpacePages != 0)
             {
                 space.AddReference();
                 _mappedIn = space;
-                _mappedAt = address;
                 _mappedThrough = through;
             }
 
             SpinLock.Release(ref _lock, state);
             stale?.Release();
+            if (result != MapResult.Mapped)
+                Unmap(null);
             return result == MapResult.Mapped ? Status.Ok
                 : result == MapResult.OutOfTableMemory ? Status.QuotaExceeded
                 : Status.InvalidAddress;
@@ -100,14 +101,12 @@ namespace DotKernel.Core.Hardware
             }
 
             var space = _mappedIn;
-            var at = _mappedAt;
             _mappedIn = null;
-            _mappedAt = 0;
             _mappedThrough = null;
             SpinLock.Release(ref _lock, state);
             if (space == null)
                 return;
-            space.UnmapFrames(new VirtAddr(at), PageCount, this);
+            space.UnmapFrames(this);
             space.Release();
         }
 

@@ -166,11 +166,13 @@ namespace DotKernel.Core.Mm
 
         /// <summary>
         /// Maps <paramref name="count"/> existing frames (a memory object's, #37) from <paramref name="start"/>, user-accessible,
-        /// with <paramref name="flags"/> (never Write and Execute, never Global). All or nothing: on any failure the pages
-        /// mapped so far are removed again; the space has not used them, so no TLB holds them.
+        /// with <paramref name="flags"/> (never Write and Execute, never Global). A failure half-way leaves
+        /// <see cref="MappedObject.SpacePages"/> pages mapped, which another thread may have used already: the caller then unmaps
+        /// them, once it holds no lock (#240).
         /// </summary>
         public MapResult MapFrames(VirtAddr start, PhysAddr* frames, ulong count, PageFlags flags, MappedObject mapping)
         {
+            mapping.SpacePages = 0;
             if (!UserRange.ContainsPages(start.Value, count, HalMmu.UserLimit))
                 return MapResult.NotCanonical;
             if ((flags & PageFlags.Global) != 0 || (flags & PageFlags.CacheModeMask) != PageFlags.CacheWriteBack)
@@ -182,18 +184,7 @@ namespace DotKernel.Core.Mm
             ulong mapped = 0;
             for (; mapped < count && result == MapResult.Mapped; mapped++)
                 result = HalMmu.Map(Root, new VirtAddr(start.Value + mapped * PageBytes), frames[mapped], flags | PageFlags.User, PageSize.Size4K);
-            if (result != MapResult.Mapped)
-            {
-                for (ulong i = 0; i + 1 < mapped; i++)
-                    HalMmu.Unmap(Root, new VirtAddr(start.Value + i * PageBytes), PageSize.Size4K);
-            }
-            else
-            {
-                mapping.SpaceNext = _objects;
-                mapping.SpaceAt = start.Value;
-                _objects = mapping;
-            }
-
+            Link(mapping, start.Value, result == MapResult.Mapped ? mapped : mapped == 0 ? 0 : mapped - 1);
             TableCharge.End();
             SpinLock.Release(ref _lock, state);
             return result;
@@ -206,6 +197,7 @@ namespace DotKernel.Core.Mm
         /// </summary>
         public MapResult MapContiguous(VirtAddr start, PhysAddr first, ulong count, PageFlags flags, MappedObject mapping)
         {
+            mapping.SpacePages = 0;
             if (!UserRange.ContainsPages(start.Value, count, HalMmu.UserLimit))
                 return MapResult.NotCanonical;
             if ((flags & (PageFlags.Global | PageFlags.Execute)) != 0)
@@ -217,40 +209,41 @@ namespace DotKernel.Core.Mm
             ulong mapped = 0;
             for (; mapped < count && result == MapResult.Mapped; mapped++)
                 result = HalMmu.Map(Root, new VirtAddr(start.Value + mapped * PageBytes), new PhysAddr(first.Value + mapped * PageBytes), flags | PageFlags.User, PageSize.Size4K);
-            if (result != MapResult.Mapped)
-            {
-                for (ulong i = 0; i + 1 < mapped; i++)
-                    HalMmu.Unmap(Root, new VirtAddr(start.Value + i * PageBytes), PageSize.Size4K);
-            }
-            else
-            {
-                mapping.SpaceNext = _objects;
-                mapping.SpaceAt = start.Value;
-                _objects = mapping;
-            }
-
+            Link(mapping, start.Value, result == MapResult.Mapped ? mapped : mapped == 0 ? 0 : mapped - 1);
             TableCharge.End();
             SpinLock.Release(ref _lock, state);
             return result;
         }
 
         /// <summary>
-        /// Removes <paramref name="count"/> pages from <paramref name="start"/> without freeing their frames (#37), then drops
-        /// this space's TLB entries on every CPU, so the frames are unreachable once it returns. No lock may be held.
+        /// Removes the pages of <paramref name="mapping"/> without freeing their frames (#37), then drops this space's TLB entries
+        /// on every CPU, so the frames are unreachable once it returns. No lock may be held.
         /// </summary>
-        public void UnmapFrames(VirtAddr start, ulong count, MappedObject mapping)
+        public void UnmapFrames(MappedObject mapping)
         {
             var state = SpinLock.Acquire(ref _lock);
-            TableCharge.Begin(Quota, HomeNode);
+            TableCharge.BeginHolding(Quota, HomeNode);
             if (Unlink(mapping))
             {
-                for (ulong i = 0; i < count; i++)
-                    HalMmu.Unmap(Root, new VirtAddr(start.Value + i * PageBytes), PageSize.Size4K);
+                for (ulong i = 0; i < mapping.SpacePages; i++)
+                    HalMmu.Unmap(Root, new VirtAddr(mapping.SpaceAt + i * PageBytes), PageSize.Size4K);
             }
 
-            TableCharge.End();
+            var tables = TableCharge.EndHolding();
             SpinLock.Release(ref _lock, state);
             TlbShootdown.InvalidateAsid(Asid);
+            KernelAddressSpace.FreeTables(tables);
+        }
+
+        // Under the lock: remembers a mapping of which `pages` pages are there, if any are.
+        private void Link(MappedObject mapping, ulong start, ulong pages)
+        {
+            mapping.SpaceAt = start;
+            mapping.SpacePages = pages;
+            if (pages == 0)
+                return;
+            mapping.SpaceNext = _objects;
+            _objects = mapping;
         }
 
         // Under the lock: takes a memory object off this space's list; false when Destroy already took it off.
@@ -273,7 +266,7 @@ namespace DotKernel.Core.Mm
             while (_objects != null)
             {
                 var mapping = _objects;
-                for (ulong i = 0; i < mapping.Pages; i++)
+                for (ulong i = 0; i < mapping.SpacePages; i++)
                     HalMmu.Unmap(root, new VirtAddr(mapping.SpaceAt + i * PageBytes), PageSize.Size4K);
                 _objects = mapping.SpaceNext;
                 mapping.SpaceNext = null;
@@ -352,11 +345,12 @@ namespace DotKernel.Core.Mm
             var root = Root;
             Root = default;
             MappedPages = 0;
+            HeldTables tables = default;
             if (root.Value != 0)
             {
-                TableCharge.Begin(Quota, HomeNode);
+                TableCharge.BeginHolding(Quota, HomeNode);
                 DetachMemoryObjects(root);
-                TableCharge.End();
+                tables = TableCharge.EndHolding();
             }
 
             SpinLock.Release(ref _lock, state);
@@ -365,6 +359,7 @@ namespace DotKernel.Core.Mm
 
             // First no CPU may hold a translation through it, then its frames and tables go back, then its ASID.
             TlbShootdown.InvalidateAsid(Asid);
+            KernelAddressSpace.FreeTables(tables);
             state = SpinLock.Acquire(ref s_lock);
             s_destroying = FrameOwner.Process(Owner);
             s_destroyingQuota = Quota;

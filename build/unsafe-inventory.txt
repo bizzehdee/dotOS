@@ -357,14 +357,17 @@ src/Kernel/Core/Mm/FrameAllocator.cs | DotKernel.Core.Mm.FrameAllocator._owners 
 src/Kernel/Core/Mm/FrameBitmap.cs | DotKernel.Core.Mm.FrameBitmap | unsafe
 src/Kernel/Core/Mm/FrameBitmap.cs | DotKernel.Core.Mm.FrameBitmap..ctor(ulong*, ulong) | pointer types 1
 src/Kernel/Core/Mm/FrameBitmap.cs | DotKernel.Core.Mm.FrameBitmap._words | pointer types 1
+src/Kernel/Core/Mm/HeldTables.cs | DotKernel.Core.Mm.HeldTables | unsafe
 src/Kernel/Core/Mm/HomeNodes.cs | DotKernel.Core.Mm.HomeNodes | unsafe
 src/Kernel/Core/Mm/InstructionCache.cs | DotKernel.Core.Mm.InstructionCache | unsafe
 src/Kernel/Core/Mm/KernelAddressSpace.cs | DotKernel.Core.Mm.KernelAddressSpace | unsafe
+src/Kernel/Core/Mm/KernelAddressSpace.cs | DotKernel.Core.Mm.KernelAddressSpace.FreeTables(HeldTables) | address-of 1
 src/Kernel/Core/Mm/KernelAddressSpace.cs | DotKernel.Core.Mm.KernelAddressSpace.MapDirectMap(PhysAddr, MemoryMapResponse*) | pointer types 1
 src/Kernel/Core/Mm/KernelAddressSpace.cs | DotKernel.Core.Mm.KernelAddressSpace.MapDirectPass(PhysAddr, MemoryMapResponse*, bool, PageFlags) | pointer types 1
 src/Kernel/Core/Mm/KernelAddressSpace.cs | DotKernel.Core.Mm.KernelAddressSpace.MapFramebuffers(PhysAddr, MemoryMapResponse*) | pointer types 1
 src/Kernel/Core/Mm/KernelAddressSpace.cs | DotKernel.Core.Mm.KernelAddressSpace.MapWritableSegment(PhysAddr, PhysAddr, ImageLayout*) | pointer types 1
-src/Kernel/Core/Mm/KernelAddressSpace.cs | DotKernel.Core.Mm.KernelAddressSpace.SwitchFromBootLoader(Requests*, ImageLayout*) | pointer types 2, address-of 2
+src/Kernel/Core/Mm/KernelAddressSpace.cs | DotKernel.Core.Mm.KernelAddressSpace.SwitchFromBootLoader(Requests*, ImageLayout*) | pointer types 2
+src/Kernel/Core/Mm/KernelAddressSpace.cs | DotKernel.Core.Mm.KernelAddressSpace.TableMemory | address-of 2
 src/Kernel/Core/Mm/KernelAddressSpace.cs | DotKernel.Core.Mm.KernelAddressSpace.Unmap(VirtAddr, ulong, PhysAddr*) | pointer types 1
 src/Kernel/Core/Mm/KernelHeap.cs | DotKernel.Core.Mm.KernelHeap | unsafe
 src/Kernel/Core/Mm/KernelHeap.cs | DotKernel.Core.Mm.KernelHeap.AllocateLarge(ulong) | pointer types 2

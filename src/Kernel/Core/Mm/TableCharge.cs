@@ -1,5 +1,6 @@
 using DotKernel.Core.Caps;
 using DotKernel.Core.Smp;
+using DotKernel.Hal.Contracts;
 
 namespace DotKernel.Core.Mm
 {
@@ -8,12 +9,14 @@ namespace DotKernel.Core.Mm
     /// and freed. The page-table editor allocates and frees table frames through KernelAddressSpace's callbacks, which
     /// know nothing of address spaces; an address space names its quota here, per CPU, for as long as it holds its lock
     /// (interrupts masked, so the CPU cannot change), and the callbacks charge and refund whatever is named. The node that the
-    /// tables are taken from (#103) goes the same way.
+    /// tables are taken from (#103) goes the same way, and so do tables that become empty but may not be given back yet (#240).
     /// </summary>
     internal static class TableCharge
     {
         private static Quota[] s_perCpu;
         private static int[] s_nodes;
+        private static HeldTables[] s_held;
+        private static bool[] s_isHolding;
 
         [KernelAllocates]
         public static void Initialise()
@@ -22,6 +25,8 @@ namespace DotKernel.Core.Mm
             for (var i = 0; i < nodes.Length; i++)
                 nodes[i] = MemoryNodes.None;
             s_nodes = nodes;
+            s_held = new HeldTables[Cpus.Count];
+            s_isHolding = new bool[Cpus.Count];
             s_perCpu = new Quota[Cpus.Count];
         }
 
@@ -56,6 +61,35 @@ namespace DotKernel.Core.Mm
                 return;
             s_perCpu[Cpus.CurrentIndex] = null;
             s_nodes[Cpus.CurrentIndex] = MemoryNodes.None;
+        }
+
+        /// <summary>As <see cref="Begin"/>, but tables that become empty are kept until <see cref="EndHolding"/> hands them over.</summary>
+        public static void BeginHolding(Quota quota, int node)
+        {
+            Begin(quota, node);
+            if (s_perCpu != null)
+                s_isHolding[Cpus.CurrentIndex] = true;
+        }
+
+        /// <summary>The tables that became empty, for <see cref="KernelAddressSpace.FreeTables"/> once no CPU can go through them.</summary>
+        public static HeldTables EndHolding()
+        {
+            End();
+            if (s_perCpu == null)
+                return default;
+            var held = s_held[Cpus.CurrentIndex];
+            s_held[Cpus.CurrentIndex] = default;
+            s_isHolding[Cpus.CurrentIndex] = false;
+            return held;
+        }
+
+        /// <summary>Whether <paramref name="table"/> was kept, and is not to be given back now.</summary>
+        public static bool TryHold(in PageTableMemory memory, ulong table)
+        {
+            if (s_perCpu == null || !s_isHolding[Cpus.CurrentIndex])
+                return false;
+            s_held[Cpus.CurrentIndex].Add(memory, table);
+            return true;
         }
     }
 }

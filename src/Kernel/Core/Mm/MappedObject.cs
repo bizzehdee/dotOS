@@ -14,6 +14,9 @@ namespace DotKernel.Core.Mm
         internal MappedObject SpaceNext;
         internal ulong SpaceAt;
 
+        /// <summary>How many pages are really there, from the first: fewer than <see cref="Pages"/> after a mapping that failed half-way, 0 if none (#240).</summary>
+        internal ulong SpacePages;
+
         /// <summary>How many 4 KiB pages it maps.</summary>
         public abstract ulong Pages { get; }
     }

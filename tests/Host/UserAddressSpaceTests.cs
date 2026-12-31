@@ -47,7 +47,9 @@ public sealed unsafe class UserAddressSpaceTests : IDisposable
     [InlineData(0UL, 1UL, false)]
     [InlineData(User + 1, 1UL, false)]                   // not page-aligned
     [InlineData(User, 0UL, false)]                       // no pages
-    [InlineData(Limit - Page, 1UL, true)]
+    [InlineData(Limit - 2 * Page, 1UL, true)]
+    [InlineData(Limit - 2 * Page, 2UL, false)]           // the last page stays unmapped (#239)
+    [InlineData(Limit - Page, 1UL, false)]
     [InlineData(Limit - Page, 2UL, false)]               // past the limit
     [InlineData(Limit, 1UL, false)]
     [InlineData(User, ulong.MaxValue / Page, false)]     // would wrap
@@ -65,6 +67,32 @@ public sealed unsafe class UserAddressSpaceTests : IDisposable
     [InlineData(UserRange.Lowest - 1, 1UL, false)]
     public void ContainsBytesOnlyInsideTheUserHalf(ulong start, ulong length, bool expected) =>
         Assert.Equal(expected, UserRange.ContainsBytes(start, length, Limit));
+
+    [Fact]
+    public void HeldTablesComeBackOnlyWhenAskedForAndReadAsEmptyUntilThen()
+    {
+        var memory = _pool.Memory;
+        var before = _pool.InUse;
+        var tables = new ulong[3];
+        HeldTables held = default;
+        Assert.True(held.IsEmpty);
+        for (var i = 0; i < tables.Length; i++)
+        {
+            tables[i] = memory.AllocateZeroedFrame();
+            held.Add(memory, tables[i]);
+        }
+
+        Assert.Equal(before + tables.Length, _pool.InUse);
+        foreach (var table in tables)
+        {
+            var first = _pool.Table(table)[0];
+            Assert.False(X64PageTableFormat.IsValid(first) || Arm64PageTableFormat.IsValid(first) || Sv39PageTableFormat.IsValid(first) || Sv48PageTableFormat.IsValid(first));
+        }
+
+        held.Free(memory);
+        Assert.True(held.IsEmpty);
+        Assert.Equal(before, _pool.InUse);
+    }
 
     [Fact]
     public void AsidPoolHandsOutEachOnceAndNeverZero()

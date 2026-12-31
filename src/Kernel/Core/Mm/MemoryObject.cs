@@ -20,9 +20,8 @@ namespace DotKernel.Core.Mm
         private readonly PhysAddr[] _frames;
         private Hardware.DeviceGrant _grant;        // DMA memory counted against a device's grant (#53)
         private SpinLock _lock;
-        private bool _moving;                       // between two owners, or being made executable: not mappable now
+        private bool _moving;                       // between two owners, being unmapped or made executable: not mappable now
         private AddressSpace _mappedIn;
-        private ulong _mappedAt;
 
         [KernelAllocates]
         private MemoryObject(uint owner, ulong pages)
@@ -150,18 +149,23 @@ namespace DotKernel.Core.Mm
                         MoveCharge(payer);
                 }
 
-                space.AddReference();
-                _mappedIn = space;
-                _mappedAt = address;
             }
-
             else
             {
                 payer?.Refund(ChargedBytes, 0);
             }
 
+            // Also what a failure left behind, which is then unmapped as anything else.
+            if (SpacePages != 0)
+            {
+                space.AddReference();
+                _mappedIn = space;
+            }
+
             SpinLock.Release(ref _lock, state);
             stale?.Release();
+            if (result != MapResult.Mapped)
+                Unmap();
             return result == MapResult.Mapped ? Status.Ok
                 : result == MapResult.OutOfTableMemory ? Status.QuotaExceeded
                 : result == MapResult.WriteAndExecute ? Status.InvalidArgument
@@ -197,13 +201,16 @@ namespace DotKernel.Core.Mm
         {
             var state = SpinLock.Acquire(ref _lock);
             var space = _mappedIn;
-            var at = _mappedAt;
             _mappedIn = null;
-            _mappedAt = 0;
+            if (space != null)
+                _moving = true;         // until its pages are gone, nobody else may have it
             SpinLock.Release(ref _lock, state);
             if (space == null)
                 return;
-            space.UnmapFrames(new VirtAddr(at), Pages, this);
+            space.UnmapFrames(this);
+            state = SpinLock.Acquire(ref _lock);
+            _moving = false;
+            SpinLock.Release(ref _lock, state);
             space.Release();
         }
 
@@ -214,7 +221,7 @@ namespace DotKernel.Core.Mm
                 return Status.InvalidArgument;
             var state = SpinLock.Acquire(ref _lock);
             var space = _mappedIn;
-            var at = _mappedAt;
+            var at = SpaceAt;
             SpinLock.Release(ref _lock, state);
             if (space == null)
                 return Status.InvalidArgument;

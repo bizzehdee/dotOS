@@ -40,6 +40,15 @@ namespace DotOS.Tests.KernelTests
             ok &= Kernel.Check(address != 0, "mem-sender: MemMap failed everywhere");
             ok &= Kernel.Check(Kernel.Call(SyscallNumber.MemMap, out _, memory, address + 0x100_0000, ReadWrite) == Status.InvalidArgument, "mem-sender: a second map was accepted");
 
+            // The last page of the user half (#239), and one that runs into this one half-way (#240), which stays as it was.
+            ok &= Kernel.Check(Kernel.Call(SyscallNumber.MemCreate, out var other, 2) == Status.Ok, "mem-sender: a second MemCreate failed");
+            ok &= Kernel.Check(Kernel.Call(SyscallNumber.MemMap, out _, other, (1UL << (int)Start.Info->AddressBits) - 2 * PageBytes, ReadWrite) == Status.InvalidAddress,
+                "mem-sender: the last page could be mapped");
+            ok &= Kernel.Check(Kernel.Call(SyscallNumber.MemMap, out _, other, address - PageBytes, ReadWrite) == Status.InvalidAddress, "mem-sender: two objects at one address");
+            ok &= Kernel.Check(Kernel.Call(SyscallNumber.DebugPrint, out _, address - PageBytes, 8) == Status.InvalidAddress, "mem-sender: a refused map left a page behind");
+            ok &= Kernel.Check(Kernel.Call(SyscallNumber.MemMap, out _, other, address - 2 * PageBytes, ReadWrite) == Status.Ok, "mem-sender: no map after a refused one");
+            ok &= Kernel.Check(Kernel.Call(SyscallNumber.CapClose, out _, other) == Status.Ok, "mem-sender: CapClose failed");
+
             var words = (ulong*)address;
             for (ulong i = 0; i < Pages * PageBytes / 8; i++)
                 words[i] = 0xC0DE_0000_0000_0000 | i;

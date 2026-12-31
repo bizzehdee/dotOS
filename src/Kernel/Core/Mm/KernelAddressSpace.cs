@@ -47,8 +47,7 @@ namespace DotKernel.Core.Mm
 
         public static void SwitchFromBootLoader(Requests* requests, ImageLayout* layout)
         {
-            var memory = new PageTableMemory(PhysicalMemory.DirectMapOffset, &AllocateTableFrame, &FreeTableFrame);
-            if (!HalMmu.Initialise(memory))
+            if (!HalMmu.Initialise(TableMemory))
                 Stop("the boot loader's paging mode is not one this kernel handles");
 
             var bootRoot = HalMmu.CurrentRoot;
@@ -348,9 +347,19 @@ namespace DotKernel.Core.Mm
 
         private static void FreeTableFrame(ulong physical)
         {
-            PhysicalMemory.Free(new PhysAddr(physical));
             TableCharge.Current?.Refund(Charges.PageBytes, 0);
+            if (!TableCharge.TryHold(TableMemory, physical))
+                PhysicalMemory.Free(new PhysAddr(physical));
         }
+
+        /// <summary>Gives back tables that were kept while CPUs could still go through them (#240).</summary>
+        public static void FreeTables(HeldTables tables) =>
+            tables.Free(new PageTableMemory(PhysicalMemory.DirectMapOffset, null, &FreeHeldFrame));
+
+        // Refunded already. Interrupts may be on here, so this looks at nothing that belongs to a CPU.
+        private static void FreeHeldFrame(ulong physical) => PhysicalMemory.Free(new PhysAddr(physical));
+
+        private static PageTableMemory TableMemory => new(PhysicalMemory.DirectMapOffset, &AllocateTableFrame, &FreeTableFrame);
 
         private static void Stop(string reason)
         {
