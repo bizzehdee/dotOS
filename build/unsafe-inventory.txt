@@ -951,10 +951,11 @@ src/Kernel/Hal/RiscV64/Sbi.cs | DotKernel.Hal.RiscV64.Sbi.SendIpi(ulong) | addre
 src/Kernel/Hal/RiscV64/SvPageTable.cs | DotKernel.Hal.RiscV64.SvPageTable | unsafe
 src/Kernel/Hal/RiscV64/SvPageTable.cs | DotKernel.Hal.RiscV64.SvPageTable.TryFindLeaf(ulong, ulong, ulong, ulong) | pointer types 1
 src/Kernel/Hal/X64/AmdViIommu.cs | DotKernel.Hal.X64.AmdViIommu | unsafe
-src/Kernel/Hal/X64/AmdViIommu.cs | DotKernel.Hal.X64.AmdViIommu..ctor(PlatformAccess*, ulong, Ivrs, int, uint, uint) | pointer types 1
+src/Kernel/Hal/X64/AmdViIommu.cs | DotKernel.Hal.X64.AmdViIommu..ctor(PlatformAccess*, ulong, Ivrs, int, uint, uint, byte) | pointer types 1
 src/Kernel/Hal/X64/AmdViIommu.cs | DotKernel.Hal.X64.AmdViIommu.EntryOf(uint) | pointer types 1
+src/Kernel/Hal/X64/AmdViIommu.cs | DotKernel.Hal.X64.AmdViIommu.PhysicalOf(ulong*) | pointer types 1
+src/Kernel/Hal/X64/AmdViIommu.cs | DotKernel.Hal.X64.AmdViIommu.TryAllocate() | pointer types 4
 src/Kernel/Hal/X64/AmdViIommu.cs | DotKernel.Hal.X64.AmdViIommu.TryStart(PlatformAccess*, ulong, Ivrs, int, uint, uint, byte, string) | pointer types 1
-src/Kernel/Hal/X64/AmdViIommu.cs | DotKernel.Hal.X64.AmdViIommu.TryTurnOn(byte) | pointer types 4
 src/Kernel/Hal/X64/AmdViIommu.cs | DotKernel.Hal.X64.AmdViIommu._commands | pointer types 1
 src/Kernel/Hal/X64/AmdViIommu.cs | DotKernel.Hal.X64.AmdViIommu._devices | pointer types 1
 src/Kernel/Hal/X64/AmdViIommu.cs | DotKernel.Hal.X64.AmdViIommu._events | pointer types 1
@@ -985,9 +986,10 @@ src/Kernel/Hal/X64/Topology/CpuidSnapshot.cs | DotKernel.Hal.X64.CpuidSnapshot |
 src/Kernel/Hal/X64/VtdIommu.cs | DotKernel.Hal.X64.VtdIommu | unsafe
 src/Kernel/Hal/X64/VtdIommu.cs | DotKernel.Hal.X64.VtdIommu..ctor(PlatformAccess*, ulong, Dmar, int, ulong, ulong) | pointer types 1
 src/Kernel/Hal/X64/VtdIommu.cs | DotKernel.Hal.X64.VtdIommu.Cleaner | function pointers 1, address-of 1
+src/Kernel/Hal/X64/VtdIommu.cs | DotKernel.Hal.X64.VtdIommu.PhysicalOf(ulong*) | pointer types 1
+src/Kernel/Hal/X64/VtdIommu.cs | DotKernel.Hal.X64.VtdIommu.TryAllocate() | pointer types 3
 src/Kernel/Hal/X64/VtdIommu.cs | DotKernel.Hal.X64.VtdIommu.TryFindContext(uint, bool, ulong*) | pointer types 2
 src/Kernel/Hal/X64/VtdIommu.cs | DotKernel.Hal.X64.VtdIommu.TryStart(PlatformAccess*, ulong, ulong, Dmar, int, string) | pointer types 1
-src/Kernel/Hal/X64/VtdIommu.cs | DotKernel.Hal.X64.VtdIommu.TryTurnOn(bool) | pointer types 3
 src/Kernel/Hal/X64/VtdIommu.cs | DotKernel.Hal.X64.VtdIommu._platform | pointer types 1
 src/Kernel/Hal/X64/VtdIommu.cs | DotKernel.Hal.X64.VtdIommu._queue | pointer types 1
 src/Kernel/Hal/X64/VtdIommu.cs | DotKernel.Hal.X64.VtdIommu._root | pointer types 1

@@ -165,3 +165,6 @@
 - [a-cpu-that-starts-again-has-no-boot-loader.md](a-cpu-that-starts-again-has-no-boot-loader.md): how each architecture gets a CPU back into the kernel after it was off, and that CPU 0 is not always the one that booted; read before you change how CPUs start, or work on suspend.
 - [count-and-ask-the-same-cpus.md](count-and-ask-the-same-cpus.md): how a CPU that came back hung every TLB shootdown, and how to look into such a hang; read before you send something to all CPUs, or when a guest with several CPUs stands still.
 - [qemu-mwait-does-not-sleep.md](qemu-mwait-does-not-sleep.md): what QEMU has of idle states and frequency control, and why the kernel idles by `hlt` in a guest; read before you change how CPUs wait.
+- [a-driver-learns-of-a-sleep-after-its-bus.md](a-driver-learns-of-a-sleep-after-its-bus.md): why a USB class driver has to rest during a sleep, and what the device and the bus each forget; read before you make a driver resumable.
+- [would-block-is-no-result.md](would-block-is-no-result.md): how a busy volume made a suspension wait for ever, only under load; read before you write a call whose answer is collected later.
+- [the-shells-tests-hold-up-init.md](the-shells-tests-hold-up-init.md): why requests to Power are not answered in two of the test scenarios; read before you test anything that Power passes to Init.

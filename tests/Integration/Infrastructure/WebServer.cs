@@ -17,6 +17,7 @@ internal sealed class WebServer : IAsyncDisposable
     private readonly SslStreamCertificateContext? _certificate;
     private readonly CancellationTokenSource _end = new();
     private readonly Task _serving;
+    private Func<Task>? _halfway;
 
     public WebServer(TestAuthority? certificate, TestAuthority? authority)
     {
@@ -27,6 +28,9 @@ internal sealed class WebServer : IAsyncDisposable
     }
 
     public ConcurrentDictionary<string, byte[]> Files { get; } = [];
+
+    /// <summary>What happens when a file is half sent; the rest follows after it.</summary>
+    public Func<Task>? Halfway { set => _halfway = value; }
 
     public int Port => ((IPEndPoint)_listener.LocalEndpoint).Port;
 
@@ -81,8 +85,13 @@ internal sealed class WebServer : IAsyncDisposable
         await stream.WriteAsync(Encoding.ASCII.GetBytes($"HTTP/1.1 {head}\r\nConnection: close\r\n\r\n"), limit.Token);
         if (file != null && !isMove)
         {
-            foreach (var piece in file.Chunk(50_000))
+            foreach (var (index, piece) in file.Chunk(50_000).Index())
+            {
+                if (index * 100_000L >= file.Length && Interlocked.Exchange(ref _halfway, null) is { } halfway)
+                    await halfway();
                 await stream.WriteAsync((byte[])[.. Encoding.ASCII.GetBytes($"{piece.Length:x}\r\n"), .. piece, 13, 10], limit.Token);
+            }
+
             await stream.WriteAsync("0\r\n\r\n"u8.ToArray(), limit.Token);
         }
 

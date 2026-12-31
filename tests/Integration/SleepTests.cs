@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.RegularExpressions;
 using DotOS.Tests.Integration.Infrastructure;
 using Xunit;
@@ -201,6 +202,60 @@ public sealed class SleepTests
             await shell.AskAsync($"cat {at}/idle.txt", "(dk> )?after");
             Assert.Equal(1, qemu.CountLines("(dk> )?before"));
             Assert.DoesNotContain("panic: ", qemu.OutputSoFar);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    /// <summary>A text that is on its way over the network when the machine falls asleep comes in full, over the same connection.</summary>
+    [Theory]
+    [InlineData("virtio-net-pci-non-transitional", "")]
+    [InlineData("e1000e", "")]
+    [InlineData("usb-net", ",bus=dkusb.0,port=1")]
+    public async Task AConnectionStaysOpenAcrossSleeps(string card, string place)
+    {
+        const string Host = "10.0.2.2";
+        const int Lines = 1000;
+        _ = RepositoryLayout.KernelImage("x64");
+        var cancellation = TestContext.Current.CancellationToken;
+        var directory = Directory.CreateDirectory(Path.Combine(RepositoryLayout.OutDirectory, $"test-sleep-{Guid.NewGuid():N}")).FullName;
+        try
+        {
+            var system = Path.Combine(directory, "disk.img");
+            File.Copy(RepositoryLayout.RequireBuilt(Path.Combine(RepositoryLayout.OutDirectory, "disk.img")), system);
+            await using var server = new WebServer(null, null);
+            server.Files["/lines.txt"] = Encoding.ASCII.GetBytes(string.Concat(Enumerable.Range(1, Lines).Select(i => $"line {i} {new string('.', 60)}\n")));
+            var isHalf = new TaskCompletionSource();
+            var isAwake = new TaskCompletionSource();
+            server.Halfway = () =>
+            {
+                isHalf.SetResult();
+                return isAwake.Task;
+            };
+            var socket = Qmp.NewSocketPath();
+            await using var qemu = Qemu.StartTestImage("x64", image: system, interactive: true, qemuArguments:
+                [.. Suspendable, .. Qmp.Arguments(socket), "-device", "qemu-xhci,id=dkusb", "-netdev", "user,id=net0", "-device", $"{card},netdev=net0{place}"]);
+            await using var qmp = await Qmp.ConnectAsync(socket, Qemu.BootTimeout, cancellation);
+            var shell = new TypedShell(qemu, "x64");
+            await shell.SeeAsync("user init: the system is up");
+            await shell.SeeAsync("user filesystem: \\S+ is mounted at /, fat32 'DOTOS'");
+            await shell.AskAsync("net", ".*10\\.0\\.2\\.15.*");
+            await shell.AskAsync("app allow fetch network-local", "(dk> )?fetch: network-local: yes");
+            await qemu.WriteInputAsync($"run fetch http://{Host}:{server.Port}/lines.txt\r");
+            await isHalf.Task.WaitAsync(TimeSpan.FromSeconds(60), cancellation);
+            for (var i = 1; i <= Sleeps; i++)
+            {
+                await qemu.WriteInputAsync("power suspend\r");
+                await qmp.WakeWhenAsleepAsync(TimeSpan.FromSeconds(60), cancellation);
+                await shell.SeeAsync("(dk> )?the machine is awake again", i);
+            }
+
+            isAwake.SetResult();
+            await shell.SeeAsync($"line {Lines} \\.+");
+            // It checks that it has every piece. The lines cannot be counted: those of the log can be in the middle of one.
+            await shell.SeeAsync("fetch ended with status 0");
         }
         finally
         {
