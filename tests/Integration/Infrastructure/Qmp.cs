@@ -84,6 +84,18 @@ public sealed class Qmp : IAsyncDisposable
         }
     }
 
+    /// <summary>Waits until the machine sleeps (#109), and wakes it.</summary>
+    public async Task WakeWhenAsleepAsync(TimeSpan timeout, CancellationToken cancellationToken)
+    {
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        limit.CancelAfter(timeout);
+        while ((string?)(await ReadMessageAsync(limit.Token))["event"] != "SUSPEND")
+        {
+        }
+
+        await ExecuteAsync("system_wakeup", null, cancellationToken);
+    }
+
     /// <summary>Writes a 16-bit I/O port as the machine's processor would.</summary>
     public Task WritePortAsync(ushort port, ushort value, CancellationToken cancellationToken) =>
         ExecuteAsync("human-monitor-command", new JsonObject { ["command-line"] = $"o/w 0x{port:x} 0x{value:x}" }, cancellationToken);

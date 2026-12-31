@@ -32,9 +32,11 @@ public sealed partial class AssemblyBudgetTests
     // stack, so before any C# can run. x64 begins in real mode, and arm64 may have to come down from EL2 first. Also riscv64's SBI call with three arguments
     // and reading arm64's hcr_el2.
     // Raised by #102 (2026-12-31) on x64 from 716: monitor and mwait, with sti right before the latter so that no interrupt is lost.
+    // Raised by #109 (2026-12-31) on x64 from 725: leaving the registers where the CPU that wakes from sleep finds them, and wbinvd. The way back is the
+    // one of CPUs that were off and the second half of a context switch.
     private static readonly Dictionary<string, int> Budgets = new()
     {
-        ["X64"] = 725,
+        ["X64"] = 734,
         ["Arm64"] = 739,
         ["RiscV64"] = 552,
         ["Common"] = 0,

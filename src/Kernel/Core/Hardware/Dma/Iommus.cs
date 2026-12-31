@@ -33,6 +33,9 @@ namespace DotKernel.Core.Hardware
         private static int s_faultLines;
         private static IommuFault s_lastFault;
 
+        /// <summary>How many work; without one, a device reaches all memory.</summary>
+        public static int Count => s_count;
+
         /// <summary>Once the interrupt controller works and before any process runs.</summary>
         [KernelAllocates]
         public static void Start()

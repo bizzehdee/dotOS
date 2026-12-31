@@ -470,6 +470,29 @@ public sealed unsafe class AcpiTableTests
         Assert.False(Fadt.TryReadControl(image.At(image.Place(AcpiImage.Table("FACP", body))), least, true, out _));
     }
 
+    /// <summary>#109: both halves of the event registers are behind one address, so they are twice as long as the control register.</summary>
+    [Fact]
+    public void ThePm1StatusRegistersComeFromTheExtendedAddressOrThePort()
+    {
+        const int least = 276;
+        using var image = new AcpiImage();
+        var body = FadtBody(port: 0x608, length: 4, flags: 0, extendedSpace: 1, extendedAddress: 0);
+        BitConverter.GetBytes(0x600u).CopyTo(body, 56 - 36);
+        body[88 - 36] = 4;
+        var plain = image.Place(AcpiImage.Table("FACP", body));
+        Assert.True(Fadt.TryReadStatus(image.At(plain), least, false, out var status));
+        Assert.Equal((GenericAddress.SpaceSystemIo, 0x600ul), (status.Space, status.Address));
+        Assert.False(Fadt.TryReadStatus(image.At(plain), least, true, out _));
+
+        body[160 - 36] = GenericAddress.SpaceSystemMemory;
+        BitConverter.GetBytes(0xFED0_1000ul).CopyTo(body, 160 - 36 + 4);
+        Assert.True(Fadt.TryReadStatus(image.At(image.Place(AcpiImage.Table("FACP", body))), least, true, out status));
+        Assert.Equal((GenericAddress.SpaceSystemMemory, 0xFED0_1000ul), (status.Space, status.Address));
+
+        body[88 - 36] = 2;
+        Assert.False(Fadt.TryReadStatus(image.At(image.Place(AcpiImage.Table("FACP", body))), least, false, out _));
+    }
+
     [Fact]
     public void ASleepTypeChangesNothingElseInTheRegister()
     {

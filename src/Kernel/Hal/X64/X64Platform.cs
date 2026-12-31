@@ -78,6 +78,8 @@ namespace DotKernel.Hal.X64
                 Instructions.InByte(KeyboardStatusPort);        // a slow read; there is nothing else to wait on
         }
 
+        public static SleepResult Sleep(PlatformAccess* platform, byte typeA, byte typeB) => X64Sleep.Sleep(platform, typeA, typeB);
+
         private static void Sleep(PlatformAccess* platform, GenericAddress register, byte type, bool isEnabled)
         {
             if (register.Space == GenericAddress.SpaceSystemIo)

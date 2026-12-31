@@ -169,6 +169,8 @@ src/Kernel/Core/Boot/SchedScenarios.cs | DotKernel.Core.Boot.SchedScenarios | un
 src/Kernel/Core/Boot/SchedScenarios.cs | DotKernel.Core.Boot.SchedScenarios.Latency() | address-of 1
 src/Kernel/Core/Boot/SchedScenarios.cs | DotKernel.Core.Boot.SchedScenarios.RealTime() | address-of 1
 src/Kernel/Core/Boot/SchedScenarios.cs | DotKernel.Core.Boot.SchedScenarios.StartSpinner(SchedGroup, ulong) | address-of 1
+src/Kernel/Core/Boot/SleepScenarios.cs | DotKernel.Core.Boot.SleepScenarios | unsafe
+src/Kernel/Core/Boot/SleepScenarios.cs | DotKernel.Core.Boot.SleepScenarios.Run() | address-of 2
 src/Kernel/Core/Boot/SmpScenarios.cs | DotKernel.Core.Boot.SmpScenarios | unsafe
 src/Kernel/Core/Boot/SmpScenarios.cs | DotKernel.Core.Boot.SmpScenarios.LockStress() | address-of 1
 src/Kernel/Core/Boot/SmpScenarios.cs | DotKernel.Core.Boot.SmpScenarios.PanicElsewhere() | address-of 1
@@ -399,6 +401,7 @@ src/Kernel/Core/Mm/UserCopy.cs | DotKernel.Core.Mm.UserCopy.Copy(byte*, byte*, u
 src/Kernel/Core/Mm/UserCopy.cs | DotKernel.Core.Mm.UserCopy.In(TPages, ulong, byte*, ulong, ulong) | pointer types 1
 src/Kernel/Core/Mm/UserCopy.cs | DotKernel.Core.Mm.UserCopy.Out(TPages, byte*, ulong, ulong, ulong) | pointer types 1
 src/Kernel/Core/Power/CpuPower.cs | DotKernel.Core.Power.CpuPower | unsafe
+src/Kernel/Core/Power/MachineSleep.cs | DotKernel.Core.Power.MachineSleep | unsafe
 src/Kernel/Core/Rt/Allocation.cs | DotKernel.Core.Rt.Allocation | unsafe
 src/Kernel/Core/Rt/Allocation.cs | DotKernel.Core.Rt.Allocation.Finish(ulong, MethodTable*) | pointer types 3, Unsafe calls 1
 src/Kernel/Core/Rt/Allocation.cs | DotKernel.Core.Rt.Allocation.NewAnyArray(MethodTable*, nint) | pointer types 2
@@ -550,6 +553,7 @@ src/Kernel/Hal/Arm64/Arm64Platform.cs | DotKernel.Hal.Arm64.Arm64Platform.Consol
 src/Kernel/Hal/Arm64/Arm64Platform.cs | DotKernel.Hal.Arm64.Arm64Platform.FindPsci(PlatformAccess*) | pointer types 1
 src/Kernel/Hal/Arm64/Arm64Platform.cs | DotKernel.Hal.Arm64.Arm64Platform.PowerOff(PlatformAccess*, bool, byte, byte) | pointer types 1
 src/Kernel/Hal/Arm64/Arm64Platform.cs | DotKernel.Hal.Arm64.Arm64Platform.Reset(PlatformAccess*) | pointer types 1
+src/Kernel/Hal/Arm64/Arm64Platform.cs | DotKernel.Hal.Arm64.Arm64Platform.Sleep(PlatformAccess*, byte, byte) | pointer types 1
 src/Kernel/Hal/Arm64/Arm64Platform.cs | DotKernel.Hal.Arm64.Arm64Platform.TryFindConsoleInterrupt(PlatformAccess*, uint, bool) | pointer types 1
 src/Kernel/Hal/Arm64/Arm64Platform.cs | DotKernel.Hal.Arm64.Arm64Platform.TryStartSerialReceive(PlatformAccess*, IrqLine) | pointer types 1
 src/Kernel/Hal/Arm64/Arm64Smp.cs | DotKernel.Hal.Arm64.Arm64Smp | unsafe
@@ -637,8 +641,10 @@ src/Kernel/Hal/Common/Acpi/Fadt.cs | DotKernel.Hal.Acpi.Fadt.ReadFacs(byte*, uin
 src/Kernel/Hal/Common/Acpi/Fadt.cs | DotKernel.Hal.Acpi.Fadt.TryReadArmBootFlags(byte*, uint, ushort) | pointer types 1
 src/Kernel/Hal/Common/Acpi/Fadt.cs | DotKernel.Hal.Acpi.Fadt.TryReadControl(byte*, uint, bool, GenericAddress) | pointer types 1
 src/Kernel/Hal/Common/Acpi/Fadt.cs | DotKernel.Hal.Acpi.Fadt.TryReadEventInterrupt(byte*, uint, uint) | pointer types 1
+src/Kernel/Hal/Common/Acpi/Fadt.cs | DotKernel.Hal.Acpi.Fadt.TryReadFixed(byte*, uint, int, int, int, byte, GenericAddress) | pointer types 1
 src/Kernel/Hal/Common/Acpi/Fadt.cs | DotKernel.Hal.Acpi.Fadt.TryReadPmTimer(byte*, uint, PmTimerBlock) | pointer types 1
 src/Kernel/Hal/Common/Acpi/Fadt.cs | DotKernel.Hal.Acpi.Fadt.TryReadReset(byte*, uint, GenericAddress, byte) | pointer types 1
+src/Kernel/Hal/Common/Acpi/Fadt.cs | DotKernel.Hal.Acpi.Fadt.TryReadStatus(byte*, uint, bool, GenericAddress) | pointer types 1
 src/Kernel/Hal/Common/Acpi/GenericAddress.cs | DotKernel.Hal.Acpi.GenericAddress | unsafe
 src/Kernel/Hal/Common/Acpi/GenericAddress.cs | DotKernel.Hal.Acpi.GenericAddress..ctor(byte*) | pointer types 1
 src/Kernel/Hal/Common/Acpi/Gtdt.cs | DotKernel.Hal.Acpi.Gtdt | unsafe
@@ -820,6 +826,7 @@ src/Kernel/Hal/Contracts/IHalPlatform.cs | DotKernel.Hal.Contracts.IHalPlatform 
 src/Kernel/Hal/Contracts/IHalPlatform.cs | DotKernel.Hal.Contracts.IHalPlatform.ConsoleUseKernelTables(delegate*<PhysAddr, ulong, VirtAddr>) | function pointers 1
 src/Kernel/Hal/Contracts/IHalPlatform.cs | DotKernel.Hal.Contracts.IHalPlatform.PowerOff(PlatformAccess*, bool, byte, byte) | pointer types 1
 src/Kernel/Hal/Contracts/IHalPlatform.cs | DotKernel.Hal.Contracts.IHalPlatform.Reset(PlatformAccess*) | pointer types 1
+src/Kernel/Hal/Contracts/IHalPlatform.cs | DotKernel.Hal.Contracts.IHalPlatform.Sleep(PlatformAccess*, byte, byte) | pointer types 1
 src/Kernel/Hal/Contracts/IHalPlatform.cs | DotKernel.Hal.Contracts.IHalPlatform.TryStartSerialReceive(PlatformAccess*, IrqLine) | pointer types 1
 src/Kernel/Hal/Contracts/IHalSmp.cs | DotKernel.Hal.Contracts.IHalSmp | unsafe
 src/Kernel/Hal/Contracts/IHalSmp.cs | DotKernel.Hal.Contracts.IHalSmp.Initialise(Requests*) | pointer types 1
@@ -894,6 +901,7 @@ src/Kernel/Hal/RiscV64/RiscV64Platform.cs | DotKernel.Hal.RiscV64.RiscV64Platfor
 src/Kernel/Hal/RiscV64/RiscV64Platform.cs | DotKernel.Hal.RiscV64.RiscV64Platform.ConsoleUseKernelTables(delegate*<PhysAddr, ulong, VirtAddr>) | function pointers 1
 src/Kernel/Hal/RiscV64/RiscV64Platform.cs | DotKernel.Hal.RiscV64.RiscV64Platform.PowerOff(PlatformAccess*, bool, byte, byte) | pointer types 1
 src/Kernel/Hal/RiscV64/RiscV64Platform.cs | DotKernel.Hal.RiscV64.RiscV64Platform.Reset(PlatformAccess*) | pointer types 1
+src/Kernel/Hal/RiscV64/RiscV64Platform.cs | DotKernel.Hal.RiscV64.RiscV64Platform.Sleep(PlatformAccess*, byte, byte) | pointer types 1
 src/Kernel/Hal/RiscV64/RiscV64Platform.cs | DotKernel.Hal.RiscV64.RiscV64Platform.TryStartSerialReceive(PlatformAccess*, IrqLine) | pointer types 1
 src/Kernel/Hal/RiscV64/RiscV64Smp.cs | DotKernel.Hal.RiscV64.RiscV64Smp | unsafe
 src/Kernel/Hal/RiscV64/RiscV64Smp.cs | DotKernel.Hal.RiscV64.RiscV64Smp.Initialise(Requests*) | pointer types 8
@@ -967,6 +975,7 @@ src/Kernel/Hal/X64/Instructions.cs | DotKernel.Hal.X64.Instructions.ReadCpuLocal
 src/Kernel/Hal/X64/Instructions.cs | DotKernel.Hal.X64.Instructions.ReadRdrand(ulong*) | pointer types 1
 src/Kernel/Hal/X64/Instructions.cs | DotKernel.Hal.X64.Instructions.ReadRdseed(ulong*) | pointer types 1
 src/Kernel/Hal/X64/Instructions.cs | DotKernel.Hal.X64.Instructions.SetCpuLocal(CpuLocal*) | pointer types 1
+src/Kernel/Hal/X64/Instructions.cs | DotKernel.Hal.X64.Instructions.Sleep(ulong*) | pointer types 1
 src/Kernel/Hal/X64/Instructions.cs | DotKernel.Hal.X64.Instructions.TrapTables() | pointer types 1
 src/Kernel/Hal/X64/LocalApic.cs | DotKernel.Hal.X64.LocalApic | unsafe
 src/Kernel/Hal/X64/LocalApic.cs | DotKernel.Hal.X64.LocalApic.Initialise(bool, ulong, delegate*<PhysAddr, ulong, VirtAddr>) | function pointers 1
@@ -1018,12 +1027,19 @@ src/Kernel/Hal/X64/X64Platform.cs | DotKernel.Hal.X64.X64Platform.ConsoleUseKern
 src/Kernel/Hal/X64/X64Platform.cs | DotKernel.Hal.X64.X64Platform.PowerOff(PlatformAccess*, bool, byte, byte) | pointer types 1
 src/Kernel/Hal/X64/X64Platform.cs | DotKernel.Hal.X64.X64Platform.Reset(PlatformAccess*) | pointer types 2
 src/Kernel/Hal/X64/X64Platform.cs | DotKernel.Hal.X64.X64Platform.Sleep(PlatformAccess*, GenericAddress, byte, bool) | pointer types 2
+src/Kernel/Hal/X64/X64Platform.cs | DotKernel.Hal.X64.X64Platform.Sleep(PlatformAccess*, byte, byte) | pointer types 1
 src/Kernel/Hal/X64/X64Platform.cs | DotKernel.Hal.X64.X64Platform.TryStartSerialReceive(PlatformAccess*, IrqLine) | pointer types 1
+src/Kernel/Hal/X64/X64Sleep.cs | DotKernel.Hal.X64.X64Sleep | unsafe
+src/Kernel/Hal/X64/X64Sleep.cs | DotKernel.Hal.X64.X64Sleep.ReadRegister(GenericAddress) | pointer types 1
+src/Kernel/Hal/X64/X64Sleep.cs | DotKernel.Hal.X64.X64Sleep.Sleep(PlatformAccess*, byte, byte) | pointer types 5
+src/Kernel/Hal/X64/X64Sleep.cs | DotKernel.Hal.X64.X64Sleep.WriteRegister(GenericAddress, ushort) | pointer types 1
 src/Kernel/Hal/X64/X64Smp.cs | DotKernel.Hal.X64.X64Smp | unsafe
 src/Kernel/Hal/X64/X64Smp.cs | DotKernel.Hal.X64.X64Smp.Initialise(Requests*) | pointer types 8
+src/Kernel/Hal/X64/X64Smp.cs | DotKernel.Hal.X64.X64Smp.PrepareEntry(ulong, CpuLocal*, ulong) | pointer types 2
+src/Kernel/Hal/X64/X64Smp.cs | DotKernel.Hal.X64.X64Smp.PrepareWaking() | pointer types 2, address-of 1
 src/Kernel/Hal/X64/X64Smp.cs | DotKernel.Hal.X64.X64Smp.Start(int, CpuLocal*) | pointer types 4
 src/Kernel/Hal/X64/X64Smp.cs | DotKernel.Hal.X64.X64Smp.TryPrepareRestarts(PlatformAccess*, PhysAddr, ulong) | pointer types 5
-src/Kernel/Hal/X64/X64Smp.cs | DotKernel.Hal.X64.X64Smp.TryRestart(int, CpuLocal*, ulong) | pointer types 2
+src/Kernel/Hal/X64/X64Smp.cs | DotKernel.Hal.X64.X64Smp.TryRestart(int, CpuLocal*, ulong) | pointer types 1
 src/Kernel/Hal/X64/X64Smp.cs | DotKernel.Hal.X64.X64Smp.s_restartCode | pointer types 1
 src/Kernel/Hal/X64/X64Syscall.cs | DotKernel.Hal.X64.X64Syscall | unsafe
 src/Kernel/Hal/X64/X64Syscall.cs | DotKernel.Hal.X64.X64Syscall.Argument(TrapFrame*, int) | pointer types 2
@@ -1046,6 +1062,7 @@ src/Kernel/Hal/X64/X64Trap.cs | DotKernel.Hal.X64.X64Trap.InitialiseCpu(CpuLocal
 src/Kernel/Hal/X64/X64Trap.cs | DotKernel.Hal.X64.X64Trap.LoadGdtAndTss(ulong*, TaskStateSegment*, ulong, ulong, ulong) | pointer types 3
 src/Kernel/Hal/X64/X64Trap.cs | DotKernel.Hal.X64.X64Trap.ReadUserRegisters(TrapFrame*, ulong, DotOS.Abi.ThreadRegisters*) | pointer types 3
 src/Kernel/Hal/X64/X64Trap.cs | DotKernel.Hal.X64.X64Trap.RegisterValue(TrapFrame*, int) | pointer types 2
+src/Kernel/Hal/X64/X64Trap.cs | DotKernel.Hal.X64.X64Trap.RestoreBootCpu() | fixed 1, pointer types 2, address-of 2
 src/Kernel/Hal/X64/X64Trap.cs | DotKernel.Hal.X64.X64Trap.ResumePastBreakpoint(TrapFrame*) | pointer types 1
 src/Kernel/Hal/X64/X64Trap.cs | DotKernel.Hal.X64.X64Trap.SetIoBitmap(int, byte*, ulong) | fixed 1, pointer types 6, address-of 1
 src/Kernel/Hal/X64/X64Trap.cs | DotKernel.Hal.X64.X64Trap.SetUserEntryStack(int, ulong) | fixed 1, pointer types 2, address-of 1

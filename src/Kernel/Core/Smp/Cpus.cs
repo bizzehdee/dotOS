@@ -199,7 +199,12 @@ namespace DotKernel.Core.Smp
         }
 
         /// <summary>Once all have started: whether CPUs can stop and start again on this machine (#101).</summary>
-        public static void PrepareRestarts() => s_canRestart = Count > 1 && HalSmp.TryPrepareRestarts(InterruptStartup.Platform, KernelAddressSpace.Root, PhysicalMemory.StartFrames);
+        public static void PrepareRestarts()
+        {
+            // Waking from sleep (#109) goes the same way, with one CPU too.
+            var isPrepared = HalSmp.TryPrepareRestarts(InterruptStartup.Platform, KernelAddressSpace.Root, PhysicalMemory.StartFrames);
+            s_canRestart = Count > 1 && isPrepared;
+        }
 
         /// <summary>
         /// Stops CPU <paramref name="index"/> (#101) and waits until it has. <see cref="CpuChange.NotPossible"/> for the CPU that booted, which takes every

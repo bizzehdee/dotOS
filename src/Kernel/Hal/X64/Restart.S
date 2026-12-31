@@ -54,10 +54,32 @@ dk_cpu_restarted:
     .cfi_endproc
     .size dk_cpu_restarted, . - dk_cpu_restarted
 
-/* ulong dk_cpu_restart_code(void), dk_cpu_restart_long_mode(void), dk_cpu_restarted_address(void): where each of the above is linked. */
+/*
+ * void dk_sleep(ulong* stackTop): leaves a context switch's frame, tells the code above where (its StackTop), writes the caches back and puts the machine
+ * to sleep (X64Sleep, #109). The CPU that wakes goes on in dk_context_resume with that frame, and so does this one when the machine stays awake.
+ */
 #include "Macros.S"
+    .global dk_sleep
+    .type dk_sleep, @function
+dk_sleep:
+    .cfi_startproc
+    PUSH_CFI %rbp, %rbx, %r12, %r13, %r14, %r15
+    sub $8, %rsp
+    .cfi_adjust_cfa_offset 8
+    fnstcw (%rsp)
+    stmxcsr 4(%rsp)
+    mov %rsp, (%rdi)
+    wbinvd
+    call dk_sleep_now
+    jmp dk_context_resume
+    .cfi_endproc
+    .size dk_sleep, . - dk_sleep
+
+/* ulong dk_cpu_restart_code(void), dk_cpu_restart_long_mode(void), dk_cpu_restarted_address(void): where each of the above is linked. */
     LEAF_CFI dk_cpu_restart_code, "lea dk_cpu_restart(%rip), %rax"
 
     LEAF_CFI dk_cpu_restart_long_mode, "lea .Llong(%rip), %rax"
 
     LEAF_CFI dk_cpu_restarted_address, "lea dk_cpu_restarted(%rip), %rax"
+
+    LEAF_CFI dk_context_resume_address, "lea dk_context_resume(%rip), %rax"

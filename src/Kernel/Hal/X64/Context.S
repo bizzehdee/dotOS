@@ -38,6 +38,8 @@ dk_context_switch:
     mov %rsp, (%rdi)
     /* The next thread's frame has the same layout, so the CFI above describes it too. */
     mov %rsi, %rsp
+    .global dk_context_resume       /* with such a frame at rsp, as after a sleep (Restart.S) */
+dk_context_resume:
     fldcw (%rsp)
     ldmxcsr 4(%rsp)
     add $8, %rsp

@@ -31,9 +31,17 @@ namespace DotKernel.Hal.X64
             s_mmio = mmio;
             Frequency = TimerCalibration.HpetFrequency(period);
             Is64Bit = (capabilities & CapabilityCounter64) != 0;
-            var configuration = Instructions.MmioRead32(mmio + RegisterConfiguration);
-            Instructions.MmioWrite32(mmio + RegisterConfiguration, (configuration & ~ConfigurationLegacyRoute) | ConfigurationEnable);
+            Restart();
             return true;
+        }
+
+        public static bool IsStarted => s_mmio != 0;
+
+        /// <summary>Has the counter run, as after a sleep (#109).</summary>
+        public static void Restart()
+        {
+            var configuration = Instructions.MmioRead32(s_mmio + RegisterConfiguration);
+            Instructions.MmioWrite32(s_mmio + RegisterConfiguration, (configuration & ~ConfigurationLegacyRoute) | ConfigurationEnable);
         }
 
         // A 32-bit counter reads 0 in the upper half.

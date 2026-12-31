@@ -113,7 +113,37 @@ namespace DotKernel.Hal.X64
             return true;
         }
 
+        /// <summary>Whether a CPU can begin at <see cref="RestartVector"/>.</summary>
+        public static bool CanRestart => s_restartPage != 0;
+
+        public static uint RestartVector => (uint)s_restartPage;
+
+        /// <summary>Has the CPU that wakes from sleep (#109) go on in dk_sleep, and returns where that is to leave its stack pointer.</summary>
+        public static ulong* PrepareWaking()
+        {
+            PrepareEntry(0, null, Instructions.ContextResumeAddress());
+            return &((CpuRestart*)(s_restartCode + RestartDataOffset))->StackTop;
+        }
+
         public static bool TryRestart(int index, CpuLocal* local, ulong stackTop)
+        {
+            PrepareEntry(stackTop, local, Instructions.CpuRestartedAddress());
+            s_cpus.Stopped[index] = 0;
+            Interlocked.MemoryBarrier();
+
+            var apicId = (uint)s_cpus.HardwareId[index];
+            LocalApic.SendInit(apicId);
+            Wait(InitMicroseconds);
+            for (var i = 0; i < 2; i++)
+            {
+                LocalApic.SendStart(apicId, (byte)(s_restartPage / PageBytes));
+                Wait(StartMicroseconds);
+            }
+
+            return true;
+        }
+
+        private static void PrepareEntry(ulong stackTop, CpuLocal* local, ulong next)
         {
             var data = (CpuRestart*)(s_restartCode + RestartDataOffset);
             data->Null = 0;
@@ -129,20 +159,7 @@ namespace DotKernel.Hal.X64
             data->Cr0 = (uint)Instructions.ReadCr0();
             data->StackTop = stackTop;
             data->Local = (ulong)local;
-            data->Continue = Instructions.CpuRestartedAddress();
-            s_cpus.Stopped[index] = 0;
-            Interlocked.MemoryBarrier();
-
-            var apicId = (uint)s_cpus.HardwareId[index];
-            LocalApic.SendInit(apicId);
-            Wait(InitMicroseconds);
-            for (var i = 0; i < 2; i++)
-            {
-                LocalApic.SendStart(apicId, (byte)(s_restartPage / PageBytes));
-                Wait(StartMicroseconds);
-            }
-
-            return true;
+            data->Continue = next;
         }
 
         public static void StopHere()

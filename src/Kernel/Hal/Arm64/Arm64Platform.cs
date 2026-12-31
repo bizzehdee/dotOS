@@ -57,6 +57,9 @@ namespace DotKernel.Hal.Arm64
         // PSCI SYSTEM_OFF (#79; function 0x8400_0008), as above.
         public static void PowerOff(PlatformAccess* platform, bool hasSleepType, byte typeA, byte typeB) => CallPsci(platform, PsciSystemOff);
 
+        // Nothing to try PSCI's SYSTEM_SUSPEND on: QEMU has none (#109).
+        public static SleepResult Sleep(PlatformAccess* platform, byte typeA, byte typeB) => SleepResult.NotPossible;
+
         private static void CallPsci(PlatformAccess* platform, ulong function)
         {
             var conduit = platform == null ? PsciConduit.None : FindPsci(platform);

@@ -28,11 +28,24 @@ namespace DotKernel.Hal.X64
         {
         }
 
+        private static ulong s_clockOffset;
+
         public static string ClockName => s_clockIsHpet ? "HPET" : "TSC";
 
         public static ulong ClockFrequency => s_clockIsHpet ? Hpet.Frequency : s_tscFrequency;
 
-        public static ulong ReadClock() => s_clockIsHpet ? Hpet.Read() : Instructions.ReadTimeStampCounter();
+        public static ulong ReadClock() => ReadCounter() + s_clockOffset;
+
+        /// <summary>After a sleep (#109), in which the counters may have begun anew: the clock goes on from <paramref name="clock"/>.</summary>
+        public static void Restore(ulong clock)
+        {
+            if (Hpet.IsStarted)
+                Hpet.Restart();
+            InitialiseCpu();
+            s_clockOffset = clock - ReadCounter();
+        }
+
+        private static ulong ReadCounter() => s_clockIsHpet ? Hpet.Read() : Instructions.ReadTimeStampCounter();
 
         public static string TimerName => "LAPIC";
 

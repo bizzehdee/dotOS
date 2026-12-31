@@ -43,5 +43,11 @@ namespace DotKernel.Hal.Contracts
         /// others take no notice of it.
         /// </summary>
         static abstract void PowerOff(PlatformAccess* platform, bool hasSleepType, byte typeA, byte typeB);
+
+        /// <summary>
+        /// Suspends the machine to memory (#109), with what the firmware's <c>\_S3</c> gives, and returns once it is awake. On the boot CPU while no other
+        /// is online, interrupts masked. The timer is not armed after it.
+        /// </summary>
+        static abstract SleepResult Sleep(PlatformAccess* platform, byte typeA, byte typeB);
     }
 }

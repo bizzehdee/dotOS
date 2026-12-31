@@ -10,12 +10,14 @@ namespace DotKernel.Hal.X64
     {
         private const int MaxIoApics = 8;
         private const int IsaIrqs = 16;
+        private const int MaxSavedRoutes = 256;
         private const uint CpuidLeafFeatures = 1;
         private const uint CpuidX2Apic = 1u << 21;     // CPUID.01H:ECX[21]
 
         private static IoApicTable s_ioApics;
         private static int s_ioApicCount;
         private static IsaTable s_isa;
+        private static RouteTable s_routes;            // while the machine sleeps
         private static VectorTable s_vectors;          // vector -> GSI + 1, 0 when free
         private static uint s_inputs;
         private static bool s_legacyPics;
@@ -215,6 +217,36 @@ namespace DotKernel.Hal.X64
 
         public static void LeaveCpu() => LocalApic.LeaveCpu();
 
+        /// <summary>Whether <see cref="Save"/> has room for every route.</summary>
+        public static bool CanSave => s_inputs <= MaxSavedRoutes;
+
+        /// <summary>Before a sleep (#109), in which the I/O APICs forget where their inputs go.</summary>
+        public static void Save()
+        {
+            var at = 0;
+            for (var i = 0; i < s_ioApicCount; i++)
+            {
+                var ioApic = new IoApic(s_ioApics.Mmio[i], s_ioApics.GsiBase[i], s_ioApics.Inputs[i]);
+                for (uint input = 0; input < ioApic.Inputs; input++)
+                    s_routes.Entry[at++] = ioApic.ReadEntry(input);
+            }
+        }
+
+        /// <summary>After it, on the boot CPU.</summary>
+        public static void Restore()
+        {
+            if (s_legacyPics)
+                LegacyPic.RemapAndMask(X64Vectors.LegacyPicFirst);
+            InitialiseCpu();
+            var at = 0;
+            for (var i = 0; i < s_ioApicCount; i++)
+            {
+                var ioApic = new IoApic(s_ioApics.Mmio[i], s_ioApics.GsiBase[i], s_ioApics.Inputs[i]);
+                for (uint input = 0; input < ioApic.Inputs; input++)
+                    ioApic.WriteEntry(input, s_routes.Entry[at++]);
+            }
+        }
+
         public static void SendIpi(ulong apicId) => LocalApic.SendIpi((uint)apicId, X64Vectors.Ipi);
 
         // NMI entries name a processor by ACPI UID; this CPU's UID comes from its own LAPIC entry.
@@ -273,6 +305,11 @@ namespace DotKernel.Hal.X64
         {
             public fixed uint Gsi[IsaIrqs];
             public fixed ushort Flags[IsaIrqs];
+        }
+
+        private struct RouteTable
+        {
+            public fixed ulong Entry[MaxSavedRoutes];
         }
 
         private struct VectorTable

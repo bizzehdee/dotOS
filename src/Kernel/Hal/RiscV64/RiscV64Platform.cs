@@ -85,6 +85,9 @@ namespace DotKernel.Hal.RiscV64
         // The same call with the type for turning off (#79).
         public static void PowerOff(PlatformAccess* platform, bool hasSleepType, byte typeA, byte typeB) => CallSystemReset(SbiShutdown);
 
+        // Nothing to try SBI's system suspend on: QEMU has none (#109).
+        public static SleepResult Sleep(PlatformAccess* platform, byte typeA, byte typeB) => SleepResult.NotPossible;
+
         private static void CallSystemReset(ulong type)
         {
             ulong result = 0;

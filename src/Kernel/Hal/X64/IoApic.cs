@@ -57,6 +57,15 @@ namespace DotKernel.Hal.X64
                 vector | (activeLow ? EntryActiveLow : 0) | (levelTriggered ? EntryLevelTriggered : 0));
         }
 
+        /// <summary>Both halves of an entry, as they are.</summary>
+        public ulong ReadEntry(uint input) => Read(RedirectionTable + 2 * input) | (ulong)Read(RedirectionTable + 2 * input + 1) << 32;
+
+        public void WriteEntry(uint input, ulong entry)
+        {
+            Write(RedirectionTable + 2 * input + 1, (uint)(entry >> 32));
+            Write(RedirectionTable + 2 * input, (uint)entry);
+        }
+
         private uint Read(uint register)
         {
             Instructions.MmioWrite32(_mmio + RegisterSelect, register);

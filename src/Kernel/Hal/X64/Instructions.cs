@@ -158,6 +158,14 @@ namespace DotKernel.Hal.X64
         public static extern ulong CpuRestartedAddress();
 
         [MethodImpl(MethodImplOptions.InternalCall)]
+        [RuntimeImport("dk_sleep")]
+        public static extern void Sleep(ulong* stackTop);
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        [RuntimeImport("dk_context_resume_address")]
+        public static extern ulong ContextResumeAddress();
+
+        [MethodImpl(MethodImplOptions.InternalCall)]
         [RuntimeImport("dk_ap_entry_address")]
         public static extern ulong ApEntryAddress();
 

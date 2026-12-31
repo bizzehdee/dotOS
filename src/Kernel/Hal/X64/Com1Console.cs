@@ -42,6 +42,23 @@ namespace DotKernel.Hal.X64
             Instructions.OutByte(InterruptEnable, InterruptEnableReceivedData);
         }
 
+        private static byte s_interrupts;
+        private static byte s_modem;
+
+        /// <summary>Before a sleep (#109).</summary>
+        public static void Save()
+        {
+            s_interrupts = Instructions.InByte(InterruptEnable);
+            s_modem = Instructions.InByte(ModemControl);
+        }
+
+        public static void Restore()
+        {
+            Initialise();
+            Instructions.OutByte(ModemControl, s_modem);
+            Instructions.OutByte(InterruptEnable, s_interrupts);
+        }
+
         // Reading the data register clears the received-data interrupt once the FIFO is below its trigger.
         public static bool TryRead(out byte value)
         {

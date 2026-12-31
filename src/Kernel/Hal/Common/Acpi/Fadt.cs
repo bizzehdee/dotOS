@@ -24,6 +24,11 @@ namespace DotKernel.Hal.Acpi
         /// <summary>ARM_BOOT_ARCH bit 1: PSCI is called with HVC rather than SMC.</summary>
         public const ushort ArmPsciUseHvc = 2;
 
+        private const int EventAOffset = 56;
+        private const int EventBOffset = 60;
+        private const int EventLengthOffset = 88;
+        private const int ExtendedEventAOffset = 148;
+        private const int ExtendedEventBOffset = 160;
         private const int ControlAOffset = 64;
         private const int ControlBOffset = 68;
         private const int ControlLengthOffset = 89;
@@ -68,12 +73,14 @@ namespace DotKernel.Hal.Acpi
         /// The PM1a or PM1b control register (#79), from its extended address when that is set, else its port. False on a hardware-reduced platform,
         /// and for PM1b where there is none.
         /// </summary>
-        public static bool TryReadControl(byte* table, uint length, bool isB, out GenericAddress register)
+        public static bool TryReadControl(byte* table, uint length, bool isB, out GenericAddress register) =>
+            TryReadFixed(table, length, isB ? ControlBOffset : ControlAOffset, isB ? ExtendedControlBOffset : ExtendedControlAOffset, ControlLengthOffset, 2, out register);
+
+        private static bool TryReadFixed(byte* table, uint length, int block, int extended, int blockLength, byte least, out GenericAddress register)
         {
             register = default;
-            if (length < FlagsOffset + 4 || (LittleEndian.ReadUInt32(table + FlagsOffset) & FlagHardwareReduced) != 0 || table[ControlLengthOffset] < 2)
+            if (length < FlagsOffset + 4 || (LittleEndian.ReadUInt32(table + FlagsOffset) & FlagHardwareReduced) != 0 || table[blockLength] < least)
                 return false;
-            var extended = isB ? ExtendedControlBOffset : ExtendedControlAOffset;
             if (length >= extended + GenericAddress.Length)
             {
                 register = new GenericAddress(table + extended);
@@ -81,10 +88,17 @@ namespace DotKernel.Hal.Acpi
                     return true;
             }
 
-            var port = LittleEndian.ReadUInt32(table + (isB ? ControlBOffset : ControlAOffset));
+            var port = LittleEndian.ReadUInt32(table + block);
             register = new GenericAddress(GenericAddress.SpaceSystemIo, port);
             return port is > 0 and <= ushort.MaxValue;
         }
+
+        /// <summary>
+        /// The status half of the PM1a or PM1b event registers (#109), which comes first. From its extended address when that is set, else its port.
+        /// False on a hardware-reduced platform, and for PM1b where there is none.
+        /// </summary>
+        public static bool TryReadStatus(byte* table, uint length, bool isB, out GenericAddress register) =>
+            TryReadFixed(table, length, isB ? EventBOffset : EventAOffset, isB ? ExtendedEventBOffset : ExtendedEventAOffset, EventLengthOffset, 4, out register);
 
         /// <summary>ARM_BOOT_ARCH (#58): how PSCI is reached on arm64; false when the FADT is too old to have it.</summary>
         public static bool TryReadArmBootFlags(byte* table, uint length, out ushort flags)

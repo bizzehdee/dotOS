@@ -106,6 +106,21 @@ namespace DotKernel.Hal.X64
             Instructions.LoadIdt(idt, (ushort)(IdtGates * sizeof(IdtGate) - 1));
         }
 
+        /// <summary>The boot CPU's tables again, after a sleep (#109). What its TSS says stays, with the running process's ports.</summary>
+        public static void RestoreBootCpu()
+        {
+            var tables = Instructions.TrapTables();
+            fixed (CpuTables* cpuTables = &s_cpuTables)
+            {
+                var tss = (TaskStateSegment*)&cpuTables->Tss[0];
+                var ports = tss->IoMapBase;
+                LoadGdtAndTss(tables->Gdt, tss, tables->DoubleFaultStackTop, tables->NmiStackTop, tables->MachineCheckStackTop);
+                tss->IoMapBase = ports;
+            }
+
+            Instructions.LoadIdt(tables->Idt, (ushort)(IdtGates * sizeof(IdtGate) - 1));
+        }
+
         // Double fault, NMI and machine check each run on a stack of their own (IST1-3), one set per CPU.
         public static int TrapStacksPerCpu => 3;
 
