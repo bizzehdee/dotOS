@@ -8,7 +8,7 @@ using DotOS.User.Runtime;
 namespace DotOS.Drivers.Net
 {
     /// <summary>What the drivers of network cards share (#87): each card has a thread that moves its frames, and one that serves its client.</summary>
-    internal abstract class NetDriver : IDriver
+    internal abstract class NetDriver : IDriver, IResumableDriver
     {
         private const ulong NanosecondsPerMillisecond = 1_000_000;
 
@@ -58,7 +58,19 @@ namespace DotOS.Drivers.Net
             return Status.Ok;
         }
 
-        public Status Suspend() => Status.Ok;
+        public Status Suspend()
+        {
+            foreach (var card in _cards)
+                card.Suspend();
+            return Status.Ok;
+        }
+
+        public Status Resume()
+        {
+            foreach (var card in _cards)
+                card.Resume();
+            return Status.Ok;
+        }
 
         private sealed class Attached
         {
@@ -95,6 +107,14 @@ namespace DotOS.Drivers.Net
                 if (status == Status.Ok)
                     Debug.Print("device " + Id + ": address " + AddressText(_card.Address) + ", MTU " + _card.Mtu + (_signal.HasInterrupt ? string.Empty : ", polled"));
                 return status;
+            }
+
+            public void Suspend() => _worker.Suspend();
+
+            public void Resume()
+            {
+                _worker.Resume();
+                _signal.Wake();
             }
 
             // The card must have let go of the memory before that is freed.

@@ -1,6 +1,7 @@
 #nullable enable
 using System;
 using DotOS.Abi;
+using DotOS.Drivers.Block;
 
 namespace DotOS.Drivers.Net
 {
@@ -22,7 +23,9 @@ namespace DotOS.Drivers.Net
         private readonly Func<ulong> _milliseconds;
         private readonly Action<string> _log;
         private readonly int _pause;
+        private readonly Gate _turn = new Gate();       // held whenever the thread is not waiting, and while the machine sleeps
         private volatile bool _isStopping;
+        private bool _slept;                            // under it
         private bool _wasRestarted;
         private ulong _restartedAt;
 
@@ -40,12 +43,55 @@ namespace DotOS.Drivers.Net
         /// <summary>From any thread; whoever calls it ends the wait too.</summary>
         public void Stop() => _isStopping = true;
 
+        /// <summary>
+        /// The machine is going to sleep (#109): once this returns the card uses no memory, and nothing touches it until <see cref="Resume"/>. What it was
+        /// sending is lost, as on the wire. The client's session stays.
+        /// </summary>
+        public void Suspend()
+        {
+            _turn.Enter();
+            _session.SetLink(false, 0);
+            _card.Stop();
+        }
+
+        /// <summary>On the same thread; whoever calls it ends the wait too. The card is then set up again.</summary>
+        public void Resume()
+        {
+            _slept = true;
+            _turn.Exit();
+        }
+
         public void Run()
+        {
+            _turn.Enter();
+            Work();
+            _turn.Exit();
+        }
+
+        private bool Wait(int milliseconds)
+        {
+            _turn.Exit();
+            var goesOn = _wait(milliseconds);
+            _turn.Enter();
+            return goesOn;
+        }
+
+        private void Work()
         {
             var unsent = 0;
             var since = _milliseconds();
             while (!_isStopping)
             {
+                if (_slept)
+                {
+                    // At once, and not because it broke.
+                    _wasRestarted = false;
+                    if (!Restart())
+                        return;
+                    since = _milliseconds();
+                    unsent = 0;
+                }
+
                 var progress = _card.Move(_session);
                 var now = _milliseconds();
                 if (_card.Unsent == 0 || _card.Unsent != unsent)
@@ -62,7 +108,7 @@ namespace DotOS.Drivers.Net
                     since = _milliseconds();
                     unsent = 0;
                 }
-                else if (progress == NetProgress.Idle && !_wait(_pause))
+                else if (progress == NetProgress.Idle && !Wait(_pause))
                 {
                     return;
                 }
@@ -79,12 +125,13 @@ namespace DotOS.Drivers.Net
                 var since = _milliseconds() - _restartedAt;
                 if (since >= RetryMilliseconds)
                     break;
-                if (!_wait(RetryMilliseconds - (int)since))
+                if (!Wait(RetryMilliseconds - (int)since))
                     return false;
             }
 
             for (var isFirst = true; !_isStopping; isFirst = false)
             {
+                _slept = false;
                 var status = _card.Restart();
                 if (status == Status.Ok)
                 {
@@ -95,7 +142,7 @@ namespace DotOS.Drivers.Net
 
                 if (isFirst)
                     _log("the card does not start: " + ((ulong)status).ToString() + "; still trying");
-                if (status == Status.DeviceRemoved || !_wait(RetryMilliseconds))
+                if (status == Status.DeviceRemoved || !Wait(RetryMilliseconds))
                     return false;
             }
 

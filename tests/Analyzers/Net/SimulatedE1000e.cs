@@ -164,6 +164,9 @@ internal sealed class SimulatedE1000e : HostRegisterBlock
 
     private void Set(int at, uint value) => BinaryPrimitives.WriteUInt32LittleEndian(Bytes[at..], value);
 
+    /// <summary>The machine sleeps (#109).</summary>
+    public void LosePower() => ResetRegisters();
+
     private void ResetRegisters()
     {
         Bytes.Clear();

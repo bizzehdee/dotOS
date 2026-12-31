@@ -288,6 +288,45 @@ public sealed class E1000eTests
         Assert.Equal([Frame(70, 4)], driver.Client.Fetch());
     }
 
+    /// <summary>#109: the card has no memory while the machine sleeps, and the same session goes on after it.</summary>
+    [Fact]
+    public void ACardGoesOnAfterASleep()
+    {
+        using var driver = new Driver();
+        var turns = 0;
+        var lines = new List<string>();
+        NetWorker worker = null!;
+        worker = new NetWorker(driver.Card, driver.Session, _ =>
+        {
+            switch (++turns)
+            {
+                case 1 or 3:
+                    Assert.True(driver.Client.IsUp);
+                    worker.Suspend();
+                    Assert.False(driver.Device.MayUseMemory);
+                    Assert.False(driver.Client.IsUp);
+                    driver.Device.LosePower();
+                    driver.Client.Send(Frame(60, (byte)turns));
+                    worker.Resume();
+                    break;
+                case 2 or 4:
+                    Assert.True(driver.Device.MayUseMemory);
+                    Assert.Equal([Frame(60, (byte)(turns - 1))], driver.Device.Sent.Select(each => each.Bytes));
+                    driver.Device.Sent.Clear();
+                    driver.Client.GiveMemory(4);
+                    driver.Device.Arrive(Frame(70, 4));
+                    if (turns == 2)
+                        break;
+                    worker.Stop();
+                    break;
+            }
+
+            return true;
+        }, true, () => 0, lines.Add);
+        worker.Run();
+        Assert.Empty(lines);
+    }
+
     [Fact]
     public void OneThatIsPulledOutEndsTheWorker()
     {
