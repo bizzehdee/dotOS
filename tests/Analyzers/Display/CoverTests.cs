@@ -324,6 +324,56 @@ public sealed class CoverTests : IDisposable
         _desktop.LockChanged();
     }
 
+    /// <summary>#109: the machine is about to sleep, whatever the person is in the middle of.</summary>
+    [Fact]
+    public void BeforeASleepItIsLockedIfThereIsAPin()
+    {
+        Open();
+        Secure();
+        Assert.False(_lock.IsCovering);
+
+        // While the first PIN is being kept: from then on there is one.
+        Lock();
+        Type("1234");
+        Type("1234");
+        Secure();
+        Keep();
+        Assert.Equal(LockStep.Unlock, _lock.Step);
+        Type("1234");
+        Assert.True(Compare());
+        Assert.False(_lock.IsCovering);
+
+        Secure();
+        Assert.Equal(LockStep.Unlock, _lock.Step);
+
+        // While the right one is being compared.
+        Type("1234");
+        Secure();
+        Assert.True(Compare());
+        Assert.Equal(LockStep.Unlock, _lock.Step);
+        // A wrong one changes nothing about the next.
+        Type("4321");
+        Secure();
+        Assert.False(Compare());
+        Type("1234");
+        Assert.True(Compare());
+        Assert.False(_lock.IsCovering);
+
+        // Who was choosing another has said the old one, but may be gone when it wakes.
+        _desktop.ChangeLock();
+        Type("1234");
+        Assert.True(Compare());
+        Assert.Equal(LockStep.New, _lock.Step);
+        Secure();
+        Assert.Equal(LockStep.Unlock, _lock.Step);
+
+        void Secure()
+        {
+            _lock.Secure();
+            _desktop.LockChanged();
+        }
+    }
+
     private void Lock() => _desktop.Key(InputEventKind.KeyDown, KeyCode.L, Modifiers.Gui, 'l');
 
     private void Wait(int seconds)

@@ -81,6 +81,12 @@ namespace DotOS.Interfaces
         /// </summary>
         [IpcMethod(10)]
         Status ExpectFileDialog(ulong app);
+
+        /// <summary>
+        /// Only for Init (<see cref="ServiceRoles.Admin"/>), before the machine sleeps (#109): locks the screen if there is a PIN. Then the lock is on the screen, and nothing else.
+        /// </summary>
+        [IpcMethod(11)]
+        Status Secure();
     }
 
     /// <summary>What Display is to Console (#94): the screen that its text is on.</summary>

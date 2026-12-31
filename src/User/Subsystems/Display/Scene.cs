@@ -96,6 +96,17 @@ namespace DotOS.DisplaySubsystem
             Leave();
         }
 
+        /// <summary>Locks the screen, if there is a PIN, and returns when that can be seen.</summary>
+        public void Secure()
+        {
+            _lock.Enter();
+            Lock.Secure();
+            _desktop?.LockChanged();
+            if (_screen != null && !_screen.IsGone)
+                _desktop?.Draw();
+            _lock.Exit();
+        }
+
         /// <summary>Draws for ever.</summary>
         public void Draw()
         {

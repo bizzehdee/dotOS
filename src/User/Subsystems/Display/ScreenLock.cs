@@ -45,6 +45,7 @@ namespace DotOS.DisplaySubsystem
         private int _tries;
         private int _wait;
         private LockWork? _work;
+        private bool _isToLock;
 
         public LockStep Step { get; private set; } = LockStep.Starting;
 
@@ -84,6 +85,17 @@ namespace DotOS.DisplaySubsystem
         {
             if (Step == LockStep.None)
                 Go(HasLock ? LockStep.Unlock : LockStep.New);
+        }
+
+        /// <summary>
+        /// The machine is about to sleep (#109): whoever wakes it has to say the PIN, if there is one. That holds also when one is being compared or kept: then the screen is locked
+        /// as soon as that is over.
+        /// </summary>
+        public void Secure()
+        {
+            _isToLock = IsBusy;
+            if (!IsBusy && HasLock)
+                Go(LockStep.Unlock);
         }
 
         /// <summary>Asks for another PIN.</summary>
@@ -181,6 +193,7 @@ namespace DotOS.DisplaySubsystem
                 return;
             }
 
+            _isToLock = false;
             _tries++;
             if (_tries >= FreeTries)
                 _wait = (FirstWaitSeconds << Math.Min(_tries - FreeTries, MostDoublings)) * TicksPerSecond;
@@ -211,7 +224,8 @@ namespace DotOS.DisplaySubsystem
 
         private void Go(LockStep step)
         {
-            Step = step;
+            Step = _isToLock && HasLock ? LockStep.Unlock : step;
+            _isToLock = false;
             _idle = 0;
             Array.Clear(_first, 0, _first.Length);
             _firstLength = 0;

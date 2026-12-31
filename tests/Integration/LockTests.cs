@@ -61,6 +61,42 @@ public sealed class LockTests
         Assert.DoesNotContain("panic: ", person.Qemu.OutputSoFar);
     }
 
+    /// <summary>#109: the lock is on the screen before the machine is asleep, so that nobody sees anything else when it wakes.</summary>
+    [Fact]
+    public async Task ItIsLockedBeforeTheMachineSleeps()
+    {
+        var directory = Directory.CreateDirectory(Path.Combine(RepositoryLayout.OutDirectory, $"test-lock-{Guid.NewGuid():N}")).FullName;
+        try
+        {
+            var disk = Path.Combine(directory, "disk.img");
+            File.Copy(RepositoryLayout.RequireBuilt(Path.Combine(RepositoryLayout.OutDirectory, "disk.img")), disk);
+            await using var person = await PersonAtScreen.StartAsync("x64", image: disk, more: ["-global", "ICH9-LPC.disable_s3=0"]);
+            await SeeNoCoverAsync(person);
+            for (var i = 1; i <= 2; i++)
+            {
+                await person.Qemu.WriteInputAsync("power suspend\r");
+                await person.Qmp.WakeWhenAsleepAsync(TimeSpan.FromSeconds(60), TestContext.Current.CancellationToken, async () =>
+                {
+                    // There is no PIN the first time.
+                    var isAsked = ScreenText.Lines(await person.LookAsync()).Any(line => line.Contains(Ask, StringComparison.Ordinal));
+                    Assert.Equal(i == 2, isAsked);
+                });
+                await person.Shell.SeeAsync("(dk> )?the machine is awake again", i);
+                if (i == 1)
+                    await SetAsync(person);
+            }
+
+            await SeeAsync(person, Ask);
+            await person.TypeLineAsync(Pin);
+            await SeeNoCoverAsync(person);
+            Assert.DoesNotContain(Pin, person.Qemu.OutputSoFar);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
     [Theory]
     [MemberData(nameof(Architectures))]
     public async Task ItIsLockedWhenItIsStartedAgain(string arch)

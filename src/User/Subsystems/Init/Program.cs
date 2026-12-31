@@ -444,7 +444,7 @@ namespace DotOS.Init
                     WatchPointer(process, inputEndpoint);
                 if (stays)
                     StayUp(process, shellTests ? new[] { new[] { console, acpi }, new[] { display }, new[] { input } } : desktopTests ? new[] { new[] { desktop }, new[] { display } } : null, () => StartShell(process, consoleEndpoint, deviceEndpoint, timeEndpoint, filesEndpoint, packageEndpoint, apiEndpoint, INativeApi.ShellBadge, permissionsEndpoint,
-                        shellTests ? default : powerEndpoint, hasNetwork ? networkEndpoint : default, processEndpoint), () => StartDeploy(process, deviceEndpoint, packageEndpoint), powerEndpoint, deviceEndpoint, filesEndpoint,
+                        shellTests ? default : powerEndpoint, hasNetwork ? networkEndpoint : default, processEndpoint), () => StartDeploy(process, deviceEndpoint, packageEndpoint), powerEndpoint, deviceEndpoint, displayEndpoint, filesEndpoint,
                         acpi != null ? acpiEndpoint : default, shellTests);
                 if (apiWatch != null)
                     Shutdown.CloseApps(apiEndpoint);
@@ -577,7 +577,7 @@ namespace DotOS.Init
         // A normal boot's end state (#149): the shell runs, and the watchers restart whatever ends, until Power says that the machine is to stop (#79). A
         // subsystem that did not start leaves the rest running.
         private static void StayUp(ProcessServiceProxy process, Supervised[][] killedInTests, Func<ServiceRunInfo> startShell, Func<ServiceRunInfo> startDeploy,
-            Endpoint powerEndpoint, Endpoint deviceEndpoint, Endpoint filesEndpoint, Endpoint acpiEndpoint, bool isShellTest)
+            Endpoint powerEndpoint, Endpoint deviceEndpoint, Endpoint displayEndpoint, Endpoint filesEndpoint, Endpoint acpiEndpoint, bool isShellTest)
         {
             var wanted = Notification.Create(out var made);
             Func<ServiceRunInfo> startPower = () => StartPower(process, powerEndpoint, deviceEndpoint, wanted);
@@ -615,7 +615,7 @@ namespace DotOS.Init
                 if ((how & IPower.ProfileBit) != 0)
                     UsePowerProfile(powerEndpoint);
                 if ((how & IPower.SuspendBit) != 0)
-                    Suspend(powerEndpoint, new Suspension(filesEndpoint, deviceEndpoint, acpiEndpoint));
+                    Suspend(powerEndpoint, new Suspension(s_displayRuns ? displayEndpoint : default, filesEndpoint, deviceEndpoint, acpiEndpoint));
                 if (CpuRequestBits.TryUnpack(how, out var cpu, out var request))
                     ChangeCpu(powerEndpoint, cpu, request);
             }

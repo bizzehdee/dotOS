@@ -103,6 +103,14 @@ namespace DotOS.DisplaySubsystem
 
             public Status AskToClose(ulong window) => With(window, (desktop, number) => desktop.AskToClose(number));
 
+            public Status Secure()
+            {
+                if (!ServiceRoles.Has(IpcServer.CallerBadge, ServiceRoles.Admin))
+                    return Status.MissingRights;
+                scene.Secure();
+                return Status.Ok;
+            }
+
             public Status LockScreen() => With(0, (desktop, _) =>
             {
                 desktop.LockScreen();

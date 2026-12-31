@@ -16,18 +16,22 @@ namespace DotOS.Init
         private const byte SuspendedState = 3;
         private const uint MaxCpus = CpuRequestBits.MaxCpus;
         private const ulong RetryMilliseconds = 20;
+        private const ulong LockNanoseconds = 10_000_000_000;
         private const ulong FlushNanoseconds = 60_000_000_000;
         private const ulong DriversNanoseconds = 120_000_000_000;
         private const ulong FirmwareNanoseconds = 10_000_000_000;
 
+        private readonly Endpoint _display;
         private readonly Endpoint _files;
         private readonly Endpoint _device;
         private readonly Endpoint _acpi;
         private readonly HardwareRoot _root = new HardwareRoot(InitialHandles.Get(InitialHandles.FirstGrant + 1));
 
+        /// <param name="display">Not valid while there is none: when it starts, it is locked.</param>
         /// <param name="acpi">Not valid on a machine without ACPI, which cannot be suspended.</param>
-        public Suspension(Endpoint files, Endpoint device, Endpoint acpi)
+        public Suspension(Endpoint display, Endpoint files, Endpoint device, Endpoint acpi)
         {
+            _display = display;
             _files = files;
             _device = device;
             _acpi = acpi;
@@ -49,6 +53,12 @@ namespace DotOS.Init
                 return Refuse("the firmware", status);
 
             Debug.Print("suspending the machine");
+            // Whoever wakes it is not always who had it sleep.
+            var locked = _display.IsValid ? Status.TimedOut : Status.Ok;
+            if (_display.IsValid)
+                Bounded.Within(LockNanoseconds, () => locked = Bounded.Call(_display, ServiceRoles.Admin, own => new DisplayProxy(own).Secure()));
+            if (locked != Status.Ok)
+                return Refuse("the display, which did not lock the screen", locked);
             // Whatever happens to it while it sleeps, no file is lost.
             var flushed = Status.TimedOut;
             var until = Clock.MonotonicNanoseconds + FlushNanoseconds;
