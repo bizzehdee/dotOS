@@ -73,6 +73,12 @@ namespace DotOS.Interfaces
         /// child that it is reporting.
         /// </summary>
         UsbInterface = 14,
+
+        /// <summary>
+        /// The address that the firmware has for a network card (#134): a the address, its first byte the lowest; b which device it is for, when it is
+        /// one behind this. A description, never a capability, and only for bus drivers and those of network cards.
+        /// </summary>
+        NetworkAddress = 15,
     }
 
     /// <summary>
@@ -174,7 +180,7 @@ namespace DotOS.Interfaces
         /// <summary>
         /// A bus driver: one of the child's resources, which Device checks and carves from the hardware root: Mmio and
         /// PciConfig (a base, b bytes), IoPorts (a first, b count), Irq (a line, b 1 for level, c 1 for active-low, 2 for
-        /// shared), Grant (a requester id, b DMA pages, c MSIs), BusRange (a first, b last; a description only), NativeHotPlug and Slot (descriptions only) or PciInterrupt (a
+        /// shared), Grant (a requester id, b DMA pages, c MSIs), BusRange (a first, b last; a description only), NativeHotPlug, Slot and NetworkAddress (descriptions only) or PciInterrupt (a
         /// which pin; <see cref="Status.NotFound"/> when the host bridge has no route for it). Under a host bridge a line is only
         /// had through its routes.
         /// </summary>

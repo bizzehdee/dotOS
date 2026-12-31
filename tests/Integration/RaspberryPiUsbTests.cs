@@ -73,7 +73,7 @@ public sealed class RaspberryPiUsbTests
         }
     }
 
-    /// <summary>With the system on the card, so that the controller's driver can be killed too.</summary>
+    /// <summary>With a network card too, and the system on the card, so that the controller's driver can be killed too.</summary>
     [Fact]
     public async Task DevicesComeAndGoAndADriverThatEndedIsStartedAgain()
     {
@@ -92,11 +92,20 @@ public sealed class RaspberryPiUsbTests
 
             var socket = Qmp.NewSocketPath();
             await using var qemu = Qemu.StartTestImage(Qemu.RaspberryPi, image: card, interactive: true, qemuArguments:
-                ["-append", $"dk.test-exit dk.test-scenario=shell dk.system={system}", .. Qmp.Arguments(socket), .. HubKeyboardAndMouse]);
+                ["-append", $"dk.test-exit dk.test-scenario=shell dk.system={system}", .. Qmp.Arguments(socket), .. HubKeyboardAndMouse,
+                    "-netdev", "user,id=net0,net=10.0.11.0/24,restrict=on", "-device", $"usb-net,netdev=net0,bus={Bus},port=1.4"]);
             await using var qmp = await Qmp.ConnectAsync(socket, Qemu.BootTimeout, cancellation);
             var shell = new TypedShell(qemu, Qemu.RaspberryPi);
             await shell.SeeAsync("user init: the system is up");
             await UseKeyboardAndMouseAsync(1);
+
+            // QEMU's network gives it an address by DHCP. The board's own chip is one that QEMU does not have (#134).
+            await shell.SeeAsync("user usb-net: device [0-9]+: MTU 1500");
+            // Until then its lines come in the middle of the question.
+            await shell.SeeAsync("user device: the drivers on the disk are known");
+            await qemu.WriteInputAsync("ping 10.0.11.2\r");
+            await shell.AnswerAsync("May the app ping talk to the local network", "y");
+            await shell.AskAsync("ping 10.0.11.2", "4 of 4 answered", 30);
 
             var mounts = 0;
             var at = await PlugInAsync();

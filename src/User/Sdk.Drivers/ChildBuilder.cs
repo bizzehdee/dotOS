@@ -58,6 +58,10 @@ namespace DotOS.Drivers
         /// </summary>
         public Status Slot(uint bus, uint slot, bool canEject) => _manager.DescribeResource(Id, ResourceKind.Slot, bus << 8 | slot, canEject ? 1UL : 0, 0, _slots++);
 
+        /// <summary>The address that the firmware has for a network card (#134), for the child itself or, with <paramref name="place"/>, for a device behind it.</summary>
+        public Status NetworkAddress(ulong address, ulong place, int index) =>
+            _manager.DescribeResource(Id, ResourceKind.NetworkAddress, address, place, 0, (byte)index);
+
         /// <summary>
         /// An interface of a USB device (#82), which the bus driver serves on <paramref name="endpoint"/> as an <see cref="IUsbInterface"/>, and knows
         /// by <paramref name="badge"/>. Device takes it back from each driver that it gives it to.

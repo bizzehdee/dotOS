@@ -1241,6 +1241,12 @@ For #113.
 - **Origin:** `https://github.com/torvalds/linux/blob/v6.18/drivers/watchdog/bcm2835_wdt.c`
 - **Extract, for `BroadcomWatchdog` (#131):** in `brcm,bcm2835-pm`, `RSTC` is at `0x1C`, `RSTS` at `0x20` and `WDOG` at `0x24`. Every write has `0x5A` in its top byte. `WDOG` counts ticks of 1/65536 s in 20 bits. `RSTC` bits 5:4 = 2 make it reset the chip. `RSTS` `0x555`, partition 63 spread over the even bits, has the firmware halt. QEMU v10.1.0 (`hw/misc/bcm2835_powermgt.c`) resets or ends at the write to `RSTC`, by the same mark, and ignores the time.
 
+**The USB network chips LAN9514 (SMSC95xx) and LAN7515 (LAN78xx)**
+- **What:** Linux v6.18, `drivers/net/usb/smsc95xx.c` and `.h`, `lan78xx.c` and `.h`, `arch/arm/boot/dts/broadcom/bcm283x-rpi-lan7515.dtsi` and `Documentation/devicetree/bindings/net/microchip,lan95xx.yaml`, GPL-2.0. Linked, not archived, no code taken. Retrieved 2026-12-31.
+- **Origin:** `https://github.com/torvalds/linux/tree/v6.18/drivers/net/usb`
+- **Extract, for `src/User/Drivers/Net/MicrochipNet` (#134):** registers are read and written by vendor requests A1h and A0h. A frame that arrives has a head of 6 or 10 bytes and is a multiple of four from the next; one that is sent has a head of 8. Both PHYs are at address 1. The LAN78xx takes another speed only while its receiver and sender are off. The board's tree names the chip `usb424,ec00` or `usb424,7800` and gives its port on each hub.
+- **Not checked against:** a document of Microchip's, or a board. That Raspberry Pi's firmware fills in `local-mac-address` follows from the tree's alias `ethernet0`, and is to be seen on a board (#137).
+
 **The DesignWare USB 2.0 controller, DWC2** (Synopsys gives its databook only to customers)
 - **What:** Linux v6.18, `drivers/usb/dwc2/` (`hw.h`, `core.c`, `hcd.c`, `hcd_intr.c`, `params.c`), BSD-3-Clause or GPL-2.0-or-later; QEMU v10.1.0, `hw/usb/hcd-dwc2.c`, GPL-2.0-or-later; and for the power, raspberrypi/linux, `drivers/pmdomain/bcm/raspberrypi-power.c`, GPL-2.0. Linked, not archived, no code taken. Retrieved 2026-12-31.
 - **Origin:** `https://github.com/torvalds/linux/tree/v6.18/drivers/usb/dwc2`, `https://github.com/qemu/qemu/blob/v10.1.0/hw/usb/hcd-dwc2.c`, `https://github.com/raspberrypi/linux/blob/7c387778acd35e69b71d020d996cd8ddd3c8cdf6/drivers/pmdomain/bcm/raspberrypi-power.c`

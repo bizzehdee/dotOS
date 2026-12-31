@@ -10,6 +10,7 @@
     <DotOSKind>Driver</DotOSKind>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../Shared/UsbPlace.cs" Link="Shared/%(Filename)%(Extension)" />
     <ProjectReference Include="../../../Sdk.Drivers/DotOS.Drivers.csproj" />
   </ItemGroup>
 </Project>

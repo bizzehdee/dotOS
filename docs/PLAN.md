@@ -632,7 +632,7 @@ Real hardware: the Raspberry Pi 3B, 3B+, 3A+ and Zero 2 W (arm64), and generic U
 - [ ] **PC Ethernet**: **Igc** (Intel I225/I226 2.5 GbE) and **R8169/R8125** (Realtek, common on PCs) as `INetDevice` drivers (#178).
 - [ ] (Later) **EHCI**, only if one of the PCs needs it: the USB 2 controller of PCs from before about 2012. Newer PCs, most arm64 machines and riscv64 boards route USB through xHCI. Moved from M12 (#85).
 - [x] **microSD** (#133): the Pi's SD host controller as an `IBlockDevice`. No board has a pin for card detect, so the driver asks the card.
-- [ ] **Pi Ethernet**: the LAN9514 (Pi 3B) and LAN7515 (Pi 3B+) USB Ethernet chips as `INetDevice` drivers.
+- [x] **Pi Ethernet** (#134): the LAN9514 (Pi 3B) and LAN7515 (Pi 3B+) USB Ethernet chips as `INetDevice` drivers.
 - [x] **QEMU `raspi3b` in the test suite** (#135): the shim, the Broadcom interrupt controllers, the UART, the SD host and DWC2 tested automatically.
 - [ ] **PC hardware**: boot from a USB stick (UEFI, Limine, xHCI and UsbStorage) and from an internal SATA disk (AHCI), the image written raw to the disk; read and write further SATA disks (GPT or MBR, FAT32), including AHCI hot-plug on eSATA and hot-plug-capable ports. AHCI mode only; legacy IDE mode is not supported.
 - [ ] **Real-PC power and suspend**: M15's deep idle, frequency scaling, device low-power states and suspend to RAM checked on a real laptop or desktop (moved from M15's exit), SATA link power management and PCIe ASPM written and tried there (#234), and a real laptop's battery, adapter, lid and thermal zones shown by the shell's `power` (moved from M10's exit).
@@ -1479,3 +1479,5 @@ Almost everything the kernel uses is architectural and identical on both vendors
 | DMA for devices of a device tree (#132) | **A grant for those whose bus has `dma-ranges`, under numbers that PCI does not have** | Device gives it only to a driver whose manifest asks for DMA. These boards have no IOMMU, so their signature is what vouches for such drivers. |
 | Power for the USB controller of a Raspberry Pi (#132) | **The boot shim has it switched on** | Only the mailbox can, and no driver gets that (#131). |
 | `usb-hub` and `usb-storage` (#132) | **In the initrd** | The system's volume may be on a USB drive, and its drivers cannot come from there. |
+| The MAC address of a Raspberry Pi's network chip (#134) | **From the firmware's device tree, handed down to the device on the board's own port only** | The boards have no EEPROM for it. An adapter of the same kind that somebody plugs in must not get the same address. |
+| MAC addresses in logs (#245) | **In none** | One tells a machine from all others for as long as it lives, and logs are sent to strangers. |

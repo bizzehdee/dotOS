@@ -8,7 +8,7 @@
     <DotOSKind>Driver</DotOSKind>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="../Shared/*.cs;../../Bus/Shared/UsbLink.cs;../../Block/Shared/Gate.cs" Exclude="../Shared/NetCardDriver.cs" Link="Shared/%(Filename)%(Extension)" />
+    <Compile Include="../Shared/*.cs;../SharedUsb/*.cs;../../Bus/Shared/UsbLink.cs;../../Block/Shared/Gate.cs" Exclude="../Shared/NetCardDriver.cs" Link="Shared/%(Filename)%(Extension)" />
     <ProjectReference Include="../../../Sdk.Drivers/DotOS.Drivers.csproj" />
     <ProjectReference Include="../../../Interfaces/DotOS.Interfaces.csproj" />
   </ItemGroup>

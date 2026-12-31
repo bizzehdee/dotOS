@@ -8,7 +8,7 @@
     <DotOSKind>Driver</DotOSKind>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="../../Block/Shared/CompletionWait.cs;../../Block/Shared/ControllerInterrupt.cs;../../Block/Shared/Gate.cs;../Shared/Host/*.cs" Link="Shared/%(Filename)%(Extension)" />
+    <Compile Include="../../Block/Shared/CompletionWait.cs;../../Block/Shared/ControllerInterrupt.cs;../../Block/Shared/Gate.cs;../Shared/Host/*.cs;../Shared/UsbPlace.cs" Link="Shared/%(Filename)%(Extension)" />
     <ProjectReference Include="../../../Sdk.Drivers/DotOS.Drivers.csproj" />
     <ProjectReference Include="../../../Interfaces/DotOS.Interfaces.csproj" />
   </ItemGroup>

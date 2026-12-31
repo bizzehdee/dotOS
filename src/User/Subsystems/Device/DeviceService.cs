@@ -999,6 +999,9 @@ namespace DotOS.DeviceSubsystem
                 case ResourceKind.NativeHotPlug:
                 case ResourceKind.Slot:
                     return Status.Ok;
+                case ResourceKind.NetworkAddress:
+                    // Nobody's, or that of several.
+                    return a != 0 && a >> 48 == 0 && (a & 1) == 0 ? Status.Ok : Status.InvalidArgument;
                 default:
                     return Status.InvalidArgument;
             }
@@ -1436,7 +1439,9 @@ namespace DotOS.DeviceSubsystem
             return false;
         }
 
-        private static string Describe(ResourceKind kind, ulong a, ulong b) => "resource " + ((ulong)kind).ToString() + " (" + a.ToString() + ", " + b.ToString() + ")";
+        // For the log, where a network card's address does not belong: it tells one machine from all others.
+        private static string Describe(ResourceKind kind, ulong a, ulong b) => "resource " + ((ulong)kind).ToString() +
+            (kind == ResourceKind.NetworkAddress ? string.Empty : " (" + a.ToString() + ", " + b.ToString() + ")");
 
         // Under the lock.
         private int CountNodes(Instance instance)
@@ -1456,7 +1461,8 @@ namespace DotOS.DeviceSubsystem
         {
             for (var i = 0; node.ReportedByDriver && i < node.Count; i++)
             {
-                if (node.Resources[i].IsValid || node.Kinds[i] is ResourceKind.BusRange or ResourceKind.NativeHotPlug or ResourceKind.Slot or ResourceKind.FirmwareObjects or ResourceKind.Volume or ResourceKind.UsbInterface)
+                if (node.Resources[i].IsValid || node.Kinds[i] is ResourceKind.BusRange or ResourceKind.NativeHotPlug or ResourceKind.Slot or ResourceKind.FirmwareObjects or ResourceKind.Volume or ResourceKind.UsbInterface or
+                    ResourceKind.NetworkAddress)
                     continue;
                 var status = Carve(node.Kinds[i], node.A[i], node.B[i], node.C[i], out var carved);
                 if (status == Status.Ok)
@@ -2058,6 +2064,7 @@ namespace DotOS.DeviceSubsystem
             ResourceKind.Irq => (driver.Allowed & DriverResources.Irq) != 0,
             ResourceKind.Grant => (driver.Allowed & (DriverResources.Dma | DriverResources.Irq)) != 0,
             ResourceKind.BusRange or ResourceKind.NativeHotPlug => driver.Kind == DriverKind.Bus,
+            ResourceKind.NetworkAddress => driver.Kind == DriverKind.Bus || driver.ProvidesNetDevices,
             ResourceKind.FirmwareObjects => (driver.Allowed & DriverResources.Firmware) != 0,
             ResourceKind.Volume => driver.Kind == DriverKind.FileSystem,
             ResourceKind.UsbInterface => true,     // the match chose the driver, and it reaches nothing else

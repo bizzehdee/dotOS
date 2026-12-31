@@ -2,7 +2,6 @@
 using DotOS.Abi;
 using DotOS.Drivers.Usb;
 using DotOS.Interfaces;
-using DotOS.User.Runtime;
 
 namespace DotOS.Drivers.Net.UsbNet
 {
@@ -12,51 +11,15 @@ namespace DotOS.Drivers.Net.UsbNet
     [MatchUsbClass(2, 0x0D, 0)]
     [MatchUsbClass(2, 0x0D, 0xFE)]
     [Provides(typeof(INetDevice))]
-    internal sealed class UsbNetDriver : NetDriver
+    internal sealed class UsbNetDriver : UsbCardDriver
     {
-        private const ulong NanosecondsPerMillisecond = 1_000_000;
-
         private static int Main() => DriverHost.Run(new UsbNetDriver());
 
-        protected override Status Open(DeviceContext device, out INetCard? card, out INetSignal? signal)
+        protected override Status Open(DeviceContext device, UsbLink link, out INetCard? card)
         {
-            card = null;
-            signal = null;
-            UsbLink? link = null;
-            var status = device.UsbInterface(out var usb);
-            if (status == Status.Ok)
-                status = UsbLink.Open(usb, () => Clock.MonotonicNanoseconds / NanosecondsPerMillisecond, out link);
-            if (status != Status.Ok)
-                return status;
-            status = UsbNetCard.Open(link!, out var opened);
-            if (status == Status.Ok)
-            {
-                card = opened;
-                signal = new LinkSignal(link!);
-            }
-            else
-            {
-                link!.Close();
-            }
-
+            var status = UsbNetCard.Open(link, out var opened);
+            card = opened;
             return status;
-        }
-
-        private sealed class LinkSignal : INetSignal
-        {
-            private readonly UsbLink _link;
-
-            public LinkSignal(UsbLink link) => _link = link;
-
-            public bool HasInterrupt => true;
-
-            public bool Wait(int milliseconds) => _link.Wait(milliseconds) == Status.Ok;
-
-            public void Wake() => _link.Nudge();
-
-            public void Cancel() => _link.Cancel();
-
-            public void Close() => _link.Close();
         }
     }
 }

@@ -29,6 +29,8 @@ namespace DotOS.Drivers.Usb.Host
                 return status;
             var badge = _server.Add(session);
             status = builder.UsbInterface(_endpoint, badge);
+            if (status == Status.Ok && TryNetworkAddress(matchKeys, session.Device.Name, out var address))
+                status = builder.NetworkAddress(address, 0, 0);
             if (status == Status.Ok)
                 status = builder.Commit();
             if (status != Status.Ok)
@@ -41,6 +43,23 @@ namespace DotOS.Drivers.Usb.Host
             child = builder.Id;
             _badges[child] = badge;
             return Status.Ok;
+        }
+
+        // The keys begin with usb:vvvv:pppp.
+        private bool TryNetworkAddress(string matchKeys, string ports, out ulong address)
+        {
+            const int vendor = 4;
+            const int product = 9;
+            const int digits = 4;
+            var place = UsbPlace.Of(ports, matchKeys.Substring(vendor, digits), matchKeys.Substring(product, digits));
+            address = 0;
+            for (var i = 0; place != 0 && _device.TryDescribe(ResourceKind.NetworkAddress, i, out address, out var wanted); i++)
+            {
+                if (wanted == place)
+                    return true;
+            }
+
+            return false;
         }
 
         public void Remove(ulong child)

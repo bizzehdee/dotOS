@@ -3,6 +3,7 @@ using System.Text;
 using DotOS.AcpiSubsystem;
 using DotOS.Drivers;
 using DotOS.Drivers.DtPlatform;
+using DotOS.Drivers.Usb;
 using DotOS.Drivers.Pci;
 using DotOS.Tests.Host.Infrastructure;
 using Xunit;
@@ -109,6 +110,63 @@ public sealed class BusDriverTests
         Assert.Empty(devices[3].Lines);
         // The timer is on no bus that says how to reach memory.
         Assert.Equal([true, true, true, false], devices.Select(d => d.ReachesMemory));
+    }
+
+    /// <summary>As the firmware leaves the trees of the Raspberry Pi 3B and 3B+ (#134).</summary>
+    [Theory]
+    [InlineData("usb424,ec00", 1, 0x0000_0011_0424_EC00UL)]
+    [InlineData("usb424,7800", 2, 0x0000_0111_0424_7800UL)]
+    public void ANetworkChipsAddressIsFoundUnderItsController(string chip, int hubs, ulong place)
+    {
+        var devices = WithNetworkChip(chip, hubs, [0xB8, 0x27, 0xEB, 0x01, 0x02, 0x03]);
+
+        Assert.Equal(["/usb@7e980000", "/other@1000"], devices.Select(d => d.Path));
+        Assert.Equal([0x0302_01EB_27B8UL], devices[0].NetworkAddresses);
+        Assert.Equal([place], devices[0].NetworkPlaces);
+        Assert.Empty(devices[1].NetworkAddresses);
+        Assert.Equal(place, UsbPlace.Of(hubs == 1 ? "1.1" : "1.1.1", "0424", chip[^4..].ToUpperInvariant()));
+    }
+
+    [Theory]
+    [InlineData("usb424,ec00", new byte[] { 0, 0, 0, 0, 0, 0 })]
+    [InlineData("usb424,ec00", new byte[] { 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF })]
+    [InlineData("usb424,ec00", new byte[] { 0xB9, 0x27, 0xEB, 1, 2, 3 })]
+    [InlineData("usb424,ec00", new byte[] { 0xB8, 0x27, 0xEB, 1, 2 })]
+    [InlineData("usb424", new byte[] { 0xB8, 0x27, 0xEB, 1, 2, 3 })]
+    [InlineData("usb424,", new byte[] { 0xB8, 0x27, 0xEB, 1, 2, 3 })]
+    [InlineData("usb,ec00", new byte[] { 0xB8, 0x27, 0xEB, 1, 2, 3 })]
+    [InlineData("usb10424,ec00", new byte[] { 0xB8, 0x27, 0xEB, 1, 2, 3 })]
+    [InlineData("pci424,ec00", new byte[] { 0xB8, 0x27, 0xEB, 1, 2, 3 })]
+    public void AnAddressThatIsNoneIsLeftOut(string chip, byte[] address) => Assert.All(WithNetworkChip(chip, 1, address), device => Assert.Empty(device.NetworkAddresses));
+
+    [Theory]
+    [InlineData("1", 0x1_0000_0001UL)]
+    [InlineData("15.2.3.4.5.6.7", 0xF23_4567_0000_0001UL)]
+    [InlineData("", 0)]
+    [InlineData("0", 0)]
+    [InlineData("1.", 0)]
+    [InlineData(".1", 0)]
+    [InlineData("1..2", 0)]
+    [InlineData("16", 0)]
+    [InlineData("1x", 0)]
+    [InlineData("99999999999", 0)]
+    [InlineData("1.2.3.4.5.6.7.8", 0)]
+    public void APlaceIsOneDevices(string ports, ulong expected) => Assert.Equal(expected, UsbPlace.Of(ports, "0", "1"));
+
+    private static List<DtDevice> WithNetworkChip(string chip, int hubs, byte[] address)
+    {
+        var tree = new Fdt();
+        tree.Begin("");
+        tree.U32("#address-cells", 1).U32("#size-cells", 1);
+        tree.Begin("usb@7e980000").Str("compatible", "brcm,bcm2708-usb").Cells("reg", 0x7E98_0000, 0x1_0000);
+        for (var i = 0; i < hubs; i++)
+            tree.Begin("usb-port@1").Str("compatible", "usb424,2514").U32("reg", 1);
+        tree.Begin("ethernet@1").Str("compatible", chip).U32("reg", 1).Prop("local-mac-address", address).End();
+        for (var i = 0; i <= hubs; i++)
+            tree.End();
+        tree.Begin("other@1000").Str("compatible", "some,other").Cells("reg", 0x1000, 0x100).End();
+        tree.End();
+        return DtDevices.Find(FdtReader.Open(tree.Build())!);
     }
 
     [Fact]
@@ -259,7 +317,7 @@ public sealed class BusDriverTests
             return blob;
         }
 
-        private Fdt Prop(string name, byte[] value)
+        public Fdt Prop(string name, byte[] value)
         {
             Token(3);
             var length = new byte[8];

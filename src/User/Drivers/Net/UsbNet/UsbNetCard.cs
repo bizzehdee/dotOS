@@ -1,6 +1,5 @@
 #nullable enable
 using System;
-using System.Collections.Generic;
 using DotOS.Abi;
 using DotOS.Drivers.Usb;
 using DotOS.Interfaces;
@@ -50,12 +49,10 @@ namespace DotOS.Drivers.Net.UsbNet
         private const int MostSends = 4;
         private const int SendsForOne = 2;
         private const int MostEndsAtOnce = 32;
-        private const int EndMilliseconds = 5_000;
-        private const int WaitMilliseconds = 100;
 
         private readonly UsbLink _link;
         private readonly UsbNetFunction _function;
-        private readonly Dictionary<ulong, Pending> _pending = new Dictionary<ulong, Pending>();
+        private readonly UsbBegun _begun;
         private readonly byte[] _frame = new byte[MostFrame];
         private readonly byte[] _notice = new byte[MostNoticeBytes];
         private BlockWriter? _writer;
@@ -70,15 +67,9 @@ namespace DotOS.Drivers.Net.UsbNet
         private UsbNetCard(UsbLink link, UsbNetFunction function)
         {
             _link = link;
+            _begun = new UsbBegun(link);
             _function = function;
             Mtu = function.MostFrame - NetBatch.EthernetHeaderBytes < UsualMtu ? function.MostFrame - NetBatch.EthernetHeaderBytes : UsualMtu;
-        }
-
-        private enum Kind
-        {
-            Read,
-            Send,
-            Notice,
         }
 
         public ulong Address { get; private set; }
@@ -135,7 +126,7 @@ namespace DotOS.Drivers.Net.UsbNet
             _isUp = true;
             _noticeLength = _noticeErrors = 0;
             for (var i = 0; i < Reads && status == Status.Ok; i++)
-                status = Begin(Kind.Read, _function.In, _readBytes, default, 0);
+                status = _begun.Begin(UsbTransferKind.Read, _function.In, _readBytes);
             return status == Status.Ok ? AskForNotice() : status;
         }
 
@@ -144,30 +135,26 @@ namespace DotOS.Drivers.Net.UsbNet
             var status = Status.Ok;
             var count = 0;
             var hasReceived = false;
-            while (status == Status.Ok && count < MostEndsAtOnce && _link.TryTake(out var ended))
+            while (status == Status.Ok && count < MostEndsAtOnce && _begun.TryTake(out var ended, out var kind, out var frames))
             {
                 count++;
-                // Of before it was started again.
-                if (!_pending.TryGetValue(ended!.Transfer, out var pending))
-                    continue;
-                _pending.Remove(ended.Transfer);
-                switch (pending.Kind)
+                switch (kind)
                 {
-                    case Kind.Send:
+                    case UsbTransferKind.Send:
                         _sends--;
-                        _unsent -= pending.Frames;
-                        status = ended.Result;
+                        _unsent -= frames;
+                        status = ended!.Result;
                         break;
-                    case Kind.Notice:
-                        status = TakeNotice(ended);
+                    case UsbTransferKind.Notice:
+                        status = TakeNotice(ended!);
                         break;
                     default:
-                        status = ended.Result;
+                        status = ended!.Result;
                         if (status != Status.Ok)
                             break;
                         hasReceived = true;
                         Receive(session, ended.Data);
-                        status = Begin(Kind.Read, _function.In, _readBytes, default, 0);
+                        status = _begun.Begin(UsbTransferKind.Read, _function.In, _readBytes);
                         break;
                 }
             }
@@ -255,39 +242,11 @@ namespace DotOS.Drivers.Net.UsbNet
             return Status.Ok;
         }
 
-        // What was begun ends soon after it is given up.
         private Status EndAll()
         {
-            if (_pending.Count != 0)
-            {
-                _link.GiveUp(_function.In);
-                _link.GiveUp(_function.Out);
-                if (_function.Notice != 0)
-                    _link.GiveUp(_function.Notice);
-            }
-
-            var end = _link.Milliseconds + EndMilliseconds;
-            while (_pending.Count != 0 && !_link.IsOver)
-            {
-                while (_link.TryTake(out var ended))
-                    _pending.Remove(ended!.Transfer);
-                if (_pending.Count == 0)
-                    break;
-                if (_link.Milliseconds >= end)
-                    return Status.TimedOut;
-                _link.Wait(WaitMilliseconds);
-            }
-
-            _pending.Clear();
-            _sends = _unsent = 0;
-            return _link.IsOver ? Status.DeviceRemoved : Status.Ok;
-        }
-
-        private Status Begin(Kind kind, byte endpoint, int bytes, ReadOnlySpan<byte> sent, int frames)
-        {
-            var status = _link.Begin(endpoint, bytes, sent, out var transfer);
-            if (status == Status.Ok)
-                _pending[transfer] = new Pending(kind, frames);
+            var status = _begun.EndAll(_function.In, _function.Out, _function.Notice);
+            if (status != Status.TimedOut)
+                _sends = _unsent = 0;
             return status;
         }
 
@@ -341,12 +300,12 @@ namespace DotOS.Drivers.Net.UsbNet
         {
             _unsent++;
             _sends++;
-            var status = Begin(Kind.Send, _function.Out, length, _frame.AsSpan(0, length), 1);
+            var status = _begun.Begin(UsbTransferKind.Send, _function.Out, length, _frame.AsSpan(0, length), 1);
             // A frame ends with a packet that is not full (ECM 1.2 §3.3.1).
             if (status != Status.Ok || length % _function.OutPacket != 0)
                 return status;
             _sends++;
-            return Begin(Kind.Send, _function.Out, 0, default, 0);
+            return _begun.Begin(UsbTransferKind.Send, _function.Out, 0);
         }
 
         private Status SendBlock(NetSession session, int length)
@@ -358,7 +317,7 @@ namespace DotOS.Drivers.Net.UsbNet
             var block = _writer.Finish(_function.OutPacket);
             _unsent += frames;
             _sends++;
-            return Begin(Kind.Send, _function.Out, block.Length, block, frames);
+            return _begun.Begin(UsbTransferKind.Send, _function.Out, block.Length, block, frames);
         }
 
         // A notice can be as long as a packet, and the transfer would then go on until the next. So smaller packets are asked for one by one.
@@ -367,7 +326,7 @@ namespace DotOS.Drivers.Net.UsbNet
             if (_function.Notice == 0 || _noticeErrors == MostNoticeErrors)
                 return Status.Ok;
             var bytes = _function.NoticePacket > UsualNoticeBytes ? _function.NoticePacket : _function.NoticePacket < NoticeHeadBytes ? NoticeHeadBytes : _function.NoticePacket;
-            return Begin(Kind.Notice, _function.Notice, bytes, default, 0);
+            return _begun.Begin(UsbTransferKind.Notice, _function.Notice, bytes);
         }
 
         // One that goes wrong again and again is not asked any more: frames go through without it.
@@ -414,19 +373,6 @@ namespace DotOS.Drivers.Net.UsbNet
                 _isUp = BlockLimits.Read16(_notice, 2) != 0;
             else if (_notice[1] == SpeedNotice && length >= NoticeHeadBytes + 4)
                 _bitsPerSecond = BlockLimits.Read32(_notice, NoticeHeadBytes);
-        }
-
-        private readonly struct Pending
-        {
-            public Pending(Kind kind, int frames)
-            {
-                Kind = kind;
-                Frames = frames;
-            }
-
-            public Kind Kind { get; }
-
-            public int Frames { get; }
         }
     }
 }

@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    The USB network chips of the Raspberry Pi 3B and 3B+ (plan M17, #134). Safe C#, signed; loaded from the disk.
+  -->
+  <PropertyGroup>
+    <AssemblyName>microchip-net</AssemblyName>
+    <RootNamespace>DotOS.Drivers.Net.MicrochipNet</RootNamespace>
+    <DotOSKind>Driver</DotOSKind>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../Shared/*.cs;../SharedUsb/*.cs;../../Bus/Shared/UsbLink.cs;../../Block/Shared/Gate.cs" Exclude="../Shared/NetCardDriver.cs" Link="Shared/%(Filename)%(Extension)" />
+    <ProjectReference Include="../../../Sdk.Drivers/DotOS.Drivers.csproj" />
+    <ProjectReference Include="../../../Interfaces/DotOS.Interfaces.csproj" />
+  </ItemGroup>
+</Project>

@@ -55,6 +55,8 @@ namespace DotOS.Drivers.DtPlatform
                 // Only a driver that says in its manifest that it needs DMA is given this.
                 if (found.ReachesMemory)
                     whole &= child.Grant(FirstRequester + (uint)at, DmaPages, 0) == Status.Ok;
+                for (var i = 0; i < found.NetworkAddresses.Count; i++)
+                    whole &= child.NetworkAddress(found.NetworkAddresses[i], found.NetworkPlaces[i], i) == Status.Ok;
                 if (found.IsPciHost)
                 {
                     // No firmware runs that could deal with its slots.

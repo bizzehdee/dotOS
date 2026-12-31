@@ -1,6 +1,7 @@
 #nullable enable
 
 using System.Collections.Generic;
+using DotOS.Drivers.Usb;
 
 namespace DotOS.Drivers.DtPlatform
 {
@@ -24,6 +25,11 @@ namespace DotOS.Drivers.DtPlatform
         /// <summary>Its bus says how a device there reaches memory (<c>dma-ranges</c>).</summary>
         public bool ReachesMemory { get; set; }
 
+        /// <summary>The addresses that the firmware has for network cards behind it, and which device each is for (<see cref="UsbPlace"/>).</summary>
+        public List<ulong> NetworkAddresses { get; } = new List<ulong>();
+
+        public List<ulong> NetworkPlaces { get; } = new List<ulong>();
+
         public bool IsPciHost { get; set; }
 
         public uint FirstBus { get; set; }
@@ -41,6 +47,8 @@ namespace DotOS.Drivers.DtPlatform
     internal static class DtDevices
     {
         private const ulong BusBytes = 1UL << 20;
+        private const int AddressBytes = 6;
+        private const int MostNetworkCards = 4;
         private const uint BroadcomBanks = 3;
         private const uint BroadcomBankBits = 32;
 
@@ -66,6 +74,7 @@ namespace DotOS.Drivers.DtPlatform
                 foreach (var value in compatible)
                     device.Keys.Add("dt:" + value);
                 Registers(node, device);
+                NetworkCards(tree, node, device);
                 if (node.IsCompatible("pci-host-ecam-generic"))
                 {
                     device.IsPciHost = true;
@@ -108,6 +117,41 @@ namespace DotOS.Drivers.DtPlatform
                     continue;
                 device.RegisterBases.Add(address);
                 device.RegisterSizes.Add(size);
+            }
+        }
+
+        // USB network chips on the board: under their controller, with a node for each hub on the way, and the port as reg.
+        private static void NetworkCards(FdtReader tree, FdtNode controller, DtDevice device)
+        {
+            foreach (var node in tree.Nodes)
+            {
+                var said = node.Property("local-mac-address");
+                if (said == null || said.Length != AddressBytes || device.NetworkAddresses.Count == MostNetworkCards)
+                    continue;
+                var ports = string.Empty;
+                FdtNode? at = node;
+                for (; at != null && at != controller; at = at.Parent)
+                {
+                    var reg = at.Cells("reg");
+                    ports = (reg.Length == 1 ? reg[0].ToString() : "0") + (ports.Length == 0 ? string.Empty : "." + ports);
+                }
+
+                if (at == null || at == node)
+                    continue;
+                ulong address = 0;
+                for (var i = 0; i < AddressBytes; i++)
+                    address |= (ulong)said[i] << (i * 8);
+                foreach (var name in node.Strings("compatible"))
+                {
+                    var comma = name.IndexOf(',');
+                    var place = name.StartsWith("usb", System.StringComparison.Ordinal) && comma > 0 ? UsbPlace.Of(ports, name.Substring(3, comma - 3), name.Substring(comma + 1)) : 0;
+                    // An address of nobody, or of several, is one that the firmware did not fill in.
+                    if (place == 0 || address == 0 || (address & 1) != 0)
+                        continue;
+                    device.NetworkAddresses.Add(address);
+                    device.NetworkPlaces.Add(place);
+                    break;
+                }
             }
         }
 

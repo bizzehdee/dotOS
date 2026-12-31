@@ -363,59 +363,8 @@ public sealed class UsbNetTests
         }
     }
 
-    /// <summary>The driver at work for one adapter, on a thread of its own, and its client.</summary>
-    private sealed class Running : IDisposable
+    private sealed class Running(UsbLink link, INetCard card, Func<ulong> milliseconds) : RunningUsbCard(link, card, milliseconds)
     {
-        private readonly UsbLink _link;
-        private readonly NetWorker _worker;
-        private readonly Thread _thread;
-        private readonly List<string> _lines = [];
-        private Exception? _failure;
-
-        public Running(UsbLink link, UsbNetCard card, Func<ulong> milliseconds)
-        {
-            _link = link;
-            Card = card;
-            Session = new NetSession(card.Address, card.Mtu, card.Offloads, link.Nudge);
-            Client = new NetClient(Session, ownsMemory: false);
-            _worker = new NetWorker(card, Session, wait => link.Wait(wait < 20 ? wait : 20) == Status.Ok, true, milliseconds, line =>
-            {
-                lock (_lines)
-                    _lines.Add(line);
-            });
-            _thread = new Thread(() =>
-            {
-                try
-                {
-                    _worker.Run();
-                }
-                catch (Exception e)
-                {
-                    _failure = e;
-                }
-            });
-            _thread.Start();
-        }
-
-        public UsbNetCard Card { get; }
-
-        public NetSession Session { get; }
-
-        public NetClient Client { get; }
-
-        public bool HasEnded => !_thread.IsAlive;
-
-        public (bool, ulong) Link => Session.GetLink(out var isUp, out var speed) == Status.Ok ? (isUp, speed) : default;
-
-        public string[] Lines
-        {
-            get
-            {
-                lock (_lines)
-                    return [.. _lines];
-            }
-        }
-
         /// <summary>A frame each way.</summary>
         public void Exchange(Bus bus, SimulatedUsbNet adapter, int seed)
         {
@@ -451,16 +400,6 @@ public sealed class UsbNetTests
             bus.Xhci.Until(() => Card.Unsent == 0 && bus.Ask(() => adapter.Device.Endpoints[SimulatedUsbNet.In].ToSend.Count) == 0, "quiet");
             Thread.Sleep(50);
             Client.Fetch();
-        }
-
-        public void Dispose()
-        {
-            _worker.Stop();
-            _link.Cancel();
-            _thread.Join();
-            Client.Dispose();
-            _link.Close();
-            Assert.Null(_failure);
         }
     }
 }
