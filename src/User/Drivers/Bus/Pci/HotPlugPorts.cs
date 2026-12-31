@@ -13,6 +13,7 @@ namespace DotOS.Drivers.Pci
     internal sealed class HotPlugPorts
     {
         private const ulong LookNanoseconds = 1_000_000_000;
+        private const ulong LinkNanoseconds = 1_000_000_000;
         private const int MaxPorts = 63;
         private const ulong WakeBit = 1UL << 63;
 
@@ -21,6 +22,7 @@ namespace DotOS.Drivers.Pci
         private Notification _events;
         private bool _isRunning;
         private bool _isStopping;
+        private bool _isSuspended;
 
         /// <summary>Takes over the port that <paramref name="device"/> is, whose slot is <paramref name="hostBridge"/>'s.</summary>
         public Status Add(DeviceContext device, DeviceContext hostBridge, PciFunction function)
@@ -39,7 +41,7 @@ namespace DotOS.Drivers.Pci
                 var irq = OpenInterrupt(device, config, 1UL << bit);
                 var port = PciePort.Open(config.Space, function.HotPlugAt, Clock.MonotonicNanoseconds, text => Debug.Print("port " + name + ": " + text), irq != null);
                 config.Enable(PciCommand.MemorySpace | PciCommand.BusMaster);
-                _entries.Add(new Entry(device, hostBridge, function, config.Space, bit, port, irq));
+                _entries.Add(new Entry(device, hostBridge, function, config, bit, port, irq));
                 Debug.Print("port " + name + (port.IsOn ? " has a card" : " is empty") + (irq == null ? ", polled" : ", with interrupts"));
                 _events.Signal(WakeBit);
             }
@@ -127,6 +129,51 @@ namespace DotOS.Drivers.Pci
             _lock.Exit();
         }
 
+        public void Suspend()
+        {
+            _lock.Enter();
+            _isSuspended = true;
+            _lock.Exit();
+        }
+
+        /// <summary>Of the ports that can be reached.</summary>
+        public void RestoreConfiguration()
+        {
+            foreach (var entry in _entries)
+                entry.Config.Restore();
+        }
+
+        /// <summary>After the machine slept (#109), once the ports have their configuration back: waits until the cards can be used again.</summary>
+        public void Resume()
+        {
+            _lock.Enter();
+            foreach (var entry in _entries)
+                entry.Port.Resume(Clock.MonotonicNanoseconds, !entry.IsPolled);
+            var until = Clock.MonotonicNanoseconds + LinkNanoseconds;
+            while (!HaveSettled() && Clock.MonotonicNanoseconds < until)
+                Thread.Sleep(10);
+            foreach (var entry in _entries)
+                entry.Port.Settle();
+            _isSuspended = false;
+            _lock.Exit();
+            if (_isRunning)
+                _events.Signal(WakeBit);
+            // Another card can be in the slot now, which the port does not know.
+            foreach (var entry in _entries)
+                entry.HostBridge.SlotEvent(entry.Bus, 0, eject: false);
+        }
+
+        private bool HaveSettled()
+        {
+            foreach (var entry in _entries)
+            {
+                if (!entry.Port.HasSettled)
+                    return false;
+            }
+
+            return true;
+        }
+
         public void Stop()
         {
             _lock.Enter();
@@ -205,6 +252,8 @@ namespace DotOS.Drivers.Pci
                 ulong least = 0;
                 foreach (var entry in _entries)
                 {
+                    if (_isSuspended)
+                        break;
                     var request = entry.Port.Step(Clock.MonotonicNanoseconds, out var wait);
                     if (entry.IsPolled && (wait == 0 || wait > LookNanoseconds))
                         wait = LookNanoseconds;
@@ -244,13 +293,13 @@ namespace DotOS.Drivers.Pci
         {
             private readonly Irq? _irq;
 
-            public Entry(DeviceContext device, DeviceContext hostBridge, PciFunction function, RegisterBlock space, int bit, PciePort port, Irq? irq)
+            public Entry(DeviceContext device, DeviceContext hostBridge, PciFunction function, PciConfig config, int bit, PciePort port, Irq? irq)
             {
                 Device = device;
                 HostBridge = hostBridge;
                 Bus = function.SecondaryBus;
                 RequesterId = function.RequesterId;
-                Space = space;
+                Config = config;
                 Bit = bit;
                 Port = port;
                 _irq = irq;
@@ -265,7 +314,9 @@ namespace DotOS.Drivers.Pci
 
             public uint RequesterId { get; }
 
-            public RegisterBlock Space { get; }
+            public PciConfig Config { get; }
+
+            public RegisterBlock Space => Config.Space;
 
             public int Bit { get; }
 

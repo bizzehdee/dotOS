@@ -217,6 +217,41 @@ public sealed class PciConfigTests
     }
 
     // edu's identity, class 0x00FF00, a type 0 header.
+    /// <summary>#109: a bridge's buses and windows; and another card in the place of one that was there gets nothing of it.</summary>
+    [Fact]
+    public void ABridgeGetsItsWindowsBackAndAnotherFunctionNothing()
+    {
+        var space = Function();
+        space.Write8(0x0E, 1);
+        for (var at = 0x10; at < 0x34; at += 4)
+            space.Write32((ulong)at, (uint)(0x0101_0101 * at));
+        space.Write16(0x3E, 0x0003);
+        var before = Enumerable.Range(0x10, 0x24).Where(at => at is not (0x1E or 0x1F)).ToDictionary(at => at, at => space.Read8((ulong)at));
+        var config = new PciConfig(space);
+        config.Enable(PciCommand.MemorySpace | PciCommand.BusMaster);
+
+        config.Save();
+        Forget();
+        Assert.True(config.Restore());
+        Assert.All(before, each => Assert.Equal(each.Value, space.Read8((ulong)each.Key)));
+        // The bridge's status, where a one clears.
+        Assert.Equal(0, space.Read16(0x1E));
+        Assert.Equal((0x0003, 0x0006), (space.Read16(0x3E), space.Read16(0x04) & 0x0006));
+
+        config.Save();
+        Forget();
+        space.Write16(0x02, 0x11E9);
+        Assert.False(config.Restore());
+        Assert.Equal((0u, 0), (space.Read32(0x18), space.Read16(0x04)));
+
+        void Forget()
+        {
+            for (ulong at = 0x10; at < 0x40; at += 4)
+                space.Write32(at, 0);
+            space.Write16(0x04, 0);
+        }
+    }
+
     private static MemoryBlock Function()
     {
         var space = new MemoryBlock(0x1000);

@@ -102,6 +102,25 @@ public sealed class PciePortTests
         Assert.Equal([PortRequest.Check], Requests());
     }
 
+    /// <summary>#109: the card gets its power back and stays in use, whatever the port reports about its link; one that was taken out has gone.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ACardIsStillInUseAfterASleepIfItIsThere(bool isThere)
+    {
+        OpenWithCard();
+        _slot.Forget();
+        if (!isThere)
+            _slot.Pull();
+        _port!.Resume(_now, interrupts: true);
+        Assert.True(_slot.IsPowered);
+        Assert.True(_port.HasSettled);
+        _port.Settle();
+        Run(2 * Second);
+        Assert.Equal(isThere ? [] : [PortRequest.Check], Requests());
+        Assert.Equal((isThere, isThere, isThere ? 1 : 3), (_port.IsOn, _slot.IsPowered, _slot.Indicator));
+    }
+
     [Fact]
     public void ACardThatIsPulledIsReportedAtOnceAndTheSlotLosesItsPower()
     {
@@ -380,6 +399,16 @@ public sealed class PciePortTests
         public override ulong Length => 4096;
 
         public void Insert() => Change(true);
+
+        /// <summary>The machine slept: no settings, no power, and events from everything starting again.</summary>
+        public void Forget()
+        {
+            _control = 1 << 10;
+            _isBusy = false;
+            IsPowered = IsLinkUp = false;
+            _events = LinkChanged | PresenceChanged;
+        }
+
 
         public void Pull() => Change(false);
 

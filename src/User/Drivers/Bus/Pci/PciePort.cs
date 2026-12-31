@@ -169,6 +169,22 @@ namespace DotOS.Drivers.Pci
         public void Close() =>
             _space.Write16(_at + SlotControlAt, (ushort)(_space.Read16(_at + SlotControlAt) & ~(InterruptsOn | EventInterrupts)));
 
+        /// <summary>
+        /// After the machine slept (#109), which took the port's settings: the slot of a card that was in use has its power again. The card can be used
+        /// once <see cref="HasSettled"/>.
+        /// </summary>
+        public void Resume(ulong now, bool interrupts)
+        {
+            _commandUntil = 0;
+            Command(now, IsOn ? IndicatorOn : (ushort)(IndicatorOff | PowerOff), interrupts);
+        }
+
+        /// <summary>Whether the card that was in use before the sleep has its link, or none was, or it is not there any more.</summary>
+        public bool HasSettled => !IsOn || IsLinkUp || (_space.Read16(_at + SlotStatusAt) & IsPresent) == 0;
+
+        /// <summary>What the port reported while everything started again says nothing about the card. One that went is noticed all the same.</summary>
+        public void Settle() => _space.Write16(_at + SlotStatusAt, Events);
+
         /// <summary>The card is still in use, and stays.</summary>
         public void NotEjected(ulong now)
         {

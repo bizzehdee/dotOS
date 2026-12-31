@@ -61,7 +61,11 @@ namespace DotOS.Drivers
                 if (context == null)
                     return Status.QuotaExceeded;
                 context.MatchKey = matchKey;
-                return _driver.AddDevice(context);
+                var status = _driver.AddDevice(context);
+                // Device takes back what a refused one was given, and gives it anew if it asks again.
+                if (status != Status.Ok)
+                    Forget(context);
+                return status;
             }
 
             // #57: the device's endpoints are shut and its interrupt waits woken with DeviceRemoved, then the driver quiesces
@@ -73,14 +77,18 @@ namespace DotOS.Drivers
                     return Status.InvalidArgument;
                 context.BeginRemoval();
                 var status = _driver.RemoveDevice(context, surprise);
+                Forget(context);
+                return status;
+            }
+
+            private void Forget(DeviceContext context)
+            {
                 context.CloseAll();
                 for (var i = 0; i < MaxDevices; i++)
                 {
                     if (_devices[i] == context)
                         _devices[i] = null;
                 }
-
-                return status;
             }
 
             public Status Stop() => _driver.Stop();
@@ -88,19 +96,18 @@ namespace DotOS.Drivers
             public Status Suspend()
             {
                 var status = _driver.Suspend();
-                for (var i = 0; i < MaxDevices && status == Status.Ok; i++)
+                for (var i = 0; i < MaxDevices && (status is Status.Ok or Status.NotImplemented); i++)
                     _devices[i]?.SaveConfiguration();
                 return status;
             }
 
             public Status Resume()
             {
-                if (!(_driver is IResumableDriver resumable))
-                    return Status.NotImplemented;
-                // One that is gone is the driver's to find out: its registers read all ones.
+                // Also for a driver that is started anew: the next one needs its devices to answer. One that is gone is the driver's to find out: its
+                // registers read all ones.
                 for (var i = 0; i < MaxDevices; i++)
                     _devices[i]?.RestoreConfiguration();
-                return resumable.Resume();
+                return _driver is IResumableDriver resumable ? resumable.Resume() : Status.NotImplemented;
             }
 
             public Status Notify(ulong device, uint value) =>

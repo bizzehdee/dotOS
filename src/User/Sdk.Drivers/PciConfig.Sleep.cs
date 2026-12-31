@@ -13,10 +13,19 @@ namespace DotOS.Drivers
         private const ulong CacheLineRegister = 0x0C;
         private const ulong InterruptLineRegister = 0x3C;
         private const ushort ExpressVersion = 0xF;
+        private const ulong Identity = 0x00;
+        private const ulong FirstBridgeWindow = 0x18;       // the bus numbers, then what passes through
+        private const ulong BridgeIoWindow = 0x1C;          // beside its status, where a one clears
+        private const ulong BridgeControl = 0x3E;
+        private const int BridgeWindows = 7;
 
+        private readonly uint[] _savedWindows = new uint[BridgeWindows];
         private readonly uint[] _savedBars = new uint[Type0Bars];
         private MsiXEntry[] _msiX = new MsiXEntry[0];
         private bool _isSaved;
+        private bool _isBridge;
+        private uint _savedIdentity;
+        private ushort _savedBridgeControl;
         private ushort _savedCommand;
         private byte _savedCacheLine;
         private byte _savedInterruptLine;
@@ -29,16 +38,22 @@ namespace DotOS.Drivers
         private ushort _savedMsiData;
         private ushort _savedMsiXControl;
 
-        /// <summary>Before the machine sleeps, once the driver leaves the device alone. Only for a device, not for a bridge.</summary>
+        /// <summary>Before the machine sleeps, once the driver leaves the device alone.</summary>
         public void Save()
         {
-            _isSaved = !IsGone && (Space.Read8(HeaderTypeRegister) & 0x7F) == 0;
+            var header = Space.Read8(HeaderTypeRegister) & 0x7F;
+            _isSaved = !IsGone && header <= 1;
             if (!_isSaved)
                 return;
+            _isBridge = header == 1;
+            _savedIdentity = Space.Read32(Identity);
+            for (var i = 0; _isBridge && i < BridgeWindows; i++)
+                _savedWindows[i] = ReadWindow(FirstBridgeWindow + 4 * (ulong)i);
+            _savedBridgeControl = _isBridge ? Space.Read16(BridgeControl) : (ushort)0;
             _savedCommand = Space.Read16(CommandRegister);
             _savedCacheLine = Space.Read8(CacheLineRegister);
             _savedInterruptLine = Space.Read8(InterruptLineRegister);
-            for (var i = 0; i < Type0Bars; i++)
+            for (var i = 0; i < Bars; i++)
                 _savedBars[i] = Space.Read32(FirstBar + 4 * (ulong)i);
             var express = FindCapability(CapabilityExpress);
             if (express != 0)
@@ -63,7 +78,8 @@ namespace DotOS.Drivers
         }
 
         /// <summary>
-        /// After it, before the driver touches the device. False when the function is not there any more. Nothing happens without <see cref="Save"/>.
+        /// After it, before the driver touches the device. False when the function is not there any more, or another is in its place, which is left alone.
+        /// Nothing happens without <see cref="Save"/>.
         /// </summary>
         public bool Restore()
         {
@@ -71,11 +87,17 @@ namespace DotOS.Drivers
                 return false;
             if (!_isSaved)
                 return true;
+            if (Space.Read32(Identity) != _savedIdentity)
+                return false;
             _isSaved = false;
             // It may answer at no address while those are being written.
             Space.Write16(CommandRegister, 0);
-            for (var i = 0; i < Type0Bars; i++)
+            for (var i = 0; i < Bars; i++)
                 Space.Write32(FirstBar + 4 * (ulong)i, _savedBars[i]);
+            for (var i = 0; _isBridge && i < BridgeWindows; i++)
+                WriteWindow(FirstBridgeWindow + 4 * (ulong)i, _savedWindows[i]);
+            if (_isBridge)
+                Space.Write16(BridgeControl, _savedBridgeControl);
             Space.Write8(CacheLineRegister, _savedCacheLine);
             Space.Write8(InterruptLineRegister, _savedInterruptLine);
             var express = FindCapability(CapabilityExpress);
@@ -111,6 +133,18 @@ namespace DotOS.Drivers
 
             Space.Write16(CommandRegister, _savedCommand);
             return true;
+        }
+
+        private int Bars => _isBridge ? Type1Bars : Type0Bars;
+
+        private uint ReadWindow(ulong at) => at == BridgeIoWindow ? Space.Read16(at) : Space.Read32(at);
+
+        private void WriteWindow(ulong at, uint value)
+        {
+            if (at == BridgeIoWindow)
+                Space.Write16(at, (ushort)value);
+            else
+                Space.Write32(at, value);
         }
 
         private bool HasSecondControl(ulong express) => (Space.Read16(express + ExpressCapabilities) & ExpressVersion) >= 2;

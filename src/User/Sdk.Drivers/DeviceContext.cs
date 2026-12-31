@@ -29,6 +29,9 @@ namespace DotOS.Drivers
         private int _irqCount;
         private int _publishedCount;
         private Lock _trackLock;
+        private const int MostWaits = 100;
+        private const ulong WaitMilliseconds = 10;
+
         private PciConfig _configuration;
         private int _count;
 
@@ -113,7 +116,13 @@ namespace DotOS.Drivers
 
         internal void SaveConfiguration() => _configuration?.Save();
 
-        internal void RestoreConfiguration() => _configuration?.Restore();
+        // A card that was without power can take a second until it answers (PCI Express base specification, §6.6.1).
+        internal void RestoreConfiguration()
+        {
+            for (var i = 0; i < MostWaits && _configuration != null && _configuration.IsGone; i++)
+                Thread.Sleep(WaitMilliseconds);
+            _configuration?.Restore();
+        }
 
         // Called while the driver works with the device: this only reads (IDriverControl.HasDevice).
         internal bool HasDevice()

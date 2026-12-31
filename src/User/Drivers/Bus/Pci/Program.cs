@@ -19,16 +19,18 @@ namespace DotOS.Drivers.Pci
     [MatchBus("pcie-port")]
     [BootStart]
     [Requires(DriverResources.Mmio | DriverResources.Irq)]
-    internal sealed class PciBus : IDriver, ISlotDriver
+    internal sealed class PciBus : IDriver, ISlotDriver, IResumableDriver
     {
         private const ulong DmaPages = 256;
         private const ulong Msis = 8;
         private const uint LastSlot = 31;
+        private const ulong SettleMilliseconds = 100;
         private const string PortKey = "bus:pcie-port";
 
         // Changed by Device's calls alone, which come one at a time.
         private readonly System.Collections.Generic.List<HostBridge> _bridges = new System.Collections.Generic.List<HostBridge>();
         private readonly HotPlugPorts _ports = new HotPlugPorts();
+        private readonly System.Collections.Generic.List<PciConfig> _asleep = new System.Collections.Generic.List<PciConfig>();
 
         private static int Main() => DriverHost.Run(new PciBus());
 
@@ -223,7 +225,48 @@ namespace DotOS.Drivers.Pci
             return Status.Ok;
         }
 
-        public Status Suspend() => Status.Ok;
+        /// <summary>
+        /// Keeps the configuration of the bridges, and of what has no driver that does it, such as the display that the firmware set up (#109). A driver has
+        /// its own function's mapped, so that it cannot be mapped here.
+        /// </summary>
+        public Status Suspend()
+        {
+            _ports.Suspend();
+            foreach (var bridge in _bridges)
+            {
+                foreach (var function in bridge.Slots.Functions)
+                {
+                    if (_ports.SpaceOf(bridge.Device, function.RequesterId) != null || bridge.Device.OpenConfiguration(function.RequesterId, out var page) != Status.Ok)
+                        continue;
+                    var config = new PciConfig(page);
+                    config.Save();
+                    _asleep.Add(config);
+                }
+            }
+
+            return Status.Ok;
+        }
+
+        // The functions are in the order of the buses, so each comes after the bridges it is behind.
+        public Status Resume()
+        {
+            _ports.RestoreConfiguration();
+            foreach (var config in _asleep)
+                config.Restore();
+            // Ports behind one of those bridges had none before.
+            _ports.RestoreConfiguration();
+            _ports.Resume();
+            // What is behind a bridge had no power either, and is not to be asked anything sooner.
+            Thread.Sleep(SettleMilliseconds);
+            foreach (var config in _asleep)
+            {
+                config.Restore();
+                ((MmioRegisterBlock)config.Space).Close();
+            }
+
+            _asleep.Clear();
+            return Status.Ok;
+        }
 
         private sealed class HostBridge
         {
