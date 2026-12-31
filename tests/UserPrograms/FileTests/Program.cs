@@ -219,7 +219,9 @@ namespace DotOS.Tests.FileTests
         {
             var name = volume;
             var prefix = name.StartsWith(Volumes + "nvme") ? "nvme" : "virtio-blk";
-            if (!Is(s_top.OpenFile(name + "/" + Kept, ReadWrite, FileCreation.Never, out var file)) || !Is(s_devices.Kill(driver)))
+            // The one before may have killed this volume's driver as well, and it is still on its way back.
+            OpenedFile file = null;
+            if (!Eventually(() => s_top.OpenFile(name + "/" + Kept, ReadWrite, FileCreation.Never, out file) == Status.Ok) || !Is(s_devices.Kill(driver)))
                 return false;
             var ended = Status.Ok;
             var ok = Eventually(() => (ended = file.Length(out _)) != Status.Ok) && Is(ended, expected);
