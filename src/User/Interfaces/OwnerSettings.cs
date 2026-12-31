@@ -8,6 +8,7 @@ namespace DotOS.Interfaces
     {
         public const string Input = "system.input";
         public const string Display = "system.display";
+        public const string Power = "system.power";
 
         /// <summary>In <see cref="Input"/>: <c>us</c> or <c>uk</c>.</summary>
         public const string Keymap = "keymap";
@@ -18,6 +19,15 @@ namespace DotOS.Interfaces
         /// <summary>In <see cref="Display"/>: how long nobody does anything before the screen locks; 0 for never.</summary>
         public const string LockMinutes = "lock-minutes";
 
-        public static bool Has(string section, string key) => section == Input ? key is Keymap or PointerSpeed : section == Display && key == LockMinutes;
+        /// <summary>In <see cref="Power"/>: one of <see cref="PowerProfiles"/>' names.</summary>
+        public const string Profile = "profile";
+
+        public static bool Has(string section, string key) => section switch
+        {
+            Input => key is Keymap or PointerSpeed,
+            Display => key == LockMinutes,
+            Power => key == Profile,
+            _ => false,
+        };
     }
 }

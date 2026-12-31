@@ -13,13 +13,20 @@ public sealed class PowerTests
     private readonly Dictionary<string, FakeDevice> _devices = [];
     private readonly List<string> _lines = [];
     private readonly List<(uint, CpuRequest)> _asked = [];
+    private readonly List<PowerProfile> _kept = [];
+    private Status _keeps;
+    private int _profileChanges;
     private ulong _now;
     private readonly PowerService _power;
     private readonly FirmwareWatcher _watcher;
 
     public PowerTests()
     {
-        _power = new PowerService(_stops.Add, (cpu, request) => _asked.Add((cpu, request)), () => _now);
+        _power = new PowerService(_stops.Add, (cpu, request) => _asked.Add((cpu, request)), () => _now, profile =>
+        {
+            _kept.Add(profile);
+            return _keeps;
+        }, () => _profileChanges++);
         _watcher = new FirmwareWatcher(_power, Open, Device, Device, () => default, session => Device(session).IsOpen = false, _lines.Add);
     }
 
@@ -36,6 +43,33 @@ public sealed class PowerTests
         Assert.Equal(Status.AlreadyExists, Ask(ServiceRoles.Admin, PowerRequest.TurnOff));
         _power.ButtonPressed();
         Assert.Equal([PowerRequest.Restart], _stops);
+    }
+
+    [Fact]
+    public void AProfileIsKeptAndInitIsToldOnceForEachChange()
+    {
+        Assert.Equal(Status.MissingRights, As(0, () => _power.SetProfile(PowerProfile.Saver)));
+        Assert.Equal(Status.MissingRights, As(IPower.InitBadge, () => _power.SetProfile(PowerProfile.Saver)));
+        Assert.Equal(Status.InvalidArgument, As(ServiceRoles.Admin, () => _power.SetProfile((PowerProfile)3)));
+        Assert.Equal(Status.MissingRights, As(0, () => _power.GetProfile(out _)));
+        Assert.Equal((PowerProfile.Balanced, 0), (Now(IPower.InitBadge), _profileChanges));
+
+        Assert.Equal(Status.Ok, As(ServiceRoles.Admin, () => _power.SetProfile(PowerProfile.Saver)));
+        // The settings then say so too.
+        _power.UseProfile(PowerProfile.Saver);
+        Assert.Equal((PowerProfile.Saver, 1), (Now(IPower.InitBadge), _profileChanges));
+        // One that cannot be kept holds all the same.
+        _keeps = Status.NoSpace;
+        Assert.Equal(Status.NoSpace, As(ServiceRoles.Admin, () => _power.SetProfile(PowerProfile.Performance)));
+        Assert.Equal((PowerProfile.Performance, 2), (Now(ServiceRoles.Admin), _profileChanges));
+        Assert.Equal([PowerProfile.Saver, PowerProfile.Performance], _kept);
+
+        PowerProfile Now(ulong badge)
+        {
+            var profile = PowerProfile.Balanced;
+            Assert.Equal(Status.Ok, As(badge, () => _power.GetProfile(out profile)));
+            return profile;
+        }
     }
 
     [Fact]

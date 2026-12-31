@@ -1,11 +1,13 @@
+using System;
 using System.Threading;
 using DotKernel.Hal.Acpi;
 using DotKernel.Hal.Contracts;
 using DotKernel.Hal.Limine;
+using DotOS.Abi;
 
 namespace DotKernel.Hal.X64
 {
-    internal sealed unsafe class X64Cpu : IHalCpu
+    internal sealed unsafe partial class X64Cpu : IHalCpu
     {
         private const ulong Cr0WriteProtect = 1UL << 16;
         private const ulong Cr4OsXsave = 1UL << 18;
@@ -208,6 +210,8 @@ namespace DotKernel.Hal.X64
         public static CpuLocal* CpuLocal => Instructions.ReadCpuLocal();
 
         public static void WaitForInterrupt() => Instructions.WaitForInterrupt();
+
+        public static void WaitForInterrupt(IdleState state) => Instructions.WaitByMwait(state.Argument);
 
         public static void Halt() => Instructions.HaltForever();
 

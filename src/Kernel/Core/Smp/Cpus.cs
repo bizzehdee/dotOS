@@ -183,6 +183,7 @@ namespace DotKernel.Core.Smp
             HalIrq.InitialiseCpu();
             HalTimer.InitialiseCpu();
             Topology.DescribeThisCpu();
+            Power.CpuPower.ApplyHere();
             Scheduler.EnterIdle();
         }
 

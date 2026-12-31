@@ -163,3 +163,4 @@
 - [each-copy-of-the-initrd-costs-its-size.md](each-copy-of-the-initrd-costs-its-size.md): why a larger initrd takes memory from apps several times over, and broke the restart of Device; read before you add programs or hand the archive to a service.
 - [a-question-of-the-prompt-has-no-line-of-its-own.md](a-question-of-the-prompt-has-no-line-of-its-own.md): how a test answers the trusted prompt, and why it cannot wait for its line; read before you test anything that asks the owner.
 - [a-cpu-that-starts-again-has-no-boot-loader.md](a-cpu-that-starts-again-has-no-boot-loader.md): how each architecture gets a CPU back into the kernel after it was off, and that CPU 0 is not always the one that booted; read before you change how CPUs start, or work on suspend.
+- [qemu-mwait-does-not-sleep.md](qemu-mwait-does-not-sleep.md): what QEMU has of idle states and frequency control, and why the kernel idles by `hlt` in a guest; read before you change how CPUs wait.

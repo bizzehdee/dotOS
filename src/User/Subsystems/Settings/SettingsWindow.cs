@@ -32,7 +32,9 @@ namespace DotOS.SettingsSubsystem
                 .Add(new Label("Mouse speed"))
                 .Add(Choice(OwnerSettings.Input, OwnerSettings.PointerSpeed, new[] { "50", "100", "150", "200", "300" }, new[] { "50 %", "100 %", "150 %", "200 %", "300 %" }))
                 .Add(new Label("Lock the screen after"))
-                .Add(Choice(OwnerSettings.Display, OwnerSettings.LockMinutes, new[] { "1", "5", "10", "30", "0" }, new[] { "1 min", "5 min", "10 min", "30 min", "Never" }));
+                .Add(Choice(OwnerSettings.Display, OwnerSettings.LockMinutes, new[] { "1", "5", "10", "30", "0" }, new[] { "1 min", "5 min", "10 min", "30 min", "Never" }))
+                .Add(new Label("Power"))
+                .Add(Choice(OwnerSettings.Power, OwnerSettings.Profile, new[] { "saver", "balanced", "performance" }, new[] { "Save power", "Balanced", "Performance" }));
             _apps.SelectionChanged = ShowPermissions;
             var lists = Stack.Across().Add(_apps, fills: true).Add(_permissions, fills: true);
             var decisions = Stack.Across().Add(new Button("Allow", () => Decide(PermissionState.Allowed))).Add(new Button("Refuse", () => Decide(PermissionState.Refused)))

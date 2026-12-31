@@ -28,13 +28,13 @@ namespace DotOS.ShellSubsystem
         private readonly NetworkCommands _network;
         private readonly PermissionCommands _permissions;
         private readonly MemoryCommand _memory;
-        private readonly IPower? _stop;
+        private readonly IPower? _power;
         private readonly CpuCommand _cpus;
 
-        /// <param name="stop">The Power subsystem; null in a test system, which has none.</param>
+        /// <param name="power">The Power subsystem; null in a test system, which has none.</param>
         /// <param name="close">Ends a session with a device.</param>
         /// <param name="eject">Has Device eject the device of that name, and waits for the end (<see cref="Ejection"/>).</param>
-        public Commands(IDeviceManager device, ITime time, Action<string> writeLine, Action<Endpoint> close, Func<string, Status> eject, PackageCommands packages, TrustCommands trust, FileCommands files, NetworkCommands network, PermissionCommands permissions, MemoryCommand memory, IPower? stop, CpuCommand cpus)
+        public Commands(IDeviceManager device, ITime time, Action<string> writeLine, Action<Endpoint> close, Func<string, Status> eject, PackageCommands packages, TrustCommands trust, FileCommands files, NetworkCommands network, PermissionCommands permissions, MemoryCommand memory, IPower? power, CpuCommand cpus)
         {
             _memory = memory;
             _network = network;
@@ -42,7 +42,7 @@ namespace DotOS.ShellSubsystem
             _files = files;
             _packages = packages;
             _trust = trust;
-            _stop = stop;
+            _power = power;
             _cpus = cpus;
             _eject = eject;
             _close = close;
@@ -70,7 +70,7 @@ namespace DotOS.ShellSubsystem
                     Devices();
                     break;
                 case "power":
-                    Power();
+                    Power(words);
                     break;
                 case "time":
                     Time();
@@ -139,6 +139,7 @@ namespace DotOS.ShellSubsystem
         {
             _writeLine("devices               the device tree, with each node's driver");
             _writeLine("power                 batteries, adapters, buttons, lids and temperatures");
+            _writeLine("power profile [name]  balanced, performance or saver");
             _writeLine("time                  the date and time");
             _writeLine("memory                what each program uses, and what is left for more");
             _writeLine("cpu                   the CPUs, and which are on");
@@ -189,7 +190,7 @@ namespace DotOS.ShellSubsystem
 
         private void Stop(PowerRequest request)
         {
-            var status = _stop?.Request(request) ?? Status.NotFound;
+            var status = _power?.Request(request) ?? Status.NotFound;
             _writeLine(status switch
             {
                 Status.Ok => request == PowerRequest.Restart ? "restarting; everything is ended in order first" : "shutting down; everything is ended in order first",
@@ -209,8 +210,17 @@ namespace DotOS.ShellSubsystem
         }
 
         // What the drivers of such devices publish (#67).
-        private void Power()
+        private void Power(string[] words)
         {
+            if (words.Length > 1)
+            {
+                if (words.Length <= 3 && words[1] == "profile")
+                    Profile(words.Length == 3 ? words[2] : null);
+                else
+                    _writeLine("power, or power profile [name]");
+                return;
+            }
+
             if (!TryNodes("power", out var nodes))
                 return;
             var isAny = false;
@@ -227,6 +237,22 @@ namespace DotOS.ShellSubsystem
 
             if (!isAny)
                 _writeLine("the firmware describes no battery, adapter, button, lid or thermal zone");
+        }
+
+        // How the CPUs weigh speed against energy (#102).
+        private void Profile(string? name)
+        {
+            var profile = PowerProfile.Balanced;
+            if (name != null && !PowerProfiles.TryFind(name, out profile))
+            {
+                _writeLine("the power profiles are balanced, performance and saver");
+                return;
+            }
+
+            var status = _power == null ? Status.PeerDied : name == null ? _power.GetProfile(out profile) : _power.SetProfile(profile);
+            _writeLine(_power == null ? "this system has no Power subsystem"
+                : status == Status.Ok ? "power profile: " + PowerProfiles.NameOf(profile)
+                : "failed: status " + ((ulong)status).ToString());
         }
 
         private bool TryNodes(string command, out List<DeviceNode> nodes)

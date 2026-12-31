@@ -177,6 +177,9 @@ namespace DotKernel.Core.Syscalls
                 case SyscallNumber.MachineCpu:
                     status = HasProcess(out var changer) ? Hardware.HardwareCalls.ChangeCpu(changer, HalSyscall.Argument(frame, 0), HalSyscall.Argument(frame, 1), HalSyscall.Argument(frame, 2), out value) : Status.InvalidHandle;
                     break;
+                case SyscallNumber.MachinePower:
+                    status = HasProcess(out var chooser) ? Hardware.HardwareCalls.UsePowerProfile(chooser, HalSyscall.Argument(frame, 0), HalSyscall.Argument(frame, 1)) : Status.InvalidHandle;
+                    break;
                 case SyscallNumber.KernelLogRead:
                     status = HasProcess(out var logReader) ? Debug.KernelLogCalls.Read(logReader, HalSyscall.Argument(frame, 0), HalSyscall.Argument(frame, 1)) : Status.InvalidHandle;
                     break;

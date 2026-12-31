@@ -97,6 +97,27 @@ public sealed class SmpTests
         Assert.True(result.ExitCode == Qemu.SuccessExitCode, $"{machine}: expected exit {Qemu.SuccessExitCode}.\n{result.Transcript}");
     }
 
+    /// <summary>IdleStateScenarios (#102): CPUs that wait in a deeper state wake for their timer and for each other.</summary>
+    [Theory]
+    [InlineData("x64")]
+    [InlineData("arm64")]
+    [InlineData("riscv64")]
+    public async Task CpusWakeFromADeeperState(string arch)
+    {
+        var (lines, result) = await BootAsync(arch, "idle-states", CapabilityTests.FourCpus);
+        foreach (var expected in (string[])
+        [
+            "power: idle CPUs wait by (hlt|wfi); speed by the firmware",
+            "idle-states: late sleepers: 0, threads that ran: 100, deep waits: enough",
+            "idle-states: none for performance",
+        ])
+        {
+            Assert.True(SerialOutput.HasLine(lines, expected), $"{arch}: no line '{expected}'.\n{result.Transcript}");
+        }
+
+        Assert.True(result.ExitCode == Qemu.SuccessExitCode, $"{arch}: expected exit {Qemu.SuccessExitCode}.\n{result.Transcript}");
+    }
+
     private static async Task<(IReadOnlyList<string> Lines, ProcessResult Result)> BootAsync(string arch, string scenario, string[] qemuArguments)
     {
         _ = RepositoryLayout.KernelImage(arch);

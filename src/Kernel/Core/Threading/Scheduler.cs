@@ -3,6 +3,7 @@ using System.Runtime.InteropServices;
 using DotKernel.Core.Debug;
 using DotKernel.Core.Interrupts;
 using DotKernel.Core.Mm;
+using DotKernel.Core.Power;
 using DotKernel.Core.Sched;
 using DotKernel.Core.Smp;
 using DotKernel.Core.Sync;
@@ -801,6 +802,7 @@ namespace DotKernel.Core.Threading
             if (local.Queue.Count >= 2)
                 next = Earlier(next, local.NextBalance > now ? local.NextBalance : now + BalancePeriod);
             next = Earlier(next, Tick.NextDue(local.Cpu));
+            local.TimerDue = next;
             if (next == 0)
                 HalTimer.Disarm();
             else
@@ -960,7 +962,8 @@ namespace DotKernel.Core.Threading
                     continue;
                 }
 
-                HalCpu.WaitForInterrupt();
+                var due = s_cpus[cpu].TimerDue;
+                CpuPower.Wait(due == 0 ? long.MaxValue : due - (long)Clock.Nanoseconds);
                 HalCpu.EnableInterrupts();
             }
         }

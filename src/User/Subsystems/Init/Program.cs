@@ -564,11 +564,12 @@ namespace DotOS.Init
             var own = powerEndpoint.Duplicate(Rights.Receive | Rights.Transfer, out var copied);
             var device = deviceEndpoint.ForSending(NoRoleBadge, out var madeDevice);
             var signaller = wanted.ForSignalling(out var made);
+            var settings = SystemLog.Section("power", "config.profile = string balanced");
             if (copied != Status.Ok || madeDevice != Status.Ok || made != Status.Ok)
                 return null;
             var id = Spawn(process, "power", new ProgramOptions { MemoryBytes = PowerMemoryBytes, CpuWeight = ServiceCpuWeight },
-                new[] { new Capability(own.Handle), new Capability(device.Handle), new Capability(signaller.Handle) }, new[] { Rights.Receive, Rights.Send, Rights.Signal },
-                out var ended);
+                new[] { new Capability(own.Handle), new Capability(device.Handle), new Capability(signaller.Handle), new Capability(settings.Handle) },
+                new[] { Rights.Receive, Rights.Send, Rights.Signal, Rights.Send }, out var ended);
             return id == 0 ? null : new ServiceRunInfo("power", id, ended);
         }
 
@@ -602,10 +603,17 @@ namespace DotOS.Init
             while (true)
             {
                 if (wanted.Wait(out how) != Status.Ok)
+                {
                     Thread.Sleep(IdleMilliseconds);         // there is none to wait for
-                else if ((how & (IPower.TurnOffBit | IPower.RestartBit)) != 0)
+                    continue;
+                }
+
+                if ((how & (IPower.TurnOffBit | IPower.RestartBit)) != 0)
                     break;
-                else if (CpuRequestBits.TryUnpack(how, out var cpu, out var request))
+
+                if ((how & IPower.ProfileBit) != 0)
+                    UsePowerProfile(powerEndpoint);
+                if (CpuRequestBits.TryUnpack(how, out var cpu, out var request))
                     ChangeCpu(powerEndpoint, cpu, request);
             }
 
@@ -629,6 +637,19 @@ namespace DotOS.Init
             CloseSent(own);
             if (status != Status.Ok)
                 Debug.Print("power was not told about cpu " + cpu.ToString() + ": " + Describe(status));
+        }
+
+        // As above (#102).
+        private static void UsePowerProfile(Endpoint powerEndpoint)
+        {
+            var profile = PowerProfile.Balanced;
+            var own = powerEndpoint.ForSending(IPower.InitBadge, out var status);
+            if (status == Status.Ok)
+                status = new PowerProxy(own).GetProfile(out profile);
+            CloseSent(own);
+            if (status == Status.Ok)
+                status = new HardwareRoot(InitialHandles.Get(InitialHandles.FirstGrant + 1)).UsePowerProfile(profile);
+            Debug.Print(status == Status.Ok ? "the cpus go by the power profile " + PowerProfiles.NameOf(profile) : "the power profile stays as it was: " + Describe(status));
         }
 
         private const ulong IdleMilliseconds = 60_000;

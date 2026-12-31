@@ -67,6 +67,9 @@ namespace DotKernel.Core.Threading
 
         public long NextBalance { get; set; }
 
+        /// <summary>When its timer goes off next, or 0 when it is off (#102). For the CPU itself, interrupts masked.</summary>
+        public long TimerDue { get; set; }
+
         /// <summary>The CPU has stopped (#101): nothing is queued on it until it is back.</summary>
         public bool IsGone { get; set; }
 

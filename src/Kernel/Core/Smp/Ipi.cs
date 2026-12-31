@@ -1,5 +1,6 @@
 using System.Threading;
 using DotKernel.Core.Mm;
+using DotKernel.Core.Power;
 using DotKernel.Core.Threading;
 using DotKernel.Hal.Contracts;
 
@@ -51,6 +52,8 @@ namespace DotKernel.Core.Smp
                 TlbShootdown.Serve();
             if ((reasons & IpiReason.Ping) != 0)
                 Cpus.CountPing();
+            if ((reasons & IpiReason.PowerProfile) != 0)
+                CpuPower.ApplyHere();
             if ((reasons & IpiReason.Reschedule) != 0)
                 Scheduler.RequestPreempt();
         }

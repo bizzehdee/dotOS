@@ -90,9 +90,37 @@ public sealed class ShellTests
         }
 
         public Status CpuDone(Status result, bool isOnline) => throw new NotSupportedException();
+
+        private PowerProfile _profile;
+
+        public Status SetProfile(PowerProfile profile)
+        {
+            _profile = profile;
+            return Answer;
+        }
+
+        public Status GetProfile(out PowerProfile profile)
+        {
+            profile = _profile;
+            return Answer;
+        }
     }
 
     private int _pauses;
+
+    [Fact]
+    public void ThePowerProfileIsShownAndChanged()
+    {
+        Assert.Equal(["this system has no Power subsystem"], Run("power profile"));
+        Power = _power;
+        Assert.Equal(["power profile: balanced"], Run("power profile"));
+        Assert.Equal(["power profile: saver"], Run("power profile saver"));
+        Assert.Equal(["power profile: saver"], Run("power profile"));
+        Assert.Equal(["the power profiles are balanced, performance and saver"], Run("power profile fast"));
+        Assert.Equal(["power, or power profile [name]"], Run("power off"));
+        _power.Answer = Status.NoSpace;
+        Assert.Equal(["failed: status 16"], Run("power profile performance"));
+    }
 
     [Fact]
     public void CpusAreListedStoppedAndStarted()

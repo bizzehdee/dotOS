@@ -2,6 +2,7 @@ using DotOS.Abi;
 using DotKernel.Core.Caps;
 using DotKernel.Core.Ipc;
 using DotKernel.Core.Mm;
+using DotKernel.Core.Power;
 using DotKernel.Core.Smp;
 using DotKernel.Core.Threading;
 using DotKernel.Hal.Contracts;
@@ -67,6 +68,19 @@ namespace DotKernel.Core.Hardware
                 CpuChange.Busy => Status.WouldBlock,
                 _ => Status.DeviceError,
             };
+        }
+
+        /// <summary>MachinePower(root, <see cref="PowerProfile"/>) (#102), for a holder of the root that may carve from it: every CPU goes by the profile.</summary>
+        public static Status UsePowerProfile(KernelThread self, ulong root, ulong profile)
+        {
+            var status = self.Process.Capabilities.Lookup(root, ObjectType.HardwareRoot, Rights.Manage, out var rootObject, out _, out _);
+            if (status != Status.Ok)
+                return status;
+            rootObject.Release();
+            if (profile > (ulong)PowerProfile.Saver)
+                return Status.InvalidArgument;
+            CpuPower.Use((PowerProfile)profile);
+            return Status.Ok;
         }
 
         /// <summary>HardwareCreate(root, kind, a, b, c): a new capability to what was carved, in the caller's table.</summary>

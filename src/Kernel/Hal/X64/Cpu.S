@@ -350,6 +350,24 @@ dk_wait_for_interrupt:
     .cfi_endproc
     .size dk_wait_for_interrupt, . - dk_wait_for_interrupt
 
+/* void dk_wait_by_mwait(uint hint): the same in the C-state that the hint names (#102). It watches a word of this stack, which nobody writes: what ends
+   the wait is an interrupt, and sti holds one back until mwait has begun, as above. */
+    .global dk_wait_by_mwait
+    .type dk_wait_by_mwait, @function
+dk_wait_by_mwait:
+    .cfi_startproc
+    mov %rsp, %rax
+    xor %ecx, %ecx
+    xor %edx, %edx
+    monitor
+    mov %edi, %eax
+    sti
+    mwait
+    cli
+    ret
+    .cfi_endproc
+    .size dk_wait_by_mwait, . - dk_wait_by_mwait
+
 /* Device registers: one access of exactly the width asked for, which the JIT can neither merge, split nor reorder.
    uint dk_mmio_read32(ulong address), void dk_mmio_write32(ulong address, uint value), and so on. They stay together: a
    fault in one of them, while firmware's code asked for the access (#63), is told by where it happened. */

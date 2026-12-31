@@ -19,5 +19,8 @@ namespace DotKernel.Core.Smp
 
         /// <summary>The smp test scenario: count it and answer.</summary>
         Ping = 8,
+
+        /// <summary>There is a new power profile (#102).</summary>
+        PowerProfile = 16,
     }
 }

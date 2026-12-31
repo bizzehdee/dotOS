@@ -51,6 +51,12 @@ namespace DotKernel.Hal.RiscV64
         /// <summary>sbi_hart_get_status says STOPPED.</summary>
         public static bool IsHartStopped(ulong hartId) => Call(ExtensionHartState, 2, hartId, out var state) && state == 1;
 
+        /// <summary>sbi_hart_suspend's type for the state that every implementation with the function has.</summary>
+        public const uint DefaultRetentiveSuspend = 0;
+
+        /// <summary>sbi_hart_suspend into a state that keeps the registers: it returns when an interrupt is pending, masked or not.</summary>
+        public static void SuspendHart(uint type) => Call(ExtensionHartState, 3, type, out _);
+
         // The legacy extensions return a plain value in a0, not sbiret, so the result is ignored.
         public static void LegacyConsolePutchar(byte value) => Call(ExtensionLegacyConsolePutchar, 0, value, out _);
 

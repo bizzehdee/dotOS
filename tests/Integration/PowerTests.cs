@@ -61,6 +61,45 @@ public sealed class PowerTests
             Assert.EndsWith("working\nfinished\n", work);
         });
 
+    /// <summary>#102: chosen at the shell, it reaches the kernel at once, and again after a restart.</summary>
+    [Theory]
+    [InlineData("x64")]
+    [InlineData("arm64")]
+    [InlineData("riscv64")]
+    public async Task ThePowerProfileIsStillThereAfterARestart(string arch)
+    {
+        _ = RepositoryLayout.KernelImage(arch);
+        const string Used = "user init: the cpus go by the power profile saver";
+        var directory = Directory.CreateDirectory(Path.Combine(RepositoryLayout.OutDirectory, $"test-power-{Guid.NewGuid():N}")).FullName;
+        try
+        {
+            var disk = Path.Combine(directory, "disk.img");
+            File.Copy(RepositoryLayout.RequireBuilt(Path.Combine(RepositoryLayout.OutDirectory, "disk.img")), disk);
+            for (var boot = 0; boot < 2; boot++)
+            {
+                await using var qemu = Qemu.StartTestImage(arch, qemuArguments: CapabilityTests.FourCpus, image: disk, interactive: true);
+                var shell = new TypedShell(qemu, arch);
+                await shell.SeeAsync("user init: the system is up");
+                await shell.SeeAsync("user filesystem: \\S+ is mounted at /, fat32 'DOTOS'");
+                if (boot == 0)
+                {
+                    await shell.AskAsync("power profile", "(dk> )?power profile: balanced");
+                    await shell.AskAsync("power profile saver", "(dk> )?power profile: saver");
+                }
+
+                await shell.SeeAsync(Used);
+                await shell.AskAsync("power profile", "(dk> )?power profile: saver");
+                await shell.AskAsync("restart", "user power: restarting the machine: asked for at the shell");
+                var result = await qemu.WaitAsync(StepTimeout, TestContext.Current.CancellationToken);
+                Assert.False(result.TimedOut, result.Transcript);
+            }
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
     [Theory]
     [InlineData("x64")]
     [InlineData("arm64")]

@@ -1,4 +1,6 @@
+using System;
 using DotKernel.Hal.Limine;
+using DotOS.Abi;
 
 namespace DotKernel.Hal.Contracts
 {
@@ -89,6 +91,31 @@ namespace DotKernel.Hal.Contracts
         /// and the sleep is not lost: it ends the sleep.
         /// </summary>
         static abstract void WaitForInterrupt();
+
+        /// <summary>As above, in one of <see cref="FindIdleStates"/> (#102). A CPU that refuses the state waits as above.</summary>
+        static abstract void WaitForInterrupt(IdleState state);
+
+        /// <summary>
+        /// The deeper ways to wait that this CPU has and that save power here, from shallow to deep, and how many were written. Once, on the boot CPU,
+        /// whose states are taken for every CPU's.
+        /// </summary>
+        /// <param name="isForced">For tests: also ones that work and save nothing, as in an emulator.</param>
+        static abstract int FindIdleStates(PlatformAccess* platform, bool isForced, Span<IdleState> states);
+
+        /// <summary>What <see cref="WaitForInterrupt()"/> uses, for the boot report.</summary>
+        static abstract string PlainWaitName { get; }
+
+        /// <summary>What <see cref="WaitForInterrupt(IdleState)"/> uses.</summary>
+        static abstract string DeepWaitName { get; }
+
+        /// <summary>
+        /// Tells this CPU what to prefer when it picks its speed (#102), and has it pick, where it can. Interrupts masked. A no-op elsewhere. After
+        /// <see cref="Detect"/>.
+        /// </summary>
+        static abstract void ApplyPowerProfile(PowerProfile profile);
+
+        /// <summary>What picks the CPUs' speed, for the boot report. After <see cref="ApplyPowerProfile"/>.</summary>
+        static abstract string SpeedControlName { get; }
 
         /// <summary>
         /// Points this CPU's per-CPU register at <paramref name="local"/> (x64 GS base, arm64 <c>TPIDR_EL1</c>,

@@ -125,7 +125,10 @@ namespace DotOS.Abi
         // Assigned in M15 (#101): stops a CPU, or starts it again.
         MachineCpu = 89,
 
+        // Assigned in M15 (#102): MachinePower(root, profile), how the CPUs weigh speed against energy.
+        MachinePower = 90,
+
         /// <summary>One past the highest number: the size of the kernel's table.</summary>
-        Count = 90,
+        Count = 91,
     }
 }

@@ -208,6 +208,9 @@ namespace DotOS.Hardware
             return status;
         }
 
+        /// <summary>How the CPUs weigh speed against energy (#102).</summary>
+        public Status UsePowerProfile(PowerProfile profile) => Syscalls.MachinePower(Handle, (ulong)profile);
+
         /// <summary><see cref="Status.NotFound"/> past the last CPU.</summary>
         public Status LookAtCpu(uint cpu, out bool isOnline)
         {

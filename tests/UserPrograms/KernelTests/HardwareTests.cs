@@ -289,7 +289,7 @@ namespace DotOS.Tests.KernelTests
             ok &= Kernel.Check(Kernel.Call(SyscallNumber.MachineStop, out _, 0, MachineStopAction.Restart, 0) == Status.InvalidHandle, "hardware: the machine could be stopped without the root");
             ok &= Kernel.Check(Kernel.Call(SyscallNumber.MachineStop, out _, root, 0, 0) == Status.InvalidArgument, "hardware: the machine was stopped in no way there is");
             ok &= Kernel.Check(Kernel.Call(SyscallNumber.MachineStop, out _, root, MachineStopAction.PowerOff, MachineSleepType.Pack(8, 0)) == Status.InvalidArgument, "hardware: a sleep type that does not fit was taken");
-            return ok && CpuRefusals(root);
+            return ok && CpuRefusals(root) && PowerRefusals(root);
         }
 
         // As for stopping the machine (#101). What they do is tested by the kernel's own scenario.
@@ -304,6 +304,19 @@ namespace DotOS.Tests.KernelTests
                 && Kernel.Call(SyscallNumber.MachineCpu, out _, root, ulong.MaxValue, MachineCpuAction.TakeOffline) == Status.NotFound, "hardware: a CPU that there is not was found");
             ok &= Kernel.Check(Kernel.Call(SyscallNumber.MachineCpu, out var isOnline, root, 0, MachineCpuAction.Look) == Status.Ok && isOnline == 1, "hardware: the first CPU is not on");
             ok &= Kernel.Check(Kernel.Call(SyscallNumber.MachineCpu, out _, root, 0, MachineCpuAction.BringBack) == Status.AlreadyExists, "hardware: a CPU that was on was started");
+            return ok;
+        }
+
+        // As for stopping the machine (#102).
+        private static bool PowerRefusals(ulong root)
+        {
+            Kernel.Call(SyscallNumber.CapDuplicate, out var reader, root, (ulong)Rights.Read);
+            var ok = Kernel.Check(Kernel.Call(SyscallNumber.MachinePower, out _, reader, (ulong)PowerProfile.Saver) == Status.MissingRights, "hardware: the power profile could be changed without the right");
+            Kernel.Call(SyscallNumber.CapClose, out _, reader);
+            ok &= Kernel.Check(Kernel.Call(SyscallNumber.MachinePower, out _, 0, (ulong)PowerProfile.Saver) == Status.InvalidHandle, "hardware: the power profile could be changed without the root");
+            ok &= Kernel.Check(Kernel.Call(SyscallNumber.MachinePower, out _, root, 3) == Status.InvalidArgument, "hardware: a power profile that there is not was taken");
+            ok &= Kernel.Check(Kernel.Call(SyscallNumber.MachinePower, out _, root, (ulong)PowerProfile.Performance) == Status.Ok
+                && Kernel.Call(SyscallNumber.MachinePower, out _, root, (ulong)PowerProfile.Balanced) == Status.Ok, "hardware: the power profile could not be changed");
             return ok;
         }
 

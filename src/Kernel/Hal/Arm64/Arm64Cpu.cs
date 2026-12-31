@@ -1,8 +1,10 @@
+using System;
 using System.Threading;
 using DotKernel.Hal.Acpi;
 using DotKernel.Hal.Contracts;
 using DotKernel.Hal.DeviceTree;
 using DotKernel.Hal.Limine;
+using DotOS.Abi;
 
 namespace DotKernel.Hal.Arm64
 {
@@ -157,6 +159,38 @@ namespace DotKernel.Hal.Arm64
         public static CpuLocal* CpuLocal => Instructions.ReadCpuLocal();
 
         public static void WaitForInterrupt() => Instructions.WaitForInterrupt();
+
+        // It comes back when an interrupt is pending, or at once when the firmware refuses; the plain wait takes the interrupt then.
+        public static void WaitForInterrupt(IdleState state)
+        {
+            Arm64Smp.SuspendHere(state.Argument);
+            Instructions.WaitForInterrupt();
+        }
+
+        public static string PlainWaitName => "wfi";
+
+        public static string DeepWaitName => "PSCI CPU_SUSPEND";
+
+        public static int FindIdleStates(PlatformAccess* platform, bool isForced, Span<IdleState> states)
+        {
+            if (!Arm64Smp.TryUsePsci(platform))
+                return 0;
+            if (isForced)
+            {
+                states[0] = new IdleState(0, 0);
+                return 1;
+            }
+
+            return !platform->HasAcpi && platform->HasDeviceTree && platform->DeviceTree.TryFindCpuNode(Instructions.ReadCpuLocal()->HardwareId, out var cpu)
+                ? IdleStateReader.Read(platform->DeviceTree, cpu, IdleStateReader.PsciParameter, IdleStateReader.PsciLosesRegisters, states) : 0;
+        }
+
+        // Boards have it behind their firmware's own interface (SCMI, or a mailbox).
+        public static void ApplyPowerProfile(PowerProfile profile)
+        {
+        }
+
+        public static string SpeedControlName => "the firmware";
 
         public static void Halt() => Instructions.HaltForever();
 

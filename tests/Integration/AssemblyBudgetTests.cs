@@ -31,9 +31,10 @@ public sealed partial class AssemblyBudgetTests
     // Raised by #101 (2026-12-30) from 682, 659 and 523: how a CPU that was off comes back, with paging off, below the kernel's addresses and without a
     // stack, so before any C# can run. x64 begins in real mode, and arm64 may have to come down from EL2 first. Also riscv64's SBI call with three arguments
     // and reading arm64's hcr_el2.
+    // Raised by #102 (2026-12-31) on x64 from 716: monitor and mwait, with sti right before the latter so that no interrupt is lost.
     private static readonly Dictionary<string, int> Budgets = new()
     {
-        ["X64"] = 716,
+        ["X64"] = 725,
         ["Arm64"] = 739,
         ["RiscV64"] = 552,
         ["Common"] = 0,

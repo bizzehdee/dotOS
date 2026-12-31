@@ -26,6 +26,8 @@ public sealed class SettingsTests : IDisposable
     [InlineData("system.input", "keymap", true)]
     [InlineData("system.input", "pointer-speed", true)]
     [InlineData("system.display", "lock-minutes", true)]
+    [InlineData("system.power", "profile", true)]
+    [InlineData("system.power", "lock-minutes", false)]
     [InlineData("system.display", "screen-lock", false)]
     [InlineData("system.input", "lock-minutes", false)]
     [InlineData("system.network", "address-secret", false)]
@@ -37,19 +39,24 @@ public sealed class SettingsTests : IDisposable
     public void ThePersonChoosesAndItCountsAtOnce()
     {
         var window = Open();
-        Assert.Equal(["US", "100 %", "10 min"], Chosen(window));
+        Assert.Equal(["US", "100 %", "10 min", "Balanced"], Chosen(window));
         // UK, then 200 %, then Never: from one row to the next by Tab.
         Tab(window, 2);
         Tab(window, 4);
         Tab(window, 6);
-        Assert.Equal(["UK", "200 %", "Never"], Chosen(window));
-        Assert.Equal(["system.display/lock-minutes=0", "system.input/keymap=uk", "system.input/pointer-speed=200"], _config.Settings.Select(each => each.Key + "=" + each.Value));
+        Assert.Equal(["UK", "200 %", "Never", "Balanced"], Chosen(window));
+        Assert.Equal(["system.display/lock-minutes=0", "system.input/keymap=uk", "system.input/pointer-speed=200", "system.power/profile=balanced"], _config.Settings.Select(each => each.Key + "=" + each.Value));
 
         // What fails is said, and the choice stays.
         _config.IsGone = true;
         Press(window, KeyCode.Space);
         Assert.Equal("That could not be changed (9).", window.Message);
-        Assert.Equal(["UK", "200 %", "Never"], Chosen(window));
+        Assert.Equal(["UK", "200 %", "Never", "Balanced"], Chosen(window));
+
+        _config.IsGone = false;
+        Tab(window, 1);
+        Assert.Equal(["UK", "200 %", "Never", "Save power"], Chosen(window));
+        Assert.Equal("saver", _config.Settings["system.power/profile"]);
     }
 
     [Fact]
@@ -108,7 +115,7 @@ public sealed class SettingsTests : IDisposable
     {
         public SortedDictionary<string, string> Settings { get; } = new(StringComparer.Ordinal)
         {
-            ["system.input/keymap"] = "us", ["system.input/pointer-speed"] = "100", ["system.display/lock-minutes"] = "10",
+            ["system.input/keymap"] = "us", ["system.input/pointer-speed"] = "100", ["system.display/lock-minutes"] = "10", ["system.power/profile"] = "balanced",
         };
 
         public bool IsGone { get; set; }

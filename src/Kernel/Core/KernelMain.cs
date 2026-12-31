@@ -93,6 +93,7 @@ namespace DotKernel.Core
             Cpus.WriteReport();
             Topology.Initialise();
             Topology.DescribeThisCpu();
+            Power.CpuPower.Initialise();
             if (InterruptStartup.Available)
                 Cpus.StartOthers();
             if (InterruptStartup.Available)

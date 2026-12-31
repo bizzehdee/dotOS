@@ -23,6 +23,9 @@ namespace DotOS.Interfaces
         public const ulong TurnOffBit = 1;
         public const ulong RestartBit = 2;
 
+        /// <summary>There is a new power profile (#102), which <see cref="GetProfile"/> tells. A bit alone, as two changes in a row would mix.</summary>
+        public const ulong ProfileBit = 8;
+
         /// <summary>
         /// With <see cref="ServiceRoles.Admin"/>: stops the machine. It returns at once, and everything ends in the seconds after it.
         /// <see cref="Status.AlreadyExists"/> when it is stopping already.
@@ -52,5 +55,13 @@ namespace DotOS.Interfaces
         /// <summary>From Init alone: what it did with the request that <see cref="CpuRequestBits"/> brought it.</summary>
         [IpcMethod(4)]
         Status CpuDone(Status result, bool isOnline);
+
+        /// <summary>With <see cref="ServiceRoles.Admin"/> (#102): keeps the profile as a setting, and has the CPUs go by it.</summary>
+        [IpcMethod(5)]
+        Status SetProfile(PowerProfile profile);
+
+        /// <summary>With <see cref="ServiceRoles.Admin"/>, or from Init: the one that holds.</summary>
+        [IpcMethod(6)]
+        Status GetProfile(out PowerProfile profile);
     }
 }

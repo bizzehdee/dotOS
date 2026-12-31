@@ -1165,4 +1165,12 @@ External sources the project relies on. Each entry says what the source is, whic
 - **Version:** Linux `v7.0`. Retrieved 2026-12-30.
 - **Linked, not archived:** `https://github.com/torvalds/linux/blob/v7.0/include/uapi/linux/psci.h`. The specification itself: `https://developer.arm.com/documentation/den0022/latest/`, not retrieved.
 
-**Extract:** `CPU_OFF` is `0x84000002`, and with 64-bit arguments `CPU_ON` is `0xC4000003` and `AFFINITY_INFO` `0xC4000004`. `AFFINITY_INFO` gives 0 on, 1 off, 2 on its way on. 0 is success, and -4 says that the CPU is on already.
+**Extract:** `CPU_OFF` is `0x84000002`, and with 64-bit arguments `CPU_ON` is `0xC4000003` and `AFFINITY_INFO` `0xC4000004`. `AFFINITY_INFO` gives 0 on, 1 off, 2 on its way on. 0 is success, and -4 says that the CPU is on already. For #102: `CPU_SUSPEND` is `0xC4000001`; bit 16 of its power state, or bit 30 in the extended format, says that the CPU loses its registers.
+
+## AMD CPPC: a CPU that picks its own speed
+
+- **What:** the registers of AMD's Collaborative Processor Performance Control, for #102, from Linux's headers. The CPUID bit and the registers are also in AMD's processor manuals, not retrieved.
+- **Version:** Linux `v7.0`. Retrieved 2026-12-31.
+- **Linked, not archived:** `https://github.com/torvalds/linux/blob/v7.0/arch/x86/include/asm/msr-index.h` and `cpufeatures.h` beside it.
+
+**Extract:** CPUID leaf `0x80000008`, EBX bit 27. `CAP1` `0xC00102B0`: lowest performance 7:0, lowest non-linear 15:8, nominal 23:16, highest 31:24. `ENABLE` `0xC00102B1`. `REQ` `0xC00102B3`: **maximum** 7:0, **minimum** 15:8, desired 23:16, energy preference 31:24. Intel's HWP request has the first two the other way round.

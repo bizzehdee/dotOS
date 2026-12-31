@@ -20,7 +20,7 @@
     <TargetsForTfmSpecificContentInPackage>$(TargetsForTfmSpecificContentInPackage);DkPackGenerator</TargetsForTfmSpecificContentInPackage>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="../../src/Abi/Status.cs;../../src/Abi/Rights.cs" Link="Runtime/%(Filename)%(Extension)" />
+    <Compile Include="../../src/Abi/Status.cs;../../src/Abi/Rights.cs;../../src/Abi/PowerProfile.cs" Link="Runtime/%(Filename)%(Extension)" />
     <Compile Include="../../src/User/Runtime/Ipc/IpcWire.cs;../../src/User/Runtime/Ipc/IpcMessage.cs;../../src/User/Runtime/Ipc/Handles.cs;../../src/User/Runtime/Ipc/Attributes.cs" Link="Runtime/Ipc/%(Filename)%(Extension)" />
     <Compile Include="../../src/User/Interfaces/*.cs" Link="Interfaces/%(Filename)%(Extension)" />
     <Compile Include="../../src/User/Api/*.cs" Exclude="../../src/User/Api/AppPlatform.cs" Link="Api/%(Filename)%(Extension)" />

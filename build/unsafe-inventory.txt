@@ -143,6 +143,8 @@ src/Kernel/Core/Boot/HeapScenarios.cs | DotKernel.Core.Boot.HeapScenarios | unsa
 src/Kernel/Core/Boot/HeapScenarios.cs | DotKernel.Core.Boot.HeapScenarios.Address(object) | Unsafe calls 1
 src/Kernel/Core/Boot/HeapScenarios.cs | DotKernel.Core.Boot.HeapScenarios.As(nint) | Unsafe calls 1
 src/Kernel/Core/Boot/HeapScenarios.cs | DotKernel.Core.Boot.HeapScenarios.Overrun() | pointer types 1
+src/Kernel/Core/Boot/IdleStateScenarios.cs | DotKernel.Core.Boot.IdleStateScenarios | unsafe
+src/Kernel/Core/Boot/IdleStateScenarios.cs | DotKernel.Core.Boot.IdleStateScenarios.Run() | address-of 1
 src/Kernel/Core/Boot/InitProcess.cs | DotKernel.Core.Boot.InitProcess | unsafe
 src/Kernel/Core/Boot/InitProcess.cs | DotKernel.Core.Boot.InitProcess.Run(string) | address-of 1
 src/Kernel/Core/Boot/Initrd.cs | DotKernel.Core.Boot.Initrd | unsafe
@@ -396,6 +398,7 @@ src/Kernel/Core/Mm/UserCopy.cs | DotKernel.Core.Mm.UserCopy | unsafe
 src/Kernel/Core/Mm/UserCopy.cs | DotKernel.Core.Mm.UserCopy.Copy(byte*, byte*, ulong) | pointer types 2
 src/Kernel/Core/Mm/UserCopy.cs | DotKernel.Core.Mm.UserCopy.In(TPages, ulong, byte*, ulong, ulong) | pointer types 1
 src/Kernel/Core/Mm/UserCopy.cs | DotKernel.Core.Mm.UserCopy.Out(TPages, byte*, ulong, ulong, ulong) | pointer types 1
+src/Kernel/Core/Power/CpuPower.cs | DotKernel.Core.Power.CpuPower | unsafe
 src/Kernel/Core/Rt/Allocation.cs | DotKernel.Core.Rt.Allocation | unsafe
 src/Kernel/Core/Rt/Allocation.cs | DotKernel.Core.Rt.Allocation.Finish(ulong, MethodTable*) | pointer types 3, Unsafe calls 1
 src/Kernel/Core/Rt/Allocation.cs | DotKernel.Core.Rt.Allocation.NewAnyArray(MethodTable*, nint) | pointer types 2
@@ -525,6 +528,7 @@ src/Kernel/Hal/Arm64/Arm64Cpu.cs | DotKernel.Hal.Arm64.Arm64Cpu | unsafe
 src/Kernel/Hal/Arm64/Arm64Cpu.cs | DotKernel.Hal.Arm64.Arm64Cpu.CpuLocal | pointer types 1
 src/Kernel/Hal/Arm64/Arm64Cpu.cs | DotKernel.Hal.Arm64.Arm64Cpu.DescribeThisCpu(PlatformAccess*, CpuPlace) | pointer types 1
 src/Kernel/Hal/Arm64/Arm64Cpu.cs | DotKernel.Hal.Arm64.Arm64Cpu.Detect(Requests*) | pointer types 1
+src/Kernel/Hal/Arm64/Arm64Cpu.cs | DotKernel.Hal.Arm64.Arm64Cpu.FindIdleStates(PlatformAccess*, bool, Span<IdleState>) | pointer types 1
 src/Kernel/Hal/Arm64/Arm64Cpu.cs | DotKernel.Hal.Arm64.Arm64Cpu.SetCpuLocal(CpuLocal*) | pointer types 1
 src/Kernel/Hal/Arm64/Arm64Cpu.cs | DotKernel.Hal.Arm64.Arm64Cpu.SetIoPermissions(byte*, ulong) | pointer types 1
 src/Kernel/Hal/Arm64/Arm64Cpu.cs | DotKernel.Hal.Arm64.Arm64Cpu.TryReadHardwareRandom(ulong, string) | address-of 1
@@ -553,6 +557,7 @@ src/Kernel/Hal/Arm64/Arm64Smp.cs | DotKernel.Hal.Arm64.Arm64Smp.Initialise(Reque
 src/Kernel/Hal/Arm64/Arm64Smp.cs | DotKernel.Hal.Arm64.Arm64Smp.Start(int, CpuLocal*) | pointer types 4
 src/Kernel/Hal/Arm64/Arm64Smp.cs | DotKernel.Hal.Arm64.Arm64Smp.TryPrepareRestarts(PlatformAccess*, PhysAddr, ulong) | pointer types 2
 src/Kernel/Hal/Arm64/Arm64Smp.cs | DotKernel.Hal.Arm64.Arm64Smp.TryRestart(int, CpuLocal*, ulong) | pointer types 1
+src/Kernel/Hal/Arm64/Arm64Smp.cs | DotKernel.Hal.Arm64.Arm64Smp.TryUsePsci(PlatformAccess*) | pointer types 1
 src/Kernel/Hal/Arm64/Arm64Smp.cs | DotKernel.Hal.Arm64.Arm64Smp.s_restart | pointer types 1
 src/Kernel/Hal/Arm64/Arm64Syscall.cs | DotKernel.Hal.Arm64.Arm64Syscall | unsafe
 src/Kernel/Hal/Arm64/Arm64Syscall.cs | DotKernel.Hal.Arm64.Arm64Syscall.Argument(TrapFrame*, int) | pointer types 2
@@ -707,6 +712,7 @@ src/Kernel/Hal/Common/DeviceTree/FlattenedDeviceTree.cs | DotKernel.Hal.DeviceTr
 src/Kernel/Hal/Common/DeviceTree/IdMap.cs | DotKernel.Hal.DeviceTree.IdMap | unsafe
 src/Kernel/Hal/Common/DeviceTree/IdMap.cs | DotKernel.Hal.DeviceTree.IdMap..ctor(byte*, uint) | pointer types 1
 src/Kernel/Hal/Common/DeviceTree/IdMap.cs | DotKernel.Hal.DeviceTree.IdMap._cells | pointer types 1
+src/Kernel/Hal/Common/DeviceTree/IdleStateReader.cs | DotKernel.Hal.DeviceTree.IdleStateReader.Read(FlattenedDeviceTree, DeviceTreeNode, string, uint, Span<IdleState>) | unsafe
 src/Kernel/Hal/Common/DeviceTree/NodeName.cs | DotKernel.Hal.DeviceTree.NodeName | unsafe
 src/Kernel/Hal/Common/DeviceTree/NodeName.cs | DotKernel.Hal.DeviceTree.NodeName..ctor(byte*, uint) | pointer types 1
 src/Kernel/Hal/Common/DeviceTree/NodeName.cs | DotKernel.Hal.DeviceTree.NodeName._bytes | pointer types 1
@@ -799,6 +805,7 @@ src/Kernel/Hal/Contracts/IHalCpu.cs | DotKernel.Hal.Contracts.IHalCpu | unsafe
 src/Kernel/Hal/Contracts/IHalCpu.cs | DotKernel.Hal.Contracts.IHalCpu.CpuLocal | pointer types 1
 src/Kernel/Hal/Contracts/IHalCpu.cs | DotKernel.Hal.Contracts.IHalCpu.DescribeThisCpu(PlatformAccess*, CpuPlace) | pointer types 1
 src/Kernel/Hal/Contracts/IHalCpu.cs | DotKernel.Hal.Contracts.IHalCpu.Detect(Requests*) | pointer types 1
+src/Kernel/Hal/Contracts/IHalCpu.cs | DotKernel.Hal.Contracts.IHalCpu.FindIdleStates(PlatformAccess*, bool, Span<IdleState>) | pointer types 1
 src/Kernel/Hal/Contracts/IHalCpu.cs | DotKernel.Hal.Contracts.IHalCpu.SetCpuLocal(CpuLocal*) | pointer types 1
 src/Kernel/Hal/Contracts/IHalCpu.cs | DotKernel.Hal.Contracts.IHalCpu.SetIoPermissions(byte*, ulong) | pointer types 1
 src/Kernel/Hal/Contracts/IHalIommu.cs | DotKernel.Hal.Contracts.IHalIommu | unsafe
@@ -867,6 +874,7 @@ src/Kernel/Hal/RiscV64/RiscV64Cpu.cs | DotKernel.Hal.RiscV64.RiscV64Cpu | unsafe
 src/Kernel/Hal/RiscV64/RiscV64Cpu.cs | DotKernel.Hal.RiscV64.RiscV64Cpu.CpuLocal | pointer types 1
 src/Kernel/Hal/RiscV64/RiscV64Cpu.cs | DotKernel.Hal.RiscV64.RiscV64Cpu.DescribeThisCpu(PlatformAccess*, CpuPlace) | pointer types 1
 src/Kernel/Hal/RiscV64/RiscV64Cpu.cs | DotKernel.Hal.RiscV64.RiscV64Cpu.Detect(Requests*) | pointer types 1
+src/Kernel/Hal/RiscV64/RiscV64Cpu.cs | DotKernel.Hal.RiscV64.RiscV64Cpu.FindIdleStates(PlatformAccess*, bool, Span<IdleState>) | pointer types 1
 src/Kernel/Hal/RiscV64/RiscV64Cpu.cs | DotKernel.Hal.RiscV64.RiscV64Cpu.SetCpuLocal(CpuLocal*) | pointer types 1
 src/Kernel/Hal/RiscV64/RiscV64Cpu.cs | DotKernel.Hal.RiscV64.RiscV64Cpu.SetIoPermissions(byte*, ulong) | pointer types 1
 src/Kernel/Hal/RiscV64/RiscV64Iommu.cs | DotKernel.Hal.RiscV64.RiscV64Iommu | unsafe
@@ -979,6 +987,9 @@ src/Kernel/Hal/X64/X64Context.cs | DotKernel.Hal.X64.X64Context | unsafe
 src/Kernel/Hal/X64/X64Context.cs | DotKernel.Hal.X64.X64Context.EnterUser(ulong, ulong, ulong, ulong, ulong) | address-of 1
 src/Kernel/Hal/X64/X64Context.cs | DotKernel.Hal.X64.X64Context.SetKernelStackTop(CpuLocal*, ulong) | pointer types 1
 src/Kernel/Hal/X64/X64Context.cs | DotKernel.Hal.X64.X64Context.Switch(ulong*, ulong) | pointer types 1
+src/Kernel/Hal/X64/X64Cpu.Power.cs | DotKernel.Hal.X64.X64Cpu | unsafe
+src/Kernel/Hal/X64/X64Cpu.Power.cs | DotKernel.Hal.X64.X64Cpu.FindIdleStates(PlatformAccess*, bool, Span<IdleState>) | pointer types 1
+src/Kernel/Hal/X64/X64Cpu.Power.cs | DotKernel.Hal.X64.X64Cpu.Leaf(uint) | address-of 1
 src/Kernel/Hal/X64/X64Cpu.cs | DotKernel.Hal.X64.X64Cpu | unsafe
 src/Kernel/Hal/X64/X64Cpu.cs | DotKernel.Hal.X64.X64Cpu.Capture(CpuidSnapshot, uint, uint) | address-of 1
 src/Kernel/Hal/X64/X64Cpu.cs | DotKernel.Hal.X64.X64Cpu.CaptureTopologyLeaves() | address-of 2

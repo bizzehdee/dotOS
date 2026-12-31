@@ -23,6 +23,7 @@ namespace DotKernel.Hal.Arm64
         private static int s_reported = 1;
         private static int s_boot;
 
+        private const ulong PsciCpuSuspend = 0xC400_0001;
         private const ulong PsciCpuOff = 0x8400_0002;
         private const ulong PsciCpuOn = 0xC400_0003;
         private const ulong PsciAffinityInfo = 0xC400_0004;
@@ -92,8 +93,7 @@ namespace DotKernel.Hal.Arm64
         // how it goes on (dk_cpu_restart). A small table maps that code at its physical address, for the moment in which the MMU goes on.
         public static bool TryPrepareRestarts(PlatformAccess* platform, PhysAddr kernelRoot, ulong lowFrames)
         {
-            s_conduit = Arm64Platform.FindPsci(platform);
-            if (s_conduit == Arm64Platform.PsciConduit.None
+            if (!TryUsePsci(platform)
                 || !Arm64Mmu.Translate(kernelRoot, new VirtAddr(Instructions.CpuRestartAddress()), out s_restartEntry, out _, out _)
                 || !Arm64Mmu.TryCreateRoot(out var identity))
                 return false;
@@ -125,6 +125,15 @@ namespace DotKernel.Hal.Arm64
             Arm64Cpu.SyncDma(Instructions.CpuRestartAddress(), RestartCodeBytes, 1);
             return Call(PsciCpuOn, s_cpus.HardwareId[index], s_restartEntry.Value, s_restartFrame) == 0;
         }
+
+        public static bool TryUsePsci(PlatformAccess* platform)
+        {
+            s_conduit = Arm64Platform.FindPsci(platform);
+            return s_conduit != Arm64Platform.PsciConduit.None;
+        }
+
+        /// <summary>CPU_SUSPEND into a state that keeps the registers (#102): it returns when an interrupt is pending, masked or not.</summary>
+        public static void SuspendHere(uint state) => Call(PsciCpuSuspend, state, 0, 0);
 
         public static void StopHere()
         {

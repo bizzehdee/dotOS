@@ -178,6 +178,11 @@ namespace DotKernel.Core.Boot
                 KernelLog.WriteLine("test scenario: cpu-hot-plug");
                 CpuHotPlugScenarios.Run();
             }
+            else if (CommandLine.HasToken("dk.test-scenario=idle-states"))
+            {
+                KernelLog.WriteLine("test scenario: idle-states");
+                IdleStateScenarios.Run();
+            }
             else if (CommandLine.HasToken("dk.test-scenario=smp"))
             {
                 KernelLog.WriteLine("test scenario: smp");
