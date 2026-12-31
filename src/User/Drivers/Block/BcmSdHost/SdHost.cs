@@ -71,8 +71,8 @@ namespace DotOS.Drivers.Block.BcmSdHost
         private const uint WideOutside = 1 << 2;
 
         /// <summary>
-        /// The most that the VideoCore runs its core clock at on these boards, unless told to go faster. It can be less, and only the VideoCore knows; the card is
-        /// then slower than it might be, which every card allows.
+        /// What the card's <c>config.txt</c> has the VideoCore run its core clock at (#129): the most on these boards, unless they are told to go faster. With
+        /// another <c>config.txt</c> it can be less, and only the VideoCore knows; the card is then slower than it might be, which every card allows.
         /// </summary>
         private const uint CoreHertz = 400_000_000;
         private const uint MaxDivider = 0x7FF;

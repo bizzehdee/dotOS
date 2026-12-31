@@ -1,0 +1,8 @@
+# For the firmware of a Raspberry Pi 3 or Zero 2 W (#129). No line may be longer than 98.
+# dotOS's boot shim, which has the kernel in it
+arm_64bit=1
+kernel=kernel8.img
+# No "=" here. The initrd goes right behind the kernel.
+initramfs initrd.tar followkernel
+# 400 MHz all the time: the SD card's clock is made from it
+core_freq_fixed=1

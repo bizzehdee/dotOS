@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Security.Cryptography;
 using System.Text.RegularExpressions;
 using DotOS.Tests.Integration.Infrastructure;
 using Xunit;
@@ -149,6 +150,74 @@ public sealed partial class RaspberryPiTests
         }
     }
 
+    /// <summary>What is written to a real card (#129). QEMU does not run the VideoCore's firmware, so it is given what the card has, as that firmware would.</summary>
+    [Fact]
+    public async Task TheCardForTheBoardsHasWhatTheirFirmwareNeedsAndItStartsTheSystem()
+    {
+        var cancellation = TestContext.Current.CancellationToken;
+        var output = RepositoryLayout.OutDirectory;
+        var card = RepositoryLayout.RequireBuilt(Path.Combine(output, "pi-card.img"));
+        var directory = Directory.CreateDirectory(Path.Combine(output, $"test-pi-{Guid.NewGuid():N}")).FullName;
+        try
+        {
+            var image = await File.ReadAllBytesAsync(card, cancellation);
+            Assert.Equal(128 << 20, image.Length);
+            Assert.All(image[..446], value => Assert.Equal(0, value));
+            Assert.Equal((0x0C, 2048u, 262144u - 2048u), (image[446 + 4], BitConverter.ToUInt32(image, 446 + 8), BitConverter.ToUInt32(image, 446 + 12)));
+            Assert.All(image[462..510], value => Assert.Equal(0, value));
+            Assert.Equal([0x55, 0xAA], image[510..512]);
+
+            var volume = Path.Combine(directory, "card.fat");
+            await SystemDisk.ExtractAsync(card, 2048, 262144 - 2048, volume, cancellation);
+            var said = await ExternalProcess.RunAsync("fsck.fat", ["-n", volume], directory, StepTimeout, cancellation);
+            Assert.True(said.ExitCode == 0 && FsckReport.Lines(said.StandardOutput, volume).Length == 0, said.Transcript);
+            var files = Directory.CreateDirectory(Path.Combine(directory, "files")).FullName;
+            await SystemDisk.RunToolAsync(directory, "mcopy", "-i", volume, "-s", "::*", files);
+
+            var pinned = PinnedFile().Matches(await File.ReadAllTextAsync(Path.Combine(RepositoryLayout.RepositoryRoot, "build", "pi.env"), cancellation));
+            Assert.Equal(8, pinned.Count);
+            foreach (Match file in pinned)
+                Assert.Equal(file.Groups["hash"].Value, Hash(file.Groups["name"].Value));
+            Assert.Equal(Hash("bcm2710-rpi-zero-2-w.dtb"), Hash("bcm2710-rpi-zero-2.dtb"));
+            foreach (var ours in (string[])["kernel8.img", "initrd.tar"])
+                Assert.Equal(await File.ReadAllBytesAsync(Path.Combine(output, "arm64", ours), cancellation), await File.ReadAllBytesAsync(Path.Combine(files, ours), cancellation));
+            var config = await File.ReadAllLinesAsync(Path.Combine(files, "config.txt"), cancellation);
+            Assert.All(config, line => Assert.InRange(line.Length, 0, 98));
+            Assert.Contains("kernel=kernel8.img", config);
+            Assert.Contains("initramfs initrd.tar followkernel", config);
+            Assert.Equal(pinned.Count + 5, Directory.GetFiles(files).Length);
+
+            // The partition's unique GUID is in the first entry of the other image's GPT.
+            var system = new byte[16];
+            await using (var disk = File.OpenRead(Path.Combine(output, "disk.img")))
+            {
+                disk.Position = 1024 + 16;
+                await disk.ReadExactlyAsync(system, cancellation);
+            }
+
+            var line = (await File.ReadAllTextAsync(Path.Combine(files, "cmdline.txt"), cancellation)).Trim();
+            Assert.Equal($"dk.system={new Guid(system)}", line, ignoreCase: true);
+
+            var inSlot = Path.Combine(directory, "card.img");
+            File.Copy(card, inSlot);
+            await using var qemu = Qemu.StartTestImage(Qemu.RaspberryPi, image: inSlot, interactive: true, qemuArguments:
+            [
+                "-kernel", Path.Combine(files, "kernel8.img"), "-initrd", Path.Combine(files, "initrd.tar"), "-dtb", Path.Combine(files, "bcm2710-rpi-3-b.dtb"), "-append", line,
+            ]);
+            var shell = new TypedShell(qemu, Qemu.RaspberryPi);
+            await shell.SeeAsync("user init: the system is up");
+            await shell.SeeAsync("user filesystem: bcm-sdhost.0.p1 is mounted at /Volumes/.*, fat32 'DOTOSBOOT'");
+            await shell.AskAsync("shutdown", "user power: turning the machine off: asked for at the shell");
+            await qemu.WaitAsync(StepTimeout, cancellation);
+
+            string Hash(string name) => Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(Path.Combine(files, name))));
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
     [Fact]
     public async Task TheShellDrivesThePinsOfTheHeaderAndNoOthers()
     {
@@ -179,6 +248,9 @@ public sealed partial class RaspberryPiTests
         Assert.False(result.TimedOut, $"{scenario ?? "The test boot"} did not finish within {Qemu.BootTimeout}.\n{result.Transcript}");
         return (SerialOutput.Lines(result.StandardOutput), result);
     }
+
+    [GeneratedRegex(@"^(?<name>[\w.-]+)=(?<hash>[0-9a-f]{64})$", RegexOptions.Multiline)]
+    private static partial Regex PinnedFile();
 
     [GeneratedRegex(@"kernel moved by 0x(?<slide>[0-9a-f]{8})")]
     private static partial Regex Moved();

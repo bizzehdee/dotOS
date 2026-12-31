@@ -1247,6 +1247,11 @@ For #113.
 - **Extract, for `bcm-sdhost` (#133):** the registers and their bits. The divider holds the divisor less 2, and "slow card" has it count at any speed. `SDEDM` has the state in bits 3:0 and the FIFO's fill in 8:4, and its thresholds have to be 4 because of a fault in the chip. After a run of blocks the state stays at read-wait or write-start until it is forced back.
 - **SD protocol:** from memory of the SD Association's "Physical Layer Simplified Specification", which asks for an agreement before a download. Checked by QEMU's card only.
 
+**`config.txt`**
+- **What:** Raspberry Pi's documentation, `documentation/asciidoc/computers/config_txt/`, CC BY-SA 4.0. Linked, not archived. Retrieved 2026-12-31.
+- **Origin:** `https://github.com/raspberrypi/documentation/tree/691dd2728542b8fe9942d92e195616a04547ee27`
+- **Extract, for `build/pi-config.txt` (#129):** `arm_64bit` is 0 by default on these boards. `initramfs` takes no `=`. A line ends after 98 characters. `core_freq` is 400 on the Pi 3, 3A+, 3B+ and Zero 2 W, its minimum 250, and `core_freq_fixed=1` keeps it at the higher.
+
 ## Cortex-A53 errata 835769 and 843419
 
 - **Primary:** Arm, "Cortex-A53 MPCore Software Developers Errata Notice", ARM-EPM-048406. Not retrieved: the conditions were taken from LLVM.
