@@ -30,14 +30,16 @@ namespace DotOS.Drivers.DtPlatform
 
     /// <summary>
     /// What a device tree's platform reports (#52): every enabled node with a <c>compatible</c> under the root or a
-    /// <c>simple-bus</c>, except interrupt controllers, with <c>dt:&lt;compatible&gt;</c> keys, its <c>reg</c> ranges
+    /// <c>simple-bus</c>, except interrupt controllers that are nothing else (a GPIO controller is), with <c>dt:&lt;compatible&gt;</c> keys, its <c>reg</c> ranges
     /// (translated through a <c>simple-bus</c>'s <c>ranges</c>) and its interrupts, decoded by its controller: the GIC's three
-    /// cells (SPI n is line 32 + n, PPI n is 16 + n), the PLIC's one, the APLIC's two. A <c>pci-host-ecam-generic</c>
+    /// cells (SPI n is line 32 + n, PPI n is 16 + n), the PLIC's one, the APLIC's two, and the BCM2835's bank and bit (#131). A <c>pci-host-ecam-generic</c>
     /// node is a <c>bus:pci-host</c> with its ECAM window and <c>bus-range</c>. Pure: tested on the host.
     /// </summary>
     internal static class DtDevices
     {
         private const ulong BusBytes = 1UL << 20;
+        private const uint BroadcomBanks = 3;
+        private const uint BroadcomBankBits = 32;
 
         /// <summary>The devices to report; <paramref name="disabled"/>, when given, collects the paths of those the firmware disabled.</summary>
         public static List<DtDevice> Find(FdtReader tree, List<string>? disabled = null)
@@ -49,7 +51,7 @@ namespace DotOS.Drivers.DtPlatform
                 if (parent == null || !(parent.Parent == null || parent.IsCompatible("simple-bus")))
                     continue;
                 var compatible = node.Strings("compatible");
-                if (compatible.Length == 0 || node.Has("interrupt-controller") || node.IsCompatible("simple-bus"))
+                if (compatible.Length == 0 || node.Has("interrupt-controller") && !node.Has("gpio-controller") || node.IsCompatible("simple-bus"))
                     continue;
                 if (!IsEnabled(node))
                 {
@@ -164,6 +166,12 @@ namespace DotOS.Drivers.DtPlatform
                 else if (controller.IsCompatible("riscv,plic0") || controller.IsCompatible("sifive,plic-1.0.0"))
                 {
                     Add(device, cells[at], 4);
+                }
+                else if (controller.IsCompatible("brcm,bcm2836-armctrl-ic") && width >= 2)
+                {
+                    // Always levels, whatever a flag would say; the kernel's numbers for them (BroadcomIrq).
+                    if (cells[at] < BroadcomBanks && cells[at + 1] < BroadcomBankBits)
+                        Add(device, cells[at] * BroadcomBankBits + cells[at + 1], 4);
                 }
             }
         }

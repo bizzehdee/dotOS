@@ -37,7 +37,9 @@ public static class Qemu
             // No disk image: out/arm64/kernel8.img, with the same command line.
             _ = RepositoryLayout.RequireBuilt(Path.Combine(RepositoryLayout.OutDirectory, "arm64", "kernel8.img"));
             arguments = [RepositoryLayout.RunScript, "--arch", "arm64", "--machine", "raspi3b"];
-            arguments.AddRange(scenario is null ? ["--test"] : ["--scenario", scenario]);
+            // One to type at stays up, as with an image.
+            if (scenario is not null || !interactive)
+                arguments.AddRange(scenario is null ? ["--test"] : ["--scenario", scenario]);
         }
         else if (image is not null)
         {

@@ -77,6 +77,37 @@ public sealed class BusDriverTests
         Assert.Equal((0u, 0xFFu, 0x4010_0000UL), (host.FirstBus, host.LastBus, host.RegisterBases[0]));
     }
 
+    /// <summary>As the Raspberry Pi 3's tree has them (#131): the GPIO controller is one for interrupts too, and the timer's go to one CPU alone.</summary>
+    [Fact]
+    public void ARaspberryPisDevicesGetTheKernelsNumbersForTheirInterrupts()
+    {
+        var tree = new Fdt();
+        tree.Begin("");
+        tree.U32("#address-cells", 1).U32("#size-cells", 1).U32("interrupt-parent", 1);
+        tree.Begin("soc").Str("compatible", "simple-bus").U32("#address-cells", 1).U32("#size-cells", 1)
+            .Cells("ranges", 0x7E00_0000, 0x3F00_0000, 0x0100_0000, 0x4000_0000, 0x4000_0000, 0x1000);
+        tree.Begin("interrupt-controller@7e00b200").Str("compatible", "brcm,bcm2836-armctrl-ic").Empty("interrupt-controller").U32("#interrupt-cells", 2).U32("phandle", 1).End();
+        tree.Begin("local_intc@40000000").Str("compatible", "brcm,bcm2836-l1-intc").Empty("interrupt-controller").U32("#interrupt-cells", 2).U32("phandle", 2).End();
+        tree.Begin("gpio@7e200000").Str("compatible", "brcm,bcm2835-gpio").Cells("reg", 0x7E20_0000, 0xB4).Cells("interrupts", 2, 17, 2, 18)
+            .Empty("gpio-controller").Empty("interrupt-controller").U32("#interrupt-cells", 2).End();
+        tree.Begin("mailbox@7e00b880").Str("compatible", "brcm,bcm2835-mbox").Cells("reg", 0x7E00_B880, 0x40).Cells("interrupts", 0, 1).End();
+        tree.Begin("wrong@7e000000").Str("compatible", "x,wrong").Cells("interrupts", 3, 0, 1, 32).End();
+        tree.End();
+        tree.Begin("timer").Str("compatible", "arm,armv7-timer").U32("interrupt-parent", 2).Cells("interrupts", 0, 4, 1, 4).End();
+        tree.End();
+
+        var devices = DtDevices.Find(FdtReader.Open(tree.Build())!);
+
+        Assert.Equal(["/soc/gpio@7e200000", "/soc/mailbox@7e00b880", "/soc/wrong@7e000000", "/timer"], devices.Select(d => d.Path));
+        Assert.Equal((0x3F20_0000UL, 0xB4UL), (devices[0].RegisterBases[0], devices[0].RegisterSizes[0]));
+        Assert.Equal([81u, 82u], devices[0].Lines);
+        Assert.Equal([1u], devices[1].Lines);
+        Assert.Equal([true], devices[1].Levels);
+        Assert.Equal([false], devices[1].ActiveLows);
+        Assert.Empty(devices[2].Lines);
+        Assert.Empty(devices[3].Lines);
+    }
+
     [Fact]
     public void AMalformedDeviceTreeIsRefused()
     {

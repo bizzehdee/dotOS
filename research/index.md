@@ -1236,6 +1236,11 @@ For #113.
 - the VideoCore's mailbox and its tags: the raspberrypi/firmware wiki, "Mailbox property interface"
 - the random number generator's registers: Linux `drivers/char/hw_random/bcm2835-rng.c`
 
+**The BCM2835's watchdog and reset registers** (its manual leaves them out)
+- **What:** Linux v6.18, `drivers/watchdog/bcm2835_wdt.c`, GPL-2.0+. Linked, not archived, no code taken. Retrieved 2026-12-31.
+- **Origin:** `https://github.com/torvalds/linux/blob/v6.18/drivers/watchdog/bcm2835_wdt.c`
+- **Extract, for `BroadcomWatchdog` (#131):** in `brcm,bcm2835-pm`, `RSTC` is at `0x1C`, `RSTS` at `0x20` and `WDOG` at `0x24`. Every write has `0x5A` in its top byte. `WDOG` counts ticks of 1/65536 s in 20 bits. `RSTC` bits 5:4 = 2 make it reset the chip. `RSTS` `0x555`, partition 63 spread over the even bits, has the firmware halt. QEMU v10.1.0 (`hw/misc/bcm2835_powermgt.c`) resets or ends at the write to `RSTC`, by the same mark, and ignores the time.
+
 ## Cortex-A53 errata 835769 and 843419
 
 - **Primary:** Arm, "Cortex-A53 MPCore Software Developers Errata Notice", ARM-EPM-048406. Not retrieved: the conditions were taken from LLVM.

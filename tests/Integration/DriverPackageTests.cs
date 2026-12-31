@@ -41,8 +41,8 @@ public sealed class DriverPackageTests : IDisposable
         }
 
         // Every package, the Device subsystem's refusal fixtures (#51) among them, has its three files.
-        // What reaches the disk, the console, and the tests' own (#80).
-        string[] packages = ["ahci", "boot-clock", "boot-framebuffer", "dt-platform", "edu-driver", "fat32", "fixture-abi", "fixture-arch", "fixture-tampered",
+        // What reaches the disk, the console, and the tests' own (#80); and the pins of a Raspberry Pi, which has no disk yet (#131).
+        string[] packages = ["ahci", "bcm-gpio", "boot-clock", "boot-framebuffer", "dt-platform", "edu-driver", "fat32", "fixture-abi", "fixture-arch", "fixture-tampered",
             "intx-driver", "nvme", "pci", "pl011", "ps2", "ram-fs", "test-driver", "test-fs", "uart16550", "virtio-blk"];
         var everyFile = packages.SelectMany(name => new[] { $"drivers/{name}/driver.elf", $"drivers/{name}/driver.elf.sig", $"drivers/{name}/driver.manifest" });
         Assert.Equal(everyFile.ToArray(), members.Keys.Order(StringComparer.Ordinal).ToArray());

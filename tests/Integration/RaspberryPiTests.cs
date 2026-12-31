@@ -5,9 +5,11 @@ using Xunit;
 
 namespace DotOS.Tests.Integration;
 
-/// <summary>QEMU's Raspberry Pi 3B: our own boot shim in place of UEFI and Limine (#128), and Broadcom's interrupt controllers in place of a GIC (#130).</summary>
+/// <summary>QEMU's Raspberry Pi 3B: our own boot shim in place of UEFI and Limine (#128), and Broadcom's interrupt controllers in place of a GIC (#130), its watchdog in place of PSCI, and the header's pins (#131).</summary>
 public sealed partial class RaspberryPiTests
 {
+    private static readonly TimeSpan StepTimeout = TimeSpan.FromSeconds(90);
+
     [Fact]
     public async Task TheBoardBootsToInitWithEverythingTheShimHandsOver()
     {
@@ -80,6 +82,43 @@ public sealed partial class RaspberryPiTests
         foreach (var value in new[] { "0x64", "0x6b", "0x0a" })
             Assert.True(SerialOutput.HasLine(lines, $"serial-receive: byte {value} on irq 89"), $"Byte {value} did not arrive.\n{result.Transcript}");
         Assert.True(result.ExitCode == Qemu.SuccessExitCode, $"Expected exit {Qemu.SuccessExitCode}.\n{result.Transcript}");
+    }
+
+    /// <summary>QEMU restarts for the watchdog, and ends for good when it finds the firmware's mark for that (#131).</summary>
+    [Theory]
+    [InlineData("restart", "guest-reset")]
+    [InlineData("shutdown", "guest-shutdown")]
+    public async Task TheShellStopsTheBoardThroughItsWatchdog(string command, string reason)
+    {
+        var cancellation = TestContext.Current.CancellationToken;
+        var socket = Qmp.NewSocketPath();
+        await using var qemu = Qemu.StartTestImage(Qemu.RaspberryPi, qemuArguments: Qmp.Arguments(socket), interactive: true);
+        await using var qmp = await Qmp.ConnectAsync(socket, StepTimeout, cancellation);
+        var shell = new TypedShell(qemu, Qemu.RaspberryPi);
+        await shell.SeeAsync("user init: the system is up");
+        await shell.AskAsync(command, "user power: (turning the machine off|restarting the machine): asked for at the shell");
+
+        using var patience = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
+        patience.CancelAfter(StepTimeout);
+        var stopped = await qmp.StopReasonAsync(patience.Token);
+        var result = await qemu.WaitAsync(StepTimeout, cancellation);
+        Assert.True(stopped == reason, $"Stopped as '{stopped}', not '{reason}'.\n{result.Transcript}");
+        Assert.DoesNotContain("could not be restarted", result.StandardOutput);
+        Assert.DoesNotContain("it is now safe", result.StandardOutput);
+    }
+
+    [Fact]
+    public async Task TheShellDrivesThePinsOfTheHeaderAndNoOthers()
+    {
+        await using var qemu = Qemu.StartTestImage(Qemu.RaspberryPi, interactive: true);
+        var shell = new TypedShell(qemu, Qemu.RaspberryPi);
+        await shell.SeeAsync("user init: the system is up");
+        await shell.AskAsync("gpio 17 high", "(dk> )?gpio 17: out, high");
+        await shell.AskAsync("gpio 17 low", "(dk> )?gpio 17: out, low");
+        await shell.AskAsync("gpio 17 in up", "(dk> )?gpio 17: in, (high|low)");
+        // The console's, and one of the SD card's.
+        await shell.AskAsync("gpio 14 low", "(dk> )?gpio 14: in use by a device of the board");
+        await shell.AskAsync("gpio 48", "(dk> )?gpio 48: no such pin on the header");
     }
 
     private static async Task<ulong> SlideOfAPanic()

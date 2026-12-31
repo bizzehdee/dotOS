@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    The pins of the Raspberry Pi's header (#131). Safe C#, signed, boot-start.
+  -->
+  <PropertyGroup>
+    <AssemblyName>bcm-gpio</AssemblyName>
+    <RootNamespace>DotOS.Drivers.BcmGpio</RootNamespace>
+    <DotOSKind>Driver</DotOSKind>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../Sdk.Drivers/DotOS.Drivers.csproj" />
+    <ProjectReference Include="../../../Interfaces/DotOS.Interfaces.csproj" />
+  </ItemGroup>
+</Project>

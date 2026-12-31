@@ -66,11 +66,20 @@ namespace DotKernel.Hal.Arm64
         }
 
         // PSCI SYSTEM_RESET (#58; Arm DEN 0022, function 0x8400_0009), through the conduit the device tree's /psci
-        // "method" or the FADT's ARM_BOOT_ARCH names. Without PSCI it returns and the caller halts.
-        public static void Reset(PlatformAccess* platform) => CallPsci(platform, PsciSystemReset);
+        // "method" or the FADT's ARM_BOOT_ARCH names. Without PSCI the watchdog of a Raspberry Pi does it (#131); without that
+        // either it returns and the caller halts.
+        public static void Reset(PlatformAccess* platform)
+        {
+            CallPsci(platform, PsciSystemReset);
+            BroadcomWatchdog.Restart();
+        }
 
         // PSCI SYSTEM_OFF (#79; function 0x8400_0008), as above.
-        public static void PowerOff(PlatformAccess* platform, bool hasSleepType, byte typeA, byte typeB) => CallPsci(platform, PsciSystemOff);
+        public static void PowerOff(PlatformAccess* platform, bool hasSleepType, byte typeA, byte typeB)
+        {
+            CallPsci(platform, PsciSystemOff);
+            BroadcomWatchdog.PowerOff();
+        }
 
         // Nothing to try PSCI's SYSTEM_SUSPEND on: QEMU has none (#109).
         public static SleepResult Sleep(PlatformAccess* platform, byte typeA, byte typeB) => SleepResult.NotPossible;

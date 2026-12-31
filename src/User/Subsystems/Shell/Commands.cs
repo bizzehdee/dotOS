@@ -93,6 +93,9 @@ namespace DotOS.ShellSubsystem
                 case "cpu":
                     _cpus.Run(words);
                     break;
+                case "gpio":
+                    Gpio(words);
+                    break;
                 case "ping":
                     _network.Ping(words);
                     break;
@@ -148,6 +151,9 @@ namespace DotOS.ShellSubsystem
             _writeLine("memory                what each program uses, and what is left for more");
             _writeLine("cpu                   the CPUs, and which are on");
             _writeLine("cpu off|on <number>   stop one, and start it again");
+            _writeLine("gpio                  the pins on the board's header, and what they do");
+            _writeLine("gpio <pin> high|low   drive one");
+            _writeLine("gpio <pin> in [up|down] stop that, and pull it up or down");
             _writeLine("app permissions [<app>]  what apps may do");
             _writeLine("app allow|deny|forget <app> <permission>  change that; forget has the app ask again");
             _writeLine("net                   the network interfaces, their addresses, and the ways out");
@@ -243,6 +249,22 @@ namespace DotOS.ShellSubsystem
 
             if (!isAny)
                 _writeLine("the firmware describes no battery, adapter, button, lid or thermal zone");
+        }
+
+        private void Gpio(string[] words)
+        {
+            if (!TryNodes("gpio", out var nodes))
+                return;
+            foreach (var node in nodes)
+            {
+                if (node.Driver != "bcm-gpio" || node.Name.Length == 0 || _device.OpenSession(node.Name, out var session) != Status.Ok)
+                    continue;
+                new GpioCommand(new GpioProxy(session), _writeLine).Run(words);
+                _close(session);
+                return;
+            }
+
+            _writeLine("this machine has no header with pins");
         }
 
         // How the CPUs weigh speed against energy (#102).

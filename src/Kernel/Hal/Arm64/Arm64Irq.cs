@@ -60,7 +60,11 @@ namespace DotKernel.Hal.Arm64
                 ? TryDescribeFromAcpi(platform, mpidr, out distributor, out s_version, out cpuInterface, out redistributors, out redistributorBytes)
                 : TryDescribeFromDeviceTree(platform, out distributor, out s_version, out cpuInterface, out redistributors, out redistributorBytes);
             if (!found)
+            {
+                // With these comes the watchdog of the same chip, which has to be the kernel's before there are drivers.
+                BroadcomWatchdog.Initialise(platform);
                 return s_isBroadcom = BroadcomIrq.TryInitialise(platform);
+            }
 
             s_fromAcpi = platform->HasAcpi;
             var distributorMmio = platform->MapDevice(new PhysAddr(distributor), GicDistributor.MmioBytes).Value;

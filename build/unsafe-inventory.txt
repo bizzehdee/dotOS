@@ -646,6 +646,8 @@ src/Kernel/Hal/Arm64/Arm64Trap.cs | DotKernel.Hal.Arm64.Arm64Trap.s_stackContain
 src/Kernel/Hal/Arm64/Arm64TrapFrame.cs | DotKernel.Hal.Arm64.Arm64TrapFrame | unsafe
 src/Kernel/Hal/Arm64/BroadcomIrq.cs | DotKernel.Hal.Arm64.BroadcomIrq | unsafe
 src/Kernel/Hal/Arm64/BroadcomIrq.cs | DotKernel.Hal.Arm64.BroadcomIrq.TryInitialise(PlatformAccess*) | pointer types 1
+src/Kernel/Hal/Arm64/BroadcomWatchdog.cs | DotKernel.Hal.Arm64.BroadcomWatchdog | unsafe
+src/Kernel/Hal/Arm64/BroadcomWatchdog.cs | DotKernel.Hal.Arm64.BroadcomWatchdog.Initialise(PlatformAccess*) | pointer types 1
 src/Kernel/Hal/Arm64/GicIts.cs | DotKernel.Hal.Arm64.GicIts | unsafe
 src/Kernel/Hal/Arm64/GicIts.cs | DotKernel.Hal.Arm64.GicIts.TryAllocate(uint, uint, ulong, uint) | fixed 1, pointer types 1
 src/Kernel/Hal/Arm64/GicIts.cs | DotKernel.Hal.Arm64.GicIts.TryEnableLpis(ulong) | pointer types 1
