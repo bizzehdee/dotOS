@@ -106,14 +106,14 @@ namespace DotOS.Drivers.Usb
             return _ended.TryDequeue(out ended);
         }
 
-        public Status ClearHalt(byte endpoint) => Seen(_usb.ClearHalt(endpoint));
+        public Status ClearHalt(byte endpoint) => _isOver ? Status.DeviceRemoved : Seen(_usb.ClearHalt(endpoint));
 
-        public Status GiveUp(byte endpoint) => Seen(_usb.GiveUp(endpoint));
+        public Status GiveUp(byte endpoint) => _isOver ? Status.DeviceRemoved : Seen(_usb.GiveUp(endpoint));
 
         /// <summary>One of the four that only a hub's driver may ask, and its answer.</summary>
         public Status AskBus(Func<IUsbInterface, Status> ask)
         {
-            var status = Seen(ask(_usb));
+            var status = _isOver ? Status.DeviceRemoved : Seen(ask(_usb));
             var result = Status.Ok;
             while (status == Status.Ok)
             {
@@ -172,6 +172,8 @@ namespace DotOS.Drivers.Usb
         private Status Request(byte type, byte request, uint value, uint index, byte[] sent, int bytes, out byte[] said)
         {
             said = new byte[0];
+            if (_isOver)
+                return Status.DeviceRemoved;
             var setup = type | (ulong)request << 8 | (ulong)(value & 0xFFFF) << 16 | (ulong)(index & 0xFFFF) << 32 | (ulong)bytes << 48;
             var memory = default(MemoryObject);
             var status = Status.Ok;
@@ -192,6 +194,9 @@ namespace DotOS.Drivers.Usb
         private Status BeginTransfer(byte endpoint, int bytes, ReadOnlySpan<byte> sent, out ulong transfer)
         {
             transfer = 0;
+            // The device may be in the middle of what was cancelled, and must not get the next thing (#233).
+            if (_isOver)
+                return Status.DeviceRemoved;
             var memory = Memory(sent, bytes, out var status);
             return status == Status.Ok ? Seen(_usb.Transfer(endpoint, (uint)bytes, memory, out transfer)) : status;
         }
