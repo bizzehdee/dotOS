@@ -4,11 +4,29 @@ using DotOS.Tools.Sign;
 //         | verify <image> <image.sig> <public-key.pem> [--manifest <driver.manifest>]
 //         | package <package> <name> <version> <architecture>=<image>... [resources=<directory>]
 //         | driver <file> <name> <image>
-//         | index <directory> <name> <number> [days]  (#45, #50, #78, #80, #92)
+//         | index <directory> <name> <number> [days]
+//         | seal <ESP directory> <limine.conf> <output directory> | efivars <empty store> <output>  (#45, #50, #78, #80, #92, #106)
 if (args.Length == 1 && args[0] == "keygen")
 {
     var directory = Signer.KeyDirectory();
     Console.WriteLine($"build key {Signer.EnsureKey(directory)} in {directory}");
+    SecureBoot.EnsureKey(directory);
+    return 0;
+}
+
+// What a disk needs to start with Secure Boot (#106), and a virtual machine's variables with our certificate in them.
+if (args is ["seal", var esp, var config, var output])
+{
+    SecureBoot.EnsureKey(Signer.KeyDirectory());
+    SecureBoot.Seal(esp, config, output, Signer.KeyDirectory());
+    File.WriteAllBytes(Path.Combine(output, SecureBoot.CertificateFile), SecureBoot.Certificate(Signer.KeyDirectory()));
+    return 0;
+}
+
+if (args is ["efivars", var emptyStore, var filledStore])
+{
+    SecureBoot.EnsureKey(Signer.KeyDirectory());
+    File.WriteAllBytes(filledStore, FirmwareVariables.WithCertificate(File.ReadAllBytes(emptyStore), SecureBoot.Certificate(Signer.KeyDirectory())));
     return 0;
 }
 
@@ -103,5 +121,5 @@ if (args.Length is 4 or 5 && args[0] == "index" && uint.TryParse(args[3], out va
     }
 }
 
-Console.Error.WriteLine("usage: dk-sign keygen | sign <image> <il.dll> <kind> <name> [--manifest <path>] | verify <image> <image.sig> <public-key.pem> [--manifest <path>] | package <package> <name> <version> <architecture>=<image>... [resources=<directory>] | driver <file> <name> <image> | index <directory> <name> <number> [days]");
+Console.Error.WriteLine("usage: dk-sign keygen | sign <image> <il.dll> <kind> <name> [--manifest <path>] | verify <image> <image.sig> <public-key.pem> [--manifest <path>] | package <package> <name> <version> <architecture>=<image>... [resources=<directory>] | driver <file> <name> <image> | index <directory> <name> <number> [days] | seal <ESP directory> <limine.conf> <output directory> | efivars <empty store> <output>");
 return 64;

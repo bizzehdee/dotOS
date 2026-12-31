@@ -26,7 +26,7 @@ public static class Qemu
     /// </summary>
     public static ExternalProcess StartTestImage(
         string arch, int? gdbPort = null, IEnumerable<string>? qemuArguments = null, string? scenario = null,
-        bool interactive = false, string? image = null, int? deployPort = null, IommuKind iommu = IommuKind.None)
+        bool interactive = false, string? image = null, int? deployPort = null, IommuKind iommu = IommuKind.None, bool secureBoot = false)
     {
         List<string> arguments = [RepositoryLayout.RunScript, "--arch", arch];
         if (image is not null)
@@ -46,6 +46,8 @@ public static class Qemu
 
         if (iommu != IommuKind.None)
             arguments.Add(iommu == IommuKind.Amd ? "--amd-iommu" : "--iommu");
+        if (secureBoot)
+            arguments.Add("--secure-boot");
         if (gdbPort is { } port)
             arguments.AddRange(["--gdb-port", port.ToString()]);
         if (deployPort is { } deploy)

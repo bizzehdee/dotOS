@@ -1211,3 +1211,8 @@ For #113.
 **Extract, for `Hal/Arm64/Macros.S` and `Entry.S` (#105):**
 - `APIAKeyLo_EL1` is S3_0_C2_C1_0 and `APIAKeyHi_EL1` S3_0_C2_C1_1; `SCTLR_EL1.EnIA` is bit 31; `ID_AA64ISAR2_EL1` is S3_0_C0_C6_2.
 - `HCR_EL2.APK` is bit 40 and `API` bit 41: without them PAC below EL2 traps to EL2. Linux sets both whether the CPU has PAC or not.
+
+## UEFI Secure Boot: signatures, variables and Limine's part
+
+- **Limine 12.11.3**, `USAGE.md`, `common/lib/config.c`, `common/lib/uri.c`, `host/limine.c`: linked, not archived, `https://github.com/limine-bootloader/limine/tree/v12.11.3`. Retrieved 2026-12-31. What was taken from them is in `.learnings/limine-seals-one-config-per-loader.md`.
+- **The signature's and the variable store's layouts** in `tools/Sign/Authenticode.cs` and `FirmwareVariables.cs` were written from memory of Microsoft's Authenticode format and edk2's `AuthenticatedVariableFormat.h`, not from an archived source. They were checked by what reads them: sbverify, and QEMU's edk2 firmware for x64 and arm64.

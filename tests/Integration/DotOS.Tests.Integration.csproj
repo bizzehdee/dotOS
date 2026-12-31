@@ -11,7 +11,7 @@
   <ItemGroup>
     <PackageReference Include="xunit.v3" />
     <!-- The signing tool's verifier (#45), to check the signatures the build made. -->
-    <Compile Include="../../tools/Sign/Signer.cs;../../tools/Sign/Packager.cs" Link="Sign/%(Filename)%(Extension)" />
+    <Compile Include="../../tools/Sign/Signer.cs;../../tools/Sign/Packager.cs;../../tools/Sign/SecureBoot.cs;../../tools/Sign/Authenticode.cs;../../src/User/Crypto/Blake2b.cs;../../src/User/Crypto/LittleEndian.cs" Link="Sign/%(Filename)%(Extension)" />
     <!-- What Display draws, to find it in a screenshot (#94). -->
     <Compile Include="../../src/User/Subsystems/Display/Font.cs;../../src/User/Subsystems/Display/PointerPicture.cs;../../src/User/Subsystems/Display/Compositor.cs;../../src/User/Subsystems/Display/PixelRow.cs;../../src/User/Subsystems/Display/Damage.cs;../../src/User/Subsystems/Display/Area.cs" Link="Display/%(Filename)%(Extension)" />
     <Compile Include="../../tools/Dk/Deployer.cs" Link="Dk/Deployer.cs" />

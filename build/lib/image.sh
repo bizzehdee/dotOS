@@ -43,10 +43,20 @@ dk_build_esp() {
 # How long the boot menu waits for a key before it starts the first entry.
 dk_menu_seconds=2
 
-# dk_build_disk <esp dir> <kernel command line> <output image> [<seconds>]: a GPT disk with one FAT32 ESP holding
-# the ESP tree and a limine.conf with the given command line, whose menu waits that long; without them not at all.
+# dk_limine_config <esp dir> <kernel command line> <seconds>: limine.conf, with entries for each architecture in the ESP tree.
+dk_limine_config() {
+    local template="$dk_repo_root/build/limine.conf.in" kernel
+    sed -e "/^# ---/,\$d" -e "s|@SECONDS@|$3|" "$template"
+    for kernel in "$1"/boot/*/kernel.elf; do
+        sed -e "1,/^# ---/d" -e "s|@CMDLINE@|$2|" -e "s|@ARCH@|$(basename "$(dirname "$kernel")")|" "$template"
+    done
+}
+
+# dk_build_disk <esp dir> <kernel command line> <output image> [<seconds>] [sealed [<line>]]: a GPT disk with one FAT32 ESP holding
+# the ESP tree and a limine.conf with the given command line, whose menu waits that long; without them not at all. A sealed
+# one starts with Secure Boot (#106), and starts nothing that was changed. It needs $dk_sign. The line comes first in its limine.conf.
 dk_build_disk() {
-    local esp="$1" cmdline="$2" image="$3" seconds="${4:-0}"
+    local esp="$1" cmdline="$2" image="$3" seconds="${4:-0}" sealed="${5:-}" first_line="${6:-}"
     local scratch="$image.part"
     rm -f "$scratch"
     dd if=/dev/zero of="$scratch" bs=1048576 count=0 seek="$dk_disk_size_mib" 2>/dev/null \
@@ -65,7 +75,16 @@ dk_build_disk() {
         || dk_die "copying the ESP tree into $scratch failed"
 
     local config="$scratch.limine.conf"
-    sed -e "s|@CMDLINE@|$cmdline|" -e "s|@SECONDS@|$seconds|" "$dk_repo_root/build/limine.conf.in" > "$config"
+    { [ -z "$first_line" ] || printf '%s\n' "$first_line"; dk_limine_config "$esp" "$cmdline" "$seconds"; } > "$config"
+    if [ -n "$sealed" ]; then
+        dotnet "$dk_sign" seal "$esp" "$config" "$scratch.sealed" || dk_die "sealing $image failed"
+        mv "$scratch.sealed/limine.conf" "$config"
+        mcopy -i "$partition" -o -Q "$scratch.sealed"/BOOT*.EFI ::/EFI/BOOT/ \
+            && mmd -i "$partition" ::/EFI/dotOS \
+            && mcopy -i "$partition" -Q "$scratch.sealed/secure-boot.cer" ::/EFI/dotOS/ \
+            || dk_die "copying the signed loaders into $scratch failed"
+        rm -r "$scratch.sealed"
+    fi
     mcopy -i "$partition" -Q "$config" ::/EFI/BOOT/limine.conf \
         || dk_die "copying limine.conf into $scratch failed"
     rm -f "$config"
@@ -73,11 +92,13 @@ dk_build_disk() {
 }
 
 # dk_fix_kernel_address <image>: turns KASLR off in a disk image, so a debugger finds the kernel where kernel.elf says (#105).
+# Loaders without a seal go in, since those of a sealed image take only the limine.conf that they had.
 dk_fix_kernel_address() {
     local partition="$1@@$dk_esp_offset_bytes" config="$1.limine.conf"
     export MTOOLS_SKIP_CHECK=1
     { mtype -i "$partition" ::/EFI/BOOT/limine.conf | sed 's/kaslr: yes/kaslr: no/' > "$config" \
-        && mcopy -i "$partition" -o -Q "$config" ::/EFI/BOOT/limine.conf; } || dk_die "changing limine.conf in $1 failed"
+        && mcopy -i "$partition" -o -Q "$config" ::/EFI/BOOT/limine.conf \
+        && mcopy -i "$partition" -o -Q "$dk_repo_root/out/esp/EFI/BOOT"/BOOT*.EFI ::/EFI/BOOT/; } || dk_die "changing limine.conf in $1 failed"
     rm -f "$config"
 }
 

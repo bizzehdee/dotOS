@@ -1,12 +1,14 @@
 // Finds QEMU's UEFI firmware for an architecture from QEMU's firmware descriptors
 // (docs/interop/firmware.json in QEMU), so no build step assumes where a host installs it.
-// Usage: dotnet run --file build/tools/FindFirmware.cs -- <qemu-system binary> <x64|arm64>
+// Usage: dotnet run --file build/tools/FindFirmware.cs -- <qemu-system binary> <x64|arm64|riscv64> [secure-boot]
+// With secure-boot: one that has it, and whose template has no keys yet (#106).
 // Prints three lines: the code image, the variable-store template, and their format.
 using System.Diagnostics;
 using System.Text.Json;
 
-if (args.Length != 2)
-    return Fail("usage: FindFirmware.cs <qemu-system binary> <x64|arm64>");
+var secureBoot = args is [_, _, "secure-boot"];
+if (args.Length != 2 && !secureBoot)
+    return Fail("usage: FindFirmware.cs <qemu-system binary> <x64|arm64|riscv64> [secure-boot]");
 
 // The QEMU architecture name, and the start of the versioned machine names run.sh uses (q35, virt).
 (string Architecture, string MachinePrefix)? target = args[1] switch
@@ -29,12 +31,13 @@ foreach (var directory in SearchDirectories(args[0]))
         descriptors[Path.GetFileName(file)] = file;
 }
 
-string[] unwanted = ["secure-boot", "enrolled-keys", "requires-smm"];
+string[] unwanted = secureBoot ? ["enrolled-keys"] : ["secure-boot", "enrolled-keys", "requires-smm"];
 foreach (var file in descriptors.Values)
 {
     using var document = JsonDocument.Parse(File.ReadAllText(file));
     var root = document.RootElement;
-    if (!Strings(root, "interface-types").Contains("uefi") || Strings(root, "features").Any(unwanted.Contains))
+    if (!Strings(root, "interface-types").Contains("uefi") || Strings(root, "features").Any(unwanted.Contains)
+        || (secureBoot && !Strings(root, "features").Contains("secure-boot")))
         continue;
     if (!root.TryGetProperty("targets", out var targets) || !targets.EnumerateArray().Any(entry =>
             entry.GetProperty("architecture").GetString() == architecture &&
@@ -53,7 +56,7 @@ foreach (var file in descriptors.Values)
     return 0;
 }
 
-return Fail($"no QEMU firmware descriptor offers UEFI without Secure Boot for {architecture} ({machinePrefix}*). " +
+return Fail($"no QEMU firmware descriptor offers UEFI {(secureBoot ? "with" : "without")} Secure Boot for {architecture} ({machinePrefix}*). " +
             "Install the UEFI firmware package for it, or set DK_FIRMWARE_CODE and DK_FIRMWARE_VARS.");
 
 static int Fail(string message)

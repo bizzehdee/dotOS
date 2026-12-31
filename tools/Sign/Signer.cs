@@ -45,34 +45,44 @@ public static class Signer
     /// </summary>
     public static string EnsureKey(string directory)
     {
-        if (OperatingSystem.IsWindows())
-            Directory.CreateDirectory(directory);
-        else
-            Directory.CreateDirectory(directory, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
-
+        EnsureDirectory(directory);
         var privatePath = Path.Combine(directory, PrivateKeyFile);
         if (!File.Exists(privatePath))
         {
             using var key = ECDsa.Create(ECCurve.NamedCurves.nistP384);
-            var options = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write };
-            if (!OperatingSystem.IsWindows())
-                options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
-            try
-            {
-                using var file = new FileStream(privatePath, options);
-                using var writer = new StreamWriter(file, new UTF8Encoding(false));
-                writer.Write(key.ExportPkcs8PrivateKeyPem());
-            }
-            catch (IOException) when (File.Exists(privatePath))
-            {
-                // Another build made it first: keep theirs.
-            }
+            WritePrivate(privatePath, key.ExportPkcs8PrivateKeyPem());
         }
 
         using var loaded = LoadPrivateKey(directory);
         var publicPem = loaded.ExportSubjectPublicKeyInfoPem();
         File.WriteAllText(Path.Combine(directory, PublicKeyFile), publicPem);
         return Fingerprint(loaded);
+    }
+
+    // Readable by its owner only.
+    internal static void EnsureDirectory(string directory)
+    {
+        if (OperatingSystem.IsWindows())
+            Directory.CreateDirectory(directory);
+        else
+            Directory.CreateDirectory(directory, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+    }
+
+    internal static void WritePrivate(string path, string pem)
+    {
+        var options = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write };
+        if (!OperatingSystem.IsWindows())
+            options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+        try
+        {
+            using var file = new FileStream(path, options);
+            using var writer = new StreamWriter(file, new UTF8Encoding(false));
+            writer.Write(pem);
+        }
+        catch (IOException) when (File.Exists(path))
+        {
+            // Another build made it first: keep theirs.
+        }
     }
 
     /// <summary>

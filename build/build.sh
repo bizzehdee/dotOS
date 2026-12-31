@@ -323,8 +323,10 @@ dk_info "building the ESP and disk images"
 # shellcheck disable=SC2086 # $kernel_arches holds fixed architecture names, split on purpose.
 dk_build_esp "$out_dir/esp" "$limine_dir" $kernel_arches
 # The one for people has a menu, for the text console (#97). Tests that type into that have an image of their own.
-dk_build_disk "$out_dir/esp" "" "$out_dir/disk.img" "$dk_menu_seconds"
-dk_build_disk "$out_dir/esp" "dk.console" "$out_dir/disk-console.img"
+dk_build_disk "$out_dir/esp" "" "$out_dir/disk.img" "$dk_menu_seconds" sealed
+dk_build_disk "$out_dir/esp" "dk.console" "$out_dir/disk-console.img" 0 sealed
+# What the tests of Secure Boot change a byte of (#106). Limine says on the serial line what it refuses.
+dk_build_disk "$out_dir/esp" "dk.test-exit" "$out_dir/disk-test-sealed.img" 0 sealed "serial: yes"
 dk_build_disk "$out_dir/esp" "dk.test-exit" "$out_dir/disk-test.img"
 # Mostly waiting for the disk, one image at a time takes longer than everything before it: so several at once.
 image_jobs=0

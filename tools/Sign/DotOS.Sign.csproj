@@ -12,4 +12,8 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
   </PropertyGroup>
+  <ItemGroup>
+    <!-- .NET has no BLAKE2b; dotOS does (#106). -->
+    <Compile Include="../../src/User/Crypto/Blake2b.cs;../../src/User/Crypto/LittleEndian.cs" Link="Shared/%(Filename)%(Extension)" />
+  </ItemGroup>
 </Project>

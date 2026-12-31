@@ -174,3 +174,4 @@
 - [a-freed-page-table-is-still-walked.md](a-freed-page-table-is-still-walked.md): tables, pages and memory objects are free only after the TLB shootdown; read before you change unmapping.
 - [kvm-can-play-an-intel-cpu.md](kvm-can-play-an-intel-cpu.md): CPU options for isolation on a real MMU, and why measuring under KVM needs `+invtsc`; read before you test or measure x64 under KVM.
 - [signing-return-addresses-starts-where-nothing-returns.md](signing-return-addresses-starts-where-nothing-returns.md): PAC can only be switched on in a function that never returns, and the default test CPU has none; read before changing arm64 boot, context switches or assembly that saves x30.
+- [limine-seals-one-config-per-loader.md](limine-seals-one-config-per-loader.md): what makes Limine start under Secure Boot, and why an edited `limine.conf` no longer does; read before changing `limine.conf.in`, `image.sh` or anything that alters a disk image.
