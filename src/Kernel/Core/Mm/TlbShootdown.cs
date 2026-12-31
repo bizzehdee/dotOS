@@ -85,23 +85,27 @@ namespace DotKernel.Core.Mm
             while (!SpinLock.TryAcquire(ref s_lock, out state))
                 ServeIfAsked();
 
+            // Picked once: one that comes back (#101) after it was not counted may not be asked either, or its answer is one too many (#236).
             var self = Cpus.CurrentIndex;
-            var targets = 0;
+            var targets = 0UL;
+            var count = 0;
             for (var i = 0; i < Cpus.Count; i++)
             {
-                if (i != self && HalCpu.LoadAcquire(ref Cpus.Local(i)->TablesActive) != 0)
-                    targets++;
+                if (i == self || HalCpu.LoadAcquire(ref Cpus.Local(i)->TablesActive) == 0)
+                    continue;
+                targets |= 1UL << i;
+                count++;
             }
 
             s_start = start;
             s_pages = pages;
             s_asid = asid;
             s_instructions = instructions;
-            Volatile.Write(ref s_remaining, targets);
+            Volatile.Write(ref s_remaining, count);
             Requests++;
             for (var i = 0; i < Cpus.Count; i++)
             {
-                if (i != self && HalCpu.LoadAcquire(ref Cpus.Local(i)->TablesActive) != 0)
+                if ((targets & (1UL << i)) != 0)
                     Ipi.Send(i, IpiReason.TlbShootdown);
             }
 
@@ -148,6 +152,11 @@ namespace DotKernel.Core.Mm
                 HalCpu.SetIoPermissions(process.IoBitmap, process.IoBitmapKey);
             Interlocked.Add(ref s_remaining, -1);
         }
+
+        /// <summary>
+        /// On a CPU that starts, once it takes interrupts from others: what it was asked before that is still to be served, as that interrupt was lost (#236).
+        /// </summary>
+        public static void ServeMissed() => ServeIfAsked();
 
         // A shootdown sent to this CPU while it waits, possibly with interrupts masked. Masked from taking the request until it is served (#162):
         // a thread preempted in between leaves everybody waiting for it, and one that goes on on another CPU serves it on the wrong one.

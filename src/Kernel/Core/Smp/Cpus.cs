@@ -181,6 +181,7 @@ namespace DotKernel.Core.Smp
 
             HalSyscall.InitialiseCpu();
             HalIrq.InitialiseCpu();
+            TlbShootdown.ServeMissed();
             HalTimer.InitialiseCpu();
             Topology.DescribeThisCpu();
             Power.CpuPower.ApplyHere();
