@@ -52,6 +52,12 @@ namespace DotKernel.Hal.Contracts
 
         /// <summary>The next access that was refused; false when there is no more.</summary>
         bool TryTakeFault(out IommuFault fault);
+
+        /// <summary>
+        /// The machine slept (#109), and the IOMMU has forgotten where its tables are: turns it on again with those that there are, and has it report faults
+        /// if it did. False when it does not start, or on machines that do not sleep.
+        /// </summary>
+        bool TryRestore();
     }
 
     /// <summary>An access that an IOMMU refused.</summary>

@@ -64,6 +64,8 @@ internal sealed unsafe class FakeIommu(FramePool pool, uint device) : IIommu
         return true;
     }
 
+    public bool TryRestore() => IsAnswering;
+
     public void Detach(uint requesterId)
     {
         Attached--;

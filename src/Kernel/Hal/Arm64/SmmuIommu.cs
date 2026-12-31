@@ -195,6 +195,8 @@ namespace DotKernel.Hal.Arm64
             return _line != 0;
         }
 
+        public bool TryRestore() => false;
+
         public void ReportFaults()
         {
             if (_hasMsis)

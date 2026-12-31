@@ -16,13 +16,13 @@ namespace DotKernel.Core.Power
         /// <summary>Returns once the machine is awake again. Every thread goes on, and to all of them no time has passed.</summary>
         public static SleepResult Enter(byte typeA, byte typeB)
         {
-            // An IOMMU forgets its tables too, and until it has them back devices would reach all of memory.
-            if (Cpus.OnlineCount != 1 || Iommus.Count != 0 || !IsVectorSafe())
+            if (Cpus.OnlineCount != 1 || !IsVectorSafe())
                 return SleepResult.NotPossible;
             var state = HalCpu.SaveAndDisableInterrupts();
             var result = Cpus.CurrentIndex == Cpus.BootIndex ? HalPlatform.Sleep(InterruptStartup.Platform, typeA, typeB) : SleepResult.NotPossible;
             if (result == SleepResult.Woken)
             {
+                Iommus.Restore();
                 CpuPower.ApplyHere();
                 // Whatever the timer was set for is lost: it goes off now, and is set again for what is next.
                 HalTimer.ArmOneShot(1);

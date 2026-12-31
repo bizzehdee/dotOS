@@ -191,6 +191,20 @@ namespace DotKernel.Core.Hardware
             Kernel.Free(domain);
         }
 
+        /// <summary>
+        /// After the machine slept (#109), before any driver may use its device: until then none has been told that it may write to memory. All of them
+        /// have to work again.
+        /// </summary>
+        public static void Restore()
+        {
+            var isAnswering = true;
+            var state = SpinLock.Acquire(ref s_lock);
+            for (var i = 0; i < s_count; i++)
+                isAnswering &= s_iommus[i].TryRestore();
+            SpinLock.Release(ref s_lock, state);
+            Require(isAnswering);
+        }
+
         private static void Require(bool isAnswering)
         {
             if (!isAnswering)

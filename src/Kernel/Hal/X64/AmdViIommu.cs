@@ -50,6 +50,7 @@ namespace DotKernel.Hal.X64
         private const uint Records = 256;
         private const uint Polls = 50_000_000;          // seconds, whatever the machine
         private const ulong EntryBytes = 32;
+        private const ulong TableBytes = 0x1_0000 * EntryBytes;
 
         private readonly PlatformAccess* _platform;
         private readonly ulong _registers;
@@ -58,6 +59,7 @@ namespace DotKernel.Hal.X64
         private readonly uint _function;
         private readonly ulong _limit;
         private readonly bool _forgetsAllAtOnce;
+        private readonly byte _flags;
         private ulong* _devices;
         private ulong* _commands;
         private ulong* _events;
@@ -67,15 +69,19 @@ namespace DotKernel.Hal.X64
         private uint _tail;
         private uint _eventHead;
         private ulong _waits;
+        private uint _msiCapability;                    // 0 while faults are not reported
+        private ulong _msiAddress;
+        private uint _msiData;
 
         [KernelAllocates]
-        private AmdViIommu(PlatformAccess* platform, ulong registers, in Ivrs table, int index, uint function, uint capability)
+        private AmdViIommu(PlatformAccess* platform, ulong registers, in Ivrs table, int index, uint function, uint capability, byte flags)
         {
             _platform = platform;
             _registers = registers;
             _table = table;
             _index = index;
             _function = function;
+            _flags = flags;
             _limit = 1UL << table.AddressBits;
             OpeningNeedsFlush = (capability & CachesWhatIsAbsent) != 0;
             _forgetsAllAtOnce = (capability & HasFeatures) != 0 && (Instructions.MmioRead64(registers + Features) & ForgetsAllAtOnce) != 0;
@@ -93,8 +99,8 @@ namespace DotKernel.Hal.X64
                 : string.Empty;
             if (problem.Length != 0)
                 return null;
-            var iommu = new AmdViIommu(platform, registers, table, index, function, capability);
-            if (iommu.TryTurnOn(flags))
+            var iommu = new AmdViIommu(platform, registers, table, index, function, capability, flags);
+            if (iommu.TryAllocate() && iommu.TryTurnOn())
                 return iommu;
             problem = "it does not start";
             return null;
@@ -148,17 +154,31 @@ namespace DotKernel.Hal.X64
         {
             line = default;
             if (!PciConfiguration.TryFindCapability(_function, PciConfiguration.MsiCapability, out var at)
-                || !X64Irq.TryAllocateMsi(0, out var number, out var address, out var data))
+                || !X64Irq.TryAllocateMsi(0, out var number, out _msiAddress, out _msiData))
                 return false;
-            PciConfiguration.EnableMsi(_function, at, address, data);
+            _msiCapability = at;
             line = new IrqLine(number, IrqTrigger.Edge, IrqPolarity.ActiveHigh);
             return true;
         }
 
         public void ReportFaults()
         {
+            PciConfiguration.EnableMsi(_function, _msiCapability, _msiAddress, _msiData);
             _control |= RaisesEvents;
             Instructions.MmioWrite64(_registers + Control, _control);
+        }
+
+        public bool TryRestore()
+        {
+            var reportsFaults = (_control & RaisesEvents) != 0;
+            // What was logged and nobody read.
+            for (var i = 0; i < Records * 2; i++)
+                _events[i] = 0;
+            if (!TryTurnOn())
+                return false;
+            if (reportsFaults)
+                ReportFaults();
+            return true;
         }
 
         public bool TryTakeFault(out IommuFault fault)
@@ -207,14 +227,10 @@ namespace DotKernel.Hal.X64
             Instructions.MmioWrite64(_registers + Control, _control);
         }
 
-        // Firmware may have left it on: all off, and then on with nothing allowed.
-        private bool TryTurnOn(byte flags)
+        // The table allows nothing yet.
+        private bool TryAllocate()
         {
-            Instructions.MmioWrite64(_registers + Control, 0);
-            if (!TryWait(AnyRuns, 0))
-                return false;
-            const ulong tableBytes = 0x1_0000 * EntryBytes;
-            var devices = _platform->AllocateFrames(tableBytes / 4096, 1);
+            var devices = _platform->AllocateFrames(TableBytes / 4096, 1);
             var commands = _platform->AllocateFrames(1, 1);
             var events = _platform->AllocateFrames(1, 1);
             _statusPhysical = _platform->AllocateFrames(1, 1);
@@ -232,13 +248,23 @@ namespace DotKernel.Hal.X64
                     EntryOf(id)[1] = AmdViFormat.Domain(0, settings);
             }
 
-            Interlocked.MemoryBarrier();
+            return true;
+        }
 
-            Instructions.MmioWrite64(_registers + DeviceTable, devices | (tableBytes / 4096 - 1));
-            Instructions.MmioWrite64(_registers + CommandBuffer, commands | LengthOfAPage);
+        // Firmware may have left it on: all off, and then on with the table that there is.
+        private bool TryTurnOn()
+        {
+            Instructions.MmioWrite64(_registers + Control, 0);
+            if (!TryWait(AnyRuns, 0))
+                return false;
+            _tail = 0;
+            _eventHead = 0;
+            Interlocked.MemoryBarrier();
+            Instructions.MmioWrite64(_registers + DeviceTable, PhysicalOf(_devices) | (TableBytes / 4096 - 1));
+            Instructions.MmioWrite64(_registers + CommandBuffer, PhysicalOf(_commands) | LengthOfAPage);
             Instructions.MmioWrite64(_registers + CommandHead, 0);
             Instructions.MmioWrite64(_registers + CommandTail, 0);
-            Instructions.MmioWrite64(_registers + EventLog, events | LengthOfAPage);
+            Instructions.MmioWrite64(_registers + EventLog, PhysicalOf(_events) | LengthOfAPage);
             Instructions.MmioWrite64(_registers + EventHead, 0);
             Instructions.MmioWrite64(_registers + EventTail, 0);
             Instructions.MmioWrite64(_registers + ExclusionBase, 0);        // memory that all devices would reach past the tables
@@ -246,11 +272,13 @@ namespace DotKernel.Hal.X64
             Instructions.MmioWrite64(_registers + Status, EventsLost | HasEvents);
 
             // The tunnel, and how its reads pass others and which channel they take, as the firmware knows its links (Table 86).
-            var recommended = ((ulong)flags & 1) << 1 | ((ulong)flags & 0xE) << 7;
+            var recommended = ((ulong)_flags & 1) << 1 | ((ulong)_flags & 0xE) << 7;
             _control = On | LogsEvents | Snoops | RunsCommands | recommended;
             Instructions.MmioWrite64(_registers + Control, _control);
             return TryWait(CommandsRun, CommandsRun) && TryForgetAll();
         }
+
+        private ulong PhysicalOf(ulong* page) => (ulong)page - _platform->DirectMapOffset;
 
         // What it may have kept from the firmware's time.
         private bool TryForgetAll()

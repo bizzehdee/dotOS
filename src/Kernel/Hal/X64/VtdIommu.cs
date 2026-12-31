@@ -55,6 +55,7 @@ namespace DotKernel.Hal.X64
         private readonly int _levels;
         private readonly ulong _limit;
         private readonly bool _isCoherent;
+        private readonly bool _hasProtectedMemory;
         private readonly ulong _faultRecords;
         private readonly uint _faultCount;
         private ulong* _root;
@@ -64,6 +65,9 @@ namespace DotKernel.Hal.X64
         private uint _tail;
         private uint _waits;
         private uint _nextFault;
+        private uint _faultData;
+        private ulong _faultAddress;
+        private bool _reportsFaults;
 
         [KernelAllocates]
         private VtdIommu(PlatformAccess* platform, ulong registers, in Dmar table, int index, ulong capability, ulong extended)
@@ -77,6 +81,7 @@ namespace DotKernel.Hal.X64
             var walked = 12 + 9 * _levels;
             _limit = 1UL << (width < walked ? width : walked);
             _isCoherent = (extended & IsCoherent) != 0;
+            _hasProtectedMemory = (capability & HasProtectedMemory) != 0;
             _faultRecords = registers + 16 * (capability >> 24 & 0x3FF);
             _faultCount = (uint)(capability >> 40 & 0xFF) + 1;
             LastDomain = (1U << (4 + 2 * (int)(capability & 7))) - 1;
@@ -98,7 +103,7 @@ namespace DotKernel.Hal.X64
             if (problem.Length != 0)
                 return null;
             var iommu = new VtdIommu(platform, registers, table, index, capability, extended);
-            if (iommu.TryTurnOn((capability & HasProtectedMemory) != 0))
+            if (iommu.TryAllocate() && iommu.TryTurnOn())
                 return iommu;
             problem = "it does not start";
             return null;
@@ -165,16 +170,29 @@ namespace DotKernel.Hal.X64
         public bool TryGetFaultLine(out IrqLine line)
         {
             line = default;
-            if (!X64Irq.TryAllocateMsi(0, out var number, out var address, out var data))
+            if (!X64Irq.TryAllocateMsi(0, out var number, out _faultAddress, out _faultData))
                 return false;
-            Instructions.MmioWrite32(_registers + FaultData, data);
-            Instructions.MmioWrite32(_registers + FaultAddress, (uint)address);
-            Instructions.MmioWrite32(_registers + FaultUpperAddress, (uint)(address >> 32));
             line = new IrqLine(number, IrqTrigger.Edge, IrqPolarity.ActiveHigh);
             return true;
         }
 
-        public void ReportFaults() => Instructions.MmioWrite32(_registers + FaultControl, 0);
+        public void ReportFaults()
+        {
+            _reportsFaults = true;
+            Instructions.MmioWrite32(_registers + FaultData, _faultData);
+            Instructions.MmioWrite32(_registers + FaultAddress, (uint)_faultAddress);
+            Instructions.MmioWrite32(_registers + FaultUpperAddress, (uint)(_faultAddress >> 32));
+            Instructions.MmioWrite32(_registers + FaultControl, 0);
+        }
+
+        public bool TryRestore()
+        {
+            if (!TryTurnOn())
+                return false;
+            if (_reportsFaults)
+                ReportFaults();
+            return true;
+        }
 
         public bool TryTakeFault(out IommuFault fault)
         {
@@ -204,12 +222,9 @@ namespace DotKernel.Hal.X64
 
         private delegate*<ulong, ulong, void> Cleaner => _isCoherent ? null : &X64Iommu.Clean;
 
-        // Firmware may have left it on, and its interrupt remapping: both off, and then on with nothing allowed.
-        private bool TryTurnOn(bool hasProtectedMemory)
+        // The tables allow nothing yet.
+        private bool TryAllocate()
         {
-            Instructions.MmioWrite32(_registers + FaultControl, FaultMasked);
-            if (!TryCommand(Translation, false) || !TryCommand(InterruptRemapping, false) || !TryCommand(QueuedInvalidation, false))
-                return false;
             var root = _platform->AllocateFrames(1, 1);
             var queue = _platform->AllocateFrames(1, 1);
             _statusPhysical = _platform->AllocateFrames(1, 1);
@@ -219,22 +234,34 @@ namespace DotKernel.Hal.X64
             _queue = (ulong*)(_platform->DirectMapOffset + queue);
             _status = (uint*)(_platform->DirectMapOffset + _statusPhysical);
             X64Iommu.Clean((ulong)_root, 4096);
+            return true;
+        }
 
+        // Firmware may have left it on, and its interrupt remapping: both off, and then on with the tables that there are.
+        private bool TryTurnOn()
+        {
+            Instructions.MmioWrite32(_registers + FaultControl, FaultMasked);
+            if (!TryCommand(Translation, false) || !TryCommand(InterruptRemapping, false) || !TryCommand(QueuedInvalidation, false))
+                return false;
+            _tail = 0;
+            _nextFault = 0;
             Instructions.MmioWrite32(_registers + FaultStatus, Instructions.MmioRead32(_registers + FaultStatus));
             Instructions.MmioWrite64(_registers + QueueTail, 0);
-            Instructions.MmioWrite64(_registers + QueueAddress, queue);
+            Instructions.MmioWrite64(_registers + QueueAddress, PhysicalOf(_queue));
             if (!TryCommand(QueuedInvalidation, true))
                 return false;
-            Instructions.MmioWrite64(_registers + RootTable, root);
+            Instructions.MmioWrite64(_registers + RootTable, PhysicalOf(_root));
             if (!TryCommand(SetRootTable, true) || !TryRun(VtdFormat.InvalidateAllContexts, VtdFormat.InvalidateAllDomains) || !TryCommand(Translation, true))
                 return false;
 
             // Memory that firmware closed to all devices until the system had something better.
-            if (!hasProtectedMemory || (Instructions.MmioRead32(_registers + ProtectedMemory) & ProtectedMemoryStatus) == 0)
+            if (!_hasProtectedMemory || (Instructions.MmioRead32(_registers + ProtectedMemory) & ProtectedMemoryStatus) == 0)
                 return true;
             Instructions.MmioWrite32(_registers + ProtectedMemory, 0);
             return TryWait(ProtectedMemory, ProtectedMemoryStatus, 0);
         }
+
+        private ulong PhysicalOf(ulong* page) => (ulong)page - _platform->DirectMapOffset;
 
         // One bit at a time; the status register has the bits as they are.
         private bool TryCommand(uint bit, bool isOn)

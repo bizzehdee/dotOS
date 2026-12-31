@@ -13,14 +13,16 @@ public sealed class SleepTests
 
     /// <summary>SleepScenarios: clock, timers, IPIs and the other CPUs work after each time.</summary>
     [Theory]
-    [InlineData(1)]
-    [InlineData(4)]
-    public async Task TheKernelSleepsAndWakes(int cpus)
+    [InlineData(1, IommuKind.None)]
+    [InlineData(4, IommuKind.None)]
+    [InlineData(4, IommuKind.Usual)]
+    [InlineData(4, IommuKind.Amd)]
+    public async Task TheKernelSleepsAndWakes(int cpus, IommuKind iommu)
     {
         _ = RepositoryLayout.KernelImage("x64");
         var cancellation = TestContext.Current.CancellationToken;
         var socket = Qmp.NewSocketPath();
-        await using var qemu = Qemu.StartTestImage("x64", scenario: "sleep", qemuArguments: [.. Suspendable, "-smp", $"{cpus}", .. Qmp.Arguments(socket)]);
+        await using var qemu = Qemu.StartTestImage("x64", scenario: "sleep", iommu: iommu, qemuArguments: [.. Suspendable, "-smp", $"{cpus}", .. Qmp.Arguments(socket)]);
         await using var qmp = await Qmp.ConnectAsync(socket, Qemu.BootTimeout, cancellation);
         for (var i = 0; i < Rounds; i++)
             await qmp.WakeWhenAsleepAsync(Qemu.BootTimeout, cancellation);
@@ -68,8 +70,11 @@ public sealed class SleepTests
     /// Each kind of disk is written to after each sleep, under the mount it had before; the keyboard types on. A stick that was swapped for one of its kind
     /// while the machine slept is another volume, and nothing meant for the first reaches it.
     /// </summary>
-    [Fact]
-    public async Task DisksAndUsbDevicesGoOnAcrossSleeps()
+    [Theory]
+    [InlineData(IommuKind.None)]
+    [InlineData(IommuKind.Usual)]
+    [InlineData(IommuKind.Amd)]
+    public async Task DisksAndUsbDevicesGoOnAcrossSleeps(IommuKind iommu)
     {
         const string Utc = "(dk> )?20[0-9][0-9]-.* UTC.*";
         _ = RepositoryLayout.KernelImage("x64");
@@ -83,7 +88,7 @@ public sealed class SleepTests
             var socket = Qmp.NewSocketPath();
             var system = Path.Combine(directory, "disk.img");
             File.Copy(RepositoryLayout.RequireBuilt(Path.Combine(RepositoryLayout.OutDirectory, "disk.img")), system);
-            await using var qemu = Qemu.StartTestImage("x64", image: system, interactive: true, qemuArguments:
+            await using var qemu = Qemu.StartTestImage("x64", image: system, interactive: true, iommu: iommu, qemuArguments:
             [
                 .. Suspendable, .. Qmp.Arguments(socket), "-machine", "i8042=off", "-vga", "none", .. labels.SelectMany(label => (string[])["-drive", $"if=none,id={label},format=raw,file={ImageOf(label)}"]),
                 "-device", "nvme,drive=NVME,serial=dknvme", "-device", "ide-hd,drive=SATA,bus=ide.2",
@@ -97,9 +102,11 @@ public sealed class SleepTests
             var places = new Dictionary<string, string>();
             foreach (var label in labels)
                 places[label] = await SeeMountedAsync(label);
+            var protection = await ReadIommuAsync();
             for (var i = 1; i <= Sleeps; i++)
             {
                 await SleepAsync(i, null);
+                Assert.Equal(protection, await ReadIommuAsync());
                 foreach (var label in labels)
                     await shell.AskAsync($"append {places[label]}/notes.txt {label} {i}", $"(dk> )?appended to {places[label]}/notes.txt");
                 await qmp.TypeAsync(["t", "i", "m", "e", "ret"], cancellation);
@@ -110,11 +117,12 @@ public sealed class SleepTests
             await SleepAsync(Sleeps + 1, async () =>
             {
                 await qmp.AskToUnplugAsync("dkcard", cancellation);
-                await qmp.PlugInDiskAsync("usb-storage", "dkother", "dkusb.0", ImageOf("OTHER"), null, IommuKind.None, cancellation, "2");
+                await qmp.PlugInDiskAsync("usb-storage", "dkother", "dkusb.0", ImageOf("OTHER"), null, iommu, cancellation, "2");
             });
             await shell.SeeAsync("user storage: usb-storage\\S+ is gone.*");
             var other = await SeeMountedAsync("OTHER");
             await shell.AskAsync($"append {other}/other.txt here", $"(dk> )?appended to {other}/other.txt");
+            Iommu.AssertQuiet("x64", iommu, qemu.OutputSoFar);
             await qemu.WriteInputAsync("shutdown\r");
             var result = await qemu.WaitAsync(Qemu.BootTimeout, cancellation);
             Assert.False(result.TimedOut, result.Transcript);
@@ -142,6 +150,14 @@ public sealed class SleepTests
 
                 await shell.SeeAsync("(dk> )?the machine is awake again", time);
             }
+
+            // Whether it is on, and where its table is: Intel's status and root, AMD's table and control.
+            async Task<string> ReadIommuAsync() => iommu switch
+            {
+                IommuKind.Usual => await qmp.ReadPhysicalAsync(0xFED9_001C, 3, cancellation),
+                IommuKind.Amd => await qmp.ReadPhysicalAsync(0xFED8_0000, 2, cancellation) + await qmp.ReadPhysicalAsync(0xFED8_0018, 2, cancellation),
+                _ => string.Empty,
+            };
 
             async Task<string> SeeMountedAsync(string label)
             {

@@ -102,6 +102,10 @@ public sealed class Qmp : IAsyncDisposable
     public Task WritePortAsync(ushort port, ushort value, CancellationToken cancellationToken) =>
         ExecuteAsync("human-monitor-command", new JsonObject { ["command-line"] = $"o/w 0x{port:x} 0x{value:x}" }, cancellationToken);
 
+    /// <summary>What the machine's monitor reads at a physical address, registers too: <paramref name="words"/> of 32 bits, as it writes them.</summary>
+    public async Task<string> ReadPhysicalAsync(ulong address, int words, CancellationToken cancellationToken) =>
+        (string)(await ExecuteAsync("human-monitor-command", new JsonObject { ["command-line"] = $"xp /{words}wx 0x{address:x}" }, cancellationToken))!;
+
     /// <summary>Plugs a <paramref name="driver"/> device into <paramref name="bus"/> while the machine runs.</summary>
     public Task PlugInAsync(string driver, string id, string bus, CancellationToken cancellationToken) =>
         ExecuteAsync("device_add", new JsonObject { ["driver"] = driver, ["id"] = id, ["bus"] = bus }, cancellationToken);

@@ -170,6 +170,8 @@ namespace DotKernel.Hal.RiscV64
             return _isWired && _line != 0;
         }
 
+        public bool TryRestore() => false;
+
         public void ReportFaults() => Instructions.MmioWrite32(_registers + FaultControl, QueueEnable | QueueInterrupt);
 
         public bool TryTakeFault(out IommuFault fault)
