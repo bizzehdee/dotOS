@@ -111,6 +111,10 @@ namespace DotOS.Drivers
             return status;
         }
 
+        internal void SaveConfiguration() => _configuration?.Save();
+
+        internal void RestoreConfiguration() => _configuration?.Restore();
+
         // Called while the driver works with the device: this only reads (IDriverControl.HasDevice).
         internal bool HasDevice()
         {

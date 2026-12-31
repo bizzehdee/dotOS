@@ -85,7 +85,23 @@ namespace DotOS.Drivers
 
             public Status Stop() => _driver.Stop();
 
-            public Status Suspend() => _driver.Suspend();
+            public Status Suspend()
+            {
+                var status = _driver.Suspend();
+                for (var i = 0; i < MaxDevices && status == Status.Ok; i++)
+                    _devices[i]?.SaveConfiguration();
+                return status;
+            }
+
+            public Status Resume()
+            {
+                if (!(_driver is IResumableDriver resumable))
+                    return Status.NotImplemented;
+                // One that is gone is the driver's to find out: its registers read all ones.
+                for (var i = 0; i < MaxDevices; i++)
+                    _devices[i]?.RestoreConfiguration();
+                return resumable.Resume();
+            }
 
             public Status Notify(ulong device, uint value) =>
                 !(_driver is INotifiedDriver notified) ? Status.NotImplemented : Find(device) is { } context ? notified.Notify(context, value) : Status.InvalidArgument;

@@ -25,6 +25,11 @@ namespace DotOS.Drivers.Block
             _disk.Gate.Exit();
         }
 
+        /// <summary>The machine is going to sleep (#109): the request in progress ends, and later ones wait for <see cref="Resume"/>.</summary>
+        public void Suspend() => _disk.Gate.Enter();
+
+        public void Resume() => _disk.Gate.Exit();
+
         public Status GetGeometry(out ulong blocks, out uint blockBytes, out uint maxBlocks, out bool isReadOnly)
         {
             blocks = _disk.Blocks;

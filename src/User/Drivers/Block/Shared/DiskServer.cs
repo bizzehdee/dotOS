@@ -41,6 +41,11 @@ namespace DotOS.Drivers.Block
             return Status.Ok;
         }
 
+        /// <summary>Once this returns, no request touches the device until <see cref="Resume"/> (#109).</summary>
+        public void Suspend() => _requests.Suspend();
+
+        public void Resume() => _requests.Resume();
+
         /// <summary>Once this returns, no request touches the device.</summary>
         public void Stop()
         {

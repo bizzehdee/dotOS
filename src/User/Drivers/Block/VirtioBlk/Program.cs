@@ -46,7 +46,7 @@ namespace DotOS.Drivers.Block.VirtioBlk
                 return status;
             }
 
-            _disks.Add(new Attached(device.Id, transport, server, irq));
+            _disks.Add(new Attached(device.Id, transport, disk, server, irq));
             return Status.Ok;
         }
 
@@ -71,7 +71,20 @@ namespace DotOS.Drivers.Block.VirtioBlk
             return Status.Ok;
         }
 
-        public Status Suspend() => Status.Ok;
+        public Status Suspend()
+        {
+            foreach (var disk in _disks)
+                disk.Suspend();
+            return Status.Ok;
+        }
+
+        // A disk that does not come back refuses what is asked of it; the others go on.
+        public Status Resume()
+        {
+            foreach (var disk in _disks)
+                disk.Resume();
+            return Status.Ok;
+        }
 
         // Null where there are no MSIs, or the device cannot send them: the disk is then polled.
         private static Irq Interrupt(DeviceContext device, VirtioPciDevice transport)
@@ -87,11 +100,13 @@ namespace DotOS.Drivers.Block.VirtioBlk
         private sealed class Attached
         {
             private readonly VirtioPciDevice _transport;
+            private readonly VirtioDisk _disk;
             private readonly DiskServer _server;
             private readonly Irq _irq;
 
-            public Attached(ulong device, VirtioPciDevice transport, DiskServer server, Irq irq)
+            public Attached(ulong device, VirtioPciDevice transport, VirtioDisk disk, DiskServer server, Irq irq)
             {
+                _disk = disk;
                 _irq = irq;
                 Device = device;
                 _transport = transport;
@@ -99,6 +114,16 @@ namespace DotOS.Drivers.Block.VirtioBlk
             }
 
             public ulong Device { get; }
+
+            public void Suspend() => _server.Suspend();
+
+            public void Resume()
+            {
+                var status = _disk.Restart();
+                if (status != Status.Ok)
+                    Debug.Print("device " + Device + ": the disk did not come back: " + ((ulong)status).ToString());
+                _server.Resume();
+            }
 
             // The device must have let go of its queue before the memory is freed.
             public void Stop(bool surprise)

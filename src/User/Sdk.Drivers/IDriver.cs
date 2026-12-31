@@ -25,7 +25,23 @@ namespace DotOS.Drivers
 
         Status Stop();
 
+        /// <summary>
+        /// The machine is about to sleep (#109): finish or hold back what is under way for every device, and touch none of them until
+        /// <see cref="IResumableDriver.Resume"/>. Whatever fails here keeps the machine awake.
+        /// </summary>
         Status Suspend();
+    }
+
+    /// <summary>
+    /// A driver that goes on after the machine slept (#109). One that is not is started anew instead, and its clients lose their sessions.
+    /// </summary>
+    public interface IResumableDriver
+    {
+        /// <summary>
+        /// The machine is awake, or did not sleep after all. Every device has forgotten what it was told, except for its PCI configuration and MSIs, which
+        /// are as they were: set each up again under the sessions it has. When this fails the driver is started anew.
+        /// </summary>
+        Status Resume();
     }
 
     /// <summary>A driver that also takes the firmware's notifications for its devices (#66).</summary>

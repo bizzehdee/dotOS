@@ -46,7 +46,7 @@ namespace DotOS.Drivers
     /// the <see cref="RegisterBlock"/> of its 4 KiB ECAM page: identity, the command register, BARs, the capability list,
     /// and programming MSI and MSI-X with an <see cref="Irq"/>'s address and data.
     /// </summary>
-    public sealed class PciConfig
+    public sealed partial class PciConfig
     {
         public const byte CapabilityMsi = 0x05;
         public const byte CapabilityMsiX = 0x11;
@@ -224,10 +224,7 @@ namespace DotOS.Drivers
             var control = Space.Read16(capability + 2);
             Space.Write16(capability + 2, (ushort)(control | MsiXFunctionMask));
             var at = tableOffset + (ulong)entry * MsiXEntryBytes;
-            tableBar.Write32(at, (uint)address);
-            tableBar.Write32(at + 4, (uint)(address >> 32));
-            tableBar.Write32(at + 8, data);
-            tableBar.Write32(at + 12, tableBar.Read32(at + 12) & ~MsiXVectorMasked);
+            Remember(tableBar, at, address, data).Write();
             Space.Write16(capability + 2, (ushort)((control | MsiXEnable) & ~MsiXFunctionMask));
             return Status.Ok;
         }

@@ -51,6 +51,67 @@ public sealed class PciConfigTests
         Assert.False(config.IsStillAt([]));
     }
 
+    /// <summary>#109: a sleep takes all of it, the MSI-X table in the device's memory too. Bus mastering comes last.</summary>
+    [Fact]
+    public void WhatASleepTookIsGivenBack()
+    {
+        var space = Function();
+        space.Write16(0x06, 1 << 4);
+        space.Write8(0x34, 0x40);
+        space.Write16(0x40, 0x5011);                // MSI-X, then MSI, then PCI Express
+        space.Write16(0x42, 3);
+        space.Write32(0x44, 0x1000 | 1);
+        space.Write16(0x50, 0x6005);
+        space.Write16(0x52, 1 << 7);
+        space.Write16(0x60, 0x0010);
+        space.Write16(0x62, 2);
+        space.Write32(0x10, 0xFEB0_0008);
+        space.Write32(0x18, 0x0000_000C);
+        space.Write32(0x1C, 0x0000_0080);
+        space.Write8(0x3C, 11);
+        space.Write16(0x68, 0x2810);
+        space.Write16(0x70, 0x0040);
+        space.Write16(0x88, 0x0009);
+        var config = new PciConfig(space);
+        var table = new MemoryBlock(0x2000);
+        Assert.Equal(Status.Ok, config.EnableMsi(0x1_FEE0_1000, 0x31));
+        Assert.Equal(Status.Ok, config.EnableMsiX(table, 2, 0xFEE0_2000, 0x42));
+        Assert.Equal(Status.Ok, config.EnableMsiX(table, 0, 0xFEE0_3000, 0x43));
+        Assert.Equal(Status.Ok, config.EnableMsiX(table, 2, 0xFEE0_4000, 0x44));
+        config.Enable(PciCommand.MemorySpace | PciCommand.BusMaster);
+        (int At, int Bytes)[] kept = [(0x04, 2), (0x10, 24), (0x3C, 1), (0x42, 2), (0x52, 2), (0x54, 10), (0x68, 2), (0x70, 2), (0x88, 2)];
+        var before = kept.Select(each => Bytes(space, each)).ToArray();
+        var entries = Bytes(table, (0x1000, 64));
+
+        config.Save();
+        foreach (var each in kept)
+            Clear(space, each);
+        Clear(table, (0x1000, 64));
+        space.Write16(0x52, 1 << 7);
+        table.Write32(0x100C, 1);
+        table.Write32(0x102C, 1);
+        Assert.True(config.Restore());
+        Assert.Equal(before, kept.Select(each => Bytes(space, each)));
+        Assert.Equal(entries, Bytes(table, (0x1000, 64)));
+
+        // Nothing was saved a second time, so nothing is written; and one that is gone says so.
+        space.Write32(0x10, 0);
+        Assert.True(config.Restore());
+        Assert.Equal(0u, space.Read32(0x10));
+        config.Save();
+        space.Write16(0, 0xFFFF);
+        Assert.False(config.Restore());
+
+        static byte[] Bytes(MemoryBlock block, (int At, int Bytes) range) =>
+            [.. Enumerable.Range(range.At, range.Bytes).Select(at => block.Read8((ulong)at))];
+
+        static void Clear(MemoryBlock block, (int At, int Bytes) range)
+        {
+            for (var i = 0; i < range.Bytes; i++)
+                block.Write8((ulong)(range.At + i), 0);
+        }
+    }
+
     [Fact]
     public void CommandBitsAreSetAndClearedAlone()
     {

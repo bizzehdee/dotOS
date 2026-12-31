@@ -403,5 +403,12 @@ namespace DotOS.Interfaces
         /// </summary>
         [IpcMethod(11)]
         Status HasDevice(ulong device, out bool isThere);
+
+        /// <summary>
+        /// The machine is awake after <see cref="Suspend"/>, or did not sleep (#109): every device is set up again under the sessions it has.
+        /// <see cref="Status.NotImplemented"/> from a driver that has to be started anew instead.
+        /// </summary>
+        [IpcMethod(12)]
+        Status Resume();
     }
 }

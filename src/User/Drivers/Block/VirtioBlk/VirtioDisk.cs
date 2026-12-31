@@ -102,6 +102,14 @@ namespace DotOS.Drivers.Block.VirtioBlk
 
         public void Cancel() => _wait.Cancel();
 
+        /// <summary>After a sleep (#109), while no request can come. A disk that does not come back as it was refuses everything.</summary>
+        public Status Restart()
+        {
+            var status = BringUp();
+            _isDead = status != Status.Ok;
+            return status;
+        }
+
         private Status BringUp()
         {
             _queue = null;
