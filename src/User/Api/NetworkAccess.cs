@@ -48,7 +48,7 @@ namespace DotOS.Api
             var status = SocketSignal.Create(out var signal);
             if (status != Status.Ok)
                 return status;
-            var wait = new SocketWait(signal, false, timeoutNanoseconds);
+            var wait = new SocketWait(new SocketEvents(signal, false), timeoutNanoseconds);
             var done = signal.ForSocket(out status);
             if (status == Status.Ok)
             {
@@ -234,7 +234,7 @@ namespace DotOS.Api
             if (status != Status.Ok)
                 return status;
             // Network says in time that nobody answered; if it does not, it is gone.
-            var wait = new SocketWait(signal, false, milliseconds * NanosecondsPerMillisecond + PingGraceNanoseconds);
+            var wait = new SocketWait(new SocketEvents(signal, false), milliseconds * NanosecondsPerMillisecond + PingGraceNanoseconds);
             var done = signal.ForSocket(out status);
             if (status == Status.Ok)
             {

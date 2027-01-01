@@ -37,6 +37,7 @@ namespace DotOS.Tests.NetworkApp
             NetworkAddress.TryParse(Host, out var host);
             if (!Check(FetchPort(network, host, out var port), "got no port by UDP")
                 || !Check(EchoesOne(network, port), "lost something on one connection")
+                || !Check(EchoesBothWays(network, port), "lost something with a thread for each way")
                 || !Check(EchoesTogether(network, host, port), "lost something on several connections")
                 || !Check(KnowsNames(network), "does not find names")
                 || !Check(HasLimits(network, host, port), "has other limits")
@@ -102,6 +103,29 @@ namespace DotOS.Tests.NetworkApp
             isRight = isRight && socket.Finish() == Status.Ok && socket.Receive(s_piece, Patience, out var last) == Status.Ok && last == 0;
             socket.Close();
             return isRight && socket.TryReceive(s_piece, out _) != Status.Ok;
+        }
+
+        // One thread sends and another receives, and both have to wait for room or for more again and again (#252).
+        private static bool EchoesBothWays(NetworkAccess network, ushort port)
+        {
+            if (network.Connect(Host, port, Patience, out var socket) != Status.Ok)
+                return false;
+            var hasSent = false;
+            var data = new byte[2 * EachBytes];
+            Fill(data, 0, data.Length, 3);
+            var sender = Thread.Start(() => hasSent = socket.Send(data, Patience, out var sent) == Status.Ok && sent == data.Length && socket.Finish() == Status.Ok);
+            var isRight = sender != null;
+            var received = 0;
+            var length = 1;
+            while (isRight && length != 0)
+            {
+                isRight = socket.Receive(s_piece, Patience, out length) == Status.Ok && IsFilled(s_piece, received, length, 3);
+                received += length;
+            }
+
+            sender?.Join();
+            socket.Close();
+            return isRight && hasSent && received == data.Length;
         }
 
         // One thread and one signal for all.

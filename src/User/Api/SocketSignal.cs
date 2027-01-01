@@ -1,7 +1,6 @@
 using System;
 using DotOS.Abi;
 using DotOS.Ipc;
-using DotOS.User.Runtime;
 
 namespace DotOS.Api
 {
@@ -54,43 +53,13 @@ namespace DotOS.Api
             return Status.Ok;
         }
 
+        /// <summary>A bit of its own for what a thread tells another one at the same socket (#252).</summary>
+        internal const ulong PassedOnBit = 1UL << 63;
+
+        internal Status Wait(ulong timeoutNanoseconds, out ulong bits) => _signal.Wait(timeoutNanoseconds, out bits);
+
+        internal void PassOn() => _signal.Signal(PassedOnBit);
+
         internal Notification ForSocket(out Status status) => _signal.ForSignalling(out status);
-    }
-
-    /// <summary>Waits until a call does not give <see cref="Status.WouldBlock"/> any more, or the time is over.</summary>
-    internal struct SocketWait
-    {
-        private readonly SocketSignal _signal;
-        private readonly bool _isShared;
-        private readonly ulong _until;
-        private bool _hasTaken;
-
-        /// <param name="timeoutNanoseconds">0 for as long as it takes.</param>
-        public SocketWait(SocketSignal signal, bool isShared, ulong timeoutNanoseconds)
-        {
-            var now = Clock.MonotonicNanoseconds;
-            _signal = signal;
-            _isShared = isShared;
-            _hasTaken = false;
-            _until = timeoutNanoseconds == 0 || timeoutNanoseconds > ulong.MaxValue - now ? ulong.MaxValue : now + timeoutNanoseconds;
-        }
-
-        /// <summary><see cref="Status.Ok"/> when it is worth trying again.</summary>
-        public Status Next()
-        {
-            var now = Clock.MonotonicNanoseconds;
-            if (now >= _until)
-                return Status.TimedOut;
-            var status = _signal.Wait(_until == ulong.MaxValue ? 0 : _until - now);
-            _hasTaken |= status == Status.Ok;
-            return status;
-        }
-
-        /// <summary>What was taken from the signal may have been for another socket.</summary>
-        public void End()
-        {
-            if (_isShared && _hasTaken)
-                _signal.Raise();
-        }
     }
 }

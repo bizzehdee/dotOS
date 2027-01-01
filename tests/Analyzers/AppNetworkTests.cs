@@ -98,6 +98,46 @@ public sealed class AppNetworkTests
     }
 
     [Fact]
+    public void OneThreadReceivesWhileAnotherWaitsToSend()
+    {
+        // #252: a signal wakes one of the two, which may not be the one that it is for.
+        var (network, played) = Start();
+        Assert.Equal(Status.Ok, network.Connect("192.0.2.2", 80, 0, out var socket));
+        for (var i = 0; i < 40; i++)
+        {
+            played.Room = 0;
+            var (received, sent) = (Status.InvalidArgument, Status.InvalidArgument);
+            var receiver = new Thread(() => received = socket.Receive(new byte[10], 0, out _));
+            var sender = new Thread(() => sent = socket.Send(new byte[10], 0, out _));
+            foreach (var thread in i % 2 == 0 ? new[] { receiver, sender } : [sender, receiver])
+            {
+                thread.IsBackground = true;
+                thread.Start();
+                Thread.Sleep(3);
+            }
+
+            if (i % 4 < 2)
+            {
+                played.MakeRoom(10);
+                Assert.True(sender.Join(5000), $"round {i}: the one who sends was not told that there is room");
+                played.GiveNow([1]);
+                Assert.True(receiver.Join(5000));
+            }
+            else
+            {
+                played.GiveNow([1]);
+                Assert.True(receiver.Join(5000), $"round {i}: the one who receives was not told that something came");
+                played.MakeRoom(10);
+                Assert.True(sender.Join(5000));
+            }
+
+            Assert.Equal((Status.Ok, Status.Ok), (received, sent));
+        }
+
+        socket.Close();
+    }
+
+    [Fact]
     public void ASharedSignalIsRaisedAgainForTheOthers()
     {
         var (network, played) = Start();
@@ -162,6 +202,12 @@ public sealed class AppNetworkTests
         }
 
         public void Give(byte[] data) => _received.AddRange(data);
+
+        public void MakeRoom(int bytes)
+        {
+            Room = bytes;
+            _changed.Signal(ITcpSocket.WritableBit);
+        }
 
         public void GiveLater(byte[] data)
         {

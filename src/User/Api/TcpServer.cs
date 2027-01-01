@@ -12,15 +12,13 @@ namespace DotOS.Api
     {
         private readonly Endpoint _endpoint;
         private readonly TcpListenerProxy _listener;
-        private readonly SocketSignal _signal;
-        private readonly bool _isShared;
+        private readonly SocketEvents _events;
 
         internal TcpServer(Endpoint endpoint, SocketSignal signal, bool isShared)
         {
             _endpoint = endpoint;
             _listener = new TcpListenerProxy(endpoint);
-            _signal = signal;
-            _isShared = isShared;
+            _events = new SocketEvents(signal, isShared);
         }
 
         /// <summary>The next connection, without waiting; <see cref="Status.WouldBlock"/> when there is none.</summary>
@@ -43,7 +41,7 @@ namespace DotOS.Api
         /// <param name="timeoutNanoseconds">0 for as long as it takes.</param>
         public Status Accept(ulong timeoutNanoseconds, out TcpSocket socket)
         {
-            var wait = new SocketWait(_signal, _isShared, timeoutNanoseconds);
+            var wait = new SocketWait(_events, timeoutNanoseconds);
             Status status;
             while ((status = TryAccept(out socket)) == Status.WouldBlock && (status = wait.Next()) == Status.Ok)
             {
@@ -58,8 +56,7 @@ namespace DotOS.Api
         {
             _listener.Close();
             _endpoint.Close();
-            if (!_isShared)
-                _signal.Close();
+            _events.Close();
         }
 
         private Status TryAccept(SocketSignal signal, bool isShared, out TcpSocket socket)

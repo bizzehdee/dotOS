@@ -19,16 +19,14 @@ namespace DotOS.Api
 
         private readonly Endpoint _endpoint;
         private readonly UdpSocketProxy _socket;
-        private readonly SocketSignal _signal;
-        private readonly bool _isShared;
+        private readonly SocketEvents _events;
         private PageBuffer _pages;
 
         internal UdpSocket(Endpoint endpoint, SocketSignal signal, bool isShared)
         {
             _endpoint = endpoint;
             _socket = new UdpSocketProxy(endpoint);
-            _signal = signal;
-            _isShared = isShared;
+            _events = new SocketEvents(signal, isShared);
         }
 
         /// <summary><see cref="Status.NotFound"/> when there is no way there.</summary>
@@ -88,7 +86,7 @@ namespace DotOS.Api
         /// <param name="timeoutNanoseconds">0 for as long as it takes.</param>
         public Status Receive(Span<byte> into, ulong timeoutNanoseconds, out int received, out NetworkAddress from, out ushort port)
         {
-            var wait = new SocketWait(_signal, _isShared, timeoutNanoseconds);
+            var wait = new SocketWait(_events, timeoutNanoseconds);
             Status status;
             while ((status = TryReceive(into, out received, out from, out port)) == Status.WouldBlock && (status = wait.Next()) == Status.Ok)
             {
@@ -104,8 +102,7 @@ namespace DotOS.Api
             _endpoint.Close();
             _pages?.Close();
             _pages = null;
-            if (!_isShared)
-                _signal.Close();
+            _events.Close();
         }
 
         private bool HasPages(out Status status)

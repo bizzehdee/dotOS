@@ -20,8 +20,7 @@ namespace DotOS.Api
 
         private readonly Endpoint _endpoint;
         private readonly TcpSocketProxy _socket;
-        private readonly SocketSignal _signal;
-        private readonly bool _isShared;
+        private readonly SocketEvents _events;
         private PageBuffer _sending;
         private PageBuffer _receiving;
         private byte[] _left = Array.Empty<byte>();         // came with the last, and did not fit
@@ -31,8 +30,7 @@ namespace DotOS.Api
         {
             _endpoint = endpoint;
             _socket = new TcpSocketProxy(endpoint);
-            _signal = signal;
-            _isShared = isShared;
+            _events = new SocketEvents(signal, isShared);
         }
 
         /// <summary>Where it stands; the reason as the status when it is broken.</summary>
@@ -50,7 +48,7 @@ namespace DotOS.Api
         /// <param name="timeoutNanoseconds">0 for as long as it takes, which is three minutes at most.</param>
         public Status WaitUntilOpen(ulong timeoutNanoseconds)
         {
-            var wait = new SocketWait(_signal, _isShared, timeoutNanoseconds);
+            var wait = new SocketWait(_events, timeoutNanoseconds);
             Status status;
             TcpState state;
             while ((status = GetState(out state)) == Status.Ok && state == TcpState.Opening && (status = wait.Next()) == Status.Ok)
@@ -100,7 +98,7 @@ namespace DotOS.Api
         /// <param name="sent">How much of it was sent, when the status is another than <see cref="Status.Ok"/>.</param>
         public Status Send(ReadOnlySpan<byte> data, ulong timeoutNanoseconds, out int sent)
         {
-            var wait = new SocketWait(_signal, _isShared, timeoutNanoseconds);
+            var wait = new SocketWait(_events, timeoutNanoseconds);
             var status = Status.Ok;
             sent = 0;
             while (sent < data.Length && status == Status.Ok)
@@ -162,7 +160,7 @@ namespace DotOS.Api
         /// <param name="timeoutNanoseconds">0 for as long as it takes.</param>
         public Status Receive(Span<byte> into, ulong timeoutNanoseconds, out int received)
         {
-            var wait = new SocketWait(_signal, _isShared, timeoutNanoseconds);
+            var wait = new SocketWait(_events, timeoutNanoseconds);
             Status status;
             while ((status = TryReceive(into, out received)) == Status.WouldBlock && (status = wait.Next()) == Status.Ok)
             {
@@ -192,8 +190,7 @@ namespace DotOS.Api
             _sending?.Close();
             _receiving?.Close();
             _sending = _receiving = null;
-            if (!_isShared)
-                _signal.Close();
+            _events.Close();
         }
 
         // The buffer again: what came back, or what never left when the call failed.
