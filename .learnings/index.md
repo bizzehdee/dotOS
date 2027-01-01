@@ -190,3 +190,4 @@
 - [badge-bits-are-nearly-used-up.md](badge-bits-are-nearly-used-up.md): why bit 63 cannot be a role, and how two subsystems share one; read before adding to `ServiceRoles`.
 - [gdb-reads-ilcs-types-as-cpp.md](gdb-reads-ilcs-types-as-cpp.md): how C# types look to GDB and how to find an object's real type; read before changing `tools/gdb/dotos.py` or renaming fields of the corlib's collections.
 - [the-csharp-language-server-hides-errors-without-a-compiled-reference.md](the-csharp-language-server-hides-errors-without-a-compiled-reference.md): why an editor can show no errors in a project that does not compile, and how to ask the language server by script; read before changing the references or the design-time settings of the projects.
+- [a-pi-zero-2w-starts-over-usb-in-64-byte-packets.md](a-pi-zero-2w-starts-over-usb-in-64-byte-packets.md): how a real Raspberry Pi gets a new build without an SD card, and why rpiboot stops half way; read before testing on a board.
