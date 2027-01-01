@@ -229,6 +229,16 @@ namespace DotKernel.Core.Boot
                 KernelLog.WriteLine("test scenario: sched-affinity");
                 SchedScenarios.Affinity();
             }
+            else if (CommandLine.HasToken("dk.test-scenario=sched-turns"))
+            {
+                KernelLog.WriteLine("test scenario: sched-turns");
+                SchedScenarios.Turns();
+            }
+            else if (CommandLine.HasToken("dk.test-scenario=sched-sleepers"))
+            {
+                KernelLog.WriteLine("test scenario: sched-sleepers");
+                SchedScenarios.Sleepers();
+            }
             else if (CommandLine.HasToken("dk.test-scenario=sched-tickless"))
             {
                 KernelLog.WriteLine("test scenario: sched-tickless");

@@ -51,6 +51,91 @@ public sealed class SchedModelTests
         Assert.InRange(share, 0.49, 0.51);
     }
 
+    [Theory]
+    [InlineData(2, 3)]
+    [InlineData(4, 5)]
+    [InlineData(4, 7)]
+    [InlineData(8, 9)]
+    [InlineData(8, 15)]
+    public void ProgramsOfOneThreadTakeTurnsAtSharingACpu(int cpus, int programs)
+    {
+        // #232: no move brings the loads closer together, and without turns some would share a CPU for ever and others have one each.
+        var model = new SchedModel(cpus, threadsPerCore: 2);
+        var threads = Enumerable.Range(0, programs).Select(i => model.Add(new SchedGroup("g" + i, 1024))).ToList();
+
+        model.Run(5 * Second);
+
+        var share = 5.0 * Second * cpus / programs;
+        Assert.All(threads, thread => Assert.InRange(thread.Entity.RunTime / share, 0.95, 1.05));
+    }
+
+    [Fact]
+    public void TurnsLeaveAloneWhoIsDueAWholeCpu()
+    {
+        var model = new SchedModel(4, threadsPerCore: 2);
+        var heavy = model.Add(new SchedGroup("heavy", 3072));
+        var light = Enumerable.Range(0, 4).Select(i => model.Add(new SchedGroup("g" + i, 1024))).ToList();
+
+        model.Run(5 * Second);
+
+        Assert.InRange(heavy.Entity.RunTime / (5.0 * Second), 0.98, 1.0);
+        Assert.All(light, thread => Assert.InRange(thread.Entity.RunTime / (5.0 * Second), 0.71, 0.79));
+    }
+
+    [Fact]
+    public void ThreadsOfOneProgramGetTheSame()
+    {
+        var model = new SchedModel(4, threadsPerCore: 2);
+        var group = new SchedGroup("g", 1024);
+        var threads = Enumerable.Range(0, 5).Select(_ => model.Add(group)).ToList();
+
+        model.Run(5 * Second);
+
+        Assert.All(threads, thread => Assert.InRange(thread.Entity.RunTime / (5.0 * Second), 0.76, 0.84));
+    }
+
+    [Theory]
+    [InlineData(500, 600)]
+    [InlineData(1000, 2000)]
+    [InlineData(100, 200)]
+    [InlineData(50_000, 60_000)]
+    public void AProgramGainsAndLosesNothingByHowOftenItSleeps(long burst, long period)
+    {
+        foreach (var cpus in new[] { 1, 4 })
+        {
+            var model = new SchedModel(cpus, threadsPerCore: 1);
+            var sleeping = new SchedGroup("sleeping", 1024);
+            var busy = new SchedGroup("busy", 1024);
+            for (var i = 0; i < cpus; i++)
+            {
+                model.Add(sleeping, burst * 1000, period * 1000);
+                model.Add(busy);
+            }
+
+            model.Run(4 * Second);
+
+            Assert.InRange((double)sleeping.RunTime / (sleeping.RunTime + busy.RunTime), 0.46, 0.54);
+        }
+    }
+
+    [Theory]
+    [InlineData(1, 16, 6)]
+    [InlineData(4, 32, 3)]
+    [InlineData(4, 16, 6)]
+    public void ThreadsThatWakeTogetherAreOwedNoMoreThanWhenTheyFellAsleep(int cpus, int sleepersEach, int burst)
+    {
+        // #232: the last one to sleep weighs as much as its whole program, and the first one to wake again, too. What it is owed must not grow by that.
+        var model = new SchedModel(cpus, threadsPerCore: 1);
+        var sleeping = new SchedGroup("sleeping", 1024);
+        for (var i = 0; i < sleepersEach * cpus; i++)
+            model.Add(sleeping, burst * Millisecond, 200 * Millisecond);
+        var busy = Enumerable.Range(0, cpus).Select(_ => model.Add(new SchedGroup("busy", 1024))).ToList();
+
+        model.Run(5 * Second);
+
+        Assert.All(busy, thread => Assert.InRange(thread.MaxWait, 0, 60 * Millisecond));
+    }
+
     [Fact]
     public void OnTwoNodesThreadsStayAtHomeWhileThereIsRoom()
     {

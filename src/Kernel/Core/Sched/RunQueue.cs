@@ -45,6 +45,9 @@ namespace DotKernel.Core.Sched
         /// <summary>For balancing: the fair load, with a nice-0 thread's worth for each other entity.</summary>
         public long Load => Fair.Load + (RealTimeCount + IdleClassCount) * Weights.NiceZeroLoad;
 
+        /// <summary>When a thread last came or went to take turns (<see cref="Placement.FindTurn"/>).</summary>
+        public long TurnAt { get; set; }
+
         /// <summary>Nanoseconds this CPU ran its idle thread.</summary>
         public long IdleTime { get; private set; }
 
@@ -114,6 +117,18 @@ namespace DotKernel.Core.Sched
 
             if (entity == Current)
                 Current = null;
+        }
+
+        /// <summary>
+        /// Moves a queued entity to another CPU's queue, under both locks. Both are charged first: a thread that had the other CPU to itself makes no
+        /// decisions, and would pay for all of that time to the one that comes (#232).
+        /// </summary>
+        public void MoveTo(RunQueue other, SchedEntity entity, long now)
+        {
+            Account(now);
+            other.Account(now);
+            Dequeue(entity);
+            other.Enqueue(entity, now);
         }
 
         /// <summary>Charges the time since the last call to whatever ran: the entity, its group, or the CPU's idle time.</summary>
@@ -336,6 +351,23 @@ namespace DotKernel.Core.Sched
             }
 
             return null;
+        }
+
+        /// <summary>
+        /// The fair entity to give away so that another CPU, lighter by <paramref name="gap"/>, takes a turn at the larger load (#232):
+        /// the one that has not moved for the longest time, since who came last has shared a CPU before. Null while that one
+        /// runs, and for one so heavy that the other CPU would be the worse place.
+        /// </summary>
+        public SchedEntity FindForTurn(ulong cpuBit, long gap)
+        {
+            SchedEntity oldest = null;
+            for (var e = Fair.First; e != null; e = e.Next)
+            {
+                if ((e.Affinity & cpuBit) != 0 && e.EffectiveWeight < 2 * gap && (oldest == null || e.TurnAt < oldest.TurnAt))
+                    oldest = e;
+            }
+
+            return oldest == Current ? null : oldest;
         }
 
         private const int HomePull = 2;

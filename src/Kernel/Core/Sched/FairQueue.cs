@@ -139,6 +139,9 @@ namespace DotKernel.Core.Sched
                 return;
             if (!entity.IsQueued)
             {
+                // What it is owed stays the same in real time (#232): alone again in its group it weighs many times as much.
+                if (entity.EffectiveWeight != 0)
+                    entity.VLag = entity.VLag * entity.EffectiveWeight / effectiveWeight;
                 SetWeight(entity, effectiveWeight);
                 return;
             }

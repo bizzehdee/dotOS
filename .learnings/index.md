@@ -182,3 +182,5 @@
 - [debug-sections-share-addresses-with-code.md](debug-sections-share-addresses-with-code.md): `$d` marks of debug sections hid code from the Cortex-A53 workaround; read before reading symbols by address.
 - [a-test-can-run-a-stale-program.md](a-test-can-run-a-stale-program.md): a failed build or a wrong path in the image leaves the old program running; read before believing a guest's silence.
 - [riscv64-reaches-thread-statics-by-calls.md](riscv64-reaches-thread-statics-by-calls.md): helpers that only riscv64 calls for `[ThreadStatic]`; read before changing thread statics or static constructors.
+- [the-scheduler-model-must-decide-as-the-kernel-does.md](the-scheduler-model-must-decide-as-the-kernel-does.md): a fault found only in the host model may be the model's; read before changing scheduling because of what `SchedModel` shows.
+- [waking-a-waiter-is-not-giving-it-the-lock.md](waking-a-waiter-is-not-giving-it-the-lock.md): why FIFO futexes do not make a lock fair, and how the hand-over was checked; read before changing `Lock`.

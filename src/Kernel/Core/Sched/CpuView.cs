@@ -19,6 +19,9 @@ namespace DotKernel.Core.Sched
         /// <summary>Dense IDs from the topology table: CPUs with the same core are SMT siblings.</summary>
         public int Core;
 
+        /// <summary>When a thread last came or went to take turns (#232).</summary>
+        public long TurnAt;
+
         public int LastLevelCache;
 
         public int Node;

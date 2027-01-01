@@ -60,6 +60,50 @@ public sealed class SchedPolicyTests
     }
 
     [Fact]
+    public void AThreadThatHadACpuToItselfPaysNothingToTheOneThatMovesThere()
+    {
+        // #232: that CPU made no decision meanwhile, so the time was not charged yet.
+        var (alone, running, moved) = (new SchedEntity("alone", new SchedGroup("a", 1024)), new SchedEntity("running", new SchedGroup("b", 1024)), new SchedEntity("moved", new SchedGroup("c", 1024)));
+        var (from, to) = (new RunQueue(0), new RunQueue(1));
+        to.Enqueue(alone, 0);
+        to.SetCurrent(alone, 0);
+        from.Enqueue(running, 0);
+        from.SetCurrent(running, 0);
+        from.Enqueue(moved, 0);
+
+        from.MoveTo(to, moved, 100 * Millisecond);
+        RunAlone(to, 100 * Millisecond, 160 * Millisecond);
+
+        Assert.Equal(100 * Millisecond, running.RunTime);
+        Assert.InRange(alone.RunTime, 120 * Millisecond, 135 * Millisecond);
+        Assert.InRange(moved.RunTime, 25 * Millisecond, 40 * Millisecond);
+    }
+
+    [Fact]
+    public void TheCpuWhoseTurnIsTheLongestAgoIsNext()
+    {
+        // #232. Two threads on CPUs 0 and 1, one on each of the others, of which the last two are another node.
+        var now = 1000 * Millisecond;
+        var cpus = Cpus(6, threadsPerCore: 1, cpusPerNode: 4);
+        long[] turns = [700, 800, 850, 600, 0, 0];
+        for (var i = 0; i < cpus.Length; i++)
+            (cpus[i].Count, cpus[i].Load, cpus[i].TurnAt) = (i < 2 ? 2 : 1, i < 2 ? 2048 : 1024, turns[i] * Millisecond);
+
+        Assert.Equal(3, Placement.FindTurn(0, now, cpus));
+        // CPU 0 waits for longer: it goes first, unless it does not take the chance.
+        cpus[1].TurnAt = 850 * Millisecond;
+        Assert.Equal(-1, Placement.FindTurn(1, now, cpus));
+        Assert.Equal(3, Placement.FindTurn(1, now + 100 * Millisecond, cpus));
+        // Nobody has two turns within 100 ms.
+        cpus[3].TurnAt = 950 * Millisecond;
+        Assert.Equal(2, Placement.FindTurn(0, now, cpus));
+        cpus[2].TurnAt = 950 * Millisecond;
+        Assert.Equal(-1, Placement.FindTurn(0, now, cpus));
+        // One thread alone stays where it is.
+        Assert.Equal(-1, Placement.FindTurn(4, now, cpus));
+    }
+
+    [Fact]
     public void AnEligibleThreadWithTheEarliestDeadlineRunsNext()
     {
         var group = new SchedGroup("g", 1024);

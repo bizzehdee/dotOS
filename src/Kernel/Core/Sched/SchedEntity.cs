@@ -75,6 +75,9 @@ namespace DotKernel.Core.Sched
         /// <summary>The weight it added to its group's runnable total while queued.</summary>
         internal long CountedWeight;
 
+        /// <summary>When it last moved to take turns.</summary>
+        internal long TurnAt;
+
         internal SchedEntity Next;
         internal SchedEntity Previous;
     }

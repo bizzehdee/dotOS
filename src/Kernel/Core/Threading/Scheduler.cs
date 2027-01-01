@@ -749,33 +749,51 @@ namespace DotKernel.Core.Threading
         }
 
         // Periodic balancing from a busy CPU, with no lock held: move one thread between it and the CPU whose load
-        // is furthest from its own, if that narrows the gap (equal loads are what make groups fair).
+        // is furthest from its own, if that narrows the gap (equal loads are what make groups fair), or else one that takes its turn
+        // at a CPU with less to do (#232).
         private static void Balance(int self, long now)
         {
             var views = s_cpus[self].Views;
             FillViews(views, refresh: true);
             var other = Placement.FindImbalance(self, views);
-            if (other < 0)
-                return;
-            var gap = views[other].Load - views[self].Load;
-            var from = s_cpus[gap > 0 ? other : self];
-            var to = s_cpus[gap > 0 ? self : other];
-            var first = from.Cpu < to.Cpu ? from : to;
-            var second = from.Cpu < to.Cpu ? to : from;
+            if (other >= 0)
+            {
+                var isPull = views[other].Load > views[self].Load;
+                if (MoveOne(isPull ? other : self, isPull ? self : other, isTurn: false, now))
+                    return;
+            }
+
+            var lighter = Placement.FindTurn(self, now, views);
+            if (lighter >= 0)
+                MoveOne(self, lighter, isTurn: true, now);
+        }
+
+        private static bool MoveOne(int fromCpu, int toCpu, bool isTurn, long now)
+        {
+            var from = s_cpus[fromCpu];
+            var to = s_cpus[toCpu];
+            var first = fromCpu < toCpu ? from : to;
+            var second = fromCpu < toCpu ? to : from;
             SpinLock.AcquireMasked(ref first.Lock);
             SpinLock.AcquireMasked(ref second.Lock);
-            var moved = to.IsGone ? null : from.Queue.FindStealable(1UL << to.Cpu, gap > 0 ? gap : -gap, Topology.Node(from.Cpu), Topology.Node(to.Cpu));
+            SchedEntity moved = null;
+            var gap = from.Queue.Load - to.Queue.Load;
+            // It may have changed since the CPUs were looked at.
+            if (!to.IsGone && gap > 0)
+                moved = isTurn ? from.Queue.FindForTurn(1UL << toCpu, gap) : from.Queue.FindStealable(1UL << toCpu, gap, Topology.Node(fromCpu), Topology.Node(toCpu));
             if (moved != null)
             {
-                from.Queue.Dequeue(moved);
-                to.Queue.Enqueue(moved, now);
+                from.Queue.MoveTo(to.Queue, moved, now);
                 to.Local->PreemptRequested = 1;
+                if (isTurn)
+                    moved.TurnAt = from.Queue.TurnAt = to.Queue.TurnAt = now;
             }
 
             SpinLock.ReleaseMasked(ref second.Lock);
             SpinLock.ReleaseMasked(ref first.Lock);
-            if (moved != null && to.Cpu != self)
-                Ipi.Send(to.Cpu, IpiReason.Reschedule);
+            if (moved != null && toCpu != Cpus.CurrentIndex)
+                Ipi.Send(toCpu, IpiReason.Reschedule);
+            return moved != null;
         }
 
         // What placement and balancing see. Without `refresh` the other CPUs' numbers are read without their locks
@@ -795,6 +813,7 @@ namespace DotKernel.Core.Threading
                 views[i].Online = IsWorking(i);
                 views[i].Count = sched.Queue.Count;
                 views[i].Load = sched.Queue.Load;
+                views[i].TurnAt = sched.Queue.TurnAt;
                 views[i].Idle = sched.Queue.Current == null && sched.Queue.Count == 0;
                 views[i].Core = Topology.Core(i);
                 views[i].LastLevelCache = Topology.LastLevelCache(i);

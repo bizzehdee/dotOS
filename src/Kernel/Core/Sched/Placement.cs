@@ -17,6 +17,7 @@ namespace DotKernel.Core.Sched
     internal static class Placement
     {
         private const long FarGapShare = 4;
+        private const long TurnNanoseconds = 100_000_000;
 
         public static int Choose(SchedEntity entity, int lastCpu, ReadOnlySpan<CpuView> cpus)
         {
@@ -105,6 +106,37 @@ namespace DotKernel.Core.Sched
                     best = i;
                     bestGap = magnitude;
                 }
+            }
+
+            return best;
+        }
+
+        /// <summary>
+        /// When no move brings the loads closer together (<see cref="FindImbalance"/>), threads take turns at sharing a CPU (#232), or three
+        /// programs on two CPUs would keep a half, a half and a whole one for ever. The CPU that <paramref name="self"/>, the heavier one, gives a thread to: the lightest one
+        /// of its node, and of several the one whose last turn is the longest ago; -1 for none now. Each CPU has a turn at most once in
+        /// <see cref="TurnNanoseconds"/>, and waits twice as long while another as heavy as it has not had one since.
+        /// </summary>
+        public static int FindTurn(int self, long now, ReadOnlySpan<CpuView> cpus)
+        {
+            var since = now - cpus[self].TurnAt;
+            if (since < TurnNanoseconds)
+                return -1;
+            var best = -1;
+            for (var i = 0; i < cpus.Length; i++)
+            {
+                if (!cpus[i].Online || cpus[i].Node != cpus[self].Node || i == self)
+                    continue;
+                if (cpus[i].Load >= cpus[self].Load)
+                {
+                    if (cpus[i].Count > 1 && cpus[i].TurnAt < cpus[self].TurnAt && since < 2 * TurnNanoseconds)
+                        return -1;
+                    continue;
+                }
+
+                if (now - cpus[i].TurnAt >= TurnNanoseconds
+                    && (best < 0 || cpus[i].Load < cpus[best].Load || (cpus[i].Load == cpus[best].Load && cpus[i].TurnAt < cpus[best].TurnAt)))
+                    best = i;
             }
 
             return best;

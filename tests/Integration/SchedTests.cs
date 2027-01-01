@@ -49,6 +49,28 @@ public sealed partial class SchedTests
 
     [Theory]
     [MemberData(nameof(Machines))]
+    public async Task OneThreadTooManyTakesTurnsWithTheOthers(string arch, string smp)
+    {
+        var (lines, result, machine) = await BootAsync(arch, "sched-turns", smp);
+        var match = Find(lines, Turns());
+
+        Assert.True(match is not null, $"{machine}: no result.\n{result.Transcript}");
+        Assert.True(Number(match!, "least") >= 85, $"{machine}: a thread got {match!.Groups["least"].Value}% of what another got.\n{result.Transcript}");
+    }
+
+    [Theory]
+    [MemberData(nameof(Architectures))]
+    public async Task ThreadsThatSleepOftenGetTheirShare(string arch)
+    {
+        var (lines, result, machine) = await BootAsync(arch, "sched-sleepers", "4");
+        var match = Find(lines, Sleepers());
+
+        Assert.True(match is not null, $"{machine}: no result.\n{result.Transcript}");
+        Assert.InRange(Number(match!, "share"), 40, 60);
+    }
+
+    [Theory]
+    [MemberData(nameof(Machines))]
     public async Task AShortSliceThreadWakesOnTimeUnderFullLoad(string arch, string smp)
     {
         var (lines, result, machine) = await BootAsync(arch, "sched-latency", smp);
@@ -110,6 +132,12 @@ public sealed partial class SchedTests
 
     [GeneratedRegex(@"^sched-groups: A \([0-9]+ threads\) (?<a>[0-9.]+)%, B \([0-9]+ threads\) (?<b>[0-9.]+)% of their CPU time$")]
     private static partial Regex Groups();
+
+    [GeneratedRegex(@"^sched-turns: of [0-9]+ threads the last got (?<least>[0-9.]+)% of what the first got$")]
+    private static partial Regex Turns();
+
+    [GeneratedRegex(@"^sched-sleepers: threads that sleep often got (?<share>[0-9.]+)% of their and the others' CPU time$")]
+    private static partial Regex Sleepers();
 
     [GeneratedRegex(@"^sched-latency: 500 wake-ups under full load, 99th percentile (?<p99>[0-9.]+) ms, worst [0-9.]+ ms$")]
     private static partial Regex Latency();

@@ -5,7 +5,7 @@ namespace DotOS.Tests.Host.Infrastructure;
 /// <summary>
 /// A discrete-event model of several CPUs driving the kernel's scheduling policy (src/Kernel/Core/Sched)
 /// as the kernel does: each CPU decides at its queue's next event, wakes go through placement and may preempt,
-/// an idle CPU steals from the busiest, and a busy CPU balances every 20 ms. No locks and no switch cost.
+/// an idle CPU steals from the busiest, and a busy CPU balances every 20 ms and lets threads take turns. No locks and no switch cost.
 /// </summary>
 internal sealed class SchedModel
 {
@@ -84,6 +84,16 @@ internal sealed class SchedModel
         return next;
     }
 
+    // What is left of a burst, before the queue is charged.
+    private void Settle(int cpu)
+    {
+        if (_queues[cpu].Current?.Owner is ModelThread { Burst: > 0 } running)
+        {
+            running.BurstLeft -= Now - running.RunSince;
+            running.RunSince = Now;
+        }
+    }
+
     private void Decide(int cpu)
     {
         var queue = _queues[cpu];
@@ -131,16 +141,37 @@ internal sealed class SchedModel
     private void Balance(int cpu)
     {
         Refresh();
+        if (Narrow(cpu))
+            return;
+        var lighter = Placement.FindTurn(cpu, Now, _views);
+        if (lighter < 0)
+            return;
+        var moved = _queues[cpu].FindForTurn(1UL << lighter, _views[cpu].Load - _views[lighter].Load);
+        if (moved == null)
+            return;
+        moved.TurnAt = _queues[cpu].TurnAt = _queues[lighter].TurnAt = Now;
+        Move(moved, cpu, lighter);
+    }
+
+    private bool Narrow(int cpu)
+    {
         var other = Placement.FindImbalance(cpu, _views);
         if (other < 0)
-            return;
+            return false;
         var gap = _views[other].Load - _views[cpu].Load;
         var (from, to) = gap > 0 ? (other, cpu) : (cpu, other);
         var moved = _queues[from].FindStealable(1UL << to, gap > 0 ? gap : -gap, _views[from].Node, _views[to].Node);
         if (moved == null)
-            return;
-        _queues[from].Dequeue(moved);
-        _queues[to].Enqueue(moved, Now);
+            return false;
+        Move(moved, from, to);
+        return true;
+    }
+
+    private void Move(SchedEntity moved, int from, int to)
+    {
+        Settle(from);
+        Settle(to);
+        _queues[from].MoveTo(_queues[to], moved, Now);
         if (_queues[to].Current == null)
             Decide(to);
         else
@@ -190,10 +221,9 @@ internal sealed class SchedModel
         }
 
         queue.Enqueue(thread.Entity, Now);
-        if (queue.ShouldPreempt(thread.Entity))
-            Decide(cpu);
-        else
-            _due[cpu] = Math.Min(_due[cpu] == 0 ? long.MaxValue : _due[cpu], NextDecision(cpu));
+        queue.ShouldPreempt(thread.Entity);
+        // The kernel decides after every wake: a running thread that is ahead of its share goes then.
+        Decide(cpu);
         Refresh();
     }
 
@@ -207,6 +237,7 @@ internal sealed class SchedModel
             _views[c].Idle = _queues[c].Current == null && _queues[c].Count == 0;
             _views[c].Count = _queues[c].Count;
             _views[c].Load = _queues[c].Load;
+            _views[c].TurnAt = _queues[c].TurnAt;
         }
     }
 }

@@ -17,6 +17,10 @@ namespace DotKernel.Core.Boot
     //   real-time thread uses at most its 20 % (plus a point), and the fair thread most of the rest.
     // sched-affinity: a thread pinned to the last CPU among spinners runs nowhere else.
     // sched-tickless: with nothing to run, the other CPUs take no timer interrupt in 1 s.
+    // sched-turns: one CPU-bound thread more than CPUs, each a group of its own, for 5 s: none gets less than 85 % of what
+    //   another gets (#232). Without turns two share a CPU for ever.
+    // sched-sleepers: on each CPU, a thread that runs 0.5 ms and sleeps 0.1 ms, and a spinner, in two equal groups, for 3 s:
+    //   the sleepers get at least 40 % (#232). If each wake waited for the end of a slice, they would get 16 %.
     // Every scenario stops its threads, joins them and ends the boot itself.
     internal static unsafe class SchedScenarios
     {
@@ -25,6 +29,8 @@ namespace DotKernel.Core.Boot
         private const long LatencyPeriod = 2 * Millisecond;
         private const long LatencySlice = Millisecond / 2;
         private const long LatencyLimit = 5 * Millisecond;
+        private const long SleeperBurst = Millisecond / 2;
+        private const long SleeperPause = Millisecond / 10;
         private const int MaxThreads = 64;
 
         private static int s_stop;
@@ -177,6 +183,71 @@ namespace DotKernel.Core.Boot
             KernelLog.WriteLine(" timer interrupts in 1000 ms with nothing to run");
             Check(others == 0, "sched-tickless: an idle CPU took timer interrupts");
             KernelStop.Succeed();
+        }
+
+        [KernelAllocates]
+        public static void Turns()
+        {
+            var cpus = RequireCpus();
+            var groups = new SchedGroup[cpus + 1];
+            for (var i = 0; i <= cpus; i++)
+                StartSpinner(groups[i] = Scheduler.CreateGroup("turn", Weights.NiceZero));
+            Scheduler.Sleep(5000 * Millisecond);
+            StopAll();
+            var least = long.MaxValue;
+            long most = 0;
+            for (var i = 0; i <= cpus; i++)
+            {
+                var time = groups[i].RunTime;
+                least = time < least ? time : least;
+                most = time > most ? time : most;
+            }
+
+            KernelLog.Write("sched-turns: of ");
+            KernelLog.WriteDecimal((ulong)(cpus + 1));
+            KernelLog.Write(" threads the last got ");
+            WriteTenths(least * 1000 / most);
+            KernelLog.WriteLine("% of what the first got");
+            Check(least * 100 >= most * 85, "sched-turns: a thread kept a CPU to itself while others shared one");
+            KernelStop.Succeed();
+        }
+
+        [KernelAllocates]
+        public static void Sleepers()
+        {
+            var cpus = RequireCpus();
+            var sleepers = Scheduler.CreateGroup("sleepers", Weights.NiceZero);
+            var spinners = Scheduler.CreateGroup("spinners", Weights.NiceZero);
+            for (var i = 0; i < cpus; i++)
+            {
+                StartSpinner(spinners, 1UL << i);
+                var sleeper = Scheduler.Create("sleeper", &RunAndSleep, 0, sleepers);
+                Scheduler.SetAffinity(sleeper, 1UL << i);
+                Remember(sleeper);
+                Scheduler.Start(sleeper);
+            }
+
+            Scheduler.Sleep(3000 * Millisecond);
+            StopAll();
+            var share = sleepers.RunTime * 1000 / (sleepers.RunTime + spinners.RunTime);
+            KernelLog.Write("sched-sleepers: threads that sleep often got ");
+            WriteTenths(share);
+            KernelLog.WriteLine("% of their and the others' CPU time");
+            Check(share >= 400 && share <= 600, "sched-sleepers: a group gains or loses by how often it sleeps");
+            KernelStop.Succeed();
+        }
+
+        private static void RunAndSleep(nint unused)
+        {
+            while (HalCpu.LoadAcquire(ref s_stop) == 0)
+            {
+                var since = (long)Clock.Nanoseconds;
+                while ((long)Clock.Nanoseconds - since < SleeperBurst)
+                {
+                }
+
+                Scheduler.Sleep(SleeperPause);
+            }
         }
 
         private static int RequireCpus()
