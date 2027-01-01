@@ -34,20 +34,20 @@ namespace System
         {
             var items = Items;
             if (arrayIndex < 0 || arrayIndex > array.Length - items.Length)
-                FailFast.Because("array CopyTo: out of range");
+                FailFast.Because(ExceptionKind.Argument, "array CopyTo: out of range");
             for (var i = 0; i < items.Length; i++)
                 array[arrayIndex + i] = items[i];
         }
 
-        public void Add(T item) => FailFast.Because("an array's size is fixed");
+        public void Add(T item) => FailFast.Because(ExceptionKind.NotSupported, "an array's size is fixed");
 
-        public void Clear() => FailFast.Because("an array's size is fixed");
+        public void Clear() => FailFast.Because(ExceptionKind.NotSupported, "an array's size is fixed");
 
-        public void Insert(int index, T item) => FailFast.Because("an array's size is fixed");
+        public void Insert(int index, T item) => FailFast.Because(ExceptionKind.NotSupported, "an array's size is fixed");
 
-        public bool Remove(T item) => FailFast.Because<bool>("an array's size is fixed");
+        public bool Remove(T item) => FailFast.Because<bool>(ExceptionKind.NotSupported, "an array's size is fixed");
 
-        public void RemoveAt(int index) => FailFast.Because("an array's size is fixed");
+        public void RemoveAt(int index) => FailFast.Because(ExceptionKind.NotSupported, "an array's size is fixed");
 
         private sealed class ArrayEnumerator : IEnumerator<T>
         {

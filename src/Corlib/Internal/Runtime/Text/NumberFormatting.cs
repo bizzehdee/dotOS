@@ -132,6 +132,22 @@ namespace Internal.Runtime.Text
             return true;
         }
 
+        /// <summary>Whether it is a whole number, of any size.</summary>
+        public static bool IsNumber(ReadOnlySpan<char> text, bool hex)
+        {
+            text = TrimSpaces(text);
+            if (!hex && text.Length > 0 && (text[0] == '-' || text[0] == '+'))
+                text = text.Slice(1);
+            for (var i = 0; i < text.Length; i++)
+            {
+                var digit = DigitValue(text[i]);
+                if (digit < 0 || digit >= (hex ? 16 : 10))
+                    return false;
+            }
+
+            return text.Length > 0;
+        }
+
         private static bool TryParseDigits(ReadOnlySpan<char> text, bool hex, ulong max, out ulong value)
         {
             value = 0;

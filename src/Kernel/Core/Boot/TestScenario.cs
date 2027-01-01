@@ -419,6 +419,11 @@ namespace DotKernel.Core.Boot
                 KernelLog.WriteLine("test scenario: user-bcl");
                 KernelTestScenarios.Bcl();
             }
+            else if (CommandLine.HasToken("dk.test-scenario=user-exceptions"))
+            {
+                KernelLog.WriteLine("test scenario: user-exceptions");
+                KernelTestScenarios.Exceptions();
+            }
             else if (CommandLine.HasToken("dk.test-scenario=user-gc"))
             {
                 KernelLog.WriteLine("test scenario: user-gc");

@@ -1,6 +1,7 @@
 # Which frames a fail-fast backtrace shows
 
-Established: 2026-12-16
+Established: 2026-12-16. Changed 2027-01-01 (#120): a failed check calls `dk_fail` (`FailFast.Because`) now, which has a frame of its own, as it
+chooses the reason first. `FailFast.Now` and the stack cookie's check still end in `RhpFallbackFailFast` as below. ILC still inlines the throw helper.
 
 In ILC 11.0.0 output, a failed bounds check does not leave a frame for the throw helper or for
 `RhpFallbackFailFast`:

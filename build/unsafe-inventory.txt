@@ -84,7 +84,7 @@ src/Corlib/System/Runtime/CompilerServices/ClassConstructorRunner.cs | System.Ru
 src/Corlib/System/Runtime/CompilerServices/ClassConstructorRunner.cs | System.Runtime.CompilerServices.ClassConstructorRunner.CheckStaticClassConstructionReturnGCStaticBase(nint*, object) | pointer types 1
 src/Corlib/System/Runtime/CompilerServices/ClassConstructorRunner.cs | System.Runtime.CompilerServices.ClassConstructorRunner.CheckStaticClassConstructionReturnNonGCStaticBase(nint*, IntPtr) | pointer types 1
 src/Corlib/System/Runtime/CompilerServices/ClassConstructorRunner.cs | System.Runtime.CompilerServices.ClassConstructorRunner.CheckStaticClassConstructionReturnThreadStaticBase(void*, int, nint*) | pointer types 2
-src/Corlib/System/Runtime/CompilerServices/ClassConstructorRunner.cs | System.Runtime.CompilerServices.ClassConstructorRunner.EnsureClassConstructorRun(nint*) | pointer types 1, function pointers 1
+src/Corlib/System/Runtime/CompilerServices/ClassConstructorRunner.cs | System.Runtime.CompilerServices.ClassConstructorRunner.EnsureClassConstructorRun(nint*) | pointer types 1, function pointers 3, address-of 2
 src/Corlib/System/Runtime/CompilerServices/RuntimeHelpers.cs | System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(object) | unsafe, Unsafe calls 1
 src/Corlib/System/Runtime/CompilerServices/RuntimeHelpers.cs | System.Runtime.CompilerServices.RuntimeHelpers.OffsetToStringData | unsafe
 src/Corlib/System/Runtime/CompilerServices/RuntimeHelpers.cs | System.Runtime.CompilerServices.RuntimeHelpers.SetNextCallGenericContext(void*) | unsafe, pointer types 1
@@ -1204,6 +1204,47 @@ src/User/Runtime/CurrentProcess.cs | DotOS.User.Runtime.CurrentProcess.MemoryLef
 src/User/Runtime/CurrentProcess.cs | DotOS.User.Runtime.CurrentProcess.Quota(QuotaInfo) | unsafe, address-of 1
 src/User/Runtime/Debug.cs | DotOS.User.Runtime.Debug | unsafe
 src/User/Runtime/Debug.cs | DotOS.User.Runtime.Debug.Print(byte*, int) | pointer types 1
+src/User/Runtime/Exceptions/CallFrames.cs | DotOS.User.Runtime.Exceptions.CallFrameMethod | unsafe
+src/User/Runtime/Exceptions/CallFrames.cs | DotOS.User.Runtime.Exceptions.CallFrameMethod.Description | pointer types 1
+src/User/Runtime/Exceptions/CallFrames.cs | DotOS.User.Runtime.Exceptions.CallFrameMethod.InitialInstructions | pointer types 1
+src/User/Runtime/Exceptions/CallFrames.cs | DotOS.User.Runtime.Exceptions.CallFrameMethod.InitialInstructionsEnd | pointer types 1
+src/User/Runtime/Exceptions/CallFrames.cs | DotOS.User.Runtime.Exceptions.CallFrameMethod.Instructions | pointer types 1
+src/User/Runtime/Exceptions/CallFrames.cs | DotOS.User.Runtime.Exceptions.CallFrameMethod.InstructionsEnd | pointer types 1
+src/User/Runtime/Exceptions/CallFrames.cs | DotOS.User.Runtime.Exceptions.CallFrames | unsafe
+src/User/Runtime/Exceptions/CallFrames.cs | DotOS.User.Runtime.Exceptions.CallFrames.Initialise(byte*, ulong, ushort) | pointer types 2
+src/User/Runtime/Exceptions/CallFrames.cs | DotOS.User.Runtime.Exceptions.CallFrames.ReadSigned(byte*) | pointer types 1
+src/User/Runtime/Exceptions/CallFrames.cs | DotOS.User.Runtime.Exceptions.CallFrames.ReadUnsigned(byte*) | pointer types 1
+src/User/Runtime/Exceptions/CallFrames.cs | DotOS.User.Runtime.Exceptions.CallFrames.Restore(Row*, uint) | pointer types 1
+src/User/Runtime/Exceptions/CallFrames.cs | DotOS.User.Runtime.Exceptions.CallFrames.Run(byte*, byte*, CallFrameMethod, Row*, ulong, ulong, bool) | pointer types 5, address-of 1
+src/User/Runtime/Exceptions/CallFrames.cs | DotOS.User.Runtime.Exceptions.CallFrames.StartOf(uint) | pointer types 1
+src/User/Runtime/Exceptions/CallFrames.cs | DotOS.User.Runtime.Exceptions.CallFrames.TryFind(ulong, CallFrameMethod) | pointer types 1
+src/User/Runtime/Exceptions/CallFrames.cs | DotOS.User.Runtime.Exceptions.CallFrames.TryRead(byte*, CallFrameMethod) | pointer types 7
+src/User/Runtime/Exceptions/CallFrames.cs | DotOS.User.Runtime.Exceptions.CallFrames.TryReadRegister(byte*, uint) | pointer types 1
+src/User/Runtime/Exceptions/CallFrames.cs | DotOS.User.Runtime.Exceptions.CallFrames.TryUnwind(CallFrameMethod, FrameRegisters, ulong, ulong, delegate*<ulong, ulong, ulong>) | fixed 1, pointer types 2, function pointers 1, address-of 1
+src/User/Runtime/Exceptions/CallFrames.cs | DotOS.User.Runtime.Exceptions.CallFrames._index | pointer types 1
+src/User/Runtime/Exceptions/ExceptionDispatch.cs | DotOS.User.Runtime.Exceptions.ActiveException | unsafe
+src/User/Runtime/Exceptions/ExceptionDispatch.cs | DotOS.User.Runtime.Exceptions.ActiveException.Frame | pointer types 1
+src/User/Runtime/Exceptions/ExceptionDispatch.cs | DotOS.User.Runtime.Exceptions.ActiveException.Outer | pointer types 1
+src/User/Runtime/Exceptions/ExceptionDispatch.cs | DotOS.User.Runtime.Exceptions.ExceptionDispatch | unsafe
+src/User/Runtime/Exceptions/ExceptionDispatch.cs | DotOS.User.Runtime.Exceptions.ExceptionDispatch.CallHandler(ulong, FrameRegisters*, nint) | pointer types 1
+src/User/Runtime/Exceptions/ExceptionDispatch.cs | DotOS.User.Runtime.Exceptions.ExceptionDispatch.Dispatch(nint, FrameRegisters*, bool) | pointer types 1, address-of 9, Unsafe calls 1
+src/User/Runtime/Exceptions/ExceptionDispatch.cs | DotOS.User.Runtime.Exceptions.ExceptionDispatch.Initialise() | pointer types 1
+src/User/Runtime/Exceptions/ExceptionDispatch.cs | DotOS.User.Runtime.Exceptions.ExceptionDispatch.Resume(FrameRegisters*) | pointer types 1
+src/User/Runtime/Exceptions/ExceptionDispatch.cs | DotOS.User.Runtime.Exceptions.ExceptionDispatch.RunFinallies(Walk, ActiveException, FrameRegisters*, int) | pointer types 1
+src/User/Runtime/Exceptions/ExceptionDispatch.cs | DotOS.User.Runtime.Exceptions.ExceptionDispatch.TryFindCatch(Walk, ActiveException, FrameRegisters*, ulong, int) | pointer types 4
+src/User/Runtime/Exceptions/ExceptionDispatch.cs | DotOS.User.Runtime.Exceptions.ExceptionDispatch.Unhandled(nint) | Unsafe calls 1
+src/User/Runtime/Exceptions/ExceptionDispatch.cs | DotOS.User.Runtime.Exceptions.ExceptionDispatch.Walk.Clauses(FrameRegisters*) | fixed 1, pointer types 2, address-of 1
+src/User/Runtime/Exceptions/ExceptionDispatch.cs | DotOS.User.Runtime.Exceptions.ExceptionDispatch.Walk.Outer | pointer types 1
+src/User/Runtime/Exceptions/ExceptionDispatch.cs | DotOS.User.Runtime.Exceptions.ExceptionDispatch.Walk.Record | pointer types 1
+src/User/Runtime/Exceptions/ExceptionDispatch.cs | DotOS.User.Runtime.Exceptions.ExceptionDispatch.Walk.TryGoUp(FrameRegisters) | fixed 1, pointer types 1, address-of 2
+src/User/Runtime/Exceptions/FrameRegisters.cs | DotOS.User.Runtime.Exceptions.FrameRegisters | unsafe
+src/User/Runtime/Exceptions/MethodClauses.cs | DotOS.User.Runtime.Exceptions.Clause | unsafe
+src/User/Runtime/Exceptions/MethodClauses.cs | DotOS.User.Runtime.Exceptions.Clause.Type | pointer types 1
+src/User/Runtime/Exceptions/MethodClauses.cs | DotOS.User.Runtime.Exceptions.MethodClauses | unsafe
+src/User/Runtime/Exceptions/MethodClauses.cs | DotOS.User.Runtime.Exceptions.MethodClauses.Of(CallFrameMethod) | pointer types 3
+src/User/Runtime/Exceptions/MethodClauses.cs | DotOS.User.Runtime.Exceptions.MethodClauses.ReadNumber(byte*) | pointer types 2
+src/User/Runtime/Exceptions/MethodClauses.cs | DotOS.User.Runtime.Exceptions.MethodClauses.TryNext(Clause) | pointer types 1
+src/User/Runtime/Exceptions/MethodClauses.cs | DotOS.User.Runtime.Exceptions.MethodClauses._at | pointer types 1
 src/User/Runtime/Gc/Collector.cs | DotOS.User.Runtime.Gc.Collector | unsafe
 src/User/Runtime/Gc/Collector.cs | DotOS.User.Runtime.Gc.Collector.Collect(GcHeap*) | pointer types 1
 src/User/Runtime/Gc/Collector.cs | DotOS.User.Runtime.Gc.Collector.MarkOwnStack(GcHeap*, ulong) | pointer types 1
@@ -1286,6 +1327,7 @@ src/User/Runtime/Hardware/SerialConsole.cs | DotOS.Hardware.SerialConsole.Write(
 src/User/Runtime/ImageTls.cs | DotOS.User.Runtime.ImageTls | unsafe
 src/User/Runtime/ImageTls.cs | DotOS.User.Runtime.ImageTls.Fill(ulong) | pointer types 3
 src/User/Runtime/ImageTls.cs | DotOS.User.Runtime.ImageTls.Initialise(ulong) | pointer types 12
+src/User/Runtime/ImageTls.cs | DotOS.User.Runtime.ImageTls.TryFindProgram(ulong, uint, ulong, ulong) | pointer types 7
 src/User/Runtime/InitialHandles.cs | DotOS.User.Runtime.InitialHandles | unsafe
 src/User/Runtime/Ipc/HandleCalls.cs | DotOS.Ipc.MemoryObject | unsafe
 src/User/Runtime/Ipc/HandleCalls.cs | DotOS.Ipc.MemoryObject.ReadAll(Status) | pointer types 1
@@ -1380,6 +1422,7 @@ src/User/Runtime/Thread.cs | DotOS.User.Runtime.Thread.ThreadStaticBase(int) | U
 src/User/Runtime/Thread.cs | DotOS.User.Runtime.Thread.TryStart(Action, ulong) | pointer types 1, function pointers 1, address-of 1, Unsafe calls 1
 src/User/Runtime/Thread.cs | DotOS.User.Runtime.Thread._record | pointer types 1
 src/User/Runtime/Thread.cs | DotOS.User.Runtime.ThreadRecord | unsafe
+src/User/Runtime/Thread.cs | DotOS.User.Runtime.ThreadRecord.Active | pointer types 1
 src/User/Runtime/Thread.cs | DotOS.User.Runtime.ThreadRecord.Next | pointer types 1
 src/User/Runtime/Thread.cs | DotOS.User.Runtime.ThreadRecords | unsafe
 src/User/Runtime/Thread.cs | DotOS.User.Runtime.ThreadRecords.AddBlock() | pointer types 1, address-of 1

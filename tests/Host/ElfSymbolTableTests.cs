@@ -56,6 +56,23 @@ public sealed unsafe class ElfSymbolTableTests
     }
 
     [Fact]
+    public void ADataSymbolWithoutASizeIsForItsOwnAddressAlone()
+    {
+        // What ILC makes of the MethodTable of a type with references in it (#120).
+        var builder = new ElfImageBuilder()
+            .Symbol("_ZTV5Shape", ElfImageBuilder.TypeObject, 0x3000, 0)
+            .Symbol("label", ElfImageBuilder.TypeFunction, 0x4000, 0);
+
+        using var image = Load(builder);
+        Assert.True(ElfSymbolTable.TryOpen(image.Pointer, (ulong)image.Size, out var table));
+
+        Assert.True(table.TryFindData(0x3000, out var symbol));
+        Assert.Equal("_ZTV5Shape", Encoding.ASCII.GetString(symbol.Name, symbol.NameLength));
+        Assert.False(table.TryFindData(0x3001, out _));
+        Assert.False(table.TryFind(0x4000, out _));
+    }
+
+    [Fact]
     public void FindsADataSymbolOnlyThroughTheDataLookup()
     {
         var builder = new ElfImageBuilder()

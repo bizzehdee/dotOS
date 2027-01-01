@@ -39,7 +39,7 @@ namespace System.Text
             set
             {
                 if (value < 0)
-                    FailFast.Because("StringBuilder.Length: negative");
+                    FailFast.Because(ExceptionKind.ArgumentOutOfRange, "StringBuilder.Length: negative");
                 Reserve(value);
                 for (var i = _length; i < value; i++)
                     _chars[i] = '\0';
@@ -52,14 +52,14 @@ namespace System.Text
             get
             {
                 if ((uint)index >= (uint)_length)
-                    FailFast.Because("StringBuilder: index out of range");
+                    FailFast.Because(ExceptionKind.IndexOutOfRange, "StringBuilder: index out of range");
                 return _chars[index];
             }
 
             set
             {
                 if ((uint)index >= (uint)_length)
-                    FailFast.Because("StringBuilder: index out of range");
+                    FailFast.Because(ExceptionKind.IndexOutOfRange, "StringBuilder: index out of range");
                 _chars[index] = value;
             }
         }
@@ -120,7 +120,7 @@ namespace System.Text
         public StringBuilder Insert(int index, string value)
         {
             if ((uint)index > (uint)_length)
-                FailFast.Because("StringBuilder.Insert: index out of range");
+                FailFast.Because(ExceptionKind.ArgumentOutOfRange, "StringBuilder.Insert: index out of range");
             if (value == null || value.Length == 0)
                 return this;
             Reserve(_length + value.Length);
@@ -137,7 +137,7 @@ namespace System.Text
         public StringBuilder Remove(int startIndex, int length)
         {
             if (startIndex < 0 || length < 0 || startIndex > _length - length)
-                FailFast.Because("StringBuilder.Remove: out of range");
+                FailFast.Because(ExceptionKind.ArgumentOutOfRange, "StringBuilder.Remove: out of range");
             for (var i = startIndex; i + length < _length; i++)
                 _chars[i] = _chars[i + length];
             _length -= length;
@@ -166,7 +166,7 @@ namespace System.Text
         public string ToString(int startIndex, int length)
         {
             if (startIndex < 0 || length < 0 || startIndex > _length - length)
-                return FailFast.Because<string>("StringBuilder.ToString: out of range");
+                return FailFast.Because<string>(ExceptionKind.ArgumentOutOfRange, "StringBuilder.ToString: out of range");
             return new string(new ReadOnlySpan<char>(_chars).Slice(startIndex, length));
         }
 
@@ -183,7 +183,7 @@ namespace System.Text
         public StringBuilder AppendFormat(string format, params object[] args)
         {
             if (format == null)
-                return FailFast.Because<StringBuilder>("string.Format: null format");
+                return FailFast.Because<StringBuilder>(ExceptionKind.ArgumentNull, "string.Format: null format");
             var i = 0;
             while (i < format.Length)
             {
@@ -197,7 +197,7 @@ namespace System.Text
                         continue;
                     }
 
-                    return FailFast.Because<StringBuilder>("string.Format: unmatched '}'");
+                    return FailFast.Because<StringBuilder>(ExceptionKind.Format, "string.Format: unmatched '}'");
                 }
 
                 if (c != '{')
@@ -214,7 +214,7 @@ namespace System.Text
                 }
 
                 if (!ReadNumber(format, ref i, out var index) || index >= args.Length)
-                    return FailFast.Because<StringBuilder>("string.Format: bad argument index");
+                    return FailFast.Because<StringBuilder>(ExceptionKind.Format, "string.Format: bad argument index");
                 var alignment = 0;
                 if (i < format.Length && format[i] == ',')
                 {
@@ -223,7 +223,7 @@ namespace System.Text
                     if (negative)
                         i++;
                     if (!ReadNumber(format, ref i, out alignment))
-                        return FailFast.Because<StringBuilder>("string.Format: bad alignment");
+                        return FailFast.Because<StringBuilder>(ExceptionKind.Format, "string.Format: bad alignment");
                     if (negative)
                         alignment = -alignment;
                 }
@@ -239,7 +239,7 @@ namespace System.Text
                 }
 
                 if (i >= format.Length || format[i] != '}')
-                    return FailFast.Because<StringBuilder>("string.Format: unclosed hole");
+                    return FailFast.Because<StringBuilder>(ExceptionKind.Format, "string.Format: unclosed hole");
                 i++;
                 AppendFormatted(args[index], format.AsSpan(formatStart, formatLength), alignment);
             }

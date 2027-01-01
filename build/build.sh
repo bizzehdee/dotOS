@@ -203,7 +203,8 @@ for arch in $arches; do
     # The user programs, Init first (#30), and the initrd that carries them.
     # None of a program that there is no more stays behind.
     mkdir -p "$out_dir/$arch/user"
-    find "$out_dir/$arch/user" -maxdepth 1 -type f -delete
+    mkdir -p "$out_dir/$arch/symbols"
+    find "$out_dir/$arch/user" "$out_dir/$arch/symbols" -maxdepth 1 -type f -delete
     user_list=$(dk_assemble_user "$arch" "$out_dir/$arch/user/obj/asm")
     mapfile -t user_objects <<< "$user_list"
     initrd_files=()

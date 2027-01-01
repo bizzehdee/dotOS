@@ -29,7 +29,7 @@ namespace System
             return value < TwoTo63 ? (ulong)(long)value : (ulong)(long)(value - TwoTo63) | 1UL << 63;
         }
 
-        private static T OutOfRange<T>() => FailFast.Because<T>("a number is out of the range of the integer type");
+        private static T OutOfRange<T>() => FailFast.Because<T>(ExceptionKind.Overflow, "a number is out of the range of the integer type");
 
         public static int Max(int left, int right) => left > right ? left : right;
 

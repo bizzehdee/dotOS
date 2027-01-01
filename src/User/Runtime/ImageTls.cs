@@ -17,6 +17,7 @@ namespace DotOS.User.Runtime
         private const uint ProgramLoad = 1;
         private const uint ProgramTls = 7;
 
+        private static ulong s_loadBase;
         private static ulong s_templateAddress;
         private static ulong s_fileBytes;
         private static ulong s_memoryBytes;
@@ -64,11 +65,33 @@ namespace DotOS.User.Runtime
 
             if (!sawLoad)
                 return false;
+            s_loadBase = loadBase;
             s_templateAddress += loadBase;
             var above = Machine != MachineX64;
             var controlBlock = Machine == MachineRiscV ? 0UL : 16UL;
             Layout = TlsLayout.Compute(above, controlBlock, s_memoryBytes, s_align);
             return true;
+        }
+
+        /// <summary>Where this program has the part that its first program header of <paramref name="type"/> describes.</summary>
+        public static bool TryFindProgram(ulong imageBase, uint type, out ulong address, out ulong bytes)
+        {
+            var header = (byte*)imageBase;
+            var entry = header + *(ulong*)(header + 32);
+            for (int i = *(ushort*)(header + 56); i != 0; i--)
+            {
+                if (*(uint*)entry == type)
+                {
+                    address = s_loadBase + *(ulong*)(entry + 16);
+                    bytes = *(ulong*)(entry + 40);
+                    return true;
+                }
+
+                entry += *(ushort*)(header + 54);
+            }
+
+            address = bytes = 0;
+            return false;
         }
 
         /// <summary>Fills a zeroed block at <paramref name="block"/> (aligned to the layout's alignment) and returns its thread pointer.</summary>

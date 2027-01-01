@@ -195,7 +195,7 @@ namespace System
         public string Substring(int startIndex, int length)
         {
             if ((uint)startIndex > (uint)_stringLength || (uint)length > (uint)(_stringLength - startIndex))
-                return FailFast.Because<string>("string.Substring: out of range");
+                return FailFast.Because<string>(ExceptionKind.ArgumentOutOfRange, "string.Substring: out of range");
             if (startIndex == 0 && length == _stringLength)
                 return this;
             return new string(this.AsSpan().Slice(startIndex, length));
@@ -206,7 +206,7 @@ namespace System
         public int IndexOf(char value, int startIndex)
         {
             if ((uint)startIndex > (uint)_stringLength)
-                return FailFast.Because<int>("string.IndexOf: start out of range");
+                return FailFast.Because<int>(ExceptionKind.ArgumentOutOfRange, "string.IndexOf: start out of range");
             var found = this.AsSpan().Slice(startIndex).IndexOf(value);
             return found < 0 ? -1 : found + startIndex;
         }
@@ -218,7 +218,7 @@ namespace System
         public int IndexOf(string value, int startIndex)
         {
             if ((uint)startIndex > (uint)_stringLength)
-                return FailFast.Because<int>("string.IndexOf: start out of range");
+                return FailFast.Because<int>(ExceptionKind.ArgumentOutOfRange, "string.IndexOf: start out of range");
             var found = this.AsSpan().Slice(startIndex).IndexOf(value.AsSpan());
             return found < 0 ? -1 : found + startIndex;
         }
@@ -296,7 +296,7 @@ namespace System
         public string Replace(string oldValue, string newValue)
         {
             if (IsNullOrEmpty(oldValue))
-                return FailFast.Because<string>("string.Replace: empty old value");
+                return FailFast.Because<string>(ExceptionKind.Argument, "string.Replace: empty old value");
             var first = IndexOf(oldValue);
             if (first < 0)
                 return this;
@@ -375,6 +375,8 @@ namespace System
 
         public static string Concat(params string[] values)
         {
+            if (values == null)
+                FailFast.Because(ExceptionKind.ArgumentNull, "string.Concat: null array");
             var builder = new StringBuilder();
             for (var i = 0; i < values.Length; i++)
                 builder.Append(values[i]);
@@ -401,6 +403,8 @@ namespace System
 
         public static string Join(string separator, params string[] value)
         {
+            if (value == null)
+                FailFast.Because(ExceptionKind.ArgumentNull, "string.Join: null array");
             var builder = new StringBuilder();
             for (var i = 0; i < value.Length; i++)
             {
@@ -414,6 +418,8 @@ namespace System
 
         public static string Join(char separator, params string[] value)
         {
+            if (value == null)
+                FailFast.Because(ExceptionKind.ArgumentNull, "string.Join: null array");
             var builder = new StringBuilder();
             for (var i = 0; i < value.Length; i++)
             {

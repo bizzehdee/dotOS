@@ -40,11 +40,13 @@ public sealed partial class AssemblyBudgetTests
     // address in assembly signs it. On x64 from 809 and riscv64 from 552: the test's two functions, which do nothing there.
     // Raised by #128 (2026-12-31) on arm64 from 836: coming down from EL2 is a macro now, which the Raspberry Pi's boot shim uses too, and calling it is a line.
     // The shim's own: starting two kinds of CPU with the MMU off, and caches, tables and system registers, which C# cannot reach.
+    // Raised by #120 (2027-01-01) from 812, 837 and 555: an exception's way through the registers, which C# cannot name: keeping those of the method that throws,
+    // calling a catch or finally with those of its method, and going on in that method with its stack pointer; and checking arm64's signed return addresses.
     private static readonly Dictionary<string, int> Budgets = new()
     {
-        ["X64"] = 812,
-        ["Arm64"] = 837,
-        ["RiscV64"] = 555,
+        ["X64"] = 864,
+        ["Arm64"] = 911,
+        ["RiscV64"] = 613,
         ["Common"] = 0,
         ["PiShim"] = 167,
     };

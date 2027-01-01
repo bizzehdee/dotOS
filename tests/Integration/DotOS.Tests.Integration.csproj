@@ -7,6 +7,8 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+    <!-- The runtime's reader for call frames (#120), which is compiled in. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="xunit.v3" />
@@ -16,6 +18,7 @@
     <Compile Include="../../tools/CortexA53/CortexA53Errata.cs;../../tools/CortexA53/ElfFile.cs" Link="CortexA53/%(Filename)%(Extension)" />
     <!-- What Display draws, to find it in a screenshot (#94). -->
     <Compile Include="../../src/User/Subsystems/Display/Font.cs;../../src/User/Subsystems/Display/PointerPicture.cs;../../src/User/Subsystems/Display/Compositor.cs;../../src/User/Subsystems/Display/PixelRow.cs;../../src/User/Subsystems/Display/Damage.cs;../../src/User/Subsystems/Display/Area.cs" Link="Display/%(Filename)%(Extension)" />
+    <Compile Include="../../src/User/Runtime/Exceptions/FrameRegisters.cs;../../src/User/Runtime/Exceptions/CallFrames.cs;../../src/User/Runtime/Exceptions/MethodClauses.cs" Link="Exceptions/%(Filename)%(Extension)" />
     <Compile Include="../../tools/Dk/Deployer.cs" Link="Dk/Deployer.cs" />
     <Compile Include="../Analyzers/Tls/TestAuthority.cs" Link="Tls/TestAuthority.cs" />
     <!-- The assembler for the firmware tables that PowerDriverTests gives QEMU (#67). -->

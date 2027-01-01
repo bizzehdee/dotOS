@@ -36,7 +36,7 @@ namespace System.Collections.Generic
         public Dictionary(int capacity, IEqualityComparer<TKey> comparer)
         {
             if (capacity < 0)
-                FailFast.Because("Dictionary: negative capacity");
+                FailFast.Because(ExceptionKind.ArgumentOutOfRange, "Dictionary: negative capacity");
             _comparer = comparer ?? EqualityComparer<TKey>.Default;
             _freeList = -1;
             if (capacity > 0)
@@ -55,7 +55,7 @@ namespace System.Collections.Generic
             {
                 var index = FindEntry(key);
                 if (index < 0)
-                    return FailFast.Because<TValue>("Dictionary: key not found");
+                    return FailFast.Because<TValue>(ExceptionKind.KeyNotFound, "Dictionary: key not found");
                 return _entries[index].Value;
             }
 
@@ -65,7 +65,7 @@ namespace System.Collections.Generic
         public void Add(TKey key, TValue value)
         {
             if (!Insert(key, value, overwrite: false))
-                FailFast.Because("Dictionary.Add: the key is already there");
+                FailFast.Because(ExceptionKind.Argument, "Dictionary.Add: the key is already there");
         }
 
         public bool TryAdd(TKey key, TValue value) => Insert(key, value, overwrite: false);
@@ -103,7 +103,7 @@ namespace System.Collections.Generic
         {
             value = default;
             if (key == null)
-                return FailFast.Because<bool>("Dictionary: null key");
+                return FailFast.Because<bool>(ExceptionKind.ArgumentNull, "Dictionary: null key");
             if (_buckets == null)
                 return false;
             var hash = _comparer.GetHashCode(key) & 0x7FFF_FFFF;
@@ -155,7 +155,7 @@ namespace System.Collections.Generic
         private int FindEntry(TKey key)
         {
             if (key == null)
-                return FailFast.Because<int>("Dictionary: null key");
+                return FailFast.Because<int>(ExceptionKind.ArgumentNull, "Dictionary: null key");
             if (_buckets == null)
                 return -1;
             var hash = _comparer.GetHashCode(key) & 0x7FFF_FFFF;
@@ -171,7 +171,7 @@ namespace System.Collections.Generic
         private bool Insert(TKey key, TValue value, bool overwrite)
         {
             if (key == null)
-                return FailFast.Because<bool>("Dictionary: null key");
+                return FailFast.Because<bool>(ExceptionKind.ArgumentNull, "Dictionary: null key");
             if (_buckets == null)
                 Initialise(0);
             var hash = _comparer.GetHashCode(key) & 0x7FFF_FFFF;

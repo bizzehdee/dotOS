@@ -249,6 +249,9 @@ namespace DotOS.User.Runtime
         /// <summary>Whether the collector holds a suspension on it (#43), under the record lock.</summary>
         public bool Suspended;
 
+        /// <summary>The exceptions whose handlers are running (#120), the newest first; they lie on its stack.</summary>
+        public Exceptions.ActiveException* Active;
+
         public ThreadRecord* Next;
     }
 
@@ -283,6 +286,7 @@ namespace DotOS.User.Runtime
                 record->IpcBuffer = 0;
                 record->Blocks = default;
                 record->Suspended = false;
+                record->Active = null;
             }
 
             s_lock.Exit();

@@ -1,3 +1,4 @@
+using Internal.Runtime.CompilerHelpers;
 using System.Runtime;
 using System.Runtime.CompilerServices;
 using DotOS.User.Runtime;
@@ -78,7 +79,7 @@ namespace DotKernel.Core.Rt
         private static object NewAnyArray(MethodTable* type, nint length)
         {
             if (!MethodTable.TryGetAllocationSize(type, length, out var bytes))
-                RuntimeFailure.Now("array length out of range");
+                RuntimeFailure.Throw(length < 0 ? ExceptionKind.Overflow : ExceptionKind.OutOfMemory, null);
             return Allocate(type, bytes, (uint)length, isArray: true);
         }
 
@@ -124,7 +125,7 @@ namespace DotKernel.Core.Rt
 
             s_lock.Exit();
             if (block == 0)
-                RuntimeFailure.Now("out of memory");
+                RuntimeFailure.Throw(ExceptionKind.OutOfMemory, null);
             return ObjectOf(block);
         }
 
@@ -149,7 +150,7 @@ namespace DotKernel.Core.Rt
 
             s_lock.Exit();
             if (block == 0)
-                RuntimeFailure.Now("out of memory");
+                RuntimeFailure.Throw(ExceptionKind.OutOfMemory, null);
             return ObjectOf(block);
         }
 

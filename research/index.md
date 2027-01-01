@@ -134,6 +134,21 @@ External sources the project relies on. Each entry says what the source is, whic
 - The randomness is RDSEED or RDRAND, `RNDR`, or the firmware's `EFI_RNG_PROTOCOL`; with none of them a PCG32 seeded from the time stamp counter.
 - The direct map's base goes up by a multiple of 1 GiB, over a quarter of the higher half.
 
+## dotnet/runtime 11.0.1: exception handling
+
+- **What:** how NativeAOT throws and catches, MIT licence. For #120.
+- **Version:** tag `v11.0.1`, the pinned ILCompiler. Retrieved 2026-12-31.
+- **Linked, not archived:** read at the pinned origin, not copied.
+- **Origin:** `https://github.com/dotnet/runtime/tree/v11.0.1/src/coreclr`: `nativeaot/Runtime.Base/src/System/Runtime/ExceptionHandling.cs`, `nativeaot/Runtime/unix/UnixNativeCodeManager.cpp`, `nativeaot/Runtime/unix/UnwindHelpers.cpp`, `nativeaot/Runtime/{amd64,arm64,riscv64}/ExceptionHandling.S`, `tools/Common/Compiler/ObjectWriter/UnixObjectWriter.cs`.
+
+**Extract, for the user runtime's `Exceptions/`:**
+- **Description of a method** (the "language-specific data" that `.eh_frame` points to, in `.dotnet_eh_table`): a byte of flags: bits 0–1 the kind (0 method, 1 catch or finally, 2 filter), 4 has clauses, 8 is called from unmanaged code, 0x10 has associated data. A funclet has then two `int32`: where its method's description is, relative to the byte after the flags, and how far it is from the method's start. A method has the associated data (`int32`) and the clauses (`int32`, relative to itself), if the flags say so.
+- **Clauses:** NativeFormat numbers: the count; for each the start of the `try`, its length × 4 + the kind (0 typed, 1 fault or finally, 2 filter), the handler; typed: an `int32` to the MethodTable, relative to itself; filter: the filter. Inner clauses come first.
+- **Dispatch:** the first pass searches for a handler and runs filters, the second runs `finally` blocks up to it. An exception that leaves a handler goes on with the clauses after that handler's, without those of the same `try`. One that leaves a filter makes it false.
+- **Calling a handler:** the exception in the first argument register, every callee-saved register as in the method's frame. A `catch` returns the address where the method goes on.
+
+**Call frame data** is DWARF 5's (`https://dwarfstd.org/dwarf5std.html`, section 6.4) with the Linux Standard Base's `.eh_frame_hdr`. Neither was archived; `tests/Integration/CallFrameTests.cs` compares what the runtime reads with what LLVM reads.
+
 ## dotnet/runtime 11.0.1: the runtime helpers
 
 - **What:** NativeAOT runtime and ILC source files from `dotnet/runtime`, MIT licence.

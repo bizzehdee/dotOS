@@ -21,7 +21,7 @@ namespace System.Collections.Generic
         public List(int capacity)
         {
             if (capacity < 0)
-                FailFast.Because("List: negative capacity");
+                FailFast.Because(ExceptionKind.ArgumentOutOfRange, "List: negative capacity");
             _items = capacity == 0 ? Array.Empty<T>() : new T[capacity];
         }
 
@@ -41,7 +41,7 @@ namespace System.Collections.Generic
             set
             {
                 if (value < _size)
-                    FailFast.Because("List.Capacity: below the count");
+                    FailFast.Because(ExceptionKind.ArgumentOutOfRange, "List.Capacity: below the count");
                 if (value == _items.Length)
                     return;
                 var items = new T[value];
@@ -56,14 +56,14 @@ namespace System.Collections.Generic
             get
             {
                 if ((uint)index >= (uint)_size)
-                    FailFast.Because("List: index out of range");
+                    FailFast.Because(ExceptionKind.ArgumentOutOfRange, "List: index out of range");
                 return _items[index];
             }
 
             set
             {
                 if ((uint)index >= (uint)_size)
-                    FailFast.Because("List: index out of range");
+                    FailFast.Because(ExceptionKind.ArgumentOutOfRange, "List: index out of range");
                 _items[index] = value;
             }
         }
@@ -92,7 +92,7 @@ namespace System.Collections.Generic
         public void Insert(int index, T item)
         {
             if ((uint)index > (uint)_size)
-                FailFast.Because("List.Insert: index out of range");
+                FailFast.Because(ExceptionKind.ArgumentOutOfRange, "List.Insert: index out of range");
             if (_size == _items.Length)
                 Grow(_size + 1);
             for (var i = _size; i > index; i--)
@@ -113,7 +113,7 @@ namespace System.Collections.Generic
         public void RemoveAt(int index)
         {
             if ((uint)index >= (uint)_size)
-                FailFast.Because("List.RemoveAt: index out of range");
+                FailFast.Because(ExceptionKind.ArgumentOutOfRange, "List.RemoveAt: index out of range");
             _size--;
             for (var i = index; i < _size; i++)
                 _items[i] = _items[i + 1];
@@ -123,7 +123,7 @@ namespace System.Collections.Generic
         public void RemoveRange(int index, int count)
         {
             if (index < 0 || count < 0 || index > _size - count)
-                FailFast.Because("List.RemoveRange: out of range");
+                FailFast.Because(ExceptionKind.Argument, "List.RemoveRange: out of range");
             for (var i = index; i + count < _size; i++)
                 _items[i] = _items[i + count];
             for (var i = _size - count; i < _size; i++)
@@ -225,7 +225,7 @@ namespace System.Collections.Generic
         public void CopyTo(T[] array, int arrayIndex)
         {
             if (arrayIndex < 0 || arrayIndex > array.Length - _size)
-                FailFast.Because("List.CopyTo: out of range");
+                FailFast.Because(ExceptionKind.Argument, "List.CopyTo: out of range");
             for (var i = 0; i < _size; i++)
                 array[arrayIndex + i] = _items[i];
         }

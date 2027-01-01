@@ -32,14 +32,14 @@ namespace System
             return NumberFormatting.TryReadFormat(format, out var kind, out var digits) && NumberFormatting.TryFormatSigned(this, 8, kind, digits, destination, out charsWritten);
         }
 
-        public static sbyte Parse(string s) => Parse(s.AsSpan(), NumberStyles.Integer);
+        public static sbyte Parse(string s) => Parse(Number.TextOf(s), NumberStyles.Integer);
 
-        public static sbyte Parse(string s, NumberStyles style) => Parse(s.AsSpan(), style);
+        public static sbyte Parse(string s, NumberStyles style) => Parse(Number.TextOf(s), style);
 
         public static sbyte Parse(ReadOnlySpan<char> s, NumberStyles style = NumberStyles.Integer)
         {
             if (!TryParse(s, style, null, out var result))
-                FailFast.Because("sbyte.Parse: not a number in range");
+                Number.FailToParse(s, style);
             return result;
         }
 
@@ -88,14 +88,14 @@ namespace System
             return NumberFormatting.TryReadFormat(format, out var kind, out var digits) && NumberFormatting.TryFormat(this, false, kind, digits, destination, out charsWritten);
         }
 
-        public static byte Parse(string s) => Parse(s.AsSpan(), NumberStyles.Integer);
+        public static byte Parse(string s) => Parse(Number.TextOf(s), NumberStyles.Integer);
 
-        public static byte Parse(string s, NumberStyles style) => Parse(s.AsSpan(), style);
+        public static byte Parse(string s, NumberStyles style) => Parse(Number.TextOf(s), style);
 
         public static byte Parse(ReadOnlySpan<char> s, NumberStyles style = NumberStyles.Integer)
         {
             if (!TryParse(s, style, null, out var result))
-                FailFast.Because("byte.Parse: not a number in range");
+                Number.FailToParse(s, style);
             return result;
         }
 
@@ -144,14 +144,14 @@ namespace System
             return NumberFormatting.TryReadFormat(format, out var kind, out var digits) && NumberFormatting.TryFormatSigned(this, 16, kind, digits, destination, out charsWritten);
         }
 
-        public static short Parse(string s) => Parse(s.AsSpan(), NumberStyles.Integer);
+        public static short Parse(string s) => Parse(Number.TextOf(s), NumberStyles.Integer);
 
-        public static short Parse(string s, NumberStyles style) => Parse(s.AsSpan(), style);
+        public static short Parse(string s, NumberStyles style) => Parse(Number.TextOf(s), style);
 
         public static short Parse(ReadOnlySpan<char> s, NumberStyles style = NumberStyles.Integer)
         {
             if (!TryParse(s, style, null, out var result))
-                FailFast.Because("short.Parse: not a number in range");
+                Number.FailToParse(s, style);
             return result;
         }
 
@@ -200,14 +200,14 @@ namespace System
             return NumberFormatting.TryReadFormat(format, out var kind, out var digits) && NumberFormatting.TryFormat(this, false, kind, digits, destination, out charsWritten);
         }
 
-        public static ushort Parse(string s) => Parse(s.AsSpan(), NumberStyles.Integer);
+        public static ushort Parse(string s) => Parse(Number.TextOf(s), NumberStyles.Integer);
 
-        public static ushort Parse(string s, NumberStyles style) => Parse(s.AsSpan(), style);
+        public static ushort Parse(string s, NumberStyles style) => Parse(Number.TextOf(s), style);
 
         public static ushort Parse(ReadOnlySpan<char> s, NumberStyles style = NumberStyles.Integer)
         {
             if (!TryParse(s, style, null, out var result))
-                FailFast.Because("ushort.Parse: not a number in range");
+                Number.FailToParse(s, style);
             return result;
         }
 
@@ -256,14 +256,14 @@ namespace System
             return NumberFormatting.TryReadFormat(format, out var kind, out var digits) && NumberFormatting.TryFormatSigned(this, 32, kind, digits, destination, out charsWritten);
         }
 
-        public static int Parse(string s) => Parse(s.AsSpan(), NumberStyles.Integer);
+        public static int Parse(string s) => Parse(Number.TextOf(s), NumberStyles.Integer);
 
-        public static int Parse(string s, NumberStyles style) => Parse(s.AsSpan(), style);
+        public static int Parse(string s, NumberStyles style) => Parse(Number.TextOf(s), style);
 
         public static int Parse(ReadOnlySpan<char> s, NumberStyles style = NumberStyles.Integer)
         {
             if (!TryParse(s, style, null, out var result))
-                FailFast.Because("int.Parse: not a number in range");
+                Number.FailToParse(s, style);
             return result;
         }
 
@@ -312,14 +312,14 @@ namespace System
             return NumberFormatting.TryReadFormat(format, out var kind, out var digits) && NumberFormatting.TryFormat(this, false, kind, digits, destination, out charsWritten);
         }
 
-        public static uint Parse(string s) => Parse(s.AsSpan(), NumberStyles.Integer);
+        public static uint Parse(string s) => Parse(Number.TextOf(s), NumberStyles.Integer);
 
-        public static uint Parse(string s, NumberStyles style) => Parse(s.AsSpan(), style);
+        public static uint Parse(string s, NumberStyles style) => Parse(Number.TextOf(s), style);
 
         public static uint Parse(ReadOnlySpan<char> s, NumberStyles style = NumberStyles.Integer)
         {
             if (!TryParse(s, style, null, out var result))
-                FailFast.Because("uint.Parse: not a number in range");
+                Number.FailToParse(s, style);
             return result;
         }
 
@@ -368,14 +368,14 @@ namespace System
             return NumberFormatting.TryReadFormat(format, out var kind, out var digits) && NumberFormatting.TryFormatSigned(this, 64, kind, digits, destination, out charsWritten);
         }
 
-        public static long Parse(string s) => Parse(s.AsSpan(), NumberStyles.Integer);
+        public static long Parse(string s) => Parse(Number.TextOf(s), NumberStyles.Integer);
 
-        public static long Parse(string s, NumberStyles style) => Parse(s.AsSpan(), style);
+        public static long Parse(string s, NumberStyles style) => Parse(Number.TextOf(s), style);
 
         public static long Parse(ReadOnlySpan<char> s, NumberStyles style = NumberStyles.Integer)
         {
             if (!TryParse(s, style, null, out var result))
-                FailFast.Because("long.Parse: not a number in range");
+                Number.FailToParse(s, style);
             return result;
         }
 
@@ -424,14 +424,14 @@ namespace System
             return NumberFormatting.TryReadFormat(format, out var kind, out var digits) && NumberFormatting.TryFormat(this, false, kind, digits, destination, out charsWritten);
         }
 
-        public static ulong Parse(string s) => Parse(s.AsSpan(), NumberStyles.Integer);
+        public static ulong Parse(string s) => Parse(Number.TextOf(s), NumberStyles.Integer);
 
-        public static ulong Parse(string s, NumberStyles style) => Parse(s.AsSpan(), style);
+        public static ulong Parse(string s, NumberStyles style) => Parse(Number.TextOf(s), style);
 
         public static ulong Parse(ReadOnlySpan<char> s, NumberStyles style = NumberStyles.Integer)
         {
             if (!TryParse(s, style, null, out var result))
-                FailFast.Because("ulong.Parse: not a number in range");
+                Number.FailToParse(s, style);
             return result;
         }
 
@@ -480,7 +480,7 @@ namespace System
         public static bool Parse(string value)
         {
             if (!TryParse(value, out var result))
-                FailFast.Because("bool.Parse: neither True nor False");
+                FailFast.Because(ExceptionKind.Format, "bool.Parse: neither True nor False");
             return result;
         }
 

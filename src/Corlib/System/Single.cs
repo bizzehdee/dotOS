@@ -71,12 +71,12 @@ namespace System
         public bool TryFormat(Span<char> destination, out int charsWritten, ReadOnlySpan<char> format = default, IFormatProvider provider = null) =>
             FloatFormatting.TryFormat(Bits(this), FloatKind.Single, format, destination, out charsWritten);
 
-        public static float Parse(string s) => Parse(s.AsSpan());
+        public static float Parse(string s) => Parse(Number.TextOf(s));
 
         public static float Parse(ReadOnlySpan<char> s)
         {
             if (!TryParse(s, out var result))
-                FailFast.Because("float.Parse: not a number");
+                FailFast.Because(ExceptionKind.Format, "float.Parse: not a number");
             return result;
         }
 

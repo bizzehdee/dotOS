@@ -10,9 +10,6 @@ namespace DotOS.User.Runtime
     {
         private static int s_processors;        // 0 until somebody asked
 
-        // A BCL member's unhandled failure (a missing key, a bad argument): the reason, then the process ends.
-        [RuntimeExport("dk_fail")]
-        private static void Fail(string reason) => RuntimeFailure.Now(reason);
 
         // String.GetHashCode's key, the same for the whole process.
         [RuntimeExport("dk_string_hash_key")]

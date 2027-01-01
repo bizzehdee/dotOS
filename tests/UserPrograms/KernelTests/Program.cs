@@ -53,6 +53,12 @@ namespace DotOS.Tests.KernelTests
                 return BclTests.ExitOnFailure();
             if (Arguments.Are("exit-code"))
                 return BclTests.ExitWithCode();
+            if (Arguments.Are("exceptions"))
+                return ExceptionTests.Run();
+            if (Arguments.Are("exceptions-memory"))
+                return ExceptionTests.OutOfMemory();
+            if (args.Length == 2 && args[0] == "exceptions-unhandled")
+                return ExceptionTests.Unhandled(args[1]);
             if (Arguments.Are("gc"))
                 return GcTests.Run();
             if (Arguments.Are("gc-short"))

@@ -112,7 +112,7 @@ namespace System.Collections.Generic
                 return 1;
             if (x is IComparable comparable)
                 return comparable.CompareTo(y);
-            return FailFast.Because<int>("Comparer: the type has no ordering");
+            return FailFast.Because<int>(ExceptionKind.InvalidOperation, "Comparer: the type has no ordering");
         }
     }
 
@@ -129,12 +129,12 @@ namespace Internal.IntrinsicSupport
     internal static class EqualityComparerHelpers
     {
         [System.Runtime.CompilerServices.Intrinsic]
-        internal static bool EnumOnlyEquals<T>(T x, T y) where T : struct => Internal.Runtime.CompilerHelpers.FailFast.Because<bool>("enum equality not specialised");
+        internal static bool EnumOnlyEquals<T>(T x, T y) where T : struct => Internal.Runtime.CompilerHelpers.FailFast.Because<bool>(ExceptionKind.Fatal, "enum equality not specialised");
     }
 
     internal static class ComparerHelpers
     {
         [System.Runtime.CompilerServices.Intrinsic]
-        internal static int EnumOnlyCompare<T>(T x, T y) where T : struct => Internal.Runtime.CompilerHelpers.FailFast.Because<int>("enum comparison not specialised");
+        internal static int EnumOnlyCompare<T>(T x, T y) where T : struct => Internal.Runtime.CompilerHelpers.FailFast.Because<int>(ExceptionKind.Fatal, "enum comparison not specialised");
     }
 }

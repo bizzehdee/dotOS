@@ -241,7 +241,9 @@ pi_sync_code:
 
 /* A bounds check that failed, and a null reference: ILC's code comes here. */
     .global RhpFallbackFailFast
+    .global dk_fail
 RhpFallbackFailFast:
+dk_fail:
     brk #0
 
 /* Any exception is the end. */

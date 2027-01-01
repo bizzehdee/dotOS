@@ -1,5 +1,6 @@
 using Internal.Runtime.CompilerHelpers;
 using Internal.Runtime.Text;
+using System.Globalization;
 
 namespace System
 {
@@ -29,12 +30,28 @@ namespace System
 
         public static string Format(float value, string format) => Floating(float.Bits(value), FloatKind.Single, format);
 
+        /// <summary>The text that <c>Parse</c> is to read, which throws for null, unlike <c>TryParse</c>.</summary>
+        public static ReadOnlySpan<char> TextOf(string text)
+        {
+            if (text == null)
+                FailFast.Because(ExceptionKind.ArgumentNull, "Parse: null text");
+            return text.AsSpan();
+        }
+
+        /// <summary>Throws what <c>Parse</c> throws for a text that it could not take: an overflow when it is a number all the same.</summary>
+        public static void FailToParse(ReadOnlySpan<char> text, NumberStyles style)
+        {
+            if (NumberFormatting.IsNumber(text, (style & NumberStyles.AllowHexSpecifier) != 0))
+                FailFast.Because(ExceptionKind.Overflow, "the number is out of the range of its type");
+            FailFast.Because(ExceptionKind.Format, "the text is not a number");
+        }
+
         private static string Floating(ulong bits, in FloatKind kind, string format)
         {
             Span<char> buffer = stackalloc char[FloatFormatting.LongestText];
             return FloatFormatting.TryFormat(bits, kind, format.AsSpan(), buffer, out var written)
                 ? new string(buffer.Slice(0, written))
-                : FailFast.Because<string>("unsupported number format");
+                : FailFast.Because<string>(ExceptionKind.Format, "unsupported number format");
         }
 
         private static string Signed(long value, int bits, string format)
@@ -42,7 +59,7 @@ namespace System
             Span<char> buffer = stackalloc char[BufferLength];
             if (!NumberFormatting.TryReadFormat(format.AsSpan(), out var kind, out var digits)
                 || !NumberFormatting.TryFormatSigned(value, bits, kind, digits, buffer, out var written))
-                return FailFast.Because<string>("unsupported number format");
+                return FailFast.Because<string>(ExceptionKind.Format, "unsupported number format");
             return new string(buffer.Slice(0, written));
         }
 
@@ -51,7 +68,7 @@ namespace System
             Span<char> buffer = stackalloc char[BufferLength];
             if (!NumberFormatting.TryReadFormat(format.AsSpan(), out var kind, out var digits)
                 || !NumberFormatting.TryFormat(value, false, kind, digits, buffer, out var written))
-                return FailFast.Because<string>("unsupported number format");
+                return FailFast.Because<string>(ExceptionKind.Format, "unsupported number format");
             return new string(buffer.Slice(0, written));
         }
     }

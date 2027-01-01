@@ -22,7 +22,7 @@ namespace System
         public static void Resize<T>(ref T[] array, int newSize)
         {
             if (newSize < 0)
-                FailFast.Because("Array.Resize: negative size");
+                FailFast.Because(ExceptionKind.ArgumentOutOfRange, "Array.Resize: negative size");
             var resized = new T[newSize];
             if (array != null)
             {
@@ -71,15 +71,15 @@ namespace System
         public static unsafe void Copy(Array sourceArray, int sourceIndex, Array destinationArray, int destinationIndex, int length)
         {
             if (sourceArray == null || destinationArray == null)
-                FailFast.Because("Array.Copy: null array");
+                FailFast.Because(ExceptionKind.ArgumentNull, "Array.Copy: null array");
             object source = sourceArray;
             object destination = destinationArray;
             var type = *(nint*)Unsafe.As<object, nint>(ref source);
             if (type != *(nint*)Unsafe.As<object, nint>(ref destination))
-                FailFast.Because("Array.Copy: the arrays' types differ");
+                FailFast.Because(ExceptionKind.ArrayTypeMismatch, "Array.Copy: the arrays' types differ");
             if (sourceIndex < 0 || destinationIndex < 0 || length < 0
                 || sourceIndex > sourceArray.Length - length || destinationIndex > destinationArray.Length - length)
-                FailFast.Because("Array.Copy: out of range");
+                FailFast.Because(ExceptionKind.Argument, "Array.Copy: out of range");
 
             var elementBytes = (nuint)(*(uint*)type & 0xFFFF);
             SpanHelpers.Memmove(
@@ -91,7 +91,7 @@ namespace System
         public static unsafe void Clear(Array array, int index, int length)
         {
             if (array == null || index < 0 || length < 0 || index > array.Length - length)
-                FailFast.Because("Array.Clear: out of range");
+                FailFast.Because(ExceptionKind.IndexOutOfRange, "Array.Clear: out of range");
             object self = array;
             var type = *(nint*)Unsafe.As<object, nint>(ref self);
             var elementBytes = (nuint)(*(uint*)type & 0xFFFF);

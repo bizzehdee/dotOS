@@ -1,3 +1,4 @@
+using Internal.Runtime.CompilerHelpers;
 using System.Runtime;
 using System.Runtime.CompilerServices;
 
@@ -27,7 +28,7 @@ namespace DotKernel.Core.Rt
         private static object CheckCast(MethodTable* target, object obj)
         {
             if (obj != null && !IsAssignable(TypeOf(obj), target))
-                RuntimeFailure.WithTypes("invalid cast", "from", (ulong)TypeOf(obj), "to", (ulong)target);
+                RuntimeFailure.Throw(ExceptionKind.InvalidCast, "invalid cast", "from", (ulong)TypeOf(obj), "to", (ulong)target);
             return obj;
         }
 
@@ -41,7 +42,7 @@ namespace DotKernel.Core.Rt
                 var element = TypeOf(array)->RelatedParameterType;
                 var type = TypeOf(obj);
                 if (type != element && !IsAssignable(type, element))
-                    RuntimeFailure.WithTypes("array element type mismatch", "array of", (ulong)element, "value", (ulong)type);
+                    RuntimeFailure.Throw(ExceptionKind.ArrayTypeMismatch, "array element type mismatch", "array of", (ulong)element, "value", (ulong)type);
             }
 
             // A reference stored through a ref: ILC routes it through the checked write barrier.
@@ -56,7 +57,7 @@ namespace DotKernel.Core.Rt
             var slot = Element(array, index);
             var element = TypeOf(array)->RelatedParameterType;
             if (element != elementType)
-                RuntimeFailure.WithTypes("array element type mismatch", "array of", (ulong)element, "reference to", (ulong)elementType);
+                RuntimeFailure.Throw(ExceptionKind.ArrayTypeMismatch, "array element type mismatch", "array of", (ulong)element, "reference to", (ulong)elementType);
             return slot;
         }
 
@@ -82,9 +83,9 @@ namespace DotKernel.Core.Rt
         private static byte* Unbox(MethodTable* target, object obj)
         {
             if (obj == null)
-                RuntimeFailure.WithTypes("unbox of null", "to", (ulong)target);
+                RuntimeFailure.Throw(ExceptionKind.NullReference, "unbox of null", "to", (ulong)target);
             if (!Casting.CanUnbox(TypeOf(obj), target))
-                RuntimeFailure.WithTypes("invalid cast", "from", (ulong)TypeOf(obj), "to", (ulong)target);
+                RuntimeFailure.Throw(ExceptionKind.InvalidCast, "invalid cast", "from", (ulong)TypeOf(obj), "to", (ulong)target);
             return AddressOf(obj) + BoxedDataOffset;
         }
 
@@ -100,7 +101,7 @@ namespace DotKernel.Core.Rt
 
             var type = TypeOf(obj);
             if (type != MethodTable.NullableType(nullable))
-                RuntimeFailure.WithTypes("invalid cast", "from", (ulong)type, "to", (ulong)nullable);
+                RuntimeFailure.Throw(ExceptionKind.InvalidCast, "invalid cast", "from", (ulong)type, "to", (ulong)nullable);
             data[0] = 1;
             Copy(data + nullable->NullableValueOffset, AddressOf(obj) + BoxedDataOffset, type->ValueTypeSize);
         }
@@ -109,7 +110,7 @@ namespace DotKernel.Core.Rt
         private static void UnboxTypeTest(MethodTable* type, MethodTable* boxType)
         {
             if (!Casting.CanUnbox(type, boxType))
-                RuntimeFailure.WithTypes("invalid cast", "from", (ulong)boxType, "to", (ulong)type);
+                RuntimeFailure.Throw(ExceptionKind.InvalidCast, "invalid cast", "from", (ulong)boxType, "to", (ulong)type);
         }
 
         public static MethodTable* TypeOf(object obj) => *(MethodTable**)AddressOf(obj);
@@ -129,7 +130,7 @@ namespace DotKernel.Core.Rt
             var address = AddressOf(array);
             var length = *(uint*)(address + ArrayLengthOffset);
             if ((nuint)index >= length)
-                RuntimeFailure.Now("array index out of range");
+                RuntimeFailure.Throw(ExceptionKind.IndexOutOfRange, "array index out of range");
             return address + ArrayDataOffset + (ulong)index * (ulong)sizeof(void*);
         }
 

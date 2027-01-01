@@ -24,16 +24,16 @@ public sealed class PanicTests
         Assert.False(result.TimedOut, $"{arch} fail-fast did not finish within {Qemu.BootTimeout}.\n{result.Transcript}");
         string[] expected =
         [
-            "panic: fail-fast",
+            "panic: index out of range",
             "backtrace:",
-            // ILC inlines the throw helper into the bounds check and turns RhpFallbackFailFast's call to
-            // the panic into a tail jump, so the frames are the panic, the check, then its callers.
+            // ILC inlines the throw helper into the bounds check, so the frames are the panic, dk_fail, the check, then its callers.
             Backtrace.Frame("DotKernel_Kernel_DotKernel_Core_Debug_Panic__Now"),
+            Backtrace.Frame("DotKernel_Kernel_DotKernel_Core_Rt_FailFast__Because"),
             Backtrace.Frame("String__get_Item"),
             Backtrace.Frame("DotKernel_Kernel_DotKernel_Core_Boot_TestScenario__RunIfRequested"),
             Backtrace.Frame("DotKernel_Kernel_DotKernel_Core_KernelMain__Continue"),
             Backtrace.Frame("_start"),
-            "boot stopped: fail-fast",
+            "boot stopped: index out of range",
         ];
         foreach (var pattern in expected)
             Assert.True(SerialOutput.HasLine(lines, pattern), $"{arch}: no line matches '{pattern}'.\n{result.Transcript}");

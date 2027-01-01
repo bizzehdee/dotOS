@@ -100,7 +100,9 @@ namespace DotKernel.Core.Debug
                     continue;
                 var value = ReadU64(entry + 8);
                 var size = ReadU64(entry + 16);
-                if (size == 0 || address < value || address - value >= size)
+                // ILC leaves the size out for the MethodTable of a type with references in it: such a symbol is for its own address alone.
+                var isNamed = size != 0 ? address >= value && address - value < size : type == SymbolTypeObject && address == value;
+                if (!isNamed)
                     continue;
                 if (!TryReadName(ReadU32(entry), out var name, out var nameLength))
                     continue;

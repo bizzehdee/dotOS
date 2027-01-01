@@ -38,7 +38,24 @@ namespace System.Runtime.CompilerServices
                 FailFast.Now();
 
             *context = 0;
-            ((delegate*<void>)constructor)();
+            if (constructor == (nint)(delegate*<void>)&FailAgain)
+            {
+                *context = constructor;
+                FailAgain();
+            }
+
+            try
+            {
+                ((delegate*<void>)constructor)();
+            }
+            catch (Exception exception)
+            {
+                // The type is never used half made: every later access throws, too (#120).
+                *context = (nint)(delegate*<void>)&FailAgain;
+                throw new TypeInitializationException(null, exception);
+            }
         }
+
+        private static void FailAgain() => throw new TypeInitializationException(null, null);
     }
 }

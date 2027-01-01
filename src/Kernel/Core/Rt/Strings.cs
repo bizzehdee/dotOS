@@ -1,3 +1,4 @@
+using Internal.Runtime.CompilerHelpers;
 using System.Runtime;
 using System.Runtime.CompilerServices;
 
@@ -16,7 +17,7 @@ namespace DotKernel.Core.Rt
             if (count == 0)
                 return "";
             if (count < 0)
-                RuntimeFailure.Now("negative string length");
+                RuntimeFailure.Throw(ExceptionKind.ArgumentOutOfRange, "negative string length");
 
             // Every string, a literal included, points at the one String MethodTable.
             var type = CastHelpers.TypeOf("");

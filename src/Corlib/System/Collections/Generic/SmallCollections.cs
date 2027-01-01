@@ -61,7 +61,7 @@ namespace System.Collections.Generic
         public T Dequeue()
         {
             if (!TryDequeue(out var item))
-                FailFast.Because("Queue.Dequeue: the queue is empty");
+                FailFast.Because(ExceptionKind.InvalidOperation, "Queue.Dequeue: the queue is empty");
             return item;
         }
 
@@ -83,7 +83,7 @@ namespace System.Collections.Generic
         public T Peek()
         {
             if (_size == 0)
-                FailFast.Because("Queue.Peek: the queue is empty");
+                FailFast.Because(ExceptionKind.InvalidOperation, "Queue.Peek: the queue is empty");
             return _items[_head];
         }
 
@@ -124,7 +124,7 @@ namespace System.Collections.Generic
         public T Pop()
         {
             if (!TryPop(out var item))
-                FailFast.Because("Stack.Pop: the stack is empty");
+                FailFast.Because(ExceptionKind.InvalidOperation, "Stack.Pop: the stack is empty");
             return item;
         }
 
@@ -144,7 +144,7 @@ namespace System.Collections.Generic
         public T Peek()
         {
             if (_items.Count == 0)
-                FailFast.Because("Stack.Peek: the stack is empty");
+                FailFast.Because(ExceptionKind.InvalidOperation, "Stack.Peek: the stack is empty");
             return _items[_items.Count - 1];
         }
 

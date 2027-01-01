@@ -194,6 +194,27 @@ namespace DotKernel.Core.Boot
             KernelStop.Succeed();
         }
 
+        // user-exceptions (#120): the cases, then what is caught when memory runs out, and what nobody catches.
+        public static void Exceptions()
+        {
+            HalCpu.EnableInterrupts();
+            RunOne("exceptions", 0, 0, 0);
+            RunOne("exceptions-memory", 16UL * 1024 * 1024, 0, 0);
+            ExpectUnhandled("exceptions-unhandled by-main", 0);
+            ExpectUnhandled("exceptions-unhandled on-a-thread", 0);
+            ExpectUnhandled("exceptions-unhandled without-message", 0);
+            ExpectUnhandled("exceptions-unhandled out-of-memory", 16UL * 1024 * 1024);
+            KernelLog.WriteLine("user-exceptions: each that nobody caught ended its process with 255");
+            KernelStop.Succeed();
+        }
+
+        private static void ExpectUnhandled(string test, ulong memory)
+        {
+            var exit = Start(test, memory, 0, 0);
+            if (exit.End != ProcessEnd.Exited || exit.Code != 255)
+                KernelStop.Fail("user-exceptions: one that nobody caught did not end its process with 255");
+        }
+
         // user-app (#47): the in-tree sample app, built as safe C# and signed, runs with three arguments and ends cleanly.
         public static void App()
         {

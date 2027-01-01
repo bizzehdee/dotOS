@@ -63,15 +63,18 @@ dk_assemble_user() {
 # dk_link_user <arch> <output> <object>...: a user program as a static position-independent executable (#30):
 # no interpreter, no text relocations, relocation read-only data and every symbol bound at link time, so the only
 # relocations left are RELATIVE ones the kernel's loader applies. riscv64 links without relaxation, so no code
-# relies on gp, which nothing sets.
+# relies on gp, which nothing sets. What a debugger wants stays in symbols/<program>, beside the directory of the
+# output: it is most of a program's size, and everything in the initrd takes memory (#120). Names of functions stay.
 dk_link_user() {
-    local arch="$1" output="$2"
+    local arch="$1" output="$2" full
     shift 2
     local -a extra=()
     [ "$arch" = riscv64 ] && extra+=(--no-relax)
-    mkdir -p "$(dirname "$output")"
-    ld.lld -pie --no-dynamic-linker -z text -z relro -z now -z noexecstack -z max-page-size=4096 \
-        --fatal-warnings -e _start "${extra[@]}" -o "$output" "$@" \
+    full="$(dirname "$(dirname "$output")")/symbols/$(basename "$output")"
+    mkdir -p "$(dirname "$output")" "$(dirname "$full")"
+    ld.lld -pie --eh-frame-hdr --no-dynamic-linker -z text -z relro -z now -z noexecstack -z max-page-size=4096 \
+        --fatal-warnings -e _start "${extra[@]}" -o "$full" "$@" \
         || dk_die "linking $output failed"
-    dk_fix_cortex_a53 "$arch" "$output"
+    dk_fix_cortex_a53 "$arch" "$full"
+    llvm-objcopy --strip-debug "$full" "$output" || dk_die "stripping $output failed"
 }

@@ -43,6 +43,7 @@ namespace DotOS.User.Runtime
             RuntimeStartup.Initialise(header);
             ThreadStaticTypes.Initialise(header);
             Gc.Roots.Initialise(header);
+            Exceptions.ExceptionDispatch.Initialise();
 
             var length = (int)info->ArgumentsLength;
             var strings = stackalloc byte[StartInfo.ArgumentsCapacity + 2];
