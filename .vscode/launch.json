@@ -1,0 +1,94 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "dotOS kernel: x64",
+      "type": "dotos-kernel",
+      "request": "attach",
+      "arch": "x64"
+    },
+    {
+      "name": "dotOS kernel: arm64",
+      "type": "dotos-kernel",
+      "request": "attach",
+      "arch": "arm64"
+    },
+    {
+      "name": "dotOS kernel: riscv64",
+      "type": "dotos-kernel",
+      "request": "attach",
+      "arch": "riscv64"
+    },
+    {
+      "name": "dotOS kernel: attach to a waiting QEMU",
+      "type": "dotos-kernel",
+      "request": "attach",
+      "arch": "${input:arch}",
+      "boot": false
+    },
+    {
+      "name": "dotOS kernel: x64 (C/C++ extension)",
+      "type": "cppdbg",
+      "request": "launch",
+      "MIMode": "gdb",
+      "program": "${workspaceFolder}/out/x64/kernel.elf",
+      "cwd": "${workspaceFolder}",
+      "miDebuggerPath": "${workspaceFolder}/build/debug.sh",
+      "miDebuggerArgs": "--arch x64",
+      "miDebuggerServerAddress": "127.0.0.1:1234",
+      "setupCommands": [
+        {
+          "description": "C# strings, arrays and collections as C# has them",
+          "text": "-enable-pretty-printing"
+        }
+      ]
+    },
+    {
+      "name": "dotOS kernel: arm64 (C/C++ extension)",
+      "type": "cppdbg",
+      "request": "launch",
+      "MIMode": "gdb",
+      "program": "${workspaceFolder}/out/arm64/kernel.elf",
+      "cwd": "${workspaceFolder}",
+      "miDebuggerPath": "${workspaceFolder}/build/debug.sh",
+      "miDebuggerArgs": "--arch arm64",
+      "miDebuggerServerAddress": "127.0.0.1:1234",
+      "setupCommands": [
+        {
+          "description": "C# strings, arrays and collections as C# has them",
+          "text": "-enable-pretty-printing"
+        }
+      ]
+    },
+    {
+      "name": "dotOS kernel: riscv64 (C/C++ extension)",
+      "type": "cppdbg",
+      "request": "launch",
+      "MIMode": "gdb",
+      "program": "${workspaceFolder}/out/riscv64/kernel.elf",
+      "cwd": "${workspaceFolder}",
+      "miDebuggerPath": "${workspaceFolder}/build/debug.sh",
+      "miDebuggerArgs": "--arch riscv64",
+      "miDebuggerServerAddress": "127.0.0.1:1234",
+      "setupCommands": [
+        {
+          "description": "C# strings, arrays and collections as C# has them",
+          "text": "-enable-pretty-printing"
+        }
+      ]
+    }
+  ],
+  "inputs": [
+    {
+      "id": "arch",
+      "type": "pickString",
+      "description": "Architecture",
+      "options": [
+        "x64",
+        "arm64",
+        "riscv64"
+      ],
+      "default": "x64"
+    }
+  ]
+}

@@ -111,6 +111,8 @@ public sealed class ExternalProcess : IAsyncDisposable
         return finished == seen.Task;
     }
 
+    public int ProcessId => _process.Id;
+
     public bool HasExited => _process.HasExited;
 
     /// <summary>Standard output so far.</summary>

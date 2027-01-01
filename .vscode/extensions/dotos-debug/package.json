@@ -1,0 +1,73 @@
+{
+  "name": "dotos-debug",
+  "displayName": "dotOS kernel debugging",
+  "description": "Starts GDB's debug adapter for the dotOS kernel in QEMU. Part of the dotOS repository; not published.",
+  "version": "1.0.0",
+  "publisher": "dotos",
+  "private": true,
+  "engines": {
+    "vscode": "^1.89.0"
+  },
+  "categories": [
+    "Debuggers"
+  ],
+  "main": "./extension.js",
+  "activationEvents": [
+    "onDebugResolve:dotos-kernel"
+  ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": false
+    },
+    "virtualWorkspaces": false
+  },
+  "contributes": {
+    "breakpoints": [
+      {
+        "language": "csharp"
+      }
+    ],
+    "debuggers": [
+      {
+        "type": "dotos-kernel",
+        "label": "dotOS kernel (GDB)",
+        "languages": [
+          "csharp"
+        ],
+        "configurationAttributes": {
+          "attach": {
+            "required": [
+              "arch"
+            ],
+            "properties": {
+              "arch": {
+                "type": "string",
+                "enum": [
+                  "x64",
+                  "arm64",
+                  "riscv64"
+                ],
+                "description": "The architecture of the kernel."
+              },
+              "port": {
+                "type": "integer",
+                "default": 1234,
+                "description": "The port of QEMU's gdbstub on 127.0.0.1."
+              },
+              "boot": {
+                "type": "boolean",
+                "default": true,
+                "description": "Boot the kernel in QEMU and end it with the session. Without it, attach to a QEMU that build/run.sh --gdb-port started."
+              },
+              "stopOnEntry": {
+                "type": "boolean",
+                "default": false,
+                "description": "Stop where QEMU waits, before the firmware runs, and not only at the first breakpoint."
+              }
+            }
+          }
+        }
+      }
+    ]
+  }
+}
