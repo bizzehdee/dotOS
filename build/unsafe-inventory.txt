@@ -84,7 +84,17 @@ src/Corlib/System/Runtime/CompilerServices/ClassConstructorRunner.cs | System.Ru
 src/Corlib/System/Runtime/CompilerServices/ClassConstructorRunner.cs | System.Runtime.CompilerServices.ClassConstructorRunner.CheckStaticClassConstructionReturnGCStaticBase(nint*, object) | pointer types 1
 src/Corlib/System/Runtime/CompilerServices/ClassConstructorRunner.cs | System.Runtime.CompilerServices.ClassConstructorRunner.CheckStaticClassConstructionReturnNonGCStaticBase(nint*, IntPtr) | pointer types 1
 src/Corlib/System/Runtime/CompilerServices/ClassConstructorRunner.cs | System.Runtime.CompilerServices.ClassConstructorRunner.CheckStaticClassConstructionReturnThreadStaticBase(void*, int, nint*) | pointer types 2
-src/Corlib/System/Runtime/CompilerServices/ClassConstructorRunner.cs | System.Runtime.CompilerServices.ClassConstructorRunner.EnsureClassConstructorRun(nint*) | pointer types 1, function pointers 3, address-of 2
+src/Corlib/System/Runtime/CompilerServices/ClassConstructorRunner.cs | System.Runtime.CompilerServices.ClassConstructorRunner.End(Step*, nint) | pointer types 2
+src/Corlib/System/Runtime/CompilerServices/ClassConstructorRunner.cs | System.Runtime.CompilerServices.ClassConstructorRunner.EnsureClassConstructorRun(nint*) | pointer types 2, function pointers 2, address-of 3
+src/Corlib/System/Runtime/CompilerServices/ClassConstructorRunner.cs | System.Runtime.CompilerServices.ClassConstructorRunner.Find(Step*, nint*) | pointer types 3
+src/Corlib/System/Runtime/CompilerServices/ClassConstructorRunner.cs | System.Runtime.CompilerServices.ClassConstructorRunner.Mark.OfThisThread() | Unsafe calls 1
+src/Corlib/System/Runtime/CompilerServices/ClassConstructorRunner.cs | System.Runtime.CompilerServices.ClassConstructorRunner.Remove(Step*, Step*) | pointer types 2
+src/Corlib/System/Runtime/CompilerServices/ClassConstructorRunner.cs | System.Runtime.CompilerServices.ClassConstructorRunner.Step.Context | pointer types 1
+src/Corlib/System/Runtime/CompilerServices/ClassConstructorRunner.cs | System.Runtime.CompilerServices.ClassConstructorRunner.Step.Next | pointer types 1
+src/Corlib/System/Runtime/CompilerServices/ClassConstructorRunner.cs | System.Runtime.CompilerServices.ClassConstructorRunner.TryBegin(Step*) | pointer types 1
+src/Corlib/System/Runtime/CompilerServices/ClassConstructorRunner.cs | System.Runtime.CompilerServices.ClassConstructorRunner.WaitsForThis(Step*, nint) | pointer types 1
+src/Corlib/System/Runtime/CompilerServices/ClassConstructorRunner.cs | System.Runtime.CompilerServices.ClassConstructorRunner.s_running | pointer types 1
+src/Corlib/System/Runtime/CompilerServices/ClassConstructorRunner.cs | System.Runtime.CompilerServices.ClassConstructorRunner.s_waiting | pointer types 1
 src/Corlib/System/Runtime/CompilerServices/RuntimeHelpers.cs | System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(object) | unsafe, Unsafe calls 1
 src/Corlib/System/Runtime/CompilerServices/RuntimeHelpers.cs | System.Runtime.CompilerServices.RuntimeHelpers.OffsetToStringData | unsafe
 src/Corlib/System/Runtime/CompilerServices/RuntimeHelpers.cs | System.Runtime.CompilerServices.RuntimeHelpers.SetNextCallGenericContext(void*) | unsafe, pointer types 1

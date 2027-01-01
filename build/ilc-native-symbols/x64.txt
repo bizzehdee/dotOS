@@ -9,6 +9,7 @@ RhpInterfaceDispatch
 RhpNewArrayFast
 RhpNewFast
 RhpNewPtrArrayFast
+RhpRethrow
 RhpReversePInvoke
 RhpReversePInvokeReturn
 RhpThrowEx
@@ -16,5 +17,7 @@ __security_cookie
 __tls_get_addr
 dk_fail
 dk_inlined_thread_static_base
+dk_sleep_on
+dk_wake
 fmod
 fmodf

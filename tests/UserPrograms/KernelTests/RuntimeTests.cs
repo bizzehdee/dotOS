@@ -23,6 +23,7 @@ namespace DotOS.Tests.KernelTests
         private static int[] s_boxed;
         private static Lock s_lock;
         private static int s_shared;
+        private static int s_constructed;
 
         public static int Run(string[] args)
         {
@@ -31,6 +32,7 @@ namespace DotOS.Tests.KernelTests
             ok &= Heap();
             ok &= ThreadStatics();
             ok &= ThreadStaticsBesideAConstructor();
+            ok &= ConstructorsAmongThreads();
             ok &= JoinGivesBack();
             ok &= LockCounts();
             Thread.Sleep(10);
@@ -143,6 +145,91 @@ namespace DotOS.Tests.KernelTests
 
             // Nothing that the compiler could do in advance.
             static Constructed() => s_all = new int[s_counted.Length];
+        }
+
+        // Another thread waits until a class is ready (#250), unless it would wait for itself.
+        private static bool ConstructorsAmongThreads()
+        {
+            var whole = 0;
+            Together(_ => System.Threading.Interlocked.Add(ref whole, Slow.s_value));
+            var ok = Kernel.Check(whole == Workers * 9 && s_constructed == 1, "runtime: a thread saw a class before its static constructor had ended");
+
+            // Each needs the other one's class: one of them sees it half made, and both end.
+            Together(index => _ = index % 2 == 0 ? First.s_value : Second.s_value);
+            ok &= Kernel.Check(First.s_value + Second.s_value is 4 or 5, "runtime: two classes that need each other are wrong");
+
+            var failed = 0;
+            Together(_ =>
+            {
+                try
+                {
+                    System.Threading.Interlocked.Add(ref failed, Failing.s_value);
+                }
+                catch (TypeInitializationException)
+                {
+                    System.Threading.Interlocked.Add(ref failed, 1);
+                }
+            });
+            return ok & Kernel.Check(failed == Workers, "runtime: a class whose static constructor failed was used");
+        }
+
+        private static void Together(Action<int> what)
+        {
+            var threads = new Thread[Workers];
+            for (var i = 0; i < Workers; i++)
+            {
+                var index = i;
+                threads[i] = Thread.Start(() => what(index));
+            }
+
+            foreach (var thread in threads)
+                thread.Join();
+        }
+
+        private static class Slow
+        {
+            public static readonly int s_value;
+
+            static Slow()
+            {
+                Thread.Sleep(20);
+                s_value = 9;
+                s_constructed++;
+            }
+        }
+
+        private static class First
+        {
+            public static readonly int s_value;
+
+            static First()
+            {
+                Thread.Sleep(20);
+                s_value = 1 + Second.s_value;
+            }
+        }
+
+        private static class Second
+        {
+            public static readonly int s_value;
+
+            static Second()
+            {
+                Thread.Sleep(20);
+                s_value = 2 + First.s_value;
+            }
+        }
+
+        private static class Failing
+        {
+            public static readonly int s_value;
+
+            static Failing()
+            {
+                Thread.Sleep(20);
+                s_value = 100;
+                throw new InvalidOperationException();
+            }
         }
 
         private static void CountOwn(int index)
