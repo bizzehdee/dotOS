@@ -12,7 +12,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../Shared/CryptoVectors.cs" Link="CryptoVectors.cs" />
-    <Compile Include="../Shared/ExceptionCheck.cs;../Shared/ExceptionExpected.cs" Link="%(Filename)%(Extension)" />
+    <Compile Include="../Shared/ExceptionCheck.cs;../Shared/ExceptionExpected.cs;../Shared/TaskCheck.cs;../Shared/TaskExpected.cs" Link="%(Filename)%(Extension)" />
     <Compile Include="../Shared/FloatCheck.cs" Link="FloatCheck.cs" />
     <Compile Include="../Shared/VectorCheck.cs" Link="VectorCheck.cs" />
     <ProjectReference Include="../../../src/User/Crypto/DotOS.Crypto.csproj" />

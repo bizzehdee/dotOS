@@ -424,6 +424,16 @@ namespace DotKernel.Core.Boot
                 KernelLog.WriteLine("test scenario: user-exceptions");
                 KernelTestScenarios.Exceptions();
             }
+            else if (CommandLine.HasToken("dk.test-scenario=user-tasks"))
+            {
+                KernelLog.WriteLine("test scenario: user-tasks");
+                KernelTestScenarios.Tasks();
+            }
+            else if (CommandLine.HasToken("dk.test-scenario=user-tasks-speed"))
+            {
+                KernelLog.WriteLine("test scenario: user-tasks-speed");
+                KernelTestScenarios.Run("tasks-speed");
+            }
             else if (CommandLine.HasToken("dk.test-scenario=user-gc"))
             {
                 KernelLog.WriteLine("test scenario: user-gc");

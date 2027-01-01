@@ -105,6 +105,43 @@ public sealed class AppTests : IDisposable
     }
 
     [Fact]
+    public void AfterAnAwaitAHandlerIsOnTheAppsThread()
+    {
+        var own = Environment.CurrentManagedThreadId;
+        var before = SynchronizationContext.Current;
+        async void Handle()
+        {
+            _said.Add(Where("begins"));
+            await Task.Delay(20);
+            _said.Add(Where("waited"));
+            _said.Add(await Task.Run(() => Where("computed")));
+            _said.Add(Where("has it"));
+            // It ends beside the loop, which sleeps then.
+            await Task.Delay(20).ConfigureAwait(false);
+            _said.Add(Where("ends"));
+        }
+
+        App.Post(Handle);
+        // No window, and nothing else: the loop goes on for as long as the handler does.
+        Assert.Equal(Status.Ok, App.Run());
+        Assert.Equal(["begins here", "waited here", "computed elsewhere", "has it here", "ends elsewhere"], _said);
+        Assert.Same(before, SynchronizationContext.Current);
+
+        string Where(string what) => what + (Environment.CurrentManagedThreadId == own ? " here" : " elsewhere");
+    }
+
+    [Fact]
+    public void WhatAnAsyncHandlerThrowsComesOutOfTheLoop()
+    {
+        App.Post(async void () =>
+        {
+            await Task.Yield();
+            throw new InvalidOperationException("from a handler");
+        });
+        Assert.Equal("from a handler", Assert.Throws<InvalidOperationException>(() => App.Run()).Message);
+    }
+
+    [Fact]
     public void ASignalOfAServiceCallsItsOwnHandler()
     {
         ulong heard = 0;

@@ -334,23 +334,6 @@ namespace System
         internal override string DefaultMessage => "out of memory";
     }
 
-    public class OperationCanceledException : Exception
-    {
-        public OperationCanceledException()
-        {
-        }
-
-        public OperationCanceledException(string message) : base(message)
-        {
-        }
-
-        public OperationCanceledException(string message, Exception innerException) : base(message, innerException)
-        {
-        }
-
-        internal override string DefaultMessage => "the operation was cancelled";
-    }
-
     public class TimeoutException : Exception
     {
         public TimeoutException()

@@ -53,6 +53,7 @@ namespace DotOS.User.Runtime
 
             Allocation.GiveBackBlocks(Thread.CurrentRecord);
             // The main thread's stack stays mapped, but nothing on it is live any more: the collector skips it.
+            LiveThreads.EndMain((ulong)(uint)code);
             Thread.CurrentRecord->State = ThreadRecord.Exiting;
             Syscalls.ThreadExit((ulong)(uint)code);
         }

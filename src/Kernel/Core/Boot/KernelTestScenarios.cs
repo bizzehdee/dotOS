@@ -194,6 +194,33 @@ namespace DotKernel.Core.Boot
             KernelStop.Succeed();
         }
 
+        // user-tasks (#231): the cases, with as many free frames after a second round as after the first; a process with room for three threads and one with none
+        // but its own; one whose Main returns while the pool works; and what an async void method throws.
+        public static void Tasks()
+        {
+            HalCpu.EnableInterrupts();
+            ulong freeAfterFirst = 0;
+            for (var round = 0; round < 2; round++)
+            {
+                RunOne("tasks", 0, 0, 0);
+                if (round == 0)
+                    freeAfterFirst = Mm.PhysicalMemory.FreeFrames;
+                else if (Mm.PhysicalMemory.FreeFrames != freeAfterFirst)
+                    KernelStop.Fail("user-tasks: frames leaked");
+            }
+
+            RunOne("tasks-few", 0, 3, 0);
+            RunOne("tasks-few", 0, 1, 0);
+            var left = Start("tasks-left", 0, 0, 0);
+            if (left.End != ProcessEnd.Exited || left.Code != 42)
+                KernelStop.Fail("user-tasks: a process whose Main had returned did not end with Main's code");
+            var thrown = Start("tasks-async-void", 0, 0, 0);
+            if (thrown.End != ProcessEnd.Exited || thrown.Code != 255)
+                KernelStop.Fail("user-tasks: what an async void method threw did not end its process with 255");
+            KernelLog.WriteLine("user-tasks: no frames leaked, and processes end as they should");
+            KernelStop.Succeed();
+        }
+
         // user-exceptions (#120): the cases, then what is caught when memory runs out, and what nobody catches.
         public static void Exceptions()
         {

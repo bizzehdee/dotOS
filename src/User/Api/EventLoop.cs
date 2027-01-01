@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Threading;
 using DotOS.Abi;
 using DotOS.Interfaces;
 using DotOS.Ipc;
@@ -32,7 +33,13 @@ namespace DotOS.Api
         private bool _isRunning;
         private bool _isStopped;
 
-        public EventLoop(Func<ulong> clock) => _clock = clock;
+        private readonly LoopContext _context;
+
+        public EventLoop(Func<ulong> clock)
+        {
+            _clock = clock;
+            _context = new LoopContext(this);
+        }
 
         public bool RunsWithoutWindows { get; set; }
 
@@ -200,6 +207,20 @@ namespace DotOS.Api
         /// <summary>Deals with all that happened, then lets the windows show what is new. The host tests call it instead of <see cref="Run"/>.</summary>
         public void Turn(ulong bits)
         {
+            var before = SynchronizationContext.Current;
+            SynchronizationContext.SetSynchronizationContext(_context);
+            try
+            {
+                TurnInContext(bits);
+            }
+            finally
+            {
+                SynchronizationContext.SetSynchronizationContext(before);
+            }
+        }
+
+        private void TurnInContext(ulong bits)
+        {
             if ((bits & (IAppDisplay.EventBit | INativeApi.ReturnedBit)) != 0)
             {
                 foreach (var window in _windows.ToArray())
@@ -333,6 +354,21 @@ namespace DotOS.Api
                 _changed = Notification.Create(out status);
             _lock.Exit();
             return status;
+        }
+
+        /// <summary>Brings the rest of an <c>async</c> method back to the app's thread, and keeps the loop going while an <c>async void</c> one is not done (#231).</summary>
+        private sealed class LoopContext : SynchronizationContext
+        {
+            private readonly EventLoop _loop;
+
+            public LoopContext(EventLoop loop) => _loop = loop;
+
+            public override void Post(SendOrPostCallback d, object state) => _loop.Post(() => d(state));
+
+            public override void OperationStarted() => _loop.Count(1);
+
+            // It may end on another thread while the loop sleeps.
+            public override void OperationCompleted() => _loop.Post(() => _loop.Count(-1));
         }
     }
 }

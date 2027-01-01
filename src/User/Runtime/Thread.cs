@@ -45,18 +45,21 @@ namespace DotOS.User.Runtime
         /// Starts <paramref name="start"/> on a new thread with a stack of at least <paramref name="stackBytes"/>; null
         /// when memory, the quota or the kernel refuses, also after a collection (#160).
         /// </summary>
-        public static Thread Start(Action start, ulong stackBytes = DefaultStackBytes)
+        public static Thread Start(Action start, ulong stackBytes = DefaultStackBytes) => Start(start, stackBytes, isBackground: false);
+
+        /// <param name="isBackground">It does not keep the program alive: that ends with its last other thread (#231).</param>
+        internal static Thread Start(Action start, ulong stackBytes, bool isBackground)
         {
             if (start == null)
                 return null;
-            var thread = TryStart(start, stackBytes);
+            var thread = TryStart(start, stackBytes, isBackground);
             if (thread != null)
                 return thread;
             Allocation.Collect();
-            return TryStart(start, stackBytes);
+            return TryStart(start, stackBytes, isBackground);
         }
 
-        private static Thread TryStart(Action start, ulong stackBytes)
+        private static Thread TryStart(Action start, ulong stackBytes, bool isBackground)
         {
             ThreadRecords.ReapFinished();
 
@@ -85,6 +88,7 @@ namespace DotOS.User.Runtime
             record->StackHigh = tlsStart;
             record->Region = region;
             record->Memory = PageHeap.HandleOf(region);
+            record->IsBackground = isBackground;
             object startObject = start;
             record->Start = Unsafe.As<object, nint>(ref startObject);
 
@@ -98,8 +102,10 @@ namespace DotOS.User.Runtime
             }
 
             record->Handle = handle;
+            LiveThreads.Count(isBackground, 1);
             if (Syscalls.ThreadStart(handle) != Status.Ok)
             {
+                LiveThreads.Count(isBackground, -1);
                 record->Start = 0;
                 Syscalls.CapClose(handle);
                 ThreadRecords.Give(record);
@@ -170,6 +176,7 @@ namespace DotOS.User.Runtime
             record->InlinedSlot = 0;
             record->ThreadStatics = 0;
             Allocation.GiveBackBlocks(record);
+            LiveThreads.End(record->IsBackground);
             Volatile.Write(ref record->State, ThreadRecord.Exiting);
             Finish(record->Memory, &record->State, ThreadRecord.Finished);
         }
@@ -246,6 +253,9 @@ namespace DotOS.User.Runtime
         /// <summary>The free blocks it makes small objects of (#230).</summary>
         public ThreadBlocks Blocks;
 
+        /// <summary>Whether the program ends although it runs (#231).</summary>
+        public bool IsBackground;
+
         /// <summary>Whether the collector holds a suspension on it (#43), under the record lock.</summary>
         public bool Suspended;
 
@@ -287,6 +297,7 @@ namespace DotOS.User.Runtime
                 record->Blocks = default;
                 record->Suspended = false;
                 record->Active = null;
+                record->IsBackground = false;
             }
 
             s_lock.Exit();

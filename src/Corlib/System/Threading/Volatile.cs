@@ -44,6 +44,21 @@ namespace System.Threading
         [Intrinsic]
         public static void Write(ref ulong location, ulong value) => Unsafe.As<ulong, VolatileUIntPtr>(ref location).Value = (nuint)value;
 
+        public static bool Read(ref bool location) => Unsafe.As<bool, VolatileByte>(ref location).Value != 0;
+
+        public static void Write(ref bool location, bool value) => Unsafe.As<bool, VolatileByte>(ref location).Value = value ? (byte)1 : (byte)0;
+
+        public static T Read<T>(ref T location)
+            where T : class => Unsafe.As<T>(Unsafe.As<T, VolatileObject>(ref location).Value);
+
+        public static void Write<T>(ref T location, T value)
+            where T : class => Unsafe.As<T, VolatileObject>(ref location).Value = value;
+
+        private struct VolatileObject
+        {
+            public volatile object Value;
+        }
+
         private struct VolatileByte
         {
             public volatile byte Value;

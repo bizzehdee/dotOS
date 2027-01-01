@@ -53,6 +53,16 @@ namespace DotOS.Tests.KernelTests
                 return BclTests.ExitOnFailure();
             if (Arguments.Are("exit-code"))
                 return BclTests.ExitWithCode();
+            if (Arguments.Are("tasks"))
+                return TaskTests.Run();
+            if (Arguments.Are("tasks-few"))
+                return TaskTests.Few();
+            if (Arguments.Are("tasks-left"))
+                return TaskTests.LeftBehind();
+            if (Arguments.Are("tasks-async-void"))
+                return TaskTests.AsyncVoid();
+            if (Arguments.Are("tasks-speed"))
+                return TaskTests.Speed();
             if (Arguments.Are("exceptions"))
                 return ExceptionTests.Run();
             if (Arguments.Are("exceptions-memory"))

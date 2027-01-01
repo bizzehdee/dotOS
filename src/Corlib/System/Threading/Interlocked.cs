@@ -30,6 +30,14 @@ namespace System.Threading
         [Intrinsic]
         public static long Exchange(ref long location1, long value) => Exchange(ref location1, value);
 
+        /// <summary>For references, as <see cref="CompareExchange{T}"/>.</summary>
+        public static T Exchange<T>(ref T location1, T value)
+            where T : class
+        {
+            var before = Exchange(ref Unsafe.As<T, long>(ref location1), Unsafe.As<T, long>(ref value));
+            return Unsafe.As<long, T>(ref before);
+        }
+
         /// <summary>Adds <paramref name="value"/> and returns the sum, as CoreLib's does (an `xadd` or `amoadd`).</summary>
         public static int Add(ref int location1, int value) => ExchangeAdd(ref location1, value) + value;
 

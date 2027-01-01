@@ -149,12 +149,17 @@ src/Corlib/System/String.cs | System.String.ToLowerInvariant() | unsafe, fixed 1
 src/Corlib/System/String.cs | System.String.ToUpperInvariant() | unsafe, fixed 1, pointer types 1
 src/Corlib/System/String.cs | System.String.this[int] | Unsafe calls 1
 src/Corlib/System/Threading/Interlocked.cs | System.Threading.Interlocked.CompareExchange(T, T, T) | Unsafe calls 4
+src/Corlib/System/Threading/Interlocked.cs | System.Threading.Interlocked.Exchange(T, T) | Unsafe calls 3
+src/Corlib/System/Threading/Volatile.cs | System.Threading.Volatile.Read(T) | Unsafe calls 2
+src/Corlib/System/Threading/Volatile.cs | System.Threading.Volatile.Read(bool) | Unsafe calls 1
 src/Corlib/System/Threading/Volatile.cs | System.Threading.Volatile.Read(byte) | Unsafe calls 1
 src/Corlib/System/Threading/Volatile.cs | System.Threading.Volatile.Read(int) | Unsafe calls 1
 src/Corlib/System/Threading/Volatile.cs | System.Threading.Volatile.Read(long) | Unsafe calls 1
 src/Corlib/System/Threading/Volatile.cs | System.Threading.Volatile.Read(uint) | Unsafe calls 1
 src/Corlib/System/Threading/Volatile.cs | System.Threading.Volatile.Read(ulong) | Unsafe calls 1
 src/Corlib/System/Threading/Volatile.cs | System.Threading.Volatile.Read(ushort) | Unsafe calls 1
+src/Corlib/System/Threading/Volatile.cs | System.Threading.Volatile.Write(T, T) | Unsafe calls 1
+src/Corlib/System/Threading/Volatile.cs | System.Threading.Volatile.Write(bool, bool) | Unsafe calls 1
 src/Corlib/System/Threading/Volatile.cs | System.Threading.Volatile.Write(byte, byte) | Unsafe calls 1
 src/Corlib/System/Threading/Volatile.cs | System.Threading.Volatile.Write(int, int) | Unsafe calls 1
 src/Corlib/System/Threading/Volatile.cs | System.Threading.Volatile.Write(long, long) | Unsafe calls 1
@@ -1198,7 +1203,9 @@ src/User/Runtime/BootVolume.cs | DotOS.User.Runtime.BootVolume | unsafe
 src/User/Runtime/CommandLine.cs | DotOS.User.Runtime.CommandLine | unsafe
 src/User/Runtime/CommandLine.cs | DotOS.User.Runtime.CommandLine.Split(byte*, int, byte*, byte**) | pointer types 4
 src/User/Runtime/CorlibSupport.cs | DotOS.User.Runtime.CorlibSupport | unsafe
+src/User/Runtime/CorlibSupport.cs | DotOS.User.Runtime.CorlibSupport.SleepOn(int, int, ulong) | fixed 1, pointer types 2, address-of 1
 src/User/Runtime/CorlibSupport.cs | DotOS.User.Runtime.CorlibSupport.StringHashKey(ulong*) | pointer types 2
+src/User/Runtime/CorlibSupport.cs | DotOS.User.Runtime.CorlibSupport.Wake(int, int) | fixed 1, pointer types 2, address-of 1
 src/User/Runtime/CurrentProcess.cs | DotOS.User.Runtime.CurrentProcess.CapabilitiesHeld(ulong) | unsafe, address-of 1
 src/User/Runtime/CurrentProcess.cs | DotOS.User.Runtime.CurrentProcess.MemoryLeft(ulong) | unsafe, address-of 1
 src/User/Runtime/CurrentProcess.cs | DotOS.User.Runtime.CurrentProcess.Quota(QuotaInfo) | unsafe, address-of 1
@@ -1419,7 +1426,7 @@ src/User/Runtime/Thread.cs | DotOS.User.Runtime.Thread.Join() | pointer types 1,
 src/User/Runtime/Thread.cs | DotOS.User.Runtime.Thread.Run(ThreadRecord*) | pointer types 1, address-of 1, Unsafe calls 2
 src/User/Runtime/Thread.cs | DotOS.User.Runtime.Thread.Sleep(ulong) | address-of 1
 src/User/Runtime/Thread.cs | DotOS.User.Runtime.Thread.ThreadStaticBase(int) | Unsafe calls 3
-src/User/Runtime/Thread.cs | DotOS.User.Runtime.Thread.TryStart(Action, ulong) | pointer types 1, function pointers 1, address-of 1, Unsafe calls 1
+src/User/Runtime/Thread.cs | DotOS.User.Runtime.Thread.TryStart(Action, ulong, bool) | pointer types 1, function pointers 1, address-of 1, Unsafe calls 1
 src/User/Runtime/Thread.cs | DotOS.User.Runtime.Thread._record | pointer types 1
 src/User/Runtime/Thread.cs | DotOS.User.Runtime.ThreadRecord | unsafe
 src/User/Runtime/Thread.cs | DotOS.User.Runtime.ThreadRecord.Active | pointer types 1

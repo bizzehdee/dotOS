@@ -22,43 +22,13 @@ namespace DotOS.Tests.KernelTests
 
         public static int Run()
         {
-            var ok = IsExpected(ExceptionCheck.Run());
+            var ok = Expected.Is("exceptions", ExceptionCheck.Run(), ExceptionCheck.Expected);
             ok &= Kernel.Check(ExceptionCheck.SawCause, "exceptions: a static constructor failed without a cause");
             if (ok)
                 Debug.Print("exceptions: everything happens in the order that .NET has");
             ok &= WhileCollecting();
             Speed();
             return ok ? 0 : 1;
-        }
-
-        // Says which line is the first that is another.
-        private static bool IsExpected(string text)
-        {
-            var found = text.AsSpan();
-            var expected = ExceptionCheck.Expected.AsSpan();
-            while (found.Length != 0 || expected.Length != 0)
-            {
-                var line = NextLine(ref found);
-                var right = NextLine(ref expected);
-                if (!line.SequenceEqual(right))
-                {
-                    Debug.Print("exceptions: is        " + new string(line));
-                    Debug.Print("exceptions: should be " + new string(right));
-                    return false;
-                }
-            }
-
-            return true;
-        }
-
-        private static ReadOnlySpan<char> NextLine(ref ReadOnlySpan<char> text)
-        {
-            var end = 0;
-            while (end < text.Length && text[end] != '\n')
-                end++;
-            var line = text.Slice(0, end);
-            text = text.Slice(end < text.Length ? end + 1 : end);
-            return line;
         }
 
         // An exception on its way is known only from the stacks of the dispatcher: a collection at any moment has to find it there.
@@ -92,7 +62,7 @@ namespace DotOS.Tests.KernelTests
         {
             while (Volatile.Read(ref s_stop) == 0)
             {
-                if (!IsExpected(ExceptionCheck.Run()))
+                if (!Expected.Is("exceptions", ExceptionCheck.Run(), ExceptionCheck.Expected))
                     Interlocked.Add(ref s_failures, 1);
                 Interlocked.Add(ref s_rounds, 1);
             }

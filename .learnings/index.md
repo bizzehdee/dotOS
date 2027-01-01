@@ -180,3 +180,5 @@
 - [how-net-rounds-and-writes-floats.md](how-net-rounds-and-writes-floats.md): halves go to the even digit, and where exponents begin; read before changing how float and double are written
 - [exceptions-come-from-the-images-own-tables.md](exceptions-come-from-the-images-own-tables.md): what cannot be caught and why, and where a new corlib import needs a definition; read before changing exceptions or what the corlib imports.
 - [debug-sections-share-addresses-with-code.md](debug-sections-share-addresses-with-code.md): `$d` marks of debug sections hid code from the Cortex-A53 workaround; read before reading symbols by address.
+- [a-test-can-run-a-stale-program.md](a-test-can-run-a-stale-program.md): a failed build or a wrong path in the image leaves the old program running; read before believing a guest's silence.
+- [riscv64-reaches-thread-statics-by-calls.md](riscv64-reaches-thread-statics-by-calls.md): helpers that only riscv64 calls for `[ThreadStatic]`; read before changing thread statics or static constructors.

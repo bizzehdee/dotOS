@@ -51,7 +51,7 @@
     <Compile Include="../../src/User/Runtime/AddressRanges.cs;../../src/User/Runtime/AllocationTable.cs;../../src/User/Runtime/CommandLine.cs;../../src/User/Runtime/HashKeys.cs;../../src/User/Runtime/Ipc/IpcWire.cs;../../src/User/Runtime/Ipc/IpcMessage.cs;../../src/User/Runtime/Ipc/Handles.cs" Link="User/Runtime/%(Filename)%(Extension)" />
     <Compile Include="../../src/Corlib/System/SpanHelpers.cs" Link="Corlib/System/%(Filename)%(Extension)" />
     <Compile Include="../../src/Corlib/Internal/Runtime/Text/WholeNumber.cs;../../src/Corlib/Internal/Runtime/Text/FloatFormatting.cs;../../src/Corlib/Internal/Runtime/Text/FloatParsing.cs" Link="Corlib/Internal/Runtime/Text/%(Filename)%(Extension)" />
-    <Compile Include="../UserPrograms/Shared/ExceptionCheck.cs;../UserPrograms/Shared/ExceptionExpected.cs" Link="Corlib/%(Filename)%(Extension)" />
+    <Compile Include="../UserPrograms/Shared/ExceptionCheck.cs;../UserPrograms/Shared/ExceptionExpected.cs;../UserPrograms/Shared/TaskCheck.cs;../UserPrograms/Shared/TaskExpected.cs" Link="Corlib/%(Filename)%(Extension)" />
     <Compile Include="../UserPrograms/Shared/FloatCheck.cs" Link="Corlib/FloatCheck.cs" />
     <Compile Include="../../src/Corlib/Internal/Runtime/Text/NumberFormatting.cs" Link="Corlib/Internal/Runtime/Text/%(Filename)%(Extension)" />
     <Compile Include="../../src/User/Interfaces/ServiceName.cs;../../src/User/Interfaces/NameBadges.cs" Link="User/Interfaces/%(Filename)%(Extension)" />
