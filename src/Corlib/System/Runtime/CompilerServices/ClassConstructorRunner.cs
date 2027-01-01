@@ -1,3 +1,4 @@
+using Internal.Runtime;
 using Internal.Runtime.CompilerHelpers;
 
 namespace System.Runtime.CompilerServices
@@ -25,9 +26,12 @@ namespace System.Runtime.CompilerServices
             return nonGcStaticBase;
         }
 
-        // [ThreadStatic] is not supported in the kernel (plan M3).
+        // riscv64 alone comes here: the others have thread statics behind a TLS slot. Never in the kernel, which has none (plan M3).
         private static object CheckStaticClassConstructionReturnThreadStaticBase(void* moduleData, int typeTlsIndex, nint* context)
-            => FailFast.NotImplemented<object>();
+        {
+            EnsureClassConstructorRun(context);
+            return ThreadStatics.GetThreadStaticBaseForType(moduleData, typeTlsIndex);
+        }
 
         private static void EnsureClassConstructorRun(nint* context)
         {

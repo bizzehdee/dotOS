@@ -30,6 +30,7 @@ namespace DotOS.Tests.KernelTests
                 "runtime: Main's arguments are not runtime, alpha, beta");
             ok &= Heap();
             ok &= ThreadStatics();
+            ok &= ThreadStaticsBesideAConstructor();
             ok &= JoinGivesBack();
             ok &= LockCounts();
             Thread.Sleep(10);
@@ -122,6 +123,26 @@ namespace DotOS.Tests.KernelTests
                 ok &= Kernel.Check(s_counted[i] == (i + 1) * 1000 && s_boxed[i] == i, "runtime: a thread saw another's thread statics");
             ok &= Kernel.Check(t_counter == 7 && t_box != null && t_box.Value == -1, "runtime: the main thread's thread statics changed");
             return ok;
+        }
+
+        // On riscv64 the compiler reaches these fields by another way than others (#249).
+        private static bool ThreadStaticsBesideAConstructor()
+        {
+            var seen = 0;
+            Constructed.t_own = 5;
+            Thread.Start(() => seen = Constructed.t_own++ + Constructed.s_all.Length).Join();
+            return Kernel.Check(seen == Workers && Constructed.t_own == 5, "runtime: a thread static of a class with a static constructor is wrong");
+        }
+
+        private static class Constructed
+        {
+            [ThreadStatic]
+            public static int t_own;
+
+            public static readonly int[] s_all;
+
+            // Nothing that the compiler could do in advance.
+            static Constructed() => s_all = new int[s_counted.Length];
         }
 
         private static void CountOwn(int index)
