@@ -25,6 +25,18 @@ namespace System
 
         public static string Format(ulong value, string format) => Unsigned(value, format);
 
+        public static string Format(double value, string format) => Floating(double.Bits(value), FloatKind.Double, format);
+
+        public static string Format(float value, string format) => Floating(float.Bits(value), FloatKind.Single, format);
+
+        private static string Floating(ulong bits, in FloatKind kind, string format)
+        {
+            Span<char> buffer = stackalloc char[FloatFormatting.LongestText];
+            return FloatFormatting.TryFormat(bits, kind, format.AsSpan(), buffer, out var written)
+                ? new string(buffer.Slice(0, written))
+                : FailFast.Because<string>("unsupported number format");
+        }
+
         private static string Signed(long value, int bits, string format)
         {
             Span<char> buffer = stackalloc char[BufferLength];

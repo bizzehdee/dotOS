@@ -26,6 +26,8 @@ namespace DotOS.Tests.KernelTests
             ok &= SmallCollections();
             var vectors = VectorCheck.Run();
             ok &= Kernel.Check(vectors == VectorCheck.Expected, "bcl: Vector128 gives another result than .NET's");
+            ok &= Kernel.Check(FloatCheck.Run() == FloatCheck.Expected, "bcl: float or double gives another result than .NET's");
+            ok &= Floats();
             // Only where there are instructions for it: the loops choose by that.
             ok &= Kernel.Check(System.Runtime.Intrinsics.Vector128.IsHardwareAccelerated == (TestThreads.Machine() != TestThreads.MachineRiscV), "bcl: Vector128 is not what this machine has");
             if (ok)
@@ -239,6 +241,32 @@ namespace DotOS.Tests.KernelTests
             ok &= Kernel.Check(string.Format("{0} + {1} = {2,3}; {{braces}}", 1, 2, 3) == "1 + 2 =   3; {braces}", "bcl: string.Format");
             ok &= Kernel.Check((-128).ToString() == "-128" && ulong.MaxValue.ToString() == "18446744073709551615" && ((short)-1).ToString("X") == "FFFF", "bcl: ToString");
             ok &= Kernel.Check($"{'c'}{true}{"s"}{(byte)7:D3}" == "cTrues007", "bcl: interpolation of other types");
+            return ok;
+        }
+
+        private static bool Floats()
+        {
+            var third = 1.0 / 3;
+            var ok = Kernel.Check($"{third} {third:F2} {(float)third} {-1e300:E2} {double.NaN} {0.1 + 0.2,20}" == "0.3333333333333333 0.33 0.33333334 -1.00E+300 NaN  0.30000000000000004", "bcl: an interpolated double");
+            var seen = new Dictionary<double, int> { [double.NaN] = 1, [0.0] = 2, [1.5] = 3 };
+            ok &= Kernel.Check(seen.TryGetValue(-double.NaN, out var nan) && nan == 1 && seen.TryGetValue(-0.0, out var zero) && zero == 2 && !seen.ContainsKey(1.25), "bcl: doubles as keys");
+            var sorted = new[] { 2.5, double.NaN, -1, double.PositiveInfinity, double.NegativeInfinity, 0 };
+            Array.Sort(sorted);
+            ok &= Kernel.Check(double.IsNaN(sorted[0]) && double.IsNegativeInfinity(sorted[1]) && sorted[2] == -1 && sorted[4] == 2.5 && double.IsPositiveInfinity(sorted[5]), "bcl: sorted doubles");
+            ok &= Kernel.Check(float.TryParse("-3.4e-5", out var small) && small == -3.4e-5f && !float.TryParse("1,x", out _), "bcl: float.TryParse");
+            ok &= Kernel.Check(checked((ulong)18446744073709549568.0) == 18446744073709549568 && checked((long)-9223372036854775808.0) == long.MinValue && checked((uint)-0.9) == 0, "bcl: checked conversions at their limits");
+
+            // Not a check: how long it takes.
+            const int count = 2000;
+            var began = Clock.MonotonicNanoseconds;
+            var length = 0;
+            for (var i = 0; i < count; i++)
+                length += (third * i).ToString().Length;
+            var written = Clock.MonotonicNanoseconds;
+            for (var i = 0; i < count; i++)
+                length += double.Parse("0.33333333333333331") < 1 ? 1 : 0;
+            var read = Clock.MonotonicNanoseconds;
+            Debug.Print($"bcl: a double with 16 digits is written in {(written - began) / count} ns and read in {(read - written) / count} ns" + (length == 0 ? "!" : ""));
             return ok;
         }
 

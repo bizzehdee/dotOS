@@ -58,6 +58,7 @@ src/Corlib/Internal/Runtime/CompilerHelpers/StartupCodeHelpers.cs | Internal.Run
 src/Corlib/Internal/Runtime/MethodTable.cs | Internal.Runtime.MethodTable | unsafe
 src/Corlib/Internal/Runtime/MethodTable.cs | Internal.Runtime.MethodTable.Of() | pointer types 1
 src/Corlib/Internal/Runtime/MethodTable.cs | Internal.Runtime.MethodTable.OfObject(object) | pointer types 3, Unsafe calls 1
+src/Corlib/Internal/Runtime/Text/FloatParsing.cs | Internal.Runtime.Text.FloatParsing.TryExactly(ReadOnlySpan<char>, Digits, FloatKind, ulong) | Unsafe calls 2
 src/Corlib/Internal/Runtime/ThreadStatics.cs | Internal.Runtime.ThreadStatics | unsafe
 src/Corlib/Internal/Runtime/ThreadStatics.cs | Internal.Runtime.ThreadStatics.GetThreadStaticBaseForType(void*, int) | pointer types 1
 src/Corlib/System/Array.cs | System.Array.Clear(Array, int, int) | unsafe, pointer types 2, Unsafe calls 2
@@ -67,6 +68,8 @@ src/Corlib/System/ArrayOfT.cs | System.Array.Items | Unsafe calls 1
 src/Corlib/System/Delegate.Combining.cs | System.Delegate.IsSameType(Delegate) | unsafe
 src/Corlib/System/Delegate.Combining.cs | System.Delegate.New(MethodTable*) | unsafe, pointer types 1
 src/Corlib/System/Delegate.Combining.cs | System.Delegate.WithTargets(Wrapper[]) | unsafe, Unsafe calls 1
+src/Corlib/System/Double.cs | System.Double.Bits(double) | Unsafe calls 1
+src/Corlib/System/Double.cs | System.Double.TryParse(ReadOnlySpan<char>, double) | Unsafe calls 1
 src/Corlib/System/MemoryExtensions.cs | System.MemoryExtensions.AsSpan(string) | Unsafe calls 1
 src/Corlib/System/PrimitiveTypes.cs | System.IntPtr | unsafe
 src/Corlib/System/PrimitiveTypes.cs | System.IntPtr._value | pointer types 1
@@ -119,6 +122,8 @@ src/Corlib/System/Runtime/TypeCast.cs | System.Runtime.TypeCast.IsInstanceOfClas
 src/Corlib/System/Runtime/TypeCast.cs | System.Runtime.TypeCast.IsInstanceOfException(void*, object) | pointer types 1
 src/Corlib/System/Runtime/TypeCast.cs | System.Runtime.TypeCast.IsInstanceOfInterface(void*, object) | pointer types 1
 src/Corlib/System/Runtime/TypeCast.cs | System.Runtime.TypeCast.LdelemaRef(object[], nint, void*) | pointer types 1, Unsafe calls 1
+src/Corlib/System/Single.cs | System.Single.Bits(float) | Unsafe calls 1
+src/Corlib/System/Single.cs | System.Single.TryParse(ReadOnlySpan<char>, float) | Unsafe calls 1
 src/Corlib/System/Span.cs | System.Span..ctor(T[]) | Unsafe calls 1
 src/Corlib/System/Span.cs | System.Span..ctor(void*, int) | unsafe, pointer types 1, Unsafe calls 1
 src/Corlib/System/Span.cs | System.Span.Clear() | Unsafe calls 3

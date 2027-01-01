@@ -14,6 +14,7 @@ RhpReversePInvokeReturn
 RhpThrowEx
 __security_cookie
 __tls_get_addr
+dk_fail
 dk_inlined_thread_static_base
 fmod
 fmodf

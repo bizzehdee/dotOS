@@ -549,9 +549,6 @@ namespace System
             (c >= 'A' && c <= 'Z') || (c >= 0xC0 && c <= 0xDE && c != 0xD7) ? (char)(c + 32) : c;
     }
 
-    public struct Single { }
-    public struct Double { }
-
     public unsafe struct IntPtr : IEquatable<nint>
     {
 #pragma warning disable CS0169
