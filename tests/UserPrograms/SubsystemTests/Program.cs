@@ -9,7 +9,8 @@ namespace DotOS.Tests.SubsystemTests
     /// <summary>
     /// The subsystem tests (#56). From Init: initial handles 3 Process, 4 Input (source, subscriber and admin), 5 Time
     /// (source), 6 Time (no role), 7 Console (admin), 8 and 9 Console as two apps have it. As Process's child: <c>child &lt;code&gt;</c> signals bit 2 of the
-    /// notification it was granted and exits with that code; <c>wait</c> waits until killed.
+    /// notification it was granted and exits with that code; <c>wait</c> waits until killed;
+    /// <c>hog</c> signals it once it has all the memory that it can get, and goes on trying.
     /// </summary>
     internal static class Program
     {
@@ -24,6 +25,9 @@ namespace DotOS.Tests.SubsystemTests
                 new Notification(InitialHandles.Get(InitialHandles.FirstGrant)).Signal(ChildBit);
                 return int.Parse(args[1]);
             }
+
+            if (args.Length == 1 && args[0] == "hog")
+                Hog(new Notification(InitialHandles.Get(InitialHandles.FirstGrant)));
 
             if (args.Length == 1 && args[0] == "wait")
             {
@@ -49,6 +53,27 @@ namespace DotOS.Tests.SubsystemTests
             // The test device's thread serves for ever: end the whole process.
             CurrentProcess.Exit(ok ? 0 : 1);
             return 1;
+        }
+
+        // In ever smaller pieces, so that few capabilities hold all of it. Nothing on the heap: a program that cannot have an object ends.
+        private static void Hog(Notification full)
+        {
+            const ulong largest = 16 * 1024;            // pages
+            const ulong again = 16;
+            const ulong pauseMilliseconds = 5;
+            for (var pages = largest; pages > 0; pages /= 2)
+            {
+                while (Syscalls.MemCreate(pages, out _) == Status.Ok)
+                {
+                }
+            }
+
+            full.Signal(ChildBit);
+            while (true)
+            {
+                if (Syscalls.MemCreate(again, out _) != Status.Ok)
+                    Thread.Sleep(pauseMilliseconds);
+            }
         }
 
         public static bool Check(bool condition, string failure)
@@ -92,8 +117,8 @@ namespace DotOS.Tests.SubsystemTests
             ok &= Program.Check(process.ExitStatus(waiter, out var killed) == Status.Ok && killed == ChildProcess.KilledExitCode, "the killed child's code was not the killed code");
 
             // Refusals.
-            ok &= Program.Check(process.Prepare("no-such-program", string.Empty, 0, 0, 0, 0, string.Empty, out _) == Status.NotFound, "a missing program was prepared");
-            ok &= Program.Check(process.Prepare("subsystem-tests", "child 0", 0, 0, 0, 0, "posix", out var posix) == Status.Ok, "a start could not be prepared");
+            ok &= Program.Check(process.Prepare("no-such-program", string.Empty, 0, 0, 0, 0, 0, string.Empty, out _) == Status.NotFound, "a missing program was prepared");
+            ok &= Program.Check(process.Prepare("subsystem-tests", "child 0", 0, 0, 0, 0, 0, "posix", out var posix) == Status.Ok, "a start could not be prepared");
             var refused = Notification.Create(out _);
             ok &= Program.Check(process.Run(posix, refused.ForSignalling(out _), out _) != Status.Ok, "a native program was started as posix");
             ok &= Program.Check(process.ExitStatus(0x1_0001, out _) == Status.InvalidArgument, "another caller's or a made-up process was read");
@@ -113,7 +138,7 @@ namespace DotOS.Tests.SubsystemTests
             ended = Notification.Create(out var status);
             ulong spawn = 0;
             if (status == Status.Ok)
-                status = process.Prepare("subsystem-tests", arguments, 0, 0, 0, 0, SubsystemNote.Native, out spawn);
+                status = process.Prepare("subsystem-tests", arguments, 0, 0, 0, 0, 0, SubsystemNote.Native, out spawn);
             if (status == Status.Ok && grant.IsValid)
                 status = process.Grant(spawn, new Capability(grant.Handle), Rights.Signal);
             if (status == Status.Ok)

@@ -43,8 +43,8 @@ namespace DotOS.Init
         // A watcher for each driver instance, of which it allows 32, and its own few (#70).
         private const ulong DeviceThreads = 48;
 
-        // Storage's (#71): 2 MiB of cache for each of 16 disks, with room for the collector, and a thread for each.
-        private const ulong StorageMemoryBytes = 44UL * 1024 * 1024;
+        // Storage's (#71): 2 MiB of cache for each of 16 disks and its copy of the initrd (#75), with room for the collector, and a thread for each.
+        private const ulong StorageMemoryBytes = 76UL * 1024 * 1024;
         private const ulong StorageThreads = 24;
         private const ulong StorageCapabilities = 256;
 
@@ -88,6 +88,7 @@ namespace DotOS.Init
         private const string DriversPrefix = "drivers/";
         private const int MaxKeyBytes = 4096;
         private const string RecordEnding = ".sig";
+        private const string ManifestEnding = ".manifest";
         private const string RootsMember = "trusted-roots";             // the authorities whose certificates are believed (#93)
         private const int MaxRootsBytes = 1024 * 1024;
         private const string SansMember = "fonts/sans.ttf";              // what windows write with (#96)
@@ -104,13 +105,12 @@ namespace DotOS.Init
         private const ulong NameCapabilities = 512;
 
         // Process carves every quota but Name's from its own (#56): ApiNative's, each app's, and the tests'.
-        // Its memory is all that the machine has for programs, but for Init's own. To this comes the size of the initrd: Storage gets a copy of it when it is started again, and
-        // Device one of the drivers in it, both at once if they ended together (#75, #222).
-        private const ulong InitMemoryBytes = 32UL * 1024 * 1024;
+        // Its memory is all that the machine has for programs, but for Init's own. To this comes what Init keeps of the initrd, and the copy of the drivers in it that Device
+        // gets whenever it is started (#222).
+        private const ulong InitMemoryBytes = 16UL * 1024 * 1024;
         private const ulong ProcessThreads = 900;       // of the root's 1024: Init has one for each program that it watches, and Name its own
 
-        // Measured (#215): the most that each used in all integration tests, and about half as much again. What a service holds and does not use is missing for apps and
-        // drivers. `memory` in the shell shows what each uses; MemoryTests fails when too little is left.
+        // Measured (#215): the most that each used in all integration tests, and about half as much again. These are ceilings and cost nothing (#257).
         private const ulong LogMemoryBytes = 10UL * 1024 * 1024;        // Config's too (#60)
         private const ulong LogCapabilities = 96;
         private const ulong PermissionMemoryBytes = 8UL * 1024 * 1024;
@@ -123,6 +123,29 @@ namespace DotOS.Init
         private const ulong PickerMemoryBytes = 12UL * 1024 * 1024;
         private const ulong TerminalMemoryBytes = 14UL * 1024 * 1024;
         private const ulong ProcessCapabilities = 7424;
+
+        // What is set aside for each (#257), which nobody else can use: about what it has with the desktop up. For more, such as the lock's hash, there is what apps leave
+        // free (IProcessService.Headroom). `memory` in the shell shows what each uses; MemoryTests fails when too little is left.
+        private const ulong ConsoleGuaranteed = 5UL * 1024 * 1024;
+        private const ulong ShellGuaranteed = 4UL * 1024 * 1024;
+        private const ulong DeployGuaranteed = 2UL * 1024 * 1024;
+        private const ulong PowerGuaranteed = 3UL * 1024 * 1024;
+        private const ulong InputGuaranteed = 3UL * 1024 * 1024;
+        private const ulong LogGuaranteed = 6UL * 1024 * 1024;
+        private const ulong PermissionGuaranteed = 3UL * 1024 * 1024;
+        private const ulong StorageGuaranteed = 34UL * 1024 * 1024;
+        private const ulong TimeGuaranteed = 3UL * 1024 * 1024;
+        private const ulong NetworkGuaranteed = 7UL * 1024 * 1024;
+        private const ulong DisplayGuaranteed = 11UL * 1024 * 1024;
+        private const ulong DesktopGuaranteed = 8UL * 1024 * 1024;
+        private const ulong FileSystemGuaranteed = 6UL * 1024 * 1024;
+        private const ulong PackageGuaranteed = 7UL * 1024 * 1024;
+        private const ulong DeviceGuaranteed = 21UL * 1024 * 1024;
+        private const ulong AcpiGuaranteed = 11UL * 1024 * 1024;
+        private const ulong ApiNativeGuaranteed = 7UL * 1024 * 1024;
+        private const ulong PickerGuaranteed = 3UL * 1024 * 1024;
+        private const ulong NameGuaranteed = 2UL * 1024 * 1024;
+        private const ulong ProcessGuaranteed = 32UL * 1024 * 1024;     // the initrd is in it
         private const ulong ProcessCpuWeight = 896;
 
         // ApiNative's own: apps' quotas come from Process now, so a waiting thread per app and a capability or two each.
@@ -207,7 +230,7 @@ namespace DotOS.Init
             var desktopTests = Arguments.Are("desktop-tests");
             var stays = args.Length == 0 || isConsole || shellTests || desktopTests;
             var ok = true;
-            var process = StartProcess(archive, processEndpoint, out var processChild);
+            var process = StartProcess(ref archive, processEndpoint, out var processChild);
             if (process != null)
             {
                 // Process is never restarted: the programs it started outlive it, and a new one could not take them back.
@@ -333,8 +356,8 @@ namespace DotOS.Init
                 if (ok && !deviceTests && acpi != null)
                     GiveDevices(acpiEndpoint, deviceEndpoint);
                 // Storage (#71) finds the disks by itself, whenever they come and whenever Device restarts.
-                var storage = device == null ? null : Supervise("storage", process, StartStorage(process, archive, storageEndpoint, deviceEndpoint),
-                    () => StartStorage(process, archive, storageEndpoint, deviceEndpoint), null);
+                var storage = device == null ? null : Supervise("storage", process, StartStorage(process, storageEndpoint, deviceEndpoint),
+                    () => StartStorage(process, storageEndpoint, deviceEndpoint), null);
                 ok &= storage != null;
                 // FileSystem (#75) follows the volumes as Storage follows the disks.
                 var files = storage == null ? null : Supervise("filesystem", process, StartFileSystem(process, filesEndpoint, storageEndpoint, deviceEndpoint, timeEndpoint),
@@ -500,12 +523,12 @@ namespace DotOS.Init
             var input = inputEndpoint.ForSending(ServiceRoles.Subscriber, out _);
             var writer = SystemLog.Writer("console", LogBadges.Auditor);
             if (!serial.IsValid)
-                return StartService(process, "console", new ProgramOptions { MemoryBytes = ConsoleMemoryBytes, CpuWeight = ServiceCpuWeight }, consoleEndpoint, input, writer);
+                return StartService(process, "console", new ProgramOptions { MemoryBytes = ConsoleMemoryBytes, MemoryGuaranteed = ConsoleGuaranteed, CpuWeight = ServiceCpuWeight }, consoleEndpoint, input, writer);
             var own = consoleEndpoint.Duplicate(Rights.Receive | Rights.Transfer, out var status);
             var port = new Capability(serial.Handle).Duplicate(Rights.Read | Rights.Write | Rights.Transfer, out var copied);
             if (status != Status.Ok || copied != Status.Ok)
                 return null;
-            var id = Spawn(process, "console", new ProgramOptions { MemoryBytes = ConsoleMemoryBytes, CpuWeight = ServiceCpuWeight },
+            var id = Spawn(process, "console", new ProgramOptions { MemoryBytes = ConsoleMemoryBytes, MemoryGuaranteed = ConsoleGuaranteed, CpuWeight = ServiceCpuWeight },
                 new[] { new Capability(own.Handle), new Capability(input.Handle), new Capability(writer.Handle), port },
                 new[] { Rights.Receive, Rights.Send, Rights.Send, Rights.Read | Rights.Write }, out var ended);
             return id == 0 ? null : new ServiceRunInfo("console", id, ended);
@@ -535,7 +558,7 @@ namespace DotOS.Init
                 return null;
             }
 
-            var id = Spawn(process, "shell", new ProgramOptions { MemoryBytes = ShellMemoryBytes, CpuWeight = ServiceCpuWeight },
+            var id = Spawn(process, "shell", new ProgramOptions { MemoryBytes = ShellMemoryBytes, MemoryGuaranteed = ShellGuaranteed, CpuWeight = ServiceCpuWeight },
                 new[]
                 {
                     new Capability(console.Handle), new Capability(device.Handle), new Capability(time.Handle), new Capability(files.Handle), new Capability(packages.Handle),
@@ -553,7 +576,7 @@ namespace DotOS.Init
             var packages = packageEndpoint.ForSending(IPackages.DeployBadge, out var madePackages);
             if (madeDevice != Status.Ok || madePackages != Status.Ok)
                 return null;
-            var id = Spawn(process, "deploy", new ProgramOptions { MemoryBytes = DeployMemoryBytes, CpuWeight = ServiceCpuWeight },
+            var id = Spawn(process, "deploy", new ProgramOptions { MemoryBytes = DeployMemoryBytes, MemoryGuaranteed = DeployGuaranteed, CpuWeight = ServiceCpuWeight },
                 new[] { new Capability(device.Handle), new Capability(packages.Handle) }, new[] { Rights.Send, Rights.Send }, out var ended);
             return id == 0 ? null : new ServiceRunInfo("deploy", id, ended);
         }
@@ -568,7 +591,7 @@ namespace DotOS.Init
             var settings = SystemLog.Section("power", "config.profile = string balanced");
             if (copied != Status.Ok || madeDevice != Status.Ok || made != Status.Ok)
                 return null;
-            var id = Spawn(process, "power", new ProgramOptions { MemoryBytes = PowerMemoryBytes, CpuWeight = ServiceCpuWeight },
+            var id = Spawn(process, "power", new ProgramOptions { MemoryBytes = PowerMemoryBytes, MemoryGuaranteed = PowerGuaranteed, CpuWeight = ServiceCpuWeight },
                 new[] { new Capability(own.Handle), new Capability(device.Handle), new Capability(signaller.Handle), new Capability(settings.Handle) },
                 new[] { Rights.Receive, Rights.Send, Rights.Signal, Rights.Send }, out var ended);
             return id == 0 ? null : new ServiceRunInfo("power", id, ended);
@@ -668,7 +691,7 @@ namespace DotOS.Init
 
         // Input's Config section (#60): its keymap, US by default.
         private static ServiceRunInfo StartInput(ProcessServiceProxy process, Endpoint inputEndpoint) =>
-            StartService(process, "input", new ProgramOptions { MemoryBytes = InputMemoryBytes, CpuWeight = ServiceCpuWeight }, inputEndpoint, InputSection());
+            StartService(process, "input", new ProgramOptions { MemoryBytes = InputMemoryBytes, MemoryGuaranteed = InputGuaranteed, CpuWeight = ServiceCpuWeight }, inputEndpoint, InputSection());
 
         private static Endpoint InputSection() => SystemLog.Section("input", "config.keymap = string us\nconfig.pointer-speed = int 100");
 
@@ -733,7 +756,7 @@ namespace DotOS.Init
                 return null;
             }
 
-            var id = Spawn(process, "acpi", new ProgramOptions(),
+            var id = Spawn(process, "acpi", new ProgramOptions { MemoryGuaranteed = AcpiGuaranteed },
                 new[] { new Capability(own.Handle), new Capability(regions.Handle), new Capability(drivers.Handle) },
                 new[] { Rights.Receive, Rights.Read | Rights.Write, lending }, out var ended);
             return id == 0 ? null : new ServiceRunInfo("acpi", id, ended);
@@ -753,7 +776,7 @@ namespace DotOS.Init
                 return null;
             }
 
-            var id = Spawn(process, "log", new ProgramOptions { MemoryBytes = LogMemoryBytes, Capabilities = LogCapabilities, CpuWeight = ServiceCpuWeight }, new[] { new Capability(own.Handle), reader, new Capability(files.Handle) },
+            var id = Spawn(process, "log", new ProgramOptions { MemoryBytes = LogMemoryBytes, MemoryGuaranteed = LogGuaranteed, Capabilities = LogCapabilities, CpuWeight = ServiceCpuWeight }, new[] { new Capability(own.Handle), reader, new Capability(files.Handle) },
                 new[] { ServerRights, Rights.Read, Rights.Send }, out var ended);
             return id == 0 ? null : new ServiceRunInfo("log", id, ended);
         }
@@ -782,7 +805,7 @@ namespace DotOS.Init
                 rights[i + 1] = Rights.Send;
             }
 
-            var id = Spawn(process, program, new ProgramOptions { MemoryBytes = LogMemoryBytes, CpuWeight = ServiceCpuWeight }, grants, rights, out var ended);
+            var id = Spawn(process, program, new ProgramOptions { MemoryBytes = LogMemoryBytes, MemoryGuaranteed = LogGuaranteed, CpuWeight = ServiceCpuWeight }, grants, rights, out var ended);
             return id == 0 ? null : new ServiceRunInfo(program, id, ended);
         }
 
@@ -842,7 +865,7 @@ namespace DotOS.Init
             var prompt = consoleEndpoint.ForSending(ServiceRoles.Prompt, out var madePrompt);
             var time = timeEndpoint.ForSending(NoRoleBadge, out var madeTime);
             return madeConfig != Status.Ok || madePrompt != Status.Ok || madeTime != Status.Ok ? null
-                : StartService(process, "permissions", new ProgramOptions { MemoryBytes = PermissionMemoryBytes, Threads = PermissionThreads, CpuWeight = ServiceCpuWeight }, permissionsEndpoint, config, prompt, time, SystemLog.Writer("permissions", LogBadges.Auditor));
+                : StartService(process, "permissions", new ProgramOptions { MemoryBytes = PermissionMemoryBytes, MemoryGuaranteed = PermissionGuaranteed, Threads = PermissionThreads, CpuWeight = ServiceCpuWeight }, permissionsEndpoint, config, prompt, time, SystemLog.Writer("permissions", LogBadges.Auditor));
         }
 
         // What Init made only to send, once the call that sent it is over: the receiver has its own copy (#152).
@@ -857,7 +880,7 @@ namespace DotOS.Init
 
         private static ProgramOptions NameOptions(Endpoint nameEndpoint)
         {
-            var options = new ProgramOptions { Capabilities = NameCapabilities };
+            var options = new ProgramOptions { Capabilities = NameCapabilities, MemoryGuaranteed = NameGuaranteed };
             options.Grant(nameEndpoint, ServerRights);
             return options;
         }
@@ -909,21 +932,40 @@ namespace DotOS.Init
                 Debug.Print("device could not reload the drivers that feed a restarted subsystem: " + Describe(status));
         }
 
-        // Process, with its endpoint and a quota to carve everyone else's from, then the programs: a copy of the initrd,
-        // moved to it. Null when any step fails.
-        private static ProcessServiceProxy StartProcess(ProgramArchive archive, Endpoint processEndpoint, out ChildProcess child)
+        // Of the initrd, what Device gets.
+        private static bool IsForDevice(string member) => member.StartsWith(DriversPrefix, StringComparison.Ordinal) || member == BuildKeyMember;
+
+        // And what Init needs later on: no program but Name, which it starts without Process.
+        private static bool IsForInit(string member) =>
+            member.IndexOf('/') >= 0 || member.EndsWith(RecordEnding) || member.EndsWith(ManifestEnding) || member == "name" || member == RootsMember || member == BuildKeyMember;
+
+        // Process, with its endpoint and a quota for everyone else's, then the programs: the initrd itself moves to it, and `archive` is what Init keeps of it
+        // from then on (#257). Null when any step fails.
+        private static ProcessServiceProxy StartProcess(ref ProgramArchive archive, Endpoint processEndpoint, out ChildProcess child)
         {
             child = null;
-            var own = InitMemoryBytes + archive.Bytes;
-            if (CurrentProcess.MemoryLeft(out var memory) != Status.Ok || memory <= own)
+            ProgramArchive kept = null;
+            var some = archive.CopyMembers(IsForInit, out var copied);
+            if (copied == Status.Ok)
+                kept = ProgramArchive.Open(some, out copied);
+            if (kept == null)
             {
-                Debug.Print("no memory for process and what it starts: " + memory / (1024 * 1024) + " MiB");
+                Debug.Print("no memory for init's part of the initrd: " + Describe(copied));
+                return null;
+            }
+
+            // Nothing that Process starts can take Init's own.
+            var own = InitMemoryBytes + kept.Bytes + kept.BytesOf(IsForDevice);
+            if (CurrentProcess.Quota(out var quota) != Status.Ok || quota.MemoryLimit <= own + ProcessGuaranteed)
+            {
+                Debug.Print("no memory for process and what it starts: " + quota.MemoryLimit / (1024 * 1024) + " MiB");
                 return null;
             }
 
             var options = new ProgramOptions
             {
-                MemoryBytes = memory - own,
+                MemoryBytes = quota.MemoryLimit - own,
+                MemoryGuaranteed = ProcessGuaranteed,
                 Threads = ProcessThreads,
                 Capabilities = ProcessCapabilities,
                 CpuWeight = ProcessCpuWeight,
@@ -934,8 +976,9 @@ namespace DotOS.Init
                 return null;
 
             var process = new ProcessServiceProxy(processEndpoint.ForSending(IProcessService.InitBadge, out var made));
-            var programs = archive.CopyArchive(out var copied);
-            var status = made != Status.Ok ? made : copied != Status.Ok ? copied : process.UsePrograms(programs);
+            var programs = archive.Detach();
+            archive = kept;
+            var status = made != Status.Ok ? made : process.UsePrograms(programs);
             if (status == Status.Ok)
                 return process;
             Debug.Print("process has no programs: " + Describe(status));
@@ -951,7 +994,7 @@ namespace DotOS.Init
             ulong id = 0;
             if (status == Status.Ok)
             {
-                status = process.Prepare(program, quota.Arguments, quota.MemoryBytes, quota.Threads, quota.Capabilities, quota.CpuWeight,
+                status = process.Prepare(program, quota.Arguments, quota.MemoryBytes, quota.MemoryGuaranteed, quota.Threads, quota.Capabilities, quota.CpuWeight,
                     string.Empty, out var spawn);
                 for (var i = 0; status == Status.Ok && i < grants.Length; i++)
                     status = process.Grant(spawn, grants[i], rights[i]);
@@ -1018,17 +1061,19 @@ namespace DotOS.Init
 
         // Storage (#71): its endpoint, Device with the one role that opens disks, and its Config section; then a copy of the initrd (#76),
         // which FileSystem shows. The system does without that copy.
-        private static ServiceRunInfo StartStorage(ProcessServiceProxy process, ProgramArchive archive, Endpoint storageEndpoint, Endpoint deviceEndpoint)
+        private static ServiceRunInfo StartStorage(ProcessServiceProxy process, Endpoint storageEndpoint, Endpoint deviceEndpoint)
         {
             var disks = deviceEndpoint.ForSending(ServiceRoles.Storage, out var made);
             if (made != Status.Ok)
                 return null;
-            var run = StartService(process, "storage", new ProgramOptions { MemoryBytes = StorageMemoryBytes + archive.Bytes, Threads = StorageThreads, Capabilities = StorageCapabilities, CpuWeight = ServiceCpuWeight },
+            var run = StartService(process, "storage", new ProgramOptions { MemoryBytes = StorageMemoryBytes, MemoryGuaranteed = StorageGuaranteed, Threads = StorageThreads, Capabilities = StorageCapabilities, CpuWeight = ServiceCpuWeight },
                 storageEndpoint, disks, SystemLog.Section("storage", "config.write-back-seconds = int 5"));
             if (run == null)
                 return null;
             var caller = storageEndpoint.ForSending(IStorage.InitBadge, out made);
-            var copy = made == Status.Ok ? archive.CopyArchive(out made) : default;
+            MemoryObject copy = default;
+            if (made == Status.Ok)
+                made = process.CopyPrograms(out copy);
             if (made == Status.Ok)
                 made = new StorageProxy(caller).UseInitrd(copy);
             CloseSent(caller);
@@ -1046,14 +1091,14 @@ namespace DotOS.Init
         private static ServiceRunInfo StartTime(ProcessServiceProxy process, Endpoint timeEndpoint, Endpoint networkEndpoint)
         {
             var network = networkEndpoint.ForSending(ServiceRoles.Network | ServiceRoles.Subscriber, out var made);
-            return made != Status.Ok ? null : StartService(process, "time", new ProgramOptions { MemoryBytes = TimeMemoryBytes, CpuWeight = ServiceCpuWeight }, timeEndpoint, network, SystemLog.Section("time", "config.time-servers = string"));
+            return made != Status.Ok ? null : StartService(process, "time", new ProgramOptions { MemoryBytes = TimeMemoryBytes, MemoryGuaranteed = TimeGuaranteed, CpuWeight = ServiceCpuWeight }, timeEndpoint, network, SystemLog.Section("time", "config.time-servers = string"));
         }
 
         private static ServiceRunInfo StartNetwork(ProcessServiceProxy process, Endpoint networkEndpoint, Endpoint deviceEndpoint)
         {
             var cards = deviceEndpoint.ForSending(ServiceRoles.Network, out var made);
             return made != Status.Ok ? null : StartService(process, "network",
-                new ProgramOptions { MemoryBytes = NetworkMemoryBytes, Threads = NetworkThreads, Capabilities = NetworkCapabilities, CpuWeight = ServiceCpuWeight }, networkEndpoint, cards, SystemLog.Section("network", "config.address-secret = string"));
+                new ProgramOptions { MemoryBytes = NetworkMemoryBytes, MemoryGuaranteed = NetworkGuaranteed, Threads = NetworkThreads, Capabilities = NetworkCapabilities, CpuWeight = ServiceCpuWeight }, networkEndpoint, cards, SystemLog.Section("network", "config.address-secret = string"));
         }
 
         // How many pixels the boot framebuffer has, from the kernel's copy of its description (#55); 0 without one.
@@ -1082,7 +1127,7 @@ namespace DotOS.Init
                 return null;
             var quota = new ProgramOptions
             {
-                Arguments = pixels.ToString(), MemoryBytes = DisplayMemoryBytes + pixels * sizeof(uint) * DisplayScreens, Threads = DisplayThreads, Capabilities = DisplayCapabilities,
+                Arguments = pixels.ToString(), MemoryBytes = DisplayMemoryBytes + pixels * sizeof(uint) * DisplayScreens, MemoryGuaranteed = DisplayGuaranteed, Threads = DisplayThreads, Capabilities = DisplayCapabilities,
                 CpuWeight = ServiceCpuWeight,
             };
             return StartService(process, "display", quota, displayEndpoint, devices, input, console, settings);
@@ -1101,7 +1146,7 @@ namespace DotOS.Init
             var programs = wanted.ForSignalling(out var madePrograms);
             if (madePrograms != Status.Ok || madeApi != Status.Ok || madeTime != Status.Ok || madeDisplay != Status.Ok || madePackages != Status.Ok || madePower != Status.Ok)
                 return null;
-            var options = new ProgramOptions { Arguments = apps, MemoryBytes = DesktopMemoryBytes + pixels * sizeof(uint) * DesktopScreens, CpuWeight = ServiceCpuWeight };
+            var options = new ProgramOptions { Arguments = apps, MemoryBytes = DesktopMemoryBytes + pixels * sizeof(uint) * DesktopScreens, MemoryGuaranteed = DesktopGuaranteed, CpuWeight = ServiceCpuWeight };
             var id = Spawn(process, "desktop", options,
                 new[]
                 {
@@ -1184,7 +1229,7 @@ namespace DotOS.Init
             var files = filesEndpoint.ForSending(ServiceRoles.PickedFiles, out var madeFiles);
             if (madeApi != Status.Ok || madeOwn != Status.Ok || madeFiles != Status.Ok)
                 return null;
-            var id = Spawn(process, "picker", new ProgramOptions { MemoryBytes = PickerMemoryBytes, CpuWeight = ServiceCpuWeight },
+            var id = Spawn(process, "picker", new ProgramOptions { MemoryBytes = PickerMemoryBytes, MemoryGuaranteed = PickerGuaranteed, CpuWeight = ServiceCpuWeight },
                 new[] { new Capability(api.Handle), default, default, default, new Capability(own.Handle), new Capability(files.Handle) },
                 new[] { Rights.Send, Rights.Send, Rights.Send, Rights.Send, Rights.Receive, Rights.Send }, out var ended);
             return id == 0 ? null : new ServiceRunInfo("picker", id, ended);
@@ -1305,7 +1350,7 @@ namespace DotOS.Init
             var quota = new ProgramOptions
             {
                 Arguments = BootVolume.Id,                  // which one belongs at / (#77)
-                MemoryBytes = FileSystemMemoryBytes,
+                MemoryBytes = FileSystemMemoryBytes, MemoryGuaranteed = FileSystemGuaranteed,
                 Threads = FileSystemThreads,
                 Capabilities = FileSystemCapabilities,
                 CpuWeight = ServiceCpuWeight,
@@ -1334,7 +1379,7 @@ namespace DotOS.Init
                 return null;
             }
 
-            var quota = new ProgramOptions { MemoryBytes = PackageMemoryBytes, Capabilities = PackageCapabilities, CpuWeight = ServiceCpuWeight };
+            var quota = new ProgramOptions { MemoryBytes = PackageMemoryBytes, MemoryGuaranteed = PackageGuaranteed, Capabilities = PackageCapabilities, CpuWeight = ServiceCpuWeight };
             var run = StartService(process, "package", quota, packageEndpoint, apps, data, SystemLog.Writer("package", LogBadges.Auditor), drivers, device, boot);
             if (run == null)
                 return null;
@@ -1435,14 +1480,14 @@ namespace DotOS.Init
             // Its Log writer (it mints drivers' writers, asks for crash reports, audits) and Config delegator (#60).
             var writer = SystemLog.Writer("device", LogBadges.DriverDelegator | LogBadges.Reporter | LogBadges.Auditor);
             var sections = SystemLog.ConfigDelegator(LogBadges.DriverDelegator);
-            var id = Spawn(process, "device", new ProgramOptions { Arguments = s_devices++.ToString(), MemoryBytes = DeviceMemoryBytes, Threads = DeviceThreads, Capabilities = DeviceCapabilities },
+            var id = Spawn(process, "device", new ProgramOptions { Arguments = s_devices++.ToString(), MemoryBytes = DeviceMemoryBytes, MemoryGuaranteed = DeviceGuaranteed, Threads = DeviceThreads, Capabilities = DeviceCapabilities },
                 new[] { new Capability(own.Handle), new Capability(starter.Handle), root, new Capability(writer.Handle), new Capability(sections.Handle), new Capability(drivers.Handle) },
                 new[] { ServerRights, Rights.Send, Rights.Manage | Rights.Duplicate, Rights.Send, Rights.Send, Rights.Send }, out var ended);
             if (id == 0)
                 return null;
             var run = new ServiceRunInfo("device", id, ended);
             var caller = deviceEndpoint.ForSending(IDeviceManager.InitBadge, out made);
-            var packages = archive.CopyMembers(DriversPrefix, BuildKeyMember, out var copied);
+            var packages = archive.CopyMembers(IsForDevice, out var copied);
             var status = made != Status.Ok ? made : copied != Status.Ok ? copied : new DeviceManagerProxy(caller).UsePackages(packages);
             CloseSent(caller);
             if (status != Status.Ok)
@@ -1809,7 +1854,7 @@ namespace DotOS.Init
 
             var quota = new ProgramOptions
             {
-                MemoryBytes = ApiNativeMemoryBytes,
+                MemoryBytes = ApiNativeMemoryBytes, MemoryGuaranteed = ApiNativeGuaranteed,
                 Threads = ApiNativeThreads,
                 Capabilities = ApiNativeCapabilities,
                 CpuWeight = ApiNativeCpuWeight,

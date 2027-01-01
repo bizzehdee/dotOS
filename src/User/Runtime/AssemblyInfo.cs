@@ -4,3 +4,4 @@ using System.Runtime.CompilerServices;
 [assembly: InternalsVisibleTo("kernel-tests")]
 [assembly: InternalsVisibleTo("syscall-fuzzer")]
 [assembly: InternalsVisibleTo("device-tests")]
+[assembly: InternalsVisibleTo("subsystem-tests")]

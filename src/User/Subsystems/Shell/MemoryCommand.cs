@@ -33,7 +33,7 @@ namespace DotOS.ShellSubsystem
                 return;
             }
 
-            _writeLine("program              memory in MiB: now, most, given | threads: now, most, given | capabilities: now, most, given");
+            _writeLine("program              memory in MiB: now, most, set aside, limit | threads: now, most, given | capabilities: now, most, given");
             for (uint i = 0; i < MaxListed; i++)
             {
                 var status = _processes.Running(i, out var process, out var name);
@@ -47,8 +47,8 @@ namespace DotOS.ShellSubsystem
 
                 // One that ends meanwhile is left out.
                 if (_processes.Use(process, QuotaPart.Memory, out var limit, out var used, out var peak) == Status.Ok
-                    && Counts(process, QuotaPart.Threads) is { } threads && Counts(process, QuotaPart.Capabilities) is { } capabilities)
-                    _writeLine(Short(name).PadRight(NameWidth) + Mebibytes(used).PadLeft(MemoryWidth) + Mebibytes(peak).PadLeft(MemoryWidth) + Mebibytes(limit).PadLeft(MemoryWidth)
+                    && _processes.Use(process, QuotaPart.GuaranteedMemory, out var guaranteed, out _, out _) == Status.Ok && Counts(process, QuotaPart.Threads) is { } threads && Counts(process, QuotaPart.Capabilities) is { } capabilities)
+                    _writeLine(Short(name).PadRight(NameWidth) + Mebibytes(used).PadLeft(MemoryWidth) + Mebibytes(peak).PadLeft(MemoryWidth) + Mebibytes(guaranteed).PadLeft(MemoryWidth) + Mebibytes(limit).PadLeft(MemoryWidth)
                         + " |" + threads + " |" + capabilities);
             }
 

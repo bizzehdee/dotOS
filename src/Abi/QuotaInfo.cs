@@ -6,7 +6,7 @@ namespace DotOS.Abi
     [StructLayout(LayoutKind.Sequential)]
     public struct QuotaInfo
     {
-        public const int Size = 80;
+        public const int Size = 96;
 
         public ulong MemoryLimit;
         public ulong MemoryUsed;
@@ -18,5 +18,11 @@ namespace DotOS.Abi
         public ulong MemoryPeak;
         public ulong ThreadsPeak;
         public ulong CapabilitiesPeak;
+
+        /// <summary>What is set aside for its own use (#257).</summary>
+        public ulong MemoryGuaranteed;
+
+        /// <summary>The most that it could take now, or give to those it starts.</summary>
+        public ulong MemoryAvailable;
     }
 }

@@ -40,11 +40,22 @@ namespace DotOS.ProcessSubsystem
             return status;
         }
 
-        public Status Prepare(string name, string arguments, ulong memoryBytes, ulong threads, ulong capabilities, ulong cpuWeight,
-            string requiredSubsystem, out ulong spawn) =>
-            Prepare(_programs, isInstalled: false, name, arguments, memoryBytes, threads, capabilities, cpuWeight, requiredSubsystem, out spawn);
+        public Status CopyPrograms(out MemoryObject programs)
+        {
+            programs = default;
+            if (IpcServer.CallerBadge != IProcessService.InitBadge)
+                return Status.MissingRights;
+            if (_programs == null)
+                return Status.InvalidArgument;
+            programs = _programs.CopyArchive(out var status);
+            return status;
+        }
 
-        public Status PrepareInstalled(MemoryObject program, string name, string arguments, ulong memoryBytes, ulong threads, ulong capabilities, ulong cpuWeight,
+        public Status Prepare(string name, string arguments, ulong memoryBytes, ulong guaranteedBytes, ulong threads, ulong capabilities, ulong cpuWeight,
+            string requiredSubsystem, out ulong spawn) =>
+            Prepare(_programs, isInstalled: false, name, arguments, memoryBytes, guaranteedBytes, threads, capabilities, cpuWeight, requiredSubsystem, out spawn);
+
+        public Status PrepareInstalled(MemoryObject program, string name, string arguments, ulong memoryBytes, ulong guaranteedBytes, ulong threads, ulong capabilities, ulong cpuWeight,
             string requiredSubsystem, out ulong spawn)
         {
             spawn = 0;
@@ -73,19 +84,21 @@ namespace DotOS.ProcessSubsystem
                 return status;
             }
 
-            status = Prepare(own, isInstalled: true, name, arguments, memoryBytes, threads, capabilities, cpuWeight, requiredSubsystem, out spawn);
+            status = Prepare(own, isInstalled: true, name, arguments, memoryBytes, guaranteedBytes, threads, capabilities, cpuWeight, requiredSubsystem, out spawn);
             if (status != Status.Ok)
                 own.Close();
             return status;
         }
 
         // An installed app's archive goes with its entry; the initrd stays.
-        private Status Prepare(ProgramArchive programs, bool isInstalled, string name, string arguments, ulong memoryBytes, ulong threads, ulong capabilities,
+        private Status Prepare(ProgramArchive programs, bool isInstalled, string name, string arguments, ulong memoryBytes, ulong guaranteedBytes, ulong threads, ulong capabilities,
             ulong cpuWeight, string requiredSubsystem, out ulong spawn)
         {
             spawn = 0;
             var owner = IpcServer.CallerBadge;
             if (owner == 0 || owner == IProcessService.DebugBadge)
+                return Status.MissingRights;
+            if (guaranteedBytes != 0 && owner != IProcessService.InitBadge && owner != IProcessService.DeviceBadge)
                 return Status.MissingRights;
             if (programs == null)
                 return Status.InvalidArgument;
@@ -109,6 +122,8 @@ namespace DotOS.ProcessSubsystem
             {
                 Arguments = arguments,
                 RequiredSubsystem = requiredSubsystem.Length == 0 ? null : requiredSubsystem,
+                MemoryGuaranteed = guaranteedBytes,
+                MemoryHeadroom = guaranteedBytes == 0 ? IProcessService.Headroom : 0,
             };
             if (memoryBytes != 0)
                 options.MemoryBytes = memoryBytes;

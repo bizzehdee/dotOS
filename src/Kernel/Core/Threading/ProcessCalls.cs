@@ -41,7 +41,8 @@ namespace DotKernel.Core.Threading
             if (status != Status.Ok)
                 return status;
             if (request.MemoryBytes == 0 || request.Threads == 0 || request.Capabilities == 0 || request.CpuWeight == 0
-                || request.Capabilities > CapabilityTable.MaxSlots || request.CpuWeight > MaxWeight)
+                || request.Capabilities > CapabilityTable.MaxSlots || request.CpuWeight > MaxWeight
+                || request.MemoryGuaranteed > request.MemoryBytes)
                 return Status.InvalidArgument;
 
             Notification supervisor = null;
@@ -72,7 +73,7 @@ namespace DotKernel.Core.Threading
 
             process.AttachCharge(payer, Charges.Process, 0);
             var group = Scheduler.CreateGroup(ProcessName, (uint)request.CpuWeight);
-            status = payer.TryCarve(request.MemoryBytes, request.Threads, (uint)request.Capabilities, (uint)request.CpuWeight, process.Capabilities, group, out var quota);
+            status = payer.TryCarve(new MemoryTerms(request.MemoryBytes, request.MemoryGuaranteed, request.MemoryHeadroom), request.Threads, (uint)request.Capabilities, (uint)request.CpuWeight, process.Capabilities, group, out var quota);
             if (status != Status.Ok)
             {
                 Kernel.Free(group);

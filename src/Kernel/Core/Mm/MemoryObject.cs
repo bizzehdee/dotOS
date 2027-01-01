@@ -127,7 +127,7 @@ namespace DotKernel.Core.Mm
 
             // Another process's space pays for it from now on, if it can (#38).
             var payer = space.Owner != Owner ? space.Quota : null;
-            if (payer != null && !payer.TryCharge(ChargedBytes, 0))
+            if (payer != null && !TryChargeNext(payer))
             {
                 SpinLock.Release(ref _lock, state);
                 return Status.QuotaExceeded;
@@ -239,7 +239,7 @@ namespace DotKernel.Core.Mm
         public bool TryBeginMove(Quota to)
         {
             var state = SpinLock.Acquire(ref _lock);
-            var ok = !IsMapped && !_moving && (to == null || to.TryCharge(ChargedBytes, 0));
+            var ok = !IsMapped && !_moving && (to == null || TryChargeNext(to));
             if (ok)
                 _moving = true;
             SpinLock.Release(ref _lock, state);

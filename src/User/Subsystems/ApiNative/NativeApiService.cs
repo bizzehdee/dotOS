@@ -841,9 +841,9 @@ namespace DotOS.ApiNative
 
             var manifest = run.Manifest;
             if (!run.IsInstalled)
-                return _process.Prepare(run.Name, run.Arguments, manifest.MemoryMiB * BytesPerMiB, manifest.Threads, manifest.Capabilities, AppCpuWeight,
+                return _process.Prepare(run.Name, run.Arguments, manifest.MemoryMiB * BytesPerMiB, 0, manifest.Threads, manifest.Capabilities, AppCpuWeight,
                     SubsystemNote.Native, out spawn);
-            var status = _process.PrepareInstalled(program, run.Name, run.Arguments, manifest.MemoryMiB * BytesPerMiB, manifest.Threads, manifest.Capabilities,
+            var status = _process.PrepareInstalled(program, run.Name, run.Arguments, manifest.MemoryMiB * BytesPerMiB, 0, manifest.Threads, manifest.Capabilities,
                 AppCpuWeight, SubsystemNote.Native, out spawn);
             if (status != Status.Ok)
                 program.Close();                            // a call that failed may have left it here

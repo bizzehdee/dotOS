@@ -423,10 +423,10 @@ public sealed unsafe class InitLoaderTests
         var archive = Tar(("init", new byte[700]), ("drivers/a/driver.elf", driver), ("drivers", [1]), ("key", [7, 8]), ("drivers/b/empty", []), ("keys", [9]));
         using var from = new NativeBuffer(archive.Length);
         from.Write(archive);
-        var length = DotOS.Processes.ArchiveSelection.Copy(from.Pointer, (ulong)archive.Length, "drivers/", "key", null);
+        var length = DotOS.Processes.ArchiveSelection.Copy(from.Pointer, (ulong)archive.Length, IsWanted, null);
         using var to = new NativeBuffer((int)length);
         to.Write(new byte[length]);
-        Assert.Equal(length, DotOS.Processes.ArchiveSelection.Copy(from.Pointer, (ulong)archive.Length, "drivers/", "key", to.Pointer));
+        Assert.Equal(length, DotOS.Processes.ArchiveSelection.Copy(from.Pointer, (ulong)archive.Length, IsWanted, to.Pointer));
 
         var reader = new TarReader(new MemoryStream(new ReadOnlySpan<byte>(to.Pointer, (int)length).ToArray()));
         var found = new List<(string, byte[])>();
@@ -440,8 +440,10 @@ public sealed unsafe class InitLoaderTests
         Assert.Equal(["drivers/a/driver.elf", "key", "drivers/b/empty"], found.Select(each => each.Item1));
         Assert.Equal([driver, [7, 8], []], found.Select(each => each.Item2));
 
+        static bool IsWanted(string name) => name.StartsWith("drivers/", StringComparison.Ordinal) || name == "key";
+
         // Nothing fits: an archive that is only its end.
-        Assert.Equal(1024UL, DotOS.Processes.ArchiveSelection.Copy(from.Pointer, (ulong)archive.Length, "none/", "none", null));
+        Assert.Equal(1024UL, DotOS.Processes.ArchiveSelection.Copy(from.Pointer, (ulong)archive.Length, _ => false, null));
     }
 
     private static byte[] Tar(params (string Name, byte[] Data)[] files)

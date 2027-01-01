@@ -1,3 +1,4 @@
+using System;
 using DotOS.Abi;
 using DotKernel.Core.Boot;
 using DotOS.Ipc;
@@ -91,15 +92,18 @@ namespace DotOS.Processes
         /// process in a message (#49: Init hands ApiNative its programs this way). Invalid when the memory cannot be had;
         /// <paramref name="status"/> says why.
         /// </summary>
-        public MemoryObject CopyArchive(out Status status) => Copy(null, null, out status);
+        public MemoryObject CopyArchive(out Status status) => Copy(null, out status);
 
-        /// <summary>As <see cref="CopyArchive"/>, but only the members whose names start with <paramref name="prefix"/>, and the one called <paramref name="name"/> (#222).</summary>
-        public MemoryObject CopyMembers(string prefix, string name, out Status status) => Copy(prefix, name, out status);
+        /// <summary>As <see cref="CopyArchive"/>, but only the members whose names <paramref name="isWanted"/> says yes to (#222).</summary>
+        public MemoryObject CopyMembers(Func<string, bool> isWanted, out Status status) => Copy(isWanted, out status);
 
-        // Every member when `prefix` is null.
-        private MemoryObject Copy(string prefix, string name, out Status status)
+        /// <summary>How large the archive of <see cref="CopyMembers"/> is, in whole pages.</summary>
+        public ulong BytesOf(Func<string, bool> isWanted) => (ArchiveSelection.Copy(_bytes, _length, isWanted, null) + PageBytes - 1) / PageBytes * PageBytes;
+
+        // Every member when `isWanted` is null.
+        private MemoryObject Copy(Func<string, bool> isWanted, out Status status)
         {
-            var bytes = prefix == null ? _length : ArchiveSelection.Copy(_bytes, _length, prefix, name, null);
+            var bytes = isWanted == null ? _length : ArchiveSelection.Copy(_bytes, _length, isWanted, null);
             var pages = (bytes + PageBytes - 1) / PageBytes;
             status = Syscalls.MemCreate(pages, out var handle);
             if (status != Status.Ok)
@@ -116,9 +120,9 @@ namespace DotOS.Processes
             if (status == Status.Ok)
             {
                 var target = (byte*)address;
-                if (prefix != null)
-                    ArchiveSelection.Copy(_bytes, _length, prefix, name, target);
-                for (ulong i = 0; prefix == null && i < _length; i++)
+                if (isWanted != null)
+                    ArchiveSelection.Copy(_bytes, _length, isWanted, target);
+                for (ulong i = 0; isWanted == null && i < _length; i++)
                     target[i] = _bytes[i];
                 Syscalls.MemUnmap(handle);
             }

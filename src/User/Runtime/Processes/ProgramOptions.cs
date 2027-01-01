@@ -4,7 +4,7 @@ using DotOS.Ipc;
 namespace DotOS.Processes
 {
     /// <summary>
-    /// How <see cref="ProgramArchive.Start"/> starts a program (#48): its argument string, its quota, carved from the
+    /// How <see cref="ProgramArchive.Start"/> starts a program (#48): its argument string, its quota, out of the
     /// creator's, and up to <see cref="MaxGrants"/> capabilities it starts with. A grant carries the rights the creator's
     /// capability has, without Transfer unless the rights asked for include it, so by default a child cannot pass on
     /// what it was given.
@@ -33,7 +33,14 @@ namespace DotOS.Processes
         /// <summary>The argument string its <c>Main</c> gets, split at spaces: printable ASCII, at most <see cref="MaxArgumentsLength"/> characters.</summary>
         public string Arguments { get; set; } = string.Empty;
 
+        /// <summary>The most memory that it may use: a ceiling, for which nothing is set aside.</summary>
         public ulong MemoryBytes { get; set; } = DefaultMemoryBytes;
+
+        /// <summary>What is set aside for its own use, out of the creator's (#257); none by default, and never more than <see cref="MemoryBytes"/>.</summary>
+        public ulong MemoryGuaranteed { get; set; }
+
+        /// <summary>What it has to leave free for others when it takes more than is set aside for it.</summary>
+        public ulong MemoryHeadroom { get; set; }
 
         public ulong Threads { get; set; } = DefaultThreads;
 

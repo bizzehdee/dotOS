@@ -80,7 +80,7 @@ namespace DotOS.Init
             ok &= Check(debugger.DebugApp(1, out _, out _) == Status.NotFound, "Process listed something that is no app");
             ok &= Check(other.DebugApp(0, out _, out _) == Status.MissingRights && other.DebugOpen(id, out _, out var address) == Status.MissingRights && address == 0
                 && other.EnableDebugging() == Status.MissingRights && other.DebugClose(id) == Status.MissingRights, "Process debugged for another caller");
-            ok &= Check(debugger.Prepare("debug-app", string.Empty, 1, 1, 1, 1, string.Empty, out _) == Status.MissingRights, "the debugger may start programs");
+            ok &= Check(debugger.Prepare("debug-app", string.Empty, 1, 0, 1, 1, 1, string.Empty, out _) == Status.MissingRights, "the debugger may start programs");
             ok &= Check(debugger.Kill(id) != Status.Ok, "the debugger may kill an app it has not opened");
             ok &= Check(debugger.DebugOpen(debug.Run.Id, out _, out address) == Status.NotFound && address == 0, "Process opened a subsystem");
             ok &= Check(debugger.DebugOpen(id, out var handle, out address) == Status.Ok && handle.IsValid && address != 0, "Process did not open debug-app");

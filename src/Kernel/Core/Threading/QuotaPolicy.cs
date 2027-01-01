@@ -13,10 +13,10 @@ namespace DotKernel.Core.Threading
     {
         public const ulong RootThreads = 1024;
         public const uint RootWeight = Weights.NiceZero;
-        private const ulong ReserveDivisor = 8;
+        private const ulong ReserveDivisor = 16;
         private const ulong MinimumReserveBytes = 16UL * 1024 * 1024;
 
-        /// <summary>Free memory less the kernel's reserve: 1/8 of managed memory, at least 16 MiB.</summary>
+        /// <summary>Free memory less the kernel's reserve: 1/16 of managed memory, at least 16 MiB.</summary>
         public static ulong RootMemoryBytes()
         {
             var free = PhysicalMemory.FreeFrames * Charges.PageBytes;

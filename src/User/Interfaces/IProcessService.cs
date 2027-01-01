@@ -39,17 +39,24 @@ namespace DotOS.Interfaces
         /// <summary>The <see cref="Use"/> of this is what Process has left for programs that are not started yet.</summary>
         public const ulong Pool = 0;
 
+        /// <summary>
+        /// What a program for which nothing is set aside leaves free: room for the lock's hash (LockHash, 32 MiB) and for a service that starts
+        /// again. Else an app could take all there is, and the screen could not be unlocked.
+        /// </summary>
+        public const ulong Headroom = 48UL * 1024 * 1024;
+
         /// <summary>Init only: the archive of programs, moved to Process. Once only.</summary>
         [IpcMethod(1)]
         Status UsePrograms(MemoryObject programs);
 
         /// <summary>
-        /// Prepares a start of <paramref name="name"/> with <paramref name="arguments"/> and a quota carved from Process's own
-        /// (each 0 part: the loader's default). With a <paramref name="requiredSubsystem"/>, the program's ELF note must name
+        /// Prepares a start of <paramref name="name"/> with <paramref name="arguments"/> and a quota out of Process's own (each 0 part: the
+        /// loader's default). It may use up to <paramref name="memoryBytes"/>; <paramref name="guaranteedBytes"/> are set aside for it, which only
+        /// Init and Device may ask for (#257). A program without any leaves <see cref="Headroom"/> free. With a <paramref name="requiredSubsystem"/>, the program's ELF note must name
         /// it. <see cref="Status.NotFound"/> when the archive has no such program.
         /// </summary>
         [IpcMethod(2)]
-        Status Prepare(string name, string arguments, ulong memoryBytes, ulong threads, ulong capabilities, ulong cpuWeight,
+        Status Prepare(string name, string arguments, ulong memoryBytes, ulong guaranteedBytes, ulong threads, ulong capabilities, ulong cpuWeight,
             string requiredSubsystem, out ulong spawn);
 
         /// <summary>Gives the prepared program <paramref name="capability"/> as its next initial handle, with at most <paramref name="rights"/>.</summary>
@@ -129,7 +136,7 @@ namespace DotOS.Interfaces
         /// <see cref="UsePrograms"/> takes it. An app has its manifest and its signature beside it, which Process verifies in a copy of its own.
         /// </summary>
         [IpcMethod(16)]
-        Status PrepareInstalled(MemoryObject program, string name, string arguments, ulong memoryBytes, ulong threads, ulong capabilities, ulong cpuWeight,
+        Status PrepareInstalled(MemoryObject program, string name, string arguments, ulong memoryBytes, ulong guaranteedBytes, ulong threads, ulong capabilities, ulong cpuWeight,
             string requiredSubsystem, out ulong spawn);
 
         /// <summary><see cref="ViewerBadge"/> only (#215): the running program at <paramref name="index"/>, whoever started it; <see cref="Status.NotFound"/> past the last.</summary>
@@ -142,6 +149,10 @@ namespace DotOS.Interfaces
         /// </summary>
         [IpcMethod(18)]
         Status Use(ulong process, QuotaPart part, out ulong limit, out ulong used, out ulong peak);
+
+        /// <summary>Init only (#257): a copy of the archive of programs, for Storage. Init keeps no more of it than it needs itself.</summary>
+        [IpcMethod(19)]
+        Status CopyPrograms(out MemoryObject programs);
     }
 
     /// <summary>What a quota is made of (#38).</summary>
@@ -152,5 +163,8 @@ namespace DotOS.Interfaces
         Threads = 1,
         Capabilities = 2,
         CpuWeight = 3,
+
+        /// <summary>In bytes: what is set aside for its own use (#257), which is its limit, and how much of that it uses.</summary>
+        GuaranteedMemory = 4,
     }
 }

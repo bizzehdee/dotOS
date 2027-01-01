@@ -97,6 +97,8 @@ namespace DotOS.DisplaySubsystem
             else
                 kept = work.Typed.Length == 0 ? string.Empty : Make(work.Typed);
             Array.Clear(work.Typed, 0, work.Typed.Length);
+            // The hash took 32 MiB, which others can have again now.
+            CurrentProcess.CollectGarbage();
             // Not before the settings were read: it could take the place of a lock that nobody knows of yet.
             if (work.IsNew && kept != null && (_settings.IsLoaded(out var isLoaded) != Status.Ok || !isLoaded || _settings.Set(HashKey, kept) != Status.Ok))
                 kept = null;

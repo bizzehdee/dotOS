@@ -125,7 +125,7 @@ namespace DotKernel.Core.Boot
                 }
 
                 grant = initrd;
-                rights = Rights.Read;
+                rights = Rights.Read | Rights.Transfer;      // Init passes it on to Process (#257)
                 badge = 0;
 
                 // And the root of hardware authority (#54), which Init passes to the Device subsystem alone, and with Read only to

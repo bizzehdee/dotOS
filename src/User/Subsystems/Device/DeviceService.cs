@@ -53,6 +53,11 @@ namespace DotOS.DeviceSubsystem
 
         // One that carries bytes for somebody: virtio-console used 7.6 MiB for a package sent to it (#215).
         private const ulong StreamDriverMemoryBytes = 12UL * 1024 * 1024;
+
+        // What is set aside for a driver (#257): the most that one of its kind used in the integration tests without much to carry.
+        private const ulong DriverGuaranteed = 3UL * 1024 * 1024;
+        private const ulong VolumeDriverGuaranteed = 6UL * 1024 * 1024;
+        private const ulong BufferDriverGuaranteed = 5UL * 1024 * 1024;
         private const int MaxWork = MaxNodes + 64;       // every node can be waiting to be bound
         private const ulong StopWaitNanoseconds = 3_000_000_000;
         private const ulong DriverBadge = 1UL << 50;
@@ -1683,18 +1688,19 @@ namespace DotOS.DeviceSubsystem
                 var memory = isOfVolume ? VolumeDriverMemoryBytes
                     : driver.Kind == DriverKind.Bus || driver.ClientRole == ServiceRoles.Network ? BufferDriverMemoryBytes
                     : driver.ProvidesByteStreams ? StreamDriverMemoryBytes : hasMany ? ManyDevicesMemoryBytes : DriverMemoryBytes;
+                var guaranteed = isOfVolume ? VolumeDriverGuaranteed : memory == BufferDriverMemoryBytes || memory == StreamDriverMemoryBytes ? BufferDriverGuaranteed : DriverGuaranteed;
                 var threads = hasMany ? ManyDevicesThreads : DriverThreads;
                 var capabilities = hasMany ? ManyDevicesCapabilities : isOfVolume ? VolumeDriverCapabilities : DriverCapabilities;
                 if (driver.IsBoot)
                 {
-                    status = _process.Prepare(driver.Elf, string.Empty, memory, threads, capabilities, DriverCpuWeight, SubsystemNote.Native, out spawn);
+                    status = _process.Prepare(driver.Elf, string.Empty, memory, guaranteed, threads, capabilities, DriverCpuWeight, SubsystemNote.Native, out spawn);
                 }
                 else
                 {
                     // What was checked, from memory (#80): the disk may say something else by now.
                     var program = _archives[driver.Name].CopyArchive(out status);
                     if (status == Status.Ok)
-                        status = _process.PrepareInstalled(program, driver.Elf, string.Empty, memory, threads, capabilities, DriverCpuWeight, SubsystemNote.Native, out spawn);
+                        status = _process.PrepareInstalled(program, driver.Elf, string.Empty, memory, guaranteed, threads, capabilities, DriverCpuWeight, SubsystemNote.Native, out spawn);
                     if (status != Status.Ok && program.IsValid)
                         program.Close();                    // a call that failed may have left it here
                 }

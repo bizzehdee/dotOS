@@ -29,6 +29,7 @@ namespace DotOS.Init
         private const int MaxKills = 10;
         private const int AppStarts = 64;           // each leaked at least 5 of ApiNative's 256 capabilities (#152)
         private const ulong ReadyBit = 1;
+        private const ulong AppEnded = 1;
         private const ulong LostSupervisorBadge = 98;   // one no component has
         private const int LostSupervisors = 40;
 
@@ -76,6 +77,7 @@ namespace DotOS.Init
 
             ok &= Check(LeavesNoPlacesTaken(process, processEndpoint), "Process", "has room again after a supervisor's programs were ended");
             ok &= Check(EndsWhatHangs(process), "Init", "ends a service that does not stop");
+            ok &= ServicesSurviveAHog(process, device, console, devices, terminal, source);
             ok &= GiveUp(time, source, subscriber, clock);
             ok &= Program.RunApp(apps, "crash-app", out var crashed) && crashed == ChildProcess.KilledExitCode;
             ok &= Program.RunApp(apps, "crash-app-plain", out var plain) && plain == ChildProcess.KilledExitCode;
@@ -200,11 +202,11 @@ namespace DotOS.Init
                 var signaller = status == Status.Ok ? ended.ForSignalling(out status) : default;
                 ulong spawn = 0;
                 if (status == Status.Ok)
-                    status = supervisor.Prepare("hello-app", string.Empty, 0, 0, 0, 1, string.Empty, out spawn);
+                    status = supervisor.Prepare("hello-app", string.Empty, 0, 0, 0, 0, 1, string.Empty, out spawn);
                 if (status == Status.Ok)
                     status = supervisor.Run(spawn, signaller, out _);
                 for (var j = 0; status == Status.Ok && j < 2; j++)
-                    status = supervisor.Prepare("hello-app", string.Empty, 0, 0, 0, 1, string.Empty, out _);
+                    status = supervisor.Prepare("hello-app", string.Empty, 0, 0, 0, 0, 1, string.Empty, out _);
                 // Every other time it has ended before its supervisor is.
                 while (status == Status.Ok && i % 2 == 0 && ended.Wait(out var bits) == Status.Ok && (bits & ReadyBit) == 0)
                 {
@@ -220,6 +222,30 @@ namespace DotOS.Init
             }
 
             return true;
+        }
+
+        // A program that takes all the memory it can get, and goes on trying (#257): what is set aside for the services, and the headroom, are out of its reach.
+        private static bool ServicesSurviveAHog(ProcessServiceProxy process, Supervised device, Supervised console, DeviceManagerProxy devices, ConsoleProxy terminal, InputProxy source)
+        {
+            const ulong everything = 768UL * 1024 * 1024;        // more than is free on the tests' machine
+            const ulong capabilities = 1024;                    // so that it is memory that it runs out of
+            var full = Notification.Create(out var status);
+            var ended = Notification.Create(out var made);
+            ulong spawn = 0, hog = 0;
+            if (status == Status.Ok && made == Status.Ok)
+                status = process.Prepare("subsystem-tests", "hog", everything, 0, 0, capabilities, 1, string.Empty, out spawn);
+            if (status == Status.Ok)
+                status = process.Grant(spawn, new Capability(full.ForSignalling(out _).Handle), Rights.Signal);
+            if (status == Status.Ok)
+                status = process.Run(spawn, ended.ForSignalling(out _), out hog);
+            var ok = Check(status == Status.Ok && full.Wait(WaitNanoseconds, out _) == Status.Ok, "A hog", "took all the memory it could get");
+            ok &= Check(Restarted(device, () => Running(devices, "pci")), "Device beside a hog", "runs the platform's drivers again");
+            ok &= Check(Restarted(console, () => LineArrives(terminal, source)), "Console beside a hog", "writes and reads a line");
+            ok &= Check(ended.Poll(out var bits) != Status.Ok || (bits & AppEnded) == 0, "The hog", "was refused memory, and not ended");
+            process.Kill(hog);
+            full.Close();
+            ended.Close();
+            return ok;
         }
 
         // Time is ended until its supervisor gives up; the others keep working; then it is started again.

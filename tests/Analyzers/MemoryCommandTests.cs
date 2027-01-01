@@ -18,7 +18,7 @@ public sealed class MemoryCommandTests
         new MemoryCommand(new Programs(), _lines.Add).Run();
 
         Assert.Equal(4, _lines.Count);
-        Assert.Equal("shell                   1.5    2.0   16.0 |    2    3   16 |   10   12  128", _lines[1]);
+        Assert.Equal("shell                   1.5    2.0    1.0   16.0 |    2    3   16 |   10   12  128", _lines[1]);
         Assert.StartsWith("fat32  ", _lines[2]);
         Assert.Equal("left for more programs: 14.5 MiB, 14 threads, 118 capabilities, CPU weight 64", _lines[3]);
     }
@@ -49,6 +49,7 @@ public sealed class MemoryCommandTests
             (used, peak, limit) = part switch
             {
                 QuotaPart.Memory => (3UL << 19, 2UL << 20, 16UL << 20),
+                QuotaPart.GuaranteedMemory => (1UL << 20, 1UL << 20, 1UL << 20),
                 QuotaPart.Threads => (2UL, 3UL, 16UL),
                 QuotaPart.Capabilities => (10UL, 12UL, 128UL),
                 _ => (64UL, 64UL, 64UL),
@@ -58,7 +59,9 @@ public sealed class MemoryCommandTests
 
         public Status UsePrograms(MemoryObject programs) => throw new NotSupportedException();
 
-        public Status Prepare(string name, string arguments, ulong memoryBytes, ulong threads, ulong capabilities, ulong cpuWeight, string requiredSubsystem, out ulong spawn) => throw new NotSupportedException();
+        public Status Prepare(string name, string arguments, ulong memoryBytes, ulong guaranteedBytes, ulong threads, ulong capabilities, ulong cpuWeight, string requiredSubsystem, out ulong spawn) => throw new NotSupportedException();
+
+        public Status CopyPrograms(out MemoryObject programs) => throw new NotSupportedException();
 
         public Status Grant(ulong spawn, Capability capability, Rights rights) => throw new NotSupportedException();
 
@@ -86,6 +89,6 @@ public sealed class MemoryCommandTests
 
         public Status DebugClose(ulong process) => throw new NotSupportedException();
 
-        public Status PrepareInstalled(MemoryObject program, string name, string arguments, ulong memoryBytes, ulong threads, ulong capabilities, ulong cpuWeight, string requiredSubsystem, out ulong spawn) => throw new NotSupportedException();
+        public Status PrepareInstalled(MemoryObject program, string name, string arguments, ulong memoryBytes, ulong guaranteedBytes, ulong threads, ulong capabilities, ulong cpuWeight, string requiredSubsystem, out ulong spawn) => throw new NotSupportedException();
     }
 }

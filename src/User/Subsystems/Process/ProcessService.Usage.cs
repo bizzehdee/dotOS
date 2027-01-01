@@ -57,6 +57,17 @@ namespace DotOS.ProcessSubsystem
                 return status;
             switch (part)
             {
+                case QuotaPart.Memory when process == IProcessService.Pool:
+                    // What another app could take: not what is left of Process's own guarantee, nor the headroom.
+                    used = quota.MemoryUsed;
+                    peak = quota.MemoryPeak;
+                    var kept = IProcessService.Headroom + (quota.MemoryGuaranteed > used ? quota.MemoryGuaranteed - used : 0);
+                    limit = used + (quota.MemoryAvailable > kept ? quota.MemoryAvailable - kept : 0);
+                    return Status.Ok;
+                case QuotaPart.GuaranteedMemory:
+                    limit = quota.MemoryGuaranteed;
+                    used = peak = quota.MemoryUsed < limit ? quota.MemoryUsed : limit;
+                    return Status.Ok;
                 case QuotaPart.Memory:
                     limit = quota.MemoryLimit;
                     used = quota.MemoryUsed;

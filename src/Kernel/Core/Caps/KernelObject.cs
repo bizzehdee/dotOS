@@ -89,6 +89,12 @@ namespace DotKernel.Core.Caps
         public ulong ChargedBytes => _chargedBytes;
 
         /// <summary>
+        /// Charges <paramref name="quota"/> what it costs, as the one who is to pay from now on: <see cref="MoveCharge"/> or a refund has
+        /// to follow. It needs no room twice where the present payer has the same ancestors (#257).
+        /// </summary>
+        protected bool TryChargeNext(Quota quota) => quota.TryCharge(_chargedBytes, _chargedThreads, _chargedTo);
+
+        /// <summary>
         /// Makes <paramref name="quota"/>, which has already accepted the same charge, pay instead of the present payer,
         /// which is refunded. The caller keeps the two from racing (a memory object's lock).
         /// </summary>

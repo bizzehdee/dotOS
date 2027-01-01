@@ -1,3 +1,4 @@
+using DotKernel.Core.Rt;
 using DotOS.Abi;
 
 namespace DotOS.User.Runtime
@@ -24,7 +25,7 @@ namespace DotOS.User.Runtime
         /// <summary>A number that nobody can foresee, from the kernel (#88).</summary>
         public static Status RandomNumber(out ulong value) => Syscalls.RandomGet(out value);
 
-        /// <summary>Its own quota (#215). What it gave to those it started is not in the limits any more.</summary>
+        /// <summary>Its own quota (#215). The threads, capabilities and CPU weight that it gave to those it started are not in the limits any more.</summary>
         public static unsafe Status Quota(out QuotaInfo quota)
         {
             QuotaInfo info = default;
@@ -33,12 +34,15 @@ namespace DotOS.User.Runtime
             return status;
         }
 
+        /// <summary>Collects garbage now: for one that just let go of much, which others can then use.</summary>
+        public static void CollectGarbage() => Allocation.Collect();
+
         /// <summary>How much more memory the process may use, or give to those it starts (#75).</summary>
         public static unsafe Status MemoryLeft(out ulong bytes)
         {
             QuotaInfo info;
             var status = Syscalls.QuotaGet(0, &info);
-            bytes = status == Status.Ok ? info.MemoryLimit - info.MemoryUsed : 0;
+            bytes = status == Status.Ok ? info.MemoryAvailable : 0;
             return status;
         }
     }

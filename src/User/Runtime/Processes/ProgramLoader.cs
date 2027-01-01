@@ -101,9 +101,10 @@ namespace DotOS.Processes
             QuotaInfo info;
             if (Syscalls.QuotaGet(InitialHandles.Get(StartInfo.ProcessHandle), &info) != Status.Ok)
                 return "its quota could not be carved from this process's";
-            return "its quota could not be carved from this process's: it asked for " + (options.MemoryBytes >> 20).ToString() + " MiB, "
+            return "its quota could not be carved from this process's: it asked for up to " + (options.MemoryBytes >> 20).ToString() + " MiB, "
+                + (options.MemoryGuaranteed >> 20).ToString() + " of them set aside, "
                 + options.Threads.ToString() + " threads, " + options.Capabilities.ToString() + " capabilities and CPU weight " + options.CpuWeight.ToString()
-                + ", and this process has " + ((info.MemoryLimit - info.MemoryUsed) >> 20).ToString() + " MiB, " + (info.ThreadLimit - info.ThreadsUsed).ToString()
+                + ", and this process has " + (info.MemoryAvailable >> 20).ToString() + " MiB, " + (info.ThreadLimit - info.ThreadsUsed).ToString()
                 + " threads, " + (info.CapabilityLimit - info.CapabilitiesUsed).ToString() + " capabilities and CPU weight " + info.CpuWeight.ToString() + " left";
         }
 
@@ -134,6 +135,8 @@ namespace DotOS.Processes
                 Threads = options.Threads,
                 Capabilities = options.Capabilities,
                 CpuWeight = options.CpuWeight,
+                MemoryGuaranteed = options.MemoryGuaranteed,
+                MemoryHeadroom = options.MemoryHeadroom,
             };
             var handles = stackalloc ulong[2];
             reason = "a kernel call failed while building it: the process, with its quota";

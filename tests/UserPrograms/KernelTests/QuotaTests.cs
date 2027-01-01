@@ -6,7 +6,8 @@ namespace DotOS.Tests.KernelTests
     /// <summary>
     /// Quotas (#38), run in a process the kernel starts with a small root quota (16 MiB, 16 threads, 256 capabilities).
     /// Runaway memory, thread and endpoint creation is refused at the limit and leaves nothing behind once closed; a child's
-    /// quota comes out of this one's exactly and goes back when the child is gone.
+    /// threads, capabilities and weight come out of this one's exactly and go back when the child is gone; of its memory only
+    /// the guarantee is set aside (#257).
     /// </summary>
     internal static unsafe class QuotaTests
     {
@@ -54,6 +55,7 @@ namespace DotOS.Tests.KernelTests
 
             ok &= PageTables(start);
             ok &= Hierarchy(start);
+            ok &= Guarantees(start);
             Debug.Print(ok ? "quota: runaway memory, threads and endpoints refused; a child's quota carved and returned" : "quota: failed");
             return ok ? 0 : 1;
         }
@@ -72,7 +74,7 @@ namespace DotOS.Tests.KernelTests
             var child = handles[0];
             var space = handles[1];
             Get(0, now);
-            ok &= Kernel.Check(now->MemoryLimit == start->MemoryLimit - quota->MemoryBytes && now->MemoryUsed > start->MemoryUsed
+            ok &= Kernel.Check(now->MemoryLimit == start->MemoryLimit && now->MemoryUsed > start->MemoryUsed
                 && now->ThreadLimit == start->ThreadLimit - quota->Threads && now->CapabilityLimit == start->CapabilityLimit - quota->Capabilities
                 && now->CpuWeight == start->CpuWeight - quota->CpuWeight, "quota: the child's quota did not come out of this one exactly");
             ok &= Kernel.Check(Get(child, now) && now->MemoryLimit == quota->MemoryBytes && now->ThreadLimit == quota->Threads
@@ -87,7 +89,7 @@ namespace DotOS.Tests.KernelTests
             ok &= Kernel.Check(Kernel.Call(SyscallNumber.ThreadCreate, out _, child, NowhereCode, 0, 0, 0) == Status.QuotaExceeded, "quota: the child got a third thread");
 
             // More than this process has left.
-            quota->MemoryBytes = RootMemory;
+            quota->MemoryBytes = RootMemory + 1;
             ok &= Kernel.Check(Kernel.Call(SyscallNumber.ProcessCreate, out _, (ulong)handles, 0, 0, (ulong)quota) == Status.QuotaExceeded, "quota: an over-carve was accepted");
             quota->MemoryBytes = 0;
             ok &= Kernel.Check(Kernel.Call(SyscallNumber.ProcessCreate, out _, (ulong)handles, 0, 0, (ulong)quota) == Status.InvalidArgument, "quota: an empty quota was accepted");
@@ -102,6 +104,41 @@ namespace DotOS.Tests.KernelTests
             all[4] = space;
             ok &= CloseAll(all, 5) && Same(start, "the child");
             return ok;
+        }
+
+        // A ceiling sets nothing aside, a guarantee does, and no one else gets to it.
+        private static bool Guarantees(QuotaInfo* start)
+        {
+            const ulong guaranteed = 4 * 1024 * 1024;
+            var quota = stackalloc ProcessQuota[1];
+            var first = stackalloc ulong[2];
+            var second = stackalloc ulong[2];
+            var before = stackalloc QuotaInfo[1];
+            var now = stackalloc QuotaInfo[1];
+            *quota = new ProcessQuota { MemoryBytes = RootMemory, Threads = 2, Capabilities = 16, CpuWeight = 16, MemoryHeadroom = ulong.MaxValue };
+            var ok = Kernel.Check(Kernel.Call(SyscallNumber.ProcessCreate, out _, (ulong)first, 0, 0, (ulong)quota) == Status.Ok, "quota: a child with a headroom was refused");
+            Get(0, before);
+            ok &= Kernel.Check(Get(first[0], now) && now->MemoryAvailable == 0 && now->MemoryGuaranteed == 0, "quota: a child without room for its headroom may take memory");
+            ok &= Kernel.Check(before->MemoryAvailable > start->MemoryAvailable - guaranteed, "quota: a ceiling set memory aside");
+
+            quota->MemoryHeadroom = 0;
+            quota->MemoryGuaranteed = guaranteed;
+            ok &= Kernel.Check(Kernel.Call(SyscallNumber.ProcessCreate, out _, (ulong)second, 0, 0, (ulong)quota) == Status.Ok, "quota: a guarantee was refused");
+            Get(0, now);
+            ok &= Kernel.Check(now->MemoryAvailable <= before->MemoryAvailable - guaranteed, "quota: a guarantee set nothing aside");
+
+            // This process takes all that it can, and the child's part is still there.
+            var handles = stackalloc ulong[MaxHandles];
+            var count = 0;
+            while (count < MaxHandles && Kernel.Call(SyscallNumber.MemCreate, out handles[count], ObjectPages) == Status.Ok)
+                count++;
+            ok &= Kernel.Check(count > 16 && Get(second[0], now) && now->MemoryAvailable >= guaranteed && now->MemoryGuaranteed == guaranteed, "quota: another took what was guaranteed");
+
+            quota->MemoryBytes = guaranteed - 1;
+            var refused = stackalloc ulong[2];
+            ok &= Kernel.Check(Kernel.Call(SyscallNumber.ProcessCreate, out _, (ulong)refused, 0, 0, (ulong)quota) == Status.InvalidArgument, "quota: more guaranteed than allowed was accepted");
+            ok &= CloseAll(handles, count) && CloseAll(first, 2) && CloseAll(second, 2);
+            return ok && Same(start, "the guarantees");
         }
 
         // Page tables are charged as a mapping makes them and refunded as an unmap frees them. Far from everything else
