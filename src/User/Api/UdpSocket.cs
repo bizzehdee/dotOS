@@ -1,4 +1,6 @@
 using System;
+using System.Threading;
+using System.Threading.Tasks;
 using DotOS.Abi;
 using DotOS.Interfaces;
 using DotOS.Ipc;
@@ -22,11 +24,11 @@ namespace DotOS.Api
         private readonly SocketEvents _events;
         private PageBuffer _pages;
 
-        internal UdpSocket(Endpoint endpoint, SocketSignal signal, bool isShared)
+        internal UdpSocket(Endpoint endpoint, SocketEvents events)
         {
             _endpoint = endpoint;
             _socket = new UdpSocketProxy(endpoint);
-            _events = new SocketEvents(signal, isShared);
+            _events = events;
         }
 
         /// <summary><see cref="Status.NotFound"/> when there is no way there.</summary>
@@ -94,6 +96,26 @@ namespace DotOS.Api
 
             wait.End();
             return status;
+        }
+
+        /// <summary>
+        /// The same, to await (#251). When it is cancelled nothing is lost. <see cref="Status.InvalidArgument"/> for a socket with a <see cref="SocketSignal"/> of the app's.
+        /// </summary>
+        public async Task<(Status Status, int Received, NetworkAddress From, ushort Port)> ReceiveAsync(byte[] into, ulong timeoutNanoseconds = 0, CancellationToken token = default)
+        {
+            token.ThrowIfCancellationRequested();
+            var received = 0;
+            var from = default(NetworkAddress);
+            ushort port = 0;
+            var status = _events.PrepareToAwait(_socket.Watch);
+            if (status != Status.Ok)
+                return (status, received, from, port);
+            var wait = new SocketWait(_events, timeoutNanoseconds);
+            while ((status = TryReceive(into, out received, out from, out port)) == Status.WouldBlock && (status = await wait.NextAsync(token).ConfigureAwait(false)) == Status.Ok)
+            {
+            }
+
+            return (status, received, from, port);
         }
 
         public void Close()

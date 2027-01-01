@@ -47,6 +47,9 @@ namespace DotOS.User.Runtime
         /// </summary>
         public static Thread Start(Action start, ulong stackBytes = DefaultStackBytes) => Start(start, stackBytes, isBackground: false);
 
+        /// <summary>As <see cref="Start(Action, ulong)"/>, but it does not keep the program alive: that ends with its last other thread (#251).</summary>
+        public static Thread StartBackground(Action start) => Start(start, DefaultStackBytes, isBackground: true);
+
         /// <param name="isBackground">It does not keep the program alive: that ends with its last other thread (#231).</param>
         internal static Thread Start(Action start, ulong stackBytes, bool isBackground)
         {

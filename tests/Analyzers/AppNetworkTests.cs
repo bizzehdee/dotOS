@@ -155,7 +155,7 @@ public sealed class AppNetworkTests
         signal.Close();
     }
 
-    private static (NetworkAccess Network, PlayedApp Played) Start()
+    internal static (NetworkAccess Network, PlayedApp Played) Start()
     {
         var api = HostApi.Start("app");
         var played = new PlayedApp();
@@ -169,6 +169,7 @@ public sealed class AppNetworkTests
     {
         private readonly List<byte> _received = [];
         private Notification _changed;
+        private Notification _done;
         private string _peer = "";
 
         public string[] Addresses { get; set; } = [];
@@ -230,15 +231,29 @@ public sealed class AppNetworkTests
             return Status.Ok;
         }
 
-        public Status OpenUdp(Notification arrived, out Endpoint socket) => throw new NotSupportedException();
+        /// <summary>What the next sockets are.</summary>
+        public IUdpSocket? Udp { get; set; }
 
-        public Status ListenTcp(ushort port, Notification arrived, out Endpoint listener) => throw new NotSupportedException();
+        public ITcpListener? Listener { get; set; }
+
+        public Status OpenUdp(Notification arrived, out Endpoint socket)
+        {
+            socket = HostIpc.Serve(new UdpSocketDispatcher(Udp ?? throw new NotSupportedException()));
+            return Status.Ok;
+        }
+
+        public Status ListenTcp(ushort port, Notification arrived, out Endpoint listener)
+        {
+            listener = HostIpc.Serve(new TcpListenerDispatcher(Listener ?? throw new NotSupportedException()));
+            return Status.Ok;
+        }
 
         public Status ListenUdp(ushort port, Notification arrived, out Endpoint socket) => throw new NotSupportedException();
 
         public Status BeginLookup(string name, AddressKinds kinds, Notification done, out ulong lookup)
         {
             lookup = 1;
+            _done = done.ForSignalling(out _);
             return LookupAnswer;
         }
 
@@ -261,11 +276,29 @@ public sealed class AppNetworkTests
             return Status.Ok;
         }
 
+        /// <summary>Nothing has come of a lookup yet.</summary>
+        public bool IsLookingUp { get; set; }
+
+        public void EndLookingUp()
+        {
+            IsLookingUp = false;
+            _done.Signal(INetwork.SignalBit);
+        }
+
+        public void Open()
+        {
+            Silent = "";
+            _changed.Signal(ITcpSocket.WritableBit);
+        }
+
         public Status LookupAnswer { get; set; } = Status.Ok;
 
         public Status EndLookup(ulong lookup, out LookupResult result, out byte[] addresses)
         {
             result = Result;
+            addresses = [];
+            if (IsLookingUp)
+                return Status.WouldBlock;
             addresses = [.. Addresses.SelectMany(text => System.Net.IPAddress.Parse(text).MapToIPv6().GetAddressBytes())];
             return Status.Ok;
         }
@@ -338,6 +371,19 @@ public sealed class AppNetworkTests
         }
 
         public Status Finish() => Status.Ok;
+
+        /// <summary>How often it was called.</summary>
+        public int Watched { get; private set; }
+
+        public Status WatchAnswer { get; set; } = Status.Ok;
+
+        public Status Watch(Notification changed)
+        {
+            Watched++;
+            if (WatchAnswer == Status.Ok)
+                _changed = changed.ForSignalling(out _);
+            return WatchAnswer;
+        }
 
         public Status SetPrompt(bool isPrompt) => Status.Ok;
 

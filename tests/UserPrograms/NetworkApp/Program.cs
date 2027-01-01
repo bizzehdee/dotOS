@@ -1,9 +1,12 @@
 using System;
+using System.Threading;
+using System.Threading.Tasks;
 using DotOS.Abi;
 using DotOS.Api;
 using DotOS.Interfaces;
 using DotOS.Ipc;
 using DotOS.User.Runtime;
+using Thread = DotOS.User.Runtime.Thread;
 
 namespace DotOS.Tests.NetworkApp
 {
@@ -20,7 +23,10 @@ namespace DotOS.Tests.NetworkApp
         private const ushort OwnPort = 7000;
         private const ulong Second = 1_000_000_000;
         private const ulong Patience = 60 * Second;
+        private const ulong Millisecond = 1_000_000;
         private const int Together = 4;
+        private const int Awaited = 14;
+        private const int AwaitedBytes = 20_000;
         private const int EachBytes = 200_000;
 
         // One for all: each large array takes capabilities until it is collected.
@@ -39,10 +45,11 @@ namespace DotOS.Tests.NetworkApp
                 || !Check(EchoesOne(network, port), "lost something on one connection")
                 || !Check(EchoesBothWays(network, port), "lost something with a thread for each way")
                 || !Check(EchoesTogether(network, host, port), "lost something on several connections")
+                || !Check(EchoesAwaited(network, port), "lost something that was awaited")
                 || !Check(KnowsNames(network), "does not find names")
                 || !Check(HasLimits(network, host, port), "has other limits")
                 || !Check(StaysInside(network), "reaches the internet, or another port")
-                || !Check(LetsOneIn(network), "was not reached from outside"))
+                || !Check(LetsOneIn(network, isAwaited: false), "was not reached from outside"))
                 return 1;
             Debug.Print("reached the network");
             if (!Check(SurvivesNetwork(network, port), "did not get over the end of Network"))
@@ -191,6 +198,72 @@ namespace DotOS.Tests.NetworkApp
             return true;
         }
 
+        // More connections than the manifest allows threads (#251).
+        private static bool EchoesAwaited(NetworkAccess network, ushort port)
+        {
+            var all = new Task<bool>[Awaited];
+            for (var i = 0; i < all.Length; i++)
+                all[i] = EchoAsync(network, port, i);
+            var isRight = Task.WhenAll(all).Wait((int)(Patience / Millisecond));
+            foreach (var each in all)
+                isRight = isRight && each.Result;
+            return isRight && CancelsAsync(network, port).Result;
+        }
+
+        private static async Task<bool> EchoAsync(NetworkAccess network, ushort port, int seed)
+        {
+            var (status, socket) = await network.ConnectAsync(Host, port, Patience);
+            if (status != Status.Ok)
+                return false;
+            // The second half waits until the others have begun as well.
+            var isRight = await EchoPieceAsync(socket, 0, seed);
+            await Task.Delay(50);
+            isRight = isRight && await EchoPieceAsync(socket, AwaitedBytes, seed) && socket.Finish() == Status.Ok && await socket.ReceiveAsync(new byte[1], Patience) == (Status.Ok, 0);
+            socket.Close();
+            return isRight;
+        }
+
+        private static async Task<bool> EchoPieceAsync(TcpSocket socket, int from, int seed)
+        {
+            var data = new byte[AwaitedBytes];
+            Fill(data, from, data.Length, seed);
+            var sending = socket.SendAsync(data, Patience);
+            var back = new byte[AwaitedBytes];
+            for (var at = 0; at < back.Length;)
+            {
+                var (status, received) = await socket.ReceiveAsync(back, at, back.Length - at, Patience);
+                if (status != Status.Ok || received == 0)
+                    return false;
+                at += received;
+            }
+
+            return await sending == (Status.Ok, data.Length) && IsFilled(back, from, back.Length, seed);
+        }
+
+        // Nothing comes while nothing was sent. What comes after the wait was given up is not lost.
+        private static async Task<bool> CancelsAsync(NetworkAccess network, ushort port)
+        {
+            var (status, socket) = await network.ConnectAsync(Host, port, Patience);
+            if (status != Status.Ok)
+                return false;
+            var into = new byte[8];
+            var isCancelled = false;
+            try
+            {
+                using var soon = new CancellationTokenSource(50);
+                await socket.ReceiveAsync(into, 0, soon.Token);
+            }
+            catch (OperationCanceledException)
+            {
+                isCancelled = true;
+            }
+
+            var isRight = isCancelled && (await socket.ReceiveAsync(into, 50 * Millisecond)).Status == Status.TimedOut
+                && await socket.SendAsync(new byte[] { 5, 6, 7 }, Patience) == (Status.Ok, 3) && await socket.ReceiveAsync(into, Patience) is (Status.Ok, > 0) && into[0] == 5;
+            socket.Close();
+            return isRight;
+        }
+
         private static bool KnowsNames(NetworkAccess network) =>
             network.Find("localhost", Patience, out var own) == Status.Ok && own.Length == 2 && own[0].ToString() == "::1" && own[1].ToString() == "127.0.0.1"
             && network.Find("example.com", Patience, out _) == Status.MissingRights          // that needs the internet
@@ -228,11 +301,18 @@ namespace DotOS.Tests.NetworkApp
             && network.ListenUdp(OwnPort, out _) == Status.MissingRights;
 
         // The test on the host connects once it sees the line, and wants back what it sends.
-        private static bool LetsOneIn(NetworkAccess network)
+        private static bool LetsOneIn(NetworkAccess network, bool isAwaited)
         {
             if (network.ListenTcp(OwnPort, out var server) != Status.Ok)
                 return false;
             Debug.Print("waits for a connection");
+            var status = isAwaited ? ServeAsync(server).Result : Serve(server);
+            server.Close();
+            return status == Status.Ok;
+        }
+
+        private static Status Serve(TcpServer server)
+        {
             var status = server.Accept(Patience, out var socket);
             while (status == Status.Ok)
             {
@@ -246,8 +326,25 @@ namespace DotOS.Tests.NetworkApp
             if (status == Status.Ok)
                 status = socket.Finish();
             socket?.Close();
-            server.Close();
-            return status == Status.Ok;
+            return status;
+        }
+
+        private static async Task<Status> ServeAsync(TcpServer server)
+        {
+            var (status, socket) = await server.AcceptAsync(Patience);
+            while (status == Status.Ok)
+            {
+                (status, var length) = await socket.ReceiveAsync(s_piece, Patience);
+                if (status == Status.Ok && length == 0)
+                    break;
+                if (status == Status.Ok)
+                    (status, _) = await socket.SendAsync(s_piece, 0, length, Patience);
+            }
+
+            if (status == Status.Ok)
+                status = socket.Finish();
+            socket?.Close();
+            return status;
         }
 
         private static bool Tell(string name)
@@ -282,7 +379,7 @@ namespace DotOS.Tests.NetworkApp
                 if (NativeApi.Network(out network) == Status.Ok && network.Connect(Host, port, 10 * Second, out socket) == Status.Ok)
                 {
                     socket.Close();
-                    return EchoesOne(network, port) && LetsOneIn(network);
+                    return EchoesOne(network, port) && LetsOneIn(network, isAwaited: true);
                 }
 
                 Thread.Sleep(100);

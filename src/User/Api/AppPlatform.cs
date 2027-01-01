@@ -11,5 +11,8 @@ namespace DotOS.Api
         public static EventLoop Loop => s_loop;
 
         public static bool StartThread(Action work) => Thread.Start(work) != null;
+
+        /// <summary>One that the app does not wait for when it ends.</summary>
+        public static bool StartBackground(Action work) => Thread.StartBackground(work) != null;
     }
 }

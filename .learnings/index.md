@@ -184,3 +184,4 @@
 - [riscv64-reaches-thread-statics-by-calls.md](riscv64-reaches-thread-statics-by-calls.md): helpers that only riscv64 calls for `[ThreadStatic]`; read before changing thread statics or static constructors.
 - [the-scheduler-model-must-decide-as-the-kernel-does.md](the-scheduler-model-must-decide-as-the-kernel-does.md): a fault found only in the host model may be the model's; read before changing scheduling because of what `SchedModel` shows.
 - [waking-a-waiter-is-not-giving-it-the-lock.md](waking-a-waiter-is-not-giving-it-the-lock.md): why FIFO futexes do not make a lock fair, and how the hand-over was checked; read before changing `Lock`.
+- [a-notification-wakes-one-waiter-with-every-bit.md](a-notification-wakes-one-waiter-with-every-bit.md): why two threads that wait at one notification lose wake-ups; read before letting a second thread wait anywhere.

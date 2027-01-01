@@ -1,3 +1,5 @@
+using System.Threading;
+using System.Threading.Tasks;
 using DotOS.Abi;
 using DotOS.Interfaces;
 using DotOS.Ipc;
@@ -14,11 +16,11 @@ namespace DotOS.Api
         private readonly TcpListenerProxy _listener;
         private readonly SocketEvents _events;
 
-        internal TcpServer(Endpoint endpoint, SocketSignal signal, bool isShared)
+        internal TcpServer(Endpoint endpoint, SocketEvents events)
         {
             _endpoint = endpoint;
             _listener = new TcpListenerProxy(endpoint);
-            _events = new SocketEvents(signal, isShared);
+            _events = events;
         }
 
         /// <summary>The next connection, without waiting; <see cref="Status.WouldBlock"/> when there is none.</summary>
@@ -51,6 +53,37 @@ namespace DotOS.Api
             return status;
         }
 
+        /// <summary>
+        /// The same, to await (#251). When it is cancelled nobody is lost: who connects is there for the next one. <see cref="Status.InvalidArgument"/> for a port with a
+        /// <see cref="SocketSignal"/> of the app's.
+        /// </summary>
+        public async Task<(Status Status, TcpSocket Socket)> AcceptAsync(ulong timeoutNanoseconds = 0, CancellationToken token = default)
+        {
+            token.ThrowIfCancellationRequested();
+            var status = _events.PrepareToAwait(_listener.Watch);
+            if (status != Status.Ok)
+                return (status, null);
+            // What the connection will signal, whoever it is.
+            var source = SignalHub.Add(isAlone: false, out status);
+            if (source == null)
+                return (status, null);
+            TcpSocket socket = null;
+            try
+            {
+                var wait = new SocketWait(_events, timeoutNanoseconds);
+                while ((status = TryAccept(source, out socket)) == Status.WouldBlock && (status = await wait.NextAsync(token).ConfigureAwait(false)) == Status.Ok)
+                {
+                }
+
+                return (status, socket);
+            }
+            finally
+            {
+                if (socket == null)
+                    source.Close();
+            }
+        }
+
         /// <summary>No more come in. Those that were accepted stay.</summary>
         public void Close()
         {
@@ -63,12 +96,21 @@ namespace DotOS.Api
         {
             socket = null;
             var changed = signal.ForSocket(out var status);
-            if (status != Status.Ok)
-                return status;
-            status = _listener.Accept(changed, out var endpoint);
+            return status == Status.Ok ? TryAccept(changed, new SocketEvents(signal, isShared), out socket) : status;
+        }
+
+        private Status TryAccept(SignalSource source, out TcpSocket socket)
+        {
+            socket = null;
+            var changed = source.ForSignalling(out var status);
+            return status == Status.Ok ? TryAccept(changed, new SocketEvents(source), out socket) : status;
+        }
+
+        private Status TryAccept(Notification changed, SocketEvents events, out TcpSocket socket)
+        {
+            var status = _listener.Accept(changed, out var endpoint);
             changed.Close();
-            if (status == Status.Ok)
-                socket = new TcpSocket(endpoint, signal, isShared);
+            socket = status == Status.Ok ? new TcpSocket(endpoint, events) : null;
             return status;
         }
     }

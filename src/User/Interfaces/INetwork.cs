@@ -183,6 +183,10 @@ namespace DotOS.Interfaces
 
         [IpcMethod(5)]
         Status Close();
+
+        /// <summary>Signals <paramref name="changed"/> from now on, instead of the notification that it was opened with. What happened before may have gone to that one: try again after this (#251).</summary>
+        [IpcMethod(6)]
+        Status Watch(Notification changed);
     }
 
     public enum TcpState : byte
@@ -262,6 +266,10 @@ namespace DotOS.Interfaces
         /// <param name="idleSeconds">0 to leave it, as it is at first.</param>
         [IpcMethod(9)]
         Status SetKeepAlive(uint idleSeconds);
+
+        /// <summary>Signals <paramref name="changed"/> from now on, instead of the notification that it was opened with. What happened before may have gone to that one: try again after this (#251).</summary>
+        [IpcMethod(10)]
+        Status Watch(Notification changed);
     }
 
     /// <summary>A port of TCP where connections come in (#88).</summary>
@@ -277,5 +285,9 @@ namespace DotOS.Interfaces
         /// <summary>Those that nobody accepted are broken off.</summary>
         [IpcMethod(2)]
         Status Close();
+
+        /// <summary>Signals <paramref name="changed"/> from now on, instead of the notification that it was opened with. What happened before may have gone to that one: try again after this (#251).</summary>
+        [IpcMethod(3)]
+        Status Watch(Notification changed);
     }
 }

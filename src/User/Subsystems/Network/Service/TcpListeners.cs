@@ -29,12 +29,13 @@ namespace DotOS.NetworkSubsystem
             _runner.Enter();
             var tcp = _runner.Stack.Tcp;
             var status = Status.MissingRights;
+            Listener? session = null;
             var listener = app != null && !app.MayListen(ListenPorts.Tcp, port) ? null
-                : tcp.Listen(address, port, () => arrived.Signal(INetwork.SignalBit), out status, app == null ? null : app.MayTalkTo);
+                : tcp.Listen(address, port, () => session?.Signal.Signal(INetwork.SignalBit), out status, app == null ? null : app.MayTalkTo);
             if (listener != null)
             {
                 port = listener.Port;
-                var session = new Listener(tcp, listener, arrived, app);
+                session = new Listener(tcp, listener, arrived, app);
                 status = _listeners.TryAdd(session, out capability);
                 if (status != Status.Ok)
                     session.End(isTakenAway: false);
@@ -67,6 +68,14 @@ namespace DotOS.NetworkSubsystem
             return status;
         }
 
+        public Status Watch(Notification changed)
+        {
+            _runner.Enter();
+            var status = _listeners.Watch(changed);
+            _runner.Leave();
+            return status;
+        }
+
         public Status Close()
         {
             _runner.Enter();
@@ -89,7 +98,7 @@ namespace DotOS.NetworkSubsystem
 
             public TcpListener Port { get; }
 
-            public Notification Signal { get; }
+            public Notification Signal { get; set; }
 
             public NetworkApp? App { get; }
 

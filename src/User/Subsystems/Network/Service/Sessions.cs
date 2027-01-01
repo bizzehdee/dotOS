@@ -13,7 +13,7 @@ namespace DotOS.NetworkSubsystem
     internal interface ISession
     {
         /// <summary>The program's; when it is gone so is the program, or it wants no more.</summary>
-        Notification Signal { get; }
+        Notification Signal { get; set; }
 
         /// <summary>The app it counts for (#90); null for a program of the system, which may do everything.</summary>
         NetworkApp? App { get; }
@@ -61,6 +61,21 @@ namespace DotOS.NetworkSubsystem
 
         /// <summary>That of whoever calls.</summary>
         public Status Find(out T? session) => _sessions.TryGetValue(IpcServer.CallerBadge, out session) ? Status.Ok : Status.PeerDied;
+
+        /// <summary>Another notification for that of whoever calls, which has it from now on (#251); when there is none it is closed.</summary>
+        public Status Watch(Notification changed)
+        {
+            var status = Find(out var session);
+            if (session == null)
+            {
+                changed.Close();
+                return status;
+            }
+
+            session.Signal.Close();
+            session.Signal = changed;
+            return status;
+        }
 
         /// <summary>Ends that of whoever calls.</summary>
         public Status Close()

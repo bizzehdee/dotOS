@@ -311,6 +311,38 @@ public sealed class ServiceTests
         Assert.Equal(Status.Ok, app.OpenUdp(Signal(), out _));
     }
 
+    [Fact]
+    public void ASocketSignalsWhateverNotificationItWasGivenLast()
+    {
+        var bench = new ServiceBench();
+        bench.AddWithAddress();
+        var user = bench.User();
+        var (firsts, seconds) = (new[] { Signal(), Signal(), Signal() }, new[] { Signal(), Signal(), Signal() });
+        Assert.Equal(Status.Ok, user.ListenTcp(0, 0, 80, firsts[0], out var listener, out _));
+        Assert.Equal(Status.Ok, user.OpenTcp(0, IpAddress.Loopback4.Low, 80, firsts[1], out var connection));
+        Assert.Equal(Status.Ok, user.OpenUdp(0, 0, 5000, firsts[2], out var udp, out _));
+        Assert.Equal(Status.Ok, new TcpListenerProxy(listener).Watch(seconds[0]));
+        Assert.Equal(Status.Ok, new TcpSocketProxy(connection).Watch(seconds[1]));
+        Assert.Equal(Status.Ok, new UdpSocketProxy(udp).Watch(seconds[2]));
+
+        bench.Work(1);
+        bench.Work(1);
+        bench.Arrive(Frames.Arp(1, StackBench.PeerCard, Peer, 0, Own), Frames.FromPeer(Frames.Ipv4(Peer, Own, 17, Frames.Udp(Peer, Own, 7, 5000, [1]))));
+        for (var i = 0; i < 3; i++)
+        {
+            Assert.Equal(Status.Ok, seconds[i].Poll(out _));
+            Assert.NotEqual(Status.Ok, firsts[i].Poll(out _));
+        }
+
+        // They live as long as whoever has that one, and not the one before.
+        bench.Work(6 * Second);
+        Assert.Equal(Status.AlreadyExists, user.OpenUdp(0, 0, 5000, Signal(), out _, out _));
+        seconds[2].Close();
+        bench.Work(6 * Second);
+        Assert.Equal(Status.Ok, user.OpenUdp(0, 0, 5000, Signal(), out _, out _));
+        Assert.Equal(Status.PeerDied, new UdpSocketProxy(udp).Watch(Signal()));
+    }
+
     private static TcpFlags AnswerToSyn(ServiceBench bench, string from, ushort port)
     {
         bench.Sent();

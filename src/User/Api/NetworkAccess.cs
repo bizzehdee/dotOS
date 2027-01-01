@@ -1,4 +1,6 @@
 using System;
+using System.Threading;
+using System.Threading.Tasks;
 using DotOS.Abi;
 using DotOS.Interfaces;
 using DotOS.Ipc;
@@ -71,32 +73,104 @@ namespace DotOS.Api
             return status;
         }
 
+        /// <summary>The same, to await (#251). A search that is cancelled counts among the 4 until it has ended, half a minute at most.</summary>
+        public async Task<(Status Status, NetworkAddress[] Addresses)> FindAsync(string name, ulong timeoutNanoseconds = 0, CancellationToken token = default)
+        {
+            token.ThrowIfCancellationRequested();
+            var addresses = Array.Empty<NetworkAddress>();
+            if (NetworkAddress.TryParse(name, out var address))
+                return (Status.Ok, new[] { address });
+            var source = SignalHub.Add(isAlone: false, out var status);
+            if (source == null)
+                return (status, addresses);
+            try
+            {
+                var wait = new SocketWait(new SocketEvents(source), timeoutNanoseconds);
+                var done = source.ForSignalling(out status);
+                if (status != Status.Ok)
+                    return (status, addresses);
+                status = _network.BeginLookup(name, AddressKinds.Both, done, out var lookup);
+                done.Close();
+                var result = default(LookupResult);
+                var bytes = Array.Empty<byte>();
+                while (status == Status.Ok && (status = _network.EndLookup(lookup, out result, out bytes)) == Status.WouldBlock)
+                    status = await wait.NextAsync(token).ConfigureAwait(false);
+                if (status == Status.Ok)
+                    status = Read(result, bytes, out addresses);
+                return (status, addresses);
+            }
+            finally
+            {
+                source.Close();
+            }
+        }
+
         /// <summary>Opens a connection to a machine by its name or address, trying each address that it has.</summary>
         /// <param name="timeoutNanoseconds">For all of it; 0 for as long as it takes.</param>
         public Status Connect(string host, ushort port, ulong timeoutNanoseconds, out TcpSocket socket)
         {
             socket = null;
-            var start = Clock.MonotonicNanoseconds;
-            var until = timeoutNanoseconds == 0 || timeoutNanoseconds > ulong.MaxValue - start ? 0 : start + timeoutNanoseconds;
+            var limit = new TimeLimit(timeoutNanoseconds);
             var status = Find(host, timeoutNanoseconds, out var addresses);
             for (var i = 0; status == Status.Ok && i < addresses.Length; i++)
             {
-                var left = 0UL;
-                if (until != 0)
-                {
-                    var now = Clock.MonotonicNanoseconds;
-                    if (now >= until)
-                        return Status.TimedOut;
-                    // The first may be silent, and the others are to have their turn.
-                    left = ((until - now) / (ulong)(addresses.Length - i)) + 1;
-                }
-
+                // The first may be silent, and the others are to have their turn.
+                if (!limit.TryGetShare(addresses.Length - i, out var left))
+                    return Status.TimedOut;
                 var opened = Connect(addresses[i], port, left, out socket);
                 if (opened == Status.Ok || i == addresses.Length - 1)
                     return opened;
             }
 
             return status;
+        }
+
+        /// <summary>The same, to await (#251). When it is cancelled the connection is closed.</summary>
+        public async Task<(Status Status, TcpSocket Socket)> ConnectAsync(string host, ushort port, ulong timeoutNanoseconds = 0, CancellationToken token = default)
+        {
+            var limit = new TimeLimit(timeoutNanoseconds);
+            var (status, addresses) = await FindAsync(host, timeoutNanoseconds, token).ConfigureAwait(false);
+            for (var i = 0; status == Status.Ok && i < addresses.Length; i++)
+            {
+                if (!limit.TryGetShare(addresses.Length - i, out var left))
+                    return (Status.TimedOut, null);
+                var opened = await ConnectAsync(addresses[i], port, left, token).ConfigureAwait(false);
+                if (opened.Status == Status.Ok || i == addresses.Length - 1)
+                    return opened;
+            }
+
+            return (status, null);
+        }
+
+        /// <summary>The same for an address.</summary>
+        public async Task<(Status Status, TcpSocket Socket)> ConnectAsync(NetworkAddress address, ushort port, ulong timeoutNanoseconds = 0, CancellationToken token = default)
+        {
+            token.ThrowIfCancellationRequested();
+            var source = SignalHub.Add(isAlone: false, out var status);
+            if (source == null)
+                return (status, null);
+            var changed = source.ForSignalling(out status);
+            TcpSocket socket = null;
+            if (status == Status.Ok)
+                status = BeginConnect(address, port, changed, new SocketEvents(source), out socket);
+            if (status != Status.Ok)
+            {
+                source.Close();
+                return (status, null);
+            }
+
+            var isOpen = false;
+            try
+            {
+                status = await socket.WaitUntilOpenAsync(timeoutNanoseconds, token).ConfigureAwait(false);
+                isOpen = status == Status.Ok;
+                return (status, isOpen ? socket : null);
+            }
+            finally
+            {
+                if (!isOpen)
+                    socket.Close();
+            }
         }
 
         /// <summary>Opens a connection, and waits until it is open.</summary>
@@ -280,12 +354,14 @@ namespace DotOS.Api
         {
             socket = null;
             var changed = signal.ForSocket(out var status);
-            if (status != Status.Ok)
-                return status;
-            status = _network.OpenTcp(address.High, address.Low, port, changed, out var endpoint);
+            return status == Status.Ok ? BeginConnect(address, port, changed, new SocketEvents(signal, isShared), out socket) : status;
+        }
+
+        private Status BeginConnect(NetworkAddress address, ushort port, Notification changed, SocketEvents events, out TcpSocket socket)
+        {
+            var status = _network.OpenTcp(address.High, address.Low, port, changed, out var endpoint);
             changed.Close();
-            if (status == Status.Ok)
-                socket = new TcpSocket(endpoint, signal, isShared);
+            socket = status == Status.Ok ? new TcpSocket(endpoint, events) : null;
             return status;
         }
 
@@ -301,7 +377,7 @@ namespace DotOS.Api
             status = _network.ListenTcp(port, arrived, out var endpoint);
             arrived.Close();
             if (status == Status.Ok)
-                server = new TcpServer(endpoint, signal, isShared);
+                server = new TcpServer(endpoint, new SocketEvents(signal, isShared));
             return status;
         }
 
@@ -317,7 +393,7 @@ namespace DotOS.Api
             status = _network.ListenUdp(port, arrived, out var endpoint);
             arrived.Close();
             if (status == Status.Ok)
-                socket = new UdpSocket(endpoint, signal, isShared);
+                socket = new UdpSocket(endpoint, new SocketEvents(signal, isShared));
             return status;
         }
 
@@ -330,7 +406,7 @@ namespace DotOS.Api
             status = _network.OpenUdp(arrived, out var endpoint);
             arrived.Close();
             if (status == Status.Ok)
-                socket = new UdpSocket(endpoint, signal, isShared);
+                socket = new UdpSocket(endpoint, new SocketEvents(signal, isShared));
             return status;
         }
     }

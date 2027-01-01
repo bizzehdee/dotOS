@@ -132,6 +132,14 @@ namespace DotOS.NetworkSubsystem
             return status;
         }
 
+        public Status Watch(Notification changed)
+        {
+            _runner.Enter();
+            var status = _sockets.Watch(changed);
+            _runner.Leave();
+            return status;
+        }
+
         public Status Close()
         {
             _runner.Enter();
@@ -175,10 +183,10 @@ namespace DotOS.NetworkSubsystem
                 Address = address;
                 App = app;
                 Peers = app == null || !isPrivate ? null : new UdpPeers();
-                Inbox = new UdpInbox(() => arrived.Signal(INetwork.SignalBit), app == null ? null : (from, port) => app.MayTalkTo(from) && (Peers == null || Peers.Has(from, port)));
+                Inbox = new UdpInbox(() => Signal.Signal(INetwork.SignalBit), app == null ? null : (from, port) => app.MayTalkTo(from) && (Peers == null || Peers.Has(from, port)));
             }
 
-            public Notification Signal { get; }
+            public Notification Signal { get; set; }
 
             public NetworkApp? App { get; }
 

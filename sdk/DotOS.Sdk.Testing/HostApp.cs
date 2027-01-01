@@ -20,6 +20,13 @@ namespace DotOS.Api
             s_mayWork.Value = mayWork;
         }
 
+        /// <summary>It serves every test, so that nothing of this one goes with it.</summary>
+        public static bool StartBackground(Action work)
+        {
+            new Thread(() => work()) { IsBackground = true }.UnsafeStart();
+            return true;
+        }
+
         public static bool StartThread(Action work)
         {
             var mayWork = s_mayWork.Value;

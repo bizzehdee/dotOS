@@ -201,5 +201,15 @@ namespace DotOS.Api
             nanoseconds = _until - now;
             return true;
         }
+
+        /// <summary>The part of it for one of so many that are still to have their turn.</summary>
+        public bool TryGetShare(int turns, out ulong nanoseconds)
+        {
+            if (!TryGet(out nanoseconds))
+                return false;
+            if (nanoseconds != 0)
+                nanoseconds = (nanoseconds / (ulong)turns) + 1;
+            return true;
+        }
     }
 }

@@ -52,7 +52,7 @@ namespace DotOS.NetworkSubsystem
                 return status;
             }
 
-            connection.Changed = events => changed.Signal((ulong)events);
+            connection.Changed = events => socket.Signal.Signal((ulong)events);
             return status;
         }
 
@@ -191,6 +191,14 @@ namespace DotOS.NetworkSubsystem
             return status;
         }
 
+        public Status Watch(Notification changed)
+        {
+            _runner.Enter();
+            var status = _sockets.Watch(changed);
+            _runner.Leave();
+            return status;
+        }
+
         public Status Close()
         {
             _runner.Enter();
@@ -238,7 +246,7 @@ namespace DotOS.NetworkSubsystem
 
             public TcpConnection Connection { get; }
 
-            public Notification Signal { get; }
+            public Notification Signal { get; set; }
 
             public NetworkApp? App { get; }
 

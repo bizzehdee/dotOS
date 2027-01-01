@@ -1,4 +1,6 @@
 using System;
+using System.Threading;
+using System.Threading.Tasks;
 using DotOS.Abi;
 using DotOS.Interfaces;
 using DotOS.Ipc;
@@ -9,7 +11,8 @@ namespace DotOS.Api
     /// <summary>
     /// A connection of TCP (#90), from <see cref="NetworkAccess"/>. One thread may send while another receives. When it is broken every call says why:
     /// <see cref="Status.PeerDied"/> when the other side broke it off or the Network subsystem was restarted, <see cref="Status.TimedOut"/> when nobody
-    /// answers, <see cref="Status.NotFound"/> when there is no way there. What goes over it can be read and changed on the way: only encryption protects it.
+    /// answers, <see cref="Status.NotFound"/> when there is no way there. What ends in Async holds no thread while it waits (#251), and gives
+    /// <see cref="Status.InvalidArgument"/> for a socket with a <see cref="SocketSignal"/> of the app's. What goes over it can be read and changed on the way: only encryption protects it.
     /// </summary>
     public sealed class TcpSocket
     {
@@ -26,11 +29,11 @@ namespace DotOS.Api
         private byte[] _left = Array.Empty<byte>();         // came with the last, and did not fit
         private int _leftAt;
 
-        internal TcpSocket(Endpoint endpoint, SocketSignal signal, bool isShared)
+        internal TcpSocket(Endpoint endpoint, SocketEvents events)
         {
             _endpoint = endpoint;
             _socket = new TcpSocketProxy(endpoint);
-            _events = new SocketEvents(signal, isShared);
+            _events = events;
         }
 
         /// <summary>Where it stands; the reason as the status when it is broken.</summary>
@@ -56,6 +59,21 @@ namespace DotOS.Api
             }
 
             wait.End();
+            return status;
+        }
+
+        /// <summary>The same, to await. When it is cancelled the connection stays.</summary>
+        public async Task<Status> WaitUntilOpenAsync(ulong timeoutNanoseconds = 0, CancellationToken token = default)
+        {
+            var status = Prepare(token);
+            if (status != Status.Ok)
+                return status;
+            var wait = new SocketWait(_events, timeoutNanoseconds);
+            TcpState state;
+            while ((status = GetState(out state)) == Status.Ok && state == TcpState.Opening && (status = await wait.NextAsync(token).ConfigureAwait(false)) == Status.Ok)
+            {
+            }
+
             return status;
         }
 
@@ -111,6 +129,31 @@ namespace DotOS.Api
 
             wait.End();
             return status;
+        }
+
+        public Task<(Status Status, int Sent)> SendAsync(byte[] data, ulong timeoutNanoseconds = 0, CancellationToken token = default) =>
+            SendAsync(data, 0, data.Length, timeoutNanoseconds, token);
+
+        /// <summary>
+        /// The same as <see cref="Send"/>, to await. One at a time, and <paramref name="data"/> has to stay as it is until then. When it is cancelled a part may have been sent, so
+        /// that the connection is only good for <see cref="Close"/>.
+        /// </summary>
+        public async Task<(Status Status, int Sent)> SendAsync(byte[] data, int start, int length, ulong timeoutNanoseconds = 0, CancellationToken token = default)
+        {
+            var sent = 0;
+            var status = Prepare(token);
+            if (status != Status.Ok)
+                return (status, sent);
+            var wait = new SocketWait(_events, timeoutNanoseconds);
+            while (sent < length && status == Status.Ok)
+            {
+                status = TrySend(data.AsSpan(start, length).Slice(sent), out var part);
+                sent += part;
+                if (status == Status.WouldBlock)
+                    status = await wait.NextAsync(token).ConfigureAwait(false);
+            }
+
+            return (status, sent);
         }
 
         /// <summary>
@@ -170,6 +213,24 @@ namespace DotOS.Api
             return status;
         }
 
+        public Task<(Status Status, int Received)> ReceiveAsync(byte[] into, ulong timeoutNanoseconds = 0, CancellationToken token = default) =>
+            ReceiveAsync(into, 0, into.Length, timeoutNanoseconds, token);
+
+        /// <summary>The same as <see cref="Receive"/>, to await. One at a time. When it is cancelled nothing is lost: what comes is there for the next one.</summary>
+        public async Task<(Status Status, int Received)> ReceiveAsync(byte[] into, int start, int length, ulong timeoutNanoseconds = 0, CancellationToken token = default)
+        {
+            var received = 0;
+            var status = Prepare(token);
+            if (status != Status.Ok)
+                return (status, received);
+            var wait = new SocketWait(_events, timeoutNanoseconds);
+            while ((status = TryReceive(into.AsSpan(start, length), out received)) == Status.WouldBlock && (status = await wait.NextAsync(token).ConfigureAwait(false)) == Status.Ok)
+            {
+            }
+
+            return (status, received);
+        }
+
         /// <summary>Nothing more will be sent after what was. The other side can go on.</summary>
         public Status Finish() => _socket.Finish();
 
@@ -191,6 +252,12 @@ namespace DotOS.Api
             _receiving?.Close();
             _sending = _receiving = null;
             _events.Close();
+        }
+
+        private Status Prepare(CancellationToken token)
+        {
+            token.ThrowIfCancellationRequested();
+            return _events.PrepareToAwait(_socket.Watch);
         }
 
         // The buffer again: what came back, or what never left when the call failed.
