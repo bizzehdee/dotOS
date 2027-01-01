@@ -96,6 +96,9 @@ namespace DotKernel.Core.Boot
 
             // With less than the collector waits for by itself (#160).
             RunOne("gc-short", 5UL * 1024 * 1024, 0, 0);
+            // Threads with blocks of their own (#230).
+            RunOne("gc-interrupted", 0, 0, 0);
+            RunOne("gc-many", 16UL * 1024 * 1024, 0, 0);
             KernelLog.WriteLine("user-gc: free frames equal after both rounds");
             KernelStop.Succeed();
         }

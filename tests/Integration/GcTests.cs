@@ -21,7 +21,21 @@ public sealed class GcTests
         Assert.Equal(2, lines.Count(line => line.Contains(
             "user kernel-tests: gc: every kind of root kept its objects, and unreachable small and large objects were freed", StringComparison.Ordinal)));
         Assert.True(SerialOutput.HasLine(lines, "user kernel-tests: gc: garbage made room for a page buffer and a thread"), $"{arch}: no room was made.\n{result.Transcript}");
+        Assert.True(SerialOutput.HasLine(lines, "user kernel-tests: gc-interrupted: every array was empty at first and then kept what was in it"), $"{arch}: gc-interrupted failed.\n{result.Transcript}");
+        Assert.True(SerialOutput.HasLine(lines, "user kernel-tests: gc-many: 32 threads found room in 16 MiB, and left nothing behind"), $"{arch}: gc-many failed.\n{result.Transcript}");
         Assert.True(SerialOutput.HasLine(lines, "user-gc: free frames equal after both rounds"), $"{arch}: user-gc did not report success.\n{result.Transcript}");
+    }
+
+    /// <summary>#230: only that it can be measured, as the machine that runs this decides the numbers, which are in the output.</summary>
+    [Theory]
+    [MemberData(nameof(Architectures))]
+    public async Task HowFastThreadsAllocateCanBeMeasured(string arch)
+    {
+        var (lines, result) = await RunAsync(arch, "user-gc-speed", Qemu.BootTimeout);
+        var measured = lines.Where(line => line.Contains("gc-speed: ", StringComparison.Ordinal) && line.EndsWith("in a millisecond", StringComparison.Ordinal)).ToList();
+        foreach (var line in measured)
+            TestContext.Current.TestOutputHelper?.WriteLine($"{arch}: {line}");
+        Assert.True(measured.Count == 4, result.Transcript);
     }
 
     [Theory]

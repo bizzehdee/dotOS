@@ -50,6 +50,7 @@ namespace DotOS.User.Runtime
             var argc = CommandLine.Split(info->Arguments, length, strings, argv);
             var code = ManagedMain(argc, argv);
 
+            Allocation.GiveBackBlocks(Thread.CurrentRecord);
             // The main thread's stack stays mapped, but nothing on it is live any more: the collector skips it.
             Thread.CurrentRecord->State = ThreadRecord.Exiting;
             Syscalls.ThreadExit((ulong)(uint)code);

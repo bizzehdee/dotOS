@@ -59,6 +59,9 @@ namespace DotOS.User.Runtime.Gc
             MarkOwnStack(heap, self->StackHigh);
             for (var record = ThreadRecords.First; record != null; record = record->Next)
                 MarkThread(heap, record, self);
+            // Only now: reading a thread's registers also waits until it has stopped.
+            for (var record = ThreadRecords.First; record != null; record = record->Next)
+                record->Blocks.Settle(heap, isStopped: record == self || record->Suspended || record->State != ThreadRecord.Running);
             Roots.MarkImage(heap);
             heap->Drain();
             heap->Sweep();

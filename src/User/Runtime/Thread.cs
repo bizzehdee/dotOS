@@ -5,6 +5,7 @@ using System.Runtime.InteropServices;
 using DotOS.Abi;
 using System.Threading;
 using DotKernel.Core.Rt;
+using DotOS.User.Runtime.Gc;
 
 namespace DotOS.User.Runtime
 {
@@ -168,6 +169,7 @@ namespace DotOS.User.Runtime
             // this thread running after suspending it knows its stack is still there.
             record->InlinedSlot = 0;
             record->ThreadStatics = 0;
+            Allocation.GiveBackBlocks(record);
             Volatile.Write(ref record->State, ThreadRecord.Exiting);
             Finish(record->Memory, &record->State, ThreadRecord.Finished);
         }
@@ -241,6 +243,9 @@ namespace DotOS.User.Runtime
         /// <summary>Its IPC buffer page (#46), made at its first IPC call; 0 until then.</summary>
         public ulong IpcBuffer;
 
+        /// <summary>The free blocks it makes small objects of (#230).</summary>
+        public ThreadBlocks Blocks;
+
         /// <summary>Whether the collector holds a suspension on it (#43), under the record lock.</summary>
         public bool Suspended;
 
@@ -276,6 +281,7 @@ namespace DotOS.User.Runtime
                 record->Start = record->ThreadStatics = 0;
                 record->InlinedSlot = 0;
                 record->IpcBuffer = 0;
+                record->Blocks = default;
                 record->Suspended = false;
             }
 

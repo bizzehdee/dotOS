@@ -21,6 +21,13 @@ namespace DotOS.Tests.KernelTests
         private const ulong Megabyte = 1024 * 1024;
         private const int ShortBytes = 200 * 1024;          // less than a thread's stack
 
+        private const int ManyThreads = 32;
+        private const ulong SmallStack = 64 * 1024;
+        private const int SpeedBatch = 1024;
+        private const ulong SpeedMilliseconds = 2000;
+        private const ulong InterruptedSeconds = 5;
+        private const ulong LongestPause = 500_000;
+
         private static Node s_static;
         private static object[] s_array = new object[2];
         private static object[] s_held;
@@ -259,6 +266,172 @@ namespace DotOS.Tests.KernelTests
                 var node = new Node(null, -1 - round);
                 if (node.Value != -1 - round)
                     s_failures++;
+            }
+        }
+
+        /// <summary>
+        /// Threads that do little but allocate small objects, while the main thread collects again and again (#230): they are stopped in the middle of
+        /// <c>new</c> often. A new array has to be empty, and nobody else may write into it.
+        /// </summary>
+        public static int Interrupted()
+        {
+            s_stop = 0;
+            var threads = new Thread[Workers - 1];
+            for (var i = 0; i < threads.Length; i++)
+            {
+                var number = i + 1;
+                threads[i] = Thread.Start(() => MakeStamped(number));
+            }
+
+            var before = Allocation.Statistics().Collections;
+            var until = Clock.MonotonicNanoseconds + InterruptedSeconds * 1_000_000_000UL;
+            for (ulong pause = 0; Clock.MonotonicNanoseconds < until; pause = (pause + 7_000) % LongestPause)
+            {
+                Allocation.Collect();
+                // The others run this long, always a little differently, so that they are stopped everywhere.
+                var resumed = Clock.MonotonicNanoseconds;
+                while (Clock.MonotonicNanoseconds - resumed < pause)
+                {
+                }
+            }
+
+            Volatile.Write(ref s_stop, 1);
+            var ok = true;
+            foreach (var thread in threads)
+            {
+                ok &= Kernel.Check(thread != null, "gc-interrupted: a thread did not start");
+                thread?.Join();
+            }
+
+            Kernel.PrintHex("gc-interrupted: collections", Allocation.Statistics().Collections - before);
+            Kernel.PrintHex("gc-interrupted: arrays", (ulong)s_rounds);
+            ok &= Kernel.Check(s_failures == 0, "gc-interrupted: an array was not empty, or somebody wrote into it");
+            ok &= Kernel.Check(s_rounds > 10_000 && Allocation.Statistics().Collections - before > 100, "gc-interrupted: too little happened");
+            if (ok)
+                Debug.Print("gc-interrupted: every array was empty at first and then kept what was in it");
+            return ok ? 0 : 1;
+        }
+
+        private static void MakeStamped(int number)
+        {
+            var kept = new int[64][];
+            var random = (ulong)number * 0x9E37_79B9_7F4A_7C15;
+            var made = 0;
+            while (Volatile.Read(ref s_stop) == 0)
+            {
+                random = Next(random);
+                var slot = (int)(random & 63);
+                var old = kept[slot];
+                if (old != null && !IsAll(old, old[0]) || old != null && (old[0] >> 24) != number)
+                    Interlocked.Add(ref s_failures, 1);
+                var fresh = new int[1 + (int)((random >> 32) % 250)];
+                if (!IsAll(fresh, 0))
+                    Interlocked.Add(ref s_failures, 1);
+                var stamp = number << 24 | (++made & 0xFF_FFFF);
+                for (var i = 0; i < fresh.Length; i++)
+                    fresh[i] = stamp;
+                kept[slot] = fresh;
+            }
+
+            Interlocked.Add(ref s_rounds, made);
+        }
+
+        private static bool IsAll(int[] values, int value)
+        {
+            for (var i = 0; i < values.Length; i++)
+            {
+                if (values[i] != value)
+                    return false;
+            }
+
+            return true;
+        }
+
+        /// <summary>32 threads in a program with 16 MiB (#230), each with objects of every size, all there at once; what they did not use is free after them.</summary>
+        public static int Many()
+        {
+            var ok = true;
+            ulong leftAfterFirst = 0;
+            for (var round = 0; round < 3; round++)
+            {
+                s_handoff = 0;
+                var threads = new Thread[ManyThreads];
+                for (var i = 0; i < ManyThreads; i++)
+                    threads[i] = Thread.Start(MakeEverySize, SmallStack);
+                while (Volatile.Read(ref s_handoff) < ManyThreads)
+                    Thread.Sleep(1);
+                Volatile.Write(ref s_handoff, int.MaxValue);
+                foreach (var thread in threads)
+                {
+                    ok &= Kernel.Check(thread != null, "gc-many: a thread did not start");
+                    thread?.Join();
+                }
+
+                Allocation.Collect();
+                CurrentProcess.MemoryLeft(out var left);
+                if (round == 0)
+                    leftAfterFirst = left;
+                else
+                    ok &= Kernel.Check(left + Megabyte / 2 >= leftAfterFirst, "gc-many: memory was lost with the threads");
+            }
+
+            if (ok)
+                Debug.Print("gc-many: 32 threads found room in 16 MiB, and left nothing behind");
+            return ok ? 0 : 1;
+        }
+
+        private static void MakeEverySize()
+        {
+            var kept = new object[32];
+            for (var i = 0; i < kept.Length; i++)
+                kept[i] = new byte[(i + 1) * 32 - 24];
+            Interlocked.Add(ref s_handoff, 1);
+            while (Volatile.Read(ref s_handoff) != int.MaxValue)
+                Thread.Sleep(1);
+            if (((byte[])kept[31]).Length != 1000)
+                Interlocked.Add(ref s_failures, 1);
+        }
+
+        /// <summary>
+        /// How many small objects 1, 2, 4 and 8 threads make in a second (#230). Only a measurement: the machine decides the numbers.
+        /// </summary>
+        public static int Speed()
+        {
+            Debug.Print("gc-speed: " + Environment.ProcessorCount.ToString() + " CPUs");
+            for (var count = 1; count <= 8; count *= 2)
+            {
+                Volatile.Write(ref s_stop, 0);
+                Volatile.Write(ref s_rounds, 0);
+                var threads = new Thread[count];
+                for (var i = 0; i < count; i++)
+                    threads[i] = Thread.Start(MakeNodes);
+                var begun = Clock.MonotonicNanoseconds;
+                var before = Volatile.Read(ref s_rounds);
+                Thread.Sleep(SpeedMilliseconds);
+                var made = (ulong)(Volatile.Read(ref s_rounds) - before);
+                var milliseconds = (Clock.MonotonicNanoseconds - begun) / 1_000_000;
+                Volatile.Write(ref s_stop, 1);
+                foreach (var thread in threads)
+                {
+                    if (!Kernel.Check(thread != null, "gc-speed: a thread did not start"))
+                        return 1;
+                    thread.Join();
+                }
+
+                Debug.Print("gc-speed: " + count.ToString() + " threads made " + (made / milliseconds).ToString() + " objects in a millisecond");
+            }
+
+            return 0;
+        }
+
+        private static void MakeNodes()
+        {
+            var kept = new Node[16];
+            while (Volatile.Read(ref s_stop) == 0)
+            {
+                for (var i = 0; i < SpeedBatch; i++)
+                    kept[i & 15] = new Node(null, i);
+                Interlocked.Add(ref s_rounds, SpeedBatch);
             }
         }
 

@@ -220,6 +220,157 @@ public sealed unsafe class GcTests : IDisposable
         Assert.False(_heap->ShouldCollect);
     }
 
+    [Fact]
+    public void AThreadsBlocksAreItsOwnUntilTheyGoBack()
+    {
+        var thread = default(ThreadBlocks);
+        Assert.Equal(0UL, Take(ref thread, 1));
+        thread.Made();
+        var count = thread.NextFill(1);
+        thread.Fill(1, _heap->TakeBlocks(1, count));
+        var seen = new HashSet<ulong>();
+        for (var i = 0; i < count / 2; i++)
+        {
+            var block = Take(ref thread, 1);
+            *(MethodTable**)(block + 8) = _node;
+            thread.Made();
+            Assert.True(seen.Add(block));
+        }
+
+        // Nobody else gets those that it still has.
+        for (var i = 0; i < 2 * count; i++)
+            Assert.True(seen.Add(Make(_node) - 8));
+        thread.GiveBack(_heap);
+        Assert.Equal(0UL, Take(ref thread, 1));
+        for (var i = 0; i < count - count / 2; i++)
+            Assert.True(seen.Add(Make(_node) - 8));
+        Assert.Equal(seen.Max() - seen.Min(), 32UL * (ulong)(seen.Count - 1));      // none was lost: they lie side by side
+    }
+
+    /// <summary>Stopped at each place where a collection can find it.</summary>
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void ACollectionKeepsTheBlocksOfAThreadInTheMiddleOfAnObject(bool tookOne, bool hasType)
+    {
+        var thread = default(ThreadBlocks);
+        ulong making = 0;
+        var free = thread.NextFill(1);
+        if (tookOne)
+        {
+            thread.Fill(1, _heap->TakeBlocks(1, free--));
+            making = Take(ref thread, 1);
+            if (hasType)
+                *(MethodTable**)(making + 8) = _node;
+        }
+        else
+        {
+            Take(ref thread, 1);
+            thread.Fill(1, _heap->TakeBlocks(1, free));
+        }
+
+        thread.Settle(_heap, isStopped: true);
+        Collect();
+        Assert.Equal(hasType, _heap->FindObject(making + 8, out _));
+
+        var others = new HashSet<ulong>();
+        for (var i = 0; i < 1000; i++)
+            others.Add(Make(_node) - 8);
+        Assert.DoesNotContain(making, others);
+        if (making != 0)
+        {
+            Assert.All(Enumerable.Range(hasType ? 2 : 0, 2), word => Assert.Equal(0UL, ((ulong*)making)[word]));
+            *(MethodTable**)(making + 8) = _node;
+        }
+
+        thread.Made();
+        for (; free > 0; free--)
+        {
+            var block = Take(ref thread, 1);
+            Assert.NotEqual(0UL, block);
+            thread.Made();
+            Assert.DoesNotContain(block, others);
+        }
+
+        // And once it is done they are garbage as any other.
+        thread.Settle(_heap, isStopped: true);
+        Collect();
+        Assert.False(_heap->FindObject(making + 8, out _));
+        Assert.Equal(0UL, _heap->LiveBytes);
+    }
+
+    [Fact]
+    public void ACollectionTakesBackTheBlocksOfAThreadThatIsNotUsingThem()
+    {
+        var thread = default(ThreadBlocks);
+        thread.Fill(1, _heap->TakeBlocks(1, 64));
+        thread.Settle(_heap, isStopped: false);
+        Collect();
+        Assert.Equal(64UL * 32, _heap->LiveBytes);
+
+        thread.Settle(_heap, isStopped: true);
+        Collect();
+        Assert.Equal(0UL, _heap->LiveBytes);
+        Assert.Equal(0UL, Take(ref thread, 1));
+    }
+
+    [Fact]
+    public void BlocksWithoutATypeAreNotTakenForObjectsWhenTheMarkStackOverflows()
+    {
+        var thread = default(ThreadBlocks);
+        thread.Fill(1, _heap->TakeBlocks(1, 64));
+        const int count = 12_000;
+        var array = MakeArray(_objectArray, count);
+        for (var i = 0; i < count; i++)
+            Link(array, 16 + 8UL * (ulong)i, Make(_node));
+        _heap->BeginCollection();
+        thread.Settle(_heap, isStopped: false);
+        _heap->Mark(array);
+        _heap->Drain();
+        _heap->Sweep();
+        Assert.True(_heap->Overflowed);
+        for (var i = 0; i < 64; i++)
+        {
+            Assert.NotEqual(0UL, Take(ref thread, 1));
+            thread.Made();
+        }
+    }
+
+    /// <summary>32 threads have to fit into a program with 16 MiB. What a thread uses most gets the most at once.</summary>
+    [Fact]
+    public void WhatAThreadHoldsIsBounded()
+    {
+        var thread = default(ThreadBlocks);
+        int[] fills = [.. Enumerable.Range(0, 6).Select(_ => thread.NextFill(1))];
+        Assert.Equal([64, 128, 256, 512, 512, 512], fills);
+
+        var random = new Random(1);
+        var held = new ulong[ThreadBlocks.Classes];
+        ulong most = 0;
+        for (var i = 0; i < 10_000; i++)
+        {
+            var c = random.Next(ThreadBlocks.Classes);
+            var count = thread.NextFill(c);
+            Assert.InRange(count, 2, 1024);
+            held[c] = (ulong)count * SizeClasses.BlockBytes(c);
+            most = Math.Max(most, held.Aggregate(0UL, (a, b) => a + b));
+        }
+
+        Assert.Equal(1024u, SizeClasses.BlockBytes(ThreadBlocks.Classes - 1));
+        Assert.InRange(32 * most, 1UL, 2UL * 1024 * 1024);
+
+        // A collection takes the lists back, and it starts small again.
+        thread.Settle(_heap, isStopped: true);
+        Assert.Equal(64, thread.NextFill(1));
+    }
+
+    private static ulong Take(ref ThreadBlocks thread, int sizeClass)
+    {
+        fixed (ThreadBlocks* blocks = &thread)
+            return blocks->Take(sizeClass);
+    }
+
     private void Collect(params ulong[] roots)
     {
         _heap->BeginCollection();

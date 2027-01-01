@@ -1172,13 +1172,18 @@ src/User/Runtime/AddressRanges.cs | DotOS.User.Runtime.AddressRanges.Initialise(
 src/User/Runtime/AddressRanges.cs | DotOS.User.Runtime.AddressRanges.MoveStorage(PageRange*, int) | pointer types 1
 src/User/Runtime/AddressRanges.cs | DotOS.User.Runtime.AddressRanges._free | pointer types 1
 src/User/Runtime/Allocation.cs | DotKernel.Core.Rt.Allocation | unsafe
-src/User/Runtime/Allocation.cs | DotKernel.Core.Rt.Allocation.Allocate(MethodTable*, ulong, uint, bool) | fixed 1, pointer types 5, address-of 1, Unsafe calls 1
+src/User/Runtime/Allocation.cs | DotKernel.Core.Rt.Allocation.Allocate(MethodTable*, ulong, uint, bool) | pointer types 1
+src/User/Runtime/Allocation.cs | DotKernel.Core.Rt.Allocation.AllocateShared(MethodTable*, ulong, uint, bool) | fixed 1, pointer types 2, address-of 1
 src/User/Runtime/Allocation.cs | DotKernel.Core.Rt.Allocation.Collect() | fixed 1, pointer types 1, address-of 1
+src/User/Runtime/Allocation.cs | DotKernel.Core.Rt.Allocation.Describe(ulong, MethodTable*, uint, bool) | pointer types 4
+src/User/Runtime/Allocation.cs | DotKernel.Core.Rt.Allocation.FillAndAllocate(ThreadRecord*, int, MethodTable*, uint, bool) | fixed 1, pointer types 3, address-of 1
+src/User/Runtime/Allocation.cs | DotKernel.Core.Rt.Allocation.GiveBackBlocks(ThreadRecord*) | fixed 1, pointer types 2, address-of 1
 src/User/Runtime/Allocation.cs | DotKernel.Core.Rt.Allocation.Initialise() | fixed 1, pointer types 1, address-of 3
 src/User/Runtime/Allocation.cs | DotKernel.Core.Rt.Allocation.NewAnyArray(MethodTable*, nint) | pointer types 1
 src/User/Runtime/Allocation.cs | DotKernel.Core.Rt.Allocation.NewArray(MethodTable*, nint) | pointer types 1
 src/User/Runtime/Allocation.cs | DotKernel.Core.Rt.Allocation.NewObject(MethodTable*) | pointer types 1
 src/User/Runtime/Allocation.cs | DotKernel.Core.Rt.Allocation.NewPointerArray(MethodTable*, nint) | pointer types 1
+src/User/Runtime/Allocation.cs | DotKernel.Core.Rt.Allocation.ObjectOf(ulong) | Unsafe calls 1
 src/User/Runtime/AllocationTable.cs | DotOS.User.Runtime.AllocationTable | unsafe
 src/User/Runtime/AllocationTable.cs | DotOS.User.Runtime.AllocationTable.Initialise(PageAllocation*, int) | pointer types 1
 src/User/Runtime/AllocationTable.cs | DotOS.User.Runtime.AllocationTable.MoveStorage(PageAllocation*, int) | pointer types 1
@@ -1207,23 +1212,27 @@ src/User/Runtime/Gc/GcDesc.cs | DotOS.User.Runtime.Gc.GcDesc.Scan(byte*, T) | po
 src/User/Runtime/Gc/GcDesc.cs | DotOS.User.Runtime.Gc.IReferenceVisitor | unsafe
 src/User/Runtime/Gc/GcDesc.cs | DotOS.User.Runtime.Gc.IReferenceVisitor.Visit(ulong*) | pointer types 1
 src/User/Runtime/Gc/GcHeap.cs | DotOS.User.Runtime.Gc.GcHeap | unsafe
-src/User/Runtime/Gc/GcHeap.cs | DotOS.User.Runtime.Gc.GcHeap.Allocate(ulong) | pointer types 3
+src/User/Runtime/Gc/GcHeap.cs | DotOS.User.Runtime.Gc.GcHeap.Allocate(ulong) | pointer types 1
 src/User/Runtime/Gc/GcHeap.cs | DotOS.User.Runtime.Gc.GcHeap.BeginCollection() | pointer types 1
 src/User/Runtime/Gc/GcHeap.cs | DotOS.User.Runtime.Gc.GcHeap.EnsureIndexRoom() | pointer types 3
 src/User/Runtime/Gc/GcHeap.cs | DotOS.User.Runtime.Gc.GcHeap.FindObject(ulong, ulong) | pointer types 1
 src/User/Runtime/Gc/GcHeap.cs | DotOS.User.Runtime.Gc.GcHeap.GiveDescriptor(Segment*) | pointer types 1
 src/User/Runtime/Gc/GcHeap.cs | DotOS.User.Runtime.Gc.GcHeap.Initialise(delegate*<ulong, ulong>, delegate*<ulong, void>) | function pointers 2
 src/User/Runtime/Gc/GcHeap.cs | DotOS.User.Runtime.Gc.GcHeap.Insert(Segment*) | pointer types 1
+src/User/Runtime/Gc/GcHeap.cs | DotOS.User.Runtime.Gc.GcHeap.Keep(ulong) | pointer types 1
 src/User/Runtime/Gc/GcHeap.cs | DotOS.User.Runtime.Gc.GcHeap.Mark(ulong) | pointer types 1
 src/User/Runtime/Gc/GcHeap.cs | DotOS.User.Runtime.Gc.GcHeap.MarkFieldsOf(ulong) | fixed 1, pointer types 2, address-of 1
 src/User/Runtime/Gc/GcHeap.cs | DotOS.User.Runtime.Gc.GcHeap.MarkVisitor.Heap | pointer types 1
 src/User/Runtime/Gc/GcHeap.cs | DotOS.User.Runtime.Gc.GcHeap.MarkVisitor.Visit(ulong*) | pointer types 1
 src/User/Runtime/Gc/GcHeap.cs | DotOS.User.Runtime.Gc.GcHeap.NewSegment(int) | pointer types 3
-src/User/Runtime/Gc/GcHeap.cs | DotOS.User.Runtime.Gc.GcHeap.RescanMarked(Segment*) | pointer types 2
+src/User/Runtime/Gc/GcHeap.cs | DotOS.User.Runtime.Gc.GcHeap.RescanMarked(Segment*) | pointer types 3
+src/User/Runtime/Gc/GcHeap.cs | DotOS.User.Runtime.Gc.GcHeap.Return(ulong) | pointer types 2
 src/User/Runtime/Gc/GcHeap.cs | DotOS.User.Runtime.Gc.GcHeap.SegmentFor(ulong) | pointer types 1
 src/User/Runtime/Gc/GcHeap.cs | DotOS.User.Runtime.Gc.GcHeap.Sweep() | pointer types 1
 src/User/Runtime/Gc/GcHeap.cs | DotOS.User.Runtime.Gc.GcHeap.SweepLarge(Segment*) | pointer types 1
 src/User/Runtime/Gc/GcHeap.cs | DotOS.User.Runtime.Gc.GcHeap.SweepSmall(Segment*, ulong) | pointer types 4
+src/User/Runtime/Gc/GcHeap.cs | DotOS.User.Runtime.Gc.GcHeap.TakeBlock(int) | pointer types 2
+src/User/Runtime/Gc/GcHeap.cs | DotOS.User.Runtime.Gc.GcHeap.TakeBlocks(int, int) | pointer types 2
 src/User/Runtime/Gc/GcHeap.cs | DotOS.User.Runtime.Gc.GcHeap.TakeDescriptor() | pointer types 2, address-of 1
 src/User/Runtime/Gc/GcHeap.cs | DotOS.User.Runtime.Gc.GcHeap.Zero(byte*, ulong) | pointer types 2
 src/User/Runtime/Gc/GcHeap.cs | DotOS.User.Runtime.Gc.GcHeap._allocatePages | function pointers 1
@@ -1241,6 +1250,10 @@ src/User/Runtime/Gc/Roots.cs | DotOS.User.Runtime.Gc.Roots.Initialise(byte*) | p
 src/User/Runtime/Gc/Roots.cs | DotOS.User.Runtime.Gc.Roots.MarkImage(GcHeap*) | pointer types 4
 src/User/Runtime/Gc/Roots.cs | DotOS.User.Runtime.Gc.Roots.s_frozen | pointer types 1
 src/User/Runtime/Gc/Roots.cs | DotOS.User.Runtime.Gc.Roots.s_statics | pointer types 1
+src/User/Runtime/Gc/ThreadBlocks.cs | DotOS.User.Runtime.Gc.ThreadBlocks | unsafe
+src/User/Runtime/Gc/ThreadBlocks.cs | DotOS.User.Runtime.Gc.ThreadBlocks.GiveBack(GcHeap*) | pointer types 2
+src/User/Runtime/Gc/ThreadBlocks.cs | DotOS.User.Runtime.Gc.ThreadBlocks.Settle(GcHeap*, bool) | pointer types 2
+src/User/Runtime/Gc/ThreadBlocks.cs | DotOS.User.Runtime.Gc.ThreadBlocks.Take(int) | pointer types 2
 src/User/Runtime/Hardware/DmaMemory.cs | DotOS.Hardware.DmaMemory | unsafe
 src/User/Runtime/Hardware/DmaMemory.cs | DotOS.Hardware.DmaMemory.Allocate(ulong, int, bool, Status) | address-of 1
 src/User/Runtime/Hardware/DmaMemory.cs | DotOS.Hardware.DmaMemory.At(int, int) | pointer types 2

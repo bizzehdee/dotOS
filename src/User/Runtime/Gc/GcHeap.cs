@@ -73,7 +73,7 @@ namespace DotOS.User.Runtime.Gc
         /// <summary>Bytes of segments and large objects the heap holds.</summary>
         public ulong CommittedBytes;
 
-        /// <summary>Bytes of live blocks after the last collection.</summary>
+        /// <summary>Bytes of live blocks after the last collection, with those that were kept for threads.</summary>
         public ulong LiveBytes;
 
         public ulong AllocatedSinceCollection;
@@ -101,6 +101,61 @@ namespace DotOS.User.Runtime.Gc
             if (sizeClass < 0)
                 return AllocateLarge(bytes);
 
+            var block = TakeBlock(sizeClass);
+            if (block != 0)
+                Zero((byte*)block, SizeClasses.BlockBytes(sizeClass));
+            return block;
+        }
+
+        /// <summary>
+        /// Up to <paramref name="count"/> blocks of a class for one thread (#230), linked by their header words and not zeroed; 0 when the page source
+        /// refuses. They stay free blocks to everyone who looks.
+        /// </summary>
+        public ulong TakeBlocks(int sizeClass, int count)
+        {
+            var first = TakeBlock(sizeClass);
+            if (first == 0)
+                return 0;
+            var last = first;
+            // The rest only while there are free ones: none of it is worth a segment.
+            for (var i = 1; i < count && _freeByClass[sizeClass] != 0; i++)
+            {
+                var block = TakeBlock(sizeClass);
+                *(ulong*)last = block;
+                last = block;
+            }
+
+            *(ulong*)last = 0;
+            return first;
+        }
+
+        /// <summary>Takes back a block of <see cref="TakeBlocks"/> that nothing was made of.</summary>
+        public void Return(ulong block)
+        {
+            var segment = SegmentFor(block);
+            *(ulong*)block = segment->FreeHead;
+            segment->FreeHead = block;
+            segment->FreeCount++;
+            if (segment->InFreeList)
+                return;
+            segment->NextWithFree = (Segment*)_freeByClass[segment->SizeClass];
+            segment->InFreeList = true;
+            _freeByClass[segment->SizeClass] = (ulong)segment;
+        }
+
+        /// <summary>
+        /// During a collection: the sweep leaves this small block as it is, though it may have no type yet, and nothing in it is looked at, as nothing was
+        /// stored there yet.
+        /// </summary>
+        public void Keep(ulong block)
+        {
+            var segment = SegmentFor(block);
+            var index = (block - segment->BlocksStart) / segment->BlockBytes;
+            ((byte*)segment->Base)[index >> 3] |= (byte)(1 << (int)(index & 7));
+        }
+
+        private ulong TakeBlock(int sizeClass)
+        {
             var segment = (Segment*)_freeByClass[sizeClass];
             if (segment == null)
             {
@@ -118,7 +173,6 @@ namespace DotOS.User.Runtime.Gc
                 segment->InFreeList = false;
             }
 
-            Zero((byte*)block, segment->BlockBytes);
             AllocatedSinceCollection += segment->BlockBytes;
             return block;
         }
@@ -297,7 +351,8 @@ namespace DotOS.User.Runtime.Gc
             {
                 var block = segment->BlocksStart + (ulong)i * segment->BlockBytes;
                 var typeWord = (ulong*)(block + GcDesc.HeaderBytes);
-                if (*typeWord != 0 && (bits[i >> 3] & (1 << (int)(i & 7))) != 0)
+                // Without a type it is a thread's own block, kept for it (#230).
+                if ((bits[i >> 3] & (1 << (int)(i & 7))) != 0)
                 {
                     live++;
                     continue;
@@ -350,9 +405,10 @@ namespace DotOS.User.Runtime.Gc
             var bits = (byte*)segment->Base;
             for (uint i = 0; i < segment->BlockCount; i++)
             {
-                if ((bits[i >> 3] & (1 << (int)(i & 7))) == 0)
+                var obj = segment->BlocksStart + i * segment->BlockBytes + GcDesc.HeaderBytes;
+                if ((bits[i >> 3] & (1 << (int)(i & 7))) == 0 || *(ulong*)obj == 0)
                     continue;
-                MarkFieldsOf(segment->BlocksStart + i * segment->BlockBytes + GcDesc.HeaderBytes);
+                MarkFieldsOf(obj);
                 while (_stackCount > 0)
                     MarkFieldsOf(_stack[--_stackCount]);
             }
@@ -513,7 +569,7 @@ namespace DotOS.User.Runtime.Gc
             _spare = segment;
         }
 
-        private static void Zero(byte* start, ulong bytes)
+        internal static void Zero(byte* start, ulong bytes)
         {
             var words = (ulong*)start;
             for (ulong i = 0; i < bytes / 8; i++)

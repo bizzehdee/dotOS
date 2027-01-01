@@ -23,6 +23,9 @@ namespace DotOS.User.Runtime.Gc
         {
             if (bytes > MaxSmall)
                 return -1;
+            // Most objects are this small, and the first eight classes are 16 bytes apart.
+            if (bytes <= 128)
+                return bytes == 0 ? 0 : (int)((bytes - 1) / 16);
             var low = 0;
             var high = Count - 1;
             while (low < high)

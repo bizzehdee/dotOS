@@ -424,6 +424,11 @@ namespace DotKernel.Core.Boot
                 KernelLog.WriteLine("test scenario: user-gc");
                 KernelTestScenarios.Gc();
             }
+            else if (CommandLine.HasToken("dk.test-scenario=user-gc-speed"))
+            {
+                KernelLog.WriteLine("test scenario: user-gc-speed");
+                KernelTestScenarios.Run("gc-speed");
+            }
             else if (CommandLine.HasToken("dk.test-scenario=user-gc-stress"))
             {
                 KernelLog.WriteLine("test scenario: user-gc-stress");

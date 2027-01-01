@@ -57,6 +57,12 @@ namespace DotOS.Tests.KernelTests
                 return GcTests.Run();
             if (Arguments.Are("gc-short"))
                 return GcTests.RunShort();
+            if (Arguments.Are("gc-interrupted"))
+                return GcTests.Interrupted();
+            if (Arguments.Are("gc-many"))
+                return GcTests.Many();
+            if (Arguments.Are("gc-speed"))
+                return GcTests.Speed();
             if (Arguments.Are("gc-stress"))
                 return GcTests.Stress();
             if (Arguments.Are("caps"))
