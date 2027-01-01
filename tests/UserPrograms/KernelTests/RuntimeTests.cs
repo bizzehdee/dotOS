@@ -12,6 +12,7 @@ namespace DotOS.Tests.KernelTests
     {
         private const int Workers = 4;
         private const int LockRounds = 10_000;
+        private const long LongestWait = 200_000_000;           // a few ms when the host is quiet; 300 to 430 ms without a turn
 
         [ThreadStatic]
         private static int t_counter;
@@ -24,6 +25,10 @@ namespace DotOS.Tests.KernelTests
         private static Lock s_lock;
         private static int s_shared;
         private static int s_constructed;
+        private static int[] s_order;
+        private static int s_woken;
+        private static uint s_word;
+        private static int s_stop;
 
         public static int Run(string[] args)
         {
@@ -33,6 +38,8 @@ namespace DotOS.Tests.KernelTests
             ok &= ThreadStatics();
             ok &= ThreadStaticsBesideAConstructor();
             ok &= ConstructorsAmongThreads();
+            ok &= FutexesWakeInOrder();
+            ok &= NobodyWaitsLongForALock();
             ok &= JoinGivesBack();
             ok &= LockCounts();
             Thread.Sleep(10);
@@ -171,6 +178,78 @@ namespace DotOS.Tests.KernelTests
                 }
             });
             return ok & Kernel.Check(failed == Workers, "runtime: a class whose static constructor failed was used");
+        }
+
+        // Who came first is woken first (#232).
+        private static bool FutexesWakeInOrder()
+        {
+            s_order = new int[Workers];
+            s_woken = 0;
+            s_word = 0;
+            var threads = new Thread[Workers];
+            for (var i = 0; i < Workers; i++)
+            {
+                var index = i;
+                threads[i] = Thread.Start(() =>
+                {
+                    fixed (uint* word = &s_word)
+                        Syscalls.FutexWait(word, 0, 0);
+                    s_order[System.Threading.Interlocked.Add(ref s_woken, 1) - 1] = index;
+                });
+                Thread.Sleep(20);
+            }
+
+            var ok = true;
+            for (var i = 0; i < Workers; i++)
+            {
+                fixed (uint* word = &s_word)
+                    Syscalls.FutexWake(word, 1, out _);
+                Thread.Sleep(20);
+                ok &= System.Threading.Volatile.Read(ref s_woken) == i + 1 && s_order[i] == i;
+            }
+
+            foreach (var thread in threads)
+                thread.Join();
+            return Kernel.Check(ok, "runtime: a futex woke another thread than the one that came first");
+        }
+
+        // Each wants it again at once. How long the unluckiest waits, and how evenly they get it (#232).
+        private static bool NobodyWaitsLongForALock()
+        {
+            s_stop = 0;
+            var longest = new long[Workers];
+            var times = new int[Workers];
+            var threads = new Thread[Workers];
+            for (var i = 0; i < Workers; i++)
+            {
+                var index = i;
+                threads[i] = Thread.Start(() =>
+                {
+                    while (System.Threading.Volatile.Read(ref s_stop) == 0)
+                    {
+                        var since = Clock.MonotonicNanoseconds;
+                        s_lock.Enter();
+                        var now = Clock.MonotonicNanoseconds;
+                        longest[index] = Math.Max(longest[index], (long)(now - since));
+                        times[index]++;
+                        while (Clock.MonotonicNanoseconds - now < 50_000)
+                        {
+                        }
+
+                        s_lock.Exit();
+                    }
+                });
+            }
+
+            Thread.Sleep(2000);
+            System.Threading.Volatile.Write(ref s_stop, 1);
+            foreach (var thread in threads)
+                thread.Join();
+            long worst = 0;
+            foreach (var wait in longest)
+                worst = Math.Max(worst, wait);
+            Debug.Print($"runtime: four threads had a lock {times[0]}, {times[1]}, {times[2]} and {times[3]} times, and waited {worst / 1000} us at most");
+            return Kernel.Check(worst < LongestWait, "runtime: a thread was kept out of a lock that others took again and again");
         }
 
         private static void Together(Action<int> what)

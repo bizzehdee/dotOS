@@ -18,7 +18,8 @@ namespace DotKernel.Core.Threading
         private const ulong MaxTimeout = 1UL << 62;
 
         private static SpinLock s_lock;
-        private static KernelThread s_waiters;
+        private static KernelThread s_waiters;          // in the order in which they came, which is the order in which they are woken (#232)
+        private static KernelThread s_last;
 
         /// <summary>
         /// FutexWait(address, expected, timeout): <see cref="Status.WouldBlock"/> at once unless the 4-byte-aligned word at
@@ -43,8 +44,12 @@ namespace DotKernel.Core.Threading
                 self.FutexSpace = space;
                 self.FutexAddress = address;
                 self.FutexQueued = true;
-                self.FutexNext = s_waiters;
-                s_waiters = self;
+                self.FutexNext = null;
+                if (s_last == null)
+                    s_waiters = self;
+                else
+                    s_last.FutexNext = self;
+                s_last = self;
             }
 
             SpinLock.Release(ref s_lock, state);
@@ -98,6 +103,8 @@ namespace DotKernel.Core.Threading
                         s_waiters = next;
                     else
                         before.FutexNext = next;
+                    if (next == null)
+                        s_last = before;
                     thread.FutexNext = null;
                     thread.FutexQueued = false;
                     Scheduler.WakeWithoutSwitch(thread);
@@ -128,6 +135,8 @@ namespace DotKernel.Core.Threading
                     s_waiters = t.FutexNext;
                 else
                     before.FutexNext = t.FutexNext;
+                if (s_last == t)
+                    s_last = before;
                 break;
             }
 

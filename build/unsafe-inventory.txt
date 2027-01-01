@@ -238,6 +238,7 @@ src/Kernel/Core/Boot/RuntimeScenarios.cs | DotKernel.Core.Boot.RuntimeScenarios 
 src/Kernel/Core/Boot/SchedScenarios.cs | DotKernel.Core.Boot.SchedScenarios | unsafe
 src/Kernel/Core/Boot/SchedScenarios.cs | DotKernel.Core.Boot.SchedScenarios.Latency() | address-of 1
 src/Kernel/Core/Boot/SchedScenarios.cs | DotKernel.Core.Boot.SchedScenarios.RealTime() | address-of 1
+src/Kernel/Core/Boot/SchedScenarios.cs | DotKernel.Core.Boot.SchedScenarios.Sleepers() | address-of 1
 src/Kernel/Core/Boot/SchedScenarios.cs | DotKernel.Core.Boot.SchedScenarios.StartSpinner(SchedGroup, ulong) | address-of 1
 src/Kernel/Core/Boot/SleepScenarios.cs | DotKernel.Core.Boot.SleepScenarios | unsafe
 src/Kernel/Core/Boot/SleepScenarios.cs | DotKernel.Core.Boot.SleepScenarios.Run() | address-of 2
@@ -1368,8 +1369,9 @@ src/User/Runtime/Ipc/PageBuffer.cs | DotOS.Ipc.PageBuffer.Write(int, ReadOnlySpa
 src/User/Runtime/KernelLogReader.cs | DotOS.User.Runtime.KernelLogReader | unsafe
 src/User/Runtime/KernelLogReader.cs | DotOS.User.Runtime.KernelLogReader.Read(byte[], int) | fixed 1, pointer types 1, address-of 1
 src/User/Runtime/Lock.cs | DotOS.User.Runtime.Lock | unsafe
-src/User/Runtime/Lock.cs | DotOS.User.Runtime.Lock.Enter() | fixed 1, pointer types 2, address-of 1
-src/User/Runtime/Lock.cs | DotOS.User.Runtime.Lock.Exit() | fixed 1, pointer types 2, address-of 1
+src/User/Runtime/Lock.cs | DotOS.User.Runtime.Lock.EnterSlowly() | fixed 1, pointer types 2, address-of 1
+src/User/Runtime/Lock.cs | DotOS.User.Runtime.Lock.Exit() | fixed 2, pointer types 4, address-of 2
+src/User/Runtime/Lock.cs | DotOS.User.Runtime.Lock.WaitForTurn() | fixed 1, pointer types 2, address-of 1
 src/User/Runtime/PageHeap.cs | DotOS.User.Runtime.PageHeap | unsafe
 src/User/Runtime/PageHeap.cs | DotOS.User.Runtime.PageHeap.GrowRanges() | pointer types 1
 src/User/Runtime/PageHeap.cs | DotOS.User.Runtime.PageHeap.GrowTable() | pointer types 1
