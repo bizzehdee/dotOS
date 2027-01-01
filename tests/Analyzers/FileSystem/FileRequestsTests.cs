@@ -210,6 +210,31 @@ public sealed class FileRequestsTests
     }
 
     [Fact]
+    public void DirectoriesChangePlaces()
+    {
+        _files.Mount(new MemoryTree(1000), "Volumes", "two");
+        Fill("a/f", "first", "a");
+        Fill("b/f", "second", "b");
+        Assert.Equal(Status.Ok, _root.OpenFile("Volumes/one/a/f", FileRights.Read, FileCreation.Never, out var open));
+        Assert.Equal(Status.Ok, _root.Exchange("Volumes/one/a", "Volumes/one/b"));
+        Assert.Equal(("second", "first"), (Text("a/f"), Text("b/f")));
+        Assert.Equal(Status.Ok, open.Length(out var length));
+        Assert.Equal(5UL, length);
+        open.Close();
+
+        Assert.Equal(Status.Ok, _root.MakeDirectory("Volumes/one/a/in"));
+        Assert.Equal(Status.InvalidArgument, _root.Exchange("Volumes/one/a/in", "Volumes/one/b"));
+        Assert.Equal(Status.InvalidArgument, _root.Exchange("Volumes/one/a", "Volumes/one/a/in"));
+        Assert.Equal(Status.InvalidArgument, _root.Exchange("Volumes/one/a", "Volumes/two/a"));
+        Assert.Equal(Status.MissingRights, _root.Exchange("Volumes/one", "Volumes/two"));
+        Assert.Equal(Status.NotFound, _root.Exchange("Volumes/one/a", "Volumes/one/no"));
+        Assert.Equal(Status.Ok, _root.OpenDirectory("Volumes/one", FileRights.Read, out var reading));
+        Assert.Equal(Status.MissingRights, reading.Exchange("a", "b"));
+        reading.Close();
+        NothingIsHeld();
+    }
+
+    [Fact]
     public void ThingsMoveWithinTheirVolume()
     {
         _files.Mount(new MemoryTree(1000), "Volumes", "two");
@@ -699,6 +724,8 @@ public sealed class FileRequestsTests
 
         public override Status Rename(ulong directory, string name, ulong newDirectory, string newName) =>
             Before() is var status && status != Status.Ok ? status : base.Rename(directory, name, newDirectory, newName);
+
+        public override Status Exchange(ulong directory, string name, string otherName) => Before() is var status && status != Status.Ok ? status : base.Exchange(directory, name, otherName);
 
         public override Status Flush() => Before();
 

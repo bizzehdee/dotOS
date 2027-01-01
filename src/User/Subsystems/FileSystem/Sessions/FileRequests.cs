@@ -104,7 +104,11 @@ namespace DotOS.FileSystemSubsystem
 
         public Status Remove(string path) => InParent(path, (volume, parent, name) => volume.Driver.Remove(parent, name), forCreation: false);
 
-        public Status Rename(string path, string newPath)
+        public Status Rename(string path, string newPath) => WithBoth(path, newPath, Rename);
+
+        public Status Exchange(string path, string otherPath) => WithBoth(path, otherPath, Exchange);
+
+        private Status WithBoth(string path, string newPath, Func<Place, Place, Status> action)
         {
             var status = Enter(FileRights.Write, out var from);
             if (status != Status.Ok)
@@ -118,7 +122,7 @@ namespace DotOS.FileSystemSubsystem
             if (status == Status.Ok)
                 status = MayChange(from!, place);
             if (status == Status.Ok)
-                status = Rename(old, place);
+                status = action(old, place);
             _sessions.Leave(from!);
             return status;
         }
@@ -541,6 +545,21 @@ namespace DotOS.FileSystemSubsystem
                 return Status.MissingRights;
             if (place.Names.Length == 0 || place.IsStart)
                 return Status.AlreadyExists;
+            return InParents(old, place, (driver, parent, newParent) =>
+                driver.Rename(parent, old.Names[old.Names.Length - 1], newParent, place.Names[place.Names.Length - 1]));
+        }
+
+        private static Status Exchange(Place one, Place other)
+        {
+            if (one.Names.Length == 0 || one.IsStart || other.Names.Length == 0 || other.IsStart)
+                return Status.MissingRights;
+            // A directory has one number however it was reached.
+            return InParents(one, other, (driver, parent, otherParent) =>
+                parent == otherParent ? driver.Exchange(parent, one.Names[one.Names.Length - 1], other.Names[other.Names.Length - 1]) : Status.InvalidArgument);
+        }
+
+        private static Status InParents(Place old, Place place, Func<IFileSystemDriver, ulong, ulong, Status> action)
+        {
             if (old.Volume != place.Volume)
                 return Status.InvalidArgument;
             return Within(old.Volume!, () =>
@@ -551,7 +570,7 @@ namespace DotOS.FileSystemSubsystem
                 status = Follow(place, place.Names.Length - 1, out var newParent);
                 if (status == Status.Ok)
                 {
-                    status = old.Volume!.Driver.Rename(parent, old.Names[old.Names.Length - 1], newParent, place.Names[place.Names.Length - 1]);
+                    status = action(old.Volume!.Driver, parent, newParent);
                     LetGo(place, newParent);
                 }
 

@@ -127,7 +127,7 @@ namespace DotOS.Drivers.Fs.Fat32
                     continue;                               // itself and the one above
                 entry = new FatEntry { FirstSlot = hasLong ? _firstPart : Slot, Slot = Slot, At = at };
                 _raw.AsSpan().CopyTo(entry.Raw);
-                entry.ShortName = FatName.FromShort(_raw, _raw[12]);
+                entry.ShortName = FatName.FromShort(_raw, _raw[FatEntry.SmallLettersAt]);
                 entry.Name = hasLong ? LongName(entry.ShortName) : entry.ShortName;
                 Slot++;
                 return Status.Ok;

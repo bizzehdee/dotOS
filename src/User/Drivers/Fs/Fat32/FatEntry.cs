@@ -9,6 +9,9 @@ namespace DotOS.Drivers.Fs.Fat32
         /// <summary>Of each entry, and of each part of a long name.</summary>
         public const int Bytes = 32;
 
+        /// <summary>Where it says which parts of the short name are shown in small letters.</summary>
+        public const int SmallLettersAt = 12;
+
         public const byte ReadOnly = 1;
         public const byte Label = 8;
         public const byte Directory = 16;

@@ -13,15 +13,17 @@ internal sealed class PersistenceHarness
     private readonly FileSystemHarness _files = new();
     private readonly OpenedDirectory _own;
 
-    public PersistenceHarness(ulong role)
+    public PersistenceHarness(ulong role, ulong capacity = 50_000_000)
     {
+        Tree = new CutTree(capacity);
         Assert.Equal(Status.Ok, SystemLayout.Make(_files.Mount(Tree), _files.Time));
+        _files.Mount(new MemoryTree(50_000_000), "Volumes", "other");
         _own = _files.Directory(role);
         All = _files.Directory(ServiceRoles.Admin);
         Root = "/" + string.Join('/', SystemLayout.DirectoryOf(role)!) + "/";
     }
 
-    public CutTree Tree { get; } = new(50_000_000);
+    public CutTree Tree { get; }
 
     public OpenedDirectory All { get; }
 
@@ -98,6 +100,8 @@ internal sealed class PersistenceHarness
         public override Status SetLength(ulong node, ulong length, ulong time) => Take() ? base.SetLength(node, length, time) : Status.DeviceError;
 
         public override Status Remove(ulong directory, string name) => Take() ? base.Remove(directory, name) : Status.DeviceError;
+
+        public override Status Exchange(ulong directory, string name, string otherName) => Take() ? base.Exchange(directory, name, otherName) : Status.DeviceError;
 
         public override Status Flush()
         {

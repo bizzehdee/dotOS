@@ -536,6 +536,8 @@ public sealed class WidgetTests
 
         public Status Rename(string path, string newPath) => Status.MissingRights;
 
+        public Status Exchange(string path, string otherPath) => Status.MissingRights;
+
         public Status Read(ulong offset, uint count, MemoryObject buffer, out MemoryObject filled, out uint read) => throw new NotSupportedException();
 
         public Status Write(ulong offset, uint count, MemoryObject buffer, out MemoryObject returned, out ulong writtenAt) => throw new NotSupportedException();

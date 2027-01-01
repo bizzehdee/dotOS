@@ -38,10 +38,10 @@ namespace DotOS.Interfaces
     /// that file: whoever has it can use it and pass it on, and a directory's reaches what is in the directory and nothing else. An admin's
     /// (<see cref="ServiceRoles.Admin"/>) is the top directory <c>/</c>: the volume the system was started from (#77), with every other one
     /// in <c>/Volumes</c>. Without that volume there is only <c>/Volumes</c>. One with <see cref="ServiceRoles.FileReader"/> (#78) is <c>/</c> too,
-    /// to read only, and one with <see cref="ServiceRoles.FileEditor"/> (#174) cannot change <c>/System</c> and <c>/Apps</c>. Others are one directory: <c>/Data</c> with <see cref="ServiceRoles.AppData"/> (#74), and since #78 <c>/Apps</c> with
+    /// to read only, and one with <see cref="ServiceRoles.FileEditor"/> (#174) cannot change <c>/System</c>, <c>/Apps</c> and <c>/EFI</c>. Others are one directory: <c>/Data</c> with <see cref="ServiceRoles.AppData"/> (#74), and since #78 <c>/Apps</c> with
     /// <see cref="ServiceRoles.AppFiles"/>, <c>/System/Drivers</c> with <see cref="ServiceRoles.DriverFiles"/>, <c>/System/Logs</c> with <see cref="ServiceRoles.LogFiles"/> and <c>/System/Config</c> with
     /// <see cref="ServiceRoles.ConfigFiles"/>, <c>/Data/fetch</c> with <see cref="ServiceRoles.FetchedFiles"/> (#98), and
-    /// <c>/Shared</c> with <see cref="ServiceRoles.SharedFiles"/> (#227).
+    /// <c>/Shared</c> with <see cref="ServiceRoles.SharedFiles"/> (#227), and <c>/EFI</c> with <see cref="ServiceRoles.Firmware"/> (#166).
     /// With <see cref="ServiceRoles.PickedFiles"/> (#186) it is <c>/</c> without the system's own directories and the apps'.
     /// <para>
     /// A path has up to <see cref="MaxPathLength"/> UTF-16 units, starts at the session's directory, with or without a <c>/</c> in front, and
@@ -156,5 +156,12 @@ namespace DotOS.Interfaces
         /// <summary>The path that <paramref name="name"/> stands for in a session of <see cref="OpenNames"/>, as it was given; <see cref="Status.NotFound"/> when there is none.</summary>
         [IpcMethod(15)]
         Status NamedPath(string name, out string path);
+
+        /// <summary>
+        /// Two directories that are in the same one change places (#166), as <see cref="IFileSystemDriver.Exchange"/> has it. Whoever has something open there goes on with it.
+        /// <see cref="Status.InvalidArgument"/> when they are in two. It is on the disk after a <see cref="Flush"/>.
+        /// </summary>
+        [IpcMethod(16)]
+        Status Exchange(string path, string otherPath);
     }
 }

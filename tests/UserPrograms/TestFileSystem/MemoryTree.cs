@@ -231,6 +231,23 @@ namespace DotOS.Tests.TestFileSystem
             return Status.Ok;
         }
 
+        public virtual Status Exchange(ulong directory, string name, string otherName)
+        {
+            var status = ForChange(directory, name, out var within);
+            if (status != Status.Ok)
+                return status;
+            var (one, other) = (within!.Find(name), within.Find(otherName));
+            if (one == null || other == null)
+                return Status.NotFound;
+            if (!one.Node.IsDirectory || !other.Node.IsDirectory)
+                return Status.WrongType;
+            if (one == other)
+                return Status.Ok;
+            within.Entries[within.Entries.IndexOf(one)] = new Entry(one.Name, other.Node, one.Order);
+            within.Entries[within.Entries.IndexOf(other)] = new Entry(other.Name, one.Node, other.Order);
+            return Status.Ok;
+        }
+
         public virtual Status Flush() => Status.Ok;
 
         /// <summary>For whoever fills a tree from a volume.</summary>

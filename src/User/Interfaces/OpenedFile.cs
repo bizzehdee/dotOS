@@ -93,6 +93,9 @@ namespace DotOS.Interfaces
 
         public Status Rename(string path, string newPath) => FileCalls.UntilNotBusy(() => _files.Rename(path, newPath));
 
+        /// <summary>See <see cref="IFileSystem.Exchange"/>.</summary>
+        public Status Exchange(string path, string otherPath) => FileCalls.UntilNotBusy(() => _files.Exchange(path, otherPath));
+
         public Status Stat(string path, out FileEntry entry)
         {
             var found = new FileEntry { Name = path };

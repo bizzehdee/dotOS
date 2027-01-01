@@ -119,7 +119,7 @@ namespace DotOS.Drivers.Fs.Fat32
             status = PlanEntry(into!, newName, found, out var plan);
             var entry = new FatEntry();
             found.Raw.AsSpan().CopyTo(entry.Raw);
-            entry.Raw[12] = 0;                              // NT's bits were the old name's
+            entry.Raw[FatEntry.SmallLettersAt] = 0;                              // NT's bits were the old name's
             if (status == Status.Ok)
                 status = AddEntry(into!, newName, plan!, entry);
             if (status != Status.Ok)
@@ -151,6 +151,56 @@ namespace DotOS.Drivers.Fs.Fat32
                 return status;
             FatEntry.SetCluster(parent, into == _root ? 0 : into!.FirstCluster);
             return Directories.Change(place, parent);
+        }
+
+        public Status Exchange(ulong directory, string name, string otherName)
+        {
+            FatEntry? one = null, other = null;
+            var status = ForChange(directory, name, out var within);
+            if (status == Status.Ok)
+                status = Find(within!, name, out one);
+            if (status == Status.Ok)
+                status = Find(within!, otherName, out other);
+            if (status != Status.Ok)
+                return status;
+            if (!one!.IsDirectory || !other!.IsDirectory)
+                return Status.WrongType;
+            if (one.At == other.At)
+                return Status.Ok;
+            // Only what one write does is done as a whole when the power goes.
+            const uint together = DirectoryWalk.SlotsTogether * FatEntry.Bytes;
+            if (one.At / together != other.At / together)
+                return Status.NotImplemented;
+
+            var start = one.At < other.At ? one.At : other.At;
+            var both = new byte[(one.At < other.At ? other.At : one.At) - start + FatEntry.Bytes];
+            status = Directories.Read(start, both);
+            if (status != Status.Ok)
+                return status;
+            // All but the short name, and whether that is shown in small letters. The long names stay, too: they go with the short ones.
+            var (a, b) = ((int)(one.At - start), (int)(other.At - start));
+            for (var i = FatName.ShortBytes; i < FatEntry.Bytes; i++)
+            {
+                if (i != FatEntry.SmallLettersAt)
+                    (both[a + i], both[b + i]) = (both[b + i], both[a + i]);
+            }
+
+            status = Directories.Change(start, both);
+            if (status != Status.Ok)
+                return status;
+            _byEntry.Remove(one.At, out var first);
+            _byEntry.Remove(other.At, out var second);
+            Move(first, other.At);
+            Move(second, one.At);
+            return Status.Ok;
+        }
+
+        private void Move(FatNode? node, ulong entryAt)
+        {
+            if (node == null)
+                return;
+            node.EntryAt = entryAt;
+            _byEntry.Add(entryAt, node);
         }
 
         private Status ForChange(ulong directory, string name, out FatNode? node)

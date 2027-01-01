@@ -31,6 +31,8 @@ internal sealed class Pair
 
     public int Refused { get; private set; }
 
+    public int Exchanged { get; private set; }
+
     public ulong Time { get; private set; } = 1_700_000_000_000_000_000;
 
     /// <summary>One more request, of any kind. False when either gave an error that the other did not, which only a full volume may.</summary>
@@ -38,7 +40,7 @@ internal sealed class Pair
     {
         Time += 2_000_000_000;
         var directory = Pick(random, isDirectory: true);
-        switch (random.Next(12))
+        switch (random.Next(13))
         {
             case 0 or 1:
                 Create(random, directory, isDirectory: false, canBeFull);
@@ -58,6 +60,17 @@ internal sealed class Pair
                 var (name, newName) = (Pick(random), Pick(random));
                 var into = Pick(random, isDirectory: true);
                 Same(() => Model.Rename(directory.Model, name, into.Model, newName), () => Volume.Rename(directory.Fat, name, into.Fat, newName), $"rename {name} to {newName}", canBeFull);
+                break;
+            }
+
+            case 12:
+            {
+                var (name, other) = (Pick(random), Pick(random));
+                var status = Volume.Exchange(directory.Fat, name, other);
+                // Only the driver knows what is in one sector.
+                if (status != Status.NotImplemented)
+                    Same(Model.Exchange(directory.Model, name, other), status, $"exchange {name} and {other}");
+                Exchanged += status == Status.Ok && name != other ? 1 : 0;
                 break;
             }
 

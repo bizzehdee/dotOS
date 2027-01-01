@@ -46,6 +46,7 @@ public sealed partial class FatVolumeTests : IDisposable
                 pair.Compare();
         }
 
+        Assert.NotEqual(0, pair.Exchanged);
         pair.Compare();
         Assert.Equal(Status.Ok, pair.Volume.Finish());
         await IsCleanAsync(model);
@@ -246,6 +247,56 @@ public sealed partial class FatVolumeTests : IDisposable
                 Assert.DoesNotContain(_reports, line => line.Contains("damaged"));
             }
         }
+    }
+
+    /// <summary>#166: after each loss of power both directories are there, as they were or the other way round, with all that is in them.</summary>
+    [Fact]
+    public async Task DirectoriesChangePlacesInOneWrite()
+    {
+        var random = new Random(1);
+        var seen = new HashSet<string>();
+        using var model = new ModelVolume(await _tools.FormatAsync(1024, "-s", "1"), isRecording: true);
+        var volume = Open(model);
+        foreach (var (name, content) in new[] { ("BOOT", (byte)1), ("PREVIOUS", (byte)2) })
+        {
+            Assert.Equal(Status.Ok, volume.Create(Root, name, true, Time, out var directory));
+            Assert.Equal(Status.Ok, volume.Create(directory, "a file with a long name", false, Time, out var node));
+            Assert.Equal(Status.Ok, Pair.Write(volume, node, 0, Enumerable.Repeat(content, 3000).ToArray(), Time, out _));
+        }
+
+        Assert.Equal(Status.Ok, volume.Flush());
+        var writes = model.Writes;
+        Assert.Equal(Status.Ok, volume.Lookup(Root, "BOOT", out var held));
+        Assert.Equal(Status.Ok, volume.Exchange(Root, "BOOT", "previous"));
+        Assert.Equal(writes, model.Writes);
+        Assert.Equal(Status.Ok, volume.WriteBack());
+        // What is held is the directory, not the name.
+        Assert.Equal(Status.Ok, volume.Lookup(Root, "PREVIOUS", out var now));
+        Assert.Equal(held, now);
+        for (var cut = 0; cut < 40; cut++)
+        {
+            var left = model.AfterPowerCut(random);
+            await MayBeLeftAsync(left);
+            using var after = new ModelVolume(left);
+            var found = Pair.Everything(Open(after));
+            var (boot, previous) = (found["/BOOT/a file with a long name"]!, found["/PREVIOUS/a file with a long name"]!);
+            Assert.Equal((3000, 3000, 3), (boot.Length, previous.Length, boot[0] + previous[0]));
+            Assert.All(boot, each => Assert.Equal(boot[0], each));
+            seen.Add($"{boot[0]}");
+        }
+
+        Assert.Equal(["1", "2"], seen.Order());
+
+        Assert.Equal(Status.NotFound, volume.Exchange(Root, "BOOT", "nothing"));
+        Assert.Equal(Status.Ok, volume.Exchange(Root, "BOOT", "BOOT"));
+        Make(volume, "file");
+        Assert.Equal(Status.WrongType, volume.Exchange(Root, "BOOT", "file"));
+        for (var i = 0; i < 20; i++)
+            Make(volume, $"file {i} with a long name");
+        Assert.Equal(Status.Ok, volume.Create(Root, "a directory far away", true, Time, out _));
+        Assert.Equal(Status.NotImplemented, volume.Exchange(Root, "BOOT", "a directory far away"));
+        Assert.Equal(Status.Ok, volume.Finish());
+        await IsCleanAsync(model);
     }
 
     [Fact]

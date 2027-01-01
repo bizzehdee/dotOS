@@ -166,6 +166,8 @@ namespace DotOS.Drivers.Fs.RamFs
 
         public Status Rename(ulong directory, string name, ulong newDirectory, string newName) => Status.MissingRights;
 
+        public Status Exchange(ulong directory, string name, string otherName) => Status.MissingRights;
+
         public Status Flush() => Status.Ok;
 
         private Node? Get(ulong number) => number == 0 || number > (ulong)_nodes.Count ? null : _nodes[(int)number - 1];

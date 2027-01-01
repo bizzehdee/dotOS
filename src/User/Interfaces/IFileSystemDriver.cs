@@ -99,5 +99,12 @@ namespace DotOS.Interfaces
         /// <summary>Every change that had succeeded before this call would outlive a loss of power once it returns Ok.</summary>
         [IpcMethod(12)]
         Status Flush();
+
+        /// <summary>
+        /// Two directories within one change places (#166): each name then has what the other had. A loss of power leaves both as they were or both changed;
+        /// <see cref="Status.NotImplemented"/> where that cannot be promised, <see cref="Status.WrongType"/> for a file.
+        /// </summary>
+        [IpcMethod(13)]
+        Status Exchange(ulong directory, string name, string otherName);
     }
 }
