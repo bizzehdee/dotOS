@@ -46,4 +46,5 @@ fi
 run_pid=$!
 trap 'kill "$run_pid" 2>/dev/null || true' EXIT
 
-"$gdb" -q "$kernel" -ex "target remote 127.0.0.1:$gdb_port"
+# The script shows strings, arrays and collections as C# has them.
+"$gdb" -q "$kernel" -ex "source $dk_repo_root/tools/gdb/dotos.py" -ex "target remote 127.0.0.1:$gdb_port"

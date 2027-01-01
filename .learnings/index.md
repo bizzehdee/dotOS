@@ -188,3 +188,4 @@
 - [a-chained-limine-reads-the-config-beside-it.md](a-chained-limine-reads-the-config-beside-it.md): how one Limine starts another under Secure Boot, and how a test uses the boot menu; read before changing `limine.conf.in`, the seal or the menu.
 - [a-reply-leaves-its-memory-with-the-server-when-there-is-no-room.md](a-reply-leaves-its-memory-with-the-server-when-there-is-no-room.md): who closes memory that a reply could not deliver, and what the client has lost; read before writing a receive loop or a service that gives buffers back.
 - [badge-bits-are-nearly-used-up.md](badge-bits-are-nearly-used-up.md): why bit 63 cannot be a role, and how two subsystems share one; read before adding to `ServiceRoles`.
+- [gdb-reads-ilcs-types-as-cpp.md](gdb-reads-ilcs-types-as-cpp.md): how C# types look to GDB and how to find an object's real type; read before changing `tools/gdb/dotos.py` or renaming fields of the corlib's collections.

@@ -11,6 +11,7 @@ public sealed partial class GdbSourceSteppingTests
 {
     private const string SourceFile = "KernelMain.cs";
     private const string GreetingCall = "KernelLog.WriteLine(\"Hello from C#\");";
+    private const string LogWrite = "DotKernel_Kernel_DotKernel_Core_Debug_KernelLog__Write";
     private static readonly TimeSpan ConnectRetryDelay = TimeSpan.FromMilliseconds(250);
 
     [Theory]
@@ -31,6 +32,8 @@ public sealed partial class GdbSourceSteppingTests
         Assert.True(stops.Count >= 2, $"{arch}: GDB reported fewer than two stops in {SourceFile}.\n{gdb.Transcript}");
         Assert.True(stops[0] == greetingLine, $"{arch}: GDB stopped at {SourceFile}:{stops[0]}, not at the greeting on line {greetingLine}.\n{gdb.Transcript}");
         Assert.True(stops[1] > greetingLine, $"{arch}: 'next' went to {SourceFile}:{stops[1]}, not to a later line.\n{gdb.Transcript}");
+        // #191: what comes to the log next, as a text of C#'s and not as a length and a character.
+        Assert.True(Regex.IsMatch(gdb.StandardOutput, "^text = \"[^\"]+\"", RegexOptions.Multiline), $"{arch}: GDB does not show a string.\n{gdb.Transcript}");
     }
 
     // QEMU opens the gdbstub shortly after starting; GDB is retried while the connection is refused, rather
@@ -50,6 +53,10 @@ public sealed partial class GdbSourceSteppingTests
                 "-ex", "frame",
                 "-ex", "next",
                 "-ex", "frame",
+                "-ex", "source " + Path.Combine("tools", "gdb", "dotos.py"),
+                "-ex", $"break {LogWrite}",
+                "-ex", "continue",
+                "-ex", "info args",
                 "-ex", "kill",
             ], RepositoryLayout.RepositoryRoot, deadline - DateTime.UtcNow, cancellationToken);
 
