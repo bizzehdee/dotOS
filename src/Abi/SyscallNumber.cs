@@ -128,7 +128,10 @@ namespace DotOS.Abi
         // Assigned in M15 (#102): MachinePower(root, profile), how the CPUs weigh speed against energy.
         MachinePower = 90,
 
+        // Assigned after M17 (#229): how many CPUs are on, for a program that wants to know how many threads are worth starting.
+        CpuCount = 91,
+
         /// <summary>One past the highest number: the size of the kernel's table.</summary>
-        Count = 91,
+        Count = 92,
     }
 }

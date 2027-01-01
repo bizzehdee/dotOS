@@ -25,7 +25,7 @@ namespace DotOS.Tests.SyscallFuzzer
         private static readonly ulong[] s_calls =
         [
             1, 2, 4, 5, 10, 11, 12, 13, 20, 21, 22, 23, 24, 25, 26, 30, 31, 32, 33, 34, 35,
-            40, 41, 43, 44, 45, 46, 50, 51, 55, 56, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 78, 79, 80, 81, 82, 83,
+            40, 41, 43, 44, 45, 46, 50, 51, 55, 56, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 78, 79, 80, 81, 82, 83, 91,
         ];
 
         private static int Main()
@@ -49,7 +49,10 @@ namespace DotOS.Tests.SyscallFuzzer
             }
 
             Report(seed, calls, counts);
-            return counts[StatusCount] == 0 ? 0 : 1;
+            // Not by returning: the runtime then writes into memory of its own, which one of the calls may have unmapped (#229: a Call that named it
+            // as something to send, and found nobody waiting).
+            CurrentProcess.Exit(counts[StatusCount] == 0 ? 0 : 1);
+            return 1;
         }
 
         // Never ThreadExit (3) or ProcessExit (73), which would end the run with whatever code their argument holds, nor

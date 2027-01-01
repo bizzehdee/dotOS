@@ -35,7 +35,10 @@ public sealed class PowerTests
             Assert.EndsWith("working\nfinished\n", work);
         });
 
-    /// <summary>#101. Which CPU booted differs on riscv64, so each is asked to stop, and one has to refuse.</summary>
+    /// <summary>
+    /// #101. Which CPU booted differs on riscv64, so each is asked to stop, and one has to refuse. A program sees how many were on when it asked
+    /// first (#229), and that number stays.
+    /// </summary>
     [Theory]
     [InlineData("x64")]
     [InlineData("arm64")]
@@ -43,6 +46,7 @@ public sealed class PowerTests
     public Task TheShellStopsAndStartsCpusAndTheMachineStillStops(string arch) =>
         StopAsync(arch, ["-smp", "4"], TurnedOff, async (qemu, shell, _) =>
         {
+            await shell.AskAsync($"run {App} count", $"user {App}: counts 4", 60);
             for (var cpu = 0; cpu < 4; cpu++)
                 await shell.AskAsync($"cpu off {cpu}", $"(dk> )?cpu {cpu} (is off|is off already|has to stay on: .*)", 30);
             Assert.Equal(1, qemu.CountLines("(dk> )?cpu [0-3] has to stay on: .*"));
@@ -52,14 +56,32 @@ public sealed class PowerTests
             await shell.AskAsync($"run {App} polite", $"user {App}: polite works", 60);
             for (var cpu = 0; cpu < 4; cpu++)
                 await shell.AskAsync($"cpu on {cpu}", $"(dk> )?cpu {cpu} is on( already)?", 30);
+            await shell.AskAsync($"run {App} count", $"user {App}: counts 4", 60);
             // And one stays off.
             await shell.AskAsync("cpu off 1", "(dk> )?cpu 1 (is off|is off already|has to stay on: .*)", 30);
+            await shell.AskAsync($"run {App} count", $"user {App}: counts {(qemu.CountLines("(dk> )?cpu 1 has to stay on: .*") == 0 ? 3 : 4)}", 60);
             await shell.AskAsync("shutdown", "user power: turning the machine off: asked for at the shell");
         }, (log, work) =>
         {
+            Assert.Contains($"user {App}: polite began with 1", log);
+            Assert.Contains($"user {App}: polite still has 1", log);
             Assert.Contains($"user {App}: polite finished", log);
             Assert.EndsWith("working\nfinished\n", work);
         });
+
+    /// <summary>#229, without a second CPU.</summary>
+    [Theory]
+    [InlineData("x64")]
+    [InlineData("arm64")]
+    [InlineData("riscv64")]
+    public async Task AProgramSeesThatThereIsOneCpu(string arch)
+    {
+        _ = RepositoryLayout.KernelImage(arch);
+        await using var qemu = Qemu.StartTestImage(arch, scenario: "shell", interactive: true);
+        var shell = new TypedShell(qemu, arch);
+        await shell.SeeAsync("user init: the system is up");
+        await shell.AskAsync($"run {App} count", $"user {App}: counts 1", 60);
+    }
 
     /// <summary>#102: chosen at the shell, it reaches the kernel at once, and again after a restart.</summary>
     [Theory]

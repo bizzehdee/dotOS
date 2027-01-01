@@ -185,6 +185,9 @@ namespace DotOS.User.Runtime
         /// <summary>64 bits of the kernel's random numbers (#48).</summary>
         public static Status RandomGet(out ulong value) => Call(SyscallNumber.RandomGet, out value);
 
+        /// <summary>How many CPUs are on (#229).</summary>
+        public static Status CpuCount(out ulong online) => Call(SyscallNumber.CpuCount, out online);
+
         /// <summary>The kernel clock's monotonic nanoseconds since boot (#56).</summary>
         public static Status ClockGet(out ulong nanoseconds) => Call(SyscallNumber.ClockGet, out nanoseconds);
 

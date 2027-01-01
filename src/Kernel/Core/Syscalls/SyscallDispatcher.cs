@@ -5,6 +5,7 @@ using DotKernel.Core.Mm;
 using DotKernel.Core.Debug;
 using DotKernel.Core.Hardware;
 using DotKernel.Core.Security;
+using DotKernel.Core.Smp;
 using DotKernel.Core.Threading;
 using Time = DotKernel.Core.Time;
 using DotKernel.Hal.Contracts;
@@ -210,6 +211,11 @@ namespace DotKernel.Core.Syscalls
                 case SyscallNumber.RandomGet:
                     // 64 bits of the kernel's random numbers (#48): for a loader's ASLR and its children's start-up randomness.
                     value = KernelRandom.Next();
+                    status = Status.Ok;
+                    break;
+                case SyscallNumber.CpuCount:
+                    // How many CPUs are on (#229). No capability: a process can find out with threads and a clock.
+                    value = (ulong)Cpus.OnlineCount;
                     status = Status.Ok;
                     break;
                 case SyscallNumber.Yield:

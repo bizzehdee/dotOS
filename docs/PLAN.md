@@ -1483,3 +1483,4 @@ Almost everything the kernel uses is architectural and identical on both vendors
 | MAC addresses in logs (#245) | **In none** | One tells a machine from all others for as long as it lives, and logs are sent to strangers. |
 | `xhci` (#136) | **In the initrd** | A system that was started from a USB stick could not mount its own volume, and had only a shell. |
 | Drivers in the initrd (#136) | **Only those for hardware that the architecture can have** | Each MiB there takes four or five from apps, since several services hold a copy. The limit of 128 MiB for apps stays. |
+| How many CPUs a program sees (#229) | **Those that were on when it first asked, and the number stays; no permission** | As in .NET, so that what is sized by it still fits. A program could find the number out with threads and a clock. |
