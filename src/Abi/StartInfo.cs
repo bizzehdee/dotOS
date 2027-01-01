@@ -13,7 +13,7 @@ namespace DotOS.Abi
         /// <summary>"DKSTART\0" as a little-endian word.</summary>
         public const ulong ExpectedMagic = 0x0054_5241_5453_4B44;
 
-        public const ulong CurrentVersion = 6;
+        public const ulong CurrentVersion = 7;
 
         /// <summary>The longest argument string the kernel passes.</summary>
         public const int ArgumentsCapacity = 128;
@@ -64,7 +64,10 @@ namespace DotOS.Abi
         /// </summary>
         public ulong AddressBits;
 
-        /// <summary>Version 4 (#77): the partition the kernel was loaded from, for Init alone; all zeros for others, and when it is unknown.</summary>
+        /// <summary>
+        /// Version 4 (#77): the partition the kernel was loaded from, for Init alone; all zeros for others, and when it is unknown. Version 7 (#166): whether the boot loader
+        /// is on it.
+        /// </summary>
         public BootVolumeId BootVolume;
     }
 }

@@ -107,7 +107,7 @@ public sealed class BootDiskTests
             });
 
             Assert.Equal(before, await OutsideAsync(disk));
-            await CheckAsync(disk, SystemDisk.FirstSector, SystemDisk.Sectors, directory);
+            await CheckAsync(disk, SystemDisk.FirstSector, SystemDisk.PeopleSectors, directory);
 
             async Task RunAsync(string command, Func<ExternalProcess, TypedShell, Task> what)
             {
@@ -134,7 +134,7 @@ public sealed class BootDiskTests
             await using var file = File.OpenRead(disk);
             var first = new byte[SystemDisk.FirstSector * SystemDisk.SectorBytes];
             await file.ReadExactlyAsync(first);
-            file.Position = (SystemDisk.FirstSector + (long)SystemDisk.Sectors) * SystemDisk.SectorBytes;
+            file.Position = (SystemDisk.FirstSector + (long)SystemDisk.PeopleSectors) * SystemDisk.SectorBytes;
             var hash = await System.Security.Cryptography.SHA256.HashDataAsync(file);
             return [.. System.Security.Cryptography.SHA256.HashData(first), .. hash];
         }

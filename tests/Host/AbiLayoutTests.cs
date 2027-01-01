@@ -15,7 +15,7 @@ public sealed class AbiLayoutTests
         Assert.Equal(StartInfo.InitialHandlesOffset, (int)Marshal.OffsetOf<StartInfo>(nameof(StartInfo.InitialHandles)));
         Assert.Equal(StartInfo.AddressBitsOffset, (int)Marshal.OffsetOf<StartInfo>(nameof(StartInfo.AddressBits)));
         Assert.Equal(StartInfo.BootVolumeOffset, (int)Marshal.OffsetOf<StartInfo>(nameof(StartInfo.BootVolume)));
-        Assert.Equal(StartInfo.BootVolumeOffset + 16, Marshal.SizeOf<StartInfo>());
+        Assert.Equal(StartInfo.BootVolumeOffset + 24, Marshal.SizeOf<StartInfo>());
     }
 
     [Fact]

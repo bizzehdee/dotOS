@@ -51,8 +51,8 @@ public sealed class SecureBootTests
         await Refused(arch, "a loader without a signature", $"EFI/BOOT/{loader}", _ => Unsigned(loader), Rejected);
         await Refused(arch, "a loader that another key signed", $"EFI/BOOT/{loader}", _ => SignedByAnother(loader), Rejected);
         await Refused(arch, "another limine.conf", "EFI/BOOT/limine.conf", OneByte, "PANIC: .*CHECKSUM MISMATCH FOR CONFIG FILE");
-        await Refused(arch, "another kernel", $"boot/{limineArch}/kernel.elf", OneByte, "PANIC: .*[Hh]ash");
-        await Refused(arch, "another initrd", $"boot/{limineArch}/initrd.tar", OneByte, "PANIC: .*[Hh]ash");
+        await Refused(arch, "another kernel", $"EFI/dotOS/image/{limineArch}/kernel.elf", OneByte, "PANIC: .*[Hh]ash");
+        await Refused(arch, "another initrd", $"EFI/dotOS/image/{limineArch}/initrd.tar", OneByte, "PANIC: .*[Hh]ash");
     }
 
     private static async Task Refused(string arch, string what, string path, Func<byte[], byte[]> change, string refusal)

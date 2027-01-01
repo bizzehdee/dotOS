@@ -29,12 +29,15 @@ namespace DotOS.PackageSubsystem
         private bool _hasNames;
         private Lock _lock = new Lock();
         private readonly DriverStore _drivers;
+        private readonly Func<P384PublicKey, SystemStore> _openSystem;
         private PackageStore? _store;
+        private SystemStore? _system;
         private P384PublicKey? _key;
 
         /// <param name="open">The store that takes what a key signed.</param>
+        /// <param name="openSystem">The same for whole systems.</param>
         /// <param name="inbox">Where a package is put together that is deployed.</param>
-        public PackageService(Func<P384PublicKey, PackageStore> open, DriverStore drivers, PackageInbox inbox, TrustStore trust, RepositoryList repositories, Action<string> audit)
+        public PackageService(Func<P384PublicKey, PackageStore> open, Func<P384PublicKey, SystemStore> openSystem, DriverStore drivers, PackageInbox inbox, TrustStore trust, RepositoryList repositories, Action<string> audit)
         {
             _trust = trust;
             _repositories = repositories;
@@ -42,6 +45,7 @@ namespace DotOS.PackageSubsystem
             _inbox = inbox;
             _deploying = new OwnerConsent(Question, yes => Report(yes ? "developer mode: apps and drivers may be deployed until restart" : "developer mode: deploying refused"));
             _open = open;
+            _openSystem = openSystem;
             _audit = audit;
         }
 
@@ -85,6 +89,35 @@ namespace DotOS.PackageSubsystem
                 return status;
             version = now.ToString();
             Report("rolled " + name + " back to " + version);
+            return status;
+        }
+
+        public Status SystemVersions(out string version, out bool hasPrevious, out string previous)
+        {
+            version = previous = string.Empty;
+            hasPrevious = false;
+            if (!IsAdmin())
+                return Status.MissingRights;
+            if (_system is not { } system)
+                return Status.WouldBlock;
+            _lock.Enter();
+            var status = system.Look(out version, out hasPrevious, out previous);
+            _lock.Exit();
+            return status;
+        }
+
+        public Status RollbackSystem(out string version)
+        {
+            version = string.Empty;
+            if (!IsAdmin())
+                return Status.MissingRights;
+            if (_system is not { } system)
+                return Status.WouldBlock;
+            _lock.Enter();
+            var status = system.Rollback(out version);
+            _lock.Exit();
+            if (status == Status.Ok)
+                Report("rolled the system back to " + (version.Length != 0 ? version : "the one that the disk was written with"));
             return status;
         }
 
@@ -148,6 +181,7 @@ namespace DotOS.PackageSubsystem
             if (key == null)
                 return Status.InvalidArgument;
             _key = key;
+            _system = _openSystem(key);
             _store = _open(key);
             return Status.Ok;
         }
@@ -332,7 +366,6 @@ namespace DotOS.PackageSubsystem
             return status;
         }
 
-        // Whatever is wrong with a package, the apps' store says.
         public Status RepositoryAt(uint index, out string address, out string name)
         {
             address = name = string.Empty;
@@ -515,10 +548,19 @@ namespace DotOS.PackageSubsystem
             return status;
         }
 
-        private Status Install(PackageStore store, OpenedFile package, bool isDeployed, out PackageHeader? header, out string problem) =>
-            PackageReader.Open(package, _key!, out header, out var contents, out problem) == Status.Ok && header?.Kind == DriverStore.Kind
-                ? _drivers.Install(package, header, contents, isDeployed, out problem)
-                : store.Install(package, isDeployed, out header, out problem);
+        // Whatever is wrong with a package, the apps' store says.
+        private Status Install(PackageStore store, OpenedFile package, bool isDeployed, out PackageHeader? header, out string problem)
+        {
+            if (PackageReader.Open(package, _key!, out header, out var contents, out problem) == Status.Ok && header != null)
+            {
+                if (header.Kind == DriverStore.Kind)
+                    return _drivers.Install(package, header, contents, isDeployed, out problem);
+                if (header.Kind == SystemStore.Kind && !isDeployed)
+                    return _system!.Install(package, header, contents, out problem);
+            }
+
+            return store.Install(package, isDeployed, out header, out problem);
+        }
 
         private bool MayDeploy() => IpcServer.CallerBadge == IPackages.DeployBadge && _deploying.IsGiven;
 

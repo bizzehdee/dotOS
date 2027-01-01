@@ -17,11 +17,14 @@ public sealed class RoleTests
 
     [Theory]
     [InlineData(ServiceRoles.AppFiles, "/Apps")]
+    [InlineData(ServiceRoles.Firmware, "/EFI")]
     [InlineData(ServiceRoles.LogFiles, "/System/Logs")]
     [InlineData(ServiceRoles.ConfigFiles, "/System/Config")]
     [InlineData(ServiceRoles.DriverFiles, "/System/Drivers")]
     public void ASubsystemHasItsDirectoryAndNoOther(ulong role, string path)
     {
+        // Only the image brings this one.
+        Assert.Equal(role == ServiceRoles.Firmware ? Status.Ok : Status.AlreadyExists, _files.Directory(ServiceRoles.Admin).MakeDirectory(path));
         var own = _files.Directory(role);
         Assert.Equal(Status.Ok, own.MakeDirectory("made here"));
         Assert.Equal(Status.Ok, _files.Directory(ServiceRoles.Admin).Stat(path + "/made here", out _));
@@ -75,7 +78,7 @@ public sealed class RoleTests
         Assert.Equal(4UL, entry.Length);
     }
 
-    /// <summary>The shell's (#174): it changes anything but /System and /Apps, however they are reached.</summary>
+    /// <summary>The shell's (#174): it changes anything but /System, /Apps and /EFI, however they are reached.</summary>
     [Fact]
     public void TheEditorChangesEverythingButTheSystemsOwn()
     {
@@ -83,7 +86,8 @@ public sealed class RoleTests
         Assert.Equal(Status.Ok, SystemLayout.Make(files.Mount(new AliasedTree()), files.Time));
         files.Mount(new MemoryTree(100_000), "Volumes", "other");
         var admin = files.Directory(ServiceRoles.Admin);
-        foreach (var path in new[] { "/System/Config/it", "/Apps/it", "/Home/it" })
+        Assert.Equal(Status.Ok, admin.MakeDirectory("/EFI"));
+        foreach (var path in new[] { "/System/Config/it", "/Apps/it", "/EFI/it", "/Home/it" })
         {
             Assert.Equal(Status.Ok, admin.OpenFile(path, FileRights.Write, FileCreation.Always, out var made));
             Assert.Equal(Status.Ok, made.Write("text"u8));
@@ -94,7 +98,7 @@ public sealed class RoleTests
         Assert.Equal(Status.Ok, editor.OpenDirectory("/", FileRights.Read | FileRights.Write, out var top));
         foreach (var from in new[] { editor, top })
         {
-            foreach (var directory in new[] { "/System", "system", "/./SYSTEM", "SYSTEM~1", "/System/Config", "/SYSTEM~1/Config", "/Apps", "APPS~1", "//apps/." })
+            foreach (var directory in new[] { "/System", "system", "/./SYSTEM", "SYSTEM~1", "/System/Config", "/SYSTEM~1/Config", "/Apps", "APPS~1", "//apps/.", "/EFI", "efi" })
             {
                 Assert.Equal(Status.Ok, from.OpenDirectory(directory, FileRights.Read, out var reading));
                 Assert.Equal(Status.MissingRights, reading.MakeDirectory("new"));
@@ -104,6 +108,8 @@ public sealed class RoleTests
                 Assert.Equal(Status.MissingRights, from.OpenDirectory(directory, FileRights.Read | FileRights.Write, out _));
                 Assert.Equal(Status.MissingRights, from.Remove(directory));
                 Assert.Equal(Status.MissingRights, from.Rename(directory, "/Home/taken"));
+                Assert.Equal(Status.MissingRights, from.Exchange(directory, "/Home"));
+                Assert.Equal(Status.MissingRights, from.Exchange("/Home", directory));
                 Assert.Equal(Status.MissingRights, from.MakeDirectory(directory + "/new"));
                 Assert.Equal(Status.MissingRights, from.Rename("/Home/it", directory + "/it2"));
                 foreach (var creation in new[] { FileCreation.Never, FileCreation.IfMissing, FileCreation.Always })

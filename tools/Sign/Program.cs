@@ -105,6 +105,22 @@ if (args.Length >= 5 && args[0] == "package")
     return 0;
 }
 
+// A package of a whole system (#166), from the tree of files that the image's disks have.
+if (args is ["system", var systemPackage, var systemVersion, var tree, var systemConfig])
+{
+    try
+    {
+        SecureBoot.EnsureKey(Signer.KeyDirectory());
+        File.WriteAllBytes(systemPackage, Packager.System(systemVersion, tree, File.ReadAllText(systemConfig), Signer.KeyDirectory()));
+        return 0;
+    }
+    catch (InvalidDataException problem)
+    {
+        Console.Error.WriteLine("dk-sign: " + problem.Message);
+        return 2;
+    }
+}
+
 // The index of a repository (#92) with all packages in a directory, which that directory gets.
 if (args.Length is 4 or 5 && args[0] == "index" && uint.TryParse(args[3], out var number) && uint.TryParse(args.ElementAtOrDefault(4) ?? "30", out var days) && days is > 0 and < 3650)
 {
@@ -121,5 +137,5 @@ if (args.Length is 4 or 5 && args[0] == "index" && uint.TryParse(args[3], out va
     }
 }
 
-Console.Error.WriteLine("usage: dk-sign keygen | sign <image> <il.dll> <kind> <name> [--manifest <path>] | verify <image> <image.sig> <public-key.pem> [--manifest <path>] | package <package> <name> <version> <architecture>=<image>... [resources=<directory>] | driver <file> <name> <image> | index <directory> <name> <number> [days] | seal <ESP directory> <limine.conf> <output directory> | efivars <empty store> <output>");
+Console.Error.WriteLine("usage: dk-sign keygen | sign <image> <il.dll> <kind> <name> [--manifest <path>] | verify <image> <image.sig> <public-key.pem> [--manifest <path>] | package <package> <name> <version> <architecture>=<image>... [resources=<directory>] | driver <file> <name> <image> | system <package> <version> <ESP directory> <limine.conf> | index <directory> <name> <number> [days] | seal <ESP directory> <limine.conf> <output directory> | efivars <empty store> <output>");
 return 64;

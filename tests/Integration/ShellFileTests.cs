@@ -67,7 +67,7 @@ public sealed class ShellFileTests
             Assert.Equal(FatImage.Pattern(Bytes), await File.ReadAllBytesAsync(Path.Combine(files, "back.bin"), cancellation));
 
             var volume = Path.Combine(directory, "system.fat");
-            await SystemDisk.ExtractAsync(system, SystemDisk.FirstSector, SystemDisk.Sectors, volume, cancellation);
+            await SystemDisk.ExtractAsync(system, SystemDisk.FirstSector, SystemDisk.PeopleSectors, volume, cancellation);
             var check = await ExternalProcess.RunAsync("fsck.fat", ["-n", volume], directory, Qemu.BootTimeout, cancellation);
             Assert.True(check.ExitCode == 0 && FsckReport.Lines(check.StandardOutput, volume).Length == 0, $"{arch}: {check.Transcript}\n{result.Transcript}");
             foreach (var name in new[] { "Home", "System", "Apps" })

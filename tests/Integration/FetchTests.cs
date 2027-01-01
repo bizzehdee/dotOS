@@ -79,7 +79,7 @@ public sealed class FetchTests
             Assert.False(result.TimedOut, $"{arch}: the machine did not turn off.\n{result.Transcript}");
 
             var volume = Path.Combine(directory, "system.fat");
-            await SystemDisk.ExtractAsync(system, SystemDisk.FirstSector, SystemDisk.Sectors, volume, cancellation);
+            await SystemDisk.ExtractAsync(system, SystemDisk.FirstSector, SystemDisk.PeopleSectors, volume, cancellation);
             await FatImage.RunAsync(directory, cancellation, "mcopy", "-s", "-n", "-i", volume, "::/Home", directory);
             Assert.Equal(data, await File.ReadAllBytesAsync(Path.Combine(directory, "Home", "file.bin"), cancellation));
             Assert.Equal(plain.Files["/root.pem"], await File.ReadAllBytesAsync(Path.Combine(directory, "Home", "root.pem"), cancellation));

@@ -19,6 +19,9 @@ public static class SecureBoot
     private const int ValidYears = 30;          // the firmware does not look at it
 
     private const string LocalFile = "boot():/";
+
+    // The other system's loader (#166): it is not known here, and the firmware checks its signature when this one starts it.
+    private const string OtherLoaders = "EFI/PREVIOUS/";
     private static readonly byte[] ConfigHashMark = "++CONFIG_B2SUM_SIGNATURE++"u8.ToArray();
     private const int ConfigHashDigits = 128;
 
@@ -56,20 +59,27 @@ public static class SecureBoot
     /// </summary>
     public static void Seal(string esp, string configFile, string output, string keyDirectory)
     {
+        var (config, loaders) = Seal(esp, WithHashes(File.ReadAllText(configFile), path => File.ReadAllBytes(Path.Combine(esp, path))), keyDirectory);
+        Directory.CreateDirectory(output);
+        File.WriteAllBytes(Path.Combine(output, "limine.conf"), config);
+        foreach (var (name, loader) in loaders)
+            File.WriteAllBytes(Path.Combine(output, name), loader);
+    }
+
+    /// <summary>A configuration that has its hashes, as it goes on the disk, and the loaders that take no other, by their files' names.</summary>
+    internal static (byte[] Config, Dictionary<string, byte[]> Loaders) Seal(string esp, string configText, string keyDirectory)
+    {
         using var key = LoadKey(keyDirectory);
         using var certificate = X509CertificateLoader.LoadCertificate(Certificate(keyDirectory));
-        var config = Encoding.UTF8.GetBytes(WithHashes(File.ReadAllText(configFile), path => File.ReadAllBytes(Path.Combine(esp, path))));
+        var config = Encoding.UTF8.GetBytes(configText);
         var loaders = Directory.GetFiles(Path.Combine(esp, "EFI", "BOOT"), "BOOT*.EFI");
         if (loaders.Length == 0)
             throw new InvalidDataException($"no loader in {esp}");
 
-        Directory.CreateDirectory(output);
-        File.WriteAllBytes(Path.Combine(output, "limine.conf"), config);
-        foreach (var loader in loaders)
-            File.WriteAllBytes(Path.Combine(output, Path.GetFileName(loader)), Authenticode.Sign(ForConfig(File.ReadAllBytes(loader), config), certificate, key));
+        return (config, loaders.ToDictionary(loader => Path.GetFileName(loader), loader => Authenticode.Sign(ForConfig(File.ReadAllBytes(loader), config), certificate, key)));
     }
 
-    /// <summary>The configuration with the hash of each file on the disk that it names.</summary>
+    /// <summary>The configuration with the hash of each file on the disk that it names, but for another loader.</summary>
     internal static string WithHashes(string config, Func<string, byte[]> read)
     {
         var lines = config.Split('\n');
@@ -83,6 +93,8 @@ public static class SecureBoot
             var path = line[(start + LocalFile.Length)..];
             if (path.Contains('#') || path.Contains("${", StringComparison.Ordinal))
                 throw new InvalidDataException($"'{line}' has a hash already, or a macro that stands for several files");
+            if (path.StartsWith(OtherLoaders, StringComparison.Ordinal))
+                continue;
             if (!hashes.TryGetValue(path, out var hash))
                 hashes[path] = hash = Blake2bHex(read(path));
             lines[i] = lines[i].TrimEnd() + "#" + hash;

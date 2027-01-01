@@ -57,6 +57,23 @@ public sealed class PackageCommandsTests
     }
 
     [Fact]
+    public void TheSystemsAreShownAndChangePlaces()
+    {
+        _packages.System = ("", null);
+        Assert.Equal(["the system that starts is the one that the disk was written with"], Run("pkg", "system"));
+        Assert.Equal(["there is no other system to go back to"], Run("pkg", "system", "rollback"));
+        _packages.System = ("1.0.0", "");
+        Assert.Equal(["the system that starts is 1.0.0, and before it was the one that the disk was written with"], Run("pkg", "system"));
+        Assert.Equal(["after a restart the system is the one that the disk was written with again"], Run("pkg", "system", "rollback"));
+        _packages.System = ("1.0.0", "1.1.0");
+        Assert.Equal(["after a restart the system is 1.1.0 again"], Run("pkg", "system", "rollback"));
+        _packages.Status = Status.NotImplemented;
+        Assert.Equal(["this machine does not start from the system volume, so no system can be installed there"], Run("pkg", "system"));
+        Assert.Equal(["this machine does not start from the system volume, so no system can be installed there"], Run("pkg", "system", "rollback"));
+        Assert.StartsWith("usage: ", Assert.Single(Run("pkg", "system", "other")));
+    }
+
+    [Fact]
     public void ListAndRollbackSayTheVersions()
     {
         Assert.Equal(["greeter 1.1.0, and 1.0.0 to roll back to"], Run("pkg", "list"));
@@ -108,6 +125,20 @@ public sealed class PackageCommandsTests
 
     private sealed class FakePackages : PlayedPackages
     {
+        public (string Version, string? Previous) System { get; set; }
+
+        public override Status SystemVersions(out string version, out bool hasPrevious, out string previous)
+        {
+            (version, hasPrevious, previous) = (System.Version, System.Previous != null, System.Previous ?? "");
+            return Status;
+        }
+
+        public override Status RollbackSystem(out string version)
+        {
+            version = System.Previous ?? "";
+            return System.Previous == null && Status == Status.Ok ? Status.NotFound : Status;
+        }
+
         public Status Status { get; set; }
 
         public string Problem { get; set; } = "";

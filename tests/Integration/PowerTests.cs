@@ -192,7 +192,7 @@ public sealed class PowerTests
                 Assert.False(result.StandardOutput.Contains(wrong, StringComparison.Ordinal), $"{arch}: {wrong}.\n{result.Transcript}");
 
             var volume = Path.Combine(directory, "system.fat");
-            await SystemDisk.ExtractAsync(disk, SystemDisk.FirstSector, SystemDisk.Sectors, volume, cancellation);
+            await SystemDisk.ExtractAsync(disk, SystemDisk.FirstSector, SystemDisk.PeopleSectors, volume, cancellation);
             var said = await ExternalProcess.RunAsync("fsck.fat", ["-n", volume], directory, StepTimeout, cancellation);
             Assert.True(said.ExitCode == 0 && FsckReport.Lines(said.StandardOutput, volume).Length == 0, $"{arch}: {said.Transcript}\n{result.Transcript}");
             var work = await ExternalProcess.RunAsync("mtype", ["-i", volume, $"::/Data/{App}/polite.txt"], directory, StepTimeout, cancellation);

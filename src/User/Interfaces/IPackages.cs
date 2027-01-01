@@ -175,6 +175,18 @@ namespace DotOS.Interfaces
         [IpcMethod(20)]
         Status OfferedAt(uint index, out bool isDriver, out string name, out string version, out string file, out ulong length, out string installed, out PackageStanding standing);
 
+        /// <summary>
+        /// The version of the system that the machine starts next, and of the one that <see cref="RollbackSystem"/> goes back to (#166). Empty for the one that the disk was first
+        /// written with. This and what follows are for <see cref="ServiceRoles.Admin"/>; <see cref="Status.NotImplemented"/> on a machine that does not start from the system volume.
+        /// A newer one comes with <see cref="Install"/>, which for a system says that the one before the current is gone when it fails after the package was found whole.
+        /// </summary>
+        [IpcMethod(23)]
+        Status SystemVersions(out string version, out bool hasPrevious, out string previous);
+
+        /// <summary>The system before the current one starts next, and the other way round. <see cref="Status.NotFound"/> when there is none.</summary>
+        [IpcMethod(24)]
+        Status RollbackSystem(out string version);
+
         /// <summary>As <see cref="Install"/>, but only the package that the index in use has by this name and version.</summary>
         [IpcMethod(21)]
         Status InstallOffered(bool isDriver, string name, string version, Endpoint file, out string problem);

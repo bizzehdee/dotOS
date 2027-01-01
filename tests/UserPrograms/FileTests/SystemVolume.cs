@@ -36,7 +36,7 @@ namespace DotOS.Tests.FileTests
                     && Program.Check(top.Stat(decoy + "/" + name, out _) == Status.NotFound, "the other volume has " + name);
             }
 
-            ok = ok && Program.Check(Has(top, "/", "Volumes") && Has(top, "/", "EFI") && Has(top, "/", "boot"), "/ lacks something")
+            ok = ok && Program.Check(Has(top, "/", "Volumes") && Has(top, "/", "EFI"), "/ lacks something")
                 && Program.Check(top.Stat("/EFI/BOOT/limine.conf", out var config) == Status.Ok && config.Length != 0, "the boot files are not there");
             // What data-app wrote before this (#74): nothing yet, or a byte for each of its runs.
             ok = ok && Program.Check((top.Stat("/Data/data-app/runs.txt", out var runs) == Status.Ok) == !isFirst && (isFirst || runs.Length >= ulong.Parse(part) - 1),

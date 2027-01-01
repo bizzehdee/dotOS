@@ -63,7 +63,7 @@ namespace DotOS.Subsystems
         {
             Status.NotFound => "there is no " + path,
             Status.AlreadyExists => path + " is there already",
-            Status.MissingRights => path + " may not be changed: only Package changes /System and /Apps, and a disk can be read-only",
+            Status.MissingRights => path + " may not be changed: only Package changes /System, /Apps and /EFI, and a disk can be read-only",
             Status.WrongType => path + " is not the right kind: a file where a directory is needed, or the other way round",
             Status.NotEmpty => path + " is not empty",
             Status.NoSpace => "the disk is full: " + path,

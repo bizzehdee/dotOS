@@ -46,7 +46,7 @@ public sealed class RaspberryPiUsbTests
             await RunAsync("shutdown", shell => shell.AskAsync("cat /Home/drive.txt", Prompt + "still here"));
 
             var volume = Path.Combine(directory, "system.fat");
-            await SystemDisk.ExtractAsync(drive, SystemDisk.FirstSector, SystemDisk.Sectors, volume, cancellation);
+            await SystemDisk.ExtractAsync(drive, SystemDisk.FirstSector, SystemDisk.PeopleSectors, volume, cancellation);
             var said = await ExternalProcess.RunAsync("fsck.fat", ["-n", volume], directory, StepTimeout, cancellation);
             Assert.True(said.ExitCode == 0 && FsckReport.Lines(said.StandardOutput, volume).Length == 0, said.Transcript);
 

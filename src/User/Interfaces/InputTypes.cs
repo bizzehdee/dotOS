@@ -101,7 +101,8 @@ namespace DotOS.Interfaces
 
         /// <summary>
         /// Device (#65): the ACPI subsystem, which reports the firmware's devices and describes their resources, and may do nothing
-        /// else. Device carves and checks each one.
+        /// else. Device carves and checks each one. FileSystem (#166): the directory <c>/EFI</c>, which the firmware starts the machine from, and nothing
+        /// outside it: Package's.
         /// </summary>
         public const ulong Firmware = 1UL << 44;
 
@@ -145,7 +146,7 @@ namespace DotOS.Interfaces
         public const ulong DriverInstaller = 1UL << 53;
 
         /// <summary>
-        /// FileSystem (#174): <c>/</c> as an admin has it, but <c>/System</c> and <c>/Apps</c> with all that is in them only to read: the shell's.
+        /// FileSystem (#174): <c>/</c> as an admin has it, but <c>/System</c>, <c>/Apps</c> and <c>/EFI</c> with all that is in them only to read: the shell's.
         /// </summary>
         public const ulong FileEditor = 1UL << 54;
 
@@ -174,7 +175,7 @@ namespace DotOS.Interfaces
         public const ulong FetchedFiles = 1UL << 60;
 
         /// <summary>
-        /// FileSystem (#186): <c>/</c> without <c>/System</c>, <c>/Apps</c> and <c>/Data</c>, which are not there for it, whatever they are called: Picker's. What is opened
+        /// FileSystem (#186): <c>/</c> without <c>/System</c>, <c>/Apps</c>, <c>/Data</c> and <c>/EFI</c>, which are not there for it, whatever they are called: Picker's. What is opened
         /// with it goes to apps.
         /// </summary>
         public const ulong PickedFiles = 1UL << 61;

@@ -1,7 +1,7 @@
 # Limine configuration for dotOS disk images. build/lib/image.sh writes it to /EFI/BOOT/limine.conf, with what follows the
 # line of dashes once for each architecture on the disk. Limine shows the entries of its own only (if_arch).
 # What is between two @ is replaced. kaslr: a random address for the kernel at every boot (#105); `run.sh --gdb-port`
-# boots a copy without it. A sealed image (#106) has a hash after each path.
+# boots a copy without it. A sealed image (#106) has a hash after each path. What follows the second line is for a system that is installed later (#166).
 timeout: @SECONDS@
 # ----------------------------------------------------------------------------------------------------------------------
 
@@ -9,9 +9,9 @@ timeout: @SECONDS@
     protocol: limine
     if_arch: @ARCH@
     kaslr: yes
-    path: boot():/boot/@ARCH@/kernel.elf
+    path: boot():@SYSTEM@/kernel.elf
     cmdline: @CMDLINE@
-    module_path: boot():/boot/@ARCH@/initrd.tar
+    module_path: boot():@SYSTEM@/initrd.tar
     module_string: initrd
 
 # Without the desktop (#97): the shell has the screen.
@@ -19,7 +19,14 @@ timeout: @SECONDS@
     protocol: limine
     if_arch: @ARCH@
     kaslr: yes
-    path: boot():/boot/@ARCH@/kernel.elf
+    path: boot():@SYSTEM@/kernel.elf
     cmdline: dk.console @CMDLINE@
-    module_path: boot():/boot/@ARCH@/initrd.tar
+    module_path: boot():@SYSTEM@/initrd.tar
     module_string: initrd
+# ======================================================================================================================
+
+# The loader in /EFI/PREVIOUS reads the limine.conf beside it. With Secure Boot the firmware checks that loader, and that loader its limine.conf.
+/dotOS, previous system
+    protocol: efi
+    if_arch: @ARCH@
+    path: boot():/EFI/PREVIOUS/@LOADER@

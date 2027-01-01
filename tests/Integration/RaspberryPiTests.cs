@@ -123,11 +123,13 @@ public sealed partial class RaspberryPiTests
             {
                 await shell.AskAsync("append /Home/card.txt still here", "(dk> )?appended to /Home/card.txt");
                 await shell.SeeAsync("user device: the drivers on the disk are known");
+                // The firmware starts kernel8.img, whatever /EFI says (#166).
+                await shell.AskAsync("pkg system", "(dk> )?this machine does not start from the system volume, so no system can be installed there");
             });
             await RunFromAsync("shutdown", shell => shell.AskAsync("cat /Home/card.txt", "(dk> )?still here"));
 
             var volume = Path.Combine(directory, "system.fat");
-            await SystemDisk.ExtractAsync(card, SystemDisk.FirstSector, SystemDisk.Sectors, volume, cancellation);
+            await SystemDisk.ExtractAsync(card, SystemDisk.FirstSector, SystemDisk.PeopleSectors, volume, cancellation);
             var said = await ExternalProcess.RunAsync("fsck.fat", ["-n", volume], directory, StepTimeout, cancellation);
             Assert.True(said.ExitCode == 0 && FsckReport.Lines(said.StandardOutput, volume).Length == 0, said.Transcript);
 

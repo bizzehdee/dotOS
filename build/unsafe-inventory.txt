@@ -182,7 +182,8 @@ src/Corlib/System/ValueType.cs | System.ValueType.Field(byte*, MethodTable*) | u
 src/Corlib/System/ValueType.cs | System.ValueType.GetHashCode() | unsafe
 src/Corlib/System/ValueType.cs | System.ValueType.__GetFieldHelper(int, MethodTable*) | unsafe, pointer types 1
 src/Kernel/Core/Boot/BootVolume.cs | DotKernel.Core.Boot.BootVolume | unsafe
-src/Kernel/Core/Boot/BootVolume.cs | DotKernel.Core.Boot.BootVolume.Capture(ExecutableFileResponse*) | pointer types 3
+src/Kernel/Core/Boot/BootVolume.cs | DotKernel.Core.Boot.BootVolume.Capture(ExecutableFileResponse*, FirmwareTypeResponse*) | pointer types 4
+src/Kernel/Core/Boot/BootVolume.cs | DotKernel.Core.Boot.BootVolume.WriteReport(ExecutableFileResponse*) | pointer types 1
 src/Kernel/Core/Boot/CacheModes.cs | DotKernel.Core.Boot.CacheModes | unsafe
 src/Kernel/Core/Boot/CpuHotPlugScenarios.cs | DotKernel.Core.Boot.CpuHotPlugScenarios | unsafe
 src/Kernel/Core/Boot/CpuHotPlugScenarios.cs | DotKernel.Core.Boot.CpuHotPlugScenarios.Rounds() | address-of 1

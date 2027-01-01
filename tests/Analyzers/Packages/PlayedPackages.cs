@@ -49,5 +49,9 @@ internal abstract class PlayedPackages : IPackages
 
     public virtual Status OfferedAt(uint index, out bool isDriver, out string name, out string version, out string file, out ulong length, out string installed, out PackageStanding standing) => throw new NotSupportedException();
 
+    public virtual Status SystemVersions(out string version, out bool hasPrevious, out string previous) => throw new NotSupportedException();
+
+    public virtual Status RollbackSystem(out string version) => throw new NotSupportedException();
+
     public virtual Status InstallOffered(bool isDriver, string name, string version, Endpoint file, out string problem) => throw new NotSupportedException();
 }

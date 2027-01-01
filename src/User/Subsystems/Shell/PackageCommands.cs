@@ -14,7 +14,9 @@ namespace DotOS.ShellSubsystem
     internal sealed class PackageCommands
     {
         private const uint MaxListed = 1024;
-        private const string Usage = "usage: pkg list | pkg available | pkg update | pkg install <file or name> | pkg rollback|uninstall <app> | pkg repo list|add|remove";
+        private const string Usage = "usage: pkg list | pkg available | pkg update | pkg install <file or name> | pkg rollback|uninstall <app> | pkg repo list|add|remove | pkg system [rollback]";
+        private const string NotHere = "this machine does not start from the system volume, so no system can be installed there";
+        private const string FirstSystem = "the one that the disk was written with";
 
         private readonly IPackages _packages;
         private readonly FileOpener _open;
@@ -67,6 +69,10 @@ namespace DotOS.ShellSubsystem
                 Install(Rest(words));
             else if (words.Length == 3 && words[1] == "rollback")
                 Rollback(words[2]);
+            else if (words.Length == 2 && words[1] == "system")
+                ShowSystem();
+            else if (words.Length == 3 && words[1] == "system" && words[2] == "rollback")
+                RollbackSystem();
             else if (words.Length == 3 && words[1] == "uninstall")
                 Ask(words[2]);
             else
@@ -134,6 +140,31 @@ namespace DotOS.ShellSubsystem
                 _ => Failed("pkg rollback", status),
             });
         }
+
+        private void ShowSystem()
+        {
+            var status = _packages.SystemVersions(out var version, out var hasPrevious, out var previous);
+            _writeLine(status switch
+            {
+                Status.Ok => "the system that starts is " + NameOf(version) + (hasPrevious ? ", and before it was " + NameOf(previous) : string.Empty),
+                Status.NotImplemented => NotHere,
+                _ => Failed("pkg system", status),
+            });
+        }
+
+        private void RollbackSystem()
+        {
+            var status = _packages.RollbackSystem(out var version);
+            _writeLine(status switch
+            {
+                Status.Ok => "after a restart the system is " + NameOf(version) + " again",
+                Status.NotFound => "there is no other system to go back to",
+                Status.NotImplemented => NotHere,
+                _ => Failed("pkg system rollback", status),
+            });
+        }
+
+        private static string NameOf(string version) => version.Length != 0 ? version : FirstSystem;
 
         private void Ask(string app)
         {

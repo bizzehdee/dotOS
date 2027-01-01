@@ -583,7 +583,7 @@ Security, memory safety and fault isolation (P1–P4) are not a phase: every mil
 - [x] **DNS resolver** (stub resolver with cache) inside the Network subsystem; **SNTP** client in the Time subsystem.
 - [x] **Sockets in the native API**: TCP/UDP socket objects in `DotOS.Api`, async-friendly; each socket is a capability.
 - [x] **Network permissions and firewall** (P1): apps declare network access in their manifest (outbound, listening ports, local network only); the Network subsystem enforces it per app identity, and inbound connections are denied by default.
-- [x] **Package repositories over HTTPS**: a signed index plus signed packages; `pkg update` for apps and drivers (§14.4). System components come with #166.
+- [x] **Package repositories over HTTPS**: a signed index plus signed packages; `pkg update` for apps and drivers (§14.4). The system itself comes as a package of its own, from a file (#166).
 - [x] **Crypto library** in the SDK, completing the M11 primitives (safe C#, constant-time where it matters): HKDF, AES-GCM, ChaCha20-Poly1305, X25519 and Ed25519 (signing and verification). **TLS 1.3** client library on top, for apps.
 - **Exit:** on all three architectures under QEMU: DHCP configures IPv4 and SLAAC configures IPv6; the shell resolves names, pings, and fetches a file over HTTP and HTTPS (TLS 1.3); a TCP throughput test over virtio-net is recorded; unplugging and re-plugging a USB Ethernet adapter, or killing a NIC driver or the Network subsystem, drops and then restores connectivity without affecting other apps; an app without network permission can't open a socket. Packet-parsing code is fuzzed in CI.
 
@@ -988,7 +988,7 @@ Power management is split between the kernel HAL (mechanisms) and a user-mode **
 - **Atomic install/update:** verify signature, ABI version and architecture → unpack into a new version directory → switch the "current" pointer (an A/B pointer file, crash-safe like Config) → keep the previous version for **rollback**. A driver update hands over to the Device subsystem's `reload` (§8.1).
 - **Uninstall** removes the app and, after asking, its `/Data/<app-id>` directory.
 - **Sources:** local files and USB sticks from M11; signed HTTPS repositories (a signed index plus signed packages) after networking in M13.
-- **System updates** (kernel, initrd, boot subsystems) install into a second slot on the ESP with its own Limine entry; the previous system stays selectable in the Limine menu. Automatic rollback after a failed boot is a later improvement.
+- **System updates** (kernel, initrd, boot subsystems) install into a second slot on the ESP with its own Limine entry; the previous system stays selectable in the Limine menu. Done (#166), as a second directory; details in the wiki: [Package service](https://github.com/bizzehdee/dotOS/wiki/Package-service#the-system-and-the-one-before-it). Automatic rollback after a failed boot is a later improvement.
 - **Trust:** packages signed by the dotOS key install directly; other publishers' keys must be enrolled by the owner through the trusted prompt.
 
 ## 15. ACPI subsystem (AML interpreter)
@@ -1497,3 +1497,6 @@ Almost everything the kernel uses is architectural and identical on both vendors
 | What fairness does not cover (#232) | **CPUs count as equally fast, and a service serves calls in the order in which they come** | There is nothing to measure different speeds with in QEMU. Weights stay at 32 for apps and 16 for services, which work on the time of their callers. |
 | The thread that waits for what is awaited (#251) | **One of its own in the background, started with the first wait, and not the loop of `App`** | The loop can be busy with a handler for long, and what runs in the pool would stand still with it. An app that awaits nothing has no such thread. |
 | What cancelling does to a call at a socket (#251) | **It ends the wait and throws, as in .NET; the socket stays as it is** | Receiving and accepting lose nothing. Part of what was being sent may have gone, which only the app can know what to do about: it closes the connection. |
+| Where a new system goes (#166) | **Beside the other, as a second directory in the one boot partition; the two change places in one write of one sector** | The firmware starts `/EFI/BOOT` and nothing else, so what is there has to be whole at any moment. Two renames leave a moment without a loader. A second partition or an entry in the firmware's own memory would need each machine set up for it, and a disk could not be moved to another one. |
+| Going back (#166) | **The owner does, in the boot menu or at the shell** | To do it alone the loader would have to count starts that failed, which Limine does not. |
+| Kernels on the disk (#166) | **In `/EFI/dotOS/<version>`, no longer in `/boot`** | Package gets one directory for all that starts the machine, and one rule keeps everybody else from changing it. |

@@ -1317,7 +1317,7 @@ namespace DotOS.Init
         }
 
         // Package (#78): its endpoint, FileSystem as /Apps and as /Data, and its Log writer; then the key whose packages it takes, and the
-        // owner's prompt, which it asks at before a developer may deploy one.
+        // owner's prompt, which it asks at before a developer may deploy one. Where the machine starts from the system volume also /EFI, for new systems (#166).
         private static ServiceRunInfo StartPackage(ProcessServiceProxy process, ProgramArchive archive, Endpoint packageEndpoint, Endpoint filesEndpoint,
             Endpoint consoleEndpoint, Endpoint deviceEndpoint)
         {
@@ -1326,14 +1326,16 @@ namespace DotOS.Init
             var data = filesEndpoint.ForSending(ServiceRoles.AppData, out var madeData);
             var drivers = filesEndpoint.ForSending(ServiceRoles.DriverFiles, out var madeDrivers);
             var device = deviceEndpoint.ForSending(ServiceRoles.DriverInstaller, out var madeDevice);
-            if (pem == null || madeApps != Status.Ok || madeData != Status.Ok || madeDrivers != Status.Ok || madeDevice != Status.Ok)
+            var madeBoot = Status.Ok;
+            var boot = BootVolume.HasLoader && BootVolume.Id.Length != 0 ? filesEndpoint.ForSending(ServiceRoles.Firmware, out madeBoot) : default;
+            if (pem == null || madeBoot != Status.Ok || madeApps != Status.Ok || madeData != Status.Ok || madeDrivers != Status.Ok || madeDevice != Status.Ok)
             {
                 Debug.Print("no key or capabilities for package");
                 return null;
             }
 
             var quota = new ProgramOptions { MemoryBytes = PackageMemoryBytes, Capabilities = PackageCapabilities, CpuWeight = ServiceCpuWeight };
-            var run = StartService(process, "package", quota, packageEndpoint, apps, data, SystemLog.Writer("package", LogBadges.Auditor), drivers, device);
+            var run = StartService(process, "package", quota, packageEndpoint, apps, data, SystemLog.Writer("package", LogBadges.Auditor), drivers, device, boot);
             if (run == null)
                 return null;
             var text = new char[pem.Length];

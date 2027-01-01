@@ -7,7 +7,8 @@ namespace DotOS.PackageSubsystem
 {
     /// <summary>
     /// The Package subsystem (#78, plan §14.4): serves <see cref="IPackages"/> on the endpoint that Init gave it until Init closes it. It also holds
-    /// FileSystem as <c>/Apps</c>, as <c>/Data</c> and as <c>/System/Drivers</c>, its Log writer, and Device as the one who brings drivers (#80).
+    /// FileSystem as <c>/Apps</c>, as <c>/Data</c> and as <c>/System/Drivers</c>, its Log writer, Device as the one who brings drivers (#80), and
+    /// FileSystem as <c>/EFI</c> where the machine starts from there (#166).
     /// </summary>
     internal static class Program
     {
@@ -20,6 +21,7 @@ namespace DotOS.PackageSubsystem
             var log = new LogProxy(new Endpoint(InitialHandles.Get(InitialHandles.FirstGrant + 3)));
             var drivers = new Endpoint(InitialHandles.Get(InitialHandles.FirstGrant + 4));
             var device = new Endpoint(InitialHandles.Get(InitialHandles.FirstGrant + 5));
+            var boot = new Endpoint(InitialHandles.Get(InitialHandles.FirstGrant + 6));
             if (!endpoint.IsValid || !apps.IsValid || !data.IsValid)
             {
                 Debug.Print("no endpoint or files");
@@ -28,6 +30,7 @@ namespace DotOS.PackageSubsystem
 
             Debug.Print("serving");
             var service = new PackageService(key => new PackageStore(new OpenedDirectory(apps), new OpenedDirectory(data), key, Platform.Architecture),
+                key => new SystemStore(boot.IsValid ? new OpenedDirectory(boot) : null, key),
                 new DriverStore(new OpenedDirectory(drivers), new DeviceSide(new DeviceManagerProxy(device)), Platform.Architecture), new PackageInbox(new OpenedDirectory(apps)),
                 new TrustStore(new OpenedDirectory(apps)), new RepositoryList(new OpenedDirectory(apps)), what => log.Audit(what));
             var status = IpcServer.Serve(endpoint, new PackagesDispatcher(service));

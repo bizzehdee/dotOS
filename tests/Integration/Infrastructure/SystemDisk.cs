@@ -8,6 +8,9 @@ internal static class SystemDisk
     public const int FirstSector = 2048;
     public const int Sectors = 258048;
 
+    /// <summary>On <c>disk.img</c> and <c>disk-console.img</c>, which have room for two systems (#166).</summary>
+    public const int PeopleSectors = 520192;
+
     public const int SectorBytes = 512;
 
     /// <summary>Copies a partition out of <paramref name="image"/>, for tools that want the volume alone.</summary>

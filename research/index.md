@@ -1229,7 +1229,7 @@ For #113.
 
 ## UEFI Secure Boot: signatures, variables and Limine's part
 
-- **Limine 12.11.3**, `USAGE.md`, `common/lib/config.c`, `common/lib/uri.c`, `host/limine.c`: linked, not archived, `https://github.com/limine-bootloader/limine/tree/v12.11.3`. Retrieved 2026-12-31. What was taken from them is in `.learnings/limine-seals-one-config-per-loader.md`.
+- **Limine 12.11.3**, `USAGE.md`, `common/lib/config.c`, `common/lib/uri.c`, `common/protos/chainload.c`, `common/menu.c` (#166), `host/limine.c`: linked, not archived, `https://github.com/limine-bootloader/limine/tree/v12.11.3`. Retrieved 2026-12-31. What was taken from them is in `.learnings/limine-seals-one-config-per-loader.md`.
 - **The signature's and the variable store's layouts** in `tools/Sign/Authenticode.cs` and `FirmwareVariables.cs` were written from memory of Microsoft's Authenticode format and edk2's `AuthenticatedVariableFormat.h`, not from an archived source. They were checked by what reads them: sbverify, and QEMU's edk2 firmware for x64 and arm64.
 
 ## Raspberry Pi 3 and Zero 2 W: boot and Broadcom's peripherals

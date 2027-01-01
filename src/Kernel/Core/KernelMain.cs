@@ -41,9 +41,10 @@ namespace DotKernel.Core
             KernelStacks.Describe(layout);
             HalTrap.Initialise(layout, requests, &KernelStacks.Containing);
             KernelSymbols.Load(requests->ExecutableFile.Response, layout->Slide);
-            BootVolume.Capture(requests->ExecutableFile.Response);
+            BootVolume.Capture(requests->ExecutableFile.Response, requests->FirmwareType.Response);
             StackCheck.Require(layout);
             FirmwareCheck.Require(requests->FirmwareType.Response);
+            BootVolume.WriteReport(requests->ExecutableFile.Response);
 
             // Before anything that could use an instruction above the baseline.
             HalCpu.Detect(requests);

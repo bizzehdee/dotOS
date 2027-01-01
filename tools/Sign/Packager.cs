@@ -18,6 +18,10 @@ public static class Packager
     public const string FormatLine = "dotos-package 1";
 
     private const string KindStart = "kind ";
+    private const string SystemKind = "System";
+    private const string ImageSystem = "/EFI/dotOS/image/";         // as build/lib/image.sh makes it
+    private static readonly (string Architecture, string Loader, string Directory)[] s_platforms =
+        [("x64", "BOOTX64.EFI", "x86-64"), ("arm64", "BOOTAA64.EFI", "aarch64"), ("riscv64", "BOOTRISCV64.EFI", "riscv64")];
 
     private static readonly byte[] s_magic = "DKPKG1\n\0"u8.ToArray();
 
@@ -58,6 +62,31 @@ public static class Packager
         return stream.ToArray();
     }
 
+    /// <summary>
+    /// A whole system (#166), from the tree of files that the image's disks have, with the configuration that it starts with: loaders, kernels and initrds, sealed for Secure Boot. Its
+    /// kernels are in a directory of its version, in place of the image's.
+    /// </summary>
+    public static byte[] System(string version, string esp, string config, string keyDirectory)
+    {
+        if (!Regex.IsMatch(version, @"^(0|[1-9][0-9]{0,8})(\.(0|[1-9][0-9]{0,8})){2}\z"))
+            throw new InvalidDataException($"'{version}' is not three numbers with points between them");
+        var hashed = SecureBoot.WithHashes(config, path => File.ReadAllBytes(Path.Combine(esp, path)));
+        var (sealedConfig, loaders) = SecureBoot.Seal(esp, hashed.Replace(ImageSystem, $"/EFI/dotOS/{version}/", StringComparison.Ordinal), keyDirectory);
+        var files = new List<PackagedFile> { new("any", "limine.conf", sealedConfig) };
+        foreach (var notice in Directory.EnumerateFiles(Path.Combine(esp, "EFI", "BOOT"), "*-LICENSE").Order(StringComparer.Ordinal))
+            files.Add(new("any", "notices/" + Path.GetFileName(notice).ToLowerInvariant(), File.ReadAllBytes(notice)));
+        foreach (var (architecture, loader, directory) in s_platforms)
+        {
+            if (!loaders.TryGetValue(loader, out var sealedLoader))
+                continue;
+            files.Add(new(architecture, "loader.efi", sealedLoader));
+            foreach (var name in (string[])["kernel.elf", "initrd.tar"])
+                files.Add(new(architecture, name, File.ReadAllBytes(Path.Combine(esp, ImageSystem.Trim('/'), directory, name))));
+        }
+
+        return Pack(SystemKind, "dotos", version, files, keyDirectory);
+    }
+
     /// <summary>The package, signed with the key in <paramref name="keyDirectory"/>.</summary>
     public static byte[] Pack(string kind, string name, string version, IReadOnlyList<PackagedFile> files, string keyDirectory)
     {
@@ -96,6 +125,8 @@ public static class Packager
                 throw new InvalidDataException(file + " is cut short");
             var header = package.AsSpan(start, (int)length);
             var lines = Encoding.ASCII.GetString(header).Split('\n');
+            if (lines.Length > 3 && lines[3] == KindStart + SystemKind)
+                throw new InvalidDataException(file + " is a whole system, which no repository has");
             if (lines.Length < 6 || lines[2] != "key " + fingerprint)
                 throw new InvalidDataException(file + " is signed with another key");
             text.Append("package ").Append(lines[3][KindStart.Length..]).Append(' ').Append(lines[4]["name ".Length..]).Append(' ').Append(lines[5]["version ".Length..])

@@ -177,6 +177,8 @@ namespace DotOS.ShellSubsystem
             _writeLine("pkg repo add <address> take packages from one, such as https://example.org/packages/");
             _writeLine("pkg repo remove <address> take none from it any more");
             _writeLine("pkg rollback <app>    go back to the version before");
+            _writeLine("pkg system            the installed system, and the one before it; a new one comes with pkg install");
+            _writeLine("pkg system rollback   start the system before again");
             _writeLine("pkg uninstall <app>   remove an app; asks about its data");
             _writeLine("trust list            whose certificates apps believe when they connect to a server");
             _writeLine("trust add <file>      believe one more, by its certificate");

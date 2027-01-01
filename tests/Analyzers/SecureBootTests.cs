@@ -106,7 +106,7 @@ public sealed class SecureBootTests : IDisposable
     }
 
     // A PE32+ file with one section, as small as the format allows.
-    private static byte[] SmallProgram(int gap = 0)
+    internal static byte[] SmallProgram(int gap = 0)
     {
         var file = new byte[0x400 + gap];
         file[0] = (byte)'M';

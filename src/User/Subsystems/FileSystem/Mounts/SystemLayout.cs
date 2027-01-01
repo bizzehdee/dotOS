@@ -19,6 +19,7 @@ namespace DotOS.FileSystemSubsystem
         private const string Config = "Config";
         private const string Apps = "Apps";
         private const string Drivers = "Drivers";
+        private const string Boot = "EFI";                  // the firmware's name for it; only the image has it
         private const string Fetch = "fetch";                // the app's, which makes it itself (#98)
 
         // Each after the one that it is in.
@@ -28,10 +29,10 @@ namespace DotOS.FileSystemSubsystem
         };
 
         /// <summary>What <see cref="ServiceRoles.FileEditor"/> cannot change (#174): only their subsystems do.</summary>
-        public static readonly string[] Protected = { System, Apps };
+        public static readonly string[] Protected = { System, Apps, Boot };
 
-        /// <summary>What is not there for <see cref="ServiceRoles.PickedFiles"/> (#186): the settings, the logs, and what belongs to one app.</summary>
-        public static readonly string[] Hidden = { System, Apps, Data };
+        /// <summary>What is not there for <see cref="ServiceRoles.PickedFiles"/> (#186): the settings, the logs, what starts the system, and what belongs to one app.</summary>
+        public static readonly string[] Hidden = { System, Apps, Data, Boot };
 
         /// <summary>The one that a badge from outside with a role for it is; null for a badge without such a role.</summary>
         public static string[]? DirectoryOf(ulong badge) =>
@@ -41,6 +42,7 @@ namespace DotOS.FileSystemSubsystem
             : ServiceRoles.Has(badge, ServiceRoles.LogFiles) ? new[] { System, Logs }
             : ServiceRoles.Has(badge, ServiceRoles.ConfigFiles) ? new[] { System, Config }
             : ServiceRoles.Has(badge, ServiceRoles.DriverFiles) ? new[] { System, Drivers }
+            : ServiceRoles.Has(badge, ServiceRoles.Firmware) ? new[] { Boot }
             : ServiceRoles.Has(badge, ServiceRoles.FetchedFiles) ? new[] { Data, Fetch }
             : null;
 

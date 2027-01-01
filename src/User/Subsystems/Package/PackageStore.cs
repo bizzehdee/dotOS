@@ -133,7 +133,7 @@ namespace DotOS.PackageSubsystem
             status = RemoveApp(name);
             if (withData)
             {
-                var removed = Remove(_data, name);
+                var removed = FileTree.Remove(_data, name);
                 status = status == Status.Ok ? removed : status;
             }
 
@@ -216,7 +216,7 @@ namespace DotOS.PackageSubsystem
                 _installed.Add(app);
             // The one before the previous: it stays until the next start when it cannot be removed now.
             if (before != null)
-                Remove(_apps, PathOf(app.Name, before.Number));
+                FileTree.Remove(_apps, PathOf(app.Name, before.Number));
             problem = string.Empty;
             return Status.Ok;
         }
@@ -406,7 +406,7 @@ namespace DotOS.PackageSubsystem
             {
                 var number = NumberedNames.Read(name);
                 if (number != 0 && number != app.Current.Number && number != app.Previous?.Number)
-                    Remove(_apps, app.Name + "/" + name);
+                    FileTree.Remove(_apps, app.Name + "/" + name);
             }
         }
 
@@ -417,12 +417,12 @@ namespace DotOS.PackageSubsystem
             foreach (var version in names)
             {
                 if (status == Status.Ok && NumberedNames.Read(version) != 0)
-                    status = Remove(_apps, name + "/" + version);
+                    status = FileTree.Remove(_apps, name + "/" + version);
             }
 
             if (status == Status.Ok)
                 status = _apps.Flush();
-            return status is Status.Ok or Status.NotFound ? Remove(_apps, name) : status;
+            return status is Status.Ok or Status.NotFound ? FileTree.Remove(_apps, name) : status;
         }
 
         private Status NextNumber(string app, out int number)
@@ -433,22 +433,6 @@ namespace DotOS.PackageSubsystem
                 number = NumberedNames.Read(name) > number ? NumberedNames.Read(name) : number;
             number++;
             return status == Status.Ok && number > NumberedNames.Last ? Status.QuotaExceeded : status;
-        }
-
-        // With all that is in it; one that is not there is removed already.
-        private static Status Remove(OpenedDirectory from, string path)
-        {
-            var status = NumberedNames.In(from, path, out var names);
-            if (status == Status.NotFound)
-                return Status.Ok;
-            foreach (var name in names)
-            {
-                var removed = path.Length + 1 + name.Length > IFileSystem.MaxPathLength ? Status.InvalidArgument : Remove(from, path + "/" + name);
-                if (removed != Status.Ok)
-                    return removed;
-            }
-
-            return status is Status.Ok or Status.WrongType ? from.Remove(path) : status;
         }
 
         private static string PathOf(string app, int number) => app + "/" + NumberedNames.Of(number);
