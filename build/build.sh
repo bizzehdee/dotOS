@@ -32,6 +32,7 @@ done
 
 configuration=Release
 out_dir="$dk_repo_root/out"
+mkdir -p "$out_dir"                    # a fresh clone has none (#255)
 corlib_dll="$dk_repo_root/src/Corlib/bin/$configuration/net11.0/DotOS.Corlib.dll"
 runtime_dll="$dk_repo_root/src/User/Runtime/bin/$configuration/net11.0/DotOS.Runtime.dll"
 probe_dll="$dk_repo_root/tests/RuntimeHelperProbe/bin/$configuration/net11.0/RuntimeHelperProbe.dll"
