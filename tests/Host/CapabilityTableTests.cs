@@ -70,6 +70,16 @@ public sealed class CapabilityTableTests
     }
 
     [Fact]
+    public void ASlotSetAsideIsNobodyElses()
+    {
+        var table = new CapabilityTable(2, 1);
+        Assert.True(table.TryReserve(isWithin: false));
+        Assert.False(table.TryReserve(isWithin: false));
+        Assert.Equal(Status.QuotaExceeded, CapabilityTree.Grant(table, new TestObject(ObjectType.Endpoint), Rights.All, 0, out _));
+        Assert.Equal(1u, table.Count);
+    }
+
+    [Fact]
     public void GrowsUpToItsLimitThenRefuses()
     {
         var table = new CapabilityTable(2, 50);

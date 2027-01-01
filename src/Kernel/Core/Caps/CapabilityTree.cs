@@ -100,7 +100,10 @@ namespace DotKernel.Core.Caps
             return status;
         }
 
-        /// <summary>Moves the capability out of <paramref name="from"/> into <paramref name="into"/>, keeping its place in the tree (#37).</summary>
+        /// <summary>
+        /// Moves the capability out of <paramref name="from"/> into <paramref name="into"/>, keeping its place in the tree (#37). When there is
+        /// no room, it stays as it was, under the same handle (#254).
+        /// </summary>
         public static Status Move(CapabilityTable from, ulong handle, Rights required, CapabilityTable into, out ulong moved)
         {
             moved = 0;
@@ -109,19 +112,14 @@ namespace DotKernel.Core.Caps
             var status = from.Find(handle, out var capability, alreadyLocked: false);
             if (status == Status.Ok && (capability.Rights & required) != required)
                 status = Status.MissingRights;
+            if (status == Status.Ok && !into.TryReserve(isWithin: from == into))
+                status = Status.QuotaExceeded;
             if (status == Status.Ok)
             {
                 from.Remove(capability);
-                status = into.Insert(capability, out moved);
-                if (status != Status.Ok)
-                {
-                    from.Insert(capability, out _);     // a slot just freed: it fits again
-                }
-                else
-                {
-                    target = capability.Object;
-                    target.AddReference();              // the record may be closed in `into` as soon as the lock goes
-                }
+                moved = into.InsertReserved(capability);
+                target = capability.Object;
+                target.AddReference();                  // the record may be closed in `into` as soon as the lock goes
             }
 
             SpinLock.Release(ref s_lock, state);

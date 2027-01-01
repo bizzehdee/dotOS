@@ -79,19 +79,34 @@ namespace DotKernel.Core.Caps
                 return Status.QuotaExceeded;
             }
 
-            if (_freeHead == NoFree)
-                Grow();
-            var index = _freeHead;
-            _freeHead = _nextFree[index];
-            _slots[index] = capability;
             _used++;
-            if (_used > _peak)
-                _peak = _used;
-            capability.Table = this;
-            capability.Index = index;
-            handle = (_generations[index] << IndexBits) | index;
+            handle = Place(capability);
             SpinLock.Release(ref _lock, state);
             return Status.Ok;
+        }
+
+        /// <summary>
+        /// Counts a slot as used, for <see cref="InsertReserved"/>, so that a move takes nothing from its sender before it is sure of its place (#254).
+        /// <paramref name="isWithin"/> for a move within this table, which frees as many slots as it takes.
+        /// </summary>
+        public bool TryReserve(bool isWithin)
+        {
+            var state = SpinLock.Acquire(ref _lock);
+            var ok = _used < Limit || isWithin;
+            if (ok)
+                _used++;
+            SpinLock.Release(ref _lock, state);
+            return ok;
+        }
+
+        /// <summary>Puts <paramref name="capability"/> in the slot that was reserved; gives its handle.</summary>
+        [KernelAllocates]
+        public ulong InsertReserved(Capability capability)
+        {
+            var state = SpinLock.Acquire(ref _lock);
+            var handle = Place(capability);
+            SpinLock.Release(ref _lock, state);
+            return handle;
         }
 
         /// <summary>
@@ -197,6 +212,22 @@ namespace DotKernel.Core.Caps
             Kernel.Free(_generations);
             Kernel.Free(_nextFree);
             Kernel.Free(this);
+        }
+
+        // Into a slot that is counted already, under the lock.
+        [KernelAllocates]
+        private ulong Place(Capability capability)
+        {
+            if (_freeHead == NoFree)
+                Grow();
+            var index = _freeHead;
+            _freeHead = _nextFree[index];
+            _slots[index] = capability;
+            if (_used > _peak)
+                _peak = _used;
+            capability.Table = this;
+            capability.Index = index;
+            return (_generations[index] << IndexBits) | index;
         }
 
         private Status Find(ulong handle, out Capability capability)

@@ -204,6 +204,41 @@ public sealed class CapabilityTreeTests
         Assert.False(Valid(b, moved));
     }
 
+    /// <summary>#254: it was put back under another handle, which nobody was told.</summary>
+    [Fact]
+    public void AMoveWithoutRoomLeavesTheCapabilityAsItWas()
+    {
+        var a = new CapabilityTable(4, 2);
+        var b = new CapabilityTable(4, 1);
+        var target = new TestObject(ObjectType.Endpoint);
+        CapabilityTree.Grant(a, target, Rights.All, 0, out var root);
+        CapabilityTree.Derive(a, root, Rights.Duplicate, Rights.All, 0, a, out var child);
+        CapabilityTree.Grant(b, new TestObject(ObjectType.Endpoint), Rights.All, 0, out var other);
+        Assert.Equal(Status.QuotaExceeded, CapabilityTree.Move(a, child, Rights.Transfer, b, out var moved));
+        Assert.Equal(0ul, moved);
+        Assert.Null(target.LastMoved);
+        Assert.True(Valid(a, child));
+        Assert.Equal((2u, 1u), (a.Count, b.Count));
+
+        CapabilityTree.Close(b, other);
+        Assert.Equal(Status.Ok, CapabilityTree.Move(a, child, Rights.Transfer, b, out moved));
+        Assert.True(Valid(b, moved));
+        Assert.Equal((1u, 1u), (a.Count, b.Count));
+        CapabilityTree.Revoke(a, root);
+        Assert.False(Valid(b, moved));
+    }
+
+    [Fact]
+    public void AMoveWithinAFullTableGivesAnotherHandle()
+    {
+        var a = new CapabilityTable(4, 1);
+        CapabilityTree.Grant(a, new TestObject(ObjectType.Endpoint), Rights.All, 0, out var root);
+        Assert.Equal(Status.Ok, CapabilityTree.Move(a, root, Rights.Transfer, a, out var moved));
+        Assert.False(Valid(a, root));
+        Assert.True(Valid(a, moved));
+        Assert.Equal((1u, 1u), (a.Count, a.Peak));
+    }
+
     [Fact]
     public void EveryCapabilityMadeAndRemovedIsReportedWithItsRights()
     {
