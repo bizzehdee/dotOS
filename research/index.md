@@ -1287,4 +1287,4 @@ For #113.
 
 **Extract, for `tools/CortexA53` (#244):**
 - 835769: a load, store or prefetch, then `MADD`, `MSUB`, `SMADDL`, `SMSUBL`, `UMADDL` or `UMSUBL` with a 64-bit result and an addend other than `XZR`.
-- 843419: `ADRP` at page offset `0xFF8` or `0xFFC`; a load or store that does not write its register; optionally one more instruction; a load or store with an unsigned offset by that register. lld leaves out the notice's "sequence 2", as unlikely in compiled code; so does our tool.
+- 843419: `ADRP` at page offset `0xFF8` or `0xFFC`; a load or store that does not write its register; optionally one more instruction, which is not a branch; a load or store with an unsigned offset by that register. lld leaves out the notice's "sequence 2", as unlikely in compiled code; so does our tool.

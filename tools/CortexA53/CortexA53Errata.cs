@@ -8,7 +8,7 @@ namespace DotOS.CortexA53;
 /// <list type="bullet">
 /// <item>835769: a 64-bit multiply-accumulate right after a load, a store or a prefetch can give a wrong result.</item>
 /// <item>843419: an <c>ADRP</c> in the last two words of a page, then a load or a store, and then at once or one instruction later a load or store by
-/// the register of the <c>ADRP</c>, can use a wrong address.</item>
+/// the register of the <c>ADRP</c>, can use a wrong address. The one instruction between may not be a branch.</item>
 /// </list>
 /// The last instruction of either moves to a place of its own, and a branch there and one back go between. It does not matter to these instructions where they
 /// are. The image brings the room for it: from <see cref="RoomStart"/> to <see cref="RoomEnd"/>.
@@ -78,7 +78,7 @@ public static class CortexA53Errata
             var register = first & 0x1F;
             if (IsAccessBy(Word(code, at + 8), register))
                 places.Add(new Place(843419, address + (ulong)at + 8));
-            else if (at + 16 <= code.Length && IsAccessBy(Word(code, at + 12), register))
+            else if (at + 16 <= code.Length && !IsBranch(Word(code, at + 8)) && IsAccessBy(Word(code, at + 12), register))
                 places.Add(new Place(843419, address + (ulong)at + 12));
         }
     }
@@ -87,6 +87,9 @@ public static class CortexA53Errata
 
     // Arm ARM C4.1: loads and stores have bit 27 set and bit 25 clear.
     private static bool IsMemoryAccess(uint word) => (word & 0x0A00_0000) == 0x0800_0000;
+
+    // B (C4.1.93). One between the two accesses keeps the fault away, as what this tool puts there does.
+    private static bool IsBranch(uint word) => (word & 0xFC00_0000) == Branch;
 
     private static bool IsAdrp(uint word) => (word & 0x9F00_0000) == 0x9000_0000;
 

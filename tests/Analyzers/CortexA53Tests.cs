@@ -84,6 +84,18 @@ public sealed class CortexA53Tests
     }
 
     [Fact]
+    public void TwoAccessesInARowByTheAdrpNeedOneVeneer()
+    {
+        // #248: the branch that replaces the first stands between the ADRP's load and the second then, and no branch is part of the fault.
+        var code = Enumerable.Repeat(Nop, 0x1100 / 4).ToArray();
+        new[] { AdrpX1, LdrX2X1, LdrX3X1, LdrX3X1 }.CopyTo(code, 0xFF8 / 4);
+        var image = Image(code);
+
+        Assert.Equal(1, CortexA53Errata.Fix(image));
+        Assert.Empty(CortexA53Errata.Find(image));
+    }
+
+    [Fact]
     public void TooManyForTheRoomFail()
     {
         var image = Image([LdrX2X1, MaddX0X5X6X7, StrX2X1, MaddX0X5X6X7], veneers: 1);
