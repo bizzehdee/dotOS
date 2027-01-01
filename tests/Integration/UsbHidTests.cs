@@ -37,6 +37,7 @@ public sealed class UsbHidTests
             await shell.SeeAsync(PersonAtScreen.KnowsTheLock);
         await shell.SeeAsync("user xhci: device [0-9]+: 8 ports");
         await shell.SeeAsync("user device: indexed usb-hid 0.1.0 from the disk");
+        await shell.SeeThatKeysCountAsync();
         Assert.Equal(0, qemu.CountLines(Started));
 
         for (var i = 1; i <= Replugs; i++)

@@ -116,7 +116,7 @@ public sealed class DiskDriverTests
         }
     }
 
-    /// <summary>Booted from a USB stick, for which there is no driver yet: the volume that Limine read never comes.</summary>
+    /// <summary>Booted from a SCSI disk, for which there is no driver: the volume that Limine read never comes.</summary>
     [Theory]
     [MemberData(nameof(Architectures))]
     public async Task WithoutASystemVolumeThereIsStillAShell(string arch)
@@ -130,8 +130,8 @@ public sealed class DiskDriverTests
                 file.SetLength(1024 * 1024);
             await using var qemu = Qemu.StartTestImage(arch, image: empty, interactive: true, qemuArguments:
             [
-                "-drive", $"if=none,id=dkstick,format=raw,snapshot=on,file={RepositoryLayout.ScenarioDiskImage("shell")}", "-device", "qemu-xhci",
-                "-device", "usb-storage,drive=dkstick,bootindex=0",
+                "-drive", $"if=none,id=dkscsi,format=raw,snapshot=on,file={RepositoryLayout.ScenarioDiskImage("shell")}", "-device", "virtio-scsi-pci",
+                "-device", "scsi-hd,drive=dkscsi,bootindex=0",
             ]);
             var shell = new TypedShell(qemu, arch);
             await shell.SeeAsync("user init: the system is up");

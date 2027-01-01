@@ -10,10 +10,11 @@ namespace DotOS.Drivers.Usb.Xhci
 {
     /// <summary>
     /// USB host controllers (#81), and the bus behind them (#82): it finds the devices, also behind hubs, and reports each of their interfaces
-    /// for a class driver, which reaches the device through it.
+    /// for a class driver, which reaches the device through it. In the initrd: the system may have been started from a USB stick (#136).
     /// </summary>
     [Driver("xhci", Version = "0.1.0", Kind = DriverKind.Bus)]
     [MatchPciClass(0x0C, 0x03, 0x30)]
+    [BootStart]
     [Requires(DriverResources.Mmio | DriverResources.Dma)]
     internal sealed class XhciDriver : IDriver, IResumableDriver
     {

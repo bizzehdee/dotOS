@@ -60,6 +60,9 @@ user_programs="init=src/User/Subsystems/Init test-driver=tests/UserPrograms/Test
 # Apps that only come as packages (#78), for the tests that install them: compiled and signed as the others, and not in the initrd.
 packaged_programs="package-app=tests/UserPrograms/PackageApp"
 user_programs="$user_programs $packaged_programs"
+# Drivers for what only machines of these architectures have: <name>=<architecture>[,...]. Several services hold a copy of the initrd, so that each MiB in
+# it is four or five less for apps.
+driver_architectures="bcm-gpio=arm64 bcm-sdhost=arm64 dwc2=arm64 pl011=arm64 dt-platform=arm64,riscv64"
 # Each DK_APPS entry is checked here as well as by dk: the name becomes a file name and the directory a path.
 declare -A program_seen=()
 for program in $user_programs; do
@@ -208,6 +211,13 @@ for arch in $arches; do
     mkdir -p "$out_dir/$arch/drivers"
     for program in $user_programs; do
         name=${program%%=*}
+        case " $driver_architectures " in
+            *" $name="*)
+                only=" $driver_architectures"
+                only=${only#*" $name="}
+                case ",${only%% *}," in *",$arch,"*) ;; *) continue ;; esac
+                ;;
+        esac
         dk_info "[$arch] compiling $name to an ELF object and linking it"
         dk_ilc_compile_program "$ilc" "$arch" "$(program_dir "${program#*=}")/bin/$configuration/net11.0/$name.dll" "$corlib_dll" \
             "$out_dir/$arch/user/obj/$name.o" "$jit" "$runtime_dll"

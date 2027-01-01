@@ -15,6 +15,14 @@ internal sealed class TypedShell(ExternalProcess qemu, string arch)
         Assert.True(await qemu.WaitForLinesAsync(pattern, count, StepTimeout, TestContext.Current.CancellationToken),
             $"{arch}: not {count} lines of '{pattern}'.\n{qemu.OutputSoFar}");
 
+    /// <summary>Until the machine's own keyboard counts: with a screen, no key does before Display knows whether there is a lock.</summary>
+    public async Task SeeThatKeysCountAsync()
+    {
+        await SeeAsync("page tables: .*");
+        if (qemu.CountLines("page tables: .* framebuffer 0 bytes.*") == 0)
+            await SeeAsync("user display: knows whether there is a lock");
+    }
+
     /// <summary>
     /// Answers the owner's question at the text prompt. Its line is there once it is answered, and in its first second it takes no answer: this one is given until one counts.
     /// </summary>

@@ -11,4 +11,6 @@ room for them. A fixed amount did until the initrd had grown by 1.3 MiB: Device 
 **Apply:**
 - Give a service the members that it reads (`ProgramArchive.CopyMembers`), not the whole archive.
 - A quota that has room for the initrd is computed from `ProgramArchive.Bytes`.
+- A boot-start driver for what only some architectures have goes into `driver_architectures` in `build/build.sh` (#136): the others then do without it. `xhci`
+  alone had taken x64 below the limit.
 - Programs only for tests are in the initrd, too. When `MemoryTests` fails after one was added, look here first.

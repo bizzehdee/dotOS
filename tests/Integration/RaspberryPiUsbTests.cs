@@ -97,6 +97,7 @@ public sealed class RaspberryPiUsbTests
             await using var qmp = await Qmp.ConnectAsync(socket, Qemu.BootTimeout, cancellation);
             var shell = new TypedShell(qemu, Qemu.RaspberryPi);
             await shell.SeeAsync("user init: the system is up");
+            await shell.SeeThatKeysCountAsync();
             await UseKeyboardAndMouseAsync(1);
 
             // QEMU's network gives it an address by DHCP. The board's own chip is one that QEMU does not have (#134).

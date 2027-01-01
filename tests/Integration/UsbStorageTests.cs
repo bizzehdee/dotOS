@@ -54,6 +54,7 @@ public sealed class UsbStorageTests
 
             // At USB 3 speed, and at full speed behind a hub. What was ejected is all there, and the volume is clean.
             var mounts = 0;
+            await shell.SeeThatKeysCountAsync();
             await UseKeyboardAndMouseAsync(1);
             foreach (var port in (string[])["1", "4.3"])
             {
