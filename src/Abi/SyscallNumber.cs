@@ -131,7 +131,10 @@ namespace DotOS.Abi
         // Assigned after M17 (#229): how many CPUs are on, for a program that wants to know how many threads are worth starting.
         CpuCount = 91,
 
+        // Assigned after M17 (#193): a debugger writes breakpoints into a process's code, and changes its data.
+        ProcessWrite = 92,
+
         /// <summary>One past the highest number: the size of the kernel's table.</summary>
-        Count = 92,
+        Count = 93,
     }
 }

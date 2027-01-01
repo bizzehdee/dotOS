@@ -421,7 +421,9 @@ src/Kernel/Core/Mm/AddressSpace.cs | DotKernel.Core.Mm.AddressSpace.CopyOut(byte
 src/Kernel/Core/Mm/AddressSpace.cs | DotKernel.Core.Mm.AddressSpace.Destroy() | address-of 1
 src/Kernel/Core/Mm/AddressSpace.cs | DotKernel.Core.Mm.AddressSpace.Fill(ulong, byte*, ulong) | pointer types 2
 src/Kernel/Core/Mm/AddressSpace.cs | DotKernel.Core.Mm.AddressSpace.MapFrames(VirtAddr, PhysAddr*, ulong, PageFlags, MappedObject) | pointer types 1
+src/Kernel/Core/Mm/AddressSpace.cs | DotKernel.Core.Mm.AddressSpace.Pages.CodeWritten(byte*, ulong) | pointer types 1
 src/Kernel/Core/Mm/AddressSpace.cs | DotKernel.Core.Mm.AddressSpace.Pages.Reach(ulong) | pointer types 2
+src/Kernel/Core/Mm/AddressSpace.cs | DotKernel.Core.Mm.AddressSpace.Patch(byte*, ulong, ulong, bool) | pointer types 1
 src/Kernel/Core/Mm/FrameAllocator.cs | DotKernel.Core.Mm.FrameAllocator | unsafe
 src/Kernel/Core/Mm/FrameAllocator.cs | DotKernel.Core.Mm.FrameAllocator.IsAcceptable(MemoryMapResponse*, ulong) | pointer types 1
 src/Kernel/Core/Mm/FrameAllocator.cs | DotKernel.Core.Mm.FrameAllocator.TryInitialise(MemoryMapResponse*, ulong, FrameAllocator, FrameAllocatorFailure) | pointer types 3
@@ -476,11 +478,14 @@ src/Kernel/Core/Mm/SlabPage.cs | DotKernel.Core.Mm.SlabPage.Initialise(ulong, ul
 src/Kernel/Core/Mm/SlabPage.cs | DotKernel.Core.Mm.SlabPage.TryTake(ulong, ulong) | pointer types 2
 src/Kernel/Core/Mm/TlbShootdown.cs | DotKernel.Core.Mm.TlbShootdown | unsafe
 src/Kernel/Core/Mm/UserCopy.cs | DotKernel.Core.Mm.IUserPages | unsafe
+src/Kernel/Core/Mm/UserCopy.cs | DotKernel.Core.Mm.IUserPages.CodeWritten(byte*, ulong) | pointer types 1
 src/Kernel/Core/Mm/UserCopy.cs | DotKernel.Core.Mm.IUserPages.Reach(ulong) | pointer types 1
 src/Kernel/Core/Mm/UserCopy.cs | DotKernel.Core.Mm.UserCopy | unsafe
 src/Kernel/Core/Mm/UserCopy.cs | DotKernel.Core.Mm.UserCopy.Copy(byte*, byte*, ulong) | pointer types 2
+src/Kernel/Core/Mm/UserCopy.cs | DotKernel.Core.Mm.UserCopy.CopyWords(byte*, byte*, ulong) | pointer types 3
 src/Kernel/Core/Mm/UserCopy.cs | DotKernel.Core.Mm.UserCopy.In(TPages, ulong, byte*, ulong, ulong) | pointer types 1
 src/Kernel/Core/Mm/UserCopy.cs | DotKernel.Core.Mm.UserCopy.Out(TPages, byte*, ulong, ulong, ulong) | pointer types 1
+src/Kernel/Core/Mm/UserCopy.cs | DotKernel.Core.Mm.UserCopy.Patch(TPages, byte*, ulong, ulong, ulong, bool) | pointer types 1
 src/Kernel/Core/Power/CpuPower.cs | DotKernel.Core.Power.CpuPower | unsafe
 src/Kernel/Core/Power/MachineSleep.cs | DotKernel.Core.Power.MachineSleep | unsafe
 src/Kernel/Core/Rt/Allocation.cs | DotKernel.Core.Rt.Allocation | unsafe
@@ -1132,6 +1137,7 @@ src/Kernel/Hal/X64/X64Mmu.cs | DotKernel.Hal.X64.X64Mmu | unsafe
 src/Kernel/Hal/X64/X64Mmu.cs | DotKernel.Hal.X64.X64Mmu.DestroyUserHalf(PhysAddr, delegate*<ulong, ulong, void>) | function pointers 1
 src/Kernel/Hal/X64/X64Mmu.cs | DotKernel.Hal.X64.X64Mmu.Initialise(PageTableMemory) | address-of 3
 src/Kernel/Hal/X64/X64Mmu.cs | DotKernel.Hal.X64.X64Mmu.PrepareEntry(CpuLocal*) | pointer types 1
+src/Kernel/Hal/X64/X64Mmu.cs | DotKernel.Hal.X64.X64Mmu.SynchroniseInstructions() | address-of 1
 src/Kernel/Hal/X64/X64Platform.cs | DotKernel.Hal.X64.X64Platform | unsafe
 src/Kernel/Hal/X64/X64Platform.cs | DotKernel.Hal.X64.X64Platform.ConsoleInitialise(Requests*) | pointer types 1
 src/Kernel/Hal/X64/X64Platform.cs | DotKernel.Hal.X64.X64Platform.ConsoleUseKernelTables(delegate*<PhysAddr, ulong, VirtAddr>) | function pointers 1
@@ -1389,6 +1395,7 @@ src/User/Runtime/Processes/ChildProcess.cs | DotOS.Processes.ChildProcess.ReadRe
 src/User/Runtime/Processes/DebuggedProcess.cs | DotOS.Processes.DebuggedProcess | unsafe
 src/User/Runtime/Processes/DebuggedProcess.cs | DotOS.Processes.DebuggedProcess.NextThread(ulong, DebuggedThread) | address-of 1
 src/User/Runtime/Processes/DebuggedProcess.cs | DotOS.Processes.DebuggedProcess.Read(ulong, Span<byte>) | fixed 1, pointer types 1, address-of 1
+src/User/Runtime/Processes/DebuggedProcess.cs | DotOS.Processes.DebuggedProcess.Write(ulong, ReadOnlySpan<byte>) | fixed 1, pointer types 1, address-of 1
 src/User/Runtime/Processes/DebuggedProcess.cs | DotOS.Processes.DebuggedThread | unsafe
 src/User/Runtime/Processes/DebuggedProcess.cs | DotOS.Processes.DebuggedThread.Registers() | pointer types 1, address-of 3
 src/User/Runtime/Processes/DebuggedProcess.cs | DotOS.Processes.FaultPort | unsafe
@@ -1422,6 +1429,7 @@ src/User/Runtime/Syscalls.cs | DotOS.User.Runtime.Syscalls.ProcessExitRecord(ulo
 src/User/Runtime/Syscalls.cs | DotOS.User.Runtime.Syscalls.ProcessRead(ulong, ulong, byte*, ulong) | pointer types 1
 src/User/Runtime/Syscalls.cs | DotOS.User.Runtime.Syscalls.ProcessSetName(ulong, byte*, ulong) | pointer types 1
 src/User/Runtime/Syscalls.cs | DotOS.User.Runtime.Syscalls.ProcessThread(ulong, ulong, ProcessThreadInfo*) | pointer types 1
+src/User/Runtime/Syscalls.cs | DotOS.User.Runtime.Syscalls.ProcessWrite(ulong, ulong, byte*, ulong) | pointer types 1
 src/User/Runtime/Syscalls.cs | DotOS.User.Runtime.Syscalls.QuotaGet(ulong, QuotaInfo*) | pointer types 1
 src/User/Runtime/Syscalls.cs | DotOS.User.Runtime.Syscalls.Raw(ulong*) | pointer types 1
 src/User/Runtime/Syscalls.cs | DotOS.User.Runtime.Syscalls.SerialRead(ulong, byte*, ulong, ulong, ulong) | pointer types 1

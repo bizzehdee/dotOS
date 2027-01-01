@@ -316,6 +316,20 @@ namespace DotKernel.Core.Mm
         }
 
         /// <summary>
+        /// For a debugger (#193): copies to any page of the process's own memory that it can read, whatever else the page allows
+        /// (<see cref="UserCopy.Patch"/>). No mapping changes. <paramref name="codeChanged"/> becomes true when a page was code; the
+        /// caller then has the CPUs drop what they fetched, once it holds no lock.
+        /// </summary>
+        public Status Patch(byte* source, ulong user, ulong length, ref bool codeChanged)
+        {
+            var state = SpinLock.Acquire(ref _lock);
+            var pages = new Pages(Root);
+            var status = IsDestroyed ? Status.InvalidAddress : UserCopy.Patch(ref pages, source, user, length, HalMmu.UserLimit, ref codeChanged);
+            SpinLock.Release(ref _lock, state);
+            return status;
+        }
+
+        /// <summary>
         /// For the kernel's loader only (#30): copies into this space's pages whatever their permissions, so a read-only
         /// or executable page can be filled before the space first runs. Every page must be mapped here; returns false,
         /// having written the pages before, when one is not.
@@ -407,6 +421,8 @@ namespace DotKernel.Core.Mm
             }
 
             public byte* Reach(ulong physical) => (byte*)PhysicalMemory.DirectMapOffset + physical;
+
+            public void CodeWritten(byte* at, ulong bytes) => HalMmu.CleanInstructions((ulong)at, bytes);
         }
 
         // Every leaf of a user root is a 4 KiB frame its owner holds; anything else is a kernel bug.

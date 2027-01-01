@@ -1,12 +1,13 @@
 using DotOS.Abi;
 using DotKernel.Core.Caps;
+using DotKernel.Core.Mm;
 
 namespace DotKernel.Core.Threading
 {
     /// <summary>
-    /// What a debugger needs beyond ThreadSuspend, ThreadGetState and exception ports (#61): finding a process's threads and
-    /// reading its memory. Both need <see cref="Rights.Manage"/> on the process, whose holder can already start threads in
-    /// it, and so gain nothing it could not reach before.
+    /// What a debugger needs beyond ThreadSuspend, ThreadGetState and exception ports (#61): finding a process's threads,
+    /// and reading and writing its memory (#193). All need <see cref="Rights.Manage"/> on the process, whose holder can already
+    /// start threads in it.
     /// </summary>
     internal static unsafe class DebugCalls
     {
@@ -64,6 +65,44 @@ namespace DotKernel.Core.Threading
                     status = self.Space.CopyOut(chunk, buffer + done, bytes);
             }
 
+            target.Release();
+            return status;
+        }
+
+        /// <summary>
+        /// ProcessWrite(process, address, buffer, length) (#193): copies at most <see cref="DebugLimits.MaxWriteBytes"/> bytes from
+        /// the caller's memory to the process's, its code and constants included; <see cref="Status.InvalidAddress"/> when any of
+        /// either is not mapped, after copying what came before it. New instructions are what every CPU runs once it returns.
+        /// Never the caller itself: every program may manage itself, and one that was taken over could then change its own code,
+        /// which W^X is there to prevent.
+        /// </summary>
+        public static Status Write(KernelThread self, ulong processHandle, ulong address, ulong buffer, ulong length)
+        {
+            if (length == 0 || length > DebugLimits.MaxWriteBytes)
+                return Status.InvalidArgument;
+            var status = self.Process.Capabilities.Lookup(processHandle, ObjectType.Process, Rights.Manage, out var target, out _, out _);
+            if (status != Status.Ok)
+                return status;
+            if (target == self.Process)
+            {
+                target.Release();
+                return Status.InvalidArgument;
+            }
+
+            var space = ((Process)target).Space;
+            var chunk = stackalloc byte[ChunkBytes];
+            var codeChanged = false;
+            for (ulong done = 0; done < length && status == Status.Ok; done += ChunkBytes)
+            {
+                var bytes = length - done < ChunkBytes ? length - done : ChunkBytes;
+                status = self.Space.CopyIn(buffer + done, chunk, bytes);
+                if (status == Status.Ok)
+                    status = space.Patch(chunk, address + done, bytes, ref codeChanged);
+            }
+
+            // Also after a failure: what came before it may be code.
+            if (codeChanged)
+                TlbShootdown.SynchroniseRunningInstructions();
             target.Release();
             return status;
         }

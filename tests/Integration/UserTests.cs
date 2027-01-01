@@ -67,6 +67,9 @@ public sealed class UserTests
         // ProcessThread and ProcessRead (#61), and ProcessSetName's refusals (#125): kernel-tests DebugCallTests.
         Assert.True(SerialOutput.HasLine(lines, "user kernel-tests: debug-calls: threads, memory and names were given and refused as they should be"),
             $"{arch}: a debugger's call was wrong.\n{result.Transcript}");
+        // ProcessWrite (#193): kernel-tests DebugWriteTests.
+        Assert.True(SerialOutput.HasLine(lines, "user kernel-tests: debug-write: three running threads stopped at a breakpoint and went on without it"),
+            $"{arch}: a breakpoint was not written as it should be.\n{result.Transcript}");
         Assert.True(result.ExitCode == Qemu.SuccessExitCode, $"{arch}: expected exit {Qemu.SuccessExitCode}.\n{result.Transcript}");
     }
 

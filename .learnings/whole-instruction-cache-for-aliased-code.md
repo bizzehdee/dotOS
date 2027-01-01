@@ -11,4 +11,5 @@ the data cache by the direct-map address is fine. On riscv64 `fence.i` covers ev
 **Evidence:** #116, from the manuals. No test can show stale instructions: QEMU keeps its caches coherent.
 
 **Apply:** put code into an executable mapping only through `Core/Mm/InstructionCache`, with no lock held, before the mapping
-exists. Do not optimise it to `IC IVAU` or skip it on `CTR_EL0.DIC` without a board to measure on.
+exists. Code that may be running already (a debugger's breakpoint, #193) also needs every CPU interrupted, which is
+`TlbShootdown.SynchroniseRunningInstructions`: no cache operation drops what a CPU has decoded. Do not optimise it to `IC IVAU` or skip it on `CTR_EL0.DIC` without a board to measure on.

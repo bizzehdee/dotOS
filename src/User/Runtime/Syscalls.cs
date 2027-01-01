@@ -229,6 +229,10 @@ namespace DotOS.User.Runtime
         public static Status ProcessRead(ulong process, ulong address, byte* buffer, ulong length) =>
             Call(SyscallNumber.ProcessRead, process, address, (ulong)buffer, length);
 
+        /// <summary>Copies to another process's memory (#193), at most <see cref="DebugLimits.MaxWriteBytes"/>.</summary>
+        public static Status ProcessWrite(ulong process, ulong address, byte* buffer, ulong length) =>
+            Call(SyscallNumber.ProcessWrite, process, address, (ulong)buffer, length);
+
         // Exception ports (#41).
         public static Status ExceptionPortBind(ulong target, ulong endpoint) => Call(SyscallNumber.ExceptionPortBind, target, endpoint);
 

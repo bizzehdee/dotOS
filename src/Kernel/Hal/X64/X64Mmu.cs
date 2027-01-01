@@ -259,13 +259,16 @@ namespace DotKernel.Hal.X64
 
         public static void InvalidateAsidEverywhere(int asid) => InvalidateAsidLocal(asid);
 
-        // Instruction fetch is coherent with stores, and a CPU serialises on its way to user mode (IRETQ, CR3 writes).
+        // Instruction fetch is coherent with stores, so all that is left is what a CPU has decoded already. A serialising instruction
+        // drops that (Intel SDM Vol. 3A, 11.1.3 and 11.3); SYSRET, which may be this CPU's way back to user mode, is none.
         public static void CleanInstructions(ulong address, ulong bytes)
         {
         }
 
         public static void SynchroniseInstructions()
         {
+            CpuidResult unused;
+            Instructions.Cpuid(0, 0, &unused);
         }
 
         public static bool SynchronisesInstructionsEverywhere => true;

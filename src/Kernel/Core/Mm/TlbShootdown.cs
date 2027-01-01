@@ -75,6 +75,16 @@ namespace DotKernel.Core.Mm
                 Broadcast(0, 0, NoAsid, instructions: true);
         }
 
+        /// <summary>
+        /// The same for code that may be running now (#193): every CPU goes through an interrupt or a serialising instruction as well,
+        /// as dropping its caches says nothing about what it has decoded already.
+        /// </summary>
+        public static void SynchroniseRunningInstructions()
+        {
+            HalMmu.SynchroniseInstructions();
+            Broadcast(0, 0, NoAsid, instructions: true);
+        }
+
         // Asks every other CPU that uses the kernel's tables to serve the request, and waits until all have.
         private static void Broadcast(ulong start, ulong pages, int asid, bool instructions)
         {

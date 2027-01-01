@@ -47,6 +47,28 @@ namespace DotOS.Processes
             return Status.Ok;
         }
 
+        /// <summary>
+        /// Changes the process's memory at <paramref name="address"/> (#193), its code included; not Ok when any of it is not mapped,
+        /// after changing what came before. Suspend its threads first, unless it is one aligned instruction that is changed.
+        /// </summary>
+        public Status Write(ulong address, ReadOnlySpan<byte> bytes)
+        {
+            if (bytes.Length == 0)
+                return Status.Ok;
+            fixed (byte* start = &bytes[0])
+            {
+                for (var done = 0; done < bytes.Length; done += (int)DebugLimits.MaxWriteBytes)
+                {
+                    var left = (ulong)(bytes.Length - done);
+                    var status = Syscalls.ProcessWrite(_process, address + (ulong)done, start + done, left < DebugLimits.MaxWriteBytes ? left : DebugLimits.MaxWriteBytes);
+                    if (status != Status.Ok)
+                        return status;
+                }
+            }
+
+            return Status.Ok;
+        }
+
         /// <summary>Its faults go to <paramref name="port"/> from now on (<see cref="FaultPort"/>), in place of any port it had.</summary>
         public Status SendFaultsTo(Endpoint port) => Syscalls.ExceptionPortBind(_process, port.Handle);
 

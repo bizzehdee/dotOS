@@ -23,5 +23,8 @@ namespace DotOS.Abi
     {
         /// <summary>The most bytes one <c>ProcessRead</c> copies.</summary>
         public const ulong MaxReadBytes = 4096;
+
+        /// <summary>The most bytes one <c>ProcessWrite</c> copies (#193).</summary>
+        public const ulong MaxWriteBytes = 4096;
     }
 }

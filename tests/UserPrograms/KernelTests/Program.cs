@@ -31,6 +31,8 @@ namespace DotOS.Tests.KernelTests
                 return EndpointShutTests.Run();
             if (Arguments.Are("debug-calls"))
                 return DebugCallTests.Run();
+            if (Arguments.Are("debug-write"))
+                return DebugWriteTests.Run();
             if (Arguments.Are("runtime alpha  beta"))
                 return RuntimeTests.Run(args);
             if (Arguments.Are("runtime-overflow"))

@@ -20,6 +20,8 @@ public sealed unsafe class SyscallBoundaryTests : IDisposable
 
     private readonly NativeBuffer _frames = new(4 * (int)Page);
 
+    private readonly List<(ulong From, ulong Bytes)> _codeWritten = [];
+
     public void Dispose() => _frames.Dispose();
 
     [Theory]
@@ -108,7 +110,69 @@ public sealed unsafe class SyscallBoundaryTests : IDisposable
         Assert.Equal(Status.InvalidAddress, UserCopy.In(ref pages, 0, null, 0, Limit));
     }
 
-    private FakePages Pages(PageFlags first, PageFlags second) => new(_frames.Address, first, second);
+    [Theory]
+    [InlineData(1UL, 11)]       // bytes, then words, then bytes
+    [InlineData(4UL, 4)]
+    [InlineData(Page - 6, 13)]  // over the page boundary
+    public void ADebuggerWritesCodeAndConstantsAndIsToldWhichWasCode(ulong at, int length)
+    {
+        var pages = Pages(PageFlags.Read | PageFlags.Execute | PageFlags.User, PageFlags.Read | PageFlags.User);
+        var source = new byte[length];
+        for (var i = 0; i < length; i++)
+            source[i] = (byte)(i + 1);
+        var codeChanged = false;
+        fixed (byte* from = source)
+            Assert.Equal(Status.Ok, UserCopy.Patch(ref pages, from, Base + at, (ulong)length, Limit, ref codeChanged));
+
+        for (var i = 0; i < length; i++)
+            Assert.Equal(source[i], _frames.Pointer[at + (ulong)i]);
+        Assert.Equal(0, _frames.Pointer[at - 1]);
+        Assert.Equal(0, _frames.Pointer[at + (ulong)length]);
+        Assert.True(codeChanged);
+        Assert.Equal([(at, Math.Min((ulong)length, Page - at))], _codeWritten);
+    }
+
+    [Fact]
+    public void ADebuggersWriteToDataIsNoChangeOfCode()
+    {
+        var pages = Pages(PageFlags.Read | PageFlags.Write | PageFlags.User, PageFlags.Read | PageFlags.User);
+        var codeChanged = false;
+        var value = 7UL;
+        Assert.Equal(Status.Ok, UserCopy.Patch(ref pages, (byte*)&value, Base, 8, Limit, ref codeChanged));
+        Assert.Equal(Status.Ok, UserCopy.Patch(ref pages, (byte*)&value, Base + Page, 8, Limit, ref codeChanged));
+        Assert.False(codeChanged);
+        Assert.Empty(_codeWritten);
+    }
+
+    [Theory]
+    [InlineData(0UL, 8UL)]                         // null
+    [InlineData(0xFFFF_FFFF_8000_0000UL, 8UL)]     // the kernel
+    [InlineData(Base + 2 * Page, 8UL)]             // unmapped
+    [InlineData(Limit - 4, 8UL)]                   // past the user half
+    [InlineData(Base, ulong.MaxValue)]             // would wrap
+    [InlineData(Base, 8UL)]                        // not a user page
+    public void ADebuggerWritesOnlyToPagesOfTheProcess(ulong user, ulong length)
+    {
+        var pages = Pages(PageFlags.Read | PageFlags.Write, PageFlags.Read | PageFlags.Execute | PageFlags.User);
+        var codeChanged = false;
+        var value = ulong.MaxValue;
+        Assert.Equal(Status.InvalidAddress, UserCopy.Patch(ref pages, (byte*)&value, user, length, Limit, ref codeChanged));
+        Assert.False(codeChanged);
+        Assert.Equal(0, _frames.Pointer[0]);
+    }
+
+    [Fact]
+    public void CodeWrittenBeforeABadPageIsStillToldOf()
+    {
+        var pages = Pages(PageFlags.Read | PageFlags.User, PageFlags.Read | PageFlags.Execute | PageFlags.User);
+        var codeChanged = false;
+        var value = ulong.MaxValue;
+        Assert.Equal(Status.InvalidAddress, UserCopy.Patch(ref pages, (byte*)&value, Base + 2 * Page - 4, 8, Limit, ref codeChanged));
+        Assert.True(codeChanged);
+        Assert.Equal([(2 * Page - 4, 4UL)], _codeWritten);
+    }
+
+    private FakePages Pages(PageFlags first, PageFlags second) => new(_frames.Address, first, second, _codeWritten);
 
     private void Fill(ulong from, ulong bytes)
     {
@@ -117,7 +181,7 @@ public sealed unsafe class SyscallBoundaryTests : IDisposable
     }
 
     // Two pages at Base and Base + 4096, mapped to the buffer's first two frames with the given flags.
-    private readonly struct FakePages(ulong buffer, PageFlags first, PageFlags second) : IUserPages
+    private readonly struct FakePages(ulong buffer, PageFlags first, PageFlags second, List<(ulong From, ulong Bytes)> written) : IUserPages
     {
         public bool Translate(ulong address, out ulong physical, out PageFlags flags)
         {
@@ -128,5 +192,7 @@ public sealed unsafe class SyscallBoundaryTests : IDisposable
         }
 
         public byte* Reach(ulong physical) => (byte*)buffer + physical;
+
+        public void CodeWritten(byte* at, ulong bytes) => written.Add(((ulong)at - buffer, bytes));
     }
 }
