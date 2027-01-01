@@ -170,6 +170,12 @@ namespace DotKernel.Core.Mm
             return owner;
         }
 
+        /// <summary>
+        /// Whether a process holds the frame (#258). Only for a frame that stays mapped in an address space meanwhile, whose lock the
+        /// caller holds: it may pass to another process, but is not freed, so its one word in the owner table is read without a lock.
+        /// </summary>
+        public static bool IsProcessMemory(PhysAddr address) => s_allocator.IsProcessMemory(address);
+
         /// <summary>A zeroed frame for <paramref name="owner"/>, such as a process (P4, #29), on <paramref name="node"/> if that has one; false when none is left.</summary>
         public static bool TryAllocateFor(FrameOwner owner, int node, out PhysAddr address)
         {

@@ -280,6 +280,9 @@ namespace DotKernel.Core.Mm
         public FrameOwner OwnerOf(PhysAddr address) =>
             address.FrameNumber < _bitmap.FrameCount ? FrameOwner.FromValue(_owners[address.FrameNumber]) : FrameOwner.Reserved;
 
+        /// <summary>Whether it is memory that a process holds: no device's registers, and nothing of the firmware's or the kernel's.</summary>
+        public bool IsProcessMemory(PhysAddr address) => OwnerOf(address).Kind == FrameOwnerKind.Process;
+
         // The index-th range ReclaimBootloaderMemory will free, for zeroing it first.
         public void GetReclaimableRange(int index, out PhysAddr first, out ulong frames)
         {

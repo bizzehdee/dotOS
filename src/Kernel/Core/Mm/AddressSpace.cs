@@ -391,7 +391,8 @@ namespace DotKernel.Core.Mm
             quota?.Release();
         }
 
-        // A user root's page walk for UserCopy, under the space's lock.
+        // A user root's page walk for UserCopy, under the space's lock. Only for the process's own memory (#258): a page may also show
+        // a device's registers or the firmware's tables, which the direct map may not hold.
         private readonly struct Pages : IUserPages
         {
             private readonly PhysAddr _root;
@@ -402,7 +403,7 @@ namespace DotKernel.Core.Mm
             {
                 var found = HalMmu.Translate(_root, new VirtAddr(address), out var frame, out flags, out _);
                 physical = frame.Value;
-                return found;
+                return found && PhysicalMemory.IsProcessMemory(frame);
             }
 
             public byte* Reach(ulong physical) => (byte*)PhysicalMemory.DirectMapOffset + physical;

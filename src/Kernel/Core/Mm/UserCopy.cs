@@ -6,7 +6,7 @@ namespace DotKernel.Core.Mm
     /// <summary>What <see cref="UserCopy"/> needs from an address space: a page walk, and a way to reach a frame.</summary>
     internal unsafe interface IUserPages
     {
-        /// <summary>Where user address <paramref name="address"/> leads, and the flags of the page that maps it.</summary>
+        /// <summary>Where user address <paramref name="address"/> leads, and the flags of the page that maps it; false unless memory of a process is there.</summary>
         bool Translate(ulong address, out ulong physical, out PageFlags flags);
 
         /// <summary>The kernel's pointer to <paramref name="physical"/> (through the direct map).</summary>

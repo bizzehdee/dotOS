@@ -75,6 +75,10 @@ namespace DotOS.Tests.KernelTests
 
             Debug.Print("hardware: edu found, its registers mapped and working");
 
+            // A call that takes a pointer takes none to registers: the kernel reaches only memory (#258).
+            ok &= Kernel.Check(Kernel.Call(SyscallNumber.DebugPrint, out _, edu, 4) == Status.InvalidAddress, "hardware: the kernel read a device's registers as a pointer");
+            ok &= Kernel.Check(Kernel.Call(SyscallNumber.QuotaGet, out _, 0, edu) == Status.InvalidAddress, "hardware: the kernel wrote to a device's registers as a pointer");
+
             ok &= expectMsi ? Interrupts(root, function, edu, deviceId) : NoMsi(root);
             ok &= Dma(root, edu);
             ok &= Regions(root, ecam, deviceId, bar, kernelMmio);

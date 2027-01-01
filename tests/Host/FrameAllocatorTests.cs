@@ -60,6 +60,24 @@ public sealed unsafe class FrameAllocatorTests
     }
 
     [Fact]
+    public void OnlyAFrameThatAProcessHoldsCountsAsItsMemory()
+    {
+        using var physical = new NativeBuffer(64 * (int)Page);
+        using var map = new MemoryMapBuilder().Add(0, 4 * Page, Reserved).Add(4 * Page, 60 * Page, Usable);
+        Assert.True(FrameAllocator.TryInitialise(map.Build(), physical.Address, out var allocator, out _));
+        Assert.True(allocator.TryAllocate(FrameOwner.Process(7), out var held));
+        Assert.True(allocator.TryAllocate(FrameOwner.Kernel, out var kernel));
+
+        Assert.True(allocator.IsProcessMemory(held));
+        Assert.False(allocator.IsProcessMemory(kernel));
+        Assert.False(allocator.IsProcessMemory(new PhysAddr(2 * Page)));
+        Assert.False(allocator.IsProcessMemory(new PhysAddr(64 * Page)));                 // just past the end of RAM
+        Assert.False(allocator.IsProcessMemory(new PhysAddr(0x0000_FFFF_FFFF_F000)));     // registers far above it
+        Assert.Equal(FrameFreeResult.Freed, allocator.Free(held, FrameOwner.Process(7)));
+        Assert.False(allocator.IsProcessMemory(held));
+    }
+
+    [Fact]
     public void FrameZeroIsNeverHandedOut()
     {
         // 2048 frames need a 256-byte bitmap and an 8 KiB owner table: more than the one-page entry at
