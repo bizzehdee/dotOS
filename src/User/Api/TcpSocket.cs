@@ -254,7 +254,11 @@ namespace DotOS.Api
             _events.Close();
         }
 
-        private Status Prepare(CancellationToken token)
+        /// <summary>For who waits between tries of its own: <see cref="TlsStream"/>.</summary>
+        internal SocketWait NewWait(ulong timeoutNanoseconds) => new SocketWait(_events, timeoutNanoseconds);
+
+        /// <summary>Before the first <see cref="SocketWait.NextAsync"/>.</summary>
+        internal Status Prepare(CancellationToken token)
         {
             token.ThrowIfCancellationRequested();
             return _events.PrepareToAwait(_socket.Watch);

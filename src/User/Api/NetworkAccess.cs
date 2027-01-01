@@ -219,10 +219,7 @@ namespace DotOS.Api
         {
             stream = null;
             failure = default;
-            var name = NetworkAddress.TryParse(host, out var address) ? ServerName.FromAddress(address.ToBytes()) : ServerName.FromName(host);
-            if (name == null)
-                return Status.InvalidArgument;
-            var status = NativeApi.Time(out var time);
+            var status = BeginSecurely(host, out var name, out var time);
             if (status != Status.Ok)
                 return status;
             var limit = new TimeLimit(timeoutNanoseconds);
@@ -235,10 +232,52 @@ namespace DotOS.Api
                 return Status.TimedOut;
             }
 
-            // Without a clock that was set no certificate is valid, and the failure says so.
-            var now = time.UtcNow(out var nanoseconds) == Status.Ok ? (long)(nanoseconds / NanosecondsPerSecond) : 0;
-            return TlsStream.Open(socket, name, roots, now, left, out stream, out failure, protocols);
+            return TlsStream.Open(socket, name, roots, SecondsNow(time), left, out stream, out failure, protocols);
         }
+
+        /// <summary>
+        /// The same as <see cref="ConnectSecurely(string, ushort, ulong, out TlsStream, out TlsFailure, string[])"/>, to await (#253). When it is cancelled the connection is closed.
+        /// </summary>
+        public async Task<(Status Status, TlsStream Stream, TlsFailure Failure)> ConnectSecurelyAsync(string host, ushort port, ulong timeoutNanoseconds = 0,
+            CancellationToken token = default, params string[] protocols)
+        {
+            var roots = NativeApi.Roots();
+            var (status, stream, failure) = await ConnectSecurelyAsync(host, port, roots, timeoutNanoseconds, token, protocols).ConfigureAwait(false);
+            // That nobody could be asked is not the server's fault.
+            return failure.Certificate != CertificateProblem.NotTrusted || roots.Status == Status.Ok ? (status, stream, failure) : (roots.Status, null, default);
+        }
+
+        /// <param name="roots">Whose word counts, instead of the system's authorities.</param>
+        public async Task<(Status Status, TlsStream Stream, TlsFailure Failure)> ConnectSecurelyAsync(string host, ushort port, ITrustedRoots roots, ulong timeoutNanoseconds = 0,
+            CancellationToken token = default, params string[] protocols)
+        {
+            token.ThrowIfCancellationRequested();
+            var status = BeginSecurely(host, out var name, out var time);
+            if (status != Status.Ok)
+                return (status, null, default);
+            var limit = new TimeLimit(timeoutNanoseconds);
+            var (connected, socket) = await ConnectAsync(host, port, timeoutNanoseconds, token).ConfigureAwait(false);
+            if (connected != Status.Ok)
+                return (connected, null, default);
+            if (!limit.TryGet(out var left))
+            {
+                socket.Close();
+                return (Status.TimedOut, null, default);
+            }
+
+            return await TlsStream.OpenAsync(socket, name, roots, SecondsNow(time), left, token, protocols).ConfigureAwait(false);
+        }
+
+        // Whom the certificate has to name, and what tells whether it is valid.
+        private static Status BeginSecurely(string host, out ServerName name, out TimeProxy time)
+        {
+            time = null;
+            name = NetworkAddress.TryParse(host, out var address) ? ServerName.FromAddress(address.ToBytes()) : ServerName.FromName(host);
+            return name == null ? Status.InvalidArgument : NativeApi.Time(out time);
+        }
+
+        // Without a clock that was set no certificate is valid, and the failure says so.
+        private static long SecondsNow(TimeProxy time) => time.UtcNow(out var nanoseconds) == Status.Ok ? (long)(nanoseconds / NanosecondsPerSecond) : 0;
 
         /// <summary>Begins to open a connection. <paramref name="signal"/> tells when <see cref="TcpSocket.GetState"/> gives something else, and later all that happens at it.</summary>
         public Status BeginConnect(NetworkAddress address, ushort port, SocketSignal signal, out TcpSocket socket) => BeginConnect(address, port, signal, true, out socket);

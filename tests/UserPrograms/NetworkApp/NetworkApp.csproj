@@ -6,11 +6,12 @@
     <DotOSKind>App</DotOSKind>
     <DotOSNetwork>machine, local</DotOSNetwork>
     <DotOSListen>tcp/7000</DotOSListen>
-    <DotOSCapabilities>128</DotOSCapabilities>
+    <DotOSCapabilities>256</DotOSCapabilities>
     <DotOSThreads>10</DotOSThreads>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../../src/User/Api/DotOS.Api.csproj" />
+    <ProjectReference Include="../../../src/User/Tls/DotOS.Tls.csproj" />
     <ProjectReference Include="../../../src/User/Interfaces/DotOS.Interfaces.csproj" />
   </ItemGroup>
 </Project>

@@ -1,6 +1,11 @@
 using System.Net;
+using System.Net.Security;
 using System.Net.Sockets;
+using System.Security.Authentication;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 using System.Text.RegularExpressions;
+using DotOS.Tests.Analyzers.Tls;
 using DotOS.Tests.Integration.Infrastructure;
 using Xunit;
 
@@ -80,7 +85,14 @@ public sealed class NetworkStackTests
         try
         {
             using var server = new EchoServer(IPAddress.Loopback);
-            await File.WriteAllBytesAsync(Path.Combine(files.FullName, "ports"), [(byte)server.Port, (byte)(server.Port >> 8)], cancellation);
+            // For TLS (#253) its end is an authority that only the app is told of.
+            var now = DateTimeOffset.UtcNow;
+            using var root = new TestAuthority.Request("CN=R") { IsAuthority = true, From = now.AddDays(-1), Until = now.AddDays(30) }.Sign(null);
+            using var certified = new TestAuthority.Request("CN=x") { Addresses = ["10.0.11.2"], From = now.AddDays(-1), Until = now.AddDays(30) }.Sign(root);
+            using var secure = new EchoServer(IPAddress.Loopback, certified);
+            byte[] ports = [(byte)server.Port, (byte)(server.Port >> 8), (byte)secure.Port, (byte)(secure.Port >> 8), .. BitConverter.GetBytes(now.ToUnixTimeSeconds()), .. root.Encoded];
+            Assert.InRange(ports.Length, 0, 511);
+            await File.WriteAllBytesAsync(Path.Combine(files.FullName, "ports"), ports, cancellation);
             var servedPort = FreeLoopbackPort();
             string[] devices = ["-netdev", $"user,id=net0,net=10.0.11.0/24,restrict=off,tftp={files.FullName},hostfwd=tcp:127.0.0.1:{servedPort}-:7000", "-device", "virtio-net-pci-non-transitional,netdev=net0"];
             await using var qemu = Qemu.StartTestImage(arch, qemuArguments: [.. CapabilityTests.FourCpus, .. devices], scenario: "network-app");
@@ -134,9 +146,12 @@ public sealed class NetworkStackTests
     private sealed class EchoServer : IDisposable
     {
         private readonly TcpListener _listener;
+        private readonly TestAuthority? _certified;
 
-        public EchoServer(IPAddress address)
+        /// <param name="certified">Who it is over TLS; null for a plain one.</param>
+        public EchoServer(IPAddress address, TestAuthority? certified = null)
         {
+            _certified = certified;
             _listener = new TcpListener(address, 0);
             _listener.Start();
             _ = ServeAsync();
@@ -159,16 +174,25 @@ public sealed class NetworkStackTests
             }
         }
 
-        private static async Task EchoAsync(TcpClient client)
+        private async Task EchoAsync(TcpClient client)
         {
             using (client)
             {
                 try
                 {
+                    if (_certified != null)
+                    {
+                        await using var stream = new SslStream(client.GetStream());
+                        await stream.AuthenticateAsServerAsync(_certified.Certificate.CopyWithPrivateKey((ECDsa)_certified.Key), false, SslProtocols.Tls13, false);
+                        await stream.CopyToAsync(stream);
+                        await stream.ShutdownAsync();
+                        return;
+                    }
+
                     await client.GetStream().CopyToAsync(client.GetStream());
                     client.Client.Shutdown(SocketShutdown.Send);
                 }
-                catch (Exception e) when (e is IOException or SocketException)
+                catch (Exception e) when (e is IOException or SocketException or AuthenticationException)
                 {
                     // The guest says what it missed.
                 }

@@ -5,6 +5,7 @@ using DotOS.Abi;
 using DotOS.Api;
 using DotOS.Interfaces;
 using DotOS.Ipc;
+using DotOS.Tls;
 using DotOS.User.Runtime;
 using Thread = DotOS.User.Runtime.Thread;
 
@@ -32,6 +33,18 @@ namespace DotOS.Tests.NetworkApp
         // One for all: each large array takes capabilities until it is collected.
         private static readonly byte[] s_piece = new byte[ITcpSocket.MaxLongBytes];
 
+        /// <summary>What there is to know of the server with TLS.</summary>
+        private sealed class Secure
+        {
+            public ushort Port { get; set; }
+
+            public long Now { get; set; }
+
+            public RootList Roots { get; } = new RootList();
+
+            public ServerName Name { get; } = ServerName.FromAddress(new byte[] { 10, 0, 11, 2 });
+        }
+
         public static int Main()
         {
             if (!Check(InitialHandles.Describe() == "endpoint(send) endpoint(send) - -", "holds " + InitialHandles.Describe())
@@ -41,11 +54,12 @@ namespace DotOS.Tests.NetworkApp
             if (Arguments.Are("leave"))
                 return Check(network.ListenTcp(OwnPort, out _) == Status.Ok, "may not listen") ? 0 : 1;
             NetworkAddress.TryParse(Host, out var host);
-            if (!Check(FetchPort(network, host, out var port), "got no port by UDP")
+            if (!Check(FetchPort(network, host, out var port, out var secure), "got no port by UDP")
                 || !Check(EchoesOne(network, port), "lost something on one connection")
                 || !Check(EchoesBothWays(network, port), "lost something with a thread for each way")
                 || !Check(EchoesTogether(network, host, port), "lost something on several connections")
                 || !Check(EchoesAwaited(network, port), "lost something that was awaited")
+                || !Check(EchoesSecurely(network, secure), "lost something that was awaited over TLS")
                 || !Check(KnowsNames(network), "does not find names")
                 || !Check(HasLimits(network, host, port), "has other limits")
                 || !Check(StaysInside(network), "reaches the internet, or another port")
@@ -61,10 +75,12 @@ namespace DotOS.Tests.NetworkApp
             return 0;
         }
 
-        // The file has the port in its first two bytes, the lower first (RFC 1350: one block is enough).
-        private static bool FetchPort(NetworkAccess network, NetworkAddress host, out ushort port)
+        // The file has the port in its first two bytes, the lower first; then the one for TLS, the time in seconds since 1970 as 8 bytes, and the certificate of the server's authority
+        // (RFC 1350: one block is enough).
+        private static bool FetchPort(NetworkAccess network, NetworkAddress host, out ushort port, out Secure secure)
         {
             port = 0;
+            secure = new Secure();
             if (network.OpenUdp(out var socket) != Status.Ok)
                 return false;
             var request = new byte[] { 0, 1, (byte)'p', (byte)'o', (byte)'r', (byte)'t', (byte)'s', 0, (byte)'o', (byte)'c', (byte)'t', (byte)'e', (byte)'t', 0 };
@@ -74,12 +90,15 @@ namespace DotOS.Tests.NetworkApp
             for (var until = Clock.MonotonicNanoseconds + Patience; !isThere && Clock.MonotonicNanoseconds < until;)
             {
                 if (socket.Send(host, 69, request) == Status.Ok && socket.Receive(answer, Second, out var length, out var from, out _) == Status.Ok)
-                    isThere = length >= 6 && answer[1] == 3 && from.Equals(host);
+                    isThere = length >= 16 && answer[1] == 3 && from.Equals(host) && secure.Roots.Add(answer.AsSpan(16, length - 16));
                 else
                     Thread.Sleep(100);
             }
 
             port = (ushort)(answer[4] | answer[5] << 8);
+            secure.Port = (ushort)(answer[6] | answer[7] << 8);
+            for (var i = 7; i >= 0; i--)
+                secure.Now = secure.Now << 8 | answer[8 + i];
             socket.Close();
             return isThere;
         }
@@ -238,6 +257,60 @@ namespace DotOS.Tests.NetworkApp
             }
 
             return await sending == (Status.Ok, data.Length) && IsFilled(back, from, back.Length, seed);
+        }
+
+        // As many with TLS as can be open at once, for which there are fewer threads (#253).
+        private static bool EchoesSecurely(NetworkAccess network, Secure secure)
+        {
+            var all = new Task<bool>[Awaited];
+            for (var i = 0; i < all.Length; i++)
+                all[i] = EchoSecurelyAsync(network, secure, i);
+            var isRight = Task.WhenAll(all).Wait((int)(Patience / Millisecond));
+            foreach (var each in all)
+                isRight = isRight && each.Result;
+            return isRight && RefusesAsync(network, secure).Result;
+        }
+
+        private static async Task<bool> EchoSecurelyAsync(NetworkAccess network, Secure secure, int seed)
+        {
+            var (status, socket) = await network.ConnectAsync(Host, secure.Port, Patience);
+            if (status != Status.Ok)
+                return Lost(seed, "connecting", status);
+            var (opened, stream, failure) = await TlsStream.OpenAsync(socket, secure.Name, secure.Roots, secure.Now, Patience);
+            if (opened != Status.Ok)
+                return Lost(seed, "opening TLS (" + failure.Describe() + ")", opened);
+            var data = new byte[AwaitedBytes];
+            Fill(data, 0, data.Length, seed);
+            var sending = stream.SendAsync(data, Patience);
+            var back = new byte[AwaitedBytes];
+            for (var at = 0; at < back.Length;)
+            {
+                var (came, received) = await stream.ReceiveAsync(back, at, back.Length - at, Patience);
+                if (came != Status.Ok || received == 0)
+                    return Lost(seed, "receiving", came);
+                at += received;
+            }
+
+            var (gone, sent) = await sending;
+            if (gone != Status.Ok || sent != data.Length || !IsFilled(back, 0, back.Length, seed))
+                return Lost(seed, "sending", gone);
+            var finished = await stream.FinishAsync(Patience);
+            var (ended, more) = await stream.ReceiveAsync(new byte[1], Patience);
+            stream.Close();
+            return (finished == Status.Ok && ended == Status.Ok && more == 0) || Lost(seed, "finishing", finished == Status.Ok ? ended : finished);
+        }
+
+        private static bool Lost(int connection, string what, Status status)
+        {
+            Debug.Print("connection " + connection.ToString() + ", " + what + ": status " + ((ulong)status).ToString());
+            return false;
+        }
+
+        // Without anybody whose word counts.
+        private static async Task<bool> RefusesAsync(NetworkAccess network, Secure secure)
+        {
+            var (status, socket) = await network.ConnectAsync(Host, secure.Port, Patience);
+            return status == Status.Ok && await TlsStream.OpenAsync(socket, secure.Name, new RootList(), secure.Now, Patience) is (Status.MissingRights, null, _);
         }
 
         // Nothing comes while nothing was sent. What comes after the wait was given up is not lost.
