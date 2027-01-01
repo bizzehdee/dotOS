@@ -35,6 +35,9 @@ namespace DotOS.Tests.KernelTests
 
         [IpcMethod(9)]
         Status Bogus(out Endpoint bogus);
+
+        [IpcMethod(10)]
+        Status Make(out MemoryObject made);
     }
 
     public enum Shade : short
@@ -101,6 +104,8 @@ namespace DotOS.Tests.KernelTests
 
             ok &= KeepsNoStrayCapabilities(service, notification);
 
+            ok &= LeavesNoMemoryWithTheServer(service);
+
             // #124: an unset capability is an empty slot, and a reply the kernel refuses still answers the caller.
             ok &= Kernel.Check(service.Empty(out var unset) == Status.Ok && !unset.IsValid, "ipcgen-client: an empty capability did not come back empty");
             ok &= Kernel.Check(service.Bogus(out var bogus) == Status.InvalidHandle && !bogus.IsValid,
@@ -130,6 +135,47 @@ namespace DotOS.Tests.KernelTests
             ok &= Kernel.Check(service.Capabilities(out var after) == Status.Ok && after == before,
                 "ipcgen-client: the server kept capabilities that never reached its implementation");
             return ok;
+        }
+
+        // #254: memory in a reply that the client has no room for stays with the server, which closes it.
+        private static bool LeavesNoMemoryWithTheServer(TestServiceProxy service)
+        {
+            var ok = Kernel.Check(service.Make(out var made) == Status.Ok && made.Close() == Status.Ok, "ipcgen-client: memory did not arrive");
+            ok &= Kernel.Check(service.Capabilities(out var before) == Status.Ok, "ipcgen-client: the server's capability count could not be read");
+            // Each handle is linked to the one before, as an array would need room of its own.
+            Held all = null;
+            while (true)
+            {
+                var next = new Held { Before = all };
+                next.Notification = Notification.Create(out var status);
+                if (status != Status.Ok)
+                    break;
+                all = next;
+            }
+
+            var refused = 0;
+            for (var i = 0; i < Refused; i++)
+            {
+                if (service.Make(out made) == Status.Ok && !made.IsValid)
+                    refused++;
+                else
+                    made.Close();
+            }
+
+            for (; all != null; all = all.Before)
+                all.Notification.Close();
+            ok &= Kernel.Check(refused == Refused, "ipcgen-client: memory arrived where there was no room");
+            var isKnown = service.Capabilities(out var after) == Status.Ok;
+            return ok & Kernel.Check(isKnown && after <= before, "ipcgen-client: the server kept memory that did not arrive: " + before.ToString() + ", then " + after.ToString());
+        }
+
+        private const int Refused = 20;
+
+        private sealed class Held
+        {
+            public Held Before { get; set; }
+
+            public Notification Notification { get; set; }
         }
 
         // A raw call carrying `count` copies of the notification and, with `withWord`, one word.
@@ -217,6 +263,13 @@ namespace DotOS.Tests.KernelTests
             {
                 bogus = new Endpoint(BogusHandle);
                 return Status.Ok;
+            }
+
+            public Status Make(out MemoryObject made)
+            {
+                var pages = PageBuffer.Allocate(1, out var status);
+                made = pages == null ? default : pages.Detach();
+                return status;
             }
 
             public Status Quit()

@@ -79,7 +79,7 @@ namespace DotOS.Api
             if (length > (uint)into.Length)
                 return Status.NoSpace;
             if (_pages == null)
-                return Status.DeviceError;
+                return Status.QuotaExceeded;                // the message went with the buffer
             received = (int)length;
             return _pages.Read(0, into.Slice(0, received));
         }

@@ -16,6 +16,7 @@ namespace DotOS.Ipc
         private int _count;
         private int _capabilityCount;
         private bool _overflowed;
+        private int _memory;                    // a bit for each capability that is a memory object
 
         public int WordCount => _count;
 
@@ -27,11 +28,15 @@ namespace DotOS.Ipc
 
         public ulong Capability(int index) => _capabilities[index];
 
+        /// <summary>Whether that one is a memory object, which moves to the receiver, or stays when there is no room for it there (#254).</summary>
+        public bool IsMemory(int index) => (_memory & 1 << index) != 0;
+
         public void Clear()
         {
             _count = 0;
             _capabilityCount = 0;
             _overflowed = false;
+            _memory = 0;
         }
 
         public void WriteUInt64(ulong value)
@@ -103,7 +108,12 @@ namespace DotOS.Ipc
 
         public void WriteNotification(Notification value) => WriteCapability(value.Handle);
 
-        public void WriteMemoryObject(MemoryObject value) => WriteCapability(value.Handle);
+        public void WriteMemoryObject(MemoryObject value)
+        {
+            if (_capabilityCount < IpcWire.MaxCapabilities)
+                _memory |= 1 << _capabilityCount;
+            WriteCapability(value.Handle);
+        }
 
         public void WriteAnyCapability(Capability value) => WriteCapability(value.Handle);
 

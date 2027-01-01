@@ -186,4 +186,5 @@
 - [waking-a-waiter-is-not-giving-it-the-lock.md](waking-a-waiter-is-not-giving-it-the-lock.md): why FIFO futexes do not make a lock fair, and how the hand-over was checked; read before changing `Lock`.
 - [a-notification-wakes-one-waiter-with-every-bit.md](a-notification-wakes-one-waiter-with-every-bit.md): why two threads that wait at one notification lose wake-ups; read before letting a second thread wait anywhere.
 - [a-chained-limine-reads-the-config-beside-it.md](a-chained-limine-reads-the-config-beside-it.md): how one Limine starts another under Secure Boot, and how a test uses the boot menu; read before changing `limine.conf.in`, the seal or the menu.
+- [a-reply-leaves-its-memory-with-the-server-when-there-is-no-room.md](a-reply-leaves-its-memory-with-the-server-when-there-is-no-room.md): who closes memory that a reply could not deliver, and what the client has lost; read before writing a receive loop or a service that gives buffers back.
 - [badge-bits-are-nearly-used-up.md](badge-bits-are-nearly-used-up.md): why bit 63 cannot be a role, and how two subsystems share one; read before adding to `ServiceRoles`.

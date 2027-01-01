@@ -127,6 +127,13 @@ namespace DotOS.Ipc
                     registers = default;
                     status = Syscalls.Ipc(SyscallNumber.Recv, endpoint.Handle, ref registers);
                 }
+
+                // Memory that the caller had no room for has stayed here (#254). What moved is another's: its handle means nothing any more.
+                for (var i = 0; i < reply.CapabilityCount; i++)
+                {
+                    if (reply.IsMemory(i))
+                        Syscalls.CapClose(reply.Capability(i));
+                }
             }
         }
 

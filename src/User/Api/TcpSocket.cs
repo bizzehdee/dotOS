@@ -28,6 +28,10 @@ namespace DotOS.Api
         private PageBuffer _receiving;
         private byte[] _left = Array.Empty<byte>();         // came with the last, and did not fit
         private int _leftAt;
+        private MemoryObject _unmapped;         // came with data, and there was no room to map it
+        private int _held;                      // how much came in it, or in _receiving; 0 when all was given
+        private int _heldAt;
+        private bool _isLost;                   // some of what came never arrived here: what follows must not look like the next of it
 
         internal TcpSocket(Endpoint endpoint, SocketEvents events)
         {
@@ -158,7 +162,8 @@ namespace DotOS.Api
 
         /// <summary>
         /// Gives what has come, without waiting: <see cref="Status.WouldBlock"/> when nothing has. With <see cref="Status.Ok"/> and nothing in
-        /// <paramref name="received"/> the other side has finished.
+        /// <paramref name="received"/> the other side has finished. <see cref="Status.QuotaExceeded"/> when this process is out of memory or capabilities: it may go again once
+        /// something was closed. When it stays so, some of what came is lost, and the connection is only good for <see cref="Close"/>.
         /// </summary>
         public Status TryReceive(Span<byte> into, out int received)
         {
@@ -170,6 +175,11 @@ namespace DotOS.Api
                 received = TakeLeft(into);
                 return Status.Ok;
             }
+
+            if (_isLost)
+                return Status.QuotaExceeded;
+            if (_held != 0)
+                return TakeHeld(into, out received);
 
             var pages = Math.Min(into.Length / PageBuffer.PageBytes, MostPages);
             if (pages != 0 && (_receiving == null || _receiving.Length != pages * PageBuffer.PageBytes))
@@ -190,13 +200,24 @@ namespace DotOS.Api
 
             var buffer = _receiving.Detach();
             status = _socket.ReceiveLong(buffer, out var filled, out var length);
-            _receiving = Back(buffer, filled);
-            if (status != Status.Ok)
+            _receiving = null;
+            if (status != Status.Ok || length == 0)
+            {
+                _receiving = Back(buffer, filled);
                 return status;
-            if (length > (uint)into.Length || (length != 0 && _receiving == null))
-                return Status.DeviceError;
-            received = (int)length;
-            return length == 0 ? status : _receiving.Read(0, into.Slice(0, received));
+            }
+
+            // What it holds has left the connection, and is nowhere else (#254).
+            if (!filled.IsValid)
+            {
+                _isLost = true;
+                return Status.QuotaExceeded;
+            }
+
+            _unmapped = filled;
+            _held = (int)length;
+            _heldAt = 0;
+            return TakeHeld(into, out received);
         }
 
         /// <summary>The same, but waits until something comes or the other side finishes.</summary>
@@ -251,6 +272,10 @@ namespace DotOS.Api
             _sending?.Close();
             _receiving?.Close();
             _sending = _receiving = null;
+            if (_unmapped.IsValid)
+                _unmapped.Close();
+            _unmapped = default;
+            _held = 0;
             _events.Close();
         }
 
@@ -272,6 +297,30 @@ namespace DotOS.Api
             if (pages == null)
                 buffer.Close();
             return pages;
+        }
+
+        // From the buffer that came. Without room to map it, it stays for the next time.
+        private Status TakeHeld(Span<byte> into, out int received)
+        {
+            received = 0;
+            var status = Status.Ok;
+            if (_unmapped.IsValid)
+            {
+                _receiving = PageBuffer.Open(_unmapped, out status);
+                if (_receiving == null)
+                    return status;
+                _unmapped = default;
+            }
+
+            var length = Math.Min(into.Length, _held - _heldAt);
+            status = _receiving.Read(_heldAt, into.Slice(0, length));
+            if (status != Status.Ok)
+                return status;
+            received = length;
+            _heldAt += length;
+            if (_heldAt == _held)
+                _held = 0;
+            return status;
         }
 
         private int TakeLeft(Span<byte> into)

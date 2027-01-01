@@ -155,6 +155,64 @@ public sealed class AppNetworkTests
         signal.Close();
     }
 
+    /// <summary>#254: without room to map it, the buffer is kept with what is in it.</summary>
+    [Fact]
+    public void WhatCameInABufferThatCannotBeMappedIsThereLater()
+    {
+        var (network, played) = Start();
+        Assert.Equal(Status.Ok, network.Connect("192.0.2.1", 80, 20_000_000_000, out var socket));
+        var data = new byte[9000];
+        new Random(254).NextBytes(data);
+        played.GiveNow(data);
+        PageBuffer? elsewhere = null;
+        played.Arriving = memory =>
+        {
+            // Memory that is mapped already is refused, as it is without room.
+            elsewhere = PageBuffer.Open(memory, out _);
+            return memory;
+        };
+        var into = new byte[8192];
+        Assert.NotEqual(Status.Ok, socket.TryReceive(into, out var received));
+        Assert.Equal(0, received);
+        Assert.NotEqual(Status.Ok, socket.TryReceive(into, out _));
+        elsewhere!.Detach();
+        played.Arriving = null;
+        // Also into less than it was asked for at first.
+        var all = new List<byte>();
+        foreach (var length in new[] { 5000, 100, 8192, 8192 })
+        {
+            Assert.Equal(Status.Ok, socket.TryReceive(into.AsSpan(0, length), out received));
+            all.AddRange(into[..received]);
+        }
+
+        Assert.Equal(data, all);
+        Assert.Equal(Status.WouldBlock, socket.TryReceive(into, out _));
+        socket.Close();
+    }
+
+    /// <summary>#254: what is lost is not passed over.</summary>
+    [Fact]
+    public void AConnectionDoesNotGoOnAfterABufferThatNeverCame()
+    {
+        var (network, played) = Start();
+        Assert.Equal(Status.Ok, network.Connect("192.0.2.1", 80, 20_000_000_000, out var socket));
+        played.GiveNow(new byte[20_000]);
+        played.Arriving = memory =>
+        {
+            memory.Close();
+            return default;
+        };
+        var into = new byte[8192];
+        Assert.Equal(Status.QuotaExceeded, socket.TryReceive(into, out var received));
+        Assert.Equal(0, received);
+        played.Arriving = null;
+        Assert.Equal(Status.QuotaExceeded, socket.TryReceive(into, out _));
+        Assert.Equal(Status.QuotaExceeded, socket.TryReceive(into.AsSpan(0, 10), out _));
+        Assert.Equal(Status.Ok, socket.TrySend(into, out var sent));
+        Assert.Equal(into.Length, sent);
+        socket.Close();
+    }
+
     internal static (NetworkAccess Network, PlayedApp Played) Start()
     {
         var api = HostApi.Start("app");
@@ -367,8 +425,13 @@ public sealed class AppNetworkTests
             }
 
             filled = pages.Detach();
+            if (length != 0 && Arriving != null)
+                filled = Arriving(filled);
             return status;
         }
+
+        /// <summary>What becomes of a buffer with data on its way back.</summary>
+        public Func<MemoryObject, MemoryObject>? Arriving { get; set; }
 
         public Status Finish() => Status.Ok;
 
