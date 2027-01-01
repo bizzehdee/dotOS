@@ -97,6 +97,12 @@ namespace DotOS.DebugSubsystem
                 layout.Add("x" + i, 64, i == 2 ? StackPointer : i);
             layout.Add("pc", 64, ProgramCounter, "code_ptr");
             layout.End();
+            // Not given, but without them GDB refuses a program that was built to use them (#189).
+            layout.Begin("org.gnu.gdb.riscv.fpu");
+            for (var i = 0; i < 32; i++)
+                layout.Add("f" + i, 64, None, "ieee_double");
+            layout.AddAll("fflags frm fcsr", 32);
+            layout.End();
             return layout;
         }
 

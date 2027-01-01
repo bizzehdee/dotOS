@@ -15,6 +15,7 @@ namespace DotOS.Tests.Analyzers;
 public sealed class GdbServerTests
 {
     private const ulong Memory = 0x40_0000;
+    private const ulong LoadAddress = 0x1234_5678_9000;
 
     [Fact]
     public void PacketsAreAcknowledgedAndDamageIsAskedForAgain()
@@ -41,6 +42,7 @@ public sealed class GdbServerTests
         foreach (var packet in new[] { "g", "p0", "m400000,10", "T1", "Hg1", "c", "vAttach;1", "vAttach;", "vAttach;1x" })
             Assert.Equal("E01", gdb.Ask(packet));
         Assert.Equal("l", gdb.Ask("qfThreadInfo"));
+        Assert.Equal("", gdb.Ask("qOffsets"));
         Assert.Equal("developer mode is off: use `monitor enable`\n", gdb.Monitor("apps"));
         Assert.Contains("the owner is being asked", gdb.Monitor("enable"));
         gdb.App.Answer = Status.Ok;
@@ -81,12 +83,14 @@ public sealed class GdbServerTests
 
         foreach (var packet in new[] { "M400000,1:00", "P0=00", "G00", "k" })
             Assert.Equal("E01", gdb.Ask(packet));
-        foreach (var packet in new[] { "Z0,400000,1", "X400000,0:", "s", "vCont?", "vRun;x", "vKill;7", "R00", "qOffsets" })
+        foreach (var packet in new[] { "Z0,400000,1", "X400000,0:", "s", "vCont?", "vRun;x", "vKill;7", "R00" })
             Assert.Equal("", gdb.Ask(packet));
+        Assert.Equal("Text=123456789000;Data=123456789000;Bss=123456789000", gdb.Ask("qOffsets"));
 
         Assert.Equal("OK", gdb.Ask("D;7"));
         Assert.True(gdb.App.Detached);
         Assert.Equal("E01", gdb.Ask("g"));
+        Assert.Equal("", gdb.Ask("qOffsets"));
     }
 
     [Fact]
@@ -177,6 +181,7 @@ public sealed class GdbServerTests
             "-q", "-nx", "-batch",
             "-ex", "set pagination off",
             "-ex", "set confirm off",
+            "-ex", "set auto-connect-native-target off",        // or a refused `attach` goes on to a process of this machine
             "-ex", $"target extended-remote 127.0.0.1:{((IPEndPoint)listener.LocalEndpoint).Port}",
             "-ex", "monitor apps",
             "-ex", "attach 7",
@@ -197,6 +202,34 @@ public sealed class GdbServerTests
         Assert.True(gdb.StandardOutput.Contains("\"a string in the app\"", StringComparison.Ordinal), gdb.Transcript);
         Assert.True(gdb.StandardOutput.Contains("SIGSEGV", StringComparison.Ordinal), gdb.Transcript);
         Assert.True(app.Detached, gdb.Transcript);
+    }
+
+    /// <summary>#189: with the program file, GDB knows where in the source an app is, wherever it was loaded.</summary>
+    [Theory]
+    [InlineData("x64")]
+    [InlineData("arm64")]
+    [InlineData("riscv64")]
+    public async Task RealGdbNamesTheLineAnAppIsAt(string architecture)
+    {
+        var program = RepositoryLayout.RequireBuilt(Path.Combine(RepositoryLayout.OutDirectory, architecture, "symbols", "debug-app"));
+        var source = await File.ReadAllLinesAsync(Path.Combine(RepositoryLayout.RepositoryRoot, "tests", "UserPrograms", "DebugApp", "Program.cs"), TestContext.Current.CancellationToken);
+        var line = Array.FindIndex(source, text => text.Contains("waiting for a debugger\"", StringComparison.Ordinal)) + 1;
+        string[] plain = ["-q", "-nx", "-batch", "-ex", "set pagination off", "-ex", "set confirm off", "-ex", "set auto-connect-native-target off"];
+        var name = OnPath("gdb-multiarch") ? "gdb-multiarch" : "gdb";
+        var lookup = await ExternalProcess.RunAsync(name, [.. plain, "-ex", $"info line DebugApp/Program.cs:{line}", program], AppContext.BaseDirectory, TimeSpan.FromSeconds(60),
+            TestContext.Current.CancellationToken);
+        var found = System.Text.RegularExpressions.Regex.Match(lookup.StandardOutput, "starts at address 0x([0-9a-f]+)");
+        Assert.True(found.Success, lookup.Transcript);
+
+        var app = new FakeApp { Answer = Status.Ok, StoppedAt = LoadAddress + Convert.ToUInt64(found.Groups[1].Value, 16) };
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        var serving = Serve(listener, app, architecture);
+        var gdb = await ExternalProcess.RunAsync(name, [.. plain, "-ex", $"target extended-remote 127.0.0.1:{((IPEndPoint)listener.LocalEndpoint).Port}",
+            "-ex", "attach 7", "-ex", "info line *$pc", "-ex", "detach", program], AppContext.BaseDirectory, TimeSpan.FromSeconds(60),
+            TestContext.Current.CancellationToken);
+        await serving.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
+        Assert.True(System.Text.RegularExpressions.Regex.IsMatch(gdb.StandardOutput, $"Line {line} of \".*Program.cs\" .*Program__Main"), gdb.Transcript);
     }
 
     private static async Task Serve(TcpListener listener, FakeApp app, string architecture)
@@ -318,10 +351,15 @@ public sealed class GdbServerTests
             return Answer != Status.Ok ? Status.MissingRights : index == 0 ? Status.Ok : Status.NotFound;
         }
 
-        public Status Attach(ulong id)
+        /// <summary>Where every thread is, instead of at its word.</summary>
+        public ulong? StoppedAt { get; init; }
+
+        public Status Attach(ulong id, out ulong loadAddress)
         {
+            loadAddress = 0;
             if (Answer != Status.Ok || id != 7)
                 return Status.MissingRights;
+            loadAddress = LoadAddress;
             Attached = Stopped = true;
             return Status.Ok;
         }
@@ -334,7 +372,12 @@ public sealed class GdbServerTests
 
         public ulong[] Threads() => [1, 3];
 
-        public ulong[] Registers(ulong thread) => [.. Enumerable.Range(0, 36).Select(i => 0x100 * thread + (ulong)i)];
+        public ulong[] Registers(ulong thread)
+        {
+            ulong[] words = [.. Enumerable.Range(0, 36).Select(i => 0x100 * thread + (ulong)i)];
+            words[32] = StoppedAt ?? words[32];
+            return words;
+        }
 
         public bool Read(ulong address, Span<byte> destination)
         {

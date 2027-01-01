@@ -82,7 +82,7 @@ public sealed class MemoryCommandTests
 
         public Status DebugApp(uint index, out ulong process, out string name) => throw new NotSupportedException();
 
-        public Status DebugOpen(ulong process, out Capability handle) => throw new NotSupportedException();
+        public Status DebugOpen(ulong process, out Capability handle, out ulong loadAddress) => throw new NotSupportedException();
 
         public Status DebugClose(ulong process) => throw new NotSupportedException();
 

@@ -113,9 +113,12 @@ namespace DotOS.Interfaces
         [IpcMethod(13)]
         Status DebugApp(uint index, out ulong process, out string name);
 
-        /// <summary>Debug only, in developer mode (#61): a capability to running app <paramref name="process"/>, with Manage. One at a time each.</summary>
+        /// <summary>
+        /// Debug only, in developer mode (#61): a capability to running app <paramref name="process"/>, with Manage. One at a time each.
+        /// <paramref name="loadAddress"/> is what the loader added to the addresses in its program file (#189).
+        /// </summary>
         [IpcMethod(14)]
-        Status DebugOpen(ulong process, out Capability handle);
+        Status DebugOpen(ulong process, out Capability handle, out ulong loadAddress);
 
         /// <summary>Debug only (#61): it has let the app go, so a loss of Debug no longer ends it.</summary>
         [IpcMethod(15)]

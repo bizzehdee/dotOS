@@ -25,7 +25,7 @@ namespace DotOS.Processes
         private bool _hasEnded;
         private ulong _exitCode;
 
-        internal ChildProcess(string name, ulong process, ulong thread, ulong ended, ulong[] memory, int memoryCount)
+        internal ChildProcess(string name, ulong process, ulong thread, ulong ended, ulong[] memory, int memoryCount, ulong loadAddress)
         {
             Name = name;
             _process = process;
@@ -33,10 +33,17 @@ namespace DotOS.Processes
             _ended = ended;
             _memory = memory;
             _memoryCount = memoryCount;
+            LoadAddress = loadAddress;
         }
 
         /// <summary>The program's name in the archive.</summary>
         public string Name { get; }
+
+        /// <summary>
+        /// What was added to every address in its program file (#189). It is random, and worth something to an attacker: for a debugger that has the child open, and
+        /// for no log.
+        /// </summary>
+        public ulong LoadAddress { get; }
 
         /// <summary>
         /// Ends the child as a fault would (#56): <see cref="Wait"/> then gives <see cref="KilledExitCode"/>. Nothing once it

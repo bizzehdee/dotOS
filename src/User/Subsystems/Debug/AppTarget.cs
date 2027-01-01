@@ -50,9 +50,9 @@ namespace DotOS.DebugSubsystem
 
         public Status App(uint index, out ulong id, out string name) => _process.DebugApp(index, out id, out name);
 
-        public Status Attach(ulong id)
+        public Status Attach(ulong id, out ulong loadAddress)
         {
-            var status = _process.DebugOpen(id, out var handle);
+            var status = _process.DebugOpen(id, out var handle, out loadAddress);
             if (status != Status.Ok)
                 return status;
             var app = new DebuggedProcess(handle);

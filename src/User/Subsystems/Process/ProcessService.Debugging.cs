@@ -49,9 +49,10 @@ namespace DotOS.ProcessSubsystem
             return process == 0 ? Status.NotFound : Status.Ok;
         }
 
-        public Status DebugOpen(ulong process, out Capability handle)
+        public Status DebugOpen(ulong process, out Capability handle, out ulong loadAddress)
         {
             handle = default;
+            loadAddress = 0;
             if (!MayDebug())
                 return Status.MissingRights;
             s_lock.Enter();
@@ -60,7 +61,11 @@ namespace DotOS.ProcessSubsystem
             if (status == Status.Ok)
                 handle = entry.Child.ForDebugging(out status);
             if (status == Status.Ok)
+            {
                 entry.Debugged = true;
+                loadAddress = entry.Child.LoadAddress;
+            }
+
             s_lock.Exit();
             if (status != Status.Ok)
                 return status;

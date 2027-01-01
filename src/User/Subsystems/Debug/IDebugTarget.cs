@@ -16,8 +16,8 @@ namespace DotOS.DebugSubsystem
         /// <summary>The <paramref name="index"/>th running app; <see cref="Status.NotFound"/> past the last, MissingRights before developer mode.</summary>
         Status App(uint index, out ulong id, out string name);
 
-        /// <summary>Attaches to app <paramref name="id"/> and stops it.</summary>
-        Status Attach(ulong id);
+        /// <summary>Attaches to app <paramref name="id"/> and stops it. <paramref name="loadAddress"/> is what was added to the addresses in its program file.</summary>
+        Status Attach(ulong id, out ulong loadAddress);
 
         /// <summary>Lets the app go on, no longer debugged. A fault it is held in then happens as if never seen.</summary>
         void Detach();

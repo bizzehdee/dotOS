@@ -78,13 +78,13 @@ namespace DotOS.Init
                 return Check(false, "debug-app did not start again");
             var ok = Check(debugger.DebugApp(0, out var id, out var name) == Status.Ok && name == "debug-app", "Process did not list debug-app");
             ok &= Check(debugger.DebugApp(1, out _, out _) == Status.NotFound, "Process listed something that is no app");
-            ok &= Check(other.DebugApp(0, out _, out _) == Status.MissingRights && other.DebugOpen(id, out _) == Status.MissingRights
+            ok &= Check(other.DebugApp(0, out _, out _) == Status.MissingRights && other.DebugOpen(id, out _, out var address) == Status.MissingRights && address == 0
                 && other.EnableDebugging() == Status.MissingRights && other.DebugClose(id) == Status.MissingRights, "Process debugged for another caller");
             ok &= Check(debugger.Prepare("debug-app", string.Empty, 1, 1, 1, 1, string.Empty, out _) == Status.MissingRights, "the debugger may start programs");
             ok &= Check(debugger.Kill(id) != Status.Ok, "the debugger may kill an app it has not opened");
-            ok &= Check(debugger.DebugOpen(debug.Run.Id, out _) == Status.NotFound, "Process opened a subsystem");
-            ok &= Check(debugger.DebugOpen(id, out var handle) == Status.Ok && handle.IsValid, "Process did not open debug-app");
-            ok &= Check(debugger.DebugOpen(id, out _) == Status.AlreadyExists, "Process opened debug-app twice");
+            ok &= Check(debugger.DebugOpen(debug.Run.Id, out _, out address) == Status.NotFound && address == 0, "Process opened a subsystem");
+            ok &= Check(debugger.DebugOpen(id, out var handle, out address) == Status.Ok && handle.IsValid && address != 0, "Process did not open debug-app");
+            ok &= Check(debugger.DebugOpen(id, out _, out address) == Status.AlreadyExists && address == 0, "Process opened debug-app twice");
             ok &= Check(debug.Kill() == Status.Ok, "Debug was not killed");
             ulong bits;
             while (ended.Wait(out bits) == Status.Ok && (bits & EndedBit) == 0)

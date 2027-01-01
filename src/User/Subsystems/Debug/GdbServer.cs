@@ -31,6 +31,7 @@ namespace DotOS.DebugSubsystem
         private byte[] _last = new byte[0];
         private bool _acknowledge = true;
         private bool _attached;
+        private ulong _loadAddress;
         private bool _running;
         private ulong _thread;
         private int _signal;
@@ -218,10 +219,19 @@ namespace DotOS.DebugSubsystem
                 Reply("l");
             else if (Is(packet, "qAttached"))
                 Reply("1");                     // so that leaving GDB detaches rather than kills
+            else if (packet == "qOffsets")
+                Reply(_attached ? Offsets() : Unsupported);
             else if (Is(packet, "qRcmd,"))
                 Command(Hex.ToText(packet.Substring("qRcmd,".Length)));
             else
                 Reply(Unsupported);
+        }
+
+        // By how much to move the symbols of the program file (#189): the loader moves a program as a whole.
+        private string Offsets()
+        {
+            var by = Hex.Number(_loadAddress);
+            return "Text=" + by + ";Data=" + by + ";Bss=" + by;
         }
 
         // GDB's `monitor`.
@@ -268,7 +278,7 @@ namespace DotOS.DebugSubsystem
         private string Attach(string packet)
         {
             var at = "vAttach;".Length;
-            if (_attached || !Hex.TryParse(packet, ref at, out var id) || at != packet.Length || _target.Attach(id) != Status.Ok)
+            if (_attached || !Hex.TryParse(packet, ref at, out var id) || at != packet.Length || _target.Attach(id, out _loadAddress) != Status.Ok)
                 return Error;
             _attached = true;
             var threads = _target.Threads();
@@ -312,6 +322,7 @@ namespace DotOS.DebugSubsystem
         private void Forget()
         {
             _attached = false;
+            _loadAddress = 0;
             _running = false;
             _thread = 0;
             _pendingSignal = 0;

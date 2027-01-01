@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
+using System.Text.RegularExpressions;
 using DotOS.Tests.Integration.Infrastructure;
 using Xunit;
 
@@ -51,8 +52,12 @@ public sealed class DebugTests
 
         await InterruptARunningApp(port, ulong.Parse(app), arch, cancellation);
 
+        var program = RepositoryLayout.RequireBuilt(Path.Combine(RepositoryLayout.OutDirectory, arch, "symbols", "debug-app"));
+        var source = await File.ReadAllLinesAsync(Path.Combine(RepositoryLayout.RepositoryRoot, "tests", "UserPrograms", "DebugApp", "Program.cs"), cancellation);
+        var line = Array.FindIndex(source, text => text.Contains("return s_nothing.Value", StringComparison.Ordinal)) + 1;
         var gdb = await Gdb(port,
         [
+            $"file {program}",                                 // #189: with it, GDB knows the methods and the lines
             $"attach {app}",
             "info threads",
             $"printf \"thread 1 pc %lx sp %lx\\n\", (unsigned long){pc}, (unsigned long){sp}",
@@ -64,6 +69,7 @@ public sealed class DebugTests
             "shell sleep 6",                                   // longer than debug-app takes for a pause
             "continue",
             $"x/4xb {pc}",
+            "info line *$pc",
             "continue",
         ], cancellation);
         var result = await qemu.WaitAsync(StepTimeout, cancellation);
@@ -73,6 +79,7 @@ public sealed class DebugTests
         Assert.Matches(@"thread 2 pc [1-9a-f][0-9a-f]+ sp [1-9a-f][0-9a-f]+", gdb.StandardOutput);
         Assert.True(Count(gdb, "Cannot access memory at address 0x0") == 1, $"{arch}: only address 0 should be unreadable.\n{both}");
         Assert.True(gdb.StandardOutput.Contains("received signal SIGSEGV", StringComparison.Ordinal), $"{arch}: the fault was not reported.\n{both}");
+        Assert.True(Regex.IsMatch(gdb.StandardOutput, $"Line {line} of \".*Program.cs\" .*Program__Main"), $"{arch}: the fault is not at line {line}.\n{both}");
         Assert.True(gdb.StandardOutput.Contains("Program terminated with signal SIGSEGV", StringComparison.Ordinal), $"{arch}: the app did not end by its fault.\n{both}");
 
         Assert.False(result.TimedOut, $"{arch}: the debug scenario did not finish.\n{both}");
@@ -175,7 +182,7 @@ public sealed class DebugTests
 
     private static Task<ProcessResult> Gdb(int port, string[] commands, CancellationToken cancellation) =>
         ExternalProcess.RunAsync("gdb-multiarch",
-            ["-q", "-nx", "-batch", "-ex", "set pagination off", "-ex", "set confirm off", "-ex", "set remotetimeout 30",
+            ["-q", "-nx", "-batch", "-ex", "set pagination off", "-ex", "set confirm off", "-ex", "set auto-connect-native-target off", "-ex", "set remotetimeout 30",
                 "-ex", $"target extended-remote 127.0.0.1:{port}", .. commands.SelectMany(command => new[] { "-ex", command })],
             RepositoryLayout.RepositoryRoot, StepTimeout, cancellation);
 

@@ -56,7 +56,7 @@ namespace DotOS.Processes
             var status = Make(name, file, image, rules, options, ref build, out reason);
             if (status == Status.Ok)
             {
-                child = new ChildProcess(name, build.Process, build.Thread, build.Ended, build.Memory, build.MemoryCount);
+                child = new ChildProcess(name, build.Process, build.Thread, build.Ended, build.Memory, build.MemoryCount, build.LoadAddress);
                 return Status.Ok;
             }
 
@@ -115,6 +115,7 @@ namespace DotOS.Processes
             if (Syscalls.RandomGet(out var imageRandom) != Status.Ok || Syscalls.RandomGet(out var stackRandom) != Status.Ok)
                 return Status.NotImplemented;
             var loadBase = Aslr.ImageBase(imageRandom, bits);
+            build.LoadAddress = loadBase;
             var stackTop = Aslr.StackTop(stackRandom, bits);
             var stackLow = stackTop - StackBytes;
             if (loadBase + image.SpanEnd > stackLow - 2 * PageBytes)
@@ -393,6 +394,7 @@ namespace DotOS.Processes
         // What a load has made so far.
         private struct Build
         {
+            public ulong LoadAddress;
             public ulong Process;
             public ulong Space;
             public ulong Thread;
