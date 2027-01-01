@@ -178,3 +178,4 @@
 - [raspberry-pi-has-no-psci-and-its-uart-is-elsewhere.md](raspberry-pi-has-no-psci-and-its-uart-is-elsewhere.md): no PSCI, bus addresses in the device tree, which UART, and what QEMU's `raspi3b` cannot do; read before any work for a Raspberry Pi.
 - [qemus-dwc2-splits-nothing.md](qemus-dwc2-splits-nothing.md): what QEMU's Raspberry Pi USB controller leaves out, and what a simulated one has to get right; read before changing `dwc2` or trusting a USB test on `raspi3b`.
 - [how-net-rounds-and-writes-floats.md](how-net-rounds-and-writes-floats.md): halves go to the even digit, and where exponents begin; read before changing how float and double are written
+- [debug-sections-share-addresses-with-code.md](debug-sections-share-addresses-with-code.md): `$d` marks of debug sections hid code from the Cortex-A53 workaround; read before reading symbols by address.

@@ -105,27 +105,42 @@ public sealed class CortexA53Tests
     }
 
     [Fact]
+    public void AMarkOfDebuggingInformationHidesNoCode()
+    {
+        // #246: such a section begins at address 0, so that its marks can have the address of any code.
+        var image = Image([Nop, LdrX2X1, MaddX0X5X6X7, Nop], debugMark: 1);
+
+        Assert.Equal([new CortexA53Errata.Place(835769, CodeAddress + 8)], CortexA53Errata.Find(image));
+        Assert.Equal(1, CortexA53Errata.Fix(image));
+        Assert.Empty(CortexA53Errata.Find(image));
+    }
+
+    [Fact]
     public void WhatIsNoImageIsRefused()
     {
         var image = Image([Nop]);
 
         Assert.Throws<InvalidDataException>(() => CortexA53Errata.Find(new byte[100]));
-        Assert.Throws<InvalidDataException>(() => CortexA53Errata.Find(image.AsSpan(0, image.Length - 64)));
+        Assert.Throws<InvalidDataException>(() => CortexA53Errata.Find(image.AsSpan(0, image.Length - 3 * 64)));
     }
 
-    // One executable segment, and a table of symbols. The room is right behind the code.
-    private static byte[] Image(uint[] code, int veneers = 1, (string Name, int Word, bool IsFunction)[]? symbols = null)
+    // One executable segment, and a table of symbols. The room is right behind the code. A debugMark is a $d of a section that is not loaded, with the address of that word.
+    private static byte[] Image(uint[] code, int veneers = 1, (string Name, int Word, bool IsFunction)[]? symbols = null, int? debugMark = null)
     {
         const int CodeOffset = 0x1000;
+        const int CodeSection = 3;
+        const int DebugSection = 4;
         var words = code.Concat(Enumerable.Repeat(0xD420_0000u, veneers * 2)).ToArray();
         (string Name, int Word, bool IsFunction)[] all =
-            [("", 0, false), .. symbols ?? [], (CortexA53Errata.RoomStart, code.Length, false), (CortexA53Errata.RoomEnd, words.Length, false)];
+            [("", 0, false), .. symbols ?? [], .. debugMark is { } word ? [("$d", word, false)] : Array.Empty<(string, int, bool)>(), (CortexA53Errata.RoomStart, code.Length, false), (CortexA53Errata.RoomEnd, words.Length, false)];
         var names = new MemoryStream();
         var table = new byte[all.Length * 24];
         for (var i = 0; i < all.Length; i++)
         {
             BinaryPrimitives.WriteInt32LittleEndian(table.AsSpan(i * 24), (int)names.Position);
             table[i * 24 + 4] = (byte)(all[i].IsFunction ? 2 : 0);
+            var isDebug = debugMark != null && i == 1 + (symbols?.Length ?? 0);
+            BinaryPrimitives.WriteUInt16LittleEndian(table.AsSpan(i * 24 + 6), (ushort)(i == 0 ? 0 : isDebug ? DebugSection : CodeSection));
             BinaryPrimitives.WriteUInt64LittleEndian(table.AsSpan(i * 24 + 8), i == 0 ? 0 : CodeAddress + (ulong)all[i].Word * 4);
             names.Write(Encoding.ASCII.GetBytes(all[i].Name + "\0"));
         }
@@ -133,14 +148,14 @@ public sealed class CortexA53Tests
         var tableOffset = CodeOffset + words.Length * 4;
         var namesOffset = tableOffset + table.Length;
         var sections = namesOffset + (int)names.Length;
-        var image = new byte[sections + 3 * 64];
+        var image = new byte[sections + 5 * 64];
         "\u007fELF"u8.CopyTo(image);
         image[4] = 2;
         image[5] = 1;
         Write64(image, 32, 64);
         Write64(image, 40, sections);
         BinaryPrimitives.WriteUInt16LittleEndian(image.AsSpan(56), 1);
-        BinaryPrimitives.WriteUInt16LittleEndian(image.AsSpan(60), 3);
+        BinaryPrimitives.WriteUInt16LittleEndian(image.AsSpan(60), 5);
         BinaryPrimitives.WriteUInt32LittleEndian(image.AsSpan(64), 1);
         BinaryPrimitives.WriteUInt32LittleEndian(image.AsSpan(68), 5);
         Write64(image, 64 + 8, CodeOffset);
@@ -157,6 +172,9 @@ public sealed class CortexA53Tests
         BinaryPrimitives.WriteUInt32LittleEndian(image.AsSpan(sections + 128 + 4), 3);
         Write64(image, sections + 128 + 24, namesOffset);
         Write64(image, sections + 128 + 32, names.Length);
+        BinaryPrimitives.WriteUInt32LittleEndian(image.AsSpan(sections + CodeSection * 64 + 4), 1);
+        Write64(image, sections + CodeSection * 64 + 8, 6);                 // loaded, executable
+        BinaryPrimitives.WriteUInt32LittleEndian(image.AsSpan(sections + DebugSection * 64 + 4), 1);
         return image;
     }
 

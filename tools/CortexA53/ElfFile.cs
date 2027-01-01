@@ -9,6 +9,7 @@ internal static class ElfFile
     private const uint SegmentLoad = 1;
     private const uint SegmentExecutable = 1;
     private const uint SectionSymbols = 2;
+    private const ulong SectionLoaded = 2;
     private const int SymbolBytes = 24;
     private const int TypeFunction = 2;
 
@@ -120,6 +121,10 @@ internal static class ElfFile
             var symbols = new List<NamedAddress>(table.Length / SymbolBytes);
             for (var at = 0; at + SymbolBytes <= table.Length; at += SymbolBytes)
             {
+                // Debugging information begins at address 0 and has marks, too, which say nothing about the code at the same address (#246).
+                int section = BinaryPrimitives.ReadUInt16LittleEndian(table[(at + 6)..]);
+                if (section < count && section != 0 && (BinaryPrimitives.ReadUInt64LittleEndian(Slice(image, headers + section * 64, 64)[8..]) & SectionLoaded) == 0)
+                    continue;
                 var name = text[BinaryPrimitives.ReadInt32LittleEndian(table[at..])..];
                 symbols.Add(new NamedAddress(
                     BinaryPrimitives.ReadUInt64LittleEndian(table[(at + 8)..]), Encoding.UTF8.GetString(name[..name.IndexOf((byte)0)]), (table[at + 4] & 0xF) == TypeFunction));
