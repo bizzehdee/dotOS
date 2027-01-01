@@ -1,0 +1,86 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "dotOS: build",
+      "type": "shell",
+      "command": "${workspaceFolder}/build/build.sh",
+      "args": [
+        "--arch",
+        "${input:arch}"
+      ],
+      "group": {
+        "kind": "build",
+        "isDefault": true
+      },
+      "problemMatcher": "$msCompile"
+    },
+    {
+      "label": "dotOS: build every architecture",
+      "type": "shell",
+      "command": "${workspaceFolder}/build/build.sh",
+      "args": [
+        "--arch",
+        "all"
+      ],
+      "group": "build",
+      "problemMatcher": "$msCompile"
+    },
+    {
+      "label": "dotOS: run",
+      "type": "shell",
+      "command": "${workspaceFolder}/build/run.sh",
+      "args": [
+        "--arch",
+        "${input:arch}"
+      ],
+      "problemMatcher": []
+    },
+    {
+      "label": "dotOS: test boot",
+      "type": "shell",
+      "command": "${workspaceFolder}/build/run.sh",
+      "args": [
+        "--arch",
+        "${input:arch}",
+        "--test"
+      ],
+      "group": "test",
+      "problemMatcher": []
+    },
+    {
+      "label": "dotOS: build and run every test",
+      "type": "shell",
+      "command": "${workspaceFolder}/build/test.sh",
+      "args": [],
+      "group": {
+        "kind": "test",
+        "isDefault": true
+      },
+      "problemMatcher": "$msCompile"
+    },
+    {
+      "label": "dotOS: show the kernel in the editor as",
+      "type": "shell",
+      "command": "${workspaceFolder}/build/editor-arch.sh",
+      "args": [
+        "--arch",
+        "${input:arch}"
+      ],
+      "problemMatcher": []
+    }
+  ],
+  "inputs": [
+    {
+      "id": "arch",
+      "type": "pickString",
+      "description": "Architecture",
+      "options": [
+        "x64",
+        "arm64",
+        "riscv64"
+      ],
+      "default": "x64"
+    }
+  ]
+}

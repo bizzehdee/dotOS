@@ -1,0 +1,165 @@
+<Solution>
+  <Folder Name="/samples/">
+    <Project Path="samples/CountApp/CountApp.csproj" />
+    <Project Path="samples/GreeterApp/GreeterApp.csproj" />
+    <Project Path="samples/GuessApp/GuessApp.csproj" />
+    <Project Path="samples/HelloApp/HelloApp.csproj" />
+    <Project Path="samples/StopwatchApp/StopwatchApp.csproj" />
+  </Folder>
+  <Folder Name="/sdk/">
+    <Project Path="sdk/DotOS.Sdk.Testing/DotOS.Sdk.Testing.csproj" />
+    <Project Path="sdk/DotOS.Sdk/DotOS.Sdk.csproj" />
+    <Project Path="sdk/DotOS.Templates/DotOS.Templates.csproj" />
+  </Folder>
+  <Folder Name="/src/">
+    <Project Path="src/Corlib.Safe/DotOS.Corlib.Safe.csproj" />
+    <Project Path="src/Corlib/DotOS.Corlib.csproj" />
+    <Project Path="src/Kernel/DotKernel.Kernel.csproj" />
+  </Folder>
+  <Folder Name="/src/Boot/">
+    <Project Path="src/Boot/PiShim/DotOS.PiShim.csproj" />
+  </Folder>
+  <Folder Name="/src/User/">
+    <Project Path="src/User/Api/DotOS.Api.csproj" />
+    <Project Path="src/User/Crypto/DotOS.Crypto.csproj" />
+    <Project Path="src/User/Gui/DotOS.Gui.csproj" />
+    <Project Path="src/User/Interfaces/DotOS.Interfaces.csproj" />
+    <Project Path="src/User/Runtime/DotOS.Runtime.csproj" />
+    <Project Path="src/User/Sdk.Drivers/DotOS.Drivers.csproj" />
+    <Project Path="src/User/Tls/DotOS.Tls.csproj" />
+  </Folder>
+  <Folder Name="/src/User/Apps/">
+    <Project Path="src/User/Apps/Fetch/Fetch.csproj" />
+    <Project Path="src/User/Apps/TextEditor/TextEditor.csproj" />
+  </Folder>
+  <Folder Name="/src/User/Apps/Commands/">
+    <Project Path="src/User/Apps/Commands/Append/Append.csproj" />
+    <Project Path="src/User/Apps/Commands/Cat/Cat.csproj" />
+    <Project Path="src/User/Apps/Commands/Cp/Cp.csproj" />
+    <Project Path="src/User/Apps/Commands/Ls/Ls.csproj" />
+    <Project Path="src/User/Apps/Commands/Mkdir/Mkdir.csproj" />
+    <Project Path="src/User/Apps/Commands/Mv/Mv.csproj" />
+    <Project Path="src/User/Apps/Commands/Ping/Ping.csproj" />
+    <Project Path="src/User/Apps/Commands/Rm/Rm.csproj" />
+  </Folder>
+  <Folder Name="/src/User/Drivers/Acpi/">
+    <Project Path="src/User/Drivers/Acpi/AcpiAc/AcpiAc.csproj" />
+    <Project Path="src/User/Drivers/Acpi/AcpiBattery/AcpiBattery.csproj" />
+    <Project Path="src/User/Drivers/Acpi/AcpiButton/AcpiButton.csproj" />
+    <Project Path="src/User/Drivers/Acpi/AcpiEvents/AcpiEvents.csproj" />
+    <Project Path="src/User/Drivers/Acpi/AcpiThermal/AcpiThermal.csproj" />
+  </Folder>
+  <Folder Name="/src/User/Drivers/Block/">
+    <Project Path="src/User/Drivers/Block/Ahci/Ahci.csproj" />
+    <Project Path="src/User/Drivers/Block/BcmSdHost/BcmSdHost.csproj" />
+    <Project Path="src/User/Drivers/Block/Nvme/Nvme.csproj" />
+    <Project Path="src/User/Drivers/Block/UsbStorage/UsbStorage.csproj" />
+    <Project Path="src/User/Drivers/Block/VirtioBlk/VirtioBlk.csproj" />
+  </Folder>
+  <Folder Name="/src/User/Drivers/Bus/">
+    <Project Path="src/User/Drivers/Bus/DtPlatform/DtPlatform.csproj" />
+    <Project Path="src/User/Drivers/Bus/Dwc2/Dwc2.csproj" />
+    <Project Path="src/User/Drivers/Bus/Pci/Pci.csproj" />
+    <Project Path="src/User/Drivers/Bus/UsbHub/UsbHub.csproj" />
+    <Project Path="src/User/Drivers/Bus/Xhci/Xhci.csproj" />
+  </Folder>
+  <Folder Name="/src/User/Drivers/Display/">
+    <Project Path="src/User/Drivers/Display/BootFramebuffer/BootFramebuffer.csproj" />
+  </Folder>
+  <Folder Name="/src/User/Drivers/Fs/">
+    <Project Path="src/User/Drivers/Fs/Fat32/Fat32.csproj" />
+    <Project Path="src/User/Drivers/Fs/RamFs/RamFs.csproj" />
+  </Folder>
+  <Folder Name="/src/User/Drivers/Input/">
+    <Project Path="src/User/Drivers/Input/Ps2/Ps2.csproj" />
+    <Project Path="src/User/Drivers/Input/UsbHid/UsbHid.csproj" />
+  </Folder>
+  <Folder Name="/src/User/Drivers/Misc/">
+    <Project Path="src/User/Drivers/Misc/BcmGpio/BcmGpio.csproj" />
+    <Project Path="src/User/Drivers/Misc/BootClock/BootClock.csproj" />
+    <Project Path="src/User/Drivers/Misc/CmosRtc/CmosRtc.csproj" />
+    <Project Path="src/User/Drivers/Misc/GoldfishRtc/GoldfishRtc.csproj" />
+    <Project Path="src/User/Drivers/Misc/Pl011/Pl011.csproj" />
+    <Project Path="src/User/Drivers/Misc/Pl031Rtc/Pl031Rtc.csproj" />
+    <Project Path="src/User/Drivers/Misc/Uart16550/Uart16550.csproj" />
+    <Project Path="src/User/Drivers/Misc/VirtioConsole/VirtioConsole.csproj" />
+  </Folder>
+  <Folder Name="/src/User/Drivers/Net/">
+    <Project Path="src/User/Drivers/Net/E1000e/E1000e.csproj" />
+    <Project Path="src/User/Drivers/Net/MicrochipNet/MicrochipNet.csproj" />
+    <Project Path="src/User/Drivers/Net/UsbNet/UsbNet.csproj" />
+    <Project Path="src/User/Drivers/Net/VirtioNet/VirtioNet.csproj" />
+  </Folder>
+  <Folder Name="/src/User/Subsystems/">
+    <Project Path="src/User/Subsystems/Acpi/Acpi.csproj" />
+    <Project Path="src/User/Subsystems/ApiNative/ApiNative.csproj" />
+    <Project Path="src/User/Subsystems/Config/Config.csproj" />
+    <Project Path="src/User/Subsystems/Console/Console.csproj" />
+    <Project Path="src/User/Subsystems/Debug/Debug.csproj" />
+    <Project Path="src/User/Subsystems/Deploy/Deploy.csproj" />
+    <Project Path="src/User/Subsystems/Desktop/Desktop.csproj" />
+    <Project Path="src/User/Subsystems/Device/Device.csproj" />
+    <Project Path="src/User/Subsystems/Display/Display.csproj" />
+    <Project Path="src/User/Subsystems/FileSystem/FileSystem.csproj" />
+    <Project Path="src/User/Subsystems/Files/Files.csproj" />
+    <Project Path="src/User/Subsystems/Init/DotOS.Init.csproj" />
+    <Project Path="src/User/Subsystems/Input/Input.csproj" />
+    <Project Path="src/User/Subsystems/Log/Log.csproj" />
+    <Project Path="src/User/Subsystems/Name/Name.csproj" />
+    <Project Path="src/User/Subsystems/Network/Network.csproj" />
+    <Project Path="src/User/Subsystems/Package/Package.csproj" />
+    <Project Path="src/User/Subsystems/Permissions/Permissions.csproj" />
+    <Project Path="src/User/Subsystems/Picker/Picker.csproj" />
+    <Project Path="src/User/Subsystems/Power/Power.csproj" />
+    <Project Path="src/User/Subsystems/Process/Process.csproj" />
+    <Project Path="src/User/Subsystems/Settings/Settings.csproj" />
+    <Project Path="src/User/Subsystems/Shell/Shell.csproj" />
+    <Project Path="src/User/Subsystems/Software/Software.csproj" />
+    <Project Path="src/User/Subsystems/Storage/Storage.csproj" />
+    <Project Path="src/User/Subsystems/Terminal/Terminal.csproj" />
+    <Project Path="src/User/Subsystems/Time/Time.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Analyzers/DotOS.Tests.Analyzers.csproj" />
+    <Project Path="tests/Host/DotOS.Tests.Host.csproj" />
+    <Project Path="tests/Integration/DotOS.Tests.Integration.csproj" />
+    <Project Path="tests/RuntimeHelperProbe/RuntimeHelperProbe.csproj" />
+  </Folder>
+  <Folder Name="/tests/UserPrograms/">
+    <Project Path="tests/UserPrograms/ClosingApp/ClosingApp.csproj" />
+    <Project Path="tests/UserPrograms/CrashApp/CrashApp.csproj" />
+    <Project Path="tests/UserPrograms/CrashAppPlain/CrashAppPlain.csproj" />
+    <Project Path="tests/UserPrograms/DataApp/DataApp.csproj" />
+    <Project Path="tests/UserPrograms/DebugApp/DebugApp.csproj" />
+    <Project Path="tests/UserPrograms/DeviceTests/DeviceTests.csproj" />
+    <Project Path="tests/UserPrograms/EduDriver/EduDriver.csproj" />
+    <Project Path="tests/UserPrograms/FileTests/FileTests.csproj" />
+    <Project Path="tests/UserPrograms/GreedyApp/GreedyApp.csproj" />
+    <Project Path="tests/UserPrograms/GuiApp/GuiApp.csproj" />
+    <Project Path="tests/UserPrograms/IntxDriver/IntxDriver.csproj" />
+    <Project Path="tests/UserPrograms/KernelTests/KernelTests.csproj" />
+    <Project Path="tests/UserPrograms/LogApp/LogApp.csproj" />
+    <Project Path="tests/UserPrograms/NameTests/NameTests.csproj" />
+    <Project Path="tests/UserPrograms/NetworkApp/NetworkApp.csproj" />
+    <Project Path="tests/UserPrograms/NetworkTests/NetworkTests.csproj" />
+    <Project Path="tests/UserPrograms/PackageApp/PackageApp.csproj" />
+    <Project Path="tests/UserPrograms/PermissionApp/PermissionApp.csproj" />
+    <Project Path="tests/UserPrograms/PolicyApp/PolicyApp.csproj" />
+    <Project Path="tests/UserPrograms/SubsystemTests/SubsystemTests.csproj" />
+    <Project Path="tests/UserPrograms/SyscallFuzzer/SyscallFuzzer.csproj" />
+    <Project Path="tests/UserPrograms/TamperedApp/TamperedApp.csproj" />
+    <Project Path="tests/UserPrograms/TestDriver/TestDriver.csproj" />
+    <Project Path="tests/UserPrograms/TestFileSystem/TestFileSystem.csproj" />
+    <Project Path="tests/UserPrograms/VolumeTests/VolumeTests.csproj" />
+    <Project Path="tests/UserPrograms/WindowApp/WindowApp.csproj" />
+  </Folder>
+  <Folder Name="/tools/">
+    <Project Path="tools/Analyzers/DotOS.Analyzers.csproj" />
+    <Project Path="tools/CortexA53/DotOS.CortexA53.csproj" />
+    <Project Path="tools/Dk/DotOS.Dk.csproj" />
+    <Project Path="tools/DriverManifest/DotOS.DriverManifest.csproj" />
+    <Project Path="tools/IpcGenerator/DotOS.IpcGenerator.csproj" />
+    <Project Path="tools/Sign/DotOS.Sign.csproj" />
+    <Project Path="tools/TrustedRoots/DotOS.TrustedRoots.csproj" />
+  </Folder>
+</Solution>

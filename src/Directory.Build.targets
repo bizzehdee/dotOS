@@ -13,7 +13,7 @@
     <AllowUnsafeBlocks Condition="'$(DotOSSafe)' == 'true'">false</AllowUnsafeBlocks>
     <DisableTransitiveProjectReferences Condition="'$(DotOSSafe)' == 'true'">true</DisableTransitiveProjectReferences>
     <!-- A program has Main: ILC generates __managed__Main around it (#42); no host app launcher is built. -->
-    <OutputType Condition="'$(DotOSSafe)' == 'true' and '$(DotOSKind)' != 'Library' or '$(DotOSKind)' == 'Test'">Exe</OutputType>
+    <OutputType Condition="('$(DotOSSafe)' == 'true' and '$(DotOSKind)' != 'Library') or '$(DotOSKind)' == 'Test'">Exe</OutputType>
     <UseAppHost>false</UseAppHost>
     <GenerateRuntimeConfigurationFiles>false</GenerateRuntimeConfigurationFiles>
   </PropertyGroup>
@@ -38,5 +38,15 @@
   </ItemGroup>
   <Target Name="DotOSRequireKind" BeforeTargets="CoreCompile" Condition="'$(DotOSKind)' == ''">
     <Error Text="$(MSBuildProjectName) sets no DotOSKind (Kernel, TrustedCore, Test, Subsystem, Driver, App or Library): see src/Directory.Build.targets." />
+  </Target>
+  <!--
+    C#'s language server withholds a project's errors until it takes it for loaded, which needs a reference to a compiled assembly or a System.Object of the project's own (#190). Ours have
+    references to projects alone. So an editor, and never a build, gets one to an assembly that every .NET SDK has, under an alias: none of its names can be seen.
+    Not the corlib, which the compiler knows by its having no reference at all.
+  -->
+  <Target Name="AddEditorReference" BeforeTargets="CoreCompile" Condition="'$(DesignTimeBuild)' == 'true' and '$(AssemblyName)' != 'DotOS.Corlib'">
+    <ItemGroup>
+      <ReferencePathWithRefAssemblies Include="$(MSBuildToolsPath)/Microsoft.Build.Framework.dll" Aliases="for_the_editor_only" />
+    </ItemGroup>
   </Target>
 </Project>

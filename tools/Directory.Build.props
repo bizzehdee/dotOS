@@ -1,0 +1,6 @@
+<Project>
+  <!-- An editor takes the analyzers and the IPC generator from where the build scripts put them, which is Release (#190). Without this it would look in Debug, where nobody builds them. -->
+  <PropertyGroup Condition="'$(DesignTimeBuild)' == 'true' and '$(Configuration)' == ''">
+    <Configuration>Release</Configuration>
+  </PropertyGroup>
+</Project>

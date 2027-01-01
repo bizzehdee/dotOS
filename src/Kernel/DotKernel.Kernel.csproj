@@ -1,4 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
+  <!-- The architecture that an editor shows, as build/editor-arch.sh has set it (#190). A build is always told. -->
+  <Import Project="../../out/editor-arch.props" Condition="'$(DesignTimeBuild)' == 'true' and Exists('../../out/editor-arch.props')" />
   <PropertyGroup>
     <AssemblyName>DotKernel.Kernel</AssemblyName>
     <DotOSKind>Kernel</DotOSKind>

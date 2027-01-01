@@ -1,0 +1,16 @@
+{
+  "dotnet.defaultSolution": "dotOS.slnx",
+  "files.watcherExclude": {
+    "**/bin/**": true,
+    "**/obj/**": true,
+    "out/**": true,
+    ".cache/**": true
+  },
+  "search.exclude": {
+    "**/bin": true,
+    "**/obj": true,
+    "out": true,
+    ".cache": true,
+    "research/sources": true
+  }
+}
