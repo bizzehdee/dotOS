@@ -1021,9 +1021,11 @@ Power management is split between the kernel HAL (mechanisms) and a user-mode **
 - **Project templates** (`dotnet new dk-app`, `dk-gui-app`, `dk-driver`, `dk-subsystem`, `dk-library`), each with a host-side test project.
 - **`dk` command-line tool** (a .NET local tool, `dotnet dk`; grows out of `build.sh`/`run.sh`):
   - `dk image` builds a bootable multi-architecture disk image;
-  - `dk run --arch arm64 --smp 8 --devices nvme,usb-kbd,e1000e` boots it in QEMU with the chosen devices;
+  - `dk run --arch arm64 --smp 8 --devices nvme,usb-kbd,e1000e` boots it in QEMU with the chosen devices, and `--disk FILE` keeps what the system writes (#199);
   - `dk deploy` pushes a package into a running VM (over virtio-serial, later the network) through the Package subsystem's developer mode;
-  - to come: `dk package` builds, signs and packs one app or driver (#198); `dk run` with chosen devices and a disk that is kept (#199); `dk debug` (#197), `dk logs` (#207), `dk symbolize` for crash reports (#206), `dk test` for integration tests in QEMU (#208), `dk sign` and `dk keys`.
+  - `dk package` builds, signs and packs one app or driver (#198);
+  - `dk debug` opens GDB on a running app (#197);
+  - to come: `dk logs` (#207), `dk symbolize` for crash reports (#206), `dk test` for integration tests in QEMU (#208), `dk sign` and `dk keys`.
 - **Debugging**
   - Kernel: QEMU's gdbstub with `gdb-multiarch`, LLDB or VS Code, stepping through the C# source thanks to ILC's DWARF output.
   - Apps, drivers and subsystems: a **Debug subsystem** built on exception ports and the thread-state syscalls (M7) speaks the GDB remote protocol over virtio-serial or TCP, so a debugger can attach to one component while the rest of the system keeps running. Breakpoints are written into the debuggee's code through a capability-gated kernel call that preserves W^X and one-owner pages (the code page is modified by the kernel, never shared).
@@ -1514,3 +1516,4 @@ Almost everything the kernel uses is architectural and identical on both vendors
 | How a line to the outside is told from another (#196) | **By the name that VIRTIO lets whoever sets up the machine give a port; an unnamed console is neither** | Their order depends on the machine. A name proves nothing about who is at the other end, so the owner is asked as before. |
 | How `dk debug` gives an app to GDB (#197) | **It attaches, closes its connection and GDB connects to the same line, where Debug still holds the app** | No second port on the host that others could reach, and an editor's adapter needs no way of choosing an app. Code in memory is compared with the program file first, as wrong lines are worse than none. |
 | How `dk package` stays true to `build.sh` (#198) | **Both use build/lib/programs.sh; an image is compiled again only when a hash of what it is made of, or of what makes it, differs** | Two ways to make a program would drift apart. Times of files say nothing after a checkout. |
+| Where the devices of `dk run` are known (#199) | **In `dk`, as a short list of names that all work on every architecture; `run.sh` gets QEMU's arguments** | `--print` then shows all of it, and `run.sh` stays as it is for who wants anything else. A disk without a file is empty and temporary, so a driver's author needs to prepare none. |

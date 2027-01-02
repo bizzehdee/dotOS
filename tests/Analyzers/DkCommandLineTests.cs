@@ -24,9 +24,44 @@ public sealed class DkCommandLineTests
     public void RunBootsTheImageWithItsOptions()
     {
         Assert.Equal("build/run.sh --arch riscv64 --scenario user-app -- -smp 4",
-            DkCommandLine.Run(Parse("--root", "/r", "run", "--arch", "riscv64", "--scenario", "user-app", "--smp", "4")).Describe());
-        Assert.Equal("build/run.sh --arch x64", DkCommandLine.Run(Parse("run", "--arch", "x64")).Describe());
+            Run(Parse("--root", "/r", "run", "--arch", "riscv64", "--scenario", "user-app", "--smp", "4")).Describe());
+        Assert.Equal("build/run.sh --arch x64", Run(Parse("run", "--arch", "x64")).Describe());
     }
+
+    [Fact]
+    public void RunGivesTheMachineWhatItWasAskedFor()
+    {
+        Assert.Equal("build/run.sh --arch x64 --image /work/my.img --amd-iommu --deploy-port 4445 -- -smp 2 -display gtk -device 'qemu-xhci,id=dkusb,p2=8,p3=8'"
+            + " -drive 'if=none,id=dk0,format=raw,file=/work/a=b.img' -device 'nvme,drive=dk0,serial=dk0' -netdev 'user,id=dk1' -device 'virtio-net-pci-non-transitional,netdev=dk1,iommu_platform=on'"
+            + " -device 'usb-kbd,bus=dkusb.0'",
+            Run(Parse("run", "--devices", "nvme=a=b.img,virtio-net,usb-kbd", "--arch", "x64", "--disk", "my.img", "--amd-iommu", "--window", "--smp", "2", "--deploy-port", "4445")).Describe());
+        Assert.Equal("build/run.sh --arch arm64 --gdb-port 1234 -- -device 'ahci,id=dkahci' -drive 'if=none,id=dk0,driver=null-co,size=64M,read-zeroes=on,snapshot=on' -device 'ide-hd,bus=dkahci.0,drive=dk0'"
+            + " -drive 'if=none,id=dk1,driver=null-co,size=64M,read-zeroes=on,snapshot=on' -device 'ide-hd,bus=dkahci.1,drive=dk1'",
+            Run(Parse("run", "--arch", "arm64", "--gdb-port", "1234", "--devices", "sata,sata")).Describe());
+    }
+
+    /// <summary>Where the machine has no keyboard and mouse of its own, a window brings them, once.</summary>
+    [Theory]
+    [InlineData("x64", 0)]
+    [InlineData("arm64", 1)]
+    [InlineData("riscv64", 1)]
+    public void AWindowComesWithSomethingToTypeWith(string arch, int count)
+    {
+        var line = Run(Parse("run", "--arch", arch, "--window")).Describe();
+        Assert.Equal(count, line.Split("usb-kbd").Length - 1);
+        Assert.Equal(count, line.Split("usb-mouse").Length - 1);
+        Assert.Equal(1, Run(Parse("run", "--arch", arch, "--window", "--devices", "usb-kbd")).Describe().Split("usb-kbd").Length - 1);
+    }
+
+    [Fact]
+    public void TheHelpNamesEveryDevice()
+    {
+        Assert.Contains(DkDevices.Known, DkCommandLine.Usage, StringComparison.Ordinal);
+        foreach (var name in DkDevices.Known.Replace("[=FILE]", "", StringComparison.Ordinal).Split(", "))
+            Assert.True(DkDevices.TryParse(name, out var devices, out _) && DkDevices.Arguments(devices, hasIommu: false).Count >= 2, name);
+    }
+
+    private static DkPlan Run(DkCommand command) => DkCommandLine.Run(command, path => "/work/" + path, "gtk");
 
     [Fact]
     public void DeployTakesAPackageAndAPort()
@@ -34,7 +69,7 @@ public sealed class DkCommandLineTests
         var command = Parse("deploy", "app.dkpkg");
         Assert.Equal(("app.dkpkg", DkCommandLine.DefaultDeployPort), (command.Package, command.DeployPort));
         Assert.Equal(5000, Parse("deploy", "--port", "5000", "app.dkpkg").DeployPort);
-        Assert.Equal("build/run.sh --arch arm64 --deploy-port 4445", DkCommandLine.Run(Parse("run", "--arch", "arm64", "--deploy-port", "4445")).Describe());
+        Assert.Equal("build/run.sh --arch arm64 --deploy-port 4445", Run(Parse("run", "--arch", "arm64", "--deploy-port", "4445")).Describe());
     }
 
     [Fact]
@@ -54,7 +89,7 @@ public sealed class DkCommandLineTests
         command = Parse("debug", "--port", "5000", "--program", "a/b", "my-app", "--", "-i", "dap", "--port");
         Assert.Equal(("my-app", 5000, "a/b"), (command.App, command.DebugPort, command.Program));
         Assert.Equal(["-i", "dap", "--port"], command.GdbArguments);
-        Assert.Equal("build/run.sh --arch arm64 --debug-port 4446", DkCommandLine.Run(Parse("run", "--arch", "arm64", "--debug-port", "4446")).Describe());
+        Assert.Equal("build/run.sh --arch arm64 --debug-port 4446", Run(Parse("run", "--arch", "arm64", "--debug-port", "4446")).Describe());
     }
 
     [Theory]
@@ -80,6 +115,24 @@ public sealed class DkCommandLineTests
     [InlineData("--program belongs to dk debug", new[] { "run", "--arch", "x64", "--program", "a" })]
     [InlineData("unknown argument", new[] { "run", "--arch", "x64", "--", "-i" })]
     [InlineData("--port belongs to dk deploy", new[] { "run", "--arch", "x64", "--port", "4445" })]
+    [InlineData("there is no device 'floppy'; these there are: nvme[=FILE], ", new[] { "run", "--arch", "x64", "--devices", "nvme,floppy" })]
+    [InlineData("there is no device ''", new[] { "run", "--arch", "x64", "--devices", "nvme," })]
+    [InlineData("there is no device 'NVME'", new[] { "run", "--arch", "x64", "--devices", "NVME" })]
+    [InlineData("'edu' takes no file", new[] { "run", "--arch", "x64", "--devices", "edu=a" })]
+    [InlineData("'sata=' needs a file", new[] { "run", "--arch", "x64", "--devices", "sata=" })]
+    [InlineData("'e1000e' is there twice", new[] { "run", "--arch", "x64", "--devices", "e1000e,edu,e1000e" })]
+    [InlineData("there is room for 6 sata disks", new[] { "run", "--arch", "x64", "--devices", "sata,sata,sata,sata,sata,sata,sata" })]
+    [InlineData("--devices needs a value", new[] { "run", "--arch", "x64", "--devices" })]
+    [InlineData("--devices belongs to dk run", new[] { "image", "--devices", "nvme" })]
+    [InlineData("--disk belongs to dk run", new[] { "package", "a", "--disk", "b" })]
+    [InlineData("--window belongs to dk run", new[] { "debug", "a", "--window" })]
+    [InlineData("--iommu belongs to dk run", new[] { "deploy", "a", "--iommu" })]
+    [InlineData("--gdb-port must be a number", new[] { "run", "--arch", "x64", "--gdb-port", "0" })]
+    [InlineData("--scenario boots an image of its own", new[] { "run", "--arch", "x64", "--disk", "a", "--scenario", "b" })]
+    [InlineData("--gdb-port does not go with --disk", new[] { "run", "--arch", "x64", "--disk", "a", "--gdb-port", "1234" })]
+    [InlineData("--amd-iommu is for x64 only", new[] { "run", "--arch", "arm64", "--amd-iommu" })]
+    [InlineData("a machine has one IOMMU", new[] { "run", "--arch", "x64", "--iommu", "--amd-iommu" })]
+    [InlineData("QEMU's riscv64 machine has no display", new[] { "run", "--arch", "riscv64", "--window", "--iommu" })]
     [InlineData("no command", new string[0])]
     [InlineData("unknown command", new[] { "flash" })]
     [InlineData("unknown argument", new[] { "image", "--force" })]

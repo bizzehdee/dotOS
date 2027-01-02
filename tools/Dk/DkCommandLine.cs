@@ -5,7 +5,10 @@ namespace DotOS.Tools.Dk;
 /// <summary>What <c>dk</c> was asked to do (#47), parsed and checked, before any app is looked at.</summary>
 public sealed record DkCommand(string Verb, string? Root, bool Print, string? Arch, IReadOnlyList<string> AppDirectories, int? Cpus, string? Scenario, int? DeployPort, string? Package,
     int? DebugPort = null, string? App = null, string? Program = null, IReadOnlyList<string>? GdbArguments = null,
-    string? Project = null, string? Version = null, string? Output = null);
+    string? Project = null, string? Version = null, string? Output = null, DkMachine? Machine = null);
+
+/// <summary>What else <c>dk run</c> gives the machine (#199). <paramref name="Iommu"/> is the option of run.sh.</summary>
+public sealed record DkMachine(IReadOnlyList<DkDevice> Devices, string? Disk, string? Iommu, int? GdbPort, bool HasWindow);
 
 /// <summary>One script run: the script under the repository root, its arguments, and its extra environment.</summary>
 public sealed record DkPlan(string Script, IReadOnlyList<string> Arguments, IReadOnlyDictionary<string, string> Environment)
@@ -29,14 +32,20 @@ public sealed record DkPlan(string Script, IReadOnlyList<string> Arguments, IRea
 /// </summary>
 public static partial class DkCommandLine
 {
-    public const string Usage = """
+    public static string Usage => UsageText.Replace("KNOWN", DkDevices.Known, StringComparison.Ordinal);
+
+    private const string UsageText = """
         usage: dk [--root DIR] [--print] image [--arch x64|arm64|riscv64|all] [--app PROJECT_DIR]...
-               dk [--root DIR] [--print] run --arch x64|arm64|riscv64 [--smp N] [--scenario NAME] [--deploy-port N] [--debug-port N]
+               dk [--root DIR] [--print] run --arch x64|arm64|riscv64 [--smp N] [--devices LIST] [--disk FILE] [--window]
+                  [--deploy-port N] [--debug-port N] [--gdb-port N] [--iommu | --amd-iommu] [--scenario NAME]
                dk [--root DIR] [--print] package PROJECT_DIR [--arch x64|arm64|riscv64|all] [--version N.N.N] [--output FILE]
                dk deploy PACKAGE [--port N]
                dk [--root DIR] debug APP [--port N] [--program FILE] [-- GDB arguments]
           image      build the disk images (build/build.sh), with each --app project compiled, signed and added to the initrd
-          run        boot a built disk image under QEMU (build/run.sh)
+          run        boot a built disk image under QEMU (build/run.sh). What the system writes is gone afterwards, except with --disk, whose FILE is made
+                     from that image the first time. --window shows the display. --gdb-port waits there for a debugger of the kernel.
+                     LIST is names with commas between them, of
+                     KNOWN
           package    compile, sign and pack one app or driver into a .dkpkg file (build/package.sh), and nothing else. Without --version an app has its
                      project's; a driver always has its own. Without --output it is in the project's bin
           deploy     install a .dkpkg file in a machine that dk run --deploy-port started, whose owner has to allow it (port 4445 unless given)
@@ -58,7 +67,11 @@ public static partial class DkCommandLine
     {
         command = null;
         error = "";
-        string? verb = null, root = null, arch = null, scenario = null, package = null, app = null, program = null, project = null, version = null, output = null;
+        string? verb = null, root = null, arch = null, scenario = null, package = null, app = null, program = null, project = null, version = null, output = null, disk = null, iommu = null;
+        string? runOnly = null;             // the first option given that only dk run has
+        IReadOnlyList<DkDevice> devices = [];
+        var hasWindow = false;
+        int? gdbPort = null;
         int? cpus = null, deployPort = null, debugPort = null, port = null;
         string[]? gdbArguments = null;
         var print = false;
@@ -77,7 +90,22 @@ public static partial class DkCommandLine
                 case "--print":
                     print = true;
                     continue;
-                case "--root" or "--arch" or "--app" or "--smp" or "--scenario" or "--deploy-port" or "--debug-port" or "--port" or "--program" or "--version" or "--output":
+                case "--window":
+                    runOnly ??= arg;
+                    hasWindow = true;
+                    continue;
+                case "--iommu" or "--amd-iommu":
+                    if (iommu != null && iommu != arg)
+                    {
+                        error = "a machine has one IOMMU: give --iommu or --amd-iommu";
+                        return false;
+                    }
+
+                    runOnly ??= arg;
+                    iommu = arg;
+                    continue;
+                case "--root" or "--arch" or "--app" or "--smp" or "--scenario" or "--deploy-port" or "--debug-port" or "--port" or "--program" or "--version" or "--output"
+                    or "--devices" or "--disk" or "--gdb-port":
                     if (i + 1 >= args.Count)
                     {
                         error = arg + " needs a value";
@@ -85,6 +113,8 @@ public static partial class DkCommandLine
                     }
 
                     var value = args[++i];
+                    if (arg is "--devices" or "--disk" or "--gdb-port")
+                        runOnly ??= arg;
                     if (arg == "--root")
                         root = value;
                     else if (arg == "--arch")
@@ -99,7 +129,15 @@ public static partial class DkCommandLine
                         version = value;
                     else if (arg == "--output")
                         output = value;
-                    else if (arg is "--deploy-port" or "--debug-port" or "--port")
+                    else if (arg == "--disk")
+                        disk = value;
+                    else if (arg == "--devices")
+                    {
+                        if (!DkDevices.TryParse(value, out var more, out error))
+                            return false;
+                        devices = more;
+                    }
+                    else if (arg is "--gdb-port" or "--deploy-port" or "--debug-port" or "--port")
                     {
                         if (!ushort.TryParse(value, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var number) || number == 0)
                         {
@@ -109,6 +147,8 @@ public static partial class DkCommandLine
 
                         if (arg == "--port")
                             port = number;
+                        else if (arg == "--gdb-port")
+                            gdbPort = number;
                         else if (arg == "--debug-port")
                             debugPort = number;
                         else
@@ -155,6 +195,12 @@ public static partial class DkCommandLine
         if (verb != null && verb != "run" && (deployPort ?? debugPort) != null)
         {
             error = (deployPort != null ? "--deploy-port" : "--debug-port") + " belongs to dk run";
+            return false;
+        }
+
+        if (verb != null && verb != "run" && runOnly != null)
+        {
+            error = runOnly + " belongs to dk run";
             return false;
         }
 
@@ -275,6 +321,25 @@ public static partial class DkCommandLine
                     return false;
                 }
 
+                if (disk != null && (scenario != null || gdbPort != null))
+                {
+                    error = scenario != null ? "--scenario boots an image of its own, and not --disk"
+                        : "--gdb-port does not go with --disk: the kernel is at a random address there, and no breakpoint would be hit";
+                    return false;
+                }
+
+                if (iommu == "--amd-iommu" && arch != "x64")
+                {
+                    error = "--amd-iommu is for x64 only";
+                    return false;
+                }
+
+                if (hasWindow && iommu != null && arch == "riscv64")
+                {
+                    error = "QEMU's riscv64 machine has no display beside an IOMMU: give --window or --iommu";
+                    return false;
+                }
+
                 break;
             case null:
                 error = "no command: give image, run, package, deploy or debug";
@@ -284,7 +349,8 @@ public static partial class DkCommandLine
                 return false;
         }
 
-        command = new DkCommand(verb, root, print, arch, apps, cpus, scenario, deployPort, package, debugPort, app, program, gdbArguments, project, version, output);
+        command = new DkCommand(verb, root, print, arch, apps, cpus, scenario, deployPort, package, debugPort, app, program, gdbArguments, project, version, output,
+            new DkMachine(devices, disk, iommu, gdbPort, hasWindow));
         return true;
     }
 
@@ -331,19 +397,46 @@ public static partial class DkCommandLine
         return new DkPlan("build/package.sh", arguments, new Dictionary<string, string>());
     }
 
-    /// <summary>The <c>build/run.sh</c> run for <c>dk run</c>.</summary>
-    public static DkPlan Run(DkCommand command)
+    /// <summary>
+    /// The <c>build/run.sh</c> run for <c>dk run</c>, with the full path of each file. <paramref name="display"/> is what QEMU calls a window on this computer.
+    /// </summary>
+    public static DkPlan Run(DkCommand command, Func<string, string> absolute, string display)
     {
+        var machine = command.Machine!;
         var arguments = new List<string> { "--arch", command.Arch! };
         if (command.Scenario != null)
             arguments.AddRange(["--scenario", command.Scenario]);
-        if (command.DeployPort != null)
-            arguments.AddRange(["--deploy-port", command.DeployPort.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)]);
-        if (command.DebugPort != null)
-            arguments.AddRange(["--debug-port", command.DebugPort.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)]);
-        if (command.Cpus != null)
-            arguments.AddRange(["--", "-smp", command.Cpus.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)]);
+        if (machine.Disk != null)
+            arguments.AddRange(["--image", absolute(machine.Disk)]);
+        if (machine.Iommu != null)
+            arguments.Add(machine.Iommu);
+        Port("--gdb-port", machine.GdbPort);
+        Port("--deploy-port", command.DeployPort);
+        Port("--debug-port", command.DebugPort);
+
+        List<string> qemu = command.Cpus is { } cpus ? ["-smp", cpus.ToString(System.Globalization.CultureInfo.InvariantCulture)] : [];
+        List<DkDevice> devices = [.. machine.Devices.Select(device => device with { File = device.File == null ? null : absolute(device.File) })];
+        if (machine.HasWindow)
+        {
+            qemu.AddRange(["-display", display]);
+            // x64 has PS/2, and the other two nothing to type or point with.
+            foreach (var name in command.Arch == "x64" ? (string[])[] : ["usb-kbd", "usb-mouse"])
+            {
+                if (!devices.Any(device => device.Name == name))
+                    devices.Add(new DkDevice(name, null));
+            }
+        }
+
+        qemu.AddRange(DkDevices.Arguments(devices, machine.Iommu != null));
+        if (qemu.Count != 0)
+            arguments.AddRange(["--", .. qemu]);
         return new DkPlan("build/run.sh", arguments, new Dictionary<string, string>());
+
+        void Port(string option, int? port)
+        {
+            if (port is { } number)
+                arguments.AddRange([option, number.ToString(System.Globalization.CultureInfo.InvariantCulture)]);
+        }
     }
 
     /// <summary>Where a program with its debug information may be: from <c>dk package</c>, which is called as its project is, and from <c>dk image</c>.</summary>

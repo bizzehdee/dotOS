@@ -25,6 +25,7 @@ if (command.Verb == "debug")
     return await DebugAsync(command, root);
 
 DkPlan plan;
+using var kept = new KeptDisk();
 if (command.Verb == "image")
 {
     var apps = new List<(string, string)>();
@@ -56,7 +57,18 @@ else if (command.Verb == "package")
 }
 else
 {
-    plan = DkCommandLine.Run(command);
+    var machine = command.Machine!;
+    foreach (var file in machine.Devices.Select(device => device.File).Append(machine.Disk).OfType<string>())
+    {
+        if (Path.GetFullPath(file).Contains(','))
+            return Fail($"QEMU takes no comma in the path of '{file}'");
+    }
+
+    if (machine.Devices.FirstOrDefault(device => device.File != null && !File.Exists(device.File)) is { } missing)
+        return Fail($"there is no file '{missing.File}' for {missing.Name}");
+    plan = DkCommandLine.Run(command, Path.GetFullPath, OperatingSystem.IsMacOS() ? "cocoa" : OperatingSystem.IsWindows() ? "sdl" : "gtk");
+    if (machine.Disk != null && !command.Print && kept.Open(Path.GetFullPath(machine.Disk), Path.Combine(root, "out", "disk.img"), Say) is { } problem)
+        return Fail(problem);
 }
 
 if (command.Print)
@@ -75,6 +87,8 @@ using (var process = Process.Start(start) ?? throw new InvalidOperationException
     process.WaitForExit();
     return process.ExitCode;
 }
+
+static void Say(string message) => Console.Error.WriteLine("dk: " + message);
 
 static int Fail(string message)
 {
