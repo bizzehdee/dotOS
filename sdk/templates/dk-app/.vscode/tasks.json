@@ -41,6 +41,22 @@
       "problemMatcher": []
     },
     {
+      "label": "dotOS: test in a machine",
+      "type": "process",
+      "command": "dotnet",
+      "args": [
+        "dk",
+        "test",
+        "DkApp.SystemTests",
+        "--arch",
+        "${input:arch}"
+      ],
+      "dependsOn": [
+        "dotOS: restore dk"
+      ],
+      "problemMatcher": "$msCompile"
+    },
+    {
       "label": "dotOS: package",
       "type": "process",
       "command": "dotnet",

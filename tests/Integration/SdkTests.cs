@@ -331,7 +331,7 @@ public sealed class SdkTests : IDisposable
         var token = TestContext.Current.CancellationToken;
         var (_, feed, work, hive, environment) = await PackAsync(token);
         environment["DOTOS_ROOT"] = RepositoryLayout.RepositoryRoot;
-        foreach (var (template, name, tasks) in new[] { ("dk-app", "One", 11), ("dk-gui-app", "Two", 11), ("dk-driver", "Three", 11), ("dk-subsystem", "Four", 5), ("dk-library", "Five", 2) })
+        foreach (var (template, name, tasks) in new[] { ("dk-app", "One", 12), ("dk-gui-app", "Two", 11), ("dk-driver", "Three", 12), ("dk-subsystem", "Four", 5), ("dk-library", "Five", 2) })
         {
             await Succeed("dotnet", ["new", template, "-n", name, "--Feed", feed, "--debug:custom-hive", hive], work, environment);
             var directory = Path.Combine(work, name);
@@ -672,6 +672,57 @@ public sealed class SdkTests : IDisposable
     }
 
     private static string DkTool => Path.Combine(RepositoryLayout.RepositoryRoot, "tools", "Dk", "bin", "Release", "net11.0", "dk.dll");
+
+    /// <summary>
+    /// <c>dk test</c> (#208): the system tests of both templates as they come, and then an app's with one that fails, one that crashes and one that never ends, each in a
+    /// machine of its own.
+    /// </summary>
+    [Fact]
+    public async Task AProjectsOwnTestsRunInAMachine()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var (_, _, work, hive, environment) = await PackAsync(token);
+        await Succeed("dotnet", ["new", "dk-app", "-n", "Hello", "--debug:custom-hive", hive], work, environment);
+        await Succeed("dotnet", ["new", "dk-driver", "-n", "Sample.Driver", "--debug:custom-hive", hive], work, environment);
+        string[] arches = ["x64", "arm64", "riscv64"];
+        foreach (var arch in arches)
+        {
+            var app = await Test(0, "Hello/Hello.SystemTests", "--arch", arch);
+            Assert.Contains("dk: passed: a registered greeter answers", app.StandardOutput, StringComparison.Ordinal);
+            Assert.Contains("dk: 2 passed, 0 failed", app.StandardOutput, StringComparison.Ordinal);
+            Assert.DoesNotContain("the machine's output", app.StandardOutput, StringComparison.Ordinal);
+            var driver = await Test(0, "Sample.Driver/Sample.Driver.SystemTests", "--arch", arch, "--devices", "edu");
+            Assert.Contains("dk: 3 passed, 0 failed", driver.StandardOutput, StringComparison.Ordinal);
+        }
+
+        // The app itself beside its tests, which it has ended before.
+        await Test(0, "Hello/Hello.SystemTests", "--arch", "x64", "--with", "Hello/Hello");
+
+        var source = Path.Combine(work, "Hello", "Hello.SystemTests", "Program.cs");
+        var right = await File.ReadAllTextAsync(source, token);
+        foreach (var (code, test, said, limit) in new[]
+        {
+            (1, "TestRun.Check(false, \"it is so\")", "dk: failed: another: it is so", "240"),
+            (3, "{ string nothing = null; nothing.ToString(); }", "dk: hello.systemtests crashed", "240"),
+            (5, "{ while (true) Thread.Sleep(1000); }", "dk: hello.systemtests did not finish in 100 seconds", "100"),
+        })
+        {
+            await File.WriteAllTextAsync(source, right.Replace("return tests.Finish();", $"tests.Run(\"another\", () => {test});\n            return tests.Finish();", StringComparison.Ordinal), token);
+            foreach (var arch in arches)
+            {
+                var result = await Test(code, "Hello/Hello.SystemTests", "--arch", arch, "--timeout", limit);
+                Assert.Contains(said, result.StandardOutput, StringComparison.Ordinal);
+                Assert.Contains("user hello.systemtests: test passed: a registered greeter answers", result.StandardOutput, StringComparison.Ordinal);
+            }
+        }
+
+        async Task<ProcessResult> Test(int code, params string[] arguments)
+        {
+            var result = await Run("dotnet", [DkTool, "--root", RepositoryLayout.RepositoryRoot, "test", .. arguments], work, environment);
+            Assert.True(result.ExitCode == code, $"{string.Join(' ', arguments)} gave {result.ExitCode}, not {code}.\n{result.Transcript}");
+            return result;
+        }
+    }
 
     private static Task<ProcessResult> Dk(string[] arguments, string directory, Dictionary<string, string> environment) =>
         Succeed("dotnet", [DkTool, "--root", RepositoryLayout.RepositoryRoot, .. arguments], directory, environment);

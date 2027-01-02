@@ -1,0 +1,9 @@
+<Project Sdk="DotOS.Sdk">
+  <!-- Tests in a real system: an app with the code of the other, which dk test runs in a machine of its own. -->
+  <PropertyGroup>
+    <DotOSKind>App</DotOSKind>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../DkApp/**/*.cs" Exclude="../DkApp/bin/**;../DkApp/obj/**;../DkApp/Program.cs" Link="DkApp/%(RecursiveDir)%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

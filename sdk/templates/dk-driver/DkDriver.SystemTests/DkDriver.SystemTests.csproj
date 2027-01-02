@@ -1,0 +1,12 @@
+<Project Sdk="DotOS.Sdk">
+  <!--
+    Tests with the real device: a driver with the code of the other, which dk test installs in a machine of its own. It has to be a driver,
+    as nothing else gets the device's registers, interrupts and DMA.
+  -->
+  <PropertyGroup>
+    <DotOSKind>Driver</DotOSKind>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../DkDriver/**/*.cs" Exclude="../DkDriver/bin/**;../DkDriver/obj/**;../DkDriver/Program.cs" Link="DkDriver/%(RecursiveDir)%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

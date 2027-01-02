@@ -6,7 +6,7 @@ namespace DotOS.Tools.Dk;
 public sealed record DkCommand(string Verb, string? Root, bool Print, string? Arch, IReadOnlyList<string> AppDirectories, int? Cpus, string? Scenario, int? DeployPort, string? Package,
     int? DebugPort = null, string? App = null, string? Program = null, IReadOnlyList<string>? GdbArguments = null,
     string? Project = null, string? Version = null, string? Output = null, DkMachine? Machine = null, string? Configuration = null,
-    bool Start = false, string? Arguments = null, string? HandOver = null, bool UnlessRunning = false, bool Outside = false, bool Wait = false, string? Report = null, bool Follow = false, LogFilter? Filter = null);
+    bool Start = false, string? Arguments = null, string? HandOver = null, bool UnlessRunning = false, bool Outside = false, bool Wait = false, string? Report = null, bool Follow = false, LogFilter? Filter = null, DkTests? Tests = null);
 
 /// <summary>What else <c>dk run</c> gives the machine (#199). <paramref name="Iommu"/> is the option of run.sh.</summary>
 public sealed record DkMachine(IReadOnlyList<DkDevice> Devices, string? Disk, string? Iommu, int? GdbPort, bool HasWindow);
@@ -41,6 +41,7 @@ public static partial class DkCommandLine
                   [--deploy-port N] [--debug-port N] [--gdb-port N] [--iommu | --amd-iommu] [--scenario NAME] [--unless-running]
                dk [--root DIR] [--print] package PROJECT_DIR [--arch x64|arm64|riscv64|all] [--version N.N.N]
                   [--configuration Release|Debug] [--output FILE]
+               dk [--root DIR] test TEST_PROJECT_DIR --arch x64|arm64|riscv64 [--with PROJECT_DIR]... [--devices LIST] [--timeout SECONDS]
                dk deploy PACKAGE [--port N] [--wait]
                dk [--root DIR] debug APP [--start [--arguments TEXT]] [--port N] [--program FILE] [--hand-over DIR | -- GDB arguments]
                dk [--root DIR] debug NAME --outside --arch x64|arm64|riscv64 [--port N] [--program FILE] [--hand-over DIR | -- GDB arguments]
@@ -56,6 +57,10 @@ public static partial class DkCommandLine
                      project's; a driver always has its own. Without --output it is in the project's bin.
                      With --configuration Debug nothing is optimised, so that a debugger finds every local variable; the package says so,
                      and no repository takes it
+          test       pack an app or driver that is made of tests, run it in a machine without a display, and print what came of each. Each --with project
+                     is installed before it, and started if it is an app. It gives 0 when all passed, 1 when one failed, 2 when nothing was tested,
+                     3 after a crash or an early end, 4 when the system itself stopped, and 5 after --timeout (300 unless given); with any but 0
+                     the machine's output is printed too. dk answers the machine's questions to its owner with yes
           deploy     install a .dkpkg file in a machine that dk run --deploy-port started, whose owner has to allow it (port 4445 unless given).
                      --wait also waits for a machine that is being started
           debug      open GDB on an app that runs in a machine that dk run --debug-port started, whose owner has to allow it (port 4446 unless given).
@@ -77,6 +82,8 @@ public static partial class DkCommandLine
     public const int DefaultDeployPort = 4445;
     public const int DefaultDebugPort = 4446;
     public const int DefaultGdbPort = 1234;
+    private const int DefaultTimeout = 300;
+    private const int MaxTimeout = 24 * 60 * 60;
 
     // The programs every initrd already has; an app may not take their names.
     private static readonly string[] Reserved = ["init", "test-driver", "name", "name-tests", "api-native", "greeter-app", "syscall-fuzzer", "kernel-tests", "hello-app", "dotos-build"];
@@ -88,7 +95,9 @@ public static partial class DkCommandLine
         error = "";
         string? verb = null, root = null, arch = null, scenario = null, package = null, app = null, program = null, project = null, version = null, output = null, disk = null, iommu = null, configuration = null;
         string? runOnly = null;             // the first option given that only dk run has
-        IReadOnlyList<DkDevice> devices = [];
+        IReadOnlyList<DkDevice>? devices = null;
+        int? timeout = null;
+        var with = new List<string>();
         var hasWindow = false;
         bool start = false, unlessRunning = false, outside = false, wait = false;
         string? arguments = null, handOver = null, report = null, component = null;
@@ -144,7 +153,7 @@ public static partial class DkCommandLine
                     iommu = arg;
                     continue;
                 case "--root" or "--arch" or "--app" or "--smp" or "--scenario" or "--deploy-port" or "--debug-port" or "--port" or "--program" or "--version" or "--output" or "--configuration"
-                    or "--devices" or "--disk" or "--gdb-port" or "--arguments" or "--hand-over" or "--component" or "--level":
+                    or "--devices" or "--disk" or "--gdb-port" or "--arguments" or "--hand-over" or "--component" or "--level" or "--with" or "--timeout":
                     if (i + 1 >= args.Count)
                     {
                         error = arg + " needs a value";
@@ -152,7 +161,7 @@ public static partial class DkCommandLine
                     }
 
                     var value = args[++i];
-                    if (arg is "--devices" or "--disk" or "--gdb-port")
+                    if (arg is "--disk" or "--gdb-port")
                         runOnly ??= arg;
                     if (arg == "--root")
                         root = value;
@@ -170,6 +179,18 @@ public static partial class DkCommandLine
                         handOver = value;
                     else if (arg == "--component")
                         component = value;
+                    else if (arg == "--with")
+                        with.Add(value);
+                    else if (arg == "--timeout")
+                    {
+                        if (!int.TryParse(value, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var seconds) || seconds is < 1 or > MaxTimeout)
+                        {
+                            error = $"--timeout must be a number of seconds from 1 to {MaxTimeout}";
+                            return false;
+                        }
+
+                        timeout = seconds;
+                    }
                     else if (arg == "--level")
                     {
                         level = Array.IndexOf([.. SystemEvent.Levels], value);
@@ -227,7 +248,7 @@ public static partial class DkCommandLine
                 continue;
             }
 
-            if (verb == "package" && project == null && !arg.StartsWith('-'))
+            if (verb is "package" or "test" && project == null && !arg.StartsWith('-'))
             {
                 project = arg;
                 continue;
@@ -263,6 +284,18 @@ public static partial class DkCommandLine
         if (verb != null && verb != "run" && runOnly != null)
         {
             error = runOnly + " belongs to dk run";
+            return false;
+        }
+
+        if (verb is not (null or "run" or "test") && devices != null)
+        {
+            error = "--devices belongs to dk run and dk test";
+            return false;
+        }
+
+        if (verb is not (null or "test") && (with.Count != 0 || timeout != null))
+        {
+            error = (with.Count != 0 ? "--with" : "--timeout") + " belongs to dk test";
             return false;
         }
 
@@ -327,6 +360,20 @@ public static partial class DkCommandLine
                 if (cpus != null || scenario != null || apps.Count > 0)
                 {
                     error = "dk package takes a project, --arch, --version, --configuration and --output";
+                    return false;
+                }
+
+                break;
+            case "test":
+                if (project == null || arch == null || !Arches.Contains(arch))
+                {
+                    error = project == null ? "dk test needs the directory of a project that is made of tests" : "dk test needs --arch x64, arm64 or riscv64";
+                    return false;
+                }
+
+                if (cpus != null || scenario != null || apps.Count > 0 || print)
+                {
+                    error = "dk test takes a project, --arch, --with, --devices and --timeout";
                     return false;
                 }
 
@@ -463,7 +510,7 @@ public static partial class DkCommandLine
 
                 break;
             case null:
-                error = "no command: give image, run, package, deploy, debug, logs or symbolize";
+                error = "no command: give image, run, package, test, deploy, debug, logs or symbolize";
                 return false;
             default:
                 error = "unknown command '" + verb + "'";
@@ -471,8 +518,8 @@ public static partial class DkCommandLine
         }
 
         command = new DkCommand(verb, root, print, arch, apps, cpus, scenario, deployPort, package, debugPort, app, program, gdbArguments, project, version, output,
-            new DkMachine(devices, disk, iommu, gdbPort, hasWindow), configuration, start, arguments, handOver, unlessRunning, outside, wait, report, follow,
-            new LogFilter(component, level ?? 0));
+            new DkMachine(devices ?? [], disk, iommu, gdbPort, hasWindow), configuration, start, arguments, handOver, unlessRunning, outside, wait, report, follow,
+            new LogFilter(component, level ?? 0), new DkTests(with, TimeSpan.FromSeconds(timeout ?? DefaultTimeout)));
         return true;
     }
 

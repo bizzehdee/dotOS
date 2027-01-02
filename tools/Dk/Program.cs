@@ -33,6 +33,9 @@ if (command.Verb == "debug")
 if (command.Verb == "symbolize")
     return await SymbolizeAsync(command, DkCommandLine.EveryProgramFile(root));
 
+if (command.Verb == "test")
+    return await TestAsync(command, root);
+
 DkPlan plan;
 using var kept = new KeptDisk();
 if (command.Verb == "image")
@@ -43,7 +46,7 @@ if (command.Verb == "image")
         var directory = Path.GetFullPath(given);
         if (!Directory.Exists(directory))
             return Fail($"the app directory '{given}' does not exist");
-        var name = AssemblyName(directory, out var msbuildError);
+        var name = Property(directory, "AssemblyName", out var msbuildError);
         if (name == null)
             return Fail($"could not read the app's AssemblyName in '{given}': {msbuildError}");
         if (!DkCommandLine.TryCheckApp(name, directory, out error))
@@ -95,13 +98,21 @@ if (command.Print)
     return 0;
 }
 
-var start = new ProcessStartInfo(Path.Combine(root, plan.Script)) { UseShellExecute = false, WorkingDirectory = root };
-foreach (var argument in plan.Arguments)
-    start.ArgumentList.Add(argument);
-foreach (var (key, value) in plan.Environment)
-    start.Environment[key] = value;
-using (var process = Process.Start(start) ?? throw new InvalidOperationException("could not start " + plan.Script))
+return RunScript(Script(plan, root));
+
+static ProcessStartInfo Script(DkPlan plan, string root)
 {
+    var start = new ProcessStartInfo(Path.Combine(root, plan.Script)) { UseShellExecute = false, WorkingDirectory = root };
+    foreach (var argument in plan.Arguments)
+        start.ArgumentList.Add(argument);
+    foreach (var (key, value) in plan.Environment)
+        start.Environment[key] = value;
+    return start;
+}
+
+static int RunScript(ProcessStartInfo start)
+{
+    using var process = Process.Start(start) ?? throw new InvalidOperationException("could not start " + start.FileName);
     process.WaitForExit();
     return process.ExitCode;
 }
@@ -112,6 +123,67 @@ static int Fail(string message)
 {
     Console.Error.WriteLine("dk: " + message);
     return 2;
+}
+
+static async Task<int> TestAsync(DkCommand command, string root)
+{
+    List<(string Directory, string Kind)> projects = [];
+    foreach (var given in command.Tests!.With.Append(command.Project!))
+    {
+        var directory = Path.GetFullPath(given);
+        if (!Directory.Exists(directory))
+            return Fail($"there is no directory '{given}'");
+        var kind = Property(directory, "DotOSKind", out var problem);
+        if (kind is not ("App" or "Driver"))
+            return Fail(kind == null ? $"'{given}' has no app or driver: {problem}" : $"'{given}' is no app or driver, but a {kind}");
+        projects.Add((directory, kind));
+    }
+
+    if (command.Machine!.Devices.FirstOrDefault(device => device.File != null && !File.Exists(device.File)) is { } missing)
+        return Fail($"there is no file '{missing.File}' for {missing.Name}");
+    var work = Directory.CreateTempSubdirectory("dk-test-").FullName;
+    try
+    {
+        List<TestedPackage> packages = [];
+        foreach (var (directory, kind) in projects)
+        {
+            var file = Path.Combine(work, $"{packages.Count}.dkpkg");
+            if (RunScript(Script(DkCommandLine.Package(command with { Project = directory, Output = file }, Path.GetFullPath), root)) != 0)
+                return Fail($"{directory} was not packed");
+            packages.Add(new TestedPackage(file, kind == "Driver"));
+        }
+
+        var port = FreePort();
+        using var machine = new QemuMachine(Script(DkCommandLine.Run(command with { DeployPort = port }, Path.GetFullPath, ""), root), port);
+        // The machine is a child of a script, and ends with neither by itself.
+        Console.CancelKeyPress += (_, _) => machine.Dispose();
+        var tests = new SystemTests(machine, text => Console.WriteLine("dk: " + text));
+        var outcome = await tests.RunAsync(packages, command.Tests.Limit);
+        if (outcome != TestOutcome.Passed)
+        {
+            Console.WriteLine("dk: the machine's output:");
+            foreach (var line in tests.Output.Split('\n'))
+                Console.WriteLine(CrashReports.Plain(line.TrimEnd('\r')));
+        }
+
+        return (int)outcome;
+    }
+    catch (IOException e)
+    {
+        return Fail(e.Message);
+    }
+    finally
+    {
+        Directory.Delete(work, recursive: true);
+    }
+}
+
+// Somebody else may take it before QEMU does, which then ends at once and says so.
+static int FreePort()
+{
+    using var free = new TcpListener(IPAddress.Loopback, 0);
+    free.Start();
+    return ((IPEndPoint)free.LocalEndpoint).Port;
 }
 
 static async Task<int> LogsAsync(DkCommand command, int port)
@@ -331,11 +403,11 @@ static bool IsInUse(int port)
 static bool IsOnPath(string program) => (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator)
     .Any(directory => File.Exists(Path.Combine(directory, program)) || File.Exists(Path.Combine(directory, program + ".exe")));
 
-// The project's AssemblyName, which build/build.sh uses as the program's name in the initrd.
-static string? AssemblyName(string directory, out string error)
+// A property of the project, such as its AssemblyName, which build/build.sh uses as the program's name in the initrd.
+static string? Property(string directory, string property, out string error)
 {
     var start = new ProcessStartInfo("dotnet") { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
-    foreach (var argument in new[] { "msbuild", directory, "-nologo", "-getProperty:AssemblyName" })
+    foreach (var argument in new[] { "msbuild", directory, "-nologo", "-getProperty:" + property })
         start.ArgumentList.Add(argument);
     using var process = Process.Start(start)!;
     var output = process.StandardOutput.ReadToEndAsync();
