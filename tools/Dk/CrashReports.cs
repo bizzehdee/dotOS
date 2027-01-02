@@ -70,7 +70,7 @@ public sealed partial class CrashReports(Func<string, string?> find, Func<string
     }
 
     // A program's own lines are in its report, and a terminal acts on more than they should do.
-    private static string Plain(string line)
+    internal static string Plain(string line)
     {
         line = Escape().Replace(line, "");
         if (!line.Any(IsControl))

@@ -1,6 +1,7 @@
 #nullable enable
 using System;
 using DotOS.Abi;
+using DotOS.Interfaces;
 
 namespace DotOS.DebugSubsystem
 {
@@ -34,6 +35,9 @@ namespace DotOS.DebugSubsystem
         /// <see cref="Status.MissingRights"/> before developer mode.
         /// </summary>
         Status Start(string name, string arguments, out ulong id);
+
+        /// <summary>An event of the system's log (#207), as <see cref="ILog.Read"/> gives it. <see cref="Status.MissingRights"/> before developer mode.</summary>
+        Status LogEvent(ulong index, out ulong number, out string component, out LogLevel level, out ulong time, out string message);
 
         /// <summary>Attaches to app <paramref name="id"/> and stops it. <paramref name="loadAddress"/> is what was added to the addresses in its program file.</summary>
         Status Attach(ulong id, out ulong loadAddress);

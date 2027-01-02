@@ -12,9 +12,12 @@ namespace DotOS.ProcessSubsystem
     /// </summary>
     internal sealed partial class ProcessService
     {
-        private const string Question = "Let a debugger on this machine's debug port start, read, change and stop apps until it restarts?";
+        private const string Question = "Let a debugger on this machine's debug port read all logs, and start, read, change and stop apps until it restarts?";
 
         private readonly OwnerConsent _debugging;
+
+        // Kept for Debug (#207): Process reads no logs.
+        private Endpoint _logReader;
 
         public ProcessService() =>
             _debugging = new OwnerConsent(Question, yes => Audit(yes ? "developer mode: on until restart" : "developer mode: refused"));
@@ -104,6 +107,21 @@ namespace DotOS.ProcessSubsystem
             if (entry == null)
                 return Status.NotFound;
             Audit("debugger let go of app " + entry.Name);
+            return Status.Ok;
+        }
+
+        public Status DebugLog(out Endpoint reader)
+        {
+            reader = default;
+            if (!MayDebug())
+                return Status.MissingRights;
+            if (!_logReader.IsValid)
+                return Status.NotFound;
+            reader = _logReader.Duplicate(Rights.Send | Rights.Transfer, out var status);
+            if (status != Status.Ok)
+                return status;
+            IpcServer.ReleaseAfterReply(reader.Handle);
+            Audit("debugger reads the logs");
             return Status.Ok;
         }
 

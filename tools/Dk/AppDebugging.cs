@@ -90,7 +90,8 @@ public static partial class AppDebugging
             : (null, $"{string.Join(" and ", programs.Select(each => each.File))} is not what runs as {name}: it was built at another time");
     }
 
-    private static async Task<string> EnableAsync(DebugLine line, Action<string> say, CancellationToken cancellation)
+    /// <summary>The owner's yes; what is wrong otherwise.</summary>
+    internal static async Task<string> EnableAsync(DebugLine line, Action<string> say, CancellationToken cancellation)
     {
         var hasSaid = false;
         while (true)
@@ -101,9 +102,9 @@ public static partial class AppDebugging
             if (answer.Contains("mode is on", StringComparison.Ordinal))
                 return "";
             if (!answer.Contains("is being asked", StringComparison.Ordinal))
-                return "the owner of the machine did not allow debugging, which stands until it restarts";
+                return "the owner of the machine did not allow that, which stands until it restarts";
             if (!hasSaid)
-                say("the machine asks its owner whether apps may be debugged: answer there");
+                say("the machine asks its owner whether its logs may be read and its apps debugged: answer there");
             hasSaid = true;
             await Task.Delay(BetweenQuestions, cancellation);
         }

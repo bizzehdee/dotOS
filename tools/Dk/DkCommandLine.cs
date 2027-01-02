@@ -6,7 +6,7 @@ namespace DotOS.Tools.Dk;
 public sealed record DkCommand(string Verb, string? Root, bool Print, string? Arch, IReadOnlyList<string> AppDirectories, int? Cpus, string? Scenario, int? DeployPort, string? Package,
     int? DebugPort = null, string? App = null, string? Program = null, IReadOnlyList<string>? GdbArguments = null,
     string? Project = null, string? Version = null, string? Output = null, DkMachine? Machine = null, string? Configuration = null,
-    bool Start = false, string? Arguments = null, string? HandOver = null, bool UnlessRunning = false, bool Outside = false, bool Wait = false, string? Report = null);
+    bool Start = false, string? Arguments = null, string? HandOver = null, bool UnlessRunning = false, bool Outside = false, bool Wait = false, string? Report = null, bool Follow = false, LogFilter? Filter = null);
 
 /// <summary>What else <c>dk run</c> gives the machine (#199). <paramref name="Iommu"/> is the option of run.sh.</summary>
 public sealed record DkMachine(IReadOnlyList<DkDevice> Devices, string? Disk, string? Iommu, int? GdbPort, bool HasWindow);
@@ -44,6 +44,7 @@ public static partial class DkCommandLine
                dk deploy PACKAGE [--port N] [--wait]
                dk [--root DIR] debug APP [--start [--arguments TEXT]] [--port N] [--program FILE] [--hand-over DIR | -- GDB arguments]
                dk [--root DIR] debug NAME --outside --arch x64|arm64|riscv64 [--port N] [--program FILE] [--hand-over DIR | -- GDB arguments]
+               dk logs [--follow] [--component NAME] [--level debug|info|warning|error|audit|crash] [--port N]
                dk [--root DIR] symbolize [FILE] [--program FILE]
           image      build the disk images (build/build.sh), with each --app project compiled, signed and added to the initrd
           run        boot a built disk image under QEMU (build/run.sh). What the system writes is gone afterwards, except with --disk, whose FILE is made
@@ -64,6 +65,9 @@ public static partial class DkCommandLine
                      a script for that GDB.
                      --outside is for a driver, service or app in a machine that dk run --gdb-port started, each time that it starts there. It needs no
                      yes, and stops the whole machine (port 1234 unless given). With --hand-over the machine ends with the debugger
+          logs       print what the system logged in a machine that dk run --debug-port started, whose owner has to allow it (port 4446 unless given),
+                     and with --follow also what it logs from then on. NAME is that of a component, such as app.hello or system.time, or its
+                     beginning up to a dot, such as driver. --level leaves out what matters less
           symbolize  print a crash report, or a log with some in it, from FILE or standard input, with the method and line under each place in a
                      program. It finds the program by its build, or takes that of --program
           --root     the dotOS checkout; otherwise DOTOS_ROOT, otherwise the nearest one above this directory
@@ -87,7 +91,9 @@ public static partial class DkCommandLine
         IReadOnlyList<DkDevice> devices = [];
         var hasWindow = false;
         bool start = false, unlessRunning = false, outside = false, wait = false;
-        string? arguments = null, handOver = null, report = null;
+        string? arguments = null, handOver = null, report = null, component = null;
+        int? level = null;
+        var follow = false;
         int? gdbPort = null;
         int? cpus = null, deployPort = null, debugPort = null, port = null;
         string[]? gdbArguments = null;
@@ -121,6 +127,9 @@ public static partial class DkCommandLine
                 case "--wait":
                     wait = true;
                     continue;
+                case "--follow":
+                    follow = true;
+                    continue;
                 case "--start":
                     start = true;
                     continue;
@@ -135,7 +144,7 @@ public static partial class DkCommandLine
                     iommu = arg;
                     continue;
                 case "--root" or "--arch" or "--app" or "--smp" or "--scenario" or "--deploy-port" or "--debug-port" or "--port" or "--program" or "--version" or "--output" or "--configuration"
-                    or "--devices" or "--disk" or "--gdb-port" or "--arguments" or "--hand-over":
+                    or "--devices" or "--disk" or "--gdb-port" or "--arguments" or "--hand-over" or "--component" or "--level":
                     if (i + 1 >= args.Count)
                     {
                         error = arg + " needs a value";
@@ -159,6 +168,17 @@ public static partial class DkCommandLine
                         arguments = value;
                     else if (arg == "--hand-over")
                         handOver = value;
+                    else if (arg == "--component")
+                        component = value;
+                    else if (arg == "--level")
+                    {
+                        level = Array.IndexOf([.. SystemEvent.Levels], value);
+                        if (level < 0)
+                        {
+                            error = "--level must be one of " + string.Join(", ", SystemEvent.Levels);
+                            return false;
+                        }
+                    }
                     else if (arg == "--version")
                         version = value;
                     else if (arg == "--configuration")
@@ -246,9 +266,15 @@ public static partial class DkCommandLine
             return false;
         }
 
-        if (verb != null && verb != "deploy" && verb != "debug" && port != null)
+        if (verb is not (null or "deploy" or "debug" or "logs") && port != null)
         {
-            error = "--port belongs to dk deploy and dk debug";
+            error = "--port belongs to dk deploy, dk debug and dk logs";
+            return false;
+        }
+
+        if (verb is not (null or "logs") && (follow || component != null || level != null))
+        {
+            error = (follow ? "--follow" : component != null ? "--component" : "--level") + " belongs to dk logs";
             return false;
         }
 
@@ -359,6 +385,15 @@ public static partial class DkCommandLine
 
                 debugPort = port ?? (outside ? DefaultGdbPort : DefaultDebugPort);
                 break;
+            case "logs":
+                if (arch != null || cpus != null || scenario != null || apps.Count > 0 || print || root != null)
+                {
+                    error = "dk logs takes --follow, --component, --level and --port";
+                    return false;
+                }
+
+                debugPort = port ?? DefaultDebugPort;
+                break;
             case "symbolize":
                 if (arch != null || cpus != null || scenario != null || apps.Count > 0 || print)
                 {
@@ -428,7 +463,7 @@ public static partial class DkCommandLine
 
                 break;
             case null:
-                error = "no command: give image, run, package, deploy, debug or symbolize";
+                error = "no command: give image, run, package, deploy, debug, logs or symbolize";
                 return false;
             default:
                 error = "unknown command '" + verb + "'";
@@ -436,7 +471,8 @@ public static partial class DkCommandLine
         }
 
         command = new DkCommand(verb, root, print, arch, apps, cpus, scenario, deployPort, package, debugPort, app, program, gdbArguments, project, version, output,
-            new DkMachine(devices, disk, iommu, gdbPort, hasWindow), configuration, start, arguments, handOver, unlessRunning, outside, wait, report);
+            new DkMachine(devices, disk, iommu, gdbPort, hasWindow), configuration, start, arguments, handOver, unlessRunning, outside, wait, report, follow,
+            new LogFilter(component, level ?? 0));
         return true;
     }
 

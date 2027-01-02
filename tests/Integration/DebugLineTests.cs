@@ -10,7 +10,7 @@ namespace DotOS.Tests.Integration;
 public sealed class DebugLineTests
 {
     private const string App = "package-app";
-    private const string DebugQuestion = "Let a debugger on this machine's debug port start, read, change and stop apps until it restarts?";
+    private const string DebugQuestion = "Let a debugger on this machine's debug port read all logs, and start, read, change and stop apps until it restarts?";
     private static readonly TimeSpan StepTimeout = TimeSpan.FromSeconds(120);
 
     // For its first second a question takes no answer.

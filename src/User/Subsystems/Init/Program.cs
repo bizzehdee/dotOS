@@ -248,8 +248,9 @@ namespace DotOS.Init
                 {
                     SystemLog.Use(logEndpoint, configEndpoint);
                     var auditor = SystemLog.Writer("process", LogBadges.Auditor);
-                    process.UseLog(auditor);
-                    CloseSent(auditor);
+                    var reader = logEndpoint.ForSharing(LogBadges.Reader, out _);
+                    process.UseLog(auditor, reader);
+                    CloseSent(auditor, reader);
                 }
                 // What the owner lets apps have (#213). Without it an app gets nothing that can be refused.
                 NativeApiProxy appApi = null;

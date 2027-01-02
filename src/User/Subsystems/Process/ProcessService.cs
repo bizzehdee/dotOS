@@ -283,15 +283,17 @@ namespace DotOS.ProcessSubsystem
             return Status.Ok;
         }
 
-        public Status UseLog(Endpoint writer)
+        public Status UseLog(Endpoint writer, Endpoint reader)
         {
             if (IpcServer.CallerBadge != IProcessService.InitBadge || _log != null)
             {
                 writer.Close();
+                reader.Close();
                 return Status.MissingRights;
             }
 
             _log = new LogProxy(writer);
+            _logReader = reader;
             return Status.Ok;
         }
 

@@ -21,6 +21,8 @@ namespace DotOS.DebugSubsystem
         private const string Ok = "OK";
         private const string Unsupported = "";
         private const string Error = "E01";
+        private const string NotAllowed = "E02";
+        private const string LogQuery = "qDotOS.Log:";
         private const int MaxMemoryBytes = 512;
         private const ulong PageBytes = 4096;
         private const string Usage = "commands: enable (developer mode, which the owner of the machine is asked for), apps, start NAME [arguments]\n";
@@ -236,6 +238,8 @@ namespace DotOS.DebugSubsystem
                 Reply("1");                     // so that leaving GDB detaches rather than kills
             else if (packet == "qOffsets")
                 Reply(_attached ? Offsets() : Unsupported);
+            else if (Is(packet, LogQuery))
+                Reply(Log(packet));
             else if (Is(packet, "qRcmd,"))
                 Command(Hex.ToText(packet.Substring("qRcmd,".Length)));
             else
@@ -247,6 +251,22 @@ namespace DotOS.DebugSubsystem
         {
             var by = Hex.Number(_loadAddress);
             return "Text=" + by + ";Data=" + by + ";Bss=" + by;
+        }
+
+        // qDotOS.Log:<event>,<byte>, which is no packet of GDB's: where the next piece begins, in the same form, a semicolon and the piece as bytes.
+        private string Log(string packet)
+        {
+            var at = LogQuery.Length;
+            if (!Hex.TryParse(packet, ref at, out var number) || at == packet.Length || packet[at++] != ',' || !Hex.TryParse(packet, ref at, out var offset) || at != packet.Length)
+                return Error;
+            var status = LogText.Read(_target, ref number, ref offset, out var piece);
+            if (status != Status.Ok)
+                return status == Status.MissingRights ? NotAllowed : Error;
+            var text = new char[2 * piece.Length];
+            var end = 0;
+            for (var i = 0; i < piece.Length; i++)
+                Hex.AppendByte(text, ref end, piece[i]);
+            return Hex.Number(number) + "," + Hex.Number(offset) + ";" + new string(text);
         }
 
         // GDB's `monitor`.

@@ -49,6 +49,9 @@ namespace DotOS.DebugSubsystem
         private ulong _pc;
         private ulong _stackPointer;
 
+        // For reading only, and there once the owner has said yes.
+        private LogProxy _log;
+
         /// <summary><paramref name="port"/>: an endpoint to receive faults on; <paramref name="faulted"/> is called when one came.</summary>
         public AppTarget(ProcessServiceProxy process, NativeApiProxy apps, Endpoint port, Notification answer, Action faulted)
         {
@@ -68,6 +71,22 @@ namespace DotOS.DebugSubsystem
             id = 0;
             // ApiNative looks for the app first: without the owner's yes, not even whether there is one is for the line to know.
             return _process.DebugApp(0, out _, out _) == Status.MissingRights ? Status.MissingRights : _apps.StartForDebugging(name, arguments, out id);
+        }
+
+        public Status LogEvent(ulong index, out ulong number, out string component, out LogLevel level, out ulong time, out string message)
+        {
+            number = time = 0;
+            component = message = string.Empty;
+            level = LogLevel.Debug;
+            if (_log == null)
+            {
+                var status = _process.DebugLog(out var reader);
+                if (status != Status.Ok)
+                    return status;
+                _log = new LogProxy(reader);
+            }
+
+            return _log.Read(index, out number, out component, out level, out time, out message);
         }
 
         public Status Attach(ulong id, out ulong loadAddress)

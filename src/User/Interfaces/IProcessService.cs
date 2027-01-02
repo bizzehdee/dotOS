@@ -98,10 +98,10 @@ namespace DotOS.Interfaces
 
         /// <summary>
         /// Init only, once (#60): Process's Log writer, with the audit flag, for app signature refusals. Process starts before
-        /// Log, so it gets it by IPC rather than at start.
+        /// Log, so it gets it by IPC rather than at start. <paramref name="reader"/> is for <see cref="DebugLog"/>.
         /// </summary>
         [IpcMethod(10)]
-        Status UseLog(Endpoint writer);
+        Status UseLog(Endpoint writer, Endpoint reader);
 
         /// <summary>Init only, once (#61): Console with the prompt role, to ask the owner for developer mode with.</summary>
         [IpcMethod(11)]
@@ -160,6 +160,10 @@ namespace DotOS.Interfaces
         /// </summary>
         [IpcMethod(20)]
         Status DebugStart(ulong spawn);
+
+        /// <summary>Debug only (#207): the system's log, for reading only. <see cref="Status.MissingRights"/> outside developer mode, which the owner was told includes this.</summary>
+        [IpcMethod(21)]
+        Status DebugLog(out Endpoint reader);
     }
 
     /// <summary>What a quota is made of (#38).</summary>

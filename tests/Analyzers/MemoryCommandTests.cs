@@ -77,7 +77,7 @@ public sealed class MemoryCommandTests
 
         public Status ExitRecord(ulong process, out string fault) => throw new NotSupportedException();
 
-        public Status UseLog(Endpoint writer) => throw new NotSupportedException();
+        public Status UseLog(Endpoint writer, Endpoint reader) => throw new NotSupportedException();
 
         public Status UsePrompt(Endpoint console) => throw new NotSupportedException();
 
@@ -88,6 +88,8 @@ public sealed class MemoryCommandTests
         public Status DebugOpen(ulong process, out Capability handle, out ulong loadAddress, out ulong heldAt) => throw new NotSupportedException();
 
         public Status DebugStart(ulong spawn) => throw new NotSupportedException();
+
+        public Status DebugLog(out Endpoint reader) => throw new NotSupportedException();
 
         public Status DebugClose(ulong process) => throw new NotSupportedException();
 

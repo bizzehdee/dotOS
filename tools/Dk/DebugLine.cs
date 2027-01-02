@@ -66,7 +66,7 @@ public sealed class DebugLine(Stream machine, TimeSpan patience)
         return answer != null && TryBytes(answer, out var bytes) && bytes.Length == length ? bytes : null;
     }
 
-    private static bool TryBytes(string hex, out byte[] bytes)
+    internal static bool TryBytes(string hex, out byte[] bytes)
     {
         bytes = [];
         if (hex.Length % 2 != 0 || !hex.All(char.IsAsciiHexDigit))

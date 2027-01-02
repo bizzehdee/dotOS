@@ -272,7 +272,7 @@ public sealed class DkDebugTests : IDisposable
     }
 
     /// <summary>One protocol server for whoever connects, one after the other, as on the machine's line, which does not tell it who is there.</summary>
-    private sealed class Machine : IDisposable
+    internal sealed class Machine : IDisposable
     {
         private readonly TcpListener _listener = new(IPAddress.Loopback, 0);
         private NetworkStream? _line;
@@ -287,7 +287,7 @@ public sealed class DkDebugTests : IDisposable
 
         public async Task<TcpClient> ConnectAsync()
         {
-            var client = new TcpClient();
+            var client = new TcpClient { NoDelay = true };
             await client.ConnectAsync(IPAddress.Loopback, Port, TestContext.Current.CancellationToken);
             return client;
         }
@@ -300,6 +300,7 @@ public sealed class DkDebugTests : IDisposable
             while (true)
             {
                 using var client = await _listener.AcceptTcpClientAsync();
+                client.NoDelay = true;
                 _line = client.GetStream();
                 int read;
                 while ((read = await _line.ReadAsync(buffer)) != 0)
@@ -309,7 +310,7 @@ public sealed class DkDebugTests : IDisposable
     }
 
     /// <summary>A machine that says the same bytes whatever it is asked, and then closes the line.</summary>
-    private sealed class Babble(byte[] bytes) : MemoryStream(bytes, writable: false)
+    internal sealed class Babble(byte[] bytes) : MemoryStream(bytes, writable: false)
     {
         public override ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default) => ValueTask.CompletedTask;
     }

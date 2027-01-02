@@ -1026,7 +1026,8 @@ Power management is split between the kernel HAL (mechanisms) and a user-mode **
   - `dk package` builds, signs and packs one app or driver (#198);
   - `dk debug` opens GDB on a running app (#197), or on one that it starts and stops before its first instruction (#204);
   - `dk symbolize`: names the method and line of each crash report in a file or on standard input (#206)
-  - to come: `dk logs` (#207), `dk test` for integration tests in QEMU (#208), `dk sign` and `dk keys`.
+  - `dk logs` prints what a running machine logged, and what it logs from then on, over the debug line (#207);
+  - to come: `dk test` for integration tests in QEMU (#208), `dk sign` and `dk keys`.
 - **Debugging**
   - Kernel: QEMU's gdbstub with `gdb-multiarch`, LLDB or VS Code, stepping through the C# source thanks to ILC's DWARF output.
   - Apps, drivers and subsystems: a **Debug subsystem** built on exception ports and the thread-state syscalls (M7) speaks the GDB remote protocol over virtio-serial or TCP, so a debugger can attach to one component while the rest of the system keeps running. Breakpoints are written into the debuggee's code through a capability-gated kernel call that preserves W^X and one-owner pages (the code page is modified by the kernel, never shared).
@@ -1526,3 +1527,4 @@ Almost everything the kernel uses is architectural and identical on both vendors
 | Who ends a driver's machine (#205) | **The debugger, when it ends** | It starts stopped and waits for one, so that it is of no use to a second session. An app's machine goes on (#204). |
 | Which programs an ordinary image has (#265) | **None of the tests'. They are in an initrd of their own, which only the images for tests have** | They took a third of the initrd, and so memory on every machine; and a test driver took the device of somebody who writes a driver for it. |
 | What a crash report says about the place (#206) | **Its distance from the program's beginning and the program's build ID; `dk symbolize` on the developer's computer makes a line of it** | A report goes into files, and may be sent to somebody: where a program was says something about a machine, and nothing without its build. Debugging information in the system would take half as much memory again. |
+| How `dk logs` gets to the log (#207) | **Over the debug line, by a question that names an event and a byte of it; Process gives Debug the right to read, after the owner's yes** | Debug reads an untrusted line, so that it cannot be the one to keep that right back. A question that can be repeated loses nothing on a bad line, and a second line with a service of its own would cost memory on each machine. |

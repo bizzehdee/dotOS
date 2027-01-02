@@ -2,6 +2,7 @@ using System.Net.Sockets;
 using System.Text;
 using DotOS.Abi;
 using DotOS.DebugSubsystem;
+using DotOS.Interfaces;
 using Xunit;
 
 namespace DotOS.Tests.Analyzers;
@@ -33,6 +34,27 @@ internal sealed class GdbFakeApp : IDebugTarget
     public bool Detached { get; private set; }
 
     public Status Enable() => Answer;
+
+    /// <summary>The system's log; the first has the number <see cref="Dropped"/>.</summary>
+    public List<(string Component, LogLevel Level, ulong Time, string Message)> Events { get; } = [];
+
+    public int Dropped { get; set; }
+
+    public Status LogEvent(ulong index, out ulong number, out string component, out LogLevel level, out ulong time, out string message)
+    {
+        (number, component, level, time, message) = (0, "", LogLevel.Debug, 0, "");
+        if (Answer != Status.Ok)
+            return Status.MissingRights;
+        lock (Events)
+        {
+            var at = Math.Max((int)index - Dropped, 0);
+            if (at >= Events.Count)
+                return Status.NotFound;
+            (component, level, time, message) = Events[at];
+            number = (ulong)(at + Dropped);
+            return Status.Ok;
+        }
+    }
 
     public Status App(uint index, out ulong id, out string name)
     {

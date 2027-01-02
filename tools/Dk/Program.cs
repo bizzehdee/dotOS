@@ -16,6 +16,9 @@ if (!DkCommandLine.TryParse(args, out var command, out var error))
 if (command!.Verb == "deploy")
     return await DeployAsync(command.Package!, command.DeployPort!.Value, command.Wait);
 
+if (command.Verb == "logs")
+    return await LogsAsync(command, command.DebugPort!.Value);
+
 if (command.Verb == "symbolize" && command.Program != null)
     return await SymbolizeAsync(command, [command.Program]);
 
@@ -109,6 +112,37 @@ static int Fail(string message)
 {
     Console.Error.WriteLine("dk: " + message);
     return 2;
+}
+
+static async Task<int> LogsAsync(DkCommand command, int port)
+{
+    // Ctrl+C is how following ends.
+    using var stop = new CancellationTokenSource();
+    Console.CancelKeyPress += (_, e) =>
+    {
+        e.Cancel = true;
+        stop.Cancel();
+    };
+    try
+    {
+        using var client = new TcpClient { NoDelay = true };
+        await client.ConnectAsync(IPAddress.Loopback, port, stop.Token);
+        await using var machine = client.GetStream();
+        var problem = await SystemLogReader.ReadAsync(new DebugLine(machine, TimeSpan.FromSeconds(10)), command.Filter!, command.Follow, Console.WriteLine, Say, stop.Token);
+        return problem.Length == 0 ? 0 : Fail(problem);
+    }
+    catch (SocketException)
+    {
+        return Fail($"no machine has its debug line on port {port}: start one with dk run --debug-port {port}");
+    }
+    catch (OperationCanceledException)
+    {
+        return 1;
+    }
+    catch (IOException e)
+    {
+        return Fail(e.Message);
+    }
 }
 
 static async Task<int> SymbolizeAsync(DkCommand command, IEnumerable<string> files)
@@ -228,7 +262,7 @@ static async Task<int> DebugAsync(DkCommand command, string root)
     DebuggedApp? app;
     try
     {
-        using var client = new TcpClient();
+        using var client = new TcpClient { NoDelay = true };
         await client.ConnectAsync(IPAddress.Loopback, port);
         await using var machine = client.GetStream();
         (app, var problem) = await AppDebugging.AttachAsync(new DebugLine(machine, TimeSpan.FromSeconds(10)), command.App!, command.Start ? command.Arguments ?? "" : null,
