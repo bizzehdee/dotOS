@@ -12,8 +12,6 @@ namespace System.Runtime.CompilerServices
     // static constructors; the kernel does not link with one (plan §21), as it has no Host.
     internal static unsafe class ClassConstructorRunner
     {
-        private const nint FatPointerBit = 2;       // FatFunctionPointerOffset
-
         private static Gate s_gate;
         private static Step* s_running;             // under the gate, as the next one
         private static Step* s_waiting;
@@ -50,9 +48,7 @@ namespace System.Runtime.CompilerServices
             nint after = 0;
             try
             {
-                // NativeAOT marks fat function pointers with a bit, which a constructor's address never has.
-                if ((constructor & FatPointerBit) != 0)
-                    FailFast.Now();
+                // That of a class which is generic over reference types is a fat pointer, with the type beside the code: this call takes both (#262).
                 ((delegate*<void>)constructor)();
             }
             catch (Exception exception)

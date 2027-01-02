@@ -27,6 +27,7 @@ namespace DotOS.Tests.KernelTests
             var vectors = VectorCheck.Run();
             ok &= Kernel.Check(vectors == VectorCheck.Expected, "bcl: Vector128 gives another result than .NET's");
             ok &= Kernel.Check(FloatCheck.Run() == FloatCheck.Expected, "bcl: float or double gives another result than .NET's");
+            ok &= Expected.Is("bcl: statics of generic classes", GenericStaticsCheck.Run(), GenericStaticsCheck.Expected);
             ok &= Floats();
             // Only where there are instructions for it: the loops choose by that.
             ok &= Kernel.Check(System.Runtime.Intrinsics.Vector128.IsHardwareAccelerated == (TestThreads.Machine() != TestThreads.MachineRiscV), "bcl: Vector128 is not what this machine has");
