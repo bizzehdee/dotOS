@@ -15,14 +15,22 @@ public static class Deployer
     private static readonly TimeSpan AnswerLimit = TimeSpan.FromSeconds(150);
 
     /// <summary>Sends <paramref name="package"/>, telling <paramref name="say"/> what happens; whether the machine installed it.</summary>
-    public static async Task<bool> DeployAsync(Stream machine, ReadOnlyMemory<byte> package, Action<string> say, CancellationToken cancellation)
+    /// <param name="askAgainAfter">
+    /// For a machine that is still starting (#205), whose firmware reads the line too: asks again until the first answer comes. What is asked twice does no harm, since a
+    /// machine that has just started answers that its owner is asked, and has read all of it by the time that they say yes.
+    /// </param>
+    public static async Task<bool> DeployAsync(Stream machine, ReadOnlyMemory<byte> package, Action<string> say, CancellationToken cancellation, TimeSpan? askAgainAfter = null)
     {
         var request = Encoding.ASCII.GetBytes($"\nDKDEPLOY 1 {package.Length}\n");
         await machine.WriteAsync(request, cancellation);
         var isSent = false;
         while (true)
         {
-            var answer = await ReadLineAsync(machine, cancellation);
+            var reading = ReadLineAsync(machine, cancellation);
+            while (askAgainAfter is { } pause && await Task.WhenAny(reading, Task.Delay(pause, cancellation)) != reading)
+                await machine.WriteAsync(request, cancellation);
+            askAgainAfter = null;
+            var answer = await reading;
             var (word, rest) = answer.IndexOf(' ', StringComparison.Ordinal) is var space and > 0 ? (answer[..space], answer[(space + 1)..]) : (answer, "");
             switch (word)
             {

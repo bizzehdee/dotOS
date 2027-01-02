@@ -6,7 +6,7 @@ namespace DotOS.Tools.Dk;
 public sealed record DkCommand(string Verb, string? Root, bool Print, string? Arch, IReadOnlyList<string> AppDirectories, int? Cpus, string? Scenario, int? DeployPort, string? Package,
     int? DebugPort = null, string? App = null, string? Program = null, IReadOnlyList<string>? GdbArguments = null,
     string? Project = null, string? Version = null, string? Output = null, DkMachine? Machine = null, string? Configuration = null,
-    bool Start = false, string? Arguments = null, string? HandOver = null, bool UnlessRunning = false);
+    bool Start = false, string? Arguments = null, string? HandOver = null, bool UnlessRunning = false, bool Outside = false, bool Wait = false);
 
 /// <summary>What else <c>dk run</c> gives the machine (#199). <paramref name="Iommu"/> is the option of run.sh.</summary>
 public sealed record DkMachine(IReadOnlyList<DkDevice> Devices, string? Disk, string? Iommu, int? GdbPort, bool HasWindow);
@@ -41,8 +41,9 @@ public static partial class DkCommandLine
                   [--deploy-port N] [--debug-port N] [--gdb-port N] [--iommu | --amd-iommu] [--scenario NAME] [--unless-running]
                dk [--root DIR] [--print] package PROJECT_DIR [--arch x64|arm64|riscv64|all] [--version N.N.N]
                   [--configuration Release|Debug] [--output FILE]
-               dk deploy PACKAGE [--port N]
+               dk deploy PACKAGE [--port N] [--wait]
                dk [--root DIR] debug APP [--start [--arguments TEXT]] [--port N] [--program FILE] [--hand-over DIR | -- GDB arguments]
+               dk [--root DIR] debug NAME --outside --arch x64|arm64|riscv64 [--port N] [--program FILE] [--hand-over DIR | -- GDB arguments]
           image      build the disk images (build/build.sh), with each --app project compiled, signed and added to the initrd
           run        boot a built disk image under QEMU (build/run.sh). What the system writes is gone afterwards, except with --disk, whose FILE is made
                      from that image the first time. --window shows the display. --gdb-port waits there for a debugger of the kernel.
@@ -53,18 +54,22 @@ public static partial class DkCommandLine
                      project's; a driver always has its own. Without --output it is in the project's bin.
                      With --configuration Debug nothing is optimised, so that a debugger finds every local variable; the package says so,
                      and no repository takes it
-          deploy     install a .dkpkg file in a machine that dk run --deploy-port started, whose owner has to allow it (port 4445 unless given)
+          deploy     install a .dkpkg file in a machine that dk run --deploy-port started, whose owner has to allow it (port 4445 unless given).
+                     --wait also waits for a machine that is being started
           debug      open GDB on an app that runs in a machine that dk run --debug-port started, whose owner has to allow it (port 4446 unless given).
                      APP is its name, or its number. FILE is the program with its debug information, when it is not where
                      dk image and dk package leave it. --start starts the app, with TEXT for its arguments, and stops before its first instruction.
-                     --hand-over starts no GDB: the app stays stopped for the next one on the port, and its program and the script that
-                     shows C# values (dotos.py) are copied into DIR
+                     --hand-over starts no GDB: the app stays stopped for the next one on the port, and DIR gets its program and setup.gdb,
+                     a script for that GDB.
+                     --outside is for a driver, service or app in a machine that dk run --gdb-port started, each time that it starts there. It needs no
+                     yes, and stops the whole machine (port 1234 unless given). With --hand-over the machine ends with the debugger
           --root     the dotOS checkout; otherwise DOTOS_ROOT, otherwise the nearest one above this directory
           --print    print the command instead of running it
         """;
 
     public const int DefaultDeployPort = 4445;
     public const int DefaultDebugPort = 4446;
+    public const int DefaultGdbPort = 1234;
 
     // The programs every initrd already has; an app may not take their names.
     private static readonly string[] Reserved = ["init", "test-driver", "name", "name-tests", "api-native", "greeter-app", "syscall-fuzzer", "kernel-tests", "hello-app", "dotos-build"];
@@ -78,7 +83,7 @@ public static partial class DkCommandLine
         string? runOnly = null;             // the first option given that only dk run has
         IReadOnlyList<DkDevice> devices = [];
         var hasWindow = false;
-        bool start = false, unlessRunning = false;
+        bool start = false, unlessRunning = false, outside = false, wait = false;
         string? arguments = null, handOver = null;
         int? gdbPort = null;
         int? cpus = null, deployPort = null, debugPort = null, port = null;
@@ -106,6 +111,12 @@ public static partial class DkCommandLine
                 case "--unless-running":
                     runOnly ??= arg;
                     unlessRunning = true;
+                    continue;
+                case "--outside":
+                    outside = true;
+                    continue;
+                case "--wait":
+                    wait = true;
                     continue;
                 case "--start":
                     start = true;
@@ -232,9 +243,15 @@ public static partial class DkCommandLine
             return false;
         }
 
-        if (verb != null && verb != "debug" && (start || (program ?? arguments ?? handOver) != null))
+        if (verb != null && verb != "deploy" && wait)
         {
-            error = (program != null ? "--program" : start ? "--start" : arguments != null ? "--arguments" : "--hand-over") + " belongs to dk debug";
+            error = "--wait belongs to dk deploy";
+            return false;
+        }
+
+        if (verb != null && verb != "debug" && (start || outside || (program ?? arguments ?? handOver) != null))
+        {
+            error = (program != null ? "--program" : start ? "--start" : outside ? "--outside" : arguments != null ? "--arguments" : "--hand-over") + " belongs to dk debug";
             return false;
         }
 
@@ -307,7 +324,13 @@ public static partial class DkCommandLine
                     return false;
                 }
 
-                if (arch != null || cpus != null || scenario != null || apps.Count > 0 || print)
+                if (outside && (start || arch == null || !Arches.Contains(arch)))
+                {
+                    error = start ? "--start is for an app that is debugged from inside, not with --outside" : "--outside needs --arch x64, arm64 or riscv64";
+                    return false;
+                }
+
+                if ((arch != null && !outside) || cpus != null || scenario != null || apps.Count > 0 || print)
                 {
                     error = "dk debug takes an app, --start, --arguments, --port, --program, --hand-over, and what is for GDB after --";
                     return false;
@@ -325,7 +348,7 @@ public static partial class DkCommandLine
                     return false;
                 }
 
-                debugPort = port ?? DefaultDebugPort;
+                debugPort = port ?? (outside ? DefaultGdbPort : DefaultDebugPort);
                 break;
             case "image":
                 arch ??= "all";
@@ -396,7 +419,7 @@ public static partial class DkCommandLine
         }
 
         command = new DkCommand(verb, root, print, arch, apps, cpus, scenario, deployPort, package, debugPort, app, program, gdbArguments, project, version, output,
-            new DkMachine(devices, disk, iommu, gdbPort, hasWindow), configuration, start, arguments, handOver, unlessRunning);
+            new DkMachine(devices, disk, iommu, gdbPort, hasWindow), configuration, start, arguments, handOver, unlessRunning, outside, wait);
         return true;
     }
 
@@ -487,22 +510,38 @@ public static partial class DkCommandLine
         }
     }
 
-    /// <summary>Where a program with its debug information may be: from <c>dk package</c>, which is called as its project is, and from <c>dk image</c>.</summary>
+    /// <summary>
+    /// Where a program with its debug information may be: from <c>dk package</c>, which is called as its project is, and from <c>dk image</c>. A driver's name is its
+    /// project's with a dash for each other character.
+    /// </summary>
     public static IReadOnlyList<string> ProgramFiles(string root, string arch, string name)
     {
         var packaged = Path.Combine(root, "out", arch, "packaged", "symbols");
         List<string> files = Directory.Exists(packaged)
-            ? [.. Directory.EnumerateFiles(packaged).Where(file => string.Equals(Path.GetFileName(file), name, StringComparison.OrdinalIgnoreCase))] : [];
+            ? [.. Directory.EnumerateFiles(packaged).Where(file => Plain(Path.GetFileName(file)) == Plain(name))] : [];
         files.Add(Path.Combine(root, "out", arch, "symbols", name));
         return files;
+    }
+
+    private static string Plain(string name) => NotPlain().Replace(name.ToLowerInvariant(), "-");
+
+    /// <summary>GDB's commands before it has a program: how it shows C# values and, from outside (#205), which program it is to find in the machine.</summary>
+    public static IReadOnlyList<string> Setup(string scripts, string? outsideName, string program, bool endsMachine)
+    {
+        List<string> lines = ["source " + Path.Combine(scripts, "dotos.py")];
+        if (outsideName != null)
+            lines.AddRange(["source " + Path.Combine(scripts, "programs.py"), $"dotos-program {outsideName} \"{program.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("\"", "\\\"", StringComparison.Ordinal)}\""]);
+        if (endsMachine)
+            lines.Add("dotos-end-machine");
+        return lines;
     }
 
     /// <summary>
     /// GDB for <c>dk debug</c>, on an app that is attached already. An editor, which asks for one of GDB's machine interfaces, connects GDB itself.
     /// </summary>
-    public static IReadOnlyList<string> Gdb(DebuggedApp app, string printers, int port, IReadOnlyList<string> extra)
+    public static IReadOnlyList<string> Gdb(string file, IReadOnlyList<string> setup, int port, IReadOnlyList<string> extra)
     {
-        List<string> arguments = ["-q", "-iex", "source " + printers, app.Program];
+        List<string> arguments = ["-q", .. setup.SelectMany(line => new[] { "-iex", line }), file];
         if (!extra.Any(argument => argument == "-i" || argument.StartsWith("--interpreter", StringComparison.Ordinal) || argument.StartsWith("-i=", StringComparison.Ordinal)))
             arguments.AddRange(["-ex", string.Create(System.Globalization.CultureInfo.InvariantCulture, $"target remote 127.0.0.1:{port}")]);
         arguments.AddRange(extra);
@@ -527,6 +566,9 @@ public static partial class DkCommandLine
 
     [GeneratedRegex(@"^(0|[1-9][0-9]{0,8})(\.(0|[1-9][0-9]{0,8})){2}\z")]
     private static partial Regex VersionPattern();
+
+    [GeneratedRegex("[^a-z0-9]+")]
+    private static partial Regex NotPlain();
 
     [GeneratedRegex("^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")]
     private static partial Regex NamePattern();

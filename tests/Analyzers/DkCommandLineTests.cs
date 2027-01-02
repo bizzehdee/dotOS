@@ -92,6 +92,9 @@ public sealed class DkCommandLineTests
         Assert.Equal(["-i", "dap", "--port"], command.GdbArguments);
         command = Parse("debug", "my-app", "--start", "--arguments", "a b", "--hand-over", "bin/x");
         Assert.True(command is { Start: true, Arguments: "a b", HandOver: "bin/x", GdbArguments: null });
+        command = Parse("debug", "my-driver", "--outside", "--arch", "arm64");
+        Assert.True(command is { Outside: true, Arch: "arm64", DebugPort: 1234 });
+        Assert.True(Parse("deploy", "a", "--wait").Wait);
         Assert.True(Parse("run", "--arch", "arm64", "--deploy-port", "4445", "--unless-running").UnlessRunning);
         Assert.Equal("build/run.sh --arch arm64 --debug-port 4446", Run(Parse("run", "--arch", "arm64", "--debug-port", "4446")).Describe());
     }
@@ -117,6 +120,11 @@ public sealed class DkCommandLineTests
     [InlineData("'../app' cannot be the name", new[] { "debug", "../app" })]
     [InlineData("dk debug takes an app", new[] { "debug", "app", "--arch", "x64" })]
     [InlineData("unknown argument", new[] { "debug", "app", "other" })]
+    [InlineData("--outside needs --arch", new[] { "debug", "app", "--outside" })]
+    [InlineData("--outside needs --arch", new[] { "debug", "app", "--outside", "--arch", "all" })]
+    [InlineData("--start is for an app", new[] { "debug", "app", "--outside", "--arch", "x64", "--start" })]
+    [InlineData("--outside belongs to dk debug", new[] { "image", "--outside" })]
+    [InlineData("--wait belongs to dk deploy", new[] { "debug", "app", "--wait" })]
     [InlineData("--arguments goes with --start", new[] { "debug", "app", "--arguments", "a" })]
     [InlineData("--arguments must be printable", new[] { "debug", "app", "--start", "--arguments", "a\nb" })]
     [InlineData("--hand-over starts no GDB", new[] { "debug", "app", "--hand-over", "a", "--", "-i", "dap" })]

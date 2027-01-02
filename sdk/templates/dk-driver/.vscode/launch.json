@@ -1,0 +1,33 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "dotOS: debug",
+      "type": "dotos-app",
+      "request": "attach",
+      "program": "${workspaceFolder}/DkDriver/bin/debugging/kernel.elf",
+      "preLaunchTask": "dotOS: start for debugging",
+      "port": 1234
+    },
+    {
+      "name": "dotOS: debug (C/C++ extension)",
+      "type": "cppdbg",
+      "request": "launch",
+      "MIMode": "gdb",
+      "program": "${workspaceFolder}/DkDriver/bin/debugging/kernel.elf",
+      "cwd": "${workspaceFolder}",
+      "miDebuggerPath": "gdb-multiarch",
+      "miDebuggerServerAddress": "127.0.0.1:1234",
+      "setupCommands": [
+        {
+          "description": "C# strings, arrays and collections as C# has them, and what dk has prepared",
+          "text": "source ${workspaceFolder}/DkDriver/bin/debugging/setup.gdb"
+        },
+        {
+          "text": "-enable-pretty-printing"
+        }
+      ],
+      "preLaunchTask": "dotOS: start for debugging"
+    }
+  ]
+}

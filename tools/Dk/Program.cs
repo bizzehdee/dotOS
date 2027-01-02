@@ -14,7 +14,7 @@ if (!DkCommandLine.TryParse(args, out var command, out var error))
     return Fail(error);
 
 if (command!.Verb == "deploy")
-    return await DeployAsync(command.Package!, command.DeployPort!.Value);
+    return await DeployAsync(command.Package!, command.DeployPort!.Value, command.Wait);
 
 var root = DkCommandLine.FindRoot(command.Root, Environment.GetEnvironmentVariable("DOTOS_ROOT"), Environment.CurrentDirectory,
     directory => File.Exists(Path.Combine(directory, "build", "build.sh")) && Directory.Exists(Path.Combine(directory, "src", "Kernel")));
@@ -77,6 +77,9 @@ if (command.UnlessRunning && !command.Print && new[] { command.DeployPort, comma
     return 0;
 }
 
+if (command.Machine?.GdbPort is { } gdbPort && !command.Print)
+    Console.WriteLine($"dk: the machine waits for a debugger on port {gdbPort}");
+
 if (command.Print)
 {
     Console.WriteLine(plan.Describe());
@@ -103,15 +106,17 @@ static int Fail(string message)
 }
 
 // The machine's line is on this computer only (build/run.sh --deploy-port).
-static async Task<int> DeployAsync(string file, int port)
+static async Task<int> DeployAsync(string file, int port, bool wait)
 {
+    // For an editor, whose task is then under way.
+    if (wait)
+        Console.WriteLine("dk: waiting for the machine");
     try
     {
         var package = await File.ReadAllBytesAsync(file);
-        using var client = new TcpClient();
-        await client.ConnectAsync(IPAddress.Loopback, port);
+        using var client = await ConnectAsync(port, wait ? TimeSpan.FromMinutes(1) : TimeSpan.Zero);
         await using var machine = client.GetStream();
-        return await Deployer.DeployAsync(machine, package, Console.WriteLine, CancellationToken.None) ? 0 : 1;
+        return await Deployer.DeployAsync(machine, package, Console.WriteLine, CancellationToken.None, wait ? TimeSpan.FromSeconds(3) : null) ? 0 : 1;
     }
     catch (Exception e) when (e is IOException or UnauthorizedAccessException or SocketException or TimeoutException)
     {
@@ -119,15 +124,58 @@ static async Task<int> DeployAsync(string file, int port)
     }
 }
 
+// QEMU may not listen yet.
+static async Task<TcpClient> ConnectAsync(int port, TimeSpan patience)
+{
+    var since = Stopwatch.StartNew();
+    while (true)
+    {
+        var client = new TcpClient();
+        try
+        {
+            await client.ConnectAsync(IPAddress.Loopback, port);
+            return client;
+        }
+        catch (SocketException) when (since.Elapsed < patience)
+        {
+            client.Dispose();
+            await Task.Delay(TimeSpan.FromMilliseconds(200));
+        }
+        catch
+        {
+            client.Dispose();
+            throw;
+        }
+    }
+}
+
 // To an app in a machine on this computer (build/run.sh --debug-port), then GDB. Standard output is GDB's alone, for an editor at its other end.
 static async Task<int> DebugAsync(DkCommand command, string root)
 {
-    var printers = Path.Combine(root, "tools", "gdb", "dotos.py");
+    var scripts = Path.Combine(root, "tools", "gdb");
     string[] candidates = ["gdb-multiarch", "gdb"];
     var gdb = candidates.FirstOrDefault(IsOnPath);
     if (gdb == null && command.HandOver == null)
         return Fail("there is no GDB: install gdb-multiarch");
     var port = command.DebugPort!.Value;
+    if (command.Outside)
+    {
+        // Nothing to ask: whoever connects to QEMU is a debugger, and the machine knows of none.
+        var kernel = Path.Combine(root, "out", command.Arch!, "kernel.elf");
+        var program = (command.Program != null ? [command.Program] : DkCommandLine.ProgramFiles(root, command.Arch!, command.App!)).Where(File.Exists).MaxBy(File.GetLastWriteTimeUtc);
+        if (program == null || !File.Exists(kernel))
+            return Fail(program == null ? $"there is no program file of {command.App} for {command.Arch}: build it, or give --program" : $"{kernel} is missing: run dk image");
+        try
+        {
+            return command.HandOver == null ? await RunGdbAsync(kernel, DkCommandLine.Setup(scripts, command.App, Path.GetFullPath(program), endsMachine: false))
+                : HandOver(command.HandOver, command.App!, program, kernel);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return Fail(e.Message);
+        }
+    }
+
     DebuggedApp? app;
     try
     {
@@ -140,11 +188,8 @@ static async Task<int> DebugAsync(DkCommand command, string root)
             return Fail(problem);
         if (command.HandOver != null)
         {
-            Directory.CreateDirectory(command.HandOver);
-            File.Copy(app.Program, Path.Combine(command.HandOver, app.Name), overwrite: true);
-            File.Copy(printers, Path.Combine(command.HandOver, Path.GetFileName(printers)), overwrite: true);
             Say($"{app.Name} is stopped and waits for a debugger on port {port}");
-            return 0;
+            return HandOver(command.HandOver, app.Name, app.Program, kernel: null);
         }
     }
     catch (SocketException)
@@ -156,14 +201,33 @@ static async Task<int> DebugAsync(DkCommand command, string root)
         return Fail(e.Message);
     }
 
-    var start = new ProcessStartInfo(gdb!) { UseShellExecute = false };
-    foreach (var argument in DkCommandLine.Gdb(app, printers, port, command.GdbArguments ?? []))
-        start.ArgumentList.Add(argument);
-    // Ctrl+C is for GDB, which stops the app.
-    Console.CancelKeyPress += (_, e) => e.Cancel = true;
-    using var process = Process.Start(start)!;
-    await process.WaitForExitAsync();
-    return process.ExitCode;
+    return await RunGdbAsync(app.Program, DkCommandLine.Setup(scripts, null, app.Program, endsMachine: false));
+
+    async Task<int> RunGdbAsync(string file, IReadOnlyList<string> setup)
+    {
+        var start = new ProcessStartInfo(gdb!) { UseShellExecute = false };
+        foreach (var argument in DkCommandLine.Gdb(file, setup, port, command.GdbArguments ?? []))
+            start.ArgumentList.Add(argument);
+        // Ctrl+C is for GDB, which stops what it debugs.
+        Console.CancelKeyPress += (_, e) => e.Cancel = true;
+        using var process = Process.Start(start)!;
+        await process.WaitForExitAsync();
+        return process.ExitCode;
+    }
+
+    // All that another GDB needs, in one directory, so that an editor's settings name nothing of this computer.
+    int HandOver(string directory, string name, string program, string? kernel)
+    {
+        directory = Directory.CreateDirectory(directory).FullName;
+        var own = Path.Combine(directory, name);
+        File.Copy(program, own, overwrite: true);
+        if (kernel != null)
+            File.Copy(kernel, Path.Combine(directory, Path.GetFileName(kernel)), overwrite: true);
+        foreach (var script in Directory.EnumerateFiles(scripts, "*.py"))
+            File.Copy(script, Path.Combine(directory, Path.GetFileName(script)), overwrite: true);
+        File.WriteAllLines(Path.Combine(directory, "setup.gdb"), DkCommandLine.Setup(directory, kernel != null ? name : null, own, endsMachine: kernel != null));
+        return 0;
+    }
 }
 
 // By binding it, since a connection would take the place of a debugger.

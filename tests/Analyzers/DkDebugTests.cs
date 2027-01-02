@@ -205,7 +205,7 @@ public sealed class DkDebugTests : IDisposable
         Assert.True(app.Stopped);
 
         var printers = Path.Combine(AppContext.BaseDirectory, "no-printers.py");
-        var arguments = DkCommandLine.Gdb(found, printers, machine.Port, ["-nx", "-batch", "-ex", "info threads", "-ex", "x/2xb 0x400000", "-ex", "detach"]);
+        var arguments = DkCommandLine.Gdb(found.Program, ["source " + printers], machine.Port, ["-nx", "-batch", "-ex", "info threads", "-ex", "x/2xb 0x400000", "-ex", "detach"]);
         var gdb = await ExternalProcess.RunAsync("gdb-multiarch", arguments, AppContext.BaseDirectory, TimeSpan.FromSeconds(60), TestContext.Current.CancellationToken);
         Assert.Contains("Thread 3", gdb.StandardOutput, StringComparison.Ordinal);
         Assert.Contains($"0x{Code()[0]:x2}\t0x{Code()[1]:x2}", gdb.StandardOutput, StringComparison.Ordinal);
@@ -217,9 +217,9 @@ public sealed class DkDebugTests : IDisposable
     public void AnEditorConnectsItself()
     {
         var app = new DebuggedApp("demo", "x64", "/p/demo");
-        Assert.Equal(["-q", "-iex", "source /p.py", "/p/demo", "-ex", "target remote 127.0.0.1:4446", "-tui"], DkCommandLine.Gdb(app, "/p.py", 4446, ["-tui"]));
+        Assert.Equal(["-q", "-iex", "source /p.py", "/p/demo", "-ex", "target remote 127.0.0.1:4446", "-tui"], DkCommandLine.Gdb(app.Program, ["source /p.py"], 4446, ["-tui"]));
         foreach (string[] extra in new string[][] { ["-i", "dap"], ["-i=dap"], ["--interpreter=mi"], ["--interpreter", "dap"] })
-            Assert.DoesNotContain(DkCommandLine.Gdb(app, "/p.py", 4446, extra), argument => argument.Contains("target remote", StringComparison.Ordinal));
+            Assert.DoesNotContain(DkCommandLine.Gdb(app.Program, ["source /p.py"], 4446, extra), argument => argument.Contains("target remote", StringComparison.Ordinal));
     }
 
     private GdbFakeApp Running(string arch)

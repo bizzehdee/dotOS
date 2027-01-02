@@ -20,6 +20,15 @@
       "arch": "riscv64"
     },
     {
+      "name": "dotOS driver or service",
+      "type": "dotos-kernel",
+      "request": "attach",
+      "arch": "${input:arch}",
+      "programs": [
+        "${input:program}"
+      ]
+    },
+    {
       "name": "dotOS kernel: attach to a waiting QEMU",
       "type": "dotos-kernel",
       "request": "attach",
@@ -76,6 +85,23 @@
           "text": "-enable-pretty-printing"
         }
       ]
+    },
+    {
+      "name": "dotOS driver or service (C/C++ extension)",
+      "type": "cppdbg",
+      "request": "launch",
+      "MIMode": "gdb",
+      "program": "${workspaceFolder}/out/${input:arch}/kernel.elf",
+      "cwd": "${workspaceFolder}",
+      "miDebuggerPath": "${workspaceFolder}/build/debug.sh",
+      "miDebuggerArgs": "--arch ${input:arch} --program ${input:program}",
+      "miDebuggerServerAddress": "127.0.0.1:1234",
+      "setupCommands": [
+        {
+          "description": "C# strings, arrays and collections as C# has them",
+          "text": "-enable-pretty-printing"
+        }
+      ]
     }
   ],
   "inputs": [
@@ -89,6 +115,12 @@
         "riscv64"
       ],
       "default": "x64"
+    },
+    {
+      "id": "program",
+      "type": "promptString",
+      "description": "The program, as the system calls it, such as virtio-blk or time",
+      "default": "time"
     }
   ]
 }

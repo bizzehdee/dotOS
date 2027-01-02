@@ -105,6 +105,110 @@
       ],
       "isBackground": true,
       "problemMatcher": []
+    },
+    {
+      "label": "dotOS: package for debugging",
+      "type": "process",
+      "command": "dotnet",
+      "args": [
+        "dk",
+        "package",
+        "DkDriver",
+        "--configuration",
+        "Debug",
+        "--output",
+        "DkDriver/bin/debugging/DkDriver.dkpkg"
+      ],
+      "dependsOn": [
+        "dotOS: restore dk"
+      ],
+      "problemMatcher": "$msCompile"
+    },
+    {
+      "label": "dotOS: run for debugging",
+      "type": "process",
+      "command": "dotnet",
+      "args": [
+        "dk",
+        "run",
+        "--arch",
+        "${config:dotos.arch}",
+        "--window",
+        "--deploy-port",
+        "4445",
+        "--gdb-port",
+        "1234",
+        "--devices",
+        "edu"
+      ],
+      "dependsOn": [
+        "dotOS: restore dk"
+      ],
+      "isBackground": true,
+      "problemMatcher": {
+        "owner": "dotos",
+        "pattern": {
+          "regexp": "^$",
+          "file": 1,
+          "location": 2,
+          "message": 3
+        },
+        "background": {
+          "activeOnStart": true,
+          "beginsPattern": "^$",
+          "endsPattern": "waits for a debugger"
+        }
+      }
+    },
+    {
+      "label": "dotOS: deploy for debugging",
+      "type": "process",
+      "command": "dotnet",
+      "args": [
+        "dk",
+        "deploy",
+        "DkDriver/bin/debugging/DkDriver.dkpkg",
+        "--wait"
+      ],
+      "dependsOn": [
+        "dotOS: package for debugging",
+        "dotOS: run for debugging"
+      ],
+      "dependsOrder": "sequence",
+      "isBackground": true,
+      "problemMatcher": {
+        "owner": "dotos",
+        "pattern": {
+          "regexp": "^$",
+          "file": 1,
+          "location": 2,
+          "message": 3
+        },
+        "background": {
+          "activeOnStart": true,
+          "beginsPattern": "^$",
+          "endsPattern": "waiting for the machine"
+        }
+      }
+    },
+    {
+      "label": "dotOS: start for debugging",
+      "type": "process",
+      "command": "dotnet",
+      "args": [
+        "dk",
+        "debug",
+        "DK_DRIVER_NAME",
+        "--outside",
+        "--arch",
+        "${config:dotos.arch}",
+        "--hand-over",
+        "DkDriver/bin/debugging"
+      ],
+      "dependsOn": [
+        "dotOS: deploy for debugging"
+      ],
+      "problemMatcher": []
     }
   ],
   "inputs": [

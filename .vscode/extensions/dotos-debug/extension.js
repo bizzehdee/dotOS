@@ -42,12 +42,12 @@ function resolve(folder, configuration) {
 
 function adapter(session) {
     const root = session.workspaceFolder.uri.fsPath;
-    const { arch, port, boot } = session.configuration;
-    const mode = boot === false ? ['--attach'] : [];
+    const { arch, port, boot, programs } = session.configuration;
+    const mode = [...(boot === false ? ['--attach'] : []), ...(programs ?? []).flatMap(name => ['--program', String(name)])];
     return new vscode.DebugAdapterExecutable(path.join(root, 'build', 'debug.sh'), ['--arch', arch, '--gdb-port', String(port), ...mode, '--', '-i', 'dap'], { cwd: root });
 }
 
-// The app is attached and stopped by then, which `dk debug --hand-over` did in the configuration's preLaunchTask. GDB takes it over.
+// By then `dk debug --hand-over` has prepared it all, in the configuration's preLaunchTask: an app is attached and stopped, and a machine waits for a debugger.
 function resolveApp(folder, configuration) {
     if (!configuration.program) {
         throw new Error('"program" must be the file that `dk debug --hand-over` left.');
@@ -69,8 +69,8 @@ function appAdapter(session) {
         throw new Error('There is no GDB: install gdb-multiarch, or name one with "gdb".');
     }
 
-    const printers = path.join(path.dirname(session.configuration.program), 'dotos.py');
-    return new vscode.DebugAdapterExecutable(gdb, ['-q', '-nx', '-iex', `source ${printers}`, '-i', 'dap']);
+    const setup = path.join(path.dirname(session.configuration.program), 'setup.gdb');
+    return new vscode.DebugAdapterExecutable(gdb, ['-q', '-nx', '-ix', setup, '-i', 'dap']);
 }
 
 // GDB's first stop is where QEMU waits for it, in the firmware, or at an app's first instruction. What was asked for is the first breakpoint.

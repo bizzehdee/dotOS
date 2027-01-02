@@ -19,8 +19,8 @@
       "miDebuggerServerAddress": "127.0.0.1:4446",
       "setupCommands": [
         {
-          "description": "C# strings, arrays and collections as C# has them",
-          "text": "source ${workspaceFolder}/DkApp/bin/debugging/dotos.py"
+          "description": "C# strings, arrays and collections as C# has them, and what dk has prepared",
+          "text": "source ${workspaceFolder}/DkApp/bin/debugging/setup.gdb"
         },
         {
           "text": "-enable-pretty-printing"

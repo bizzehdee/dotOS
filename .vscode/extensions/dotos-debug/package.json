@@ -1,8 +1,8 @@
 {
   "name": "dotos-debug",
   "displayName": "dotOS debugging",
-  "description": "Starts GDB's debug adapter for the dotOS kernel in QEMU, and for apps. Part of the dotOS repository; not published.",
-  "version": "1.1.0",
+  "description": "Starts GDB's debug adapter for the dotOS kernel in QEMU, and for apps, drivers and services. Part of the dotOS repository; not published.",
+  "version": "1.2.0",
   "publisher": "dotos",
   "private": true,
   "engines": {
@@ -79,6 +79,14 @@
                 "type": "boolean",
                 "default": false,
                 "description": "Stop where QEMU waits, before the firmware runs, and not only at the first breakpoint."
+              },
+              "programs": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "default": [],
+                "description": "Drivers, services and apps of this repository to debug too, by the names that the system has for them. Breakpoints in their source wait until they start."
               }
             }
           }
@@ -86,7 +94,7 @@
       },
       {
         "type": "dotos-app",
-        "label": "dotOS app (GDB)",
+        "label": "dotOS app or driver (GDB)",
         "languages": [
           "csharp"
         ],
@@ -98,12 +106,12 @@
             "properties": {
               "program": {
                 "type": "string",
-                "description": "The app's program with its debug information, which dk debug --hand-over left, with dotos.py beside it."
+                "description": "What dk debug --hand-over left: the app, or kernel.elf for a driver. setup.gdb is beside it."
               },
               "port": {
                 "type": "integer",
                 "default": 4446,
-                "description": "The port on 127.0.0.1 of the machine's line for debuggers."
+                "description": "The port on 127.0.0.1 of the machine's line for debuggers, or QEMU's own, which is 1234 for a driver."
               },
               "gdb": {
                 "type": "string",

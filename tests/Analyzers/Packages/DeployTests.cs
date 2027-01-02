@@ -118,6 +118,19 @@ public sealed class DeployTests
         Assert.Empty(disk.Names());
     }
 
+    /// <summary>As with a machine that is being started (#205): its firmware reads the first request, and then several wait for Deploy.</summary>
+    [Fact]
+    public async Task AMachineThatIsStartingIsAskedAgain()
+    {
+        var machine = new Machine { IsStarting = true };
+        for (var i = 0; i < 40; i++)
+            machine.Answers.Add(Status.WouldBlock);
+        var package = Bytes(40_000);
+        var (isInstalled, said) = await DeployAsync(machine, package, TimeSpan.FromMilliseconds(100));
+        Assert.True(isInstalled, string.Join('\n', said));
+        Assert.Equal(package, machine.Package);
+    }
+
     private static (bool, string) Last((bool IsInstalled, List<string> Said) result) => (result.IsInstalled, result.Said[^1]);
 
     private static byte[] Bytes(int count)
@@ -127,12 +140,12 @@ public sealed class DeployTests
         return bytes;
     }
 
-    private static async Task<(bool IsInstalled, List<string> Said)> DeployAsync(Machine machine, byte[] package)
+    private static async Task<(bool IsInstalled, List<string> Said)> DeployAsync(Machine machine, byte[] package, TimeSpan? askAgainAfter = null)
     {
         var said = new List<string>();
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(Cancellation);
         var (line, serving) = machine.Connect(stop.Token);
-        var isInstalled = await Deployer.DeployAsync(line, package, said.Add, Cancellation).WaitAsync(TimeSpan.FromSeconds(30), Cancellation);
+        var isInstalled = await Deployer.DeployAsync(line, package, said.Add, Cancellation, askAgainAfter).WaitAsync(TimeSpan.FromSeconds(30), Cancellation);
         await stop.CancelAsync();
         await serving;
         return (isInstalled, said);
@@ -155,6 +168,9 @@ public sealed class DeployTests
 
         public int Room { get; init; } = int.MaxValue;
 
+        /// <summary>What comes first is lost, and then nobody reads for a while.</summary>
+        public bool IsStarting { get; init; }
+
         public byte[]? Package { get; private set; }
 
         public void Feed(byte[] data) => _receiver.Feed(data, _now);
@@ -176,6 +192,12 @@ public sealed class DeployTests
             {
                 var input = toMachine.Reader.AsStream();
                 var buffer = new byte[IByteStream.MaxBytes];
+                if (IsStarting)
+                {
+                    toMachine.Reader.AdvanceTo((await toMachine.Reader.ReadAsync(cancellation)).Buffer.End);
+                    await Task.Delay(500, cancellation);
+                }
+
                 var read = input.ReadAsync(buffer, cancellation).AsTask();
                 try
                 {
