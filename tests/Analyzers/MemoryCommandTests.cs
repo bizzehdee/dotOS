@@ -75,7 +75,7 @@ public sealed class MemoryCommandTests
 
         public Status Manifest(string name, out string text) => throw new NotSupportedException();
 
-        public Status ExitRecord(ulong process, out byte end, out string trap, out ulong pc, out ulong address) => throw new NotSupportedException();
+        public Status ExitRecord(ulong process, out string fault) => throw new NotSupportedException();
 
         public Status UseLog(Endpoint writer) => throw new NotSupportedException();
 

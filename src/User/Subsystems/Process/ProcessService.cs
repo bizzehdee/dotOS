@@ -295,21 +295,16 @@ namespace DotOS.ProcessSubsystem
             return Status.Ok;
         }
 
-        public Status ExitRecord(ulong process, out byte end, out string trap, out ulong pc, out ulong address)
+        public Status ExitRecord(ulong process, out string fault)
         {
-            end = 0;
-            trap = string.Empty;
-            pc = address = 0;
+            fault = string.Empty;
             s_lock.Enter();
             var entry = Find(process);
             var child = entry != null && entry.Done ? entry.Child : null;
             s_lock.Exit();
             if (child == null)
                 return entry == null ? Status.InvalidArgument : Status.WouldBlock;
-            end = child.EndKind;
-            trap = child.TrapName;
-            pc = child.FaultPc;
-            address = child.FaultAddress;
+            fault = child.Fault;
             return Status.Ok;
         }
 

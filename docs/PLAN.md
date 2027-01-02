@@ -1025,7 +1025,8 @@ Power management is split between the kernel HAL (mechanisms) and a user-mode **
   - `dk deploy` pushes a package into a running VM (over virtio-serial, later the network) through the Package subsystem's developer mode;
   - `dk package` builds, signs and packs one app or driver (#198);
   - `dk debug` opens GDB on a running app (#197), or on one that it starts and stops before its first instruction (#204);
-  - to come: `dk logs` (#207), `dk symbolize` for crash reports (#206), `dk test` for integration tests in QEMU (#208), `dk sign` and `dk keys`.
+  - `dk symbolize`: names the method and line of each crash report in a file or on standard input (#206)
+  - to come: `dk logs` (#207), `dk test` for integration tests in QEMU (#208), `dk sign` and `dk keys`.
 - **Debugging**
   - Kernel: QEMU's gdbstub with `gdb-multiarch`, LLDB or VS Code, stepping through the C# source thanks to ILC's DWARF output.
   - Apps, drivers and subsystems: a **Debug subsystem** built on exception ports and the thread-state syscalls (M7) speaks the GDB remote protocol over virtio-serial or TCP, so a debugger can attach to one component while the rest of the system keeps running. Breakpoints are written into the debuggee's code through a capability-gated kernel call that preserves W^X and one-owner pages (the code page is modified by the kernel, never shared).
@@ -1524,3 +1525,4 @@ Almost everything the kernel uses is architectural and identical on both vendors
 | How GDB finds a driver or service (#205) | **A script in GDB stops where the kernel starts and ends a program, and loads its symbols there** | The kernel says nothing more than before about where programs are (#189), and the machine needs no help from inside. It works from the first instruction and after each restart. |
 | Who ends a driver's machine (#205) | **The debugger, when it ends** | It starts stopped and waits for one, so that it is of no use to a second session. An app's machine goes on (#204). |
 | Which programs an ordinary image has (#265) | **None of the tests'. They are in an initrd of their own, which only the images for tests have** | They took a third of the initrd, and so memory on every machine; and a test driver took the device of somebody who writes a driver for it. |
+| What a crash report says about the place (#206) | **Its distance from the program's beginning and the program's build ID; `dk symbolize` on the developer's computer makes a line of it** | A report goes into files, and may be sent to somebody: where a program was says something about a machine, and nothing without its build. Debugging information in the system would take half as much memory again. |

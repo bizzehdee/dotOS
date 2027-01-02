@@ -6,7 +6,7 @@ namespace DotOS.Tools.Dk;
 public sealed record DkCommand(string Verb, string? Root, bool Print, string? Arch, IReadOnlyList<string> AppDirectories, int? Cpus, string? Scenario, int? DeployPort, string? Package,
     int? DebugPort = null, string? App = null, string? Program = null, IReadOnlyList<string>? GdbArguments = null,
     string? Project = null, string? Version = null, string? Output = null, DkMachine? Machine = null, string? Configuration = null,
-    bool Start = false, string? Arguments = null, string? HandOver = null, bool UnlessRunning = false, bool Outside = false, bool Wait = false);
+    bool Start = false, string? Arguments = null, string? HandOver = null, bool UnlessRunning = false, bool Outside = false, bool Wait = false, string? Report = null);
 
 /// <summary>What else <c>dk run</c> gives the machine (#199). <paramref name="Iommu"/> is the option of run.sh.</summary>
 public sealed record DkMachine(IReadOnlyList<DkDevice> Devices, string? Disk, string? Iommu, int? GdbPort, bool HasWindow);
@@ -44,6 +44,7 @@ public static partial class DkCommandLine
                dk deploy PACKAGE [--port N] [--wait]
                dk [--root DIR] debug APP [--start [--arguments TEXT]] [--port N] [--program FILE] [--hand-over DIR | -- GDB arguments]
                dk [--root DIR] debug NAME --outside --arch x64|arm64|riscv64 [--port N] [--program FILE] [--hand-over DIR | -- GDB arguments]
+               dk [--root DIR] symbolize [FILE] [--program FILE]
           image      build the disk images (build/build.sh), with each --app project compiled, signed and added to the initrd
           run        boot a built disk image under QEMU (build/run.sh). What the system writes is gone afterwards, except with --disk, whose FILE is made
                      from that image the first time. --window shows the display. --gdb-port waits there for a debugger of the kernel.
@@ -63,6 +64,8 @@ public static partial class DkCommandLine
                      a script for that GDB.
                      --outside is for a driver, service or app in a machine that dk run --gdb-port started, each time that it starts there. It needs no
                      yes, and stops the whole machine (port 1234 unless given). With --hand-over the machine ends with the debugger
+          symbolize  print a crash report, or a log with some in it, from FILE or standard input, with the method and line under each place in a
+                     program. It finds the program by its build, or takes that of --program
           --root     the dotOS checkout; otherwise DOTOS_ROOT, otherwise the nearest one above this directory
           --print    print the command instead of running it
         """;
@@ -84,7 +87,7 @@ public static partial class DkCommandLine
         IReadOnlyList<DkDevice> devices = [];
         var hasWindow = false;
         bool start = false, unlessRunning = false, outside = false, wait = false;
-        string? arguments = null, handOver = null;
+        string? arguments = null, handOver = null, report = null;
         int? gdbPort = null;
         int? cpus = null, deployPort = null, debugPort = null, port = null;
         string[]? gdbArguments = null;
@@ -210,6 +213,12 @@ public static partial class DkCommandLine
                 continue;
             }
 
+            if (verb == "symbolize" && report == null && (arg == "-" || !arg.StartsWith('-')))
+            {
+                report = arg;
+                continue;
+            }
+
             if (verb == "debug" && app == null && !arg.StartsWith('-'))
             {
                 app = arg;
@@ -249,9 +258,9 @@ public static partial class DkCommandLine
             return false;
         }
 
-        if (verb != null && verb != "debug" && (start || outside || (program ?? arguments ?? handOver) != null))
+        if (verb != null && verb != "debug" && (start || outside || (arguments ?? handOver) != null || (program != null && verb != "symbolize")))
         {
-            error = (program != null ? "--program" : start ? "--start" : outside ? "--outside" : arguments != null ? "--arguments" : "--hand-over") + " belongs to dk debug";
+            error = (program != null && verb != "symbolize" ? "--program" : start ? "--start" : outside ? "--outside" : arguments != null ? "--arguments" : "--hand-over") + " belongs to dk debug";
             return false;
         }
 
@@ -350,6 +359,14 @@ public static partial class DkCommandLine
 
                 debugPort = port ?? (outside ? DefaultGdbPort : DefaultDebugPort);
                 break;
+            case "symbolize":
+                if (arch != null || cpus != null || scenario != null || apps.Count > 0 || print)
+                {
+                    error = "dk symbolize takes a file and --program";
+                    return false;
+                }
+
+                break;
             case "image":
                 arch ??= "all";
                 if (arch != "all" && !Arches.Contains(arch))
@@ -411,7 +428,7 @@ public static partial class DkCommandLine
 
                 break;
             case null:
-                error = "no command: give image, run, package, deploy or debug";
+                error = "no command: give image, run, package, deploy, debug or symbolize";
                 return false;
             default:
                 error = "unknown command '" + verb + "'";
@@ -419,7 +436,7 @@ public static partial class DkCommandLine
         }
 
         command = new DkCommand(verb, root, print, arch, apps, cpus, scenario, deployPort, package, debugPort, app, program, gdbArguments, project, version, output,
-            new DkMachine(devices, disk, iommu, gdbPort, hasWindow), configuration, start, arguments, handOver, unlessRunning, outside, wait);
+            new DkMachine(devices, disk, iommu, gdbPort, hasWindow), configuration, start, arguments, handOver, unlessRunning, outside, wait, report);
         return true;
     }
 
@@ -522,6 +539,11 @@ public static partial class DkCommandLine
         files.Add(Path.Combine(root, "out", arch, "symbols", name));
         return files;
     }
+
+    /// <summary>Every program with its debug information that build.sh, dk image and dk package left.</summary>
+    public static IEnumerable<string> EveryProgramFile(string root) =>
+        Arches.SelectMany(arch => new[] { Path.Combine(root, "out", arch, "symbols"), Path.Combine(root, "out", arch, "packaged", "symbols") })
+            .Where(Directory.Exists).SelectMany(Directory.EnumerateFiles);
 
     private static string Plain(string name) => NotPlain().Replace(name.ToLowerInvariant(), "-");
 

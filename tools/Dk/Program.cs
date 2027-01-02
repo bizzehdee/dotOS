@@ -16,6 +16,9 @@ if (!DkCommandLine.TryParse(args, out var command, out var error))
 if (command!.Verb == "deploy")
     return await DeployAsync(command.Package!, command.DeployPort!.Value, command.Wait);
 
+if (command.Verb == "symbolize" && command.Program != null)
+    return await SymbolizeAsync(command, [command.Program]);
+
 var root = DkCommandLine.FindRoot(command.Root, Environment.GetEnvironmentVariable("DOTOS_ROOT"), Environment.CurrentDirectory,
     directory => File.Exists(Path.Combine(directory, "build", "build.sh")) && Directory.Exists(Path.Combine(directory, "src", "Kernel")));
 if (root == null)
@@ -23,6 +26,9 @@ if (root == null)
 
 if (command.Verb == "debug")
     return await DebugAsync(command, root);
+
+if (command.Verb == "symbolize")
+    return await SymbolizeAsync(command, DkCommandLine.EveryProgramFile(root));
 
 DkPlan plan;
 using var kept = new KeptDisk();
@@ -103,6 +109,49 @@ static int Fail(string message)
 {
     Console.Error.WriteLine("dk: " + message);
     return 2;
+}
+
+static async Task<int> SymbolizeAsync(DkCommand command, IEnumerable<string> files)
+{
+    try
+    {
+        // The build of each, read once and only when there is a place to name. The same build twice is the same program.
+        var builds = new Lazy<Dictionary<string, string>>(() => files.Select(file => (Build: ProgramFile.BuildOf(file), File: file)).Where(each => each.Build != null)
+            .DistinctBy(each => each.Build).ToDictionary(each => each.Build!, each => each.File));
+        if (command.Program != null && builds.Value.Count == 0)
+            return Fail($"'{command.Program}' does not say which build it is, or is no program of dotOS");
+        var isRefused = false;
+        var reports = new CrashReports(Find, ReadPlace);
+        using var file = command.Report is null or "-" ? null : File.OpenText(command.Report);
+        await reports.TranslateAsync(file ?? Console.In, Console.Out);
+        if (reports.Places == 0)
+            return Fail("there is no place in a program to name: a report has one as '+0x1234 of build 0123456789abcdef'");
+        return reports.Found == reports.Places ? 0 : 1;
+
+        string? Find(string build)
+        {
+            if (builds.Value.TryGetValue(build, out var found) || command.Program == null || isRefused)
+                return found;
+            isRefused = true;
+            Say($"'{command.Program}' is build {builds.Value.Keys.Single()}, and the report is of build {build}");
+            return null;
+        }
+    }
+    catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
+    {
+        return Fail(e is System.ComponentModel.Win32Exception ? "llvm-symbolizer did not start, which comes with LLVM: " + e.Message : e.Message);
+    }
+}
+
+static IReadOnlyList<SourcePlace> ReadPlace(string file, ulong address)
+{
+    var start = new ProcessStartInfo("llvm-symbolizer") { UseShellExecute = false, RedirectStandardOutput = true };
+    foreach (var argument in (string[])["--output-style=JSON", "--functions=linkage", "--obj=" + file, "0x" + address.ToString("x", System.Globalization.CultureInfo.InvariantCulture)])
+        start.ArgumentList.Add(argument);
+    using var process = Process.Start(start)!;
+    var json = process.StandardOutput.ReadToEnd();
+    process.WaitForExit();
+    return process.ExitCode == 0 ? CrashReports.Parse(json) : [];
 }
 
 // The machine's line is on this computer only (build/run.sh --deploy-port).

@@ -9,7 +9,7 @@ namespace DotOS.Tests.SubsystemTests
     /// <summary>
     /// The subsystem tests (#56). From Init: initial handles 3 Process, 4 Input (source, subscriber and admin), 5 Time
     /// (source), 6 Time (no role), 7 Console (admin), 8 and 9 Console as two apps have it. As Process's child: <c>child &lt;code&gt;</c> signals bit 2 of the
-    /// notification it was granted and exits with that code; <c>wait</c> waits until killed;
+    /// notification it was granted and exits with that code; <c>wait</c> waits until killed; <c>crash</c> faults (#206);
     /// <c>hog</c> signals it once it has all the memory that it can get, and goes on trying.
     /// </summary>
     internal static class Program
@@ -17,6 +17,9 @@ namespace DotOS.Tests.SubsystemTests
         private const ulong EndedBit = 1;
         private const ulong ChildBit = 2;
         private const ulong WaitNanoseconds = 3_000_000_000;
+
+        // Null, but a writable static, so the compiler cannot prove it and drop the read.
+        private static string s_nothing = null;
 
         private static int Main(string[] args)
         {
@@ -28,6 +31,9 @@ namespace DotOS.Tests.SubsystemTests
 
             if (args.Length == 1 && args[0] == "hog")
                 Hog(new Notification(InitialHandles.Get(InitialHandles.FirstGrant)));
+
+            if (args.Length == 1 && args[0] == "crash")
+                return s_nothing.Length;
 
             if (args.Length == 1 && args[0] == "wait")
             {

@@ -90,12 +90,11 @@ namespace DotOS.Interfaces
         Status Manifest(string name, out string text);
 
         /// <summary>
-        /// How <paramref name="process"/> ended (#60), for a supervisor's crash report: <paramref name="end"/> 1 exited, 2 a fault
-        /// killed it, 3 killed; for a fault, the trap's name, pc and the address it touched (0 when none). Read before
-        /// <see cref="ExitStatus"/>, which forgets the process.
+        /// How <paramref name="process"/> ended (#60), for a supervisor's crash report: exited, killed, or the fault with its place in the program (#206), and
+        /// not where the program was. Read before <see cref="ExitStatus"/>, which forgets the process.
         /// </summary>
         [IpcMethod(9)]
-        Status ExitRecord(ulong process, out byte end, out string trap, out ulong pc, out ulong address);
+        Status ExitRecord(ulong process, out string fault);
 
         /// <summary>
         /// Init only, once (#60): Process's Log writer, with the audit flag, for app signature refusals. Process starts before

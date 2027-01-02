@@ -34,7 +34,7 @@ public sealed class ProgramDebuggingTests
         Assert.True(parts.Length == 2, result.Transcript);
         foreach (var part in parts)
             Assert.True(part.Contains($"Breakpoint 1, Main () at {source}:{line}", StringComparison.Ordinal), $"{arch}: it did not stop at line {line}.\n{result.Transcript}");
-        Assert.Contains("already hit 2 times", parts[1], StringComparison.Ordinal);
+        Assert.True(parts[1].Contains("already hit 2 times", StringComparison.Ordinal), $"{arch}: GDB counts other hits than the two.\n{result.Transcript}");
         // QEMU steps, and not GDB with a breakpoint of its own, for which it takes out all others for a while: a program that started then would be missed.
         Assert.Contains("$vCont;s", result.Transcript, StringComparison.Ordinal);
         // Another start, at another address.

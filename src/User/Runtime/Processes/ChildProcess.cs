@@ -24,8 +24,10 @@ namespace DotOS.Processes
         private ulong _ended;
         private bool _hasEnded;
         private ulong _exitCode;
+        private readonly ulong _imageBytes;
+        private readonly string _build;
 
-        internal ChildProcess(string name, ulong process, ulong thread, ulong ended, ulong[] memory, int memoryCount, ulong loadAddress, ulong entry)
+        internal ChildProcess(string name, ulong process, ulong thread, ulong ended, ulong[] memory, int memoryCount, ulong loadAddress, ulong entry, ulong imageBytes, string build)
         {
             Name = name;
             _process = process;
@@ -35,6 +37,8 @@ namespace DotOS.Processes
             _memoryCount = memoryCount;
             LoadAddress = loadAddress;
             Entry = entry;
+            _imageBytes = imageBytes;
+            _build = build;
         }
 
         /// <summary>The program's name in the archive.</summary>
@@ -106,12 +110,8 @@ namespace DotOS.Processes
         /// <summary>How it ended (#60), once <see cref="Wait"/> has returned: 1 exited, 2 a fault killed it, 3 killed; 0 before.</summary>
         public byte EndKind { get; private set; }
 
-        /// <summary>For a fault (#60): the trap's name, where it happened, and the address it touched (0 when none).</summary>
-        public string TrapName { get; private set; } = string.Empty;
-
-        public ulong FaultPc { get; private set; }
-
-        public ulong FaultAddress { get; private set; }
+        /// <summary>The same for a crash report (#60), as <see cref="ProgramFault.Describe"/> says it, without <see cref="LoadAddress"/>; "ended" before.</summary>
+        public string Fault { get; private set; } = "ended";
 
         // The kernel's exit record (#60), read while the process capability is still held.
         private unsafe void ReadRecord()
@@ -120,15 +120,13 @@ namespace DotOS.Processes
             if (Syscalls.ProcessExitRecord(_process, &info) != Status.Ok)
                 return;
             EndKind = (byte)info.End;
-            FaultPc = info.ProgramCounter;
-            FaultAddress = info.HasAddress != 0 ? info.Address : 0;
             var length = 0;
             while (length < ExitRecordInfo.NameBytes && info.Name[length] != 0)
                 length++;
             var chars = new char[length];
             for (var i = 0; i < length; i++)
                 chars[i] = (char)info.Name[i];
-            TrapName = new string(chars);
+            Fault = ProgramFault.Describe(EndKind, new string(chars), info.ProgramCounter, info.HasAddress != 0 ? info.Address : null, LoadAddress, _imageBytes, _build);
         }
 
         // Its memory objects, which a living child would lose its pages with; then the capabilities to it.

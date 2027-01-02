@@ -24,6 +24,9 @@ namespace DotOS.Tests.EduDriver
 
         private static Lock s_lock;
 
+        // Null, but a writable static, so the compiler cannot prove it and drop the read.
+        private static string s_nothing = null;
+
         private readonly ulong[] _ids = new ulong[MaxDevices];
         private readonly Endpoint[] _endpoints = new Endpoint[MaxDevices];
         private readonly EduService[] _services = new EduService[MaxDevices];
@@ -177,7 +180,7 @@ namespace DotOS.Tests.EduDriver
             public Status Crash()
             {
                 Debug.Print("crashing on purpose");
-                throw new Exception();
+                return (Status)s_nothing.Length;
             }
 
             public Status RefuseNext()

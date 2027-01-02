@@ -458,7 +458,7 @@ namespace DotOS.Init
                     ok &= SupervisionTests.Run(process, nameWatch, apiWatch, permissions, input, time, console, device, acpi, nameEndpoint, apiEndpoint, permissionsEndpoint, inputEndpoint,
                         timeEndpoint, consoleEndpoint, deviceEndpoint, acpiEndpoint, processEndpoint);
                 if (ok && Arguments.Are("log-config-tests"))
-                    ok &= LogConfigTests.Run(api, logEndpoint, inputEndpoint, consoleEndpoint);
+                    ok &= LogConfigTests.Run(process, api, logEndpoint, inputEndpoint, consoleEndpoint);
                 if (ok && Arguments.Are("debug-tests"))
                     ok &= DebugTests.Run(process, api, processEndpoint, consoleEndpoint, deviceEndpoint, apiEndpoint, inputEndpoint);
                 if (ok && Arguments.Are("core-loss"))
@@ -1809,6 +1809,17 @@ namespace DotOS.Init
             var id = Spawn(process, "subsystem-tests", new ProgramOptions(), grants,
                 new[] { Rights.Send, Rights.Send, Rights.Send, Rights.Send, Rights.Send, Rights.Send, Rights.Send }, out var ended);
             return id != 0 && Ended(process, "subsystem-tests", id, ended);
+        }
+
+        /// <summary>A program of the system that faults (#206), with a report as a supervised one's.</summary>
+        internal static bool CrashesAndIsReported(ProcessServiceProxy process)
+        {
+            const string Crashing = "subsystem-tests";
+            var id = Spawn(process, Crashing, new ProgramOptions { Arguments = "crash" }, new Capability[0], new Rights[0], out var ended);
+            if (id == 0 || Supervised.WaitForEnd(process, new ServiceRunInfo(Crashing, id, ended), out var fault) != ChildProcess.KilledExitCode)
+                return false;
+            SystemLog.CrashReport(Crashing, fault);
+            return true;
         }
 
         // Waits for a program started through Process to end and says how; true when it exited with 0.

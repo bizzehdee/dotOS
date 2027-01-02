@@ -22,7 +22,7 @@ namespace DotOS.Init
         private const ulong WaitNanoseconds = 30_000_000_000;
         private const ulong EndedBit = 1;
 
-        public static bool Run(NativeApiProxy api, Endpoint logEndpoint, Endpoint inputEndpoint, Endpoint consoleEndpoint)
+        public static bool Run(ProcessServiceProxy process, NativeApiProxy api, Endpoint logEndpoint, Endpoint inputEndpoint, Endpoint consoleEndpoint)
         {
             var log = SystemLog.Log;
             var config = SystemLog.Config;
@@ -58,6 +58,10 @@ namespace DotOS.Init
             ok &= Check(Program.RunApp(api, "crash-app-plain", out var crashed) && crashed == ChildProcess.KilledExitCode, "crash-app-plain did not crash");
             ok &= Check(Eventually(() => Has(log, "app.crash-app-plain", "crash of app.crash-app-plain: ")
                 && Has(log, "app.crash-app-plain", "starting, and crashing on purpose")), "no crash report quoting crash-app-plain's last line");
+
+            // That of a program of the system (#206).
+            ok &= Check(Program.CrashesAndIsReported(process), "subsystem-tests did not crash");
+            ok &= Check(Eventually(() => Has(log, "system.subsystem-tests", "crash of system.subsystem-tests: ")), "no crash report of subsystem-tests");
 
             // The kernel's own lines, and Input's keymap following its setting.
             ok &= Check(Eventually(() => Has(log, "kernel", "page tables: ")), "the kernel stream lacks the kernel's boot lines");

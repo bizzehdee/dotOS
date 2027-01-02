@@ -963,23 +963,9 @@ namespace DotOS.ApiNative
             }
             while (status == Status.TimedOut || (status == Status.Ok && (bits & EndedBit) == 0));
             appEnded.Close();
-            fault = "ended";
-            if (status == Status.Ok && _process.ExitRecord(process, out var end, out var trap, out var pc, out var address) == Status.Ok)
-                fault = Describe(end, trap, pc, address);
+            if (status != Status.Ok || _process.ExitRecord(process, out fault) != Status.Ok)
+                fault = "ended";
             return status != Status.Ok || _process.ExitStatus(process, out var code) != Status.Ok ? ChildProcess.KilledExitCode : code;
-        }
-
-        /// <summary>A crash's fault as text: the trap, where, and the address touched.</summary>
-        internal static string Describe(byte end, string trap, ulong pc, ulong address) =>
-            end == 2 ? trap + " at pc 0x" + Hex(pc) + (address != 0 ? ", address 0x" + Hex(address) : string.Empty)
-            : end == 3 ? "killed" : "exited";
-
-        private static string Hex(ulong value)
-        {
-            var digits = new char[16];
-            for (var i = 15; i >= 0; i--, value >>= 4)
-                digits[i] = "0123456789abcdef"[(int)(value & 0xF)];
-            return new string(digits);
         }
 
         // The app's Log writer and Config section (#60), each named app.<name>, its section with its manifest's settings.

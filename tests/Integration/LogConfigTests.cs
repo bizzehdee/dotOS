@@ -79,7 +79,7 @@ public sealed class LogConfigTests
             "user log: refused to mint system.evil: 'system.evil' is not a name under 'app.'",
             "user log: refused to mint app.flagged: only Init may give a writer flags",
             "user config: refused app.log-app.count: 'many' is not a int",
-            "user log: crash of app.crash-app-plain: .* at pc 0x[0-9a-f]{16}.*starting, and crashing on purpose",
+            "user log: crash of app.crash-app-plain: .* at \\+0x[0-9a-f]+ of build [0-9a-f]{16}, address 0x[08]\\?.*starting, and crashing on purpose",
             "user input: keymap uk",
             "user console: log-config: marker stripped.?",
             "user init: log-config: passed",

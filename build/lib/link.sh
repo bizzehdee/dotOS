@@ -64,7 +64,8 @@ dk_assemble_user() {
 # no interpreter, no text relocations, relocation read-only data and every symbol bound at link time, so the only
 # relocations left are RELATIVE ones the kernel's loader applies. riscv64 links without relaxation, so no code
 # relies on gp, which nothing sets. What a debugger wants stays in symbols/<program>, beside the directory of the
-# output: it is most of a program's size, and everything in the initrd takes memory (#120). Names of functions stay.
+# output: it is most of a program's size, and everything in the initrd takes memory (#120). Names of functions stay. Both have the same build ID, by which
+# a crash report names the program (#206).
 dk_link_user() {
     local arch="$1" output="$2" full
     shift 2
@@ -72,7 +73,7 @@ dk_link_user() {
     [ "$arch" = riscv64 ] && extra+=(--no-relax)
     full="$(dirname "$(dirname "$output")")/symbols/$(basename "$output")"
     mkdir -p "$(dirname "$output")" "$(dirname "$full")"
-    ld.lld -pie --eh-frame-hdr --no-dynamic-linker -z text -z relro -z now -z noexecstack -z max-page-size=4096 \
+    ld.lld -pie --build-id=fast --eh-frame-hdr --no-dynamic-linker -z text -z relro -z now -z noexecstack -z max-page-size=4096 \
         --fatal-warnings -e _start "${extra[@]}" -o "$full" "$@" \
         || dk_die "linking $output failed"
     dk_fix_cortex_a53 "$arch" "$full"

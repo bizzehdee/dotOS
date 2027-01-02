@@ -9,6 +9,11 @@ public sealed class ProgramFile
     private const int SegmentHeaderBytes = 56;
     private const uint Load = 1;
     private const uint Executable = 1;
+    private const uint Note = 4;
+    private const int NoteHeaderBytes = 12;
+    private const uint BuildType = 3;
+    private const int BuildBytes = 8;
+    private const int BeginningBytes = 64 * 1024;
     private readonly byte[] _file;
     private readonly int _codeAt;
     private readonly int _codeBytes;
@@ -46,6 +51,54 @@ public sealed class ProgramFile
             if (bytes == 0 || offset > (ulong)file.Length || bytes > (ulong)file.Length - offset)
                 return null;
             return new ProgramFile(file, architecture, (int)offset, (int)bytes, BinaryPrimitives.ReadUInt64LittleEndian(header[16..]));
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// The build that a crash report gives (#206): the hash which <c>ld.lld --build-id=fast</c> puts in a note near the file's beginning. Null when it has none, or is
+    /// no program.
+    /// </summary>
+    public static string? BuildOf(string path)
+    {
+        using var file = File.OpenRead(path);
+        var beginning = new byte[Math.Min(BeginningBytes, file.Length)];
+        file.ReadExactly(beginning);
+        return BuildOf(beginning);
+    }
+
+    public static string? BuildOf(ReadOnlySpan<byte> beginning)
+    {
+        if (beginning.Length < HeaderBytes || !beginning[..6].SequenceEqual("\u007fELF\u0002\u0001"u8))
+            return null;
+        var at = BinaryPrimitives.ReadUInt64LittleEndian(beginning[32..]);
+        for (var i = BinaryPrimitives.ReadUInt16LittleEndian(beginning[56..]); i > 0 && at <= (ulong)(beginning.Length - SegmentHeaderBytes); i--, at += SegmentHeaderBytes)
+        {
+            var header = beginning.Slice((int)at, SegmentHeaderBytes);
+            var offset = BinaryPrimitives.ReadUInt64LittleEndian(header[8..]);
+            var bytes = BinaryPrimitives.ReadUInt64LittleEndian(header[32..]);
+            if (BinaryPrimitives.ReadUInt32LittleEndian(header) == Note && offset <= (ulong)beginning.Length && bytes <= (ulong)beginning.Length - offset
+                && BuildIn(beginning.Slice((int)offset, (int)bytes)) is { } build)
+                return build;
+        }
+
+        return null;
+    }
+
+    // Each note: the sizes of its owner's name and of what it holds, its type, and both of them, filled up to 4 bytes.
+    private static string? BuildIn(ReadOnlySpan<byte> notes)
+    {
+        while (notes.Length >= NoteHeaderBytes)
+        {
+            var owner = (BinaryPrimitives.ReadUInt32LittleEndian(notes) + 3UL) & ~3UL;
+            var held = BinaryPrimitives.ReadUInt32LittleEndian(notes[4..]);
+            var all = NoteHeaderBytes + owner + ((held + 3UL) & ~3UL);
+            if (all > (ulong)notes.Length)
+                return null;
+            if (held == BuildBytes && BinaryPrimitives.ReadUInt32LittleEndian(notes[8..]) == BuildType && notes.Slice(NoteHeaderBytes, (int)owner).SequenceEqual("GNU\0"u8))
+                return Convert.ToHexStringLower(notes.Slice(NoteHeaderBytes + (int)owner, BuildBytes));
+            notes = notes[(int)all..];
         }
 
         return null;

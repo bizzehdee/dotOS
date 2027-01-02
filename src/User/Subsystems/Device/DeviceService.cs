@@ -750,14 +750,6 @@ namespace DotOS.DeviceSubsystem
             return own;
         }
 
-        private static string Hex(ulong value)
-        {
-            var digits = new char[16];
-            for (var i = 15; i >= 0; i--, value >>= 4)
-                digits[i] = "0123456789abcdef"[(int)(value & 0xF)];
-            return new string(digits);
-        }
-
         // A driver's Log writer and Config section (#60).
         private sealed class DriverOwn
         {
@@ -1784,9 +1776,8 @@ namespace DotOS.DeviceSubsystem
             }
             while (status == Status.Ok && (bits & EndedBit) == 0);
             // How it ended, for the crash report (#60), read before anything else asks Process about it.
-            if (!instance.Stopping && _process.ExitRecord(instance.Process, out var end, out var trap, out var pc, out var address) == Status.Ok)
-                instance.Fault = end == 2 ? trap + " at pc 0x" + Hex(pc) + (address != 0 ? ", address 0x" + Hex(address) : string.Empty)
-                    : end == 3 ? "killed" : "exited";
+            if (!instance.Stopping && _process.ExitRecord(instance.Process, out var fault) == Status.Ok)
+                instance.Fault = fault;
             s_lock.Enter();
             instance.HasEnded = true;
             var crashed = !instance.Stopping;

@@ -226,7 +226,7 @@ namespace DotOS.Init
             if (Child != null)
             {
                 var waited = Child.Wait(out var code);
-                _fault = Fault(Child.EndKind, Child.TrapName, Child.FaultPc, Child.FaultAddress);
+                _fault = Child.Fault;
                 return waited == Status.Ok ? code : ChildProcess.KilledExitCode;
             }
 
@@ -244,21 +244,9 @@ namespace DotOS.Init
             }
             while (status == Status.Ok && (bits & EndedBit) == 0);
             run.Ended.Close();
-            fault = status == Status.Ok && process.ExitRecord(run.Id, out var end, out var trap, out var pc, out var address) == Status.Ok
-                ? Fault(end, trap, pc, address) : "ended";
+            if (status != Status.Ok || process.ExitRecord(run.Id, out fault) != Status.Ok)
+                fault = "ended";
             return status == Status.Ok && process.ExitStatus(run.Id, out var exit) == Status.Ok ? exit : ChildProcess.KilledExitCode;
-        }
-
-        private static string Fault(byte end, string trap, ulong pc, ulong address) =>
-            end == 2 ? trap + " at pc 0x" + Hex(pc) + (address != 0 ? ", address 0x" + Hex(address) : string.Empty)
-            : end == 3 ? "killed" : "exited";
-
-        private static string Hex(ulong value)
-        {
-            var digits = new char[16];
-            for (var i = 15; i >= 0; i--, value >>= 4)
-                digits[i] = "0123456789abcdef"[(int)(value & 0xF)];
-            return new string(digits);
         }
 
         private static string Describe(ulong code) => code == ChildProcess.KilledExitCode ? "killed" : "status " + code.ToString();

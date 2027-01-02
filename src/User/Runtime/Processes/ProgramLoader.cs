@@ -1,3 +1,4 @@
+using System;
 using DotOS.Abi;
 using DotKernel.Core.Elf;
 using DotKernel.Hal.Contracts;
@@ -56,7 +57,8 @@ namespace DotOS.Processes
             var status = Make(name, file, image, rules, options, ref build, out reason);
             if (status == Status.Ok)
             {
-                child = new ChildProcess(name, build.Process, build.Thread, build.Ended, build.Memory, build.MemoryCount, build.LoadAddress, build.LoadAddress + image.Entry);
+                child = new ChildProcess(name, build.Process, build.Thread, build.Ended, build.Memory, build.MemoryCount, build.LoadAddress, build.LoadAddress + image.Entry,
+                    image.SpanEnd, BuildOf(image));
                 return Status.Ok;
             }
 
@@ -380,6 +382,10 @@ namespace DotOS.Processes
         // Whether the image's subsystem note names `subsystem` (#49).
         private static bool RunsUnder(in ElfImage image, string subsystem) =>
             image.TryFindNote(SubsystemNote.Owner, SubsystemNote.Type, out var name, out var bytes) && ElfImage.TextIs(name, bytes, subsystem);
+
+        private static string BuildOf(in ElfImage image) =>
+            image.TryFindNote(ProgramFault.BuildOwner, ProgramFault.BuildType, out var build, out var bytes) && bytes <= ProgramFault.MaxBuildBytes
+                ? ProgramFault.Hex(new ReadOnlySpan<byte>(build, (int)bytes)) : string.Empty;
 
         private static bool TryArguments(string arguments)
         {
