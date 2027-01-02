@@ -4,6 +4,7 @@
 set -euo pipefail
 
 dk_repo_root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+. "$dk_repo_root/build/lib/host.sh"
 . "$dk_repo_root/build/lib/messages.sh"
 . "$dk_repo_root/build/lib/hash.sh"
 . "$dk_repo_root/build/lib/arch.sh"

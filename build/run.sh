@@ -21,6 +21,7 @@
 set -euo pipefail
 
 dk_repo_root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+. "$dk_repo_root/build/lib/host.sh"
 . "$dk_repo_root/build/lib/messages.sh"
 . "$dk_repo_root/build/lib/arch.sh"
 . "$dk_repo_root/build/lib/image.sh"
@@ -163,9 +164,13 @@ if [ "$secure_boot" = 1 ]; then
         || dk_die "no certificate in the firmware's variables; run build/build.sh first"
 fi
 # QEMU gets the open file, without a name: its space is free once QEMU ends, even when this script is killed and cleans nothing up.
-# It opens the file to read before it opens it to write, and takes for each a descriptor that is open just so.
-exec 3<> "$firmware_vars" 4< "$firmware_vars"
-rm -f "$firmware_vars"
+# It opens the file to read before it opens it to write, and takes for each a descriptor that is open just so. A program of Windows takes none.
+vars=(-drive "if=pflash,format=$firmware_format,file=$firmware_vars")
+if [ "$dk_host" != windows ]; then
+    exec 3<> "$firmware_vars" 4< "$firmware_vars"
+    rm -f "$firmware_vars"
+    vars=(-add-fd fd=3,set=1 -add-fd fd=4,set=1 -drive "if=pflash,format=$firmware_format,file=/dev/fdset/1")
+fi
 
 if [ -n "$gdb_port" ] && [ "$snapshot" = on ]; then
     dk_require_tool mcopy "mtools"
@@ -178,8 +183,7 @@ fi
 args=(
     -m 1G
     -drive "if=pflash,format=$firmware_format,readonly=on,file=$firmware_code"
-    -add-fd fd=3,set=1 -add-fd fd=4,set=1
-    -drive "if=pflash,format=$firmware_format,file=/dev/fdset/1"
+    "${vars[@]}"
     # snapshot=on: writes go to a temporary overlay, so concurrent runs can share the image (not with --image).
     -drive "format=raw,file=$image,snapshot=$snapshot"
     -serial stdio

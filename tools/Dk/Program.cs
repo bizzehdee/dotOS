@@ -27,6 +27,15 @@ var root = DkCommandLine.FindRoot(command.Root, Environment.GetEnvironmentVariab
 if (root == null)
     return Fail("no dotOS checkout found: give --root, set DOTOS_ROOT, or run inside one");
 
+if (ScriptHost.Find(ScriptHost.Current, System.Runtime.InteropServices.RuntimeInformation.OSArchitecture == System.Runtime.InteropServices.Architecture.Arm64,
+    Environment.GetEnvironmentVariable(ScriptHost.BashVariable), File.Exists, out var hostProblem) is not { } host)
+    return Fail(hostProblem);
+if (host.Directories.Count != 0)
+    Environment.SetEnvironmentVariable("PATH", string.Join(Path.PathSeparator, host.Directories.Append(Environment.GetEnvironmentVariable("PATH"))));
+
+if (command.Verb == "doctor")
+    return RunScript(host.Start(Path.Combine(root, "build", "doctor.sh"), [], root));
+
 if (command.Verb == "debug")
     return await DebugAsync(command, root);
 
@@ -34,7 +43,7 @@ if (command.Verb == "symbolize")
     return await SymbolizeAsync(command, DkCommandLine.EveryProgramFile(root));
 
 if (command.Verb == "test")
-    return await TestAsync(command, root);
+    return await TestAsync(command, root, host);
 
 DkPlan plan;
 using var kept = new KeptDisk();
@@ -98,15 +107,13 @@ if (command.Print)
     return 0;
 }
 
-return RunScript(Script(plan, root));
+return RunScript(Script(plan, root, host));
 
-static ProcessStartInfo Script(DkPlan plan, string root)
+static ProcessStartInfo Script(DkPlan plan, string root, ScriptHost host)
 {
-    var start = new ProcessStartInfo(Path.Combine(root, plan.Script)) { UseShellExecute = false, WorkingDirectory = root };
-    foreach (var argument in plan.Arguments)
-        start.ArgumentList.Add(argument);
+    var start = host.Start(Path.Combine(root, plan.Script), plan.Arguments, root);
     foreach (var (key, value) in plan.Environment)
-        start.Environment[key] = value;
+        start.Environment[key] = host.ForScript(value);
     return start;
 }
 
@@ -125,7 +132,7 @@ static int Fail(string message)
     return 2;
 }
 
-static async Task<int> TestAsync(DkCommand command, string root)
+static async Task<int> TestAsync(DkCommand command, string root, ScriptHost host)
 {
     List<(string Directory, string Kind)> projects = [];
     foreach (var given in command.Tests!.With.Append(command.Project!))
@@ -148,13 +155,13 @@ static async Task<int> TestAsync(DkCommand command, string root)
         foreach (var (directory, kind) in projects)
         {
             var file = Path.Combine(work, $"{packages.Count}.dkpkg");
-            if (RunScript(Script(DkCommandLine.Package(command with { Project = directory, Output = file }, Path.GetFullPath), root)) != 0)
+            if (RunScript(Script(DkCommandLine.Package(command with { Project = directory, Output = file }, Path.GetFullPath), root, host)) != 0)
                 return Fail($"{directory} was not packed");
             packages.Add(new TestedPackage(file, kind == "Driver"));
         }
 
         var port = FreePort();
-        using var machine = new QemuMachine(Script(DkCommandLine.Run(command with { DeployPort = port }, Path.GetFullPath, ""), root), port);
+        using var machine = new QemuMachine(Script(DkCommandLine.Run(command with { DeployPort = port }, Path.GetFullPath, ""), root, host), port);
         // The machine is a child of a script, and ends with neither by itself.
         Console.CancelKeyPress += (_, _) => machine.Dispose();
         var tests = new SystemTests(machine, text => Console.WriteLine("dk: " + text));

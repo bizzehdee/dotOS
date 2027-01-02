@@ -26,7 +26,7 @@ dk_clrjit_host_arch() {
 dk_clrjit_path() {
     [ "$1" = riscv64 ] || return 0
 
-    [ "$(uname -s)" = Linux ] || dk_die "building the riscv64 JIT needs a Linux host (WSL on Windows); x64 and arm64 build on any host"
+    [ "$dk_host" = linux ] || dk_die "building the riscv64 JIT needs a Linux host (WSL on Windows); x64 and arm64 build on any host"
     local host_arch ilc_version
     host_arch=$(dk_clrjit_host_arch)
     ilc_version=$(dotnet msbuild "$dk_ilc_project" -nologo -getProperty:IlcVersion)

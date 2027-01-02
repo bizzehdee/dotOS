@@ -50,14 +50,27 @@ foreach (var file in descriptors.Values)
     var format = code.GetProperty("format").GetString();
     if (vars.GetProperty("format").GetString() != format)
         continue;
-    Console.WriteLine(code.GetProperty("filename").GetString());
-    Console.WriteLine(vars.GetProperty("filename").GetString());
+    var (codeFile, varsFile) = (Installed(code, file), Installed(vars, file));
+    if (codeFile == null || varsFile == null)
+        continue;
+    Console.WriteLine(codeFile);
+    Console.WriteLine(varsFile);
     Console.WriteLine(format);
     return 0;
 }
 
 return Fail($"no QEMU firmware descriptor offers UEFI {(secureBoot ? "with" : "without")} Secure Boot for {architecture} ({machinePrefix}*). " +
             "Install the UEFI firmware package for it, or set DK_FIRMWARE_CODE and DK_FIRMWARE_VARS.");
+
+// The descriptor has the path from where QEMU was built, which on Windows is none: there the image is in the directory above it.
+static string? Installed(JsonElement image, string descriptor)
+{
+    var path = image.GetProperty("filename").GetString() ?? "";
+    if (File.Exists(path))
+        return path;
+    var beside = Path.Combine(Path.GetDirectoryName(Path.GetDirectoryName(descriptor)) ?? "", path[(path.LastIndexOf('/') + 1)..]);
+    return File.Exists(beside) ? beside : null;
+}
 
 static int Fail(string message)
 {

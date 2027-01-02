@@ -6,7 +6,11 @@ dk_supported_arches="x64 arm64 riscv64"
 # Prints the architectures selected by an --arch value ("all" or one architecture).
 dk_arch_list() {
     case "$1" in
-        all) printf '%s\n' $dk_supported_arches ;;
+        all)
+            # The JIT for riscv64 is built from source, on Linux only (build/lib/clrjit.sh).
+            [ "$dk_host" = linux ] || { dk_info "leaving out riscv64, which is built on Linux or WSL only" >&2; set -- ${dk_supported_arches/riscv64/}; }
+            [ "$dk_host" != linux ] || set -- $dk_supported_arches
+            printf '%s\n' "$@" ;;
         x64|arm64|riscv64) printf '%s\n' "$1" ;;
         *) dk_die "unsupported architecture '$1' (expected one of: x64, arm64, riscv64, all)" ;;
     esac
@@ -82,4 +86,15 @@ dk_efi_loader() {
         arm64) printf 'BOOTAA64.EFI' ;;
         riscv64) printf 'BOOTRISCV64.EFI' ;;
     esac
+}
+
+# Prints the GDB that debugs the architecture, or nothing: gdb-multiarch does any, a plain gdb those that it was built for.
+dk_gdb() {
+    local name
+    if type -P gdb-multiarch >/dev/null; then
+        printf 'gdb-multiarch'
+        return 0
+    fi
+    case "$1" in x64) name=i386:x86-64 ;; arm64) name=aarch64 ;; riscv64) name=riscv:rv64 ;; esac
+    if type -P gdb >/dev/null && gdb -nx -batch -ex "set architecture $name" >/dev/null 2>&1 </dev/null; then printf 'gdb'; fi
 }

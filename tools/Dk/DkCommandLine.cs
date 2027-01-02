@@ -47,6 +47,7 @@ public static partial class DkCommandLine
                dk [--root DIR] debug NAME --outside --arch x64|arm64|riscv64 [--port N] [--program FILE] [--hand-over DIR | -- GDB arguments]
                dk logs [--follow] [--component NAME] [--level debug|info|warning|error|audit|crash] [--port N]
                dk [--root DIR] symbolize [FILE] [--program FILE]
+               dk [--root DIR] doctor
           image      build the disk images (build/build.sh), with each --app project compiled, signed and added to the initrd
           run        boot a built disk image under QEMU (build/run.sh). What the system writes is gone afterwards, except with --disk, whose FILE is made
                      from that image the first time. --window shows the display. --gdb-port waits there for a debugger of the kernel.
@@ -75,6 +76,7 @@ public static partial class DkCommandLine
                      beginning up to a dot, such as driver. --level leaves out what matters less
           symbolize  print a crash report, or a log with some in it, from FILE or standard input, with the method and line under each place in a
                      program. It finds the program by its build, or takes that of --program
+          doctor     say which tools this computer lacks for all of this, and how to get them
           --root     the dotOS checkout; otherwise DOTOS_ROOT, otherwise the nearest one above this directory
           --print    print the command instead of running it
         """;
@@ -449,6 +451,14 @@ public static partial class DkCommandLine
                 }
 
                 break;
+            case "doctor":
+                if (arch != null || cpus != null || scenario != null || apps.Count > 0 || print)
+                {
+                    error = "dk doctor takes nothing but --root";
+                    return false;
+                }
+
+                break;
             case "image":
                 arch ??= "all";
                 if (arch != "all" && !Arches.Contains(arch))
@@ -510,7 +520,7 @@ public static partial class DkCommandLine
 
                 break;
             case null:
-                error = "no command: give image, run, package, test, deploy, debug, logs or symbolize";
+                error = "no command: give image, run, package, test, deploy, debug, logs, symbolize or doctor";
                 return false;
             default:
                 error = "unknown command '" + verb + "'";

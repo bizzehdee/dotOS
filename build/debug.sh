@@ -14,7 +14,9 @@
 set -euo pipefail
 
 dk_repo_root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+. "$dk_repo_root/build/lib/host.sh"
 . "$dk_repo_root/build/lib/messages.sh"
+. "$dk_repo_root/build/lib/arch.sh"
 
 usage="usage: $(basename "$0") --arch x64|arm64|riscv64 [--program NAME[=FILE]]... [--test | --scenario NAME] [--gdb-port N] [--attach] [-- GDB arguments]"
 arch=""
@@ -42,9 +44,7 @@ done
 set -- "${gdb_options[@]}" "$@"
 case "$gdb_port" in ''|*[!0-9]*) dk_die "--gdb-port must be a number" ;; esac
 case "$arch" in
-    x64) host_arch=x86_64 ;;
-    arm64) host_arch=aarch64 ;;
-    riscv64) host_arch=riscv64 ;;
+    x64|arm64|riscv64) ;;
     *) dk_die "--arch must be x64, arm64 or riscv64" ;;
 esac
 
@@ -52,14 +52,8 @@ out_dir="$dk_repo_root/out/$arch"
 kernel="$out_dir/kernel.elf"
 [ -f "$kernel" ] || dk_die "$kernel is missing; run build/build.sh --arch $arch first"
 
-# gdb-multiarch debugs any architecture; a plain gdb only its own host's.
-if command -v gdb-multiarch >/dev/null 2>&1; then
-    gdb=gdb-multiarch
-elif command -v gdb >/dev/null 2>&1 && [ "$(uname -m)" = "$host_arch" ]; then
-    gdb=gdb
-else
-    dk_die "no GDB for $arch: install gdb-multiarch"
-fi
+gdb=$(dk_gdb "$arch")
+[ -n "$gdb" ] || dk_die "no GDB for $arch: build/doctor.sh says which package has one"
 
 # The script shows strings, arrays and collections as C# has them.
 # Not Linux, which GDB takes it for: there it steps a riscv64 CPU with a breakpoint of its own and without all others, and whatever an interrupt starts
@@ -73,7 +67,7 @@ for program in "${programs[@]}"; do
     [[ $name =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] || dk_die "'$name' cannot be the name of a program"
     case "$file" in *[\"\\]*) dk_die "GDB takes no quotation mark or backslash in the path of '$file'" ;; esac
     [ -f "$file" ] || dk_die "$file is missing: there is no program $name, or it is not built"
-    scripts+=(-iex "dotos-program $name \"$(realpath "$file")\"")
+    scripts+=(-iex "dotos-program $name \"$(dk_full_path "$file")\"")
 done
 run=("$dk_repo_root/build/run.sh" --arch "$arch" "${run_options[@]}" --gdb-port "$gdb_port" -- -d int -D "$out_dir/qemu.log")
 

@@ -9,7 +9,7 @@ dk_ilc_path() {
     local tools_dir
     tools_dir=$(dotnet msbuild "$dk_ilc_project" -nologo -getProperty:IlcToolsDir)
     local candidate
-    tools_dir="${tools_dir%/}"
+    tools_dir=$(dk_full_path "$tools_dir")
     for candidate in "$tools_dir/ilc" "$tools_dir/ilc.exe"; do
         if [ -x "$candidate" ]; then
             printf '%s\n' "$candidate"

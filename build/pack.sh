@@ -7,6 +7,7 @@
 set -euo pipefail
 
 dk_repo_root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+. "$dk_repo_root/build/lib/host.sh"
 . "$dk_repo_root/build/lib/messages.sh"
 
 usage() {
@@ -32,7 +33,7 @@ case "$version" in
     ''|*[!A-Za-z0-9.+-]*|[!0-9]*) dk_die "--version must be a NuGet version such as 0.8.0 or 0.8.0-dev.1" ;;
 esac
 mkdir -p "$output"
-output=$(cd "$output" && pwd)
+output=$(dk_directory "$output")
 
 configuration=Release
 dk_info "building what the SDK carries"
@@ -43,7 +44,7 @@ done
 # The templates take the package version as their default and the tests' xunit version (tests/Directory.Packages.props).
 xunit_version=$(sed -n 's/.*PackageVersion Include="xunit.v3" Version="\([^"]*\)".*/\1/p' "$dk_repo_root/tests/Directory.Packages.props")
 [ -n "$xunit_version" ] || dk_die "no xunit.v3 version in tests/Directory.Packages.props"
-staging=$(mktemp -d)
+staging=$(dk_full_path "$(mktemp -d)")
 trap 'rm -rf "$staging"' EXIT
 cp -R "$dk_repo_root/sdk/templates/." "$staging/"
 find "$staging" -type f -exec sed -i -e "s/DK_PACKED_VERSION/$version/g" -e "s/DK_XUNIT_VERSION/$xunit_version/g" {} +

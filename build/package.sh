@@ -9,6 +9,7 @@
 set -euo pipefail
 
 dk_repo_root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+. "$dk_repo_root/build/lib/host.sh"
 . "$dk_repo_root/build/lib/messages.sh"
 . "$dk_repo_root/build/lib/hash.sh"
 . "$dk_repo_root/build/lib/arch.sh"
@@ -37,7 +38,7 @@ while [ $# -gt 0 ]; do
 done
 [ -n "$project" ] || { printf '%s\n' "$usage" >&2; exit 2; }
 [ -d "$project" ] || dk_die "there is no directory '$project'"
-project=$(cd "$project" && pwd)
+project=$(dk_directory "$project")
 case "$program_configuration" in
     Release) dk_debug_build=no mark="" ;;
     Debug) dk_debug_build=yes mark=-debug ;;
