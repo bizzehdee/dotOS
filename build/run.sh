@@ -160,6 +160,10 @@ if [ "$secure_boot" = 1 ]; then
     dotnet "$dk_repo_root/tools/Sign/bin/Release/net11.0/dk-sign.dll" efivars "$firmware_vars_template" "$firmware_vars" \
         || dk_die "no certificate in the firmware's variables; run build/build.sh first"
 fi
+# QEMU gets the open file, without a name: its space is free once QEMU ends, even when this script is killed and cleans nothing up.
+# It opens the file to read before it opens it to write, and takes for each a descriptor that is open just so.
+exec 3<> "$firmware_vars" 4< "$firmware_vars"
+rm -f "$firmware_vars"
 
 if [ -n "$gdb_port" ] && [ "$snapshot" = on ]; then
     dk_require_tool mcopy "mtools"
@@ -172,7 +176,8 @@ fi
 args=(
     -m 1G
     -drive "if=pflash,format=$firmware_format,readonly=on,file=$firmware_code"
-    -drive "if=pflash,format=$firmware_format,file=$firmware_vars"
+    -add-fd fd=3,set=1 -add-fd fd=4,set=1
+    -drive "if=pflash,format=$firmware_format,file=/dev/fdset/1"
     # snapshot=on: writes go to a temporary overlay, so concurrent runs can share the image (not with --image).
     -drive "format=raw,file=$image,snapshot=$snapshot"
     -serial stdio

@@ -28,6 +28,33 @@ public sealed class BootTests
         },
     };
 
+    /// <summary>A guest that is killed cleans up nothing, and its copy of the firmware's variables is gone all the same (#261).</summary>
+    [Theory]
+    [InlineData("x64")]
+    [InlineData("arm64")]
+    [InlineData("riscv64")]
+    public async Task AKilledGuestLeavesNoFirmwareVariablesBehind(string arch)
+    {
+        _ = RepositoryLayout.KernelImage(arch);
+        var cancellation = TestContext.Current.CancellationToken;
+        var directory = Path.Combine(RepositoryLayout.OutDirectory, arch);
+        var before = Copies().ToHashSet();
+        await using (var qemu = Qemu.StartTestImage(arch, scenario: "shell", interactive: true))
+            Assert.True(await qemu.WaitForLineAsync("Hello from C#", Qemu.BootTimeout, cancellation), qemu.OutputSoFar);
+
+        // Guests of other tests have theirs for a moment as they start.
+        var left = Copies().Where(file => !before.Contains(file)).ToList();
+        for (var i = 0; i < 100 && left.Count != 0; i++)
+        {
+            await Task.Delay(100, cancellation);
+            left.RemoveAll(file => !File.Exists(file));
+        }
+
+        Assert.Empty(left);
+
+        IEnumerable<string> Copies() => Directory.EnumerateFiles(directory, "efivars.*");
+    }
+
     [Theory]
     [MemberData(nameof(ExpectedFeatures))]
     public async Task TheTestImageReportsTheMachineAndEndsQemu(string arch, string[] features, string[] cookie)
