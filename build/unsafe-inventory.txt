@@ -426,6 +426,7 @@ src/Kernel/Core/Mm/AddressSpace.cs | DotKernel.Core.Mm.AddressSpace.Pages.Reach(
 src/Kernel/Core/Mm/AddressSpace.cs | DotKernel.Core.Mm.AddressSpace.Patch(byte*, ulong, ulong, bool) | pointer types 1
 src/Kernel/Core/Mm/FrameAllocator.cs | DotKernel.Core.Mm.FrameAllocator | unsafe
 src/Kernel/Core/Mm/FrameAllocator.cs | DotKernel.Core.Mm.FrameAllocator.IsAcceptable(MemoryMapResponse*, ulong) | pointer types 1
+src/Kernel/Core/Mm/FrameAllocator.cs | DotKernel.Core.Mm.FrameAllocator.IsFirmwareGap(MemoryMapResponse*, ulong) | pointer types 1
 src/Kernel/Core/Mm/FrameAllocator.cs | DotKernel.Core.Mm.FrameAllocator.TryInitialise(MemoryMapResponse*, ulong, FrameAllocator, FrameAllocatorFailure) | pointer types 3
 src/Kernel/Core/Mm/FrameAllocator.cs | DotKernel.Core.Mm.FrameAllocator._owners | pointer types 1
 src/Kernel/Core/Mm/FrameBitmap.cs | DotKernel.Core.Mm.FrameBitmap | unsafe

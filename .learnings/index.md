@@ -166,6 +166,7 @@
 - [count-and-ask-the-same-cpus.md](count-and-ask-the-same-cpus.md): how a CPU that came back hung every TLB shootdown, and how to look into such a hang; read before you send something to all CPUs, or when a guest with several CPUs stands still.
 - [qemu-mwait-does-not-sleep.md](qemu-mwait-does-not-sleep.md): what QEMU has of idle states and frequency control, and why the kernel idles by `hlt` in a guest; read before you change how CPUs wait.
 - [a-driver-learns-of-a-sleep-after-its-bus.md](a-driver-learns-of-a-sleep-after-its-bus.md): why a USB class driver has to rest during a sleep, and what the device and the bus each forget; read before you make a driver resumable.
+- [ovmf-reads-free-memory-as-it-wakes.md](ovmf-reads-free-memory-as-it-wakes.md): why a boot either always or never wakes from S3 in QEMU; read before changing which frames the kernel takes, or when a machine does not come back from a sleep.
 - [would-block-is-no-result.md](would-block-is-no-result.md): how a busy volume made a suspension wait for ever, only under load; read before you write a call whose answer is collected later.
 - [the-shells-tests-hold-up-init.md](the-shells-tests-hold-up-init.md): why requests to Power are not answered in two of the test scenarios; read before you test anything that Power passes to Init.
 - [limine-takes-memory-out-of-the-device-tree.md](limine-takes-memory-out-of-the-device-tree.md): why the kernel never sees `memory@` nodes; read before you look for memory in the device tree.

@@ -50,6 +50,13 @@ namespace DotKernel.Core.Mm
                     Zero(address, 1);
             }
 
+            var map = requests->MemoryMap.Response;
+            for (ulong i = 0; i < map->EntryCount; i++)
+            {
+                if (FrameAllocator.IsFirmwareGap(map, i))
+                    Zero(new PhysAddr(map->Entries[i]->Base), map->Entries[i]->Length / PhysAddr.FrameSize);
+            }
+
             // Before anybody else can have them.
             if (HalSmp.LowFrames != 0 && s_allocator.TryAllocateBelow(new PhysAddr(1 << 20), HalSmp.LowFrames, FrameOwner.Kernel, out var low))
                 StartFrames = low.Value;

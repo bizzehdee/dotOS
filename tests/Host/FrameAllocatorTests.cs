@@ -96,6 +96,39 @@ public sealed unsafe class FrameAllocatorTests
         Assert.DoesNotContain(0UL, TakeAll(ref allocator));
     }
 
+    /// <summary>#260. The low part is what QEMU's firmware gives.</summary>
+    [Fact]
+    public void SmallGapsInTheFirmwaresSleepMemoryAreNotHandedOut()
+    {
+        const MemoryMapEntryType Nvs = MemoryMapEntryType.AcpiNvs;
+        using var physical = new NativeBuffer(64 * (int)Page);
+        using var map = new MemoryMapBuilder()
+            .Add(Page, 63 * Page, Usable)
+            .Add(0x80_0000, 8 * Page, Nvs)
+            .Add(0x80_8000, 3 * Page, Usable)                        // a gap
+            .Add(0x80_B000, Page, Nvs)
+            .Add(0x80_C000, 8 * Page, Usable)                        // and another
+            .Add(0x81_4000, 0xE_C000, Nvs)
+            .Add(0x90_0000, 2 * Page, Usable)                        // the firmware's on one side only
+            .Add(0xA0_0000, Page, Nvs)
+            .Add(0xA0_1000, 17 * Page, Usable)                       // too large to go without
+            .Add(0xA1_2000, Page, Nvs)
+            .Add(0xA1_4000, 2 * Page, Usable)                        // between two, and touching neither
+            .Add(0xA1_7000, Page, Nvs)
+            .Add(0xA1_8000, 16 * Page, Usable)                       // the largest gap
+            .Add(0xA2_8000, Page, Nvs);
+        var response = map.Build();
+
+        Assert.True(FrameAllocator.TryInitialise(response, physical.Address, out var allocator, out _));
+
+        Assert.Equal([2UL, 4UL, 12UL], Enumerable.Range(0, (int)response->EntryCount).Select(i => (ulong)i).Where(i => FrameAllocator.IsFirmwareGap(response, i)));
+        var high = TakeAll(ref allocator).Where(frame => frame >= 0x800).ToHashSet();
+        Assert.Equal(2 + 17 + 2, high.Count);
+        Assert.All(high, frame => Assert.True(frame is 0x900 or 0x901 or 0xA14 or 0xA15 || frame is >= 0xA01 and < 0xA12, $"frame {frame:x} is the firmware's"));
+        Assert.Equal(FrameOwnerKind.Reserved, Owner(ref allocator, 0x810));
+        Assert.Equal(0UL, allocator.EntriesSkipped);
+    }
+
     [Fact]
     public void RefusesMisalignedWrappingAndOverlappingEntries()
     {

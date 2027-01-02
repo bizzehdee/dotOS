@@ -88,7 +88,7 @@ internal sealed class WebServer : IAsyncDisposable
             foreach (var (index, piece) in file.Chunk(50_000).Index())
             {
                 if (index * 100_000L >= file.Length && Interlocked.Exchange(ref _halfway, null) is { } halfway)
-                    await halfway();
+                    await halfway().WaitAsync(limit.Token);      // a test that failed never lets it go on
                 await stream.WriteAsync((byte[])[.. Encoding.ASCII.GetBytes($"{piece.Length:x}\r\n"), .. piece, 13, 10], limit.Token);
             }
 

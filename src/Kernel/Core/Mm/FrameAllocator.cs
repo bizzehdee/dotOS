@@ -20,6 +20,9 @@ namespace DotKernel.Core.Mm
     {
         public const int MaxReclaimableRanges = 64;
 
+        // More than any gap seen so far, and little to go without.
+        private const ulong MaxFirmwareGapBytes = 64 * 1024;
+
         private FrameBitmap _bitmap;
         private uint* _owners;
         private fixed ulong _reclaimFirst[MaxReclaimableRanges];
@@ -84,7 +87,7 @@ namespace DotKernel.Core.Mm
             for (ulong i = 0; i < map->EntryCount; i++)
             {
                 var entry = map->Entries[i];
-                if (entry == null || !IsManagedType(entry->Type))
+                if (entry == null || !IsManagedType(entry->Type) || IsFirmwareGap(map, i))
                     continue;
                 if (!IsAcceptable(map, i))
                 {
@@ -113,7 +116,7 @@ namespace DotKernel.Core.Mm
             for (ulong i = 0; i < map->EntryCount && !placed; i++)
             {
                 var entry = map->Entries[i];
-                if (entry == null || entry->Type != MemoryMapEntryType.Usable || !IsAcceptable(map, i))
+                if (entry == null || entry->Type != MemoryMapEntryType.Usable || !IsAcceptable(map, i) || IsFirmwareGap(map, i))
                     continue;
 
                 // Never at frame 0, which stays reserved whatever the map says.
@@ -146,7 +149,7 @@ namespace DotKernel.Core.Mm
             for (ulong i = 0; i < map->EntryCount; i++)
             {
                 var entry = map->Entries[i];
-                if (entry == null || !IsManagedType(entry->Type) || !IsAcceptable(map, i))
+                if (entry == null || !IsManagedType(entry->Type) || !IsAcceptable(map, i) || IsFirmwareGap(map, i))
                     continue;
 
                 var first = entry->Base >> PhysAddr.FrameShift;
@@ -381,6 +384,29 @@ namespace DotKernel.Core.Mm
         {
             for (var frame = first; frame < first + count && frame < _bitmap.FrameCount; frame++)
                 _owners[frame] = owner.Value;
+        }
+
+        /// <summary>
+        /// Whether a usable entry is a small gap in the firmware's own ACPI NVS memory (#260). OVMF reads from one as the machine wakes, before it has written there, and
+        /// crashes over what it finds. So nobody gets these frames, and whoever starts the allocator zeroes them.
+        /// </summary>
+        public static bool IsFirmwareGap(MemoryMapResponse* map, ulong index)
+        {
+            var gap = map->Entries[index];
+            if (gap == null || gap->Type != MemoryMapEntryType.Usable || gap->Length > MaxFirmwareGapBytes || !IsAcceptable(map, index))
+                return false;
+            var isBelow = false;
+            var isAbove = false;
+            for (ulong i = 0; i < map->EntryCount; i++)
+            {
+                var other = map->Entries[i];
+                if (other == null || other->Type != MemoryMapEntryType.AcpiNvs || other->Length == 0)
+                    continue;
+                isBelow |= other->Base + other->Length == gap->Base;
+                isAbove |= other->Base == gap->Base + gap->Length;
+            }
+
+            return isBelow && isAbove;
         }
 
         private static bool IsManagedType(MemoryMapEntryType type) =>
