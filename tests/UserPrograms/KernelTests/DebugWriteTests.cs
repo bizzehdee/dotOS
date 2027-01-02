@@ -6,8 +6,10 @@ namespace DotOS.Tests.KernelTests
     /// <summary>
     /// ProcessWrite (#193), on a child whose three threads each count in a loop, on a machine with four CPUs:
     /// - a breakpoint written over the loop's jump while they run: once the call is back, each ends the round it was in, at most,
-    ///   and comes to the exception port with the breakpoint's address;
-    /// - a count changed meanwhile, and the jump put back: each goes on from where it was;
+    ///   and comes to the exception port with the breakpoint's address, from where it goes on in a second copy of the loop;
+    /// - a count changed while its thread is held there;
+    /// - the jump put back, and the same done to the second loop: each goes on over that jump, from its own count.
+    /// The breakpoint stays until the last thread has come, however long that one waits for a CPU (#259);
     /// - refused: without Manage, for this process itself, kernel and unmapped addresses, a bad length, and a thread's capability.
     /// </summary>
     internal static unsafe class DebugWriteTests
@@ -16,7 +18,8 @@ namespace DotOS.Tests.KernelTests
         private const ulong ChildCode = 0x0000_0000_1000_0000;
         private const ulong ChildData = 0x0000_0000_1100_0000;
         private const ulong CounterBytes = 64;
-        private const ulong QuietNanoseconds = 20_000_000;
+        private const ulong SecondLoop = 64;
+        private const ulong QuietMilliseconds = 20;
         private const uint Jumped = 0x4000_0000;
         private const int Threads = 3;
         private const int Looks = 500;
@@ -49,43 +52,52 @@ namespace DotOS.Tests.KernelTests
         private static bool Breakpoint(ulong child, ulong port, ulong jump, ulong jumpBytes)
         {
             uint original = 0;
+            if (!Kernel.Check(Read(child, jump, (byte*)&original, jumpBytes) == Status.Ok, "debug-write: the jump could not be read"))
+                return false;
+            var buffer = stackalloc ulong[IpcBuffer.Bytes / 8];
+            Kernel.Call(SyscallNumber.IpcBufferSet, out _, (ulong)buffer);
+            var counts = stackalloc uint[Threads];
+            var ok = StopAll(child, port, jump, jumpBytes, original, jump + SecondLoop, Jumped, (ThreadRegisters*)buffer)
+                && StopAll(child, port, jump + SecondLoop, jumpBytes, original, jump, 0, (ThreadRegisters*)buffer)
+                && Kernel.Check(Counts(child, counts), "debug-write: the last counts could not be read");
+            for (var i = 0; ok && i < Threads; i++)
+                ok = Kernel.Check(Passes(child, i, counts[i]) && counts[i] >= Jumped == (i == 1), "debug-write: a thread did not go on from its count");
+            return ok;
+        }
+
+        // Every thread comes to a breakpoint at `jump` and goes on at `next`; then what was there is put back. Thread 1's count becomes `changed`, if not 0.
+        private static bool StopAll(ulong child, ulong port, ulong jump, ulong jumpBytes, uint original, ulong next, uint changed, ThreadRegisters* registers)
+        {
             var trap = BreakInstruction();
-            var ok = Kernel.Check(Read(child, jump, (byte*)&original, jumpBytes) == Status.Ok, "debug-write: the jump could not be read");
-            ok &= Kernel.Check(Write(child, jump, (byte*)&trap, jumpBytes) == Status.Ok, "debug-write: the breakpoint could not be written");
             var after = stackalloc uint[Threads];
             var later = stackalloc uint[Threads];
+
+            // Twice, for QEMU's sake: with an emulated CPU in a thread of its own each, one that runs this code may translate it again just before
+            // the store, and then keeps the old instruction until the next one (.learnings/qemu-keeps-an-old-instruction.md).
+            var ok = Kernel.Check(Write(child, jump, (byte*)&trap, jumpBytes) == Status.Ok
+                && Write(child, jump, (byte*)&trap, jumpBytes) == Status.Ok, "debug-write: the breakpoint could not be written");
             ok &= Kernel.Check(Counts(child, after), "debug-write: the counts could not be read");
-            Kernel.Call(SyscallNumber.Sleep, out _, QuietNanoseconds);
+            Thread.Sleep(QuietMilliseconds);
             ok &= Kernel.Check(Counts(child, later), "debug-write: the counts could not be read again");
             for (var i = 0; i < Threads; i++)
                 ok &= Kernel.Check(later[i] - after[i] <= 1, "debug-write: a CPU went on with the old instruction");
 
-            var changed = Jumped;
-            ok &= Kernel.Check(Write(child, ChildData + CounterBytes, (byte*)&changed, sizeof(uint)) == Status.Ok, "debug-write: the count could not be changed");
-            later[1] = Jumped;
-
-            // All three wait at the port or in front of it: the jump is back before the first goes on.
-            ok &= Kernel.Check(Write(child, jump, (byte*)&original, jumpBytes) == Status.Ok, "debug-write: the jump could not be put back");
-            if (!ok)
-                return false;
-            var buffer = stackalloc ulong[IpcBuffer.Bytes / 8];
-            Kernel.Call(SyscallNumber.IpcBufferSet, out _, (ulong)buffer);
-            for (var i = 0; i < Threads; i++)
+            for (var i = 0; ok && i < Threads; i++)
             {
                 if (!Kernel.Check(Ipc.Receive(port, out var message) == Status.Ok, "debug-write: no exception came"))
                     return false;
 
                 // x64 reports the address after the breakpoint.
-                var registers = *(ThreadRegisters*)buffer;
                 ok &= Kernel.Check(message.Words[ExceptionMessage.KindWord] == (ulong)ExceptionKind.Breakpoint
-                    && registers.ProgramCounter == jump + (IsX64 ? 1UL : 0), "debug-write: the exception is not the breakpoint's");
-                registers.ProgramCounter = jump;
-                ok &= Kernel.Check(Kernel.Call(SyscallNumber.ExceptionReply, out _, ExceptionMessage.Resume, (ulong)&registers) == Status.Ok, "debug-write: a thread was not resumed");
+                    && registers->ProgramCounter == jump + (IsX64 ? 1UL : 0), "debug-write: the exception is not the breakpoint's");
+                if (changed != 0 && registers->General[ArgumentRegister] == ChildData + CounterBytes)
+                    ok &= Kernel.Check(Write(child, ChildData + CounterBytes, (byte*)&changed, sizeof(uint)) == Status.Ok, "debug-write: the count could not be changed");
+                var answer = *registers;
+                answer.ProgramCounter = next;
+                ok &= Kernel.Check(Kernel.Call(SyscallNumber.ExceptionReply, out _, ExceptionMessage.Resume, (ulong)&answer) == Status.Ok, "debug-write: a thread was not resumed");
             }
 
-            for (var i = 0; i < Threads; i++)
-                ok &= Kernel.Check(Passes(child, i, later[i]), "debug-write: a thread did not go on from its count");
-            return ok;
+            return ok && Kernel.Check(Write(child, jump, (byte*)&original, jumpBytes) == Status.Ok, "debug-write: the jump could not be put back");
         }
 
         private static bool Refusals(ulong child, ulong thread, ulong jump)
@@ -115,6 +127,7 @@ namespace DotOS.Tests.KernelTests
             if (here == 0)
                 return false;
             jump = ChildCode + WriteLoop((byte*)here, out jumpBytes);
+            WriteLoop((byte*)here + SecondLoop, out _);
             return Kernel.Call(SyscallNumber.MemUnmap, out _, code) == Status.Ok
                 && Kernel.Call(SyscallNumber.MemMap, out _, code, ChildCode, ReadExecute, space) == Status.Ok
                 && Kernel.Call(SyscallNumber.MemMap, out _, data, ChildData, TestThreads.ReadWrite, space) == Status.Ok;
@@ -153,6 +166,9 @@ namespace DotOS.Tests.KernelTests
         // int3, brk #0, or ebreak.
         private static uint BreakInstruction() => IsX64 ? 0xCCu : TestThreads.Machine() == TestThreads.MachineArm64 ? 0xD420_0000u : 0x0010_0073u;
 
+        // rdi, x0 or a0, as ThreadRegisters numbers them.
+        private static int ArgumentRegister => IsX64 ? 5 : TestThreads.Machine() == TestThreads.MachineArm64 ? 0 : 10;
+
         private static bool IsX64 => TestThreads.Machine() == TestThreads.MachineX64;
 
         private static bool AllPass(ulong child, uint count)
@@ -176,7 +192,7 @@ namespace DotOS.Tests.KernelTests
                     return false;
                 if (now[thread] > count + 2)
                     return true;
-                Kernel.Call(SyscallNumber.Sleep, out _, QuietNanoseconds / 2);
+                Thread.Sleep(QuietMilliseconds / 2);
             }
 
             return false;
