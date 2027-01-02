@@ -26,7 +26,7 @@
     <Compile Include="../../src/Kernel/Core/Threading/UserRegisters.cs" Link="Kernel/Core/Threading/%(Filename)%(Extension)" />
     <Compile Include="../../src/Kernel/Core/Caps/*.cs" Link="Kernel/Core/Caps/%(Filename)%(Extension)" />
     <Compile Include="../../src/Kernel/Core/Debug/LogRing.cs" Link="Kernel/Core/Debug/%(Filename)%(Extension)" />
-    <Compile Include="../../src/User/Subsystems/Log/LogBook.cs;../../src/User/Subsystems/Config/ConfigStore.cs;../../src/User/Subsystems/Shared/ByteText.cs;../../src/User/Subsystems/Console/TrustedPrompt.cs" Link="User/Subsystems/%(Filename)%(Extension)" />
+    <Compile Include="../../src/User/Subsystems/Log/LogBook.cs;../../src/User/Subsystems/Config/ConfigStore.cs;../../src/User/Subsystems/Config/SettingSchema.cs;../../src/User/Subsystems/Shared/ByteText.cs;../../src/User/Subsystems/Console/TrustedPrompt.cs" Link="User/Subsystems/%(Filename)%(Extension)" />
     <Compile Include="../../src/User/Crypto/Sha256.cs;../../src/User/Crypto/Sha256Hasher.cs;../../src/User/Crypto/IHasher.cs" Link="User/Crypto/%(Filename)%(Extension)" />
     <Compile Include="../../src/User/Interfaces/LogTypes.cs" Link="User/Interfaces/%(Filename)%(Extension)" />
     <Compile Include="../../src/Abi/*.cs" Link="Abi/%(Filename)%(Extension)" />

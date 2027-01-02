@@ -84,6 +84,32 @@ public sealed class SdkTests : IDisposable
         Assert.Contains("CS0227", unsafeBuild.StandardOutput);
         File.Delete(Path.Combine(hello, "Peek.cs"));
 
+        // What the system would refuse in the app's manifest (#201), and a name that says nothing to anybody, each at its line.
+        var right = (await File.ReadAllTextAsync(csproj, token)).Replace("<AllowUnsafeBlocks>true</AllowUnsafeBlocks>", "", StringComparison.Ordinal);
+        await File.WriteAllTextAsync(csproj, right.Replace("</DotOSKind>", "</DotOSKind>\n<DotOSListen>tcp/80</DotOSListen>\n<DotOSMemoryMB>32</DotOSMemoryMB>", StringComparison.Ordinal), token);
+        var at = right.Split("</DotOSKind>")[0].Split('\n').Length;
+        var wrong = await Run("dotnet", ["build", "Hello"], Path.Combine(work, "Hello"), environment);
+        Assert.NotEqual(0, wrong.ExitCode);
+        Assert.Contains($"Hello.csproj({at + 1},2): error DK3003: DotOSListen: 'listen' needs 'network'", wrong.StandardOutput, StringComparison.Ordinal);
+        Assert.Contains($"Hello.csproj({at + 2},2): error DK3010: 'DotOSMemoryMB'", wrong.StandardOutput, StringComparison.Ordinal);
+
+        // Lists and settings on several lines; characters that have a meaning to MSBuild stay as they are.
+        await File.WriteAllTextAsync(csproj, right.Replace("</DotOSKind>", """
+            </DotOSKind>
+            <DotOSNetwork>
+              machine,
+              local
+            </DotOSNetwork>
+            <DotOSSettings>
+              config.greeting = string it's "50%" &lt;what?*&gt;;
+              config.count = int 3
+            </DotOSSettings>
+            """, StringComparison.Ordinal), token);
+        await Succeed("dotnet", ["build", "Hello", "-c", "Release"], Path.Combine(work, "Hello"), environment);
+        Assert.Equal(["network = machine, local", "config.greeting = string it's \"50%\" <what?*>", "config.count = int 3"],
+            (await File.ReadAllLinesAsync(Path.Combine(hello, "bin", "Release", "net11.0", "Hello.manifest"), token)).Select(line => line.Trim()).Where(line => !line.StartsWith("services", StringComparison.Ordinal)));
+        await File.WriteAllTextAsync(csproj, right, token);
+
         await Succeed("dotnet", ["new", "tool-manifest"], work, environment);
         await Succeed("dotnet", ["tool", "install", "DotOS.Dk", "--version", version, "--add-source", feed], work, environment);
         var print = await Succeed("dotnet", ["dk", "--root", RepositoryLayout.RepositoryRoot, "--print", "image", "--arch", "x64", "--app", "Hello/Hello"], work, environment);

@@ -26,7 +26,6 @@ namespace DotOS.ApiNative
         private const ulong ClosingNanoseconds = 5_000_000_000;
         private const ulong KillingNanoseconds = 3_000_000_000;
         private const ulong CloseLookMilliseconds = 20;
-        private const int MaxManifestBytes = 4096;
         private const ulong RuntimeFailureExitCode = 255;
 
         private static Lock s_lock;
@@ -637,7 +636,7 @@ namespace DotOS.ApiNative
             if (status != Status.Ok)
                 return status;
             var archive = ProgramArchive.Open(program, out status);
-            var bytes = archive?.Read(name + ".manifest", MaxManifestBytes);
+            var bytes = archive?.Read(name + ".manifest", AppManifest.MaxBytes);
             archive?.Detach();
             if (status == Status.Ok)
                 status = bytes == null ? Status.InvalidArgument : Check(name, Text(bytes), out manifest);

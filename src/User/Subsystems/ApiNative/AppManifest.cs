@@ -48,6 +48,9 @@ namespace DotOS.ApiNative
         public const ulong DefaultCapabilities = 64;
         private const ulong MaxNumber = 1UL << 20;
 
+        /// <summary>As much of one as the system reads.</summary>
+        public const int MaxBytes = 4096;
+
         private static readonly string[] s_reaches = { "machine", "local", "internet" };       // in the order of the bits
 
         public AppRestart Restart { get; private set; }

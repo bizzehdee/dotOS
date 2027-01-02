@@ -5,6 +5,8 @@
     <RootNamespace>DotOS.Tests.CrashApp</RootNamespace>
     <DotOSKind>App</DotOSKind>
     <DotOSMemoryMiB>1024</DotOSMemoryMiB>
+    <!-- Which the build refuses, too (#201). -->
+    <NoWarn>$(NoWarn);DK3005</NoWarn>
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../CrashApp/Program.cs" Link="Program.cs" />

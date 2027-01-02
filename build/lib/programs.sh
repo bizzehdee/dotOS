@@ -13,26 +13,20 @@ dk_build_tool() {
 
 # dk_read_project <project directory> [<configuration>]: what the project says about its program, from one msbuild call that prints JSON.
 #   dk_kind, dk_assembly, dk_version   its DotOSKind, AssemblyName and Version
-#   dk_app_manifest                    for an app (#58, #59), the lines of its manifest: empty for every default
 dk_property() { sed -n "s/.*\"$2\": \"\(.*\)\".*/\1/p" <<<"$1"; }
 dk_read_project() {
-    local properties pair value settings
-    properties=$(dotnet msbuild "$1" -nologo -p:Configuration="${2:-$configuration}" -getProperty:AssemblyName -getProperty:Version -getProperty:DotOSKind -getProperty:DotOSServices \
-        -getProperty:DotOSMemoryMiB -getProperty:DotOSThreads -getProperty:DotOSCapabilities -getProperty:DotOSRestart -getProperty:DotOSNetwork -getProperty:DotOSListen -getProperty:DotOSData \
-        -getProperty:DotOSSettings) || dk_die "reading the project in $1 failed"
+    local properties
+    properties=$(dotnet msbuild "$1" -nologo -p:Configuration="${2:-$configuration}" -getProperty:AssemblyName -getProperty:Version -getProperty:DotOSKind) || dk_die "reading the project in $1 failed"
     dk_kind=$(dk_property "$properties" DotOSKind)
     dk_assembly=$(dk_property "$properties" AssemblyName)
     dk_version=$(dk_property "$properties" Version)
-    dk_app_manifest=""
-    [ "$dk_kind" = App ] || return 0
-    for pair in services:DotOSServices memory_mib:DotOSMemoryMiB threads:DotOSThreads \
-        capabilities:DotOSCapabilities restart:DotOSRestart network:DotOSNetwork listen:DotOSListen data:DotOSData; do
-        value=$(dk_property "$properties" "${pair#*:}")
-        [ -z "$value" ] || dk_app_manifest+="${pair%%:*} = $value"$'\n'
-    done
-    # Its settings (#60): DotOSSettings holds config.<key> = <type> <default> lines, separated by ';'.
-    settings=$(dk_property "$properties" DotOSSettings)
-    [ -z "$settings" ] || dk_app_manifest+="${settings//;/$'\n'}"$'\n'
+}
+
+# dk_app_manifest <program.dll> <output>: an app's manifest (#58, #59), which the build of its project left beside the assembly (AppManifest.targets); empty for every default.
+dk_app_manifest() {
+    local manifest="${1%.dll}.manifest"
+    [ -f "$manifest" ] || dk_die "the build made no $manifest: the project needs the DotOS.Sdk of this checkout"
+    tr -d '\r' < "$manifest" > "$2"
 }
 
 # dk_compile_program <ilc> <arch> <jit library or ""> <program.dll> <output> <object of the user runtime>...

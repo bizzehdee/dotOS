@@ -14,3 +14,13 @@ DK2001 | DotOS.Drivers | Error | DriverAttributeAnalyzer: a [Driver] name or ver
 DK2002 | DotOS.Drivers | Error | DriverAttributeAnalyzer: a malformed match value
 DK2003 | DotOS.Drivers | Error | DriverAttributeAnalyzer: more than one [Driver] class
 DK2004 | DotOS.Drivers | Error | DriverAttributeAnalyzer: a [Driver] class outside a Driver-kind project
+DK3001 | DotOS.Apps | Error | AppManifestAnalyzer: a value of DotOSServices that the system refuses
+DK3002 | DotOS.Apps | Error | AppManifestAnalyzer: a value of DotOSNetwork that the system refuses
+DK3003 | DotOS.Apps | Error | AppManifestAnalyzer: a value of DotOSListen that the system refuses
+DK3004 | DotOS.Apps | Error | AppManifestAnalyzer: a value of DotOSData that the system refuses
+DK3005 | DotOS.Apps | Error | AppManifestAnalyzer: a value of DotOSMemoryMiB that the system refuses
+DK3006 | DotOS.Apps | Error | AppManifestAnalyzer: a value of DotOSThreads that the system refuses
+DK3007 | DotOS.Apps | Error | AppManifestAnalyzer: a value of DotOSCapabilities that the system refuses
+DK3008 | DotOS.Apps | Error | AppManifestAnalyzer: a value of DotOSRestart that the system refuses
+DK3009 | DotOS.Apps | Error | AppManifestAnalyzer: a value of DotOSSettings that the system refuses
+DK3010 | DotOS.Apps | Error | AppManifestAnalyzer: a DotOS property that does not exist

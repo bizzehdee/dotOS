@@ -84,16 +84,14 @@ program_dir() {
     esac
 }
 
-# Each program's kind, and for an app what its manifest says.
+# Each program's kind.
 declare -A program_kinds=()
-declare -A program_manifests=()
 for program in $user_programs; do
     dk_info "compiling ${program%%=*} to IL"
     dotnet build "$(program_dir "${program#*=}")" --nologo --verbosity quiet -c "$configuration" \
         || dk_die "C# build failed for ${program%%=*}"
     dk_read_project "$(program_dir "${program#*=}")"
     program_kinds[${program%%=*}]=$dk_kind
-    program_manifests[${program%%=*}]=$dk_app_manifest
 done
 
 # The kernel tests once more, as a debug build (#200).
@@ -135,7 +133,8 @@ dk_package_version() {
     local staged="$packages_dir/$4/$1"
     mkdir -p "$staged"
     cp "$out_dir/$1/user/$2" "$staged/$2"
-    printf '%sconfig.version = string %s\n' "${program_manifests[$2]}" "$4" > "$staged/$2.manifest"
+    dk_app_manifest "$3" "$staged/$2.manifest"
+    printf 'config.version = string %s\n' "$4" >> "$staged/$2.manifest"
     dk_sign_program App "$2" "$3" "$staged/$2"
 }
 
@@ -237,7 +236,7 @@ for arch in $arches; do
         # which its signature covers, so Process can check both before ApiNative starts it.
         rm -f "$out_dir/$arch/user/$name.manifest"
         if [ "${program_kinds[$name]}" = "App" ]; then
-            printf '%s' "${program_manifests[$name]}" > "$out_dir/$arch/user/$name.manifest"
+            dk_app_manifest "$il" "$out_dir/$arch/user/$name.manifest"
             initrd_files+=("$out_dir/$arch/user/$name.manifest")
             dk_sign_program App "$name" "$il" "$out_dir/$arch/user/$name"
             initrd_files+=("$out_dir/$arch/user/$name.sig")

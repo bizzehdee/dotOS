@@ -36,6 +36,7 @@
     <ProjectReference Include="$(MSBuildThisFileDirectory)Corlib/DotOS.Corlib.csproj" />
     <ProjectReference Include="$(MSBuildThisFileDirectory)User/Runtime/DotOS.Runtime.csproj" />
   </ItemGroup>
+  <Import Project="$(MSBuildThisFileDirectory)../sdk/DotOS.Sdk/Sdk/AppManifest.targets" Condition="'$(DotOSSafe)' == 'true'" />
   <Target Name="DotOSRequireKind" BeforeTargets="CoreCompile" Condition="'$(DotOSKind)' == ''">
     <Error Text="$(MSBuildProjectName) sets no DotOSKind (Kernel, TrustedCore, Test, Subsystem, Driver, App or Library): see src/Directory.Build.targets." />
   </Target>

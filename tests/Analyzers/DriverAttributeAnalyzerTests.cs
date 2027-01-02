@@ -1,5 +1,4 @@
 using System.Collections.Immutable;
-using DotOS.Analyzers;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.Diagnostics;

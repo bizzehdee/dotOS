@@ -105,7 +105,7 @@ for arch in $arches; do
         name=$(sed -n 's/^name = //p' "$image.manifest")
         version=$(sed -n 's/^version = //p' "$image.manifest")
     else
-        printf '%s' "$dk_app_manifest" > "$image.manifest"
+        dk_app_manifest "$il" "$image.manifest"
     fi
     case "$name" in
         ''|.*|*.|*[!a-z0-9._-]*) dk_die "'$name' cannot be a package's name: small letters, digits, '-', '_' and '.' inside it" ;;

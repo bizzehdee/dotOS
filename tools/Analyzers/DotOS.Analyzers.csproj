@@ -16,6 +16,8 @@
   <ItemGroup>
     <!-- The driver manifest rules (#50), so DK2001 and DK2002 check exactly what dk-manifest and Device accept. -->
     <Compile Include="../../src/User/Sdk.Drivers/DriverManifest.cs;../../src/User/Sdk.Drivers/DriverAttributes.cs" Link="Shared/%(Filename)%(Extension)" />
+    <!-- Those of an app's manifest (#59, #60), for DK3001 to DK3009. -->
+    <Compile Include="../../src/User/Subsystems/ApiNative/AppManifest.cs;../../src/User/Subsystems/Config/SettingSchema.cs;../../src/User/Interfaces/AppPermissions.cs;../../src/User/Interfaces/AppAccess.cs" Link="Shared/%(Filename)%(Extension)" />
   </ItemGroup>
   <ItemGroup>
     <!-- Release tracking for the rules (Roslyn's RS2008). -->

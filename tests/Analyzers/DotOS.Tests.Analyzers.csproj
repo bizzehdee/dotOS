@@ -15,7 +15,8 @@
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
   </ItemGroup>
   <ItemGroup>
-    <ProjectReference Include="../../tools/Analyzers/DotOS.Analyzers.csproj" />
+    <!-- It has files of the system in it, whose public types are in DotOS.Interfaces too: hence the alias, which AnalyzerNames.cs opens. -->
+    <ProjectReference Include="../../tools/Analyzers/DotOS.Analyzers.csproj" Aliases="analyzers" />
     <ProjectReference Include="../../sdk/DotOS.Sdk.Testing/DotOS.Sdk.Testing.csproj" />
     <Compile Include="../../src/User/Subsystems/Display/Desktop.cs;../../src/User/Subsystems/Display/PixelRow.cs;../../src/User/Subsystems/Display/DesktopFrames.cs;../../src/User/Subsystems/Display/DesktopCovers.cs;../../src/User/Subsystems/Display/Cover.cs;../../src/User/Subsystems/Display/PromptCover.cs;../../src/User/Subsystems/Display/LockCover.cs;../../src/User/Subsystems/Display/ScreenLock.cs;../../src/User/Subsystems/Display/LockHash.cs;../../src/User/Subsystems/Display/Window.cs;../../src/User/Subsystems/Display/Frame.cs;../../src/User/Subsystems/Display/WindowEvents.cs;../../src/User/Subsystems/Display/PixelFormat.cs;../../src/User/Subsystems/Display/TextScreen.cs;../../src/User/Subsystems/Display/Font.cs;../../src/User/Subsystems/Display/PointerPicture.cs;../../src/User/Subsystems/Console/RecentText.cs;../../src/User/Subsystems/Display/Area.cs;../../src/User/Subsystems/Display/Damage.cs;../../src/User/Subsystems/Display/Compositor.cs" Link="Display/%(Filename)%(Extension)" />
     <Compile Include="../../src/User/Drivers/Misc/BcmGpio/GpioPins.cs" Link="Drivers/%(Filename)%(Extension)" />
@@ -54,7 +55,7 @@
     <!-- Packages (#78): what Packager writes, read as the system does. -->
     <Compile Include="../../src/User/Subsystems/Package/PackageHeader.cs;../../src/User/Subsystems/Package/SignedText.cs;../../src/User/Subsystems/Package/OwnersFile.cs;../../src/User/Subsystems/Package/RepositoryIndex.cs;../../src/User/Subsystems/Package/RepositoryList.cs;../../src/User/Subsystems/Package/TrustStore.cs;../../src/User/Subsystems/Package/InstalledApp.cs;../../src/User/Subsystems/Package/PackageStore.cs;../../src/User/Subsystems/Package/FileTree.cs;../../src/User/Subsystems/Package/SystemStore.cs;../../src/User/Subsystems/Package/PackageReader.cs;../../src/User/Subsystems/Package/DriverStore.cs;../../src/User/Subsystems/Device/DriverDisk.cs;../../src/User/Subsystems/Package/PackageInbox.cs;../../src/User/Subsystems/Deploy/DeployReceiver.cs;../../src/User/Subsystems/Package/PackageVersion.cs" Link="Packages/%(Filename)%(Extension)" />
     <!-- Log and Config on disk (#78), through the FileSystem subsystem over memory. -->
-    <Compile Include="../../src/User/Subsystems/Shared/ByteText.cs;../../src/User/Subsystems/Shared/TwoCopies.cs;../../src/User/Subsystems/Shared/FileNames.cs;../../src/User/Subsystems/Shared/NumberedNames.cs;../../src/User/Subsystems/Log/LogBook.cs;../../src/User/Subsystems/Log/LogDisk.cs;../../src/User/Subsystems/Config/ConfigStore.cs;../../src/User/Subsystems/Config/ConfigDisk.cs" Link="Persistence/%(Filename)%(Extension)" />
+    <Compile Include="../../src/User/Subsystems/Shared/ByteText.cs;../../src/User/Subsystems/Shared/TwoCopies.cs;../../src/User/Subsystems/Shared/FileNames.cs;../../src/User/Subsystems/Shared/NumberedNames.cs;../../src/User/Subsystems/Log/LogBook.cs;../../src/User/Subsystems/Log/LogDisk.cs;../../src/User/Subsystems/Config/ConfigStore.cs;../../src/User/Subsystems/Config/SettingSchema.cs;../../src/User/Subsystems/Config/ConfigDisk.cs" Link="Persistence/%(Filename)%(Extension)" />
     <!-- The filesystem drivers (#76), on volumes that Linux's tools make and check. -->
     <Compile Include="../../src/User/Drivers/Fs/Shared/VolumeBytes.cs;../../src/User/Drivers/Fs/Shared/IServedVolume.cs;../../src/User/Drivers/Fs/Shared/Le.cs;../../src/User/Drivers/Fs/Fat32/*.cs;../../src/User/Drivers/Fs/RamFs/*.cs" Exclude="../../src/User/Drivers/Fs/*/Program.cs" Link="FsDrivers/%(Filename)%(Extension)" />
     <Content Include="Storage/Fixtures/*.gz" CopyToOutputDirectory="PreserveNewest" />
@@ -79,7 +80,7 @@
     <!-- The Debug subsystem's protocol (#61), which GdbServerTests also runs real GDB against. -->
     <Compile Include="../../src/User/Subsystems/Debug/GdbServer.cs;../../src/User/Subsystems/Debug/PacketReader.cs;../../src/User/Subsystems/Debug/RegisterLayout.cs;../../src/User/Subsystems/Debug/IDebugTarget.cs" Link="Debug/%(Filename)%(Extension)" />
     <Compile Include="../Integration/Infrastructure/RepositoryLayout.cs;../Integration/Infrastructure/ExternalProcess.cs;../Integration/Infrastructure/FsckReport.cs" Link="Infrastructure/%(Filename)%(Extension)" />
-    <Compile Include="../../tools/DriverManifest/ManifestReader.cs" Link="DriverManifest/ManifestReader.cs" />
+    <Compile Include="../../tools/DriverManifest/ManifestReader.cs;../../src/User/Sdk.Drivers/DriverManifest.cs;../../src/User/Sdk.Drivers/DriverAttributes.cs" Link="DriverManifest/%(Filename)%(Extension)" />
     <ProjectReference Include="../../tools/IpcGenerator/DotOS.IpcGenerator.csproj" />
   </ItemGroup>
 </Project>

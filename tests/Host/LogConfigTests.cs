@@ -112,7 +112,7 @@ public sealed class LogConfigTests
     [Fact]
     public void SchemasDeclareTypedSettingsAndValuesKeepTheirType()
     {
-        Assert.True(ConfigStore.TryParseSchema("services = time\nconfig.greeting = string hello there\nconfig.count = int -3\nconfig.on = bool true\n",
+        Assert.True(SettingSchema.TryParse("services = time\nconfig.greeting = string hello there\nconfig.count = int -3\nconfig.on = bool true\n",
             out var settings, out var error), error);
         Assert.Equal(["greeting", "count", "on"], settings.Select(setting => setting.Key));
         Assert.Equal("hello there", settings[0].Default);
@@ -131,10 +131,10 @@ public sealed class LogConfigTests
 
         Assert.Equal(0UL, store.Mint(LogBadges.AppDelegator, "driver.x", "", out _));
         Assert.Equal(0UL, store.Mint(0, "app.y", "", out _));
-        Assert.False(ConfigStore.TryParseSchema("config.x = float 1.5", out _, out error));
-        Assert.False(ConfigStore.TryParseSchema("config.x = int nine", out _, out _));
-        Assert.False(ConfigStore.TryParseSchema("config.x = int 1\nconfig.x = int 2", out _, out _));
-        Assert.False(ConfigStore.TryParseSchema("config.Bad Key = int 1", out _, out _));
+        Assert.False(SettingSchema.TryParse("config.x = float 1.5", out _, out error));
+        Assert.False(SettingSchema.TryParse("config.x = int nine", out _, out _));
+        Assert.False(SettingSchema.TryParse("config.x = int 1\nconfig.x = int 2", out _, out _));
+        Assert.False(SettingSchema.TryParse("config.Bad Key = int 1", out _, out _));
     }
 
     [Fact]

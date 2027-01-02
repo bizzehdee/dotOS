@@ -1,0 +1,32 @@
+<Project>
+  <!--
+    An app's manifest (#58, #59) from the properties of its project: <program>.manifest beside the program's assembly, a line for each property that is set. build.sh and package.sh sign it as it
+    is, and the analyzers check it (#201). The SDK and the projects in the repository both import this. A property that is new here has its rule in tools/Analyzers/AppManifestAnalyzer.cs.
+  -->
+  <ItemGroup>
+    <!-- Where a wrong value and a misspelt name are. -->
+    <AdditionalFiles Include="$(MSBuildProjectFullPath)" Visible="false" />
+    <AdditionalFiles Include="$(DirectoryBuildPropsPath)" Visible="false" Condition="'$(DirectoryBuildPropsPath)' != '' and Exists('$(DirectoryBuildPropsPath)')" />
+  </ItemGroup>
+  <Target Name="DotOSWriteAppManifest" BeforeTargets="CoreCompile" Condition="'$(DotOSKind)' == 'App'">
+    <PropertyGroup>
+      <_DotOSManifestFile>$(OutDir)$(AssemblyName).manifest</_DotOSManifestFile>
+      <!-- A list may be on several lines in the project, and is on one here. -->
+      <_DotOSManifest Condition="'$(DotOSServices)' != ''">services = $([MSBuild]::Escape($([System.Text.RegularExpressions.Regex]::Replace($(DotOSServices.Trim()), '\s+', ' '))))</_DotOSManifest>
+      <_DotOSManifest Condition="'$(DotOSMemoryMiB)' != ''">$(_DotOSManifest);memory_mib = $([MSBuild]::Escape($([System.Text.RegularExpressions.Regex]::Replace($(DotOSMemoryMiB.Trim()), '\s+', ' '))))</_DotOSManifest>
+      <_DotOSManifest Condition="'$(DotOSThreads)' != ''">$(_DotOSManifest);threads = $([MSBuild]::Escape($([System.Text.RegularExpressions.Regex]::Replace($(DotOSThreads.Trim()), '\s+', ' '))))</_DotOSManifest>
+      <_DotOSManifest Condition="'$(DotOSCapabilities)' != ''">$(_DotOSManifest);capabilities = $([MSBuild]::Escape($([System.Text.RegularExpressions.Regex]::Replace($(DotOSCapabilities.Trim()), '\s+', ' '))))</_DotOSManifest>
+      <_DotOSManifest Condition="'$(DotOSRestart)' != ''">$(_DotOSManifest);restart = $([MSBuild]::Escape($([System.Text.RegularExpressions.Regex]::Replace($(DotOSRestart.Trim()), '\s+', ' '))))</_DotOSManifest>
+      <_DotOSManifest Condition="'$(DotOSNetwork)' != ''">$(_DotOSManifest);network = $([MSBuild]::Escape($([System.Text.RegularExpressions.Regex]::Replace($(DotOSNetwork.Trim()), '\s+', ' '))))</_DotOSManifest>
+      <_DotOSManifest Condition="'$(DotOSListen)' != ''">$(_DotOSManifest);listen = $([MSBuild]::Escape($([System.Text.RegularExpressions.Regex]::Replace($(DotOSListen.Trim()), '\s+', ' '))))</_DotOSManifest>
+      <_DotOSManifest Condition="'$(DotOSData)' != ''">$(_DotOSManifest);data = $([MSBuild]::Escape($([System.Text.RegularExpressions.Regex]::Replace($(DotOSData.Trim()), '\s+', ' '))))</_DotOSManifest>
+      <!-- config.<key> = <type> <default> with ';' between them, which each become a line. -->
+      <_DotOSManifest>$(_DotOSManifest);$(DotOSSettings)</_DotOSManifest>
+    </PropertyGroup>
+    <WriteLinesToFile File="$(_DotOSManifestFile)" Lines="$(_DotOSManifest)" Overwrite="true" WriteOnlyWhenDifferent="true" />
+    <ItemGroup>
+      <AdditionalFiles Include="$(_DotOSManifestFile)" Visible="false" />
+      <FileWrites Include="$(_DotOSManifestFile)" />
+    </ItemGroup>
+  </Target>
+</Project>

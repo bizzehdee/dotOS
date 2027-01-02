@@ -28,4 +28,5 @@
     <Error Text="$(MSBuildProjectName): DotOS.Sdk builds safe kinds only; set DotOSKind to App, Library, Driver or Subsystem." />
   </Target>
   <Import Project="Sdk.targets" Sdk="Microsoft.NET.Sdk" />
+  <Import Project="AppManifest.targets" />
 </Project>
