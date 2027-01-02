@@ -20,6 +20,8 @@
     <Compile Include="../../src/User/Subsystems/Display/Font.cs;../../src/User/Subsystems/Display/PointerPicture.cs;../../src/User/Subsystems/Display/Compositor.cs;../../src/User/Subsystems/Display/PixelRow.cs;../../src/User/Subsystems/Display/Damage.cs;../../src/User/Subsystems/Display/Area.cs" Link="Display/%(Filename)%(Extension)" />
     <Compile Include="../../src/User/Runtime/Exceptions/FrameRegisters.cs;../../src/User/Runtime/Exceptions/CallFrames.cs;../../src/User/Runtime/Exceptions/MethodClauses.cs" Link="Exceptions/%(Filename)%(Extension)" />
     <Compile Include="../../tools/Dk/Deployer.cs" Link="Dk/Deployer.cs" />
+    <!-- Only built: the tests start it as a person does. -->
+    <ProjectReference Include="../../tools/Dk/DotOS.Dk.csproj" ReferenceOutputAssembly="false" />
     <Compile Include="../Analyzers/Tls/TestAuthority.cs" Link="Tls/TestAuthority.cs" />
     <!-- The assembler for the firmware tables that PowerDriverTests gives QEMU (#67). -->
     <Compile Include="../Host/Infrastructure/Asl.cs;../../src/User/Subsystems/Acpi/Aml/*.cs" Link="Aml/%(Filename)%(Extension)" />

@@ -37,6 +37,17 @@ public sealed class DkCommandLineTests
         Assert.Equal("build/run.sh --arch arm64 --deploy-port 4445", DkCommandLine.Run(Parse("run", "--arch", "arm64", "--deploy-port", "4445")).Describe());
     }
 
+    [Fact]
+    public void AnAppToDebugIsParsed()
+    {
+        var command = Parse("debug", "my-app");
+        Assert.Equal(("my-app", DkCommandLine.DefaultDebugPort, null, null), (command.App, command.DebugPort, command.Program, command.GdbArguments));
+        command = Parse("debug", "--port", "5000", "--program", "a/b", "my-app", "--", "-i", "dap", "--port");
+        Assert.Equal(("my-app", 5000, "a/b"), (command.App, command.DebugPort, command.Program));
+        Assert.Equal(["-i", "dap", "--port"], command.GdbArguments);
+        Assert.Equal("build/run.sh --arch arm64 --debug-port 4446", DkCommandLine.Run(Parse("run", "--arch", "arm64", "--debug-port", "4446")).Describe());
+    }
+
     [Theory]
     [InlineData("dk deploy needs a package", new[] { "deploy" })]
     [InlineData("unknown argument", new[] { "deploy", "a.dkpkg", "b.dkpkg" })]
@@ -44,6 +55,13 @@ public sealed class DkCommandLineTests
     [InlineData("--port must be", new[] { "deploy", "a.dkpkg", "--port", "65536" })]
     [InlineData("--deploy-port must be", new[] { "run", "--arch", "x64", "--deploy-port", "1,x=y" })]
     [InlineData("--deploy-port belongs to dk run", new[] { "image", "--deploy-port", "4445" })]
+    [InlineData("dk debug needs", new[] { "debug" })]
+    [InlineData("'../app' cannot be the name", new[] { "debug", "../app" })]
+    [InlineData("dk debug takes an app", new[] { "debug", "app", "--arch", "x64" })]
+    [InlineData("unknown argument", new[] { "debug", "app", "other" })]
+    [InlineData("--debug-port belongs to dk run", new[] { "debug", "app", "--debug-port", "4446" })]
+    [InlineData("--program belongs to dk debug", new[] { "run", "--arch", "x64", "--program", "a" })]
+    [InlineData("unknown argument", new[] { "run", "--arch", "x64", "--", "-i" })]
     [InlineData("--port belongs to dk deploy", new[] { "run", "--arch", "x64", "--port", "4445" })]
     [InlineData("no command", new string[0])]
     [InlineData("unknown command", new[] { "flash" })]

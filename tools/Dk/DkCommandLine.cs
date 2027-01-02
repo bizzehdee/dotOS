@@ -3,7 +3,8 @@ using System.Text.RegularExpressions;
 namespace DotOS.Tools.Dk;
 
 /// <summary>What <c>dk</c> was asked to do (#47), parsed and checked, before any app is looked at.</summary>
-public sealed record DkCommand(string Verb, string? Root, bool Print, string? Arch, IReadOnlyList<string> AppDirectories, int? Cpus, string? Scenario, int? DeployPort, string? Package);
+public sealed record DkCommand(string Verb, string? Root, bool Print, string? Arch, IReadOnlyList<string> AppDirectories, int? Cpus, string? Scenario, int? DeployPort, string? Package,
+    int? DebugPort = null, string? App = null, string? Program = null, IReadOnlyList<string>? GdbArguments = null);
 
 /// <summary>One script run: the script under the repository root, its arguments, and its extra environment.</summary>
 public sealed record DkPlan(string Script, IReadOnlyList<string> Arguments, IReadOnlyDictionary<string, string> Environment)
@@ -29,16 +30,20 @@ public static partial class DkCommandLine
 {
     public const string Usage = """
         usage: dk [--root DIR] [--print] image [--arch x64|arm64|riscv64|all] [--app PROJECT_DIR]...
-               dk [--root DIR] [--print] run --arch x64|arm64|riscv64 [--smp N] [--scenario NAME] [--deploy-port N]
+               dk [--root DIR] [--print] run --arch x64|arm64|riscv64 [--smp N] [--scenario NAME] [--deploy-port N] [--debug-port N]
                dk deploy PACKAGE [--port N]
+               dk [--root DIR] debug APP [--port N] [--program FILE] [-- GDB arguments]
           image      build the disk images (build/build.sh), with each --app project compiled, signed and added to the initrd
           run        boot a built disk image under QEMU (build/run.sh)
           deploy     install a .dkpkg file in a machine that dk run --deploy-port started, whose owner has to allow it (port 4445 unless given)
+          debug      open GDB on an app that runs in a machine that dk run --debug-port started, whose owner has to allow it (port 4446 unless given).
+                     APP is its name, or its number. FILE is the program with its debug information, when it is not in out/<arch>/symbols
           --root     the dotOS checkout; otherwise DOTOS_ROOT, otherwise the nearest one above this directory
           --print    print the command instead of running it
         """;
 
     public const int DefaultDeployPort = 4445;
+    public const int DefaultDebugPort = 4446;
 
     // The programs every initrd already has; an app may not take their names.
     private static readonly string[] Reserved = ["init", "test-driver", "name", "name-tests", "api-native", "greeter-app", "syscall-fuzzer", "kernel-tests", "hello-app", "dotos-build"];
@@ -48,19 +53,26 @@ public static partial class DkCommandLine
     {
         command = null;
         error = "";
-        string? verb = null, root = null, arch = null, scenario = null, package = null;
-        int? cpus = null, deployPort = null, port = null;
+        string? verb = null, root = null, arch = null, scenario = null, package = null, app = null, program = null;
+        int? cpus = null, deployPort = null, debugPort = null, port = null;
+        string[]? gdbArguments = null;
         var print = false;
         var apps = new List<string>();
         for (var i = 0; i < args.Count; i++)
         {
             var arg = args[i];
+            if (arg == "--" && verb == "debug")
+            {
+                gdbArguments = [.. args.Skip(i + 1)];
+                break;
+            }
+
             switch (arg)
             {
                 case "--print":
                     print = true;
                     continue;
-                case "--root" or "--arch" or "--app" or "--smp" or "--scenario" or "--deploy-port" or "--port":
+                case "--root" or "--arch" or "--app" or "--smp" or "--scenario" or "--deploy-port" or "--debug-port" or "--port" or "--program":
                     if (i + 1 >= args.Count)
                     {
                         error = arg + " needs a value";
@@ -76,7 +88,9 @@ public static partial class DkCommandLine
                         apps.Add(value);
                     else if (arg == "--scenario")
                         scenario = value;
-                    else if (arg is "--deploy-port" or "--port")
+                    else if (arg == "--program")
+                        program = value;
+                    else if (arg is "--deploy-port" or "--debug-port" or "--port")
                     {
                         if (!ushort.TryParse(value, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var number) || number == 0)
                         {
@@ -86,6 +100,8 @@ public static partial class DkCommandLine
 
                         if (arg == "--port")
                             port = number;
+                        else if (arg == "--debug-port")
+                            debugPort = number;
                         else
                             deployPort = number;
                     }
@@ -106,6 +122,12 @@ public static partial class DkCommandLine
                 continue;
             }
 
+            if (verb == "debug" && app == null && !arg.StartsWith('-'))
+            {
+                app = arg;
+                continue;
+            }
+
             if (arg.StartsWith('-') || verb != null)
             {
                 error = "unknown argument '" + arg + "'";
@@ -115,15 +137,21 @@ public static partial class DkCommandLine
             verb = arg;
         }
 
-        if (verb != null && verb != "run" && deployPort != null)
+        if (verb != null && verb != "run" && (deployPort ?? debugPort) != null)
         {
-            error = "--deploy-port belongs to dk run";
+            error = (deployPort != null ? "--deploy-port" : "--debug-port") + " belongs to dk run";
             return false;
         }
 
-        if (verb != null && verb != "deploy" && port != null)
+        if (verb != null && verb != "deploy" && verb != "debug" && port != null)
         {
-            error = "--port belongs to dk deploy";
+            error = "--port belongs to dk deploy and dk debug";
+            return false;
+        }
+
+        if (verb != null && verb != "debug" && program != null)
+        {
+            error = "--program belongs to dk debug";
             return false;
         }
 
@@ -143,6 +171,27 @@ public static partial class DkCommandLine
                 }
 
                 deployPort = port ?? DefaultDeployPort;
+                break;
+            case "debug":
+                if (app == null)
+                {
+                    error = "dk debug needs the name of an app";
+                    return false;
+                }
+
+                if (!NamePattern().IsMatch(app))
+                {
+                    error = $"'{app}' cannot be the name of an app";
+                    return false;
+                }
+
+                if (arch != null || cpus != null || scenario != null || apps.Count > 0 || print)
+                {
+                    error = "dk debug takes an app, --port, --program, and what is for GDB after --";
+                    return false;
+                }
+
+                debugPort = port ?? DefaultDebugPort;
                 break;
             case "image":
                 arch ??= "all";
@@ -180,14 +229,14 @@ public static partial class DkCommandLine
 
                 break;
             case null:
-                error = "no command: give image, run or deploy";
+                error = "no command: give image, run, deploy or debug";
                 return false;
             default:
                 error = "unknown command '" + verb + "'";
                 return false;
         }
 
-        command = new DkCommand(verb, root, print, arch, apps, cpus, scenario, deployPort, package);
+        command = new DkCommand(verb, root, print, arch, apps, cpus, scenario, deployPort, package, debugPort, app, program, gdbArguments);
         return true;
     }
 
@@ -230,9 +279,23 @@ public static partial class DkCommandLine
             arguments.AddRange(["--scenario", command.Scenario]);
         if (command.DeployPort != null)
             arguments.AddRange(["--deploy-port", command.DeployPort.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)]);
+        if (command.DebugPort != null)
+            arguments.AddRange(["--debug-port", command.DebugPort.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)]);
         if (command.Cpus != null)
             arguments.AddRange(["--", "-smp", command.Cpus.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)]);
         return new DkPlan("build/run.sh", arguments, new Dictionary<string, string>());
+    }
+
+    /// <summary>
+    /// GDB for <c>dk debug</c>, on an app that is attached already. An editor, which asks for one of GDB's machine interfaces, connects GDB itself.
+    /// </summary>
+    public static IReadOnlyList<string> Gdb(DebuggedApp app, string printers, int port, IReadOnlyList<string> extra)
+    {
+        List<string> arguments = ["-q", "-iex", "source " + printers, app.Program];
+        if (!extra.Any(argument => argument == "-i" || argument.StartsWith("--interpreter", StringComparison.Ordinal) || argument.StartsWith("-i=", StringComparison.Ordinal)))
+            arguments.AddRange(["-ex", string.Create(System.Globalization.CultureInfo.InvariantCulture, $"target remote 127.0.0.1:{port}")]);
+        arguments.AddRange(extra);
+        return arguments;
     }
 
     /// <summary>The checkout: --root, then DOTOS_ROOT, then the nearest directory above <paramref name="start"/> that has build/build.sh.</summary>

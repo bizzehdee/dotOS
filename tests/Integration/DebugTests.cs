@@ -169,7 +169,7 @@ public sealed class DebugTests
         Assert.True(Number(gdb, @"after detach (\d+)") > passed + workers, $"{arch}: the app did not go on without the breakpoint.\n{gdb.Transcript}");
     }
 
-    private static int LineOf(string[] source, string text) => Array.FindIndex(source, line => line.Contains(text, StringComparison.Ordinal)) + 1;
+    internal static int LineOf(string[] source, string text) => Array.FindIndex(source, line => line.Contains(text, StringComparison.Ordinal)) + 1;
 
     private static int Number(ProcessResult result, string pattern)
     {

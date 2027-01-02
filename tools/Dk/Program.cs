@@ -21,6 +21,9 @@ var root = DkCommandLine.FindRoot(command.Root, Environment.GetEnvironmentVariab
 if (root == null)
     return Fail("no dotOS checkout found: give --root, set DOTOS_ROOT, or run inside one");
 
+if (command.Verb == "debug")
+    return await DebugAsync(command, root);
+
 DkPlan plan;
 if (command.Verb == "image")
 {
@@ -91,6 +94,47 @@ static async Task<int> DeployAsync(string file, int port)
         return Fail(e.Message);
     }
 }
+
+// To an app in a machine on this computer (build/run.sh --debug-port), then GDB. Standard output is GDB's alone, for an editor at its other end.
+static async Task<int> DebugAsync(DkCommand command, string root)
+{
+    string[] candidates = ["gdb-multiarch", "gdb"];
+    var gdb = candidates.FirstOrDefault(IsOnPath);
+    if (gdb == null)
+        return Fail("there is no GDB: install gdb-multiarch");
+    var port = command.DebugPort!.Value;
+    DebuggedApp? app;
+    try
+    {
+        using var client = new TcpClient();
+        await client.ConnectAsync(IPAddress.Loopback, port);
+        await using var machine = client.GetStream();
+        (app, var problem) = await AppDebugging.AttachAsync(new DebugLine(machine, TimeSpan.FromSeconds(10)), command.App!,
+            (arch, name) => Path.GetFullPath(command.Program ?? Path.Combine(root, "out", arch, "symbols", name)), text => Console.Error.WriteLine("dk: " + text), CancellationToken.None);
+        if (app == null)
+            return Fail(problem);
+    }
+    catch (SocketException)
+    {
+        return Fail($"no machine has its debug line on port {port}: start one with dk run --debug-port {port}");
+    }
+    catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+    {
+        return Fail(e.Message);
+    }
+
+    var start = new ProcessStartInfo(gdb) { UseShellExecute = false };
+    foreach (var argument in DkCommandLine.Gdb(app, Path.Combine(root, "tools", "gdb", "dotos.py"), port, command.GdbArguments ?? []))
+        start.ArgumentList.Add(argument);
+    // Ctrl+C is for GDB, which stops the app.
+    Console.CancelKeyPress += (_, e) => e.Cancel = true;
+    using var process = Process.Start(start)!;
+    await process.WaitForExitAsync();
+    return process.ExitCode;
+}
+
+static bool IsOnPath(string program) => (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator)
+    .Any(directory => File.Exists(Path.Combine(directory, program)) || File.Exists(Path.Combine(directory, program + ".exe")));
 
 // The project's AssemblyName, which build/build.sh uses as the program's name in the initrd.
 static string? AssemblyName(string directory, out string error)
