@@ -241,6 +241,84 @@ public sealed class SdkTests : IDisposable
         await shell.AskAsync("run locals", "user locals: sum \\d+");
     }
 
+    /// <summary><c>dk-gui-app</c> (#202): it builds, its tests pass, and on a screen it answers a click and a key.</summary>
+    [Fact]
+    public async Task AnAppWithAWindowIsMadeAndUsed()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var (_, _, work, hive, environment) = await PackAsync(token);
+        await Succeed("dotnet", ["new", "dk-gui-app", "-n", "Taps", "--debug:custom-hive", hive], work, environment);
+        var directory = Path.Combine(work, "Taps");
+        var built = await Succeed("dotnet", ["build", "Taps", "-c", "Release"], directory, environment);
+        Assert.Contains("0 Warning(s)", built.StandardOutput, StringComparison.Ordinal);
+        AssertSafe(Path.Combine(directory, "Taps", "bin", "Release", "net11.0", "Taps.dll"));
+        await Succeed("dotnet", ["test", "--project", "Taps.Tests"], directory, environment);
+        var package = Path.Combine(_scratch, "taps.dkpkg");
+        await Dk(["package", "Taps/Taps", "--output", package], work, environment);
+        foreach (var arch in new[] { "x64", "arm64", "riscv64" })
+            await UseWindow(arch, package, token);
+    }
+
+    // The light theme's accent.
+    private static readonly (byte, byte, byte) FocusColour = (0x1F, 0x5F, 0xBF);
+
+    private static async Task UseWindow(string arch, string package, CancellationToken token)
+    {
+        await using var person = await PersonAtScreen.StartAsync(arch, "desktop");
+        var shell = person.Shell;
+        await shell.SeeAsync("user desktop: is there");
+        await shell.SeeAsync("user filesystem: \\S+ is mounted at /, fat32 'DOTOS'");
+        var asked = new TaskCompletionSource();
+        var deployed = DeployTests.DeployAsync(person.Port, package, asked);
+        await Task.WhenAny(asked.Task, deployed);
+        // For its first second a question takes no answer.
+        await Task.Delay(TimeSpan.FromSeconds(3), token);
+        await person.Qemu.WriteInputAsync("y\r");
+        Assert.Equal((true, "installed taps 1.0.0"), await deployed);
+
+        await shell.AskAsync("run taps", "user taps: is open");
+        // The button that has the keyboard is the one thing with a frame of this colour.
+        (int X, int Y)? button = null;
+        await person.SeeAsync(screen => (button = Find(screen, FocusColour)) != null, "the window with its button");
+        var (x, y) = button!.Value;
+        var untouched = Picture(await person.LookAsync(), x, y);
+        await person.ClickAtAsync(x + 20, y + 12);
+        await person.SeeAsync(screen => Picture(screen, x, y) != untouched, "another text after a click");
+        await person.PressAsync("r");
+        await person.SeeAsync(screen => Picture(screen, x, y) == untouched, "the first text again after a key");
+        await person.PressAsync("alt", "f4");
+        await shell.SeeAsync("(dk> )?taps ended with status 0");
+        Assert.DoesNotContain("panic: ", person.Qemu.OutputSoFar);
+    }
+
+    // The first place from the top with that colour.
+    private static (int X, int Y)? Find(Screen screen, (byte, byte, byte) colour)
+    {
+        for (var y = 0; y < screen.Height; y++)
+        {
+            for (var x = 0; x < screen.Width; x++)
+            {
+                if (screen.At(x, y) == colour)
+                    return (x, y);
+            }
+        }
+
+        return null;
+    }
+
+    // What is in the line of text above the button, where the pointer is not.
+    private static string Picture(Screen screen, int x, int y)
+    {
+        var hash = new HashCode();
+        for (var row = y - 24; row < y - 4; row++)
+        {
+            for (var column = x - 4; column < x + 200; column++)
+                hash.Add(screen.At(column, row));
+        }
+
+        return hash.ToHashCode().ToString("X", System.Globalization.CultureInfo.InvariantCulture);
+    }
+
     // The lines of a package's signed text.
     private static string[] Header(string package)
     {

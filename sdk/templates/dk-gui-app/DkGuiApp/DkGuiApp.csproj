@@ -1,0 +1,8 @@
+<Project Sdk="DotOS.Sdk">
+  <!-- A dotOS app with a window: safe C#, built to IL here; dk package compiles and signs it for a running system, and dk image adds it to one that is built. -->
+  <PropertyGroup>
+    <DotOSKind>App</DotOSKind>
+    <!-- What it may use. Without gui it gets no window. -->
+    <DotOSServices>gui</DotOSServices>
+  </PropertyGroup>
+</Project>
