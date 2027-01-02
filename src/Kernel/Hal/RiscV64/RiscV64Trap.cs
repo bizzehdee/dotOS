@@ -118,6 +118,17 @@ namespace DotKernel.Hal.RiscV64
             frame->Sepc += (low & 0b11) == 0b11 ? 4UL : 2UL;
         }
 
+        // The S-mode specification has no way to step; a debugger sets a breakpoint on the next instruction instead (#194).
+        public static bool CanStep => false;
+
+        public static void BeginStep(TrapFrame* frame, bool first)
+        {
+        }
+
+        public static void PauseStep(TrapFrame* frame, bool ended)
+        {
+        }
+
         private const int StackPointerRegister = 2;
         private const int ThreadPointerRegister = 4;
 

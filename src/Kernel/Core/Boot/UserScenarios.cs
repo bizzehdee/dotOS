@@ -240,6 +240,7 @@ namespace DotKernel.Core.Boot
             KernelTestScenarios.RunOne("endpoint-shut");          // EndpointShut's reasons (#57)
             KernelTestScenarios.RunOne("debug-calls");            // ProcessThread, ProcessRead (#61), ProcessSetName's refusals (#125)
             KernelTestScenarios.RunOne("debug-write");            // ProcessWrite (#193)
+            KernelTestScenarios.RunOne("debug-step");             // ThreadStep (#194)
             KernelStop.Succeed();
         }
 

@@ -41,8 +41,13 @@ namespace DotKernel.Core.Traps
             var trap = HalTrap.Decode(frame);
             // A user thread's registers are in the frame its last trap from user mode saved (#41: thread state).
             var fromUser = HalTrap.FromUser(frame);
+            var stepped = false;
             if (fromUser)
-                Scheduler.Current.UserFrame = frame;
+            {
+                var thread = Scheduler.Current;
+                thread.UserFrame = frame;
+                stepped = SingleStep.LeftUser(thread, frame, trap.Kind);
+            }
 
             if (trap.Kind == TrapKind.Interrupt)
             {
@@ -52,7 +57,7 @@ namespace DotKernel.Core.Traps
 
                 // On its way back to user mode a suspended thread stops (#41), and one asked to exit ends here instead (#29).
                 if (fromUser)
-                    ReturnToUser();
+                    ReturnToUser(frame);
                 return;
             }
 
@@ -63,7 +68,16 @@ namespace DotKernel.Core.Traps
                 HalCpu.EnableInterrupts();
                 SyscallDispatcher.Dispatch(frame);
                 HalCpu.DisableInterrupts();
-                ReturnToUser();
+
+                // The call was the instruction to step (#194): this is its end, whatever the CPU would do about it.
+                if (stepped)
+                {
+                    var end = new TrapInfo(TrapKind.Step, trap.Name, trap.CodeName, trap.Code, trap.ProgramCounter);
+                    if (!ExceptionPorts.Handle(frame, end))
+                        ProcessFaults.Kill(frame, end);
+                }
+
+                ReturnToUser(frame);
                 return;
             }
 
@@ -79,9 +93,14 @@ namespace DotKernel.Core.Traps
             if (fromUser)
             {
                 *handling = 0;
-                if (ExceptionPorts.Handle(frame, trap))
+
+                // A step that nobody asked for (#194): an x64 program set the trap flag itself. It gets nothing by that.
+                var stray = trap.Kind == TrapKind.Step && !stepped;
+                if (stray)
+                    HalTrap.PauseStep(frame, ended: true);
+                if (stray || ExceptionPorts.Handle(frame, trap))
                 {
-                    ReturnToUser();
+                    ReturnToUser(frame);
                     return;
                 }
 
@@ -105,10 +124,11 @@ namespace DotKernel.Core.Traps
         }
 
         // Interrupts masked, about to return to user mode.
-        private static void ReturnToUser()
+        private static void ReturnToUser(TrapFrame* frame)
         {
             ThreadControl.StopIfSuspended();
             Scheduler.ExitIfRequested();
+            SingleStep.ReturnsToUser(Scheduler.Current, frame);
         }
 
         /// <summary>

@@ -60,6 +60,9 @@
     mov x9, #0x33ff
     msr cptr_el2, x9
     msr hstr_el2, xzr
+    mrs x9, mdcr_el2
+    bic x9, x9, #0xf00                      /* TDE, TDA, TDOSA and TDRA: debug registers and exceptions are EL1's (#194) */
+    msr mdcr_el2, x9
     msr vttbr_el2, xzr
     mrs x9, midr_el1
     msr vpidr_el2, x9

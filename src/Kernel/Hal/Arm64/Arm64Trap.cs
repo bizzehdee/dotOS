@@ -18,6 +18,7 @@ namespace DotKernel.Hal.Arm64
         private const ulong ClassInstructionAbortSame = 0x21;
         private const ulong ClassDataAbortLower = 0x24;
         private const ulong ClassDataAbortSame = 0x25;
+        private const ulong ClassStepLower = 0x32;
         private const ulong ClassBrk = 0x3C;
         private const ulong ClassSvc64 = 0x15;
         private const ulong InstructionBytes = 4;
@@ -101,6 +102,7 @@ namespace DotKernel.Hal.Arm64
                 : !synchronous ? TrapKind.Other
                 : exceptionClass == ClassUnknown ? TrapKind.InvalidInstruction
                 : exceptionClass == ClassBrk ? TrapKind.Breakpoint
+                : exceptionClass == ClassStepLower ? TrapKind.Step
                 : exceptionClass == ClassSvc64 && FromUser(trapFrame) ? TrapKind.Syscall
                 : TrapKind.Other;
             return new TrapInfo(kind, name, "ESR", esr, frame->Elr);
@@ -108,6 +110,27 @@ namespace DotKernel.Hal.Arm64
 
         // ELR holds the brk itself.
         public static void ResumePastBreakpoint(TrapFrame* frame) => ((Arm64TrapFrame*)frame)->Elr += InstructionBytes;
+
+        // Arm ARM D2.11 (#194): with MDSCR_EL1.SS set, a return with SPSR.SS set runs one instruction, and one with it clear none. The CPU
+        // clears it once the instruction has run, so after an interrupt it says which of the two is left.
+        private const ulong StepInstruction = 1UL << 21;
+        private const ulong StepEnable = 1;
+
+        public static bool CanStep => true;
+
+        public static void BeginStep(TrapFrame* trapFrame, bool first)
+        {
+            if (first)
+                ((Arm64TrapFrame*)trapFrame)->Spsr |= StepInstruction;
+            Instructions.SetStepping(StepEnable);
+        }
+
+        public static void PauseStep(TrapFrame* trapFrame, bool ended)
+        {
+            Instructions.SetStepping(0);
+            if (ended)
+                ((Arm64TrapFrame*)trapFrame)->Spsr &= ~StepInstruction;
+        }
 
         // PSTATE's N, Z, C and V: what user code may change (#41). The mode, mask and other bits stay.
         private const ulong ConditionFlags = 0xF000_0000;

@@ -57,6 +57,18 @@ namespace DotKernel.Hal.Contracts
         /// </summary>
         static abstract ulong WriteUserRegisters(TrapFrame* frame, DotOS.Abi.ThreadRegisters* state);
 
+        /// <summary>Whether the CPU can run one instruction of a program and then trap (#194); the next two are only called where it can.</summary>
+        static abstract bool CanStep { get; }
+
+        /// <summary>
+        /// Just before this CPU returns to user mode through <paramref name="frame"/>, interrupts masked: it is to trap after one
+        /// instruction. <paramref name="first"/> is false when an interrupt came between, and the instruction may have run already.
+        /// </summary>
+        static abstract void BeginStep(TrapFrame* frame, bool first);
+
+        /// <summary>After any trap that came instead: this CPU steps no more, and with <paramref name="ended"/> nothing of it stays in the frame.</summary>
+        static abstract void PauseStep(TrapFrame* frame, bool ended);
+
         /// <summary>How many registers <see cref="RegisterName"/> and <see cref="RegisterValue"/> report.</summary>
         static abstract int RegisterCount { get; }
 

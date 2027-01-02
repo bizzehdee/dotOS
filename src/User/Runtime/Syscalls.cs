@@ -155,6 +155,9 @@ namespace DotOS.User.Runtime
 
         public static Status ThreadGetState(ulong thread, ThreadRegisters* state) => Call(SyscallNumber.ThreadGetState, thread, (ulong)state);
 
+        /// <summary>Runs a stopped thread of another process for one instruction once it goes on (#194).</summary>
+        public static Status ThreadStep(ulong thread) => Call(SyscallNumber.ThreadStep, thread);
+
         public static Status ThreadSetState(ulong thread, ThreadRegisters* state) => Call(SyscallNumber.ThreadSetState, thread, (ulong)state);
 
         // Futexes (#41).

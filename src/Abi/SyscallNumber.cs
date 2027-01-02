@@ -134,7 +134,10 @@ namespace DotOS.Abi
         // Assigned after M17 (#193): a debugger writes breakpoints into a process's code, and changes its data.
         ProcessWrite = 92,
 
+        // Assigned after M17 (#194): a debugger runs a thread for one instruction.
+        ThreadStep = 93,
+
         /// <summary>One past the highest number: the size of the kernel's table.</summary>
-        Count = 93,
+        Count = 94,
     }
 }

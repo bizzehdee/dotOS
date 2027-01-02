@@ -102,7 +102,7 @@ namespace DotKernel.Core.Threading
                 return status;
             ThreadRegisters registers;
             var state = SpinLock.Acquire(ref Lock);
-            var readable = IsStopped(target) || IsSuspendedInKernel(target);
+            var readable = IsHeld(target);
             if (readable)
                 HalTrap.ReadUserRegisters(target.UserFrame, target.ThreadPointerPending ? target.PendingThreadPointer : target.UserThreadPointer, &registers);
             SpinLock.Release(ref Lock, state);
@@ -204,8 +204,11 @@ namespace DotKernel.Core.Threading
             && ((target.Stopped != 0 && target.SuspendCount != 0)
                 || (target.InException && HalCpu.LoadAcquire(ref target.IpcWaiting) == (int)Ipc.IpcWait.AwaitingReply));
 
+        /// <summary>Under <see cref="Lock"/>: whether it stays out of user mode until somebody lets it go on (#194).</summary>
+        internal static bool IsHeld(KernelThread target) => IsStopped(target) || IsSuspendedInKernel(target);
+
         // A user thread the caller may control.
-        private static Status Find(KernelThread self, ulong handle, out KernelThread target)
+        internal static Status Find(KernelThread self, ulong handle, out KernelThread target)
         {
             target = null;
             var status = self.Process.Capabilities.Lookup(handle, ObjectType.Thread, Rights.Manage, out var found, out _, out _);

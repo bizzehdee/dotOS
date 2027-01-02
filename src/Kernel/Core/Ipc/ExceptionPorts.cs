@@ -77,7 +77,8 @@ namespace DotKernel.Core.Ipc
 
         /// <summary>
         /// From the trap dispatcher, for a fault in user mode, interrupts masked: sends it to the thread's port and waits for
-        /// the answer. True when the handler resumed the thread, whose frame then holds the state to return with.
+        /// the answer. True when the handler resumed the thread, whose frame then holds the state to return with, or when it was a step
+        /// (#194) and there is no handler.
         /// </summary>
         [KernelAllocates]
         public static bool Handle(TrapFrame* frame, in TrapInfo trap)
@@ -93,7 +94,7 @@ namespace DotKernel.Core.Ipc
             endpoint?.AddReference();
             SpinLock.Release(ref s_lock, state);
             if (endpoint == null)
-                return false;
+                return trap.Kind == TrapKind.Step;
 
             IpcMessage message = default;
             message.Info = MessageInfo.Make(ExceptionMessage.Label, ExceptionMessage.Words, 0);
@@ -117,7 +118,8 @@ namespace DotKernel.Core.Ipc
             endpoint.Release();
 
             // Out of the exception before the frame changes: ThreadGetState and ThreadSetState look under the same lock.
-            var resume = status == Status.Ok && MessageInfo.Label(reply.Info) == ExceptionMessage.Resume;
+            // Nobody is left to answer for a step (#194), which is no fault: the thread goes on.
+            var resume = status == Status.Ok ? MessageInfo.Label(reply.Info) == ExceptionMessage.Resume : trap.Kind == TrapKind.Step;
             state = SpinLock.Acquire(ref ThreadControl.Lock);
             thread.InException = false;
             if (resume && thread.ExceptionStateSet)
@@ -149,6 +151,7 @@ namespace DotKernel.Core.Ipc
             TrapKind.MemoryFault => ExceptionKind.MemoryFault,
             TrapKind.InvalidInstruction => ExceptionKind.InvalidInstruction,
             TrapKind.Breakpoint => ExceptionKind.Breakpoint,
+            TrapKind.Step => ExceptionKind.Step,
             _ => ExceptionKind.Other,
         };
     }

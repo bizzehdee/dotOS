@@ -11,7 +11,14 @@ namespace DotOS.Processes
     /// </summary>
     public sealed unsafe class DebuggedProcess
     {
+        private const int MaxStepStops = StepTargets.Most;
+
         private readonly ulong _process;
+
+        // The temporary breakpoints of a step, and what was there (#194).
+        private readonly ulong[] _stepStops = new ulong[MaxStepStops];
+        private readonly uint[] _stepCode = new uint[MaxStepStops];
+        private int _stepStopCount;
 
         /// <summary>Owns <paramref name="process"/> from then on.</summary>
         public DebuggedProcess(Capability process) => _process = process.Handle;
@@ -69,6 +76,102 @@ namespace DotOS.Processes
             return Status.Ok;
         }
 
+        /// <summary>
+        /// Has a thread that is suspended or held in a fault run one instruction once it goes on (#194), or one load-exclusive and
+        /// store-exclusive loop, which would never end if anything came between. A fault follows, of kind <see cref="FaultKind.Step"/>
+        /// unless the instruction faults itself; then comes <see cref="EndStep"/>. The process's other threads have to stay stopped
+        /// until then: where the CPU cannot step, breakpoints are in the code meanwhile.
+        /// </summary>
+        public Status PrepareStep(DebuggedThread thread)
+        {
+            var registers = thread.Registers();
+            if (registers == null)
+                return Status.WouldBlock;
+            var at = registers[DebuggedThread.ProgramCounter];
+            var targets = new StepTargets();
+            if (ImageTls.Machine != ImageTls.MachineX64)
+            {
+                // Less where the code ends soon. With none at all, the thread faults where it is.
+                Span<byte> code = stackalloc byte[StepTargets.CodeBytes];
+                var length = code.Length;
+                while (length != 0 && Read(at, code.Slice(0, length)) != Status.Ok)
+                    length = length > sizeof(uint) ? length - sizeof(uint) : length / 2 & ~1;
+                if (ImageTls.Machine == ImageTls.MachineArm64)
+                    targets.FindArm64(code.Slice(0, length), at);
+                else
+                    targets.FindRiscV(code.Slice(0, length), at, registers);
+                if (length == 0)
+                    return Status.Ok;
+            }
+
+            if (targets.Count == 0)
+                return thread.Step();
+            for (var i = 0; i < targets.Count; i++)
+            {
+                var status = PlaceStepStop(targets[i]);
+                if (status != Status.Ok)
+                {
+                    RemoveStepStops();
+                    return status;
+                }
+            }
+
+            return Status.Ok;
+        }
+
+        /// <summary>
+        /// After the fault that ended a step, before any thread goes on: takes its breakpoints out of the code. One of these was no
+        /// breakpoint of the program's: <paramref name="kind"/> becomes <see cref="FaultKind.Step"/>.
+        /// </summary>
+        public void EndStep(ref FaultKind kind, ulong pc)
+        {
+            for (var i = 0; i < _stepStopCount && kind == FaultKind.Breakpoint; i++)
+            {
+                if (_stepStops[i] == pc)
+                    kind = FaultKind.Step;
+            }
+
+            RemoveStepStops();
+        }
+
+        // brk #0, or c.ebreak, which fits any place where a riscv64 instruction can be.
+        private Status PlaceStepStop(ulong address)
+        {
+            Span<byte> code = stackalloc byte[sizeof(uint)];
+            code = code.Slice(0, StepStopBytes);
+            var status = Read(address, code);
+            if (status != Status.Ok)
+                return status == Status.InvalidAddress ? Status.Ok : status;        // the thread faults there by itself
+            uint before = 0;
+            for (var i = 0; i < code.Length; i++)
+                before |= (uint)code[i] << (8 * i);
+            status = WriteCode(address, ImageTls.Machine == ImageTls.MachineArm64 ? 0xD420_0000u : 0x9002u);
+            if (status != Status.Ok)
+                return status;
+            _stepStops[_stepStopCount] = address;
+            _stepCode[_stepStopCount++] = before;
+            return Status.Ok;
+        }
+
+        private void RemoveStepStops()
+        {
+            while (_stepStopCount != 0)
+            {
+                _stepStopCount--;
+                WriteCode(_stepStops[_stepStopCount], _stepCode[_stepStopCount]);
+            }
+        }
+
+        private Status WriteCode(ulong address, uint instruction)
+        {
+            Span<byte> code = stackalloc byte[sizeof(uint)];
+            for (var i = 0; i < code.Length; i++)
+                code[i] = (byte)(instruction >> (8 * i));
+            return Write(address, code.Slice(0, StepStopBytes));
+        }
+
+        private static int StepStopBytes => ImageTls.Machine == ImageTls.MachineArm64 ? 4 : 2;
+
         /// <summary>Its faults go to <paramref name="port"/> from now on (<see cref="FaultPort"/>), in place of any port it had.</summary>
         public Status SendFaultsTo(Endpoint port) => Syscalls.ExceptionPortBind(_process, port.Handle);
 
@@ -108,6 +211,8 @@ namespace DotOS.Processes
 
         public Status Resume() => Syscalls.ThreadResume(_thread);
 
+        internal Status Step() => Syscalls.ThreadStep(_thread);
+
         /// <summary>
         /// Its registers while suspended or held in a fault; null otherwise, and for a thread suspended before it first ran,
         /// which has none yet. A suspended thread whose wait has just ended is unreadable until it stops, so this looks again.
@@ -140,6 +245,9 @@ namespace DotOS.Processes
         Instruction = (int)ExceptionKind.InvalidInstruction,
         Breakpoint = (int)ExceptionKind.Breakpoint,
         Other = (int)ExceptionKind.Other,
+
+        /// <summary>No fault: a step has ended (#194).</summary>
+        Step = (int)ExceptionKind.Step,
     }
 
     /// <summary>

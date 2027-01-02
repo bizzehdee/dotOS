@@ -37,5 +37,8 @@ namespace DotOS.Abi
         InvalidInstruction = 2,
         Breakpoint = 3,
         Other = 4,
+
+        /// <summary>No fault: the one instruction that <c>ThreadStep</c> asked for has run (#194). Without an answer the thread goes on.</summary>
+        Step = 5,
     }
 }

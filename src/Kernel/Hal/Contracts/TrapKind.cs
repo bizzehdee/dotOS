@@ -15,6 +15,9 @@ namespace DotKernel.Hal.Contracts
         /// <summary>A breakpoint instruction (<c>int3</c>, <c>brk</c>, <c>ebreak</c>).</summary>
         Breakpoint,
 
+        /// <summary>The CPU ran one instruction of a program and stopped, as it was told to (#194).</summary>
+        Step,
+
         /// <summary>
         /// x64: a fault raised while the CPU delivered another. <see cref="TrapInfo.Address"/> is CR2, the
         /// page-fault address being delivered if a page fault is what failed: in a stack guard, that means

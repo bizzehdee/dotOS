@@ -36,6 +36,7 @@ namespace DotKernel.Hal.X64
         private const byte UserInterruptGate = 0xEE;
 
         private const int VectorNmi = 2;
+        private const int VectorDebug = 1;
         private const int VectorBreakpoint = 3;
         private const int VectorInvalidOpcode = 6;
         private const int VectorDoubleFault = 8;
@@ -235,6 +236,7 @@ namespace DotKernel.Hal.X64
             var kind = vector switch
             {
                 VectorInvalidOpcode => TrapKind.InvalidInstruction,
+                VectorDebug when (frame->Rflags & TrapFlag) != 0 => TrapKind.Step,
                 VectorBreakpoint => TrapKind.Breakpoint,
                 >= ExceptionVectors => TrapKind.Interrupt,
                 _ => TrapKind.Other,
@@ -249,6 +251,25 @@ namespace DotKernel.Hal.X64
 
         // CF, PF, AF, ZF, SF, DF and OF: what user code may change in RFLAGS (#41). IF, IOPL, TF, AC and the rest stay.
         private const ulong ArithmeticFlags = 0x0CD5;
+
+        // RFLAGS.TF: the CPU traps after the next instruction. Programs can set it as well, which has no effect (TrapDispatcher).
+        private const ulong TrapFlag = 1UL << 8;
+
+        public static bool CanStep => true;
+
+        public static void BeginStep(TrapFrame* trapFrame, bool first)
+        {
+            var frame = (X64TrapFrame*)trapFrame;
+            frame->Rflags |= TrapFlag;
+            if (frame->Vector == SyscallVector)
+                frame->Vector = ReturnThroughIretq;         // the trap comes after the next instruction, not after sysretq
+        }
+
+        public static void PauseStep(TrapFrame* trapFrame, bool ended)
+        {
+            if (ended)
+                ((X64TrapFrame*)trapFrame)->Rflags &= ~TrapFlag;
+        }
 
         // Any vector but the syscall's (TrapEntry.S's SYSCALL_VECTOR): the return then goes through iretq, which restores rcx
         // and r11 from the frame; sysretq would load them with rip and RFLAGS instead.
@@ -277,7 +298,7 @@ namespace DotKernel.Hal.X64
             state->General[15] = frame->R15;
             state->ProgramCounter = frame->Rip;
             state->StackPointer = frame->Rsp;
-            state->Flags = frame->Rflags;
+            state->Flags = frame->Rflags & ~TrapFlag;
             state->ThreadPointer = threadPointer;
         }
 

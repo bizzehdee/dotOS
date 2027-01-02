@@ -140,6 +140,9 @@ namespace DotKernel.Core.Threading
         internal ulong PendingThreadPointer;
         internal bool ThreadPointerPending;
 
+        // A debugger's step (#194, SingleStep).
+        internal StepState Step;
+
         // Exception ports (#41, Ipc.ExceptionPorts): the port bound to it and that capability's badge; while it is in an
         // exception call, the state it reported, and the state the handler's ExceptionReply gave (ExceptionStateSet).
         // IpcKernelWords: its message's buffer words come from ExceptionState, not from its IPC buffer.

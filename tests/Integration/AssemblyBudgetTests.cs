@@ -42,10 +42,11 @@ public sealed partial class AssemblyBudgetTests
     // The shim's own: starting two kinds of CPU with the MMU off, and caches, tables and system registers, which C# cannot reach.
     // Raised by #120 (2027-01-01) from 812, 837 and 555: an exception's way through the registers, which C# cannot name: keeping those of the method that throws,
     // calling a catch or finally with those of its method, and going on in that method with its stack pointer; and checking arm64's signed return addresses.
+    // Raised by #194 (2027-01-01) on arm64 from 911: stepping a program, which takes writes to the OS Lock and MDSCR_EL1, and keeping EL2 out of it.
     private static readonly Dictionary<string, int> Budgets = new()
     {
         ["X64"] = 864,
-        ["Arm64"] = 911,
+        ["Arm64"] = 918,
         ["RiscV64"] = 613,
         ["Common"] = 0,
         ["PiShim"] = 167,

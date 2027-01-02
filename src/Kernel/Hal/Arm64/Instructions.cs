@@ -127,6 +127,11 @@ namespace DotKernel.Hal.Arm64
         [RuntimeImport("dk_set_vector_base")]
         public static extern void SetVectorBase();
 
+        /// <summary>Writes MDSCR_EL1 (#194), with the OS Lock open, which a reset closes and which keeps the CPU from stepping.</summary>
+        [MethodImpl(MethodImplOptions.InternalCall)]
+        [RuntimeImport("dk_arm64_set_stepping")]
+        public static extern void SetStepping(ulong debugControl);
+
         [MethodImpl(MethodImplOptions.InternalCall)]
         [RuntimeImport("dk_invalid_instruction")]
         public static extern void InvalidInstruction();

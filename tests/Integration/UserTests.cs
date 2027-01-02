@@ -70,6 +70,9 @@ public sealed class UserTests
         // ProcessWrite (#193): kernel-tests DebugWriteTests.
         Assert.True(SerialOutput.HasLine(lines, "user kernel-tests: debug-write: three running threads stopped at a breakpoint and went on without it"),
             $"{arch}: a breakpoint was not written as it should be.\n{result.Transcript}");
+        // ThreadStep and DebuggedProcess.PrepareStep (#194): kernel-tests StepTests.
+        Assert.True(SerialOutput.HasLine(lines, "user kernel-tests: debug-step: every step ended where it should, and nothing was left of them"),
+            $"{arch}: a step was wrong.\n{result.Transcript}");
         Assert.True(result.ExitCode == Qemu.SuccessExitCode, $"{arch}: expected exit {Qemu.SuccessExitCode}.\n{result.Transcript}");
     }
 

@@ -155,6 +155,16 @@ dk_set_vector_base:
     ret
     .size dk_set_vector_base, . - dk_set_vector_base
 
+/* void dk_arm64_set_stepping(ulong debugControl): opens the OS Lock and writes MDSCR_EL1 (#194). */
+    .global dk_arm64_set_stepping
+    .type dk_arm64_set_stepping, @function
+dk_arm64_set_stepping:
+    msr oslar_el1, xzr
+    msr mdscr_el1, x0
+    isb
+    ret
+    .size dk_arm64_set_stepping, . - dk_arm64_set_stepping
+
 /* void dk_arm64_start_signing(ulong keyLow, ulong keyHigh, void (*next)(void*, void*), void* first, void* second): signs return
    addresses with this key from now on (#105) and calls next, which must not return: the functions below it on the stack have not
    signed theirs. Only on a CPU with PAC. */

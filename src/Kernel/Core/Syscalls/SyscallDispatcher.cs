@@ -145,6 +145,9 @@ namespace DotKernel.Core.Syscalls
                 case SyscallNumber.ThreadSetState:
                     status = HasProcess(out var writer) ? ThreadControl.SetState(writer, HalSyscall.Argument(frame, 0), HalSyscall.Argument(frame, 1)) : Status.InvalidHandle;
                     break;
+                case SyscallNumber.ThreadStep:
+                    status = HasProcess(out var stepper) ? SingleStep.Ask(stepper, HalSyscall.Argument(frame, 0)) : Status.InvalidHandle;
+                    break;
                 case SyscallNumber.FutexWait:
                     status = HasProcess(out var sleeper) ? Futex.Wait(sleeper, HalSyscall.Argument(frame, 0), HalSyscall.Argument(frame, 1), HalSyscall.Argument(frame, 2)) : Status.InvalidHandle;
                     break;

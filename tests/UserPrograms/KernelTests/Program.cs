@@ -33,6 +33,8 @@ namespace DotOS.Tests.KernelTests
                 return DebugCallTests.Run();
             if (Arguments.Are("debug-write"))
                 return DebugWriteTests.Run();
+            if (Arguments.Are("debug-step"))
+                return StepTests.Run();
             if (Arguments.Are("runtime alpha  beta"))
                 return RuntimeTests.Run(args);
             if (Arguments.Are("runtime-overflow"))
