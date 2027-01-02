@@ -62,7 +62,7 @@ namespace DotOS.Interfaces
         Status Uninstall(string name, bool withData);
 
         /// <summary>
-        /// The app at <paramref name="index"/>, with its version and the one before it (empty for none); <see cref="Status.NotFound"/> past the last.
+        /// The app at <paramref name="index"/>, with its version and the one before it (empty for none), each as people see it, so with the mark of a debug build (#200); <see cref="Status.NotFound"/> past the last.
         /// </summary>
         [IpcMethod(4)]
         Status At(uint index, out string name, out string version, out string previous);

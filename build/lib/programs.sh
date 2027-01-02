@@ -11,13 +11,13 @@ dk_build_tool() {
     dotnet build "$dk_repo_root/tools/$1" --nologo --verbosity quiet -c "$configuration" || dk_die "C# build failed for $2"
 }
 
-# dk_read_project <project directory>: what the project says about its program, from one msbuild call that prints JSON.
+# dk_read_project <project directory> [<configuration>]: what the project says about its program, from one msbuild call that prints JSON.
 #   dk_kind, dk_assembly, dk_version   its DotOSKind, AssemblyName and Version
 #   dk_app_manifest                    for an app (#58, #59), the lines of its manifest: empty for every default
 dk_property() { sed -n "s/.*\"$2\": \"\(.*\)\".*/\1/p" <<<"$1"; }
 dk_read_project() {
     local properties pair value settings
-    properties=$(dotnet msbuild "$1" -nologo -p:Configuration="$configuration" -getProperty:AssemblyName -getProperty:Version -getProperty:DotOSKind -getProperty:DotOSServices \
+    properties=$(dotnet msbuild "$1" -nologo -p:Configuration="${2:-$configuration}" -getProperty:AssemblyName -getProperty:Version -getProperty:DotOSKind -getProperty:DotOSServices \
         -getProperty:DotOSMemoryMiB -getProperty:DotOSThreads -getProperty:DotOSCapabilities -getProperty:DotOSRestart -getProperty:DotOSNetwork -getProperty:DotOSListen -getProperty:DotOSData \
         -getProperty:DotOSSettings) || dk_die "reading the project in $1 failed"
     dk_kind=$(dk_property "$properties" DotOSKind)

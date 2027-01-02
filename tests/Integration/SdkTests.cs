@@ -138,6 +138,103 @@ public sealed class SdkTests : IDisposable
             await DeployBoth(arch, app, app + ".newer", driverPackage);
     }
 
+    /// <summary>A debug build (#200): its debug information has a place for every parameter and local variable, and its package says what it is, also once it is installed.</summary>
+    [Fact]
+    public async Task ADebugBuildKeepsEveryLocalAndSaysWhatItIs()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var (_, _, work, hive, environment) = await PackAsync(token);
+        await Succeed("dotnet", ["new", "dk-app", "-n", "Locals", "--debug:custom-hive", hive], work, environment);
+        var project = Path.Combine(work, "Locals", "Locals");
+        await File.WriteAllTextAsync(Path.Combine(project, "Program.cs"), """
+            using DotOS.User.Runtime;
+
+            namespace Locals
+            {
+                internal static class Program
+                {
+                    private static int Main()
+                    {
+            #if DEBUG
+                        Debug.Print("sum " + Sample((int)(Clock.MonotonicNanoseconds & 7), "text").ToString());
+            #else
+                        Debug.Print("another build " + Sample((int)(Clock.MonotonicNanoseconds & 7), "text").ToString());
+            #endif
+                        return 0;
+                    }
+
+                    private static int Sample(int number, string text)
+                    {
+                        var twice = number * 2;
+                        var notUsedLater = twice + 1;
+                        var name = text + "!";
+                        var items = new int[3];
+                        double real = number / 2.0;
+                        var sum = notUsedLater;
+                        for (var i = 0; i < items.Length; i++)
+                        {
+                            var square = i * i;
+                            items[i] = square + (int)real;
+                            sum += items[i];
+                        }
+
+                        if (name.Length > 3)
+                        {
+                            var inner = sum + 1;
+                            sum = inner;
+                        }
+
+                        return sum;
+                    }
+                }
+            }
+            """, token);
+
+        await Dk(["package", "Locals/Locals"], work, environment);
+        await Dk(["package", "Locals/Locals", "--configuration", "Debug"], work, environment);
+        var debug = Path.Combine(project, "bin", "locals-1.0.0-debug.dkpkg");
+        Assert.DoesNotContain("build debug", Header(Path.Combine(project, "bin", "locals-1.0.0.dkpkg")));
+        Assert.Contains("build debug", Header(debug));
+        string[] all = ["i", "inner", "items", "name", "notUsedLater", "number", "real", "square", "sum", "text", "twice"];
+        foreach (var arch in new[] { "x64", "arm64", "riscv64" })
+            Assert.Equal(all, await PlacedVariables(Path.Combine(RepositoryLayout.OutDirectory, arch, "packaged", "symbols", "Locals"), "Sample"));
+
+        var (qemu, port) = DeployTests.Start("x64");
+        await using var running = qemu;
+        var shell = new TypedShell(qemu, "x64");
+        await shell.SeeAsync("user deploy: listening on dotos.deploy");
+        await shell.SeeAsync("user filesystem: \\S+ is mounted at /, fat32 'DOTOS'");
+        var asked = new TaskCompletionSource();
+        var deployed = DeployTests.DeployAsync(port, debug, asked);
+        await Task.WhenAny(asked.Task, deployed);
+        // For its first second a question takes no answer.
+        await Task.Delay(TimeSpan.FromSeconds(3), token);
+        await qemu.WriteInputAsync("y\r");
+        Assert.Equal((true, "installed locals 1.0.0 (debug build)"), await deployed);
+        await shell.AskAsync("pkg list", "(dk> )?locals 1\\.0\\.0 \\(debug build\\)");
+        await shell.AskAsync("run locals", "user locals: sum \\d+");
+    }
+
+    // The lines of a package's signed text.
+    private static string[] Header(string package)
+    {
+        var bytes = File.ReadAllBytes(package);
+        return System.Text.Encoding.ASCII.GetString(bytes, 12, System.Buffers.Binary.BinaryPrimitives.ReadInt32LittleEndian(bytes.AsSpan(8))).Split('\n');
+    }
+
+    // The parameters and local variables with a place, of the one method of that name which has code.
+    private static async Task<List<string>> PlacedVariables(string program, string method)
+    {
+        var dump = (await Succeed("llvm-dwarfdump", ["--debug-info", "--name=" + method, "--show-children", program], RepositoryLayout.RepositoryRoot, [])).StandardOutput;
+        var entries = System.Text.RegularExpressions.Regex.Split(dump, "\n(?=0x[0-9a-f]+:)");
+        return
+        [
+            .. entries.Where(entry => (entry.Contains("DW_TAG_variable", StringComparison.Ordinal) || entry.Contains("DW_TAG_formal_parameter", StringComparison.Ordinal))
+                    && entry.Contains("DW_AT_location", StringComparison.Ordinal))
+                .Select(entry => System.Text.RegularExpressions.Regex.Match(entry, "DW_AT_name\\s+\\(\"([^\"]+)\"").Groups[1].Value).Distinct().Order(StringComparer.Ordinal),
+        ];
+    }
+
     private static async Task DeployBoth(string arch, string app, string newer, string driver)
     {
         var (qemu, port) = DeployTests.Start(arch);

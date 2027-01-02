@@ -4,6 +4,8 @@
 #
 # The package is called what the program is: an app its AssemblyName in small letters, a driver what its manifest says. An app's version is its project's
 # Version; a driver's is in its manifest. Files in the project's resources/ go with it.
+#
+# --configuration Debug is for the program's developer (#200): nothing in it is optimised, so that a debugger finds every local variable. Its package says what it is.
 set -euo pipefail
 
 dk_repo_root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
@@ -16,15 +18,17 @@ dk_repo_root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 configuration=Release
 . "$dk_repo_root/build/lib/programs.sh"
 
-usage="usage: $(basename "$0") [--arch x64|arm64|riscv64|all] [--version N.N.N] [--output FILE] PROJECT_DIR"
+usage="usage: $(basename "$0") [--arch x64|arm64|riscv64|all] [--version N.N.N] [--configuration Release|Debug] [--output FILE] PROJECT_DIR"
 arch_option=all
 version=""
 output=""
+program_configuration=Release
 project=""
 while [ $# -gt 0 ]; do
     case "$1" in
         --arch) [ $# -ge 2 ] || dk_die "--arch needs a value"; arch_option="$2"; shift 2 ;;
         --version) [ $# -ge 2 ] || dk_die "--version needs a value"; version="$2"; shift 2 ;;
+        --configuration) [ $# -ge 2 ] || dk_die "--configuration needs a value"; program_configuration="$2"; shift 2 ;;
         --output) [ $# -ge 2 ] || dk_die "--output needs a value"; output="$2"; shift 2 ;;
         -h|--help) printf '%s\n' "$usage"; exit 0 ;;
         -*) dk_die "unknown option '$1'" ;;
@@ -34,11 +38,16 @@ done
 [ -n "$project" ] || { printf '%s\n' "$usage" >&2; exit 2; }
 [ -d "$project" ] || dk_die "there is no directory '$project'"
 project=$(cd "$project" && pwd)
+case "$program_configuration" in
+    Release) dk_debug_build=no mark="" ;;
+    Debug) dk_debug_build=yes mark=-debug ;;
+    *) dk_die "--configuration is Release or Debug" ;;
+esac
 arches=$(dk_arch_list "$arch_option")
 dk_require_tool clang "LLVM"
 dk_require_tool ld.lld "LLVM's lld"
 
-dk_read_project "$project"
+dk_read_project "$project" "$program_configuration"
 case "$dk_kind" in
     App) name=$(printf '%s' "$dk_assembly" | tr '[:upper:]' '[:lower:]') ;;
     Driver) [ -z "$version" ] || dk_die "a driver's version is in its [Driver] attribute, not in --version"
@@ -47,11 +56,11 @@ case "$dk_kind" in
 esac
 
 dk_info "compiling $dk_assembly to IL"
-for library in src/Corlib src/User/Runtime "$project"; do
-    case "$library" in /*) ;; *) library="$dk_repo_root/$library" ;; esac
-    dotnet build "$library" --nologo --verbosity quiet -c "$configuration" || dk_die "C# build failed for $library"
+for library in src/Corlib src/User/Runtime; do
+    dotnet build "$dk_repo_root/$library" --nologo --verbosity quiet -c "$configuration" || dk_die "C# build failed for $library"
 done
-il="$project/bin/$configuration/net11.0/$dk_assembly.dll"
+dotnet build "$project" --nologo --verbosity quiet -c "$program_configuration" || dk_die "C# build failed for $project"
+il="$project/bin/$program_configuration/net11.0/$dk_assembly.dll"
 [ -f "$il" ] || dk_die "the project did not make $il"
 dk_build_tool Sign "the signing tool"
 if [ "$dk_kind" = Driver ]; then dk_build_tool DriverManifest "the driver manifest tool"; fi
@@ -62,7 +71,7 @@ ilc=$(dk_ilc_path)
 dk_inputs() {
     local file
     {
-        printf '%s %s\n' "$1" "$ilc"
+        printf '%s %s %s\n' "$1" "$program_configuration" "$ilc"
         for file in "$(dirname "$il")"/*.dll "$corlib_dll" "$runtime_dll" "$dk_repo_root/tools/CortexA53/bin/$configuration/net11.0/dk-a53.dll" ${2:+"$2"} \
             "$dk_repo_root"/build/lib/{arch,ilc,link,programs}.sh "$dk_repo_root/src/User/Runtime/$(dk_hal_dir "$1")"/*.S "$dk_repo_root"/src/User/Runtime/Common/*.S \
             "$dk_repo_root/src/Kernel/Hal/$(dk_hal_dir "$1")"/*.S; do
@@ -107,8 +116,9 @@ done
 
 version=${version:-$dk_version}
 [[ "$version" =~ ^(0|[1-9][0-9]{0,8})(\.(0|[1-9][0-9]{0,8})){2}$ ]] || dk_die "the version '$version' is not three numbers: set the project's Version, or give --version"
-output="${output:-$project/bin/$name-$version.dkpkg}"
+output="${output:-$project/bin/$name-$version$mark.dkpkg}"
 [ ! -d "$project/resources" ] || programs+=("resources=$project/resources")
+[ -z "$mark" ] || programs+=(--debug-build)
 mkdir -p "$(dirname "$output")"
 dotnet "$dk_sign" package "$output" "$name" "$version" "${programs[@]}" || dk_die "packaging $name failed"
 dk_info "$output"

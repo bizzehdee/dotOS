@@ -11,6 +11,9 @@ namespace DotOS.Tests.KernelTests
     {
         private static int Main(string[] args)
         {
+#if DEBUG
+            Debug.Print("this is a debug build");
+#endif
             if (args.Length >= 1 && args[0] == "hardware")
                 return HardwareTests.Run(args);
             if (args.Length == 2 && args[0] == "dma")

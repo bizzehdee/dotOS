@@ -5,7 +5,7 @@ namespace DotOS.Tools.Dk;
 /// <summary>What <c>dk</c> was asked to do (#47), parsed and checked, before any app is looked at.</summary>
 public sealed record DkCommand(string Verb, string? Root, bool Print, string? Arch, IReadOnlyList<string> AppDirectories, int? Cpus, string? Scenario, int? DeployPort, string? Package,
     int? DebugPort = null, string? App = null, string? Program = null, IReadOnlyList<string>? GdbArguments = null,
-    string? Project = null, string? Version = null, string? Output = null, DkMachine? Machine = null);
+    string? Project = null, string? Version = null, string? Output = null, DkMachine? Machine = null, string? Configuration = null);
 
 /// <summary>What else <c>dk run</c> gives the machine (#199). <paramref name="Iommu"/> is the option of run.sh.</summary>
 public sealed record DkMachine(IReadOnlyList<DkDevice> Devices, string? Disk, string? Iommu, int? GdbPort, bool HasWindow);
@@ -38,7 +38,8 @@ public static partial class DkCommandLine
         usage: dk [--root DIR] [--print] image [--arch x64|arm64|riscv64|all] [--app PROJECT_DIR]...
                dk [--root DIR] [--print] run --arch x64|arm64|riscv64 [--smp N] [--devices LIST] [--disk FILE] [--window]
                   [--deploy-port N] [--debug-port N] [--gdb-port N] [--iommu | --amd-iommu] [--scenario NAME]
-               dk [--root DIR] [--print] package PROJECT_DIR [--arch x64|arm64|riscv64|all] [--version N.N.N] [--output FILE]
+               dk [--root DIR] [--print] package PROJECT_DIR [--arch x64|arm64|riscv64|all] [--version N.N.N]
+                  [--configuration Release|Debug] [--output FILE]
                dk deploy PACKAGE [--port N]
                dk [--root DIR] debug APP [--port N] [--program FILE] [-- GDB arguments]
           image      build the disk images (build/build.sh), with each --app project compiled, signed and added to the initrd
@@ -47,7 +48,9 @@ public static partial class DkCommandLine
                      LIST is names with commas between them, of
                      KNOWN
           package    compile, sign and pack one app or driver into a .dkpkg file (build/package.sh), and nothing else. Without --version an app has its
-                     project's; a driver always has its own. Without --output it is in the project's bin
+                     project's; a driver always has its own. Without --output it is in the project's bin.
+                     With --configuration Debug nothing is optimised, so that a debugger finds every local variable; the package says so,
+                     and no repository takes it
           deploy     install a .dkpkg file in a machine that dk run --deploy-port started, whose owner has to allow it (port 4445 unless given)
           debug      open GDB on an app that runs in a machine that dk run --debug-port started, whose owner has to allow it (port 4446 unless given).
                      APP is its name, or its number. FILE is the program with its debug information, when it is not where
@@ -67,7 +70,7 @@ public static partial class DkCommandLine
     {
         command = null;
         error = "";
-        string? verb = null, root = null, arch = null, scenario = null, package = null, app = null, program = null, project = null, version = null, output = null, disk = null, iommu = null;
+        string? verb = null, root = null, arch = null, scenario = null, package = null, app = null, program = null, project = null, version = null, output = null, disk = null, iommu = null, configuration = null;
         string? runOnly = null;             // the first option given that only dk run has
         IReadOnlyList<DkDevice> devices = [];
         var hasWindow = false;
@@ -104,7 +107,7 @@ public static partial class DkCommandLine
                     runOnly ??= arg;
                     iommu = arg;
                     continue;
-                case "--root" or "--arch" or "--app" or "--smp" or "--scenario" or "--deploy-port" or "--debug-port" or "--port" or "--program" or "--version" or "--output"
+                case "--root" or "--arch" or "--app" or "--smp" or "--scenario" or "--deploy-port" or "--debug-port" or "--port" or "--program" or "--version" or "--output" or "--configuration"
                     or "--devices" or "--disk" or "--gdb-port":
                     if (i + 1 >= args.Count)
                     {
@@ -127,6 +130,8 @@ public static partial class DkCommandLine
                         program = value;
                     else if (arg == "--version")
                         version = value;
+                    else if (arg == "--configuration")
+                        configuration = value;
                     else if (arg == "--output")
                         output = value;
                     else if (arg == "--disk")
@@ -216,9 +221,9 @@ public static partial class DkCommandLine
             return false;
         }
 
-        if (verb != null && verb != "package" && (version ?? output) != null)
+        if (verb != null && verb != "package" && (version ?? output ?? configuration) != null)
         {
-            error = (version != null ? "--version" : "--output") + " belongs to dk package";
+            error = (version != null ? "--version" : output != null ? "--output" : "--configuration") + " belongs to dk package";
             return false;
         }
 
@@ -244,9 +249,15 @@ public static partial class DkCommandLine
                     return false;
                 }
 
+                if (configuration is not (null or "Release" or "Debug"))
+                {
+                    error = "--configuration must be Release or Debug";
+                    return false;
+                }
+
                 if (cpus != null || scenario != null || apps.Count > 0)
                 {
-                    error = "dk package takes a project, --arch, --version and --output";
+                    error = "dk package takes a project, --arch, --version, --configuration and --output";
                     return false;
                 }
 
@@ -350,7 +361,7 @@ public static partial class DkCommandLine
         }
 
         command = new DkCommand(verb, root, print, arch, apps, cpus, scenario, deployPort, package, debugPort, app, program, gdbArguments, project, version, output,
-            new DkMachine(devices, disk, iommu, gdbPort, hasWindow));
+            new DkMachine(devices, disk, iommu, gdbPort, hasWindow), configuration);
         return true;
     }
 
@@ -391,6 +402,8 @@ public static partial class DkCommandLine
         var arguments = new List<string> { "--arch", command.Arch! };
         if (command.Version != null)
             arguments.AddRange(["--version", command.Version]);
+        if (command.Configuration != null)
+            arguments.AddRange(["--configuration", command.Configuration]);
         if (command.Output != null)
             arguments.AddRange(["--output", absolute(command.Output)]);
         arguments.Add(absolute(command.Project!));

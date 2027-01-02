@@ -41,10 +41,12 @@ namespace DotOS.PackageSubsystem
     /// kind App
     /// name greeter
     /// version 1.0.0
+    /// build debug
     /// file x64 (length) (SHA-384) greeter
     /// file any (length) (SHA-384) resources/words.txt
     /// signature (Base64)
     /// </code>
+    /// The line <c>build debug</c> is only in a package that was compiled for debugging (#200).
     /// The signature is over every byte of the text before its own line, so through the hashes over the whole package. Nothing else of the text is
     /// looked at until it holds. Pure: tested on the host.
     /// </summary>
@@ -58,7 +60,8 @@ namespace DotOS.PackageSubsystem
         public const string AnyArchitecture = "any";
 
         private const string FormatLine = "dotos-package 1";
-        private const int FirstFileLine = SignedText.FirstLine + 3;
+        private const string DebugLine = "build debug";
+        private const int LineAfterVersion = SignedText.FirstLine + 3;
         private const int MaxFiles = 256;
         private const int MaxPathLength = 128;
         private const int MaxLengthDigits = 9;
@@ -66,11 +69,12 @@ namespace DotOS.PackageSubsystem
         // "DKPKG1", a new line and a zero.
         private static readonly byte[] s_magic = { 0x44, 0x4B, 0x50, 0x4B, 0x47, 0x31, 0x0A, 0x00 };
 
-        private PackageHeader(string kind, string name, PackageVersion version)
+        private PackageHeader(string kind, string name, PackageVersion version, bool isDebugBuild)
         {
             Kind = kind;
             Name = name;
             Version = version;
+            IsDebugBuild = isDebugBuild;
         }
 
         public string Kind { get; }
@@ -84,6 +88,12 @@ namespace DotOS.PackageSubsystem
         public string ProgramPath => Name;
 
         public PackageVersion Version { get; }
+
+        /// <summary>Compiled without optimisation, for its developer.</summary>
+        public bool IsDebugBuild { get; }
+
+        /// <summary>The version as people see it.</summary>
+        public string VersionText => IsDebugBuild ? Version.ToString() + " (debug build)" : Version.ToString();
 
         public List<PackageFile> Files { get; } = new List<PackageFile>();
 
@@ -120,17 +130,21 @@ namespace DotOS.PackageSubsystem
             var lines = SignedText.Read(text, FormatLine, key, out problem);
             if (lines == null)
                 return null;
-            if (lines.Length <= FirstFileLine || !SignedText.TryValue(lines[SignedText.FirstLine], "kind ", out var kind) || !SignedText.TryValue(lines[SignedText.FirstLine + 1], "name ", out var name)
+            if (lines.Length <= LineAfterVersion || !SignedText.TryValue(lines[SignedText.FirstLine], "kind ", out var kind) || !SignedText.TryValue(lines[SignedText.FirstLine + 1], "name ", out var name)
                 || !SignedText.TryValue(lines[SignedText.FirstLine + 2], "version ", out var versionText))
                 return Refuse("it lacks its kind, name, version or files", out problem);
             if (!FileNames.IsSafe(name))
                 return Refuse("its name may not be '" + name + "'", out problem);
             if (!PackageVersion.TryParse(versionText, out var version))
                 return Refuse("its version is not three numbers", out problem);
-            var header = new PackageHeader(kind, name, version);
-            if (lines.Length - FirstFileLine > MaxFiles)
+            var isDebugBuild = lines[LineAfterVersion] == DebugLine;
+            var firstFile = isDebugBuild ? LineAfterVersion + 1 : LineAfterVersion;
+            if (lines.Length == firstFile)
+                return Refuse("it lacks its kind, name, version or files", out problem);
+            var header = new PackageHeader(kind, name, version, isDebugBuild);
+            if (lines.Length - firstFile > MaxFiles)
                 return Refuse("it has too many files", out problem);
-            for (var i = FirstFileLine; i < lines.Length; i++)
+            for (var i = firstFile; i < lines.Length; i++)
             {
                 if (!header.TryAdd(lines[i]))
                     return Refuse("line " + (i + 1).ToString() + " names no file that it may have", out problem);

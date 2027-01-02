@@ -73,7 +73,8 @@ if (args.Length >= 5 && args[0] == "package")
 {
     var files = new List<PackagedFile>();
     var kinds = new HashSet<string>();
-    foreach (var pair in args[4..])
+    var isDebugBuild = args[^1] == "--debug-build";
+    foreach (var pair in isDebugBuild ? args[4..^1] : args[4..])
     {
         var equals = pair.IndexOf('=');
         if (equals <= 0)
@@ -101,7 +102,7 @@ if (args.Length >= 5 && args[0] == "package")
         return 2;
     }
 
-    File.WriteAllBytes(args[1], Packager.Pack(kinds.Single(), args[2], args[3], files, Signer.KeyDirectory()));
+    File.WriteAllBytes(args[1], Packager.Pack(kinds.Single(), args[2], args[3], files, Signer.KeyDirectory(), isDebugBuild));
     return 0;
 }
 
@@ -137,5 +138,5 @@ if (args.Length is 4 or 5 && args[0] == "index" && uint.TryParse(args[3], out va
     }
 }
 
-Console.Error.WriteLine("usage: dk-sign keygen | sign <image> <il.dll> <kind> <name> [--manifest <path>] | verify <image> <image.sig> <public-key.pem> [--manifest <path>] | package <package> <name> <version> <architecture>=<image>... [resources=<directory>] | driver <file> <name> <image> | system <package> <version> <ESP directory> <limine.conf> | index <directory> <name> <number> [days] | seal <ESP directory> <limine.conf> <output directory> | efivars <empty store> <output>");
+Console.Error.WriteLine("usage: dk-sign keygen | sign <image> <il.dll> <kind> <name> [--manifest <path>] | verify <image> <image.sig> <public-key.pem> [--manifest <path>] | package <package> <name> <version> <architecture>=<image>... [resources=<directory>] [--debug-build] | driver <file> <name> <image> | system <package> <version> <ESP directory> <limine.conf> | index <directory> <name> <number> [days] | seal <ESP directory> <limine.conf> <output directory> | efivars <empty store> <output>");
 return 64;

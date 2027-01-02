@@ -23,6 +23,9 @@ public static class Packager
     private static readonly (string Architecture, string Loader, string Directory)[] s_platforms =
         [("x64", "BOOTX64.EFI", "x86-64"), ("arm64", "BOOTAA64.EFI", "aarch64"), ("riscv64", "BOOTRISCV64.EFI", "riscv64")];
 
+    // What the package of a debug build (#200) has after its version.
+    private const string DebugLine = "build debug";
+
     private static readonly byte[] s_magic = "DKPKG1\n\0"u8.ToArray();
 
     /// <summary>
@@ -88,12 +91,14 @@ public static class Packager
     }
 
     /// <summary>The package, signed with the key in <paramref name="keyDirectory"/>.</summary>
-    public static byte[] Pack(string kind, string name, string version, IReadOnlyList<PackagedFile> files, string keyDirectory)
+    public static byte[] Pack(string kind, string name, string version, IReadOnlyList<PackagedFile> files, string keyDirectory, bool isDebugBuild = false)
     {
         using var key = Signer.LoadPrivateKey(keyDirectory);
         var text = new StringBuilder();
         text.Append(FormatLine).Append("\nalgorithm ").Append(Signer.AlgorithmName).Append("\nkey ").Append(Signer.Fingerprint(key))
             .Append("\nkind ").Append(kind).Append("\nname ").Append(name).Append("\nversion ").Append(version).Append('\n');
+        if (isDebugBuild)
+            text.Append(DebugLine).Append('\n');
         foreach (var file in files)
             text.Append("file ").Append(file.Architecture).Append(' ').Append(file.Content.Length).Append(' ')
                 .Append(Convert.ToHexStringLower(SHA384.HashData(file.Content))).Append(' ').Append(file.Path).Append('\n');
@@ -127,8 +132,10 @@ public static class Packager
             var lines = Encoding.ASCII.GetString(header).Split('\n');
             if (lines.Length > 3 && lines[3] == KindStart + SystemKind)
                 throw new InvalidDataException(file + " is a whole system, which no repository has");
-            if (lines.Length < 6 || lines[2] != "key " + fingerprint)
+            if (lines.Length < 7 || lines[2] != "key " + fingerprint)
                 throw new InvalidDataException(file + " is signed with another key");
+            if (lines[6] == DebugLine)
+                throw new InvalidDataException(file + " is a debug build, which no repository has");
             text.Append("package ").Append(lines[3][KindStart.Length..]).Append(' ').Append(lines[4]["name ".Length..]).Append(' ').Append(lines[5]["version ".Length..])
                 .Append(' ').Append(package.Length).Append(' ').Append(Convert.ToHexStringLower(SHA384.HashData(header))).Append(' ').Append(file).Append('\n');
         }

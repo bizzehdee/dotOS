@@ -57,6 +57,14 @@ public sealed class RepositoryTests : IDisposable
     }
 
     [Fact]
+    public void ADebugBuildIsInNoRepository()
+    {
+        var packages = new Dictionary<string, byte[]> { ["a"] = Packager.Pack("App", "greeter", "1.0.0", [], _keys, isDebugBuild: true) };
+        var problem = Assert.Throws<InvalidDataException>(() => Packager.Index("main", 7, DateTimeOffset.FromUnixTimeSeconds(Now), packages, _keys));
+        Assert.Contains("debug build", problem.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void AnyChangeOfAnIndexIsRefused()
     {
         var good = Index();

@@ -11,6 +11,9 @@ dk_esp_offset_bytes=$((dk_esp_first_sector * 512))
 # (src/Kernel/Core/Boot/TestScenario.cs). build.sh makes out/disk-test-<name>.img for each.
 dk_test_scenarios="page-fault write-code execute-data invalid-instruction fail-fast frame-stress map-stress cache-modes heap-stress heap-overrun heap-double-free ownership free-reserved runtime bad-cast array-store throw stack-overrun write-cookie write-code-alias fp-trap tick serial-receive spinlock spinlock-unmasked threads preempt stack-overflow smp smp-panic cpu-hot-plug idle-states sleep topology numa sched-busy sched-groups sched-latency sched-rt sched-affinity sched-tickless sched-turns sched-sleepers user-threads user-faults program-tables signed-returns user-syscalls init init-crash syscall-fuzz syscall-fuzz-random user-caps user-revoke user-ipc ipc-pingpong ipc-pingpong-deferred user-lend user-lend-exit user-peer-died user-kill user-kill-storm user-kill-lend user-kill-chain user-notify user-irq user-memory user-thread-create user-spawn user-quota user-exception user-suspend user-futex user-runtime user-suspend-stress user-kill-suspended user-bcl user-ipc-generated user-app user-exceptions user-tasks user-tasks-speed user-gc user-gc-speed user-gc-stress user-gc-stress-long name hardware dma user-ioports driver-sdk subsystems devices buses drivers supervision core-loss log-config debug shell desktop sharing storage volumes hot-plug file-hot-plug files fat system network network-stack network-app network-speed"
 
+# The scenarios that also run with the kernel tests as a debug build (#200), from out/disk-test-<name>-debug.img: what the user runtime does must not hang on ILC's optimiser.
+dk_debug_scenarios="user-runtime user-bcl user-exceptions user-tasks user-gc"
+
 # Where the image's kernels are. Those of a system that is installed later are in a directory of its version beside it (#166).
 dk_image_system=EFI/dotOS/image
 
@@ -105,6 +108,19 @@ dk_build_disk() {
         || dk_die "copying limine.conf into $scratch failed"
     rm -f "$config"
     mv "$scratch" "$image"
+}
+
+# dk_debug_disk <image> <output image> <arch>...: the image with out/<arch>/initrd-debug.tar in place of each initrd.
+dk_debug_disk() {
+    local image="$1" output="$2" scratch="$2.part" arch
+    shift 2
+    export MTOOLS_SKIP_CHECK=1
+    cp "$image" "$scratch" || dk_die "copying $image failed"
+    for arch in "$@"; do
+        mcopy -i "$scratch@@$dk_esp_offset_bytes" -o -Q "$dk_repo_root/out/$arch/initrd-debug.tar" "::/$dk_image_system/$(dk_limine_arch "$arch")/initrd.tar" \
+            || dk_die "changing the initrd in $output failed"
+    done
+    mv "$scratch" "$output"
 }
 
 # dk_fix_kernel_address <image>: turns KASLR off in a disk image, so a debugger finds the kernel where kernel.elf says (#105).

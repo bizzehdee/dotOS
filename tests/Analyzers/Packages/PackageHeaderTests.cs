@@ -50,6 +50,17 @@ public sealed class PackageHeaderTests : IDisposable
     }
 
     [Fact]
+    public void ADebugBuildSaysSo()
+    {
+        var header = Read(Packager.Pack("App", "greeter", "1.20.3", Files, _keys, isDebugBuild: true), out _, out var problem);
+        Assert.True(header != null, problem);
+        Assert.Equal((true, "1.20.3 (debug build)", "1.20.3"), (header.IsDebugBuild, header.VersionText, header.Version.ToString()));
+        Assert.Equal(Files.Length, header.Files.Count);
+        header = Read(Packager.Pack("App", "greeter", "1.20.3", Files, _keys), out _, out _);
+        Assert.Equal((false, "1.20.3"), (header!.IsDebugBuild, header.VersionText));
+    }
+
+    [Fact]
     public void AChangeOfAnyByteIsRefused()
     {
         // The contents are held by their hashes, which are in the text.
@@ -92,6 +103,10 @@ public sealed class PackageHeaderTests : IDisposable
     [InlineData("App", "greeter", "1.0.-1", null)]
     [InlineData("App", "greeter", "1.0.1234567890", null)]
     [InlineData("App", "greeter", "1.0.0", "")]
+    [InlineData("App", "greeter", "1.0.0", "build debug")]
+    [InlineData("App", "greeter", "1.0.0", "build release\nfile x64 1 HASH a")]
+    [InlineData("App", "greeter", "1.0.0", "build debug\nbuild debug\nfile x64 1 HASH a")]
+    [InlineData("App", "greeter", "1.0.0", "file x64 1 HASH a\nbuild debug")]
     [InlineData("App", "greeter", "1.0.0", "file x64 1 HASH ../up")]
     [InlineData("App", "greeter", "1.0.0", "file x64 1 HASH /top")]
     [InlineData("App", "greeter", "1.0.0", "file x64 1 HASH a//b")]

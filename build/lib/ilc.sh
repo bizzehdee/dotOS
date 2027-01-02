@@ -35,6 +35,8 @@ dk_ilc_compile_program() {
     dk_ilc_compile_kind program "$@"
 }
 
+# With dk_debug_build=yes it does not optimise (#200), so that each local variable has a place for as long as it is in scope. That needs IL which the C# compiler did
+# not optimise either.
 dk_ilc_compile_kind() {
     local kind="$1" ilc="$2" arch="$3" input="$4" corlib="$5" output="$6" jit="${7:-}" second="${8:-}"
     local rsp="${output%.o}.ilc.rsp"
@@ -56,7 +58,7 @@ dk_ilc_compile_kind() {
         printf -- '--targetos:linux\n'
         printf -- '--targetarch:%s\n' "$(dk_ilc_target_arch "$arch")"
         printf -- '--instruction-set:%s,-optimistic\n' "$(dk_ilc_instruction_set "$arch")"
-        printf -- '-O\n'
+        [ "${dk_debug_build:-}" = yes ] || printf -- '-O\n'
         printf -- '-g\n'
         # Signed return addresses (PAC, #105): instructions that do nothing on a CPU without it.
         [ "$arch" != arm64 ] || printf -- '--codegenopt:JitPacEnabled=1\n'

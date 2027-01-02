@@ -96,6 +96,11 @@ for program in $user_programs; do
     program_manifests[${program%%=*}]=$dk_app_manifest
 done
 
+# The kernel tests once more, as a debug build (#200).
+kernel_tests="$dk_repo_root/tests/UserPrograms/KernelTests"
+dk_info "compiling a debug build of kernel-tests to IL"
+dotnet build "$kernel_tests" --nologo --verbosity quiet -c Debug || dk_die "C# build failed for the debug build of kernel-tests"
+
 # What keeps two faults of a CPU out of the arm64 images as they are linked (#244).
 if grep -qx arm64 <<<"$arches"; then
     dk_info "building the tool for the Cortex-A53's errata"
@@ -283,6 +288,12 @@ for arch in $arches; do
         done
     fi
     dk_build_initrd "$out_dir/$arch/initrd.tar" "${initrd_files[@]}"
+    dk_info "[$arch] compiling the debug build of kernel-tests"
+    dk_debug_build=yes dk_compile_program "$ilc" "$arch" "$jit" "$kernel_tests/bin/Debug/net11.0/kernel-tests.dll" "$out_dir/$arch/debug/user/kernel-tests" "${user_objects[@]}"
+    for i in "${!initrd_files[@]}"; do
+        [ "${initrd_files[i]}" != "$out_dir/$arch/user/kernel-tests" ] || initrd_files[i]="$out_dir/$arch/debug/user/kernel-tests"
+    done
+    dk_build_initrd "$out_dir/$arch/initrd-debug.tar" "${initrd_files[@]}"
 
     if [ "$arch" = arm64 ]; then
         dk_info "[$arch] building the Raspberry Pi's kernel8.img"
@@ -353,6 +364,11 @@ done
 while [ "$image_jobs" -gt 0 ]; do
     wait -n || dk_die "building a disk image failed"
     image_jobs=$((image_jobs - 1))
+done
+
+for scenario in $dk_debug_scenarios; do
+    # shellcheck disable=SC2086 # as above
+    dk_debug_disk "$out_dir/disk-test-$scenario.img" "$out_dir/disk-test-$scenario-debug.img" $kernel_arches
 done
 
 # run.sh runs this tool with --no-build. Compiling it here, once, keeps concurrent runs (the boot

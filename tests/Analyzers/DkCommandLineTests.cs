@@ -79,6 +79,7 @@ public sealed class DkCommandLineTests
         Assert.Equal("build/package.sh --arch all /work/Hello", DkCommandLine.Package(Parse("package", "Hello"), Absolute).Describe());
         Assert.Equal("build/package.sh --arch arm64 --version 1.2.0 --output '/work/a b.dkpkg' /work/Hello",
             DkCommandLine.Package(Parse("package", "--arch", "arm64", "Hello", "--version", "1.2.0", "--output", "a b.dkpkg"), Absolute).Describe());
+        Assert.Equal("build/package.sh --arch all --configuration Debug /work/Hello", DkCommandLine.Package(Parse("package", "Hello", "--configuration", "Debug"), Absolute).Describe());
     }
 
     [Fact]
@@ -103,6 +104,8 @@ public sealed class DkCommandLineTests
     [InlineData("unknown argument", new[] { "package", "a", "b" })]
     [InlineData("--arch must be", new[] { "package", "a", "--arch", "mips" })]
     [InlineData("--version must be", new[] { "package", "a", "--version", "1.0" })]
+    [InlineData("--configuration must be", new[] { "package", "a", "--configuration", "debug" })]
+    [InlineData("--configuration belongs to dk package", new[] { "image", "--configuration", "Debug" })]
     [InlineData("--version must be", new[] { "package", "a", "--version", "1.0.0-dev" })]
     [InlineData("dk package takes", new[] { "package", "a", "--smp", "2" })]
     [InlineData("--version belongs to dk package", new[] { "image", "--version", "1.0.0" })]

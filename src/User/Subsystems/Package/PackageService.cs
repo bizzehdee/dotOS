@@ -147,8 +147,8 @@ namespace DotOS.PackageSubsystem
             if (app?.Current != null)
             {
                 name = app.Name;
-                version = app.Current.Header.Version.ToString();
-                previous = app.Previous?.Header.Version.ToString() ?? string.Empty;
+                version = app.Current.Header.VersionText;
+                previous = app.Previous?.Header.VersionText ?? string.Empty;
             }
 
             _lock.Exit();
@@ -567,7 +567,7 @@ namespace DotOS.PackageSubsystem
         private void ReportInstalled(Status status, PackageHeader? header, string verb, string done, string problem, out string name, out string version)
         {
             name = header?.Name ?? string.Empty;
-            version = header?.Version.ToString() ?? string.Empty;
+            version = header?.VersionText ?? string.Empty;
             var what = header == null ? "a package" : name + " " + version;
             Report(status == Status.Ok ? done + " " + what : "did not " + verb + " " + what + ": " + problem);
         }
