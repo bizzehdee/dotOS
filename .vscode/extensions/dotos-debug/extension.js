@@ -12,6 +12,23 @@ const defaultPort = 1234;
 const defaultAppPort = 4446;
 const architectures = ['x64', 'arm64', 'riscv64'];
 
+// Where MSYS2 is, whose tools the scripts use on Windows, and the name of its environment (#209). As in tools/Dk/ScriptHost.cs.
+const msys = 'C:\\msys64';
+const msysBash = '\\usr\\bin\\bash.exe';
+const msysEnvironment = arch => (arch === 'arm64' ? 'CLANGARM64' : 'UCRT64');
+const homebrew = ['/opt/homebrew/bin', '/usr/local/bin'];
+
+// How a script of the repository is started: by itself on Linux, with Homebrew's bash on macOS, whose own is too old, and with that of MSYS2 on Windows.
+function forScript(script, platform, arch, given, exists) {
+    if (platform === 'win32') {
+        const env = { MSYSTEM: msysEnvironment(arch), CHERE_INVOKING: '1', MSYS2_PATH_TYPE: 'inherit' };
+        return { command: given || msys + msysBash, args: ['-l', ...script.map(each => each.replaceAll('\\', '/'))], env };
+    }
+
+    const bash = given || (platform === 'darwin' ? homebrew.map(each => each + '/bash').find(exists) : undefined);
+    return bash ? { command: bash, args: script, env: {} } : { command: script[0], args: script.slice(1), env: {} };
+}
+
 function checked(port) {
     if (!Number.isInteger(port) || port < 1 || port > 65535) {
         throw new Error('"port" must be a port number.');
@@ -44,7 +61,9 @@ function adapter(session) {
     const root = session.workspaceFolder.uri.fsPath;
     const { arch, port, boot, programs } = session.configuration;
     const mode = [...(boot === false ? ['--attach'] : []), ...(programs ?? []).flatMap(name => ['--program', String(name)])];
-    return new vscode.DebugAdapterExecutable(path.join(root, 'build', 'debug.sh'), ['--arch', arch, '--gdb-port', String(port), ...mode, '--', '-i', 'dap'], { cwd: root });
+    const script = [path.join(root, 'build', 'debug.sh'), '--arch', arch, '--gdb-port', String(port), ...mode, '--', '-i', 'dap'];
+    const { command, args, env } = forScript(script, process.platform, process.arch, process.env.DOTOS_BASH, fs.existsSync);
+    return new vscode.DebugAdapterExecutable(command, args, { cwd: root, env });
 }
 
 // By then `dk debug --hand-over` has prepared it all, in the configuration's preLaunchTask: an app is attached and stopped, and a machine waits for a debugger.
@@ -56,15 +75,19 @@ function resolveApp(folder, configuration) {
     return { ...configuration, target: `127.0.0.1:${checked(configuration.port ?? defaultAppPort)}` };
 }
 
-// One that knows every architecture, before one that may know only this computer's.
-function findGdb() {
-    const names = process.platform === 'win32' ? ['gdb-multiarch.exe', 'gdb.exe'] : ['gdb-multiarch', 'gdb'];
-    const directories = (process.env.PATH ?? '').split(path.delimiter).filter(path.isAbsolute);
-    return names.flatMap(name => directories.map(directory => path.join(directory, name))).find(file => fs.existsSync(file));
+// One that knows every architecture, before one that may know only this computer's. An editor that was not started from a terminal may not have the directory of Homebrew
+// on its path, and that of MSYS2 never is.
+function findGdb(platform, arch, environment, exists) {
+    const isWindows = platform === 'win32';
+    const own = isWindows ? path.win32 : path.posix;
+    const more = isWindows ? [`${environment.DOTOS_BASH?.toLowerCase().endsWith(msysBash) ? environment.DOTOS_BASH.slice(0, -msysBash.length) : msys}\\${msysEnvironment(arch).toLowerCase()}\\bin`]
+        : platform === 'darwin' ? homebrew : [];
+    const directories = [...(environment.PATH ?? '').split(own.delimiter).filter(own.isAbsolute), ...more];
+    return ['gdb-multiarch', 'gdb'].flatMap(name => directories.map(directory => own.join(directory, isWindows ? name + '.exe' : name))).find(exists);
 }
 
 function appAdapter(session) {
-    const gdb = session.configuration.gdb ?? findGdb();
+    const gdb = session.configuration.gdb ?? findGdb(process.platform, process.arch, process.env, fs.existsSync);
     if (!gdb) {
         throw new Error('There is no GDB: install gdb-multiarch, or name one with "gdb".');
     }
@@ -96,4 +119,4 @@ function activate(context) {
         vscode.debug.registerDebugAdapterTrackerFactory(app, { createDebugAdapterTracker: goOn }));
 }
 
-module.exports = { activate };
+module.exports = { activate, findGdb, forScript };

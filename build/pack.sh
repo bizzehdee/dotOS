@@ -54,4 +54,9 @@ for project in sdk/DotOS.Sdk sdk/DotOS.Sdk.Testing sdk/DotOS.Templates tools/Dk;
     dotnet pack "$dk_repo_root/$project" --nologo --verbosity quiet -c "$configuration" -o "$output" \
         -p:Version="$version" -p:DkTemplatesDir="$staging/" || dk_die "packing $project failed"
 done
+# What debugs a project in VS Code (#210), as a file to install: code --install-extension.
+extension="$dk_repo_root/.vscode/extensions/dotos-debug"
+extension_version=$(sed -n 's/^  "version": "\(.*\)",$/\1/p' "$extension/package.json")
+dk_info "packing the VS Code extension $extension_version"
+dotnet run --file "$dk_repo_root/build/tools/Vsix.cs" -- "$extension" "$dk_repo_root/LICENSE" "$output/dotos-debug-$extension_version.vsix" || dk_die "packing the VS Code extension failed"
 dk_info "packages in $output"

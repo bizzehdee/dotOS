@@ -1,10 +1,15 @@
 {
   "name": "dotos-debug",
   "displayName": "dotOS debugging",
-  "description": "Starts GDB's debug adapter for the dotOS kernel in QEMU, and for apps, drivers and services. Part of the dotOS repository; not published.",
-  "version": "1.2.0",
+  "description": "Debug dotOS apps, drivers, services and the kernel from their C# source, with GDB.",
+  "version": "1.3.0",
   "publisher": "dotos",
   "private": true,
+  "license": "SEE LICENSE IN LICENSE.txt",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/bizzehdee/dotOS.git"
+  },
   "engines": {
     "vscode": "^1.89.0"
   },
