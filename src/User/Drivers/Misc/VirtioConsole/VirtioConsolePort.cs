@@ -7,19 +7,18 @@ using DotOS.User.Runtime;
 namespace DotOS.Drivers.VirtioConsole
 {
     /// <summary>
-    /// Port 0 of a virtio console (#61; VIRTIO 1.2 §5.3) without MULTIPORT: queue 0 receives, queue 1 transmits. Bytes the
+    /// The bytes of one port of a virtio console (#61; VIRTIO 1.2 §5.3), by its two queues. Bytes the
     /// client has not read yet stay in the receive buffers, which go back to the device only once read, so a host that
     /// floods the port waits instead of filling memory. Not thread-safe: the driver holds one lock around it.
     /// </summary>
     internal sealed class VirtioConsolePort
     {
-        private const int ReceiveQueue = 0;
-        private const int TransmitQueue = 1;
         private const int QueueSize = 8;
         private const int BufferBytes = 512;
         private const int TransmitPolls = 3000;         // of a millisecond each
 
         private readonly VirtioPciDevice _device;
+        private readonly int _receiveQueue;
         private readonly Virtqueue _receive;
         private readonly Virtqueue _transmit;
         private readonly DmaBuffer _incoming;
@@ -39,9 +38,10 @@ namespace DotOS.Drivers.VirtioConsole
         // The one segment of the request being added.
         private readonly VirtqueueSegment[] _segment = new VirtqueueSegment[1];
 
-        private VirtioConsolePort(VirtioPciDevice device, Virtqueue receive, Virtqueue transmit, DmaBuffer incoming, DmaBuffer outgoing)
+        private VirtioConsolePort(VirtioPciDevice device, int receiveQueue, Virtqueue receive, Virtqueue transmit, DmaBuffer incoming, DmaBuffer outgoing)
         {
             _device = device;
+            _receiveQueue = receiveQueue;
             _receive = receive;
             _transmit = transmit;
             _incoming = incoming;
@@ -55,10 +55,10 @@ namespace DotOS.Drivers.VirtioConsole
         public bool HasData => _filledCount != 0;
 
         /// <summary>
-        /// Brings the device up with DMA memory from <paramref name="allocate"/> (null when it has none). Received bytes
-        /// interrupt through <paramref name="vector"/>; transmission is polled.
+        /// Brings the device up with DMA memory from <paramref name="allocate"/> (null when it has none), for the port that
+        /// <paramref name="control"/> found, or the only one. Received bytes interrupt through <paramref name="vector"/>; transmission is polled.
         /// </summary>
-        public static Status Open(VirtioPciDevice device, Func<int, DmaBuffer?> allocate, ushort vector, out VirtioConsolePort? port)
+        public static Status Open(VirtioPciDevice device, Func<int, DmaBuffer?> allocate, ushort vector, PortControl? control, out VirtioConsolePort? port)
         {
             port = null;
             var receiveMemory = allocate(Virtqueue.BytesFor(QueueSize));
@@ -70,26 +70,30 @@ namespace DotOS.Drivers.VirtioConsole
             var status = Virtqueue.Create(receiveMemory, QueueSize, out var receive);
             if (status == Status.Ok)
                 status = Virtqueue.Create(transmitMemory, QueueSize, out var transmit) == Status.Ok && transmit != null && receive != null
-                    ? Enable(device, receive, transmit, vector, new VirtioConsolePort(device, receive, transmit, incoming, outgoing), out port)
+                    ? Enable(device, receive, transmit, vector, control, new VirtioConsolePort(device, control == null ? 0 : control.ReceiveQueue, receive, transmit, incoming, outgoing), out port)
                     : Status.InvalidArgument;
             return status;
         }
 
-        private static Status Enable(VirtioPciDevice device, Virtqueue receive, Virtqueue transmit, ushort vector, VirtioConsolePort opened,
+        private static Status Enable(VirtioPciDevice device, Virtqueue receive, Virtqueue transmit, ushort vector, PortControl? control, VirtioConsolePort opened,
             out VirtioConsolePort? port)
         {
             port = null;
-            var status = device.EnableQueue(ReceiveQueue, receive, vector);
+            var status = device.EnableQueue(opened._receiveQueue, receive, vector);
             if (status == Status.Ok)
-                status = device.EnableQueue(TransmitQueue, transmit, VirtioPciDevice.NoVector);
+                status = device.EnableQueue(opened._receiveQueue + 1, transmit, VirtioPciDevice.NoVector);
+            if (status == Status.Ok && control != null)
+                status = control.EnableQueues();
             if (status != Status.Ok)
                 return status;
             for (var buffer = 0; buffer < QueueSize; buffer++)
                 opened.Offer(buffer);
             device.Start();
             opened.PublishReceive();
-            port = opened;
-            return Status.Ok;
+            status = control == null ? Status.Ok : control.OpenPort();
+            if (status == Status.Ok)
+                port = opened;
+            return status;
         }
 
         /// <summary>Takes in what the device has received; true when new bytes wait.</summary>
@@ -159,7 +163,7 @@ namespace DotOS.Drivers.VirtioConsole
                 if (status != Status.Ok)
                     return status;
                 if (_transmit.Publish())
-                    _device.Notify(TransmitQueue);
+                    _device.Notify(_receiveQueue + 1);
                 data = data.Slice(length);
             }
 
@@ -201,7 +205,7 @@ namespace DotOS.Drivers.VirtioConsole
         private void PublishReceive()
         {
             if (_receive.Publish())
-                _device.Notify(ReceiveQueue);
+                _device.Notify(_receiveQueue);
         }
     }
 }

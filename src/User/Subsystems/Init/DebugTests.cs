@@ -22,22 +22,10 @@ namespace DotOS.Init
         public static bool Run(ProcessServiceProxy process, NativeApiProxy api, Endpoint processEndpoint, Endpoint consoleEndpoint, Endpoint deviceEndpoint,
             Endpoint inputEndpoint)
         {
-            var port = Endpoint.Create(out var created);
-            if (api == null || created != Status.Ok
-                || process.UsePrompt(consoleEndpoint.ForSharing(ServiceRoles.Prompt, out _)) != Status.Ok)
-            {
-                Debug.Print("debug: no port, or Process took no prompt");
+            var line = new DebugLine(process, processEndpoint, consoleEndpoint, deviceEndpoint);
+            if (api == null || !line.Start())
                 return false;
-            }
-
-            var debug = Supervised.Watch("debug", process, Start(process, port, processEndpoint, deviceEndpoint), watched =>
-            {
-                // An app the lost debugger had open may be stopped for ever, so it ends too.
-                process.EndAllOf(IProcessService.DebugBadge, out _);
-                watched.Run = Start(process, port, processEndpoint, deviceEndpoint);
-                return watched.Run != null;
-            });
-
+            var debug = line.Service;
             var ended = Notification.Create(out _);
             if (api.StartApp("debug-app", string.Empty, ended, out var app) != Status.Ok)
             {
@@ -63,7 +51,7 @@ namespace DotOS.Init
             Debug.Print(ok ? "debug: debug-app ended by its fault" : "debug: debug-app was not ended by its fault");
             Thread.Sleep(ToldMilliseconds);
             ok &= ALostDebuggerEndsItsApps(process, api, processEndpoint, debug);
-            ok &= debug.Stop(port);
+            ok &= line.Stop();
             return ok;
         }
 
@@ -107,11 +95,6 @@ namespace DotOS.Init
                 Debug.Print("debug: " + failure);
             return condition;
         }
-
-        // Debug: its fault port, whose end is its own, then Process and Device, neither with a role.
-        private static ServiceRunInfo Start(ProcessServiceProxy process, Endpoint port, Endpoint processEndpoint, Endpoint deviceEndpoint) =>
-            Program.StartServer(process, "debug", port, processEndpoint.ForSending(IProcessService.DebugBadge, out _),
-                deviceEndpoint.ForSending(Program.NoRoleBadge, out _));
 
         internal static void Type(InputProxy source, KeyCode key)
         {

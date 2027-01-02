@@ -8,6 +8,8 @@ namespace DotOS.Tests.PackageApp
     /// <summary>An installed app (#78): it prints its version, which only its manifest knows, its arguments, and how often it ran before.</summary>
     public static class Program
     {
+        private const ulong WaitMilliseconds = 120_000;
+
         public static int Main(string[] args)
         {
             var status = NativeApi.Config(out var settings);
@@ -28,6 +30,10 @@ namespace DotOS.Tests.PackageApp
             if (status == Status.Ok)
                 status = file.Flush();
             Debug.Print(status == Status.Ok ? "version " + version + " with '" + string.Join(" ", args) + "' after " + runs.ToString() + " runs" : "failed: " + ((ulong)status).ToString());
+
+            // For a debugger to come (#196).
+            if (args.Length == 1 && args[0] == "wait")
+                Thread.Sleep(WaitMilliseconds);
             return status == Status.Ok ? 0 : 1;
         }
     }

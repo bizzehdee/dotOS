@@ -2,7 +2,7 @@
 # Boots a built disk image under QEMU with UEFI firmware; the serial console is this terminal.
 # QEMU's exit status is passed through: 33 means the kernel ended QEMU after a successful test boot.
 #
-# usage: run.sh --arch x64|arm64|riscv64 [--machine raspi3b] [--test | --scenario NAME | --image FILE] [--iommu | --amd-iommu] [--secure-boot] [--gdb-port N] [--deploy-port N] [-- extra QEMU arguments]
+# usage: run.sh --arch x64|arm64|riscv64 [--machine raspi3b] [--test | --scenario NAME | --image FILE] [--iommu | --amd-iommu] [--secure-boot] [--gdb-port N] [--deploy-port N] [--debug-port N] [-- extra QEMU arguments]
 #   --machine raspi3b  arm64: a Raspberry Pi 3B (#128), which starts out/arm64/kernel8.img as the board's firmware does: no UEFI. --image is its card
 #   --test          boot out/disk-test.img, whose command line makes the kernel end QEMU
 #   --scenario NAME boot out/disk-test-NAME.img, which also makes the kernel run test scenario NAME
@@ -14,6 +14,7 @@
 #   --gdb-port N  start QEMU's gdbstub on 127.0.0.1:N and wait for a debugger before running. The kernel is then
 #                 where kernel.elf says, not at a random address, except with --image
 #   --deploy-port N  give the machine the line that `dk deploy --port N` sends packages on, on 127.0.0.1:N
+#   --debug-port N   give it the line that GDB debugs apps on, on 127.0.0.1:N
 #
 # Firmware comes from QEMU's firmware descriptors (build/tools/FindFirmware.cs). DK_FIRMWARE_CODE and
 # DK_FIRMWARE_VARS override them (both together), with DK_FIRMWARE_FORMAT (default raw).
@@ -25,7 +26,7 @@ dk_repo_root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 . "$dk_repo_root/build/lib/image.sh"
 
 usage() {
-    printf 'usage: %s --arch x64|arm64|riscv64 [--machine raspi3b] [--test | --scenario NAME | --image FILE] [--iommu | --amd-iommu] [--secure-boot] [--gdb-port N] [--deploy-port N] [-- extra QEMU arguments]\n' "$(basename "$0")"
+    printf 'usage: %s --arch x64|arm64|riscv64 [--machine raspi3b] [--test | --scenario NAME | --image FILE] [--iommu | --amd-iommu] [--secure-boot] [--gdb-port N] [--deploy-port N] [--debug-port N] [-- extra QEMU arguments]\n' "$(basename "$0")"
 }
 
 arch=""
@@ -36,6 +37,8 @@ image=""
 snapshot=on
 gdb_port=""
 deploy_port=""
+debug_port=""
+lines=()                    # deploy and debug, in the order given: the machine finds them in any
 iommu=0
 secure_boot=0
 x64_iommu=intel-iommu
@@ -60,7 +63,8 @@ while [ $# -gt 0 ]; do
         --secure-boot) secure_boot=1; shift ;;
         --amd-iommu) iommu=1; x64_iommu=amd-iommu,dma-remap=on; shift ;;
         --gdb-port) [ $# -ge 2 ] || dk_die "--gdb-port needs a value"; gdb_port="$2"; shift 2 ;;
-        --deploy-port) [ $# -ge 2 ] || dk_die "--deploy-port needs a value"; deploy_port="$2"; shift 2 ;;
+        --deploy-port) [ $# -ge 2 ] || dk_die "--deploy-port needs a value"; deploy_port="$2"; lines+=(deploy); shift 2 ;;
+        --debug-port) [ $# -ge 2 ] || dk_die "--debug-port needs a value"; debug_port="$2"; lines+=(debug); shift 2 ;;
         --) shift; extra=("$@"); break ;;
         -h|--help) usage; exit 0 ;;
         *) usage >&2; dk_die "unknown option '$1'" ;;
@@ -79,6 +83,9 @@ case "$gdb_port" in
 esac
 case "$deploy_port" in
     ''|*[!0-9]*) [ -z "$deploy_port" ] || dk_die "--deploy-port must be a number" ;;
+esac
+case "$debug_port" in
+    ''|*[!0-9]*) [ -z "$debug_port" ] || dk_die "--debug-port must be a number" ;;
 esac
 
 out_dir="$dk_repo_root/out"
@@ -101,7 +108,7 @@ dk_run_qemu() {
 
 if [ -n "$machine" ]; then
     [ "$machine" = raspi3b ] && [ "$arch" = arm64 ] || dk_die "--machine is raspi3b, with --arch arm64"
-    [ -z "$gdb_port$deploy_port" ] && [ "$iommu" = 0 ] && [ "$secure_boot" = 0 ] \
+    [ -z "$gdb_port$deploy_port$debug_port" ] && [ "$iommu" = 0 ] && [ "$secure_boot" = 0 ] \
         || dk_die "--machine raspi3b goes with --test, --scenario and --image only"
     dk_require_tool "$qemu" "QEMU"
     [ -f "$out_dir/arm64/kernel8.img" ] || dk_die "$out_dir/arm64/kernel8.img is missing; run build/build.sh --arch arm64 first"
@@ -202,10 +209,15 @@ if [ -n "$gdb_port" ]; then
     # Loopback only: QEMU's -s shorthand would listen on every interface.
     args+=(-S -gdb "tcp:127.0.0.1:$gdb_port")
 fi
-if [ -n "$deploy_port" ]; then
-    # Loopback only, as above. Whoever reaches it still needs the owner's yes in the machine, and packages signed with the build key.
-    args+=(-chardev "socket,id=dkdeploy,host=127.0.0.1,port=$deploy_port,server=on,wait=off"
-        -device virtio-serial-pci,id=dkdeployserial,disable-legacy=on -device virtconsole,chardev=dkdeploy,bus=dkdeployserial.0)
-fi
+# dk_line <name> <port>: a line between this machine and the other, which the system there finds by its name. Loopback only, as above. Whoever reaches
+# it still needs the owner's yes in the machine.
+dk_line() {
+    args+=(-chardev "socket,id=dk$1,host=127.0.0.1,port=$2,server=on,wait=off"
+        -device "virtio-serial-pci,id=dk${1}serial,max_ports=2,disable-legacy=on"
+        -device "virtserialport,chardev=dk$1,bus=dk${1}serial.0,name=dotos.$1")
+}
+for line in ${lines[@]+"${lines[@]}"}; do
+    case "$line" in deploy) dk_line deploy "$deploy_port" ;; debug) dk_line debug "$debug_port" ;; esac
+done
 
 dk_run_qemu "${args[@]}" "${extra[@]}"

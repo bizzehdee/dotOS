@@ -8,7 +8,7 @@ using Xunit;
 namespace DotOS.Tests.Integration;
 
 /// <summary>
-/// The Debug subsystem (#61) with a real GDB on the guest's virtio console: nothing about any app before the owner has said
+/// The Debug subsystem (#61) with a real GDB on the line named for it: nothing about any app before the owner has said
 /// yes at the trusted prompt, and nothing at all after a no; then attach, threads, registers, memory, stop, go on, breakpoints,
 /// stepping and changing values (#195), and a fault reported before it ends the app. On x64 the owner's answer is typed on the machine's keyboard through QMP; on the
 /// others, which have no keyboard driver yet, Init types it.
@@ -29,9 +29,9 @@ public sealed class DebugTests
         var cancellation = TestContext.Current.CancellationToken;
         var socket = Qmp.NewSocketPath();
         var port = FreeLoopbackPort();
-        await using var qemu = Qemu.StartTestImage(arch, qemuArguments: [.. Console(port), .. Qmp.Arguments(socket)], scenario: "debug");
+        await using var qemu = Qemu.StartTestImage(arch, qemuArguments: Qmp.Arguments(socket), scenario: "debug", debugPort: port);
         await using var qmp = await Qmp.ConnectAsync(socket, StepTimeout, cancellation);
-        Assert.True(await qemu.WaitForLineAsync("user debug: listening on virtio-console.0", StepTimeout, cancellation), $"{arch}: Debug never listened.");
+        Assert.True(await qemu.WaitForLineAsync("user debug: listening on dotos.debug", StepTimeout, cancellation), $"{arch}: Debug never listened.");
         Assert.True(await qemu.WaitForLineAsync("user debug-app: waiting for a debugger", StepTimeout, cancellation), $"{arch}: debug-app never started.");
 
         // Before developer mode, and the question.
@@ -234,7 +234,7 @@ public sealed class DebugTests
         var cancellation = TestContext.Current.CancellationToken;
         var socket = Qmp.NewSocketPath();
         var port = FreeLoopbackPort();
-        await using var qemu = Qemu.StartTestImage("x64", qemuArguments: [.. Console(port), .. Qmp.Arguments(socket)], scenario: "debug");
+        await using var qemu = Qemu.StartTestImage("x64", qemuArguments: Qmp.Arguments(socket), scenario: "debug", debugPort: port);
         await using var qmp = await Qmp.ConnectAsync(socket, StepTimeout, cancellation);
         Assert.True(await qemu.WaitForLineAsync("user debug-app: waiting for a debugger", StepTimeout, cancellation), "debug-app never started.");
         var asked = await Gdb(port, ["monitor enable"], cancellation);
@@ -249,14 +249,7 @@ public sealed class DebugTests
         Assert.False(await qemu.WaitForLineAsync(".*" + Prompt + ".*" + Prompt + ".*", TimeSpan.FromSeconds(1), cancellation));
     }
 
-    // A virtio console whose far end is a socket GDB connects to.
-    private static string[] Console(int port) =>
-    [
-        "-chardev", $"socket,id=dkgdb,host=127.0.0.1,port={port},server=on,wait=off",
-        "-device", "virtio-serial-pci,disable-legacy=on", "-device", "virtconsole,chardev=dkgdb",
-    ];
-
-    private static Task<ProcessResult> Gdb(int port, string[] commands, CancellationToken cancellation) =>
+    internal static Task<ProcessResult> Gdb(int port, string[] commands, CancellationToken cancellation) =>
         ExternalProcess.RunAsync("gdb-multiarch",
             ["-q", "-nx", "-batch", "-ex", "set pagination off", "-ex", "set confirm off", "-ex", "set auto-connect-native-target off", "-ex", "set remotetimeout 30",
                 "-ex", $"target extended-remote 127.0.0.1:{port}", .. commands.SelectMany(command => new[] { "-ex", command })],
@@ -264,7 +257,7 @@ public sealed class DebugTests
 
     private static int Count(ProcessResult result, string text) => result.Transcript.Split(text).Length - 1;
 
-    private static int FreeLoopbackPort()
+    internal static int FreeLoopbackPort()
     {
         using var listener = new TcpListener(IPAddress.Loopback, 0);
         listener.Start();

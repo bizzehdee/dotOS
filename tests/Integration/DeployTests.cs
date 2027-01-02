@@ -27,7 +27,7 @@ public sealed class DeployTests
         await using var running = qemu;
         var shell = new TypedShell(qemu, arch);
         await shell.SeeAsync("user init: the system is up");
-        await shell.SeeAsync("user deploy: listening on virtio-console.0");
+        await shell.SeeAsync("user deploy: listening on dotos.deploy");
         // Until then a line for each driver comes, which could be in the middle of the question.
         await shell.SeeAsync("user device: the drivers on the disk are known");
         await shell.SeeAsync("user filesystem: \\S+ is mounted at /, fat32 'DOTOS'");
@@ -66,7 +66,7 @@ public sealed class DeployTests
         await using var running = qemu;
         var shell = new TypedShell(qemu, arch);
         await shell.SeeAsync("user init: the system is up");
-        await shell.SeeAsync("user deploy: listening on virtio-console.0");
+        await shell.SeeAsync("user deploy: listening on dotos.deploy");
         // Until then a line for each driver comes, which could be in the middle of the question.
         await shell.SeeAsync("user device: the drivers on the disk are known");
         var asked = new TaskCompletionSource();

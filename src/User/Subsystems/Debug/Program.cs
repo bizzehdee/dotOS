@@ -7,13 +7,13 @@ using DotOS.User.Runtime;
 namespace DotOS.DebugSubsystem
 {
     /// <summary>
-    /// The Debug subsystem (#61, plan §2, §16): GDB on the first virtio console, for apps only and in developer mode only,
+    /// The Debug subsystem (#61, plan §2, §16): GDB on the line named for it (#196), for apps only and in developer mode only,
     /// which Process grants after asking the owner. It holds three capabilities: an endpoint to receive faults on (whose end
     /// is also its own), Process and Device, neither with any role.
     /// </summary>
     internal static class Program
     {
-        private const string Stream = "virtio-console.0";
+        private const string Stream = ByteStreamNames.Debug;
         private const ulong DataBit = 1;
         private const ulong FaultBit = 2;
         private const ulong LookNanoseconds = 200_000_000;     // for the app's end, which nothing signals
@@ -54,8 +54,8 @@ namespace DotOS.DebugSubsystem
         {
             while (true)
             {
-                if (device.OpenSession(Stream, out var session) == Status.Ok)
-                    return new ByteStreamProxy(session);
+                if (NamedStream.TryOpen(device, Stream, out var stream))
+                    return new ByteStreamProxy(stream);
                 Thread.Sleep(RetryMilliseconds);
             }
         }

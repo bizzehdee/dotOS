@@ -7,13 +7,13 @@ using DotOS.User.Runtime;
 namespace DotOS.DeploySubsystem
 {
     /// <summary>
-    /// The Deploy subsystem (#78, plan §16): takes packages from <c>dk deploy</c> on the first virtio console and passes them to Package, which asks the
+    /// The Deploy subsystem (#78, plan §16): takes packages from <c>dk deploy</c> on the line named for it (#196) and passes them to Package, which asks the
     /// owner first and checks the signature. It reads what anybody may send, so it holds nothing else: Device without a role, and Package's
     /// deploying half.
     /// </summary>
     internal static class Program
     {
-        private const string Stream = "virtio-console.0";
+        private const string Stream = ByteStreamNames.Deploy;
         private const ulong DataBit = 1;
         private const ulong LookNanoseconds = 200_000_000;
         private const ulong RetryMilliseconds = 2000;
@@ -36,8 +36,8 @@ namespace DotOS.DeploySubsystem
         {
             while (true)
             {
-                if (device.OpenSession(Stream, out var session) == Status.Ok)
-                    return new ByteStreamProxy(session);
+                if (NamedStream.TryOpen(device, Stream, out var stream))
+                    return new ByteStreamProxy(stream);
                 Thread.Sleep(RetryMilliseconds);
             }
         }

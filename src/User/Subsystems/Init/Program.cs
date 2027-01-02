@@ -467,7 +467,7 @@ namespace DotOS.Init
                     WatchPointer(process, inputEndpoint);
                 if (stays)
                     StayUp(process, shellTests ? new[] { new[] { console, acpi }, new[] { display }, new[] { input } } : desktopTests ? new[] { new[] { desktop }, new[] { display } } : null, () => StartShell(process, consoleEndpoint, deviceEndpoint, timeEndpoint, filesEndpoint, packageEndpoint, apiEndpoint, INativeApi.ShellBadge, permissionsEndpoint,
-                        shellTests ? default : powerEndpoint, hasNetwork ? networkEndpoint : default, processEndpoint), () => StartDeploy(process, deviceEndpoint, packageEndpoint), powerEndpoint, deviceEndpoint, displayEndpoint, filesEndpoint,
+                        shellTests ? default : powerEndpoint, hasNetwork ? networkEndpoint : default, processEndpoint), () => StartDeploy(process, deviceEndpoint, packageEndpoint), new DebugLine(process, processEndpoint, consoleEndpoint, deviceEndpoint), powerEndpoint, deviceEndpoint, displayEndpoint, filesEndpoint,
                         acpi != null ? acpiEndpoint : default, shellTests);
                 if (apiWatch != null)
                     Shutdown.CloseApps(apiEndpoint);
@@ -600,7 +600,7 @@ namespace DotOS.Init
         // A normal boot's end state (#149): the shell runs, and the watchers restart whatever ends, until Power says that the machine is to stop (#79). A
         // subsystem that did not start leaves the rest running.
         private static void StayUp(ProcessServiceProxy process, Supervised[][] killedInTests, Func<ServiceRunInfo> startShell, Func<ServiceRunInfo> startDeploy,
-            Endpoint powerEndpoint, Endpoint deviceEndpoint, Endpoint displayEndpoint, Endpoint filesEndpoint, Endpoint acpiEndpoint, bool isShellTest)
+            DebugLine debugLine, Endpoint powerEndpoint, Endpoint deviceEndpoint, Endpoint displayEndpoint, Endpoint filesEndpoint, Endpoint acpiEndpoint, bool isShellTest)
         {
             var wanted = Notification.Create(out var made);
             Func<ServiceRunInfo> startPower = () => StartPower(process, powerEndpoint, deviceEndpoint, wanted);
@@ -618,7 +618,11 @@ namespace DotOS.Init
             for (var i = 0; killedInTests != null && shell != null && i < killedInTests.Length; i++)
             {
                 while (shell.Restarts < i + 2)
+                {
+                    debugLine.Look();
                     Thread.Sleep(50);
+                }
+
                 foreach (var each in killedInTests[i])
                     each?.Kill();
             }
@@ -626,7 +630,11 @@ namespace DotOS.Init
             ulong how;
             while (true)
             {
-                if (wanted.Wait(out how) != Status.Ok)
+                debugLine.Look();
+                var status = debugLine.Service == null ? wanted.Wait(DebugLine.LookNanoseconds, out how) : wanted.Wait(out how);
+                if (status == Status.TimedOut)
+                    continue;
+                if (status != Status.Ok)
                 {
                     Thread.Sleep(IdleMilliseconds);         // there is none to wait for
                     continue;
@@ -646,6 +654,7 @@ namespace DotOS.Init
             Shutdown.Begin((how & IPower.RestartBit) != 0);
             shell?.End();
             deploy?.End();
+            debugLine.End();
             power?.Stop(powerEndpoint);
         }
 

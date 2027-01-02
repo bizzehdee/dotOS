@@ -49,7 +49,7 @@ internal sealed class PersonAtScreen : IAsyncDisposable
         await shell.SeeAsync(Showing);
         await shell.SeeAsync(KnowsTheLock);
         if (image == null)
-            await shell.SeeAsync("user deploy: listening on virtio-console.0");
+            await shell.SeeAsync("user deploy: listening on dotos.deploy");
         await shell.SeeAsync("user device: the drivers on the disk are known");
         if (arch == "x64")
         {

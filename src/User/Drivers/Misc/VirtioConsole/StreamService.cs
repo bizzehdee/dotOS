@@ -21,15 +21,24 @@ namespace DotOS.Drivers.VirtioConsole
         private volatile bool _stopped;
         private Lock _lock;
 
-        public StreamService(ulong deviceId, VirtioPciDevice transport, VirtioConsolePort port, Irq irq)
+        public StreamService(ulong deviceId, string name, VirtioPciDevice transport, VirtioConsolePort port, Irq irq)
         {
             DeviceId = deviceId;
+            LineName = name;
             _transport = transport;
             _port = port;
             _irq = irq;
         }
 
         public ulong DeviceId { get; }
+
+        public string LineName { get; }
+
+        public Status Name(out string name)
+        {
+            name = LineName;
+            return Status.Ok;
+        }
 
         public Status Serve(DeviceContext device)
         {

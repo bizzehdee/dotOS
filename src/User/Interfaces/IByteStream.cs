@@ -34,5 +34,12 @@ namespace DotOS.Interfaces
         /// </summary>
         [IpcMethod(3)]
         Status Watch(Notification ready, ulong bit);
+
+        /// <summary>
+        /// What whoever set the machine up calls this line (#196), such as <see cref="ByteStreamNames.Deploy"/>; empty when it has no name. It says
+        /// what the line is meant for, and nothing about who is at the other end.
+        /// </summary>
+        [IpcMethod(4)]
+        Status Name(out string name);
     }
 }

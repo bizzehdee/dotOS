@@ -84,7 +84,7 @@ public sealed class VirtioConsoleTests
         var console = new SimulatedConsole(new HostMemory());
         Assert.Equal(Status.Ok, VirtioPciDevice.Open(console.Configuration, console.Bar, out var transport));
         Assert.Equal(Status.Ok, transport!.Negotiate(0, out _));
-        Assert.Equal(Status.QuotaExceeded, VirtioConsolePort.Open(transport, _ => null, VirtioPciDevice.NoVector, out _));
+        Assert.Equal(Status.QuotaExceeded, VirtioConsolePort.Open(transport, _ => null, VirtioPciDevice.NoVector, null, out _));
     }
 
     private static (SimulatedConsole, VirtioConsolePort) Open()
@@ -94,7 +94,7 @@ public sealed class VirtioConsoleTests
         Assert.Equal(Status.Ok, VirtioPciDevice.Open(console.Configuration, console.Bar, out var transport));
         Assert.Equal(Status.Ok, transport!.Negotiate(0, out _));
         Assert.Equal(Status.Ok, transport.UseMsiX(console.Interrupt.MsiAddress, console.Interrupt.MsiData));
-        Assert.Equal(Status.Ok, VirtioConsolePort.Open(transport, memory.Allocate, 0, out var port));
+        Assert.Equal(Status.Ok, VirtioConsolePort.Open(transport, memory.Allocate, 0, null, out var port));
         return (console, port!);
     }
 

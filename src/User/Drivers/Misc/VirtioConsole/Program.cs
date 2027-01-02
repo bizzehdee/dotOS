@@ -7,7 +7,7 @@ using DotOS.User.Runtime;
 namespace DotOS.Drivers.VirtioConsole
 {
     /// <summary>
-    /// A virtio console (#61): publishes its one port as an <see cref="IByteStream"/>, which the Debug subsystem speaks GDB's
+    /// A virtio console (#61): publishes its port as an <see cref="IByteStream"/>, which the Debug subsystem speaks GDB's
     /// protocol on. It is not a Console device: what a host types on it reaches only the client that opened it.
     /// </summary>
     [Driver("virtio-console", Version = "0.1.0")]
@@ -29,11 +29,14 @@ namespace DotOS.Drivers.VirtioConsole
             if (slot < 0)
                 return Status.QuotaExceeded;
             var status = VirtioPciDevice.Open(device, out var transport);
+            PortControl control = null;
+            Func<int, DmaBuffer> allocate = bytes => device.AllocateDma(bytes, out var buffer) == Status.Ok ? buffer : null;
             if (status == Status.Ok)
-                status = transport.Negotiate(0, out _);
+                status = PortControl.Find(transport, allocate, out control);
             if (status != Status.Ok)
             {
-                Debug.Print("device " + device.Id + " is no modern virtio device: " + ((ulong)status).ToString());
+                transport?.Reset();
+                Debug.Print("device " + device.Id + (status == Status.NotFound ? " has no port" : " is no modern virtio device: " + ((ulong)status).ToString()));
                 return status;
             }
 
@@ -52,14 +55,14 @@ namespace DotOS.Drivers.VirtioConsole
                 }
             }
 
-            status = VirtioConsolePort.Open(transport, bytes => device.AllocateDma(bytes, out var buffer) == Status.Ok ? buffer : null, vector, out var port);
+            status = VirtioConsolePort.Open(transport, allocate, vector, control, out var port);
             if (status != Status.Ok)
             {
                 transport.Reset();
                 return status;
             }
 
-            var service = new StreamService(device.Id, transport, port, irq);
+            var service = new StreamService(device.Id, control == null ? string.Empty : control.Name, transport, port, irq);
             status = service.Serve(device);
             if (status != Status.Ok)
             {
@@ -68,7 +71,8 @@ namespace DotOS.Drivers.VirtioConsole
             }
 
             _ports[slot] = service;
-            Debug.Print("device " + device.Id + (irq != null ? " serves a byte stream, with interrupts" : " serves a byte stream, polled"));
+            Debug.Print("device " + device.Id + (irq != null ? " serves a byte stream, with interrupts" : " serves a byte stream, polled")
+                + (service.LineName.Length == 0 ? string.Empty : ": " + service.LineName));
             return Status.Ok;
         }
 
