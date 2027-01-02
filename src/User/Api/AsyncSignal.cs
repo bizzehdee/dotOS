@@ -46,7 +46,12 @@ namespace DotOS.Api
         /// <param name="timeoutNanoseconds">0 for as long as it takes.</param>
         public async Task<(Status Status, ulong Bits)> WaitAsync(ulong timeoutNanoseconds = 0, CancellationToken token = default)
         {
-            var status = await _source.WaitAsync(_seen, new TimeLimit(timeoutNanoseconds), token).ConfigureAwait(false);
+            var limit = new TimeLimit(timeoutNanoseconds);
+            Status status;
+            // Ok without a signal is a timer that was early (#264).
+            do
+                status = await _source.WaitAsync(_seen, limit, token).ConfigureAwait(false);
+            while (status == Status.Ok && _source.Happened == _seen);
             if (status != Status.Ok)
                 return (status, 0);
             _seen = _source.Happened;

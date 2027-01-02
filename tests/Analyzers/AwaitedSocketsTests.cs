@@ -248,6 +248,18 @@ public sealed class AwaitedSocketsTests
         socket.Close();
     }
 
+    /// <summary>A timer can be a little early by the clock that the limit is measured with (#264). That is no signal.</summary>
+    [Fact]
+    public async Task NoSignalIsReportedWhereTheTimerIsEarly()
+    {
+        Assert.Equal(Status.Ok, AsyncSignal.Create(out var signal));
+        var wrong = 0;
+        for (var i = 0; i < 1000; i++)
+            wrong += await signal.WaitAsync(Millisecond, Token) == (Status.TimedOut, 0ul) ? 0 : 1;
+        signal.Close();
+        Assert.Equal(0, wrong);
+    }
+
     [Fact]
     public async Task ASignalOfAServiceIsAwaited()
     {
