@@ -1,0 +1,123 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "dotOS: build",
+      "type": "process",
+      "command": "dotnet",
+      "args": [
+        "build",
+        "DkDriver"
+      ],
+      "group": {
+        "kind": "build",
+        "isDefault": true
+      },
+      "problemMatcher": "$msCompile"
+    },
+    {
+      "label": "dotOS: test",
+      "type": "process",
+      "command": "dotnet",
+      "args": [
+        "test",
+        "--project",
+        "DkDriver.Tests"
+      ],
+      "group": {
+        "kind": "test",
+        "isDefault": true
+      },
+      "problemMatcher": "$msCompile"
+    },
+    {
+      "label": "dotOS: restore dk",
+      "type": "process",
+      "command": "dotnet",
+      "args": [
+        "tool",
+        "restore"
+      ],
+      "problemMatcher": []
+    },
+    {
+      "label": "dotOS: package",
+      "type": "process",
+      "command": "dotnet",
+      "args": [
+        "dk",
+        "package",
+        "DkDriver",
+        "--output",
+        "DkDriver/bin/DkDriver.dkpkg"
+      ],
+      "dependsOn": [
+        "dotOS: restore dk"
+      ],
+      "problemMatcher": "$msCompile"
+    },
+    {
+      "label": "dotOS: deploy",
+      "type": "process",
+      "command": "dotnet",
+      "args": [
+        "dk",
+        "deploy",
+        "DkDriver/bin/DkDriver.dkpkg"
+      ],
+      "dependsOn": [
+        "dotOS: package"
+      ],
+      "problemMatcher": []
+    },
+    {
+      "label": "dotOS: build the system",
+      "type": "process",
+      "command": "dotnet",
+      "args": [
+        "dk",
+        "image",
+        "--arch",
+        "${input:arch}"
+      ],
+      "dependsOn": [
+        "dotOS: restore dk"
+      ],
+      "problemMatcher": "$msCompile"
+    },
+    {
+      "label": "dotOS: run",
+      "type": "process",
+      "command": "dotnet",
+      "args": [
+        "dk",
+        "run",
+        "--arch",
+        "${input:arch}",
+        "--window",
+        "--deploy-port",
+        "4445",
+        "--devices",
+        "edu"
+      ],
+      "dependsOn": [
+        "dotOS: restore dk"
+      ],
+      "isBackground": true,
+      "problemMatcher": []
+    }
+  ],
+  "inputs": [
+    {
+      "id": "arch",
+      "type": "pickString",
+      "description": "Architecture",
+      "options": [
+        "x64",
+        "arm64",
+        "riscv64"
+      ],
+      "default": "x64"
+    }
+  ]
+}

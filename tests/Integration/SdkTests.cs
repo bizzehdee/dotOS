@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Reflection.Metadata;
 using System.Reflection.PortableExecutable;
 using DotOS.Tests.Integration.Infrastructure;
@@ -317,6 +318,61 @@ public sealed class SdkTests : IDisposable
         }
 
         return hash.ToHashCode().ToString("X", System.Globalization.CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>
+    /// The files for VS Code in every template (#203): each task is a program with a list of arguments, works in a new project as it is, and starts only when somebody asks. What others
+    /// clone has no path of this machine in it.
+    /// </summary>
+    [Fact]
+    public async Task EveryTemplatesTasksWork()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var (_, feed, work, hive, environment) = await PackAsync(token);
+        environment["DOTOS_ROOT"] = RepositoryLayout.RepositoryRoot;
+        foreach (var (template, name, tasks) in new[] { ("dk-app", "One", 7), ("dk-gui-app", "Two", 7), ("dk-driver", "Three", 7), ("dk-subsystem", "Four", 5), ("dk-library", "Five", 2) })
+        {
+            await Succeed("dotnet", ["new", template, "-n", name, "--Feed", feed, "--debug:custom-hive", hive], work, environment);
+            var directory = Path.Combine(work, name);
+            var ignored = await File.ReadAllLinesAsync(Path.Combine(directory, ".gitignore"), token);
+            Assert.Contains("nuget.config", ignored);
+            foreach (var file in Directory.EnumerateFiles(directory, "*", SearchOption.AllDirectories).Where(file => Path.GetFileName(file) != "nuget.config"))
+            {
+                var text = await File.ReadAllTextAsync(file, token);
+                Assert.DoesNotContain(RepositoryLayout.RepositoryRoot, text, StringComparison.Ordinal);
+                Assert.DoesNotContain("DK_", text, StringComparison.Ordinal);
+            }
+
+            using var recommended = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(directory, ".vscode", "extensions.json"), token));
+            Assert.Equal("ms-dotnettools.csharp", recommended.RootElement.GetProperty("recommendations")[0].GetString());
+            using var document = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(directory, ".vscode", "tasks.json"), token));
+            var all = document.RootElement.GetProperty("tasks").EnumerateArray().ToList();
+            Assert.Equal(tasks, all.Count);
+            var labels = all.Select(task => task.GetProperty("label").GetString()).ToList();
+            foreach (var task in all)
+            {
+                Assert.Equal("process", task.GetProperty("type").GetString());
+                Assert.False(task.TryGetProperty("runOptions", out _));
+                if (task.TryGetProperty("dependsOn", out var needed))
+                    Assert.All(needed.EnumerateArray(), each => Assert.Contains(each.GetString(), labels));
+                await RunTask(task, directory, environment);
+            }
+        }
+    }
+
+    // As the editor would, but for starting a machine and building the whole system. They are in the order of what they need.
+    private static async Task RunTask(JsonElement task, string directory, Dictionary<string, string> environment)
+    {
+        var arguments = task.GetProperty("args").EnumerateArray().Select(each => each.GetString()!.Replace("${input:arch}", "x64", StringComparison.Ordinal)).ToList();
+        Assert.DoesNotContain(arguments, argument => argument.Contains("${", StringComparison.Ordinal));
+        var verb = arguments[0] == "dk" ? arguments[1] : "";
+        if (verb is "run" or "image")
+            arguments.Insert(1, "--print");
+        var result = await Run(task.GetProperty("command").GetString()!, [.. arguments], directory, environment);
+        if (verb == "deploy")
+            Assert.Contains("refused", result.StandardError, StringComparison.OrdinalIgnoreCase);
+        else
+            Assert.True(result.ExitCode == 0, $"{string.Join(' ', arguments)} failed.\n{result.Transcript}");
     }
 
     // The lines of a package's signed text.

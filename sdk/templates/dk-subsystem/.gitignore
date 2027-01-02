@@ -1,0 +1,7 @@
+bin/
+obj/
+TestResults/
+*.user
+
+# Names the folder that this machine has the dotOS packages in.
+nuget.config

@@ -11,6 +11,8 @@
     <IncludeBuildOutput>false</IncludeBuildOutput>
     <IncludeContentInPack>true</IncludeContentInPack>
     <EnableDefaultItems>false</EnableDefaultItems>
+    <!-- .gitignore, .vscode and .config are part of a template. -->
+    <NoDefaultExcludes>true</NoDefaultExcludes>
     <SuppressDependenciesWhenPacking>true</SuppressDependenciesWhenPacking>
     <NoWarn>$(NoWarn);NU5128;NU5100</NoWarn>
     <DkTemplatesDir Condition="'$(DkTemplatesDir)' == ''">$(MSBuildThisFileDirectory)../templates/</DkTemplatesDir>

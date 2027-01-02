@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "isRoot": true,
+  "tools": {
+    "dotos.dk": {
+      "version": "DK_SDK_VERSION",
+      "commands": [
+        "dk"
+      ],
+      "rollForward": false
+    }
+  }
+}

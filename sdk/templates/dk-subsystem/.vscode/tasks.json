@@ -1,0 +1,91 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "dotOS: build",
+      "type": "process",
+      "command": "dotnet",
+      "args": [
+        "build",
+        "DkSubsystem"
+      ],
+      "group": {
+        "kind": "build",
+        "isDefault": true
+      },
+      "problemMatcher": "$msCompile"
+    },
+    {
+      "label": "dotOS: test",
+      "type": "process",
+      "command": "dotnet",
+      "args": [
+        "test",
+        "--project",
+        "DkSubsystem.Tests"
+      ],
+      "group": {
+        "kind": "test",
+        "isDefault": true
+      },
+      "problemMatcher": "$msCompile"
+    },
+    {
+      "label": "dotOS: restore dk",
+      "type": "process",
+      "command": "dotnet",
+      "args": [
+        "tool",
+        "restore"
+      ],
+      "problemMatcher": []
+    },
+    {
+      "label": "dotOS: build the system",
+      "type": "process",
+      "command": "dotnet",
+      "args": [
+        "dk",
+        "image",
+        "--arch",
+        "${input:arch}",
+        "--app",
+        "DkSubsystem"
+      ],
+      "dependsOn": [
+        "dotOS: restore dk"
+      ],
+      "problemMatcher": "$msCompile"
+    },
+    {
+      "label": "dotOS: run",
+      "type": "process",
+      "command": "dotnet",
+      "args": [
+        "dk",
+        "run",
+        "--arch",
+        "${input:arch}",
+        "--window"
+      ],
+      "dependsOn": [
+        "dotOS: restore dk"
+      ],
+      "isBackground": true,
+      "problemMatcher": []
+    }
+  ],
+  "inputs": [
+    {
+      "id": "arch",
+      "type": "pickString",
+      "description": "Architecture",
+      "options": [
+        "x64",
+        "arm64",
+        "riscv64"
+      ],
+      "default": "x64"
+    }
+  ]
+}
