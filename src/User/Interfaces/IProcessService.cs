@@ -122,10 +122,11 @@ namespace DotOS.Interfaces
 
         /// <summary>
         /// Debug only, in developer mode (#61): a capability to running app <paramref name="process"/>, with Manage. One at a time each.
-        /// <paramref name="loadAddress"/> is what the loader added to the addresses in its program file (#189).
+        /// <paramref name="loadAddress"/> is what the loader added to the addresses in its program file (#189). <paramref name="heldAt"/> is 0, or, for one that
+        /// <see cref="DebugStart"/> was for, where its first instruction is, before which its one thread is suspended.
         /// </summary>
         [IpcMethod(14)]
-        Status DebugOpen(ulong process, out Capability handle, out ulong loadAddress);
+        Status DebugOpen(ulong process, out Capability handle, out ulong loadAddress, out ulong heldAt);
 
         /// <summary>Debug only (#61): it has let the app go, so a loss of Debug no longer ends it.</summary>
         [IpcMethod(15)]
@@ -153,6 +154,13 @@ namespace DotOS.Interfaces
         /// <summary>Init only (#257): a copy of the archive of programs, for Storage. Init keeps no more of it than it needs itself.</summary>
         [IpcMethod(19)]
         Status CopyPrograms(out MemoryObject programs);
+
+        /// <summary>
+        /// ApiNative only (#204): the prepared start <paramref name="spawn"/> is for the debugger. It stays before its first instruction until Debug has opened it
+        /// and lets it go, and a loss of Debug ends it. <see cref="Status.MissingRights"/> outside developer mode, whatever Debug told ApiNative.
+        /// </summary>
+        [IpcMethod(20)]
+        Status DebugStart(ulong spawn);
     }
 
     /// <summary>What a quota is made of (#38).</summary>

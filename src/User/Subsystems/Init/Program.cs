@@ -460,14 +460,14 @@ namespace DotOS.Init
                 if (ok && Arguments.Are("log-config-tests"))
                     ok &= LogConfigTests.Run(api, logEndpoint, inputEndpoint, consoleEndpoint);
                 if (ok && Arguments.Are("debug-tests"))
-                    ok &= DebugTests.Run(process, api, processEndpoint, consoleEndpoint, deviceEndpoint, inputEndpoint);
+                    ok &= DebugTests.Run(process, api, processEndpoint, consoleEndpoint, deviceEndpoint, apiEndpoint, inputEndpoint);
                 if (ok && Arguments.Are("core-loss"))
                     SupervisionTests.LoseProcess(processWatch);
                 if (shellTests)
                     WatchPointer(process, inputEndpoint);
                 if (stays)
                     StayUp(process, shellTests ? new[] { new[] { console, acpi }, new[] { display }, new[] { input } } : desktopTests ? new[] { new[] { desktop }, new[] { display } } : null, () => StartShell(process, consoleEndpoint, deviceEndpoint, timeEndpoint, filesEndpoint, packageEndpoint, apiEndpoint, INativeApi.ShellBadge, permissionsEndpoint,
-                        shellTests ? default : powerEndpoint, hasNetwork ? networkEndpoint : default, processEndpoint), () => StartDeploy(process, deviceEndpoint, packageEndpoint), new DebugLine(process, processEndpoint, consoleEndpoint, deviceEndpoint), powerEndpoint, deviceEndpoint, displayEndpoint, filesEndpoint,
+                        shellTests ? default : powerEndpoint, hasNetwork ? networkEndpoint : default, processEndpoint), () => StartDeploy(process, deviceEndpoint, packageEndpoint), new DebugLine(process, processEndpoint, consoleEndpoint, deviceEndpoint, apiEndpoint), powerEndpoint, deviceEndpoint, displayEndpoint, filesEndpoint,
                         acpi != null ? acpiEndpoint : default, shellTests);
                 if (apiWatch != null)
                     Shutdown.CloseApps(apiEndpoint);

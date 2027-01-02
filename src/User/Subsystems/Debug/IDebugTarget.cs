@@ -29,11 +29,20 @@ namespace DotOS.DebugSubsystem
         /// <summary>The <paramref name="index"/>th running app; <see cref="Status.NotFound"/> past the last, MissingRights before developer mode.</summary>
         Status App(uint index, out ulong id, out string name);
 
+        /// <summary>
+        /// Starts the app <paramref name="name"/>, which then waits before its first instruction until <see cref="Attach"/>.
+        /// <see cref="Status.MissingRights"/> before developer mode.
+        /// </summary>
+        Status Start(string name, string arguments, out ulong id);
+
         /// <summary>Attaches to app <paramref name="id"/> and stops it. <paramref name="loadAddress"/> is what was added to the addresses in its program file.</summary>
         Status Attach(ulong id, out ulong loadAddress);
 
         /// <summary>Takes every breakpoint out and lets the app go on, no longer debugged. A fault it is held in then happens as if never seen.</summary>
         void Detach();
+
+        /// <summary>Ends the app, which is then no longer attached; false when that failed.</summary>
+        bool Kill();
 
         /// <summary>Stops every thread.</summary>
         void Stop();

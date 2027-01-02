@@ -56,7 +56,7 @@ namespace DotOS.Processes
             var status = Make(name, file, image, rules, options, ref build, out reason);
             if (status == Status.Ok)
             {
-                child = new ChildProcess(name, build.Process, build.Thread, build.Ended, build.Memory, build.MemoryCount, build.LoadAddress);
+                child = new ChildProcess(name, build.Process, build.Thread, build.Ended, build.Memory, build.MemoryCount, build.LoadAddress, build.LoadAddress + image.Entry);
                 return Status.Ok;
             }
 
@@ -240,6 +240,14 @@ namespace DotOS.Processes
                 status = MoveToChild(ref build, tls, ref build.TlsLocal, tlsPages, tlsLow, space);
             if (status != Status.Ok)
                 return status;
+
+            if (options.IsHeld)
+            {
+                reason = "a kernel call failed while building it: holding its first thread";
+                status = Syscalls.ThreadSuspend(build.Thread);
+                if (status != Status.Ok)
+                    return status;
+            }
 
             status = Syscalls.ThreadStart(build.Thread);
             if (status == Status.Ok)

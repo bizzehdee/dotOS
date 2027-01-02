@@ -17,9 +17,10 @@ public static partial class AppDebugging
     private static readonly TimeSpan BetweenQuestions = TimeSpan.FromMilliseconds(500);
 
     /// <param name="wanted">The app's name, or its number in the machine.</param>
+    /// <param name="arguments">Not null: a new run of the app is started with them, and is stopped before its first instruction (#204). <paramref name="wanted"/> is then its name.</param>
     /// <param name="programsFor">Where the program file for an architecture and an app's name may be: the one that runs is taken.</param>
     public static async Task<(DebuggedApp? App, string Problem)> AttachAsync(
-        DebugLine line, string wanted, Func<string, string, IReadOnlyList<string>> programsFor, Action<string> say, CancellationToken cancellation)
+        DebugLine line, string wanted, string? arguments, Func<string, string, IReadOnlyList<string>> programsFor, Action<string> say, CancellationToken cancellation)
     {
         if (await line.AskAsync("qSupported:swbreak+", cancellation) == null)
             return (null, "the machine does not answer: was it started with --debug-port, is it up, and is no other debugger on the line?");
@@ -37,9 +38,15 @@ public static partial class AppDebugging
         var problem = await EnableAsync(line, say, cancellation);
         if (problem.Length != 0)
             return (null, problem);
-        var (id, name, unknown) = Find(await line.MonitorAsync("apps", cancellation), wanted);
-        if (name == null)
-            return (null, unknown);
+        ulong id = 0;
+        var name = wanted;
+        if (arguments == null)
+        {
+            (id, var found, var unknown) = Find(await line.MonitorAsync("apps", cancellation), wanted);
+            if (found == null)
+                return (null, unknown);
+            name = found;
+        }
 
         var programs = new List<(string File, ProgramFile Program)>();
         var files = programsFor(architecture, name);
@@ -55,6 +62,13 @@ public static partial class AppDebugging
 
         if (programs.Count == 0)
             return (null, problem);
+        if (arguments != null)
+        {
+            (id, problem) = Started(await line.MonitorAsync($"start {name} {arguments}".TrimEnd(), cancellation), name);
+            if (problem.Length != 0)
+                return (null, problem);
+        }
+
         if ((await line.AskAsync(string.Create(CultureInfo.InvariantCulture, $"vAttach;{id:x}"), cancellation))?.StartsWith('T') != true)
             return (null, $"{name} could not be attached to: it may just have ended");
         string? running = null;
@@ -69,7 +83,7 @@ public static partial class AppDebugging
         finally
         {
             if (running == null)
-                await line.AskAsync("D", CancellationToken.None);
+                await line.AskAsync(arguments == null ? "D" : "vKill;1", CancellationToken.None);
         }
 
         return running != null ? (new DebuggedApp(name, architecture, running), "")
@@ -113,6 +127,15 @@ public static partial class AppDebugging
         if (found.Count > 1)
             return (0, null, $"{found.Count} apps are called {wanted}: give the number of one: {string.Join(", ", found.Select(app => app.Id))}");
         return (0, null, $"no app {wanted} runs; " + (apps.Count == 0 ? "none does" : "these do: " + string.Join(", ", apps.Select(app => app.Name).Distinct())));
+    }
+
+    private static (ulong Id, string Problem) Started(string? answer, string name)
+    {
+        var match = AppPattern().Match(answer ?? "");
+        return match.Success && match.Groups[2].Value == name && ulong.TryParse(match.Groups[1].Value, NumberStyles.None, CultureInfo.InvariantCulture, out var id) ? (id, "")
+            : answer == null ? (0UL, "the machine stopped answering")
+            : answer.Contains("no such app", StringComparison.Ordinal) ? (0UL, $"the machine has no app {name}: install it with dk deploy")
+            : (0UL, $"{name} did not start; the machine's console says why");
     }
 
     private static async Task<bool> IsRunningAsync(DebugLine line, ProgramFile program, CancellationToken cancellation)

@@ -42,6 +42,9 @@ namespace DotOS.Interfaces
         /// <summary>The first of the shells in those, in the same order: each as <see cref="ShellBadge"/>, but what it starts has its Terminal for a console.</summary>
         public const ulong TerminalShellBadge = 16;
 
+        /// <summary>The Debug subsystem's (#204), which has <see cref="StartForDebugging"/> and nothing else here.</summary>
+        public const ulong DebugBadge = 32;
+
         /// <summary>The names in the frames of their windows. An app can be called so too; the desktop only goes by them to bring a window to the front.</summary>
         public const string SoftwareName = "software";
 
@@ -252,5 +255,13 @@ namespace DotOS.Interfaces
         /// <summary>Such a command: what it was given; <see cref="Status.NotFound"/> for any other app.</summary>
         [IpcMethod(35)]
         Status Handed(out Endpoint files, out string text);
+
+        /// <summary>
+        /// Debug only, in developer mode (#204): as <see cref="StartApp"/>, but the app waits before its first instruction until Debug has opened it, as
+        /// <see cref="IProcessService.DebugStart"/> says. It is not started again when it crashes, and nobody is told how it ended.
+        /// </summary>
+        /// <param name="process">Its number for <see cref="IProcessService.DebugOpen"/>.</param>
+        [IpcMethod(36)]
+        Status StartForDebugging(string name, string arguments, out ulong process);
     }
 }

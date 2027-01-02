@@ -248,6 +248,12 @@ namespace DotOS.Sdk.Testing
                 return Status.MissingRights;
             }
 
+            public Status StartForDebugging(string name, string arguments, out ulong process)
+            {
+                process = 0;
+                return Status.MissingRights;
+            }
+
             public Status Handed(out Endpoint files, out string text)
             {
                 files = default;

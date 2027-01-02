@@ -9,7 +9,16 @@
   "sourceName": "DkApp",
   "preferNameDirectory": true,
   "tags": { "language": "C#", "type": "solution" },
+  "forms": {
+    "lower": { "identifier": "lowerCase" }
+  },
   "symbols": {
+    "AppName": {
+      "type": "derived",
+      "valueSource": "name",
+      "valueTransform": "lower",
+      "replaces": "DK_APP_NAME"
+    },
     "SdkVersion": {
       "type": "parameter",
       "datatype": "string",

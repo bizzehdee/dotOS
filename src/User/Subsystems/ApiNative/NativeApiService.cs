@@ -106,10 +106,19 @@ namespace DotOS.ApiNative
             return status;
         }
 
-        // With `handed` only a program of the system's own. What was handed is the run's once this is Ok.
-        private Status StartRun(string name, string arguments, Endpoint handed, string text, Notification ended, out ulong app)
+        public Status StartForDebugging(string name, string arguments, out ulong process)
         {
-            app = 0;
+            process = 0;
+            return IpcServer.CallerBadge == INativeApi.DebugBadge ? StartRun(name, arguments, default, string.Empty, default, out _, out process, isDebugged: true) : Status.MissingRights;
+        }
+
+        private Status StartRun(string name, string arguments, Endpoint handed, string text, Notification ended, out ulong app) =>
+            StartRun(name, arguments, handed, text, ended, out app, out _, isDebugged: false);
+
+        // With `handed` only a program of the system's own. What was handed is the run's once this is Ok.
+        private Status StartRun(string name, string arguments, Endpoint handed, string text, Notification ended, out ulong app, out ulong process, bool isDebugged)
+        {
+            app = process = 0;
 
             if (_isClosing)
             {
@@ -144,7 +153,7 @@ namespace DotOS.ApiNative
             }
 
             // Before it runs, since it may ask for any of this at once (#163).
-            var run = new AppRun(name, arguments, badge, manifest, ConsoleOf(IpcServer.CallerBadge)) { Program = program, IsInstalled = program.IsValid };
+            var run = new AppRun(name, arguments, badge, manifest, ConsoleOf(IpcServer.CallerBadge)) { Program = program, IsInstalled = program.IsValid, IsDebugged = isDebugged };
             run.Files.Handed = handed;
             run.Files.HandedText = text;
             var status = Start(run, () =>
@@ -153,7 +162,7 @@ namespace DotOS.ApiNative
                 s_lock.Enter();
                 _runs.Add(run);
                 s_lock.Exit();
-            }, out var process, out var appEnded);
+            }, out process, out var appEnded);
             if (status != Status.Ok)
             {
                 s_lock.Enter();
@@ -166,7 +175,8 @@ namespace DotOS.ApiNative
             }
 
             run.Process = process;
-            Thread.Start(() => Watch(run, process, appEnded, slot, ended));
+            var started = process;
+            Thread.Start(() => Watch(run, started, appEnded, slot, ended));
             app = badge;
             return Status.Ok;
         }
@@ -775,8 +785,12 @@ namespace DotOS.ApiNative
             var status = Prepare(run, out var spawn);
             if (status != Status.Ok)
                 return status;
+            if (run.IsDebugged)
+                status = _process.DebugStart(spawn);
             var manifest = run.Manifest;
-            var own = _endpoint.ForSending(run.Badge, out status);
+            var own = default(Endpoint);
+            if (status == Status.Ok)
+                own = _endpoint.ForSending(run.Badge, out status);
             if (status == Status.Ok)
                 status = Give(spawn, own);
             if (status == Status.Ok)
@@ -888,7 +902,7 @@ namespace DotOS.ApiNative
                     AppFiles.Close(files);
                 if (picks != 0 && Thread.Start(() => EndPicks(picks)) == null)
                     EndPicks(picks);
-                if (_isClosing || run.IsStopped)
+                if (_isClosing || run.IsStopped || run.IsDebugged)
                     break;
                 var crashed = code == ChildProcess.KilledExitCode || code == RuntimeFailureExitCode;
                 // From a thread of its own: supervision must never wait on Log.
@@ -919,7 +933,10 @@ namespace DotOS.ApiNative
 
             s_lock.Enter();
             _runs.Remove(run);
-            _apps.MarkEnded(slot, code);
+            if (run.IsDebugged)
+                _apps.Remove(slot);             // nobody asks
+            else
+                _apps.MarkEnded(slot, code);
             s_lock.Exit();
             CloseLogAndConfig(run);
             var handed = run.Files.Handed;
@@ -1027,6 +1044,9 @@ namespace DotOS.ApiNative
 
             /// <summary>From a package (#78), not from the initrd.</summary>
             public bool IsInstalled { get; set; }
+
+            /// <summary>Started for the debugger (#204), which has it from its first instruction to its end.</summary>
+            public bool IsDebugged { get; set; }
 
             /// <summary>An installed app's archive until it is started for the first time.</summary>
             public MemoryObject Program { get; set; }

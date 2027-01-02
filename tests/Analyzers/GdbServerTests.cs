@@ -78,8 +78,7 @@ public sealed class GdbServerTests
         Assert.Equal("E01", gdb.Ask("m10000000000000000,4"));
         Assert.Equal("", gdb.Ask("m400000,0"));
 
-        Assert.Equal("E01", gdb.Ask("k"));
-        foreach (var packet in new[] { "Z1,400000,1", "Z2,400000,4", "Z", "X400000,0:", "vRun;x", "vKill;7", "R00" })
+        foreach (var packet in new[] { "Z1,400000,1", "Z2,400000,4", "Z", "X400000,0:", "vRun;x", "R00" })
             Assert.Equal("", gdb.Ask(packet));
         Assert.Equal("Text=123456789000;Data=123456789000;Bss=123456789000", gdb.Ask("qOffsets"));
 
@@ -87,6 +86,34 @@ public sealed class GdbServerTests
         Assert.True(gdb.App.Detached);
         Assert.Equal("E01", gdb.Ask("g"));
         Assert.Equal("", gdb.Ask("qOffsets"));
+    }
+
+    [Fact]
+    public void AnAppIsStartedForTheDebugger()
+    {
+        var gdb = new Client();
+        Assert.Contains("developer mode is off", gdb.Monitor("start demo"), StringComparison.Ordinal);
+        Assert.Null(gdb.App.Started);
+        gdb.App.Answer = Status.Ok;
+        Assert.Equal("7  demo\n", gdb.Monitor("start demo"));
+        Assert.Equal(("demo", ""), gdb.App.Started);
+        Assert.Equal("7  demo\n", gdb.Monitor("start demo one two"));
+        Assert.Equal(("demo", "one two"), gdb.App.Started);
+        Assert.Equal("there is no such app\n", gdb.Monitor("start other"));
+        Assert.Equal("there is no such app\n", gdb.Monitor("start "));
+    }
+
+    /// <summary>`k` is the older of the two ways in which GDB kills, and has no reply.</summary>
+    [Theory]
+    [InlineData("vKill;a410", "OK")]
+    [InlineData("k", "")]
+    public void KillEndsTheApp(string packet, string reply)
+    {
+        var gdb = Attached();
+        Assert.Equal(reply, packet == "k" ? gdb.Raw("$k#" + Sum("k")).TrimStart('+') : gdb.Ask(packet));
+        Assert.True(gdb.App.Killed && !gdb.App.Detached && !gdb.Server.IsAttached);
+        Assert.Equal("W00", gdb.Ask("?"));
+        Assert.Equal("E01", gdb.Ask("vKill;a410"));
     }
 
     [Fact]

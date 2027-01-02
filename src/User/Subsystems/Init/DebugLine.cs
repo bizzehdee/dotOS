@@ -18,18 +18,20 @@ namespace DotOS.Init
         private readonly Endpoint _processEndpoint;
         private readonly Endpoint _consoleEndpoint;
         private readonly Endpoint _deviceEndpoint;
+        private readonly Endpoint _apiEndpoint;
         private readonly Endpoint _faults;
         private readonly DeviceManagerProxy _device;
         private bool _hasPrompt;
         private bool _failed;
         private ulong _nextLook;
 
-        public DebugLine(ProcessServiceProxy process, Endpoint processEndpoint, Endpoint consoleEndpoint, Endpoint deviceEndpoint)
+        public DebugLine(ProcessServiceProxy process, Endpoint processEndpoint, Endpoint consoleEndpoint, Endpoint deviceEndpoint, Endpoint apiEndpoint)
         {
             _process = process;
             _processEndpoint = processEndpoint;
             _consoleEndpoint = consoleEndpoint;
             _deviceEndpoint = deviceEndpoint;
+            _apiEndpoint = apiEndpoint;
             _faults = Endpoint.Create(out _);
             _device = new DeviceManagerProxy(deviceEndpoint.ForSending(Program.NoRoleBadge, out _));
         }
@@ -85,8 +87,8 @@ namespace DotOS.Init
         // One that a lost debugger had open may be stopped for ever.
         private void EndItsApps() => _process.EndAllOf(IProcessService.DebugBadge, out _);
 
-        // Its fault port, whose end is its own, then Process and Device, neither with a role.
+        // Its fault port, whose end is its own, then Process and Device, neither with a role, and ApiNative, to start apps for a debugger.
         private ServiceRunInfo Run() => Program.StartServer(_process, "debug", _faults, _processEndpoint.ForSending(IProcessService.DebugBadge, out _),
-            _deviceEndpoint.ForSending(Program.NoRoleBadge, out _));
+            _deviceEndpoint.ForSending(Program.NoRoleBadge, out _), _apiEndpoint.ForSending(INativeApi.DebugBadge, out _));
     }
 }

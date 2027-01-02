@@ -5,7 +5,8 @@ namespace DotOS.Tools.Dk;
 /// <summary>What <c>dk</c> was asked to do (#47), parsed and checked, before any app is looked at.</summary>
 public sealed record DkCommand(string Verb, string? Root, bool Print, string? Arch, IReadOnlyList<string> AppDirectories, int? Cpus, string? Scenario, int? DeployPort, string? Package,
     int? DebugPort = null, string? App = null, string? Program = null, IReadOnlyList<string>? GdbArguments = null,
-    string? Project = null, string? Version = null, string? Output = null, DkMachine? Machine = null, string? Configuration = null);
+    string? Project = null, string? Version = null, string? Output = null, DkMachine? Machine = null, string? Configuration = null,
+    bool Start = false, string? Arguments = null, string? HandOver = null, bool UnlessRunning = false);
 
 /// <summary>What else <c>dk run</c> gives the machine (#199). <paramref name="Iommu"/> is the option of run.sh.</summary>
 public sealed record DkMachine(IReadOnlyList<DkDevice> Devices, string? Disk, string? Iommu, int? GdbPort, bool HasWindow);
@@ -37,14 +38,15 @@ public static partial class DkCommandLine
     private const string UsageText = """
         usage: dk [--root DIR] [--print] image [--arch x64|arm64|riscv64|all] [--app PROJECT_DIR]...
                dk [--root DIR] [--print] run --arch x64|arm64|riscv64 [--smp N] [--devices LIST] [--disk FILE] [--window]
-                  [--deploy-port N] [--debug-port N] [--gdb-port N] [--iommu | --amd-iommu] [--scenario NAME]
+                  [--deploy-port N] [--debug-port N] [--gdb-port N] [--iommu | --amd-iommu] [--scenario NAME] [--unless-running]
                dk [--root DIR] [--print] package PROJECT_DIR [--arch x64|arm64|riscv64|all] [--version N.N.N]
                   [--configuration Release|Debug] [--output FILE]
                dk deploy PACKAGE [--port N]
-               dk [--root DIR] debug APP [--port N] [--program FILE] [-- GDB arguments]
+               dk [--root DIR] debug APP [--start [--arguments TEXT]] [--port N] [--program FILE] [--hand-over DIR | -- GDB arguments]
           image      build the disk images (build/build.sh), with each --app project compiled, signed and added to the initrd
           run        boot a built disk image under QEMU (build/run.sh). What the system writes is gone afterwards, except with --disk, whose FILE is made
                      from that image the first time. --window shows the display. --gdb-port waits there for a debugger of the kernel.
+                     --unless-running does nothing when the port for packages or for a debugger is in use, as by a machine that runs already.
                      LIST is names with commas between them, of
                      KNOWN
           package    compile, sign and pack one app or driver into a .dkpkg file (build/package.sh), and nothing else. Without --version an app has its
@@ -54,7 +56,9 @@ public static partial class DkCommandLine
           deploy     install a .dkpkg file in a machine that dk run --deploy-port started, whose owner has to allow it (port 4445 unless given)
           debug      open GDB on an app that runs in a machine that dk run --debug-port started, whose owner has to allow it (port 4446 unless given).
                      APP is its name, or its number. FILE is the program with its debug information, when it is not where
-                     dk image and dk package leave it
+                     dk image and dk package leave it. --start starts the app, with TEXT for its arguments, and stops before its first instruction.
+                     --hand-over starts no GDB: the app stays stopped for the next one on the port, and its program and the script that
+                     shows C# values (dotos.py) are copied into DIR
           --root     the dotOS checkout; otherwise DOTOS_ROOT, otherwise the nearest one above this directory
           --print    print the command instead of running it
         """;
@@ -74,6 +78,8 @@ public static partial class DkCommandLine
         string? runOnly = null;             // the first option given that only dk run has
         IReadOnlyList<DkDevice> devices = [];
         var hasWindow = false;
+        bool start = false, unlessRunning = false;
+        string? arguments = null, handOver = null;
         int? gdbPort = null;
         int? cpus = null, deployPort = null, debugPort = null, port = null;
         string[]? gdbArguments = null;
@@ -97,6 +103,13 @@ public static partial class DkCommandLine
                     runOnly ??= arg;
                     hasWindow = true;
                     continue;
+                case "--unless-running":
+                    runOnly ??= arg;
+                    unlessRunning = true;
+                    continue;
+                case "--start":
+                    start = true;
+                    continue;
                 case "--iommu" or "--amd-iommu":
                     if (iommu != null && iommu != arg)
                     {
@@ -108,7 +121,7 @@ public static partial class DkCommandLine
                     iommu = arg;
                     continue;
                 case "--root" or "--arch" or "--app" or "--smp" or "--scenario" or "--deploy-port" or "--debug-port" or "--port" or "--program" or "--version" or "--output" or "--configuration"
-                    or "--devices" or "--disk" or "--gdb-port":
+                    or "--devices" or "--disk" or "--gdb-port" or "--arguments" or "--hand-over":
                     if (i + 1 >= args.Count)
                     {
                         error = arg + " needs a value";
@@ -128,6 +141,10 @@ public static partial class DkCommandLine
                         scenario = value;
                     else if (arg == "--program")
                         program = value;
+                    else if (arg == "--arguments")
+                        arguments = value;
+                    else if (arg == "--hand-over")
+                        handOver = value;
                     else if (arg == "--version")
                         version = value;
                     else if (arg == "--configuration")
@@ -215,9 +232,9 @@ public static partial class DkCommandLine
             return false;
         }
 
-        if (verb != null && verb != "debug" && program != null)
+        if (verb != null && verb != "debug" && (start || (program ?? arguments ?? handOver) != null))
         {
-            error = "--program belongs to dk debug";
+            error = (program != null ? "--program" : start ? "--start" : arguments != null ? "--arguments" : "--hand-over") + " belongs to dk debug";
             return false;
         }
 
@@ -292,7 +309,19 @@ public static partial class DkCommandLine
 
                 if (arch != null || cpus != null || scenario != null || apps.Count > 0 || print)
                 {
-                    error = "dk debug takes an app, --port, --program, and what is for GDB after --";
+                    error = "dk debug takes an app, --start, --arguments, --port, --program, --hand-over, and what is for GDB after --";
+                    return false;
+                }
+
+                if (arguments != null && (!start || !arguments.All(c => c is >= ' ' and <= '~')))
+                {
+                    error = start ? "--arguments must be printable ASCII" : "--arguments goes with --start";
+                    return false;
+                }
+
+                if (handOver != null && gdbArguments != null)
+                {
+                    error = "--hand-over starts no GDB, so nothing can be for it after --";
                     return false;
                 }
 
@@ -339,6 +368,12 @@ public static partial class DkCommandLine
                     return false;
                 }
 
+                if (unlessRunning && (deployPort ?? debugPort) == null)
+                {
+                    error = "--unless-running needs --deploy-port or --debug-port, which is how a machine is found";
+                    return false;
+                }
+
                 if (iommu == "--amd-iommu" && arch != "x64")
                 {
                     error = "--amd-iommu is for x64 only";
@@ -361,7 +396,7 @@ public static partial class DkCommandLine
         }
 
         command = new DkCommand(verb, root, print, arch, apps, cpus, scenario, deployPort, package, debugPort, app, program, gdbArguments, project, version, output,
-            new DkMachine(devices, disk, iommu, gdbPort, hasWindow), configuration);
+            new DkMachine(devices, disk, iommu, gdbPort, hasWindow), configuration, start, arguments, handOver, unlessRunning);
         return true;
     }
 

@@ -59,6 +59,28 @@ internal sealed class GdbFakeApp : IDebugTarget
         return Status.Ok;
     }
 
+    /// <summary>What <see cref="Start"/> was asked for.</summary>
+    public (string Name, string Arguments)? Started { get; private set; }
+
+    public bool Killed { get; private set; }
+
+    public Status Start(string name, string arguments, out ulong id)
+    {
+        id = 0;
+        if (Answer != Status.Ok)
+            return Status.MissingRights;
+        if (name != "demo")
+            return Status.NotFound;
+        (Started, id) = ((name, arguments), 7);
+        return Status.Ok;
+    }
+
+    public bool Kill()
+    {
+        (Killed, Attached) = (true, false);
+        return true;
+    }
+
     public void Detach() => (Detached, Stopped) = (true, false);
 
     public void Stop() => Stopped = true;

@@ -8,7 +8,7 @@ namespace DotOS.DebugSubsystem
     /// <summary>
     /// GDB's remote serial protocol (#61; the GDB manual's appendix "Remote Protocol"), enough for <c>target extended-remote</c>:
     /// list apps, attach, read and write threads' registers and memory (#195), breakpoints, stop, go on and step by thread, detach.
-    /// Watchpoints, starting and killing are not there: GDB gets an error, or the empty reply that means "unsupported". Pure: the
+    /// <c>monitor start</c> starts an app and <c>kill</c> ends one (#204). Watchpoints and GDB's own way to start a program are not there: GDB gets an error, or the empty reply that means "unsupported". Pure: the
     /// caller feeds it bytes and sends what it writes.
     /// </summary>
     internal sealed class GdbServer
@@ -23,7 +23,10 @@ namespace DotOS.DebugSubsystem
         private const string Error = "E01";
         private const int MaxMemoryBytes = 512;
         private const ulong PageBytes = 4096;
-        private const string Usage = "commands: enable (developer mode, which the owner of the machine is asked for), apps\n";
+        private const string Usage = "commands: enable (developer mode, which the owner of the machine is asked for), apps, start NAME [arguments]\n";
+        private const string StartCommand = "start ";
+
+        private const string Off = "developer mode is off: use `monitor enable`\n";
 
         private readonly IDebugTarget _target;
         private readonly Action<byte[]> _send;
@@ -183,7 +186,8 @@ namespace DotOS.DebugSubsystem
                     Reply(Breakpoint(packet));
                     break;
                 case 'k':
-                    Reply(Error);
+                    // This one has no reply.
+                    Kill();
                     break;
                 case 'c':
                     Resume(new ResumePlan());
@@ -205,6 +209,8 @@ namespace DotOS.DebugSubsystem
                         Reply("vCont;c;C;s;S");
                     else if (Is(packet, "vCont;"))
                         ResumeByThread(packet);
+                    else if (Is(packet, "vKill;"))
+                        Reply(Kill() ? Ok : Error);
                     else
                         Reply(Is(packet, "vAttach;") ? Attach(packet) : Unsupported);
                     break;
@@ -257,12 +263,37 @@ namespace DotOS.DebugSubsystem
             {
                 Apps();
             }
+            else if (command != null && Is(command, StartCommand))
+            {
+                StartApp(command.Substring(StartCommand.Length));
+            }
             else
             {
                 Print(Usage);
             }
 
             Reply(Ok);
+        }
+
+        private void StartApp(string text)
+        {
+            var end = 0;
+            while (end < text.Length && text[end] != ' ')
+                end++;
+            var name = text.Substring(0, end);
+            var status = _target.Start(name, end == text.Length ? string.Empty : text.Substring(end + 1), out var id);
+            Print(status == Status.Ok ? id + "  " + name + "\n"
+                : status == Status.MissingRights ? Off
+                : status == Status.NotFound ? "there is no such app\n"
+                : "the app did not start: " + (ulong)status + "\n");
+        }
+
+        private bool Kill()
+        {
+            if (!_attached || !_target.Kill())
+                return false;
+            Forget();
+            return true;
         }
 
         private void Apps()
@@ -277,7 +308,7 @@ namespace DotOS.DebugSubsystem
                 }
 
                 if (status == Status.MissingRights)
-                    Print("developer mode is off: use `monitor enable`\n");
+                    Print(Off);
                 else if (i == 0)
                     Print("no app is running\n");
                 return;

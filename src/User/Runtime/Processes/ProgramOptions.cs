@@ -48,6 +48,12 @@ namespace DotOS.Processes
 
         public ulong CpuWeight { get; set; } = DefaultCpuWeight;
 
+        /// <summary>
+        /// Starts it suspended, before its first instruction, for a debugger (#204): it runs once that has resumed its one thread
+        /// (<see cref="DebuggedThread.Resume"/>).
+        /// </summary>
+        public bool IsHeld { get; set; }
+
         public int GrantCount { get; private set; }
 
         /// <summary>

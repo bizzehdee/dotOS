@@ -8,8 +8,8 @@ namespace DotOS.DebugSubsystem
 {
     /// <summary>
     /// The Debug subsystem (#61, plan §2, §16): GDB on the line named for it (#196), for apps only and in developer mode only,
-    /// which Process grants after asking the owner. It holds three capabilities: an endpoint to receive faults on (whose end
-    /// is also its own), Process and Device, neither with any role.
+    /// which Process grants after asking the owner. It holds four capabilities: an endpoint to receive faults on (whose end
+    /// is also its own), Process and Device, neither with any role, and ApiNative, which starts an app for it (#204).
     /// </summary>
     internal static class Program
     {
@@ -26,6 +26,7 @@ namespace DotOS.DebugSubsystem
             var port = new Endpoint(InitialHandles.Get(InitialHandles.FirstGrant));
             var process = new ProcessServiceProxy(new Endpoint(InitialHandles.Get(InitialHandles.FirstGrant + 1)));
             var device = new DeviceManagerProxy(new Endpoint(InitialHandles.Get(InitialHandles.FirstGrant + 2)));
+            var apps = new NativeApiProxy(new Endpoint(InitialHandles.Get(InitialHandles.FirstGrant + 3)));
             var events = Notification.Create(out var madeEvents);
             var answer = Notification.Create(out var madeAnswer);
             if (!port.IsValid || madeEvents != Status.Ok || madeAnswer != Status.Ok)
@@ -34,7 +35,7 @@ namespace DotOS.DebugSubsystem
                 return 1;
             }
 
-            var target = new AppTarget(process, port, answer, () => events.Signal(FaultBit));
+            var target = new AppTarget(process, apps, port, answer, () => events.Signal(FaultBit));
             if (Thread.Start(() => ReceiveFaults(target)) == null)
                 return 1;
             while (true)

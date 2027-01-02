@@ -1,8 +1,8 @@
 {
   "name": "dotos-debug",
-  "displayName": "dotOS kernel debugging",
-  "description": "Starts GDB's debug adapter for the dotOS kernel in QEMU. Part of the dotOS repository; not published.",
-  "version": "1.0.0",
+  "displayName": "dotOS debugging",
+  "description": "Starts GDB's debug adapter for the dotOS kernel in QEMU, and for apps. Part of the dotOS repository; not published.",
+  "version": "1.1.0",
   "publisher": "dotos",
   "private": true,
   "engines": {
@@ -13,7 +13,8 @@
   ],
   "main": "./extension.js",
   "activationEvents": [
-    "onDebugResolve:dotos-kernel"
+    "onDebugResolve:dotos-kernel",
+    "onDebugResolve:dotos-app"
   ],
   "capabilities": {
     "untrustedWorkspaces": {
@@ -22,6 +23,21 @@
     "virtualWorkspaces": false
   },
   "contributes": {
+    "configuration": {
+      "title": "dotOS",
+      "properties": {
+        "dotos.arch": {
+          "type": "string",
+          "enum": [
+            "x64",
+            "arm64",
+            "riscv64"
+          ],
+          "default": "x64",
+          "description": "The architecture of the machine that is started to debug an app, unless one runs already."
+        }
+      }
+    },
     "breakpoints": [
       {
         "language": "csharp"
@@ -63,6 +79,40 @@
                 "type": "boolean",
                 "default": false,
                 "description": "Stop where QEMU waits, before the firmware runs, and not only at the first breakpoint."
+              }
+            }
+          }
+        }
+      },
+      {
+        "type": "dotos-app",
+        "label": "dotOS app (GDB)",
+        "languages": [
+          "csharp"
+        ],
+        "configurationAttributes": {
+          "attach": {
+            "required": [
+              "program"
+            ],
+            "properties": {
+              "program": {
+                "type": "string",
+                "description": "The app's program with its debug information, which dk debug --hand-over left, with dotos.py beside it."
+              },
+              "port": {
+                "type": "integer",
+                "default": 4446,
+                "description": "The port on 127.0.0.1 of the machine's line for debuggers."
+              },
+              "gdb": {
+                "type": "string",
+                "description": "The GDB to start. Without it, gdb-multiarch or gdb on the PATH."
+              },
+              "stopOnEntry": {
+                "type": "boolean",
+                "default": false,
+                "description": "Stop at the app's first instruction too, and not only at the first breakpoint."
               }
             }
           }

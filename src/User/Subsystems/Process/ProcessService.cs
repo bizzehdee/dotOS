@@ -196,7 +196,7 @@ namespace DotOS.ProcessSubsystem
             s_lock.Enter();
             entry.Child = child;
             entry.Ended = ended;
-            var isAbandoned = entry.IsAbandoned;
+            var isAbandoned = entry.IsAbandoned || entry.IsUnwanted;
             s_lock.Exit();
             Thread.Start(() => Watch(entry));
             if (isAbandoned)
@@ -255,8 +255,10 @@ namespace DotOS.ProcessSubsystem
             for (var i = 0; i < MaxEntries; i++)
             {
                 var entry = _entries[i];
-                if (entry == null || (entry.Owner != owner && !(owner == IProcessService.DebugBadge && entry.Debugged)))
+                if (entry == null || (entry.Owner != owner && !(owner == IProcessService.DebugBadge && (entry.Debugged || entry.Options.IsHeld))))
                     continue;
+                // Still being started for a debugger that is gone.
+                entry.IsUnwanted |= entry.Options.IsHeld && entry.Child == null;
                 if (entry.Child != null && !entry.Done)
                     children[count++] = entry.Child;
                 if (entry.Owner != owner)
@@ -414,6 +416,9 @@ namespace DotOS.ProcessSubsystem
 
             /// <summary>Its owner died (<see cref="EndAllOf"/>): nobody will ask how it ended.</summary>
             public bool IsAbandoned { get; set; }
+
+            /// <summary>It is to end as soon as it has started (#204).</summary>
+            public bool IsUnwanted { get; set; }
 
             /// <summary>The Debug subsystem has it open (#61).</summary>
             public bool Debugged { get; set; }

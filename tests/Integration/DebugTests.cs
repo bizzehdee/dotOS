@@ -15,7 +15,7 @@ namespace DotOS.Tests.Integration;
 /// </summary>
 public sealed class DebugTests
 {
-    private const string Prompt = "Let a debugger on this machine's debug port read, change and stop apps until it restarts\\?";
+    private const string Prompt = "Let a debugger on this machine's debug port start, read, change and stop apps until it restarts\\?";
     private const string Statics = "debug_app_DotOS_Tests_DebugApp_Program::";
     private static readonly TimeSpan StepTimeout = TimeSpan.FromSeconds(120);
 

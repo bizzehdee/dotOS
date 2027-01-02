@@ -12,7 +12,7 @@ namespace DotOS.ProcessSubsystem
     /// </summary>
     internal sealed partial class ProcessService
     {
-        private const string Question = "Let a debugger on this machine's debug port read, change and stop apps until it restarts?";
+        private const string Question = "Let a debugger on this machine's debug port start, read, change and stop apps until it restarts?";
 
         private readonly OwnerConsent _debugging;
 
@@ -49,10 +49,10 @@ namespace DotOS.ProcessSubsystem
             return process == 0 ? Status.NotFound : Status.Ok;
         }
 
-        public Status DebugOpen(ulong process, out Capability handle, out ulong loadAddress)
+        public Status DebugOpen(ulong process, out Capability handle, out ulong loadAddress, out ulong heldAt)
         {
             handle = default;
-            loadAddress = 0;
+            loadAddress = heldAt = 0;
             if (!MayDebug())
                 return Status.MissingRights;
             s_lock.Enter();
@@ -63,6 +63,8 @@ namespace DotOS.ProcessSubsystem
             if (status == Status.Ok)
             {
                 entry.Debugged = true;
+                heldAt = entry.Options.IsHeld ? entry.Child.Entry : 0;
+                entry.Options.IsHeld = false;           // whoever opens it now has to let it go
                 loadAddress = entry.Child.LoadAddress;
             }
 
@@ -71,6 +73,22 @@ namespace DotOS.ProcessSubsystem
                 return status;
             IpcServer.ReleaseAfterReply(handle.Handle);
             Audit("debugger opened app " + entry.Name);
+            return Status.Ok;
+        }
+
+        public Status DebugStart(ulong spawn)
+        {
+            if (IpcServer.CallerBadge != IProcessService.ApiNativeBadge || !_debugging.IsGiven)
+                return Status.MissingRights;
+            s_lock.Enter();
+            var entry = Find(spawn);
+            var isPrepared = entry != null && entry.Child == null && !entry.Starting;
+            if (isPrepared)
+                entry.Options.IsHeld = true;
+            s_lock.Exit();
+            if (!isPrepared)
+                return Status.InvalidArgument;
+            Audit("debugger started app " + entry.Name);
             return Status.Ok;
         }
 

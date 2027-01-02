@@ -22,9 +22,11 @@ namespace DotOS.DebugSubsystem
     {
         private const ulong AnswerBit = 1;
         private const int MaxPasses = 100;
+        private const ulong LongestStartNanoseconds = 10_000_000_000;      // to its first instruction
         private const int MaxBreakpoints = 128;
 
         private readonly ProcessServiceProxy _process;
+        private readonly NativeApiProxy _apps;
         private readonly Endpoint _port;
         private readonly Notification _answer;
         private readonly Action _faulted;
@@ -48,9 +50,10 @@ namespace DotOS.DebugSubsystem
         private ulong _stackPointer;
 
         /// <summary><paramref name="port"/>: an endpoint to receive faults on; <paramref name="faulted"/> is called when one came.</summary>
-        public AppTarget(ProcessServiceProxy process, Endpoint port, Notification answer, Action faulted)
+        public AppTarget(ProcessServiceProxy process, NativeApiProxy apps, Endpoint port, Notification answer, Action faulted)
         {
             _process = process;
+            _apps = apps;
             _port = port;
             _answer = answer;
             _faulted = faulted;
@@ -60,9 +63,16 @@ namespace DotOS.DebugSubsystem
 
         public Status App(uint index, out ulong id, out string name) => _process.DebugApp(index, out id, out name);
 
+        public Status Start(string name, string arguments, out ulong id)
+        {
+            id = 0;
+            // ApiNative looks for the app first: without the owner's yes, not even whether there is one is for the line to know.
+            return _process.DebugApp(0, out _, out _) == Status.MissingRights ? Status.MissingRights : _apps.StartForDebugging(name, arguments, out id);
+        }
+
         public Status Attach(ulong id, out ulong loadAddress)
         {
-            var status = _process.DebugOpen(id, out var handle, out loadAddress);
+            var status = _process.DebugOpen(id, out var handle, out loadAddress, out var heldAt);
             if (status != Status.Ok)
                 return status;
             var app = new DebuggedProcess(handle);
@@ -71,6 +81,9 @@ namespace DotOS.DebugSubsystem
             if (status != Status.Ok)
             {
                 SetAttached(false);
+                // Nobody would ever let one go that is held.
+                if (heldAt != 0)
+                    app.Kill();
                 app.Close();
                 _process.DebugClose(id);
                 return status;
@@ -78,8 +91,44 @@ namespace DotOS.DebugSubsystem
 
             _app = app;
             _id = id;
-            Stop();
-            return Status.Ok;
+            if (heldAt == 0)
+            {
+                Stop();
+                return Status.Ok;
+            }
+
+            if (StopAtEntry(heldAt))
+                return Status.Ok;
+            Kill();
+            return Status.DeviceError;
+        }
+
+        // A thread that has never run has no registers to show. So it runs into a breakpoint at its first instruction, which is then taken out again.
+        private bool StopAtEntry(ulong entry)
+        {
+            if (_app.PlaceBreakpoint(entry, out var before) != Status.Ok || _app.NextThread(0, out var thread) != Status.Ok)
+                return false;
+            var status = thread.Resume();
+            thread.Close();
+            var deadline = Clock.MonotonicNanoseconds + LongestStartNanoseconds;
+            while (status == Status.Ok && _pending.Count == 0 && Clock.MonotonicNanoseconds < deadline && !_app.HasEnded(out _))
+            {
+                Thread.Sleep(1);
+                TakeFault();
+            }
+
+            var isThere = _pending.Count == 1 && _pending[0].ProgramCounter == entry;
+            _pending.Clear();
+            _app.RemoveBreakpoint(entry, before);
+            return isThere;
+        }
+
+        public bool Kill()
+        {
+            if (_app == null || _app.Kill() != Status.Ok)
+                return false;
+            LetGo();
+            return true;
         }
 
         public void Detach()
@@ -101,13 +150,19 @@ namespace DotOS.DebugSubsystem
             code = 0;
             if (_app == null || !_app.HasEnded(out code))
                 return false;
+            LetGo();
+            return true;
+        }
+
+        // Of one that has ended or is about to.
+        private void LetGo()
+        {
             SetAttached(false);
             for (var i = 0; i < _stopped.Count; i++)
                 _stopped[i].Close();
             _stopped.Clear();
             _isStopped = false;
             Close();
-            return true;
         }
 
         public void Stop()

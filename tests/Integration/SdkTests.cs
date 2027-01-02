@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Reflection.Metadata;
 using System.Reflection.PortableExecutable;
 using DotOS.Tests.Integration.Infrastructure;
@@ -330,7 +331,7 @@ public sealed class SdkTests : IDisposable
         var token = TestContext.Current.CancellationToken;
         var (_, feed, work, hive, environment) = await PackAsync(token);
         environment["DOTOS_ROOT"] = RepositoryLayout.RepositoryRoot;
-        foreach (var (template, name, tasks) in new[] { ("dk-app", "One", 7), ("dk-gui-app", "Two", 7), ("dk-driver", "Three", 7), ("dk-subsystem", "Four", 5), ("dk-library", "Five", 2) })
+        foreach (var (template, name, tasks) in new[] { ("dk-app", "One", 11), ("dk-gui-app", "Two", 11), ("dk-driver", "Three", 7), ("dk-subsystem", "Four", 5), ("dk-library", "Five", 2) })
         {
             await Succeed("dotnet", ["new", template, "-n", name, "--Feed", feed, "--debug:custom-hive", hive], work, environment);
             var directory = Path.Combine(work, name);
@@ -360,10 +361,153 @@ public sealed class SdkTests : IDisposable
         }
     }
 
+    /// <summary>
+    /// From a new project to a breakpoint (#204), as an editor goes there: the tasks of <c>launch.json</c> with the commands that they have, then GDB's debug adapter as the
+    /// extension starts it. Then once more with changed source, in the same boot.
+    /// </summary>
+    [Fact]
+    public async Task AnAppIsDebuggedWithOneStart()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var (_, feed, work, hive, environment) = await PackAsync(token);
+        environment["DOTOS_ROOT"] = RepositoryLayout.RepositoryRoot;
+        await Succeed("dotnet", ["new", "dk-app", "-n", "Stepper", "--Feed", feed, "--debug:custom-hive", hive], work, environment);
+        var directory = Path.Combine(work, "Stepper");
+        using var launch = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(directory, ".vscode", "launch.json"), token));
+        using var tasks = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(directory, ".vscode", "tasks.json"), token));
+        var all = tasks.RootElement.GetProperty("tasks").EnumerateArray().ToDictionary(task => task.GetProperty("label").GetString()!);
+        var configurations = launch.RootElement.GetProperty("configurations").EnumerateArray().ToList();
+        Assert.Equal(["dotos-app", "cppdbg"], configurations.Select(each => each.GetProperty("type").GetString()));
+        using var settings = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(directory, ".vscode", "settings.json"), token));
+        Assert.Equal("x64", settings.RootElement.GetProperty("dotos.arch").GetString());
+        var before = new List<string>();
+        AddInOrder(configurations[0].GetProperty("preLaunchTask").GetString()!);
+        Assert.Equal(["dotOS: run for debugging", "dotOS: package for debugging", "dotOS: deploy for debugging", "dotOS: start for debugging"], before.Where(label => label != "dotOS: restore dk"));
+        Assert.Equal(configurations[0].GetProperty("preLaunchTask").GetString(), configurations[1].GetProperty("preLaunchTask").GetString());
+        var program = Path.Combine(directory, "Stepper", "bin", "debugging", "stepper");
+        Assert.All(configurations, each => Assert.Equal(program, each.GetProperty("program").GetString()!.Replace("${workspaceFolder}", directory, StringComparison.Ordinal)));
+        await RunTask(all["dotOS: restore dk"], directory, environment);
+
+        var source = Path.Combine(directory, "Stepper", "Program.cs");
+        var original = await File.ReadAllTextAsync(source, token);
+        foreach (var arch in new[] { "x64", "arm64", "riscv64" })
+        {
+            await File.WriteAllTextAsync(source, original, token);
+            await DebugTwice(arch);
+        }
+
+        void AddInOrder(string label)
+        {
+            if (all[label].TryGetProperty("dependsOn", out var needed))
+            {
+                foreach (var each in needed.EnumerateArray())
+                    AddInOrder(each.GetString()!);
+            }
+
+            if (!before.Contains(label))
+                before.Add(label);
+        }
+
+        async Task DebugTwice(string arch)
+        {
+            _ = RepositoryLayout.KernelImage(arch);
+            var (deployPort, debugPort) = (DebugTests.FreeLoopbackPort(), DebugTests.FreeLoopbackPort());
+            await using var qemu = Qemu.StartTestImage(arch, scenario: "shell", interactive: true, deployPort: deployPort, debugPort: debugPort);
+            var shell = new TypedShell(qemu, arch);
+            await shell.SeeAsync("user deploy: listening on dotos.deploy");
+            await shell.SeeAsync("user filesystem: \\S+ is mounted at /, fat32 'DOTOS'");
+
+            // The machine that is there is taken; then the owner is asked for each of the two lines.
+            var run = await Command("dotOS: run for debugging");
+            Assert.True(run.ExitCode == 0 && run.StandardOutput.Contains("a machine runs already", StringComparison.Ordinal), run.Transcript);
+            await Done("dotOS: package for debugging");
+            await Answered("install and replace apps", Done("dotOS: deploy for debugging"));
+            await Answered("start, read, change and stop apps", Done("dotOS: start for debugging"));
+
+            // Nothing of it has run, so the first line can still be stopped at. Then it goes on without a debugger.
+            await shell.SeeAsync("user process: debugger opened app stepper");
+            Assert.Equal(0, qemu.CountLines("user stepper: hello"));
+            await Debug(arch, LineOf("Debug.Print(Greeting.For(args));"), isToEnd: false);
+            await shell.SeeAsync("user stepper: hello, through Name");
+
+            await File.WriteAllTextAsync(source, original.Replace("            Debug.Print(Greeting.For(args));", "            var changed = args.Length + 41;\n            Debug.Print(\"now \" + changed.ToString());", StringComparison.Ordinal), token);
+            await Done("dotOS: package for debugging");
+            await Done("dotOS: deploy for debugging");
+            await Done("dotOS: start for debugging");
+            await Debug(arch, LineOf("Debug.Print(\"now \""), isToEnd: true, ("changed", "41"));
+            await shell.AskAsync("run stepper", "user stepper: now 41");
+            Assert.Equal(1, qemu.CountLines("user stepper: now 41"));
+            Assert.DoesNotContain("panic: ", qemu.OutputSoFar);
+
+            async Task Answered(string question, Task doing)
+            {
+                // The question ends no line, so it is seen only after the answer; and for its first second it takes none.
+                while (await Task.WhenAny(doing, Task.Delay(TimeSpan.FromSeconds(5), token)) != doing)
+                    await qemu.WriteInputAsync("y\r");
+                await doing;
+                Assert.Contains(question, qemu.OutputSoFar, StringComparison.Ordinal);
+            }
+
+            async Task Done(string label)
+            {
+                var result = await Command(label);
+                Assert.True(result.ExitCode == 0, $"{arch}: {label} failed.\n{result.Transcript}\n{qemu.OutputSoFar}");
+            }
+
+            Task<ProcessResult> Command(string label)
+            {
+                var arguments = all[label].GetProperty("args").EnumerateArray().Select(each => each.GetString()!.Replace("${config:dotos.arch}", arch, StringComparison.Ordinal)).ToList();
+                // Ports of this machine's own, since other tests run beside this one.
+                arguments = [.. arguments.Select(each => each == "4445" ? $"{deployPort}" : each == "4446" ? $"{debugPort}" : each)];
+                if (arguments[1] is "deploy" or "debug")
+                    arguments.AddRange(["--port", $"{(arguments[1] == "deploy" ? deployPort : debugPort)}"]);
+                return Run(all[label].GetProperty("command").GetString()!, [.. arguments], directory, environment);
+            }
+
+            async Task Debug(string on, int line, bool isToEnd, params (string Name, string Value)[] locals)
+            {
+                using var limit = CancellationTokenSource.CreateLinkedTokenSource(token);
+                limit.CancelAfter(TimeSpan.FromMinutes(2));
+                await using var editor = DapClient.Start("gdb-multiarch", ["-q", "-nx", "-iex", "source " + Path.Combine(Path.GetDirectoryName(program)!, "dotos.py"), "-i", "dap"], directory);
+                await editor.RequestAsync("initialize", new JsonObject { ["adapterID"] = "dotos-app", ["linesStartAt1"] = true, ["pathFormat"] = "path" }, limit.Token);
+                var attached = await editor.SendAsync("attach", new JsonObject { ["program"] = program, ["target"] = $"127.0.0.1:{debugPort}" }, limit.Token);
+                await editor.EventAsync("initialized", limit.Token);
+                await editor.RequestAsync("setBreakpoints", new JsonObject
+                {
+                    ["source"] = new JsonObject { ["path"] = source }, ["breakpoints"] = new JsonArray(new JsonObject { ["line"] = line }),
+                }, limit.Token);
+                await editor.RequestAsync("configurationDone", null, limit.Token);
+                await editor.AnswerAsync(attached, limit.Token);
+                // At its first instruction, where the extension goes on.
+                var stopped = await editor.EventAsync("stopped", limit.Token);
+                await editor.RequestAsync("continue", new JsonObject { ["threadId"] = (int)stopped!["threadId"]! }, limit.Token);
+                stopped = await editor.EventAsync("stopped", limit.Token);
+                Assert.True((string?)stopped!["reason"] == "breakpoint", $"{on}: {stopped}\n{editor.Transcript}");
+                var trace = await editor.RequestAsync("stackTrace", new JsonObject { ["threadId"] = (int)stopped["threadId"]!, ["levels"] = 1 }, limit.Token);
+                var frame = trace!["stackFrames"]![0]!;
+                Assert.True((int?)frame["line"] == line && (string?)frame["source"]!["path"] == source, $"{on}: it did not stop at {source}:{line}.\n{editor.Transcript}");
+                var scopes = await editor.RequestAsync("scopes", new JsonObject { ["frameId"] = (int)frame["id"]! }, limit.Token);
+                var values = new Dictionary<string, string?>();
+                foreach (var scope in scopes!["scopes"]!.AsArray().Where(each => (string?)each!["name"] is "Arguments" or "Locals"))
+                {
+                    var variables = await editor.RequestAsync("variables", new JsonObject { ["variablesReference"] = (int)scope!["variablesReference"]! }, limit.Token);
+                    foreach (var each in variables!["variables"]!.AsArray())
+                        values[(string)each!["name"]!] = (string?)each["value"];
+                }
+
+                Assert.True(values.ContainsKey("args") && locals.All(local => values.GetValueOrDefault(local.Name) == local.Value), $"{on}: {string.Join(", ", values)}\n{editor.Transcript}");
+                await editor.SendAsync("disconnect", new JsonObject { ["terminateDebuggee"] = isToEnd }, limit.Token);
+                Assert.True(await editor.EndsAsync(limit.Token), editor.Transcript);
+            }
+        }
+
+        int LineOf(string text) => Array.FindIndex(File.ReadAllLines(source), each => each.Contains(text, StringComparison.Ordinal)) + 1;
+    }
+
     // As the editor would, but for starting a machine and building the whole system. They are in the order of what they need.
     private static async Task RunTask(JsonElement task, string directory, Dictionary<string, string> environment)
     {
-        var arguments = task.GetProperty("args").EnumerateArray().Select(each => each.GetString()!.Replace("${input:arch}", "x64", StringComparison.Ordinal)).ToList();
+        var arguments = task.GetProperty("args").EnumerateArray().Select(each => each.GetString()!.Replace("${input:arch}", "x64", StringComparison.Ordinal).Replace("${config:dotos.arch}", "x64", StringComparison.Ordinal)).ToList();
         Assert.DoesNotContain(arguments, argument => argument.Contains("${", StringComparison.Ordinal));
         var verb = arguments[0] == "dk" ? arguments[1] : "";
         if (verb is "run" or "image")
@@ -371,6 +515,8 @@ public sealed class SdkTests : IDisposable
         var result = await Run(task.GetProperty("command").GetString()!, [.. arguments], directory, environment);
         if (verb == "deploy")
             Assert.Contains("refused", result.StandardError, StringComparison.OrdinalIgnoreCase);
+        else if (verb == "debug")
+            Assert.Contains("no machine has its debug line", result.StandardError, StringComparison.Ordinal);
         else
             Assert.True(result.ExitCode == 0, $"{string.Join(' ', arguments)} failed.\n{result.Transcript}");
     }

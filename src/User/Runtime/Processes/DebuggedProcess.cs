@@ -216,6 +216,9 @@ namespace DotOS.Processes
         /// <summary>Whether it has ended, and then with which code; a kill's or a fault's is <see cref="ChildProcess.KilledExitCode"/>.</summary>
         public bool HasEnded(out ulong code) => Syscalls.ProcessExitStatus(_process, out code) != Status.WouldBlock;
 
+        /// <summary>Ends it, as a fault would (#204).</summary>
+        public Status Kill() => Syscalls.ProcessKill(_process);
+
         public void Close() => Syscalls.CapClose(_process);
     }
 

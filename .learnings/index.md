@@ -198,3 +198,4 @@
 - [what-the-compiler-hides-from-a-debugger.md](what-the-compiler-hides-from-a-debugger.md): why setting a static from GDB may do nothing, and which lines cannot be stopped at; read before writing a program that a debugger test controls.
 - [qemu-ends-a-ports-name-with-zero.md](qemu-ends-a-ports-name-with-zero.md): how a virtio console's port gets its name to the driver, in which order, and where QEMU and the specification differ; read before changing the virtio-console driver.
 - [a-debug-build-runs-what-ilc-works-out.md](a-debug-build-runs-what-ilc-works-out.md): what differs in a program compiled without `-O`, and how to find who called fail-fast; read before changing debug builds, or when one fails where the ordinary build works.
+- [a-thread-that-never-ran-has-no-registers.md](a-thread-that-never-ran-has-no-registers.md): why a program held before its first instruction has to run into a breakpoint there before its registers can be read.

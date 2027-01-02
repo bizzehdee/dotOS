@@ -1,0 +1,32 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "dotOS: debug",
+      "type": "dotos-app",
+      "request": "attach",
+      "program": "${workspaceFolder}/DkApp/bin/debugging/DK_APP_NAME",
+      "preLaunchTask": "dotOS: start for debugging"
+    },
+    {
+      "name": "dotOS: debug (C/C++ extension)",
+      "type": "cppdbg",
+      "request": "launch",
+      "MIMode": "gdb",
+      "program": "${workspaceFolder}/DkApp/bin/debugging/DK_APP_NAME",
+      "cwd": "${workspaceFolder}",
+      "miDebuggerPath": "gdb-multiarch",
+      "miDebuggerServerAddress": "127.0.0.1:4446",
+      "setupCommands": [
+        {
+          "description": "C# strings, arrays and collections as C# has them",
+          "text": "source ${workspaceFolder}/DkApp/bin/debugging/dotos.py"
+        },
+        {
+          "text": "-enable-pretty-printing"
+        }
+      ],
+      "preLaunchTask": "dotOS: start for debugging"
+    }
+  ]
+}

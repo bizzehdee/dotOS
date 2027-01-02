@@ -331,6 +331,8 @@ public sealed class AppNetworksTests
 
         public Status Handed(out Endpoint files, out string text) => throw new NotSupportedException();
 
+        public Status StartForDebugging(string name, string arguments, out ulong process) => throw new NotSupportedException();
+
         public Status AppExitStatus(ulong app, out ulong code) => throw new NotSupportedException();
 
         public Status WhoAmI(out string name) => throw new NotSupportedException();

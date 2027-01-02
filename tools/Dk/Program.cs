@@ -71,6 +71,12 @@ else
         return Fail(problem);
 }
 
+if (command.UnlessRunning && !command.Print && new[] { command.DeployPort, command.DebugPort }.OfType<int>().Any(IsInUse))
+{
+    Console.WriteLine("dk: a machine runs already");
+    return 0;
+}
+
 if (command.Print)
 {
     Console.WriteLine(plan.Describe());
@@ -116,9 +122,10 @@ static async Task<int> DeployAsync(string file, int port)
 // To an app in a machine on this computer (build/run.sh --debug-port), then GDB. Standard output is GDB's alone, for an editor at its other end.
 static async Task<int> DebugAsync(DkCommand command, string root)
 {
+    var printers = Path.Combine(root, "tools", "gdb", "dotos.py");
     string[] candidates = ["gdb-multiarch", "gdb"];
     var gdb = candidates.FirstOrDefault(IsOnPath);
-    if (gdb == null)
+    if (gdb == null && command.HandOver == null)
         return Fail("there is no GDB: install gdb-multiarch");
     var port = command.DebugPort!.Value;
     DebuggedApp? app;
@@ -127,10 +134,18 @@ static async Task<int> DebugAsync(DkCommand command, string root)
         using var client = new TcpClient();
         await client.ConnectAsync(IPAddress.Loopback, port);
         await using var machine = client.GetStream();
-        (app, var problem) = await AppDebugging.AttachAsync(new DebugLine(machine, TimeSpan.FromSeconds(10)), command.App!,
+        (app, var problem) = await AppDebugging.AttachAsync(new DebugLine(machine, TimeSpan.FromSeconds(10)), command.App!, command.Start ? command.Arguments ?? "" : null,
             (arch, name) => command.Program != null ? [Path.GetFullPath(command.Program)] : DkCommandLine.ProgramFiles(root, arch, name), text => Console.Error.WriteLine("dk: " + text), CancellationToken.None);
         if (app == null)
             return Fail(problem);
+        if (command.HandOver != null)
+        {
+            Directory.CreateDirectory(command.HandOver);
+            File.Copy(app.Program, Path.Combine(command.HandOver, app.Name), overwrite: true);
+            File.Copy(printers, Path.Combine(command.HandOver, Path.GetFileName(printers)), overwrite: true);
+            Say($"{app.Name} is stopped and waits for a debugger on port {port}");
+            return 0;
+        }
     }
     catch (SocketException)
     {
@@ -141,14 +156,29 @@ static async Task<int> DebugAsync(DkCommand command, string root)
         return Fail(e.Message);
     }
 
-    var start = new ProcessStartInfo(gdb) { UseShellExecute = false };
-    foreach (var argument in DkCommandLine.Gdb(app, Path.Combine(root, "tools", "gdb", "dotos.py"), port, command.GdbArguments ?? []))
+    var start = new ProcessStartInfo(gdb!) { UseShellExecute = false };
+    foreach (var argument in DkCommandLine.Gdb(app, printers, port, command.GdbArguments ?? []))
         start.ArgumentList.Add(argument);
     // Ctrl+C is for GDB, which stops the app.
     Console.CancelKeyPress += (_, e) => e.Cancel = true;
     using var process = Process.Start(start)!;
     await process.WaitForExitAsync();
     return process.ExitCode;
+}
+
+// By binding it, since a connection would take the place of a debugger.
+static bool IsInUse(int port)
+{
+    using var probe = new TcpListener(IPAddress.Loopback, port) { ExclusiveAddressUse = true };
+    try
+    {
+        probe.Start();
+        return false;
+    }
+    catch (SocketException e) when (e.SocketErrorCode is SocketError.AddressAlreadyInUse or SocketError.AccessDenied)
+    {
+        return true;
+    }
 }
 
 static bool IsOnPath(string program) => (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator)

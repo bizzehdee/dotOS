@@ -38,6 +38,40 @@ public sealed class DkDebugTests : IDisposable
         Assert.Empty(_said);
     }
 
+    [Theory]
+    [InlineData("x64", "")]
+    [InlineData("arm64", "one two")]
+    [InlineData("riscv64", "")]
+    public async Task AnAppIsStartedAndAttached(string arch, string arguments)
+    {
+        var app = Running(arch);
+        var (found, problem) = await Attach(app, arch, "demo", _ => { }, arguments);
+        Assert.Equal("", problem);
+        Assert.Equal(new DebuggedApp("demo", arch, _file), found);
+        Assert.Equal(("demo", arguments), app.Started);
+        Assert.True(app is { Attached: true, Stopped: true, Detached: false, Killed: false });
+    }
+
+    [Fact]
+    public async Task AnAppThatIsNotThereIsNotStarted()
+    {
+        var app = Running("x64");
+        Assert.Contains("has no app other", (await Attach(app, "x64", "other", _ => { }, "")).Problem, StringComparison.Ordinal);
+        Assert.Null(app.Started);
+    }
+
+    /// <summary>One that runs already goes on, but one that was only started for this is ended.</summary>
+    [Fact]
+    public async Task AStartedAppOfAnotherBuildIsEnded()
+    {
+        var app = Running("x64");
+        var code = Code();
+        code[0] ^= 1;
+        await File.WriteAllBytesAsync(_file, Program("x64", code), TestContext.Current.CancellationToken);
+        Assert.Contains("is not what runs as demo", (await Attach(app, "x64", "demo", _ => { }, "")).Problem, StringComparison.Ordinal);
+        Assert.True(app is { Killed: true, Detached: false });
+    }
+
     /// <summary>The person is told once where to answer, and it goes on by itself after the yes.</summary>
     [Fact]
     public async Task ItWaitsForTheOwner()
@@ -103,7 +137,7 @@ public sealed class DkDebugTests : IDisposable
         {
             using var machine = new Machine(app, "x64");
             using var client = await machine.ConnectAsync();
-            var (found, problem) = await AppDebugging.AttachAsync(new DebugLine(client.GetStream(), Patience), "demo", (_, _) => isFirst ? [_file, other] : [other, _file], _said.Add,
+            var (found, problem) = await AppDebugging.AttachAsync(new DebugLine(client.GetStream(), Patience), "demo", null, (_, _) => isFirst ? [_file, other] : [other, _file], _said.Add,
                 TestContext.Current.CancellationToken);
             Assert.Equal("", problem);
             Assert.Equal(_file, found!.Program);
@@ -135,7 +169,7 @@ public sealed class DkDebugTests : IDisposable
         listener.Start();
         using var client = new TcpClient();
         await client.ConnectAsync((IPEndPoint)listener.LocalEndpoint, TestContext.Current.CancellationToken);
-        var (found, problem) = await AppDebugging.AttachAsync(new DebugLine(client.GetStream(), TimeSpan.FromMilliseconds(300)), "demo", (_, _) => [_file], _said.Add, TestContext.Current.CancellationToken);
+        var (found, problem) = await AppDebugging.AttachAsync(new DebugLine(client.GetStream(), TimeSpan.FromMilliseconds(300)), "demo", null, (_, _) => [_file], _said.Add, TestContext.Current.CancellationToken);
         Assert.Null(found);
         Assert.Contains("does not answer", problem, StringComparison.Ordinal);
     }
@@ -150,7 +184,7 @@ public sealed class DkDebugTests : IDisposable
             var bytes = new byte[random.Next(1, 400)];
             for (var i = 0; i < bytes.Length; i++)
                 bytes[i] = random.Next(4) == 0 ? (byte)"$#+OTl"[random.Next(6)] : (byte)random.Next(256);
-            var (found, problem) = await AppDebugging.AttachAsync(new DebugLine(new Babble(bytes), Patience), "demo", (_, _) => [_file], _said.Add, TestContext.Current.CancellationToken);
+            var (found, problem) = await AppDebugging.AttachAsync(new DebugLine(new Babble(bytes), Patience), "demo", null, (_, _) => [_file], _said.Add, TestContext.Current.CancellationToken);
             Assert.Null(found);
             Assert.NotEqual("", problem);
         }
@@ -166,7 +200,7 @@ public sealed class DkDebugTests : IDisposable
         using var machine = new Machine(app, arch);
         DebuggedApp? found;
         using (var client = await machine.ConnectAsync())
-            (found, _) = await AppDebugging.AttachAsync(new DebugLine(client.GetStream(), Patience), "demo", (_, _) => [_file], _said.Add, TestContext.Current.CancellationToken);
+            (found, _) = await AppDebugging.AttachAsync(new DebugLine(client.GetStream(), Patience), "demo", null, (_, _) => [_file], _said.Add, TestContext.Current.CancellationToken);
         Assert.NotNull(found);
         Assert.True(app.Stopped);
 
@@ -194,11 +228,11 @@ public sealed class DkDebugTests : IDisposable
         return new GdbFakeApp(Code()) { Answer = Status.Ok };
     }
 
-    private async Task<(DebuggedApp? App, string Problem)> Attach(GdbFakeApp app, string arch, string wanted, Action<string> asked)
+    private async Task<(DebuggedApp? App, string Problem)> Attach(GdbFakeApp app, string arch, string wanted, Action<string> asked, string? arguments = null)
     {
         using var machine = new Machine(app, arch);
         using var client = await machine.ConnectAsync();
-        return await AppDebugging.AttachAsync(new DebugLine(client.GetStream(), Patience), wanted, (a, name) =>
+        return await AppDebugging.AttachAsync(new DebugLine(client.GetStream(), Patience), wanted, arguments, (a, name) =>
         {
             asked($"{a}/{name}");
             return [_file + ".none", _file];
