@@ -1269,7 +1269,7 @@ src/User/Runtime/Exceptions/ExceptionDispatch.cs | DotOS.User.Runtime.Exceptions
 src/User/Runtime/Exceptions/ExceptionDispatch.cs | DotOS.User.Runtime.Exceptions.ActiveException.Outer | pointer types 1
 src/User/Runtime/Exceptions/ExceptionDispatch.cs | DotOS.User.Runtime.Exceptions.ExceptionDispatch | unsafe
 src/User/Runtime/Exceptions/ExceptionDispatch.cs | DotOS.User.Runtime.Exceptions.ExceptionDispatch.CallHandler(ulong, FrameRegisters*, nint) | pointer types 1
-src/User/Runtime/Exceptions/ExceptionDispatch.cs | DotOS.User.Runtime.Exceptions.ExceptionDispatch.Dispatch(nint, FrameRegisters*, bool) | pointer types 1, address-of 9, Unsafe calls 1
+src/User/Runtime/Exceptions/ExceptionDispatch.cs | DotOS.User.Runtime.Exceptions.ExceptionDispatch.Dispatch(nint, FrameRegisters*, bool) | pointer types 3, address-of 9, Unsafe calls 1
 src/User/Runtime/Exceptions/ExceptionDispatch.cs | DotOS.User.Runtime.Exceptions.ExceptionDispatch.Initialise() | pointer types 1
 src/User/Runtime/Exceptions/ExceptionDispatch.cs | DotOS.User.Runtime.Exceptions.ExceptionDispatch.Resume(FrameRegisters*) | pointer types 1
 src/User/Runtime/Exceptions/ExceptionDispatch.cs | DotOS.User.Runtime.Exceptions.ExceptionDispatch.RunFinallies(Walk, ActiveException, FrameRegisters*, int) | pointer types 1

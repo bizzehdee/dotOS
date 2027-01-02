@@ -126,6 +126,10 @@ namespace DotOS.User.Runtime.Exceptions
             // Every exception whose handler was below the frame that goes on is over.
             while (record->Active != null && (ulong)record->Active < StackPointer(frame))
                 record->Active = record->Active->Outer;
+            // The frames that it left are gone, but not what they held. The next method to be called has them in its own frame, where the collector takes each
+            // word it has not written yet for a reference.
+            for (var word = (ulong*)thrower; word < (ulong*)StackPointer(frame); word++)
+                *word = 0;
             Resume(&frame);
         }
 
