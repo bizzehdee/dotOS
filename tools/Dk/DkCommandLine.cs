@@ -4,7 +4,8 @@ namespace DotOS.Tools.Dk;
 
 /// <summary>What <c>dk</c> was asked to do (#47), parsed and checked, before any app is looked at.</summary>
 public sealed record DkCommand(string Verb, string? Root, bool Print, string? Arch, IReadOnlyList<string> AppDirectories, int? Cpus, string? Scenario, int? DeployPort, string? Package,
-    int? DebugPort = null, string? App = null, string? Program = null, IReadOnlyList<string>? GdbArguments = null);
+    int? DebugPort = null, string? App = null, string? Program = null, IReadOnlyList<string>? GdbArguments = null,
+    string? Project = null, string? Version = null, string? Output = null);
 
 /// <summary>One script run: the script under the repository root, its arguments, and its extra environment.</summary>
 public sealed record DkPlan(string Script, IReadOnlyList<string> Arguments, IReadOnlyDictionary<string, string> Environment)
@@ -31,13 +32,17 @@ public static partial class DkCommandLine
     public const string Usage = """
         usage: dk [--root DIR] [--print] image [--arch x64|arm64|riscv64|all] [--app PROJECT_DIR]...
                dk [--root DIR] [--print] run --arch x64|arm64|riscv64 [--smp N] [--scenario NAME] [--deploy-port N] [--debug-port N]
+               dk [--root DIR] [--print] package PROJECT_DIR [--arch x64|arm64|riscv64|all] [--version N.N.N] [--output FILE]
                dk deploy PACKAGE [--port N]
                dk [--root DIR] debug APP [--port N] [--program FILE] [-- GDB arguments]
           image      build the disk images (build/build.sh), with each --app project compiled, signed and added to the initrd
           run        boot a built disk image under QEMU (build/run.sh)
+          package    compile, sign and pack one app or driver into a .dkpkg file (build/package.sh), and nothing else. Without --version an app has its
+                     project's; a driver always has its own. Without --output it is in the project's bin
           deploy     install a .dkpkg file in a machine that dk run --deploy-port started, whose owner has to allow it (port 4445 unless given)
           debug      open GDB on an app that runs in a machine that dk run --debug-port started, whose owner has to allow it (port 4446 unless given).
-                     APP is its name, or its number. FILE is the program with its debug information, when it is not in out/<arch>/symbols
+                     APP is its name, or its number. FILE is the program with its debug information, when it is not where
+                     dk image and dk package leave it
           --root     the dotOS checkout; otherwise DOTOS_ROOT, otherwise the nearest one above this directory
           --print    print the command instead of running it
         """;
@@ -53,7 +58,7 @@ public static partial class DkCommandLine
     {
         command = null;
         error = "";
-        string? verb = null, root = null, arch = null, scenario = null, package = null, app = null, program = null;
+        string? verb = null, root = null, arch = null, scenario = null, package = null, app = null, program = null, project = null, version = null, output = null;
         int? cpus = null, deployPort = null, debugPort = null, port = null;
         string[]? gdbArguments = null;
         var print = false;
@@ -72,7 +77,7 @@ public static partial class DkCommandLine
                 case "--print":
                     print = true;
                     continue;
-                case "--root" or "--arch" or "--app" or "--smp" or "--scenario" or "--deploy-port" or "--debug-port" or "--port" or "--program":
+                case "--root" or "--arch" or "--app" or "--smp" or "--scenario" or "--deploy-port" or "--debug-port" or "--port" or "--program" or "--version" or "--output":
                     if (i + 1 >= args.Count)
                     {
                         error = arg + " needs a value";
@@ -90,6 +95,10 @@ public static partial class DkCommandLine
                         scenario = value;
                     else if (arg == "--program")
                         program = value;
+                    else if (arg == "--version")
+                        version = value;
+                    else if (arg == "--output")
+                        output = value;
                     else if (arg is "--deploy-port" or "--debug-port" or "--port")
                     {
                         if (!ushort.TryParse(value, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var number) || number == 0)
@@ -119,6 +128,12 @@ public static partial class DkCommandLine
             if (verb == "deploy" && package == null && !arg.StartsWith('-'))
             {
                 package = arg;
+                continue;
+            }
+
+            if (verb == "package" && project == null && !arg.StartsWith('-'))
+            {
+                project = arg;
                 continue;
             }
 
@@ -155,8 +170,41 @@ public static partial class DkCommandLine
             return false;
         }
 
+        if (verb != null && verb != "package" && (version ?? output) != null)
+        {
+            error = (version != null ? "--version" : "--output") + " belongs to dk package";
+            return false;
+        }
+
         switch (verb)
         {
+            case "package":
+                if (project == null)
+                {
+                    error = "dk package needs the directory of a project";
+                    return false;
+                }
+
+                arch ??= "all";
+                if (arch != "all" && !Arches.Contains(arch))
+                {
+                    error = "--arch must be x64, arm64, riscv64 or all";
+                    return false;
+                }
+
+                if (version != null && !VersionPattern().IsMatch(version))
+                {
+                    error = "--version must be three numbers, such as 1.0.0";
+                    return false;
+                }
+
+                if (cpus != null || scenario != null || apps.Count > 0)
+                {
+                    error = "dk package takes a project, --arch, --version and --output";
+                    return false;
+                }
+
+                break;
             case "deploy":
                 if (package == null)
                 {
@@ -229,14 +277,14 @@ public static partial class DkCommandLine
 
                 break;
             case null:
-                error = "no command: give image, run, deploy or debug";
+                error = "no command: give image, run, package, deploy or debug";
                 return false;
             default:
                 error = "unknown command '" + verb + "'";
                 return false;
         }
 
-        command = new DkCommand(verb, root, print, arch, apps, cpus, scenario, deployPort, package, debugPort, app, program, gdbArguments);
+        command = new DkCommand(verb, root, print, arch, apps, cpus, scenario, deployPort, package, debugPort, app, program, gdbArguments, project, version, output);
         return true;
     }
 
@@ -271,6 +319,18 @@ public static partial class DkCommandLine
         return new DkPlan("build/build.sh", ["--arch", command.Arch!], environment);
     }
 
+    /// <summary>The <c>build/package.sh</c> run for <c>dk package</c>, with both paths absolute: the script runs in the checkout.</summary>
+    public static DkPlan Package(DkCommand command, Func<string, string> absolute)
+    {
+        var arguments = new List<string> { "--arch", command.Arch! };
+        if (command.Version != null)
+            arguments.AddRange(["--version", command.Version]);
+        if (command.Output != null)
+            arguments.AddRange(["--output", absolute(command.Output)]);
+        arguments.Add(absolute(command.Project!));
+        return new DkPlan("build/package.sh", arguments, new Dictionary<string, string>());
+    }
+
     /// <summary>The <c>build/run.sh</c> run for <c>dk run</c>.</summary>
     public static DkPlan Run(DkCommand command)
     {
@@ -284,6 +344,16 @@ public static partial class DkCommandLine
         if (command.Cpus != null)
             arguments.AddRange(["--", "-smp", command.Cpus.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)]);
         return new DkPlan("build/run.sh", arguments, new Dictionary<string, string>());
+    }
+
+    /// <summary>Where a program with its debug information may be: from <c>dk package</c>, which is called as its project is, and from <c>dk image</c>.</summary>
+    public static IReadOnlyList<string> ProgramFiles(string root, string arch, string name)
+    {
+        var packaged = Path.Combine(root, "out", arch, "packaged", "symbols");
+        List<string> files = Directory.Exists(packaged)
+            ? [.. Directory.EnumerateFiles(packaged).Where(file => string.Equals(Path.GetFileName(file), name, StringComparison.OrdinalIgnoreCase))] : [];
+        files.Add(Path.Combine(root, "out", arch, "symbols", name));
+        return files;
     }
 
     /// <summary>
@@ -313,6 +383,9 @@ public static partial class DkCommandLine
 
         return null;
     }
+
+    [GeneratedRegex(@"^(0|[1-9][0-9]{0,8})(\.(0|[1-9][0-9]{0,8})){2}\z")]
+    private static partial Regex VersionPattern();
 
     [GeneratedRegex("^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")]
     private static partial Regex NamePattern();

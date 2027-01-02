@@ -50,6 +50,10 @@ if (command.Verb == "image")
         return Fail(e.Message);
     }
 }
+else if (command.Verb == "package")
+{
+    plan = DkCommandLine.Package(command, Path.GetFullPath);
+}
 else
 {
     plan = DkCommandLine.Run(command);
@@ -110,7 +114,7 @@ static async Task<int> DebugAsync(DkCommand command, string root)
         await client.ConnectAsync(IPAddress.Loopback, port);
         await using var machine = client.GetStream();
         (app, var problem) = await AppDebugging.AttachAsync(new DebugLine(machine, TimeSpan.FromSeconds(10)), command.App!,
-            (arch, name) => Path.GetFullPath(command.Program ?? Path.Combine(root, "out", arch, "symbols", name)), text => Console.Error.WriteLine("dk: " + text), CancellationToken.None);
+            (arch, name) => command.Program != null ? [Path.GetFullPath(command.Program)] : DkCommandLine.ProgramFiles(root, arch, name), text => Console.Error.WriteLine("dk: " + text), CancellationToken.None);
         if (app == null)
             return Fail(problem);
     }

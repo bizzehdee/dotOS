@@ -38,6 +38,15 @@ public sealed class DkCommandLineTests
     }
 
     [Fact]
+    public void AProjectToPackageIsParsed()
+    {
+        static string Absolute(string path) => "/work/" + path;
+        Assert.Equal("build/package.sh --arch all /work/Hello", DkCommandLine.Package(Parse("package", "Hello"), Absolute).Describe());
+        Assert.Equal("build/package.sh --arch arm64 --version 1.2.0 --output '/work/a b.dkpkg' /work/Hello",
+            DkCommandLine.Package(Parse("package", "--arch", "arm64", "Hello", "--version", "1.2.0", "--output", "a b.dkpkg"), Absolute).Describe());
+    }
+
+    [Fact]
     public void AnAppToDebugIsParsed()
     {
         var command = Parse("debug", "my-app");
@@ -55,6 +64,14 @@ public sealed class DkCommandLineTests
     [InlineData("--port must be", new[] { "deploy", "a.dkpkg", "--port", "65536" })]
     [InlineData("--deploy-port must be", new[] { "run", "--arch", "x64", "--deploy-port", "1,x=y" })]
     [InlineData("--deploy-port belongs to dk run", new[] { "image", "--deploy-port", "4445" })]
+    [InlineData("dk package needs", new[] { "package" })]
+    [InlineData("unknown argument", new[] { "package", "a", "b" })]
+    [InlineData("--arch must be", new[] { "package", "a", "--arch", "mips" })]
+    [InlineData("--version must be", new[] { "package", "a", "--version", "1.0" })]
+    [InlineData("--version must be", new[] { "package", "a", "--version", "1.0.0-dev" })]
+    [InlineData("dk package takes", new[] { "package", "a", "--smp", "2" })]
+    [InlineData("--version belongs to dk package", new[] { "image", "--version", "1.0.0" })]
+    [InlineData("--output belongs to dk package", new[] { "deploy", "a.dkpkg", "--output", "b" })]
     [InlineData("dk debug needs", new[] { "debug" })]
     [InlineData("'../app' cannot be the name", new[] { "debug", "../app" })]
     [InlineData("dk debug takes an app", new[] { "debug", "app", "--arch", "x64" })]

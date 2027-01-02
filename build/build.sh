@@ -33,8 +33,7 @@ done
 configuration=Release
 out_dir="$dk_repo_root/out"
 mkdir -p "$out_dir"                    # a fresh clone has none (#255)
-corlib_dll="$dk_repo_root/src/Corlib/bin/$configuration/net11.0/DotOS.Corlib.dll"
-runtime_dll="$dk_repo_root/src/User/Runtime/bin/$configuration/net11.0/DotOS.Runtime.dll"
+. "$dk_repo_root/build/lib/programs.sh"
 probe_dll="$dk_repo_root/tests/RuntimeHelperProbe/bin/$configuration/net11.0/RuntimeHelperProbe.dll"
 
 arches=$(dk_arch_list "$arch_option")
@@ -85,51 +84,32 @@ program_dir() {
     esac
 }
 
-# Each program's kind, and for an app (#58, #59) what its manifest says: one msbuild call per program, which prints JSON.
+# Each program's kind, and for an app what its manifest says.
 declare -A program_kinds=()
 declare -A program_manifests=()
-app_property() { sed -n "s/.*\"$2\": \"\(.*\)\".*/\1/p" <<<"$1"; }
 for program in $user_programs; do
     dk_info "compiling ${program%%=*} to IL"
     dotnet build "$(program_dir "${program#*=}")" --nologo --verbosity quiet -c "$configuration" \
         || dk_die "C# build failed for ${program%%=*}"
-    properties=$(dotnet msbuild "$(program_dir "${program#*=}")" -nologo -getProperty:DotOSKind -getProperty:DotOSServices \
-        -getProperty:DotOSMemoryMiB -getProperty:DotOSThreads -getProperty:DotOSCapabilities -getProperty:DotOSRestart -getProperty:DotOSNetwork -getProperty:DotOSListen -getProperty:DotOSData \
-        -getProperty:DotOSSettings)
-    program_kinds[${program%%=*}]=$(app_property "$properties" DotOSKind)
-    if [ "${program_kinds[${program%%=*}]}" = "App" ]; then
-        manifest=""
-        for pair in services:DotOSServices memory_mib:DotOSMemoryMiB threads:DotOSThreads \
-            capabilities:DotOSCapabilities restart:DotOSRestart network:DotOSNetwork listen:DotOSListen data:DotOSData; do
-            value=$(app_property "$properties" "${pair#*:}")
-            [ -n "$value" ] && manifest+="${pair%%:*} = $value"$'\n'
-        done
-        # Its settings (#60): DotOSSettings holds config.<key> = <type> <default> lines, separated by ';'.
-        settings=$(app_property "$properties" DotOSSettings)
-        [ -n "$settings" ] && manifest+="${settings//;/$'\n'}"$'\n'
-        program_manifests[${program%%=*}]=$manifest
-    fi
+    dk_read_project "$(program_dir "${program#*=}")"
+    program_kinds[${program%%=*}]=$dk_kind
+    program_manifests[${program%%=*}]=$dk_app_manifest
 done
 
 # What keeps two faults of a CPU out of the arm64 images as they are linked (#244).
 if grep -qx arm64 <<<"$arches"; then
     dk_info "building the tool for the Cortex-A53's errata"
-    dotnet build "$dk_repo_root/tools/CortexA53" --nologo --verbosity quiet -c Release \
-        || dk_die "C# build failed for the tool for the Cortex-A53's errata"
+    dk_build_tool CortexA53 "the tool for the Cortex-A53's errata"
 fi
 
 # The signing tool (#45): every program of a safe kind is signed with the build key from the user's data directory, and
 # the signature and the public key travel in the initrd beside it.
 dk_info "building the signing tool"
-dotnet build "$dk_repo_root/tools/Sign" --nologo --verbosity quiet -c "$configuration" \
-    || dk_die "C# build failed for the signing tool"
-dk_sign="$dk_repo_root/tools/Sign/bin/$configuration/net11.0/dk-sign.dll"
+dk_build_tool Sign "the signing tool"
 
 # The manifest tool (#50): a Driver-kind program's driver.manifest, from the attributes in its IL.
 dk_info "building the driver manifest tool"
-dotnet build "$dk_repo_root/tools/DriverManifest" --nologo --verbosity quiet -c "$configuration" \
-    || dk_die "C# build failed for the driver manifest tool"
-dk_manifest="$dk_repo_root/tools/DriverManifest/bin/$configuration/net11.0/dk-manifest.dll"
+dk_build_tool DriverManifest "the driver manifest tool"
 
 # The authorities whose certificates are trusted (#93): Mozilla's pinned list, in the form that the Package subsystem reads.
 dk_info "making the list of trusted authorities"
@@ -151,7 +131,7 @@ dk_package_version() {
     mkdir -p "$staged"
     cp "$out_dir/$1/user/$2" "$staged/$2"
     printf '%sconfig.version = string %s\n' "${program_manifests[$2]}" "$4" > "$staged/$2.manifest"
-    dotnet "$dk_sign" sign "$staged/$2" "$3" App "$2" --manifest "$staged/$2.manifest" || dk_die "signing $2 $4 failed"
+    dk_sign_program App "$2" "$3" "$staged/$2"
 }
 
 # A driver as it is, in another version (#80), signed again; with "changed", its manifest is then not the one that was signed. For the packages
@@ -163,7 +143,7 @@ dk_driver_version() {
     mkdir -p "$staged"
     cp "$out_dir/$arch/user/$name" "$staged/$name"
     sed "s/^version = .*/version = $version/" "$out_dir/$arch/user/$name.manifest" > "$staged/$name.manifest"
-    dotnet "$dk_sign" sign "$staged/$name" "$il" Driver "$name" --manifest "$staged/$name.manifest" || dk_die "signing $name $version failed"
+    dk_sign_program Driver "$name" "$il" "$staged/$name"
     [ -z "$how" ] || sed -i 's/^interfaces = .*/interfaces = IOther/' "$staged/$name.manifest"
 }
 
@@ -221,17 +201,14 @@ for arch in $arches; do
                 ;;
         esac
         dk_info "[$arch] compiling $name to an ELF object and linking it"
-        dk_ilc_compile_program "$ilc" "$arch" "$(program_dir "${program#*=}")/bin/$configuration/net11.0/$name.dll" "$corlib_dll" \
-            "$out_dir/$arch/user/obj/$name.o" "$jit" "$runtime_dll"
-        dk_link_user "$arch" "$out_dir/$arch/user/$name" "$out_dir/$arch/user/obj/$name.o" "${user_objects[@]}"
         il="$(program_dir "${program#*=}")/bin/$configuration/net11.0/$name.dll"
+        dk_compile_program "$ilc" "$arch" "$jit" "$il" "$out_dir/$arch/user/$name" "${user_objects[@]}"
         case "${program_kinds[$name]}" in
             Driver)
                 # A driver package (#50): the manifest from its attributes, one signature over the ELF and the manifest, and,
                 # for a boot-start driver, drivers/<name>/ in the initrd (the disk layout less the architecture folder).
-                dotnet "$dk_manifest" "$il" "$out_dir/$arch/user/$name.manifest" "$arch" || dk_die "no manifest for $name"
-                dotnet "$dk_sign" sign "$out_dir/$arch/user/$name" "$il" Driver "$name" --manifest "$out_dir/$arch/user/$name.manifest" \
-                    || dk_die "signing $name failed"
+                dk_driver_manifest "$arch" "$il" "$out_dir/$arch/user/$name"
+                dk_sign_program Driver "$name" "$il" "$out_dir/$arch/user/$name"
                 if grep -qx 'boot_start = true' "$out_dir/$arch/user/$name.manifest"; then
                     initrd_files+=("$out_dir/$arch/user/$name::drivers/$name/driver.elf"
                         "$out_dir/$arch/user/$name.sig::drivers/$name/driver.elf.sig"
@@ -257,15 +234,13 @@ for arch in $arches; do
         if [ "${program_kinds[$name]}" = "App" ]; then
             printf '%s' "${program_manifests[$name]}" > "$out_dir/$arch/user/$name.manifest"
             initrd_files+=("$out_dir/$arch/user/$name.manifest")
-            dotnet "$dk_sign" sign "$out_dir/$arch/user/$name" "$il" App "$name" --manifest "$out_dir/$arch/user/$name.manifest" \
-                || dk_die "signing $name failed"
+            dk_sign_program App "$name" "$il" "$out_dir/$arch/user/$name"
             initrd_files+=("$out_dir/$arch/user/$name.sig")
             continue
         fi
         case "${program_kinds[$name]}" in
-            Subsystem|App|Library)
-                dotnet "$dk_sign" sign "$out_dir/$arch/user/$name" "$il" \
-                    "${program_kinds[$name]}" "$name" || dk_die "signing $name failed"
+            Subsystem|Library)
+                dk_sign_program "${program_kinds[$name]}" "$name" "$il" "$out_dir/$arch/user/$name"
                 initrd_files+=("$out_dir/$arch/user/$name.sig")
                 ;;
             *)

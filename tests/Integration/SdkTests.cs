@@ -20,35 +20,7 @@ public sealed class SdkTests : IDisposable
     public async Task TemplatesBuildSafeCodeAndPassTheirHostTestsAndDkRuns()
     {
         var token = TestContext.Current.CancellationToken;
-        var version = "0.8.0-test." + DateTime.UtcNow.ToString("yyyyMMddHHmmss", System.Globalization.CultureInfo.InvariantCulture);
-        var feed = Path.Combine(_scratch, "feed");
-        var work = Directory.CreateDirectory(Path.Combine(_scratch, "work")).FullName;
-        var hive = Path.Combine(_scratch, "hive");
-        var environment = new Dictionary<string, string>
-        {
-            ["NUGET_PACKAGES"] = Path.Combine(_scratch, "nuget"),
-            ["DOTNET_CLI_TELEMETRY_OPTOUT"] = "1",
-            ["DOTNET_NOLOGO"] = "1",
-        };
-
-        await Succeed(Path.Combine(RepositoryLayout.RepositoryRoot, "build", "pack.sh"), ["--version", version, "--output", feed], RepositoryLayout.RepositoryRoot, environment);
-        foreach (var package in new[] { "DotOS.Sdk", "DotOS.Sdk.Testing", "DotOS.Templates", "DotOS.Dk" })
-            Assert.True(File.Exists(Path.Combine(feed, $"{package}.{version}.nupkg")), $"{package} was not packed");
-
-        var cache = Environment.GetEnvironmentVariable("NUGET_PACKAGES") is { Length: > 0 } own ? own
-            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".nuget", "packages");
-        await File.WriteAllTextAsync(Path.Combine(work, "nuget.config"), $"""
-            <?xml version="1.0" encoding="utf-8"?>
-            <configuration>
-              <packageSources>
-                <clear />
-                <add key="dotos" value="{feed}" />
-                <add key="machine-cache" value="{cache}" />
-              </packageSources>
-            </configuration>
-            """, token);
-
-        await Succeed("dotnet", ["new", "install", Path.Combine(feed, $"DotOS.Templates.{version}.nupkg"), "--debug:custom-hive", hive], work, environment);
+        var (version, feed, work, hive, environment) = await PackAsync(token);
         await Succeed("dotnet", ["new", "dk-app", "-n", "Hello", "--debug:custom-hive", hive], work, environment);
         await Succeed("dotnet", ["new", "dk-library", "-n", "Greetings", "--debug:custom-hive", hive], work, environment);
         await Succeed("dotnet", ["new", "dk-driver", "-n", "Sample.Driver", "--debug:custom-hive", hive], work, environment);
@@ -118,6 +90,130 @@ public sealed class SdkTests : IDisposable
         Assert.Equal($"DK_APPS=Hello={hello} build/build.sh --arch x64", print.StandardOutput.Trim());
         var refused = await Run("dotnet", ["dk", "--root", RepositoryLayout.RepositoryRoot, "run", "--arch", "mips"], work, environment);
         Assert.Equal(2, refused.ExitCode);
+    }
+
+    /// <summary>
+    /// <c>dk package</c> (#198): an app and a driver from the templates, each packed for every architecture, and deployed into a running machine. Nothing of the
+    /// system is built for that, and nothing at all the second time.
+    /// </summary>
+    [Fact]
+    public async Task AnAppAndADriverArePackedAndDeployed()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var (_, _, work, hive, environment) = await PackAsync(token);
+        await Succeed("dotnet", ["new", "dk-app", "-n", "Hello", "--debug:custom-hive", hive], work, environment);
+        await Succeed("dotnet", ["new", "dk-driver", "-n", "Sample.Driver", "--debug:custom-hive", hive], work, environment);
+        var before = SystemFiles();
+        Assert.NotEmpty(before);
+
+        var app = Path.Combine(_scratch, "hello.dkpkg");
+        var first = await Dk(["package", "Hello/Hello", "--output", app], work, environment);
+        var driver = await Dk(["package", "Sample.Driver/Sample.Driver"], work, environment);
+        Assert.Equal(before, SystemFiles());
+        foreach (var output in new[] { first, driver })
+        {
+            Assert.DoesNotContain("PRIVATE KEY", output.Transcript, StringComparison.Ordinal);
+            Assert.DoesNotContain("has not changed", output.Transcript, StringComparison.Ordinal);
+        }
+
+        var made = Made("Hello");
+        Assert.Equal(6, made.Count);
+        var second = await Dk(["package", "Hello/Hello", "--version", "1.1.0", "--output", app + ".newer"], work, environment);
+        Assert.Equal(3, second.StandardOutput.Split("Hello has not changed").Length - 1);
+        Assert.Equal(made, Made("Hello"));
+
+        // A change is seen, for the one architecture that was asked for.
+        await File.AppendAllTextAsync(Path.Combine(work, "Hello", "Hello", "Greeting.cs"), "namespace Hello { public static class More { public static int One(int n) => n + 1; } }\n", token);
+        await Dk(["package", "Hello/Hello", "--arch", "x64", "--output", app + ".x64"], work, environment);
+        var changed = Made("Hello").Except(made).Select(each => each.Item1).ToList();
+        Assert.Equal(2, changed.Count);
+        Assert.All(changed, path => Assert.Contains(Path.Combine("out", "x64"), path, StringComparison.Ordinal));
+
+        var refused = await Run("dotnet", [DkTool, "--root", RepositoryLayout.RepositoryRoot, "package", "Sample.Driver/Sample.Driver", "--version", "2.0.0"], work, environment);
+        Assert.NotEqual(0, refused.ExitCode);
+        Assert.Contains("version is in its [Driver] attribute", refused.StandardError, StringComparison.Ordinal);
+
+        var driverPackage = Path.Combine(work, "Sample.Driver", "Sample.Driver", "bin", "sample-driver-0.1.0.dkpkg");
+        foreach (var arch in new[] { "x64", "arm64", "riscv64" })
+            await DeployBoth(arch, app, app + ".newer", driverPackage);
+    }
+
+    private static async Task DeployBoth(string arch, string app, string newer, string driver)
+    {
+        var (qemu, port) = DeployTests.Start(arch);
+        await using var running = qemu;
+        var shell = new TypedShell(qemu, arch);
+        await shell.SeeAsync("user init: the system is up");
+        await shell.SeeAsync("user deploy: listening on dotos.deploy");
+        await shell.SeeAsync("user device: the drivers on the disk are known");
+        await shell.SeeAsync("user filesystem: \\S+ is mounted at /, fat32 'DOTOS'");
+        var asked = new TaskCompletionSource();
+        var first = DeployTests.DeployAsync(port, app, asked);
+        await Task.WhenAny(asked.Task, first);
+        // For its first second a question takes no answer.
+        await Task.Delay(TimeSpan.FromSeconds(3), TestContext.Current.CancellationToken);
+        await qemu.WriteInputAsync("y\r");
+        Assert.Equal((true, "installed hello 1.0.0"), await first);
+        await shell.AskAsync("run hello", "user hello: .*through Name.*");
+        Assert.Equal((true, "installed hello 1.1.0"), await DeployTests.DeployAsync(port, newer));
+        Assert.Equal((true, "installed sample-driver 0.1.0"), await DeployTests.DeployAsync(port, driver));
+        await shell.AskAsync("drv list", "(dk> )?sample-driver 0.1.0 .*");
+        Assert.DoesNotContain("panic: ", qemu.OutputSoFar);
+    }
+
+    private static string DkTool => Path.Combine(RepositoryLayout.RepositoryRoot, "tools", "Dk", "bin", "Release", "net11.0", "dk.dll");
+
+    private static Task<ProcessResult> Dk(string[] arguments, string directory, Dictionary<string, string> environment) =>
+        Succeed("dotnet", [DkTool, "--root", RepositoryLayout.RepositoryRoot, .. arguments], directory, environment);
+
+    // The kernels, the programs of the system and the images, with when each was written.
+    private static List<(string, DateTime)> SystemFiles() =>
+    [
+        .. new[] { "x64", "arm64", "riscv64" }.SelectMany(arch => Directory.EnumerateFiles(Path.Combine(RepositoryLayout.OutDirectory, arch, "user"))
+                .Append(Path.Combine(RepositoryLayout.OutDirectory, arch, "kernel.elf")).Append(Path.Combine(RepositoryLayout.OutDirectory, arch, "initrd.tar")))
+            .Append(Path.Combine(RepositoryLayout.OutDirectory, "disk.img")).Order(StringComparer.Ordinal).Select(path => (path, File.GetLastWriteTimeUtc(path))),
+    ];
+
+    // What was compiled of a program: its object and its image with everything in it, for each architecture.
+    private static List<(string, DateTime)> Made(string program) =>
+    [
+        .. new[] { "x64", "arm64", "riscv64" }.Select(arch => Path.Combine(RepositoryLayout.OutDirectory, arch, "packaged"))
+            .SelectMany(packaged => new[] { Path.Combine(packaged, "user", "obj", program + ".o"), Path.Combine(packaged, "symbols", program) })
+            .Where(File.Exists).Select(path => (path, File.GetLastWriteTimeUtc(path))),
+    ];
+
+    /// <summary>The SDK's packages at a version of their own, and a directory whose projects take them, with the templates in a store of their own.</summary>
+    private async Task<(string Version, string Feed, string Work, string Hive, Dictionary<string, string> Environment)> PackAsync(CancellationToken token)
+    {
+        var version = "0.8.0-test." + DateTime.UtcNow.ToString("yyyyMMddHHmmss", System.Globalization.CultureInfo.InvariantCulture);
+        var feed = Path.Combine(_scratch, "feed");
+        var work = Directory.CreateDirectory(Path.Combine(_scratch, "work")).FullName;
+        var hive = Path.Combine(_scratch, "hive");
+        // Only the projects in work have the scratch cache: what dk runs in the checkout uses the machine's.
+        var environment = new Dictionary<string, string> { ["DOTNET_CLI_TELEMETRY_OPTOUT"] = "1", ["DOTNET_NOLOGO"] = "1" };
+
+        await Succeed(Path.Combine(RepositoryLayout.RepositoryRoot, "build", "pack.sh"), ["--version", version, "--output", feed], RepositoryLayout.RepositoryRoot, environment);
+        foreach (var package in new[] { "DotOS.Sdk", "DotOS.Sdk.Testing", "DotOS.Templates", "DotOS.Dk" })
+            Assert.True(File.Exists(Path.Combine(feed, $"{package}.{version}.nupkg")), $"{package} was not packed");
+
+        var cache = Environment.GetEnvironmentVariable("NUGET_PACKAGES") is { Length: > 0 } own ? own
+            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".nuget", "packages");
+        await File.WriteAllTextAsync(Path.Combine(work, "nuget.config"), $"""
+            <?xml version="1.0" encoding="utf-8"?>
+            <configuration>
+              <packageSources>
+                <clear />
+                <add key="dotos" value="{feed}" />
+                <add key="machine-cache" value="{cache}" />
+              </packageSources>
+              <config>
+                <add key="globalPackagesFolder" value="{Path.Combine(_scratch, "nuget")}" />
+              </config>
+            </configuration>
+            """, token);
+
+        await Succeed("dotnet", ["new", "install", Path.Combine(feed, $"DotOS.Templates.{version}.nupkg"), "--debug:custom-hive", hive], work, environment);
+        return (version, feed, work, hive, environment);
     }
 
     // A built app or library: safe (no UnverifiableCodeAttribute) and compiled against dotOS's assemblies, not the BCL.

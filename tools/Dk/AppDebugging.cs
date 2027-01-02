@@ -17,9 +17,9 @@ public static partial class AppDebugging
     private static readonly TimeSpan BetweenQuestions = TimeSpan.FromMilliseconds(500);
 
     /// <param name="wanted">The app's name, or its number in the machine.</param>
-    /// <param name="programFor">The program file for an architecture and an app's name.</param>
+    /// <param name="programsFor">Where the program file for an architecture and an app's name may be: the one that runs is taken.</param>
     public static async Task<(DebuggedApp? App, string Problem)> AttachAsync(
-        DebugLine line, string wanted, Func<string, string, string> programFor, Action<string> say, CancellationToken cancellation)
+        DebugLine line, string wanted, Func<string, string, IReadOnlyList<string>> programsFor, Action<string> say, CancellationToken cancellation)
     {
         if (await line.AskAsync("qSupported:swbreak+", cancellation) == null)
             return (null, "the machine does not answer: was it started with --debug-port, is it up, and is no other debugger on the line?");
@@ -41,29 +41,39 @@ public static partial class AppDebugging
         if (name == null)
             return (null, unknown);
 
-        var file = programFor(architecture, name);
-        if (!File.Exists(file))
-            return (null, $"there is no program file {file}: build it, or give --program");
-        var program = ProgramFile.Parse(await File.ReadAllBytesAsync(file, cancellation));
-        if (program == null)
-            return (null, $"{file} is no program of dotOS");
-        if (program.Architecture != architecture)
-            return (null, $"{file} is for {program.Architecture}, and the machine is {architecture}");
+        var programs = new List<(string File, ProgramFile Program)>();
+        var files = programsFor(architecture, name);
+        problem = $"there is no program file {files[^1]}: build it, or give --program";
+        foreach (var file in files.Where(File.Exists))
+        {
+            var program = ProgramFile.Parse(await File.ReadAllBytesAsync(file, cancellation));
+            if (program?.Architecture == architecture)
+                programs.Add((file, program));
+            else
+                problem = program == null ? $"{file} is no program of dotOS" : $"{file} is for {program.Architecture}, and the machine is {architecture}";
+        }
 
+        if (programs.Count == 0)
+            return (null, problem);
         if ((await line.AskAsync(string.Create(CultureInfo.InvariantCulture, $"vAttach;{id:x}"), cancellation))?.StartsWith('T') != true)
             return (null, $"{name} could not be attached to: it may just have ended");
-        var isSame = false;
+        string? running = null;
         try
         {
-            isSame = await IsRunningAsync(line, program, cancellation);
+            foreach (var (file, program) in programs)
+            {
+                if (running == null && await IsRunningAsync(line, program, cancellation))
+                    running = file;
+            }
         }
         finally
         {
-            if (!isSame)
+            if (running == null)
                 await line.AskAsync("D", CancellationToken.None);
         }
 
-        return isSame ? (new DebuggedApp(name, architecture, file), "") : (null, $"{file} is not what runs as {name}: it was built at another time");
+        return running != null ? (new DebuggedApp(name, architecture, running), "")
+            : (null, $"{string.Join(" and ", programs.Select(each => each.File))} is not what runs as {name}: it was built at another time");
     }
 
     private static async Task<string> EnableAsync(DebugLine line, Action<string> say, CancellationToken cancellation)
