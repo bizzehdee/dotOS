@@ -92,7 +92,7 @@ public sealed class RaspberryPiUsbTests
 
             var socket = Qmp.NewSocketPath();
             await using var qemu = Qemu.StartTestImage(Qemu.RaspberryPi, image: card, interactive: true, qemuArguments:
-                ["-append", $"dk.test-exit dk.test-scenario=shell dk.system={system}", .. Qmp.Arguments(socket), .. HubKeyboardAndMouse,
+                ["-initrd", RepositoryLayout.RequireBuilt(Path.Combine(RepositoryLayout.OutDirectory, "arm64", "initrd-test.tar")), "-append", $"dk.test-exit dk.test-scenario=shell dk.system={system}", .. Qmp.Arguments(socket), .. HubKeyboardAndMouse,
                     "-netdev", "user,id=net0,net=10.0.11.0/24,restrict=on", "-device", $"usb-net,netdev=net0,bus={Bus},port=1.4"]);
             await using var qmp = await Qmp.ConnectAsync(socket, Qemu.BootTimeout, cancellation);
             var shell = new TypedShell(qemu, Qemu.RaspberryPi);

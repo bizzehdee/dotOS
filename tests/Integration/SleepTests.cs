@@ -88,7 +88,7 @@ public sealed class SleepTests
                 await FatImage.MakeAsync(ImageOf(label), label, 1, cancellation);
             var socket = Qmp.NewSocketPath();
             var system = Path.Combine(directory, "disk.img");
-            File.Copy(RepositoryLayout.RequireBuilt(Path.Combine(RepositoryLayout.OutDirectory, "disk.img")), system);
+            File.Copy(RepositoryLayout.DiskImageWithTests, system);
             await using var qemu = Qemu.StartTestImage("x64", image: system, interactive: true, iommu: iommu, qemuArguments:
             [
                 .. Suspendable, .. Qmp.Arguments(socket), "-machine", "i8042=off", "-vga", "none", .. labels.SelectMany(label => (string[])["-drive", $"if=none,id={label},format=raw,file={ImageOf(label)}"]),
@@ -224,7 +224,7 @@ public sealed class SleepTests
         try
         {
             var system = Path.Combine(directory, "disk.img");
-            File.Copy(RepositoryLayout.RequireBuilt(Path.Combine(RepositoryLayout.OutDirectory, "disk.img")), system);
+            File.Copy(RepositoryLayout.DiskImageWithTests, system);
             await using var server = new WebServer(null, null);
             server.Files["/lines.txt"] = Encoding.ASCII.GetBytes(string.Concat(Enumerable.Range(1, Lines).Select(i => $"line {i} {new string('.', 60)}\n")));
             var isHalf = new TaskCompletionSource();

@@ -69,7 +69,7 @@ public sealed class LockTests
         try
         {
             var disk = Path.Combine(directory, "disk.img");
-            File.Copy(RepositoryLayout.RequireBuilt(Path.Combine(RepositoryLayout.OutDirectory, "disk.img")), disk);
+            File.Copy(RepositoryLayout.DiskImageWithTests, disk);
             await using var person = await PersonAtScreen.StartAsync("x64", image: disk, more: ["-global", "ICH9-LPC.disable_s3=0"]);
             await SeeNoCoverAsync(person);
             for (var i = 1; i <= 2; i++)
@@ -106,7 +106,7 @@ public sealed class LockTests
         try
         {
             var disk = Path.Combine(directory, "disk.img");
-            File.Copy(RepositoryLayout.RequireBuilt(Path.Combine(RepositoryLayout.OutDirectory, "disk.img")), disk);
+            File.Copy(RepositoryLayout.DiskImageWithTests, disk);
             await using (var person = await PersonAtScreen.StartAsync(arch, image: disk))
             {
                 await SeeNoCoverAsync(person);

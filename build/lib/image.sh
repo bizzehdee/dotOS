@@ -17,10 +17,10 @@ dk_debug_scenarios="user-runtime user-bcl user-exceptions user-tasks user-gc"
 # Where the image's kernels are. Those of a system that is installed later are in a directory of its version beside it (#166).
 dk_image_system=EFI/dotOS/image
 
-# dk_build_esp <esp dir> <limine loader dir> <arch>...: the files every image's ESP holds.
+# dk_build_esp <esp dir> <limine loader dir> <initrd> <arch>...: the files an image's ESP holds, with that file of out/<arch> as its initrd.
 dk_build_esp() {
-    local esp="$1" loaders="$2"
-    shift 2
+    local esp="$1" loaders="$2" initrd="$3"
+    shift 3
     rm -rf "$esp"
     # Where a new system goes (#166) is there from the beginning: near the other in /EFI, since only then can the two change places.
     mkdir -p "$esp/EFI/BOOT" "$esp/EFI/PREVIOUS"
@@ -29,7 +29,7 @@ dk_build_esp() {
         cp "$loaders/$(dk_efi_loader "$arch")" "$esp/EFI/BOOT/"
         mkdir -p "$esp/$dk_image_system/$(dk_limine_arch "$arch")"
         cp "$dk_repo_root/out/$arch/kernel.elf" "$esp/$dk_image_system/$(dk_limine_arch "$arch")/kernel.elf"
-        cp "$dk_repo_root/out/$arch/initrd.tar" "$esp/$dk_image_system/$(dk_limine_arch "$arch")/initrd.tar"
+        cp "$dk_repo_root/out/$arch/$initrd" "$esp/$dk_image_system/$(dk_limine_arch "$arch")/initrd.tar"
     done
     # The drivers that are not in an initrd (#80), as build.sh left them.
     for arch in "$@"; do

@@ -96,7 +96,7 @@ public sealed class PowerTests
         try
         {
             var disk = Path.Combine(directory, "disk.img");
-            File.Copy(RepositoryLayout.RequireBuilt(Path.Combine(RepositoryLayout.OutDirectory, "disk.img")), disk);
+            File.Copy(RepositoryLayout.DiskImageWithTests, disk);
             for (var boot = 0; boot < 2; boot++)
             {
                 await using var qemu = Qemu.StartTestImage(arch, qemuArguments: CapabilityTests.FourCpus, image: disk, interactive: true);
@@ -165,7 +165,7 @@ public sealed class PowerTests
         try
         {
             var disk = Path.Combine(directory, "disk.img");
-            File.Copy(RepositoryLayout.RequireBuilt(Path.Combine(RepositoryLayout.OutDirectory, "disk.img")), disk);
+            File.Copy(RepositoryLayout.DiskImageWithTests, disk);
             var socket = Qmp.NewSocketPath();
             await using var qemu = Qemu.StartTestImage(arch, qemuArguments: [.. CapabilityTests.FourCpus, .. machine, .. Qmp.Arguments(socket)], image: disk, interactive: true);
             await using var qmp = await Qmp.ConnectAsync(socket, StepTimeout, cancellation);

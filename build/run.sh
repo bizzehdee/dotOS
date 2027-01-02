@@ -122,7 +122,9 @@ if [ -n "$machine" ]; then
         [ -z "$system_volume" ] || command_line="${command_line:+$command_line }dk.system=$system_volume"
     fi
     # QEMU does here what the firmware does on the board: it puts the three into memory, and the command line into the device tree.
-    dk_run_qemu -machine raspi3b -kernel "$out_dir/arm64/kernel8.img" -initrd "$out_dir/arm64/initrd.tar" -dtb "$out_dir/arm64/bcm2710-rpi-3-b.dtb" \
+    initrd=initrd.tar
+    case "$command_line" in dk.test-exit*) initrd=initrd-test.tar ;; esac
+    dk_run_qemu -machine raspi3b -kernel "$out_dir/arm64/kernel8.img" -initrd "$out_dir/arm64/$initrd" -dtb "$out_dir/arm64/bcm2710-rpi-3-b.dtb" \
         -append "$command_line" -serial stdio -display none -no-reboot -semihosting "${extra[@]}"
 fi
 

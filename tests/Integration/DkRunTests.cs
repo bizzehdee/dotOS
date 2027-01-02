@@ -17,8 +17,10 @@ public sealed class DkRunTests
     {
         await using var machine = Start("--arch", arch, "--devices", "nvme,sata,virtio-blk,usb-disk,virtio-net,e1000e,usb-net,usb-kbd,usb-mouse,usb-hub,edu");
         var shell = new TypedShell(machine, arch);
-        foreach (var driver in (string[])["nvme", "ahci", "virtio-blk", "usb-storage", "virtio-net", "e1000e", "usb-net", "usb-hid", "usb-hub", "edu-driver"])
+        foreach (var driver in (string[])["nvme", "ahci", "virtio-blk", "usb-storage", "virtio-net", "e1000e", "usb-net", "usb-hid", "usb-hub"])
             await shell.SeeAsync($"user device: started {driver} .*");
+        // That one is for whoever writes a driver: the tests' own is not in an ordinary image (#265).
+        await shell.SeeAsync("user device: no driver for node [0-9]+ \\(pci:1234:11e8\\)");
         foreach (var disk in (string[])["nvme", "ahci", "virtio-blk", "usb-storage"])
             await shell.SeeAsync($"user {disk}: device [0-9]+: {EmptyDiskBlocks} blocks of 512 bytes.*");
         await shell.SeeAsync("user usb-hid: device [0-9]+: keyboard");

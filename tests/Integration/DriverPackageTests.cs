@@ -1,4 +1,5 @@
 using System.Formats.Tar;
+using System.Text.RegularExpressions;
 using DotOS.Drivers;
 using DotOS.Tests.Integration.Infrastructure;
 using DotOS.Tools.Sign;
@@ -21,13 +22,50 @@ public sealed class DriverPackageTests : IDisposable
 
     public void Dispose() => Directory.Delete(_directory, recursive: true);
 
+    /// <summary>Only the images of the tests have the tests' programs (#265): they take memory, and a test driver takes the device of somebody who writes one.</summary>
+    [Theory]
+    [MemberData(nameof(Architectures))]
+    public async Task AnOrdinaryInitrdHasNoProgramOfTheTests(string arch)
+    {
+        _ = RepositoryLayout.KernelImage(arch);
+        var ordinary = await MembersAsync("initrd.tar");
+        var all = await MembersAsync("initrd-test.tar");
+        Assert.Contains("init", ordinary);
+        Assert.Contains("greeter-app", ordinary);
+        Assert.Empty(ordinary.Except(all));
+
+        // Each directory of tests/UserPrograms has a project whose program has the name that build.sh gives.
+        var build = await File.ReadAllTextAsync(Path.Combine(RepositoryLayout.RepositoryRoot, "build", "build.sh"), TestContext.Current.CancellationToken);
+        var programs = Regex.Matches(build, "([a-z0-9-]+)=tests/UserPrograms/").Select(match => match.Groups[1].Value).Where(name => name != "package-app").ToArray();
+        Assert.NotEmpty(programs);
+        foreach (var program in programs)
+        {
+            Assert.Contains(all, IsOf);
+            Assert.DoesNotContain(ordinary, IsOf);
+
+            bool IsOf(string member) => member == program || member.StartsWith($"drivers/{program}/", StringComparison.Ordinal);
+        }
+
+        Assert.DoesNotContain(ordinary, member => member.Contains("fixture-", StringComparison.Ordinal));
+
+        async Task<List<string>> MembersAsync(string archive)
+        {
+            var names = new List<string>();
+            await using var initrd = File.OpenRead(Path.Combine(RepositoryLayout.OutDirectory, arch, archive));
+            var reader = new TarReader(initrd);
+            while (await reader.GetNextEntryAsync(cancellationToken: TestContext.Current.CancellationToken) is { } entry)
+                names.Add(entry.Name);
+            return names;
+        }
+    }
+
     [Theory]
     [MemberData(nameof(Architectures))]
     public async Task TheTestDriversPackageIsInTheInitrdAndSigned(string arch)
     {
         _ = RepositoryLayout.KernelImage(arch);
         var members = new Dictionary<string, string>();
-        await using (var initrd = File.OpenRead(Path.Combine(RepositoryLayout.OutDirectory, arch, "initrd.tar")))
+        await using (var initrd = File.OpenRead(Path.Combine(RepositoryLayout.OutDirectory, arch, "initrd-test.tar")))
         {
             var reader = new TarReader(initrd);
             while (await reader.GetNextEntryAsync(cancellationToken: TestContext.Current.CancellationToken) is { } entry)

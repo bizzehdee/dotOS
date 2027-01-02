@@ -25,7 +25,7 @@ public sealed class PermissionTests
         try
         {
             var disk = Path.Combine(directory, "disk.img");
-            File.Copy(RepositoryLayout.RequireBuilt(Path.Combine(RepositoryLayout.OutDirectory, "disk.img")), disk);
+            File.Copy(RepositoryLayout.DiskImageWithTests, disk);
             await using (var person = await PersonAtScreen.StartAsync(arch, "", disk))
             {
                 var shell = person.Shell;
@@ -81,7 +81,7 @@ public sealed class PermissionTests
         try
         {
             var disk = Path.Combine(directory, "disk.img");
-            File.Copy(RepositoryLayout.RequireBuilt(Path.Combine(RepositoryLayout.OutDirectory, "disk.img")), disk);
+            File.Copy(RepositoryLayout.DiskImageWithTests, disk);
             await using (var person = await PersonAtScreen.StartAsync(arch, "", disk))
             {
                 var shell = person.Shell;

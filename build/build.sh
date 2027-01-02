@@ -53,7 +53,7 @@ dotnet build "$dk_repo_root/tests/RuntimeHelperProbe/RuntimeHelperProbe.csproj" 
     -c "$configuration" \
     || dk_die "C# build failed for the runtime helper probe"
 
-# The user programs every initrd carries (#30, #32): <name>=<project directory>. Each project's assembly is called
+# The user programs of the initrds (#30, #32): <name>=<project directory>. Those under tests/ are only in initrd-test.tar (#265). Each project's assembly is called
 # <name>, and so is the program in the initrd.
 # The in-tree sample app (#47) is one; DK_APPS (`dk image --app`) adds more, as "<name>=<project directory>" pairs.
 user_programs="init=src/User/Subsystems/Init test-driver=tests/UserPrograms/TestDriver edu-driver=tests/UserPrograms/EduDriver intx-driver=tests/UserPrograms/IntxDriver acpi-button=src/User/Drivers/Acpi/AcpiButton acpi-battery=src/User/Drivers/Acpi/AcpiBattery acpi-ac=src/User/Drivers/Acpi/AcpiAc acpi-thermal=src/User/Drivers/Acpi/AcpiThermal acpi-events=src/User/Drivers/Acpi/AcpiEvents dt-platform=src/User/Drivers/Bus/DtPlatform pci=src/User/Drivers/Bus/Pci uart16550=src/User/Drivers/Misc/Uart16550 pl011=src/User/Drivers/Misc/Pl011 cmos-rtc=src/User/Drivers/Misc/CmosRtc pl031-rtc=src/User/Drivers/Misc/Pl031Rtc goldfish-rtc=src/User/Drivers/Misc/GoldfishRtc bcm-gpio=src/User/Drivers/Misc/BcmGpio boot-framebuffer=src/User/Drivers/Display/BootFramebuffer ps2=src/User/Drivers/Input/Ps2 boot-clock=src/User/Drivers/Misc/BootClock display=src/User/Subsystems/Display desktop=src/User/Subsystems/Desktop software=src/User/Subsystems/Software picker=src/User/Subsystems/Picker files=src/User/Subsystems/Files settings=src/User/Subsystems/Settings terminal=src/User/Subsystems/Terminal name=src/User/Subsystems/Name process=src/User/Subsystems/Process device=src/User/Subsystems/Device storage=src/User/Subsystems/Storage filesystem=src/User/Subsystems/FileSystem network=src/User/Subsystems/Network network-tests=tests/UserPrograms/NetworkTests network-app=tests/UserPrograms/NetworkApp window-app=tests/UserPrograms/WindowApp permission-app=tests/UserPrograms/PermissionApp gui-app=tests/UserPrograms/GuiApp text-editor=src/User/Apps/TextEditor test-fs=tests/UserPrograms/TestFileSystem file-tests=tests/UserPrograms/FileTests volume-tests=tests/UserPrograms/VolumeTests device-tests=tests/UserPrograms/DeviceTests input=src/User/Subsystems/Input time=src/User/Subsystems/Time console=src/User/Subsystems/Console shell=src/User/Subsystems/Shell fetch=src/User/Apps/Fetch ls=src/User/Apps/Commands/Ls cat=src/User/Apps/Commands/Cat cp=src/User/Apps/Commands/Cp mv=src/User/Apps/Commands/Mv rm=src/User/Apps/Commands/Rm mkdir=src/User/Apps/Commands/Mkdir append=src/User/Apps/Commands/Append ping=src/User/Apps/Commands/Ping package=src/User/Subsystems/Package deploy=src/User/Subsystems/Deploy power=src/User/Subsystems/Power acpi=src/User/Subsystems/Acpi subsystem-tests=tests/UserPrograms/SubsystemTests api-native=src/User/Subsystems/ApiNative name-tests=tests/UserPrograms/NameTests greeter-app=samples/GreeterApp syscall-fuzzer=tests/UserPrograms/SyscallFuzzer kernel-tests=tests/UserPrograms/KernelTests hello-app=samples/HelloApp guess-app=samples/GuessApp stopwatch-app=samples/StopwatchApp count-app=samples/CountApp crash-app=tests/UserPrograms/CrashApp crash-app-plain=tests/UserPrograms/CrashAppPlain log-app=tests/UserPrograms/LogApp log=src/User/Subsystems/Log config=src/User/Subsystems/Config permissions=src/User/Subsystems/Permissions virtio-console=src/User/Drivers/Misc/VirtioConsole xhci=src/User/Drivers/Bus/Xhci usb-hub=src/User/Drivers/Bus/UsbHub usb-hid=src/User/Drivers/Input/UsbHid usb-storage=src/User/Drivers/Block/UsbStorage virtio-net=src/User/Drivers/Net/VirtioNet e1000e=src/User/Drivers/Net/E1000e usb-net=src/User/Drivers/Net/UsbNet microchip-net=src/User/Drivers/Net/MicrochipNet virtio-blk=src/User/Drivers/Block/VirtioBlk nvme=src/User/Drivers/Block/Nvme ahci=src/User/Drivers/Block/Ahci bcm-sdhost=src/User/Drivers/Block/BcmSdHost dwc2=src/User/Drivers/Bus/Dwc2 fat32=src/User/Drivers/Fs/Fat32 ram-fs=src/User/Drivers/Fs/RamFs debug=src/User/Subsystems/Debug debug-app=tests/UserPrograms/DebugApp policy-app=tests/UserPrograms/PolicyApp data-app=tests/UserPrograms/DataApp closing-app=tests/UserPrograms/ClosingApp greedy-app=tests/UserPrograms/GreedyApp tampered-app=tests/UserPrograms/TamperedApp ${DK_APPS:-}"
@@ -193,10 +193,13 @@ for arch in $arches; do
     user_list=$(dk_assemble_user "$arch" "$out_dir/$arch/user/obj/asm")
     mapfile -t user_objects <<< "$user_list"
     initrd_files=()
+    test_files=()
     rm -rf "$out_dir/$arch/drivers"
     mkdir -p "$out_dir/$arch/drivers"
     for program in $user_programs; do
         name=${program%%=*}
+        declare -n files=initrd_files
+        case "${program#*=}" in tests/*) declare -n files=test_files ;; esac
         case " $driver_architectures " in
             *" $name="*)
                 only=" $driver_architectures"
@@ -214,7 +217,7 @@ for arch in $arches; do
                 dk_driver_manifest "$arch" "$il" "$out_dir/$arch/user/$name"
                 dk_sign_program Driver "$name" "$il" "$out_dir/$arch/user/$name"
                 if grep -qx 'boot_start = true' "$out_dir/$arch/user/$name.manifest"; then
-                    initrd_files+=("$out_dir/$arch/user/$name::drivers/$name/driver.elf"
+                    files+=("$out_dir/$arch/user/$name::drivers/$name/driver.elf"
                         "$out_dir/$arch/user/$name.sig::drivers/$name/driver.elf.sig"
                         "$out_dir/$arch/user/$name.manifest::drivers/$name/driver.manifest")
                 else
@@ -231,21 +234,21 @@ for arch in $arches; do
                 continue
                 ;;
         esac
-        initrd_files+=("$out_dir/$arch/user/$name")
+        files+=("$out_dir/$arch/user/$name")
         # An app's manifest (#58, #59): <name>.manifest beside it, from its project's properties (empty for every default),
         # which its signature covers, so Process can check both before ApiNative starts it.
         rm -f "$out_dir/$arch/user/$name.manifest"
         if [ "${program_kinds[$name]}" = "App" ]; then
             dk_app_manifest "$il" "$out_dir/$arch/user/$name.manifest"
-            initrd_files+=("$out_dir/$arch/user/$name.manifest")
+            files+=("$out_dir/$arch/user/$name.manifest")
             dk_sign_program App "$name" "$il" "$out_dir/$arch/user/$name"
-            initrd_files+=("$out_dir/$arch/user/$name.sig")
+            files+=("$out_dir/$arch/user/$name.sig")
             continue
         fi
         case "${program_kinds[$name]}" in
             Subsystem|Library)
                 dk_sign_program "${program_kinds[$name]}" "$name" "$il" "$out_dir/$arch/user/$name"
-                initrd_files+=("$out_dir/$arch/user/$name.sig")
+                files+=("$out_dir/$arch/user/$name.sig")
                 ;;
             *)
                 rm -f "$out_dir/$arch/user/$name.sig"
@@ -269,7 +272,7 @@ for arch in $arches; do
         mkdir -p "$fixtures"
         driver_il="$(program_dir tests/UserPrograms/TestDriver)/bin/$configuration/net11.0/test-driver.dll"
         sed 's/^name = .*/name = fixture-tampered/' "$out_dir/$arch/user/test-driver.manifest" > "$fixtures/tampered.manifest"
-        initrd_files+=("$out_dir/$arch/user/test-driver::drivers/fixture-tampered/driver.elf"
+        test_files+=("$out_dir/$arch/user/test-driver::drivers/fixture-tampered/driver.elf"
             "$out_dir/$arch/user/test-driver.sig::drivers/fixture-tampered/driver.elf.sig"
             "$fixtures/tampered.manifest::drivers/fixture-tampered/driver.manifest")
         other_arch=x64
@@ -281,18 +284,19 @@ for arch in $arches; do
                 "$out_dir/$arch/user/test-driver.manifest" > "$fixtures/$fixture.manifest"
             dotnet "$dk_sign" sign "$fixtures/$fixture.elf" "$driver_il" Driver "fixture-$fixture" --manifest "$fixtures/$fixture.manifest" \
                 || dk_die "signing the fixture-$fixture package failed"
-            initrd_files+=("$fixtures/$fixture.elf::drivers/fixture-$fixture/driver.elf"
+            test_files+=("$fixtures/$fixture.elf::drivers/fixture-$fixture/driver.elf"
                 "$fixtures/$fixture.elf.sig::drivers/fixture-$fixture/driver.elf.sig"
                 "$fixtures/$fixture.manifest::drivers/fixture-$fixture/driver.manifest")
         done
     fi
     dk_build_initrd "$out_dir/$arch/initrd.tar" "${initrd_files[@]}"
+    dk_build_initrd "$out_dir/$arch/initrd-test.tar" "${initrd_files[@]}" "${test_files[@]}"
     dk_info "[$arch] compiling the debug build of kernel-tests"
     dk_debug_build=yes dk_compile_program "$ilc" "$arch" "$jit" "$kernel_tests/bin/Debug/net11.0/kernel-tests.dll" "$out_dir/$arch/debug/user/kernel-tests" "${user_objects[@]}"
-    for i in "${!initrd_files[@]}"; do
-        [ "${initrd_files[i]}" != "$out_dir/$arch/user/kernel-tests" ] || initrd_files[i]="$out_dir/$arch/debug/user/kernel-tests"
+    for i in "${!test_files[@]}"; do
+        [ "${test_files[i]}" != "$out_dir/$arch/user/kernel-tests" ] || test_files[i]="$out_dir/$arch/debug/user/kernel-tests"
     done
-    dk_build_initrd "$out_dir/$arch/initrd-debug.tar" "${initrd_files[@]}"
+    dk_build_initrd "$out_dir/$arch/initrd-debug.tar" "${initrd_files[@]}" "${test_files[@]}"
 
     if [ "$arch" = arm64 ]; then
         dk_info "[$arch] building the Raspberry Pi's kernel8.img"
@@ -337,19 +341,23 @@ limine_dir=$(dk_limine_fetch)
 
 dk_info "building the ESP and disk images"
 # shellcheck disable=SC2086 # $kernel_arches holds fixed architecture names, split on purpose.
-dk_build_esp "$out_dir/esp" "$limine_dir" $kernel_arches
+dk_build_esp "$out_dir/esp" "$limine_dir" initrd.tar $kernel_arches
+# shellcheck disable=SC2086 # as above
+dk_build_esp "$out_dir/esp-test" "$limine_dir" initrd-test.tar $kernel_arches
 # The one for people has a menu, for the text console (#97). Tests that type into that have an image of their own.
 dk_disk_size_mib=$dk_people_disk_size_mib dk_build_disk "$out_dir/esp" "" "$out_dir/disk.img" "$dk_menu_seconds" sealed
 dk_disk_size_mib=$dk_people_disk_size_mib dk_build_disk "$out_dir/esp" "dk.console" "$out_dir/disk-console.img" 0 sealed
+# The first again, for the tests that are at it as a person is and start a program of the tests there.
+dk_disk_size_mib=$dk_people_disk_size_mib dk_build_disk "$out_dir/esp-test" "" "$out_dir/disk-with-tests.img" "$dk_menu_seconds" sealed
 case " $kernel_arches " in
     *" arm64 "*) dk_build_pi_card "$pi_dir" "$out_dir/arm64" "$out_dir/disk.img" "$out_dir/pi-card.img" ;;
 esac
 # What the tests of Secure Boot change a byte of (#106). Limine says on the serial line what it refuses.
-dk_build_disk "$out_dir/esp" "dk.test-exit" "$out_dir/disk-test-sealed.img" 0 sealed "serial: yes"
-dk_build_disk "$out_dir/esp" "dk.test-exit" "$out_dir/disk-test.img"
+dk_build_disk "$out_dir/esp-test" "dk.test-exit" "$out_dir/disk-test-sealed.img" 0 sealed "serial: yes"
+dk_build_disk "$out_dir/esp-test" "dk.test-exit" "$out_dir/disk-test.img"
 # What the tests of a system update install (#166): its menu waits, and takes keys from the serial line.
-dk_build_system_package "$out_dir/esp" 1.0.0 "dk.test-exit dk.test-scenario=shell" "$packages_dir/dotos-1.0.0.dkpkg" 10 "serial: yes"
-dk_build_disk "$out_dir/esp" "dk.test-exit dk.test-scenario=shell" "$out_dir/disk-test-shell-sealed.img" 0 sealed
+dk_build_system_package "$out_dir/esp-test" 1.0.0 "dk.test-exit dk.test-scenario=shell" "$packages_dir/dotos-1.0.0.dkpkg" 10 "serial: yes"
+dk_build_disk "$out_dir/esp-test" "dk.test-exit dk.test-scenario=shell" "$out_dir/disk-test-shell-sealed.img" 0 sealed
 # Mostly waiting for the disk, one image at a time takes longer than everything before it: so several at once.
 image_jobs=0
 for scenario in $dk_test_scenarios; do
@@ -357,7 +365,7 @@ for scenario in $dk_test_scenarios; do
         wait -n || dk_die "building a disk image failed"
         image_jobs=$((image_jobs - 1))
     fi
-    dk_build_disk "$out_dir/esp" "dk.test-exit dk.test-scenario=$scenario" "$out_dir/disk-test-$scenario.img" &
+    dk_build_disk "$out_dir/esp-test" "dk.test-exit dk.test-scenario=$scenario" "$out_dir/disk-test-$scenario.img" &
     image_jobs=$((image_jobs + 1))
 done
 while [ "$image_jobs" -gt 0 ]; do
