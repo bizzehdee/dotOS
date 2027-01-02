@@ -87,9 +87,8 @@ namespace DotOS.Tests.KernelTests
                 if (!Kernel.Check(Ipc.Receive(port, out var message) == Status.Ok, "debug-write: no exception came"))
                     return false;
 
-                // x64 reports the address after the breakpoint.
                 ok &= Kernel.Check(message.Words[ExceptionMessage.KindWord] == (ulong)ExceptionKind.Breakpoint
-                    && registers->ProgramCounter == jump + (IsX64 ? 1UL : 0), "debug-write: the exception is not the breakpoint's");
+                    && registers->ProgramCounter == jump, "debug-write: the exception is not the breakpoint's");
                 if (changed != 0 && registers->General[ArgumentRegister] == ChildData + CounterBytes)
                     ok &= Kernel.Check(Write(child, ChildData + CounterBytes, (byte*)&changed, sizeof(uint)) == Status.Ok, "debug-write: the count could not be changed");
                 var answer = *registers;

@@ -111,6 +111,10 @@ namespace DotKernel.Hal.Arm64
         // ELR holds the brk itself.
         public static void ResumePastBreakpoint(TrapFrame* frame) => ((Arm64TrapFrame*)frame)->Elr += InstructionBytes;
 
+        public static void RestartBreakpoint(TrapFrame* frame)
+        {
+        }
+
         // Arm ARM D2.11 (#194): with MDSCR_EL1.SS set, a return with SPSR.SS set runs one instruction, and one with it clear none. The CPU
         // clears it once the instruction has run, so after an interrupt it says which of the two is left.
         private const ulong StepInstruction = 1UL << 21;

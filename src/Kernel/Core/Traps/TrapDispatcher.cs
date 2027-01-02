@@ -47,6 +47,11 @@ namespace DotKernel.Core.Traps
                 var thread = Scheduler.Current;
                 thread.UserFrame = frame;
                 stepped = SingleStep.LeftUser(thread, frame, trap.Kind);
+                if (trap.Kind == TrapKind.Breakpoint)
+                {
+                    HalTrap.RestartBreakpoint(frame);
+                    trap = HalTrap.Decode(frame);
+                }
             }
 
             if (trap.Kind == TrapKind.Interrupt)

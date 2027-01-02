@@ -13,6 +13,8 @@ internal sealed class GdbFakeApp : IDebugTarget
     public const ulong LoadAddress = 0x1234_5678_9000;
 
     private readonly byte[] _memory;
+    private readonly Queue<(ulong Thread, int Signal, bool IsBreakpoint)> _stops = new();
+    private readonly Dictionary<ulong, ulong[]> _words = new() { [1] = Words(1), [3] = Words(3) };
 
     public GdbFakeApp()
         : this([.. Enumerable.Range(0, 0x2000).Select(i => (byte)i)]) => Encoding.ASCII.GetBytes("a string in the app\0").CopyTo(_memory, 0x1000);
@@ -28,8 +30,6 @@ internal sealed class GdbFakeApp : IDebugTarget
 
     public bool Stopped { get; private set; }
 
-    public bool Delivered { get; private set; }
-
     public bool Detached { get; private set; }
 
     public Status Enable() => Answer;
@@ -41,7 +41,13 @@ internal sealed class GdbFakeApp : IDebugTarget
     }
 
     /// <summary>Where every thread is, instead of at its word.</summary>
-    public ulong? StoppedAt { get; init; }
+    public ulong StoppedAt
+    {
+        init => _words[1][32] = _words[3][32] = value;
+    }
+
+    /// <summary>When not 0, the app runs: a step goes on by that much, and everything else to the next breakpoint.</summary>
+    public ulong InstructionBytes { get; init; }
 
     public Status Attach(ulong id, out ulong loadAddress)
     {
@@ -57,16 +63,63 @@ internal sealed class GdbFakeApp : IDebugTarget
 
     public void Stop() => Stopped = true;
 
-    public void Continue(bool deliverFault) => (Stopped, Delivered) = (false, deliverFault);
+    /// <summary>What a thread has come to, for the next <see cref="TakeStop"/>.</summary>
+    public void Fault(ulong thread, int signal) => _stops.Enqueue((thread, signal, false));
+
+    /// <summary>The same, at a breakpoint.</summary>
+    public void Hit(ulong thread) => _stops.Enqueue((thread, GdbServer.SignalTrap, true));
+
+    /// <summary>The last plan that was not held up by a stop.</summary>
+    public ResumePlan? Plan { get; private set; }
+
+    public SortedSet<ulong> Breakpoints { get; } = [];
+
+    public void Resume(ResumePlan plan)
+    {
+        if (_stops.Count != 0)
+            return;
+        (Plan, Stopped) = (plan, false);
+        if (FaultOnContinue)
+            Fault(1, GdbServer.SignalSegment);
+        if (InstructionBytes == 0)
+            return;
+        ref var at = ref _words[plan.Step == 0 ? 1 : plan.Step][32];
+        var from = at;
+        at = plan.Step != 0 ? at + InstructionBytes : Breakpoints.First(b => b >= from);
+        _stops.Enqueue((plan.Step == 0 ? 1 : plan.Step, GdbServer.SignalTrap, plan.Step == 0));
+    }
+
+    public bool TakeStop(out ulong thread, out int signal, out bool isBreakpoint)
+    {
+        (thread, signal, isBreakpoint) = (0, 0, false);
+        if (!_stops.TryDequeue(out var stop))
+            return false;
+        Stopped = true;
+        (thread, signal, isBreakpoint) = stop;
+        return true;
+    }
 
     public ulong[] Threads() => [1, 3];
 
-    public ulong[] Registers(ulong thread)
+    public ulong[] Registers(ulong thread) => [.. _words[thread]];
+
+    public bool SetRegisters(ulong thread, ulong[] words)
     {
-        ulong[] words = [.. Enumerable.Range(0, 36).Select(i => 0x100 * thread + (ulong)i)];
-        words[32] = StoppedAt ?? words[32];
-        return words;
+        _words[thread] = [.. words];
+        return true;
     }
+
+    public bool Write(ulong address, ReadOnlySpan<byte> bytes)
+    {
+        if (address < Memory || address - Memory > (ulong)_memory.Length || (ulong)bytes.Length > (ulong)_memory.Length - (address - Memory))
+            return false;
+        bytes.CopyTo(_memory.AsSpan((int)(address - Memory)));
+        return true;
+    }
+
+    public bool SetBreakpoint(ulong address) => address - Memory < (ulong)_memory.Length && (Breakpoints.Add(address) || true);
+
+    public void ClearBreakpoint(ulong address) => Breakpoints.Remove(address);
 
     public bool Read(ulong address, Span<byte> destination)
     {
@@ -75,6 +128,8 @@ internal sealed class GdbFakeApp : IDebugTarget
         _memory.AsSpan((int)(address - Memory), destination.Length).CopyTo(destination);
         return true;
     }
+
+    private static ulong[] Words(ulong thread) => [.. Enumerable.Range(0, 36).Select(i => 0x100 * thread + (ulong)i)];
 
     /// <summary>The stub for one GDB, until it leaves.</summary>
     public static async Task Serve(TcpListener listener, GdbFakeApp app, string architecture)
@@ -87,8 +142,6 @@ internal sealed class GdbFakeApp : IDebugTarget
         while ((read = await stream.ReadAsync(buffer, TestContext.Current.CancellationToken)) != 0)
         {
             server.Feed(buffer[..read]);
-            if (server.IsRunning && app.FaultOnContinue)
-                server.Faulted(1, GdbServer.SignalSegment);
         }
     }
 }

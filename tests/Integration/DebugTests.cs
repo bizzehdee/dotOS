@@ -9,13 +9,14 @@ namespace DotOS.Tests.Integration;
 
 /// <summary>
 /// The Debug subsystem (#61) with a real GDB on the guest's virtio console: nothing about any app before the owner has said
-/// yes at the trusted prompt, and nothing at all after a no; then attach, threads, registers, memory, stop, go on, and a
-/// fault reported before it ends the app. On x64 the owner's answer is typed on the machine's keyboard through QMP; on the
+/// yes at the trusted prompt, and nothing at all after a no; then attach, threads, registers, memory, stop, go on, breakpoints,
+/// stepping and changing values (#195), and a fault reported before it ends the app. On x64 the owner's answer is typed on the machine's keyboard through QMP; on the
 /// others, which have no keyboard driver yet, Init types it.
 /// </summary>
 public sealed class DebugTests
 {
-    private const string Prompt = "Let a debugger on this machine's debug port read and stop apps until it restarts\\?";
+    private const string Prompt = "Let a debugger on this machine's debug port read, change and stop apps until it restarts\\?";
+    private const string Statics = "debug_app_DotOS_Tests_DebugApp_Program::";
     private static readonly TimeSpan StepTimeout = TimeSpan.FromSeconds(120);
 
     [Theory]
@@ -54,6 +55,8 @@ public sealed class DebugTests
 
         var program = RepositoryLayout.RequireBuilt(Path.Combine(RepositoryLayout.OutDirectory, arch, "symbols", "debug-app"));
         var source = await File.ReadAllLinesAsync(Path.Combine(RepositoryLayout.RepositoryRoot, "tests", "UserPrograms", "DebugApp", "Program.cs"), cancellation);
+        await StepAndChange(port, program, source, app, arch, cancellation);
+        await EveryThreadStopsAtABreakpoint(port, program, source, app, arch, cancellation);
         var line = Array.FindIndex(source, text => text.Contains("return s_nothing.Value", StringComparison.Ordinal)) + 1;
         var gdb = await Gdb(port,
         [
@@ -66,7 +69,7 @@ public sealed class DebugTests
             "x/xb 0",
             "thread 2",
             $"printf \"thread 2 pc %lx sp %lx\\n\", (unsigned long){pc}, (unsigned long){sp}",
-            "shell sleep 6",                                   // longer than debug-app takes for a pause
+            $"set variable {Statics}s_mustFault = 1",
             "continue",
             $"x/4xb {pc}",
             "info line *$pc",
@@ -86,7 +89,7 @@ public sealed class DebugTests
         var lines = SerialOutput.Lines(result.StandardOutput);
         foreach (var expected in new[]
         {
-            "user debug-app: was stopped, and faults on purpose",
+            "user debug-app: was told to fault after passes",
             "user process: debugger opened app debug-app",
             "user init: debug: debug-app ended by its fault",
             "user init: debug: a lost debugger's app was ended, and nobody else may debug",
@@ -100,6 +103,79 @@ public sealed class DebugTests
 
         Assert.False(SerialOutput.HasLine(lines, "panic: .*"), $"{arch}: the kernel panicked.\n{both}");
         Assert.True(result.ExitCode == Qemu.SuccessExitCode, $"{arch}: expected exit {Qemu.SuccessExitCode}.\n{both}");
+    }
+
+    // #195: stops at a line, goes into a method, out of it with a changed argument, and over the next line, with the other threads held.
+    private static async Task StepAndChange(int port, string program, string[] source, string app, string arch, CancellationToken cancellation)
+    {
+        var call = LineOf(source, "s_last = Twice(value)");
+
+        // GDB stops after what it takes for the method's beginning, which the first line may be part of.
+        var inside = $"({LineOf(source, "s_began = value + 1")}|{LineOf(source, "return value + value")})";
+        var gdb = await Gdb(port,
+        [
+            $"file {program}",
+            $"attach {app}",
+            $"break DebugApp/Program.cs:{call}",
+            "continue",
+            "printf \"at the call: %d\\n\", $_thread > 1",
+            "delete",
+            "set scheduler-locking on",
+            "step",
+            "info line *$pc",
+            "set variable value = 50",
+            "finish",
+            "next",
+            "next",
+            "info line *$pc",
+            $"printf \"the last is %d\\n\", {Statics}s_last",
+            "set scheduler-locking off",
+            "detach",
+        ], cancellation);
+        Assert.True(Regex.IsMatch(gdb.StandardOutput, $"hit Breakpoint 1, .*Program.cs:{call}"), $"{arch}: it did not stop at line {call}.\n{gdb.Transcript}");
+        Assert.True(gdb.StandardOutput.Contains("at the call: 1", StringComparison.Ordinal), gdb.Transcript);
+        Assert.True(Regex.IsMatch(gdb.StandardOutput, $"Line {inside} of \".*Program.cs\" .*Program__Twice"), $"{arch}: it did not step into the method.\n{gdb.Transcript}");
+        Assert.True(Regex.IsMatch(gdb.StandardOutput, @"Value returned is \$\d+ = 100\b"), $"{arch}: the changed argument had no effect.\n{gdb.Transcript}");
+        Assert.True(gdb.StandardOutput.Contains("the last is 100", StringComparison.Ordinal), $"{arch}: it did not step over the next line.\n{gdb.Transcript}");
+    }
+
+    /// <summary>GDB counts each thread that comes to the line, and the app each one that has gone by: none may go by uncounted.</summary>
+    private static async Task EveryThreadStopsAtABreakpoint(int port, string program, string[] source, string app, string arch, CancellationToken cancellation)
+    {
+        const int hits = 100;
+        const int workers = 3;
+        var line = LineOf(source, "Interlocked.Add(ref s_passed");
+        var gdb = await Gdb(port,
+        [
+            $"file {program}",
+            $"attach {app}",
+            $"set $before = {Statics}s_passed",
+            $"break DebugApp/Program.cs:{line}",
+            $"ignore 1 {hits - 1}",
+            "continue",
+            "info breakpoints",
+            $"printf \"passed %d\\n\", {Statics}s_passed - $before",
+            "detach",
+            "shell sleep 1",
+            $"attach {app}",
+            $"printf \"after detach %d\\n\", {Statics}s_passed - $before",
+            "detach",
+        ], cancellation);
+        Assert.True(gdb.StandardOutput.Contains($"breakpoint already hit {hits} times", StringComparison.Ordinal), $"{arch}: not {hits} hits.\n{gdb.Transcript}");
+        var passed = Number(gdb, @"passed (\d+)");
+
+        // Each may have been between the line and its count when the breakpoint came, or be there now.
+        Assert.True(Math.Abs(passed - (hits - 1)) <= workers, $"{arch}: {passed} passes for {hits} hits.\n{gdb.Transcript}");
+        Assert.True(Number(gdb, @"after detach (\d+)") > passed + workers, $"{arch}: the app did not go on without the breakpoint.\n{gdb.Transcript}");
+    }
+
+    private static int LineOf(string[] source, string text) => Array.FindIndex(source, line => line.Contains(text, StringComparison.Ordinal)) + 1;
+
+    private static int Number(ProcessResult result, string pattern)
+    {
+        var found = Regex.Match(result.StandardOutput, pattern);
+        Assert.True(found.Success, result.Transcript);
+        return int.Parse(found.Groups[1].Value);
     }
 
     // By hand, because a GDB in batch mode cannot interrupt: attach, let it run, stop it with the interrupt byte, and let go.

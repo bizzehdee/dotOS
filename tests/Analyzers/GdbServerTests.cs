@@ -78,9 +78,8 @@ public sealed class GdbServerTests
         Assert.Equal("E01", gdb.Ask("m10000000000000000,4"));
         Assert.Equal("", gdb.Ask("m400000,0"));
 
-        foreach (var packet in new[] { "M400000,1:00", "P0=00", "G00", "k" })
-            Assert.Equal("E01", gdb.Ask(packet));
-        foreach (var packet in new[] { "Z0,400000,1", "X400000,0:", "s", "vCont?", "vRun;x", "vKill;7", "R00" })
+        Assert.Equal("E01", gdb.Ask("k"));
+        foreach (var packet in new[] { "Z1,400000,1", "Z2,400000,4", "Z", "X400000,0:", "vRun;x", "vKill;7", "R00" })
             Assert.Equal("", gdb.Ask(packet));
         Assert.Equal("Text=123456789000;Data=123456789000;Bss=123456789000", gdb.Ask("qOffsets"));
 
@@ -102,12 +101,13 @@ public sealed class GdbServerTests
         Assert.Equal("", gdb.Raw("\x03"));
 
         gdb.Send("c");
-        gdb.Server.Faulted(3, GdbServer.SignalSegment);
+        gdb.App.Fault(3, GdbServer.SignalSegment);
+        gdb.Server.Look();
         Assert.Equal("T0bthread:3;", gdb.Take());
         Assert.Equal("T0bthread:3;", gdb.Ask("?"));
         Assert.Equal("2003000000000000", gdb.Ask("p10"));
         gdb.Send("C0b");
-        Assert.True(gdb.App.Delivered);
+        Assert.Equal(3UL, gdb.App.Plan!.Deliver);
         gdb.Server.Ended(0, true);
         Assert.Equal("X0b", gdb.Take());
         Assert.Equal("W00", gdb.Ask("?"));
@@ -119,13 +119,12 @@ public sealed class GdbServerTests
     public void AFaultWhileStoppedIsNotLost()
     {
         var gdb = Attached();
-        gdb.Server.Faulted(3, GdbServer.SignalSegment);
-        Assert.Equal("", gdb.Take());
+        gdb.App.Fault(3, GdbServer.SignalSegment);
         Assert.Equal("T0bthread:3;", gdb.Ask("c"));
         Assert.True(gdb.App.Stopped);
         gdb.Send("c");
         Assert.False(gdb.App.Stopped);
-        Assert.False(gdb.App.Delivered);
+        Assert.Equal(0UL, gdb.App.Plan!.Deliver);
         gdb.Server.Ended(3, false);
         Assert.Equal("W03", gdb.Take());
     }
@@ -143,13 +142,104 @@ public sealed class GdbServerTests
         Assert.Equal("T02thread:1;", gdb.Ask("?"));
     }
 
-    /// <summary>Whatever comes in, the server neither fails nor touches an app it was not attached to.</summary>
     [Fact]
-    public void RandomInputDoesNoHarm()
+    public void RegistersAndMemoryAreWritten()
+    {
+        var gdb = Attached();
+        Assert.Equal("OK", gdb.Ask("M400010,3:aabbCC"));
+        Assert.Equal("0faabbcc13", gdb.Ask("m40000f,5"));
+        Assert.Equal("OK", gdb.Ask("M400010,0:"));
+        Assert.Equal("OK", gdb.Ask("P10=8877665544332211"));         // rip
+        Assert.Equal("8877665544332211", gdb.Ask("p10"));
+        Assert.Equal(0x1122_3344_5566_7788UL, gdb.App.Registers(1)[32]);
+        Assert.Equal(0x320UL, gdb.App.Registers(3)[32]);
+
+        var all = gdb.Ask("g");
+        Assert.Equal("OK", gdb.Ask("Hg3"));
+        Assert.Equal("OK", gdb.Ask("G" + all.Replace('x', '0')));
+        Assert.Equal(all, gdb.Ask("g"));
+        foreach (var packet in new[]
+        {
+            "M0,1:00", "M400000,2:00", "M400000,1:0", "M400000,1:0g", "M400000,1", "M400000", "M", "M401fff,2:0000", "M400000,ffffffffffffffff:00",
+            "P10=00", "P10=00000000000000000", "P10=000000000000000g", "P10", "P", "P12=00000000", "Pff=00", "G00", "G", "G" + all[2..], "G" + all.Replace('x', '0') + "00",
+        })
+            Assert.True(gdb.Ask(packet) == "E01", packet);
+        Assert.Equal(all, gdb.Ask("g"));
+    }
+
+    [Fact]
+    public void BreakpointsAreSetToldAndCleared()
+    {
+        var gdb = Attached();
+        foreach (var packet in new[] { "Z0,400010,1", "Z0,400010,1", "Z0,400020,4", "z0,400020,4", "z0,400020,4" })
+            Assert.Equal("OK", gdb.Ask(packet));
+        foreach (var packet in new[] { "Z0,0,1", "Z0,400010", "Z0,400010,", "Z0,", "Z0,x,1", "Z0,400010,1;X1,00" })
+            Assert.True(gdb.Ask(packet) == "E01", packet);
+        Assert.Equal([0x40_0010UL], gdb.App.Breakpoints);
+
+        // Said only to a GDB that knows the word.
+        gdb.App.Hit(3);
+        Assert.Equal("T05thread:3;", gdb.Ask("c"));
+        gdb.Acknowledged = true;                            // it is a new GDB
+        gdb.Ask("qSupported:multiprocess+;swbreak+");
+        Assert.Equal("T05swbreak:;thread:3;", gdb.Ask("?"));
+        gdb.App.Fault(3, GdbServer.SignalTrap);
+        Assert.Equal("T05thread:3;", gdb.Ask("c"));
+    }
+
+    [Theory]
+    [InlineData("vCont;c", null, 0UL, 0UL)]
+    [InlineData("vCont;c:-1", null, 0UL, 0UL)]
+    [InlineData("vCont;s:1", new ulong[] { 1 }, 1UL, 0UL)]
+    [InlineData("vCont;s:3;c", null, 3UL, 0UL)]
+    [InlineData("vCont;c:3;s:1", null, 1UL, 0UL)]
+    [InlineData("vCont;c:3", new ulong[] { 3 }, 0UL, 0UL)]
+    [InlineData("vCont;C0b:1;c", null, 0UL, 1UL)]
+    [InlineData("vCont;C0b", null, 0UL, 1UL)]
+    [InlineData("vCont;C00:1;c", null, 0UL, 0UL)]
+    [InlineData("vCont;S0b:3", new ulong[] { 3 }, 3UL, 3UL)]
+    [InlineData("vCont;s", null, 1UL, 0UL)]
+    [InlineData("vCont;c:3;c:3", new ulong[] { 3 }, 0UL, 0UL)]
+    [InlineData("s", null, 1UL, 0UL)]
+    [InlineData("C0b", null, 0UL, 1UL)]
+    [InlineData("C00", null, 0UL, 0UL)]
+    public void TheNamedThreadsGoOn(string packet, ulong[]? threads, ulong step, ulong deliver)
+    {
+        var gdb = Attached();
+        gdb.Send(packet);
+        Assert.False(gdb.App.Stopped);
+        Assert.Equal(threads, gdb.App.Plan!.Threads);
+        Assert.Equal((step, deliver), (gdb.App.Plan.Step, gdb.App.Plan.Deliver));
+    }
+
+    [Theory]
+    [InlineData("vCont;")]
+    [InlineData("vCont;c:")]
+    [InlineData("vCont;c:2")]           // no such thread
+    [InlineData("vCont;c:-")]
+    [InlineData("vCont;c,s")]
+    [InlineData("vCont;C")]
+    [InlineData("vCont;Cxx:1")]
+    [InlineData("vCont;t:1")]
+    [InlineData("vCont;c;")]
+    public void AnythingElseLetsNothingRun(string packet)
+    {
+        var gdb = Attached();
+        Assert.Equal("vCont;c;C;s;S", gdb.Ask("vCont?"));
+        Assert.Equal("E01", gdb.Ask(packet));
+        Assert.Null(gdb.App.Plan);
+        Assert.True(gdb.App.Stopped);
+    }
+
+    /// <summary>Whatever comes in, the server neither fails nor touches an app it was not attached to.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void RandomInputDoesNoHarm(bool attached)
     {
         var random = new Random(61);
-        var gdb = new Client();
-        var letters = "$#}+-\x03?gmpcCDHTqvQvAttach;:,0123456789abcdefxyz*"u8.ToArray();
+        var gdb = attached ? Attached() : new Client();
+        var letters = "$#}+-\x03?gmpcCDHTqvQvAttach;:,0123456789abcdefxyz*GPMZzsSvCont;="u8.ToArray();
         for (var i = 0; i < 20_000; i++)
         {
             var bytes = new byte[random.Next(1, 40)];
@@ -158,9 +248,11 @@ public sealed class GdbServerTests
             gdb.Server.Feed(bytes);
             var text = new string([.. bytes.Select(b => (char)b).Where(c => c is not ('$' or '#' or '}'))]);
             gdb.Server.Feed(Encoding.Latin1.GetBytes(Frame(text)));
+            if (attached && random.Next(4) == 0)
+                gdb.Server.Feed(Encoding.Latin1.GetBytes(gdb.Server.IsAttached ? "\x03" : Frame("vAttach;7")));
         }
 
-        Assert.False(gdb.App.Attached);
+        Assert.True(attached || !gdb.App.Attached);
     }
 
     /// <summary>GDB itself accepts each architecture's description, attaches, and reads what the app has.</summary>
@@ -199,6 +291,45 @@ public sealed class GdbServerTests
         Assert.True(gdb.StandardOutput.Contains("\"a string in the app\"", StringComparison.Ordinal), gdb.Transcript);
         Assert.True(gdb.StandardOutput.Contains("SIGSEGV", StringComparison.Ordinal), gdb.Transcript);
         Assert.True(app.Detached, gdb.Transcript);
+    }
+
+    /// <summary>#195: what GDB itself sends to stop at a breakpoint, step past it, and change a register and memory.</summary>
+    [Theory]
+    [InlineData("x64", "90", "$rip", "$rax")]
+    [InlineData("arm64", "1f2003d5", "$pc", "$x0")]
+    [InlineData("riscv64", "13000000", "$pc", "$x10")]
+    public async Task RealGdbSetsBreakpointsStepsAndChangesValues(string architecture, string nop, string pc, string general)
+    {
+        var instruction = Convert.FromHexString(nop);
+        var app = new GdbFakeApp([.. Enumerable.Repeat(instruction, 0x2000 / instruction.Length).SelectMany(b => b)])
+        {
+            Answer = Status.Ok, InstructionBytes = (ulong)instruction.Length, StoppedAt = GdbFakeApp.Memory,
+        };
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        var serving = GdbFakeApp.Serve(listener, app, architecture);
+        var gdb = await ExternalProcess.RunAsync(OnPath("gdb-multiarch") ? "gdb-multiarch" : "gdb", [
+            "-q", "-nx", "-batch", "-ex", "set pagination off", "-ex", "set confirm off", "-ex", "set auto-connect-native-target off",
+            "-ex", $"target extended-remote 127.0.0.1:{((IPEndPoint)listener.LocalEndpoint).Port}",
+            "-ex", "attach 7",
+            "-ex", "break *0x400010",
+            "-ex", "continue",
+            "-ex", "stepi",
+            "-ex", $"printf \"after the step %lx\\n\", (unsigned long){pc}",
+            "-ex", $"set {general} = 0x1234",
+            "-ex", $"printf \"the register is %lx\\n\", (unsigned long){general}",
+            "-ex", "set {int}0x401000 = 0x55667788",
+            "-ex", "x/xw 0x401000",
+            "-ex", "detach",
+        ], AppContext.BaseDirectory, TimeSpan.FromSeconds(60), TestContext.Current.CancellationToken);
+        await serving.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
+
+        Assert.True(gdb.StandardOutput.Contains("hit Breakpoint 1, 0x0000000000400010", StringComparison.Ordinal), gdb.Transcript);
+        Assert.True(gdb.StandardOutput.Contains($"after the step {0x400010 + instruction.Length:x}", StringComparison.Ordinal), gdb.Transcript);
+        Assert.True(gdb.StandardOutput.Contains("the register is 1234", StringComparison.Ordinal), gdb.Transcript);
+        Assert.True(gdb.StandardOutput.Contains("0x55667788", StringComparison.Ordinal), gdb.Transcript);
+        Assert.True(app.Detached, gdb.Transcript);
+        Assert.Empty(app.Breakpoints);
     }
 
     /// <summary>#189: with the program file, GDB knows where in the source an app is, wherever it was loaded.</summary>

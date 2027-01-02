@@ -20,6 +20,12 @@ namespace DotOS.Processes
         private readonly uint[] _stepCode = new uint[MaxStepStops];
         private int _stepStopCount;
 
+        /// <summary>
+        /// Whether <see cref="PrepareStep"/> put breakpoints into the code, which the other threads must not run into, and the instruction
+        /// does not wait for any of them, as a system call may.
+        /// </summary>
+        public bool StepsAlone { get; private set; }
+
         /// <summary>Owns <paramref name="process"/> from then on.</summary>
         public DebuggedProcess(Capability process) => _process = process.Handle;
 
@@ -87,6 +93,7 @@ namespace DotOS.Processes
             var registers = thread.Registers();
             if (registers == null)
                 return Status.WouldBlock;
+            StepsAlone = false;
             var at = registers[DebuggedThread.ProgramCounter];
             var targets = new StepTargets();
             if (ImageTls.Machine != ImageTls.MachineX64)
@@ -102,6 +109,7 @@ namespace DotOS.Processes
                     targets.FindRiscV(code.Slice(0, length), at, registers);
                 if (length == 0)
                     return Status.Ok;
+                StepsAlone = targets.Count != 0 && !StepTargets.IsRiscVSystemCall(code.Slice(0, length));
             }
 
             if (targets.Count == 0)
@@ -134,20 +142,11 @@ namespace DotOS.Processes
             RemoveStepStops();
         }
 
-        // brk #0, or c.ebreak, which fits any place where a riscv64 instruction can be.
         private Status PlaceStepStop(ulong address)
         {
-            Span<byte> code = stackalloc byte[sizeof(uint)];
-            code = code.Slice(0, StepStopBytes);
-            var status = Read(address, code);
+            var status = PlaceBreakpoint(address, out var before);
             if (status != Status.Ok)
                 return status == Status.InvalidAddress ? Status.Ok : status;        // the thread faults there by itself
-            uint before = 0;
-            for (var i = 0; i < code.Length; i++)
-                before |= (uint)code[i] << (8 * i);
-            status = WriteCode(address, ImageTls.Machine == ImageTls.MachineArm64 ? 0xD420_0000u : 0x9002u);
-            if (status != Status.Ok)
-                return status;
             _stepStops[_stepStopCount] = address;
             _stepCode[_stepStopCount++] = before;
             return Status.Ok;
@@ -158,8 +157,46 @@ namespace DotOS.Processes
             while (_stepStopCount != 0)
             {
                 _stepStopCount--;
-                WriteCode(_stepStops[_stepStopCount], _stepCode[_stepStopCount]);
+                RemoveBreakpoint(_stepStops[_stepStopCount], _stepCode[_stepStopCount]);
             }
+        }
+
+        /// <summary>The bytes that <see cref="PlaceBreakpoint"/> changes: int3, brk #0, or c.ebreak, which fits wherever a riscv64 instruction can be.</summary>
+        public static int BreakpointBytes => ImageTls.Machine == ImageTls.MachineX64 ? 1 : ImageTls.Machine == ImageTls.MachineArm64 ? 4 : 2;
+
+        /// <summary>The instruction itself, in its lowest <see cref="BreakpointBytes"/>.</summary>
+        public static uint BreakpointInstruction => ImageTls.Machine == ImageTls.MachineX64 ? 0xCCu : ImageTls.Machine == ImageTls.MachineArm64 ? 0xD420_0000u : 0x9002u;
+
+        /// <summary>Puts a breakpoint where an instruction begins (#195). <paramref name="before"/>, what was there, is for <see cref="RemoveBreakpoint"/>.</summary>
+        public Status PlaceBreakpoint(ulong address, out uint before)
+        {
+            before = 0;
+            Span<byte> bytes = stackalloc byte[sizeof(uint)];
+            var code = bytes.Slice(0, BreakpointBytes);
+            var status = Read(address, code);
+            if (status != Status.Ok)
+                return status;
+            for (var i = 0; i < code.Length; i++)
+                before |= (uint)code[i] << (8 * i);
+            return WriteCode(address, BreakpointInstruction);
+        }
+
+        public Status RemoveBreakpoint(ulong address, uint before) => WriteCode(address, before);
+
+        /// <summary>How long the breakpoint instruction at <paramref name="address"/> is, of any kind the architecture has; 0 for anything else.</summary>
+        public int BreakpointAt(ulong address)
+        {
+            Span<byte> bytes = stackalloc byte[sizeof(uint)];
+            var code = bytes.Slice(0, BreakpointBytes);
+            if (Read(address, code) != Status.Ok)
+                return 0;
+            if (ImageTls.Machine == ImageTls.MachineX64)
+                return code[0] == 0xCC ? 1 : 0;
+            if (ImageTls.Machine == ImageTls.MachineArm64)
+                return (code[0] & 0x1F) == 0 && (code[2] & 0xE0) == 0x20 && code[3] == 0xD4 ? 4 : 0;         // brk with any number
+            if (code[0] == 0x02 && code[1] == 0x90)
+                return 2;
+            return Read(address, bytes) == Status.Ok && bytes[0] == 0x73 && bytes[1] == 0 && bytes[2] == 0x10 && bytes[3] == 0 ? 4 : 0;
         }
 
         private Status WriteCode(ulong address, uint instruction)
@@ -167,10 +204,8 @@ namespace DotOS.Processes
             Span<byte> code = stackalloc byte[sizeof(uint)];
             for (var i = 0; i < code.Length; i++)
                 code[i] = (byte)(instruction >> (8 * i));
-            return Write(address, code.Slice(0, StepStopBytes));
+            return Write(address, code.Slice(0, BreakpointBytes));
         }
-
-        private static int StepStopBytes => ImageTls.Machine == ImageTls.MachineArm64 ? 4 : 2;
 
         /// <summary>Its faults go to <paramref name="port"/> from now on (<see cref="FaultPort"/>), in place of any port it had.</summary>
         public Status SendFaultsTo(Endpoint port) => Syscalls.ExceptionPortBind(_process, port.Handle);
@@ -233,6 +268,25 @@ namespace DotOS.Processes
             for (var i = 0; i < RegisterWords; i++)
                 words[i] = ((ulong*)&registers)[i];
             return words;
+        }
+
+        /// <summary>
+        /// Gives it the registers that <see cref="Registers"/> would read (#195), while it is suspended or held in a fault; not while it is
+        /// blocked in a system call, which has yet to write its results.
+        /// </summary>
+        public Status SetRegisters(ulong[] words)
+        {
+            ThreadRegisters registers;
+            for (var i = 0; i < RegisterWords; i++)
+                ((ulong*)&registers)[i] = words[i];
+            var status = Syscalls.ThreadSetState(_thread, &registers);
+            for (var i = 0; i < StateLooks && status == Status.WouldBlock; i++)
+            {
+                Thread.Sleep(1);
+                status = Syscalls.ThreadSetState(_thread, &registers);
+            }
+
+            return status;
         }
 
         public void Close() => Syscalls.CapClose(_thread);

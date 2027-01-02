@@ -1,14 +1,15 @@
 #nullable enable
 using System;
+using System.Collections.Generic;
 using DotOS.Abi;
 
 namespace DotOS.DebugSubsystem
 {
     /// <summary>
     /// GDB's remote serial protocol (#61; the GDB manual's appendix "Remote Protocol"), enough for <c>target extended-remote</c>:
-    /// list apps, attach, look at threads, registers and memory, stop, go on, detach. Writing registers or memory,
-    /// breakpoints, stepping, starting and killing are not there: GDB gets an error, or the empty reply that means
-    /// "unsupported". Pure: the caller feeds it bytes and sends what it writes.
+    /// list apps, attach, read and write threads' registers and memory (#195), breakpoints, stop, go on and step by thread, detach.
+    /// Watchpoints, starting and killing are not there: GDB gets an error, or the empty reply that means "unsupported". Pure: the
+    /// caller feeds it bytes and sends what it writes.
     /// </summary>
     internal sealed class GdbServer
     {
@@ -35,8 +36,8 @@ namespace DotOS.DebugSubsystem
         private bool _running;
         private ulong _thread;
         private int _signal;
-        private int _pendingSignal;
-        private ulong _pendingThread;
+        private bool _atBreakpoint;
+        private bool _tellsBreakpoints;
 
         public GdbServer(IDebugTarget target, RegisterLayout layout, Action<byte[]> send)
         {
@@ -74,7 +75,7 @@ namespace DotOS.DebugSubsystem
                         if (_running)
                         {
                             _target.Stop();
-                            ReportStop(SignalInterrupt, 0);
+                            ReportStop(SignalInterrupt, 0, false);
                         }
 
                         break;
@@ -82,23 +83,11 @@ namespace DotOS.DebugSubsystem
             }
         }
 
-        /// <summary>
-        /// Thread <paramref name="thread"/> of the app faulted, and is held there. Told at once while the app runs; else, a
-        /// fault that raced the stop, when it next goes on.
-        /// </summary>
-        public void Faulted(ulong thread, int signal)
+        /// <summary>Takes in what has happened in the app, and tells GDB if it waits for that.</summary>
+        public void Look()
         {
-            if (!_attached)
-                return;
-            if (!_running)
-            {
-                _pendingSignal = signal;
-                _pendingThread = thread;
-                return;
-            }
-
-            _target.Stop();
-            ReportStop(signal, thread);
+            if (_attached && _target.TakeStop(out var thread, out var signal, out var isBreakpoint) && _running)
+                ReportStop(signal, thread, isBreakpoint);
         }
 
         /// <summary>The app has ended: with <paramref name="code"/>, or by a fault or a kill.</summary>
@@ -127,10 +116,12 @@ namespace DotOS.DebugSubsystem
                 if (!_acknowledge)
                     _send(new[] { (byte)'+' });
                 _acknowledge = true;
+                _tellsBreakpoints = packet.Contains("swbreak+");
                 if (_running)
                 {
                     _target.Stop();
                     _running = false;
+                    _atBreakpoint = false;
                     _signal = SignalInterrupt;
                     _thread = First();
                 }
@@ -145,7 +136,7 @@ namespace DotOS.DebugSubsystem
                     Reply(Ok);
                     break;
                 case '?':
-                    Reply(_attached ? StopReply(_signal, _thread) : "W00");
+                    Reply(_attached ? StopReply() : "W00");
                     break;
                 case 'q':
                     Query(packet);
@@ -179,16 +170,29 @@ namespace DotOS.DebugSubsystem
                     Reply(Memory(packet));
                     break;
                 case 'G':
+                    Reply(WriteAllRegisters(packet) ? Ok : Error);
+                    break;
                 case 'P':
+                    Reply(WriteOneRegister(packet) ? Ok : Error);
+                    break;
                 case 'M':
+                    Reply(WriteMemory(packet) ? Ok : Error);
+                    break;
+                case 'Z':
+                case 'z':
+                    Reply(Breakpoint(packet));
+                    break;
                 case 'k':
                     Reply(Error);
                     break;
                 case 'c':
-                    Continue(false);
+                    Resume(new ResumePlan());
                     break;
                 case 'C':
-                    Continue(packet.Length >= 3 && !Is(packet, "C00"));
+                    Resume(new ResumePlan { Deliver = IsSignal(packet, 1) ? _thread : 0 });
+                    break;
+                case 's':
+                    Resume(new ResumePlan { Step = _thread });
                     break;
                 case 'D':
                     if (_attached)
@@ -197,7 +201,12 @@ namespace DotOS.DebugSubsystem
                     Reply(Ok);
                     break;
                 case 'v':
-                    Reply(Is(packet, "vAttach;") ? Attach(packet) : Unsupported);
+                    if (packet == "vCont?")
+                        Reply("vCont;c;C;s;S");
+                    else if (Is(packet, "vCont;"))
+                        ResumeByThread(packet);
+                    else
+                        Reply(Is(packet, "vAttach;") ? Attach(packet) : Unsupported);
                     break;
                 default:
                     Reply(Unsupported);
@@ -208,7 +217,7 @@ namespace DotOS.DebugSubsystem
         private void Query(string packet)
         {
             if (Is(packet, "qSupported"))
-                Reply("PacketSize=" + Hex.Number(PacketReader.MaxPacket) + ";QStartNoAckMode+;qXfer:features:read+");
+                Reply("PacketSize=" + Hex.Number(PacketReader.MaxPacket) + ";QStartNoAckMode+;qXfer:features:read+;swbreak+;vContSupported+");
             else if (Is(packet, "qXfer:features:read:target.xml:"))
                 Reply(Description(packet, "qXfer:features:read:target.xml:".Length));
             else if (packet == "qC")
@@ -284,10 +293,82 @@ namespace DotOS.DebugSubsystem
             var threads = _target.Threads();
             _thread = threads.Length == 0 ? 0 : threads[0];
             _signal = 0;
-            return StopReply(_signal, _thread);
+            _atBreakpoint = false;
+            return StopReply();
         }
 
-        private void Continue(bool deliverFault)
+        // vCont;<action>[:<thread>]…: c, s, or either with a signal as C and S. The first action that fits a thread counts, and one that none
+        // fits stays stopped.
+        private void ResumeByThread(string packet)
+        {
+            var threads = _attached ? _target.Threads() : new ulong[0];
+            var run = new List<ulong>();
+            var plan = new ResumePlan();
+            var left = new List<ulong>();
+            for (var i = 0; i < threads.Length; i++)
+                left.Add(threads[i]);
+            var at = "vCont".Length;
+            while (at < packet.Length)
+            {
+                if (packet[at++] != ';' || at == packet.Length)
+                {
+                    Reply(Error);
+                    return;
+                }
+
+                var action = packet[at++];
+                var steps = action == 's' || action == 'S';
+                var hasSignal = action == 'C' || action == 'S';
+                ulong signal = 0;
+                if ((!steps && !hasSignal && action != 'c') || (hasSignal && !Hex.TryParse(packet, ref at, out signal)))
+                {
+                    Reply(Error);
+                    return;
+                }
+
+                // -1 and no thread at all are every one.
+                ulong one = 0;
+                if (at < packet.Length && packet[at] == ':')
+                {
+                    at++;
+                    if (at + 1 < packet.Length && packet[at] == '-' && packet[at + 1] == '1')
+                    {
+                        at += 2;
+                    }
+                    else if (!Hex.TryParse(packet, ref at, out one))
+                    {
+                        Reply(Error);
+                        return;
+                    }
+                }
+
+                for (var i = left.Count - 1; i >= 0; i--)
+                {
+                    var thread = left[i];
+                    if (one != 0 && one != thread)
+                        continue;
+                    left.RemoveAt(i);
+                    run.Add(thread);
+                    if (steps && (plan.Step == 0 || thread == _thread))
+                        plan.Step = thread;
+                    if (signal != 0 && (plan.Deliver == 0 || thread == _thread))
+                        plan.Deliver = thread;
+                }
+            }
+
+            if (run.Count == 0)
+            {
+                Reply(Error);
+                return;
+            }
+
+            // All of them, and so any that start meanwhile.
+            plan.Threads = left.Count == 0 ? null : run.ToArray();
+            Resume(plan);
+        }
+
+        // A stop that is not told yet comes before anything runs.
+        private void Resume(ResumePlan plan)
         {
             if (!_attached)
             {
@@ -295,28 +376,21 @@ namespace DotOS.DebugSubsystem
                 return;
             }
 
-            // A fault that arrived while it was being stopped is told now, before anything runs.
-            if (_pendingSignal != 0)
-            {
-                var signal = _pendingSignal;
-                _pendingSignal = 0;
-                ReportStop(signal, _pendingThread);
-                return;
-            }
-
             _running = true;
-            _target.Continue(deliverFault);
+            _target.Resume(plan);
+            Look();
         }
 
-        private void ReportStop(int signal, ulong thread)
+        private void ReportStop(int signal, ulong thread, bool isBreakpoint)
         {
             _running = false;
             _signal = signal;
+            _atBreakpoint = isBreakpoint;
             if (thread != 0)
                 _thread = thread;
             else if (!Has(_thread))
                 _thread = First();
-            Reply(StopReply(signal, _thread));
+            Reply(StopReply());
         }
 
         private void Forget()
@@ -325,7 +399,7 @@ namespace DotOS.DebugSubsystem
             _loadAddress = 0;
             _running = false;
             _thread = 0;
-            _pendingSignal = 0;
+            _atBreakpoint = false;
         }
 
         // Hg<thread> and Hc<thread>: the thread the next registers are read from. All threads run or none do, so Hc changes nothing.
@@ -446,6 +520,94 @@ namespace DotOS.DebugSubsystem
             return new string(text);
         }
 
+        // G<every register>: what the kernel does not give is not looked at.
+        private bool WriteAllRegisters(string packet)
+        {
+            var words = _attached ? _target.Registers(_thread) : null;
+            if (words == null)
+                return false;
+            var at = 1;
+            for (var i = 0; i < _layout.Count; i++)
+            {
+                var digits = _layout[i].Bits / 4;
+                if (_layout[i].Word >= 0 && !TryReadRegister(packet, at, digits, out words[_layout[i].Word]))
+                    return false;
+                at += digits;
+            }
+
+            return at == packet.Length && _target.SetRegisters(_thread, words);
+        }
+
+        // P<number>=<value>
+        private bool WriteOneRegister(string packet)
+        {
+            var at = 1;
+            if (!Hex.TryParse(packet, ref at, out var number) || number >= (ulong)_layout.Count || at >= packet.Length || packet[at++] != '=')
+                return false;
+            var register = _layout[(int)number];
+            var words = _attached && register.Word >= 0 ? _target.Registers(_thread) : null;
+            return words != null && at + register.Bits / 4 == packet.Length && TryReadRegister(packet, at, register.Bits / 4, out words[register.Word])
+                && _target.SetRegisters(_thread, words);
+        }
+
+        // Little-endian, at most 64 bits.
+        private static bool TryReadRegister(string text, int at, int digits, out ulong value)
+        {
+            value = 0;
+            if (at + digits > text.Length)
+                return false;
+            for (var i = 0; i < digits; i += 2)
+            {
+                if (!TryReadByte(text, at + i, out var part))
+                    return false;
+                value |= (ulong)part << (4 * i);
+            }
+
+            return true;
+        }
+
+        private static bool TryReadByte(string text, int at, out byte value)
+        {
+            var high = Hex.Digit(text[at]);
+            var low = Hex.Digit(text[at + 1]);
+            value = (byte)(high << 4 | low);
+            return high >= 0 && low >= 0;
+        }
+
+        // M<address>,<length>:<bytes>
+        private bool WriteMemory(string packet)
+        {
+            var at = 1;
+            if (!_attached || !Hex.TryParse(packet, ref at, out var address) || at >= packet.Length || packet[at++] != ','
+                || !Hex.TryParse(packet, ref at, out var length) || at >= packet.Length || packet[at++] != ':'
+                || length > PacketReader.MaxPacket || packet.Length - at != (int)length * 2)
+                return false;
+            var bytes = new byte[(int)length];
+            for (var i = 0; i < bytes.Length; i++)
+            {
+                if (!TryReadByte(packet, at + 2 * i, out bytes[i]))
+                    return false;
+            }
+
+            return bytes.Length == 0 || _target.Write(address, bytes);
+        }
+
+        // Z0,<address>,<kind> and z0: the kind is the length of GDB's own breakpoint, which need not be this one's. Other types are watchpoints
+        // and the CPU's own breakpoints.
+        private string Breakpoint(string packet)
+        {
+            if (!Is(packet.Substring(1), "0,"))
+                return Unsupported;
+            var at = 3;
+            if (!_attached || !Hex.TryParse(packet, ref at, out var address) || at >= packet.Length || packet[at++] != ','
+                || !Hex.TryParse(packet, ref at, out _) || at != packet.Length)
+                return Error;
+            if (packet[0] == 'Z')
+                return _target.SetBreakpoint(address) ? Ok : Error;
+            _target.ClearBreakpoint(address);
+            return Ok;
+        }
+
         // <offset>,<length> of the description: 'm' and a piece with more to come, or 'l' and the last.
         private string Description(string packet, int at)
         {
@@ -461,7 +623,11 @@ namespace DotOS.DebugSubsystem
             return take >= left ? "l" + text.Substring((int)offset) : "m" + text.Substring((int)offset, (int)take);
         }
 
-        private static string StopReply(int signal, ulong thread) => "T" + TwoDigits(signal) + (thread == 0 ? "" : "thread:" + Hex.Number(thread) + ";");
+        private string StopReply() => "T" + TwoDigits(_signal) + (_atBreakpoint && _tellsBreakpoints ? "swbreak:;" : "")
+            + (_thread == 0 ? "" : "thread:" + Hex.Number(_thread) + ";");
+
+        // Two digits from `at` on that are not 00.
+        private static bool IsSignal(string packet, int at) => Hex.TryParse(packet, ref at, out var signal) && signal != 0;
 
         private static string TwoDigits(int value)
         {

@@ -12,7 +12,7 @@ namespace DotOS.ProcessSubsystem
     /// </summary>
     internal sealed partial class ProcessService
     {
-        private const string Question = "Let a debugger on this machine's debug port read and stop apps until it restarts?";
+        private const string Question = "Let a debugger on this machine's debug port read, change and stop apps until it restarts?";
 
         private readonly OwnerConsent _debugging;
 

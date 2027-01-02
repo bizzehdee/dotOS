@@ -93,10 +93,10 @@ namespace DotOS.Tests.KernelTests
         {
             var stops = Machine == TestThreads.MachineX64 ? s_x64Stops : Machine == TestThreads.MachineArm64 ? s_arm64Stops : s_riscv64Stops;
 
-            // x64 reports the address after the breakpoint. The trap flag that the thread has set by then would have come first.
+            // After the breakpoint. The trap flag that the thread has set by then would have come first.
             var start = Machine == TestThreads.MachineX64 ? 1UL : Machine == TestThreads.MachineArm64 ? 4UL : 2UL;
             if (!Kernel.Check(FaultPort.Receive(port, out var kind, out var pc, out _, out _) == Status.Ok && kind == FaultKind.Breakpoint
-                && (pc == ChildCode || pc == ChildCode + 1), "debug-step: the thread did not come to its breakpoint"))
+                && pc == ChildCode, "debug-step: the thread did not come to its breakpoint"))
                 return false;
             if (!Kernel.Check(process.NextThread(1, out var thread) == Status.Ok && thread != null, "debug-step: the thread was not found"))
                 return false;

@@ -249,6 +249,9 @@ namespace DotKernel.Hal.X64
         {
         }
 
+        // int3 is one byte. The two-byte form, int 3, which no compiler makes, ends up in its second.
+        public static void RestartBreakpoint(TrapFrame* frame) => ((X64TrapFrame*)frame)->Rip--;
+
         // CF, PF, AF, ZF, SF, DF and OF: what user code may change in RFLAGS (#41). IF, IOPL, TF, AC and the rest stay.
         private const ulong ArithmeticFlags = 0x0CD5;
 

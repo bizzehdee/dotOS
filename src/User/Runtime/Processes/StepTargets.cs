@@ -67,6 +67,9 @@ namespace DotOS.Processes
             TryAdd(Next(code, pc, registers));
         }
 
+        /// <summary>Whether <paramref name="code"/> begins with riscv64's ecall.</summary>
+        public static bool IsRiscVSystemCall(ReadOnlySpan<byte> code) => code.Length >= sizeof(uint) && Word(code, 0) == 0x73;
+
         // From an lr to after its sc; false when there is none soon.
         private bool FindReserved(ReadOnlySpan<byte> code, ulong pc)
         {

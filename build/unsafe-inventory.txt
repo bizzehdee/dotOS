@@ -677,6 +677,7 @@ src/Kernel/Hal/Arm64/Arm64Trap.cs | DotKernel.Hal.Arm64.Arm64Trap.InitialiseCpu(
 src/Kernel/Hal/Arm64/Arm64Trap.cs | DotKernel.Hal.Arm64.Arm64Trap.PauseStep(TrapFrame*, bool) | pointer types 2
 src/Kernel/Hal/Arm64/Arm64Trap.cs | DotKernel.Hal.Arm64.Arm64Trap.ReadUserRegisters(TrapFrame*, ulong, DotOS.Abi.ThreadRegisters*) | pointer types 3
 src/Kernel/Hal/Arm64/Arm64Trap.cs | DotKernel.Hal.Arm64.Arm64Trap.RegisterValue(TrapFrame*, int) | pointer types 2
+src/Kernel/Hal/Arm64/Arm64Trap.cs | DotKernel.Hal.Arm64.Arm64Trap.RestartBreakpoint(TrapFrame*) | pointer types 1
 src/Kernel/Hal/Arm64/Arm64Trap.cs | DotKernel.Hal.Arm64.Arm64Trap.ResumePastBreakpoint(TrapFrame*) | pointer types 2
 src/Kernel/Hal/Arm64/Arm64Trap.cs | DotKernel.Hal.Arm64.Arm64Trap.TryLeaveDeviceAccess(TrapFrame*) | pointer types 2
 src/Kernel/Hal/Arm64/Arm64Trap.cs | DotKernel.Hal.Arm64.Arm64Trap.WalkFrameRecords(ulong, ulong*, int, int) | pointer types 2
@@ -964,6 +965,7 @@ src/Kernel/Hal/Contracts/IHalTrap.cs | DotKernel.Hal.Contracts.IHalTrap.Initiali
 src/Kernel/Hal/Contracts/IHalTrap.cs | DotKernel.Hal.Contracts.IHalTrap.PauseStep(TrapFrame*, bool) | pointer types 1
 src/Kernel/Hal/Contracts/IHalTrap.cs | DotKernel.Hal.Contracts.IHalTrap.ReadUserRegisters(TrapFrame*, ulong, DotOS.Abi.ThreadRegisters*) | pointer types 2
 src/Kernel/Hal/Contracts/IHalTrap.cs | DotKernel.Hal.Contracts.IHalTrap.RegisterValue(TrapFrame*, int) | pointer types 1
+src/Kernel/Hal/Contracts/IHalTrap.cs | DotKernel.Hal.Contracts.IHalTrap.RestartBreakpoint(TrapFrame*) | pointer types 1
 src/Kernel/Hal/Contracts/IHalTrap.cs | DotKernel.Hal.Contracts.IHalTrap.ResumePastBreakpoint(TrapFrame*) | pointer types 1
 src/Kernel/Hal/Contracts/IHalTrap.cs | DotKernel.Hal.Contracts.IHalTrap.TryLeaveDeviceAccess(TrapFrame*) | pointer types 1
 src/Kernel/Hal/Contracts/IHalTrap.cs | DotKernel.Hal.Contracts.IHalTrap.WriteUserRegisters(TrapFrame*, DotOS.Abi.ThreadRegisters*) | pointer types 2
@@ -1046,6 +1048,7 @@ src/Kernel/Hal/RiscV64/RiscV64Trap.cs | DotKernel.Hal.RiscV64.RiscV64Trap.Initia
 src/Kernel/Hal/RiscV64/RiscV64Trap.cs | DotKernel.Hal.RiscV64.RiscV64Trap.PauseStep(TrapFrame*, bool) | pointer types 1
 src/Kernel/Hal/RiscV64/RiscV64Trap.cs | DotKernel.Hal.RiscV64.RiscV64Trap.ReadUserRegisters(TrapFrame*, ulong, DotOS.Abi.ThreadRegisters*) | pointer types 3
 src/Kernel/Hal/RiscV64/RiscV64Trap.cs | DotKernel.Hal.RiscV64.RiscV64Trap.RegisterValue(TrapFrame*, int) | pointer types 2
+src/Kernel/Hal/RiscV64/RiscV64Trap.cs | DotKernel.Hal.RiscV64.RiscV64Trap.RestartBreakpoint(TrapFrame*) | pointer types 1
 src/Kernel/Hal/RiscV64/RiscV64Trap.cs | DotKernel.Hal.RiscV64.RiscV64Trap.ResumePastBreakpoint(TrapFrame*) | pointer types 3
 src/Kernel/Hal/RiscV64/RiscV64Trap.cs | DotKernel.Hal.RiscV64.RiscV64Trap.TryLeaveDeviceAccess(TrapFrame*) | pointer types 2
 src/Kernel/Hal/RiscV64/RiscV64Trap.cs | DotKernel.Hal.RiscV64.RiscV64Trap.WalkFrameRecords(ulong, ulong*, int, int) | pointer types 2
@@ -1192,6 +1195,7 @@ src/Kernel/Hal/X64/X64Trap.cs | DotKernel.Hal.X64.X64Trap.LoadGdtAndTss(byte*, u
 src/Kernel/Hal/X64/X64Trap.cs | DotKernel.Hal.X64.X64Trap.PauseStep(TrapFrame*, bool) | pointer types 2
 src/Kernel/Hal/X64/X64Trap.cs | DotKernel.Hal.X64.X64Trap.ReadUserRegisters(TrapFrame*, ulong, DotOS.Abi.ThreadRegisters*) | pointer types 3
 src/Kernel/Hal/X64/X64Trap.cs | DotKernel.Hal.X64.X64Trap.RegisterValue(TrapFrame*, int) | pointer types 2
+src/Kernel/Hal/X64/X64Trap.cs | DotKernel.Hal.X64.X64Trap.RestartBreakpoint(TrapFrame*) | pointer types 2
 src/Kernel/Hal/X64/X64Trap.cs | DotKernel.Hal.X64.X64Trap.RestoreBootCpu() | pointer types 1
 src/Kernel/Hal/X64/X64Trap.cs | DotKernel.Hal.X64.X64Trap.ResumePastBreakpoint(TrapFrame*) | pointer types 1
 src/Kernel/Hal/X64/X64Trap.cs | DotKernel.Hal.X64.X64Trap.SetIoBitmap(int, byte*, ulong) | fixed 1, pointer types 6, address-of 1
@@ -1410,6 +1414,7 @@ src/User/Runtime/Processes/DebuggedProcess.cs | DotOS.Processes.DebuggedProcess.
 src/User/Runtime/Processes/DebuggedProcess.cs | DotOS.Processes.DebuggedProcess.Write(ulong, ReadOnlySpan<byte>) | fixed 1, pointer types 1, address-of 1
 src/User/Runtime/Processes/DebuggedProcess.cs | DotOS.Processes.DebuggedThread | unsafe
 src/User/Runtime/Processes/DebuggedProcess.cs | DotOS.Processes.DebuggedThread.Registers() | pointer types 1, address-of 3
+src/User/Runtime/Processes/DebuggedProcess.cs | DotOS.Processes.DebuggedThread.SetRegisters(ulong[]) | pointer types 1, address-of 3
 src/User/Runtime/Processes/DebuggedProcess.cs | DotOS.Processes.FaultPort | unsafe
 src/User/Runtime/Processes/ProgramArchive.cs | DotOS.Processes.ProgramArchive | unsafe
 src/User/Runtime/Processes/ProgramArchive.cs | DotOS.Processes.ProgramArchive..ctor(MemoryObject, byte*, ulong) | pointer types 1

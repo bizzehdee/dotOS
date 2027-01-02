@@ -57,6 +57,12 @@ namespace DotKernel.Hal.Contracts
         /// </summary>
         static abstract ulong WriteUserRegisters(TrapFrame* frame, DotOS.Abi.ThreadRegisters* state);
 
+        /// <summary>
+        /// After a breakpoint instruction in user mode: the pc in <paramref name="frame"/> goes to the instruction itself, where the CPU put it
+        /// after it (#195). "Resume" then tries it again, as for any other fault.
+        /// </summary>
+        static abstract void RestartBreakpoint(TrapFrame* frame);
+
         /// <summary>Whether the CPU can run one instruction of a program and then trap (#194); the next two are only called where it can.</summary>
         static abstract bool CanStep { get; }
 

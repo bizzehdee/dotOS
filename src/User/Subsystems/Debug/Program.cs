@@ -78,8 +78,7 @@ namespace DotOS.DebugSubsystem
                 while (!gone && (status = stream.Read(out var data)) == Status.Ok)
                     server.Feed(data);
                 gone |= status != Status.WouldBlock;
-                if (target.TakeFault(out var thread, out var signal))
-                    server.Faulted(thread, signal);
+                server.Look();
                 if (server.IsAttached && target.HasEnded(out var code))
                     server.Ended(code, code == Processes.ChildProcess.KilledExitCode);
                 if (!gone)
